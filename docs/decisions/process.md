@@ -1,0 +1,84 @@
+# Decisions — process, tooling and workflow
+
+Dated entries about how work on Beadweaver is done. Newest at the bottom.
+Index: [index.md](index.md). Standing summary:
+[../decisions.md](../decisions.md).
+
+## Process docs adopted from an earlier project (2026-10-01, beadweaver-c5g)
+
+The user asked to bring over the general-purpose parts of the process used in
+their earlier `jastudy` project (bead prefix `machineTranslate`), and
+explicitly **not** its Japanese-translation-specific parts, its
+project-specific incident history, or its outcomes layer.
+
+Brought over, adapted:
+
+- [docs/verification.md](../verification.md) — claim kinds, the citation
+  requirement, independent-pass trigger classes, drift checks. Dropped: the
+  ground-truth trigger class routed through a Japanese-review agent;
+  project-specific examples, replaced with extension-shaped ones.
+- A **sharded decisions log** — [docs/decisions.md](../decisions.md) as a
+  short standing reference, dated entries in `docs/decisions/<area>.md`,
+  listed in [index.md](index.md). jastudy started with one file and had to
+  split it once it became the most-changed file in the repo, with every
+  bead's append colliding at end-of-file; starting sharded avoids that.
+- A **design-spec wiki** — [docs/design/](../design/index.md), one page per
+  topic instead of one large file, for the same reason.
+- CLAUDE.md rules: the git profile, merge/close mechanics, epic rules (below).
+
+Process tooling that is not project-specific (`/bead`, `/ready-beads`,
+`/plan-epic`, the `independent-check` agent) goes in the global `~/.claude`
+instead, tracked as `beadweaver-fvh`.
+
+## Git profile: Autonomous-local (2026-10-01, beadweaver-c5g)
+
+The user chose Autonomous-local over the conservative default that `bd init`
+wrote into CLAUDE.md. Agents commit, merge a finished bead branch into `main`
+(`node ~/.claude/hooks/bd-merge.js <bead-id>`: rebase, then `--ff-only`), and
+push `main` as a normal part of closing their own work, without asking first.
+
+Why: single-developer repo; in jastudy, "don't commit or push without being
+asked" produced the risk it was meant to prevent — finished work sitting
+unmerged and unpushed.
+
+Still forbidden, always: force-push to any branch; rewriting pushed history;
+deleting a remote branch without first checking its tip is reachable from
+`main`; any git write the current user message has withheld. Bead branches
+are local and not pushed.
+
+## Repo stays private; nothing is published without an explicit ask (2026-10-01, beadweaver-c5g)
+
+The user first chose "public, MIT" and then reversed it the same day: **the
+GitHub repo `george-holt/beadweaver` stays private, and the extension is not
+published — VS Code Marketplace, Open VSX or anywhere else — until the user
+explicitly asks.** The publishing pipeline (`beadweaver-0mc`) is deferred.
+Building a `.vsix` locally for testing is fine. The intended license for an
+eventual release remains MIT.
+
+Changing repo visibility or publishing is a trust-base change
+([verification.md §3](../verification.md#3-when-an-independent-pass-is-required),
+class 3) and needs the user's explicit yes in the current conversation.
+
+## No outcome layer (2026-10-01, beadweaver-c5g)
+
+jastudy added a custom `outcome` bead type above epics. The user said not to
+use outcomes here. Only built-in Beads types are used; epics are the top
+level. Rules jastudy tied to outcomes (outcome approval labels, `tracks`
+edges, the validation WIP cap measured against outcomes) are not adopted.
+
+## Epics end in a demo and close on a human yes (2026-10-01, beadweaver-c5g)
+
+Both adopted from jastudy at the user's choice:
+
+- **The last child of every epic produces a user-point-of-view demo** of the
+  user-visible change — screenshots, a short recording or a walkthrough of
+  what a user can now do in VS Code that they could not before. A test is not
+  a demo. Exempt: epics with no user-visible change (pure tooling) and
+  research-only work.
+- **Agents close beads freely; an epic closes only on an explicit human
+  yes.** Before asking, the agent shows the evidence: each child and its
+  close reason, and the demo. Silence is not a yes, and a go-ahead given for
+  other work is not a yes for this.
+
+Planning an epic uses `/plan-epic` (global, `beadweaver-fvh`) once it exists:
+children with explicit `blocks` edges and a per-bead file footprint.

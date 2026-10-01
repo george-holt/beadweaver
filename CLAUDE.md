@@ -28,9 +28,43 @@ bd close <id>         # Complete work
 
 The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
 
-- **Conservative (default)**: Use `bd` for task tracking. Do not run git commits, git pushes, or Dolt remote sync unless explicitly asked. At handoff, report changed files, validation, and suggested next commands.
-- **Minimal**: Keep tool instruction files as pointers to `bd prime`; use the same conservative git policy unless active instructions say otherwise.
-- **Team-maintainer**: Only when the repository explicitly opts in, agents may close beads, run quality gates, commit, and push as part of session close. A current "do not commit" or "do not push" instruction still wins.
+**Active profile: Autonomous-local** (adopted 2026-10-01, beadweaver-c5g, replacing the
+Conservative default `bd init` wrote here — see
+[docs/decisions/process.md](docs/decisions/process.md#git-profile-autonomous-local-2026-10-01-beadweaver-c5g)).
+Agents commit, merge a finished bead branch into `main`, and push `main` as a normal part of
+closing out their own work, without stopping to ask first.
+
+**Forbidden regardless of profile, no exception, ever:**
+- force-pushing (`git push --force`, `--force-with-lease`) to any branch
+- rewriting history already pushed to `main`
+- deleting a remote branch ref without first confirming, per branch, that its tip commit is
+  reachable from `main` (`git merge-base --is-ancestor <branch> main`)
+- changing the GitHub repo's visibility, or publishing the extension anywhere (VS Code
+  Marketplace, Open VSX, a GitHub release), unless the user explicitly asks in the current
+  conversation — the repo stays private
+- any git write action the current user message has withheld ("don't push yet," "hold off") —
+  a live instruction in this conversation always overrides this default, for this session only
+
+### Merging a bead branch
+
+```bash
+node ~/.claude/hooks/bd-merge.js <bead-id>
+```
+
+Run it with cwd where `bd` queries work (this repo or the bead's worktree). It rebases the
+bead's branch onto `main`, then fast-forwards `main` (`--ff-only`, failing loudly if the branch
+has diverged rather than manufacturing a merge commit), and reports which conflict to resolve if
+the rebase fails. Don't run the rebase/merge as raw git commands: the claim guard denies commands
+in the main checkout while a bead is claimed. Retiring the bead's branch and worktree afterwards
+is automatic — the next `bd-claim.js` run sweeps closed, merged, clean bead workspaces.
+
+### Pushing
+
+Push `main` after it advances (a bead merge, a decisions entry), the same as any other commit —
+don't batch pushes to the end of a session. Bead branches are local, ephemeral workspaces and are
+not pushed. If a push is rejected as non-fast-forward because another session pushed first:
+`git fetch origin main`, re-run the merge procedure against the current `main`, push again. Never
+force-push to resolve it.
 
 ## Session Completion
 
@@ -39,24 +73,71 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 1. **File issues for remaining work** - Create beads for anything that needs follow-up
 2. **Run quality gates** (if code changed) - Tests, linters, builds
 3. **Update issue status** - Close finished work, update in-progress items
-4. **Handle git/sync by active profile**:
+4. **Handle git/sync under the active profile**:
    ```bash
-   # Conservative/minimal/default: report status and proposed commands; wait for approval.
-   git status
-
-   # Team-maintainer opt-in only, unless current instructions forbid it:
-   git pull --rebase
+   # Autonomous-local (default): merge (rebase, then --ff-only) and push main.
+   node ~/.claude/hooks/bd-merge.js <bead-id>
    git push
    git status
+
+   # Unless the current user message has withheld commit/push for this session --
+   # then report status and proposed commands instead, and wait.
    ```
 5. **Hand off** - Summarize changes, validation, issue status, and any blocked sync/commit/push step
 
 **Critical rules:**
 - Explicit user or orchestrator instructions override this Beads block.
-- Do not commit or push without clear authority from the active profile or the current user request.
 - If a required sync or push is blocked, stop and report the exact command and error.
+- Force-push, history rewriting, visibility changes and publishing stay forbidden regardless of profile (see above).
 <!-- END BEADS INTEGRATION -->
 
+## Read first
+
+- [docs/design/](docs/design/index.md) — the spec, one page per topic: what Beadweaver is and
+  how it is meant to work. Pre-implementation: it states intent, not working behaviour.
+- [docs/decisions.md](docs/decisions.md) — standing reference: why things are the way they
+  are. Dated per-bead entries live under [docs/decisions/](docs/decisions/index.md), one file
+  per area; see "Chronological log" in decisions.md for where a new entry goes.
+- [docs/verification.md](docs/verification.md) — what must accompany a claim, when an
+  independent pass is required, and what is enforced versus residual.
+
+Question them when they stop making sense, but read the rationale before reversing anything.
+
+## Working a bead
+
+Start a bead with `/bead <id>` (a global command in `~/.claude/commands/`) rather than by hand:
+it claims the bead, shows it, and restates the standing requirements from
+[docs/verification.md](docs/verification.md) — cite `path:line` for factual claims, read back
+every write, treat the bead's description as claims to check against the code, and stop rather
+than implement around a contradicted premise. `/clear` first if unrelated context is loaded.
+
+Bead ownership is enforced by global hooks (see `~/.claude/CLAUDE.md`): claim with
+`node ~/.claude/hooks/bd-claim.js <id>`; work only in the worktree it reports; release
+interrupted work with `node ~/.claude/hooks/bd-session-release.js <id> --done=... --remaining=...
+--verification=... --blocker=...`; abandon a bead whose premise is contradicted before any work
+with `node ~/.claude/hooks/bd-abandon.js <id> --reason="..."`. A bead may close only after its
+branch is merged into `main` and its worktree is clean (`bd-close-guard.js` denies otherwise).
+
+Put verification evidence in the close reason — commands run and their counts, not "tests pass".
+Record architectural decisions in `docs/decisions/`, and update the spec page in
+`docs/design/` in the same bead as the code it describes.
+
+## Epics
+
+Only built-in Beads types are used — **there is no outcome type or outcome layer** above epics
+([decision](docs/decisions/process.md#no-outcome-layer-2026-10-01-beadweaver-c5g)).
+
+- **Plan an epic with `/plan-epic`** (global): children with explicit `blocks` edges and a
+  per-bead file footprint, so overlap is caught at planning time rather than at merge time.
+- **The last child of every epic produces a user-point-of-view demo** of the user-visible
+  change — screenshots, a short recording or a walkthrough of what a user can now do in VS Code
+  that they could not before. A test is not a demo. Exempt: epics with no user-visible change.
+- **Agents close beads freely. An epic closes only on an explicit human yes.** Before asking,
+  show the evidence: each child with its close reason, and the demo. Silence is not a yes; a
+  go-ahead given for other work is not a yes for this.
+
+The ready query for picking work excludes containers:
+`bd ready --exclude-type=epic,decision`.
 
 ## Build & Test
 
@@ -70,7 +151,10 @@ _Add your build and test commands here_
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+A VS Code extension (TypeScript) for Beads users. Views and commands talk only to a
+backend/provider interface; the `bd` CLI adapter (driving `bd ... --json`) is its first
+implementation, and Gas Town / Gas City backends plug in later. Pre-implementation — see
+[docs/design/architecture.md](docs/design/architecture.md).
 
 ## Conventions & Patterns
 

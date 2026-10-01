@@ -1,0 +1,18 @@
+# Decisions log index
+
+Every dated entry in `docs/decisions/`, by shard, in the order written. Add a
+line here whenever you add an entry. The standing reference is
+[../decisions.md](../decisions.md).
+
+## Product and architecture (product.md)
+
+- [Audience, jobs and MVP (2026-10-01, beadweaver-c5g)](product.md#audience-jobs-and-mvp-2026-10-01-beadweaver-c5g)
+- [Gas Town and Gas City shape the backend interface now (2026-10-01, beadweaver-c5g)](product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-beadweaver-c5g)
+
+## Process, tooling and workflow (process.md)
+
+- [Process docs adopted from an earlier project (2026-10-01, beadweaver-c5g)](process.md#process-docs-adopted-from-an-earlier-project-2026-10-01-beadweaver-c5g)
+- [Git profile: Autonomous-local (2026-10-01, beadweaver-c5g)](process.md#git-profile-autonomous-local-2026-10-01-beadweaver-c5g)
+- [Repo stays private; nothing is published without an explicit ask (2026-10-01, beadweaver-c5g)](process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-beadweaver-c5g)
+- [No outcome layer (2026-10-01, beadweaver-c5g)](process.md#no-outcome-layer-2026-10-01-beadweaver-c5g)
+- [Epics end in a demo and close on a human yes (2026-10-01, beadweaver-c5g)](process.md#epics-end-in-a-demo-and-close-on-a-human-yes-2026-10-01-beadweaver-c5g)

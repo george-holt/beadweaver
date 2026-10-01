@@ -1,0 +1,21 @@
+# MVP: the human-friendly bd UI
+
+[Spec index](index.md) · Epic: `beadweaver-1vx`
+
+*(not built)*
+
+The first release delivers job 1 from [product.md](product.md): working with
+Beads issues from VS Code without the CLI.
+
+| feature | bead | depends on |
+|---|---|---|
+| Extension skeleton: TypeScript, build, tests, F5 debugging, CI | `beadweaver-1vx.1` | — |
+| `bd` CLI adapter behind the backend interface ([architecture](architecture.md)) | `beadweaver-1vx.2` | 1vx.1 (and `beadweaver-7hi` findings for the interface) |
+| Issues tree view in the sidebar | `beadweaver-1vx.3` | 1vx.2 |
+| Ready-work view (`bd ready`) | `beadweaver-1vx.4` | 1vx.2 |
+| Issue detail panel | `beadweaver-1vx.5` | 1vx.2 |
+| Create / update / close issues | `beadweaver-1vx.6` | 1vx.2 |
+| Demo of the user-visible result (epic rule) | `beadweaver-1vx.7` | 1vx.3–1vx.6 |
+
+The bead store is authoritative for status and scope; this table is a map,
+not a status report. Check `bd show <id>` before relying on it.
