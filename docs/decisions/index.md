@@ -16,3 +16,4 @@ line here whenever you add an entry. The standing reference is
 - [Repo stays private; nothing is published without an explicit ask (2026-10-01, beadweaver-c5g)](process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-beadweaver-c5g)
 - [No outcome layer (2026-10-01, beadweaver-c5g)](process.md#no-outcome-layer-2026-10-01-beadweaver-c5g)
 - [Epics end in a demo and close on a human yes (2026-10-01, beadweaver-c5g)](process.md#epics-end-in-a-demo-and-close-on-a-human-yes-2026-10-01-beadweaver-c5g)
+- [Process commands live globally in `~/.claude` (2026-10-01, beadweaver-fvh)](process.md#process-commands-live-globally-in-claude-2026-10-01-beadweaver-fvh)

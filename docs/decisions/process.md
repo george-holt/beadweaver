@@ -82,3 +82,26 @@ Both adopted from jastudy at the user's choice:
 
 Planning an epic uses `/plan-epic` (global, `beadweaver-fvh`) once it exists:
 children with explicit `blocks` edges and a per-bead file footprint.
+
+## Process commands live globally in `~/.claude` (2026-10-01, beadweaver-fvh)
+
+`/bead`, `/ready-beads`, `/plan-epic` and the `independent-check` agent are
+global: `~/.claude/commands/`, `~/.claude/agents/`, and
+`~/.claude/scripts/ready-beads.js`, versioned in the `~/.claude` git repo
+(whose default-deny `.gitignore` now un-ignores those three directories).
+Beadweaver has no project-level copies. A project that needs different
+behaviour defines its own `.claude/commands/<name>.md`, which overrides the
+global one — jastudy keeps its own `/bead` that way.
+
+Ported from jastudy with its Japanese-review routing, its incident-bead
+references and its outcome layer removed. Changed in the port:
+
+- `/bead` picks from `bd ready --exclude-type=epic,decision` and defers to
+  the project's `docs/verification.md` when one exists. A bead abandoned on a
+  contradicted premise before any work uses `bd-abandon.js`.
+- `/plan-epic` has no outcome gate. It keeps the footprint and conflict-set
+  check, the "same file is not a `blocks` edge" rule, the duplicate warning
+  and the demo-artifact last child. It compares footprints against open
+  epics directly, because there is no generated contention file here.
+- `/ready-beads` drops jastudy's overlap script. Parallel-batch overlap is a
+  footprint comparison the agent does itself.
