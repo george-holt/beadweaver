@@ -18,6 +18,8 @@ const rawIssue = {
   created_at: '2026-10-01T00:00:00Z',
   updated_at: '2026-10-02T00:00:00Z',
   dependencies: [{ issue_id: 'bw-1', depends_on_id: 'bw-0', type: 'blocks' }],
+  metadata: { claude_session_id: 'sess-1' },
+  labels: ['team-x'],
 };
 
 function workspace(): string {
@@ -45,6 +47,8 @@ suite('BdBackend', () => {
     assert.strictEqual(issues[0].acceptanceCriteria, 'ac');
     assert.strictEqual(issues[0].parent, 'bw-0');
     assert.deepStrictEqual(issues[0].dependencies, [{ dependsOnId: 'bw-0', type: 'blocks' }]);
+    assert.deepStrictEqual(issues[0].metadata, { claude_session_id: 'sess-1' });
+    assert.deepStrictEqual(issues[0].labels, ['team-x']);
   });
 
   test('show returns the single issue from the array bd emits', async () => {

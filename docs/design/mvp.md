@@ -13,6 +13,8 @@ Beads issues from VS Code without the CLI.
 | `bd` CLI adapter behind the backend interface ([architecture](architecture.md)) | `bw-1vx.2` | 1vx.1 (and `bw-7hi` findings for the interface) |
 | Issues tree view in the sidebar *(built)* | `bw-1vx.3` | 1vx.2 |
 | Issues list in an editor tab *(built)* | `bw-1vx.8` | 1vx.3 |
+| List: status dot, age, search, Active/status filter, agent badge *(built)* | `bw-1vx.9` | 1vx.8 |
+| List: user-defined groups | `bw-1vx.10` | 1vx.9 |
 | Ready-work view (`bd ready`) | `bw-1vx.4` | 1vx.2 |
 | Issue detail panel | `bw-1vx.5` | 1vx.2 |
 | Create / update / close issues | `bw-1vx.6` | 1vx.2 |

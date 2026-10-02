@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import * as vm from 'vm';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { IssuesTreeProvider } from '../../../views/issuesTree';
@@ -116,5 +117,49 @@ suite('IssuesTreeProvider.load', () => {
   test('load() with no backend throws a no-workspace BackendError', async () => {
     const p = new IssuesTreeProvider(() => undefined);
     await assert.rejects(p.load(), (e: BackendError) => e.kind === 'no-workspace');
+  });
+});
+
+suite('renderIssuesList: session-manager features', () => {
+  const NOW = Date.parse('2026-10-02T12:00:00Z');
+  const render = (issues: Issue[]) => renderIssuesList({ kind: 'issues', issues }, 'n0nce', NOW);
+
+  test('each row has a status dot class and a relative age', () => {
+    const html = render([issue('bw-1', { status: 'in_progress', updatedAt: new Date(NOW - 3 * 3600_000).toISOString() })]);
+    assert.ok(html.includes('class="dot s-in_progress"'), 'dot per status');
+    assert.ok(html.includes('>3h<'), 'age text');
+  });
+
+  test('toolbar has a search box, an Active toggle and a checkbox only for statuses present', () => {
+    const html = render([issue('a', { status: 'open' }), issue('b', { status: 'blocked' })]);
+    assert.ok(html.includes('id="search"'));
+    assert.ok(html.includes('id="active"'));
+    assert.ok(html.includes('data-status-filter="open"') && html.includes('data-status-filter="blocked"'));
+    assert.ok(!html.includes('data-status-filter="closed"'));
+  });
+
+  test('a bead claimed by a Claude session gets an agent badge carrying the escaped session id; others do not', () => {
+    const html = render([
+      issue('claimed', { status: 'in_progress', metadata: { claude_session_id: 'sess"<1>' } }),
+      issue('plain'),
+      issue('done', { status: 'closed', metadata: { claude_session_id: 'old' } }),
+    ]);
+    assert.strictEqual(html.match(/class="agent"/g)?.length, 1);
+    assert.ok(html.includes('sess&quot;&lt;1&gt;'));
+    assert.ok(!html.includes('sess"<1>'));
+  });
+
+  test('rows carry the data the filter script needs', () => {
+    const html = render([issue('bw-9', { title: 'Hello World', status: 'blocked' })]);
+    assert.ok(/<tr data-id="bw-9" data-status="blocked" data-text="bw-9 hello world"/.test(html), html);
+  });
+
+  test('the embedded script is valid JavaScript and carries the shared model functions', () => {
+    const html = render([issue('a')]);
+    const script = /<script nonce="n0nce">([\s\S]*)<\/script>/.exec(html)![1];
+    assert.doesNotThrow(() => new vm.Script(script));
+    for (const fn of ['relativeAge', 'rowVisible', 'isActiveStatus']) {
+      assert.ok(script.includes(`function ${fn}`), `${fn} injected`);
+    }
   });
 });

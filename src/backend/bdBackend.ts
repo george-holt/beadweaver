@@ -83,6 +83,8 @@ interface RawIssue {
   parent?: string;
   created_at?: string;
   updated_at?: string;
+  metadata?: Record<string, unknown>;
+  labels?: string[];
   dependencies?: { depends_on_id: string; type: string }[];
 }
 
@@ -100,6 +102,8 @@ function toIssue(raw: RawIssue): Issue {
     parent: raw.parent,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
+    metadata: raw.metadata,
+    labels: raw.labels,
     dependencies: (raw.dependencies ?? []).map((d) => ({ dependsOnId: d.depends_on_id, type: d.type })),
   };
 }

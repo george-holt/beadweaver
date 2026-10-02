@@ -88,7 +88,24 @@ again focuses it.
 It reads through `IssuesTreeProvider.load()` and re-reads on the provider's
 `onDidChangeTreeData`, so it shares the refresh button, the `.beads` watcher and the
 own-read quiet window (reading `bd` directly would re-trigger the watcher in a loop). No row
-click action yet: the detail panel is `bw-1vx.5`. No filter box yet.
+click action yet: the detail panel is `bw-1vx.5`.
+
+Session-Manager-style features (bw-1vx.9), modelled on Claude Code's Session Manager list:
+
+- A status dot per row, and a compact relative age ("now", "5m", "3h", "2d", "3w", "2mo", "1y")
+  in the Updated column, refreshed every 30 s without re-reading `bd`.
+- A toolbar: a search box (every word must match id or title), an **Active** toggle
+  (in_progress, blocked, hooked) and a checkbox per status present. Filters and sort live in the
+  webview's saved state, so a refresh re-render restores them.
+- An **Agent** badge on a non-closed bead whose `metadata.claude_session_id` is set (the
+  `bd-claim.js` stamp; `bd list --json` emits `metadata` and `labels` when set, bd 1.2.2).
+  **This means "claimed by a Claude session", not "that session is alive"**: a session that
+  died without releasing leaves the badge on. The tooltip carries the session id.
+- The pure logic (`relativeAge`, `isActiveStatus`, `rowVisible`,
+  [src/views/issuesListModel.ts](../../src/views/issuesListModel.ts)) is unit-tested and injected,
+  as source, into the webview script, so the page runs the code the tests run.
+
+User-defined groups are `bw-1vx.10`.
 
 ## Open questions
 

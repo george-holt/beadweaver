@@ -16,6 +16,9 @@ export interface Issue {
   parent?: string;
   createdAt?: string;
   updatedAt?: string;
+  /** bd metadata key/values (e.g. claude_session_id, stamped when a Claude session claims the bead). */
+  metadata?: Record<string, unknown>;
+  labels?: string[];
   dependencies: Dependency[];
 }
 
