@@ -105,3 +105,17 @@ references and its outcome layer removed. Changed in the port:
   epics directly, because there is no generated contention file here.
 - `/ready-beads` drops jastudy's overlap script. Parallel-batch overlap is a
   footprint comparison the agent does itself.
+
+## Extension scaffold: esbuild bundle, mocha in the extension host (2026-10-02, bw-1vx.1)
+
+The skeleton is TypeScript compiled by `tsc` (typecheck, and test output to `out/`) with
+`esbuild` producing the shipped bundle `dist/extension.js` (`vscode` external). Tests are mocha
+(tdd UI) run inside a real VS Code via `@vscode/test-electron`; the runner is hand-rolled
+(`src/test/suite/index.ts`) with no glob dependency. Activation is `onStartupFinished`. The
+manifest's `publisher` is a placeholder (`george-holt`) — nothing is published (see the
+private-repo decision above). `vscode` engine floor is `^1.90.0`, chosen without evidence of a
+real constraint; raise or lower it when a feature demands.
+
+Gotcha recorded so it is not rediscovered: `ELECTRON_RUN_AS_NODE=1` in the environment (set by
+VS Code and Claude Code terminals) makes the test host fail with "bad option: --no-sandbox"; the
+runner deletes it.

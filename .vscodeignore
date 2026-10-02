@@ -1,0 +1,15 @@
+.beads/**
+.agents/**
+.claude/**
+.codex/**
+.github/**
+.vscode/**
+.vscode-test/**
+docs/**
+src/**
+out/**
+node_modules/**
+AGENTS.md
+CLAUDE.md
+esbuild.js
+tsconfig.json

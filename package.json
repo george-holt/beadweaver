@@ -1,0 +1,34 @@
+{
+  "name": "beadweaver",
+  "displayName": "Beadweaver",
+  "description": "Browse, track, and manage Beads (bd) issues from VS Code.",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "publisher": "george-holt",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "main": "./dist/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "beadweaver.ping", "title": "Beadweaver: Ping" }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./ --noEmit && node esbuild.js",
+    "compile:tests": "tsc -p ./ --outDir out",
+    "watch": "node esbuild.js --watch",
+    "pretest": "npm run compile && npm run compile:tests",
+    "test": "node ./out/test/runTest.js"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.0",
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^2.4.0",
+    "esbuild": "^0.25.0",
+    "mocha": "^10.0.0",
+    "typescript": "^5.5.0"
+  }
+}

@@ -3,7 +3,7 @@
 [Spec index](index.md) · Rationale:
 [decisions/product.md](../decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g)
 
-*(not built — nothing on this page exists in code yet)*
+*(partly built: only the extension skeleton exists — [package.json](../../package.json), [src/extension.ts](../../src/extension.ts) registering `beadweaver.ping`. The backend interface, adapter and views below are not built.)*
 
 ## Shape
 

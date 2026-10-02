@@ -17,3 +17,4 @@ line here whenever you add an entry. The standing reference is
 - [No outcome layer (2026-10-01, bw-c5g)](process.md#no-outcome-layer-2026-10-01-bw-c5g)
 - [Epics end in a demo and close on a human yes (2026-10-01, bw-c5g)](process.md#epics-end-in-a-demo-and-close-on-a-human-yes-2026-10-01-bw-c5g)
 - [Process commands live globally in `~/.claude` (2026-10-01, bw-fvh)](process.md#process-commands-live-globally-in-claude-2026-10-01-bw-fvh)
+- [Extension scaffold: esbuild bundle, mocha in the extension host (2026-10-02, bw-1vx.1)](process.md#extension-scaffold-esbuild-bundle-mocha-in-the-extension-host-2026-10-02-bw-1vx1)

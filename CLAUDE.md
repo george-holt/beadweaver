@@ -141,13 +141,16 @@ The ready query for picking work excludes containers:
 
 ## Build & Test
 
-_Add your build and test commands here_
-
 ```bash
-# Example:
-# npm install
-# npm test
+npm install
+npm run compile   # typecheck (tsc --noEmit) + esbuild bundle -> dist/extension.js
+npm test          # compile, then run the extension-host suite in a downloaded VS Code
 ```
+
+`npm test` downloads VS Code into `.vscode-test/` on first run (~340 MB). It clears
+`ELECTRON_RUN_AS_NODE` itself ([src/test/runTest.ts](src/test/runTest.ts)), which VS Code-hosted
+terminals set and which otherwise makes the downloaded binary reject its own flags. F5 uses
+[.vscode/launch.json](.vscode/launch.json); CI is [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ## Architecture Overview
 
