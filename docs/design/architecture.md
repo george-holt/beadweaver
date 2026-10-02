@@ -47,6 +47,18 @@ VS Code views & commands  (tree views, detail panel, create/edit/close)
   shell, so `execBd` uses `shell: true` there. That is why `show` rejects ids
   outside `[A-Za-z0-9._-]`, and why cmd.exe's exit code 9009 maps to `bd-missing`.
 
+- **`list` is not truncated at 50 (bw-anju, bd 1.2.2).** `bd list --help` says
+  "default 50", but on a synthetic 5000-issue workspace `bd list --json` with no
+  flags returned all 4468 non-closed issues; `--limit 50` returned 50, `--limit 0`
+  4468. The adapter therefore passes no `--limit`. Closed issues are hidden by
+  default (`--all` adds them: 4964 returned; 36 of the 5000 imported were
+  missing from that count, cause not investigated). Re-check if a bd upgrade
+  changes this.
+- **List cost at ~5000 issues (bd 1.2.2, Windows):** `bd list --json` takes
+  ~0.8-0.9 s (919/811/834 ms) and emits ~4.6 MB of JSON (issues with ~500-char
+  descriptions). The adapter's `list()` itself was not timed. Cache or page the
+  tree view only if real workspaces approach this size; none do today.
+
 ## Open questions
 
 - Which `bd` version is the minimum supported, and how is it detected?
