@@ -122,6 +122,16 @@ Put verification evidence in the close reason — commands run and their counts,
 Record architectural decisions in `docs/decisions/`, and update the spec page in
 `docs/design/` in the same bead as the code it describes.
 
+## Bead ids
+
+Ids are `bw-` + 4 lowercase letters from a–z minus `o`, `l`, `i` (no digits), e.g. `bw-kdnq`;
+children are the parent id + `.` + an integer (`bw-kdnq.1`), which bd assigns itself for
+`bd create --parent`. Create a bead with
+`bd create --id "$(node ~/.claude/hooks/bd-id.js)" ...`; a global guard
+(`~/.claude/hooks/bd-create-guard.js`) denies `bd create` without a conformant `--id` in a `bw`
+workspace, and also `bd q`, `bd create --file/--graph` and `bd mol pour`, which mint ids without
+accepting `--id`. Older ids (`bw-7z1`, `bw-1vx`) are grandfathered.
+
 ## Epics
 
 Only built-in Beads types are used — **there is no outcome type or outcome layer** above epics
