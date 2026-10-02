@@ -28,9 +28,9 @@ bd close <id>         # Complete work
 
 The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
 
-**Active profile: Autonomous-local** (adopted 2026-10-01, beadweaver-c5g, replacing the
+**Active profile: Autonomous-local** (adopted 2026-10-01, bw-c5g, replacing the
 Conservative default `bd init` wrote here — see
-[docs/decisions/process.md](docs/decisions/process.md#git-profile-autonomous-local-2026-10-01-beadweaver-c5g)).
+[docs/decisions/process.md](docs/decisions/process.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
 Agents commit, merge a finished bead branch into `main`, and push `main` as a normal part of
 closing out their own work, without stopping to ask first.
 
@@ -125,7 +125,7 @@ Record architectural decisions in `docs/decisions/`, and update the spec page in
 ## Epics
 
 Only built-in Beads types are used — **there is no outcome type or outcome layer** above epics
-([decision](docs/decisions/process.md#no-outcome-layer-2026-10-01-beadweaver-c5g)).
+([decision](docs/decisions/process.md#no-outcome-layer-2026-10-01-bw-c5g)).
 
 - **Plan an epic with `/plan-epic`** (global): children with explicit `blocks` edges and a
   per-bead file footprint, so overlap is caught at planning time rather than at merge time.

@@ -1,7 +1,7 @@
 # Architecture
 
 [Spec index](index.md) · Rationale:
-[decisions/product.md](../decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-beadweaver-c5g)
+[decisions/product.md](../decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g)
 
 *(not built — nothing on this page exists in code yet)*
 
@@ -16,7 +16,7 @@ VS Code views & commands  (tree views, detail panel, create/edit/close)
    ┌────────┴─────────┬──────────────────┐
    ▼                  ▼                  ▼
  bd CLI adapter    Gas Town backend   Gas City backend
- (beadweaver-1vx.2)  (later, n4c)       (later, hs8)
+ (bw-1vx.2)  (later, n4c)       (later, hs8)
 ```
 
 ## Rules
@@ -26,8 +26,8 @@ VS Code views & commands  (tree views, detail panel, create/edit/close)
 - **The `bd` adapter drives the CLI with JSON output** (`bd ... --json`)
   rather than reading Beads' Dolt storage directly, so Beadweaver doesn't
   depend on storage internals.
-- **The interface is designed from evidence.** Before `beadweaver-1vx.2`
-  fixes the interface, `beadweaver-7hi` establishes what Gas Town and Gas
+- **The interface is designed from evidence.** Before `bw-1vx.2`
+  fixes the interface, `bw-7hi` establishes what Gas Town and Gas
   City expose. Until then, keep the interface to what the MVP views need.
 
 ## Open questions

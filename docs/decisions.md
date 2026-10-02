@@ -18,42 +18,42 @@ This file records *why*.
 **Audience is Beads users broadly, not one developer.** The extension is
 built to be published eventually, so onboarding, robustness and docs matter.
 Publishing itself is on hold (see Process). —
-[product.md](decisions/product.md#audience-jobs-and-mvp-2026-10-01-beadweaver-c5g)
+[product.md](decisions/product.md#audience-jobs-and-mvp-2026-10-01-bw-c5g)
 
 **Four long-term jobs; the MVP is the first one.** (1) a human-friendly UI
 for `bd`; (2) supervising AI agents' work through Beads; (3) planning views;
 (4) code ↔ issue linking. The first release does (1) only. —
-[product.md](decisions/product.md#audience-jobs-and-mvp-2026-10-01-beadweaver-c5g)
+[product.md](decisions/product.md#audience-jobs-and-mvp-2026-10-01-bw-c5g)
 
 **No "outcome" work-item type or outcome layer.** Only the built-in Beads
 types (epic, feature, task, bug, chore, spike, decision). —
-[process.md](decisions/process.md#no-outcome-layer-2026-10-01-beadweaver-c5g)
+[process.md](decisions/process.md#no-outcome-layer-2026-10-01-bw-c5g)
 
 ## Architecture
 
 **Gas Town and Gas City shape the architecture now, though they are built
 later.** Everything the views need goes through a backend/provider interface;
 `bd` is the first implementation. —
-[product.md](decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-beadweaver-c5g)
+[product.md](decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g)
 
 ## Process
 
 **The repo stays private and the extension is not published until the user
 explicitly asks.** Not to the VS Code Marketplace, not to Open VSX, not
 anywhere. The eventual targets are both marketplaces, MIT-licensed. —
-[process.md](decisions/process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-beadweaver-c5g)
+[process.md](decisions/process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-bw-c5g)
 
 **Git profile is Autonomous-local.** Agents commit, merge a finished bead
 branch into `main` and push `main` without asking; force-push and rewriting
 pushed history are forbidden. —
-[process.md](decisions/process.md#git-profile-autonomous-local-2026-10-01-beadweaver-c5g)
+[process.md](decisions/process.md#git-profile-autonomous-local-2026-10-01-bw-c5g)
 
 **Verification discipline, a sharded decisions log and a spec wiki, adopted
 from an earlier project.** —
-[process.md](decisions/process.md#process-docs-adopted-from-an-earlier-project-2026-10-01-beadweaver-c5g)
+[process.md](decisions/process.md#process-docs-adopted-from-an-earlier-project-2026-10-01-bw-c5g)
 
 **Epics end in a demo and close only on an explicit human yes.** —
-[process.md](decisions/process.md#epics-end-in-a-demo-and-close-on-a-human-yes-2026-10-01-beadweaver-c5g)
+[process.md](decisions/process.md#epics-end-in-a-demo-and-close-on-a-human-yes-2026-10-01-bw-c5g)
 
 ## Chronological log
 
