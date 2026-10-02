@@ -1,0 +1,53 @@
+import * as crypto from 'crypto';
+import * as vscode from 'vscode';
+import { Issue } from '../backend/types';
+import { renderIssuesList } from './issuesListHtml';
+import { messageFor } from './issuesTree';
+
+export const ISSUES_LIST_VIEW_TYPE = 'beadweaver.issuesList';
+
+/** The issues table in an editor tab. One per window; showing again focuses the existing tab. */
+export class IssuesListPanel {
+  static current: IssuesListPanel | undefined;
+  readonly panel: vscode.WebviewPanel;
+  private readonly listener: vscode.Disposable;
+  private renderSeq = 0;
+
+  static show(load: () => Promise<Issue[]>, onChange: vscode.Event<void>): IssuesListPanel {
+    if (IssuesListPanel.current) {
+      IssuesListPanel.current.panel.reveal();
+      return IssuesListPanel.current;
+    }
+    return (IssuesListPanel.current = new IssuesListPanel(load, onChange));
+  }
+
+  private constructor(
+    private readonly load: () => Promise<Issue[]>,
+    onChange: vscode.Event<void>,
+  ) {
+    this.panel = vscode.window.createWebviewPanel(ISSUES_LIST_VIEW_TYPE, 'Beadweaver Issues', vscode.ViewColumn.Active, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+    });
+    this.listener = onChange(() => void this.render());
+    this.panel.onDidDispose(() => {
+      this.listener.dispose();
+      IssuesListPanel.current = undefined;
+    });
+    void this.render();
+  }
+
+  private async render(): Promise<void> {
+    const seq = ++this.renderSeq;
+    let state: Parameters<typeof renderIssuesList>[0];
+    try {
+      state = { kind: 'issues', issues: await this.load() };
+    } catch (err) {
+      state = { kind: 'message', text: messageFor(err) };
+    }
+    // A slower, older read must not overwrite a newer one, nor write into a closed tab.
+    if (seq === this.renderSeq && IssuesListPanel.current === this) {
+      this.panel.webview.html = renderIssuesList(state, crypto.randomBytes(16).toString('hex'));
+    }
+  }
+}

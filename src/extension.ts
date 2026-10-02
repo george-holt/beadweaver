@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
+import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 
 /** The workspace folder whose `.beads` the views show: the first one (multi-root is an open question in docs/design/architecture.md). */
@@ -26,6 +27,7 @@ function watchBeads(provider: IssuesTreeProvider): vscode.Disposable {
 /** What the host-level tests can reach: the real provider, wired to the real watcher and bd. */
 export interface BeadweaverApi {
   issuesProvider: IssuesTreeProvider;
+  openIssuesList(): IssuesListPanel;
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
@@ -33,6 +35,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     const folder = beadsFolder();
     return folder ? new BdBackend(folder.uri.fsPath, execBd) : undefined;
   });
+  const openIssuesList = () => IssuesListPanel.show(() => provider.load(), provider.onDidChangeTreeData);
   let watching = watchBeads(provider);
 
   context.subscriptions.push(
@@ -45,11 +48,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       provider.refresh();
     }),
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => provider.refresh()),
+    vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
     vscode.commands.registerCommand('beadweaver.ping', () => {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider };
+  return { issuesProvider: provider, openIssuesList };
 }
 
 export function deactivate(): void {}

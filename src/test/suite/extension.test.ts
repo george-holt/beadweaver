@@ -13,6 +13,7 @@ suite('Beadweaver extension', () => {
     const commands = await vscode.commands.getCommands(true);
     assert.ok(commands.includes('beadweaver.ping'));
     assert.ok(commands.includes('beadweaver.refreshIssues'));
+    assert.ok(commands.includes('beadweaver.openIssuesList'));
   });
 
   test('contributes an Issues view in its own activity-bar container', () => {

@@ -22,9 +22,8 @@ export function groupByStatus(issues: Issue[]): IssueNode[] {
   for (const issue of issues) {
     byStatus.set(issue.status, [...(byStatus.get(issue.status) ?? []), issue]);
   }
-  const rank = (s: string) => (STATUS_ORDER.includes(s) ? STATUS_ORDER.indexOf(s) : STATUS_ORDER.length);
   return [...byStatus.keys()]
-    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+    .sort((a, b) => statusRank(a) - statusRank(b) || a.localeCompare(b))
     .map((status) => ({
       kind: 'group',
       status,
@@ -32,7 +31,11 @@ export function groupByStatus(issues: Issue[]): IssueNode[] {
     }));
 }
 
-function messageFor(err: unknown): string {
+export function statusRank(status: string): number {
+  return STATUS_ORDER.includes(status) ? STATUS_ORDER.indexOf(status) : STATUS_ORDER.length;
+}
+
+export function messageFor(err: unknown): string {
   if (err instanceof BackendError) {
     switch (err.kind) {
       case 'no-workspace':
@@ -106,12 +109,27 @@ export class IssuesTreeProvider implements vscode.TreeDataProvider<IssueNode> {
     if (!backend) {
       return [{ kind: 'message', text: 'Open a folder with a Beads workspace to see its issues.' }];
     }
-    this.reading++;
     try {
-      const issues = await backend.list();
+      const issues = await this.read(backend);
       return issues.length ? groupByStatus(issues) : [{ kind: 'message', text: 'No issues in this workspace.' }];
     } catch (err) {
       return [{ kind: 'message', text: messageFor(err) }];
+    }
+  }
+
+  /** Every view reads through here so bd's own footprint on .beads never re-triggers a refresh. */
+  async load(): Promise<Issue[]> {
+    const backend = this.getBackend();
+    if (!backend) {
+      throw new BackendError('no-workspace', 'No folder is open');
+    }
+    return this.read(backend);
+  }
+
+  private async read(backend: IssueBackend): Promise<Issue[]> {
+    this.reading++;
+    try {
+      return await backend.list();
     } finally {
       this.reading--;
       this.quietUntil = Date.now() + this.timing.quietMs;

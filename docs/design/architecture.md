@@ -75,6 +75,21 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
 - Shows the first workspace folder only. Errors (`no-workspace`, `bd-missing`, failures) and an
   empty workspace render as a message row.
 
+## Issues list in an editor tab (bw-1vx.8)
+
+[src/views/issuesListPanel.ts](../../src/views/issuesListPanel.ts) opens a webview panel in an
+editor group (command `beadweaver.openIssuesList`, also the first button in the Issues view
+title bar). [src/views/issuesListHtml.ts](../../src/views/issuesListHtml.ts) renders a table
+(ID, Title, Status, Pri, Type, Assignee, Updated) with every issue field HTML-escaped and a
+nonce-only CSP; clicking a header sorts, again reverses, and the sort survives re-renders via
+the webview's saved state. Default order matches the tree. One panel per window: opening
+again focuses it.
+
+It reads through `IssuesTreeProvider.load()` and re-reads on the provider's
+`onDidChangeTreeData`, so it shares the refresh button, the `.beads` watcher and the
+own-read quiet window (reading `bd` directly would re-trigger the watcher in a loop). No row
+click action yet: the detail panel is `bw-1vx.5`. No filter box yet.
+
 ## Open questions
 
 - Which `bd` version is the minimum supported, and how is it detected?

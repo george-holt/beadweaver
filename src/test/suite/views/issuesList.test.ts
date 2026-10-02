@@ -1,0 +1,120 @@
+import * as assert from 'assert';
+import * as vscode from 'vscode';
+import { Issue } from '../../../backend/types';
+import { IssuesTreeProvider } from '../../../views/issuesTree';
+import { renderIssuesList } from '../../../views/issuesListHtml';
+import { ISSUES_LIST_VIEW_TYPE, IssuesListPanel } from '../../../views/issuesListPanel';
+import { BackendError } from '../../../backend/types';
+
+function issue(id: string, over: Partial<Issue> = {}): Issue {
+  return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const listTabs = () =>
+  vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(ISSUES_LIST_VIEW_TYPE));
+
+suite('renderIssuesList', () => {
+  test('one row per issue with id, title, status, priority, type, assignee', () => {
+    const html = renderIssuesList({ kind: 'issues', issues: [issue('bw-1', { assignee: 'Ann', priority: 1, status: 'in_progress', issueType: 'bug' })] }, 'n0nce');
+    for (const want of ['bw-1', 'Title bw-1', 'in_progress', 'P1', 'bug', 'Ann']) {
+      assert.ok(html.includes(want), `html contains ${want}`);
+    }
+    assert.strictEqual(html.match(/<tr data-id=/g)?.length, 1);
+  });
+
+  test('issue text is HTML-escaped', () => {
+    const html = renderIssuesList({ kind: 'issues', issues: [issue('bw-1', { title: '<img src=x onerror=alert(1)> & "q"' })] }, 'n0nce');
+    assert.ok(!html.includes('<img src=x'), 'raw tag must not appear');
+    assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;q&quot;'));
+  });
+
+  test('CSP allows only nonce-tagged script; no remote sources', () => {
+    const html = renderIssuesList({ kind: 'issues', issues: [] }, 'abc123');
+    assert.ok(/Content-Security-Policy/.test(html));
+    assert.ok(html.includes(`script-src 'nonce-abc123'`));
+    assert.ok(html.includes(`<script nonce="abc123">`));
+    assert.ok(!/https?:\/\//.test(html), 'no remote URLs');
+  });
+
+  test('message state shows the text and no table', () => {
+    const html = renderIssuesList({ kind: 'message', text: 'No <b>workspace</b>' }, 'n');
+    assert.ok(html.includes('No &lt;b&gt;workspace&lt;/b&gt;'));
+    assert.ok(!html.includes('<table'));
+  });
+});
+
+suite('IssuesListPanel', () => {
+  teardown(() => {
+    IssuesListPanel.current?.panel.dispose();
+  });
+
+  test('opens in an editor group, and a second show reuses the same tab', async () => {
+    const changed = new vscode.EventEmitter<void>();
+    const load = async () => [issue('bw-1')];
+    const a = IssuesListPanel.show(load, changed.event);
+    const b = IssuesListPanel.show(load, changed.event);
+    assert.strictEqual(a, b);
+    await sleep(100); // the tab model updates asynchronously
+    assert.strictEqual(listTabs().length, 1, 'exactly one list tab in the editor area');
+  });
+
+  test('renders loaded issues into the webview', async () => {
+    const changed = new vscode.EventEmitter<void>();
+    const p = IssuesListPanel.show(async () => [issue('bw-7', { title: 'Seven' })], changed.event);
+    await sleep(50);
+    assert.ok(p.panel.webview.html.includes('bw-7'));
+  });
+
+  test('re-reads and re-renders when the change event fires', async () => {
+    const changed = new vscode.EventEmitter<void>();
+    let calls = 0;
+    const p = IssuesListPanel.show(async () => [issue(`bw-${++calls}`)], changed.event);
+    await sleep(50);
+    assert.ok(p.panel.webview.html.includes('bw-1'));
+    changed.fire();
+    await sleep(50);
+    assert.ok(p.panel.webview.html.includes('bw-2'));
+    assert.ok(!p.panel.webview.html.includes('bw-1<'), 'old row replaced');
+  });
+
+  test('a failing read renders a message instead of throwing', async () => {
+    const changed = new vscode.EventEmitter<void>();
+    const p = IssuesListPanel.show(async () => {
+      throw new BackendError('no-workspace', 'x');
+    }, changed.event);
+    await sleep(50);
+    assert.ok(p.panel.webview.html.includes('No Beads workspace'));
+  });
+
+  test('disposing the tab clears current and stops listening', async () => {
+    const changed = new vscode.EventEmitter<void>();
+    let calls = 0;
+    const p = IssuesListPanel.show(async () => (calls++, []), changed.event);
+    await sleep(50);
+    p.panel.dispose();
+    assert.strictEqual(IssuesListPanel.current, undefined);
+    const before = calls;
+    changed.fire();
+    await sleep(50);
+    assert.strictEqual(calls, before);
+  });
+});
+
+suite('IssuesTreeProvider.load', () => {
+  test('load() returns issues and its footprint is ignored by requestRefresh (shared with the list panel)', async () => {
+    const backend = { list: async () => [issue('a')], show: async () => issue('a'), ready: async () => [] };
+    const p = new IssuesTreeProvider(() => backend, { debounceMs: 20, quietMs: 150 });
+    let fired = 0;
+    p.onDidChangeTreeData(() => fired++);
+    assert.deepStrictEqual((await p.load()).map((i) => i.id), ['a']);
+    p.requestRefresh();
+    await sleep(80);
+    assert.strictEqual(fired, 0);
+  });
+
+  test('load() with no backend throws a no-workspace BackendError', async () => {
+    const p = new IssuesTreeProvider(() => undefined);
+    await assert.rejects(p.load(), (e: BackendError) => e.kind === 'no-workspace');
+  });
+});
