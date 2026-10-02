@@ -11,9 +11,25 @@
   "main": "./dist/extension.js",
   "activationEvents": ["onStartupFinished"],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "beadweaver", "title": "Beadweaver", "icon": "resources/beadweaver.svg" }
+      ]
+    },
+    "views": {
+      "beadweaver": [
+        { "id": "beadweaver.issues", "name": "Issues" }
+      ]
+    },
     "commands": [
-      { "command": "beadweaver.ping", "title": "Beadweaver: Ping" }
-    ]
+      { "command": "beadweaver.ping", "title": "Beadweaver: Ping" },
+      { "command": "beadweaver.refreshIssues", "title": "Beadweaver: Refresh Issues", "icon": "$(refresh)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "beadweaver.refreshIssues", "when": "view == beadweaver.issues", "group": "navigation" }
+      ]
+    }
   },
   "scripts": {
     "compile": "tsc -p ./ --noEmit && node esbuild.js",

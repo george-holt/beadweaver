@@ -8,6 +8,8 @@ line here whenever you add an entry. The standing reference is
 
 - [Audience, jobs and MVP (2026-10-01, bw-c5g)](product.md#audience-jobs-and-mvp-2026-10-01-bw-c5g)
 - [Gas Town and Gas City shape the backend interface now (2026-10-01, bw-c5g)](product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g)
+- [bd adapter: .beads/ check first, shell on Windows (2026-10-02, bw-1vx.2)](product.md#bd-adapter-beads-check-first-shell-on-windows-2026-10-02-bw-1vx2)
+- [Issues tree view: refresh by watching .beads, ignoring our own reads (2026-10-02, bw-1vx.3)](product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3)
 
 ## Process, tooling and workflow (process.md)
 

@@ -56,3 +56,25 @@ yet *enforces* that views avoid `bd` -- no views exist; the rule is still
 convention until the first view lands. The interface is deliberately limited to
 `list`/`show`/`ready`, per the "designed from evidence" rule; `bw-7hi` has not
 run.
+
+## Issues tree view: refresh by watching `.beads/**`, ignoring our own reads (2026-10-02, bw-1vx.3)
+
+The Issues tree ([src/views/issuesTree.ts](../../src/views/issuesTree.ts)) groups
+`IssueBackend.list()` by status and refreshes on a manual command and on file
+changes under `.beads/`. Answers the "how do views learn about outside changes"
+open question in [architecture.md](../design/architecture.md) for this view.
+
+Facts found against real `bd` 1.2.2 on Windows (a throwaway `bd init` workspace):
+
+- **No single `.beads` file signals every write.** `bd create` and `bd update`
+  touch `.beads/last-touched`; one `bd close` touched only `interactions.jsonl`
+  and a second touched neither; `bd dep add` and `bd label add` touched neither.
+  So the watcher covers `.beads/**`, minus `.beads/worktrees/` (bead workspaces).
+- **Read commands touch `.beads/embeddeddolt/**`.** `bd list`/`bd ready` rewrite
+  dolt `noms` files, so a naive watcher refreshes forever. The provider ignores
+  file events while a read is in flight and for 1.5 s after it ends, and debounces
+  real events by 300 ms.
+- **Accepted cost:** an external write landing inside that 1.5 s window is missed
+  until the next event or a manual refresh. Chosen over polling or diffing
+  payloads; revisit if it bites.
+- First workspace folder only; multi-root is still an open question.

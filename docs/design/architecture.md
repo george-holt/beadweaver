@@ -3,7 +3,7 @@
 [Spec index](index.md) · Rationale:
 [decisions/product.md](../decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g)
 
-*(partly built: the extension skeleton ([package.json](../../package.json), [src/extension.ts](../../src/extension.ts)), the backend interface ([src/backend/types.ts](../../src/backend/types.ts)) and the `bd` adapter ([src/backend/bdBackend.ts](../../src/backend/bdBackend.ts)) exist, covering `list`, `show` and `ready` only. The views below are not built.)*
+*(partly built: the extension skeleton ([package.json](../../package.json), [src/extension.ts](../../src/extension.ts)), the backend interface ([src/backend/types.ts](../../src/backend/types.ts)) and the `bd` adapter ([src/backend/bdBackend.ts](../../src/backend/bdBackend.ts)) exist, covering `list`, `show` and `ready` only. The Issues tree view is built (see below); the other views are not.)*
 
 ## Shape
 
@@ -59,10 +59,25 @@ VS Code views & commands  (tree views, detail panel, create/edit/close)
   descriptions). The adapter's `list()` itself was not timed. Cache or page the
   tree view only if real workspaces approach this size; none do today.
 
+## Issues tree view (bw-1vx.3)
+
+[src/views/issuesTree.ts](../../src/views/issuesTree.ts), registered as view
+`beadweaver.issues` in an activity-bar container ([package.json](../../package.json)) and
+wired in [src/extension.ts](../../src/extension.ts). It imports only the backend *types*; the
+`BdBackend` is constructed in `extension.ts`, the composition root.
+
+- Status groups from `list()` (non-closed issues; `bd list` hides closed by default), ordered
+  in_progress, open, blocked, hooked, deferred, pinned, closed, then unknown statuses;
+  issues by priority then id. Empty groups are omitted.
+- Refresh: the title-bar command `beadweaver.refreshIssues`, and a watcher on `.beads/**`
+  (debounced; ignores `.beads/worktrees/` and the footprint of its own reads). Rationale and
+  the measured facts: [decisions/product.md](../decisions/product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3).
+- Shows the first workspace folder only. Errors (`no-workspace`, `bd-missing`, failures) and an
+  empty workspace render as a message row.
+
 ## Open questions
 
 - Which `bd` version is the minimum supported, and how is it detected?
-- How do views learn about changes made outside VS Code (another terminal,
-  an AI agent)? File watching on `.beads/`, polling, or something `bd`
-  provides?
+- ~~How do views learn about outside changes?~~ Answered for the Issues tree: watch
+  `.beads/**`; see above. Other views reuse the same provider mechanism.
 - One backend instance per workspace folder, or per `.beads/` workspace?
