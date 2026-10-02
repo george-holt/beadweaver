@@ -41,3 +41,18 @@ City actually expose, so the interface rests on facts rather than guesses.
 
 This is **intent**, not yet an invariant: nothing enforces it until the
 interface exists in code. When it does, record here what enforces it.
+
+## bd adapter: .beads/ check first, shell on Windows (2026-10-02, bw-1vx.2)
+
+Two facts found against the real `bd` 1.2.2 shaped the adapter. Outside a
+workspace `bd list --json` exits 0 with `[]`, so no-workspace is detected by
+the `.beads/` directory before spawning. And on Windows `bd` resolves to an npm
+`bd.cmd` shim: `execFile('bd')` fails with ENOENT, so the runner uses a shell
+there and issue ids are validated against `[A-Za-z0-9._-]` to keep that safe.
+
+Update to the entry above: the backend interface now exists in code
+(`IssueBackend`, [src/backend/types.ts](../../src/backend/types.ts)). Nothing
+yet *enforces* that views avoid `bd` -- no views exist; the rule is still
+convention until the first view lands. The interface is deliberately limited to
+`list`/`show`/`ready`, per the "designed from evidence" rule; `bw-7hi` has not
+run.
