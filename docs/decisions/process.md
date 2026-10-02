@@ -119,3 +119,19 @@ real constraint; raise or lower it when a feature demands.
 Gotcha recorded so it is not rediscovered: `ELECTRON_RUN_AS_NODE=1` in the environment (set by
 VS Code and Claude Code terminals) makes the test host fail with "bad option: --no-sandbox"; the
 runner deletes it.
+
+## /bead starts through one tested script, bd-start.js (2026-10-02, bw-yty)
+
+`/bead` (global, `~/.claude/commands/bead.md`) is the most-run command in the process, and its
+three shell one-liners (resolve id, claim, show) had nested quoting and no tests. They are now
+`~/.claude/hooks/bd-start.js [id]`, with tests in `~/.claude/hooks/test/test-bd-start.js`;
+bead.md is a single `!` call plus a fallback line (run the script by hand if the prompt shows
+the call unexecuted). It always exits 0 and reports in text, because a non-zero inline command
+aborts a slash command and hides the reason.
+
+Finding: `bd-claim.js` does not refuse epics or decisions (it refuses only `outcome`); the
+"epic is a container, ask the human" rule lived only as prose in bead.md. `bd-start.js` now
+enforces it for ids passed through `/bead`. A direct `bd-claim.js <epic-id>` still succeeds.
+
+Not a defect found: in the VS Code panel Claude runs the listed commands itself, with the
+argument substituted for `$1`; that is expected, not a failure of the old command.
