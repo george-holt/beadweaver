@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * Validate a dispatch handoff and write it to the bead's metadata.
+ * Contract: docs/design/conventions.md#handoff-metadata (key names: src/dispatch/conventions.ts).
+ *
+ * Usage:  node scripts/dispatch/handoff.js <bead-id> <handoff.json | ->
+ *
+ * The JSON is an object with: outcome (done|blocked|needs-input), summary, handoff, tests_touched
+ * ([{test, reason}], may be empty), ac_evidence ([{criterion, met, evidence}]), and question
+ * (required when needs-input). `criterion` is the 1-based number of the acceptance criterion;
+ * criteria are the non-blank lines of the bead's acceptance_criteria with list markers stripped
+ * (a one-paragraph criteria field is one criterion). Every criterion needs exactly one entry.
+ * Nothing is written to the bead unless the whole handoff validates.
+ */
+
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const OUTCOMES = ['done', 'blocked', 'needs-input'];
+const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence'];
+
+function criteriaOf(text) {
+  if (typeof text !== 'string') return [];
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
+    .filter((l) => l.length > 0);
+}
+
+const isText = (v) => typeof v === 'string' && v.trim().length > 0;
+
+/** Returns a list of problems; empty means the handoff is acceptable. */
+function validateHandoff(h, acceptanceCriteria) {
+  if (h === null || typeof h !== 'object' || Array.isArray(h)) {
+    return ['handoff must be a JSON object'];
+  }
+  const errs = [];
+  for (const k of Object.keys(h)) {
+    if (!KEYS.includes(k)) errs.push(`unknown key "${k}"`);
+  }
+  if (!OUTCOMES.includes(h.outcome)) errs.push(`outcome must be one of ${OUTCOMES.join(', ')}`);
+  if (!isText(h.summary)) errs.push('summary must be a non-empty string');
+  if (!isText(h.handoff)) errs.push('handoff must be a non-empty string');
+  if (h.outcome === 'needs-input' && !isText(h.question)) {
+    errs.push('question is required when outcome is needs-input');
+  } else if (h.question !== undefined && !isText(h.question)) {
+    errs.push('question must be a non-empty string when present');
+  }
+
+  if (!Array.isArray(h.tests_touched)) {
+    errs.push('tests_touched must be an array (empty if none)');
+  } else {
+    h.tests_touched.forEach((t, i) => {
+      if (!t || !isText(t.test) || !isText(t.reason)) {
+        errs.push(`tests_touched[${i}] needs a non-empty test and reason`);
+      }
+    });
+  }
+
+  const criteria = criteriaOf(acceptanceCriteria);
+  if (criteria.length === 0) {
+    errs.push('the bead has no acceptance criteria to give evidence for');
+  }
+  if (!Array.isArray(h.ac_evidence)) {
+    errs.push('ac_evidence must be an array with one entry per acceptance criterion');
+    return errs;
+  }
+  const seen = new Set();
+  h.ac_evidence.forEach((e, i) => {
+    const at = `ac_evidence[${i}]`;
+    if (!e || typeof e !== 'object') return errs.push(`${at} must be an object`);
+    if (!Number.isInteger(e.criterion) || e.criterion < 1 || e.criterion > criteria.length) {
+      return errs.push(`${at}: no such criterion ${JSON.stringify(e.criterion)} (1-${criteria.length})`);
+    }
+    if (seen.has(e.criterion)) errs.push(`${at}: duplicate entry for criterion ${e.criterion}`);
+    seen.add(e.criterion);
+    if (typeof e.met !== 'boolean') errs.push(`${at}: met must be true or false`);
+    if (!isText(e.evidence)) {
+      errs.push(`${at}: evidence must be non-empty (the test or command and its result, or why not met)`);
+    }
+    if (e.met === false && h.outcome === 'done') {
+      errs.push(`${at}: criterion ${e.criterion} is not met, so outcome cannot be done`);
+    }
+  });
+  criteria.forEach((c, i) => {
+    if (!seen.has(i + 1)) errs.push(`ac_evidence has no entry for criterion ${i + 1}: ${c}`);
+  });
+  return errs;
+}
+
+/** `bd update` arguments setting one metadata key per present handoff key. */
+function metadataArgs(h) {
+  const args = [];
+  for (const k of KEYS) {
+    if (h[k] === undefined) continue;
+    const v = typeof h[k] === 'string' ? h[k] : JSON.stringify(h[k]);
+    args.push('--set-metadata', `${k}=${v}`);
+  }
+  return args;
+}
+
+/**
+ * On Windows bd is an npm .cmd shim, which spawn cannot run without a shell, and a shell would
+ * mangle free-text metadata values (&, %, quotes). Run the shim's bd.js with node directly.
+ */
+function bdCommand() {
+  if (process.platform !== 'win32') return ['bd', []];
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    const js = path.join(dir, 'node_modules', '@beads', 'bd', 'bin', 'bd.js');
+    if (dir && fs.existsSync(path.join(dir, 'bd.cmd')) && fs.existsSync(js)) {
+      return [process.execPath, [js]];
+    }
+  }
+  return ['bd', []];
+}
+
+function bd(args) {
+  const [cmd, pre] = bdCommand();
+  const r = spawnSync(cmd, [...pre, ...args], { encoding: 'utf8', shell: false });
+  if (r.status !== 0) throw new Error(`bd ${args[0]} failed: ${r.stderr || r.error}`);
+  return r.stdout;
+}
+
+function main(argv) {
+  const [id, src] = argv;
+  if (!id || !src) {
+    process.stderr.write('Usage: node scripts/dispatch/handoff.js <bead-id> <handoff.json | ->\n');
+    return 2;
+  }
+  let handoff;
+  try {
+    handoff = JSON.parse(fs.readFileSync(src === '-' ? 0 : src, 'utf8'));
+  } catch (e) {
+    process.stderr.write(`Rejected: cannot read handoff JSON: ${e.message}\n`);
+    return 1;
+  }
+  const bead = JSON.parse(bd(['show', id, '--json']))[0];
+  const errs = validateHandoff(handoff, bead.acceptance_criteria);
+  if (errs.length > 0) {
+    process.stderr.write(`Rejected, nothing written to ${id}:\n${errs.map((e) => `  - ${e}`).join('\n')}\n`);
+    return 1;
+  }
+  bd(['update', id, ...metadataArgs(handoff)]);
+  const written = JSON.parse(bd(['show', id, '--json']))[0].metadata || {};
+  const missing = KEYS.filter((k) => handoff[k] !== undefined && written[k] === undefined);
+  if (missing.length > 0) {
+    process.stderr.write(`Wrote ${id} but read-back is missing: ${missing.join(', ')}\n`);
+    return 1;
+  }
+  process.stdout.write(`Handoff written to ${id} and read back (${KEYS.filter((k) => handoff[k] !== undefined).join(', ')}).\n`);
+  return 0;
+}
+
+if (require.main === module) process.exit(main(process.argv.slice(2)));
+
+module.exports = { criteriaOf, validateHandoff, metadataArgs };

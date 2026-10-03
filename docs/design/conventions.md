@@ -7,8 +7,9 @@
 [§Polecat formulas](source/technical-design-v2.md#polecat-formulas)
 
 *(partly built — `src/dispatch/conventions.ts` names the labels and keys and
-`src/dispatch/footprint.ts` parses and compares footprints; nothing yet reads or writes them
-on a bead)*
+`src/dispatch/footprint.ts` parses and compares footprints; `scripts/dispatch/handoff.js` writes
+the handoff metadata; the backend can write labels and metadata, but no dispatch code uses it
+yet)*
 
 Both backends read and write the same bead state, so moving from lite to Gas City changes
 nothing in the data. **These conventions are the contract; backends differ only in what
@@ -88,6 +89,15 @@ Written to the bead by the session's last step, for every outcome:
 | `tests_touched` | existing tests changed, skipped or removed, each with a reason |
 | `handoff` | what was tried, where it got stuck, what's next |
 | `ac_evidence` | one entry per acceptance criterion: the test, or the command and its result, that shows it met — or `not met` with why |
+
+**Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local
+`/dispatch` command, `.claude/commands/dispatch.md`). It validates, writes nothing unless the whole
+handoff is valid, then reads the keys back. Stored as `bd` metadata strings; `tests_touched` and
+`ac_evidence` are JSON arrays: `tests_touched` = `[{"test","reason"}]` (reason required),
+`ac_evidence` = `[{"criterion": N, "met": true|false, "evidence": "..."}]`. Criteria are the
+non-blank lines of the bead's acceptance criteria (list markers stripped; a one-paragraph field is
+one criterion) and `criterion` is the 1-based line number; every criterion needs exactly one entry,
+and `outcome: done` requires all `met: true`. A bead with no acceptance criteria cannot be handed off.
 
 ## Verify
 
