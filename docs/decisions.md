@@ -15,14 +15,17 @@ This file records *why*.
 
 ## Product
 
-**Audience is Beads users broadly, not one developer.** The extension is
-built to be published eventually, so onboarding, robustness and docs matter.
-Publishing itself is on hold (see Process). —
-[product.md](decisions/product.md#audience-jobs-and-mvp-2026-10-01-bw-c5g)
+**The v2 technical design governs.** Beadweaver is a dispatcher: a VS Code
+cockpit plus a Gas City pack, over a *lite* (beads-only) backend and a *Gas
+City* backend that share one set of bead conventions. The first release is
+Lite v0 on Windows. Merge mode is `human` (default) or `auto`. —
+[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 
-**Four long-term jobs; the MVP is the first one.** (1) a human-friendly UI
-for `bd`; (2) supervising AI agents' work through Beads; (3) planning views;
-(4) code ↔ issue linking. The first release does (1) only. —
+**Beads users broadly is a lower-priority audience, not dropped.** Onboarding
+for strangers and the generic `bd` UI follow the dispatcher's needs.
+Publishing is on hold (see Process). —
+[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv),
+superseding the emphasis of
 [product.md](decisions/product.md#audience-jobs-and-mvp-2026-10-01-bw-c5g)
 
 **No "outcome" work-item type or outcome layer.** Only the built-in Beads
@@ -31,10 +34,17 @@ types (epic, feature, task, bug, chore, spike, decision). —
 
 ## Architecture
 
-**Gas Town and Gas City shape the architecture now, though they are built
-later.** Everything the views need goes through a backend/provider interface;
-`bd` is the first implementation. —
-[product.md](decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g)
+**Views go through a backend interface; lite first, Gas City second.** No
+separate Gas Town backend: Gas Town runs as a pack on Gas City and shares its
+beads data. —
+[product.md](decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g),
+narrowed by
+[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+
+**Dispatch conventions run as project-local hooks; global `~/.claude` hooks
+are untouched.** The extension depends on bead data only, never on which hooks
+wrote it. The pack lives in this repo. —
+[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 
 ## Process
 

@@ -1,23 +1,40 @@
 # Architecture
 
 [Spec index](index.md) · Rationale:
-[decisions/product.md](../decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g)
+[decisions/product.md](../decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g),
+[v2 adoption](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+· Source: [v2 §Architecture](source/technical-design-v2.md#architecture)
 
-*(partly built: the extension skeleton ([package.json](../../package.json), [src/extension.ts](../../src/extension.ts)), the backend interface ([src/backend/types.ts](../../src/backend/types.ts)) and the `bd` adapter ([src/backend/bdBackend.ts](../../src/backend/bdBackend.ts)) exist, covering `list`, `show` and `ready` only. The Issues tree view is built (see below); the other views are not.)*
+*(partly built: the extension skeleton ([package.json](../../package.json), [src/extension.ts](../../src/extension.ts)), the backend interface ([src/backend/types.ts](../../src/backend/types.ts)) and the `bd` adapter ([src/backend/bdBackend.ts](../../src/backend/bdBackend.ts)) exist, covering `list`, `show` and `ready` only. The Issues tree and Issues list views are built (see below). No dispatch behaviour, lite session launching, Gas City backend or pack exists.)*
 
 ## Shape
 
 ```
-VS Code views & commands  (tree views, detail panel, create/edit/close)
+VS Code cockpit  (views, commands, webviews)
             │
             ▼
-   Backend / provider interface   ← views depend only on this
+   Backend interface   ← views depend only on this
             │
-   ┌────────┴─────────┬──────────────────┐
-   ▼                  ▼                  ▼
- bd CLI adapter    Gas Town backend   Gas City backend
- (bw-1vx.2)  (later, n4c)       (later, hs8)
+   ┌────────┴───────────────────────┐
+   ▼                                ▼
+ Lite backend                     Gas City backend (later; WSL 2)
+ bd CLI adapter (built, read-only)  supervisor API on 127.0.0.1:8372 + gc/bd CLIs
+ + terminal sessions, cap,          + the dispatcher pack (pack/, this repo):
+   eligibility, stall timer           formulas, orders, pools, exec scripts
+   (not built)                        (not built)
 ```
+
+Both backends read and write the same bead conventions ([conventions.md](conventions.md)). The
+extension picks Gas City when a city's supervisor is reachable, else lite, with a setting to
+force either *(not built)*. There is no separate Gas Town backend: Gas Town runs as a pack on Gas
+City. The interface today ([src/backend/types.ts](../../src/backend/types.ts)) is read-only
+(`list`, `show`, `ready`); Lite v0 extends it with label/metadata writes and session control,
+from evidence as each feature lands.
+
+**The pack** — TOML, Markdown prompt templates and small shell or Node scripts — lives in this
+repo under `pack/` *(not built)*; split out later only if needed. Project-local Claude Code hooks
+for lite dispatch also live in this repo
+([conventions.md](conventions.md#hooks-and-the-existing-claim-conventions)).
 
 ## Rules
 
@@ -26,9 +43,9 @@ VS Code views & commands  (tree views, detail panel, create/edit/close)
 - **The `bd` adapter drives the CLI with JSON output** (`bd ... --json`)
   rather than reading Beads' Dolt storage directly, so Beadweaver doesn't
   depend on storage internals.
-- **The interface is designed from evidence.** Before `bw-1vx.2`
-  fixes the interface, `bw-7hi` establishes what Gas Town and Gas
-  City expose. Until then, keep the interface to what the MVP views need.
+- **The interface is designed from evidence.** Extend it for what a built feature needs, not
+  ahead of it. v2 already maps Gas City's concepts; what Gas City exposes concretely (API routes,
+  cancel and nudge, minimum bd version) is established before the Gas City backend is built.
 
 ## The `bd` adapter
 

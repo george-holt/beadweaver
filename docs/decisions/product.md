@@ -78,3 +78,53 @@ Facts found against real `bd` 1.2.2 on Windows (a throwaway `bd init` workspace)
   until the next event or a manual refresh. Chosen over polling or diffing
   payloads; revisit if it bites.
 - First workspace folder only; multi-root is still an open question.
+
+## BeadWeaver v2 technical design is the governing spec (2026-10-03, bw-wurv)
+
+The user supplied *BeadWeaver — Technical Design (v2)* (authored 2026-10-02), kept verbatim at
+[design/source/technical-design-v2.md](../design/source/technical-design-v2.md). It reframes
+the product: a **dispatcher** made of a VS Code cockpit plus a Gas City pack, over two backends
+— **lite** (beads only, any OS including native Windows) and **Gas City** (WSL 2) — sharing one
+set of bead conventions (`dispatch-*` labels, `draft`, `formula:*`, footprint and handoff
+metadata). The first release is **Lite v0 on Windows**. A comparison against the repo on
+2026-10-03 found the built code (backend interface, `bd` adapter, Issues tree and list) reusable
+but none of v2's dispatch behaviour present, and five conflicts with existing decisions. The
+user's answers, same day:
+
+1. **Audience.** Beads users broadly becomes a *lower priority*, not dropped. It supersedes the
+   "audience is Beads users broadly" emphasis of
+   [Audience, jobs and MVP](#audience-jobs-and-mvp-2026-10-01-bw-c5g) and its "MVP is job 1":
+   the first release is now Lite v0 (job 2, agent supervision, made concrete). Onboarding for
+   strangers, create/edit/close, multi-root and other editors move to backlog.
+2. **Merge mode: support both.** A setting with values `human` (default; v2's "George merges")
+   and `auto` (agent merges and closes, as `/bead` does today; later v2's narrow automated
+   refinery). In `human` mode a session stops at `dispatch-needs-merge` and never merges or
+   closes; something that watches `main` closes the bead after the human's merge. Both modes
+   use the same labels, so switching changes behaviour, not data.
+3. **Hooks: project-local, globals untouched.** Dispatch conventions are implemented as scripts
+   in this repo wired through the project `.claude/settings.json`, so other projects using the
+   global `~/.claude` hooks are not disturbed. Caveat recorded: Claude Code *merges* global and
+   project hooks — local hooks add, they cannot disable globals. Known interaction: the global
+   stop guard blocks a session that still owns an open bead, which a `human`-mode session at
+   needs-merge does; the planned answer is that the session hands off via
+   `bd-session-release.js` (its done/remaining/verification fields approximate v2's handoff
+   metadata). The global close guard (merged before close) matches v2. Any further conflict gets
+   a narrow, project-config-keyed opt-out in the global hook as its own bead, never a fork. The
+   extension depends only on bead data, never on which hooks wrote it, so a user with no hooks
+   still gets lite mode.
+4. **Backlog review** — approved; proposed by this bead and applied after user approval.
+5. **Gas Town is reached through Gas City.** Per Gas City's "Coming from Gas Town" doc, Gas
+   City is the platform Gas Town's machinery was extracted into, Gas Town now runs as a pack on
+   it, and both share the beads data model (`gt` maps to `gc` + `bd`). So a Gas City backend
+   gives Gas Town compatibility; no separate Gas Town backend. This narrows
+   [Gas Town and Gas City shape the backend interface now](#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g)
+   to Gas City, and the research spike to v2's still-open questions.
+6. **The pack lives in this repo** (under `pack/` when it exists), so one bead can change a
+   convention in both the extension and the pack. Split later only if needed.
+
+Unchanged: the backend interface rule (views never call `bd` directly), the private-repo /
+no-publishing rule, no outcome layer, and the Autonomous-local git profile *for this repo's own
+development* — merge mode (2) governs beads the cockpit dispatches.
+
+Revisit if: lite v0's gate (a week of parallel beads launched from the cockpit with no
+collisions) fails for a reason the conventions cannot fix, or the WSL 2 move is abandoned.

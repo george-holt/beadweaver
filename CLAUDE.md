@@ -94,7 +94,8 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 ## Read first
 
 - [docs/design/](docs/design/index.md) — the spec, one page per topic: what Beadweaver is and
-  how it is meant to work. Pre-implementation: it states intent, not working behaviour.
+  how it is meant to work, governed by the v2 technical design kept at
+  docs/design/source/. Partly built; each page marks what is *(not built)*.
 - [docs/decisions.md](docs/decisions.md) — standing reference: why things are the way they
   are. Dated per-bead entries live under [docs/decisions/](docs/decisions/index.md), one file
   per area; see "Chronological log" in decisions.md for where a new entry goes.
@@ -164,10 +165,12 @@ terminals set and which otherwise makes the downloaded binary reject its own fla
 
 ## Architecture Overview
 
-A VS Code extension (TypeScript) for Beads users. Views and commands talk only to a
-backend/provider interface; the `bd` CLI adapter (driving `bd ... --json`) is its first
-implementation, and Gas Town / Gas City backends plug in later. Pre-implementation — see
-[docs/design/architecture.md](docs/design/architecture.md).
+A dispatcher for running beads concurrently with AI agents: a VS Code cockpit (TypeScript) plus
+a Gas City pack (in this repo, `pack/`), over a *lite* backend (beads only, the extension
+launches `/bead` sessions) and a *Gas City* backend (WSL 2), sharing one set of bead conventions
+([docs/design/conventions.md](docs/design/conventions.md)). Views talk only to a backend
+interface; the `bd` CLI adapter (`bd ... --json`) is built and read-only. First release: Lite
+v0 on Windows. See [docs/design/architecture.md](docs/design/architecture.md).
 
 ## Conventions & Patterns
 

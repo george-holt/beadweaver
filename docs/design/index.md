@@ -5,19 +5,29 @@ one topic per page — rather than one large document. Why each choice was made
 lives in the [decisions log](../decisions.md); this spec states *what*, and
 links to the *why*.
 
-**Status: pre-implementation.** No extension code exists yet. Everything in
-these pages is intended design, not a description of working software — per
-[verification.md §1](../verification.md#what-the-claim-is-about-is-a-second-axis),
-a page here proves what the design intends, never what the system does. When
-a page's content is built, note the code that implements it.
+**Governing input:** [BeadWeaver — Technical Design (v2)](source/technical-design-v2.md),
+kept verbatim ([decision](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
+The pages below are the maintained spec: they restate the parts in near-term scope, record this
+repo's refinements of v2 (merge mode, hooks, where the pack lives), and say what is built. For
+later rollout phases (Gas City formulas, verify step, validation tiers, advisors, depth ladder)
+v2 itself is the spec until a page here takes the topic over.
+
+**Status: partly built.** The extension skeleton, the backend interface, the `bd` adapter and
+two read-only views (Issues tree, Issues list) exist — see [architecture.md](architecture.md).
+None of the dispatch behaviour in [conventions.md](conventions.md) or
+[lite-v0.md](lite-v0.md) is built. Per
+[verification.md §1](../verification.md#what-the-claim-is-about-is-a-second-axis), a page here
+proves what the design intends, never what the system does.
 
 ## Pages
 
 | page | covers |
 |---|---|
-| [product.md](product.md) | audience, the four jobs, MVP scope, non-goals |
-| [architecture.md](architecture.md) | the backend/provider interface, the `bd` adapter, how views get data |
-| [mvp.md](mvp.md) | the first release's features, mapped to beads |
+| [product.md](product.md) | what Beadweaver is (the dispatcher), goals, non-goals, audience, rollout |
+| [conventions.md](conventions.md) | the shared bead contract: lifecycle labels, footprints, handoff metadata, merge mode, hooks |
+| [lite-v0.md](lite-v0.md) | the first release: lite backend on Windows, its features mapped to beads |
+| [architecture.md](architecture.md) | backends, the backend interface, the `bd` adapter, the built views, the pack |
+| [bd-ui.md](bd-ui.md) | the generic human-friendly `bd` UI (lower priority since v2) |
 
 ## How to maintain this spec
 
@@ -30,3 +40,5 @@ a page's content is built, note the code that implements it.
   don't drift.
 - **Mark the unbuilt.** Anything described but not implemented is labelled
   *(not built)* so nobody reads intent as status.
+- **Don't edit the source document.** Deviations from v2 are recorded on the
+  topic pages and in the decisions log.

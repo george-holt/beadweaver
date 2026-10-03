@@ -1,0 +1,26 @@
+# Generic bd UI (lower priority)
+
+[Spec index](index.md) · Epic: `bw-1vx` · Rationale:
+[decisions/product.md](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+
+*(partly built — rows marked)*
+
+Working with Beads issues from VS Code without the CLI: job 1 of the pre-v2 framing, and the
+pre-v2 MVP. Since v2 it is **lower priority**: the first release is [Lite v0](lite-v0.md). The
+skeleton, adapter and Issues views below are the base Lite v0 builds on; the rest is backlog.
+
+| feature | bead | depends on |
+|---|---|---|
+| Extension skeleton: TypeScript, build, tests, F5 debugging, CI *(built)* | `bw-1vx.1` | — |
+| `bd` CLI adapter behind the backend interface ([architecture](architecture.md)) *(built)* | `bw-1vx.2` | 1vx.1 (and `bw-7hi` findings for the interface) |
+| Issues tree view in the sidebar *(built)* | `bw-1vx.3` | 1vx.2 |
+| Issues list in an editor tab *(built)* | `bw-1vx.8` | 1vx.3 |
+| List: status dot, age, search, Active/status filter, agent badge *(built)* | `bw-1vx.9` | 1vx.8 |
+| List: user-defined groups | `bw-1vx.10` | 1vx.9 |
+| Ready-work view (`bd ready`) | `bw-1vx.4` | 1vx.2 |
+| Issue detail panel | `bw-1vx.5` | 1vx.2 |
+| Create / update / close issues | `bw-1vx.6` | 1vx.2 |
+| Demo of the user-visible result (epic rule) | `bw-1vx.7` | 1vx.3–1vx.6 |
+
+The bead store is authoritative for status and scope; this table is a map,
+not a status report. Check `bd show <id>` before relying on it.

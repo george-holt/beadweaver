@@ -1,28 +1,22 @@
 # Beadweaver
 
-A VS Code extension for working with [Beads](https://github.com/steveyegge/beads) (`bd`) —
-browse, track, and manage issues without leaving the editor.
+A VS Code cockpit for running [Beads](https://github.com/steveyegge/beads) (`bd`) work
+concurrently with AI agents — launch ready beads, keep parallel work from colliding, and surface
+only what needs a human: questions, failures, merge-ready work and stalls.
 
-Beadweaver is for **Beads users broadly**, not just its author. It drives the `bd` CLI; it does
-not replace it or reimplement Beads storage or sync.
+It drives the `bd` CLI; it does not replace it or reimplement Beads storage or sync.
 
 ## What it is meant to do
 
-Four jobs, in order of priority:
+- **Lite backend** (first): beads only, on any OS including native Windows. The extension
+  launches `/bead` sessions in VS Code terminals, under a concurrency cap, after an eligibility
+  and file-footprint check.
+- **Gas City backend** (later, WSL 2): the same cockpit as a client of
+  [Gas City](https://github.com/gastownhall/gascity), with a pack that adds footprints, draft-gated
+  planning and advisors. Gas Town users are covered through Gas City.
+- A human merge gate by default, with automated merging as an option.
 
-1. **Human-friendly bd UI** — browse, filter, create, edit and close issues without the CLI.
-   **This is the MVP** (epic `bw-1vx`).
-2. **Supervise AI agents** — see which agents have claimed which beads, their progress and
-   notes, and stale claims; steer by releasing, reprioritizing or commenting.
-3. **Planning views** — dependency graph, epic progress, ready work, status board.
-4. **Code ↔ issue linking** — link beads to branches, worktrees, commits and files, and jump
-   between them.
-
-### Gas Town and Gas City
-
-Support for Gas Town and Gas City is planned, at lower priority than core Beads integration.
-They already shape the architecture: views talk to a backend interface, with the `bd` CLI as its
-first implementation, so those backends can plug in later.
+A friendly general-purpose `bd` UI for all Beads users is a later, lower-priority goal.
 
 The full spec is in [docs/design/](docs/design/index.md).
 

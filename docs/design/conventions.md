@@ -1,0 +1,105 @@
+# Bead conventions (the shared contract)
+
+[Spec index](index.md) · Rationale:
+[decisions/product.md](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+· Source: [v2 §Bead lifecycle](source/technical-design-v2.md#bead-lifecycle),
+[§Contention](source/technical-design-v2.md#contention-footprints-and-pools),
+[§Polecat formulas](source/technical-design-v2.md#polecat-formulas)
+
+*(not built — no code reads or writes any of these labels or metadata keys yet)*
+
+Both backends read and write the same bead state, so moving from lite to Gas City changes
+nothing in the data. **These conventions are the contract; backends differ only in what
+executes them.** Everything here lives in `bd` (status, labels, metadata) — no side database.
+
+## Lifecycle
+
+Every dispatched bead carries exactly one `dispatch-*` label, set only by the dispatcher (lite:
+the extension and its project hooks; Gas City: the pack's orders and formula steps).
+
+| state | bd status | label | footprint held | eligible | leaves by |
+|---|---|---|---|---|---|
+| Draft | open | `draft` | no | no | human removes the label |
+| Eligible | open | — | no | yes | dispatcher launches it |
+| Running | in_progress | `dispatch-running` | yes | no | session finishes, stalls, times out, or is cancelled |
+| Needs input | in_progress | `dispatch-needs-input` | yes | no | human answers (resume) or takes over |
+| Failed | in_progress | `dispatch-failed` | yes | no | human rewrites the bead and clears the label, or takes over |
+| Awaiting merge | in_progress | `dispatch-needs-merge` | yes | no | merge detected on `main` |
+| Human-owned | in_progress | `dispatch-human` | yes | no | human finishes or hands back |
+| Merged | closed | — | released | no | terminal |
+
+Invariants:
+
+- The dispatcher only considers beads with no `draft` and no `dispatch-*` label, whatever
+  `bd ready` returns.
+- A failed bead re-enters the queue on its own only if retry allows it (default: no retry), and
+  releases its footprint only when the human abandons it or clears the label.
+- When the bead's merge commit is detected on `main`, the dispatcher closes the bead citing that
+  commit, releases the footprint and removes the worktree.
+
+## Eligibility
+
+All must hold ([v2 §Selection](source/technical-design-v2.md#selection-and-ranking)):
+
+1. returned by `bd ready --json` (open, no open blockers);
+2. no `draft` or `dispatch-*` label;
+3. declares a footprint, and it overlaps no bead in a held state;
+4. its resource pools (`pool:*` labels) have a free slot;
+5. has acceptance criteria — a bead without them is flagged for the human, not launched.
+
+## Footprints
+
+- A set of path globs in the bead's metadata. **No footprint, no launch.**
+- No reservation table: held footprints are found by querying beads in held states.
+- Overlap with a held footprint refuses the launch; paths marked as hotspots serialize.
+- After verify, drift widens the footprint to the files actually changed.
+- `/plan-epic` already writes a per-bead footprint, but as prose in the description. Lite v0
+  needs it machine-readable. **Open:** the metadata format and the `contention.yaml` schema
+  (v2 open question).
+
+## Handoff metadata
+
+Written to the bead by the session's last step, for every outcome:
+
+| key | content |
+|---|---|
+| `outcome` | `done`, `blocked` or `needs-input` |
+| `summary` | what was built, a few sentences |
+| `question` | required when `needs-input` |
+| `tests_touched` | existing tests changed, skipped or removed, each with a reason |
+| `handoff` | what was tried, where it got stuck, what's next |
+
+## Merge mode
+
+*Refinement of v2* ([decision](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
+A setting, per project with a per-bead override; values:
+
+- **`human`** (default). The session stops at `dispatch-needs-merge`: no merge, close, push, or
+  edits to other beads. The human merges; the dispatcher detects the merge on `main` and closes
+  the bead. This is v2's behaviour. Detection-then-auto-close answers v2's open question "is
+  auto-closing acceptable?" with yes — an inference from the merge-mode answer, to confirm.
+- **`auto`**. The session merges and closes itself, as `/bead` does under this repo's
+  Autonomous-local profile today. Later, v2's narrow automated refinery (green, in footprint, no
+  test changes) decides per bead.
+
+Both use the same labels; switching changes behaviour, not data.
+
+## Hooks and the existing claim conventions
+
+The author's global Claude Code hooks (`~/.claude/hooks/`) already stamp and enforce their own
+state: status `in_progress` plus `metadata.claude_session_id` on claim, `git_workspaces` /
+`git_branch` for the bead's worktree, a stop guard, a merged-before-close guard, and automatic
+worktree cleanup. They serve other projects too and **are not changed** for Beadweaver.
+
+- Dispatch behaviour is implemented as **project-local** hooks and scripts in this repo, wired
+  through the project `.claude/settings.json`.
+- Claude Code merges global and project hooks: local hooks add, they cannot switch globals off.
+  Known interaction: the global stop guard blocks a session that still owns an open bead, which
+  a `human`-mode session at needs-merge does. Planned answer: the session hands off with
+  `bd-session-release.js`, which releases ownership and records done / remaining /
+  verification. The global close guard (merged before close) agrees with v2.
+- Any further conflict gets a narrow opt-out in the global hook keyed on project config, as its
+  own bead.
+- **The extension reads bead data only** — labels and metadata — and never assumes which hooks
+  wrote them. The existing Agent badge (`claude_session_id`, see
+  [architecture.md](architecture.md)) is the one place it reads a global-hook key today.

@@ -1,40 +1,72 @@
 # Product
 
-[Spec index](index.md) · Rationale: [decisions/product.md](../decisions/product.md)
+[Spec index](index.md) · Rationale:
+[decisions/product.md](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+· Source: [v2 §Overview](source/technical-design-v2.md#overview)
 
 ## What it is
 
-A VS Code extension for working with [Beads](https://github.com/steveyegge/beads)
-(`bd`) issue tracking from inside the editor, for **Beads users broadly**.
-Later, the same extension should also work with Gas Town and Gas City.
+A **dispatcher** for running ready, well-specified beads concurrently with AI agents: a VS Code
+**cockpit** plus a Gas City **pack**, over one of two backends that share the same bead
+conventions ([conventions.md](conventions.md)):
 
-## The four jobs
+- **Lite** — needs only `bd`; the extension launches `/bead` sessions in VS Code terminals.
+  Runs anywhere, including native Windows. Interactive only: sessions and timers end when VS
+  Code closes.
+- **Gas City** — in WSL 2; Gas City's controller runs agent sessions (polecats) and the pack
+  adds what Gas City lacks. Gas Town compatibility comes through this backend: Gas Town runs as
+  a pack on Gas City and shares its beads data.
 
-| # | job | what it means | status |
-|---|---|---|---|
-| 1 | **Human-friendly bd UI** | browse, filter, create, edit and close issues without the CLI | MVP — epic `bw-1vx` *(not built)* |
-| 2 | **Supervise AI agents** | see which agents have claimed which beads, their progress and notes, stale claims; steer (release, reprioritize, comment) | later — epic `bw-lam` *(not built)* |
-| 3 | **Planning views** | dependency graph, epic progress, ready work, status board | later — epic `bw-1wr` *(not built)* |
-| 4 | **Code ↔ issue linking** | link beads to branches, worktrees, commits and files; jump between them; show the current branch's bead | later — epic `bw-983` *(not built)* |
+The extension uses Gas City when a city's supervisor is reachable and lite otherwise, with a
+setting to force either *(not built)*.
 
-Gas Town support (`bw-n4c`) and Gas City support (`bw-hs8`)
-come after the research spike `bw-7hi`.
+## Goals
 
-## Who it must work for
+- Run ready beads concurrently — 2 at first, toward 5–10 — without file or GPU collisions.
+- Surface only what needs the human: questions, failures, merge-ready work, stalls.
+- Rank work by dependency structure plus judged end-user value and flywheel effect.
+- Let the human dive into, or take over, any agent session.
+- Stay compatible with Gas Town and Gas City concepts, terminology and data.
 
-Strangers, not just the author. So it must handle, without confusion:
+## Non-goals (v1)
 
-- `bd` not installed, or not on `PATH`;
-- a folder with no `.beads/` workspace;
-- multi-root workspaces;
-- other editors built on VS Code (Cursor, Windsurf, VSCodium) — the eventual
-  Open VSX target.
+- AI creating or restructuring beads without review — AI-planned beads land as `draft`.
+- Unattended or scheduled work in lite mode.
+- Gas City on native Windows; lite covers Windows.
+- Building our own orchestrator.
+- An outcome layer above epics; replacing `bd` or reimplementing its storage.
+- Publishing — no marketplace release until the user explicitly asks
+  ([decision](../decisions/process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-bw-c5g)).
 
-## Non-goals
+v2 lists "an automated refinery; George merges" as a non-goal. This repo refines it: merge mode
+is `human` by default with `auto` supported ([conventions.md](conventions.md#merge-mode)).
 
-- **No outcome layer.** Beadweaver works with built-in Beads types; it does
-  not add an outcome type above epics.
-- **Not a replacement for `bd`.** It drives `bd`; it does not reimplement
-  Beads storage or sync.
-- **Not published yet.** No marketplace release until the user explicitly
-  asks ([decision](../decisions/process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-bw-c5g)).
+## Audience
+
+The primary user is the author, acting as the human orchestrator (Gas City's *mayor*). **Beads
+users broadly** remain an audience but a lower priority: the generic `bd` UI
+([bd-ui.md](bd-ui.md)) and stranger-proofing (`bd` missing, no `.beads/`, multi-root, Cursor /
+Windsurf / VSCodium) are backlog. Design choices should not foreclose them — in particular the
+extension depends only on bead data, not on the author's global Claude Code hooks.
+
+## Rollout
+
+From [v2 §v1 scope and rollout](source/technical-design-v2.md#v1-scope-and-rollout); each phase
+is gated on evidence before the next starts.
+
+| # | phase | gate |
+|---|---|---|
+| 1 | **Lite v0 on Windows** — [lite-v0.md](lite-v0.md) | a week of parallel beads launched from the cockpit, no collisions |
+| 2 | Migrate to WSL 2 (separate migration plan) | one bead landed through stock Gas City |
+| 3 | Stock Gas City by hand | five beads landed; attach, peek, reset are comfortable |
+| 4 | Pack v1 and the Gas City backend | a week of parallel work, no collisions, no change to bead data |
+| 5 | Resource pools (`pool:local-model`) | no GPU contention |
+| 6 | Advisors, ranking, `bead-reviewed`, retry | recommendations the human would mostly have chosen |
+| 7 | Validation tiers (opt-in) | one heavy run no later merge invalidated |
+
+## The earlier four jobs
+
+The pre-v2 framing (2026-10-01) had four jobs: (1) a human-friendly `bd` UI, (2) supervising AI
+agents, (3) planning views, (4) code ↔ issue linking. v2 makes (2) the product; (3) survives as
+the cockpit's graph, queue and drafts views; (4) as "open the code" and the merge watcher; (1)
+is [bd-ui.md](bd-ui.md).
