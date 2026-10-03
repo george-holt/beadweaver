@@ -6,7 +6,9 @@
 [§Contention](source/technical-design-v2.md#contention-footprints-and-pools),
 [§Polecat formulas](source/technical-design-v2.md#polecat-formulas)
 
-*(not built — no code reads or writes any of these labels or metadata keys yet)*
+*(partly built — `src/dispatch/conventions.ts` names the labels and keys and
+`src/dispatch/footprint.ts` parses and compares footprints; nothing yet reads or writes them
+on a bead)*
 
 Both backends read and write the same bead state, so moving from lite to Gas City changes
 nothing in the data. **These conventions are the contract; backends differ only in what
@@ -57,8 +59,22 @@ All must hold ([v2 §Selection](source/technical-design-v2.md#selection-and-rank
 - Overlap with a held footprint refuses the launch; paths marked as hotspots serialize.
 - After verify, drift widens the footprint to the files actually changed.
 - `/plan-epic` already writes a per-bead footprint, but as prose in the description. Lite v0
-  needs it machine-readable. **Open:** the metadata format and the `contention.yaml` schema
-  (v2 open question).
+  needs it machine-readable — the format below.
+
+**Format** (answers v2's footprint-format open question; code: `src/dispatch/footprint.ts`,
+names: `src/dispatch/conventions.ts`):
+
+- `metadata.footprint` is a **JSON array of path globs** relative to the repo root, e.g.
+  `["src/dispatch/**", "docs/design/conventions.md"]`. Absent, empty, malformed, absolute,
+  `..`-escaping or unsupported-syntax entries are refused with a reason — no footprint, no launch.
+- Syntax: `/`-separated segments; `*` and `?` within a segment; a whole-segment `**` matches zero
+  or more segments. No braces, classes or negation. A glob whose last segment is a plain name
+  also covers everything beneath it (`src/dispatch` is the directory); a wildcard last segment
+  names files only. Case-insensitive; `\` is read as `/`.
+- Two footprints **overlap** if some path could match both (pure check, unit-tested for
+  identical, nested and disjoint globs). **v0: any overlap refuses the launch.** The
+  `contention.yaml` hotspot schema is deferred, not answered: v2 resolves footprints against
+  it and serializes hotspots, v0 has no hotspots.
 
 ## Handoff metadata
 

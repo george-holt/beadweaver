@@ -151,3 +151,21 @@ merge mode goes through the same gate via a project-local hook. Spec:
 
 Revisit if: per-AC evidence proves too noisy to be useful, or a criterion class keeps passing
 verify and failing review — that is the signal to bring `bead-reviewed` forward.
+
+## Footprint format: JSON array of globs, any overlap refuses (2026-10-03, bw-ctfp)
+
+v2 left the footprint's metadata format open and resolves footprints against a
+`contention.yaml` of hotspots. Lite v0 needs a machine-readable footprint now, and
+`/plan-epic` only wrote prose.
+
+Decided: `metadata.footprint` is a JSON array of repo-relative path globs (`*`, `?`, `**`; no
+braces, classes or negation), compared by a dependency-free pure check in
+`src/dispatch/footprint.ts` — two footprints overlap if some path could match both, and in v0
+any overlap refuses the launch. `contention.yaml` hotspots are deferred. No glob library: the
+syntax is small and the check must answer "could both match", which matchers (path → bool) do
+not. A glob ending in a plain name also covers what is beneath it, so `src/dispatch` is the
+directory; a wildcard last segment names files only. Spec:
+[conventions.md](../design/conventions.md#footprints).
+
+Revisit if: refusing every overlap serializes too much work (the signal to build hotspots), or
+authors need syntax the check rejects.
