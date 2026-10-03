@@ -13,7 +13,9 @@ It drives the `bd` CLI; it does not replace it or reimplement Beads storage or s
   and file-footprint check.
 - **Gas City backend** (later, WSL 2): the same cockpit as a client of
   [Gas City](https://github.com/gastownhall/gascity), with a pack that adds footprints, draft-gated
-  planning and advisors. Gas Town users are covered through Gas City.
+  planning and advisors.
+- **Gas Town backend** (later): turn-key for people already running
+  [Gas Town](https://github.com/gastownhall/gastown) — no Gas City setup to learn.
 - A human merge gate by default, with automated merging as an option.
 
 A friendly general-purpose `bd` UI for all Beads users is a later, lower-priority goal.

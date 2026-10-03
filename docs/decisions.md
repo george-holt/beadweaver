@@ -34,9 +34,10 @@ types (epic, feature, task, bug, chore, spike, decision). —
 
 ## Architecture
 
-**Views go through a backend interface; lite first, Gas City second.** No
-separate Gas Town backend: Gas Town runs as a pack on Gas City and shares its
-beads data. —
+**Views go through a backend interface; lite first, then Gas City and a
+turn-key Gas Town backend.** Gas Town users must not need to know Gas City
+particulars, so Gas Town keeps its own backend even if it reuses Gas City's
+underneath. —
 [product.md](decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g),
 narrowed by
 [product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)

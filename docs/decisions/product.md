@@ -113,14 +113,19 @@ user's answers, same day:
    extension depends only on bead data, never on which hooks wrote it, so a user with no hooks
    still gets lite mode.
 4. **Backlog review** — approved; proposed by this bead and applied after user approval.
-5. **Gas Town is reached through Gas City.** Per Gas City's "Coming from Gas Town" doc, Gas
-   City is the platform Gas Town's machinery was extracted into, Gas Town now runs as a pack on
-   it, and both share the beads data model (`gt` maps to `gc` + `bd`). So a Gas City backend
-   gives Gas Town compatibility; no separate Gas Town backend. This narrows
-   [Gas Town and Gas City shape the backend interface now](#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g)
-   to Gas City, and the research spike to v2's still-open questions.
+5. **Gas Town keeps its own backend and epic, and must be turn-key.** Per Gas City's "Coming
+   from Gas Town" doc, Gas City is the platform Gas Town's machinery was extracted into, Gas
+   Town now runs as a pack on it, and both share the beads data model (`gt` maps to `gc` +
+   `bd`). The agent proposed folding Gas Town into the Gas City backend on that basis; **the
+   user rejected it**: someone already running Gas Town should not have to know or configure
+   any Gas City particulars, so Gas Town support is a separate, turn-key backend (epic
+   `bw-n4c`), even if it shares implementation with the Gas City backend underneath. Both stay
+   behind Lite v0 in priority. The research spike `bw-7hi` narrows to v2's still-open questions
+   for both.
 6. **The pack lives in this repo** (under `pack/` when it exists), so one bead can change a
    convention in both the extension and the pack. Split later only if needed.
+7. **The WSL 2 migration is tracked in this repo**, as its own epic, lower priority than Lite v0
+   and ahead of the Gas City backend that depends on it (rollout phase 2).
 
 Unchanged: the backend interface rule (views never call `bd` directly), the private-repo /
 no-publishing rule, no outcome layer, and the Autonomous-local git profile *for this repo's own

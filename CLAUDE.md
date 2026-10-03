@@ -167,7 +167,8 @@ terminals set and which otherwise makes the downloaded binary reject its own fla
 
 A dispatcher for running beads concurrently with AI agents: a VS Code cockpit (TypeScript) plus
 a Gas City pack (in this repo, `pack/`), over a *lite* backend (beads only, the extension
-launches `/bead` sessions) and a *Gas City* backend (WSL 2), sharing one set of bead conventions
+launches `/bead` sessions), a *Gas City* backend (WSL 2) and a turn-key *Gas Town* backend,
+sharing one set of bead conventions
 ([docs/design/conventions.md](docs/design/conventions.md)). Views talk only to a backend
 interface; the `bd` CLI adapter (`bd ... --json`) is built and read-only. First release: Lite
 v0 on Windows. See [docs/design/architecture.md](docs/design/architecture.md).

@@ -8,14 +8,17 @@
 
 A **dispatcher** for running ready, well-specified beads concurrently with AI agents: a VS Code
 **cockpit** plus a Gas City **pack**, over one of two backends that share the same bead
-conventions ([conventions.md](conventions.md)):
+conventions ([conventions.md](conventions.md)), plus a turn-key Gas Town backend:
 
 - **Lite** — needs only `bd`; the extension launches `/bead` sessions in VS Code terminals.
   Runs anywhere, including native Windows. Interactive only: sessions and timers end when VS
   Code closes.
 - **Gas City** — in WSL 2; Gas City's controller runs agent sessions (polecats) and the pack
-  adds what Gas City lacks. Gas Town compatibility comes through this backend: Gas Town runs as
-  a pack on Gas City and shares its beads data.
+  adds what Gas City lacks.
+- **Gas Town** — for people already running Gas Town: **turn-key**, with no Gas City particulars
+  to learn or configure. Its own backend and epic (`bw-n4c`), even though Gas Town now runs as a
+  pack on Gas City and may share implementation with the Gas City backend underneath
+  ([decision](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
 
 The extension uses Gas City when a city's supervisor is reachable and lite otherwise, with a
 setting to force either *(not built)*.
@@ -57,7 +60,7 @@ is gated on evidence before the next starts.
 | # | phase | gate |
 |---|---|---|
 | 1 | **Lite v0 on Windows** — [lite-v0.md](lite-v0.md) | a week of parallel beads launched from the cockpit, no collisions |
-| 2 | Migrate to WSL 2 (separate migration plan) | one bead landed through stock Gas City |
+| 2 | Migrate to WSL 2 (tracked in this repo, after Lite v0) | one bead landed through stock Gas City |
 | 3 | Stock Gas City by hand | five beads landed; attach, peek, reset are comfortable |
 | 4 | Pack v1 and the Gas City backend | a week of parallel work, no collisions, no change to bead data |
 | 5 | Resource pools (`pool:local-model`) | no GPU contention |
