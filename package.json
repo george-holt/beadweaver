@@ -24,9 +24,13 @@
     "commands": [
       { "command": "beadweaver.ping", "title": "Beadweaver: Ping" },
       { "command": "beadweaver.refreshIssues", "title": "Beadweaver: Refresh Issues", "icon": "$(refresh)" },
+      { "command": "beadweaver.openBead", "title": "Beadweaver: Open Bead" },
       { "command": "beadweaver.openIssuesList", "title": "Beadweaver: Open Issues List", "icon": "$(list-flat)" }
     ],
     "menus": {
+      "commandPalette": [
+        { "command": "beadweaver.openBead", "when": "false" }
+      ],
       "view/title": [
         { "command": "beadweaver.openIssuesList", "when": "view == beadweaver.issues", "group": "navigation@1" },
         { "command": "beadweaver.refreshIssues", "when": "view == beadweaver.issues", "group": "navigation@2" }

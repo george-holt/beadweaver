@@ -117,7 +117,7 @@ again focuses it.
 It reads through `IssuesTreeProvider.load()` and re-reads on the provider's
 `onDidChangeTreeData`, so it shares the refresh button, the `.beads` watcher and the
 own-read quiet window (reading `bd` directly would re-trigger the watcher in a loop). No row
-click action yet: the detail panel is `bw-1vx.5`.
+click action yet; clicking an Issues *tree* item opens the bead panel (below).
 
 Session-Manager-style features (bw-1vx.9), modelled on Claude Code's Session Manager list:
 
@@ -135,6 +135,28 @@ Session-Manager-style features (bw-1vx.9), modelled on Claude Code's Session Man
   as source, into the webview script, so the page runs the code the tests run.
 
 User-defined groups are `bw-1vx.10`.
+
+## Bead panel (bw-1vx.5)
+
+Clicking an issue in the Issues tree runs `beadweaver.openBead <id>` (hidden from the palette; it
+needs an id). [src/views/beadPanel.ts](../../src/views/beadPanel.ts) opens one editor tab per bead
+(a second open focuses it), reads it with `backend.show(id)` and re-reads on the provider's
+`onDidChangeTreeData`. [src/views/beadPanelHtml.ts](../../src/views/beadPanelHtml.ts) renders a
+static page (CSP `default-src 'none'`, no script, every value through `esc`): status line, dispatch
+label and other labels, description, acceptance criteria, notes, parent and dependencies, the
+**handoff** (outcome, summary, question, handoff text, per-criterion `ac_evidence` met / not met
+beside the criterion text, `tests_touched`), **verify**, **footprint** and remaining metadata.
+[src/views/beadPanelModel.ts](../../src/views/beadPanelModel.ts) holds the pure parsing; a bead
+with no handoff, footprint or verify data shows "No … recorded" lines, and malformed handoff JSON
+is shown as a problem line rather than thrown.
+
+- **Footprint vs changed files:** changed files come from `git diff --name-only main...bead/<id>`
+  run in the workspace folder (`gitChangedFiles`); when that branch does not exist they are
+  "not available". Each file is classed inside/outside the footprint with `globsOverlap`.
+- **Verify results *(not built)*:** nothing writes verify results yet
+  ([conventions.md](conventions.md#verify)). The panel shows `metadata.verify` verbatim if present
+  and otherwise "No verify results recorded"; the key name is a placeholder the verify bead should
+  confirm or rename (`META_VERIFY` in beadPanelHtml.ts).
 
 ## Open questions
 

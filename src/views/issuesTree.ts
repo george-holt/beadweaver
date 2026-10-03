@@ -94,6 +94,7 @@ export class IssuesTreeProvider implements vscode.TreeDataProvider<IssueNode> {
         item.description = [`P${issue.priority}`, issue.issueType, issue.assignee].filter(Boolean).join(' · ');
         item.tooltip = `${issue.id}: ${issue.title}\n${issue.status} · P${issue.priority} · ${issue.issueType}`;
         item.contextValue = 'issue';
+        item.command = { command: 'beadweaver.openBead', title: 'Open Bead', arguments: [issue.id] };
         return item;
       }
       case 'message':

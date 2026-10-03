@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
+import { BeadPanel, gitChangedFiles } from './views/beadPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 
@@ -28,14 +29,18 @@ function watchBeads(provider: IssuesTreeProvider): vscode.Disposable {
 export interface BeadweaverApi {
   issuesProvider: IssuesTreeProvider;
   openIssuesList(): IssuesListPanel;
+  openBead(id: string): BeadPanel;
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
-  const provider = new IssuesTreeProvider(() => {
+  const getBackend = () => {
     const folder = beadsFolder();
     return folder ? new BdBackend(folder.uri.fsPath, execBd) : undefined;
-  });
+  };
+  const provider = new IssuesTreeProvider(getBackend);
   const openIssuesList = () => IssuesListPanel.show(() => provider.load(), provider.onDidChangeTreeData);
+  const openBead = (id: string) =>
+    BeadPanel.show(id, getBackend, gitChangedFiles(beadsFolder()?.uri.fsPath ?? '.'), provider.onDidChangeTreeData);
   let watching = watchBeads(provider);
 
   context.subscriptions.push(
@@ -49,11 +54,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => provider.refresh()),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
+    vscode.commands.registerCommand('beadweaver.openBead', (id: string) => openBead(id)),
     vscode.commands.registerCommand('beadweaver.ping', () => {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, openIssuesList };
+  return { issuesProvider: provider, openIssuesList, openBead };
 }
 
 export function deactivate(): void {}

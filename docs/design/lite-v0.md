@@ -25,7 +25,8 @@ with no collisions.
 | Merge watcher | detect a bead's merge on `main`; close, release, clean up — only if it was verified; otherwise flag it | not built |
 | Takeover | focus the session's terminal; mark the bead `dispatch-human` | not built |
 | Graph | state colours, footprint conflicts | not built |
-| Attention inbox, queue, merge queue, bead panel | views from [v2 §Cockpit](source/technical-design-v2.md#cockpit) | not built |
+| Bead panel (rung 1: status, handoff, footprint) | [architecture.md](architecture.md#bead-panel-bw-1vx5); verify results await the verify step | built (bw-1vx.5) |
+| Attention inbox, queue, merge queue | views from [v2 §Cockpit](source/technical-design-v2.md#cockpit) | not built |
 
 Not in lite: scheduling, the cache refinery, advisors (on-demand calls at most), unattended work.
 

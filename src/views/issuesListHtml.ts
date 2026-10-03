@@ -1,11 +1,9 @@
 import { Issue } from '../backend/types';
 import { claudeSessionOf, isActiveStatus, relativeAge, rowVisible } from './issuesListModel';
+import { esc } from './html';
 import { statusRank } from './issuesTree';
 
 export type ListState = { kind: 'issues'; issues: Issue[] } | { kind: 'message'; text: string };
-
-const esc = (v: unknown): string =>
-  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 const COLUMNS: { key: string; label: string }[] = [
   { key: 'id', label: 'ID' },
