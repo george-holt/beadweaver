@@ -65,6 +65,17 @@ for lite dispatch also live in this repo
   shell, so `execBd` uses `shell: true` there. That is why `show` rejects ids
   outside `[A-Za-z0-9._-]`, and why cmd.exe's exit code 9009 maps to `bd-missing`.
 
+- **Writes (bw-rmar, bd 1.2.2)**: `addLabel`, `removeLabel`, `setMetadata`, `setStatus`, `close`
+  (`bd label add|remove`, `bd update --set-metadata|--status`, `bd close`, all `--json`). Each
+  resolves only when bd's own JSON response confirms the change, else `bad-output`; an empty `[]`
+  response (bd exits 0 for an unknown id on `label add`) is `command-failed`.
+  Free text (the close reason) goes to bd on **stdin** (`--reason-file -`; `BdRunner` takes an
+  optional `stdin`), because the Windows shell would mangle quotes, `&` and `%` on the command
+  line. Everything that is on the command line (ids, labels, metadata keys/values, statuses) is
+  validated against an inert character set before bd runs. Consequence: metadata values are
+  limited to `[A-Za-z0-9._:/@+-]` (no spaces or backslashes); lift this only with a real consumer.
+  Verified end to end against real bd by running the compiled adapter with `execBd`.
+
 - **`list` is not truncated at 50 (bw-anju, bd 1.2.2).** `bd list --help` says
   "default 50", but on a synthetic 5000-issue workspace `bd list --json` with no
   flags returned all 4468 non-closed issues; `--limit 50` returned 50, `--limit 0`

@@ -111,6 +111,111 @@ suite('BdBackend', () => {
     assert.strictEqual(calls.length, 0);
   });
 
+  suite('writes', () => {
+    const labelResult = (status: string) => JSON.stringify([{ issue_id: 'bw-1', label: 'draft', status }]);
+    const issueResult = (over: object) => JSON.stringify([{ ...rawIssue, ...over }]);
+
+    /** Records every call including stdin, so tests can assert on what reached bd. */
+    function recorder(stdout: string) {
+      const calls: { args: string[]; stdin?: string }[] = [];
+      const run: BdRunner = async (args, _cwd, stdin) => {
+        calls.push({ args, stdin });
+        return { stdout };
+      };
+      return { calls, run };
+    }
+
+    test('addLabel runs bd label add and accepts status "added"', async () => {
+      const r = recorder(labelResult('added'));
+      await new BdBackend(workspace(), r.run).addLabel('bw-1', 'draft');
+      assert.deepStrictEqual(r.calls[0].args, ['label', 'add', 'bw-1', 'draft', '--json']);
+    });
+
+    test('removeLabel runs bd label remove and accepts status "removed"', async () => {
+      const r = recorder(labelResult('removed'));
+      await new BdBackend(workspace(), r.run).removeLabel('bw-1', 'draft');
+      assert.deepStrictEqual(r.calls[0].args, ['label', 'remove', 'bw-1', 'draft', '--json']);
+    });
+
+    test('a label write whose read-back status is wrong is bad-output', async () => {
+      const r = recorder(labelResult('removed'));
+      await assert.rejects(new BdBackend(workspace(), r.run).addLabel('bw-1', 'draft'), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    test('setMetadata runs bd update --set-metadata and checks the value read back', async () => {
+      const r = recorder(issueResult({ metadata: { branch: 'bead/bw-1' } }));
+      await new BdBackend(workspace(), r.run).setMetadata('bw-1', 'branch', 'bead/bw-1');
+      assert.deepStrictEqual(r.calls[0].args, ['update', 'bw-1', '--set-metadata', 'branch=bead/bw-1', '--json']);
+    });
+
+    test('setMetadata is bad-output when the value did not take', async () => {
+      const r = recorder(issueResult({ metadata: { branch: 'other' } }));
+      await assert.rejects(
+        new BdBackend(workspace(), r.run).setMetadata('bw-1', 'branch', 'bead/bw-1'),
+        (e: BackendError) => e.kind === 'bad-output',
+      );
+    });
+
+    test('setStatus runs bd update --status and checks the status read back', async () => {
+      const r = recorder(issueResult({ status: 'blocked' }));
+      await new BdBackend(workspace(), r.run).setStatus('bw-1', 'blocked');
+      assert.deepStrictEqual(r.calls[0].args, ['update', 'bw-1', '--status', 'blocked', '--json']);
+      await assert.rejects(new BdBackend(workspace(), recorder(issueResult({ status: 'open' })).run).setStatus('bw-1', 'blocked'), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    test('close sends the reason on stdin, never on the command line', async () => {
+      const r = recorder(issueResult({ status: 'closed', close_reason: 'a "b" & %PATH%' }));
+      await new BdBackend(workspace(), r.run).close('bw-1', 'a "b" & %PATH%');
+      assert.deepStrictEqual(r.calls[0].args, ['close', 'bw-1', '--reason-file', '-', '--json']);
+      assert.strictEqual(r.calls[0].stdin, 'a "b" & %PATH%');
+    });
+
+    test('close is bad-output when the issue did not end up closed', async () => {
+      const r = recorder(issueResult({ status: 'open' }));
+      await assert.rejects(new BdBackend(workspace(), r.run).close('bw-1', 'why'), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    test('bd exiting 0 with [] (unknown id) is command-failed', async () => {
+      const r = recorder('[]');
+      await assert.rejects(new BdBackend(workspace(), r.run).setStatus('bw-9', 'open'), (e: BackendError) => e.kind === 'command-failed');
+    });
+
+    test('write rejects with no-workspace without running bd', async () => {
+      const r = recorder('[]');
+      const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-bare-'));
+      await assert.rejects(new BdBackend(bare, r.run).addLabel('bw-1', 'x'), (e: BackendError) => e.kind === 'no-workspace');
+      assert.strictEqual(r.calls.length, 0);
+    });
+
+    test('write maps ENOENT to bd-missing and non-zero exit to command-failed with stderr', async () => {
+      const missing: BdRunner = async () => {
+        throw Object.assign(new Error('spawn bd ENOENT'), { code: 'ENOENT' });
+      };
+      await assert.rejects(new BdBackend(workspace(), missing).setStatus('bw-1', 'open'), (e: BackendError) => e.kind === 'bd-missing');
+      const failing: BdRunner = async () => {
+        throw Object.assign(new Error('exit 1'), { code: 1, stderr: 'invalid status' });
+      };
+      await assert.rejects(
+        new BdBackend(workspace(), failing).setStatus('bw-1', 'bogus'),
+        (e: BackendError) => e.kind === 'command-failed' && e.message.includes('invalid status'),
+      );
+    });
+
+    test('shell-significant ids, labels, keys, values and statuses are rejected before bd runs', async () => {
+      const r = recorder('[]');
+      const b = new BdBackend(workspace(), r.run);
+      const bad = (p: Promise<void>) => assert.rejects(p, (e: BackendError) => e.kind === 'command-failed');
+      await bad(b.addLabel('bw-1 & calc', 'x'));
+      await bad(b.addLabel('bw-1', 'x & calc'));
+      await bad(b.removeLabel('bw-1', '-rf'));
+      await bad(b.setMetadata('bw-1', 'k y', 'v'));
+      await bad(b.setMetadata('bw-1', 'k', 'v & calc'));
+      await bad(b.setStatus('bw-1', 'open & calc'));
+      await bad(b.close('bw-1 & calc', 'r'));
+      assert.strictEqual(r.calls.length, 0);
+    });
+  });
+
   test('rejects with bd-missing when the Windows shell reports command not found (9009)', async () => {
     const runner: BdRunner = async () => {
       throw Object.assign(new Error('exit 9009'), { code: 9009 });

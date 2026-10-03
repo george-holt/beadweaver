@@ -23,6 +23,11 @@ class FakeBackend implements IssueBackend {
   async ready(): Promise<Issue[]> {
     return [];
   }
+  async addLabel(): Promise<void> {}
+  async removeLabel(): Promise<void> {}
+  async setMetadata(): Promise<void> {}
+  async setStatus(): Promise<void> {}
+  async close(): Promise<void> {}
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -27,6 +27,15 @@ export interface IssueBackend {
   list(): Promise<Issue[]>;
   show(id: string): Promise<Issue>;
   ready(): Promise<Issue[]>;
+  /**
+   * Writes. Each resolves only once bd's own response confirms the change (read-back); a response
+   * that disagrees rejects with `bad-output`, and an unknown id with `command-failed`.
+   */
+  addLabel(id: string, label: string): Promise<void>;
+  removeLabel(id: string, label: string): Promise<void>;
+  setMetadata(id: string, key: string, value: string): Promise<void>;
+  setStatus(id: string, status: string): Promise<void>;
+  close(id: string, reason: string): Promise<void>;
 }
 
 export type BackendErrorKind = 'bd-missing' | 'no-workspace' | 'command-failed' | 'bad-output';

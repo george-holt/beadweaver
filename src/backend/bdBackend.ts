@@ -6,7 +6,23 @@ import { BackendError, Issue, IssueBackend } from './types';
 /** cmd.exe's exit code for an unknown command. */
 const WINDOWS_COMMAND_NOT_FOUND = 9009;
 
-export type BdRunner = (args: string[], cwd: string) => Promise<{ stdout: string }>;
+/** `stdin`, when given, is written to bd's standard input (free text goes here, never on the command line). */
+export type BdRunner = (args: string[], cwd: string, stdin?: string) => Promise<{ stdout: string }>;
+
+/**
+ * The Windows runner goes through a shell (bd is an npm .cmd shim), so everything placed on the
+ * command line must be inert: no spaces, quotes, `&`, `%`, and no leading `-` (would read as a flag).
+ */
+const INERT_ID = /^[A-Za-z0-9._-]+$/;
+const INERT_WORD = /^[A-Za-z0-9_][A-Za-z0-9._:/@+-]*$/;
+const INERT_VALUE = /^[A-Za-z0-9._:/@+-]+$/;
+
+function inert(re: RegExp, what: string, value: string): string {
+  if (!re.test(value)) {
+    throw new BackendError('command-failed', `Not a valid ${what}: ${value}`);
+  }
+  return value;
+}
 
 export class BdBackend implements IssueBackend {
   constructor(
@@ -19,10 +35,7 @@ export class BdBackend implements IssueBackend {
   }
 
   async show(id: string): Promise<Issue> {
-    // The Windows runner goes through a shell (bd is an npm .cmd shim), so ids must be inert.
-    if (!/^[A-Za-z0-9._-]+$/.test(id)) {
-      throw new BackendError('command-failed', `Not a valid issue id: ${id}`);
-    }
+    inert(INERT_ID, 'issue id', id);
     const [issue] = await this.query(['show', id, '--json']);
     if (!issue) {
       throw new BackendError('command-failed', `bd returned no issue for ${id}`);
@@ -34,14 +47,65 @@ export class BdBackend implements IssueBackend {
     return this.query(['ready', '--json', '--exclude-type=epic,decision']);
   }
 
+  async addLabel(id: string, label: string): Promise<void> {
+    const result = await this.write(['label', 'add', inert(INERT_ID, 'issue id', id), inert(INERT_WORD, 'label', label), '--json']);
+    this.expect(result, 'label add', (r) => r.status === 'added' && r.label === label);
+  }
+
+  async removeLabel(id: string, label: string): Promise<void> {
+    const result = await this.write(['label', 'remove', inert(INERT_ID, 'issue id', id), inert(INERT_WORD, 'label', label), '--json']);
+    this.expect(result, 'label remove', (r) => r.status === 'removed' && r.label === label);
+  }
+
+  async setMetadata(id: string, key: string, value: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'metadata key', key);
+    inert(INERT_VALUE, 'metadata value', value);
+    const result = await this.write(['update', id, '--set-metadata', `${key}=${value}`, '--json']);
+    this.expect(result, 'update --set-metadata', (r) => (r.metadata as Record<string, unknown> | undefined)?.[key] === value);
+  }
+
+  async setStatus(id: string, status: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'status', status);
+    const result = await this.write(['update', id, '--status', status, '--json']);
+    this.expect(result, 'update --status', (r) => r.status === status);
+  }
+
+  async close(id: string, reason: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    const result = await this.write(['close', id, '--reason-file', '-', '--json'], reason);
+    this.expect(result, 'close', (r) => r.status === 'closed');
+  }
+
+  /** The write's confirmation must match what was asked for; an echo that disagrees is not success. */
+  private expect(result: Record<string, unknown>, what: string, confirms: (r: Record<string, unknown>) => boolean): void {
+    if (!confirms(result)) {
+      throw new BackendError('bad-output', `bd ${what} did not confirm the change`);
+    }
+  }
+
+  /** bd exits 0 with `[]` for an unknown id on writes, so an empty result is a failure here. */
+  private async write(args: string[], stdin?: string): Promise<Record<string, unknown>> {
+    const parsed = await this.exec(args, stdin);
+    if (parsed.length === 0) {
+      throw new BackendError('command-failed', `bd ${args.slice(0, 2).join(' ')} changed nothing (does the issue exist?)`);
+    }
+    return parsed[0] as Record<string, unknown>;
+  }
+
   /** bd exits 0 with `[]` outside a workspace, so the .beads check must come first. */
   private async query(args: string[]): Promise<Issue[]> {
+    return (await this.exec(args) as RawIssue[]).map(toIssue);
+  }
+
+  private async exec(args: string[], stdin?: string): Promise<unknown[]> {
     if (!fs.existsSync(path.join(this.root, '.beads'))) {
       throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
     }
     let stdout: string;
     try {
-      ({ stdout } = await this.run(args, this.root));
+      ({ stdout } = await this.run(args, this.root, stdin));
     } catch (err) {
       const e = err as { code?: string | number; message: string; stderr?: string };
       if (e.code === 'ENOENT' || e.code === WINDOWS_COMMAND_NOT_FOUND) {
@@ -58,16 +122,17 @@ export class BdBackend implements IssueBackend {
     if (!Array.isArray(parsed)) {
       throw new BackendError('bad-output', `bd ${args[0]} did not emit a JSON array`);
     }
-    return (parsed as RawIssue[]).map(toIssue);
+    return parsed;
   }
 }
 
 /** Real runner: spawns bd (via the shell on Windows, where bd is a .cmd shim). Rejects with the execFile error (code, stderr). */
-export const execBd: BdRunner = (args, cwd) =>
+export const execBd: BdRunner = (args, cwd, stdin) =>
   new Promise((resolve, reject) => {
-    execFile('bd', args, { cwd, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' }, (err, stdout, stderr) =>
+    const child = execFile('bd', args, { cwd, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' }, (err, stdout, stderr) =>
       err ? reject(Object.assign(err, { stderr })) : resolve({ stdout }),
     );
+    child.stdin?.end(stdin ?? '');
   });
 
 interface RawIssue {

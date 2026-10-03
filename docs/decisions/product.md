@@ -169,3 +169,15 @@ directory; a wildcard last segment names files only. Spec:
 
 Revisit if: refusing every overlap serializes too much work (the signal to build hotspots), or
 authors need syntax the check rejects.
+
+## Backend writes: free text on stdin, inert args, response read-back (2026-10-03, bw-rmar)
+
+Decided: the five backend writes confirm against bd's own JSON response (a disagreeing echo is
+`bad-output`, bd's exit-0 `[]` for an unknown id is `command-failed`); the close reason travels on
+stdin rather than argv; argv-borne values must match an inert character set. Why: `execBd` uses a
+Windows shell, so quoting free text on the command line is unsafe, and bd exits 0 for several
+failure shapes, so exit codes alone prove nothing. Spec:
+[architecture.md](../design/architecture.md#the-bd-adapter).
+
+Revisit if: a consumer needs metadata values with spaces or backslashes (then pass them via
+`--metadata @file`, or quote for cmd.exe), or bd starts exiting non-zero for unknown ids.

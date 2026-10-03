@@ -104,7 +104,8 @@ suite('IssuesListPanel', () => {
 
 suite('IssuesTreeProvider.load', () => {
   test('load() returns issues and its footprint is ignored by requestRefresh (shared with the list panel)', async () => {
-    const backend = { list: async () => [issue('a')], show: async () => issue('a'), ready: async () => [] };
+    const backend = { list: async () => [issue('a')], show: async () => issue('a'), ready: async () => [],
+      addLabel: async () => {}, removeLabel: async () => {}, setMetadata: async () => {}, setStatus: async () => {}, close: async () => {} };
     const p = new IssuesTreeProvider(() => backend, { debounceMs: 20, quietMs: 150 });
     let fired = 0;
     p.onDidChangeTreeData(() => fired++);
