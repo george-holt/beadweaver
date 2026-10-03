@@ -133,3 +133,21 @@ development* — merge mode (2) governs beads the cockpit dispatches.
 
 Revisit if: lite v0's gate (a week of parallel beads launched from the cockpit with no
 collisions) fails for a reason the conventions cannot fix, or the WSL 2 move is abandoned.
+
+## No bead reaches needs-merge or closes without verify (2026-10-03, bw-napq)
+
+The user's concern on reviewing the v2 adoption: "we may not verify." Two gaps were real. v2's
+verify step lives in the Gas City formula, and [lite-v0.md](../design/lite-v0.md) had no
+equivalent, so a lite bead would reach `dispatch-needs-merge` on the session's word alone. And
+the merge watcher was specified (as an inference, "to confirm") to close any bead whose merge it
+detected — but a merge does not show the acceptance criteria were met.
+
+Agreed with the user, same day: lite gets the same verify step as v2 (the dispatcher reruns
+build and tests, checks the handoff and test integrity); the handoff gains `ac_evidence`, one
+entry per acceptance criterion, and verify fails on a missing or not-met one; the merge watcher
+closes only beads that were `dispatch-needs-merge` when merged and flags any other merge; `auto`
+merge mode goes through the same gate via a project-local hook. Spec:
+[conventions.md](../design/conventions.md#verify).
+
+Revisit if: per-AC evidence proves too noisy to be useful, or a criterion class keeps passing
+verify and failing review — that is the signal to bring `bead-reviewed` forward.

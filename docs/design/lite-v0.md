@@ -21,7 +21,8 @@ with no collisions.
 | Launch | `/bead` session in a VS Code terminal, in the bead's worktree | not built |
 | Concurrency cap | counter in the extension (start at 2) | not built |
 | Stall detection | timer, only while VS Code is open | not built |
-| Merge watcher | detect a bead's merge on `main`; close, release, clean up (`human` mode) | not built |
+| Verify | the extension reruns build/tests in the worktree and checks handoff, per-AC evidence and test integrity before `dispatch-needs-merge` ([conventions.md](conventions.md#verify)) | not built |
+| Merge watcher | detect a bead's merge on `main`; close, release, clean up — only if it was verified; otherwise flag it | not built |
 | Takeover | focus the session's terminal; mark the bead `dispatch-human` | not built |
 | Graph | state colours, footprint conflicts | not built |
 | Attention inbox, queue, merge queue, bead panel | views from [v2 §Cockpit](source/technical-design-v2.md#cockpit) | not built |

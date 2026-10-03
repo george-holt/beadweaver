@@ -11,6 +11,7 @@ line here whenever you add an entry. The standing reference is
 - [bd adapter: .beads/ check first, shell on Windows (2026-10-02, bw-1vx.2)](product.md#bd-adapter-beads-check-first-shell-on-windows-2026-10-02-bw-1vx2)
 - [Issues tree view: refresh by watching .beads, ignoring our own reads (2026-10-02, bw-1vx.3)](product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3)
 - [BeadWeaver v2 technical design is the governing spec (2026-10-03, bw-wurv)](product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+- [No bead reaches needs-merge or closes without verify (2026-10-03, bw-napq)](product.md#no-bead-reaches-needs-merge-or-closes-without-verify-2026-10-03-bw-napq)
 
 ## Process, tooling and workflow (process.md)
 

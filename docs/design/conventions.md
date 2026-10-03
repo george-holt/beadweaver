@@ -35,7 +35,10 @@ Invariants:
 - A failed bead re-enters the queue on its own only if retry allows it (default: no retry), and
   releases its footprint only when the human abandons it or clears the label.
 - When the bead's merge commit is detected on `main`, the dispatcher closes the bead citing that
-  commit, releases the footprint and removes the worktree.
+  commit, releases the footprint and removes the worktree — **only if the bead was
+  `dispatch-needs-merge` (verify passed) when merged**. A merge of a bead in any other state is
+  not closed; it is flagged in the attention inbox as "merged, acceptance criteria not confirmed"
+  ([verify](#verify)).
 
 ## Eligibility
 
@@ -68,6 +71,25 @@ Written to the bead by the session's last step, for every outcome:
 | `question` | required when `needs-input` |
 | `tests_touched` | existing tests changed, skipped or removed, each with a reason |
 | `handoff` | what was tried, where it got stuck, what's next |
+| `ac_evidence` | one entry per acceptance criterion: the test, or the command and its result, that shows it met — or `not met` with why |
+
+## Verify
+
+*Refinement of v2: v2's verify is a Gas City formula step; lite gets the same step*
+([decision](../decisions/product.md#no-bead-reaches-needs-merge-or-closes-without-verify-2026-10-03-bw-napq)). The session's claim is an input, not a verdict. No bead reaches
+`dispatch-needs-merge` — in either backend or merge mode — until verify passes:
+
+1. **Handoff** present and well-formed; `outcome` is `done`.
+2. **Acceptance criteria:** `ac_evidence` has an entry for every criterion, none `not met`.
+3. **Rerun:** the project's configured build and test commands, run by the dispatcher (not the
+   session) in the worktree; pass/fail counts recorded on the bead.
+4. **Test integrity:** diff against the base for deleted tests, new skip/only markers, and
+   `tests_touched` entries without a reason.
+5. **Footprint drift:** changed files vs the declared footprint (warning, widens the footprint).
+
+Any failure sets `dispatch-failed` with the reason on the bead. Limit, stated plainly: a
+criterion no test captures rests on the session's evidence plus the human's review at merge;
+v2's later `bead-reviewed` formula and disposition advisor are meant to strengthen that.
 
 ## Merge mode
 
@@ -76,10 +98,13 @@ A setting, per project with a per-bead override; values:
 
 - **`human`** (default). The session stops at `dispatch-needs-merge`: no merge, close, push, or
   edits to other beads. The human merges; the dispatcher detects the merge on `main` and closes
-  the bead. This is v2's behaviour. Detection-then-auto-close answers v2's open question "is
-  auto-closing acceptable?" with yes — an inference from the merge-mode answer, to confirm.
-- **`auto`**. The session merges and closes itself, as `/bead` does under this repo's
-  Autonomous-local profile today. Later, v2's narrow automated refinery (green, in footprint, no
+  the bead only if it was `dispatch-needs-merge` (verify passed) — see
+  [Lifecycle](#lifecycle). This answers v2's open question "is auto-closing acceptable?":
+  yes, behind that condition (user, 2026-10-03).
+- **`auto`**. The bead is merged and closed without the human, but only after the same
+  [verify](#verify) passes — enforced by a project-local hook, since the global close guard only
+  checks that the branch is merged. (Today `/bead` in this repo merges and closes on the
+  session's own judgment; dispatched beads do not.) Later, v2's narrow automated refinery (green, in footprint, no
   test changes) decides per bead.
 
 Both use the same labels; switching changes behaviour, not data.
