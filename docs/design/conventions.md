@@ -7,7 +7,8 @@
 [§Polecat formulas](source/technical-design-v2.md#polecat-formulas)
 
 *(partly built — `src/dispatch/conventions.ts` names the labels and keys and
-`src/dispatch/footprint.ts` parses and compares footprints; `scripts/dispatch/handoff.js` writes
+`src/dispatch/footprint.ts` parses and compares footprints; `src/dispatch/eligibility.ts` checks
+eligibility; `scripts/dispatch/handoff.js` writes
 the handoff metadata; the backend can write labels and metadata, but no dispatch code uses it
 yet)*
 
@@ -52,6 +53,14 @@ All must hold ([v2 §Selection](source/technical-design-v2.md#selection-and-rank
 3. declares a footprint, and it overlaps no bead in a held state;
 4. its resource pools (`pool:*` labels) have a free slot;
 5. has acceptance criteria — a bead without them is flagged for the human, not launched.
+
+Built: `checkEligibility(ready, held)` in `src/dispatch/eligibility.ts` — pure, rules 2, 3 and 5
+(rule 1 is the caller's `bd ready` query; rule 4 is omitted, v0 has no pools). It returns
+`eligible` beads and, for each ineligible bead, *every* failed rule as a reason (`labelled`,
+`footprint`, `overlap`, `acceptance`); an `overlap` reason names the held bead and the two globs.
+Missing acceptance criteria also sets `flagged`, so the queue can surface the bead instead of
+dropping it. A held bead with no valid footprint blocks nothing (nothing to compare). It does not
+compare ready beads with each other: once one launches it becomes held and the next check sees it.
 
 ## Footprints
 
