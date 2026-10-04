@@ -20,7 +20,7 @@ with no collisions.
 | Eligibility and footprint check | the extension runs it before launch | not built |
 | Launch | `beadweaver.launchBead`: re-checks eligibility, sets `dispatch-running`, opens a terminal `bead <id>` running `claude "/dispatch <id>"` ([conventions.md](conventions.md#launch-and-takeover)) | built (bw-phfp); no UI trigger beyond the command yet |
 | Concurrency cap | `beadweaver.lite.maxSessions` (default 2): beads labelled `dispatch-running` | built (bw-phfp) |
-| Stall detection | timer, only while VS Code is open | not built |
+| Stall detection | timer, only while VS Code is open | `StallMonitor` built ([src/dispatch/stall.ts](../../src/dispatch/stall.ts), setting `beadweaver.lite.stallMinutes`); not yet wired to the inbox or a real worktree-mtime adapter |
 | Verify | the extension reruns build/tests in the worktree and checks handoff, per-AC evidence and test integrity before `dispatch-needs-merge` ([conventions.md](conventions.md#verify)) | not built |
 | Merge watcher | detect a bead's merge on `main`; close, release, clean up — only if it was verified; otherwise flag it | not built |
 | Takeover | `beadweaver.takeOverBead`: focus the session's terminal; swap the bead's `dispatch-*` label for `dispatch-human` | built (bw-phfp) |

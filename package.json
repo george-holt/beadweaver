@@ -37,6 +37,12 @@
           "default": 2,
           "minimum": 1,
           "description": "Most dispatched bead sessions (dispatch-running) allowed at once; a launch over the cap is refused."
+        },
+        "beadweaver.lite.stallMinutes": {
+          "type": "integer",
+          "default": 30,
+          "minimum": 1,
+          "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in the attention inbox (only while VS Code is open)."
         }
       }
     },
