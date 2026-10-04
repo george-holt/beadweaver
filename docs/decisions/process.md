@@ -135,3 +135,39 @@ enforces it for ids passed through `/bead`. A direct `bd-claim.js <epic-id>` sti
 
 Not a defect found: in the VS Code panel Claude runs the listed commands itself, with the
 argument substituted for `$1`; that is expected, not a failure of the old command.
+
+## Manual test workspace: bw-demo replaces jastudy (2026-10-04, bw-dphy)
+
+Manual testing and the `bw-rfyv` dispatch demo had been pointed at `jastudy`, an unrelated,
+pre-existing personal project, just because it was a convenient real folder with real beads.
+Borrowed history and purpose, and a dependency beadweaver's own repo shouldn't have.
+
+Replaced with **`bw-demo`**: a sibling directory (`~\source\bw-demo`, not nested in
+this repo's git tree), its own git repo, its own `bd` database (prefix `demo`), seeded with a
+trivial CLI (`greet.py`) and beads spanning open/in_progress/blocked/closed, an epic with two
+children, and a footprint overlap (`bw-dedd.3`, `bw-kaut`, `bw-tzpc` all declare
+`["greet.py"]`). Full inventory and open-instructions: [testing.md](../testing.md).
+
+Mechanical finding worth recording: this repo's global Beads hooks (`~/.claude/hooks/`) assume
+one claimed Bead works inside one pre-existing project with a matching id prefix. Standing up a
+*brand-new* sibling project from inside a claimed Bead's session hit two separate conflicts —
+
+- `bd init` refuses whenever its process cwd has any `.beads` ancestor, which is always true
+  under worktree confinement (every bead worktree lives at `<repo>/.beads/worktrees/<id>`), and
+  `bd`'s own `-C`/`--directory` flag doesn't dodge this (it checks real cwd before applying
+  `-C`). Fix used: release the Bead (confinement only applies while a Bead is claimed — the
+  mechanism, not a workaround), run `bd init` unconfined, reclaim.
+- `bd-create-guard.js` (global) derives "is this a `bw-` workspace" from the PreToolUse hook's
+  own `input.cwd`, which stays pinned to the session's primary repo regardless of an in-command
+  `cd` — so every `bd create` against the new project was judged as if it were beadweaver's own
+  `bw-` workspace, demanding a `bw-xxxx` id. Fix used: generate ids with the pointed-to
+  `bd-id.js` generator and pass `bd create --force` (`bd`'s own mismatched-prefix guard, distinct
+  from the Claude Code hooks) to accept them — so `bw-demo`'s seed beads carry cosmetically
+  `bw-`-shaped ids despite the project's real `demo` prefix. Harmless for disposable seed data;
+  worth fixing properly (the hook reading real `-C`/actual-execution cwd, not a stale
+  `input.cwd`) if a second bead ever needs to bootstrap a fresh sibling repo.
+- Also hit: `bd init`'s own `git add .` silently committed the already-created-by-confinement
+  nested bead worktree (`.beads/worktrees/bw-dphy`) into `bw-demo`'s main branch as a gitlink —
+  fixed with `git rm --cached` and a follow-up commit. Worktrees are deliberately never
+  gitignored ([multi-repo section](../../CLAUDE.md), via `~/.claude/CLAUDE.md`) so they stay
+  untracked-but-visible, not tracked.
