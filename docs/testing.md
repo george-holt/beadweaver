@@ -21,13 +21,16 @@ Run `bd list` from inside `bw-demo` to see current state; it changes as beads th
 
 ## Opening it with the extension
 
-1. Open **this repo** (`beadweaver`) in VS Code and press F5 — that launches an Extension
-   Development Host with `beadweaver` installed as an unpacked extension
-   (`--extensionDevelopmentPath=${workspaceFolder}`, [.vscode/launch.json](../.vscode/launch.json)).
-2. In the **new Extension Development Host window**, File → Open Folder → `bw-demo`.
-3. The cockpit's views (Issues tree/list, queue, inbox) now read `bw-demo`'s beads, not
-   beadweaver's own — the backend interface talks to whichever folder is open
-   ([architecture.md](design/architecture.md)).
+Open **this repo** (`beadweaver`) in VS Code and press F5. [.vscode/launch.json](../.vscode/launch.json)'s
+`Run Extension` config launches an Extension Development Host with `beadweaver` installed as an
+unpacked extension (`--extensionDevelopmentPath=${workspaceFolder}`) **already opened on
+`bw-demo`** — a hardcoded absolute path (`~\source\bw-demo`), fine for this
+single-developer repo ([decisions/process.md](decisions/process.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
+No manual Open Folder step. The cockpit's views (Issues tree/list, queue, inbox) read whichever
+folder is open ([architecture.md](design/architecture.md)) — `bw-demo`'s beads, not beadweaver's
+own. We aren't self-hosting beadweaver on itself yet
+([bw-jstz](decisions/process.md#f5-opens-bw-demo-not-beadweaver-itself-2026-10-04-bw-jstz)); when
+that changes, this default will need revisiting.
 
 ## Why not jastudy
 

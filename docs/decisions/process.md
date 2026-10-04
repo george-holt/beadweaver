@@ -171,3 +171,19 @@ one claimed Bead works inside one pre-existing project with a matching id prefix
   fixed with `git rm --cached` and a follow-up commit. Worktrees are deliberately never
   gitignored ([multi-repo section](../../CLAUDE.md), via `~/.claude/CLAUDE.md`) so they stay
   untracked-but-visible, not tracked.
+
+## F5 opens bw-demo, not beadweaver itself (2026-10-04, bw-jstz)
+
+We're not self-hosting beadweaver on itself yet, so the user asked for F5 to launch the
+Extension Development Host already open on [testing.md](../testing.md)'s `bw-demo`, not on
+beadweaver's own folder — no manual File → Open Folder step.
+
+[.vscode/launch.json](../../.vscode/launch.json)'s `Run Extension` config now passes `bw-demo`'s
+absolute path (`~\source\bw-demo`) as a second launch argument, alongside the
+existing `--extensionDevelopmentPath=${workspaceFolder}` (still beadweaver — that's the extension
+under test, unaffected by which folder the host window opens on). Hardcoded, not
+`${workspaceFolder}/../bw-demo` or similar: VS Code resolves launch-config variables against the
+*host* window's workspace at the time it's substituted, and this absolute path is simpler and
+no less portable than the single-developer assumption the rest of this profile already makes
+([Autonomous-local](#git-profile-autonomous-local-2026-10-01-bw-c5g)). Revisit when either
+beadweaver starts self-hosting or a second developer's machine needs a different path.

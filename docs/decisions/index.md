@@ -28,3 +28,4 @@ line here whenever you add an entry. The standing reference is
 - [Extension scaffold: esbuild bundle, mocha in the extension host (2026-10-02, bw-1vx.1)](process.md#extension-scaffold-esbuild-bundle-mocha-in-the-extension-host-2026-10-02-bw-1vx1)
 - [/bead starts through one tested script, bd-start.js (2026-10-02, bw-yty)](process.md#bead-starts-through-one-tested-script-bd-startjs-2026-10-02-bw-yty)
 - [Manual test workspace: bw-demo replaces jastudy (2026-10-04, bw-dphy)](process.md#manual-test-workspace-bw-demo-replaces-jastudy-2026-10-04-bw-dphy)
+- [F5 opens bw-demo, not beadweaver itself (2026-10-04, bw-jstz)](process.md#f5-opens-bw-demo-not-beadweaver-itself-2026-10-04-bw-jstz)
