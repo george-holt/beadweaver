@@ -43,6 +43,12 @@
           "default": 30,
           "minimum": 1,
           "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in the attention inbox (only while VS Code is open)."
+        },
+        "beadweaver.lite.verifyCommands": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Build and test commands the dispatcher reruns in a bead's worktree during verify (e.g. [\"npm run compile\", \"npm test\"]). Empty means verify fails: nothing was rerun, so nothing is verified."
         }
       }
     },

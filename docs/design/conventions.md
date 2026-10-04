@@ -151,6 +151,27 @@ Any failure sets `dispatch-failed` with the reason on the bead. Limit, stated pl
 criterion no test captures rests on the session's evidence plus the human's review at merge;
 v2's later `bead-reviewed` formula and disposition advisor are meant to strengthen that.
 
+Built: `verifyBead(id, backend, workspace, {commands})` in `src/dispatch/verify.ts` — the decision
+and the recording; the git/process `VerifyWorkspace` adapter and whatever triggers it are *(not
+built)*.
+
+- Order: the handoff check first. `outcome: needs-input` with a `question` sets
+  `dispatch-needs-input` (the question is the reason); any other non-`done` outcome, or a handoff
+  that does not parse, sets `dispatch-failed` — and nothing is rerun for a session that did not
+  finish. On `done`, checks 2–5 all run and every failure is reported, not just the first.
+- Rerun commands come from `beadweaver.lite.verifyCommands` (default empty). **No commands
+  configured fails the rerun check**: nothing was rerun, so nothing is verified. Pass/fail counts
+  are read from `N passing` / `N failing` (mocha-style) in the output when present; the exit code
+  is what decides.
+- Test integrity: a deleted `*.test.*`/`*.spec.*` file, or an added `.skip`/`xit`-style marker, fails
+  unless `tests_touched` names that file (path or path suffix) with a reason; `.only`/`fit` always
+  fails; a `tests_touched` entry with no reason fails.
+- Drift never fails; it widens `metadata.footprint` with the exact paths that fell outside.
+- Recording: metadata `verify` is JSON `{passed, label, reason?, checks[], at}` (each check has
+  `ok`, `detail`, and for rerun the per-command exit code and counts). The new label is added
+  before the old `dispatch-*` label is removed, so the footprint stays held throughout, and the
+  bead is re-read: a result, label set or widened footprint that did not stick throws.
+
 ## Merge mode
 
 *Refinement of v2* ([decision](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).

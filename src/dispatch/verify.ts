@@ -1,0 +1,315 @@
+/**
+ * Verify (docs/design/conventions.md#verify): the session's handoff is an input, not a verdict.
+ * Five checks decide whether a bead reaches `dispatch-needs-merge`, `dispatch-failed` or
+ * `dispatch-needs-input`; the result is recorded on the bead and read back. Bead store and
+ * worktree are injected; the real git/process adapter and the trigger are separate.
+ */
+
+import { Issue, IssueBackend } from '../backend/types';
+import {
+  isDispatchLabel,
+  LABEL_FAILED,
+  LABEL_NEEDS_INPUT,
+  LABEL_NEEDS_MERGE,
+  META_FOOTPRINT,
+  META_VERIFY,
+} from './conventions';
+import { globsOverlap, parseFootprint } from './footprint';
+
+export type VerifyBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
+
+export interface ChangedFile {
+  path: string;
+  status: 'added' | 'modified' | 'deleted';
+}
+
+/** The bead's worktree, as the checks see it. Paths are repo-relative with `/`. */
+export interface VerifyWorkspace {
+  /** Files changed against the base the branch was cut from. */
+  changedFiles(): Promise<ChangedFile[]>;
+  /** Lines added against that base, with the file each is in. */
+  addedLines(): Promise<{ path: string; text: string }[]>;
+  /** Run a shell command in the worktree. */
+  run(command: string): Promise<{ exitCode: number; output: string }>;
+}
+
+export interface VerifyOptions {
+  /** The configured build and test commands (`beadweaver.lite.verifyCommands`). */
+  commands: readonly string[];
+}
+
+export interface CommandRun {
+  command: string;
+  exitCode: number;
+  passing?: number;
+  failing?: number;
+}
+
+export interface CheckResult {
+  name: 'handoff' | 'acceptance' | 'rerun' | 'test-integrity' | 'footprint';
+  ok: boolean;
+  detail: string;
+  /** ok, but worth surfacing (footprint drift). */
+  warning?: boolean;
+  runs?: CommandRun[];
+}
+
+export interface VerifyResult {
+  passed: boolean;
+  label: typeof LABEL_NEEDS_MERGE | typeof LABEL_FAILED | typeof LABEL_NEEDS_INPUT;
+  reason?: string;
+  checks: CheckResult[];
+}
+
+const OUTCOMES = ['done', 'blocked', 'needs-input'];
+
+/** Same rule as scripts/dispatch/handoff.js `criteriaOf`: non-blank lines, list markers stripped. */
+function criteriaOf(text: string | undefined): string[] {
+  return (text ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
+    .filter((l) => l.length > 0);
+}
+
+/** bd metadata values are strings; accept an already-decoded value too. */
+function decode(raw: unknown): { ok: true; value: unknown } | { ok: false } {
+  if (typeof raw !== 'string') {
+    return { ok: true, value: raw };
+  }
+  try {
+    return { ok: true, value: JSON.parse(raw) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function text(v: unknown): string {
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+interface Handoff {
+  outcome: string;
+  question: string;
+  summary: string;
+  touched: { test: string; reason: string }[];
+  evidence: { criterion: number; met: boolean; evidence: string }[];
+}
+
+type ReadHandoff = { ok: true; handoff: Handoff } | { ok: false; detail: string };
+
+function readHandoff(meta: Record<string, unknown>): ReadHandoff {
+  const outcome = text(meta.outcome);
+  if (outcome === '') {
+    return { ok: false, detail: 'no handoff: metadata `outcome` is missing' };
+  }
+  if (!OUTCOMES.includes(outcome)) {
+    return { ok: false, detail: `outcome "${outcome}" is not one of ${OUTCOMES.join(', ')}` };
+  }
+  const touched = decode(meta.tests_touched ?? '[]');
+  if (!touched.ok || !Array.isArray(touched.value)) {
+    return { ok: false, detail: 'tests_touched is not a JSON array' };
+  }
+  const evidence = decode(meta.ac_evidence ?? '[]');
+  if (!evidence.ok || !Array.isArray(evidence.value)) {
+    return { ok: false, detail: 'ac_evidence is not a JSON array' };
+  }
+  return {
+    ok: true,
+    handoff: {
+      outcome,
+      question: text(meta.question),
+      summary: text(meta.summary),
+      touched: touched.value.map((t) => ({ test: text(t?.test), reason: text(t?.reason) })),
+      evidence: evidence.value.map((e) => ({ criterion: Number(e?.criterion), met: e?.met === true, evidence: text(e?.evidence) })),
+    },
+  };
+}
+
+function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
+  const criteria = criteriaOf(issue.acceptanceCriteria);
+  if (criteria.length === 0) {
+    return { name: 'acceptance', ok: false, detail: 'the bead has no acceptance criteria to give evidence for' };
+  }
+  const problems: string[] = [];
+  criteria.forEach((c, i) => {
+    const mine = h.evidence.filter((e) => e.criterion === i + 1);
+    if (mine.length === 0) {
+      problems.push(`criterion ${i + 1} has no ac_evidence entry (${c})`);
+    } else if (mine.some((e) => !e.met)) {
+      problems.push(`criterion ${i + 1} not met: ${mine.find((e) => !e.met)?.evidence ?? ''}`);
+    }
+  });
+  return problems.length === 0
+    ? { name: 'acceptance', ok: true, detail: `${criteria.length} criteria, all with evidence` }
+    : { name: 'acceptance', ok: false, detail: problems.join('; ') };
+}
+
+function counts(output: string): { passing?: number; failing?: number } {
+  const found: { passing?: number; failing?: number } = {};
+  for (const m of output.matchAll(/(\d+)\s+(passing|failing|passed|failed)\b/gi)) {
+    const key = m[2].toLowerCase().startsWith('pass') ? 'passing' : 'failing';
+    found[key] = (found[key] ?? 0) + Number(m[1]);
+  }
+  return found;
+}
+
+function describeRun(r: CommandRun): string {
+  const c = [r.passing !== undefined ? `${r.passing} passing` : '', r.failing !== undefined ? `${r.failing} failing` : '']
+    .filter(Boolean)
+    .join(', ');
+  return `\`${r.command}\` exit ${r.exitCode}${c ? ` (${c})` : ''}`;
+}
+
+async function checkRerun(ws: VerifyWorkspace, commands: readonly string[]): Promise<CheckResult> {
+  if (commands.length === 0) {
+    return {
+      name: 'rerun',
+      ok: false,
+      detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified',
+    };
+  }
+  const runs: CommandRun[] = [];
+  for (const command of commands) {
+    let exitCode: number;
+    let output = '';
+    try {
+      ({ exitCode, output } = await ws.run(command));
+    } catch (e) {
+      exitCode = -1;
+      output = e instanceof Error ? e.message : String(e);
+    }
+    runs.push({ command, exitCode, ...counts(output) });
+  }
+  const failed = runs.filter((r) => r.exitCode !== 0);
+  return {
+    name: 'rerun',
+    ok: failed.length === 0,
+    detail: (failed.length === 0 ? runs : failed).map(describeRun).join('; '),
+    runs,
+  };
+}
+
+const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/i;
+const SKIP_MARKER = /\b(?:describe|it|test|suite)\.skip\b|\b(?:xit|xdescribe)\s*\(/;
+const ONLY_MARKER = /\b(?:describe|it|test|suite)\.only\b|\b(?:fit|fdescribe)\s*\(/;
+
+const norm = (p: string): string => p.replace(/\\/g, '/').toLowerCase();
+
+async function checkIntegrity(ws: VerifyWorkspace, h: Handoff): Promise<CheckResult> {
+  const declared = (path: string): boolean =>
+    h.touched.some((t) => t.reason !== '' && t.test !== '' && (norm(path) === norm(t.test) || norm(path).endsWith('/' + norm(t.test))));
+  const problems: string[] = [];
+  for (const t of h.touched) {
+    if (t.reason === '') {
+      problems.push(`tests_touched entry ${t.test || '(unnamed)'} has no reason`);
+    }
+  }
+  for (const f of await ws.changedFiles()) {
+    if (f.status === 'deleted' && TEST_FILE.test(f.path) && !declared(f.path)) {
+      problems.push(`${f.path} deleted without a tests_touched entry`);
+    }
+  }
+  const flagged = new Set<string>();
+  for (const l of await ws.addedLines()) {
+    if (!TEST_FILE.test(l.path)) {
+      continue;
+    }
+    if (ONLY_MARKER.test(l.text) && !flagged.has(`only ${l.path}`)) {
+      flagged.add(`only ${l.path}`);
+      problems.push(`${l.path} adds a skip/only marker (.only silently disables the rest of the suite; never allowed)`);
+    } else if (SKIP_MARKER.test(l.text) && !declared(l.path) && !flagged.has(`skip ${l.path}`)) {
+      flagged.add(`skip ${l.path}`);
+      problems.push(`${l.path} adds a skip/only marker without a tests_touched entry`);
+    }
+  }
+  return problems.length === 0
+    ? { name: 'test-integrity', ok: true, detail: 'no deleted tests, no new skip/only markers, every tests_touched entry has a reason' }
+    : { name: 'test-integrity', ok: false, detail: problems.join('; ') };
+}
+
+/** Drift is a warning, not a failure; `widened` is the footprint to store when files drifted. */
+async function checkFootprint(ws: VerifyWorkspace, meta: Record<string, unknown>): Promise<{ check: CheckResult; widened?: string[] }> {
+  const fp = parseFootprint(meta[META_FOOTPRINT]);
+  if (!fp.ok) {
+    return { check: { name: 'footprint', ok: true, warning: true, detail: `no footprint to compare: ${fp.reason}` } };
+  }
+  const drifted = (await ws.changedFiles()).map((f) => f.path).filter((p) => !fp.globs.some((g) => globsOverlap(p, g)));
+  if (drifted.length === 0) {
+    return { check: { name: 'footprint', ok: true, detail: 'every changed file is inside the declared footprint' } };
+  }
+  return {
+    check: { name: 'footprint', ok: true, warning: true, detail: `outside the declared footprint, now added to it: ${drifted.join(', ')}` },
+    widened: [...fp.globs, ...drifted],
+  };
+}
+
+/** Result when the handoff is not a finished `done`: no point rerunning anything. */
+function unfinished(read: ReadHandoff): VerifyResult {
+  let label: VerifyResult['label'] = LABEL_FAILED;
+  let detail: string;
+  if (!read.ok) {
+    detail = read.detail;
+  } else if (read.handoff.outcome === 'needs-input' && read.handoff.question !== '') {
+    label = LABEL_NEEDS_INPUT;
+    detail = `session asked: ${read.handoff.question}`;
+  } else if (read.handoff.outcome === 'needs-input') {
+    detail = 'outcome needs-input but no question was given';
+  } else {
+    detail = `outcome is ${read.handoff.outcome}: ${read.handoff.summary}`;
+  }
+  return { passed: false, label, reason: `handoff: ${detail}`, checks: [{ name: 'handoff', ok: false, detail }] };
+}
+
+/**
+ * Run the five checks for `id`, set the resulting `dispatch-*` label, record the result under
+ * metadata `verify` and read both back (throws if the store disagrees).
+ */
+export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyWorkspace, opts: VerifyOptions): Promise<VerifyResult> {
+  const issue = await backend.show(id);
+  const meta = issue.metadata ?? {};
+  let widened: string[] | undefined;
+  let result: VerifyResult;
+
+  const read = readHandoff(meta);
+  if (!read.ok || read.handoff.outcome !== 'done') {
+    result = unfinished(read);
+  } else {
+    const h = read.handoff;
+    const checks: CheckResult[] = [{ name: 'handoff', ok: true, detail: `outcome done: ${h.summary}` }];
+    checks.push(checkAcceptance(issue, h));
+    checks.push(await checkRerun(ws, opts.commands));
+    checks.push(await checkIntegrity(ws, h));
+    const fp = await checkFootprint(ws, meta);
+    checks.push(fp.check);
+    widened = fp.widened;
+    const failed = checks.filter((c) => !c.ok);
+    result =
+      failed.length === 0
+        ? { passed: true, label: LABEL_NEEDS_MERGE, checks }
+        : { passed: false, label: LABEL_FAILED, reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '), checks };
+  }
+
+  const record = JSON.stringify({ ...result, at: new Date().toISOString() });
+  if (widened !== undefined) {
+    await backend.setMetadata(id, META_FOOTPRINT, JSON.stringify(widened));
+  }
+  await backend.setMetadata(id, META_VERIFY, record);
+  // Add before removing: the bead is never outside a held state, so its footprint stays held.
+  const labels = issue.labels ?? [];
+  if (!labels.includes(result.label)) {
+    await backend.addLabel(id, result.label);
+  }
+  for (const l of labels.filter((x) => isDispatchLabel(x) && x !== result.label)) {
+    await backend.removeLabel(id, l);
+  }
+
+  const back = await backend.show(id);
+  const dispatch = (back.labels ?? []).filter(isDispatchLabel);
+  if (back.metadata?.[META_VERIFY] !== record || dispatch.length !== 1 || dispatch[0] !== result.label) {
+    throw new Error(`verify result for ${id} did not read back: labels [${dispatch.join(', ')}], expected ${result.label}`);
+  }
+  if (widened !== undefined && back.metadata?.[META_FOOTPRINT] !== JSON.stringify(widened)) {
+    throw new Error(`widened footprint for ${id} did not read back`);
+  }
+  return result;
+}

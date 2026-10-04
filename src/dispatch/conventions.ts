@@ -24,6 +24,9 @@ export function isDispatchLabel(label: string): boolean {
 /** metadata key holding the footprint (a JSON array of path globs, see footprint.ts). */
 export const META_FOOTPRINT = 'footprint';
 
+/** metadata key holding the verify result (JSON; see verify.ts). */
+export const META_VERIFY = 'verify';
+
 /** Handoff metadata written by the session's last step, for every outcome. */
 export const HANDOFF_KEYS = [
   'outcome',
