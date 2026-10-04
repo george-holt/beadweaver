@@ -24,7 +24,7 @@ with no collisions.
 | Verify | the extension reruns build/tests in the worktree and checks handoff, per-AC evidence and test integrity before `dispatch-needs-merge` ([conventions.md](conventions.md#verify)) | not built |
 | Merge watcher | detect a bead's merge on `main`; close, release, clean up — only if it was verified; otherwise flag it | `watchMerges` ([src/dispatch/mergeWatcher.ts](../../src/dispatch/mergeWatcher.ts)) and the real git adapter `gitMergeGit` ([src/dispatch/mergeGit.ts](../../src/dispatch/mergeGit.ts), bw-zywh.1) built; not yet wired to a poll/event or the inbox |
 | Takeover | `beadweaver.takeOverBead`: focus the session's terminal; swap the bead's `dispatch-*` label for `dispatch-human` | built (bw-phfp) |
-| Graph | state colours, footprint conflicts | not built |
+| Graph | `beadweaver.openGraph`: open beads as a layered dependency graph, nodes coloured (and labelled) by dispatch state, footprint conflicts drawn and listed ([architecture.md](architecture.md#graph-bw-mewp)) | built (bw-mewp) |
 | Bead panel (rung 1: status, handoff, footprint) | [architecture.md](architecture.md#bead-panel-bw-1vx5); verify results await the verify step | built (bw-1vx.5) |
 | Attention inbox | [architecture.md](architecture.md#attention-inbox-bw-dzsp): model, HTML and answer write (bw-dzsp); panel and `beadweaver.openInbox` command with answer box and open-diff (bw-wmkt) | built |
 | Queue | `beadweaver.openQueue`: eligible beads in rank order with why-this-bead, ineligible ones with reasons ([architecture.md](architecture.md#queue-bw-1vx4)) | built (bw-1vx.4) |

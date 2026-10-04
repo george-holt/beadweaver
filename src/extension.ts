@@ -10,6 +10,7 @@ import { DraftsPanel } from './views/draftsPanel';
 import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
+import { GraphPanel } from './views/graphPanel';
 import { QueuePanel } from './views/queuePanel';
 
 /** The workspace folder whose `.beads` the views show: the first one (multi-root is an open question in docs/design/architecture.md). */
@@ -88,6 +89,7 @@ export interface BeadweaverApi {
   openInbox(): InboxPanel;
   openDrafts(): DraftsPanel;
   openQueue(): QueuePanel;
+  openGraph(): GraphPanel;
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
@@ -119,6 +121,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       showError: (m) => void vscode.window.showErrorMessage(m),
     });
   const openQueue = () => QueuePanel.show(getBackend, provider.onDidChangeTreeData);
+  const openGraph = () => GraphPanel.show(getBackend, provider.onDidChangeTreeData);
   const terminals = new VsCodeTerminals(() => beadsFolder()?.uri.fsPath);
   // One Launcher per workspace folder: its queue is what serializes launches.
   let shared: Launcher | undefined;
@@ -193,6 +196,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.commands.registerCommand('beadweaver.openInbox', openInbox),
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openQueue', openQueue),
+    vscode.commands.registerCommand('beadweaver.openGraph', openGraph),
     vscode.commands.registerCommand('beadweaver.openBead', (id: string) => openBead(id)),
     vscode.commands.registerCommand('beadweaver.launchBead', launchBead),
     vscode.commands.registerCommand('beadweaver.takeOverBead', takeOverBead),
@@ -200,7 +204,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, openIssuesList, openBead, openInbox, openDrafts, openQueue, stallMonitor, inboxFor };
+  return { issuesProvider: provider, openIssuesList, openBead, openInbox, openDrafts, openQueue, openGraph, stallMonitor, inboxFor };
 }
 
 export function deactivate(): void {}

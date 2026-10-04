@@ -208,3 +208,21 @@ rank order with every failing rule's message; one lacking acceptance criteria is
 `.beads` watcher event as the issues list. *(not built)*: planner judgments (value, flywheel,
 in-flight epic) — phase 6 — and a launch button on a row (the `beadweaver.launchBead` command
 exists).
+
+## Graph (bw-mewp)
+
+Built, in `src/views/graph*`, command `beadweaver.openGraph`. `buildGraph(all)` (`graphModel.ts`,
+pure) takes the not-closed beads from `list()` and returns nodes, `blocks` edges (blocker → waiter,
+open beads only) and footprint conflicts. A node's **state** is its lifecycle label
+([conventions.md](conventions.md#lifecycle)) — `draft`, `dispatch-running`, `-needs-input`,
+`-failed`, `-needs-merge`, `-human` — else `blocked` (an open `blocks` blocker) or `eligible`.
+`blocked` is a display state, not a lifecycle one; `eligible` here means "open, unlabelled,
+unblocked" and does not run the footprint/acceptance check, so a bead the queue refuses can still
+show as eligible. The **layer** (column) is the longest chain of open blockers; a cycle is
+tolerated. A **conflict** is any two open beads with overlapping footprints
+(`footprintsOverlap`), reported for all open beads rather than only held ones, because two ready
+beads that overlap are refused once the first launches. Beads with no valid footprint take part in
+no conflict. `renderGraph` is a static, script-free SVG page: state is shown by colour *and* word,
+a conflict by a dashed red connector, a red outline and a ⚠, and listed beneath with the two
+globs. `GraphPanel` re-renders on the same `.beads` watcher event as the queue. *(not built)*:
+click-through to the bead panel, pan/zoom, showing closed beads, parent/epic grouping.

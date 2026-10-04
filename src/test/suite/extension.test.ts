@@ -15,6 +15,7 @@ suite('Beadweaver extension', () => {
     assert.ok(commands.includes('beadweaver.refreshIssues'));
     assert.ok(commands.includes('beadweaver.openIssuesList'));
     assert.ok(commands.includes('beadweaver.openQueue'));
+    assert.ok(commands.includes('beadweaver.openGraph'));
     assert.ok(commands.includes('beadweaver.launchBead'));
     assert.ok(commands.includes('beadweaver.takeOverBead'));
   });
