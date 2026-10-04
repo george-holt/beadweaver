@@ -156,4 +156,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { criteriaOf, validateHandoff, metadataArgs };
+module.exports = { criteriaOf, validateHandoff, metadataArgs, bd };

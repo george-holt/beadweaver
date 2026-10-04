@@ -188,6 +188,12 @@ A setting, per project with a per-bead override; values:
   session's own judgment; dispatched beads do not.) Later, v2's narrow automated refinery (green, in footprint, no
   test changes) decides per bead.
 
+Built: `scripts/dispatch/merge-gate.js`, a project-local `PreToolUse` hook (`.claude/settings.json`)
+that denies `bd close <id>` and `bd-merge.js <id>` for a bead carrying any `dispatch-*` label unless
+its `verify` metadata has `passed: true`. It gates the mechanism, not the `auto` setting: a human
+merging by hand is unaffected, and a bead never dispatched is not gated. It fails open when the
+bead cannot be read.
+
 Both use the same labels; switching changes behaviour, not data.
 
 ## Hooks and the existing claim conventions
