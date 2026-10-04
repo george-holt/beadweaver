@@ -6,7 +6,6 @@
       "type": "extensionHost",
       "request": "launch",
       "args": [
-        "--disable-extensions",
         "--extensionDevelopmentPath=${workspaceFolder}",
         "~\\source\\bw-demo"
       ],
