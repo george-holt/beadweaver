@@ -28,4 +28,16 @@ suite('Beadweaver extension', () => {
     assert.ok(container, 'activity-bar container');
     assert.ok(contributes.views.beadweaver.some((v: { id: string }) => v.id === 'beadweaver.issues'));
   });
+
+  test('beadweaver.lite.stallMinutes is a setting that defaults to 30', () => {
+    assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('stallMinutes'), 30);
+  });
+
+  test('the stall monitor is wired in: activation exposes it and the inbox reads its answer', async () => {
+    const ext = vscode.extensions.getExtension('george-holt.beadweaver')!;
+    const api = await ext.activate();
+    assert.deepStrictEqual(api.stallMonitor.stalled(), []);
+    const bead = { id: 'bw-x', title: 'x', status: 'in_progress', priority: 1, issueType: 'task', dependencies: [], labels: ['dispatch-running'] };
+    assert.deepStrictEqual(api.inboxFor([bead], ['bw-x']).find((c: { kind: string }) => c.kind === 'stalled').items.map((i: { id: string }) => i.id), ['bw-x']);
+  });
 });

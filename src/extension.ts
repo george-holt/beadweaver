@@ -1,6 +1,10 @@
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
 import { Launcher, SessionTerminals } from './dispatch/launcher';
+import { StallMonitor } from './dispatch/stall';
+import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
+import { Issue } from './backend/types';
+import { buildInbox, InboxCategory } from './views/inboxModel';
 import { BeadPanel, gitChangedFiles } from './views/beadPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
@@ -62,11 +66,22 @@ function maxSessions(): number {
   return Number.isInteger(n) && n >= 1 ? n : DEFAULT_MAX_SESSIONS;
 }
 
+const DEFAULT_STALL_MINUTES = 30;
+
+/** `beadweaver.lite.stallMinutes`, read each tick; anything that is not a positive integer falls back to the default. */
+function stallMinutes(): number {
+  const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('stallMinutes', DEFAULT_STALL_MINUTES);
+  return Number.isInteger(n) && n >= 1 ? n : DEFAULT_STALL_MINUTES;
+}
+
 /** What the host-level tests can reach: the real provider, wired to the real watcher and bd. */
 export interface BeadweaverApi {
   issuesProvider: IssuesTreeProvider;
   openIssuesList(): IssuesListPanel;
   openBead(id: string): BeadPanel;
+  stallMonitor: StallMonitor;
+  /** The attention inbox over `issues`, with stalled decided by `stalledIds` (default: the monitor's). */
+  inboxFor(issues: readonly Issue[], stalledIds?: readonly string[]): InboxCategory[];
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
@@ -119,10 +134,25 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       provider.requestRefresh();
     }
   };
+  const stallMonitor = new StallMonitor({
+    now: () => Date.now(),
+    stallAfterMinutes: stallMinutes,
+    listRunning: async () => {
+      const backend = getBackend();
+      return backend ? listRunning(backend) : [];
+    },
+    worktreeActivityMs,
+    onChange: () => provider.requestRefresh(),
+    setInterval: (fn, ms) => setInterval(fn, ms),
+    clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
+  });
+  stallMonitor.start();
+  const inboxFor = (issues: readonly Issue[], stalledIds: readonly string[] = stallMonitor.stalled()) => buildInbox(issues, stalledIds);
   let watching = watchBeads(provider);
 
   context.subscriptions.push(
     provider,
+    { dispose: () => stallMonitor.stop() },
     { dispose: () => watching.dispose() },
     vscode.window.createTreeView('beadweaver.issues', { treeDataProvider: provider }),
     vscode.window.onDidCloseTerminal((t) => terminals.forget(t)),
@@ -141,7 +171,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, openIssuesList, openBead };
+  return { issuesProvider: provider, openIssuesList, openBead, stallMonitor, inboxFor };
 }
 
 export function deactivate(): void {}

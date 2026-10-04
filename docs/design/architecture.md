@@ -167,10 +167,10 @@ is shown as a problem line rather than thrown.
 
 ## Attention inbox (bw-dzsp)
 
-Built, in `src/views/inbox*`: `buildInbox(issues, now, stallAfterMs?)` (`inboxModel.ts`, pure)
+Built, in `src/views/inbox*`: `buildInbox(issues, stalledIds?)` (`inboxModel.ts`, pure)
 sorts beads into five fixed categories — needs input (the `question`), failed (`failure_reason`),
-ready to merge (`dispatch-needs-merge`: summary and branch), stalled (`dispatch-running` with
-`updated_at` older than `STALL_AFTER_MS`, 30 min), and merged-but-unverified (`merged_unverified`
+ready to merge (`dispatch-needs-merge`: summary and branch), stalled (`dispatch-running` and reported by the
+`StallMonitor`: no worktree change and no bead update for `beadweaver.lite.stallMinutes`), and merged-but-unverified (`merged_unverified`
 set by the merge watcher, any status). A bead is in at most one. `renderInbox` (`inboxHtml.ts`) is
 a static, script-free page. `answerQuestion` (`inboxAnswer.ts`) appends the human's answer to the
 bead's **notes** through `IssueBackend.appendNotes` (`bd note <id> --stdin --json`; text on stdin,
