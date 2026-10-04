@@ -192,3 +192,19 @@ diff reads the branch from the bead, never from the message. An answer goes thro
 `answerQuestion` (notes append + read-back) and then re-renders; failures show as an error
 message and leave the draft. Unsent answers survive re-renders in the webview's saved state. Open
 diff shows `git diff main...<branch>` as an untitled `diff` document.
+## Queue (bw-1vx.4)
+
+Built, in `src/views/queue*`, command `beadweaver.openQueue`. `buildQueue(ready, all, now)`
+(`queueModel.ts`, pure) runs `checkEligibility` over `IssueBackend.ready()` (held beads taken from
+`list()`: not closed, any `dispatch-*` label) and ranks each half by **effective priority**, then
+**unblock count** (more first), then **age** (older first), then id. Effective priority and unblock
+count follow [v2 §Eligibility](source/technical-design-v2.md): the most urgent priority among the
+bead and everything transitively waiting on it, and how many open beads transitively wait on it —
+over `blocks` dependencies only, closed beads excluded, cycles tolerated. Age is whole days since
+`created_at` (v2 says "since eligible", which bd does not record). Each entry carries a
+"why this bead" line (`P0 via bw-x, unblocks 3, 5 days old`). Ineligible beads follow in the same
+rank order with every failing rule's message; one lacking acceptance criteria is flagged.
+`renderQueue` is a static, script-free page; `QueuePanel` re-renders on the same
+`.beads` watcher event as the issues list. *(not built)*: planner judgments (value, flywheel,
+in-flight epic) — phase 6 — and a launch button on a row (the `beadweaver.launchBead` command
+exists).

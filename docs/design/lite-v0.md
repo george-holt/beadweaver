@@ -27,7 +27,8 @@ with no collisions.
 | Graph | state colours, footprint conflicts | not built |
 | Bead panel (rung 1: status, handoff, footprint) | [architecture.md](architecture.md#bead-panel-bw-1vx5); verify results await the verify step | built (bw-1vx.5) |
 | Attention inbox | [architecture.md](architecture.md#attention-inbox-bw-dzsp): model, HTML and answer write (bw-dzsp); panel and `beadweaver.openInbox` command with answer box and open-diff (bw-wmkt) | built |
-| Queue, merge queue | views from [v2 §Cockpit](source/technical-design-v2.md#cockpit) | not built |
+| Queue | `beadweaver.openQueue`: eligible beads in rank order with why-this-bead, ineligible ones with reasons ([architecture.md](architecture.md#queue-bw-1vx4)) | built (bw-1vx.4) |
+| Merge queue | view from [v2 §Cockpit](source/technical-design-v2.md#cockpit) | not built |
 
 Not in lite: scheduling, the cache refinery, advisors (on-demand calls at most), unattended work.
 

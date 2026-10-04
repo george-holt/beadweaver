@@ -239,3 +239,14 @@ bd change re-renders the page and would otherwise wipe what is being typed.
 
 Revisit if: a side-by-side per-file diff is wanted (the bead panel already lists changed files), or
 the inbox needs more actions than answer and diff.
+## Queue ranks on graph inputs from `blocks` edges, age from created_at (2026-10-04, bw-1vx.4)
+
+The lite queue ranks by effective priority, then unblock count, then age, then id. Only `blocks`
+dependencies feed the graph inputs; `parent-child` and other types do not, so an epic's priority
+does not leak onto its children. Age uses `created_at` because bd records no "became eligible"
+time. Ineligible beads are shown, not hidden, so the human sees why a ready bead will not launch.
+Alternatives: counting parent-child edges (rejected: an open epic would make every child
+inherit its priority and "unblock" the epic); a weighted score (v2's formula needs planner
+judgments, which lite does not have).
+
+Revisit if: bd gains other blocking dependency types, or an eligible-since timestamp.
