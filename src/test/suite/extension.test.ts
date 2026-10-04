@@ -14,6 +14,12 @@ suite('Beadweaver extension', () => {
     assert.ok(commands.includes('beadweaver.ping'));
     assert.ok(commands.includes('beadweaver.refreshIssues'));
     assert.ok(commands.includes('beadweaver.openIssuesList'));
+    assert.ok(commands.includes('beadweaver.launchBead'));
+    assert.ok(commands.includes('beadweaver.takeOverBead'));
+  });
+
+  test('beadweaver.lite.maxSessions is a setting that defaults to 2', () => {
+    assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('maxSessions'), 2);
   });
 
   test('contributes an Issues view in its own activity-bar container', () => {

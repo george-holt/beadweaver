@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
+import { Launcher, SessionTerminals } from './dispatch/launcher';
 import { BeadPanel, gitChangedFiles } from './views/beadPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
@@ -25,6 +26,42 @@ function watchBeads(provider: IssuesTreeProvider): vscode.Disposable {
   return vscode.Disposable.from(watcher, watcher.onDidChange(onEvent), watcher.onDidCreate(onEvent), watcher.onDidDelete(onEvent));
 }
 
+/** One VS Code terminal per launched bead, named for it; forgotten when the user closes it. */
+class VsCodeTerminals implements SessionTerminals {
+  private readonly byBead = new Map<string, vscode.Terminal>();
+
+  constructor(private readonly cwd: () => string | undefined) {}
+
+  open(beadId: string, command: string): void {
+    const terminal = vscode.window.createTerminal({ name: `bead ${beadId}`, cwd: this.cwd() });
+    this.byBead.set(beadId, terminal);
+    terminal.show();
+    terminal.sendText(command);
+  }
+
+  focus(beadId: string): boolean {
+    const terminal = this.byBead.get(beadId);
+    terminal?.show();
+    return terminal !== undefined;
+  }
+
+  forget(closed: vscode.Terminal): void {
+    for (const [id, t] of this.byBead) {
+      if (t === closed) {
+        this.byBead.delete(id);
+      }
+    }
+  }
+}
+
+const DEFAULT_MAX_SESSIONS = 2;
+
+/** `beadweaver.lite.maxSessions`, read per launch; anything that is not a positive integer falls back to the default. */
+function maxSessions(): number {
+  const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('maxSessions', DEFAULT_MAX_SESSIONS);
+  return Number.isInteger(n) && n >= 1 ? n : DEFAULT_MAX_SESSIONS;
+}
+
 /** What the host-level tests can reach: the real provider, wired to the real watcher and bd. */
 export interface BeadweaverApi {
   issuesProvider: IssuesTreeProvider;
@@ -41,13 +78,56 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const openIssuesList = () => IssuesListPanel.show(() => provider.load(), provider.onDidChangeTreeData);
   const openBead = (id: string) =>
     BeadPanel.show(id, getBackend, gitChangedFiles(beadsFolder()?.uri.fsPath ?? '.'), provider.onDidChangeTreeData);
+  const terminals = new VsCodeTerminals(() => beadsFolder()?.uri.fsPath);
+  // One Launcher per workspace folder: its queue is what serializes launches.
+  let shared: Launcher | undefined;
+  const sharedLauncher = () => {
+    const backend = getBackend();
+    return (shared ??= backend ? new Launcher(backend, terminals, maxSessions) : undefined);
+  };
+  const launchBead = async (id?: string) => {
+    const l = sharedLauncher();
+    const target = id ?? (await vscode.window.showInputBox({ prompt: 'Bead id to launch' }));
+    if (!l || !target) {
+      return;
+    }
+    try {
+      const r = await l.launch(target);
+      if (!r.launched) {
+        void vscode.window.showWarningMessage(`Not launched: ${r.message}`);
+      }
+    } catch (err) {
+      void vscode.window.showErrorMessage(`Launch of ${target} failed: ${(err as Error).message}`);
+    } finally {
+      provider.requestRefresh();
+    }
+  };
+  const takeOverBead = async (id?: string) => {
+    const l = sharedLauncher();
+    const target = id ?? (await vscode.window.showInputBox({ prompt: 'Bead id to take over' }));
+    if (!l || !target) {
+      return;
+    }
+    try {
+      const r = await l.takeover(target);
+      if (!r.tookOver) {
+        void vscode.window.showWarningMessage(`Not taken over: ${r.message}`);
+      }
+    } catch (err) {
+      void vscode.window.showErrorMessage(`Takeover of ${target} failed: ${(err as Error).message}`);
+    } finally {
+      provider.requestRefresh();
+    }
+  };
   let watching = watchBeads(provider);
 
   context.subscriptions.push(
     provider,
     { dispose: () => watching.dispose() },
     vscode.window.createTreeView('beadweaver.issues', { treeDataProvider: provider }),
+    vscode.window.onDidCloseTerminal((t) => terminals.forget(t)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      shared = undefined;
       watching.dispose();
       watching = watchBeads(provider);
       provider.refresh();
@@ -55,6 +135,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => provider.refresh()),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
     vscode.commands.registerCommand('beadweaver.openBead', (id: string) => openBead(id)),
+    vscode.commands.registerCommand('beadweaver.launchBead', launchBead),
+    vscode.commands.registerCommand('beadweaver.takeOverBead', takeOverBead),
     vscode.commands.registerCommand('beadweaver.ping', () => {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),

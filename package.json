@@ -25,8 +25,21 @@
       { "command": "beadweaver.ping", "title": "Beadweaver: Ping" },
       { "command": "beadweaver.refreshIssues", "title": "Beadweaver: Refresh Issues", "icon": "$(refresh)" },
       { "command": "beadweaver.openBead", "title": "Beadweaver: Open Bead" },
+      { "command": "beadweaver.launchBead", "title": "Beadweaver: Launch Bead Session" },
+      { "command": "beadweaver.takeOverBead", "title": "Beadweaver: Take Over Bead Session" },
       { "command": "beadweaver.openIssuesList", "title": "Beadweaver: Open Issues List", "icon": "$(list-flat)" }
     ],
+    "configuration": {
+      "title": "Beadweaver",
+      "properties": {
+        "beadweaver.lite.maxSessions": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 1,
+          "description": "Most dispatched bead sessions (dispatch-running) allowed at once; a launch over the cap is refused."
+        }
+      }
+    },
     "menus": {
       "commandPalette": [
         { "command": "beadweaver.openBead", "when": "false" }

@@ -5,7 +5,7 @@
 [§Cockpit](source/technical-design-v2.md#cockpit); rollout phase 1 in
 [product.md](product.md#rollout)
 
-*(not built, except where a row says otherwise)*
+*(partly built — each row says which)*
 
 The cockpit on the **lite backend**, on native Windows: beads only, sessions launched by the
 extension in VS Code terminals. **Gate:** a week of parallel beads launched from the cockpit
@@ -18,12 +18,12 @@ with no collisions.
 | Shared labels and metadata | [conventions.md](conventions.md) | not built |
 | Draft gate | `draft` label; `/plan-epic` output lands as draft; Drafts view to approve | not built |
 | Eligibility and footprint check | the extension runs it before launch | not built |
-| Launch | `/bead` session in a VS Code terminal, in the bead's worktree | not built |
-| Concurrency cap | counter in the extension (start at 2) | not built |
+| Launch | `beadweaver.launchBead`: re-checks eligibility, sets `dispatch-running`, opens a terminal `bead <id>` running `claude "/dispatch <id>"` ([conventions.md](conventions.md#launch-and-takeover)) | built (bw-phfp); no UI trigger beyond the command yet |
+| Concurrency cap | `beadweaver.lite.maxSessions` (default 2): beads labelled `dispatch-running` | built (bw-phfp) |
 | Stall detection | timer, only while VS Code is open | not built |
 | Verify | the extension reruns build/tests in the worktree and checks handoff, per-AC evidence and test integrity before `dispatch-needs-merge` ([conventions.md](conventions.md#verify)) | not built |
 | Merge watcher | detect a bead's merge on `main`; close, release, clean up — only if it was verified; otherwise flag it | not built |
-| Takeover | focus the session's terminal; mark the bead `dispatch-human` | not built |
+| Takeover | `beadweaver.takeOverBead`: focus the session's terminal; swap the bead's `dispatch-*` label for `dispatch-human` | built (bw-phfp) |
 | Graph | state colours, footprint conflicts | not built |
 | Bead panel (rung 1: status, handoff, footprint) | [architecture.md](architecture.md#bead-panel-bw-1vx5); verify results await the verify step | built (bw-1vx.5) |
 | Attention inbox, queue, merge queue | views from [v2 §Cockpit](source/technical-design-v2.md#cockpit) | not built |

@@ -8,9 +8,8 @@
 
 *(partly built — `src/dispatch/conventions.ts` names the labels and keys and
 `src/dispatch/footprint.ts` parses and compares footprints; `src/dispatch/eligibility.ts` checks
-eligibility; `scripts/dispatch/handoff.js` writes
-the handoff metadata; the backend can write labels and metadata, but no dispatch code uses it
-yet)*
+eligibility; `src/dispatch/launcher.ts` launches and takes over; `scripts/dispatch/handoff.js` writes
+the handoff metadata; stall, verify and merge-watch do not exist yet)*
 
 Both backends read and write the same bead state, so moving from lite to Gas City changes
 nothing in the data. **These conventions are the contract; backends differ only in what
@@ -61,6 +60,24 @@ Built: `checkEligibility(ready, held)` in `src/dispatch/eligibility.ts` — pure
 Missing acceptance criteria also sets `flagged`, so the queue can surface the bead instead of
 dropping it. A held bead with no valid footprint blocks nothing (nothing to compare). It does not
 compare ready beads with each other: once one launches it becomes held and the next check sees it.
+
+## Launch and takeover
+
+Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
+
+- **Launch** (`beadweaver.launchBead`), in this order: re-read `bd ready` and `bd list`; refuse
+  `not-ready` if the bead is not in `bd ready`; run `checkEligibility` against the held beads
+  (refuse `ineligible`, naming every reason); refuse `cap` if the beads labelled `dispatch-running`
+  number `beadweaver.lite.maxSessions` (default 2) or more; write `dispatch-running`; open the
+  terminal. If opening the terminal throws, the label is removed again.
+- **Race guard:** launches run one at a time per extension host, and the re-read happens inside
+  that queue immediately before the label write, so a second launch sees the first's label (held
+  state, cap count, footprint) and is refused. Limit: two VS Code windows on one repo can still
+  race between read and write; `bd` has no compare-and-set on labels.
+- **Takeover** (`beadweaver.takeOverBead`): needs a dispatch-* label and a live session terminal
+  (the extension only knows terminals it opened this window); focuses it, adds `dispatch-human`,
+  then removes the other `dispatch-*` labels. Only `dispatch-running` counts towards the cap, so a
+  taken-over bead frees its slot.
 
 ## Footprints
 

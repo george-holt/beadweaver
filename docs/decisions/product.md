@@ -181,3 +181,16 @@ failure shapes, so exit codes alone prove nothing. Spec:
 
 Revisit if: a consumer needs metadata values with spaces or backslashes (then pass them via
 `--metadata @file`, or quote for cmd.exe), or bd starts exiting non-zero for unknown ids.
+
+## Launches are serialized per host; the dispatch-running label is the cap counter (2026-10-03, bw-phfp)
+
+Decided: `Launcher` queues launches in-process and re-reads `bd ready`/`bd list` inside the
+queue, right before writing `dispatch-running`; the cap counts beads carrying that label (durable,
+shared with other windows) rather than terminals. Why: the label is the held state every later
+check reads, so serialization plus a fresh read makes "two launches both win" impossible within one
+host without a side database. Takeover requires a live terminal and swaps labels add-first so a
+live session is never unlabelled. Spec: [conventions.md](../design/conventions.md#launch-and-takeover).
+
+Revisit if: parallel windows on one repo are used (needs a bd-side compare-and-set or a lock), or a
+stale `dispatch-running` label after a VS Code restart starts eating cap slots (the stall timer,
+bw-exnc, is the intended fix).
