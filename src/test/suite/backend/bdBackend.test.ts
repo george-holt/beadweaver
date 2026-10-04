@@ -175,6 +175,21 @@ suite('BdBackend', () => {
       await assert.rejects(new BdBackend(workspace(), r.run).close('bw-1', 'why'), (e: BackendError) => e.kind === 'bad-output');
     });
 
+    test('appendNotes sends the text on stdin and checks the notes read back end with it', async () => {
+      const text = 'Use port "8080" & keep %PATH%';
+      // `bd note --json` emits a bare object, not the one-element array `bd update --json` does.
+      const r = recorder(JSON.stringify({ ...rawIssue, notes: `earlier
+${text}` }));
+      await new BdBackend(workspace(), r.run).appendNotes('bw-1', text);
+      assert.deepStrictEqual(r.calls[0].args, ['note', 'bw-1', '--stdin', '--json']);
+      assert.strictEqual(r.calls[0].stdin, text);
+    });
+
+    test('appendNotes is bad-output when the notes read back do not end with the text', async () => {
+      const r = recorder(JSON.stringify({ ...rawIssue, notes: 'something else' }));
+      await assert.rejects(new BdBackend(workspace(), r.run).appendNotes('bw-1', 'answer'), (e: BackendError) => e.kind === 'bad-output');
+    });
+
     test('bd exiting 0 with [] (unknown id) is command-failed', async () => {
       const r = recorder('[]');
       await assert.rejects(new BdBackend(workspace(), r.run).setStatus('bw-9', 'open'), (e: BackendError) => e.kind === 'command-failed');

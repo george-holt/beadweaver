@@ -27,6 +27,7 @@ class FakeBackend implements IssueBackend {
   async removeLabel(): Promise<void> {}
   async setMetadata(): Promise<void> {}
   async setStatus(): Promise<void> {}
+  async appendNotes(): Promise<void> {}
   async close(): Promise<void> {}
 }
 

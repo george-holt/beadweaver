@@ -164,3 +164,17 @@ is shown as a problem line rather than thrown.
 - ~~How do views learn about outside changes?~~ Answered for the Issues tree: watch
   `.beads/**`; see above. Other views reuse the same provider mechanism.
 - One backend instance per workspace folder, or per `.beads/` workspace?
+
+## Attention inbox (bw-dzsp)
+
+Built, in `src/views/inbox*`: `buildInbox(issues, now, stallAfterMs?)` (`inboxModel.ts`, pure)
+sorts beads into five fixed categories — needs input (the `question`), failed (`failure_reason`),
+ready to merge (`dispatch-needs-merge`: summary and branch), stalled (`dispatch-running` with
+`updated_at` older than `STALL_AFTER_MS`, 30 min), and merged-but-unverified (`merged_unverified`
+set by the merge watcher, any status). A bead is in at most one. `renderInbox` (`inboxHtml.ts`) is
+a static, script-free page. `answerQuestion` (`inboxAnswer.ts`) appends the human's answer to the
+bead's **notes** through `IssueBackend.appendNotes` (`bd note <id> --stdin --json`; text on stdin,
+and `bd note` emits a bare JSON object, unlike `bd update`'s array) and reads the bead back to
+confirm. *(not built)*: the webview panel and command that show the inbox and take the answer, and
+the relaunch after an answer (dispatcher; the label is left as is). Keys are in
+[conventions.md](conventions.md#inbox-inputs).

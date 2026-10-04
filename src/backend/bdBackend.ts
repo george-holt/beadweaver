@@ -72,6 +72,12 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'update --status', (r) => r.status === status);
   }
 
+  async appendNotes(id: string, text: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    const result = await this.write(['note', id, '--stdin', '--json'], text, true);
+    this.expect(result, 'note', (r) => typeof r.notes === 'string' && r.notes.endsWith(text));
+  }
+
   async close(id: string, reason: string): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     const result = await this.write(['close', id, '--reason-file', '-', '--json'], reason);
@@ -86,8 +92,8 @@ export class BdBackend implements IssueBackend {
   }
 
   /** bd exits 0 with `[]` for an unknown id on writes, so an empty result is a failure here. */
-  private async write(args: string[], stdin?: string): Promise<Record<string, unknown>> {
-    const parsed = await this.exec(args, stdin);
+  private async write(args: string[], stdin?: string, bareObject = false): Promise<Record<string, unknown>> {
+    const parsed = await this.exec(args, stdin, bareObject);
     if (parsed.length === 0) {
       throw new BackendError('command-failed', `bd ${args.slice(0, 2).join(' ')} changed nothing (does the issue exist?)`);
     }
@@ -99,7 +105,8 @@ export class BdBackend implements IssueBackend {
     return (await this.exec(args) as RawIssue[]).map(toIssue);
   }
 
-  private async exec(args: string[], stdin?: string): Promise<unknown[]> {
+  /** `bareObject`: the command emits one object rather than an array (`bd note --json` does); it is returned as a one-element array. */
+  private async exec(args: string[], stdin?: string, bareObject = false): Promise<unknown[]> {
     if (!fs.existsSync(path.join(this.root, '.beads'))) {
       throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
     }
@@ -118,6 +125,9 @@ export class BdBackend implements IssueBackend {
       parsed = JSON.parse(stdout);
     } catch {
       throw new BackendError('bad-output', `bd ${args[0]} did not emit JSON`);
+    }
+    if (bareObject && parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return [parsed];
     }
     if (!Array.isArray(parsed)) {
       throw new BackendError('bad-output', `bd ${args[0]} did not emit a JSON array`);

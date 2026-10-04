@@ -33,3 +33,12 @@ export const HANDOFF_KEYS = [
   'handoff',
   'ac_evidence',
 ] as const;
+
+/** metadata key holding why a bead went `dispatch-failed` (shown in the attention inbox). */
+export const META_FAILURE_REASON = 'failure_reason';
+
+/**
+ * metadata key the merge watcher sets (to the merge commit) on a bead whose branch reached `main`
+ * without having been `dispatch-needs-merge`: "merged, acceptance criteria not confirmed".
+ */
+export const META_MERGED_UNVERIFIED = 'merged_unverified';

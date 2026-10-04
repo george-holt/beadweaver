@@ -194,3 +194,18 @@ live session is never unlabelled. Spec: [conventions.md](../design/conventions.m
 Revisit if: parallel windows on one repo are used (needs a bd-side compare-and-set or a lock), or a
 stale `dispatch-running` label after a VS Code restart starts eating cap slots (the stall timer,
 bw-exnc, is the intended fix).
+
+## Inbox: answers go to bead notes; stall = idle `dispatch-running` (2026-10-03, bw-dzsp)
+
+Decided: a human's answer to a needs-input question is appended to the bead's notes via
+`bd note --stdin` (new `IssueBackend.appendNotes`), then read back. A bead is *stalled* when it is
+`dispatch-running` and its `updated_at` is older than 30 minutes (a constant; no timer or setting
+yet). Two metadata keys the inbox reads, `failure_reason` and `merged_unverified`, are named in
+[conventions.md](../design/conventions.md#inbox-inputs); their writers (verify, merge watcher) are
+not built. Why notes: the bead says so, and a fresh relaunched session sees them with `bd show`.
+Why `updated_at` for stall: the only activity signal bd keeps; a session that works long without
+touching its bead reads as stalled, so the threshold is a tunable guess, not a measurement.
+
+Revisit if: the stall timer bead measures real session gaps, or the verify/merge-watcher beads pick
+different key names.
+

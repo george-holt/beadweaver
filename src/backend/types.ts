@@ -35,6 +35,8 @@ export interface IssueBackend {
   removeLabel(id: string, label: string): Promise<void>;
   setMetadata(id: string, key: string, value: string): Promise<void>;
   setStatus(id: string, status: string): Promise<void>;
+  /** Appends free text to the bead's notes; the text travels on stdin, so any characters are safe. */
+  appendNotes(id: string, text: string): Promise<void>;
   close(id: string, reason: string): Promise<void>;
 }
 

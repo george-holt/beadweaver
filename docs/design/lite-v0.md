@@ -26,7 +26,8 @@ with no collisions.
 | Takeover | `beadweaver.takeOverBead`: focus the session's terminal; swap the bead's `dispatch-*` label for `dispatch-human` | built (bw-phfp) |
 | Graph | state colours, footprint conflicts | not built |
 | Bead panel (rung 1: status, handoff, footprint) | [architecture.md](architecture.md#bead-panel-bw-1vx5); verify results await the verify step | built (bw-1vx.5) |
-| Attention inbox, queue, merge queue | views from [v2 §Cockpit](source/technical-design-v2.md#cockpit) | not built |
+| Attention inbox | [architecture.md](architecture.md#attention-inbox-bw-dzsp): model, HTML and answer write built (bw-dzsp); the panel/command that shows it is *(not built)* | partly built |
+| Queue, merge queue | views from [v2 §Cockpit](source/technical-design-v2.md#cockpit) | not built |
 
 Not in lite: scheduling, the cache refinery, advisors (on-demand calls at most), unattended work.
 

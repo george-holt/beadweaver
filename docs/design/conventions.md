@@ -43,6 +43,14 @@ Invariants:
   not closed; it is flagged in the attention inbox as "merged, acceptance criteria not confirmed"
   ([verify](#verify)).
 
+## Inbox inputs
+
+Metadata the attention inbox reads ([architecture.md](architecture.md#attention-inbox-bw-dzsp)),
+written by the dispatcher, never by the session: `failure_reason` — why the bead went
+`dispatch-failed`; `merged_unverified` — the merge commit, set by the merge watcher when a bead's
+branch reached `main` without having been `dispatch-needs-merge`. `question` is the handoff key
+above. The human's answer to a `question` is appended to the bead's notes.
+
 ## Eligibility
 
 All must hold ([v2 §Selection](source/technical-design-v2.md#selection-and-ranking)):
