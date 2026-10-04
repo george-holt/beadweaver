@@ -152,8 +152,22 @@ criterion no test captures rests on the session's evidence plus the human's revi
 v2's later `bead-reviewed` formula and disposition advisor are meant to strengthen that.
 
 Built: `verifyBead(id, backend, workspace, {commands})` in `src/dispatch/verify.ts` — the decision
-and the recording; the git/process `VerifyWorkspace` adapter and whatever triggers it are *(not
-built)*.
+and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `VerifyWorkspace`
+(`gitVerifyWorkspace`) and the trigger (`verifyFinishedSession`, wired in `src/extension.ts`).
+
+- Adapter: "against the base" is `git merge-base HEAD main` compared with the working tree, so
+  committed work, uncommitted edits and untracked files count and `main` moving on does not.
+  `run` executes each command through the shell in the bead's worktree
+  (`metadata.git_worktree_path`) with a 10-minute limit; on timeout the whole process tree is
+  killed and the run fails.
+- Trigger: the extension reports a launched session ended when its terminal's command finishes
+  (`onDidEndTerminalShellExecution`, needs VS Code shell integration) or its terminal closes,
+  once per launch. Verify then runs **only if the bead is still `dispatch-running`** — a takeover
+  (`dispatch-human`) or an already-labelled bead is left alone. A bead with no
+  `git_worktree_path` raises an error message and keeps its label. Limit: without shell
+  integration, a session that exits into an open shell prompt is not seen until the terminal is
+  closed, and sessions are only watched while VS Code is open. Closing a terminal on a live
+  session verifies a handoff-less bead as `dispatch-failed`.
 
 - Order: the handoff check first. `outcome: needs-input` with a `question` sets
   `dispatch-needs-input` (the question is the reason); any other non-`done` outcome, or a handoff

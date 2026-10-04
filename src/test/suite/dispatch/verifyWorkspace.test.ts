@@ -1,0 +1,157 @@
+import * as assert from 'assert';
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { Issue } from '../../../backend/types';
+import { VerifyBackend } from '../../../dispatch/verify';
+import { gitVerifyWorkspace, verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
+
+/** A throwaway repo on `main` with a bead branch checked out; deleted after each test. */
+let dir: string;
+
+function git(...args: string[]): string {
+  return execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+}
+
+function write(file: string, content: string): void {
+  fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  fs.writeFileSync(path.join(dir, file), content);
+}
+
+function commit(msg: string): void {
+  git('add', '-A');
+  git('commit', '-q', '-m', msg);
+}
+
+suite('gitVerifyWorkspace (real git)', () => {
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'T');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'commit.gpgsign', 'false');
+    write('src/keep.ts', 'keep\n');
+    write('src/old.test.ts', 'it("a", () => {});\n');
+    write('src/mod.ts', 'one\n');
+    commit('root');
+    git('checkout', '-q', '-b', 'bead/bw-x');
+  });
+  teardown(() => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // temp cleanup is best effort (the VS Code host can refuse to delete read-only git objects)
+    }
+  });
+
+  test('changedFiles: added, modified, deleted against the branch base, committed or not; main moving on is ignored', async () => {
+    write('src/new.ts', 'new\n');
+    write('src/mod.ts', 'one\ntwo\n');
+    fs.rmSync(path.join(dir, 'src/old.test.ts'));
+    commit('work');
+    git('checkout', '-q', 'main');
+    write('src/main-only.ts', 'm\n');
+    commit('main moves on');
+    git('checkout', '-q', 'bead/bw-x');
+    write('src/untracked.ts', 'u\n');
+
+    const files = await gitVerifyWorkspace(dir).changedFiles();
+    const by = Object.fromEntries(files.map((f) => [f.path, f.status]));
+    assert.deepStrictEqual(by, {
+      'src/new.ts': 'added',
+      'src/mod.ts': 'modified',
+      'src/old.test.ts': 'deleted',
+      'src/untracked.ts': 'added',
+    });
+  });
+
+  test('addedLines: only the + lines, with their file, including an untracked file', async () => {
+    write('src/mod.ts', 'one\ntwo\n');
+    write('src/a.test.ts', 'it.skip("x", () => {});\n');
+    commit('work');
+    write('src/u.test.ts', 'xit("y");\n');
+
+    const lines = await gitVerifyWorkspace(dir).addedLines();
+    assert.deepStrictEqual(
+      lines.sort((a, b) => a.path.localeCompare(b.path)),
+      [
+        { path: 'src/a.test.ts', text: 'it.skip("x", () => {});' },
+        { path: 'src/mod.ts', text: 'two' },
+        { path: 'src/u.test.ts', text: 'xit("y");' },
+      ],
+    );
+  });
+
+  test('run: exit code and combined output, in the worktree', async () => {
+    const ws = gitVerifyWorkspace(dir);
+    const ok = await ws.run('node -e "console.log(process.cwd()); console.error(\'3 passing\')"');
+    assert.strictEqual(ok.exitCode, 0);
+    assert.ok(ok.output.includes('3 passing'), ok.output);
+    assert.ok(fs.realpathSync(ok.output.split(/\r?\n/)[0]) === fs.realpathSync(dir), ok.output);
+    const bad = await ws.run('node -e "process.exit(3)"');
+    assert.strictEqual(bad.exitCode, 3);
+  });
+
+  test('run: a command over the timeout is killed and reported as a failure', async () => {
+    const r = await gitVerifyWorkspace(dir, { timeoutMs: 300 }).run('node -e "setTimeout(()=>{}, 20000)"');
+    assert.notStrictEqual(r.exitCode, 0);
+    assert.ok(/timed out/i.test(r.output), r.output);
+  });
+});
+
+suite('verifyFinishedSession', () => {
+  function bead(labels: string[], meta: Record<string, unknown> = {}): Issue {
+    return {
+      id: 'bw-x',
+      title: 'x',
+      status: 'in_progress',
+      priority: 1,
+      issueType: 'task',
+      acceptanceCriteria: 'It works',
+      labels,
+      dependencies: [],
+      metadata: { git_worktree_path: '/wt', ...meta },
+    };
+  }
+  function backendOf(issue: Issue): VerifyBackend {
+    return {
+      async show() {
+        return JSON.parse(JSON.stringify(issue));
+      },
+      async addLabel(_id, l) {
+        issue.labels = [...(issue.labels ?? []), l];
+      },
+      async removeLabel(_id, l) {
+        issue.labels = (issue.labels ?? []).filter((x) => x !== l);
+      },
+      async setMetadata(_id, k, v) {
+        issue.metadata = { ...issue.metadata, [k]: v };
+      },
+    };
+  }
+  const ws = { changedFiles: async () => [], addedLines: async () => [], run: async () => ({ exitCode: 0, output: '' }) };
+
+  test('a dispatch-running bead is verified and its label set', async () => {
+    const issue = bead(['dispatch-running'], { outcome: 'blocked', summary: 'stuck' });
+    const r = await verifyFinishedSession('bw-x', backendOf(issue), () => ws, ['npm test']);
+    assert.strictEqual(r?.label, 'dispatch-failed');
+    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+  });
+
+  for (const label of ['dispatch-human', 'dispatch-needs-merge', 'dispatch-failed', 'dispatch-needs-input']) {
+    test(`not dispatch-running (${label}): left alone`, async () => {
+      const issue = bead([label], { outcome: 'done' });
+      const r = await verifyFinishedSession('bw-x', backendOf(issue), () => ws, ['npm test']);
+      assert.strictEqual(r, undefined);
+      assert.deepStrictEqual(issue.labels, [label]);
+      assert.strictEqual(issue.metadata?.verify, undefined);
+    });
+  }
+
+  test('no worktree path on the bead: throws and does not touch labels', async () => {
+    const issue = bead(['dispatch-running'], { git_worktree_path: undefined, outcome: 'done' });
+    await assert.rejects(verifyFinishedSession('bw-x', backendOf(issue), () => undefined, ['npm test']), /worktree/i);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+  });
+});

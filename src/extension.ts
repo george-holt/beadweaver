@@ -3,6 +3,7 @@ import { BdBackend, execBd } from './backend/bdBackend';
 import { Launcher, SessionTerminals } from './dispatch/launcher';
 import { StallMonitor } from './dispatch/stall';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
+import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
 import { Issue } from './backend/types';
 import { buildInbox, InboxCategory } from './views/inboxModel';
 import { BeadPanel, gitChangedFiles } from './views/beadPanel';
@@ -37,12 +38,19 @@ function watchBeads(provider: IssuesTreeProvider): vscode.Disposable {
 /** One VS Code terminal per launched bead, named for it; forgotten when the user closes it. */
 class VsCodeTerminals implements SessionTerminals {
   private readonly byBead = new Map<string, vscode.Terminal>();
+  /** Beads whose current session has already been reported ended, so command-end then close fires once. */
+  private readonly ended = new Set<string>();
 
-  constructor(private readonly cwd: () => string | undefined) {}
+  /** @param onSessionEnd called once per launched session, when its command finishes or its terminal closes */
+  constructor(
+    private readonly cwd: () => string | undefined,
+    private readonly onSessionEnd: (beadId: string) => void,
+  ) {}
 
   open(beadId: string, command: string): void {
     const terminal = vscode.window.createTerminal({ name: `bead ${beadId}`, cwd: this.cwd() });
     this.byBead.set(beadId, terminal);
+    this.ended.delete(beadId);
     terminal.show();
     terminal.sendText(command);
   }
@@ -53,11 +61,28 @@ class VsCodeTerminals implements SessionTerminals {
     return terminal !== undefined;
   }
 
+  /** The shell command in `terminal` finished (needs shell integration; otherwise only closing the terminal is seen). */
+  commandEnded(terminal: vscode.Terminal): void {
+    for (const [id, t] of this.byBead) {
+      if (t === terminal) {
+        this.end(id);
+      }
+    }
+  }
+
   forget(closed: vscode.Terminal): void {
     for (const [id, t] of this.byBead) {
       if (t === closed) {
+        this.end(id);
         this.byBead.delete(id);
       }
+    }
+  }
+
+  private end(beadId: string): void {
+    if (!this.ended.has(beadId)) {
+      this.ended.add(beadId);
+      this.onSessionEnd(beadId);
     }
   }
 }
@@ -68,6 +93,12 @@ const DEFAULT_MAX_SESSIONS = 2;
 function maxSessions(): number {
   const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('maxSessions', DEFAULT_MAX_SESSIONS);
   return Number.isInteger(n) && n >= 1 ? n : DEFAULT_MAX_SESSIONS;
+}
+
+/** `beadweaver.lite.verifyCommands`, read per verify; non-string entries and blanks are dropped. */
+function verifyCommands(): string[] {
+  const v = vscode.workspace.getConfiguration('beadweaver.lite').get<unknown>('verifyCommands', []);
+  return Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string' && c.trim() !== '') : [];
 }
 
 const DEFAULT_STALL_MINUTES = 30;
@@ -122,7 +153,33 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     });
   const openQueue = () => QueuePanel.show(getBackend, provider.onDidChangeTreeData);
   const openGraph = () => GraphPanel.show(getBackend, provider.onDidChangeTreeData);
-  const terminals = new VsCodeTerminals(() => beadsFolder()?.uri.fsPath);
+  // A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running).
+  const verifySession = async (id: string) => {
+    const backend = getBackend();
+    if (!backend) {
+      return;
+    }
+    try {
+      const r = await verifyFinishedSession(
+        id,
+        backend,
+        (issue) => {
+          const wt = issue.metadata?.git_worktree_path;
+          return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt) : undefined;
+        },
+        verifyCommands(),
+      );
+      if (r) {
+        const msg = `${id}: ${r.label}${r.reason ? ` — ${r.reason}` : ''}`;
+        void (r.passed ? vscode.window.showInformationMessage(msg) : vscode.window.showWarningMessage(msg));
+      }
+    } catch (err) {
+      void vscode.window.showErrorMessage(`Verify of ${id} failed: ${(err as Error).message}`);
+    } finally {
+      provider.requestRefresh();
+    }
+  };
+  const terminals = new VsCodeTerminals(() => beadsFolder()?.uri.fsPath, (id) => void verifySession(id));
   // One Launcher per workspace folder: its queue is what serializes launches.
   let shared: Launcher | undefined;
   const sharedLauncher = () => {
@@ -185,6 +242,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     { dispose: () => watching.dispose() },
     vscode.window.createTreeView('beadweaver.issues', { treeDataProvider: provider }),
     vscode.window.onDidCloseTerminal((t) => terminals.forget(t)),
+    vscode.window.onDidEndTerminalShellExecution((e) => terminals.commandEnded(e.terminal)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       shared = undefined;
       watching.dispose();
