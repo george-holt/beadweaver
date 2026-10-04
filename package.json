@@ -27,7 +27,8 @@
       { "command": "beadweaver.openBead", "title": "Beadweaver: Open Bead" },
       { "command": "beadweaver.launchBead", "title": "Beadweaver: Launch Bead Session" },
       { "command": "beadweaver.takeOverBead", "title": "Beadweaver: Take Over Bead Session" },
-      { "command": "beadweaver.openIssuesList", "title": "Beadweaver: Open Issues List", "icon": "$(list-flat)" }
+      { "command": "beadweaver.openIssuesList", "title": "Beadweaver: Open Issues List", "icon": "$(list-flat)" },
+      { "command": "beadweaver.openInbox", "title": "Beadweaver: Open Attention Inbox", "icon": "$(inbox)" }
     ],
     "configuration": {
       "title": "Beadweaver",
@@ -58,7 +59,8 @@
       ],
       "view/title": [
         { "command": "beadweaver.openIssuesList", "when": "view == beadweaver.issues", "group": "navigation@1" },
-        { "command": "beadweaver.refreshIssues", "when": "view == beadweaver.issues", "group": "navigation@2" }
+        { "command": "beadweaver.openInbox", "when": "view == beadweaver.issues", "group": "navigation@2" },
+        { "command": "beadweaver.refreshIssues", "when": "view == beadweaver.issues", "group": "navigation@3" }
       ]
     }
   },

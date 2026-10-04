@@ -226,3 +226,16 @@ false "merged" closes a bead. Merge detection is unavailable when `main` is only
 
 Revisit if: bead branches stop being created and committed in the same clone (e.g. a remote
 backend), or stalled "merged but never closed" beads show up from expired reflogs.
+
+## Inbox panel: the page is untrusted input; diff is a text document (2026-10-03, bw-wmkt)
+
+Decided: the inbox webview runs one nonce-tagged script, and every message it posts is checked
+against the inbox the host last rendered: an answer is accepted only for a needs-input id in that
+list, and a diff reads the branch recorded on the bead, never one the page sends. Open diff shows
+`git diff main...<branch>` in an untitled `diff` editor rather than a custom diff view or the Git
+extension's API; the branch name is rejected unless it matches `^[A-Za-z0-9][A-Za-z0-9._/-]*$` so it
+cannot be read as a git option. Unsent answers are kept in the webview's saved state because any
+bd change re-renders the page and would otherwise wipe what is being typed.
+
+Revisit if: a side-by-side per-file diff is wanted (the bead panel already lists changed files), or
+the inbox needs more actions than answer and diff.

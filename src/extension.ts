@@ -6,6 +6,7 @@ import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { Issue } from './backend/types';
 import { buildInbox, InboxCategory } from './views/inboxModel';
 import { BeadPanel, gitChangedFiles } from './views/beadPanel';
+import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 
@@ -82,6 +83,7 @@ export interface BeadweaverApi {
   stallMonitor: StallMonitor;
   /** The attention inbox over `issues`, with stalled decided by `stalledIds` (default: the monitor's). */
   inboxFor(issues: readonly Issue[], stalledIds?: readonly string[]): InboxCategory[];
+  openInbox(): InboxPanel;
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
@@ -93,6 +95,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const openIssuesList = () => IssuesListPanel.show(() => provider.load(), provider.onDidChangeTreeData);
   const openBead = (id: string) =>
     BeadPanel.show(id, getBackend, gitChangedFiles(beadsFolder()?.uri.fsPath ?? '.'), provider.onDidChangeTreeData);
+  const openInbox = () =>
+    InboxPanel.show({
+      load: () => provider.load(),
+      getBackend,
+      onChange: provider.onDidChangeTreeData,
+      readDiff: gitBranchDiff(beadsFolder()?.uri.fsPath ?? '.'),
+      showText: async (content) => {
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'diff', content }));
+      },
+      showError: (m) => void vscode.window.showErrorMessage(m),
+      inbox: (issues) => inboxFor(issues),
+    });
   const terminals = new VsCodeTerminals(() => beadsFolder()?.uri.fsPath);
   // One Launcher per workspace folder: its queue is what serializes launches.
   let shared: Launcher | undefined;
@@ -164,6 +178,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => provider.refresh()),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
+    vscode.commands.registerCommand('beadweaver.openInbox', openInbox),
     vscode.commands.registerCommand('beadweaver.openBead', (id: string) => openBead(id)),
     vscode.commands.registerCommand('beadweaver.launchBead', launchBead),
     vscode.commands.registerCommand('beadweaver.takeOverBead', takeOverBead),
@@ -171,7 +186,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, openIssuesList, openBead, stallMonitor, inboxFor };
+  return { issuesProvider: provider, openIssuesList, openBead, openInbox, stallMonitor, inboxFor };
 }
 
 export function deactivate(): void {}

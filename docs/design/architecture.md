@@ -175,6 +175,20 @@ set by the merge watcher, any status). A bead is in at most one. `renderInbox` (
 a static, script-free page. `answerQuestion` (`inboxAnswer.ts`) appends the human's answer to the
 bead's **notes** through `IssueBackend.appendNotes` (`bd note <id> --stdin --json`; text on stdin,
 and `bd note` emits a bare JSON object, unlike `bd update`'s array) and reads the bead back to
-confirm. *(not built)*: the webview panel and command that show the inbox and take the answer, and
-the relaunch after an answer (dispatcher; the label is left as is). Keys are in
+confirm. *(not built)*: the relaunch after an answer (dispatcher; the label is left as is). Keys are in
 [conventions.md](conventions.md#inbox-inputs).
+
+### Inbox panel (bw-wmkt)
+
+Built: command `beadweaver.openInbox` ("Beadweaver: Open Attention Inbox", also an icon in the
+Issues view title) opens `InboxPanel` (`src/views/inboxPanel.ts`) in an editor tab, one per
+window. It reads `provider.load()` (live `bd list`), runs `buildInbox` with the StallMonitor's ids
+(`inboxFor`), and re-renders on the same
+change event the Issues tree uses. `renderInbox(categories, nonce, clearDrafts)` adds, only when
+given a nonce, an answer box + Send per needs-input item, an Open diff button per ready-to-merge
+item with a branch, and one nonce-tagged script. The page posts `{type:'answer', id, text}` /
+`{type:'diff', id}`; the host takes the id **only if it is in the inbox it last rendered**, and for a
+diff reads the branch from the bead, never from the message. An answer goes through
+`answerQuestion` (notes append + read-back) and then re-renders; failures show as an error
+message and leave the draft. Unsent answers survive re-renders in the webview's saved state. Open
+diff shows `git diff main...<branch>` as an untitled `diff` document.
