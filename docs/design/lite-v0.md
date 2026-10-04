@@ -16,7 +16,7 @@ with no collisions.
 | Read beads | `bd ... --json` through the backend interface | built — [architecture.md](architecture.md) |
 | Bead list with status, filters, "claimed by a session" badge | Issues tree and Issues list | built (bw-1vx.3, .8, .9) |
 | Shared labels and metadata | [conventions.md](conventions.md) | not built |
-| Draft gate | `draft` label; `/plan-epic` output lands as draft; Drafts view to approve | not built |
+| Draft gate | `draft` label; the project command `/plan-epic-draft` creates every bead with it; Drafts view (`beadweaver.openDrafts`) lists open `draft` beads and Approve removes the label, reading the bead back ([decision](../decisions/process.md#draft-gate-the-planning-variant-is-plan-epic-draft-not-a-same-named-override-2026-10-04-bw-mxyh)) | built (bw-mxyh): [draftsPanel.ts](../../src/views/draftsPanel.ts), [draftsApprove.ts](../../src/views/draftsApprove.ts), [plan-epic-draft.md](../../.claude/commands/plan-epic-draft.md) |
 | Eligibility and footprint check | the extension runs it before launch | not built |
 | Launch | `beadweaver.launchBead`: re-checks eligibility, sets `dispatch-running`, opens a terminal `bead <id>` running `claude "/dispatch <id>"` ([conventions.md](conventions.md#launch-and-takeover)) | built (bw-phfp); no UI trigger beyond the command yet |
 | Concurrency cap | `beadweaver.lite.maxSessions` (default 2): beads labelled `dispatch-running` | built (bw-phfp) |

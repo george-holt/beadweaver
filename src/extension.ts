@@ -6,6 +6,7 @@ import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { Issue } from './backend/types';
 import { buildInbox, InboxCategory } from './views/inboxModel';
 import { BeadPanel, gitChangedFiles } from './views/beadPanel';
+import { DraftsPanel } from './views/draftsPanel';
 import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
@@ -85,6 +86,7 @@ export interface BeadweaverApi {
   /** The attention inbox over `issues`, with stalled decided by `stalledIds` (default: the monitor's). */
   inboxFor(issues: readonly Issue[], stalledIds?: readonly string[]): InboxCategory[];
   openInbox(): InboxPanel;
+  openDrafts(): DraftsPanel;
   openQueue(): QueuePanel;
 }
 
@@ -108,6 +110,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       },
       showError: (m) => void vscode.window.showErrorMessage(m),
       inbox: (issues) => inboxFor(issues),
+    });
+  const openDrafts = () =>
+    DraftsPanel.show({
+      load: () => provider.load(),
+      getBackend,
+      onChange: provider.onDidChangeTreeData,
+      showError: (m) => void vscode.window.showErrorMessage(m),
     });
   const openQueue = () => QueuePanel.show(getBackend, provider.onDidChangeTreeData);
   const terminals = new VsCodeTerminals(() => beadsFolder()?.uri.fsPath);
@@ -182,6 +191,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => provider.refresh()),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
     vscode.commands.registerCommand('beadweaver.openInbox', openInbox),
+    vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openQueue', openQueue),
     vscode.commands.registerCommand('beadweaver.openBead', (id: string) => openBead(id)),
     vscode.commands.registerCommand('beadweaver.launchBead', launchBead),
@@ -190,7 +200,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, openIssuesList, openBead, openInbox, openQueue, stallMonitor, inboxFor };
+  return { issuesProvider: provider, openIssuesList, openBead, openInbox, openDrafts, openQueue, stallMonitor, inboxFor };
 }
 
 export function deactivate(): void {}

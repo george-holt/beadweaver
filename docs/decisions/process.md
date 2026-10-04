@@ -187,3 +187,22 @@ under test, unaffected by which folder the host window opens on). Hardcoded, not
 no less portable than the single-developer assumption the rest of this profile already makes
 ([Autonomous-local](#git-profile-autonomous-local-2026-10-01-bw-c5g)). Revisit when either
 beadweaver starts self-hosting or a second developer's machine needs a different path.
+
+## Draft gate: the planning variant is `/plan-epic-draft`, not a same-named override (2026-10-04, bw-mxyh)
+
+The draft-labelling `/plan-epic` variant lives at
+[.claude/commands/plan-epic-draft.md](../../.claude/commands/plan-epic-draft.md) under its own
+name. How Claude Code resolves a project command that shares a name with a user one is
+**undocumented**: the docs state a precedence only for skills (quoted: "Enterprise over personal,
+and personal over project … `/deploy` runs the personal one", code.claude.com/docs/en/slash-commands),
+and describe command files only as "an older artifact form with the same behavior"
+(code.claude.com/docs/en/agent-sdk/slash-commands). If commands follow the skill order, a project
+`plan-epic.md` would *lose* to the global one — the opposite of the "project overrides global"
+wording in the global `/bead` command — so overriding would silently plan non-draft beads. A distinct
+name cannot be shadowed. Not tested empirically; the name makes the question moot.
+
+The gate itself: the variant creates the epic and every child with `--labels draft`; the Drafts view
+([src/views/draftsPanel.ts](../../src/views/draftsPanel.ts)) lists open beads carrying `draft` and
+**Approve** removes that label (`removeLabel`, then `show` to confirm it is gone — rejects with
+`bad-output` otherwise). The dispatcher already skips `draft` beads
+([eligibility.ts](../../src/dispatch/eligibility.ts)).

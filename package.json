@@ -29,6 +29,7 @@
       { "command": "beadweaver.takeOverBead", "title": "Beadweaver: Take Over Bead Session" },
       { "command": "beadweaver.openIssuesList", "title": "Beadweaver: Open Issues List", "icon": "$(list-flat)" },
       { "command": "beadweaver.openInbox", "title": "Beadweaver: Open Attention Inbox", "icon": "$(inbox)" },
+      { "command": "beadweaver.openDrafts", "title": "Beadweaver: Open Drafts" },
       { "command": "beadweaver.openQueue", "title": "Beadweaver: Open Queue" }
     ],
     "configuration": {
