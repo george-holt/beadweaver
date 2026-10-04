@@ -22,7 +22,7 @@ with no collisions.
 | Concurrency cap | `beadweaver.lite.maxSessions` (default 2): beads labelled `dispatch-running` | built (bw-phfp) |
 | Stall detection | timer, only while VS Code is open | `StallMonitor` built ([src/dispatch/stall.ts](../../src/dispatch/stall.ts), setting `beadweaver.lite.stallMinutes`); not yet wired to the inbox or a real worktree-mtime adapter |
 | Verify | the extension reruns build/tests in the worktree and checks handoff, per-AC evidence and test integrity before `dispatch-needs-merge` ([conventions.md](conventions.md#verify)) | not built |
-| Merge watcher | detect a bead's merge on `main`; close, release, clean up — only if it was verified; otherwise flag it | not built |
+| Merge watcher | detect a bead's merge on `main`; close, release, clean up — only if it was verified; otherwise flag it | `watchMerges` ([src/dispatch/mergeWatcher.ts](../../src/dispatch/mergeWatcher.ts)) and the real git adapter `gitMergeGit` ([src/dispatch/mergeGit.ts](../../src/dispatch/mergeGit.ts), bw-zywh.1) built; not yet wired to a poll/event or the inbox |
 | Takeover | `beadweaver.takeOverBead`: focus the session's terminal; swap the bead's `dispatch-*` label for `dispatch-human` | built (bw-phfp) |
 | Graph | state colours, footprint conflicts | not built |
 | Bead panel (rung 1: status, handoff, footprint) | [architecture.md](architecture.md#bead-panel-bw-1vx5); verify results await the verify step | built (bw-1vx.5) |

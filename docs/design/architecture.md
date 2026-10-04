@@ -5,7 +5,7 @@
 [v2 adoption](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 · Source: [v2 §Architecture](source/technical-design-v2.md#architecture)
 
-*(partly built: the extension skeleton ([package.json](../../package.json), [src/extension.ts](../../src/extension.ts)), the backend interface ([src/backend/types.ts](../../src/backend/types.ts)) and the `bd` adapter ([src/backend/bdBackend.ts](../../src/backend/bdBackend.ts)) exist, covering `list`, `show` and `ready` only. The Issues tree and Issues list views are built (see below). Lite launch, cap and takeover exist ([src/dispatch/launcher.ts](../../src/dispatch/launcher.ts)); no stall, verify, merge watcher, Gas City backend or pack exists.)*
+*(partly built: the extension skeleton ([package.json](../../package.json), [src/extension.ts](../../src/extension.ts)), the backend interface ([src/backend/types.ts](../../src/backend/types.ts)) and the `bd` adapter ([src/backend/bdBackend.ts](../../src/backend/bdBackend.ts)) exist, covering `list`, `show` and `ready` only. The Issues tree and Issues list views are built (see below). Lite launch, cap and takeover exist ([src/dispatch/launcher.ts](../../src/dispatch/launcher.ts)); no stall, verify or merge-watcher wiring, no Gas City backend or pack exists.)*
 
 ## Shape
 

@@ -209,3 +209,20 @@ touching its bead reads as stalled, so the threshold is a tunable guess, not a m
 Revisit if: the stall timer bead measures real session gaps, or the verify/merge-watcher beads pick
 different key names.
 
+
+## Merge detection: reflog tells "merged" from "fresh" (2026-10-04, bw-zywh.1)
+
+Decided: `gitMergeGit` ([src/dispatch/mergeGit.ts](../../src/dispatch/mergeGit.ts)) returns the
+first-parent merge commit on `main` that pulls the branch tip in through a non-first parent, or,
+when the tip sits on `main` itself (fast-forward), the tip — but only if the branch's reflog has a
+`commit...` entry, i.e. the branch ever carried work of its own. Why: a fresh bead branch's tip is an
+ancestor of `main`, and a fast-forward-merged branch has the same graph shape; only the reflog
+differs, and it survives a rebase onto a moved `main` (that adds only `rebase...` entries). git runs
+via `execFile` without a shell, so a branch name is never interpreted.
+
+Residual: reflogs are local and expire (default 90 days unreachable / 30 reachable), so a
+fast-forward-merged branch whose reflog is gone reads as not merged — the safe direction, since a
+false "merged" closes a bead. Merge detection is unavailable when `main` is only a remote ref.
+
+Revisit if: bead branches stop being created and committed in the same clone (e.g. a remote
+backend), or stalled "merged but never closed" beads show up from expired reflogs.

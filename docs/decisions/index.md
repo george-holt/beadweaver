@@ -14,6 +14,7 @@ line here whenever you add an entry. The standing reference is
 - [No bead reaches needs-merge or closes without verify (2026-10-03, bw-napq)](product.md#no-bead-reaches-needs-merge-or-closes-without-verify-2026-10-03-bw-napq)
 - [Footprint format: JSON array of globs, any overlap refuses (2026-10-03, bw-ctfp)](product.md#footprint-format-json-array-of-globs-any-overlap-refuses-2026-10-03-bw-ctfp)
 - [Launches are serialized per host; the dispatch-running label is the cap counter (2026-10-03, bw-phfp)](product.md#launches-are-serialized-per-host-the-dispatch-running-label-is-the-cap-counter-2026-10-03-bw-phfp)
+- [Merge detection: reflog tells "merged" from "fresh" (2026-10-04, bw-zywh.1)](product.md#merge-detection-reflog-tells-merged-from-fresh-2026-10-04-bw-zywh1)
 
 ## Process, tooling and workflow (process.md)
 
