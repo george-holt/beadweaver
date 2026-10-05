@@ -206,3 +206,19 @@ The gate itself: the variant creates the epic and every child with `--labels dra
 **Approve** removes that label (`removeLabel`, then `show` to confirm it is gone — rejects with
 `bad-output` otherwise). The dispatcher already skips `draft` beads
 ([eligibility.ts](../../src/dispatch/eligibility.ts)).
+
+## Manual claims carry `dispatch-human`; the merge gate keys on the sling record (2026-10-05, bw-zywh.4)
+
+The global `bd-claim.js` now adds `dispatch-human` on a claim and `bd-session-release.js` removes it
+(config key `dispatch.human_label`, default on; contract in
+[conventions.md](../design/conventions.md#dispatch-human-on-manual-claims-bw-zywh4)). This changes the
+earlier stance that the global hooks "are not changed for Beadweaver": the dispatcher must see a
+human's in-progress claims, and the claim script is the only place every claim passes through. The
+change is generic (other projects get the label too, one `bd config set` turns it off).
+
+The merge gate (`scripts/dispatch/merge-gate.js`) could no longer treat any `dispatch-*` label as
+"dispatched", or `/bead` could not close its own bead. It now gates a bead with a `dispatch_sling`
+record (bw-zywh.3) or any `dispatch-*` label other than `dispatch-human`. The sling record, not the
+label, is what survives a takeover: the takeover swaps the label to `dispatch-human`, so a label-only
+rule would let a taken-over bead skip verify. Limit: a bead dispatched before bw-zywh.3 has no sling
+record, so a takeover of such a bead is no longer gated.

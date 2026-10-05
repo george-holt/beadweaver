@@ -5,8 +5,10 @@
  * PreToolUse hook (matcher: Bash|PowerShell): denies a merge or close of a dispatched bead unless
  * verify passed. Contract: docs/design/conventions.md#merge-mode. Wired in .claude/settings.json.
  *
- * A bead is dispatched when it carries any `dispatch-*` label (src/dispatch/conventions.ts); verify
- * passed when metadata `verify` is JSON with `passed: true` (written by verifyBead,
+ * A bead is dispatched when it has a `dispatch_sling` record (bw-zywh.3) or any `dispatch-*` label
+ * other than `dispatch-human` (src/dispatch/conventions.ts). `dispatch-human` alone is what a manual
+ * /bead claim carries (bw-zywh.4), so it is not gated; a taken-over bead keeps its sling record and
+ * stays gated. Verify passed when metadata `verify` is JSON with `passed: true` (written by verifyBead,
  * src/dispatch/verify.ts). Beads never dispatched (this repo's own /bead sessions) are not gated.
  * Commands gated: `bd close <id>...` and `bd-merge.js <id>`.
  *
@@ -16,6 +18,7 @@
 
 const { bd } = require('./handoff.js');
 
+const HUMAN = 'dispatch-human';
 const BEAD_ID = /^[A-Za-z][A-Za-z0-9_]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FLAGS_WITH_VALUE = new Set(['-C', '-p', '--reason', '--db', '--project']);
 const strip = (t) => t.replace(/^["']|["']$/g, '');
@@ -41,7 +44,8 @@ function targetIds(command) {
 /** `{allow: true}` or `{allow: false, reason}` for one bead as `bd show --json` returns it. */
 function decide(bead) {
   const labels = bead.labels || [];
-  if (!labels.some((l) => l.startsWith('dispatch-'))) return { allow: true };
+  const dispatched = !!(bead.metadata || {}).dispatch_sling || labels.some((l) => l.startsWith('dispatch-') && l !== HUMAN);
+  if (!dispatched) return { allow: true };
   let v = (bead.metadata || {}).verify;
   if (typeof v === 'string') {
     try { v = JSON.parse(v); } catch { v = undefined; }

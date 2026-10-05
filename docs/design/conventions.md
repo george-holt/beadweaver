@@ -17,7 +17,9 @@ executes them.** Everything here lives in `bd` (status, labels, metadata) — no
 ## Lifecycle
 
 Every dispatched bead carries exactly one `dispatch-*` label, set only by the dispatcher (lite:
-the extension and its project hooks; Gas City: the pack's orders and formula steps).
+the extension and its project hooks; Gas City: the pack's orders and formula steps). The one
+exception is `dispatch-human`, which a manual `/bead` claim also sets
+([below](#dispatch-human-on-manual-claims-bw-zywh4)).
 
 | state | bd status | label | held | eligible | leaves by |
 |---|---|---|---|---|---|
@@ -41,6 +43,22 @@ Invariants:
   `dispatch-needs-merge` (verify passed) when merged**. A merge of a bead in any other state is
   not closed; it is flagged in the attention inbox as "merged, acceptance criteria not confirmed"
   ([verify](#verify)).
+
+## dispatch-human on manual claims (bw-zywh.4)
+
+A bead claimed by an ordinary `/bead` session is `in_progress` with no `dispatch-*` label, which the
+dispatcher cannot see. So the global claim script (`~/.claude/hooks/bd-claim.js`) adds
+`dispatch-human` on claim and the release script (`bd-session-release.js`) removes it. Closing a bead
+does not remove it; the label is harmless on a closed bead.
+
+- **Config key** `dispatch.human_label` (`bd config set dispatch.human_label off`), per workspace:
+  `off`, `false`, `no` or `0` (any case) turns the labelling off; an absent key or any other value
+  means on. Release removes the label whatever the key says.
+- **A bead that already carries any `dispatch-*` label is left alone** on claim, so a dispatched bead
+  (whose launched session runs `/bead`) never carries two. Release removes only `dispatch-human`.
+- **The merge gate does not treat `dispatch-human` alone as dispatched** — see
+  [Merge mode](#merge-mode). What makes a bead dispatched is its `dispatch_sling` record or any other
+  `dispatch-*` label, so a taken-over bead (`dispatch-human` plus its sling record) stays gated.
 
 ## Inbox inputs
 
@@ -198,10 +216,12 @@ A setting, per project with a per-bead override; values:
   test changes) decides per bead.
 
 Built: `scripts/dispatch/merge-gate.js`, a project-local `PreToolUse` hook (`.claude/settings.json`)
-that denies `bd close <id>` and `bd-merge.js <id>` for a bead carrying any `dispatch-*` label unless
-its `verify` metadata has `passed: true`. It gates the mechanism, not the `auto` setting: a human
-merging by hand is unaffected, and a bead never dispatched is not gated. It fails open when the
-bead cannot be read.
+that denies `bd close <id>` and `bd-merge.js <id>` for a *dispatched* bead unless its `verify`
+metadata has `passed: true`. A bead is dispatched when it has a `dispatch_sling` record
+([sling record](#launch-and-takeover)) or any `dispatch-*` label other than `dispatch-human`; so a
+manual `/bead` claim (`dispatch-human`, no sling record) can close its own bead, and a taken-over
+bead still cannot. It gates the mechanism, not the `auto` setting: a human merging by hand is
+unaffected, and a bead never dispatched is not gated. It fails open when the bead cannot be read.
 
 Both use the same labels; switching changes behaviour, not data.
 
@@ -210,7 +230,10 @@ Both use the same labels; switching changes behaviour, not data.
 The author's global Claude Code hooks (`~/.claude/hooks/`) already stamp and enforce their own
 state: status `in_progress` plus `metadata.claude_session_id` on claim, `git_workspaces` /
 `git_branch` for the bead's worktree, a stop guard, a merged-before-close guard, and automatic
-worktree cleanup. They serve other projects too and **are not changed** for Beadweaver.
+worktree cleanup. They serve other projects too and are not changed *for* Beadweaver, with one
+exception: bw-zywh.4 made the claim and release scripts add and remove `dispatch-human`
+([above](#dispatch-human-on-manual-claims-bw-zywh4)), which is on by default and switchable per
+workspace.
 
 - Dispatch behaviour is implemented as **project-local** hooks and scripts in this repo, wired
   through the project `.claude/settings.json`.

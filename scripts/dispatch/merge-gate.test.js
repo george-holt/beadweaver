@@ -42,6 +42,31 @@ test('allows a bead that was never dispatched', () => {
   assert.strictEqual(decide({ id: 'bw-abcd' }).allow, true);
 });
 
+const sling = '2026-10-05T12:00:00.000Z/r2';
+
+test('allows a dispatch-human bead with no sling record (a manual /bead claim)', () => {
+  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human'], metadata: {} }).allow, true);
+  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human'] }).allow, true);
+});
+
+test('denies a bead with a sling record and no verify pass, whatever its label', () => {
+  for (const labels of [['dispatch-human'], ['dispatch-running'], [], ['other']]) {
+    const d = decide({ id: 'bw-abcd', labels, metadata: { dispatch_sling: sling } });
+    assert.strictEqual(d.allow, false, JSON.stringify(labels));
+    assert.match(d.reason, /bw-abcd/);
+  }
+});
+
+test('a taken-over bead (dispatch-human + sling) stays gated until verify passes', () => {
+  const m = { dispatch_sling: sling };
+  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human'], metadata: { ...m, verify: failed } }).allow, false);
+  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human'], metadata: { ...m, verify: passed } }).allow, true);
+});
+
+test('dispatch-human alongside another dispatch-* label is still gated by that label', () => {
+  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human', 'dispatch-failed'], metadata: {} }).allow, false);
+});
+
 test('hookOutput is a PreToolUse deny envelope', () => {
   const o = JSON.parse(hookOutput('why'));
   assert.strictEqual(o.hookSpecificOutput.hookEventName, 'PreToolUse');
