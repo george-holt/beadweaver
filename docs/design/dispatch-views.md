@@ -375,7 +375,18 @@ layer-2 design inside the bead that builds it.
   events. A Gas City implementation (supervisor event stream) can replace it without touching
   the model.
 
-## 11. Delivery slices (candidates only, not filed)
+## 11. Delivery slices
+
+**Filed on 2026-10-05.** The epic is `bw-bhmc`, "Dispatch cockpit". The bead store is
+authoritative; the list below is the pre-filing plan.
+- Under `bw-zywh` (Lite v0), each blocking the demo `bw-rfyv`: footprint removal `bw-zywh.2`,
+  sling record `bw-zywh.3`, `/bead` labelling and merge gate `bw-zywh.4`.
+- Under `bw-bhmc`:
+  - foundations: snapshot adapter `bw-kyww` (moved in), refresh `.1`, model `.2`, sessions `.3`;
+  - trees and status: sidebar trees `.4`, needs-you `.5`, epics `.6`;
+  - Dispatch panel: shell `.7`, graph `.8`, planner `.9`, epic map `.10` (related to `bw-1wr`),
+    strip and walkthrough `.11`;
+  - demo `.12`.
 
 Each slice is small and leaves a usable state. 1–4 make the cockpit useful without the webview.
 
