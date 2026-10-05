@@ -275,3 +275,22 @@ Revisit if: dispatched runs show write queueing (embedded: 8 concurrent writers 
 worst case vs 1.9 s on a server); a view needs sub-second freshness for writes made outside
 `bd`; or the snapshot grows too large. Unverified in the spike: sleep/resume, editor-close
 behaviour with the extension host, a fresh-machine `dolt` install.
+
+## Footprints are shelved: no file-contention concept or enforcement for now (2026-10-05, bw-mafk)
+
+Context: the dispatch-views design review ([dispatch-views.md](../design/dispatch-views.md)) found
+that no bead in this repo carries `metadata.footprint` (0 of 62, 2026-10-04). Under "no
+footprint, no launch" ([bw-ctfp](#footprint-format-json-array-of-globs-any-overlap-refuses-2026-10-03-bw-ctfp))
+that makes every bead ineligible. Gas Town and Gas City have no footprint concept either: Gas Town
+catches collisions after the fact, in its Refinery merge queue.
+
+Decided (user, 2026-10-05): Beadweaver does not have footprints or file-contention checks for
+now. It neither introduces the concept in new views nor enforces it. This **reverses bw-ctfp**
+and departs from v2 principle 8 ("footprints … held from sling to merge") and v2 eligibility
+rule 3. The idea is kept as backlog bead `bw-mafk`. The code already built for it (eligibility
+rule 3, verify's footprint-drift check, graph conflicts, the bead panel's footprint section,
+the `/dispatch` prompt line) is removed or disconnected under its own bead. Until that lands, the
+spec pages still describe the built behaviour.
+
+Revisit if: parallel sessions actually collide on files in practice. That is the evidence that
+would justify reviving `bw-mafk`.

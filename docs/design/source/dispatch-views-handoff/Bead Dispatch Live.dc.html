@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>body{margin:0;background:oklch(0.965 0.005 80);color:oklch(0.22 0.01 80);font-family:'IBM Plex Sans',sans-serif}a{color:oklch(0.42 0.11 250)}a:hover{color:oklch(0.3 0.11 250)}</style>
+</helmet>
+<div data-screen-label="Live dispatch" style="min-width:1480px;padding:28px 32px 48px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px">
+  <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap">
+    <span style="font:600 22px 'IBM Plex Sans';letter-spacing:-.01em">Dispatch</span>
+    <span style="font:400 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{srcLine}}</span>
+  </div>
+
+  <sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+    <div style="padding:40px;font:500 14px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{loadMsg}}</div>
+  </sc-if>
+
+  <sc-if value="{{loaded}}" hint-placeholder-val="{{ true }}">
+  <div style="display:flex;flex-direction:column;gap:20px">
+
+    <div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:10px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <span style="font:600 17px/1.3 'IBM Plex Sans';text-wrap:pretty">{{led.head}}</span>
+        <span style="font:400 13px/1.4 'IBM Plex Sans';color:oklch(0.48 0.11 70);text-wrap:pretty">{{led.sub}}</span>
+        <div style="display:flex;gap:3px;flex-wrap:wrap">
+          <sc-for list="{{led.slots}}" as="s" hint-placeholder-count="10"><div title="{{s.tip}}" style="width:44px;height:22px;box-sizing:border-box;border-radius:4px;background:{{s.bg}};border:{{s.border}};color:{{s.fg}};font:600 9px/20px 'IBM Plex Mono';text-align:center;overflow:hidden">{{s.lab}}</div></sc-for>
+        </div>
+        <div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center">
+          <span style="font:600 9px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.48 0.1 255);margin-right:6px">{{led.parkHead}}</span>
+          <sc-for list="{{led.parked}}" as="s"><div onClick="{{s.pick}}" title="{{s.tip}}" style="width:44px;height:18px;box-sizing:border-box;border-radius:4px;background:{{s.bg}};border:{{s.border}};color:{{s.fg}};font:600 9px/16px 'IBM Plex Mono';text-align:center;overflow:hidden;cursor:pointer">{{s.lab}}</div></sc-for>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;height:14px;border-radius:3px;overflow:hidden;gap:2px"><sc-for list="{{led.segs}}" as="g"><div style="width:{{g.w}};background:{{g.c}}"></div></sc-for></div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;font:400 11px 'IBM Plex Mono';color:oklch(0.4 0.01 80)"><sc-for list="{{led.segs}}" as="g"><span style="display:flex;align-items:center;gap:5px"><span style="width:8px;height:8px;border-radius:2px;background:{{g.c}}"></span><b style="font-weight:600">{{g.n}}</b> {{g.l}}</span></sc-for></div>
+        <span style="font:400 11px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{led.gatedTxt}}</span>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:16px;align-items:start">
+
+      <div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;align-items:baseline;justify-content:space-between"><span style="font:600 10px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">{{pick.head}}</span><span onClick="{{pick.reset}}" style="font:500 12px 'IBM Plex Sans';color:oklch(0.42 0.11 250);cursor:pointer">Reset</span></div>
+        <div style="display:flex;border:1px solid oklch(0.22 0.01 80);border-radius:6px;overflow:hidden">
+          <sc-for list="{{pick.modes}}" as="m"><span onClick="{{m.pick}}" style="flex:1;text-align:center;padding:5px 0;font:500 12px 'IBM Plex Sans';background:{{m.bg}};color:{{m.fg}};cursor:pointer">{{m.l}}</span></sc-for>
+        </div>
+        <span style="font:400 11px/1.4 'IBM Plex Sans';color:oklch(0.5 0.01 80);text-wrap:pretty">{{pick.modeTxt}}</span>
+        <div style="display:flex;flex-direction:column;gap:4px;max-height:860px;overflow:auto;padding-right:2px">
+          <sc-for list="{{pick.epics}}" as="ep" hint-placeholder-count="12">
+            <div style="display:grid;grid-template-columns:24px minmax(0,1fr) 22px;gap:8px;align-items:center;padding:6px 6px 6px 8px;border:{{ep.border}};border-left:4px solid {{ep.c}};border-radius:6px;background:{{ep.bg}}">
+              <span style="font:600 13px 'IBM Plex Mono';color:oklch(0.45 0.01 80)">{{ep.rank}}</span>
+              <span onClick="{{ep.focus}}" style="display:flex;flex-direction:column;gap:2px;min-width:0;cursor:pointer"><span style="font:600 12px/1.25 'IBM Plex Sans';overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{{ep.name}}</span><span style="display:flex;gap:6px;flex-wrap:wrap;font:400 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)"><sc-if value="{{ep.hasSess}}"><b style="color:oklch(0.5 0.13 255);font-weight:600">{{ep.sessTxt}}</b></sc-if><sc-if value="{{ep.hasPark}}"><b style="color:oklch(0.55 0.08 255);font-weight:600">{{ep.parkTxt}}</b></sc-if><span>{{ep.meta}}</span></span></span>
+              <span style="display:flex;flex-direction:column;gap:2px">
+                <span onClick="{{ep.up}}" style="height:16px;border-radius:3px;border:1px solid oklch(0.85 0.006 80);font:600 9px/14px 'IBM Plex Mono';text-align:center;cursor:pointer;opacity:{{ep.upOp}}">▲</span>
+                <span onClick="{{ep.down}}" style="height:16px;border-radius:3px;border:1px solid oklch(0.85 0.006 80);font:600 9px/14px 'IBM Plex Mono';text-align:center;cursor:pointer;opacity:{{ep.downOp}}">▼</span>
+              </span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <div style="display:flex;border:1px solid oklch(0.22 0.01 80);border-radius:6px;overflow:hidden"><sc-for list="{{tabs}}" as="tb"><span onClick="{{tb.pick}}" style="padding:5px 14px;font:500 12px 'IBM Plex Sans';background:{{tb.bg}};color:{{tb.fg}};cursor:pointer">{{tb.l}}</span></sc-for></div>
+          <sc-if value="{{isEpics}}"><div style="display:flex;gap:4px"><sc-for list="{{filters}}" as="fl"><span onClick="{{fl.pick}}" style="padding:4px 10px;border-radius:999px;border:1px solid oklch(0.85 0.006 80);font:500 11px 'IBM Plex Sans';background:{{fl.bg}};cursor:pointer">{{fl.l}}</span></sc-for></div></sc-if>
+        </div>
+        <sc-if value="{{isEpics}}">
+          <span style="font:400 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{emapMeta}}</span>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;max-height:1010px;overflow:auto;padding:4px">
+            <sc-for list="{{emap}}" as="em" hint-placeholder-count="12">
+              <div onClick="{{em.open}}" style="border:{{em.border}};background:{{em.bg}};border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:7px;cursor:pointer;border-left:5px solid {{em.c}}">
+                <div style="display:flex;align-items:baseline;gap:8px"><span style="font:600 11px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{em.rank}}</span><span style="font:600 13px/1.3 'IBM Plex Sans';text-wrap:pretty">{{em.name}}</span></div>
+                <sc-if value="{{em.hasOutcome}}"><span style="font:400 11px/1.35 'IBM Plex Sans';color:oklch(0.45 0.01 80);font-style:italic;text-wrap:pretty">{{em.outcome}}</span></sc-if>
+                <div style="display:flex;height:9px;border-radius:2px;overflow:hidden;gap:1px;background:oklch(0.94 0.005 80)"><sc-for list="{{em.segs}}" as="sg"><div style="width:{{sg.w}};background:{{sg.c}}"></div></sc-for></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;font:600 11px 'IBM Plex Mono'"><sc-if value="{{em.hasSess}}"><span style="color:oklch(0.5 0.13 255)">{{em.sessTxt}}</span></sc-if><sc-if value="{{em.hasPark}}"><span style="color:oklch(0.55 0.08 255)">{{em.parkTxt}}</span></sc-if></div>
+                <span style="font:400 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{em.counts}}</span>
+                <div style="display:flex;flex-direction:column;gap:2px"><sc-for list="{{em.deps}}" as="dp"><span style="font:500 10px 'IBM Plex Mono';color:{{dp.c}}">{{dp.t}}</span></sc-for></div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;font:400 11px 'IBM Plex Mono';color:oklch(0.5 0.01 80)"><span>solid blue border = has a live session</span><span>dashed blue = in flight, no session</span><span>bar: done · in session · parked · eligible · gated · blocked</span></div>
+        </sc-if>
+        <sc-if value="{{isBeads}}">
+        <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="width:10px;height:10px;border-radius:2px;background:{{tree.c}};align-self:center"></span><span style="font:600 16px 'IBM Plex Sans'">{{tree.name}}</span><span style="font:400 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{tree.meta}}</span></div>
+        <div ref="{{treeRef}}" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:12px;overflow:auto;max-height:980px">
+          <div style="position:relative;width:{{tree.w}};height:{{tree.h}}">
+            {{ tree.svg }}
+            <div style="position:absolute;left:{{tree.capX}};top:18px;width:{{tree.capW}};min-height:60px;box-sizing:border-box;border:2px solid {{tree.c}};border-radius:30px;background:oklch(0.99 0.003 80);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 20px;text-align:center">
+              <span style="font:600 10px 'IBM Plex Mono';letter-spacing:.06em;color:{{tree.c}}">{{tree.capLab}}</span>
+              <span style="font:600 13px/1.3 'IBM Plex Sans';text-wrap:pretty">{{tree.capTxt}}</span>
+            </div>
+            <sc-for list="{{tree.tiers}}" as="tl"><div style="position:absolute;left:14px;top:{{tl.y}};width:72px;display:flex;flex-direction:column;gap:2px"><span style="font:600 10px 'IBM Plex Mono';letter-spacing:.05em;color:{{tl.c}}">{{tl.lab}}</span><span style="font:400 10px 'IBM Plex Mono';color:oklch(0.55 0.01 80)">{{tl.n}}</span></div></sc-for>
+            <sc-for list="{{tree.tiles}}" as="n" hint-placeholder-count="12">
+              <div onClick="{{n.pick}}" title="{{n.tip}}" style="position:absolute;left:{{n.x}};top:{{n.y}};width:132px;height:84px;box-sizing:border-box;border:{{n.border}};background:{{n.bg}};color:{{n.fg}};border-radius:10px;box-shadow:{{n.glow}};padding:7px 9px;display:flex;flex-direction:column;gap:3px;cursor:pointer">
+                <div style="display:flex;align-items:center;gap:5px;min-width:0"><span style="font:600 9px 'IBM Plex Mono';padding:0 3px;border-radius:2px;background:{{n.priBg}};color:{{n.priFg}}">{{n.priTxt}}</span><span style="font:500 10px 'IBM Plex Mono';opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{n.id}}</span></div>
+                <div style="font:500 11px/1.25 'IBM Plex Sans';flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{{n.t}}</div>
+                <div style="font:600 9px 'IBM Plex Mono';letter-spacing:.04em;color:{{n.lc}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{n.lab}}</div>
+                <sc-if value="{{n.hasBadge}}"><span style="position:absolute;top:-9px;right:-9px;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:11px;background:oklch(0.32 0.01 80);color:oklch(0.97 0.003 80);font:600 11px/18px 'IBM Plex Mono';text-align:center;border:2px solid oklch(0.99 0.003 80)">{{n.badge}}</span></sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;font:400 11px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">
+          <span style="color:oklch(0.5 0.13 255)">● solid blue = in session</span><span style="color:oklch(0.5 0.08 255)">◌ dashed blue = in flight, no session</span><span>green glow = eligible · #n = global rank</span><span>red = ready but gated</span><span>dashed grey = blocked · badge = blocker count</span><span>dashed colour = blocker outside this epic</span><span style="color:oklch(0.55 0.13 75)">gold = unblock path</span>
+        </div>
+        </sc-if>
+      </div>
+
+      <div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.22 0.01 80);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span style="font:600 12px 'IBM Plex Mono';padding:2px 6px;border-radius:4px;background:{{p.priBg}};color:{{p.priFg}}">{{p.priTxt}}</span>
+          <sc-if value="{{p.hasInh}}"><span style="font:400 11px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{p.inh}}</span></sc-if>
+          <span style="flex:1"></span>
+          <span style="font:500 10px 'IBM Plex Mono';padding:2px 6px;border-radius:4px;color:oklch(0.99 0.003 80);background:{{p.stC}}">{{p.stLab}}</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:baseline"><span style="font:600 12px 'IBM Plex Mono'">{{p.id}}</span><span style="font:400 11px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{p.y}}</span><span style="font:400 11px 'IBM Plex Sans';color:oklch(0.5 0.01 80);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{p.epic}}</span></div>
+        <div style="font:600 16px/1.3 'IBM Plex Sans';text-wrap:pretty">{{p.t}}</div>
+        <div style="display:flex;gap:4px">
+          <sc-for list="{{p.gates}}" as="g"><div style="flex:1;display:flex;flex-direction:column;gap:4px"><div style="height:5px;border-radius:2px;background:{{g.bg}}"></div><span style="font:500 10px 'IBM Plex Mono';color:{{g.fg}}">{{g.k}}</span></div></sc-for>
+        </div>
+        <div style="font:500 13px/1.35 'IBM Plex Sans';color:{{p.rc}};text-wrap:pretty">{{p.reason}}</div>
+        <div style="font:400 12px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty;max-height:88px;overflow:hidden">{{p.desc}}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid oklch(0.93 0.005 80)">
+          <span style="font:600 10px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">FOOTPRINT · INFERRED FROM TEXT</span>
+          <div style="display:flex;flex-wrap:wrap;gap:4px"><sc-for list="{{p.files}}" as="f"><span title="{{f.tip}}" style="font:400 10px 'IBM Plex Mono';padding:2px 6px;border-radius:4px;background:{{f.bg}};color:{{f.fg}}">{{f.p}}</span></sc-for></div>
+          <sc-if value="{{p.noFiles}}"><span style="font:400 12px 'IBM Plex Sans';color:oklch(0.48 0.11 70)">No file paths in the description, so collisions can't be checked.</span></sc-if>
+        </div>
+        <sc-if value="{{p.hasGroups}}">
+          <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid oklch(0.93 0.005 80)">
+            <span style="font:600 10px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">{{p.pathHead}}</span>
+            <sc-for list="{{p.groups}}" as="gr">
+              <div style="display:flex;flex-direction:column;gap:4px">
+                <span style="font:600 11px 'IBM Plex Mono';color:{{gr.c}}">{{gr.lab}}</span>
+                <sc-for list="{{gr.items}}" as="it"><div onClick="{{it.pick}}" style="display:flex;flex-direction:column;gap:1px;padding-left:10px;border-left:2px solid {{gr.c}};cursor:pointer"><span style="font:500 12px/1.3 'IBM Plex Sans'"><span style="font:500 10px 'IBM Plex Mono';color:oklch(0.45 0.01 80)">{{it.id}}</span> {{it.t}}</span><span style="font:400 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{it.line}}</span></div></sc-for>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+        <div style="display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px 10px;padding-top:10px;border-top:1px solid oklch(0.93 0.005 80);font:400 11px 'IBM Plex Mono';color:oklch(0.35 0.01 80)">
+          <span style="font:600 10px/1.7 'IBM Plex Mono';color:oklch(0.5 0.01 80)">OPENS</span><span>{{p.opens}}</span>
+          <span style="font:600 10px/1.7 'IBM Plex Mono';color:oklch(0.5 0.01 80)">UNBLOCKS</span><span>{{p.unb}}</span>
+          <span style="font:600 10px/1.7 'IBM Plex Mono';color:oklch(0.5 0.01 80)">LABELS</span><span>{{p.labels}}</span>
+          <span style="font:600 10px/1.7 'IBM Plex Mono';color:oklch(0.5 0.01 80)">SCORE</span><span>{{p.score}}</span>
+        </div>
+        <div style="font:500 13px 'IBM Plex Sans';padding:8px 12px;border-radius:6px;text-align:center;background:{{p.actBg}};color:{{p.actFg}};border:1px solid oklch(0.22 0.01 80);cursor:pointer">{{p.action}}</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start">
+      <div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><span style="font:600 15px 'IBM Plex Sans'">Slot planner</span><span style="font:400 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{plan.sub}}</span><span style="flex:1"></span><span onClick="{{plan.reset}}" style="font:500 12px 'IBM Plex Sans';color:oklch(0.42 0.11 250);cursor:pointer">Reset to suggested batch</span></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px">
+          <sc-for list="{{plan.slots}}" as="s" hint-placeholder-count="10">
+            <div onClick="{{s.pick}}" style="border:{{s.border}};background:{{s.bg}};border-radius:8px;display:flex;overflow:hidden;min-height:70px;cursor:pointer">
+              <div style="width:4px;flex:none;background:{{s.bar}}"></div>
+              <div style="padding:6px 9px;display:flex;flex-direction:column;gap:2px;min-width:0">
+                <span style="font:600 9px 'IBM Plex Mono';letter-spacing:.04em;color:{{s.kc}}">{{s.kind}}</span>
+                <span style="font:600 11px 'IBM Plex Mono'">{{s.id}}</span>
+                <span style="font:500 12px/1.25 'IBM Plex Sans';overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{{s.t}}</span>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+        <sc-if value="{{plan.hasParked}}">
+          <span style="font:500 12px 'IBM Plex Sans';color:oklch(0.48 0.1 255)">{{plan.parkHead}}</span>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px">
+            <sc-for list="{{plan.parked}}" as="s">
+              <div onClick="{{s.pick}}" style="border:{{s.border}};background:{{s.bg}};border-radius:8px;display:flex;overflow:hidden;min-height:62px;cursor:pointer">
+                <div style="width:4px;flex:none;background:{{s.bar}}"></div>
+                <div style="padding:6px 9px;display:flex;flex-direction:column;gap:2px;min-width:0">
+                  <span style="font:600 9px 'IBM Plex Mono';letter-spacing:.04em;color:{{s.kc}}">{{s.kind}}</span>
+                  <span style="font:600 11px 'IBM Plex Mono'">{{s.id}}</span>
+                  <span style="font:500 12px/1.25 'IBM Plex Sans';overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{{s.t}}</span>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <div style="display:grid;grid-template-columns:34px 28px 92px minmax(0,1fr) 170px 160px 220px 64px;gap:8px;padding:6px 8px 8px;font:600 10px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80);border-bottom:1px solid oklch(0.93 0.005 80)"><span>RANK</span><span></span><span>ID</span><span>BEAD</span><span>EPIC</span><span>FOOTPRINT</span><span>AGAINST BATCH + IN-FLIGHT</span><span></span></div>
+          <sc-for list="{{plan.rows}}" as="r" hint-placeholder-count="12">
+            <div style="display:grid;grid-template-columns:34px 28px 92px minmax(0,1fr) 170px 160px 220px 64px;gap:8px;align-items:center;padding:6px 8px;border-radius:6px;background:{{r.rowBg}}">
+              <span style="font:600 11px 'IBM Plex Mono';color:oklch(0.5 0.12 150)">{{r.rk}}</span>
+              <span style="font:600 10px 'IBM Plex Mono';padding:1px 4px;border-radius:3px;background:{{r.priBg}};color:{{r.priFg}};justify-self:start">{{r.priTxt}}</span>
+              <span style="font:500 11px 'IBM Plex Mono';color:oklch(0.45 0.01 80);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.id}}</span>
+              <span onClick="{{r.pick}}" style="font:500 13px 'IBM Plex Sans';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer">{{r.t}}</span>
+              <span style="display:flex;align-items:center;gap:6px;font:400 11px 'IBM Plex Sans';color:oklch(0.4 0.01 80);min-width:0"><span style="width:8px;height:8px;flex:none;border-radius:2px;background:{{r.c}}"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.epic}}</span></span>
+              <span style="font:400 10px 'IBM Plex Mono';color:oklch(0.45 0.01 80);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.fp}}</span>
+              <span style="font:500 11px 'IBM Plex Mono';color:{{r.sc}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.status}}</span>
+              <span onClick="{{r.toggle}}" style="font:500 12px 'IBM Plex Sans';text-align:center;padding:3px 0;border-radius:5px;background:{{r.btnBg}};color:{{r.btnFg}};border:{{r.btnB}};cursor:pointer">{{r.btn}}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;padding-top:10px;border-top:1px solid oklch(0.93 0.005 80)">
+          <span style="font:500 14px 'IBM Plex Sans';padding:8px 16px;border-radius:6px;background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);cursor:pointer">{{plan.cta}}</span>
+          <span style="font:400 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{plan.ctaSub}}</span>
+        </div>
+      </div>
+      <div style="background:oklch(0.99 0.003 80);border:1px dashed oklch(0.75 0.01 80);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px">
+        <span style="font:600 10px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">HOW THIS DATA WAS DERIVED</span>
+        <div style="display:flex;flex-direction:column;gap:8px;font:400 12px/1.45 'IBM Plex Sans';color:oklch(0.35 0.01 80);text-wrap:pretty">
+          <span><b>In flight</b> means an open bead with a worktree or a <code>started_at</code> date. There are no <code>dispatch-*</code> labels yet.</span>
+          <span><b>In session</b> is a stand-in: an in-flight bead updated within the last 24 hours (adjustable in Tweaks). The real cockpit should read live sessions from its terminals, or tmux on Gas City. bd doesn't record this.</span>
+          <span><b>Epic</b> comes from the <code>parent-child</code> link, followed up through spikes and decisions. The capstone shows the outcome the epic <code>tracks</code>.</span>
+          <span><b>Blockers</b> are open <code>blocks</code> dependencies. <code>related</code> and <code>discovered-from</code> links are ignored.</span>
+          <span><b>Footprint</b> is the source and config file paths mentioned in the description, design, criteria or notes. <code>docs/</code> is excluded because it's referenced far more often than it's edited.</span>
+          <span><b>Gates:</b> the <code>needs-design</code> and <code>needs-decision</code> labels, missing acceptance criteria, and file overlap with in-flight work.</span>
+          <span><b>Score:</b> no planner judgments exist, so every bead is unjudged (value 3, flywheel 3), plus unblock count and age since creation.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;polecatCap&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;min&quot;:1,&quot;max&quot;:20,&quot;step&quot;:1,&quot;default&quot;:10,&quot;tsType&quot;:&quot;number&quot;},&quot;staleDays&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;min&quot;:1,&quot;max&quot;:30,&quot;step&quot;:1,&quot;default&quot;:5,&quot;tsType&quot;:&quot;number&quot;},&quot;sessionHours&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;min&quot;:1,&quot;max&quot;:96,&quot;step&quot;:1,&quot;default&quot;:24,&quot;tsType&quot;:&quot;number&quot;},&quot;requireFootprint&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;}}">
+const C={ink:'oklch(0.22 0.01 80)',mut:'oklch(0.5 0.01 80)',line:'oklch(0.88 0.006 80)',paper:'oklch(0.99 0.003 80)',red:'oklch(0.56 0.16 28)',green:'oklch(0.58 0.12 150)',amber:'oklch(0.62 0.13 75)',amberInk:'oklch(0.48 0.11 70)',blue:'oklch(0.56 0.13 255)',gray:'oklch(0.78 0.01 80)',gold:'oklch(0.68 0.14 75)',goldT:'oklch(0.94 0.05 85)'};
+const PB=[C.ink,C.ink,'oklch(0.52 0.01 80)','oklch(0.86 0.006 80)','oklch(0.92 0.005 80)'];
+const WORK=new Set(['task','bug','feature','chore','spike','decision']);
+const GATE_LABELS=['needs-design','needs-decision'];
+const TODAY=new Date('2026-10-05T00:00:00Z');
+const days=d=>d?Math.max(0,Math.round((TODAY-new Date(d))/864e5)):0;
+const hue=k=>`oklch(0.6 0.11 ${Math.round((k*137.508+250)%360)})`;
+
+class Component extends DCLogic {
+  state={data:null,err:null,tw:740};
+  treeRef=el=>{if(this._ro){this._ro.disconnect();this._ro=null;}if(!el)return;this._ro=new ResizeObserver(es=>{const w=Math.floor(es[0].contentRect.width);if(Math.abs(w-this.state.tw)>4)this.setState({tw:w});});this._ro.observe(el);};
+  componentWillUnmount(){if(this._ro)this._ro.disconnect();}
+  componentDidMount(){fetch('data/beads.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(d=>this.setState({data:d})).catch(e=>this.setState({err:String(e)}));}
+  renderVals(){
+    const d=this.state.data;
+    if(!d)return {loading:true,loaded:false,srcLine:'',loadMsg:this.state.err?'Could not load data/beads.json: '+this.state.err:'Loading beads…'};
+    const h=React.createElement,cap=this.props.polecatCap??10,reqFp=this.props.requireFootprint??false,staleD=this.props.staleDays??5;
+    const by={};d.beads.forEach(b=>{by[b.i]=b;});
+    const epicOf=b=>{let p=b.e,g=0;while(p&&by[p]&&by[p].y!=='epic'&&g++<6)p=by[p].e;return p&&by[p]&&by[p].y==='epic'?p:'none';};
+    const work=d.beads.filter(b=>b.s==='o'&&WORK.has(b.y)),W={};work.forEach(b=>{W[b.i]=b;});
+    const unmet=b=>[...new Set((b.b||[]).filter(x=>W[x]&&x!==b.i))];
+    const held=b=>!!(b.w||b.st);
+    const sessH=this.props.sessionHours??24,EXP=new Date((d.exportedAt||d.exported+'T00:00')+':00Z');
+    const hrsAgo=t=>t?Math.max(0,Math.round((EXP-new Date(t+':00Z'))/36e5)):9999;
+    const inSess=b=>held(b)&&hrsAgo(b.u)<=sessH;
+    const kids={};work.forEach(b=>{kids[b.i]=[];});work.forEach(b=>unmet(b).forEach(x=>kids[x].push(b.i)));
+    const wm={},wait=id=>{if(wm[id]!=null)return wm[id];wm[id]=0;let w=0;unmet(W[id]).forEach(x=>{w=Math.max(w,held(W[x])?1:wait(x)+1);});return wm[id]=w;};
+    const clos=(id,next)=>{const s=new Set(),q=[...next(id)];while(q.length){const x=q.pop();if(x===id||s.has(x))continue;s.add(x);q.push(...next(x));}return [...s];};
+    const desc=id=>clos(id,x=>kids[x]||[]),anc=id=>clos(id,x=>W[x]?unmet(W[x]):[]);
+    const heldFiles={};work.filter(held).forEach(b=>(b.f||[]).forEach(f=>{if(!heldFiles[f])heldFiles[f]=b.i;}));
+    const I={};
+    work.forEach(b=>{const hd=held(b),un=unmet(b),e=epicOf(b);let s,reason,blocker=null,gates=[],gk=null;
+      if(hd){const ag=days(b.st||b.c);s='inflight';reason=inSess(b)?`in session · last activity ${hrsAgo(b.u)}h ago`:`in flight, no session · started ${ag}d ago`+(ag>staleD?' · stale?':'');}
+      else{const w=wait(b.i),lab=(b.l||[]).find(l=>GATE_LABELS.includes(l)),cf=(b.f||[]).find(f=>heldFiles[f]&&heldFiles[f]!==b.i),noFp=!(b.f&&b.f.length);
+        gates=[['deps',w===0],['label',!lab],['footprint',!cf&&!(reqFp&&noFp)],['criteria',!!b.a]];
+        if(w>0){s='waiting';reason='blocked by '+un.join(', ');}
+        else if(lab){s='gated';gk='label';reason='labelled '+lab;}
+        else if(cf){s='gated';gk='fp';blocker=heldFiles[cf];reason=`${cf.split('/').pop()} is in ${blocker}'s footprint (in flight)`;}
+        else if(reqFp&&noFp){s='gated';gk='nofp';reason='no footprint';}
+        else if(!b.a){s='gated';gk='ac';reason='no acceptance criteria';}
+        else{s='ready';reason=noFp?'eligible · footprint unknown':'eligible · all gates pass';}}
+      const ss=inSess(b);I[b.i]={b,s,reason,blocker,gates,gk,un,e,h:hd,sess:ss,park:hd&&!ss,col:hd?0:1+wait(b.i),stale:hd&&!ss&&days(b.st||b.c)>staleD,rank:0};});
+    work.forEach(b=>{const i=I[b.i];i.dn=desc(b.i);let eff=b.p,via=null;i.dn.forEach(x=>{if(W[x].p<eff){eff=W[x].p;via=x;}});i.eff=eff;i.via=via;i.score=6+1.5*Math.log2(1+i.dn.length)+Math.min(days(b.c)/7,2);});
+    const all=work.map(b=>I[b.i]);
+    // epics
+    const eids=[...new Set(all.map(i=>i.e))],einfo={};
+    eids.forEach(e=>{const es=all.filter(i=>i.e===e),eb=by[e];einfo[e]={id:e,name:e==='none'?'No epic':eb.t.replace(/^\[epic\]\s*/i,''),p:e==='none'?9:eb.p,items:es,ready:es.filter(i=>i.s==='ready').length,open:es.length,sess:es.filter(i=>i.sess).length,park:es.filter(i=>i.park).length,gated:es.filter(i=>i.s==='gated').length,blocked:es.filter(i=>i.s==='waiting').length,
+      done:e==='none'?0:d.beads.filter(b=>b.s==='c'&&epicOf(b)===e).length,inflight:es.filter(i=>i.h).length,outcome:eb&&eb.tr&&by[eb.tr]?by[eb.tr].t:''};});
+    const def=eids.slice().sort((a,b)=>((a==='none')-(b==='none'))||einfo[a].p-einfo[b].p||einfo[b].ready-einfo[a].ready||einfo[b].open-einfo[a].open);
+    const color={};def.forEach((e,k)=>{color[e]=e==='none'?'oklch(0.6 0.01 80)':hue(k);});
+    const so=this.state.order,eo=so?[...so.filter(x=>einfo[x]),...def.filter(x=>!so.includes(x))]:def;
+    const mode=this.state.mode||'primary',er=e=>eo.indexOf(e);
+    const cmp=mode==='primary'?(x,y)=>er(x.e)-er(y.e)||x.eff-y.eff||y.score-x.score:(x,y)=>x.eff-y.eff||er(x.e)-er(y.e)||y.score-x.score;
+    const ready=all.filter(i=>i.s==='ready').sort(cmp);ready.forEach((i,k)=>{i.rank=k+1;});
+    const priF=i=>({priTxt:'P'+i.eff,priBg:PB[i.eff]||PB[4],priFg:i.eff<=2?C.paper:C.ink});
+    // ledger
+    const heldL=all.filter(i=>i.h).sort((a,b)=>days(b.b.st||b.b.c)-days(a.b.st||a.b.c)),sessL=heldL.filter(i=>i.sess),parkL=heldL.filter(i=>i.park),heldN=sessL.length,staleN=parkL.filter(i=>i.stale).length,free=Math.max(0,cap-heldN);
+    const gated=all.filter(i=>i.s==='gated'),gc=k=>gated.filter(i=>i.gk===k).length;
+    const PARK='repeating-linear-gradient(135deg, oklch(0.72 0.09 255) 0 3px, oklch(0.9 0.04 255) 3px 6px)';
+    const bk=[['in session',sessL.length,C.blue],['in flight · no session',parkL.length,PARK],['eligible, not started',ready.length,C.green],['one step away',gated.length,C.red],['blocked · 1',all.filter(i=>i.s==='waiting'&&i.col===2).length,'oklch(0.72 0.01 80)'],['blocked · 2+',all.filter(i=>i.s==='waiting'&&i.col>2).length,'oklch(0.86 0.006 80)']];
+    const led={segs:bk.filter(x=>x[1]>0).map(([l,n,c])=>({l,n:String(n),c,w:(n/all.length*100).toFixed(2)+'%'})),
+      slots:Array.from({length:Math.max(cap,heldN)},(_,k)=>{if(k<heldN){const i=sessL[k],over=k>=cap;return {lab:i.b.i.split('.')[0].slice(0,6),tip:`${i.b.i} · ${i.reason}`,bg:over?C.red:C.blue,fg:C.paper,border:'1px solid transparent'};}return {lab:'idle',tip:'free session slot',bg:'transparent',fg:C.amberInk,border:`1.5px dashed ${C.gold}`};}),
+      parked:parkL.map(i=>({lab:i.b.i.split('.')[0].slice(0,6),tip:`${i.b.i} · ${i.reason}`,bg:PARK,fg:'oklch(0.25 0.05 255)',border:i.stale?`1.5px solid ${C.gold}`:'1px solid oklch(0.72 0.09 255)',pick:()=>this.setState({sel:i.b.i,focus:i.e,view:'beads'})})),
+      parkHead:`${parkL.length} PARKED · HOLD FOOTPRINT, NO SESSION`,
+      head:`${free} of ${cap} session slots idle · ${ready.length} eligible beads not started`,
+      sub:parkL.length?`${parkL.length} beads are in flight with no live session. They still hold their worktrees and footprints${staleN?`, and ${staleN} of them haven't moved in more than ${staleD} days`:''}. Resume them or hand them back.`:'Every in-flight bead has a live session.',
+      gatedTxt:`One step away: ${gc('ac')} need acceptance criteria · ${gc('label')} labelled needs-design or needs-decision · ${gc('fp')} footprint clashes${reqFp?` · ${gc('nofp')} no footprint`:''}`};
+    // picker
+    const focus=this.state.focus&&einfo[this.state.focus]?this.state.focus:eo[0];
+    const mv=(k,dl)=>()=>{const j=k+dl;if(j<0||j>=eo.length)return;const n=[...eo];[n[k],n[j]]=[n[j],n[k]];this.setState({order:n});};
+    const pick={head:`EPIC PRIORITY · ${eo.length} WITH OPEN WORK`,epics:eo.map((e,k)=>{const x=einfo[e];return {rank:String(k+1),name:x.name,c:color[e],meta:`${x.ready} eligible · ${x.open} open · ${x.done} done`,hasSess:x.sess>0,sessTxt:'● '+x.sess,hasPark:x.park>0,parkTxt:'◌ '+x.park,up:mv(k,-1),down:mv(k,1),upOp:k===0?0.25:1,downOp:k===eo.length-1?0.25:1,
+        focus:()=>this.setState({focus:e,sel:null}),bg:e===focus?'oklch(0.95 0.01 80)':C.paper,border:e===focus?`1.5px solid ${C.ink}`:`1px solid ${C.line}`};}),
+      modes:[['primary','Epic order first'],['tiebreak','Priority first']].map(([m,l])=>({l,bg:mode===m?C.ink:'transparent',fg:mode===m?C.paper:C.ink,pick:()=>this.setState({mode:m})})),
+      modeTxt:mode==='primary'?'Rank by epic order, then effective priority, then score.':'Rank by effective priority. Epic order breaks ties.',reset:()=>this.setState({order:null,mode:null})};
+    // tree
+    const fx=einfo[focus],inE=fx.items,ids=new Set(inE.map(i=>i.b.i)),ext=new Set();inE.forEach(i=>i.un.forEach(x=>{if(!ids.has(x))ext.add(x);}));
+    const ORD={inflight:0,ready:1,gated:2,waiting:3};
+    const defSel=(inE.filter(i=>i.s==='ready').sort(cmp)[0]||inE[0]||all[0]).b.i;
+    const sel=this.state.sel&&I[this.state.sel]?this.state.sel:defSel,si=I[sel],path=new Set([sel,...anc(sel)]);
+    const TW=132,TH=84,GX=14,GY=16,LX=96,TG=30,CAPH=64,PER=Math.max(2,Math.floor((this.state.tw-LX-12+GX)/(TW+GX)));
+    const tiersDef=[[3,'BLOCKED 2+',C.mut],[2,'BLOCKED 1',C.mut],[1,'READY',C.green],[0,'IN FLIGHT',C.blue]];
+    const tierOf=i=>i.h?0:Math.min(3,i.col);
+    const list=[...inE,...[...ext].map(x=>I[x])],pos={},tiles=[],tl=[];let y=18+CAPH+36;
+    const tile=(i,x,yy)=>{const b=i.b,g=!ids.has(b.i),inP=path.has(b.i);let bg=C.paper,fg=C.ink,border=`1px solid ${C.line}`,glow='none',lab='',lc=C.mut,badge='';
+      if(i.s==='ready'){border=`2px solid ${C.green}`;glow='0 0 0 4px oklch(0.92 0.06 150)';lab='ELIGIBLE · #'+i.rank;lc=C.green;}
+      else if(i.s==='gated'){border=`2px solid ${C.red}`;lab=i.gk==='ac'?'NO CRITERIA':i.gk==='label'?'NEEDS DESIGN':i.gk==='fp'?'FOOTPRINT CLASH':'GATED';lc=C.red;}
+      else if(i.s==='waiting'){bg='oklch(0.955 0.004 80)';fg='oklch(0.45 0.01 80)';border='1.5px dashed oklch(0.72 0.01 80)';lab='BLOCKED';badge=String(anc(b.i).length);}
+      else if(i.sess){border=`2px solid ${C.blue}`;bg='oklch(0.95 0.03 255)';lab='● IN SESSION';lc=C.blue;}
+      else{border=`2px dashed ${i.stale?C.gold:'oklch(0.62 0.1 255)'}`;lab=`◌ NO SESSION · ${days(b.st||b.c)}D`;lc=i.stale?C.amberInk:'oklch(0.48 0.1 255)';}
+      if(g){border=`1.5px dashed ${color[i.e]}`;bg='transparent';lab='OUTSIDE · '+einfo[i.e].name.toUpperCase();lc=color[i.e];}
+      if(b.i===sel)glow=`0 0 0 4px ${C.gold}`;else if(inP)glow=`0 0 0 2px ${C.goldT}, 0 0 0 4px ${C.gold}`;
+      return {id:b.i,t:b.t,x:x+'px',y:yy+'px',bg,fg,border,glow,lab,lc,hasBadge:!!badge,badge,...priF(i),tip:`${b.i} · ${b.t} · ${i.reason}`,pick:()=>this.setState({sel:b.i})};};
+    tiersDef.forEach(([t,lab,c])=>{const items=list.filter(i=>tierOf(i)===t).sort((a,b)=>(ids.has(a.b.i)?0:1)-(ids.has(b.b.i)?0:1)||ORD[a.s]-ORD[b.s]||cmp(a,b));
+      const doneTile=t===0&&fx.done>0;const n=items.length+(doneTile?1:0);if(!n&&t!==1)return;
+      tl.push({y:(y+4)+'px',lab,c,n:`${items.length} bead${items.length===1?'':'s'}`});
+      items.forEach((i,k)=>{const x=LX+(k%PER)*(TW+GX),yy=y+Math.floor(k/PER)*(TH+GY);pos[i.b.i]={x,y:yy};tiles.push(tile(i,x,yy));});
+      if(doneTile){const k=items.length,x=LX+(k%PER)*(TW+GX),yy=y+Math.floor(k/PER)*(TH+GY);tiles.push({id:'',t:`${fx.done} done in this epic`,x:x+'px',y:yy+'px',bg:'oklch(0.32 0.01 80)',fg:'oklch(0.95 0.003 80)',border:'1px solid oklch(0.32 0.01 80)',glow:'none',lab:'DONE',lc:'oklch(0.75 0.01 80)',hasBadge:false,badge:'',priTxt:'✓',priBg:'transparent',priFg:'oklch(0.95 0.003 80)',tip:'closed children',pick:()=>{}});}
+      y+=Math.max(1,Math.ceil(n/PER))*(TH+GY)-GY+TG;});
+    const TWW=LX+PER*(TW+GX)+12,THH=y;
+    const ps=[];list.forEach(i=>{const q=pos[i.b.i];if(!q)return;i.un.forEach(x=>{const p=pos[x];if(!p)return;const on=path.has(x)&&path.has(i.b.i);
+      const sx=p.x+TW/2,sy=p.y,ex=q.x+TW/2,ey=q.y+TH,my=(sy+ey)/2;ps.push(h('path',{key:x+'>'+i.b.i,d:`M${sx},${sy} C${sx},${my} ${ex},${my} ${ex},${ey}`,fill:'none',stroke:on?C.gold:'oklch(0.78 0.006 80)',strokeWidth:on?3:1.3,strokeDasharray:I[x].e!==i.e?'6 4':undefined}));});});
+    const capW=Math.min(560,TWW-LX-24);
+    const tree={name:fx.name,c:color[focus],meta:`${fx.open} open · ${fx.ready} eligible · ${fx.inflight} in flight · ${fx.done} done${ext.size?` · ${ext.size} blockers outside`:''}`,
+      w:TWW+'px',h:THH+'px',tiles,tiers:tl,capX:(LX+((TWW-LX-12)-capW)/2)+'px',capW:capW+'px',capLab:fx.outcome?'OUTCOME THIS EPIC TRACKS':'EPIC CAPSTONE',capTxt:fx.outcome||fx.name,
+      svg:h('svg',{width:TWW,height:THH,style:{position:'absolute',left:0,top:0,pointerEvents:'none'}},...ps)};
+    // panel
+    const ua=anc(sel).map(x=>I[x]);
+    const groups=[['Start now',ua.filter(x=>x.s==='ready'),C.green],['In flight',ua.filter(x=>x.h),C.blue],['Ready but gated',ua.filter(x=>x.s==='gated'),C.red],['Also blocked',ua.filter(x=>x.s==='waiting'),C.mut]]
+      .filter(g=>g[1].length).map(([lab,items,c])=>({lab,c,items:items.sort(cmp).slice(0,6).map(x=>({id:x.b.i,t:x.b.t,line:x.reason,pick:()=>this.setState({sel:x.b.i,focus:x.e})}))}));
+    const opensL=all.filter(x=>x.s==='waiting'&&x.un.includes(sel)&&x.un.every(y=>y===sel||I[y].h)).map(x=>x.b.i);
+    const STL={ready:['Eligible',C.green],gated:['Ready · gated',C.red],waiting:['Blocked',C.gray],inflight:si.sess?['In session',C.blue]:['In flight · no session','oklch(0.55 0.08 255)']};
+    const act=si.s==='ready'?'Sling now':si.s==='gated'?(si.gk==='ac'?'Write acceptance criteria':si.gk==='label'?'Resolve: '+(si.b.l||[]).find(l=>GATE_LABELS.includes(l)):si.gk==='fp'?`Wait for ${si.blocker}`:'Add a footprint'):si.s==='waiting'?`Open ${si.un[0]}`:si.sess?'Attach to session':'Resume session · or hand back';
+    const p={id:si.b.i,y:si.b.y,t:si.b.t,epic:einfo[si.e].name,...priF(si),hasInh:!!si.via,inh:si.via?`↑ from P${si.b.p} via ${si.via}`:'',stLab:STL[si.s][0],stC:STL[si.s][1],
+      gates:si.gates.map(([k,ok])=>({k,bg:ok?C.green:C.red,fg:ok?C.mut:C.red})),reason:si.reason,rc:si.s==='ready'?C.green:si.s==='inflight'?C.blue:si.s==='waiting'?C.mut:C.red,
+      desc:si.b.d||'No description.',files:(si.b.f||[]).map(f=>{const hb=heldFiles[f]&&heldFiles[f]!==si.b.i?heldFiles[f]:null;return {p:f.replace(/^src\/jastudy\//,''),tip:hb?`in flight in ${hb}`:f,bg:hb?'oklch(0.94 0.04 28)':'oklch(0.95 0.005 80)',fg:hb?C.red:'oklch(0.4 0.01 80)'};}),noFiles:!(si.b.f&&si.b.f.length),
+      hasGroups:groups.length>0,groups,pathHead:`UNBLOCK PATH · ${ua.length} UNFINISHED BLOCKER${ua.length===1?'':'S'}`,opens:opensL.length?opensL.join(', '):'nothing directly',
+      unb:si.dn.length?`${si.dn.length}: ${si.dn.slice(0,6).join(', ')}${si.dn.length>6?'…':''}`:'none',labels:(si.b.l||[]).join(', ')||'none',score:`${si.score.toFixed(1)} · unjudged · ${si.dn.length} unblocks · ${days(si.b.c)}d old`,
+      action:act,actBg:si.s==='ready'?C.ink:'transparent',actFg:si.s==='ready'?C.paper:C.ink};
+    // planner
+    const ov=(x,z)=>(x.b.f||[]).some(f=>(z.b.f||[]).includes(f));
+    let batch=this.state.batch;if(!batch){batch=[];ready.forEach(i=>{if(batch.length<free&&!batch.some(id=>ov(I[id],i)))batch.push(i.b.i);});}
+    batch=batch.filter(id=>I[id]&&I[id].s==='ready').slice(0,free);
+    const cands=ready.slice(0,18);batch.forEach(id=>{if(!cands.includes(I[id]))cands.push(I[id]);});
+    const rows=cands.map(i=>{const id=i.b.i,inB=batch.includes(id),coll=batch.find(o=>o!==id&&ov(I[o],i));let status,sc,btn,can=false;
+      if(inB){status='in batch';sc=C.blue;btn='Remove';can=true;}
+      else if(coll){status=`shares a file with ${coll}`;sc=C.amberInk;btn='—';}
+      else if(batch.length>=free){status=free?'no free slot':'all slots busy';sc=C.mut;btn='—';}
+      else{status=i.b.f&&i.b.f.length?'parallel-safe':'safe? footprint unknown';sc=i.b.f&&i.b.f.length?C.green:C.amberInk;btn='Add';can=true;}
+      return {rk:'#'+i.rank,...priF(i),id,t:i.b.t,c:color[i.e],epic:einfo[i.e].name,fp:(i.b.f||[]).map(f=>f.split('/').pop()).join(', ')||'—',status,sc,btn,
+        btnBg:inB?C.ink:'transparent',btnFg:inB?C.paper:can?C.ink:C.gray,btnB:can?`1px solid ${C.ink}`:'1px solid oklch(0.9 0.006 80)',rowBg:inB?'oklch(0.955 0.025 255)':id===sel?'oklch(0.95 0.01 80)':'transparent',
+        pick:()=>this.setState({sel:id,focus:i.e}),toggle:()=>{if(can)this.setState({batch:inB?batch.filter(x=>x!==id):[...batch,id]});}};});
+    const pslots=[...sessL.map((i,k)=>({kind:(k>=cap?'OVER CAP · ':'')+`● IN SESSION · ${hrsAgo(i.b.u)}H`,kc:k>=cap?C.red:C.blue,id:i.b.i,t:i.b.t,bar:C.blue,border:`1px solid ${C.line}`,bg:'oklch(0.97 0.02 255)',pick:()=>this.setState({sel:i.b.i,focus:i.e,view:'beads'})})),
+      ...batch.map(id=>({kind:'NEXT · IN BATCH',kc:C.ink,id,t:I[id].b.t,bar:C.ink,border:`1.5px solid ${C.ink}`,bg:'oklch(0.955 0.025 255)',pick:()=>this.setState({sel:id,focus:I[id].e})}))];
+    while(pslots.length<cap)pslots.push({kind:'FREE',kc:C.amberInk,id:'—',t:'Add a parallel-safe bead',bar:'transparent',border:`1px dashed ${C.gold}`,bg:'transparent',pick:()=>{}});
+    const parkCards=parkL.map(i=>({kind:`◌ NO SESSION · ${days(i.b.st||i.b.c)}D`+(i.stale?' · STALE?':''),kc:i.stale?C.amberInk:'oklch(0.48 0.1 255)',id:i.b.i,t:i.b.t,bar:PARK,border:`1px dashed ${i.stale?C.gold:'oklch(0.62 0.1 255)'}`,bg:C.paper,pick:()=>this.setState({sel:i.b.i,focus:i.e,view:'beads'})}));
+    const plan={slots:pslots,parked:parkCards,hasParked:parkCards.length>0,parkHead:`Parked: in flight with no session (${parkCards.length}). These hold footprints but don't use a slot. Resume or hand back.`,rows,sub:`cap ${cap} · ${heldN} in session · ${parkL.length} parked · ${free} free · top ${Math.min(18,ready.length)} of ${ready.length} eligible by rank`,cta:`Sling ${batch.length} bead${batch.length===1?'':'s'}`,
+      ctaSub:free?`${free-batch.length} of ${free} free slots left`:`Free a slot first: ${staleN} in-flight bead${staleN===1?' looks':'s look'} stale`,reset:()=>this.setState({batch:null})};
+    // epic map
+    const view=this.state.view||'beads',ef=this.state.efilter||'all';
+    const eBy={},eBl={};all.forEach(i=>i.un.forEach(x=>{const a=I[x].e;if(a!==i.e){(eBy[i.e]=eBy[i.e]||{})[a]=1;(eBl[a]=eBl[a]||{})[i.e]=1;}}));
+    const segDef=[['done','oklch(0.4 0.01 80)'],['sess',C.blue],['park',PARK],['ready',C.green],['gated',C.red],['blocked','oklch(0.84 0.006 80)']];
+    const emap=eo.filter(e=>ef==='all'||(ef==='active'?einfo[e].sess+einfo[e].park>0:einfo[e].ready>0)).map(e=>{const x=einfo[e],tot=x.done+x.open||1;
+      return {id:e,rank:'#'+(eo.indexOf(e)+1),name:x.name,c:color[e],outcome:x.outcome?'→ '+x.outcome:'',hasOutcome:!!x.outcome,
+        segs:segDef.map(([k,c])=>({w:((x[k]||0)/tot*100).toFixed(1)+'%',c})).filter(s=>parseFloat(s.w)>0),
+        counts:`${x.open} open · ${x.ready} eligible · ${x.gated} gated · ${x.blocked} blocked · ${x.done} done`,
+        hasSess:x.sess>0,sessTxt:`● ${x.sess} in session`,hasPark:x.park>0,parkTxt:`◌ ${x.park} parked`,
+        deps:[...Object.keys(eBy[e]||{}).map(a=>({t:'needs '+(einfo[a]?einfo[a].name:a).slice(0,28),c:C.red})),...Object.keys(eBl[e]||{}).map(a=>({t:'unblocks '+(einfo[a]?einfo[a].name:a).slice(0,26),c:C.green}))],
+        border:x.sess?`2px solid ${C.blue}`:x.park?`2px dashed oklch(0.62 0.1 255)`:`1px solid ${C.line}`,bg:e===focus?'oklch(0.95 0.01 80)':C.paper,
+        open:()=>this.setState({focus:e,view:'beads',sel:null})};});
+    const views={isBeads:view==='beads',isEpics:view==='epics',tabs:[['beads','Beads in epic'],['epics','All epics']].map(([v,l])=>({l,bg:view===v?C.ink:'transparent',fg:view===v?C.paper:C.ink,pick:()=>this.setState({view:v})})),
+      filters:[['all','All'],['active','In flight'],['eligible','Has eligible']].map(([v,l])=>({l,bg:ef===v?'oklch(0.9 0.01 80)':'transparent',pick:()=>this.setState({efilter:v})})),emap,emapMeta:`${emap.length} epics · ordered by epic priority · click one to open its beads`};
+    return {...views,loading:false,loaded:true,loadMsg:'',srcLine:`${d.source} · exported ${d.exported} · ${d.beads.length} beads · ${all.length} open work items · ${eids.length} epics with open work`,led,pick,tree,p,plan,treeRef:this.treeRef};
+  }
+}
+</script>
+</body>
+</html>

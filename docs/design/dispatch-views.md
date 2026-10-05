@@ -1,0 +1,487 @@
+# Dispatch views: harmonizing the design handoff with the build
+
+[Spec index](index.md) · Inputs:
+[design handoff README](source/dispatch-views-handoff/README.md) (revision 2) and its
+prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.md);
+[conventions.md](conventions.md); [architecture.md](architecture.md); [lite-v0.md](lite-v0.md)
+
+> **Status: proposal, 2026-10-04 — not approved, nothing built.** Part 1 reconciles the handoff
+> with the spec and the code. Part 2 is the first layer of a technical design. No beads have been
+> filed. Once approved, the decisions move to `docs/decisions/` and this page joins the spec
+> index.
+
+---
+
+# Part 1 — Harmonization
+
+## 1. Summary
+
+- The handoff is a **visual and interaction design** for the dispatcher we are already building.
+  Its surfaces are new: one Dispatch editor tab, sidebar trees, a status bar item, QuickPick
+  commands and a badge. Most of its *model* is already in the code under other names
+  (`checkEligibility`, effective priority, unblock count, the held-state query, the inbox).
+- It was designed against **machineTranslate's bead store**. It has no `dispatch-*` labels and no
+  footprint metadata, so the prototype **infers** held state, sessions and footprints. In this
+  repo those are real data or real registries. The inference rules should not be ported. The
+  states they stand for should be mapped onto the built lifecycle.
+- The biggest semantic gap: the handoff has **two held states** (in session / parked). Our
+  lifecycle has **five held labels**, and each label combined with "is a terminal live" means
+  something different and needs a different action (§4.1).
+- **Footprints are shelved (user, 2026-10-05; [decision](../decisions/product.md#footprints-are-shelved-no-file-contention-concept-or-enforcement-for-now-2026-10-05-bw-mafk), backlog `bw-mafk`).**
+  The handoff's footprint gate, footprint chips, "footprint clash" tile state and the slot
+  planner's file-overlap checks are **not** part of this design. The built footprint enforcement
+  is removed under its own bead (C1).
+- The handoff adds four new concepts. **Epic order** (a human-ranked list of epics, used in
+  ranking), **gate labels** (`needs-design`, `needs-decision`), **parked staleness** and the
+  **slot planner** (batch sling). Each needs a decision before it is built (§7).
+
+## 2. Where the handoff and the build already agree
+
+| handoff | built / spec |
+|---|---|
+| held = has a `dispatch-*` label ("target") | the held-state query: not closed and any `dispatch-*` label ([queueModel.ts:44](../../src/views/queueModel.ts)) |
+| unblock count = transitive open dependents; eff = min priority over bead + dependents, "↑ via X" | `buildQueue` effectivePriority / priorityFrom / unblocks ([queueModel.ts:56-76](../../src/views/queueModel.ts)) |
+| only `blocks` deps count; `related` / `discovered-from` ignored | same ([queueModel.ts:35](../../src/views/queueModel.ts), [graphModel.ts:54](../../src/views/graphModel.ts)) |
+| acceptance-criteria gate | eligibility rule 5, with `flagged` ([conventions.md:62-68](conventions.md)) |
+| score formula; value / flywheel default 3, "unjudged" | v2 §Selection and ranking, the same text |
+| sessions are terminals named `bead ‹id›`; Attach focuses the terminal | `VsCodeTerminals` ([extension.ts:39-61](../../src/extension.ts)); `takeOverBead` |
+| "Needs you": questions, failures, ready to merge | the attention inbox ([architecture.md:168](architecture.md)) |
+| every command usable without the webview; QuickPick of ranked candidates | consistent with "views never call `bd` directly" and the existing command style |
+| theme through `--vscode-*` variables | existing webviews already use them |
+
+## 3. What the handoff adds
+
+Five things are new. **Epic order** and **rank modes** (epic-first or priority-first). The
+**dispatch bar and slot strip** (capacity at a glance). The **per-epic skill-tree graph** with
+tiers, blocker-count badges and an **unblock path**. The **slot planner** (a greedy,
+batch filling the free slots, then "Sling N"; without its file-overlap checks). The **epic map**. Also new: the native shell (activity
+badge, status bar, sidebar trees, 14 commands, `beadweaver.*` settings, walkthrough) and
+success metrics.
+
+## 4. Conflicts, and the proposed resolution
+
+### 4.1 Held states: two (handoff) vs five labels × session (built)
+
+The handoff splits held beads into **in session** and **parked**. Parked beads do not use a slot
+and are offered "Resume or hand back". In lite, every held label except `dispatch-running` is
+*expected* to have no session, because the session ended and verify ran. Those beads are
+waiting on the human, not "parked". Proposed derived state, shown with the handoff's visual
+grammar:
+
+| label | live terminal | proposed state (tile label) | uses a slot | in Needs you | named fix (bead panel action) |
+|---|---|---|---|---|---|
+| `dispatch-running` | yes | **In session** (solid blue) | yes | no | Attach (= take over, §4.6) |
+| `dispatch-running` | no | **Session lost** (blue hatch, gold border) | yes (label is the cap counter) | yes | Relaunch · Hand back |
+| `dispatch-needs-input` | — | **Needs input** (hatch) | no | yes | Answer |
+| `dispatch-failed` | — | **Failed** (hatch, red mark) | no | yes | Open handoff · Take over · Hand back |
+| `dispatch-needs-merge` | — | **Awaiting merge** (hatch) | no | yes | Open diff |
+| `dispatch-human` | either | **Yours** (hatch) | no | no | Open terminal / worktree |
+| `in_progress`, no `dispatch-*` | — | **In progress outside the dispatcher** | no | no | — (see C3) |
+
+The dispatch bar keeps the handoff's segments. "In flight, no session" becomes the sum of the
+hatched states, and its tooltip breaks them down. **Stale** (`staleAfterDays`) applies to every
+hatched state. **Stall** (`lite.stallMinutes`, built) applies only to a live
+`dispatch-running` session. They are two settings for two different things (§4.7).
+
+### 4.2 Concurrency cap: live sessions (handoff) vs `dispatch-running` labels (built)
+
+The handoff computes `free = cap − inSession`. The build counts `dispatch-running` labels
+([decision bw-phfp](../decisions/product.md)). Labels are durable and visible to other VS Code
+windows, and terminals are not. **Proposal: keep the label count.** A "session lost" bead then
+holds a slot until it is relaunched or handed back. That is why it goes in Needs you.
+
+### 4.3 Eligibility: the model's own `deps` gate vs `bd ready`
+
+The prototype computes the deps gate from `blocks` edges alone. The build trusts `bd ready`
+(rule 1), which also applies bd's own rules such as status and deferral. **Proposal (revised for
+scale, §13):** the display model computes readiness from the `list` snapshot (open, not
+deferred, no open `blocks` blocker). It does **not** call `bd ready` on every refresh, because
+each call costs about 0.8 s on a store machineTranslate's size. `bd ready` stays the authority at
+the moment that matters: the launcher already re-reads it before every launch
+([conventions.md:76](conventions.md)). So a bead the model shows as eligible but bd disagrees
+about is refused at sling, with bd's reason, and never launched. A unit test pins the model's
+readiness rule against `bd ready` output captured on a fixture store, so drift shows up as a
+failing test rather than as silent disagreement.
+
+### 4.4 Gates
+
+| gate | handoff | built | proposal |
+|---|---|---|---|
+| deps | graph wait = 0 | `bd ready` | §4.3 |
+| label | `needs-design`, `needs-decision` (setting `gateLabels`) | `draft`, any `dispatch-*` | `draft` stays a hard lifecycle state with its own tile ("DRAFT · approve", linking to the Drafts view). `gateLabels` adds human-defined gates on top. **New eligibility rule** → conventions.md, Q4 |
+| footprint | shared *file* with a held bead; footprint optional (`requireFootprint` false) | glob overlap with any held bead; **footprint required** | **none.** Footprints are shelved (`bw-mafk`). The gate strip has three segments: deps, label, criteria |
+| criteria | `acceptance_criteria` present | rule 5 | same |
+| pools | — | rule 4, omitted in v0 | omitted |
+
+The prototype records only the *first* failing gate. `checkEligibility` returns *all* of them.
+The tile shows the first, in the handoff's order. The 4-segment gate strip shows all of them.
+
+### 4.5 Work items vs containers; outcomes
+
+- The handoff treats `decision` as a work item. This repo treats it as a container: the ready
+  query is `--exclude-type=epic,decision` ([architecture.md:62](architecture.md)). **Proposal:
+  follow the repo.**
+- The handoff's capstone is "the outcome the epic `tracks`". This repo has **no outcome
+  layer**, by the user's standing preference and a recorded decision
+  ([decisions/process.md](../decisions/process.md)). **Proposal:** the capstone is the epic
+  itself: its title plus the first line of its description. That is the prototype's existing
+  fallback ("EPIC CAPSTONE"). Drop `tracks` handling. **Answered (Q3):** outcome support is
+  dropped. `tracks` comes back later as Gas Town convoy membership, not as an epic-to-outcome
+  link.
+- Epic resolution (follow `parent` up to the first `epic`, otherwise "No epic") is fine as
+  written. Nested epics: use the nearest one.
+
+### 4.6 Sessions and terminals
+
+- **cwd.** The handoff opens the terminal in the worktree. The build opens it in the repo
+  root, because the worktree does not exist until the `/dispatch` session claims the bead
+  ([extension.ts:51](../../src/extension.ts)). **Resume / relaunch** of an existing held bead can
+  use `metadata.git_worktree_path`. The first launch cannot.
+- **Registry survives reload.** `VsCodeTerminals` only knows terminals it opened in this window.
+  After a window reload (persistent terminal sessions), the live `bead ‹id›` terminals should be
+  re-associated by name on activation. Otherwise every live session reads as "session lost".
+  *Unverified:* whether VS Code persistent sessions keep the `claude` process across a reload on
+  Windows. That needs a short spike.
+- **Attach = take over.** v2 says typing into a live session redirects it, so the cockpit must
+  mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
+  no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be
+  told apart.
+- **Hand back** (lite, no pack): remove the `dispatch-*` label, which returns the bead to
+  eligible. It optionally appends instructions to notes. v2's "slung
+  again" then follows from ranking. Needs a confirmation step (Q7).
+- **Relaunch / Resume** after an answer or a lost session is not built (the inbox notes the
+  relaunch-after-answer gap). What command does a relaunch run? Q8.
+
+### 4.7 Settings: handoff names vs existing names
+
+| handoff | existing | proposal |
+|---|---|---|
+| `sessions.maxConcurrent` (default 10) | `lite.maxSessions` (default 2) | keep `lite.maxSessions`, default 2 (v2: "start at 2"). The prototype's 10 is aspirational |
+| `sessions.staleAfterDays` (5) | — | add, as `dispatch.staleAfterDays` |
+| — | `lite.stallMinutes` (30) | keep. A different concept (§4.1) |
+| `repository.path` | first workspace folder only | add. Answers the open question in [architecture.md:166](architecture.md): one backend per configured `.beads` folder |
+| `backend.mode` auto/lite/gascity | — | add when there is a second backend. Include `gastown` then |
+| `sessions.terminalLocation` | — | add (cheap) |
+| `dispatch.requireFootprint`, `footprint.excludeGlobs` | — | drop. Footprints are shelved |
+| `dispatch.gateLabels` | — | add if Q4 = yes |
+| `ranking.epicMode`, `ranking.weights` | — | add. Default mode is Q2 |
+| `notifications.notifyOn` | — | add with the badge slice |
+| — | `lite.verifyCommands` | keep |
+
+### 4.8 Ranking
+
+- v2: "sort by effective priority first". The handoff defaults to **epic order first**. Those
+  conflict. **Answered (Q2, Q11):** epic order first, where epic order is
+  (epic bd priority, created_at, id), the same order Gas City uses for work.
+- The prototype's score is a hard-coded stand-in (`6 + 1.5·log2(1+unblocks) + min(age/7, 2)`)
+  without the in-flight-epic term. **Proposal:** implement v2's formula with
+  `ranking.weights`. In-flight epic means the epic has a child labelled `dispatch-running` or
+  `dispatch-needs-merge`. Age stays "days since created" (decision bw-1vx.4), shown as such.
+- The built queue sorts by eff, then unblocks, then age, then id. Once the dispatch model exists,
+  the queue should *be* the model's rank, so the two can never disagree.
+
+### 4.9 Refresh and data
+
+- The handoff watches `issues.jsonl`. Decision bw-eyrh (2026-10-05) now makes that export the
+  views' read path, so the handoff is right here. See the note in §13.
+- **Closed beads** are needed for the per-epic "done" counts, but `list()` hides them. The
+  snapshot needs `bd list --all` (~0.8 s at 5000 issues, measured; this repo has 62).
+- Today each panel calls `provider.load()` separately. With six or more surfaces on one model,
+  load **once per change** and fan out (Part 2).
+
+### 4.10 Existing views vs the handoff's surfaces
+
+| built | handoff counterpart | proposal |
+|---|---|---|
+| Issues tree (sidebar) | — (generic bd UI) | keep, collapsed, last in the container |
+| Issues list (tab) | — | keep (bd-ui, not dispatch) |
+| Queue panel (tab) | Queue tree + slot-planner candidate table | **retire** once the Queue tree ships (Q9) |
+| Graph panel (tab): all open beads, layered; conflicts between *any* two open beads | per-epic skill tree; conflicts only against *held* beads | **retire** once the bead graph ships. Keep the "two ready beads overlap" hint as a slot-planner status ("shares a file with X") |
+| Attention inbox (tab) | Needs-you tree + badge + Answer Question… | the tree replaces the tab for navigation. Keep the answer flow (InputBox from the tree, the same `answerQuestion`). Retire the tab later |
+| Bead panel (tab): handoff, verify, footprint vs changed files | right column of Dispatch | both. The column is the dispatch summary, and "Open details" opens the existing tab |
+| Drafts panel (tab) | — | keep. Its count goes into Needs you |
+
+## 5. Design-level adjustments for VS Code
+
+- **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
+  Below about 1200 px, collapse to two columns (picker becomes a dropdown, bead panel stays).
+  Below about 800 px, use one column.
+- **Epic identity colours.** "Six `--vscode-charts-*` colours, never red or green" leaves blue,
+  yellow, orange and purple. Blue already means *in session*, and yellow means *unblock path,
+  stale, idle*. So epic identity collides with state. **Proposal:** epics are identified by rank
+  number and name. The colour is only a thin left stripe, cycling orange and purple plus
+  neutral. No state is ever carried by epic colour.
+- **State by colour *and* word.** This is already the graph's rule. The prototype's tiles keep
+  it (`● IN SESSION`, `ELIGIBLE · #3`).
+- **Fonts.** Map to `--vscode-font-family` / `--vscode-editor-font-family`, as the handoff says.
+
+## 6. Concerns
+
+- **C1 — Built footprint enforcement must come out first.** Today the launcher refuses any bead
+  without a footprint, and 0 of 62 beads have one, so nothing can be launched. Removing it is a
+  code change: eligibility rule 3, verify's footprint-drift check and its write-back, the graph's
+  conflict drawing, the bead panel's footprint section, and the `/dispatch` prompt's
+  "stay inside the footprint" line. Spec pages change in the same bead. Not yet filed.
+- **C2 — The fixture and the handoff's counts belong to another repo.** "304 open work items,
+  12 held" uses the *inferred* held rule on machineTranslate data. Under our rules the same file
+  has 0 held, because it has no `dispatch-*` labels. **Proposal:** build a small synthetic
+  fixture in our conventions (labels, a cross-epic block, a cycle, a draft, a
+  lost session) for the unit tests. Optionally use the 908-bead file only as a performance and
+  smoke fixture. Standing note: files from machineTranslate are not copied into this repo
+  without the user's ask. Committing `data/beads.json` (machineTranslate titles and
+  descriptions) is Q1.
+- **C3 — Manual `/bead` work is invisible to the dispatcher.** *(Its collision half is moot
+  now that footprints are shelved. What remains is showing these beads as in flight.)* A bead claimed by an ordinary
+  `/bead` session is `in_progress` with `claude_session_id` but no `dispatch-*` label. It holds a
+  worktree, yet eligibility does not treat its footprint as held. The handoff's *inferred* rule
+  (worktree or `started_at`) would have caught it. Proposal: count `in_progress` beads that have
+  a footprint as held, and show them as "in progress outside the dispatcher". This changes
+  conventions.md, so it is Q6.
+- **C4 — One model, many surfaces.** One pure model feeds the trees, status bar, badge,
+  QuickPicks and two webviews. Those can only agree if they all read one derived snapshot. They
+  must not each re-derive from `bd` (Part 2).
+- **C5 — Batch sling is sequential.** "Sling N" goes through the serialized launcher, one bead
+  at a time, re-checking each. A later bead can be refused if an earlier one changed held state.
+  The planner's suggestion is advice. The launcher stays the enforcement point, and refusals are
+  reported per bead.
+- **C6 — The handoff folder is untracked and duplicates v2.** Its
+  `BeadWeaver Technical Design v2.md` differs from `docs/design/source/technical-design-v2.md`
+  only in the verbatim header and three escaped brackets. Proposal: move the handoff to
+  `docs/design/source/dispatch-views-handoff/`, kept verbatim like v2, and drop the duplicate v2
+  copy and `support.js` / `Bead Cards.dc.html` if you don't want them versioned.
+- **C7 — Metrics vs "no side database".** Some metrics can be derived from bead data:
+  merged/day, parked time, and override rate, if each sling records its rank and score breakdown
+  in metadata as v2 already asks. "Idle slots while eligible work waits" and "time to first
+  sling" need sampling in the extension. That is a local log, not bead data (Q10).
+
+## 7. Questions and answers
+
+Answered by the user on 2026-10-05 unless marked open. These move to `docs/decisions/` when the
+plan is approved and filed.
+
+**Guiding principle (user, 2026-10-05): invent as little as possible.** Where Gas Town or Gas
+City already has a concept, use theirs. Where neither has one, don't add one unless it is needed.
+
+| # | question | answer |
+|---|---|---|
+| Q1 | Commit the handoff folder? | **Yes:** the README and the live prototype under `docs/design/source/`. machineTranslate's `data/beads.json` stays out of git |
+| Q2 | Default rank mode | **Epic order first** (a recorded deviation from v2's "effective priority first"). With Q11, "epic order" is the epics' bd priority |
+| Q3 | Outcomes / `tracks` | **Drop outcome support.** The capstone is the epic. `tracks` *is* a Gas Town concept, but it means **convoy membership**: a convoy `tracks` the beads it batches (`bd dep list <convoy> -t tracks`, gastown `internal/cmd/convoy.go`, `internal/convoy/operations.go`). It is not an epic-to-outcome link. So the dispatch views ignore `tracks` now. It returns as **convoys**, with the Gas Town/City backends (v2: "graph with … convoys") |
+| Q4 | Gate labels | **Yes:** `dispatch.gateLabels`, default `needs-design`, `needs-decision` |
+| Q5 | Footprints | **Shelved** entirely (`bw-mafk`). See §1 |
+| Q6 | Beads claimed outside the dispatcher | **`/bead` applies a label, and the views also show unlabelled `in_progress` beads as *unmanaged*** (we can't prevent every path). See the note below |
+| Q7 | Hand back (lite) | **Yes:** remove the `dispatch-*` label (and `failure_reason` for a failed bead), optional note, confirm first |
+| Q8 | Relaunch | **A new session:** `claude "/dispatch <id>"`, seeded by the bead's handoff and notes |
+| Q9 | Retire the Queue / Graph tabs | **Yes**, each in the slice that replaces it |
+| Q10 | Metrics | **Yes:** record each sling's rank and score breakdown on the bead now. Defer sampled metrics |
+| Q11 | Where epic order lives | **bd priority on the epic**, nothing new. Gas City's dispatch order is `(priority, created_at, id)`, "priority-first, FIFO within a priority band", with no human ranking beyond bd priority (gascity `engdocs/architecture/dispatch.md`). Gas Town's `gt ready` sorts by priority (`internal/cmd/ready.go`). So epic rank = (epic priority, created_at, id). The picker shows **priority bands** (P0…P4), and "moving" an epic changes its priority. Consequence: two epics in the same band cannot be ordered by hand, only by age. No `epic_rank` metadata |
+| Q12 | Owning epic | **A new "Dispatch cockpit" epic** that blocks `bw-rfyv`. `bw-1wr` is superseded or narrowed |
+| Q13 | UI verb | **"Sling"**. Command ids are unchanged |
+| Q14 | Read path | **Build `SnapshotSource` on `bw-kyww`** (the export-snapshot adapter, decision bw-eyrh). `bw-kyww` blocks slice 0 |
+| Q15 | Remove the built footprint enforcement (C1)? | **Yes**, as the first bead of the new epic. Disconnect the uses and keep `footprint.ts` and its tests, so reviving `bw-mafk` is cheap |
+| Q16 | Does `/bead` label in every repository? | **A config setting, default on in every repository** (user, 2026-10-05). Proposed mechanism: a per-workspace `bd config` key that the claim hook reads. An absent key means on. No new file |
+| Q17 | Keep effective priority (our invention, not Gas City's) | **Yes**, keep it. The v2 weighted score stays off until planner judgments exist (phase 6) |
+
+**Note on Q6: `/bead` applying a label.** The existing state that fits is `dispatch-human`
+(Human-owned: `in_progress`, "human finishes or hands back", uses no slot), so no new label is
+needed. Three consequences need handling in the bead that does this:
+
+1. **The merge gate would block `/bead`.** `scripts/dispatch/merge-gate.js` denies `bd close` and
+   `bd-merge.js` for any bead with a `dispatch-*` label unless verify passed ([conventions.md,
+   merge mode](conventions.md#merge-mode)). A `/bead` session could then no longer close its own
+   bead. Proposed fix: gate on **"was slung"** (the sling record from Q10 is present), not on
+   "has a `dispatch-*` label". A bead taken over after a sling is still gated, as v2 intends. A
+   bead started with `/bead` is not.
+2. **`/bead` is global** (`~/.claude/commands/`, `bd-claim.js`). It also serves other
+   repositories, and the global hooks were kept unchanged for Beadweaver so far
+   ([conventions.md, hooks](conventions.md#hooks-and-the-existing-claim-conventions)). **Answered (Q16):**
+   label everywhere by default, with a per-repository config setting to turn it off.
+3. **Release must remove it.** `bd-session-release.js` must drop `dispatch-human`. Otherwise a
+   released bead stays human-owned and is never eligible again.
+
+**Applying the principle further (answered: Q17).** Gas City orders work by plain `(priority, created_at,
+id)`. Our queue uses effective priority (inherited from what a bead blocks), and v2 adds a
+weighted score. v2 calls the score a deliberate deviation. Effective priority is also our
+invention. Keep both (they are pure display logic and already built), or fall back to Gas
+City's order? *Rec:* keep effective priority. It is what makes a low-priority blocker of urgent
+work rise. Keep the v2 score off until planner judgments exist (phase 6), because with no judgments
+it is noise.
+
+---
+
+# Part 2 — Technical design, layer 1 (breadth first)
+
+Components, their responsibilities and the seams between them. Each box becomes its own
+layer-2 design inside the bead that builds it.
+
+## 8. Shape
+
+```
+ bd list --all (once/change)   VS Code terminals         workspace state / epic metadata
+          │                          │                              │
+   IssueBackend (built)       SessionRegistry (new)          Preferences (new)
+          └────────────┬─────────────┘                              │
+                SnapshotSource (new) ── one read per change ────────┤
+                       │  Snapshot {issues, ready, sessions, now}   │
+                       ▼                                            ▼
+        deriveDispatch(snapshot, prefs) → DispatchModel   (pure; src/dispatch/model/)
+                       │
+                DispatchStore (new): model + shared UI state, onDidChange
+   ┌──────────┬────────┼──────────┬──────────────┬────────────────┐
+ Sidebar   Status bar  Commands   Dispatch strip   Dispatch panel
+ trees     + badge     QuickPicks (WebviewView)    (WebviewPanel)
+   └──────────┴────────┴────┬─────┴──────────────┴────────────────┘
+                            ▼  intents (validated ids)
+                DispatchActions (new) → Launcher, answerQuestion, backend writes (built)
+```
+
+## 9. Components
+
+| component | responsibility | new / reuse | location (proposed) |
+|---|---|---|---|
+| **Graph metrics** | per-bead `unmet`, `wait`, `tier`, blocker count, unblock set, effective priority / via. Cycle-safe | extracted from `buildQueue` | `src/dispatch/model/graph.ts` |
+| **deriveDispatch** | work items, epic resolution, lifecycle × session state (§4.1), gates (wraps `checkEligibility` + gate labels + bd-ready check), score breakdown, rank (both modes), ledger counts, needs-you list, suggested batch, provenance flags | new, pure | `src/dispatch/model/dispatch.ts` |
+| **SessionRegistry** | `bead ‹id›` terminals: open, focus, list live ids, re-associate by name on activation, emit change and session-ended | extracted from `VsCodeTerminals` in `extension.ts` | `src/dispatch/sessions.ts` |
+| **SnapshotSource** | on watcher / registry / safety-poll change: one `list --all` + registry → one `Snapshot`. Single-flight with a trailing read, defer-not-drop, publish only on change (§13). Replaces the per-panel reads and the stall monitor's own `list` | new, takes over `IssuesTreeProvider`'s watcher | `src/dispatch/snapshot.ts` |
+| **Preferences** | rank mode, weights, cap, gate labels, stale days. Settings only. Epic order is not stored here: it is the epics' bd priority (Q11) | new | `src/dispatch/preferences.ts` |
+| **DispatchStore** | holds the latest model + shared UI state (`selectedBeadId`, `focusEpicId`, `batch[]`). One event all surfaces subscribe to. Selection is shared across trees, webviews and QuickPicks | new | `src/dispatch/store.ts` |
+| **DispatchActions** | sling(ids[]) via `Launcher` (per-bead result), attach (`takeOver`), relaunch, hand back, answer (`answerQuestion`), reorder epic. The only writer | new, over built pieces | `src/dispatch/actions.ts` |
+| **Sidebar trees** | Needs you, Sessions, Queue, Epics. TreeItem label + description + codicon, `ThemeColor` for state icons, inline actions, `getParent` so Show Bead… can `reveal` | new | `src/views/dispatchTrees.ts` |
+| **Status bar + badge** | `$(pulse) n/cap · n parked · n need you`, warning background when slots are idle while eligible work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
+| **Commands** | the handoff's 14 commands. Every bead argument resolves through a ranked QuickPick | new + existing | `src/views/dispatchCommands.ts` |
+| **Dispatch panel / strip** | webviews that render a *view model*. They never derive state and never call `bd` | new | `src/views/dispatchPanel.ts`, `webview/dispatch/` |
+
+## 10. Seams (contracts at layer 1)
+
+- **Snapshot → model is pure and total.** `deriveDispatch(snapshot, prefs): DispatchModel`. No
+  I/O, no clock (`now` is in the snapshot), deterministic ordering (stable sort keys: rank,
+  then id). All of the handoff's "Shared model" table lives behind this one function, so it is
+  unit-tested without VS Code.
+- **One read per change.** `SnapshotSource` is the only caller of `IssueBackend.list/ready` for
+  dispatch surfaces. Existing panels keep their own reads until they are retired.
+- **Webview protocol.** Host → page: `{type:'model', view: DispatchViewModel, ui: UiState}`,
+  the full snapshot each time (tens to a few hundred beads; measure before diffing). Page → host:
+  intents `{type, id?, ...}`. The host acts on an id **only if it is in the model it last
+  posted**, and reads every other value (branch, worktree) from the bead (the inbox-panel rule,
+  decision bw-wmkt). Nonce CSP, as in the existing panels.
+- **Webview rendering.** The page is a separate esbuild entry (`dist/webview/dispatch.js`). It
+  holds layout logic only (tile placement from the measured width, béziers, gold path) over
+  the view model. Framework is a layer-2 decision. *Leaning:* Preact (small, JSX through the
+  existing esbuild, close to the prototype's React-shaped logic) over hand-written DOM
+  updates.
+- **Writes go through DispatchActions → Launcher / backend**, which keep their read-back and
+  serialization guarantees. The model never writes.
+- **Backend-neutral sessions.** `SessionRegistry` exposes `liveSessions(): Set<beadId>` and
+  events. A Gas City implementation (supervisor event stream) can replace it without touching
+  the model.
+
+## 11. Delivery slices (candidates only, not filed)
+
+Each slice is small and leaves a usable state. 1–4 make the cockpit useful without the webview.
+
+0. **Refresh path fix** (§13, R1–R3), before any new surface: one shared snapshot read, defer
+   rather than drop events, fan out only on change, narrow the watch. It fixes today's panels
+   too.
+1. **Remove the built footprint enforcement** (C1). Without it, nothing can be launched.
+2. **Model core.** Graph metrics extracted (queue stays green), `deriveDispatch` with the
+   synthetic fixture: states (§4.1), gates (§4.3–4.4), rank, ledger, needs-you.
+3. **Sessions + snapshot + store.** Registry extracted with re-association on activation (spike
+   on terminal persistence first), `SnapshotSource`, `DispatchStore`.
+4. **Sidebar Queue + Sessions trees, Sling Next / Sling Bead… / Attach.** The first usable
+   cockpit. The queue tab is retired here if Q9 = yes.
+5. **Needs-you tree + badge + status bar + notifications.** The inbox tab is demoted.
+6. **Epics tree, grouped into priority bands, + rank-mode toggle + "Set Epic Priority…" / Focus
+   commands.** Moving an epic writes its bd priority.
+7. **Dispatch panel shell:** the dispatch bar, slot and parked strips, the bead-panel column, and
+   theming / width breakpoints.
+8. **Bead graph (skill tree)** with the unblock path. The graph tab is retired here.
+9. **Slot planner + batch sling** (per-bead refusal reporting).
+10. **Epic map.**
+11. **Sidebar dispatch strip** (WebviewView) **+ walkthrough + `repository.path`.**
+12. **Demo** (the epic's last child).
+
+## 13. Scale: measurements and design rules
+
+Measured 2026-10-04 on machineTranslate's store (`~\source\jastudy`, bd 1.2.2,
+Windows; 908 issues, 295 open work items, 74 open `blocks` edges, 65 bead worktrees under
+`.beads/worktrees/`). The 5× and 10× rows clone that store with renamed ids.
+
+| cost | measured | consequence |
+|---|---|---|
+| any `bd` call (`list`, `list --all`, `ready`, even `show` of one bead) | **0.76–1.06 s** each (0.25 s in this repo). Output size barely matters: `list --all` = 5.6 MB in 0.81 s | the **number of bd invocations per refresh** is the cost, not data volume |
+| concurrent `bd list` | 2 → 1.26 s, 4 → 2.55 s, 6 → 3.44 s wall | calls mostly serialize. Our reads also slow the parallel agents' own `bd` calls |
+| `JSON.parse` of `list --all` | 19 ms | negligible |
+| full derivation (closures, eff priority, rank), prototype algorithm | 0.7 ms (1×), 2.6 ms (5×), 4.7 ms (10×) | negligible on real graphs |
+| same, worst case: a 3,000-deep chain | 541–782 ms | per-bead closures are O(n²) on pathological graphs. Real stores are sparse. Guard, don't optimize |
+| slim view model (id, title, priority, type, status, labels, parent) | 0.06 MB (1×), 0.64 MB (10×) | one full post per change is fine. Never ship descriptions in it |
+| largest graph to draw | "No epic" = 101 open items. The largest real epic is 18 | the per-epic graph is bounded. "No epic" needs grouping or paging |
+
+**What the current build does per `.beads` change, with every panel open** (verified in code):
+the Issues tree, Issues list, Inbox and Drafts each call `list` through the provider. The Queue
+calls `ready` + `list`, and the Graph calls `list`, both directly on the backend
+([queuePanel.ts:54](../../src/views/queuePanel.ts), [graphPanel.ts:52](../../src/views/graphPanel.ts)).
+Each open bead tab calls `show` ([beadPanel.ts:69](../../src/views/beadPanel.ts)). That is
+**7 + (open bead tabs)** `bd` calls, about 4–6 s of serialized wall time at machineTranslate
+size. Separately, the provider **drops** file events while one of its reads is in flight and for
+1.5 s after ([issuesTree.ts:71-73](../../src/views/issuesTree.ts)). The decision behind that
+accepted "an external write inside the window is missed" when reads were fast
+([decisions/product.md](../decisions/product.md), bw-1vx.3). At 0.8 s per read, with agents
+writing in parallel, that window is open most of the time. The result is a view that goes stale
+until the next event. *Suspected, unverified:* reads made outside the provider (Queue, Graph,
+bead tabs, and the stall monitor's `list` every 60 s,
+[stallAdapters.ts:74](../../src/dispatch/stallAdapters.ts)) rewrite `embeddeddolt` files without
+opening the provider's quiet window. That can trigger extra refresh rounds.
+
+**Superseding note (2026-10-05).** Decision
+[bw-eyrh](../decisions/product.md#read-path-embedded-bd-plus-export-snapshot-not-a-dolt-server-2026-10-05-bw-eyrh),
+made in parallel with this page, has views read bd's **exported JSONL snapshot** (1.4 ms,
+refreshed by bd after its own writes with `export.auto`) instead of spawning `bd list`. Follow-up:
+`bw-kyww`. So `SnapshotSource` should be built on that adapter. R1 then costs milliseconds, not
+0.8 s. R2's drop window can go, because reading the file does not touch `embeddeddolt`, so our
+reads cannot re-trigger the watcher. R4 narrows to watching the snapshot file plus the safety
+poll. R3, R5 and R6 stand. The rules below are as first written, against spawned `bd`.
+
+**Design rules**
+
+- **R1 — One read per change, shared by every surface.** `SnapshotSource` runs a single
+  `bd list --all --json` (0.8 s at this size), single-flight: a change during a read schedules
+  exactly one trailing read. Detail views read the bead from the snapshot, which already carries
+  the full text, instead of calling `show`. The stall monitor takes its running beads from the
+  snapshot. No surface calls `bd` for display. Target: **≤ 1 bd call per refresh**, about
+  0.8–1 s from change to screen at this size.
+- **R2 — Defer, never drop.** Replace the drop window with: events during or just after our own
+  read mark the snapshot *possibly stale*. One confirming read runs after the window, and it
+  publishes only if the output changed (R3). This stops our own reads from looping, and it no
+  longer loses an agent's write. A **slow safety poll** (default 60 s, which replaces the stall
+  monitor's separate `list`) catches writes that touch no watched file. `bd label add` and
+  `bd dep add` touch none (decision bw-1vx.3). A short spike measures watcher latency and which
+  `embeddeddolt` files reads touch versus writes, to set the window from data.
+- **R3 — Fan out only on change.** Hash the raw `list` output. If it is unchanged, nothing is
+  re-derived or re-rendered. If it changed, derive once, then each surface compares its own
+  slice: a tree fires `onDidChangeTreeData` only for changed nodes, and a webview receives a post
+  only if it is visible and its view model changed. Hidden webviews re-render from the store when
+  shown.
+- **R4 — Narrow the watch.** Watch `.beads/*` (top level) and `.beads/embeddeddolt/**`, not
+  `.beads/**`. Today the recursive watch includes 65 full worktree checkouts in machineTranslate,
+  and every build or test file event in an agent's worktree is delivered to the extension host
+  just to be filtered out by a regex ([extension.ts:28-32](../../src/extension.ts)). With 5–10
+  parallel agents building, that is the largest avoidable event stream.
+- **R5 — Bound the work per frame.** Derivation is pure and runs once per change. Cap closure
+  work by using memoized effective priority over a condensed DAG if a store ever trips a 50 ms
+  budget (log a warning; don't pre-optimize). The webview draws one epic, or a paged "No epic"
+  grouped by type, and the candidate table's top 18. The Queue tree shows the top 50 with "show
+  more". Epic children load lazily.
+- **R6 — One window, one reader.** Each VS Code window has its own extension host and would run
+  its own reads. Two windows on one repo double the load. Accepted for now and stated in the
+  docs; revisit if it is common.
+
+Expected effect at machineTranslate size with every surface open: from about 7+N serialized
+`bd` calls (4–6 s, plus missed updates) to 1 call (about 0.8 s). Only surfaces whose data
+changed re-render.
+
+## 14. Deferred to layer 2
+
+Tile layout algorithm and edge routing; view-model shape per widget; drag-reorder; keyboard
+navigation and accessibility of the graph; notification policy; persistence of webview state
+across reloads; Gas City session source; metric sampling store; performance budget at 1000+
+beads.
