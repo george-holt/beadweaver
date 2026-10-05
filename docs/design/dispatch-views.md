@@ -352,6 +352,13 @@ layer-2 design inside the bead that builds it.
 | **Commands** | the handoff's 14 commands. Every bead argument resolves through a ranked QuickPick | new + existing | `src/views/dispatchCommands.ts` |
 | **Dispatch panel / strip** | webviews that render a *view model*. They never derive state and never call `bd` | new | `src/views/dispatchPanel.ts`, `webview/dispatch/` |
 
+**Built (bw-bhmc.2):** *Graph metrics* (`computeGraph`, which `buildQueue` now reads) and
+*deriveDispatch* (states, gates, epic resolution, rank in both modes, ledger, needs-you, suggested
+batch, a 50 ms slow-derivation warning). Choices the design left open are in the
+[decision](../decisions/product.md#the-dispatch-model-derives-readiness-and-held-states-from-the-list-snapshot-2026-10-05-bw-bhmc2).
+*(Not built:* score breakdown and provenance flags, phase 6; the test pinning readiness to `bd ready`
+output, §4.3.)*
+
 ## 10. Seams (contracts at layer 1)
 
 - **Snapshot → model is pure and total.** `deriveDispatch(snapshot, prefs): DispatchModel`. No

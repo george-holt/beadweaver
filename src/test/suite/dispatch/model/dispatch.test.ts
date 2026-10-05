@@ -1,0 +1,198 @@
+import * as assert from 'assert';
+import { DispatchItem, DispatchModel, DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../../dispatch/model/dispatch';
+import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from './fixture';
+
+const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 4, gateLabels: ['needs-design', 'needs-decision'], staleAfterDays: 5 };
+const snap = (over: Partial<DispatchSnapshot> = {}): DispatchSnapshot => ({
+  issues: syntheticIssues(),
+  liveSessions: LIVE_SESSIONS,
+  now: NOW,
+  ...over,
+});
+const item = (m: DispatchModel, id: string): DispatchItem => {
+  const found = m.items.find((i) => i.id === id);
+  assert.ok(found, `no item ${id}`);
+  return found;
+};
+
+suite('deriveDispatch', () => {
+  const model = deriveDispatch(snap(), PREFS);
+
+  test('work items are open task/bug/feature/chore/spike beads; epics, decisions and closed beads are not', () => {
+    const ids = model.items.map((i) => i.id);
+    for (const absent of ['bw-e1', 'bw-e2', 'bw-dec', 'bw-done']) {
+      assert.ok(!ids.includes(absent), absent);
+    }
+    assert.strictEqual(ids.length, 21);
+    assert.ok(ids.includes('bw-spk'), 'a spike is a work item');
+  });
+
+  test('§4.1: every lifecycle × session state', () => {
+    const states = Object.fromEntries(model.items.map((i) => [i.id, i.state]));
+    assert.deepStrictEqual(states, {
+      'bw-c1': 'waiting', 'bw-c2': 'waiting', 'bw-def': 'deferred', 'bw-draft': 'draft',
+      'bw-fail': 'failed', 'bw-gate': 'gated', 'bw-input': 'needs-input', 'bw-kid': 'ready',
+      'bw-lost': 'session-lost', 'bw-merge': 'awaiting-merge', 'bw-n1': 'ready', 'bw-noac': 'gated',
+      'bw-out': 'outside', 'bw-r1': 'ready', 'bw-r2': 'ready', 'bw-run': 'in-session',
+      'bw-spk': 'ready', 'bw-x1': 'ready', 'bw-x2': 'ready', 'bw-xblk': 'waiting', 'bw-yours': 'yours',
+    });
+  });
+
+  test('only dispatch-running beads use a slot, whether or not the session is alive', () => {
+    assert.deepStrictEqual(model.items.filter((i) => i.usesSlot).map((i) => i.id), ['bw-lost', 'bw-run']);
+  });
+
+  test('gates: deps, label (draft, dispatch-*, gateLabels) and criteria, all reported, in that order', () => {
+    const gates = (id: string) => item(model, id).gates.map((g) => `${g.gate}:${g.ok ? 'ok' : 'fail'}`);
+    assert.deepStrictEqual(gates('bw-r1'), ['deps:ok', 'label:ok', 'criteria:ok']);
+    assert.deepStrictEqual(gates('bw-xblk'), ['deps:fail', 'label:ok', 'criteria:ok']);
+    assert.deepStrictEqual(gates('bw-draft'), ['deps:ok', 'label:fail', 'criteria:ok']);
+    assert.deepStrictEqual(gates('bw-gate'), ['deps:ok', 'label:fail', 'criteria:ok']);
+    assert.deepStrictEqual(gates('bw-noac'), ['deps:ok', 'label:ok', 'criteria:fail']);
+    assert.deepStrictEqual(gates('bw-run'), [], 'a held bead has no gates');
+    assert.strictEqual(item(model, 'bw-gate').gates[1].detail, 'carries the "needs-design" label');
+    assert.strictEqual(item(model, 'bw-noac').firstFailedGate, 'criteria');
+    assert.strictEqual(item(model, 'bw-r1').firstFailedGate, undefined);
+  });
+
+  test('a bead with several failing gates reports all, and the first in gate order', () => {
+    const issues = [bead('bw-a'), bead('bw-b', { acceptanceCriteria: '', labels: ['needs-design'], dependencies: blocks('bw-a') })];
+    const b = item(deriveDispatch(snap({ issues }), PREFS), 'bw-b');
+    assert.deepStrictEqual(b.gates.filter((g) => !g.ok).map((g) => g.gate), ['deps', 'label', 'criteria']);
+    assert.strictEqual(b.firstFailedGate, 'deps');
+  });
+
+  test('epic resolution follows parent through a spike; a bead outside any epic has none', () => {
+    assert.strictEqual(item(model, 'bw-kid').epicId, 'bw-e2');
+    assert.strictEqual(item(model, 'bw-r1').epicId, 'bw-e1');
+    assert.strictEqual(item(model, 'bw-n1').epicId, undefined);
+  });
+
+  test('a parent-child dependency resolves an epic too, and the nearest epic wins', () => {
+    const issues = [
+      bead('bw-top', { issueType: 'epic' }),
+      bead('bw-sub', { issueType: 'epic', parent: 'bw-top' }),
+      bead('bw-t', { dependencies: [{ dependsOnId: 'bw-sub', type: 'parent-child' }] }),
+    ];
+    assert.strictEqual(item(deriveDispatch(snap({ issues }), PREFS), 'bw-t').epicId, 'bw-sub');
+  });
+
+  test('epic order is (epic bd priority, created_at, id); each epic carries its counts and capstone', () => {
+    assert.deepStrictEqual(model.epics.map((e) => e.id), ['bw-e2', 'bw-e1']);
+    assert.deepStrictEqual(model.epics.map((e) => e.order), [1, 2]);
+    const e1 = model.epics[1];
+    assert.deepStrictEqual(
+      [e1.title, e1.capstone, e1.priority, e1.done, e1.eligible, e1.inFlight, e1.open],
+      ['Alpha', 'First line.', 1, 1, 2, 7, 12],
+    );
+    const e2 = model.epics[0];
+    assert.deepStrictEqual([e2.done, e2.eligible, e2.inFlight, e2.open], [0, 4, 0, 5]);
+  });
+
+  test('epic order breaks a priority tie by created_at, then id', () => {
+    const issues = [
+      bead('bw-eb', { issueType: 'epic', createdAt: '2026-10-01T00:00:00Z' }),
+      bead('bw-ea', { issueType: 'epic', createdAt: '2026-10-01T00:00:00Z' }),
+      bead('bw-ec', { issueType: 'epic', createdAt: '2026-09-01T00:00:00Z' }),
+    ];
+    assert.deepStrictEqual(deriveDispatch(snap({ issues }), PREFS).epics.map((e) => e.id), ['bw-ec', 'bw-ea', 'bw-eb']);
+  });
+
+  test('rank, epic-first: epic order, then effective priority, then unblocks, age, id', () => {
+    assert.deepStrictEqual(model.order.epic, ['bw-x1', 'bw-spk', 'bw-kid', 'bw-x2', 'bw-r2', 'bw-r1', 'bw-n1']);
+  });
+
+  test('rank, priority-first: effective priority, then epic order, then unblocks, age, id', () => {
+    assert.deepStrictEqual(model.order.priority, ['bw-r2', 'bw-n1', 'bw-x1', 'bw-spk', 'bw-r1', 'bw-kid', 'bw-x2']);
+  });
+
+  test('each ready item carries its rank in both modes; others have none; `queue` is the active mode', () => {
+    assert.deepStrictEqual(item(model, 'bw-r2').rank, { epic: 5, priority: 1 });
+    assert.strictEqual(item(model, 'bw-xblk').rank, undefined);
+    assert.deepStrictEqual(model.queue, model.order.epic);
+    assert.deepStrictEqual(deriveDispatch(snap(), { ...PREFS, rankMode: 'priority' }).queue, model.order.priority);
+  });
+
+  test('effective priority and its source: a cross-epic blocker lends its urgency; own priority has no source', () => {
+    const r2 = item(model, 'bw-r2');
+    assert.deepStrictEqual([r2.priority, r2.effectivePriority, r2.priorityFrom], [3, 0, 'bw-xblk']);
+    const x1 = item(model, 'bw-x1');
+    assert.deepStrictEqual([x1.effectivePriority, x1.priorityFrom], [1, undefined]);
+  });
+
+  test('graph fields: unmet, wait, tier, blocker and unblock counts; a cycle terminates', () => {
+    const x = item(model, 'bw-xblk');
+    assert.deepStrictEqual([x.unmet, x.wait, x.tier, x.blockerCount], [['bw-r2'], 1, 2, 1]);
+    assert.deepStrictEqual([item(model, 'bw-r2').unblockCount, item(model, 'bw-r1').tier], [1, 1]);
+    assert.deepStrictEqual([item(model, 'bw-run').tier, item(model, 'bw-run').wait], [0, 0]);
+    const c1 = item(model, 'bw-c1');
+    assert.deepStrictEqual([c1.state, c1.unmet], ['waiting', ['bw-c2']]);
+  });
+
+  test('a held blocker puts its waiter at wait 1, tier 2', () => {
+    const issues = [bead('bw-h', { status: 'in_progress', labels: ['dispatch-running'] }), bead('bw-w', { dependencies: blocks('bw-h') })];
+    const w = item(deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS), 'bw-w');
+    assert.deepStrictEqual([w.state, w.wait, w.tier], ['waiting', 1, 2]);
+  });
+
+  test('stale: a hatched held bead untouched for staleAfterDays; a recent one is not', () => {
+    const stale = model.items.filter((i) => i.stale).map((i) => i.id);
+    assert.deepStrictEqual(stale, ['bw-fail', 'bw-yours']);
+  });
+
+  test('ledger: counts per state, slots, free slots, needs-you and missing criteria', () => {
+    assert.deepStrictEqual(model.ledger.byState, {
+      'in-session': 1, 'session-lost': 1, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
+      draft: 1, deferred: 1, waiting: 3, gated: 2, ready: 7,
+    });
+    assert.deepStrictEqual(
+      [model.ledger.cap, model.ledger.slotsUsed, model.ledger.free, model.ledger.needsYou, model.ledger.noCriteria],
+      [4, 2, 2, 6, 1],
+    );
+  });
+
+  test('free slots never go negative', () => {
+    assert.strictEqual(deriveDispatch(snap(), { ...PREFS, cap: 1 }).ledger.free, 0);
+  });
+
+  test('needs-you: session lost, failed, needs input, awaiting merge, stale yours, gate-label; each bead once', () => {
+    assert.deepStrictEqual(
+      model.needsYou.map((n) => `${n.kind}:${n.id}`),
+      ['session-lost:bw-lost', 'failed:bw-fail', 'needs-input:bw-input', 'awaiting-merge:bw-merge', 'stale:bw-yours', 'gate-label:bw-gate'],
+    );
+  });
+
+  test('suggested batch: the top of the active order, as many as there are free slots', () => {
+    assert.deepStrictEqual(model.batch, ['bw-x1', 'bw-spk']);
+    assert.deepStrictEqual(deriveDispatch(snap(), { ...PREFS, rankMode: 'priority' }).batch, ['bw-r2', 'bw-n1']);
+  });
+
+  test('identical input gives identical output, whatever order the issues arrive in', () => {
+    const forward = JSON.stringify(deriveDispatch(snap(), PREFS));
+    assert.strictEqual(JSON.stringify(deriveDispatch(snap(), PREFS)), forward);
+    assert.strictEqual(JSON.stringify(deriveDispatch(snap({ issues: syntheticIssues().reverse() }), PREFS)), forward);
+  });
+
+  test('does not mutate its input', () => {
+    const issues = syntheticIssues();
+    const before = JSON.stringify(issues);
+    deriveDispatch(snap({ issues }), PREFS);
+    assert.strictEqual(JSON.stringify(issues), before);
+  });
+
+  test('an empty store derives an empty model', () => {
+    const m = deriveDispatch(snap({ issues: [] }), PREFS);
+    assert.deepStrictEqual([m.items, m.epics, m.queue, m.batch, m.needsYou], [[], [], [], [], []]);
+    assert.strictEqual(m.ledger.free, 4);
+  });
+
+  test('a derivation over 50 ms logs a warning; a fast one does not', () => {
+    const warnings: string[] = [];
+    const tick = (steps: number[]) => () => steps.shift()!;
+    deriveDispatch(snap(), PREFS, { clock: tick([0, 60]), warn: (m) => warnings.push(m) });
+    assert.strictEqual(warnings.length, 1);
+    assert.ok(/60 ?ms/.test(warnings[0]), warnings[0]);
+    deriveDispatch(snap(), PREFS, { clock: tick([0, 10]), warn: (m) => warnings.push(m) });
+    assert.strictEqual(warnings.length, 1);
+  });
+});

@@ -1,0 +1,83 @@
+import * as assert from 'assert';
+import { computeGraph } from '../../../../dispatch/model/graph';
+import { bead, blocks } from './fixture';
+
+const none = () => false;
+
+suite('computeGraph', () => {
+  test('unmet lists open `blocks` targets only; closed targets, unknown ids and other dependency types are ignored', () => {
+    const a = bead('bw-a');
+    const done = bead('bw-d', { status: 'closed' });
+    const x = bead('bw-x', {
+      dependencies: [...blocks('bw-a', 'bw-d', 'bw-missing'), { dependsOnId: 'bw-a', type: 'related' }],
+    });
+    const g = computeGraph([a, done, x], none);
+    assert.deepStrictEqual(g.get('bw-x')!.unmet, ['bw-a']);
+    assert.deepStrictEqual(g.get('bw-a')!.unmet, []);
+    assert.strictEqual(g.has('bw-d'), false, 'closed beads get no metrics');
+  });
+
+  test('wait: 0 when nothing is unmet, 1 behind a held blocker, wait(dep)+1 behind a waiting one', () => {
+    const held = bead('bw-h');
+    const free = bead('bw-f');
+    const behindHeld = bead('bw-b1', { dependencies: blocks('bw-h') });
+    const behindFree = bead('bw-b2', { dependencies: blocks('bw-f') });
+    const deep = bead('bw-b3', { dependencies: blocks('bw-b2') });
+    const g = computeGraph([held, free, behindHeld, behindFree, deep], (id) => id === 'bw-h');
+    assert.deepStrictEqual(
+      ['bw-f', 'bw-b1', 'bw-b2', 'bw-b3'].map((id) => g.get(id)!.wait),
+      [0, 1, 1, 2],
+    );
+  });
+
+  test('tier: held is 0; otherwise min(3, 1 + wait)', () => {
+    const held = bead('bw-h');
+    const a = bead('bw-a');
+    const b = bead('bw-b', { dependencies: blocks('bw-a') });
+    const c = bead('bw-c', { dependencies: blocks('bw-b') });
+    const d = bead('bw-d', { dependencies: blocks('bw-c') });
+    const e = bead('bw-e', { dependencies: blocks('bw-d') });
+    const g = computeGraph([held, a, b, c, d, e], (id) => id === 'bw-h');
+    assert.deepStrictEqual(
+      ['bw-h', 'bw-a', 'bw-b', 'bw-c', 'bw-d', 'bw-e'].map((id) => g.get(id)!.tier),
+      [0, 1, 2, 3, 3, 3],
+    );
+  });
+
+  test('blocker count is the transitive unfinished blockers; the unblock set is the transitive waiters', () => {
+    const a = bead('bw-a');
+    const b = bead('bw-b', { dependencies: blocks('bw-a') });
+    const c = bead('bw-c', { dependencies: blocks('bw-b', 'bw-a') });
+    const g = computeGraph([a, b, c], none);
+    assert.strictEqual(g.get('bw-c')!.blockerCount, 2);
+    assert.strictEqual(g.get('bw-b')!.blockerCount, 1);
+    assert.deepStrictEqual(g.get('bw-a')!.unblocks, ['bw-b', 'bw-c']);
+    assert.strictEqual(g.get('bw-a')!.unblockCount, 2);
+    assert.strictEqual(g.get('bw-c')!.unblockCount, 0);
+  });
+
+  test('effective priority is the most urgent over the bead and its unblock set, with its source; ties go to the lowest id', () => {
+    const a = bead('bw-a', { priority: 3 });
+    const b = bead('bw-b', { priority: 3, dependencies: blocks('bw-a') });
+    const c = bead('bw-c', { priority: 0, dependencies: blocks('bw-b') });
+    const c2 = bead('bw-c0', { priority: 0, dependencies: blocks('bw-a') });
+    const own = bead('bw-o', { priority: 1 });
+    const same = bead('bw-s', { priority: 1, dependencies: blocks('bw-o') });
+    const g = computeGraph([a, b, c, c2, own, same], none);
+    assert.deepStrictEqual(
+      [g.get('bw-a')!.effectivePriority, g.get('bw-a')!.priorityFrom],
+      [0, 'bw-c'],
+    );
+    assert.deepStrictEqual([g.get('bw-o')!.effectivePriority, g.get('bw-o')!.priorityFrom], [1, undefined]);
+  });
+
+  test('a dependency cycle terminates; every member still gets metrics', () => {
+    const a = bead('bw-a', { dependencies: blocks('bw-b') });
+    const b = bead('bw-b', { dependencies: blocks('bw-a') });
+    const g = computeGraph([a, b], none);
+    assert.deepStrictEqual([...g.keys()].sort(), ['bw-a', 'bw-b']);
+    assert.deepStrictEqual(g.get('bw-a')!.unmet, ['bw-b']);
+    assert.ok(Number.isFinite(g.get('bw-a')!.wait));
+    assert.deepStrictEqual(g.get('bw-a')!.unblocks, ['bw-b']);
+  });
+});

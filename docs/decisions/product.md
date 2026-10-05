@@ -324,3 +324,38 @@ render time is not included. **Before:** the seven concurrent calls the panels m
 `ready` (Queue open) 1022, 1030, 1068 ms. Reproduce by timing those `bd` invocations with
 `Promise.all`. Not measured: open bead tabs (each was one more `show` before, now none) and
 time-to-pixels in VS Code.
+
+## The dispatch model derives readiness and held states from the list snapshot (2026-10-05, bw-bhmc.2)
+
+Context: `deriveDispatch` ([dispatch-views.md §9](../design/dispatch-views.md)) is the pure core
+every cockpit surface renders. The design leaves several rules open; these are the choices built.
+
+Decided (code: `src/dispatch/model/graph.ts`, `src/dispatch/model/dispatch.ts`):
+- **The snapshot has no `ready` set.** It is `{issues (including closed), liveSessions, now}`.
+  Readiness is computed per §4.3: not held, not deferred, no open `blocks` blocker. §8's diagram
+  still shows `ready` in the snapshot; that is superseded by §4.3.
+- **A blocker is any non-closed bead, whatever its type**, as `bd ready` treats it (and as the
+  queue did); the handoff's "open *work item*" is not followed, so an open epic that is
+  `blocks`-depended on does hold its waiter.
+- **Held** = a known `dispatch-*` label, or status `in_progress` without one ("outside the
+  dispatcher"). A label wins over status. An unknown `dispatch-*` label does not make a bead held
+  (it still fails the label gate). `deferred` is its own state, not `waiting`.
+- **State precedence for an open bead:** deferred, then `draft` (even if blocked), then `waiting`
+  (unmet blockers), then `gated` (label or criteria gate fails), else `ready`.
+- **Gates** are deps, label, criteria, all reported, first failing one named. Label and criteria
+  reuse `checkEligibility`; `gateLabels` is added to the label gate. A held bead has no gates.
+- **Stale** uses `updated_at`, falling back to `created_at`: the snapshot has no `started_at`, and "untouched
+  for N days" is what the human cares about. It applies to the hatched states only, not "outside".
+- **Needs you** = session lost, failed, needs input, awaiting merge (§4.1), plus a stale
+  `dispatch-human` bead and a non-held, non-draft bead carrying a gate label. Missing criteria is a
+  count (`ledger.noCriteria`), not a list entry. Each bead appears once.
+- **Rank** covers ready beads only, in both modes. Epic order is (epic bd priority, created_at,
+  id); a bead with no epic sorts after every epic. Ties after the first two keys: more unblocked
+  beads, then older, then id (the queue's order). No score until phase 6.
+- **Suggested batch** = the first `cap − slotsUsed` ids of the active order (no footprints to
+  filter on).
+- A derivation over 50 ms logs a warning (`deriveDispatch`'s `warn`, default `console.warn`);
+  nothing else is done about slowness yet (§13: memoize over a condensed DAG if a store trips it).
+
+Revisit if: the pinned test against `bd ready` output (§4.3) shows the readiness rule drifting, or
+a store's derivation trips the 50 ms warning.

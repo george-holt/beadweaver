@@ -1,0 +1,390 @@
+/**
+ * The dispatch display model (docs/design/dispatch-views.md §4, §9, §10): one pure function from a
+ * snapshot of the bead store and live sessions to everything the cockpit surfaces render. No I/O
+ * and no clock (`now` is in the snapshot), and the output order depends only on the input's
+ * content, so it is unit-tested without VS Code. Score is off until phase 6 (§4.8): ranking uses
+ * effective priority, unblock count, age and id.
+ */
+
+import { Issue } from '../../backend/types';
+import { checkEligibility } from '../eligibility';
+import {
+  DISPATCH_LABELS,
+  LABEL_DRAFT,
+  LABEL_FAILED,
+  LABEL_HUMAN,
+  LABEL_NEEDS_INPUT,
+  LABEL_NEEDS_MERGE,
+  LABEL_RUNNING,
+} from '../conventions';
+import { computeGraph } from './graph';
+
+export type RankMode = 'epic' | 'priority';
+
+export interface DispatchPrefs {
+  rankMode: RankMode;
+  /** Concurrent-session cap; slots in use are the `dispatch-running` labels (§4.2). */
+  cap: number;
+  /** Labels that hold an open bead back until a human clears them (§4.4), beyond `draft`. */
+  gateLabels: readonly string[];
+  /** A hatched held bead untouched this many days is stale (§4.1). */
+  staleAfterDays: number;
+}
+
+export interface DispatchSnapshot {
+  /** Every bead including closed ones (`bd list --all`): closed beads feed the epics' done counts. */
+  issues: readonly Issue[];
+  /** Ids with a live `bead ‹id›` terminal. */
+  liveSessions: ReadonlySet<string>;
+  now: number;
+}
+
+export const STATES = [
+  'in-session',
+  'session-lost',
+  'needs-input',
+  'failed',
+  'awaiting-merge',
+  'yours',
+  'outside',
+  'draft',
+  'deferred',
+  'waiting',
+  'gated',
+  'ready',
+] as const;
+export type DispatchState = (typeof STATES)[number];
+
+/** Held: someone or something owns the bead's work. */
+const HELD: ReadonlySet<DispatchState> = new Set(['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside']);
+/** The §4.1 "hatched" states: held, but not in a live session. Stale applies to these. */
+const HATCHED: ReadonlySet<DispatchState> = new Set(['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours']);
+
+const LABEL_STATE: Record<string, DispatchState> = {
+  [LABEL_NEEDS_INPUT]: 'needs-input',
+  [LABEL_FAILED]: 'failed',
+  [LABEL_NEEDS_MERGE]: 'awaiting-merge',
+  [LABEL_HUMAN]: 'yours',
+};
+
+export type GateName = 'deps' | 'label' | 'criteria';
+
+export interface GateResult {
+  gate: GateName;
+  ok: boolean;
+  /** Why the gate fails; unset when it passes. */
+  detail?: string;
+}
+
+export interface DispatchItem {
+  id: string;
+  title: string;
+  issueType: string;
+  /** The bead's own priority (0 most urgent). */
+  priority: number;
+  effectivePriority: number;
+  /** Set when effectivePriority is more urgent than priority: the waiting bead it comes from. */
+  priorityFrom?: string;
+  epicId?: string;
+  state: DispatchState;
+  /** Counts against the cap: carries `dispatch-running`, with or without a live session. */
+  usesSlot: boolean;
+  /** Held and hatched and untouched for `staleAfterDays`. */
+  stale: boolean;
+  /** deps, label, criteria, in that order; empty for a held bead. */
+  gates: GateResult[];
+  firstFailedGate?: GateName;
+  /** The `gateLabels` this bead carries. */
+  gateLabels: string[];
+  unmet: string[];
+  wait: number;
+  tier: number;
+  blockerCount: number;
+  unblockCount: number;
+  /** Whole days since creation; unset when bd gave no creation time. */
+  ageDays?: number;
+  /** 1-based position among the ready beads in each mode; set only for a ready bead. */
+  rank?: Record<RankMode, number>;
+}
+
+export interface EpicSummary {
+  id: string;
+  title: string;
+  /** The first line of the description (there is no outcome layer, §4.5). */
+  capstone: string;
+  priority: number;
+  /** 1-based position in epic order: (epic bd priority, created_at, id). */
+  order: number;
+  /** Closed work items. */
+  done: number;
+  /** Open work items. */
+  open: number;
+  /** Open work items in a held state. */
+  inFlight: number;
+  eligible: number;
+}
+
+export type NeedsYouKind = 'session-lost' | 'failed' | 'needs-input' | 'awaiting-merge' | 'stale' | 'gate-label';
+
+export interface NeedsYouEntry {
+  id: string;
+  kind: NeedsYouKind;
+}
+
+export interface Ledger {
+  byState: Record<DispatchState, number>;
+  cap: number;
+  slotsUsed: number;
+  free: number;
+  needsYou: number;
+  /** Open, unheld beads that fail the criteria gate. */
+  noCriteria: number;
+}
+
+export interface DispatchModel {
+  /** Every open work item, sorted by id. */
+  items: DispatchItem[];
+  /** Epics that are not closed, in epic order. */
+  epics: EpicSummary[];
+  /** Ready bead ids in each rank mode. */
+  order: Record<RankMode, string[]>;
+  /** `order` for the active mode. */
+  queue: string[];
+  needsYou: NeedsYouEntry[];
+  /** The top of `queue`, one per free slot. */
+  batch: string[];
+  ledger: Ledger;
+}
+
+export interface DeriveOptions {
+  /** Milliseconds, monotonic. Injectable for tests. */
+  clock?: () => number;
+  warn?: (message: string) => void;
+}
+
+export const SLOW_DERIVE_MS = 50;
+
+const WORK_TYPES: ReadonlySet<string> = new Set(['task', 'bug', 'feature', 'chore', 'spike']);
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = ['session-lost', 'failed', 'needs-input', 'awaiting-merge', 'stale', 'gate-label'];
+
+const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+export function deriveDispatch(snapshot: DispatchSnapshot, prefs: DispatchPrefs, opts: DeriveOptions = {}): DispatchModel {
+  const clock = opts.clock ?? (() => performance.now());
+  const started = clock();
+  const model = derive(snapshot, prefs);
+  const elapsed = clock() - started;
+  if (elapsed > SLOW_DERIVE_MS) {
+    (opts.warn ?? console.warn)(`deriveDispatch took ${Math.round(elapsed)} ms (> ${SLOW_DERIVE_MS} ms) for ${snapshot.issues.length} beads`);
+  }
+  return model;
+}
+
+function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel {
+  const issues = [...snapshot.issues].sort(byId);
+  const known = new Map(issues.map((i) => [i.id, i]));
+  const isWork = (i: Issue): boolean => WORK_TYPES.has(i.issueType);
+  const open = issues.filter((i) => i.status !== 'closed' && isWork(i));
+
+  // Pass 1: the held states need no graph. The graph's wait/tier rule needs to know what is held.
+  const heldState = new Map<string, DispatchState>();
+  for (const i of open) {
+    const s = heldStateOf(i, snapshot.liveSessions);
+    if (s) {
+      heldState.set(i.id, s);
+    }
+  }
+  const graph = computeGraph(issues, (id) => heldState.has(id));
+
+  const epicOf = (i: Issue): string | undefined => resolveEpic(i, known);
+  const items: DispatchItem[] = open.map((i) => {
+    const g = graph.get(i.id)!;
+    const gates = heldState.has(i.id) ? [] : gatesOf(i, g.unmet, prefs.gateLabels);
+    const failed = gates.find((x) => !x.ok);
+    const state = heldState.get(i.id) ?? openStateOf(i, gates, g.unmet.length > 0);
+    const created = i.createdAt ? Date.parse(i.createdAt) : NaN;
+    const touched = Date.parse(i.updatedAt ?? i.createdAt ?? '');
+    return {
+      id: i.id,
+      title: i.title,
+      issueType: i.issueType,
+      priority: i.priority,
+      effectivePriority: g.effectivePriority,
+      priorityFrom: g.priorityFrom,
+      epicId: epicOf(i),
+      state,
+      usesSlot: (i.labels ?? []).includes(LABEL_RUNNING),
+      stale: HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS,
+      gates,
+      firstFailedGate: failed?.gate,
+      gateLabels: (i.labels ?? []).filter((l) => prefs.gateLabels.includes(l)),
+      unmet: g.unmet,
+      wait: g.wait,
+      tier: g.tier,
+      blockerCount: g.blockerCount,
+      unblockCount: g.unblockCount,
+      ageDays: Number.isNaN(created) ? undefined : Math.max(0, Math.floor((snapshot.now - created) / DAY_MS)),
+    };
+  });
+
+  const epics = epicSummaries(issues, items, epicOf, isWork);
+  const epicRank = new Map(epics.all.map((e) => [e.id, e.order]));
+
+  const ready = items.filter((i) => i.state === 'ready');
+  const age = (i: DispatchItem): number => i.ageDays ?? -1;
+  const epicPos = (i: DispatchItem): number => (i.epicId !== undefined ? epicRank.get(i.epicId) ?? Infinity : Infinity);
+  const tail = (a: DispatchItem, b: DispatchItem): number => b.unblockCount - a.unblockCount || age(b) - age(a) || byId(a, b);
+  const order: Record<RankMode, DispatchItem[]> = {
+    epic: [...ready].sort((a, b) => cmp(epicPos(a), epicPos(b)) || a.effectivePriority - b.effectivePriority || tail(a, b)),
+    priority: [...ready].sort((a, b) => a.effectivePriority - b.effectivePriority || cmp(epicPos(a), epicPos(b)) || tail(a, b)),
+  };
+  const position = (mode: RankMode): Map<string, number> => new Map(order[mode].map((i, n) => [i.id, n + 1]));
+  const epicPositions = position('epic');
+  const priorityPositions = position('priority');
+  for (const i of ready) {
+    i.rank = { epic: epicPositions.get(i.id)!, priority: priorityPositions.get(i.id)! };
+  }
+  const ids: Record<RankMode, string[]> = { epic: order.epic.map((i) => i.id), priority: order.priority.map((i) => i.id) };
+
+  const needsYou = needsYouOf(items);
+  const byState = Object.fromEntries(STATES.map((s) => [s, 0])) as Record<DispatchState, number>;
+  for (const i of items) {
+    byState[i.state]++;
+  }
+  const slotsUsed = items.filter((i) => i.usesSlot).length;
+  const free = Math.max(0, prefs.cap - slotsUsed);
+  const queue = ids[prefs.rankMode];
+
+  return {
+    items,
+    epics: epics.open,
+    order: ids,
+    queue,
+    needsYou,
+    batch: queue.slice(0, free),
+    ledger: {
+      byState,
+      cap: prefs.cap,
+      slotsUsed,
+      free,
+      needsYou: needsYou.length,
+      noCriteria: items.filter((i) => i.gates.some((g) => g.gate === 'criteria' && !g.ok)).length,
+    },
+  };
+}
+
+const cmp = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
+
+/** The held state a bead is in, or undefined if it is not held. A `dispatch-*` label decides; else in_progress alone is "outside". */
+function heldStateOf(i: Issue, live: ReadonlySet<string>): DispatchState | undefined {
+  const labels = i.labels ?? [];
+  const label = DISPATCH_LABELS.find((l) => labels.includes(l));
+  if (label === LABEL_RUNNING) {
+    return live.has(i.id) ? 'in-session' : 'session-lost';
+  }
+  if (label) {
+    return LABEL_STATE[label];
+  }
+  return i.status === 'in_progress' ? 'outside' : undefined;
+}
+
+function openStateOf(i: Issue, gates: readonly GateResult[], hasUnmet: boolean): DispatchState {
+  if (i.status === 'deferred') {
+    return 'deferred';
+  }
+  if ((i.labels ?? []).includes(LABEL_DRAFT)) {
+    return 'draft';
+  }
+  if (hasUnmet) {
+    return 'waiting';
+  }
+  return gates.every((g) => g.ok) ? 'ready' : 'gated';
+}
+
+/** All three gates, in the handoff's order; the label and criteria rules are `checkEligibility`'s, plus `gateLabels`. */
+function gatesOf(i: Issue, unmet: readonly string[], gateLabels: readonly string[]): GateResult[] {
+  const verdict = checkEligibility([i]).ineligible[0];
+  const messages = (rule: string): string[] => (verdict?.reasons ?? []).filter((r) => r.rule === rule).map((r) => r.message);
+  const labelMessages = [
+    ...messages('labelled'),
+    ...(i.labels ?? []).filter((l) => gateLabels.includes(l)).map((l) => `carries the "${l}" label`),
+  ];
+  const gate = (name: GateName, problems: string[]): GateResult =>
+    problems.length === 0 ? { gate: name, ok: true } : { gate: name, ok: false, detail: problems.join('; ') };
+  return [
+    gate('deps', unmet.length === 0 ? [] : [`waiting on ${unmet.join(', ')}`]),
+    gate('label', labelMessages),
+    gate('criteria', messages('acceptance')),
+  ];
+}
+
+/** The nearest epic up the `parent` chain (or a parent-child dependency); a cycle or a missing parent ends the walk. */
+function resolveEpic(issue: Issue, known: ReadonlyMap<string, Issue>): string | undefined {
+  const seen = new Set<string>([issue.id]);
+  let cur: Issue | undefined = issue;
+  while (cur) {
+    const parentId: string | undefined = cur.parent ?? cur.dependencies.find((d) => d.type === 'parent-child')?.dependsOnId;
+    if (parentId === undefined || seen.has(parentId)) {
+      return undefined;
+    }
+    seen.add(parentId);
+    cur = known.get(parentId);
+    if (cur?.issueType === 'epic') {
+      return cur.id;
+    }
+  }
+  return undefined;
+}
+
+function epicSummaries(
+  issues: readonly Issue[],
+  items: readonly DispatchItem[],
+  epicOf: (i: Issue) => string | undefined,
+  isWork: (i: Issue) => boolean,
+): { all: EpicSummary[]; open: EpicSummary[] } {
+  const done = new Map<string, number>();
+  for (const i of issues) {
+    const epic = i.status === 'closed' && isWork(i) ? epicOf(i) : undefined;
+    if (epic !== undefined) {
+      done.set(epic, (done.get(epic) ?? 0) + 1);
+    }
+  }
+  const all = issues
+    .filter((i) => i.issueType === 'epic')
+    .sort((a, b) => a.priority - b.priority || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || byId(a, b))
+    .map((e, n): EpicSummary => {
+      const mine = items.filter((i) => i.epicId === e.id);
+      return {
+        id: e.id,
+        title: e.title,
+        capstone: (e.description ?? '').split('\n')[0].trim(),
+        priority: e.priority,
+        order: n + 1,
+        done: done.get(e.id) ?? 0,
+        open: mine.length,
+        inFlight: mine.filter((i) => HELD.has(i.state)).length,
+        eligible: mine.filter((i) => i.state === 'ready').length,
+      };
+    });
+  const closed = new Set(issues.filter((i) => i.issueType === 'epic' && i.status === 'closed').map((i) => i.id));
+  return { all, open: all.filter((e) => !closed.has(e.id)) };
+}
+
+function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
+  const out: NeedsYouEntry[] = [];
+  for (const i of items) {
+    if (i.state === 'session-lost' || i.state === 'failed' || i.state === 'needs-input' || i.state === 'awaiting-merge') {
+      out.push({ id: i.id, kind: i.state });
+    } else if (i.state === 'yours' && i.stale) {
+      out.push({ id: i.id, kind: 'stale' });
+    } else if (!HELD.has(i.state) && i.state !== 'draft' && i.gateLabels.length > 0) {
+      out.push({ id: i.id, kind: 'gate-label' });
+    }
+  }
+  const priority = new Map(items.map((i) => [i.id, i.priority]));
+  return out.sort(
+    (a, b) =>
+      NEEDS_YOU_ORDER.indexOf(a.kind) - NEEDS_YOU_ORDER.indexOf(b.kind) || priority.get(a.id)! - priority.get(b.id)! || byId(a, b),
+  );
+}
