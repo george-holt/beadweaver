@@ -6,7 +6,7 @@ import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
 import { Issue } from './backend/types';
 import { buildInbox, InboxCategory } from './views/inboxModel';
-import { BeadPanel, gitChangedFiles } from './views/beadPanel';
+import { BeadPanel } from './views/beadPanel';
 import { DraftsPanel } from './views/draftsPanel';
 import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
@@ -130,8 +130,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   const provider = new IssuesTreeProvider(getBackend);
   const openIssuesList = () => IssuesListPanel.show(() => provider.load(), provider.onDidChangeTreeData);
-  const openBead = (id: string) =>
-    BeadPanel.show(id, getBackend, gitChangedFiles(beadsFolder()?.uri.fsPath ?? '.'), provider.onDidChangeTreeData);
+  const openBead = (id: string) => BeadPanel.show(id, getBackend, provider.onDidChangeTreeData);
   const openInbox = () =>
     InboxPanel.show({
       load: () => provider.load(),

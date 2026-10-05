@@ -6,9 +6,7 @@ import {
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
   LABEL_RUNNING,
-  META_FOOTPRINT,
 } from '../dispatch/conventions';
-import { footprintsOverlap, parseFootprint } from '../dispatch/footprint';
 
 /** The lifecycle states of docs/design/conventions.md#lifecycle, plus `blocked` (open, waiting on an open bead). */
 export type GraphState =
@@ -27,8 +25,6 @@ export interface GraphNode {
   state: GraphState;
   /** Column: length of the longest chain of open blockers above this bead. */
   layer: number;
-  /** Ids of open beads whose footprint overlaps this one's. */
-  conflicts: string[];
 }
 
 export interface GraphEdge {
@@ -38,17 +34,9 @@ export interface GraphEdge {
   to: string;
 }
 
-export interface FootprintConflict {
-  a: string;
-  b: string;
-  /** The first overlapping glob pair, one from each bead. */
-  globs: [string, string];
-}
-
 export interface Graph {
   nodes: GraphNode[];
   edges: GraphEdge[];
-  conflicts: FootprintConflict[];
 }
 
 const BLOCKS = 'blocks';
@@ -66,11 +54,7 @@ const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1
 
 /**
  * The cockpit graph: open (not closed) beads, `blocks` edges between them, each bead's dispatch
- * state, and every pair of open beads whose footprints overlap. Pure.
- *
- * Footprint conflicts are reported between all open beads, not only held ones: two ready beads
- * that overlap are a conflict the dispatcher will refuse once the first launches
- * (docs/design/conventions.md#eligibility, rule 3).
+ * state. Pure. No footprint conflicts: footprints are shelved (docs/decisions/product.md, bw-mafk).
  */
 export function buildGraph(all: readonly Issue[]): Graph {
   const open = all.filter((b) => b.status !== 'closed').sort(byId);
@@ -105,32 +89,13 @@ export function buildGraph(all: readonly Issue[]): Graph {
     return layer;
   };
 
-  const footprints = new Map<string, string[]>();
-  for (const b of open) {
-    const fp = parseFootprint(b.metadata?.[META_FOOTPRINT]);
-    if (fp.ok) {
-      footprints.set(b.id, fp.globs);
-    }
-  }
-  const conflicts: FootprintConflict[] = [];
-  const withFootprint = open.filter((b) => footprints.has(b.id));
-  for (let i = 0; i < withFootprint.length; i++) {
-    for (let j = i + 1; j < withFootprint.length; j++) {
-      const pair = footprintsOverlap(footprints.get(withFootprint[i].id)!, footprints.get(withFootprint[j].id)!);
-      if (pair) {
-        conflicts.push({ a: withFootprint[i].id, b: withFootprint[j].id, globs: pair });
-      }
-    }
-  }
-
   const nodes: GraphNode[] = open.map((b) => ({
     id: b.id,
     title: b.title,
     state: stateOf(b, (blockers.get(b.id) ?? []).length > 0),
     layer: layerOf(b.id),
-    conflicts: conflicts.flatMap((c) => (c.a === b.id ? [c.b] : c.b === b.id ? [c.a] : [])).sort(),
   }));
-  return { nodes, edges, conflicts };
+  return { nodes, edges };
 }
 
 function stateOf(b: Issue, waiting: boolean): GraphState {

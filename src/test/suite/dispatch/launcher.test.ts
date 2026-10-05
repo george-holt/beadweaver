@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
 
-function bead(id: string, footprint: string[] = [`src/${id}/**`], over: Partial<Issue> = {}): Issue {
+function bead(id: string, over: Partial<Issue> = {}): Issue {
   return {
     id,
     title: id,
@@ -10,7 +10,6 @@ function bead(id: string, footprint: string[] = [`src/${id}/**`], over: Partial<
     priority: 1,
     issueType: 'task',
     acceptanceCriteria: 'It works.',
-    metadata: { footprint: JSON.stringify(footprint) },
     labels: [],
     dependencies: [],
     ...over,
@@ -82,7 +81,7 @@ const reason = (r: unknown) => (r as { reason: string }).reason;
 const message = (r: unknown) => (r as { message: string }).message;
 
 suite('Launcher.launch', () => {
-  test('launches an eligible bead: label written, then terminal opened running /dispatch', async () => {
+  test('launches an eligible bead with no metadata.footprint: label written, then terminal opened running /dispatch', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running']);
@@ -90,18 +89,17 @@ suite('Launcher.launch', () => {
   });
 
   test('refuses an ineligible bead, naming every reason; no write, no terminal', async () => {
-    const { backend, terminals, launcher } = setup([bead('bw-a', [], { acceptanceCriteria: '' })]);
+    const { backend, terminals, launcher } = setup([bead('bw-a', { acceptanceCriteria: '' })]);
     const result = await launcher.launch('bw-a');
     assert.strictEqual(result.launched, false);
     assert.strictEqual(reason(result), 'ineligible');
-    assert.match(message(result), /footprint/);
     assert.match(message(result), /acceptance/);
     assert.deepStrictEqual(backend.writes, []);
     assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('refuses a bead that is not ready (already in progress, or unknown)', async () => {
-    const { backend, terminals, launcher } = setup([bead('bw-a', undefined, { status: 'in_progress' })]);
+    const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress' })]);
     assert.strictEqual(reason(await launcher.launch('bw-a')), 'not-ready');
     assert.strictEqual(reason(await launcher.launch('bw-zzz')), 'not-ready');
     assert.deepStrictEqual(backend.writes, []);
@@ -109,7 +107,7 @@ suite('Launcher.launch', () => {
   });
 
   test('refuses when running sessions are at the cap', async () => {
-    const running = (id: string) => bead(id, [`src/${id}/**`], { status: 'in_progress', labels: ['dispatch-running'] });
+    const running = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-running'] });
     const { backend, terminals, launcher } = setup([running('bw-r1'), running('bw-r2'), bead('bw-a')], 2);
     const result = await launcher.launch('bw-a');
     assert.strictEqual(reason(result), 'cap');
@@ -119,7 +117,7 @@ suite('Launcher.launch', () => {
   });
 
   test('only dispatch-running counts towards the cap, and the cap is read at each launch', async () => {
-    const human = bead('bw-h', ['x/**'], { status: 'in_progress', labels: ['dispatch-human'] });
+    const human = bead('bw-h', { status: 'in_progress', labels: ['dispatch-human'] });
     let max = 1;
     const launcher = new Launcher(new FakeBackend([human, bead('bw-a'), bead('bw-b')]), new FakeTerminals(), () => max);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
@@ -132,17 +130,6 @@ suite('Launcher.launch', () => {
     const { backend, terminals, launcher } = setup([bead('bw-a'), bead('bw-b')], 1);
     const results = await Promise.all([launcher.launch('bw-a'), launcher.launch('bw-b')]);
     assert.strictEqual(results.filter((r) => r.launched).length, 1);
-    assert.strictEqual(backend.writes.length, 1);
-    assert.strictEqual(terminals.opened.length, 1);
-  });
-
-  test('two concurrent launches with overlapping footprints: exactly one wins, the other names the overlap', async () => {
-    const { backend, terminals, launcher } = setup([bead('bw-a', ['src/shared/**']), bead('bw-b', ['src/shared/x.ts'])], 5);
-    const results = await Promise.all([launcher.launch('bw-a'), launcher.launch('bw-b')]);
-    const loser = results.find((r) => !r.launched);
-    assert.strictEqual(results.filter((r) => r.launched).length, 1);
-    assert.strictEqual(reason(loser), 'ineligible');
-    assert.match(message(loser), /overlaps/);
     assert.strictEqual(backend.writes.length, 1);
     assert.strictEqual(terminals.opened.length, 1);
   });
@@ -180,7 +167,7 @@ suite('Launcher.launch', () => {
 });
 
 suite('Launcher.takeover', () => {
-  const running = () => bead('bw-a', ['src/a/**'], { status: 'in_progress', labels: ['dispatch-running'] });
+  const running = () => bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'] });
 
   test('focuses the terminal and swaps dispatch-running for dispatch-human', async () => {
     const { backend, terminals, launcher } = setup([running()]);
@@ -207,7 +194,7 @@ suite('Launcher.takeover', () => {
   });
 
   test('a bead already dispatch-human just refocuses, no label write', async () => {
-    const { backend, terminals, launcher } = setup([bead('bw-a', [], { status: 'in_progress', labels: ['dispatch-human'] })]);
+    const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: ['dispatch-human'] })]);
     terminals.live.add('bw-a');
     assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true });
     assert.deepStrictEqual(backend.writes, []);

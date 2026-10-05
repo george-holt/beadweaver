@@ -4,7 +4,7 @@ import { Issue } from '../../../backend/types';
 import { QUEUE_VIEW_TYPE, QueuePanel } from '../../../views/queuePanel';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
-  return { id, title: `T ${id}`, status: 'open', priority: 2, issueType: 'task', acceptanceCriteria: 'x', metadata: { footprint: '["src/a/**"]' }, dependencies: [], ...over };
+  return { id, title: `T ${id}`, status: 'open', priority: 2, issueType: 'task', acceptanceCriteria: 'x', dependencies: [], ...over };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

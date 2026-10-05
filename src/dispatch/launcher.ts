@@ -72,7 +72,7 @@ export class Launcher {
     if (!target) {
       return refuse('not-ready', `${id} is not ready (not open, blocked, or unknown)`);
     }
-    const { ineligible } = checkEligibility([target], held);
+    const { ineligible } = checkEligibility([target]);
     if (ineligible.length > 0) {
       return refuse('ineligible', `${id} is not eligible: ${ineligible[0].reasons.map((r) => r.message).join('; ')}`);
     }

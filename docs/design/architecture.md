@@ -99,7 +99,7 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
   in_progress, open, blocked, hooked, deferred, pinned, closed, then unknown statuses;
   issues by priority then id. Empty groups are omitted.
 - Refresh: the title-bar command `beadweaver.refreshIssues`, and a watcher on `.beads/**`
-  (debounced; ignores `.beads/worktrees/` and the footprint of its own reads). Rationale and
+  (debounced; ignores `.beads/worktrees/` and the file-system footprint of its own reads). Rationale and
   the measured facts: [decisions/product.md](../decisions/product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3).
 - Shows the first workspace folder only. Errors (`no-workspace`, `bd-missing`, failures) and an
   empty workspace render as a message row.
@@ -145,14 +145,11 @@ needs an id). [src/views/beadPanel.ts](../../src/views/beadPanel.ts) opens one e
 static page (CSP `default-src 'none'`, no script, every value through `esc`): status line, dispatch
 label and other labels, description, acceptance criteria, notes, parent and dependencies, the
 **handoff** (outcome, summary, question, handoff text, per-criterion `ac_evidence` met / not met
-beside the criterion text, `tests_touched`), **verify**, **footprint** and remaining metadata.
+beside the criterion text, `tests_touched`), **verify** and remaining metadata (a legacy `metadata.footprint` is just another row; there is no footprint section).
 [src/views/beadPanelModel.ts](../../src/views/beadPanelModel.ts) holds the pure parsing; a bead
-with no handoff, footprint or verify data shows "No … recorded" lines, and malformed handoff JSON
+with no handoff or verify data shows "No … recorded" lines, and malformed handoff JSON
 is shown as a problem line rather than thrown.
 
-- **Footprint vs changed files:** changed files come from `git diff --name-only main...bead/<id>`
-  run in the workspace folder (`gitChangedFiles`); when that branch does not exist they are
-  "not available". Each file is classed inside/outside the footprint with `globsOverlap`.
 - **Verify results *(not built)*:** nothing writes verify results yet
   ([conventions.md](conventions.md#verify)). The panel shows `metadata.verify` verbatim if present
   and otherwise "No verify results recorded"; the key name is a placeholder the verify bead should
@@ -213,16 +210,12 @@ exists).
 
 Built, in `src/views/graph*`, command `beadweaver.openGraph`. `buildGraph(all)` (`graphModel.ts`,
 pure) takes the not-closed beads from `list()` and returns nodes, `blocks` edges (blocker → waiter,
-open beads only) and footprint conflicts. A node's **state** is its lifecycle label
+open beads only). A node's **state** is its lifecycle label
 ([conventions.md](conventions.md#lifecycle)) — `draft`, `dispatch-running`, `-needs-input`,
 `-failed`, `-needs-merge`, `-human` — else `blocked` (an open `blocks` blocker) or `eligible`.
 `blocked` is a display state, not a lifecycle one; `eligible` here means "open, unlabelled,
-unblocked" and does not run the footprint/acceptance check, so a bead the queue refuses can still
+unblocked" and does not run the acceptance check, so a bead the queue refuses can still
 show as eligible. The **layer** (column) is the longest chain of open blockers; a cycle is
-tolerated. A **conflict** is any two open beads with overlapping footprints
-(`footprintsOverlap`), reported for all open beads rather than only held ones, because two ready
-beads that overlap are refused once the first launches. Beads with no valid footprint take part in
-no conflict. `renderGraph` is a static, script-free SVG page: state is shown by colour *and* word,
-a conflict by a dashed red connector, a red outline and a ⚠, and listed beneath with the two
-globs. `GraphPanel` re-renders on the same `.beads` watcher event as the queue. *(not built)*:
+tolerated. `renderGraph` is a static, script-free SVG page: state is shown by colour *and* word. There are no footprint conflicts (shelved, [conventions.md](conventions.md#footprints-shelved)).
+`GraphPanel` re-renders on the same `.beads` watcher event as the queue. *(not built)*:
 click-through to the bead panel, pan/zoom, showing closed beads, parent/epic grouping.

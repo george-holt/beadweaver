@@ -1,25 +1,9 @@
-import { execFile } from 'child_process';
 import * as vscode from 'vscode';
 import { IssueBackend } from '../backend/types';
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
 import { messageFor } from './issuesTree';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
-
-/** Files changed on the bead's branch relative to `main`; undefined when there is no such branch (or no git). */
-export type ChangedFilesReader = (beadId: string) => Promise<string[] | undefined>;
-
-export function gitChangedFiles(cwd: string): ChangedFilesReader {
-  return (beadId) =>
-    new Promise((resolve) => {
-      if (!/^[A-Za-z0-9._-]+$/.test(beadId)) {
-        return resolve(undefined);
-      }
-      execFile('git', ['diff', '--name-only', `main...bead/${beadId}`], { cwd, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) =>
-        resolve(err ? undefined : stdout.split(/\r?\n/).filter(Boolean)),
-      );
-    });
-}
 
 /** One bead in an editor tab. One tab per bead id; showing again focuses it. Re-reads on every change event. */
 export class BeadPanel {
@@ -31,7 +15,6 @@ export class BeadPanel {
   static show(
     id: string,
     getBackend: () => IssueBackend | undefined,
-    changedFiles: ChangedFilesReader,
     onChange: vscode.Event<void>,
   ): BeadPanel {
     const existing = BeadPanel.open.get(id);
@@ -39,13 +22,12 @@ export class BeadPanel {
       existing.panel.reveal();
       return existing;
     }
-    return new BeadPanel(id, getBackend, changedFiles, onChange);
+    return new BeadPanel(id, getBackend, onChange);
   }
 
   private constructor(
     private readonly id: string,
     private readonly getBackend: () => IssueBackend | undefined,
-    private readonly changedFiles: ChangedFilesReader,
     onChange: vscode.Event<void>,
   ) {
     this.panel = vscode.window.createWebviewPanel(BEAD_PANEL_VIEW_TYPE, id, vscode.ViewColumn.Active, { retainContextWhenHidden: true });
@@ -67,7 +49,7 @@ export class BeadPanel {
         throw new Error('No folder is open');
       }
       const issue = await backend.show(this.id);
-      state = { kind: 'bead', issue, changedFiles: await this.changedFiles(this.id) };
+      state = { kind: 'bead', issue };
     } catch (err) {
       state = { kind: 'message', text: messageFor(err) };
     }

@@ -26,17 +26,13 @@ const STYLE = `
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 12px; }
   .legend span { display: inline-flex; align-items: center; gap: 5px; }
   .swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
-  .swatch.conflict { background: none; border: 2px dashed #e5484d; }
   svg { max-width: 100%; height: auto; }
   svg text { font-family: var(--vscode-font-family); fill: #fff; }
   .node rect { stroke: rgba(0,0,0,.35); stroke-width: 1; }
   .node .id { font-size: 11px; font-family: var(--vscode-editor-font-family); font-weight: bold; }
   .node .title, .node .state { font-size: 11px; }
-  .node.has-conflict rect { stroke: #e5484d; stroke-width: 3; }
   .edge { fill: none; stroke: var(--vscode-foreground); stroke-opacity: .55; stroke-width: 1.5; }
-  .conflict { stroke: #e5484d; stroke-width: 2; stroke-dasharray: 6 4; fill: none; }
   ${STATES.map(([s, , c]) => `.state-${s} rect { fill: ${c}; }`).join('\n  ')}
-  ul.conflicts { padding-left: 1.4em; }
   code { font-family: var(--vscode-editor-font-family); }
 `;
 
@@ -73,40 +69,21 @@ export function renderGraph(graph: Graph): string {
     })
     .join('\n');
 
-  const conflicts = graph.conflicts
-    .map((c) => {
-      const a = pos.get(c.a)!;
-      const b = pos.get(c.b)!;
-      return `<line class="conflict" data-a="${esc(c.a)}" data-b="${esc(c.b)}" x1="${a.x + W / 2}" y1="${a.y + H / 2}" x2="${b.x + W / 2}" y2="${b.y + H / 2}"><title>${esc(c.a)} and ${esc(c.b)} overlap: ${esc(c.globs[0])} / ${esc(c.globs[1])}</title></line>`;
-    })
-    .join('\n');
-
   const nodes = graph.nodes.map((n) => node(n, pos.get(n.id)!)).join('\n');
 
   const legend = STATES.map(([, l, c]) => `<span><i class="swatch" style="background:${c}"></i>${esc(l)}</span>`).join('');
-  const list = graph.conflicts.length
-    ? `<h2>Footprint conflicts (${graph.conflicts.length})</h2>
-<ul class="conflicts">${graph.conflicts
-        .map((c) => `<li><code>${esc(c.a)}</code> and <code>${esc(c.b)}</code>: <code>${esc(c.globs[0])}</code> overlaps <code>${esc(c.globs[1])}</code></li>`)
-        .join('')}</ul>`
-    : '<p class="muted">No footprint conflicts between open beads.</p>';
-
-  return page(`<div class="legend">${legend}<span><i class="swatch conflict"></i>footprint conflict</span></div>
+  return page(`<div class="legend">${legend}</div>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Bead dependency graph">
 ${edges}
-${conflicts}
 ${nodes}
-</svg>
-${list}`);
+</svg>`);
 }
 
 function node(n: GraphNode, p: { x: number; y: number }): string {
-  const warn = n.conflicts.length ? ' ⚠' : '';
-  const conflictNote = n.conflicts.length ? `; footprint conflicts with ${n.conflicts.join(', ')}` : '';
-  return `<g class="node state-${n.state}${n.conflicts.length ? ' has-conflict' : ''}" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})">
-<title>${esc(n.id)} ${esc(n.title)} (${esc(LABEL.get(n.state))}${esc(conflictNote)})</title>
+  return `<g class="node state-${n.state}" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})">
+<title>${esc(n.id)} ${esc(n.title)} (${esc(LABEL.get(n.state))})</title>
 <rect width="${W}" height="${H}" rx="6"/>
-<text class="id" x="8" y="16">${esc(n.id)}${warn}</text>
+<text class="id" x="8" y="16">${esc(n.id)}</text>
 <text class="state" x="${W - 8}" y="16" text-anchor="end">${esc(LABEL.get(n.state))}</text>
 <text class="title" x="8" y="35">${esc(clip(n.title, 34))}</text>
 </g>`;

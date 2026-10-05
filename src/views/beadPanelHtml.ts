@@ -1,10 +1,10 @@
 import { Issue } from '../backend/types';
-import { HANDOFF_KEYS, META_FOOTPRINT } from '../dispatch/conventions';
-import { dispatchLabelOf, footprintStatus, readHandoff } from './beadPanelModel';
+import { HANDOFF_KEYS } from '../dispatch/conventions';
+import { dispatchLabelOf, readHandoff } from './beadPanelModel';
 import { esc } from './html';
 
 export type BeadPanelState =
-  | { kind: 'bead'; issue: Issue; /** Files changed on the bead's branch, when known. */ changedFiles?: string[] }
+  | { kind: 'bead'; issue: Issue }
   | { kind: 'message'; text: string };
 
 /**
@@ -62,22 +62,6 @@ function handoffSection(issue: Issue): string {
   return section('Handoff', parts.join('\n'));
 }
 
-function footprintSection(issue: Issue, changedFiles: string[] | undefined): string {
-  const f = footprintStatus(issue, changedFiles);
-  if (f.kind === 'none') {
-    return section('Footprint', empty('No footprint declared.'));
-  }
-  if (f.kind === 'invalid') {
-    return section('Footprint', `<p class="problem">${esc(f.reason)}</p>`);
-  }
-  const globs = `<p>${f.globs.map((g) => `<code>${esc(g)}</code>`).join(' ')}</p>`;
-  const list = (files: string[]): string => `<ul>${files.map((x) => `<li><code>${esc(x)}</code></li>`).join('')}</ul>`;
-  const changed = f.changed
-    ? `<h3>Inside the footprint (${f.changed.inside.length})</h3>${list(f.changed.inside)}<h3>Outside the footprint (${f.changed.outside.length})</h3>${list(f.changed.outside)}`
-    : empty('Changed files not available.');
-  return section('Footprint', globs + changed);
-}
-
 function verifySection(issue: Issue): string {
   const v = issue.metadata?.[META_VERIFY];
   const shown = typeof v === 'string' ? v : v === undefined ? '' : JSON.stringify(v);
@@ -85,7 +69,7 @@ function verifySection(issue: Issue): string {
 }
 
 function otherMetadata(issue: Issue): string {
-  const hidden = new Set<string>([...HANDOFF_KEYS, META_FOOTPRINT, META_VERIFY]);
+  const hidden = new Set<string>([...HANDOFF_KEYS, META_VERIFY]);
   const rows = Object.entries(issue.metadata ?? {}).filter(([k]) => !hidden.has(k));
   if (!rows.length) {
     return '';
@@ -102,7 +86,7 @@ function dependenciesSection(issue: Issue): string {
   return rows.length ? section('Dependencies', `<table>${rows.join('')}</table>`) : '';
 }
 
-function bead(issue: Issue, changedFiles: string[] | undefined): string {
+function bead(issue: Issue): string {
   const dispatch = dispatchLabelOf(issue);
   const others = (issue.labels ?? []).filter((l) => l !== dispatch);
   return `<h1>${esc(issue.id)} ${esc(issue.title)}</h1>
@@ -114,7 +98,6 @@ ${issue.notes?.trim() ? section('Notes', textBlock(issue.notes, '')) : ''}
 ${dependenciesSection(issue)}
 ${handoffSection(issue)}
 ${verifySection(issue)}
-${footprintSection(issue, changedFiles)}
 ${otherMetadata(issue)}`;
 }
 
@@ -127,6 +110,6 @@ export function renderBeadPanel(state: BeadPanelState): string {
 <title>${esc(title)}</title>
 <style>${STYLE}</style></head>
 <body>
-${state.kind === 'bead' ? bead(state.issue, state.changedFiles) : `<p class="muted">${esc(state.text)}</p>`}
+${state.kind === 'bead' ? bead(state.issue) : `<p class="muted">${esc(state.text)}</p>`}
 </body></html>`;
 }

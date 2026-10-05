@@ -3,12 +3,11 @@
 [Spec index](index.md) · Rationale:
 [decisions/product.md](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 · Source: [v2 §Bead lifecycle](source/technical-design-v2.md#bead-lifecycle),
-[§Contention](source/technical-design-v2.md#contention-footprints-and-pools),
+[§Contention](source/technical-design-v2.md#contention-footprints-and-pools) (footprints shelved, see [Footprints](#footprints-shelved)),
 [§Polecat formulas](source/technical-design-v2.md#polecat-formulas)
 
-*(partly built — `src/dispatch/conventions.ts` names the labels and keys and
-`src/dispatch/footprint.ts` parses and compares footprints; `src/dispatch/eligibility.ts` checks
-eligibility; `src/dispatch/launcher.ts` launches and takes over; `scripts/dispatch/handoff.js` writes
+*(partly built — `src/dispatch/conventions.ts` names the labels and keys;
+`src/dispatch/eligibility.ts` checks eligibility; `src/dispatch/launcher.ts` launches and takes over; `scripts/dispatch/handoff.js` writes
 the handoff metadata; stall, verify and merge-watch do not exist yet)*
 
 Both backends read and write the same bead state, so moving from lite to Gas City changes
@@ -20,7 +19,7 @@ executes them.** Everything here lives in `bd` (status, labels, metadata) — no
 Every dispatched bead carries exactly one `dispatch-*` label, set only by the dispatcher (lite:
 the extension and its project hooks; Gas City: the pack's orders and formula steps).
 
-| state | bd status | label | footprint held | eligible | leaves by |
+| state | bd status | label | held | eligible | leaves by |
 |---|---|---|---|---|---|
 | Draft | open | `draft` | no | no | human removes the label |
 | Eligible | open | — | no | yes | dispatcher launches it |
@@ -36,9 +35,9 @@ Invariants:
 - The dispatcher only considers beads with no `draft` and no `dispatch-*` label, whatever
   `bd ready` returns.
 - A failed bead re-enters the queue on its own only if retry allows it (default: no retry), and
-  releases its footprint only when the human abandons it or clears the label.
+  leaves its held state only when the human abandons it or clears the label.
 - When the bead's merge commit is detected on `main`, the dispatcher closes the bead citing that
-  commit, releases the footprint and removes the worktree — **only if the bead was
+  commit, leaves the held state and removes the worktree — **only if the bead was
   `dispatch-needs-merge` (verify passed) when merged**. A merge of a bead in any other state is
   not closed; it is flagged in the attention inbox as "merged, acceptance criteria not confirmed"
   ([verify](#verify)).
@@ -57,59 +56,45 @@ All must hold ([v2 §Selection](source/technical-design-v2.md#selection-and-rank
 
 1. returned by `bd ready --json` (open, no open blockers);
 2. no `draft` or `dispatch-*` label;
-3. declares a footprint, and it overlaps no bead in a held state;
+3. *(footprint and overlap — shelved, no longer a rule; see [Footprints](#footprints-shelved))*;
 4. its resource pools (`pool:*` labels) have a free slot;
 5. has acceptance criteria — a bead without them is flagged for the human, not launched.
 
-Built: `checkEligibility(ready, held)` in `src/dispatch/eligibility.ts` — pure, rules 2, 3 and 5
-(rule 1 is the caller's `bd ready` query; rule 4 is omitted, v0 has no pools). It returns
-`eligible` beads and, for each ineligible bead, *every* failed rule as a reason (`labelled`,
-`footprint`, `overlap`, `acceptance`); an `overlap` reason names the held bead and the two globs.
-Missing acceptance criteria also sets `flagged`, so the queue can surface the bead instead of
-dropping it. A held bead with no valid footprint blocks nothing (nothing to compare). It does not
-compare ready beads with each other: once one launches it becomes held and the next check sees it.
+Built: `checkEligibility(ready)` in `src/dispatch/eligibility.ts` — pure, rules 2 and 5
+(rule 1 is the caller's `bd ready` query; rule 3 is shelved; rule 4 is omitted, v0 has no pools).
+It returns `eligible` beads and, for each ineligible bead, *every* failed rule as a reason
+(`labelled`, `acceptance`). Missing acceptance criteria also sets `flagged`, so the queue can
+surface the bead instead of dropping it. It does not read `metadata.footprint`, and does not
+compare ready beads with each other.
 
 ## Launch and takeover
 
 Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
 
 - **Launch** (`beadweaver.launchBead`), in this order: re-read `bd ready` and `bd list`; refuse
-  `not-ready` if the bead is not in `bd ready`; run `checkEligibility` against the held beads
+  `not-ready` if the bead is not in `bd ready`; run `checkEligibility` on the bead
   (refuse `ineligible`, naming every reason); refuse `cap` if the beads labelled `dispatch-running`
   number `beadweaver.lite.maxSessions` (default 2) or more; write `dispatch-running`; open the
   terminal. If opening the terminal throws, the label is removed again.
 - **Race guard:** launches run one at a time per extension host, and the re-read happens inside
   that queue immediately before the label write, so a second launch sees the first's label (held
-  state, cap count, footprint) and is refused. Limit: two VS Code windows on one repo can still
+  state, cap count) and is refused. Limit: two VS Code windows on one repo can still
   race between read and write; `bd` has no compare-and-set on labels.
 - **Takeover** (`beadweaver.takeOverBead`): needs a dispatch-* label and a live session terminal
   (the extension only knows terminals it opened this window); focuses it, adds `dispatch-human`,
   then removes the other `dispatch-*` labels. Only `dispatch-running` counts towards the cap, so a
   taken-over bead frees its slot.
 
-## Footprints
+## Footprints (shelved)
 
-- A set of path globs in the bead's metadata. **No footprint, no launch.**
-- No reservation table: held footprints are found by querying beads in held states.
-- Overlap with a held footprint refuses the launch; paths marked as hotspots serialize.
-- After verify, drift widens the footprint to the files actually changed.
-- `/plan-epic` already writes a per-bead footprint, but as prose in the description. Lite v0
-  needs it machine-readable — the format below.
-
-**Format** (answers v2's footprint-format open question; code: `src/dispatch/footprint.ts`,
-names: `src/dispatch/conventions.ts`):
-
-- `metadata.footprint` is a **JSON array of path globs** relative to the repo root, e.g.
-  `["src/dispatch/**", "docs/design/conventions.md"]`. Absent, empty, malformed, absolute,
-  `..`-escaping or unsupported-syntax entries are refused with a reason — no footprint, no launch.
-- Syntax: `/`-separated segments; `*` and `?` within a segment; a whole-segment `**` matches zero
-  or more segments. No braces, classes or negation. A glob whose last segment is a plain name
-  also covers everything beneath it (`src/dispatch` is the directory); a wildcard last segment
-  names files only. Case-insensitive; `\` is read as `/`.
-- Two footprints **overlap** if some path could match both (pure check, unit-tested for
-  identical, nested and disjoint globs). **v0: any overlap refuses the launch.** The
-  `contention.yaml` hotspot schema is deferred, not answered: v2 resolves footprints against
-  it and serializes hotspots, v0 has no hotspots.
+Footprints — per-bead path globs, overlap refusal at launch, drift widening at verify — are
+**shelved** ([decision](../decisions/product.md#footprints-are-shelved-no-file-contention-concept-or-enforcement-for-now-2026-10-05-bw-mafk),
+bw-mafk; v2 §Contention is not built). Nothing in the extension reads or writes `metadata.footprint`:
+eligibility, launch, verify, the graph and the bead panel ignore it, and a bead launches without
+one. A `metadata.footprint` already on a bead is left alone (the bead panel lists it with the other
+metadata). `src/dispatch/footprint.ts` (the glob parser and overlap check) and its tests are kept,
+imported by no production module, so reviving the idea is cheap; `META_FOOTPRINT` stays in
+`src/dispatch/conventions.ts` for the same reason.
 
 ## Handoff metadata
 
@@ -145,7 +130,6 @@ and `outcome: done` requires all `met: true`. A bead with no acceptance criteria
    session) in the worktree; pass/fail counts recorded on the bead.
 4. **Test integrity:** diff against the base for deleted tests, new skip/only markers, and
    `tests_touched` entries without a reason.
-5. **Footprint drift:** changed files vs the declared footprint (warning, widens the footprint).
 
 Any failure sets `dispatch-failed` with the reason on the bead. Limit, stated plainly: a
 criterion no test captures rests on the session's evidence plus the human's review at merge;
@@ -180,11 +164,10 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
 - Test integrity: a deleted `*.test.*`/`*.spec.*` file, or an added `.skip`/`xit`-style marker, fails
   unless `tests_touched` names that file (path or path suffix) with a reason; `.only`/`fit` always
   fails; a `tests_touched` entry with no reason fails.
-- Drift never fails; it widens `metadata.footprint` with the exact paths that fell outside.
 - Recording: metadata `verify` is JSON `{passed, label, reason?, checks[], at}` (each check has
   `ok`, `detail`, and for rerun the per-command exit code and counts). The new label is added
-  before the old `dispatch-*` label is removed, so the footprint stays held throughout, and the
-  bead is re-read: a result, label set or widened footprint that did not stick throws.
+  before the old `dispatch-*` label is removed, so the bead is never outside a held state, and the
+  bead is re-read: a result or label set that did not stick throws.
 
 ## Merge mode
 
@@ -199,7 +182,7 @@ A setting, per project with a per-bead override; values:
 - **`auto`**. The bead is merged and closed without the human, but only after the same
   [verify](#verify) passes — enforced by a project-local hook, since the global close guard only
   checks that the branch is merged. (Today `/bead` in this repo merges and closes on the
-  session's own judgment; dispatched beads do not.) Later, v2's narrow automated refinery (green, in footprint, no
+  session's own judgment; dispatched beads do not.) Later, v2's narrow automated refinery (green, no
   test changes) decides per bead.
 
 Built: `scripts/dispatch/merge-gate.js`, a project-local `PreToolUse` hook (`.claude/settings.json`)

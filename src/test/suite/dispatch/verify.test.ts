@@ -18,7 +18,6 @@ function bead(meta: Record<string, unknown> = {}, over: Partial<Issue> = {}): Is
     labels: ['dispatch-running'],
     dependencies: [],
     metadata: {
-      footprint: JSON.stringify(['src/dispatch/verify.ts', 'src/test/suite/dispatch']),
       outcome: 'done',
       summary: 'built it',
       handoff: 'nothing left',
@@ -82,13 +81,13 @@ function check(r: VerifyResult, name: string) {
 }
 
 suite('verifyBead', () => {
-  test('all five checks pass: dispatch-needs-merge, label swapped without a gap, result recorded and read back', async () => {
+  test('all four checks pass: dispatch-needs-merge, label swapped without a gap, result recorded and read back', async () => {
     const issue = bead();
     const calls: string[] = [];
     const r = await verifyBead('bw-x', fakeBackend(issue, calls), fakeWorkspace(), CMDS);
     assert.strictEqual(r.label, 'dispatch-needs-merge');
     assert.strictEqual(r.passed, true);
-    assert.deepStrictEqual(r.checks.map((c) => c.name), ['handoff', 'acceptance', 'rerun', 'test-integrity', 'footprint']);
+    assert.deepStrictEqual(r.checks.map((c) => c.name), ['handoff', 'acceptance', 'rerun', 'test-integrity']);
     assert.ok(r.checks.every((c) => c.ok));
     assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
     // add before remove: the bead is never momentarily outside a held state
@@ -96,7 +95,7 @@ suite('verifyBead', () => {
     const stored = JSON.parse(issue.metadata?.verify as string);
     assert.strictEqual(stored.passed, true);
     assert.strictEqual(stored.label, 'dispatch-needs-merge');
-    assert.strictEqual(stored.checks.length, 5);
+    assert.strictEqual(stored.checks.length, 4);
   });
 
   test('handoff: missing outcome, malformed JSON and a non-done outcome each fail with dispatch-failed', async () => {
@@ -194,32 +193,20 @@ suite('verifyBead', () => {
     assert.match(check(r, 'test-integrity').detail, /a\.test\.ts.*no reason/);
   });
 
-  test('footprint drift: a file outside the footprint is a warning that widens the footprint, not a failure', async () => {
-    const issue = bead();
+  test('no footprint check: a declared footprint is ignored, files outside it do not warn, and metadata.footprint is never written', async () => {
+    const declared = JSON.stringify(['src/dispatch/verify.ts']);
+    const issue = bead({ footprint: declared });
+    const calls: string[] = [];
     const files: ChangedFile[] = [
       { path: 'src/dispatch/verify.ts', status: 'added' },
       { path: 'package.json', status: 'modified' },
     ];
-    const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ files }), CMDS);
+    const r = await verifyBead('bw-x', fakeBackend(issue, calls), fakeWorkspace({ files }), CMDS);
     assert.strictEqual(r.label, 'dispatch-needs-merge');
-    const fp = check(r, 'footprint');
-    assert.strictEqual(fp.ok, true);
-    assert.strictEqual(fp.warning, true);
-    assert.match(fp.detail, /package\.json/);
-    assert.deepStrictEqual(JSON.parse(issue.metadata?.footprint as string), [
-      'src/dispatch/verify.ts',
-      'src/test/suite/dispatch',
-      'package.json',
-    ]);
-  });
-
-  test('footprint drift: files inside the footprint leave it untouched', async () => {
-    const issue = bead();
-    const before = issue.metadata?.footprint;
-    const files: ChangedFile[] = [{ path: 'src/test/suite/dispatch/verify.test.ts', status: 'added' }];
-    const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ files }), CMDS);
-    assert.strictEqual(check(r, 'footprint').warning, undefined);
-    assert.strictEqual(issue.metadata?.footprint, before);
+    assert.ok(!r.checks.some((c) => c.name === ('footprint' as string)));
+    assert.ok(!r.checks.some((c) => c.warning));
+    assert.ok(!calls.includes('meta footprint'));
+    assert.strictEqual(issue.metadata?.footprint, declared);
   });
 
   test('failures are all reported, not just the first, once the handoff is acceptable', async () => {

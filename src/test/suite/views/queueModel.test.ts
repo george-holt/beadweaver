@@ -13,7 +13,6 @@ function bead(id: string, over: Partial<Issue> = {}): Issue {
     priority: 2,
     issueType: 'task',
     acceptanceCriteria: 'does the thing',
-    metadata: { footprint: '["src/' + id + '/**"]' },
     createdAt: '2026-10-09T00:00:00Z',
     dependencies: [],
     ...over,
@@ -99,22 +98,14 @@ suite('buildQueue', () => {
   test('ineligible beads are listed with every reason, after the eligible ones, in rank order', () => {
     const ok = bead('bw-ok', { priority: 4 });
     const drafty = bead('bw-d', { priority: 0, labels: ['draft'] });
-    const noFp = bead('bw-n', { priority: 1, metadata: {}, acceptanceCriteria: '' });
+    const noFp = bead('bw-n', { priority: 1, acceptanceCriteria: '' });
     const q = buildQueue([drafty, noFp, ok], [drafty, noFp, ok], NOW);
     assert.deepStrictEqual(ids(q.eligible), ['bw-ok']);
     assert.deepStrictEqual(ids(q.ineligible), ['bw-d', 'bw-n']);
     assert.ok(q.ineligible[0].reasons.some((r) => r.includes('draft')));
-    assert.strictEqual(q.ineligible[1].reasons.length, 2);
+    assert.strictEqual(q.ineligible[1].reasons.length, 1);
     assert.strictEqual(q.ineligible[1].flagged, true);
     assert.strictEqual(q.ineligible[0].flagged, false);
-  });
-
-  test('footprint overlap with a held bead (a dispatch-* label, not closed) makes a ready bead ineligible', () => {
-    const held = bead('bw-h', { status: 'in_progress', labels: ['dispatch-running'], metadata: { footprint: '["src/x/**"]' } });
-    const r = bead('bw-r', { metadata: { footprint: '["src/x/a.ts"]' } });
-    const q = buildQueue([r], [held, r], NOW);
-    assert.deepStrictEqual(ids(q.ineligible), ['bw-r']);
-    assert.ok(q.ineligible[0].reasons[0].includes('bw-h'));
   });
 
   test('nothing ready: both lists empty', () => {

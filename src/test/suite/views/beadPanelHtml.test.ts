@@ -5,7 +5,7 @@ import { renderBeadPanel } from '../../../views/beadPanelHtml';
 function issue(over: Partial<Issue> = {}): Issue {
   return { id: 'bw-1', title: 'Title', status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
 }
-const render = (i: Issue, changedFiles?: string[]) => renderBeadPanel({ kind: 'bead', issue: i, changedFiles });
+const render = (i: Issue) => renderBeadPanel({ kind: 'bead', issue: i });
 
 const EVIL = '<img src=x onerror=alert(1)> & "q"';
 const ESCAPED = '&lt;img src=x onerror=alert(1)&gt; &amp; &quot;q&quot;';
@@ -20,7 +20,7 @@ suite('renderBeadPanel', () => {
     }
   });
 
-  test('every field is HTML-escaped, including handoff, footprint, labels, dependencies and metadata', () => {
+  test('every field is HTML-escaped, including handoff, labels, dependencies and metadata', () => {
     const html = render(
       issue({
         id: 'bw-1',
@@ -39,13 +39,11 @@ suite('renderBeadPanel', () => {
           handoff: EVIL,
           tests_touched: JSON.stringify([{ test: EVIL, reason: EVIL }]),
           ac_evidence: JSON.stringify([{ criterion: 1, met: false, evidence: EVIL }]),
-          footprint: JSON.stringify([EVIL]),
           verify: EVIL,
           other_key: EVIL,
           [EVIL]: 'v',
         },
       }),
-      [EVIL],
     );
     assert.ok(!html.includes('<img'), 'no raw tag anywhere');
     assert.ok(!html.includes('onerror=alert(1)>'), 'no unescaped handler');
@@ -55,7 +53,6 @@ suite('renderBeadPanel', () => {
   test('no handoff: says so, and nothing else breaks', () => {
     const html = render(issue());
     assert.ok(html.includes('No handoff recorded'));
-    assert.ok(html.includes('No footprint declared'));
     assert.ok(html.includes('No verify results recorded'));
     assert.ok(!html.includes('undefined') && !html.includes('null'));
   });
@@ -105,16 +102,12 @@ suite('renderBeadPanel', () => {
     }
   });
 
-  test('footprint vs changed files: inside and outside are separated', () => {
-    const html = render(issue({ metadata: { footprint: '["src/views/beadPanel*"]' } }), ['src/views/beadPanel.ts', 'src/extension.ts']);
-    assert.ok(html.includes('src/views/beadPanel*'));
-    assert.ok(/outside[\s\S]*src\/extension\.ts/i.test(html));
-    assert.ok(/inside[\s\S]*src\/views\/beadPanel\.ts/i.test(html));
-  });
-
-  test('footprint with unknown changed files says so; an invalid footprint shows the reason', () => {
-    assert.ok(render(issue({ metadata: { footprint: '["src/a"]' } })).includes('Changed files not available'));
-    assert.ok(render(issue({ metadata: { footprint: '["../x"]' } })).includes('must be relative to the repo root'));
+  test('no footprint section, whatever metadata.footprint holds', () => {
+    for (const footprint of [undefined, '["src/views/beadPanel*"]', '["../x"]']) {
+      const html = render(issue({ metadata: footprint === undefined ? {} : { footprint } }));
+      assert.ok(!/Footprint/.test(html));
+      assert.ok(!/Changed files not available/.test(html));
+    }
   });
 
   test('verify results are shown when recorded', () => {

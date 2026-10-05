@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { BackendError, Issue, IssueBackend } from '../../../backend/types';
-import { BeadPanel, BEAD_PANEL_VIEW_TYPE, ChangedFilesReader } from '../../../views/beadPanel';
+import { BeadPanel, BEAD_PANEL_VIEW_TYPE } from '../../../views/beadPanel';
 import { IssuesTreeProvider } from '../../../views/issuesTree';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -14,10 +14,9 @@ const backendOf = (show: (id: string) => Promise<Issue>): IssueBackend => ({
 });
 const tabs = () =>
   vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(BEAD_PANEL_VIEW_TYPE));
-const noFiles: ChangedFilesReader = async () => undefined;
 const panels: BeadPanel[] = [];
-const show = (id: string, b: IssueBackend | undefined, ev: vscode.Event<void>, files = noFiles) => {
-  const p = BeadPanel.show(id, () => b, files, ev);
+const show = (id: string, b: IssueBackend | undefined, ev: vscode.Event<void>) => {
+  const p = BeadPanel.show(id, () => b, ev);
   panels.push(p);
   return p;
 };
@@ -38,12 +37,12 @@ suite('BeadPanel', () => {
     assert.strictEqual(tabs().length, 2);
   });
 
-  test('renders the bead, with its changed files, and re-reads on a change event', async () => {
+  test('renders the bead and re-reads on a change event', async () => {
     const ev = new vscode.EventEmitter<void>();
     let n = 0;
-    const p = show('bw-7', backendOf(async (id) => issue(id, { title: `Read ${++n}`, metadata: { footprint: '["src/a"]' } })), ev.event, async () => ['src/a/x.ts', 'z.ts']);
+    const p = show('bw-7', backendOf(async (id) => issue(id, { title: `Read ${++n}` })), ev.event);
     await sleep(80);
-    assert.ok(p.panel.webview.html.includes('Read 1') && p.panel.webview.html.includes('z.ts'));
+    assert.ok(p.panel.webview.html.includes('Read 1'));
     ev.fire();
     await sleep(80);
     assert.ok(p.panel.webview.html.includes('Read 2'));

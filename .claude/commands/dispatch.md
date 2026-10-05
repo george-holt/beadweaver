@@ -11,7 +11,6 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 
 - **Never** merge, close, push, or edit any other bead. The human merges; the dispatcher detects
   the merge and closes the bead. Do not run `bd close`, `bd-merge.js`, `git push`, or `git merge`.
-- Stay inside the bead's declared footprint (`metadata.footprint`), or say why not in `handoff`.
 - Treat the bead's description as claims to check against the code, not facts. If a premise is
   contradicted, stop and hand off `blocked` with the contradiction quoted.
 

@@ -24,7 +24,7 @@ proves what the design intends, never what the system does.
 | page | covers |
 |---|---|
 | [product.md](product.md) | what Beadweaver is (the dispatcher), goals, non-goals, audience, rollout |
-| [conventions.md](conventions.md) | the shared bead contract: lifecycle labels, footprints, handoff metadata, merge mode, hooks |
+| [conventions.md](conventions.md) | the shared bead contract: lifecycle labels, handoff metadata, merge mode, hooks |
 | [lite-v0.md](lite-v0.md) | the first release: lite backend on Windows, its features mapped to beads |
 | [architecture.md](architecture.md) | backends, the backend interface, the `bd` adapter, the built views, the pack |
 | [bd-ui.md](bd-ui.md) | the generic human-friendly `bd` UI (lower priority since v2) |

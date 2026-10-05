@@ -1,6 +1,5 @@
 import { Issue } from '../backend/types';
-import { HANDOFF_KEYS, META_FOOTPRINT, isDispatchLabel } from '../dispatch/conventions';
-import { globsOverlap, parseFootprint } from '../dispatch/footprint';
+import { HANDOFF_KEYS, isDispatchLabel } from '../dispatch/conventions';
 
 export interface AcEvidence {
   criterion: number;
@@ -73,32 +72,6 @@ export function readHandoff(issue: Issue): Handoff | undefined {
     acEvidence: readArray(meta, 'ac_evidence', isAcEvidence, problems),
     problems,
   };
-}
-
-export type FootprintStatus =
-  | { kind: 'none' }
-  | { kind: 'invalid'; reason: string }
-  | { kind: 'declared'; globs: string[]; changed: { inside: string[]; outside: string[] } | undefined };
-
-/** The declared footprint, and, when the changed files are known, which of them fall inside it. */
-export function footprintStatus(issue: Issue, changedFiles: readonly string[] | undefined): FootprintStatus {
-  const raw = issue.metadata?.[META_FOOTPRINT];
-  if (raw === undefined || raw === '') {
-    return { kind: 'none' };
-  }
-  const parsed = parseFootprint(raw);
-  if (!parsed.ok) {
-    return { kind: 'invalid', reason: parsed.reason };
-  }
-  if (!changedFiles) {
-    return { kind: 'declared', globs: parsed.globs, changed: undefined };
-  }
-  const inside: string[] = [];
-  const outside: string[] = [];
-  for (const file of changedFiles) {
-    (parsed.globs.some((g) => globsOverlap(g, file)) ? inside : outside).push(file);
-  }
-  return { kind: 'declared', globs: parsed.globs, changed: { inside, outside } };
 }
 
 export function dispatchLabelOf(issue: Issue): string | undefined {

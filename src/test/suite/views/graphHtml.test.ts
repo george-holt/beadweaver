@@ -4,7 +4,7 @@ import { renderGraph } from '../../../views/graphHtml';
 import { Issue } from '../../../backend/types';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
-  return { id, title: `T ${id}`, status: 'open', priority: 2, issueType: 'task', metadata: { footprint: `["src/${id}/**"]` }, dependencies: [], ...over };
+  return { id, title: `T ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
 }
 
 suite('renderGraph', () => {
@@ -15,17 +15,17 @@ suite('renderGraph', () => {
     assert.ok(html.includes('>running<') && html.includes('>eligible<'));
   });
 
-  test('a blocking edge is drawn, and a footprint conflict is a separate, marked connector naming the globs', () => {
+  test('a blocking edge is drawn; overlapping metadata.footprint draws no conflict connector, list or legend entry', () => {
     const html = renderGraph(
       buildGraph([
-        bead('bw-a'),
+        bead('bw-a', { metadata: { footprint: '["src/x/**"]' } }),
         bead('bw-b', { dependencies: [{ dependsOnId: 'bw-a', type: 'blocks' }] }),
-        bead('bw-c', { metadata: { footprint: '["src/bw-a/x"]' } }),
+        bead('bw-c', { metadata: { footprint: '["src/x/y"]' } }),
       ]),
     );
     assert.match(html, /class="edge" data-from="bw-a" data-to="bw-b"/);
-    assert.match(html, /class="conflict" data-a="bw-a" data-b="bw-c"/);
-    assert.ok(html.includes('src/bw-a/**') && html.includes('src/bw-a/x'));
+    assert.ok(!/conflict/i.test(html));
+    assert.ok(!/footprint/i.test(html));
   });
 
   test('titles and globs are escaped and the page has no script', () => {

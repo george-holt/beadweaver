@@ -9,7 +9,6 @@ function bead(id: string, over: Partial<Issue> = {}): Issue {
     status: 'open',
     priority: 2,
     issueType: 'task',
-    metadata: { footprint: `["src/${id}/**"]` },
     dependencies: [],
     ...over,
   };
@@ -80,24 +79,13 @@ suite('buildGraph', () => {
     assert.strictEqual(g.nodes.length, 5);
   });
 
-  test('conflicts: overlapping footprints between open beads, with the two globs; disjoint ones are not', () => {
+  test('no footprint conflicts: beads with overlapping metadata.footprint produce no conflicts and no node marker', () => {
     const all = [
       bead('bw-a', { metadata: { footprint: '["src/views/**"]' } }),
       bead('bw-b', { metadata: { footprint: '["src/views/graph*"]' } }),
-      bead('bw-c', { metadata: { footprint: '["docs/**"]' } }),
-      bead('bw-d', { status: 'closed', metadata: { footprint: '["src/views/**"]' } }),
-      bead('bw-e', { metadata: undefined }),
-    ];
-    assert.deepStrictEqual(buildGraph(all).conflicts, [{ a: 'bw-a', b: 'bw-b', globs: ['src/views/**', 'src/views/graph*'] }]);
-  });
-
-  test('a node knows whether it has a conflict', () => {
-    const all = [
-      bead('bw-a', { metadata: { footprint: '["src/**"]' } }),
-      bead('bw-b', { metadata: { footprint: '["src/x"]' } }),
-      bead('bw-c', { metadata: { footprint: '["docs"]' } }),
     ];
     const g = buildGraph(all);
-    assert.deepStrictEqual(g.nodes.map((n) => n.conflicts), [['bw-b'], ['bw-a'], []]);
+    assert.deepStrictEqual(Object.keys(g).sort(), ['edges', 'nodes']);
+    assert.ok(g.nodes.every((n) => !Object.keys(n).includes('conflicts')));
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Verify (docs/design/conventions.md#verify): the session's handoff is an input, not a verdict.
- * Five checks decide whether a bead reaches `dispatch-needs-merge`, `dispatch-failed` or
+ * Four checks decide whether a bead reaches `dispatch-needs-merge`, `dispatch-failed` or
  * `dispatch-needs-input`; the result is recorded on the bead and read back. Bead store and
  * worktree are injected; the real git/process adapter and the trigger are separate.
  */
@@ -11,10 +11,8 @@ import {
   LABEL_FAILED,
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
-  META_FOOTPRINT,
   META_VERIFY,
 } from './conventions';
-import { globsOverlap, parseFootprint } from './footprint';
 
 export type VerifyBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
 
@@ -46,10 +44,10 @@ export interface CommandRun {
 }
 
 export interface CheckResult {
-  name: 'handoff' | 'acceptance' | 'rerun' | 'test-integrity' | 'footprint';
+  name: 'handoff' | 'acceptance' | 'rerun' | 'test-integrity';
   ok: boolean;
   detail: string;
-  /** ok, but worth surfacing (footprint drift). */
+  /** ok, but worth surfacing. */
   warning?: boolean;
   runs?: CommandRun[];
 }
@@ -227,22 +225,6 @@ async function checkIntegrity(ws: VerifyWorkspace, h: Handoff): Promise<CheckRes
     : { name: 'test-integrity', ok: false, detail: problems.join('; ') };
 }
 
-/** Drift is a warning, not a failure; `widened` is the footprint to store when files drifted. */
-async function checkFootprint(ws: VerifyWorkspace, meta: Record<string, unknown>): Promise<{ check: CheckResult; widened?: string[] }> {
-  const fp = parseFootprint(meta[META_FOOTPRINT]);
-  if (!fp.ok) {
-    return { check: { name: 'footprint', ok: true, warning: true, detail: `no footprint to compare: ${fp.reason}` } };
-  }
-  const drifted = (await ws.changedFiles()).map((f) => f.path).filter((p) => !fp.globs.some((g) => globsOverlap(p, g)));
-  if (drifted.length === 0) {
-    return { check: { name: 'footprint', ok: true, detail: 'every changed file is inside the declared footprint' } };
-  }
-  return {
-    check: { name: 'footprint', ok: true, warning: true, detail: `outside the declared footprint, now added to it: ${drifted.join(', ')}` },
-    widened: [...fp.globs, ...drifted],
-  };
-}
-
 /** Result when the handoff is not a finished `done`: no point rerunning anything. */
 function unfinished(read: ReadHandoff): VerifyResult {
   let label: VerifyResult['label'] = LABEL_FAILED;
@@ -261,13 +243,12 @@ function unfinished(read: ReadHandoff): VerifyResult {
 }
 
 /**
- * Run the five checks for `id`, set the resulting `dispatch-*` label, record the result under
+ * Run the four checks for `id`, set the resulting `dispatch-*` label, record the result under
  * metadata `verify` and read both back (throws if the store disagrees).
  */
 export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyWorkspace, opts: VerifyOptions): Promise<VerifyResult> {
   const issue = await backend.show(id);
   const meta = issue.metadata ?? {};
-  let widened: string[] | undefined;
   let result: VerifyResult;
 
   const read = readHandoff(meta);
@@ -279,9 +260,6 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
     checks.push(checkAcceptance(issue, h));
     checks.push(await checkRerun(ws, opts.commands));
     checks.push(await checkIntegrity(ws, h));
-    const fp = await checkFootprint(ws, meta);
-    checks.push(fp.check);
-    widened = fp.widened;
     const failed = checks.filter((c) => !c.ok);
     result =
       failed.length === 0
@@ -290,11 +268,8 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   }
 
   const record = JSON.stringify({ ...result, at: new Date().toISOString() });
-  if (widened !== undefined) {
-    await backend.setMetadata(id, META_FOOTPRINT, JSON.stringify(widened));
-  }
   await backend.setMetadata(id, META_VERIFY, record);
-  // Add before removing: the bead is never outside a held state, so its footprint stays held.
+  // Add before removing: the bead is never outside a held state.
   const labels = issue.labels ?? [];
   if (!labels.includes(result.label)) {
     await backend.addLabel(id, result.label);
@@ -307,9 +282,6 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   const dispatch = (back.labels ?? []).filter(isDispatchLabel);
   if (back.metadata?.[META_VERIFY] !== record || dispatch.length !== 1 || dispatch[0] !== result.label) {
     throw new Error(`verify result for ${id} did not read back: labels [${dispatch.join(', ')}], expected ${result.label}`);
-  }
-  if (widened !== undefined && back.metadata?.[META_FOOTPRINT] !== JSON.stringify(widened)) {
-    throw new Error(`widened footprint for ${id} did not read back`);
   }
   return result;
 }

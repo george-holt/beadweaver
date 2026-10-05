@@ -1,5 +1,4 @@
 import { Issue } from '../backend/types';
-import { isDispatchLabel } from '../dispatch/conventions';
 import { checkEligibility } from '../dispatch/eligibility';
 
 export interface QueueEntry {
@@ -41,8 +40,7 @@ const BLOCKS = 'blocks';
  * are computed over `all`; planner judgments are not part of v0 (docs/design/lite-v0.md). Pure.
  */
 export function buildQueue(ready: readonly Issue[], all: readonly Issue[], now: number): Queue {
-  const held = all.filter((b) => b.status !== 'closed' && (b.labels ?? []).some(isDispatchLabel));
-  const { eligible, ineligible } = checkEligibility(ready, held);
+  const { eligible, ineligible } = checkEligibility(ready);
 
   // waiters.get(x) = open beads with a `blocks` dependency on x.
   const open = new Map(all.filter((b) => b.status !== 'closed').map((b) => [b.id, b]));

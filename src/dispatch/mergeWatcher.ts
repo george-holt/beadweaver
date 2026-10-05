@@ -43,7 +43,7 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
         continue;
       }
       if (labels.includes(LABEL_NEEDS_MERGE)) {
-        // Closing releases the footprint (held = in_progress + dispatch label); drop the label after.
+        // Closing leaves the held state (held = in_progress + dispatch label); drop the label after.
         await backend.close(issue.id, `Merged to main in ${commit}; verified before handoff (dispatch-needs-merge).`);
         await backend.removeLabel(issue.id, LABEL_NEEDS_MERGE);
         outcomes.push({ kind: 'closed', id: issue.id, commit });
