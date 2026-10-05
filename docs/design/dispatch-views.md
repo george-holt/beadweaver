@@ -356,8 +356,9 @@ layer-2 design inside the bead that builds it.
 *deriveDispatch* (states, gates, epic resolution, rank in both modes, ledger, needs-you, suggested
 batch, a 50 ms slow-derivation warning). Choices the design left open are in the
 [decision](../decisions/product.md#the-dispatch-model-derives-readiness-and-held-states-from-the-list-snapshot-2026-10-05-bw-bhmc2).
-*(Not built:* score breakdown and provenance flags, phase 6; the test pinning readiness to `bd ready`
-output, §4.3.)*
+**Built (bw-bhmc.13):** the §4.3 readiness pin, `src/test/suite/dispatch/model/readiness.test.ts`,
+checks the model's deps-ready set against `bd ready` output captured in `src/test/fixtures/bd-ready/`
+(see its README). *(Not built:* score breakdown and provenance flags, phase 6.)*
 
 ## 10. Seams (contracts at layer 1)
 
