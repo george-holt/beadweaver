@@ -1,0 +1,177 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { classifyBdFailure, detectStorageProfile, secretKey, spawnEnv, StorageProfile, workspaceEnv } from '../../../backend/storageProfile';
+
+function checkout(metadata: Record<string, unknown> | undefined, config?: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-storage-'));
+  fs.mkdirSync(path.join(dir, '.beads'));
+  if (metadata) {
+    fs.writeFileSync(path.join(dir, '.beads', 'metadata.json'), JSON.stringify(metadata));
+  }
+  if (config !== undefined) {
+    fs.writeFileSync(path.join(dir, '.beads', 'config.yaml'), config);
+  }
+  return dir;
+}
+
+const base = { database: 'dolt', backend: 'dolt', dolt_database: 'proj', project_id: 'pid-1' };
+
+suite('storage profile: detect', () => {
+  test('embedded: dolt_mode embedded, no service', () => {
+    const dir = checkout({ ...base, dolt_mode: 'embedded' });
+    const p = detectStorageProfile(dir);
+    assert.strictEqual(p.mode, 'embedded');
+    assert.strictEqual(p.database, 'proj');
+    assert.strictEqual(p.projectId, 'pid-1');
+    assert.strictEqual(p.service, undefined);
+    assert.strictEqual(p.root, dir);
+  });
+
+  test('a missing dolt_mode is read as embedded', () => {
+    assert.strictEqual(detectStorageProfile(checkout({ project_id: 'x', dolt_database: 'd' })).mode, 'embedded');
+  });
+
+  test('local service, per-repo: server mode, no host, no shared flag', () => {
+    const p = detectStorageProfile(checkout({ ...base, dolt_mode: 'server' }, 'sync.remote: "git+https://x"\n'));
+    assert.strictEqual(p.mode, 'local-service');
+    assert.strictEqual(p.service?.topology, 'per-repo');
+  });
+
+  test('local service, shared: dolt.shared-server true in config.yaml', () => {
+    const p = detectStorageProfile(checkout({ ...base, dolt_mode: 'server' }, '# c\ndolt.shared-server: true\n'));
+    assert.strictEqual(p.mode, 'local-service');
+    assert.strictEqual(p.service?.topology, 'shared');
+  });
+
+  test('dolt.shared-server false (or commented out) is not shared', () => {
+    assert.strictEqual(detectStorageProfile(checkout({ ...base, dolt_mode: 'server' }, 'dolt.shared-server: false\n')).service?.topology, 'per-repo');
+    assert.strictEqual(detectStorageProfile(checkout({ ...base, dolt_mode: 'server' }, '# dolt.shared-server: true\n')).service?.topology, 'per-repo');
+  });
+
+  test('remote service: a persisted dolt_server_host; host and user kept, port deliberately dropped', () => {
+    const p = detectStorageProfile(
+      checkout({ ...base, dolt_mode: 'server', dolt_server_host: 'db.example.com', dolt_server_port: 3407, dolt_server_user: 'bwuser' }),
+    );
+    assert.strictEqual(p.mode, 'remote-service');
+    assert.deepStrictEqual(p.service, { topology: 'external', host: 'db.example.com', user: 'bwuser', tls: undefined });
+    assert.ok(!('port' in (p.service ?? {})));
+  });
+
+  test('a loopback external host is still remote (the spike\'s simulated remote)', () => {
+    assert.strictEqual(detectStorageProfile(checkout({ ...base, dolt_mode: 'server', dolt_server_host: '127.0.0.1' })).mode, 'remote-service');
+  });
+
+  test('tls comes from dolt_server_tls when metadata carries it', () => {
+    const p = detectStorageProfile(checkout({ ...base, dolt_mode: 'server', dolt_server_host: 'h', dolt_server_tls: true }));
+    assert.strictEqual(p.service?.tls, true);
+  });
+
+  test('no .beads/metadata.json: embedded default with empty identity, not a throw', () => {
+    const p = detectStorageProfile(checkout(undefined));
+    assert.strictEqual(p.mode, 'embedded');
+    assert.strictEqual(p.projectId, undefined);
+  });
+
+  test('unparseable metadata.json is a no-profile result, not a throw', () => {
+    const dir = checkout(undefined);
+    fs.writeFileSync(path.join(dir, '.beads', 'metadata.json'), '{ nope');
+    assert.strictEqual(detectStorageProfile(dir).mode, 'embedded');
+  });
+
+  test('worktree: root resolves to the main checkout via the git common dir; profile still read', () => {
+    const main = checkout({ ...base, dolt_mode: 'server' }, 'dolt.shared-server: true\n');
+    fs.mkdirSync(path.join(main, '.git', 'worktrees', 'wt1'), { recursive: true });
+    fs.writeFileSync(path.join(main, '.git', 'worktrees', 'wt1', 'commondir'), '../..\n');
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-storage-wt-'));
+    fs.mkdirSync(path.join(wt, '.beads'));
+    fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'wt1').replace(/\\/g, '/')}\n`);
+    fs.copyFileSync(path.join(main, '.beads', 'metadata.json'), path.join(wt, '.beads', 'metadata.json'));
+    fs.copyFileSync(path.join(main, '.beads', 'config.yaml'), path.join(wt, '.beads', 'config.yaml'));
+    const p = detectStorageProfile(wt);
+    assert.strictEqual(fs.realpathSync(p.root), fs.realpathSync(main));
+    assert.strictEqual(p.service?.topology, 'shared');
+  });
+});
+
+suite('storage profile: spawn env', () => {
+  const remote: StorageProfile = { mode: 'remote-service', root: 'r', database: 'd', projectId: 'p', service: { topology: 'external', host: 'h', user: 'u', tls: true } };
+  const local: StorageProfile = { mode: 'local-service', root: 'r', database: 'd', projectId: 'p', service: { topology: 'per-repo' } };
+  const embedded: StorageProfile = { mode: 'embedded', root: 'r', database: 'd', projectId: 'p' };
+
+  test('remote: password and TLS go in, nothing else', () => {
+    assert.deepStrictEqual(spawnEnv(remote, { password: 's3cret' }), { BEADS_DOLT_PASSWORD: 's3cret', BEADS_DOLT_SERVER_TLS: 'true' });
+  });
+
+  test('remote without a stored password: no BEADS_DOLT_PASSWORD key at all', () => {
+    assert.ok(!('BEADS_DOLT_PASSWORD' in spawnEnv(remote, {})));
+  });
+
+  test('local service and embedded never receive the password, even if one is supplied', () => {
+    assert.deepStrictEqual(spawnEnv(local, { password: 'x' }), {});
+    assert.deepStrictEqual(spawnEnv(embedded, { password: 'x' }), {});
+  });
+
+  test('remote without tls leaves BEADS_DOLT_SERVER_TLS unset', () => {
+    const noTls = { ...remote, service: { topology: 'external' as const, host: 'h' } };
+    assert.ok(!('BEADS_DOLT_SERVER_TLS' in spawnEnv(noTls, { password: 'p' })));
+  });
+});
+
+suite('storage profile: classify bd failures', () => {
+  const cases: [string, string][] = [
+    ["Error 1045 (28000): Access denied for user 'bwuser'", 'access-denied'],
+    ['tls: failed to verify certificate: x509: certificate signed by unknown authority', 'tls'],
+    ['server does not allow insecure connections, client must use SSL/TLS', 'tls'],
+    ['Dolt server unreachable at 127.0.0.1:3308 … Try: bd dolt start', 'unreachable'],
+    ['dial tcp 10.255.255.1:3407: i/o timeout', 'unreachable'],
+    ['database "hd" not found on Dolt server at 127.0.0.1:3308 … The server is serving a different data directory', 'database-not-found'],
+    ['PROJECT IDENTITY MISMATCH — refusing to connect: local project ID a422', 'identity-mismatch'],
+  ];
+  for (const [text, kind] of cases) {
+    test(`${kind}: ${text.slice(0, 40)}`, () => assert.strictEqual(classifyBdFailure(text), kind));
+  }
+
+  test('anything else is undefined (stays command-failed)', () => {
+    assert.strictEqual(classifyBdFailure('invalid status: blocked'), undefined);
+  });
+
+  test('identity mismatch wins over the address text it also contains', () => {
+    assert.strictEqual(classifyBdFailure('PROJECT IDENTITY MISMATCH at 127.0.0.1:3308 database "aa" not found'), 'identity-mismatch');
+  });
+});
+
+suite('storage profile: per-workspace env provider', () => {
+  const remoteMeta = { ...base, dolt_mode: 'server', dolt_server_host: 'db.example.com', dolt_server_tls: true };
+  const secretsOf = (store: Record<string, string>, asked: string[] = []) => ({
+    get: async (key: string) => {
+      asked.push(key);
+      return store[key];
+    },
+  });
+
+  test('remote workspace: the password is read from secrets under a key naming that workspace root and injected', async () => {
+    const dir = checkout(remoteMeta);
+    const asked: string[] = [];
+    const key = secretKey(detectStorageProfile(dir).root);
+    const env = await workspaceEnv(dir, secretsOf({ [key]: 'pw' }, asked))();
+    assert.deepStrictEqual(env, { BEADS_DOLT_PASSWORD: 'pw', BEADS_DOLT_SERVER_TLS: 'true' });
+    assert.deepStrictEqual(asked, [key]);
+  });
+
+  test('two workspaces get distinct keys, so one password never reaches the other', async () => {
+    const a = checkout(remoteMeta);
+    const b = checkout(remoteMeta);
+    assert.notStrictEqual(secretKey(detectStorageProfile(a).root), secretKey(detectStorageProfile(b).root));
+    const store = { [secretKey(detectStorageProfile(a).root)]: 'pw-a' };
+    assert.ok(!('BEADS_DOLT_PASSWORD' in (await workspaceEnv(b, secretsOf(store))())));
+  });
+
+  test('embedded workspace: empty env and secrets are never consulted', async () => {
+    const asked: string[] = [];
+    const env = await workspaceEnv(checkout({ ...base, dolt_mode: 'embedded' }), secretsOf({}, asked))();
+    assert.deepStrictEqual(env, {});
+    assert.deepStrictEqual(asked, []);
+  });
+});

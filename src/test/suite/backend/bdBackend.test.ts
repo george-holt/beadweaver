@@ -247,6 +247,56 @@ ${text}` }));
     });
   });
 
+  suite('storage profile wiring (bw-srza)', () => {
+    test('the env provider\'s result reaches the runner as its fourth argument, on reads and writes', async () => {
+      const seen: (Record<string, string> | undefined)[] = [];
+      const run: BdRunner = async (args, _cwd, _stdin, env) => {
+        seen.push(env);
+        return { stdout: args[0] === 'list' ? '[]' : JSON.stringify([{ ...rawIssue, status: 'blocked' }]) };
+      };
+      const b = new BdBackend(workspace(), run, async () => ({ BEADS_DOLT_PASSWORD: 'pw' }));
+      await b.list();
+      await b.setStatus('bw-1', 'blocked');
+      assert.deepStrictEqual(seen, [{ BEADS_DOLT_PASSWORD: 'pw' }, { BEADS_DOLT_PASSWORD: 'pw' }]);
+    });
+
+    test('without a provider the runner gets no env', async () => {
+      let env: unknown = 'unset';
+      const run: BdRunner = async (_a, _c, _s, e) => {
+        env = e;
+        return { stdout: '[]' };
+      };
+      await new BdBackend(workspace(), run).list();
+      assert.strictEqual(env, undefined);
+    });
+
+    const failing = (stderr: string): BdRunner => async () => {
+      throw Object.assign(new Error('exit 1'), { code: 1, stderr });
+    };
+    const kinds: [string, string][] = [
+      ["Error 1045 (28000): Access denied for user 'u'", 'access-denied'],
+      ['x509: certificate signed by unknown authority', 'tls'],
+      ['Dolt server unreachable at 127.0.0.1:3308', 'unreachable'],
+      ['database "hd" not found on Dolt server at 127.0.0.1:3308', 'database-not-found'],
+      ['PROJECT IDENTITY MISMATCH — refusing to connect', 'identity-mismatch'],
+    ];
+    for (const [stderr, kind] of kinds) {
+      test(`a read failing with "${stderr.slice(0, 30)}…" is ${kind}, message keeps bd's text (identity-mismatch has its own, bw-qscg)`, async () => {
+        await assert.rejects(
+          new BdBackend(workspace(), failing(stderr)).list(),
+          (e: BackendError) => e.kind === kind && (kind === 'identity-mismatch' || e.message.includes(stderr)),
+        );
+      });
+    }
+
+    test('a write failing with access denied is access-denied too', async () => {
+      await assert.rejects(
+        new BdBackend(workspace(), failing('Access denied for user')).setStatus('bw-1', 'open'),
+        (e: BackendError) => e.kind === 'access-denied',
+      );
+    });
+  });
+
   test('rejects with bd-missing when the Windows shell reports command not found (9009)', async () => {
     const runner: BdRunner = async () => {
       throw Object.assign(new Error('exit 9009'), { code: 9009 });

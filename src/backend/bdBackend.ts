@@ -2,13 +2,17 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { classifyBdFailure } from './storageProfile';
 import { BackendError, Issue, IssueBackend } from './types';
 
 /** cmd.exe's exit code for an unknown command. */
 const WINDOWS_COMMAND_NOT_FOUND = 9009;
 
 /** `stdin`, when given, is written to bd's standard input (free text goes here, never on the command line). */
-export type BdRunner = (args: string[], cwd: string, stdin?: string) => Promise<{ stdout: string }>;
+export type BdRunner = (args: string[], cwd: string, stdin?: string, env?: Record<string, string>) => Promise<{ stdout: string }>;
+
+/** Per-workspace spawn environment, resolved on each call (the password comes from async SecretStorage). Never process-global. */
+export type EnvProvider = () => Promise<Record<string, string>>;
 
 /**
  * The Windows runner goes through a shell (bd is an npm .cmd shim), so everything placed on the
@@ -30,6 +34,7 @@ export class BdBackend implements IssueBackend {
   constructor(
     private readonly root: string,
     private readonly run: BdRunner,
+    private readonly env?: EnvProvider,
   ) {}
 
   list(): Promise<Issue[]> {
@@ -129,7 +134,7 @@ export class BdBackend implements IssueBackend {
     }
     let stdout: string;
     try {
-      ({ stdout } = await this.run(args, this.root, stdin));
+      ({ stdout } = await this.run(args, this.root, stdin, await this.env?.()));
     } catch (err) {
       const e = err as { code?: string | number; message: string; stderr?: string };
       if (e.code === 'ENOENT' || e.code === WINDOWS_COMMAND_NOT_FOUND) {
@@ -143,7 +148,8 @@ export class BdBackend implements IssueBackend {
             `Folders sharing one database name on a shared Dolt server lock each other out; give one its own with bd init --database <name>.`,
         );
       }
-      throw new BackendError('command-failed', `bd ${args.join(' ')} failed: ${e.stderr || e.message}`);
+      const text = e.stderr || e.message;
+      throw new BackendError(classifyBdFailure(text) ?? 'command-failed', `bd ${args.join(' ')} failed: ${text}`);
     }
     let parsed: unknown;
     try {
@@ -162,9 +168,9 @@ export class BdBackend implements IssueBackend {
 }
 
 /** Real runner: spawns bd (via the shell on Windows, where bd is a .cmd shim). Rejects with the execFile error (code, stderr). */
-export const execBd: BdRunner = (args, cwd, stdin) =>
+export const execBd: BdRunner = (args, cwd, stdin, env) =>
   new Promise((resolve, reject) => {
-    const child = execFile('bd', args, { cwd, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' }, (err, stdout, stderr) =>
+    const child = execFile('bd', args, { cwd, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: env ? { ...process.env, ...env } : process.env }, (err, stdout, stderr) =>
       err ? reject(Object.assign(err, { stderr })) : resolve({ stdout }),
     );
     child.stdin?.end(stdin ?? '');

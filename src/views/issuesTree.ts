@@ -36,6 +36,16 @@ export function messageFor(err: unknown): string {
         return 'No Beads workspace (.beads) in this folder.';
       case 'bd-missing':
         return 'The bd CLI was not found on PATH.';
+      case 'access-denied':
+        return `The Dolt server refused the credentials: ${err.message}`;
+      case 'tls':
+        return `The Dolt server's TLS certificate was not accepted (it must chain to the system trust store): ${err.message}`;
+      case 'unreachable':
+        return `The Dolt server is unreachable (for a shared local server, run \`bd dolt start\`): ${err.message}`;
+      case 'database-not-found':
+        return `The Dolt server does not have this project's database: ${err.message}`;
+      case 'identity-mismatch':
+        return `Another project has taken over this project's Dolt database (prefix collision): ${err.message}`;
       default:
         return `Could not read issues: ${err.message}`;
     }

@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 /** What a workspace folder's `.beads` says about where its database lives; no bd spawn needed. */
-export interface StorageProfile {
+export interface StorageIdentity {
   folder: string;
   database: string;
   projectId: string;
@@ -17,11 +17,11 @@ export interface Collision {
   message: string;
 }
 
-const SHARED_FLAT = /^[ \t]*dolt\.shared-server:[ \t]*true\b/m;
-const SHARED_NESTED = /^dolt:[ \t]*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+shared-server:[ \t]*true\b/m;
+export const SHARED_FLAT = /^[ \t]*dolt\.shared-server:[ \t]*true\b/m;
+export const SHARED_NESTED = /^dolt:[ \t]*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+shared-server:[ \t]*true\b/m;
 
 /** Reads `<folder>/.beads/metadata.json` + `config.yaml`; undefined when the folder has no usable Beads project. */
-export function readStorageProfile(folder: string): StorageProfile | undefined {
+export function readStorageProfile(folder: string): StorageIdentity | undefined {
   let meta: Record<string, unknown>;
   try {
     meta = JSON.parse(fs.readFileSync(path.join(folder, '.beads', 'metadata.json'), 'utf8'));
@@ -52,8 +52,8 @@ export function readStorageProfile(folder: string): StorageProfile | undefined {
  * Folders that resolve to the same (server, database) under different project ids. A second project
  * initialised there silently re-stamps the database and locks the first out (docs/spikes/dolt-storage-modes.md Q3).
  */
-export function findCollisions(profiles: readonly StorageProfile[]): Collision[] {
-  const groups = new Map<string, StorageProfile[]>();
+export function findCollisions(profiles: readonly StorageIdentity[]): Collision[] {
+  const groups = new Map<string, StorageIdentity[]>();
   for (const p of profiles) {
     if (p.server === undefined) {
       continue;

@@ -408,3 +408,13 @@ Not built: the other distinct error kinds the spike proposed (`database not foun
 unreachable`, `Access denied`, `x509`); only the identity mismatch was in scope. Unverified, as in the
 spike: `aa-` vs `AA-` near-collisions and a data-less first project. The views still read only the first
 workspace folder, so this warns about the others rather than supporting them.
+
+### Built (bw-srza, 2026-10-05)
+
+`StorageProfile` detection, per-workspace spawn env and the distinct error kinds are built as the
+spike's Q5 proposed, with these choices: detection is a plain function over the two files (no YAML
+dependency; one config key is matched as a top-level line); "remote" means a persisted
+`dolt_server_host` (a managed per-repo server writes none, checked on bd 1.2.2), so a loopback
+external server is still remote; the password reaches only a remote profile and only the spawn
+env of that workspace's `bd`. `ensureReady`, `snapshotAuthority`, cross-folder collision warnings
+and the password-entry command are not built.

@@ -1,7 +1,8 @@
 import * as os from 'os';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
-import { findCollisions, readStorageProfile, StorageProfile } from './backend/storageCollision';
+import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
+import { workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { Launcher } from './dispatch/launcher';
@@ -85,7 +86,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Fresh reads, for decisions and writes: launch, takeover and verify must not act on a cached snapshot.
   const getRealBackend = () => {
     const folder = beadsFolder();
-    return folder ? new BdBackend(folder.uri.fsPath, execBd) : undefined;
+    return folder ? new BdBackend(folder.uri.fsPath, execBd, workspaceEnv(folder.uri.fsPath, context.secrets)) : undefined;
   };
   // One shared read of the bead store; every view and the stall monitor pull from it (bw-bhmc.1).
   const source = new SnapshotSource(getRealBackend);
@@ -227,7 +228,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Two folders on one shared-server database lock each other out: warn once per distinct collision (bw-qscg).
   const warnedCollisions = new Set<string>();
   const checkCollisions = () => {
-    const profiles = (vscode.workspace.workspaceFolders ?? []).map((f) => readStorageProfile(f.uri.fsPath)).filter((p): p is StorageProfile => !!p);
+    const profiles = (vscode.workspace.workspaceFolders ?? []).map((f) => readStorageProfile(f.uri.fsPath)).filter((p): p is StorageIdentity => !!p);
     for (const c of findCollisions(profiles)) {
       if (!warnedCollisions.has(c.message)) {
         warnedCollisions.add(c.message);

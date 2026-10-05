@@ -47,9 +47,11 @@ for lite dispatch also live in this repo
 - **The interface is designed from evidence.** Extend it for what a built feature needs, not
   ahead of it. v2 already maps Gas City's concepts; what Gas City exposes concretely (API routes,
   cancel and nudge, minimum bd version) is established before the Gas City backend is built.
-- **Storage modes *(not built)*.** The `bd` adapter must work over embedded, local-service and
-  remote-service Dolt. Proposed shape (`StorageProfile` detected from `.beads/metadata.json`, spawn
-  env per workspace, snapshot read path with a spawn fallback) and the evidence behind it:
+- **Storage modes *(partly built, bw-srza)*.** The `bd` adapter must work over embedded,
+  local-service and remote-service Dolt. Built: `StorageProfile` detected from
+  `.beads/metadata.json` + `config.yaml` without spawning bd, per-workspace spawn env, and distinct
+  error kinds (see [The `bd` adapter](#the-bd-adapter)). Not built: `ensureReady`, the snapshot
+  read-path strategy and cross-folder collision warnings. Shape and evidence:
   [spikes/dolt-storage-modes.md](../spikes/dolt-storage-modes.md#q5-proposed-adapter-storage-mode-shape-not-built).
 
 ## The `bd` adapter
@@ -58,7 +60,27 @@ for lite dispatch also live in this repo
   parsing and error mapping are unit-tested without `bd` installed; `execBd` is
   the real runner.
 - Errors are a typed `BackendError` with kind `bd-missing`, `no-workspace`,
-  `command-failed` or `bad-output`, so views can show a specific message.
+  `command-failed` or `bad-output`, so views can show a specific message. bd's stderr is further
+  mapped (`classifyBdFailure`, `src/backend/storageProfile.ts`) to `access-denied` (`Access denied`,
+  Error 1045), `tls` (`x509`, `must use SSL/TLS`), `unreachable` (`Dolt server unreachable`,
+  `i/o timeout`, refused), `database-not-found` (`database "x" not found on Dolt server`) and
+  `identity-mismatch` (`PROJECT IDENTITY MISMATCH`); anything else stays `command-failed`. The
+  patterns are bd 1.2.2's messages as the spike captured them, matched on the failure text only.
+- **Storage profile (bw-srza).** `detectStorageProfile(folder)` reads `metadata.json`
+  (`dolt_mode`, `dolt_database`, `project_id`, `dolt_server_host/user`) and the top-level
+  `dolt.shared-server: true` line of `config.yaml`: not `server` -> `embedded`; `server` with a
+  persisted `dolt_server_host` -> `remote-service` (bd 1.2.2 wrote no host for a managed per-repo
+  server, checked with `bd init --server`); otherwise `local-service`, `shared` or `per-repo`. The
+  port is never stored. A worktree's `root` is the main checkout, via the `.git` file's gitdir and
+  its `commondir`. A missing or unparseable `metadata.json` yields `embedded` with no project id.
+  `dolt_server_tls` is **UNVERIFIED** (not seen in any captured metadata; read only if present).
+- **Spawn env is per workspace.** `BdRunner` takes a fourth `env` argument; `BdBackend` takes an
+  optional `EnvProvider` resolved on every call, and `execBd` merges it over `process.env` for that
+  spawn only. `workspaceEnv(folder, context.secrets)` supplies it: only a `remote-service`
+  profile reads the password, from SecretStorage key `beadweaver.doltPassword:<main checkout root>`,
+  and injects `BEADS_DOLT_PASSWORD` (plus `BEADS_DOLT_SERVER_TLS=true` when the profile says TLS).
+  Nothing is exported to the extension host's own environment. **No command stores the password
+  yet**, so a remote workspace gets `access-denied` until one exists (follow-up bead).
 - **No-workspace is detected by the `.beads/` directory, not by `bd`**: outside
   a workspace `bd list --json` exits 0 and prints `[]` (plus warnings on
   stderr), which is indistinguishable from an empty workspace.
