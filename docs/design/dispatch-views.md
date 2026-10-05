@@ -277,7 +277,7 @@ City already has a concept, use theirs. Where neither has one, don't add one unl
 | Q11 | Where epic order lives | **bd priority on the epic**, nothing new. Gas City's dispatch order is `(priority, created_at, id)`, "priority-first, FIFO within a priority band", with no human ranking beyond bd priority (gascity `engdocs/architecture/dispatch.md`). Gas Town's `gt ready` sorts by priority (`internal/cmd/ready.go`). So epic rank = (epic priority, created_at, id). The picker shows **priority bands** (P0…P4), and "moving" an epic changes its priority. Consequence: two epics in the same band cannot be ordered by hand, only by age. No `epic_rank` metadata |
 | Q12 | Owning epic | **A new "Dispatch cockpit" epic** that blocks `bw-rfyv`. `bw-1wr` is superseded or narrowed |
 | Q13 | UI verb | **"Sling"**. Command ids are unchanged |
-| Q14 | Read path | **Build `SnapshotSource` on `bw-kyww`** (the export-snapshot adapter, decision bw-eyrh). `bw-kyww` blocks slice 0 |
+| Q14 | Read path | **Revised (user, 2026-10-05):** the read path is undecided until spike `bw-gwze` (storage modes: embedded, local service, remote service) settles it, and `bw-kyww` is now blocked by `bw-gwze`. `SnapshotSource` (`bw-bhmc.1`) sits behind a read interface, starts with one spawned `bd list` per change, and does not depend on `bw-kyww`. Replacing the drop-events window with defer-not-drop (R2) moves to `bw-kyww` or its replacement, because it depends on whether reads touch the watched files |
 | Q15 | Remove the built footprint enforcement (C1)? | **Yes**, as the first bead of the new epic. Disconnect the uses and keep `footprint.ts` and its tests, so reviving `bw-mafk` is cheap |
 | Q16 | Does `/bead` label in every repository? | **A config setting, default on in every repository** (user, 2026-10-05). Proposed mechanism: a per-workspace `bd config` key that the claim hook reads. An absent key means on. No new file |
 | Q17 | Keep effective priority (our invention, not Gas City's) | **Yes**, keep it. The v2 weighted score stays off until planner judgments exist (phase 6) |
@@ -382,7 +382,8 @@ authoritative; the list below is the pre-filing plan.
 - Under `bw-zywh` (Lite v0), each blocking the demo `bw-rfyv`: footprint removal `bw-zywh.2`,
   sling record `bw-zywh.3`, `/bead` labelling and merge gate `bw-zywh.4`.
 - Under `bw-bhmc`:
-  - foundations: snapshot adapter `bw-kyww` (moved in), refresh `.1`, model `.2`, sessions `.3`;
+  - foundations: refresh `.1` (read-path-agnostic), model `.2`, sessions `.3`; snapshot adapter
+    `bw-kyww` (moved in, blocked by spike `bw-gwze`; it no longer blocks `.1`);
   - trees and status: sidebar trees `.4`, needs-you `.5`, epics `.6`;
   - Dispatch panel: shell `.7`, graph `.8`, planner `.9`, epic map `.10` (related to `bw-1wr`),
     strip and walkthrough `.11`;
@@ -451,6 +452,12 @@ refreshed by bd after its own writes with `export.auto`) instead of spawning `bd
 0.8 s. R2's drop window can go, because reading the file does not touch `embeddeddolt`, so our
 reads cannot re-trigger the watcher. R4 narrows to watching the snapshot file plus the safety
 poll. R3, R5 and R6 stand. The rules below are as first written, against spawned `bd`.
+
+**Second note (later on 2026-10-05).** Spike `bw-gwze` reopens `bw-eyrh`: Phase 0 must support
+embedded, local-service and remote-service Dolt, and the read path (spawn, snapshot or pooled
+SQL) is its question 5. So R1, R3, R4 and R5 are built now, read-path-agnostic, behind
+`SnapshotSource`'s read interface (`bw-bhmc.1`). R2 waits for the read-path decision (`bw-kyww`,
+which is blocked by `bw-gwze`).
 
 **Design rules**
 
