@@ -72,8 +72,9 @@ for lite dispatch also live in this repo
   Free text (the close reason) goes to bd on **stdin** (`--reason-file -`; `BdRunner` takes an
   optional `stdin`), because the Windows shell would mangle quotes, `&` and `%` on the command
   line. Everything that is on the command line (ids, labels, metadata keys/values, statuses) is
-  validated against an inert character set before bd runs. Consequence: metadata values are
-  limited to `[A-Za-z0-9._:/@+-]` (no spaces or backslashes); lift this only with a real consumer.
+  validated against an inert character set before bd runs. A metadata value outside `[A-Za-z0-9._:/@+-]`
+  (the `verify` JSON record, bw-nwcg) is written to a temp file and passed as `--metadata @file`
+  (bd merges it into the existing metadata and stores the string as a string); the file is removed after.
   Verified end to end against real bd by running the compiled adapter with `execBd`.
 
 - **`list` is not truncated at 50 (bw-anju, bd 1.2.2).** `bd list --help` says

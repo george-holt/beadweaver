@@ -179,8 +179,10 @@ Windows shell, so quoting free text on the command line is unsafe, and bd exits 
 failure shapes, so exit codes alone prove nothing. Spec:
 [architecture.md](../design/architecture.md#the-bd-adapter).
 
-Revisit if: a consumer needs metadata values with spaces or backslashes (then pass them via
-`--metadata @file`, or quote for cmd.exe), or bd starts exiting non-zero for unknown ids.
+Revisit if: bd starts exiting non-zero for unknown ids. (The metadata-value trigger fired in
+bw-nwcg: `verifyBead`'s JSON record was rejected by the inert check, so `setMetadata` now sends
+non-inert values via `--metadata @file`; checked against real bd 2026-10-05 — it merges, and a
+JSON-looking string reads back as the identical string.)
 
 ## Launches are serialized per host; the dispatch-running label is the cap counter (2026-10-03, bw-phfp)
 

@@ -148,6 +148,23 @@ suite('BdBackend', () => {
       assert.deepStrictEqual(r.calls[0].args, ['update', 'bw-1', '--set-metadata', 'branch=bead/bw-1', '--json']);
     });
 
+    test('setMetadata carries a value the shell would mangle (a verify JSON record) in a --metadata file, not on the command line', async () => {
+      const value = JSON.stringify({ passed: false, reason: 'a "b" & %PATH%, c', at: '2026-10-05T00:00:00.000Z' });
+      let fileBody = '';
+      let file = '';
+      const run: BdRunner = async (args) => {
+        const flag = args.indexOf('--metadata');
+        assert.notStrictEqual(flag, -1, `expected --metadata in ${args.join(' ')}`);
+        assert.ok(!args.some((a) => a.includes('&')), 'the value must not reach the command line');
+        file = args[flag + 1].replace(/^@/, '');
+        fileBody = fs.readFileSync(file, 'utf8');
+        return { stdout: issueResult({ metadata: { verify: JSON.parse(fileBody).verify } }) };
+      };
+      await new BdBackend(workspace(), run).setMetadata('bw-1', 'verify', value);
+      assert.deepStrictEqual(JSON.parse(fileBody), { verify: value });
+      assert.ok(!fs.existsSync(file), 'the temp file is removed afterwards');
+    });
+
     test('setMetadata is bad-output when the value did not take', async () => {
       const r = recorder(issueResult({ metadata: { branch: 'other' } }));
       await assert.rejects(
@@ -224,7 +241,6 @@ ${text}` }));
       await bad(b.addLabel('bw-1', 'x & calc'));
       await bad(b.removeLabel('bw-1', '-rf'));
       await bad(b.setMetadata('bw-1', 'k y', 'v'));
-      await bad(b.setMetadata('bw-1', 'k', 'v & calc'));
       await bad(b.setStatus('bw-1', 'open & calc'));
       await bad(b.close('bw-1 & calc', 'r'));
       assert.strictEqual(r.calls.length, 0);

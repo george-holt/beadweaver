@@ -1,5 +1,6 @@
 import { execFile } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { BackendError, Issue, IssueBackend } from './types';
 
@@ -16,6 +17,7 @@ export type BdRunner = (args: string[], cwd: string, stdin?: string) => Promise<
 const INERT_ID = /^[A-Za-z0-9._-]+$/;
 const INERT_WORD = /^[A-Za-z0-9_][A-Za-z0-9._:/@+-]*$/;
 const INERT_VALUE = /^[A-Za-z0-9._:/@+-]+$/;
+const INERT_FILE_ARG = /^@[A-Za-z0-9._:/\\@+-]+$/;
 
 function inert(re: RegExp, what: string, value: string): string {
   if (!re.test(value)) {
@@ -57,12 +59,27 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'label remove', (r) => r.status === 'removed' && r.label === label);
   }
 
+  /**
+   * An inert value goes on the command line; anything else (a JSON record) goes in a temp file read
+   * with `--metadata @file`, which merges into the issue's metadata and stores a string as a string.
+   */
   async setMetadata(id: string, key: string, value: string): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     inert(INERT_ID, 'metadata key', key);
-    inert(INERT_VALUE, 'metadata value', value);
-    const result = await this.write(['update', id, '--set-metadata', `${key}=${value}`, '--json']);
-    this.expect(result, 'update --set-metadata', (r) => (r.metadata as Record<string, unknown> | undefined)?.[key] === value);
+    const confirms = (r: Record<string, unknown>) => (r.metadata as Record<string, unknown> | undefined)?.[key] === value;
+    if (INERT_VALUE.test(value)) {
+      this.expect(await this.write(['update', id, '--set-metadata', `${key}=${value}`, '--json']), 'update --set-metadata', confirms);
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-meta-'));
+    try {
+      const file = path.join(dir, 'metadata.json');
+      inert(INERT_FILE_ARG, 'metadata file path', `@${file}`);
+      fs.writeFileSync(file, JSON.stringify({ [key]: value }));
+      this.expect(await this.write(['update', id, '--metadata', `@${file}`, '--json']), 'update --metadata', confirms);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   async setStatus(id: string, status: string): Promise<void> {
