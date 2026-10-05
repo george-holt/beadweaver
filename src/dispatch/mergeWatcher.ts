@@ -6,7 +6,7 @@
  */
 
 import { Issue, IssueBackend } from '../backend/types';
-import { isDispatchLabel, LABEL_NEEDS_MERGE } from './conventions';
+import { isDispatchLabel, LABEL_NEEDS_MERGE, META_MERGED_UNVERIFIED } from './conventions';
 
 export interface MergeGit {
   /**
@@ -16,7 +16,7 @@ export interface MergeGit {
   mergeCommit(branch: string): Promise<string | undefined>;
 }
 
-export type MergeBackend = Pick<IssueBackend, 'close' | 'removeLabel'>;
+export type MergeBackend = Pick<IssueBackend, 'close' | 'removeLabel' | 'setMetadata'>;
 
 export type MergeOutcome =
   | { kind: 'closed'; id: string; commit: string }
@@ -48,6 +48,10 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
         await backend.removeLabel(issue.id, LABEL_NEEDS_MERGE);
         outcomes.push({ kind: 'closed', id: issue.id, commit });
       } else {
+        if (issue.metadata?.[META_MERGED_UNVERIFIED] === commit) {
+          continue; // already flagged: stamping again would only re-trigger every watcher
+        }
+        await backend.setMetadata(issue.id, META_MERGED_UNVERIFIED, commit);
         outcomes.push({
           kind: 'flagged',
           id: issue.id,
@@ -60,4 +64,65 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
     }
   }
   return outcomes;
+}
+
+/**
+ * Runs `watchMerges` over the held beads of each snapshot. Passes never overlap (a change during
+ * a pass queues one trailing pass), and a flagged or error outcome is reported once: a flagged bead
+ * is stamped so the next pass skips it, an error is remembered until it changes or goes away.
+ */
+export class MergeWatch {
+  private running: Promise<void> | undefined;
+  private trailing: readonly Issue[] | undefined;
+  private reportedErrors = new Map<string, string>();
+
+  /** @param report called with a human-readable line for each new flagged or error outcome */
+  constructor(
+    private readonly getBackend: () => MergeBackend | undefined,
+    private readonly git: MergeGit,
+    private readonly report: (message: string) => void,
+  ) {}
+
+  /** Resolves when the pass for `issues` (and any pass queued behind it) is done. */
+  check(issues: readonly Issue[]): Promise<void> {
+    if (this.running) {
+      this.trailing = issues;
+      return this.running;
+    }
+    const run = (async () => {
+      try {
+        let next: readonly Issue[] | undefined = issues;
+        while (next) {
+          this.trailing = undefined;
+          await this.pass(next);
+          next = this.trailing;
+        }
+      } finally {
+        this.running = undefined;
+      }
+    })();
+    this.running = run;
+    return run;
+  }
+
+  private async pass(issues: readonly Issue[]): Promise<void> {
+    const backend = this.getBackend();
+    if (!backend) {
+      return;
+    }
+    const held = issues.filter((i) => i.status !== 'closed');
+    const outcomes = await watchMerges(held, backend, this.git);
+    const stillFailing = new Map<string, string>();
+    for (const o of outcomes) {
+      if (o.kind === 'flagged') {
+        this.report(o.message);
+      } else if (o.kind === 'error') {
+        stillFailing.set(o.id, o.message);
+        if (this.reportedErrors.get(o.id) !== o.message) {
+          this.report(`Merge check of ${o.id} failed: ${o.message}`);
+        }
+      }
+    }
+    this.reportedErrors = stillFailing;
+  }
 }

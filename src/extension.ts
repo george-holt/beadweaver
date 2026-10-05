@@ -5,6 +5,8 @@ import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
+import { gitMergeGit } from './dispatch/mergeGit';
+import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
 import { Issue } from './backend/types';
@@ -195,12 +197,28 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   });
   stallMonitor.start();
   const inboxFor = (issues: readonly Issue[], stalledIds: readonly string[] = stallMonitor.stalled()) => buildInbox(issues, stalledIds);
+  // Merge watcher: each snapshot change (the .beads watcher and the safety poll both feed it) checks held beads' branches against main.
+  const mergeWatch = new MergeWatch(
+    getBackend,
+    // Resolved per call: the workspace folder can change after activation.
+    { mergeCommit: (branch) => gitMergeGit(beadsFolder()?.uri.fsPath ?? '.').mergeCommit(branch) },
+    (m) => void vscode.window.showWarningMessage(m),
+  );
+  const checkMerges = async () => {
+    try {
+      await mergeWatch.check(await source.get());
+    } catch {
+      // an unreadable snapshot is the views' error to show, not the merge watcher's
+    }
+  };
   let watching = watchBeads(source);
   source.startSafetyPoll(CHECK_EVERY_MS);
+  void checkMerges();
 
   context.subscriptions.push(
     source,
     provider,
+    source.onDidChange(() => void checkMerges()),
     { dispose: () => stallMonitor.stop() },
     { dispose: () => watching.dispose() },
     vscode.window.createTreeView('beadweaver.issues', { treeDataProvider: provider }),

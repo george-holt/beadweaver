@@ -1,5 +1,6 @@
 import * as assert from 'assert';
-import { watchMerges, MergeGit, MergeBackend } from '../../../dispatch/mergeWatcher';
+import { watchMerges, MergeWatch, MergeGit, MergeBackend } from '../../../dispatch/mergeWatcher';
+import { buildInbox } from '../../../views/inboxModel';
 import { Issue } from '../../../backend/types';
 
 function held(id: string, label: string, over: Partial<Issue> = {}): Issue {
@@ -27,6 +28,9 @@ function fakeBackend(calls: string[] = [], failClose?: string): MergeBackend {
     async removeLabel(id, label) {
       calls.push(`unlabel ${id} ${label}`);
     },
+    async setMetadata(id, key, value) {
+      calls.push(`meta ${id} ${key}=${value}`);
+    },
   };
 }
 
@@ -47,7 +51,7 @@ suite('watchMerges', () => {
       assert.strictEqual(out.length, 1);
       assert.deepStrictEqual({ kind: out[0].kind, id: out[0].id }, { kind: 'flagged', id: 'bw-b' });
       assert.match((out[0] as { message: string }).message, /merged, acceptance criteria not confirmed.*def5678/);
-      assert.deepStrictEqual(calls, [], label);
+      assert.deepStrictEqual(calls, ['meta bw-b merged_unverified=def5678'], label); // the stamp is the only write
     }
   });
 
@@ -85,5 +89,62 @@ suite('watchMerges', () => {
     );
     assert.deepStrictEqual(out.map((o) => [o.kind, o.id]), [['error', 'bw-h'], ['closed', 'bw-i']]);
     assert.match((out[0] as { message: string }).message, /bd refused/);
+  });
+});
+
+suite('watchMerges: flagging', () => {
+  test('a flagged bead gets merged_unverified stamped with the commit; an already-stamped one is left alone', async () => {
+    const calls: string[] = [];
+    const stamped = held('bw-s', 'dispatch-running', { metadata: { merged_unverified: 'abc1234' } });
+    const out = await watchMerges([held('bw-r', 'dispatch-running'), stamped], fakeBackend(calls), fakeGit({ 'bead/bw-r': 'abc1234', 'bead/bw-s': 'abc1234' }));
+    assert.deepStrictEqual(calls, ['meta bw-r merged_unverified=abc1234']);
+    assert.deepStrictEqual(out.map((o) => [o.kind, o.id]), [['flagged', 'bw-r']]);
+  });
+});
+
+suite('MergeWatch (wired pass)', () => {
+  test('closes a merged needs-merge bead and puts a merged non-needs-merge bead in the inbox model', async () => {
+    const beads: Issue[] = [
+      held('bw-n', 'dispatch-needs-merge'),
+      held('bw-u', 'dispatch-running'),
+      held('bw-x', 'dispatch-running'),
+      held('bw-z', 'dispatch-running', { status: 'closed' }),
+    ];
+    const asked: string[] = [];
+    const backend: MergeBackend = {
+      async close(id) {
+        beads.find((b) => b.id === id)!.status = 'closed';
+      },
+      async removeLabel(id, label) {
+        const b = beads.find((x) => x.id === id)!;
+        b.labels = (b.labels ?? []).filter((l) => l !== label);
+      },
+      async setMetadata(id, key, value) {
+        const b = beads.find((x) => x.id === id)!;
+        b.metadata = { ...b.metadata, [key]: value };
+      },
+    };
+    const reports: string[] = [];
+    const watch = new MergeWatch(() => backend, fakeGit({ 'bead/bw-n': 'c1', 'bead/bw-u': 'c2', 'bead/bw-z': 'c3' }, asked), (m) => reports.push(m));
+    await watch.check(beads);
+    assert.strictEqual(beads.find((b) => b.id === 'bw-n')!.status, 'closed');
+    assert.ok(!asked.includes('bead/bw-z'), 'closed beads are not asked about');
+    const merged = buildInbox(beads).find((c) => c.kind === 'merged-unverified')!.items;
+    assert.deepStrictEqual(merged.map((i) => i.id), ['bw-u']);
+    assert.strictEqual(reports.length, 1);
+    assert.match(reports[0], /bw-u/);
+    await watch.check(beads); // second pass: nothing new to say
+    assert.strictEqual(reports.length, 1);
+  });
+
+  test('an error is reported once, not on every pass', async () => {
+    const reports: string[] = [];
+    const bad: MergeGit = { async mergeCommit() { throw new Error('git exploded'); } };
+    const watch = new MergeWatch(() => fakeBackend(), bad, (m) => reports.push(m));
+    const beads = [held('bw-e', 'dispatch-running')];
+    await watch.check(beads);
+    await watch.check(beads);
+    assert.strictEqual(reports.length, 1);
+    assert.match(reports[0], /git exploded/);
   });
 });
