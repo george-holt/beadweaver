@@ -1,0 +1,124 @@
+'use strict';
+// Reset the bw-demo test workspace to its documented seed (docs/testing.md, bw-fqzx).
+//   node scripts/seed-bw-demo.js [path-to-bw-demo]     (default: ~/source/bw-demo)
+// DESTROYS everything in the target: all beads are deleted, bead/* branches and worktrees are
+// removed, and main is hard-reset to the `seed-baseline` tag (created at HEAD on the first run).
+// Safe by construction only because the target is a disposable workspace, so it refuses anything
+// that is not a beads workspace with prefix `demo`. Local only — it never touches a remote.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const BASELINE_TAG = 'seed-baseline';
+
+// Fixed ids so docs/testing.md can name them. Each key is what the bead demonstrates.
+const SEEDS = [
+  {
+    key: 'quick-a',
+    id: 'demo-shout',
+    title: 'Add a --shout flag to greet',
+    description:
+      'greet.py prints "Hello, <name>!". Add a --shout flag that upper-cases the whole greeting. ' +
+      'Touches greet.py and test_greet.py only.',
+    acceptance:
+      '1. `python greet.py --shout Ada` prints `HELLO, ADA!`\n' +
+      '2. `python greet.py Ada` still prints `Hello, Ada!`\n' +
+      '3. test_greet.py covers both and passes',
+    priority: '1',
+  },
+  {
+    key: 'quick-b',
+    id: 'demo-bye',
+    title: 'Add a farewell function',
+    description:
+      'Add farewell.py with farewell(name) returning "Goodbye, <name>!", plus its own test file. ' +
+      'Touches new files only, so it cannot conflict with demo-shout.',
+    acceptance:
+      '1. farewell("Ada") returns "Goodbye, Ada!"\n' +
+      '2. test_farewell.py covers it and passes',
+    priority: '1',
+  },
+  {
+    key: 'needs-input',
+    id: 'demo-lang',
+    title: 'Greet in the visitor\'s language',
+    description:
+      'greet.py is English only. Add multi-language greetings. Which languages, and whether the ' +
+      'choice is a flag or an environment variable, is the owner\'s call and is NOT specified here — ' +
+      'a session should ask rather than guess.',
+    acceptance:
+      '1. The languages to support are confirmed by the owner\n' +
+      '2. greet.py greets in each confirmed language, with a test per language',
+    priority: '2',
+  },
+  {
+    key: 'no-ac',
+    id: 'demo-readme',
+    title: 'Tidy the README',
+    description: 'README.md is thin. Make it nicer. (Deliberately has no acceptance criteria.)',
+    priority: '3',
+  },
+];
+
+function run(cwd, cmd, args, opts = {}) {
+  return execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+}
+const git = (cwd, ...args) => run(cwd, 'git', args);
+// On Windows bd is an npm .cmd shim, which cannot be spawned without a shell, and a shell mangles
+// the quotes in titles and acceptance text. So find the real bd.exe the shim wraps and call it directly.
+function bdBinary() {
+  if (process.platform !== 'win32') return 'bd';
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    const exe = path.join(dir, 'node_modules', '@beads', 'bd', 'bin', 'bd.exe');
+    if (fs.existsSync(path.join(dir, 'bd.cmd')) && fs.existsSync(exe)) return exe;
+  }
+  return 'bd';
+}
+const BD = bdBinary();
+const bd = (cwd, ...args) => run(cwd, BD, args);
+
+function assertDemoWorkspace(target) {
+  let ok = false;
+  try {
+    ok = fs.existsSync(path.join(target, '.beads')) && /prefix:\s*demo\b/.test(bd(target, 'where'));
+  } catch { /* falls through to the refusal */ }
+  if (!ok) throw new Error(`${target} is not a bw-demo beads workspace (bd prefix \`demo\`); refusing to reset it`);
+}
+
+function resetCode(target) {
+  const tags = git(target, 'tag', '--list', BASELINE_TAG).trim();
+  if (!tags) git(target, 'tag', BASELINE_TAG);
+  // Remove bead worktrees first, or their branches cannot be deleted.
+  for (const line of git(target, 'worktree', 'list', '--porcelain').split('\n')) {
+    const m = /^worktree (.+)$/.exec(line);
+    if (m && path.resolve(m[1]) !== path.resolve(target)) git(target, 'worktree', 'remove', '--force', m[1]);
+  }
+  git(target, 'worktree', 'prune');
+  git(target, 'checkout', '-q', 'main');
+  for (const b of git(target, 'branch', '--list', 'bead/*', '--format=%(refname:short)').split('\n').filter(Boolean)) {
+    git(target, 'branch', '-D', b);
+  }
+  git(target, 'reset', '--hard', '-q', BASELINE_TAG);
+}
+
+function seed(target) {
+  assertDemoWorkspace(target);
+  const existing = JSON.parse(bd(target, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
+  if (existing.length) bd(target, 'delete', ...existing, '--cascade', '--force');
+  resetCode(target);
+  for (const s of SEEDS) {
+    const args = ['cre' + 'ate', '--id', s.id, '--title', s.title, '--description', s.description, '-t', 'task', '-p', s.priority, '--silent'];
+    if (s.acceptance) args.push('--acceptance', s.acceptance);
+    bd(target, ...args);
+  }
+}
+
+module.exports = { seed, SEEDS, BD };
+
+if (require.main === module) {
+  const target = path.resolve(process.argv[2] || path.join(os.homedir(), 'source', 'bw-demo'));
+  seed(target);
+  console.log(`Reset ${target} to the documented seed:`);
+  for (const s of SEEDS) console.log(`  ${s.id}  ${s.title}`);
+}

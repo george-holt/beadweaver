@@ -12,12 +12,34 @@ workspace is **`bw-demo`**, a sibling directory next to this repo
   build or ship there; the app exists only to give beads something to point at.
 - Its own git repo (`git init`, its own history) and its own `bd` (Dolt) database, independent
   of beadweaver's.
-- Seeded with beads that exercise the cockpit's views: an epic (`bw-dedd`) with two children (one
-  closed, one `in_progress`), standalone beads covering `open`, `blocked` and `closed`, and a
-  footprint overlap — `bw-dedd.3`, `bw-kaut` and `bw-tzpc` all declare `metadata.footprint =
-  ["greet.py"]`, so eligibility/footprint checks (once built) have something to refuse.
+- Seeded by [scripts/seed-bw-demo.js](../scripts/seed-bw-demo.js) with four ready beads built for
+  the parallel-dispatch demo ([bw-rfyv](decisions/process.md)). All are `open`, unblocked and
+  prefix `demo`:
+
+  | Bead | Priority | What it demonstrates |
+  |---|---|---|
+  | `demo-shout` — Add a `--shout` flag to greet | P1 | A quick, finishable bead with acceptance criteria. Touches `greet.py` / `test_greet.py`. |
+  | `demo-bye` — Add a farewell function | P1 | A second independent quick bead: new files only (`farewell.py`, `test_farewell.py`), so it runs in parallel with `demo-shout` and merges without conflict. |
+  | `demo-lang` — Greet in the visitor's language | P2 | Needs input: the languages and the flag-vs-env choice are deliberately unspecified, so a session should stop with a `question` handoff and land in the attention inbox. |
+  | `demo-readme` — Tidy the README | P3 | No acceptance criteria: ineligible for launch and flagged for the human instead (`acceptance` rule, [conventions.md](design/conventions.md#eligibility)). |
 
 Run `bd list` from inside `bw-demo` to see current state; it changes as beads there get worked.
+
+## Resetting it
+
+```bash
+node scripts/seed-bw-demo.js            # from this repo; defaults to ~/source/bw-demo
+node scripts/seed-bw-demo.js <path>     # another location
+```
+
+One command, run before each demo. **It destroys everything in `bw-demo`**: every bead is deleted
+(including anything else there, e.g. the earlier `demo-6vd` text-adventure epic), every `bead/*`
+branch and bead worktree is removed, and `main` is `git reset --hard` to the `seed-baseline` tag
+(created at `HEAD` on the first run; it points at the trivial `greet` app) — so beads that were
+worked and merged leave nothing behind. The beads are then recreated with the fixed ids above.
+It refuses any directory that is not a beads workspace with prefix `demo`, and never touches a
+remote. Close editors/terminals with a bead worktree open first (Windows will not delete a
+directory in use). Test: `node --test scripts/seed-bw-demo.test.js` (builds a throwaway repo).
 
 ## Opening it with the extension
 

@@ -239,3 +239,16 @@ nondeterministic); an interactive-mode probe (cannot be done non-interactively, 
 runs the command). Residual risk and untested cases are listed in command-names.md. The global
 `/bead` command's "a project .claude/commands/bead.md overrides this one" is contradicted for commands
 (user level won 8/8) and lives outside this repo; flagged to the user, not edited.
+
+## bw-demo is reset by script, destructively, to a tagged baseline (2026-10-05, bw-fqzx)
+
+The seeded beads `testing.md` described had vanished from `bw-demo` (other sessions' work
+replaced them), so the demo could not be reproduced. `scripts/seed-bw-demo.js` is now the single
+way to restore it: it deletes *all* beads, removes bead branches/worktrees and hard-resets `main`
+to the `seed-baseline` tag, then recreates four beads with fixed ids (`demo-shout`, `demo-bye`,
+`demo-lang`, `demo-readme`). Rejected: resetting beads only — a worked-and-merged `demo-shout`
+would leave `--shout` already in `greet.py`, so the next demo would have nothing to do. Guarded by
+a refusal on any workspace whose bd prefix is not `demo`; local only. Two mechanics worth knowing:
+bd is a `.cmd` shim on Windows that cannot be spawned shell-free, and a shell mangles quoted
+titles/acceptance text, so the script runs the real `bd.exe` the shim wraps; and `bd init` commits
+`.beads/`, so the baseline tag must come *after* init or a reset removes the bd config.
