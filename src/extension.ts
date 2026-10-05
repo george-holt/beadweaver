@@ -195,6 +195,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const r = await l.launch(target);
       if (!r.launched) {
         void vscode.window.showWarningMessage(`Not launched: ${r.message}`);
+      } else if (r.recordError) {
+        void vscode.window.showWarningMessage(`Launched, but ${r.recordError}`);
       }
     } catch (err) {
       void vscode.window.showErrorMessage(`Launch of ${target} failed: ${(err as Error).message}`);

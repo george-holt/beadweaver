@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { DISPATCH_LABELS, HANDOFF_KEYS, LABEL_DRAFT, META_FOOTPRINT, isDispatchLabel } from '../../../dispatch/conventions';
+import { DISPATCH_LABELS, HANDOFF_KEYS, LABEL_DRAFT, META_FOOTPRINT, META_SLING, SlingRecord, decodeSling, encodeSling, isDispatchLabel } from '../../../dispatch/conventions';
 
 suite('dispatch conventions', () => {
   test('constants match docs/design/conventions.md', () => {
@@ -20,5 +20,34 @@ suite('dispatch conventions', () => {
     assert.strictEqual(isDispatchLabel('dispatch-future-state'), true);
     assert.strictEqual(isDispatchLabel('draft'), false);
     assert.strictEqual(isDispatchLabel('pool:gpu'), false);
+  });
+
+  test('sling record: key name, and an encoding inside the adapter charset that round-trips', () => {
+    assert.strictEqual(META_SLING, 'dispatch_sling');
+    const charset = /^[A-Za-z0-9._:/@+-]+$/;
+    const at = '2026-10-05T12:00:00.000Z';
+    const cases: SlingRecord[] = [
+      { at },
+      { at, rank: 3 },
+      { at, score: { priority: 2, age_days: 0.5, neg: -1.25, tiny: 1e-7, big: 1e21 } },
+      { at, rank: 1, score: { a: 0 } },
+    ];
+    for (const rec of cases) {
+      const text = encodeSling(rec);
+      assert.match(text, charset);
+      assert.deepStrictEqual(decodeSling(text), rec);
+    }
+  });
+
+  test('encodeSling rejects what it cannot round-trip; decodeSling returns undefined for foreign text', () => {
+    const at = '2026-10-05T12:00:00.000Z';
+    assert.throws(() => encodeSling({ at, rank: 0 }));
+    assert.throws(() => encodeSling({ at, rank: 1.5 }));
+    assert.throws(() => encodeSling({ at, score: { 'bad name': 1 } }));
+    assert.throws(() => encodeSling({ at, score: { x: NaN } }));
+    assert.throws(() => encodeSling({ at: 'yesterday' }));
+    assert.strictEqual(decodeSling('garbage'), undefined);
+    assert.strictEqual(decodeSling(''), undefined);
+    assert.strictEqual(decodeSling(undefined), undefined);
   });
 });

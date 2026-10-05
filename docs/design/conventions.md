@@ -76,6 +76,18 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   (refuse `ineligible`, naming every reason); refuse `cap` if the beads labelled `dispatch-running`
   number `beadweaver.lite.maxSessions` (default 2) or more; write `dispatch-running`; open the
   terminal. If opening the terminal throws, the label is removed again.
+- **Sling record** (bw-zywh.3): after the terminal opens, the launch writes metadata `dispatch_sling`
+  and reads it back. A refused launch, or one whose terminal failed to open, writes none. Format:
+  `<UTC ISO time>[/r<rank>][/<name>:<number>...]`, e.g. `2026-10-05T12:00:00.000Z/r2/priority:1/age_days:3.5`.
+  It is not JSON because the adapter limits metadata values to `[A-Za-z0-9._:/@+-]` (see
+  [architecture.md](architecture.md)); `rank` is a 1-based integer and each score component name
+  matches `[A-Za-z0-9_]+` with a finite number. `Launcher.launch(id, {rank?, score?})` takes the
+  optional fields; the dispatch model supplies them once it exists (until then only the time is
+  recorded). `encodeSling`/`decodeSling` in `src/dispatch/conventions.ts` are the only codec. If the
+  record cannot be written or does not read back, the session is kept and `LaunchResult.recordError`
+  says so (rolling back a running session for lost metadata would be worse); the extension shows
+  it as a warning. This gives the override-rate metric from bead data alone, and `/bead` labelling
+  and the merge gate (bw-zywh.4) key on its presence ([dispatch-views Q6, Q10](dispatch-views.md)).
 - **Race guard:** launches run one at a time per extension host, and the re-read happens inside
   that queue immediately before the label write, so a second launch sees the first's label (held
   state, cap count) and is refused. Limit: two VS Code windows on one repo can still

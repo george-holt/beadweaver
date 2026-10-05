@@ -45,3 +45,65 @@ export const META_FAILURE_REASON = 'failure_reason';
  * without having been `dispatch-needs-merge`: "merged, acceptance criteria not confirmed".
  */
 export const META_MERGED_UNVERIFIED = 'merged_unverified';
+
+/** metadata key holding the sling record: when a launch happened, and its rank and score breakdown. */
+export const META_SLING = 'dispatch_sling';
+
+/** What the dispatcher knew when it launched a bead. `rank` is 1-based; `score` maps component name to value. */
+export interface SlingRecord {
+  at: string;
+  rank?: number;
+  score?: Record<string, number>;
+}
+
+const SLING_NAME = /^[A-Za-z0-9_]+$/;
+const SLING_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+/**
+ * Encode for `bd update --set-metadata`, whose adapter limits values to `[A-Za-z0-9._:/@+-]`
+ * (no JSON braces, quotes or commas): `<iso-time>[/r<rank>][/<name>:<number>...]`, `/`-separated.
+ * Numbers use JS `String(n)`, which round-trips through `Number()`. Throws on anything that would not.
+ */
+export function encodeSling(rec: SlingRecord): string {
+  if (!SLING_AT.test(rec.at)) {
+    throw new Error(`sling time is not a UTC ISO timestamp: ${rec.at}`);
+  }
+  const parts = [rec.at];
+  if (rec.rank !== undefined) {
+    if (!Number.isInteger(rec.rank) || rec.rank < 1) {
+      throw new Error(`sling rank must be a positive integer: ${rec.rank}`);
+    }
+    parts.push(`r${rec.rank}`);
+  }
+  for (const [name, value] of Object.entries(rec.score ?? {})) {
+    if (!SLING_NAME.test(name) || !Number.isFinite(value)) {
+      throw new Error(`sling score component not encodable: ${name}=${value}`);
+    }
+    parts.push(`${name}:${value}`);
+  }
+  return parts.join('/');
+}
+
+/** Inverse of `encodeSling`; undefined for absent or foreign text. */
+export function decodeSling(text: string | undefined): SlingRecord | undefined {
+  if (!text) {
+    return undefined;
+  }
+  const [at, ...rest] = text.split('/');
+  if (!SLING_AT.test(at)) {
+    return undefined;
+  }
+  const rec: SlingRecord = { at };
+  for (const part of rest) {
+    const rank = /^r(\d+)$/.exec(part);
+    const comp = /^([A-Za-z0-9_]+):(.+)$/.exec(part);
+    if (rank && rec.rank === undefined) {
+      rec.rank = Number(rank[1]);
+    } else if (comp && Number.isFinite(Number(comp[2]))) {
+      (rec.score ??= {})[comp[1]] = Number(comp[2]);
+    } else {
+      return undefined;
+    }
+  }
+  return rec;
+}

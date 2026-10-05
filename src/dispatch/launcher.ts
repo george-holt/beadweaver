@@ -11,10 +11,10 @@
  */
 
 import { BackendError, Issue, IssueBackend } from '../backend/types';
-import { isDispatchLabel, LABEL_HUMAN, LABEL_RUNNING } from './conventions';
+import { encodeSling, isDispatchLabel, LABEL_HUMAN, LABEL_RUNNING, META_SLING, SlingRecord } from './conventions';
 import { checkEligibility } from './eligibility';
 
-export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel'>;
+export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
 
 /** The terminal side. `open` may throw; `focus` returns false when no live session terminal exists for the bead. */
 export interface SessionTerminals {
@@ -25,7 +25,11 @@ export interface SessionTerminals {
 export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap';
 export type TakeoverRefusal = 'not-dispatched' | 'no-terminal';
 
-export type LaunchResult = { launched: true } | { launched: false; reason: LaunchRefusal; message: string };
+/** What the dispatch model knew when it picked this bead; recorded in the sling record. */
+export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
+
+/** `recordError` is set when the launch happened but its sling record could not be written or read back. */
+export type LaunchResult = { launched: true; recordError?: string } | { launched: false; reason: LaunchRefusal; message: string };
 export type TakeoverResult = { tookOver: true } | { tookOver: false; reason: TakeoverRefusal; message: string };
 
 /** The id goes into a shell command line, so it must be inert (and not read as a flag). */
@@ -48,9 +52,9 @@ export class Launcher {
     private readonly maxSessions: () => number,
   ) {}
 
-  async launch(id: string): Promise<LaunchResult> {
+  async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
     safeId(id);
-    return this.serialized(() => this.doLaunch(id));
+    return this.serialized(() => this.doLaunch(id, context));
   }
 
   async takeover(id: string): Promise<TakeoverResult> {
@@ -64,7 +68,7 @@ export class Launcher {
     return run;
   }
 
-  private async doLaunch(id: string): Promise<LaunchResult> {
+  private async doLaunch(id: string, context: SlingContext): Promise<LaunchResult> {
     const [ready, all] = await Promise.all([this.backend.ready(), this.backend.list()]);
     const held = all.filter(isHeld);
 
@@ -90,7 +94,22 @@ export class Launcher {
       await this.backend.removeLabel(id, LABEL_RUNNING);
       throw err;
     }
-    return { launched: true };
+    return this.recordSling(id, context);
+  }
+
+  /** Only reached after a session opened. A failure is reported, not thrown: the session already exists. */
+  private async recordSling(id: string, context: SlingContext): Promise<LaunchResult> {
+    try {
+      const record = encodeSling({ at: new Date().toISOString(), ...context });
+      await this.backend.setMetadata(id, META_SLING, record);
+      const back = await this.backend.show(id);
+      if (back.metadata?.[META_SLING] !== record) {
+        throw new Error('did not read back');
+      }
+      return { launched: true };
+    } catch (err) {
+      return { launched: true, recordError: `${META_SLING} not recorded for ${id}: ${err instanceof Error ? err.message : String(err)}` };
+    }
   }
 
   private async doTakeover(id: string): Promise<TakeoverResult> {

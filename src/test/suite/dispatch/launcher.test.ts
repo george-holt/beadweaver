@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
+import { META_SLING, decodeSling } from '../../../dispatch/conventions';
 import { Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
@@ -19,7 +20,10 @@ function bead(id: string, over: Partial<Issue> = {}): Issue {
 /** Stateful in-memory bd: every call yields to the event loop so concurrent launches really interleave. */
 class FakeBackend implements LauncherBackend {
   readonly writes: string[] = [];
+  readonly metaWrites: string[] = [];
   failAdd = false;
+  failSet = false;
+  dropSet = false;
   constructor(readonly beads: Issue[]) {}
   private async tick<T>(v: T): Promise<T> {
     await new Promise((r) => setImmediate(r));
@@ -43,6 +47,18 @@ class FakeBackend implements LauncherBackend {
     const b = this.beads.find((x) => x.id === id)!;
     b.labels = [...(b.labels ?? []), label];
     b.status = 'in_progress';
+  }
+  /** Enforces the real adapter's value charset (src/backend/bdBackend.ts INERT_VALUE), so a violating encoding fails here. */
+  async setMetadata(id: string, key: string, value: string) {
+    await new Promise((r) => setImmediate(r));
+    if (this.failSet || !/^[A-Za-z0-9._:/@+-]+$/.test(value)) {
+      throw new Error('metadata write refused');
+    }
+    this.metaWrites.push(`${id} ${key}`);
+    if (!this.dropSet) {
+      const b = this.beads.find((x) => x.id === id)!;
+      b.metadata = { ...(b.metadata ?? {}), [key]: value };
+    }
   }
   async removeLabel(id: string, label: string) {
     await new Promise((r) => setImmediate(r));
@@ -81,6 +97,50 @@ const reason = (r: unknown) => (r as { reason: string }).reason;
 const message = (r: unknown) => (r as { message: string }).message;
 
 suite('Launcher.launch', () => {
+  test('a successful launch records dispatch_sling with the launch time, read back', async () => {
+    const { backend, launcher } = setup([bead('bw-a')]);
+    const before = Date.now();
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    const rec = decodeSling(String(backend.beads[0].metadata?.[META_SLING]));
+    assert.deepStrictEqual(backend.metaWrites, ['bw-a dispatch_sling']);
+    assert.ok(rec, 'record present and decodable');
+    assert.ok(Date.parse(rec.at) >= before && Date.parse(rec.at) <= Date.now());
+    assert.strictEqual(rec.rank, undefined);
+    assert.strictEqual(rec.score, undefined);
+  });
+
+  test('launch records the rank and score breakdown when given', async () => {
+    const { backend, launcher } = setup([bead('bw-a')]);
+    await launcher.launch('bw-a', { rank: 2, score: { priority: 1, age_days: 3.5 } });
+    const rec = decodeSling(String(backend.beads[0].metadata?.[META_SLING]));
+    assert.strictEqual(rec?.rank, 2);
+    assert.deepStrictEqual(rec?.score, { priority: 1, age_days: 3.5 });
+  });
+
+  test('refused and failed launches write no sling record', async () => {
+    const refused = setup([bead('bw-a', { acceptanceCriteria: '' })]);
+    await refused.launcher.launch('bw-a');
+    assert.strictEqual(refused.backend.beads[0].metadata?.[META_SLING], undefined);
+
+    const failed = setup([bead('bw-b')]);
+    failed.terminals.failOpen = true;
+    await assert.rejects(failed.launcher.launch('bw-b'));
+    assert.strictEqual(failed.backend.beads[0].metadata?.[META_SLING], undefined);
+    assert.deepStrictEqual(failed.backend.metaWrites, []);
+  });
+
+  test('a record that cannot be written or does not read back does not undo the launch, and is reported', async () => {
+    for (const mode of ['failSet', 'dropSet'] as const) {
+      const { backend, terminals, launcher } = setup([bead('bw-a')]);
+      backend[mode] = true;
+      const result = await launcher.launch('bw-a');
+      assert.strictEqual(result.launched, true);
+      assert.match((result as { recordError?: string }).recordError ?? '', /dispatch_sling/);
+      assert.strictEqual(terminals.opened.length, 1);
+      assert.ok(backend.beads[0].labels?.includes('dispatch-running'));
+    }
+  });
+
   test('launches an eligible bead with no metadata.footprint: label written, then terminal opened running /dispatch', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
