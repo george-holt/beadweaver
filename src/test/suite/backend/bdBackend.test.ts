@@ -173,6 +173,18 @@ suite('BdBackend', () => {
       );
     });
 
+    test('unsetMetadata runs bd update --unset-metadata and checks the key is gone from the echo', async () => {
+      const r = recorder(issueResult({ metadata: { other: 'x' } }));
+      await new BdBackend(workspace(), r.run).unsetMetadata('bw-1', 'failure_reason');
+      assert.deepStrictEqual(r.calls[0].args, ['update', 'bw-1', '--unset-metadata', 'failure_reason', '--json']);
+      await new BdBackend(workspace(), recorder(issueResult({})).run).unsetMetadata('bw-1', 'failure_reason');
+    });
+
+    test('unsetMetadata is bad-output when the key is still there', async () => {
+      const r = recorder(issueResult({ metadata: { failure_reason: 'boom' } }));
+      await assert.rejects(new BdBackend(workspace(), r.run).unsetMetadata('bw-1', 'failure_reason'), (e: BackendError) => e.kind === 'bad-output');
+    });
+
     test('setStatus runs bd update --status and checks the status read back', async () => {
       const r = recorder(issueResult({ status: 'blocked' }));
       await new BdBackend(workspace(), r.run).setStatus('bw-1', 'blocked');
@@ -241,6 +253,7 @@ ${text}` }));
       await bad(b.addLabel('bw-1', 'x & calc'));
       await bad(b.removeLabel('bw-1', '-rf'));
       await bad(b.setMetadata('bw-1', 'k y', 'v'));
+      await bad(b.unsetMetadata('bw-1', 'k y'));
       await bad(b.setStatus('bw-1', 'open & calc'));
       await bad(b.close('bw-1 & calc', 'r'));
       assert.strictEqual(r.calls.length, 0);

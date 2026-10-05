@@ -102,6 +102,10 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     return [...this.byBead.keys()].filter((id) => !this.ended.has(id));
   }
 
+  isLive(beadId: string): boolean {
+    return this.byBead.has(beadId) && !this.ended.has(beadId);
+  }
+
   dispose(): void {
     this.subscriptions.forEach((s) => s.dispose());
   }

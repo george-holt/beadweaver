@@ -11,7 +11,16 @@
  */
 
 import { BackendError, Issue, IssueBackend } from '../backend/types';
-import { DISPATCH_COMMAND, encodeSling, isDispatchLabel, LABEL_HUMAN, LABEL_RUNNING, META_SLING, SlingRecord } from './conventions';
+import {
+  DISPATCH_COMMAND,
+  encodeSling,
+  isDispatchLabel,
+  LABEL_HUMAN,
+  LABEL_NEEDS_INPUT,
+  LABEL_RUNNING,
+  META_SLING,
+  SlingRecord,
+} from './conventions';
 import { checkEligibility } from './eligibility';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
@@ -20,9 +29,12 @@ export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'ad
 export interface SessionTerminals {
   open(beadId: string, command: string, cwd?: string): void;
   focus(beadId: string): boolean;
+  /** Whether the bead has a session terminal that has not ended. */
+  isLive(beadId: string): boolean;
 }
 
 export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed';
+export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'cap' | 'command-shadowed';
 export type TakeoverRefusal = 'not-dispatched' | 'no-terminal';
 
 /** What the dispatch model knew when it picked this bead; recorded in the sling record. */
@@ -30,6 +42,8 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
 
 /** `recordError` is set when the launch happened but its sling record could not be written or read back. */
 export type LaunchResult = { launched: true; recordError?: string } | { launched: false; reason: LaunchRefusal; message: string };
+/** A relaunch writes no sling record: the bead keeps the one from its first launch. */
+export type RelaunchResult = { launched: true } | { launched: false; reason: RelaunchRefusal; message: string };
 export type TakeoverResult = { tookOver: true } | { tookOver: false; reason: TakeoverRefusal; message: string };
 
 /** The id goes into a shell command line, so it must be inert (and not read as a flag). */
@@ -57,6 +71,12 @@ export class Launcher {
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
     safeId(id);
     return this.serialized(() => this.doLaunch(id, context));
+  }
+
+  /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal) or answered (`dispatch-needs-input`). */
+  async relaunch(id: string): Promise<RelaunchResult> {
+    safeId(id);
+    return this.serialized(() => this.doRelaunch(id));
   }
 
   async takeover(id: string): Promise<TakeoverResult> {
@@ -95,8 +115,7 @@ export class Launcher {
     await this.backend.addLabel(id, LABEL_RUNNING);
     try {
       // A bead released mid-work keeps its worktree; relaunch there. A first launch has none yet.
-      const worktree = target.metadata?.git_worktree_path;
-      this.terminals.open(id, `claude "/${DISPATCH_COMMAND} ${id}"`, typeof worktree === 'string' && worktree !== '' ? worktree : undefined);
+      this.terminals.open(id, `claude "/${DISPATCH_COMMAND} ${id}"`, worktreeOf(target));
     } catch (err) {
       // No session exists, so the bead must not stay held as running.
       await this.backend.removeLabel(id, LABEL_RUNNING);
@@ -118,6 +137,43 @@ export class Launcher {
     } catch (err) {
       return { launched: true, recordError: `${META_SLING} not recorded for ${id}: ${err instanceof Error ? err.message : String(err)}` };
     }
+  }
+
+  private async doRelaunch(id: string): Promise<RelaunchResult> {
+    const shadowed = this.commandProblems();
+    if (shadowed.length > 0) {
+      return refuseRelaunch('command-shadowed', shadowed.join('; '));
+    }
+    const [issue, all] = await Promise.all([this.backend.show(id), this.backend.list()]);
+    const labels = issue.labels ?? [];
+    const lost = labels.includes(LABEL_RUNNING);
+    const answered = labels.includes(LABEL_NEEDS_INPUT);
+    if (issue.status === 'closed' || (!lost && !answered)) {
+      return refuseRelaunch('not-relaunchable', `${id} is not session-lost or waiting on an answer (use Hand Back or Attach)`);
+    }
+    if (this.terminals.isLive(id)) {
+      return refuseRelaunch('session-live', `${id} still has a live session`);
+    }
+    if (!lost) {
+      const max = this.maxSessions();
+      const running = all.filter((b) => isHeld(b) && b.labels?.includes(LABEL_RUNNING)).length;
+      if (running >= max) {
+        return refuseRelaunch('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
+      }
+      // Add before removing: the bead is never briefly without a dispatch label.
+      await this.backend.addLabel(id, LABEL_RUNNING);
+      await this.backend.removeLabel(id, LABEL_NEEDS_INPUT);
+    }
+    try {
+      this.terminals.open(id, `claude "/${DISPATCH_COMMAND} ${id}"`, worktreeOf(issue));
+    } catch (err) {
+      if (!lost) {
+        await this.backend.addLabel(id, LABEL_NEEDS_INPUT);
+        await this.backend.removeLabel(id, LABEL_RUNNING);
+      }
+      throw err;
+    }
+    return { launched: true };
   }
 
   private async doTakeover(id: string): Promise<TakeoverResult> {
@@ -147,4 +203,14 @@ function isHeld(b: Issue): boolean {
 
 function refuse(reason: LaunchRefusal, message: string): LaunchResult {
   return { launched: false, reason, message };
+}
+
+function refuseRelaunch(reason: RelaunchRefusal, message: string): RelaunchResult {
+  return { launched: false, reason, message };
+}
+
+/** The directory a held bead's earlier session worked in; undefined for a bead that has none yet. */
+function worktreeOf(b: Issue): string | undefined {
+  const wt = b.metadata?.git_worktree_path;
+  return typeof wt === 'string' && wt !== '' ? wt : undefined;
 }

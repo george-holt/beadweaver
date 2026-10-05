@@ -418,3 +418,30 @@ dependency; one config key is matched as a top-level line); "remote" means a per
 external server is still remote; the password reaches only a remote profile and only the spawn
 env of that workspace's `bd`. `ensureReady`, `snapshotAuthority`, cross-folder collision warnings
 and the password-entry command are not built.
+
+### Queue and Sessions trees: relaunch and hand back semantics (2026-10-05, bw-bhmc.4)
+
+Slice 4 of [dispatch-views.md](../design/dispatch-views.md) built the first cockpit that works without a
+webview. Choices the design left open, and the places the build departs from its text:
+
+- **Relaunch is a Launcher method, not a second `launch`.** `launch` requires the bead to be in `bd ready`
+  (open), which a held bead never is. `Launcher.relaunch` accepts only session-lost (`dispatch-running`, no
+  live terminal) and answered (`dispatch-needs-input`) beads, refuses while a terminal is live, writes no new
+  sling record (the first launch's rank stays), and for `needs-input` swaps the label add-before-remove and
+  cap-checks, restoring the label if the terminal cannot open. The launcher learns liveness through a new
+  `SessionTerminals.isLive`. Answering (`answerQuestion`) does not change the label, so every `needs-input`
+  bead is offered for relaunch, answered or not.
+- **Hand back does not reopen the bead.** The design (§4.6) says removing the label "returns the bead to
+  eligible". A held bead is `in_progress`, and `bd ready` lists only open beads, so after a hand back the
+  bead shows as "in progress outside the dispatcher" until a human reopens it. The acceptance criterion (remove
+  the label, and `failure_reason` for a failed bead; read it back) is what was built. Whether hand back
+  should also set status open, and what that does to the bead's worktree and `claude_session_id`, is a
+  follow-up bead. `IssueBackend.unsetMetadata` was added for `failure_reason` (bd's echo must no longer carry
+  the key).
+- **Sling records rank only.** The model has no score until phase 6 (§4.8), so the sling record carries the
+  bead's 1-based position in the shown queue and no score components.
+- **`buildQueue` is retired with the tab.** The tree shows the model's `queue`, so the two cannot disagree
+  (§4.8). The tab's ineligible list and "why this bead" line went with it.
+- **Esc on the hand-back note cancels the hand back; an empty note is no note.** The confirmation comes first.
+
+Revisit if: a user expects Hand Back to put the bead back in the queue (the follow-up bead).

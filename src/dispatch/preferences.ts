@@ -1,0 +1,35 @@
+/**
+ * The dispatch settings (docs/design/dispatch-views.md §4.7), read into the model's inputs. Pure:
+ * the reader is a port (`beadweaver.<key>` in extension.ts), and an invalid value falls back to its
+ * default rather than failing, so a bad setting never takes the cockpit down.
+ */
+
+import { DispatchPrefs } from './model/dispatch';
+
+export type TerminalLocation = 'panel' | 'editor';
+
+export interface Preferences extends DispatchPrefs {
+  /** Where a session's terminal opens. */
+  terminalLocation: TerminalLocation;
+}
+
+/** `key` is the setting name under `beadweaver.`, e.g. `lite.maxSessions`. */
+export type SettingReader = (key: string) => unknown;
+
+export const DEFAULT_MAX_SESSIONS = 2;
+export const DEFAULT_GATE_LABELS: readonly string[] = ['needs-design', 'needs-decision'];
+export const DEFAULT_STALE_AFTER_DAYS = 5;
+
+const positiveInt = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : fallback);
+
+export function readPreferences(read: SettingReader): Preferences {
+  const labels = read('dispatch.gateLabels');
+  const location = read('sessions.terminalLocation');
+  return {
+    rankMode: read('ranking.epicMode') === 'priorityFirst' ? 'priority' : 'epic',
+    cap: positiveInt(read('lite.maxSessions'), DEFAULT_MAX_SESSIONS),
+    gateLabels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string' && l.trim() !== '') : [...DEFAULT_GATE_LABELS],
+    staleAfterDays: positiveInt(read('dispatch.staleAfterDays'), DEFAULT_STALE_AFTER_DAYS),
+    terminalLocation: location === 'editor' ? 'editor' : 'panel',
+  };
+}

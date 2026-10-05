@@ -217,6 +217,7 @@ suite('snapshotBackend', () => {
       addLabel: async (id: string) => void calls.push(`addLabel ${id}`),
       removeLabel: async () => {},
       setMetadata: async () => {},
+      unsetMetadata: async () => {},
       setStatus: async () => {},
       appendNotes: async () => {},
       close: async () => {},

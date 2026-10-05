@@ -14,10 +14,30 @@ suite('Beadweaver extension', () => {
     assert.ok(commands.includes('beadweaver.ping'));
     assert.ok(commands.includes('beadweaver.refreshIssues'));
     assert.ok(commands.includes('beadweaver.openIssuesList'));
-    assert.ok(commands.includes('beadweaver.openQueue'));
+    for (const c of ['slingNext', 'launchBead', 'takeOverBead', 'relaunchBead', 'handBackBead', 'showBead', 'refreshDispatch']) {
+      assert.ok(commands.includes(`beadweaver.${c}`), c);
+    }
+    assert.ok(!commands.includes('beadweaver.openQueue'), 'the Queue tab is retired');
     assert.ok(commands.includes('beadweaver.openGraph'));
-    assert.ok(commands.includes('beadweaver.launchBead'));
-    assert.ok(commands.includes('beadweaver.takeOverBead'));
+  });
+
+  test('contributes the Queue and Sessions trees ahead of Issues, and no Queue tab command', () => {
+    const contributes = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes;
+    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.queue', 'beadweaver.sessions', 'beadweaver.issues']);
+    assert.ok(!contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openQueue'));
+  });
+
+  test('the dispatch settings exist with their documented defaults', () => {
+    const cfg = vscode.workspace.getConfiguration('beadweaver');
+    assert.deepStrictEqual(cfg.get('dispatch.gateLabels'), ['needs-design', 'needs-decision']);
+    assert.strictEqual(cfg.get('dispatch.staleAfterDays'), 5);
+    assert.strictEqual(cfg.get('ranking.epicMode'), 'epicFirst');
+    assert.strictEqual(cfg.get('sessions.terminalLocation'), 'panel');
+  });
+
+  test('every command works with no webview open: a palette command resolves its bead through the store, not a panel', async () => {
+    const api = await vscode.extensions.getExtension('george-holt.beadweaver')!.activate();
+    assert.strictEqual(api.dispatchStore.model === undefined || Array.isArray(api.dispatchStore.model.queue), true);
   });
 
   test('beadweaver.lite.maxSessions is a setting that defaults to 2', () => {

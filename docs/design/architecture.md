@@ -242,22 +242,45 @@ diff reads the branch from the bead, never from the message. An answer goes thro
 `answerQuestion` (notes append + read-back) and then re-renders; failures show as an error
 message and leave the draft. Unsent answers survive re-renders in the webview's saved state. Open
 diff shows `git diff main...<branch>` as an untitled `diff` document.
-## Queue (bw-1vx.4)
+## Queue and Sessions trees (bw-bhmc.4; first built as the Queue tab, bw-1vx.4)
 
-Built, in `src/views/queue*`, command `beadweaver.openQueue`. `buildQueue(ready, all, now)`
-(`queueModel.ts`, pure) runs `checkEligibility` over `IssueBackend.ready()` (held beads taken from
-`list()`: not closed, any `dispatch-*` label) and ranks each half by **effective priority**, then
-**unblock count** (more first), then **age** (older first), then id. Effective priority and unblock
-count follow [v2 §Eligibility](source/technical-design-v2.md): the most urgent priority among the
-bead and everything transitively waiting on it, and how many open beads transitively wait on it —
-over `blocks` dependencies only, closed beads excluded, cycles tolerated. Age is whole days since
-`created_at` (v2 says "since eligible", which bd does not record). Each entry carries a
-"why this bead" line (`P0 via bw-x, unblocks 3, 5 days old`). Ineligible beads follow in the same
-rank order with every failing rule's message; one lacking acceptance criteria is flagged.
-`renderQueue` is a static, script-free page; `QueuePanel` re-renders on the same
-`.beads` watcher event as the issues list. *(not built)*: planner judgments (value, flywheel,
-in-flight epic) — phase 6 — and a launch button on a row (the `beadweaver.launchBead` command
-exists).
+Built: two sidebar trees in the Beadweaver container, *Queue* and *Sessions*, over the shared
+`DispatchStore` ([src/dispatch/store.ts](../../src/dispatch/store.ts)). The store holds the
+`DispatchModel` ([dispatch.ts](../../src/dispatch/model/dispatch.ts)) and the selected bead, and
+re-derives on a snapshot change, a session change or a settings change. The trees
+([src/views/dispatchTrees.ts](../../src/views/dispatchTrees.ts)) read nodes from the pure
+[dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts); they never call `bd`.
+
+- **Queue** lists the model's `queue`: the ready beads in the active rank order, labelled
+  `#rank P<effective priority> title`, with the id and "↑ via X" in the description. The rank rules
+  are the model's: epic order first by default (`beadweaver.ranking.epicMode`), then **effective
+  priority**, **unblock count** (more first), **age** (older first), id
+  ([decision bw-1vx.4](../decisions/product.md#queue-ranks-on-graph-inputs-from-blocks-edges-age-from-created_at-2026-10-04-bw-1vx4)).
+  Ineligible beads are not listed; the old tab's ineligible half and "why this bead" line are gone with it.
+- **Sessions** lists held beads and unmanaged `in_progress` ones with their
+  [§4.1 state](dispatch-views.md#41-held-states-two-handoff-vs-five-labels--session-built) (In session,
+  Session lost, Needs input, Failed, Awaiting merge, Yours, In progress outside the dispatcher), a
+  codicon and a `ThemeColor` per state, and "stale" when the bead has sat untouched
+  `beadweaver.dispatch.staleAfterDays`. Order: state, then priority, then id.
+- **Commands**, each usable from the palette with no webview open (a ranked QuickPick over the model's
+  candidates, or the tree item's own bead): Sling Next Eligible Bead (`slingNext`), Sling Bead…
+  (`launchBead`), Attach to Session… (`takeOverBead`), Relaunch… (`relaunchBead`), Hand Back Bead…
+  (`handBackBead`), Show Bead… (`showBead`), Refresh (`refreshDispatch`). The UI verb is Sling; the
+  command ids of the first two did not change. All writes go through `DispatchActions`
+  ([actions.ts](../../src/dispatch/actions.ts)).
+- **Sling** passes the bead's position in the queue as the sling record's `rank`. The score breakdown
+  is not recorded: the model has no score until planner judgments exist (phase 6).
+- **Relaunch** is `Launcher.relaunch`: a new `/bw-dispatch` session for a session-lost bead
+  (`dispatch-running`, no live terminal; it already holds its slot) or an answered one
+  (`dispatch-needs-input`, which swaps to `dispatch-running` and is cap-checked). It opens in the bead's
+  `git_worktree_path` and writes no new sling record.
+- **Hand back** asks for confirmation, then an optional note (Esc cancels, empty means none), removes
+  every `dispatch-*` label and `failure_reason`, appends the note, and reads the bead back, failing
+  loudly if any of it is still there. It does not change the bead's status; see the
+  [decision](../decisions/product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4).
+
+The Queue editor tab (`beadweaver.openQueue`, `QueuePanel`, `renderQueue`) and `buildQueue` are
+retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R5) and a score.
 
 ## Graph (bw-mewp)
 

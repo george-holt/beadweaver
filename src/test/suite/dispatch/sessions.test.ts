@@ -53,6 +53,16 @@ function make(w: FakeWindow) {
 }
 
 suite('SessionRegistry', () => {
+  test('isLive is true from open until the session ends, false for an unknown bead', () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    assert.strictEqual(r.isLive('bw-a'), false);
+    r.open('bw-a', 'c');
+    assert.strictEqual(r.isLive('bw-a'), true);
+    w.endCommand(w.terminals[0]);
+    assert.strictEqual(r.isLive('bw-a'), false);
+  });
+
   test('open creates a named terminal in the default cwd, runs the command, and lists the session', () => {
     const w = new FakeWindow();
     const { r, changes } = make(w);

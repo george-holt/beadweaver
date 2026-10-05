@@ -1,7 +1,8 @@
 /**
  * Dependency-graph metrics for the dispatch model (docs/design/dispatch-views.md §9). Pure and
- * cycle-safe. Extracted from the queue's `buildQueue`; the queue and `deriveDispatch` both read it,
- * so the two can never disagree about priority inheritance or unblock counts.
+ * cycle-safe. Extracted from the old Queue tab's `buildQueue` (retired in bw-bhmc.4); `deriveDispatch`
+ * reads it, and the queue tree is the model's rank, so the two cannot disagree about priority
+ * inheritance or unblock counts.
  */
 
 import { Issue } from '../../backend/types';

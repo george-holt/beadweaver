@@ -21,6 +21,7 @@ line here whenever you add an entry. The standing reference is
 - [One shared snapshot read behind a read interface (2026-10-05, bw-bhmc.1)](product.md#one-shared-snapshot-read-behind-a-read-interface-2026-10-05-bw-bhmc1)
 - [The dispatch model derives readiness and held states from the list snapshot (2026-10-05, bw-bhmc.2)](product.md#the-dispatch-model-derives-readiness-and-held-states-from-the-list-snapshot-2026-10-05-bw-bhmc2)
 - [Storage modes: the snapshot read path stands, the "not a server" scope is narrowed (2026-10-05, bw-gwze)](product.md#storage-modes-the-snapshot-read-path-stands-the-not-a-server-scope-is-narrowed-2026-10-05-bw-gwze)
+- [Queue and Sessions trees: relaunch and hand back semantics (2026-10-05, bw-bhmc.4)](product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4)
 
 ## Process, tooling and workflow (process.md)
 

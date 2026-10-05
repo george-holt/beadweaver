@@ -29,8 +29,15 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 | Needs input | in_progress | `dispatch-needs-input` | yes | no | human answers (resume) or takes over |
 | Failed | in_progress | `dispatch-failed` | yes | no | human rewrites the bead and clears the label, or takes over |
 | Awaiting merge | in_progress | `dispatch-needs-merge` | yes | no | merge detected on `main` |
-| Human-owned | in_progress | `dispatch-human` | yes | no | human finishes or hands back |
+| Human-owned | in_progress | `dispatch-human` | yes | no | human finishes or hands back (see below) |
 | Merged | closed | — | released | no | terminal |
+
+**Relaunch and hand back (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
+bead that is `dispatch-running` with no live terminal, or `dispatch-needs-input` (which becomes
+`dispatch-running`); any other held bead is refused. *Hand back* removes every `dispatch-*` label and
+`failure_reason` after a confirmation, with an optional note appended to the bead's notes. It leaves
+`status` as it is, so a handed-back `in_progress` bead shows as "in progress outside the dispatcher"
+until a human reopens or closes it.
 
 Invariants:
 

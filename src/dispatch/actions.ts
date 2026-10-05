@@ -1,0 +1,113 @@
+/**
+ * DispatchActions (docs/design/dispatch-views.md §9): the one writer behind the cockpit's commands.
+ * Sling, Attach and Relaunch go through the `Launcher`, which keeps its serialization and re-reads
+ * of bd; Hand Back is the only write made here, and it confirms first and reads the bead back. No
+ * `vscode` import: confirmation and the note prompt are a port.
+ */
+
+import { BackendError, IssueBackend } from '../backend/types';
+import { isDispatchLabel, META_FAILURE_REASON } from './conventions';
+import { LaunchResult, RelaunchResult, SlingContext, TakeoverResult } from './launcher';
+import { DispatchModel } from './model/dispatch';
+
+export interface ActionsLauncher {
+  launch(id: string, context?: SlingContext): Promise<LaunchResult>;
+  relaunch(id: string): Promise<RelaunchResult>;
+  takeover(id: string): Promise<TakeoverResult>;
+}
+
+/** Fresh reads: the read-back after a hand back must not come from a cached snapshot. */
+export type ActionsBackend = Pick<IssueBackend, 'show' | 'removeLabel' | 'unsetMetadata' | 'appendNotes'>;
+
+export interface ActionsUi {
+  /** Resolves true only on an explicit yes. */
+  confirm(message: string): Promise<boolean>;
+  /** The optional note for a hand back: '' for none, undefined when the prompt was cancelled. */
+  askNote(beadId: string): Promise<string | undefined>;
+}
+
+export interface ActionsDeps {
+  launcher: ActionsLauncher;
+  backend: ActionsBackend;
+  ui: ActionsUi;
+  /** The latest model; undefined before the first read. */
+  model: () => DispatchModel | undefined;
+  /** Called after a write, so the views re-read. */
+  refresh: () => void;
+}
+
+export type SlingResult = LaunchResult | { launched: false; reason: 'none-eligible'; message: string };
+export type HandBackResult = { handedBack: true } | { handedBack: false; reason: 'not-held' | 'cancelled'; message: string };
+
+export class DispatchActions {
+  constructor(private readonly deps: ActionsDeps) {}
+
+  /** Launch `id`, recording its position in the queue as the sling's rank. A bead not in the queue is still passed on: the launcher decides. */
+  async sling(id: string): Promise<LaunchResult> {
+    const at = this.deps.model()?.queue.indexOf(id) ?? -1;
+    return this.deps.launcher.launch(id, at >= 0 ? { rank: at + 1 } : {});
+  }
+
+  /** Launch the #1 bead of the queue. */
+  async slingNext(): Promise<SlingResult> {
+    const next = this.deps.model()?.queue[0];
+    if (next === undefined) {
+      return { launched: false, reason: 'none-eligible', message: 'No eligible bead to sling' };
+    }
+    return this.sling(next);
+  }
+
+  /** Attach is the take-over (docs/design/dispatch-views.md §4.6): a focused terminal accepts input, so the bead becomes human-owned. */
+  attach(id: string): Promise<TakeoverResult> {
+    return this.deps.launcher.takeover(id);
+  }
+
+  relaunch(id: string): Promise<RelaunchResult> {
+    return this.deps.launcher.relaunch(id);
+  }
+
+  /**
+   * Return a held bead to the human: remove every `dispatch-*` label (and `failure_reason`), append the
+   * optional note, then read the bead back. Throws if the read-back disagrees, so a silent no-op is not reported as success.
+   */
+  async handBack(id: string): Promise<HandBackResult> {
+    const { backend, ui } = this.deps;
+    const before = await backend.show(id);
+    const labels = (before.labels ?? []).filter(isDispatchLabel);
+    if (labels.length === 0) {
+      return { handedBack: false, reason: 'not-held', message: `${id} carries no dispatch-* label` };
+    }
+    const hasReason = before.metadata?.[META_FAILURE_REASON] !== undefined;
+    const what = `${labels.join(', ')}${hasReason ? ` and ${META_FAILURE_REASON}` : ''}`;
+    if (!(await ui.confirm(`Hand ${id} back? This removes ${what}, so the dispatcher stops managing it.`))) {
+      return { handedBack: false, reason: 'cancelled', message: 'Hand back cancelled' };
+    }
+    const asked = await ui.askNote(id);
+    if (asked === undefined) {
+      return { handedBack: false, reason: 'cancelled', message: 'Hand back cancelled' };
+    }
+    const note = asked.trim();
+
+    for (const label of labels) {
+      await backend.removeLabel(id, label);
+    }
+    if (hasReason) {
+      await backend.unsetMetadata(id, META_FAILURE_REASON);
+    }
+    if (note !== '') {
+      await backend.appendNotes(id, `Handed back by the human:\n${note}`);
+    }
+    this.deps.refresh();
+
+    const after = await backend.show(id);
+    const problems = [
+      (after.labels ?? []).some(isDispatchLabel) ? 'a dispatch-* label' : '',
+      hasReason && after.metadata?.[META_FAILURE_REASON] !== undefined ? META_FAILURE_REASON : '',
+      note !== '' && !after.notes?.includes(note) ? 'the note' : '',
+    ].filter(Boolean);
+    if (problems.length > 0) {
+      throw new BackendError('bad-output', `${id} still has ${problems.join(' and ')} when read back after the hand back`);
+    }
+    return { handedBack: true };
+  }
+}

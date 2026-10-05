@@ -84,6 +84,9 @@ class FakeTerminals implements SessionTerminals {
     this.focused.push(id);
     return this.live.has(id);
   }
+  isLive(id: string) {
+    return this.live.has(id);
+  }
 }
 
 function setup(beads: Issue[], max = 2, commandProblems: () => string[] = () => []) {
@@ -275,5 +278,64 @@ suite('Launcher.takeover', () => {
     terminals.live.add('bw-a');
     assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true });
     assert.deepStrictEqual(backend.writes, []);
+  });
+});
+
+suite('Launcher.relaunch', () => {
+  const lost = (labels = ['dispatch-running'], over: Partial<Issue> = {}) => bead('bw-a', { status: 'in_progress', labels, ...over });
+
+  test('a session-lost bead gets a new /bw-dispatch session in its worktree; the label is already there, so no label write', async () => {
+    const { backend, terminals, launcher } = setup([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a' } })]);
+    assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
+    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'claude "/bw-dispatch bw-a"', cwd: '/wt/bw-a' }]);
+    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(backend.metaWrites, [], 'a relaunch is not a sling: the original record stays');
+  });
+
+  test('refuses while the bead still has a live session', async () => {
+    const { backend, terminals, launcher } = setup([lost()]);
+    terminals.live.add('bw-a');
+    assert.strictEqual(reason(await launcher.relaunch('bw-a')), 'session-live');
+    assert.deepStrictEqual(terminals.opened, []);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('an answered (needs-input) bead is relaunched: running is added before needs-input is removed', async () => {
+    const { backend, terminals, launcher } = setup([lost(['dispatch-needs-input'])]);
+    assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'remove bw-a dispatch-needs-input']);
+    assert.strictEqual(terminals.opened.length, 1);
+  });
+
+  test('a needs-input relaunch over the cap is refused with no write; a session-lost one is not (it already holds its slot)', async () => {
+    const running = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-running'] });
+    const over = setup([running('bw-r1'), running('bw-r2'), lost(['dispatch-needs-input'])], 2);
+    assert.strictEqual(reason(await over.launcher.relaunch('bw-a')), 'cap');
+    assert.deepStrictEqual(over.backend.writes, []);
+    const held = setup([running('bw-r1'), lost()], 2);
+    assert.deepStrictEqual(await held.launcher.relaunch('bw-a'), { launched: true });
+  });
+
+  test('a failed terminal open on a needs-input relaunch restores the labels and rejects', async () => {
+    const { backend, terminals, launcher } = setup([lost(['dispatch-needs-input'])]);
+    terminals.failOpen = true;
+    await assert.rejects(launcher.relaunch('bw-a'), /no shell/);
+    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-needs-input']);
+  });
+
+  test('refuses failed, awaiting-merge, human-owned, unlabelled and closed beads, writing nothing', async () => {
+    for (const label of ['dispatch-failed', 'dispatch-needs-merge', 'dispatch-human']) {
+      const { backend, terminals, launcher } = setup([lost([label])]);
+      assert.strictEqual(reason(await launcher.relaunch('bw-a')), 'not-relaunchable', label);
+      assert.deepStrictEqual([backend.writes, terminals.opened], [[], []]);
+    }
+    assert.strictEqual(reason(await setup([bead('bw-a')]).launcher.relaunch('bw-a')), 'not-relaunchable');
+    assert.strictEqual(reason(await setup([lost(['dispatch-running'], { status: 'closed' })]).launcher.relaunch('bw-a')), 'not-relaunchable');
+  });
+
+  test('refuses when the command would not run as shipped', async () => {
+    const { terminals, launcher } = setup([lost()], 2, () => ['shadowed']);
+    assert.strictEqual(reason(await launcher.relaunch('bw-a')), 'command-shadowed');
+    assert.deepStrictEqual(terminals.opened, []);
   });
 });

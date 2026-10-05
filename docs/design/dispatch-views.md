@@ -196,7 +196,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 |---|---|---|
 | Issues tree (sidebar) | — (generic bd UI) | keep, collapsed, last in the container |
 | Issues list (tab) | — | keep (bd-ui, not dispatch) |
-| Queue panel (tab) | Queue tree + slot-planner candidate table | **retire** once the Queue tree ships (Q9) |
+| Queue panel (tab) | Queue tree + slot-planner candidate table | **retired** (bw-bhmc.4: the Queue tree shipped) |
 | Graph panel (tab): all open beads, layered; conflicts between *any* two open beads | per-epic skill tree; conflicts only against *held* beads | **retire** once the bead graph ships. Keep the "two ready beads overlap" hint as a slot-planner status ("shares a file with X") |
 | Attention inbox (tab) | Needs-you tree + badge + Answer Question… | the tree replaces the tab for navigation. Keep the answer flow (InputBox from the tree, the same `answerQuestion`). Retire the tab later |
 | Bead panel (tab): handoff, verify, footprint vs changed files | right column of Dispatch | both. The column is the dispatch summary, and "Open details" opens the existing tab |
@@ -358,7 +358,12 @@ batch, a 50 ms slow-derivation warning). Choices the design left open are in the
 [decision](../decisions/product.md#the-dispatch-model-derives-readiness-and-held-states-from-the-list-snapshot-2026-10-05-bw-bhmc2).
 **Built (bw-bhmc.13):** the §4.3 readiness pin, `src/test/suite/dispatch/model/readiness.test.ts`,
 checks the model's deps-ready set against `bd ready` output captured in `src/test/fixtures/bd-ready/`
-(see its README). *(Not built:* score breakdown and provenance flags, phase 6.)*
+(see its README).
+**Built (bw-bhmc.4):** *DispatchStore*, *Preferences*, *DispatchActions*, the Queue and Sessions trees and
+the commands (Sling Next, Sling Bead…, Attach, Relaunch, Hand Back, Show Bead…, Refresh), and
+`Launcher.relaunch`; the Queue tab is retired ([architecture.md](architecture.md#queue-and-sessions-trees-bw-bhmc4-first-built-as-the-queue-tab-bw-1vx4),
+[decision](../decisions/product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4)).
+*(Not built:* score breakdown and provenance flags, phase 6.)*
 
 ## 10. Seams (contracts at layer 1)
 

@@ -1,0 +1,141 @@
+import * as assert from 'assert';
+import { Issue } from '../../../backend/types';
+import { DispatchPrefs } from '../../../dispatch/model/dispatch';
+import { DispatchStore } from '../../../dispatch/store';
+import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
+
+const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
+
+class FakeSource {
+  issues: Issue[] | Error = syntheticIssues();
+  gets: Array<() => void> = [];
+  hold = false;
+  private listeners: Array<() => void> = [];
+  async get(): Promise<Issue[]> {
+    if (this.hold) {
+      await new Promise<void>((r) => this.gets.push(r));
+    }
+    if (this.issues instanceof Error) {
+      throw this.issues;
+    }
+    return this.issues;
+  }
+  onDidChange(cb: () => void) {
+    this.listeners.push(cb);
+    return { dispose: () => (this.listeners = this.listeners.filter((l) => l !== cb)) };
+  }
+  fire() {
+    this.listeners.forEach((l) => l());
+  }
+}
+
+class FakeSessions {
+  live = [...LIVE_SESSIONS];
+  private listeners: Array<() => void> = [];
+  liveSessions() {
+    return this.live;
+  }
+  onDidChange(cb: () => void) {
+    this.listeners.push(cb);
+  }
+  fire() {
+    this.listeners.forEach((l) => l());
+  }
+}
+
+function make(over: { prefs?: () => DispatchPrefs } = {}) {
+  const source = new FakeSource();
+  const sessions = new FakeSessions();
+  const store = new DispatchStore(source, sessions, over.prefs ?? (() => PREFS), () => NOW);
+  let changes = 0;
+  store.onDidChange(() => changes++);
+  return { source, sessions, store, changes: () => changes };
+}
+const tick = () => new Promise((r) => setImmediate(r));
+
+suite('DispatchStore', () => {
+  test('has no model until the first refresh; refresh derives one from the snapshot, live sessions and prefs, and fires', async () => {
+    const { store, changes } = make();
+    assert.strictEqual(store.model, undefined);
+    await store.refresh();
+    const m = store.model!;
+    assert.strictEqual(m.items.find((i) => i.id === 'bw-run')?.state, 'in-session');
+    assert.strictEqual(m.items.find((i) => i.id === 'bw-lost')?.state, 'session-lost');
+    assert.strictEqual(m.ledger.cap, 3);
+    assert.strictEqual(changes(), 1);
+  });
+
+  test('a snapshot change re-derives; a session change re-derives', async () => {
+    const { source, sessions, store, changes } = make();
+    await store.refresh();
+    source.issues = [...syntheticIssues(), bead('bw-new')];
+    source.fire();
+    await tick();
+    assert.ok(store.model!.items.some((i) => i.id === 'bw-new'));
+    sessions.live = [...sessions.live, 'bw-lost'];
+    sessions.fire();
+    await tick();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-lost')?.state, 'in-session');
+    assert.strictEqual(changes(), 3);
+  });
+
+  test('preferences are read at each derivation, so a settings change applies on the next refresh', async () => {
+    let prefs = PREFS;
+    const { store } = make({ prefs: () => prefs });
+    await store.refresh();
+    const epicQueue = store.model!.queue;
+    prefs = { ...PREFS, rankMode: 'priority' };
+    await store.refresh();
+    assert.notDeepStrictEqual(store.model!.queue, epicQueue);
+    assert.deepStrictEqual(store.model!.queue, store.model!.order.priority);
+  });
+
+  test('a failed read clears the model, keeps the error and fires; the next good read recovers', async () => {
+    const { source, store, changes } = make();
+    await store.refresh();
+    source.issues = new Error('bd down');
+    await store.refresh();
+    assert.strictEqual(store.model, undefined);
+    assert.match(String(store.error), /bd down/);
+    assert.strictEqual(changes(), 2);
+    source.issues = syntheticIssues();
+    await store.refresh();
+    assert.ok(store.model);
+    assert.strictEqual(store.error, undefined);
+  });
+
+  test('a slow older read never overwrites a newer one', async () => {
+    const { source, store } = make();
+    source.hold = true;
+    source.issues = [bead('bw-old')];
+    const first = store.refresh();
+    source.issues = [bead('bw-newer')];
+    const second = store.refresh();
+    source.gets[1]();
+    await second;
+    source.gets[0]();
+    await first;
+    assert.deepStrictEqual(store.model!.items.map((i) => i.id), ['bw-newer']);
+  });
+
+  test('select shares one selected bead id and fires only when it changes', async () => {
+    const { store, changes } = make();
+    store.select('bw-r1');
+    store.select('bw-r1');
+    assert.strictEqual(store.selectedBeadId, 'bw-r1');
+    assert.strictEqual(changes(), 1);
+    store.select(undefined);
+    assert.strictEqual(store.selectedBeadId, undefined);
+    assert.strictEqual(changes(), 2);
+  });
+
+  test('dispose stops listening to the source', async () => {
+    const { source, store } = make();
+    await store.refresh();
+    store.dispose();
+    source.issues = [bead('bw-gone')];
+    source.fire();
+    await tick();
+    assert.ok(!store.model!.items.some((i) => i.id === 'bw-gone'));
+  });
+});

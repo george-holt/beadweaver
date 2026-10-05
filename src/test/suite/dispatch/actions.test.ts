@@ -1,0 +1,181 @@
+import * as assert from 'assert';
+import { Issue } from '../../../backend/types';
+import { DispatchActions, ActionsBackend, ActionsUi } from '../../../dispatch/actions';
+import { LaunchResult, RelaunchResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
+import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
+
+const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
+const model = () => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+
+class FakeLauncher {
+  calls: string[] = [];
+  contexts: SlingContext[] = [];
+  launchResult: LaunchResult = { launched: true };
+  async launch(id: string, ctx: SlingContext = {}): Promise<LaunchResult> {
+    this.calls.push(`launch ${id}`);
+    this.contexts.push(ctx);
+    return this.launchResult;
+  }
+  async relaunch(id: string): Promise<RelaunchResult> {
+    this.calls.push(`relaunch ${id}`);
+    return { launched: true };
+  }
+  async takeover(id: string): Promise<TakeoverResult> {
+    this.calls.push(`takeover ${id}`);
+    return { tookOver: true };
+  }
+}
+
+class FakeBackend implements ActionsBackend {
+  writes: string[] = [];
+  /** When set, a write of that kind is accepted but changes nothing (a silent no-op). */
+  ignore: string | undefined;
+  constructor(public issue: Issue) {}
+  async show() {
+    return JSON.parse(JSON.stringify(this.issue)) as Issue;
+  }
+  async removeLabel(_id: string, label: string) {
+    this.writes.push(`remove ${label}`);
+    if (this.ignore !== 'label') {
+      this.issue.labels = (this.issue.labels ?? []).filter((l) => l !== label);
+    }
+  }
+  async unsetMetadata(_id: string, key: string) {
+    this.writes.push(`unset ${key}`);
+    if (this.ignore !== 'metadata') {
+      delete this.issue.metadata?.[key];
+    }
+  }
+  async appendNotes(_id: string, text: string) {
+    this.writes.push('note');
+    if (this.ignore !== 'note') {
+      this.issue.notes = `${this.issue.notes ?? ''}${text}`;
+    }
+  }
+}
+
+function make(issue: Issue = bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { failure_reason: 'boom' } })) {
+  const launcher = new FakeLauncher();
+  const backend = new FakeBackend(issue);
+  const asked: string[] = [];
+  const ui: { confirmAnswer: boolean; note: string | undefined } = { confirmAnswer: true, note: '' };
+  const port: ActionsUi = {
+    confirm: async (m) => {
+      asked.push(m);
+      return ui.confirmAnswer;
+    },
+    askNote: async () => ui.note,
+  };
+  let refreshes = 0;
+  const m = model();
+  const actions = new DispatchActions({ launcher, backend, ui: port, model: () => m, refresh: () => void refreshes++ });
+  return { launcher, backend, ui, asked, actions, refreshes: () => refreshes, model: m };
+}
+
+suite('DispatchActions', () => {
+  test('sling launches the bead, passing its position in the queue as the rank', async () => {
+    const { launcher, actions, model: m } = make();
+    const id = m.queue[2];
+    assert.deepStrictEqual(await actions.sling(id), { launched: true });
+    assert.deepStrictEqual(launcher.calls, [`launch ${id}`]);
+    assert.deepStrictEqual(launcher.contexts, [{ rank: 3 }]);
+  });
+
+  test('sling of a bead that is not in the queue still launches (the launcher decides) with no rank', async () => {
+    const { launcher, actions } = make();
+    await actions.sling('bw-lost');
+    assert.deepStrictEqual(launcher.contexts, [{}]);
+  });
+
+  test('slingNext launches the #1 bead with rank 1', async () => {
+    const { launcher, actions, model: m } = make();
+    await actions.slingNext();
+    assert.deepStrictEqual(launcher.calls, [`launch ${m.queue[0]}`]);
+    assert.deepStrictEqual(launcher.contexts, [{ rank: 1 }]);
+  });
+
+  test('slingNext on an empty queue launches nothing and says so', async () => {
+    const launcher = new FakeLauncher();
+    const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);
+    const actions = new DispatchActions({
+      launcher,
+      backend: new FakeBackend(bead('x')),
+      ui: { confirm: async () => true, askNote: async () => '' },
+      model: () => empty,
+      refresh: () => {},
+    });
+    const r = await actions.slingNext();
+    assert.strictEqual(r.launched, false);
+    assert.deepStrictEqual(launcher.calls, []);
+  });
+
+  test('attach takes the bead over; relaunch relaunches it', async () => {
+    const { launcher, actions } = make();
+    await actions.attach('bw-run');
+    await actions.relaunch('bw-lost');
+    assert.deepStrictEqual(launcher.calls, ['takeover bw-run', 'relaunch bw-lost']);
+  });
+
+  test('hand back asks first; on yes it removes every dispatch-* label and failure_reason, then reads the bead back', async () => {
+    const { backend, actions, asked, refreshes } = make();
+    assert.deepStrictEqual(await actions.handBack('bw-f'), { handedBack: true });
+    assert.strictEqual(asked.length, 1);
+    assert.match(asked[0], /bw-f/);
+    assert.deepStrictEqual(backend.writes, ['remove dispatch-failed', 'unset failure_reason']);
+    assert.deepStrictEqual(backend.issue.labels, []);
+    assert.strictEqual(backend.issue.metadata?.failure_reason, undefined);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('declining the confirmation writes nothing', async () => {
+    const { backend, ui, actions } = make();
+    ui.confirmAnswer = false;
+    const r = await actions.handBack('bw-f');
+    assert.deepStrictEqual([r.handedBack, (r as { reason: string }).reason], [false, 'cancelled']);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('cancelling the note prompt (undefined) writes nothing; a blank note is no note', async () => {
+    const a = make();
+    a.ui.note = undefined;
+    assert.strictEqual((await a.actions.handBack('bw-f')).handedBack, false);
+    assert.deepStrictEqual(a.backend.writes, []);
+    const b = make();
+    b.ui.note = '   ';
+    assert.strictEqual((await b.actions.handBack('bw-f')).handedBack, true);
+    assert.ok(!b.backend.writes.includes('note'));
+  });
+
+  test('a note is appended to the bead and read back', async () => {
+    const { backend, ui, actions } = make();
+    ui.note = 'rewrite the AC first';
+    await actions.handBack('bw-f');
+    assert.match(backend.issue.notes ?? '', /rewrite the AC first/);
+  });
+
+  test('failure_reason is only unset when the bead has one', async () => {
+    const { backend, actions } = make(bead('bw-h', { status: 'in_progress', labels: ['dispatch-human'] }));
+    await actions.handBack('bw-h');
+    assert.deepStrictEqual(backend.writes, ['remove dispatch-human']);
+  });
+
+  test('a bead with no dispatch-* label is refused with no prompt and no write', async () => {
+    const { backend, actions, asked } = make(bead('bw-o', { status: 'in_progress' }));
+    const r = await actions.handBack('bw-o');
+    assert.deepStrictEqual([r.handedBack, (r as { reason: string }).reason], [false, 'not-held']);
+    assert.deepStrictEqual([backend.writes, asked], [[], []]);
+  });
+
+  test('a write that does not show up on read-back is an error, not success', async () => {
+    for (const ignore of ['label', 'metadata'] as const) {
+      const { backend, actions } = make();
+      backend.ignore = ignore;
+      await assert.rejects(actions.handBack('bw-f'), /read back/);
+    }
+    const { backend, ui, actions } = make();
+    ui.note = 'hello there';
+    backend.ignore = 'note';
+    await assert.rejects(actions.handBack('bw-f'), /read back/);
+  });
+});

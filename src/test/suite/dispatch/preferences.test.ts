@@ -1,0 +1,44 @@
+import * as assert from 'assert';
+import { readPreferences } from '../../../dispatch/preferences';
+
+const from = (values: Record<string, unknown>) => (key: string) => values[key];
+
+suite('readPreferences', () => {
+  test('unset settings give the documented defaults', () => {
+    assert.deepStrictEqual(readPreferences(from({})), {
+      rankMode: 'epic',
+      cap: 2,
+      gateLabels: ['needs-design', 'needs-decision'],
+      staleAfterDays: 5,
+      terminalLocation: 'panel',
+    });
+  });
+
+  test('valid settings are used; ranking.epicMode priorityFirst is the priority rank mode', () => {
+    const p = readPreferences(
+      from({
+        'lite.maxSessions': 4,
+        'dispatch.gateLabels': ['hold'],
+        'dispatch.staleAfterDays': 9,
+        'ranking.epicMode': 'priorityFirst',
+        'sessions.terminalLocation': 'editor',
+      }),
+    );
+    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, terminalLocation: 'editor' });
+  });
+
+  test('invalid values fall back to the defaults; non-string and blank gate labels are dropped', () => {
+    const p = readPreferences(
+      from({
+        'lite.maxSessions': 0,
+        'dispatch.gateLabels': ['ok', 3, '  '],
+        'dispatch.staleAfterDays': -1,
+        'ranking.epicMode': 'nonsense',
+        'sessions.terminalLocation': 'moon',
+      }),
+    );
+    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 2, gateLabels: ['ok'], staleAfterDays: 5, terminalLocation: 'panel' });
+    assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 2);
+    assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
+  });
+});

@@ -87,6 +87,13 @@ export class BdBackend implements IssueBackend {
     }
   }
 
+  async unsetMetadata(id: string, key: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'metadata key', key);
+    const result = await this.write(['update', id, '--unset-metadata', key, '--json']);
+    this.expect(result, 'update --unset-metadata', (r) => (r.metadata as Record<string, unknown> | undefined)?.[key] === undefined);
+  }
+
   async setStatus(id: string, status: string): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     inert(INERT_ID, 'status', status);

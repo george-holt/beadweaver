@@ -1,0 +1,97 @@
+/**
+ * DispatchStore (docs/design/dispatch-views.md §9): the latest `DispatchModel` plus the UI state
+ * every surface shares (the selected bead), behind one change event. Views read the model from
+ * here and never derive it themselves, so the trees, QuickPicks and panels cannot disagree.
+ * No `vscode` import: the source and the session list are ports.
+ */
+
+import { Issue } from '../backend/types';
+import { DispatchModel, DispatchPrefs, deriveDispatch } from './model/dispatch';
+
+export interface Unsubscribe {
+  dispose(): void;
+}
+
+/** The shared snapshot (`SnapshotSource` satisfies it). */
+export interface StoreSource {
+  get(): Promise<readonly Issue[]>;
+  onDidChange(cb: () => void): Unsubscribe;
+}
+
+/** The live `bead ‹id›` terminals (`SessionRegistry` satisfies it). */
+export interface StoreSessions {
+  liveSessions(): string[];
+  onDidChange(cb: () => void): void;
+}
+
+export class DispatchStore {
+  /** Unset until the first successful read, and again while the last read has failed (see `error`). */
+  model: DispatchModel | undefined;
+  /** Why the last read failed; unset when it succeeded. */
+  error: unknown;
+  selectedBeadId: string | undefined;
+
+  private readonly listeners: Array<() => void> = [];
+  private readonly subscription: Unsubscribe;
+  private seq = 0;
+  private disposed = false;
+
+  /** @param prefs read at each derivation, so a settings change applies on the next refresh */
+  constructor(
+    private readonly source: StoreSource,
+    private readonly sessions: StoreSessions,
+    private readonly prefs: () => DispatchPrefs,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.subscription = source.onDidChange(() => void this.refresh());
+    sessions.onDidChange(() => void this.refresh());
+  }
+
+  onDidChange(cb: () => void): Unsubscribe {
+    this.listeners.push(cb);
+    return {
+      dispose: () => {
+        const at = this.listeners.indexOf(cb);
+        if (at >= 0) {
+          this.listeners.splice(at, 1);
+        }
+      },
+    };
+  }
+
+  /** Re-derive from the snapshot as it is now. A slower, older refresh never overwrites a newer one. */
+  async refresh(): Promise<void> {
+    const seq = ++this.seq;
+    let model: DispatchModel | undefined;
+    let error: unknown;
+    try {
+      const issues = await this.source.get();
+      model = deriveDispatch({ issues, liveSessions: new Set(this.sessions.liveSessions()), now: this.now() }, this.prefs());
+    } catch (err) {
+      error = err;
+    }
+    if (seq !== this.seq || this.disposed) {
+      return;
+    }
+    this.model = model;
+    this.error = error;
+    this.fire();
+  }
+
+  select(id: string | undefined): void {
+    if (id !== this.selectedBeadId) {
+      this.selectedBeadId = id;
+      this.fire();
+    }
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.subscription.dispose();
+    this.listeners.length = 0;
+  }
+
+  private fire(): void {
+    [...this.listeners].forEach((l) => l());
+  }
+}
