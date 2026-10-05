@@ -19,6 +19,22 @@ function commit(file: string): string {
   return git('rev-parse', 'HEAD');
 }
 
+/** git writes object files read-only; on Windows rmSync (even with force) fails EPERM on them in the extension host. */
+function removeRepo(root: string): void {
+  const clearReadOnly = (d: string): void => {
+    for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, entry.name);
+      if (entry.isDirectory()) {
+        clearReadOnly(full);
+      } else {
+        fs.chmodSync(full, 0o666);
+      }
+    }
+  };
+  clearReadOnly(root);
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
 suite('gitMergeGit (real git)', () => {
   setup(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-mergegit-'));
@@ -28,7 +44,7 @@ suite('gitMergeGit (real git)', () => {
     git('config', 'commit.gpgsign', 'false');
     commit('root');
   });
-  teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
+  teardown(() => removeRepo(dir));
 
   test('missing branch: undefined', async () => {
     assert.strictEqual(await gitMergeGit(dir).mergeCommit('bead/bw-none'), undefined);
