@@ -1,0 +1,114 @@
+[
+  {
+    "id": "fx-bbbb",
+    "title": "Blocker open",
+    "acceptance_criteria": "ok",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "task",
+    "owner": "fixture@example.com",
+    "created_at": "2026-10-05T23:41:14Z",
+    "created_by": "George Holt",
+    "updated_at": "2026-10-05T23:41:14Z",
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0
+  },
+  {
+    "id": "fx-pppp",
+    "title": "Related only",
+    "acceptance_criteria": "ok",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "owner": "fixture@example.com",
+    "created_at": "2026-10-05T23:41:25Z",
+    "created_by": "George Holt",
+    "updated_at": "2026-10-05T23:41:25Z",
+    "dependencies": [
+      {
+        "issue_id": "fx-pppp",
+        "depends_on_id": "fx-aaaa",
+        "type": "related",
+        "created_at": "2026-10-05T16:41:29Z",
+        "created_by": "George Holt",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "fx-jjjj",
+    "title": "Draft labelled",
+    "acceptance_criteria": "ok",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "owner": "fixture@example.com",
+    "created_at": "2026-10-05T23:41:21Z",
+    "created_by": "George Holt",
+    "updated_at": "2026-10-05T23:41:21Z",
+    "labels": [
+      "draft"
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "fx-hhhh",
+    "title": "No criteria",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "owner": "fixture@example.com",
+    "created_at": "2026-10-05T23:41:20Z",
+    "created_by": "George Holt",
+    "updated_at": "2026-10-05T23:41:20Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "fx-eeee",
+    "title": "Blocked by closed",
+    "acceptance_criteria": "ok",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "owner": "fixture@example.com",
+    "created_at": "2026-10-05T23:41:17Z",
+    "created_by": "George Holt",
+    "updated_at": "2026-10-05T23:41:17Z",
+    "dependencies": [
+      {
+        "issue_id": "fx-eeee",
+        "depends_on_id": "fx-dddd",
+        "type": "blocks",
+        "created_at": "2026-10-05T16:41:27Z",
+        "created_by": "George Holt",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "fx-aaaa",
+    "title": "Free",
+    "acceptance_criteria": "ok",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "owner": "fixture@example.com",
+    "created_at": "2026-10-05T23:41:13Z",
+    "created_by": "George Holt",
+    "updated_at": "2026-10-05T23:41:13Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  }
+]
