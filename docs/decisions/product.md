@@ -369,17 +369,18 @@ on native Windows (the remote simulated on loopback).
 
 Decided: **(1) The read path stands**: views read the exported snapshot, writes and gaps go through
 spawned `bd`, in every mode (the snapshot was written identically in embedded, per-repo server,
-shared server and remote; bead worktrees share the main checkout's one file). **(2) This
+shared server and remote; in the three local setups, bead worktrees share the main
+checkout's one file — not tested on remote). **(2) This
 narrows bw-eyrh's "not a Dolt server":** local and remote services are supported modes, not
-rejected ones; embedded + snapshot stays the lowest-cost default and what we recommend. **(3)
+rejected ones; embedded + snapshot stays the lowest-cost default. **(3)
 Amendments to the read path:** set `export.interval` low (the default 60 s throttle left the
 snapshot behind by every write inside the window); in remote or any multi-client setup add a
 spawned reconcile, because another client's write does not reach the local snapshot. **(4)
-Storage mode is detected, not configured:** an adapter-level `StorageProfile` read from
+Storage mode is detected, not configured (proposed, unbuilt):** an adapter-level `StorageProfile` read from
 `.beads/metadata.json` and `config.yaml`, with the password only ever in the per-workspace spawn
 environment (shape: findings, Q5).
 
-Why not reverse to pooled SQL: no measured need (snapshot 1.4 ms vs SQL 2.6 ms, loopback), it adds
+Why not reverse to pooled SQL: no measured need (bw-eyrh: snapshot 1.4 ms vs SQL 2.6 ms, loopback), it adds
 a driver, and its remote numbers are unmeasured.
 
 Hazards the extension must handle, each observed: a prefix collision on a shared server locks the
