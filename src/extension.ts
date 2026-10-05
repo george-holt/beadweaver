@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
-import { Launcher, SessionTerminals } from './dispatch/launcher';
+import { Launcher } from './dispatch/launcher';
+import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
@@ -27,57 +28,15 @@ function watchBeads(source: SnapshotSource): vscode.Disposable {
   return folder ? watchBeadsFolder(folder.uri, () => source.requestRefresh()) : new vscode.Disposable(() => {});
 }
 
-/** One VS Code terminal per launched bead, named for it; forgotten when the user closes it. */
-class VsCodeTerminals implements SessionTerminals {
-  private readonly byBead = new Map<string, vscode.Terminal>();
-  /** Beads whose current session has already been reported ended, so command-end then close fires once. */
-  private readonly ended = new Set<string>();
-
-  /** @param onSessionEnd called once per launched session, when its command finishes or its terminal closes */
-  constructor(
-    private readonly cwd: () => string | undefined,
-    private readonly onSessionEnd: (beadId: string) => void,
-  ) {}
-
-  open(beadId: string, command: string): void {
-    const terminal = vscode.window.createTerminal({ name: `bead ${beadId}`, cwd: this.cwd() });
-    this.byBead.set(beadId, terminal);
-    this.ended.delete(beadId);
-    terminal.show();
-    terminal.sendText(command);
-  }
-
-  focus(beadId: string): boolean {
-    const terminal = this.byBead.get(beadId);
-    terminal?.show();
-    return terminal !== undefined;
-  }
-
-  /** The shell command in `terminal` finished (needs shell integration; otherwise only closing the terminal is seen). */
-  commandEnded(terminal: vscode.Terminal): void {
-    for (const [id, t] of this.byBead) {
-      if (t === terminal) {
-        this.end(id);
-      }
-    }
-  }
-
-  forget(closed: vscode.Terminal): void {
-    for (const [id, t] of this.byBead) {
-      if (t === closed) {
-        this.end(id);
-        this.byBead.delete(id);
-      }
-    }
-  }
-
-  private end(beadId: string): void {
-    if (!this.ended.has(beadId)) {
-      this.ended.add(beadId);
-      this.onSessionEnd(beadId);
-    }
-  }
-}
+/** `vscode.window` as the session registry's port. */
+const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {
+  get terminals() {
+    return vscode.window.terminals;
+  },
+  create: (o) => vscode.window.createTerminal(o),
+  onDidClose: (cb) => vscode.window.onDidCloseTerminal(cb),
+  onDidEndCommand: (cb) => vscode.window.onDidEndTerminalShellExecution((e) => cb(e.terminal)),
+};
 
 const DEFAULT_MAX_SESSIONS = 2;
 
@@ -175,7 +134,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       source.requestRefresh();
     }
   };
-  const terminals = new VsCodeTerminals(() => beadsFolder()?.uri.fsPath, (id) => void verifySession(id));
+  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath);
+  terminals.onSessionEnded((id) => void verifySession(id));
+  // After a window reload, `bead <id>` terminals persist; re-associate them (docs/design/lite-v0.md#session-persistence-across-reload-bw-bhmc3).
+  terminals.adopt();
   // One Launcher per workspace folder: its queue is what serializes launches.
   let shared: Launcher | undefined;
   const sharedLauncher = () => {
@@ -242,8 +204,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     { dispose: () => stallMonitor.stop() },
     { dispose: () => watching.dispose() },
     vscode.window.createTreeView('beadweaver.issues', { treeDataProvider: provider }),
-    vscode.window.onDidCloseTerminal((t) => terminals.forget(t)),
-    vscode.window.onDidEndTerminalShellExecution((e) => terminals.commandEnded(e.terminal)),
+    { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       shared = undefined;
       watching.dispose();

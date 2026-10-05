@@ -141,7 +141,8 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   After a window reload (persistent terminal sessions), the live `bead ‹id›` terminals should be
   re-associated by name on activation. Otherwise every live session reads as "session lost".
   *Unverified:* whether VS Code persistent sessions keep the `claude` process across a reload on
-  Windows. That needs a short spike.
+  Windows. That needs a short spike (procedure and status:
+  [lite-v0.md](lite-v0.md#session-persistence-across-reload-bw-bhmc3); registry built, bw-bhmc.3).
 - **Attach = take over.** v2 says typing into a live session redirects it, so the cockpit must
   mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
   no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be

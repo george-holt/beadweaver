@@ -1,0 +1,127 @@
+import * as assert from 'assert';
+import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
+
+class FakeTerminal {
+  shown = 0;
+  sent: string[] = [];
+  constructor(readonly name: string, readonly cwd?: string) {}
+  show() {
+    this.shown++;
+  }
+  sendText(t: string) {
+    this.sent.push(t);
+  }
+}
+
+/** A window that already holds `existing` terminals, as after a reload. */
+class FakeWindow implements TerminalWindow<FakeTerminal> {
+  terminals: FakeTerminal[];
+  private closeL: Array<(t: FakeTerminal) => void> = [];
+  private endL: Array<(t: FakeTerminal) => void> = [];
+  constructor(existing: FakeTerminal[] = []) {
+    this.terminals = [...existing];
+  }
+  create(o: { name: string; cwd?: string }) {
+    const t = new FakeTerminal(o.name, o.cwd);
+    this.terminals.push(t);
+    return t;
+  }
+  onDidClose(cb: (t: FakeTerminal) => void) {
+    this.closeL.push(cb);
+    return { dispose() {} };
+  }
+  onDidEndCommand(cb: (t: FakeTerminal) => void) {
+    this.endL.push(cb);
+    return { dispose() {} };
+  }
+  close(t: FakeTerminal) {
+    this.terminals = this.terminals.filter((x) => x !== t);
+    this.closeL.forEach((f) => f(t));
+  }
+  endCommand(t: FakeTerminal) {
+    this.endL.forEach((f) => f(t));
+  }
+}
+
+function make(w: FakeWindow) {
+  const ended: string[] = [];
+  let changes = 0;
+  const r = new SessionRegistry(w, () => '/repo');
+  r.onSessionEnded((id) => ended.push(id));
+  r.onDidChange(() => changes++);
+  return { r, ended, changes: () => changes };
+}
+
+suite('SessionRegistry', () => {
+  test('open creates a named terminal in the default cwd, runs the command, and lists the session', () => {
+    const w = new FakeWindow();
+    const { r, changes } = make(w);
+    r.open('bw-a', 'claude x');
+    assert.strictEqual(w.terminals[0].name, 'bead bw-a');
+    assert.strictEqual(w.terminals[0].cwd, '/repo');
+    assert.deepStrictEqual(w.terminals[0].sent, ['claude x']);
+    assert.deepStrictEqual(r.liveSessions(), ['bw-a']);
+    assert.strictEqual(changes(), 1);
+  });
+
+  test('open with a cwd (relaunch into a worktree) uses it instead of the default', () => {
+    const w = new FakeWindow();
+    make(w).r.open('bw-a', 'c', '/repo/.beads/worktrees/bw-a');
+    assert.strictEqual(w.terminals[0].cwd, '/repo/.beads/worktrees/bw-a');
+  });
+
+  test('adopt registers existing "bead <id>" terminals only, and focus reaches them', () => {
+    const keep = new FakeTerminal('bead bw-x');
+    const w = new FakeWindow([keep, new FakeTerminal('bash'), new FakeTerminal('bead '), new FakeTerminal('bead bw-x extra')]);
+    const { r, changes } = make(w);
+    r.adopt();
+    assert.deepStrictEqual(r.liveSessions(), ['bw-x']);
+    assert.strictEqual(changes(), 1);
+    assert.strictEqual(r.focus('bw-x'), true);
+    assert.strictEqual(keep.shown, 1);
+    assert.strictEqual(r.focus('bw-none'), false);
+  });
+
+  test('closing a terminal ends the session once and updates the list', () => {
+    const w = new FakeWindow();
+    const { r, ended, changes } = make(w);
+    r.open('bw-a', 'c');
+    w.endCommand(w.terminals[0]);
+    w.close(w.terminals[0]);
+    assert.deepStrictEqual(ended, ['bw-a']);
+    assert.deepStrictEqual(r.liveSessions(), []);
+    assert.strictEqual(r.focus('bw-a'), false);
+    assert.strictEqual(changes(), 3); // open, command end, close: each changes the live list or the terminal set
+  });
+
+  test('a finished command is no longer live, but the terminal can still be focused', () => {
+    const w = new FakeWindow();
+    const { r, ended } = make(w);
+    r.open('bw-a', 'c');
+    w.endCommand(w.terminals[0]);
+    assert.deepStrictEqual(ended, ['bw-a']);
+    assert.deepStrictEqual(r.liveSessions(), []);
+    assert.strictEqual(r.focus('bw-a'), true);
+  });
+
+  test('closing an adopted terminal reports session-ended', () => {
+    const t = new FakeTerminal('bead bw-x');
+    const w = new FakeWindow([t]);
+    const { r, ended } = make(w);
+    r.adopt();
+    w.close(t);
+    assert.deepStrictEqual(ended, ['bw-x']);
+    assert.deepStrictEqual(r.liveSessions(), []);
+  });
+
+  test('reopening a bead replaces the old terminal; closing the old one does not end the new session', () => {
+    const w = new FakeWindow();
+    const { r, ended } = make(w);
+    r.open('bw-a', 'c');
+    const old = w.terminals[0];
+    r.open('bw-a', 'c');
+    w.close(old);
+    assert.deepStrictEqual(ended, []);
+    assert.deepStrictEqual(r.liveSessions(), ['bw-a']);
+  });
+});

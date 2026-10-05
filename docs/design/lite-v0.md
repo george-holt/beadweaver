@@ -23,6 +23,7 @@ with no collisions.
 | Stall detection | timer, only while VS Code is open | built (bw-exnc, bw-grbz): `StallMonitor` ([src/dispatch/stall.ts](../../src/dispatch/stall.ts)) with real adapters ([stallAdapters.ts](../../src/dispatch/stallAdapters.ts): newest mtime under the bead's `git_worktree_path`, skipping `.git`/`node_modules`, capped at 20k entries), started in `activate`; `buildInbox` takes its stalled ids. Setting `beadweaver.lite.stallMinutes` |
 | Verify | the extension reruns build/tests in the worktree and checks handoff, per-AC evidence and test integrity before `dispatch-needs-merge` ([conventions.md](conventions.md#verify)) | built (bw-jdrv decision; bw-yvkd git adapter and session-end trigger) |
 | Merge watcher | detect a bead's merge on `main`; close, release, clean up — only if it was verified; otherwise flag it | `watchMerges` ([src/dispatch/mergeWatcher.ts](../../src/dispatch/mergeWatcher.ts)) and the real git adapter `gitMergeGit` ([src/dispatch/mergeGit.ts](../../src/dispatch/mergeGit.ts), bw-zywh.1) built; not yet wired to a poll/event or the inbox |
+| Session registry | `SessionRegistry` ([src/dispatch/sessions.ts](../../src/dispatch/sessions.ts), bw-bhmc.3): opens, focuses and lists `bead <id>` terminals (`liveSessions()`), emits change and session-ended events, and re-associates existing `bead <id>` terminals by name on activation (`adopt()`). A launch of a bead that records `git_worktree_path` opens its terminal there | built; see [session persistence](#session-persistence-across-reload-bw-bhmc3) |
 | Takeover | `beadweaver.takeOverBead`: focus the session's terminal; swap the bead's `dispatch-*` label for `dispatch-human` | built (bw-phfp) |
 | Graph | `beadweaver.openGraph`: open beads as a layered dependency graph, nodes coloured (and labelled) by dispatch state ([architecture.md](architecture.md#graph-bw-mewp)) | built (bw-mewp) |
 | Bead panel (rung 1: status, handoff, verify) | [architecture.md](architecture.md#bead-panel-bw-1vx5); verify results await the verify step | built (bw-1vx.5) |
@@ -34,3 +35,28 @@ Not in lite: scheduling, the cache refinery, advisors (on-demand calls at most),
 
 This table states scope; the bead store is authoritative for which bead delivers each row and
 its status — check `bd show` before relying on it.
+
+## Session persistence across reload (bw-bhmc.3)
+
+**What is built.** On activation `adopt()` registers every terminal in the window named exactly
+`bead <id>` as a live session (tested with a fake window:
+[sessions.test.ts](../../src/test/suite/dispatch/sessions.test.ts)). It cannot tell a terminal
+whose `claude` is still running from one VS Code revived with a fresh shell, and it cannot see
+that a command finished while no window was listening, so an adopted session reads as live until
+its terminal closes.
+
+**Spike: does `claude` survive a window reload on Windows? — NOT YET ANSWERED.** The spike
+needs a human at a real window (an agent session cannot reload the window it runs in), so no
+empirical result is recorded. What is known is limited to design: VS Code keeps terminal
+processes in a separate pty host; whether that keeps a running `claude` alive across
+*Developer: Reload Window* on Windows, as opposed to only re-creating a terminal with replayed
+scrollback, is exactly what is unverified. To run it:
+
+1. Open a workspace with `terminal.integrated.enablePersistentSessions` at its default (true).
+2. Run `beadweaver.launchBead` on a ready bead; wait until `claude` is mid-turn.
+3. *Developer: Reload Window*. Record: is the `bead <id>` terminal present; does `claude` keep
+   running (its pid in Task Manager unchanged; the turn completes) or is it a fresh prompt?
+4. Repeat with a full VS Code quit and reopen, which revives rather than reattaches.
+
+If `claude` does not survive, the limit is: **a reload loses the session**, and `adopt()` should
+then only focus-and-flag the terminal rather than present it as live. Tracked by a follow-up bead.

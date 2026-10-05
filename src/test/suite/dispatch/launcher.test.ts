@@ -69,15 +69,15 @@ class FakeBackend implements LauncherBackend {
 }
 
 class FakeTerminals implements SessionTerminals {
-  readonly opened: { id: string; command: string }[] = [];
+  readonly opened: { id: string; command: string; cwd?: string }[] = [];
   readonly focused: string[] = [];
   live = new Set<string>();
   failOpen = false;
-  open(id: string, command: string) {
+  open(id: string, command: string, cwd?: string) {
     if (this.failOpen) {
       throw new Error('no shell');
     }
-    this.opened.push({ id, command });
+    this.opened.push(cwd === undefined ? { id, command } : { id, command, cwd });
     this.live.add(id);
   }
   focus(id: string) {
@@ -107,6 +107,13 @@ suite('Launcher.launch', () => {
     assert.ok(Date.parse(rec.at) >= before && Date.parse(rec.at) <= Date.now());
     assert.strictEqual(rec.rank, undefined);
     assert.strictEqual(rec.score, undefined);
+  });
+
+  test('a bead that records a git_worktree_path is launched in it; one without is launched with no cwd', async () => {
+    const { terminals, launcher } = setup([bead('bw-a', { metadata: { git_worktree_path: '/wt/bw-a' } }), bead('bw-b')]);
+    await launcher.launch('bw-a');
+    await launcher.launch('bw-b');
+    assert.deepStrictEqual(terminals.opened.map((o) => o.cwd), ['/wt/bw-a', undefined]);
   });
 
   test('launch records the rank and score breakdown when given', async () => {

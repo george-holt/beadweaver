@@ -16,9 +16,9 @@ import { checkEligibility } from './eligibility';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
 
-/** The terminal side. `open` may throw; `focus` returns false when no live session terminal exists for the bead. */
+/** The terminal side. `open` may throw (`cwd` overrides the default directory); `focus` returns false when no live session terminal exists for the bead. */
 export interface SessionTerminals {
-  open(beadId: string, command: string): void;
+  open(beadId: string, command: string, cwd?: string): void;
   focus(beadId: string): boolean;
 }
 
@@ -88,7 +88,9 @@ export class Launcher {
 
     await this.backend.addLabel(id, LABEL_RUNNING);
     try {
-      this.terminals.open(id, `claude "/dispatch ${id}"`);
+      // A bead released mid-work keeps its worktree; relaunch there. A first launch has none yet.
+      const worktree = target.metadata?.git_worktree_path;
+      this.terminals.open(id, `claude "/dispatch ${id}"`, typeof worktree === 'string' && worktree !== '' ? worktree : undefined);
     } catch (err) {
       // No session exists, so the bead must not stay held as running.
       await this.backend.removeLabel(id, LABEL_RUNNING);
