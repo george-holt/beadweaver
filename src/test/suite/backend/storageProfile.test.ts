@@ -45,6 +45,11 @@ suite('storage profile: detect', () => {
     assert.strictEqual(p.service?.topology, 'shared');
   });
 
+  test('local service, shared: the nested dolt: / shared-server: true form counts too', () => {
+    const p = detectStorageProfile(checkout({ ...base, dolt_mode: 'server' }, 'dolt:\n  shared-server: true\n'));
+    assert.strictEqual(p.service?.topology, 'shared');
+  });
+
   test('dolt.shared-server false (or commented out) is not shared', () => {
     assert.strictEqual(detectStorageProfile(checkout({ ...base, dolt_mode: 'server' }, 'dolt.shared-server: false\n')).service?.topology, 'per-repo');
     assert.strictEqual(detectStorageProfile(checkout({ ...base, dolt_mode: 'server' }, '# dolt.shared-server: true\n')).service?.topology, 'per-repo');

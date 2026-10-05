@@ -68,7 +68,7 @@ for lite dispatch also live in this repo
   patterns are bd 1.2.2's messages as the spike captured them, matched on the failure text only.
 - **Storage profile (bw-srza).** `detectStorageProfile(folder)` reads `metadata.json`
   (`dolt_mode`, `dolt_database`, `project_id`, `dolt_server_host/user`) and the top-level
-  `dolt.shared-server: true` line of `config.yaml`: not `server` -> `embedded`; `server` with a
+  `dolt.shared-server: true` of `config.yaml` (flat or nested): not `server` -> `embedded`; `server` with a
   persisted `dolt_server_host` -> `remote-service` (bd 1.2.2 wrote no host for a managed per-repo
   server, checked with `bd init --server`); otherwise `local-service`, `shared` or `per-repo`. The
   port is never stored. A worktree's `root` is the main checkout, via the `.git` file's gitdir and
