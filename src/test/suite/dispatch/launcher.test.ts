@@ -86,10 +86,10 @@ class FakeTerminals implements SessionTerminals {
   }
 }
 
-function setup(beads: Issue[], max = 2) {
+function setup(beads: Issue[], max = 2, commandProblems: () => string[] = () => []) {
   const backend = new FakeBackend(beads);
   const terminals = new FakeTerminals();
-  const launcher = new Launcher(backend, terminals, () => max);
+  const launcher = new Launcher(backend, terminals, () => max, commandProblems);
   return { backend, terminals, launcher };
 }
 
@@ -148,11 +148,21 @@ suite('Launcher.launch', () => {
     }
   });
 
-  test('launches an eligible bead with no metadata.footprint: label written, then terminal opened running /dispatch', async () => {
+  test('launches an eligible bead with no metadata.footprint: label written, then terminal opened running /bw-dispatch', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running']);
-    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'claude "/dispatch bw-a"' }]);
+    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'claude "/bw-dispatch bw-a"' }]);
+  });
+
+  test('refuses when the command would not run as shipped, naming why; no label write, no terminal', async () => {
+    const { backend, terminals, launcher } = setup([bead('bw-a')], 2, () => ['/bw-dispatch is shadowed by ~/.claude/commands/bw-dispatch.md']);
+    const result = await launcher.launch('bw-a');
+    assert.strictEqual(result.launched, false);
+    assert.strictEqual(reason(result), 'command-shadowed');
+    assert.match(message(result), /shadowed by ~\/\.claude\/commands\/bw-dispatch\.md/);
+    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('refuses an ineligible bead, naming every reason; no write, no terminal', async () => {

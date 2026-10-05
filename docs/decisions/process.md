@@ -191,15 +191,14 @@ beadweaver starts self-hosting or a second developer's machine needs a different
 ## Draft gate: the planning variant is `/plan-epic-draft`, not a same-named override (2026-10-04, bw-mxyh)
 
 The draft-labelling `/plan-epic` variant lives at
-[.claude/commands/plan-epic-draft.md](../../.claude/commands/plan-epic-draft.md) under its own
-name. How Claude Code resolves a project command that shares a name with a user one is
-**undocumented**: the docs state a precedence only for skills (quoted: "Enterprise over personal,
-and personal over project … `/deploy` runs the personal one", code.claude.com/docs/en/slash-commands),
-and describe command files only as "an older artifact form with the same behavior"
-(code.claude.com/docs/en/agent-sdk/slash-commands). If commands follow the skill order, a project
-`plan-epic.md` would *lose* to the global one — the opposite of the "project overrides global"
-wording in the global `/bead` command — so overriding would silently plan non-draft beads. A distinct
-name cannot be shadowed. Not tested empirically; the name makes the question moot.
+[.claude/commands/bw-plan-epic-draft.md](../../.claude/commands/bw-plan-epic-draft.md) under its own
+name. *(Corrected by bw-gmak, 2026-10-05: this entry first said precedence for commands was
+undocumented and untested, quoting a docs lookup that was never verified — "Enterprise over personal,
+and personal over project" for skills, and a description of command files as "an older artifact form
+with the same behavior". Those quotes are withdrawn as unconfirmed. Observed instead, in Claude Code
+2.1.195: a project command loses to a same-named user command, so a project `plan-epic.md` would have
+lost to the global one and silently planned non-draft beads — the entry's conclusion stands, now on
+evidence: [command-names.md](../design/command-names.md). The name is now `/bw-plan-epic-draft`.)*
 
 The gate itself: the variant creates the epic and every child with `--labels draft`; the Drafts view
 ([src/views/draftsPanel.ts](../../src/views/draftsPanel.ts)) lists open beads carrying `draft` and
@@ -222,3 +221,21 @@ record (bw-zywh.3) or any `dispatch-*` label other than `dispatch-human`. The sl
 label, is what survives a takeover: the takeover swaps the label to `dispatch-human`, so a label-only
 rule would let a taken-over bead skip verify. Limit: a bead dispatched before bw-zywh.3 has no sling
 record, so a takeover of such a bead is no longer gated.
+
+## Command names are `bw`-prefixed and checked before launch (2026-10-05, bw-gmak)
+
+Context: Claude Code resolves a slash command by bare name. A same-name test (Claude Code 2.1.195,
+table in [command-names.md](../design/command-names.md)) showed a project command is the weakest
+definition: user commands, user skills and project skills all beat it, and a plugin's bare name beat
+it in some runs and not others with identical setup. So `/dispatch` and `/plan-epic-draft` could be
+replaced silently by anything a user had under that name — for the draft gate, silently dropping the gate.
+
+Decision: (1) rename the shipped commands to `/bw-dispatch` and `/bw-plan-epic-draft` (constants in
+conventions.ts); no name can be made unshadowable, so the prefix lowers the odds and (2) a filesystem
+check (`findCommandProblems`) refuses a launch whose command is missing or has a competitor at user
+level, project skill level or in a registered plugin, and warns once at activation for both commands.
+Rejected: namespacing through a plugin (adds an install step and plugin bare-name precedence was
+nondeterministic); an interactive-mode probe (cannot be done non-interactively, so no detection that
+runs the command). Residual risk and untested cases are listed in command-names.md. The global
+`/bead` command's "a project .claude/commands/bead.md overrides this one" is contradicted for commands
+(user level won 8/8) and lives outside this repo; flagged to the user, not edited.

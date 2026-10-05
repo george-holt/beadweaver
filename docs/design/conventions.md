@@ -140,7 +140,7 @@ Written to the bead by the session's last step, for every outcome:
 | `ac_evidence` | one entry per acceptance criterion: the test, or the command and its result, that shows it met — or `not met` with why |
 
 **Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local
-`/dispatch` command, `.claude/commands/dispatch.md`). It validates, writes nothing unless the whole
+`/bw-dispatch` command, `.claude/commands/bw-dispatch.md`). It validates, writes nothing unless the whole
 handoff is valid, then reads the keys back. Stored as `bd` metadata strings; `tests_touched` and
 `ac_evidence` are JSON arrays: `tests_touched` = `[{"test","reason"}]` (reason required),
 `ac_evidence` = `[{"criterion": N, "met": true|false, "evidence": "..."}]`. Criteria are the

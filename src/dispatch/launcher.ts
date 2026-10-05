@@ -11,7 +11,7 @@
  */
 
 import { BackendError, Issue, IssueBackend } from '../backend/types';
-import { encodeSling, isDispatchLabel, LABEL_HUMAN, LABEL_RUNNING, META_SLING, SlingRecord } from './conventions';
+import { DISPATCH_COMMAND, encodeSling, isDispatchLabel, LABEL_HUMAN, LABEL_RUNNING, META_SLING, SlingRecord } from './conventions';
 import { checkEligibility } from './eligibility';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
@@ -22,7 +22,7 @@ export interface SessionTerminals {
   focus(beadId: string): boolean;
 }
 
-export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap';
+export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed';
 export type TakeoverRefusal = 'not-dispatched' | 'no-terminal';
 
 /** What the dispatch model knew when it picked this bead; recorded in the sling record. */
@@ -50,6 +50,8 @@ export class Launcher {
     private readonly backend: LauncherBackend,
     private readonly terminals: SessionTerminals,
     private readonly maxSessions: () => number,
+    /** Why the launch command would not run as shipped (src/dispatch/commandShadow.ts); empty when fine. */
+    private readonly commandProblems: () => string[] = () => [],
   ) {}
 
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
@@ -69,6 +71,10 @@ export class Launcher {
   }
 
   private async doLaunch(id: string, context: SlingContext): Promise<LaunchResult> {
+    const shadowed = this.commandProblems();
+    if (shadowed.length > 0) {
+      return refuse('command-shadowed', shadowed.join('; '));
+    }
     const [ready, all] = await Promise.all([this.backend.ready(), this.backend.list()]);
     const held = all.filter(isHeld);
 
@@ -90,7 +96,7 @@ export class Launcher {
     try {
       // A bead released mid-work keeps its worktree; relaunch there. A first launch has none yet.
       const worktree = target.metadata?.git_worktree_path;
-      this.terminals.open(id, `claude "/dispatch ${id}"`, typeof worktree === 'string' && worktree !== '' ? worktree : undefined);
+      this.terminals.open(id, `claude "/${DISPATCH_COMMAND} ${id}"`, typeof worktree === 'string' && worktree !== '' ? worktree : undefined);
     } catch (err) {
       // No session exists, so the bead must not stay held as running.
       await this.backend.removeLabel(id, LABEL_RUNNING);

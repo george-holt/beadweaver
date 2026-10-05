@@ -1,5 +1,8 @@
+import * as os from 'os';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
+import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
+import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { Launcher } from './dispatch/launcher';
 import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
@@ -136,6 +139,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       source.requestRefresh();
     }
   };
+  const commandProblems = (name: string) => {
+    const workspace = beadsFolder()?.uri.fsPath;
+    return workspace ? findCommandProblems(name, { home: os.homedir(), workspace }, nodeCommandFs()) : [];
+  };
+  // The draft gate is only a gate if /bw-plan-epic-draft is the command that runs: say so at startup, once.
+  const startupProblems = [DISPATCH_COMMAND, PLAN_DRAFT_COMMAND].flatMap(commandProblems);
+  if (startupProblems.length > 0) {
+    void vscode.window.showWarningMessage(`Beadweaver commands may not run as shipped: ${startupProblems.join('; ')}`);
+  }
   const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath);
   terminals.onSessionEnded((id) => void verifySession(id));
   // After a window reload, `bead <id>` terminals persist; re-associate them (docs/design/lite-v0.md#session-persistence-across-reload-bw-bhmc3).
@@ -144,7 +156,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   let shared: Launcher | undefined;
   const sharedLauncher = () => {
     const backend = getRealBackend();
-    return (shared ??= backend ? new Launcher(backend, terminals, maxSessions) : undefined);
+    return (shared ??= backend ? new Launcher(backend, terminals, maxSessions, () => commandProblems(DISPATCH_COMMAND)) : undefined);
   };
   const launchBead = async (id?: string) => {
     const l = sharedLauncher();

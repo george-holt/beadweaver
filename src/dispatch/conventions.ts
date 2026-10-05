@@ -1,5 +1,13 @@
 /** Label and metadata names of the shared bead contract: docs/design/conventions.md. */
 
+/**
+ * Slash commands Beadweaver ships in .claude/commands/ or launches. `bw-`-prefixed because an
+ * unprefixed project command loses to a same-named user command, skill or plugin
+ * (docs/design/command-names.md). Rename the file and this constant together.
+ */
+export const DISPATCH_COMMAND = 'bw-dispatch';
+export const PLAN_DRAFT_COMMAND = 'bw-plan-epic-draft';
+
 export const LABEL_DRAFT = 'draft';
 
 export const LABEL_RUNNING = 'dispatch-running';

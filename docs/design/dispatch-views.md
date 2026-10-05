@@ -134,7 +134,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 ### 4.6 Sessions and terminals
 
 - **cwd.** The handoff opens the terminal in the worktree. The build opens it in the repo
-  root, because the worktree does not exist until the `/dispatch` session claims the bead
+  root, because the worktree does not exist until the `/bw-dispatch` session claims the bead
   ([extension.ts:51](../../src/extension.ts)). **Resume / relaunch** of an existing held bead can
   use `metadata.git_worktree_path`. The first launch cannot.
 - **Registry survives reload.** `VsCodeTerminals` only knows terminals it opened in this window.
@@ -221,7 +221,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 - **C1 — Built footprint enforcement must come out first.** Today the launcher refuses any bead
   without a footprint, and 0 of 62 beads have one, so nothing can be launched. Removing it is a
   code change: eligibility rule 3, verify's footprint-drift check and its write-back, the graph's
-  conflict drawing, the bead panel's footprint section, and the `/dispatch` prompt's
+  conflict drawing, the bead panel's footprint section, and the `/bw-dispatch` prompt's
   "stay inside the footprint" line. Spec pages change in the same bead. Not yet filed.
 - **C2 — The fixture and the handoff's counts belong to another repo.** "304 open work items,
   12 held" uses the *inferred* held rule on machineTranslate data. Under our rules the same file
@@ -272,7 +272,7 @@ City already has a concept, use theirs. Where neither has one, don't add one unl
 | Q5 | Footprints | **Shelved** entirely (`bw-mafk`). See §1 |
 | Q6 | Beads claimed outside the dispatcher | **`/bead` applies a label, and the views also show unlabelled `in_progress` beads as *unmanaged*** (we can't prevent every path). See the note below |
 | Q7 | Hand back (lite) | **Yes:** remove the `dispatch-*` label (and `failure_reason` for a failed bead), optional note, confirm first |
-| Q8 | Relaunch | **A new session:** `claude "/dispatch <id>"`, seeded by the bead's handoff and notes |
+| Q8 | Relaunch | **A new session:** `claude "/bw-dispatch <id>"`, seeded by the bead's handoff and notes |
 | Q9 | Retire the Queue / Graph tabs | **Yes**, each in the slice that replaces it |
 | Q10 | Metrics | **Yes:** record each sling's rank and score breakdown on the bead now. Defer sampled metrics |
 | Q11 | Where epic order lives | **bd priority on the epic**, nothing new. Gas City's dispatch order is `(priority, created_at, id)`, "priority-first, FIFO within a priority band", with no human ranking beyond bd priority (gascity `engdocs/architecture/dispatch.md`). Gas Town's `gt ready` sorts by priority (`internal/cmd/ready.go`). So epic rank = (epic priority, created_at, id). The picker shows **priority bands** (P0…P4), and "moving" an epic changes its priority. Consequence: two epics in the same band cannot be ordered by hand, only by age. No `epic_rank` metadata |

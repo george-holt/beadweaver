@@ -38,7 +38,7 @@ export function renderDrafts(drafts: readonly DraftItem[], nonce?: string): stri
 <style>${STYLE}</style></head>
 <body>
 <h1>Drafts (${drafts.length})</h1>
-${drafts.length ? `<ul>${rows}</ul>` : '<p class="muted">No drafts. Beads planned with /plan-epic-draft wait here until approved.</p>'}
+${drafts.length ? `<ul>${rows}</ul>` : '<p class="muted">No drafts. Beads planned with /bw-plan-epic-draft wait here until approved.</p>'}
 ${nonce ? `<script nonce="${esc(nonce)}">${SCRIPT}</script>` : ''}
 </body></html>`;
 }
