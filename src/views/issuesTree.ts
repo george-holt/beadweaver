@@ -1,17 +1,11 @@
 import * as vscode from 'vscode';
-import { BackendError, Issue, IssueBackend } from '../backend/types';
+import { BackendError, Issue } from '../backend/types';
+import { SnapshotSource } from '../dispatch/snapshot';
 
 export type IssueNode =
   | { kind: 'group'; status: string; issues: Issue[] }
   | { kind: 'issue'; issue: Issue }
   | { kind: 'message'; text: string };
-
-export interface RefreshTiming {
-  /** Wait this long after a file event before refreshing, so one bd write becomes one refresh. */
-  debounceMs: number;
-  /** Ignore file events this long after our own read: bd read commands touch .beads internals. */
-  quietMs: number;
-}
 
 /** bd's built-in statuses (`bd statuses`), in the order a person scans them. Others follow alphabetically. */
 const STATUS_ORDER = ['in_progress', 'open', 'blocked', 'hooked', 'deferred', 'pinned', 'closed'];
@@ -52,30 +46,15 @@ export function messageFor(err: unknown): string {
 export class IssuesTreeProvider implements vscode.TreeDataProvider<IssueNode> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
-  private pending: ReturnType<typeof setTimeout> | undefined;
-  private reading = 0;
-  private quietUntil = 0;
+  private readonly subscription: vscode.Disposable;
 
-  constructor(
-    private readonly getBackend: () => IssueBackend | undefined,
-    private readonly timing: RefreshTiming = { debounceMs: 300, quietMs: 1500 },
-  ) {}
-
-  /** Re-read now (the refresh command). */
-  refresh(): void {
-    this.changed.fire();
+  constructor(private readonly source: SnapshotSource) {
+    this.subscription = source.onDidChange(() => this.changed.fire());
   }
 
-  /** A `.beads` file changed: refresh once things settle, unless the change is our own read's footprint. */
-  requestRefresh(): void {
-    if (this.reading > 0 || Date.now() < this.quietUntil) {
-      return;
-    }
-    clearTimeout(this.pending);
-    this.pending = setTimeout(() => {
-      this.pending = undefined;
-      this.refresh();
-    }, this.timing.debounceMs);
+  /** The refresh command: read now; the tree redraws if the output differs. */
+  refresh(): void {
+    void this.source.refresh();
   }
 
   getTreeItem(node: IssueNode): vscode.TreeItem {
@@ -106,39 +85,19 @@ export class IssuesTreeProvider implements vscode.TreeDataProvider<IssueNode> {
     if (node) {
       return node.kind === 'group' ? node.issues.map((issue) => ({ kind: 'issue', issue })) : [];
     }
-    const backend = this.getBackend();
-    if (!backend) {
+    if (!this.source.available()) {
       return [{ kind: 'message', text: 'Open a folder with a Beads workspace to see its issues.' }];
     }
     try {
-      const issues = await this.read(backend);
+      const issues = await this.source.get();
       return issues.length ? groupByStatus(issues) : [{ kind: 'message', text: 'No issues in this workspace.' }];
     } catch (err) {
       return [{ kind: 'message', text: messageFor(err) }];
     }
   }
 
-  /** Every view reads through here so bd's own footprint on .beads never re-triggers a refresh. */
-  async load(): Promise<Issue[]> {
-    const backend = this.getBackend();
-    if (!backend) {
-      throw new BackendError('no-workspace', 'No folder is open');
-    }
-    return this.read(backend);
-  }
-
-  private async read(backend: IssueBackend): Promise<Issue[]> {
-    this.reading++;
-    try {
-      return await backend.list();
-    } finally {
-      this.reading--;
-      this.quietUntil = Date.now() + this.timing.quietMs;
-    }
-  }
-
   dispose(): void {
-    clearTimeout(this.pending);
+    this.subscription.dispose();
     this.changed.dispose();
   }
 }

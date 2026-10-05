@@ -1,0 +1,308 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { BackendError, Issue, IssueBackend } from '../../../backend/types';
+import { watchBeadsFolder } from '../../../dispatch/beadsWatch';
+import { SnapshotReader, SnapshotSource, snapshotBackend } from '../../../dispatch/snapshot';
+
+function issue(id: string, over: Partial<Issue> = {}): Issue {
+  return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const TIMING = { debounceMs: 20, quietMs: 150 };
+
+/** Counts every read, so "one read per change" is a number rather than a belief. */
+class FakeReader implements SnapshotReader {
+  listCalls = 0;
+  readyCalls = 0;
+  delayMs = 0;
+  constructor(public issues: Issue[] | Error = [], public ready_: Issue[] = []) {}
+  async list(): Promise<Issue[]> {
+    this.listCalls++;
+    await sleep(this.delayMs);
+    if (this.issues instanceof Error) {
+      throw this.issues;
+    }
+    return structuredClone(this.issues);
+  }
+  async ready(): Promise<Issue[]> {
+    this.readyCalls++;
+    return structuredClone(this.ready_);
+  }
+}
+
+suite('SnapshotSource', () => {
+  let source: SnapshotSource | undefined;
+  teardown(() => source?.dispose());
+
+  test('one change is one read, however many surfaces pull the result', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    // Eight surfaces: tree, list, inbox, drafts, queue, graph, a bead tab, the stall monitor.
+    const pulled: Issue[][] = [];
+    for (let i = 0; i < 8; i++) {
+      source.onDidChange(() => void source!.get().then((s) => pulled.push(s)));
+    }
+    await source.get();
+    assert.strictEqual(reader.listCalls, 1, 'first pull reads once');
+    pulled.length = 0;
+    reader.issues = [issue('a'), issue('b')];
+    await source.refresh();
+    await sleep(10);
+    assert.strictEqual(pulled.length, 8, 'every surface saw the change');
+    assert.ok(pulled.every((p) => p.length === 2));
+    assert.strictEqual(reader.listCalls, 2, 'one change, one read');
+  });
+
+  test('concurrent first pulls share one read', async () => {
+    const reader = new FakeReader([issue('a')]);
+    reader.delayMs = 30;
+    source = new SnapshotSource(() => reader, TIMING);
+    await Promise.all([source.get(), source.get(), source.get()]);
+    assert.strictEqual(reader.listCalls, 1);
+  });
+
+  test('refreshes requested during a read collapse into one trailing read', async () => {
+    const reader = new FakeReader([issue('a')]);
+    reader.delayMs = 40;
+    source = new SnapshotSource(() => reader, TIMING);
+    const first = source.refresh();
+    await sleep(5);
+    reader.issues = [issue('a'), issue('b')];
+    const rest = [source.refresh(), source.refresh(), source.refresh()];
+    await Promise.all([first, ...rest]);
+    assert.strictEqual(reader.listCalls, 2, 'the in-flight read plus one trailing read');
+    assert.strictEqual((await source.get()).length, 2, 'the trailing read saw the later state');
+  });
+
+  test('unchanged output fires nothing; a changed one fires once', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    let fired = 0;
+    source.onDidChange(() => fired++);
+    await source.refresh();
+    assert.strictEqual(fired, 1, 'the first snapshot is a change');
+    await source.refresh();
+    await source.refresh();
+    assert.strictEqual(fired, 1, 'same output, no event');
+    assert.strictEqual(reader.listCalls, 3, 'the reads still happened');
+    reader.issues = [issue('a', { title: 'renamed' })];
+    await source.refresh();
+    assert.strictEqual(fired, 2);
+  });
+
+  test('a failed read is served to every pull and fires once per distinct failure', async () => {
+    const reader = new FakeReader(new BackendError('bd-missing', 'no bd'));
+    source = new SnapshotSource(() => reader, TIMING);
+    let fired = 0;
+    source.onDidChange(() => fired++);
+    await assert.rejects(source.get(), /no bd/);
+    await assert.rejects(source.get(), /no bd/);
+    await source.refresh();
+    assert.strictEqual(fired, 1);
+    reader.issues = [issue('a')];
+    await source.refresh();
+    assert.strictEqual(fired, 2, 'recovery is a change');
+    assert.strictEqual((await source.get()).length, 1);
+  });
+
+  test('no reader (no folder open) rejects with no-workspace', async () => {
+    source = new SnapshotSource(() => undefined, TIMING);
+    assert.strictEqual(source.available(), false);
+    await assert.rejects(source.get(), (e: unknown) => e instanceof BackendError && e.kind === 'no-workspace');
+  });
+
+  test('notify() redraws every surface without reading (derived state changed, not the beads)', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    await source.get();
+    let fired = 0;
+    source.onDidChange(() => fired++);
+    source.notify();
+    assert.strictEqual(fired, 1);
+    assert.strictEqual(reader.listCalls, 1);
+  });
+
+  test('invalidate() forgets the snapshot so the next read is reported as a change', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    let fired = 0;
+    source.onDidChange(() => fired++);
+    await source.refresh();
+    await source.invalidate();
+    assert.strictEqual(fired, 2);
+  });
+
+  test('ready beads are read lazily, once per snapshot, and again after a change', async () => {
+    const reader = new FakeReader([issue('a')], [issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    await source.get();
+    assert.strictEqual(reader.readyCalls, 0, 'nobody asked for ready');
+    await Promise.all([source.getReady(), source.getReady()]);
+    await source.getReady();
+    assert.strictEqual(reader.readyCalls, 1);
+    await source.refresh();
+    await source.getReady();
+    assert.strictEqual(reader.readyCalls, 1, 'unchanged snapshot keeps its ready set');
+    reader.issues = [issue('a'), issue('b')];
+    reader.ready_ = [issue('a'), issue('b')];
+    await source.refresh();
+    assert.strictEqual((await source.getReady()).length, 2);
+    assert.strictEqual(reader.readyCalls, 2);
+  });
+
+  test('a burst of file events becomes one refresh after the debounce', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    source.requestRefresh();
+    source.requestRefresh();
+    source.requestRefresh();
+    assert.strictEqual(reader.listCalls, 0, 'not synchronous');
+    await sleep(TIMING.debounceMs + 80);
+    assert.strictEqual(reader.listCalls, 1);
+  });
+
+  test('file events caused by our own read are ignored (no refresh loop)', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    await source.refresh();
+    source.requestRefresh(); // bd's own read touching .beads, right after the read finished
+    await sleep(TIMING.debounceMs + 60);
+    assert.strictEqual(reader.listCalls, 1, 'event inside the quiet window is dropped');
+    await sleep(TIMING.quietMs);
+    source.requestRefresh(); // a real external change, after the window
+    await sleep(TIMING.debounceMs + 80);
+    assert.strictEqual(reader.listCalls, 2);
+  });
+
+  test('dispose cancels a pending debounced refresh', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    source.requestRefresh();
+    source.dispose();
+    await sleep(TIMING.debounceMs + 60);
+    assert.strictEqual(reader.listCalls, 0);
+  });
+
+  test('the safety poll re-reads on its own and stops on dispose', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    source.startSafetyPoll(30);
+    await sleep(150);
+    assert.ok(reader.listCalls >= 2, `polled (${reader.listCalls})`);
+    source.dispose();
+    const after = reader.listCalls;
+    await sleep(100);
+    assert.strictEqual(reader.listCalls, after);
+  });
+});
+
+suite('snapshotBackend', () => {
+  function fakeBackend(): IssueBackend & { calls: string[] } {
+    const calls: string[] = [];
+    const never = async () => {
+      throw new Error('unexpected');
+    };
+    return {
+      calls,
+      list: never as () => Promise<Issue[]>,
+      ready: never as () => Promise<Issue[]>,
+      show: async (id: string) => {
+        calls.push(`show ${id}`);
+        return issue(id, { status: 'closed' });
+      },
+      addLabel: async (id: string) => void calls.push(`addLabel ${id}`),
+      removeLabel: async () => {},
+      setMetadata: async () => {},
+      setStatus: async () => {},
+      appendNotes: async () => {},
+      close: async () => {},
+    };
+  }
+
+  test('list, ready and show of a snapshot bead come from the snapshot, not the backend', async () => {
+    const reader = new FakeReader([issue('a')], [issue('r')]);
+    const source = new SnapshotSource(() => reader, TIMING);
+    try {
+      const real = fakeBackend();
+      const b = snapshotBackend(source, real)!;
+      assert.deepStrictEqual((await b.list()).map((i) => i.id), ['a']);
+      assert.deepStrictEqual((await b.ready()).map((i) => i.id), ['r']);
+      assert.strictEqual((await b.show('a')).id, 'a');
+      assert.deepStrictEqual(real.calls, []);
+    } finally {
+      source.dispose();
+    }
+  });
+
+  test('show of a bead absent from the snapshot (closed) falls back to the real backend', async () => {
+    const reader = new FakeReader([issue('a')]);
+    const source = new SnapshotSource(() => reader, TIMING);
+    try {
+      const real = fakeBackend();
+      const shown = await snapshotBackend(source, real)!.show('gone');
+      assert.strictEqual(shown.status, 'closed');
+      assert.deepStrictEqual(real.calls, ['show gone']);
+    } finally {
+      source.dispose();
+    }
+  });
+
+  test('a write goes to the backend and then refreshes the snapshot before resolving', async () => {
+    const reader = new FakeReader([issue('a')]);
+    const source = new SnapshotSource(() => reader, TIMING);
+    try {
+      const real = fakeBackend();
+      const b = snapshotBackend(source, real)!;
+      await b.list();
+      reader.issues = [issue('a', { labels: ['x'] })];
+      await b.addLabel('a', 'x');
+      assert.deepStrictEqual(real.calls, ['addLabel a']);
+      assert.deepStrictEqual((await b.list())[0].labels, ['x'], 'the next read already sees the write');
+    } finally {
+      source.dispose();
+    }
+  });
+
+  test('no backend (no folder open) yields undefined', () => {
+    const source = new SnapshotSource(() => undefined, TIMING);
+    try {
+      assert.strictEqual(snapshotBackend(source, undefined), undefined);
+    } finally {
+      source.dispose();
+    }
+  });
+});
+
+suite('watchBeadsFolder', () => {
+  test('delivers .beads and .beads/embeddeddolt events but never anything under .beads/worktrees', async function () {
+    this.timeout(15000);
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-watch-'));
+    const seen: string[] = [];
+    const watch = watchBeadsFolder(vscode.Uri.file(base), (uri) => seen.push(uri.fsPath.replace(/\\/g, '/')));
+    try {
+      fs.mkdirSync(path.join(base, '.beads', 'worktrees', 'bw-x', 'src'), { recursive: true });
+      fs.mkdirSync(path.join(base, '.beads', 'embeddeddolt', 'db', 'noms'), { recursive: true });
+      await sleep(500); // let the watchers establish before the writes that count
+      fs.writeFileSync(path.join(base, '.beads', 'worktrees', 'bw-x', 'src', 'churn.ts'), '1');
+      fs.writeFileSync(path.join(base, '.beads', 'worktrees', 'bw-x', 'top.txt'), '1');
+      fs.writeFileSync(path.join(base, '.beads', 'embeddeddolt', 'db', 'noms', 'manifest'), '1');
+      fs.writeFileSync(path.join(base, '.beads', 'last-touched'), '1');
+      const deadline = Date.now() + 10000;
+      const wanted = (s: string) => s.endsWith('/manifest') || s.endsWith('/last-touched');
+      while (Date.now() < deadline && !(seen.some((s) => s.endsWith('/manifest')) && seen.some((s) => s.endsWith('/last-touched')))) {
+        await sleep(50);
+      }
+      await sleep(300); // a late worktree event would arrive about now
+      assert.ok(seen.some((s) => s.endsWith('/manifest')), `embeddeddolt event delivered: ${seen.join(', ')}`);
+      assert.ok(seen.some((s) => s.endsWith('/last-touched')), `.beads event delivered: ${seen.join(', ')}`);
+      assert.deepStrictEqual(seen.filter((s) => /\/\.beads\/worktrees\/./.test(s)), [], `worktree events: ${seen.filter((s) => !wanted(s)).join(', ')}`);
+    } finally {
+      watch.dispose();
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+});

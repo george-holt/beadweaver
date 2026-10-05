@@ -1,11 +1,9 @@
 import * as assert from 'assert';
 import * as vm from 'vm';
 import * as vscode from 'vscode';
-import { Issue } from '../../../backend/types';
-import { IssuesTreeProvider } from '../../../views/issuesTree';
+import { BackendError, Issue } from '../../../backend/types';
 import { renderIssuesList } from '../../../views/issuesListHtml';
 import { ISSUES_LIST_VIEW_TYPE, IssuesListPanel } from '../../../views/issuesListPanel';
-import { BackendError } from '../../../backend/types';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -99,25 +97,6 @@ suite('IssuesListPanel', () => {
     changed.fire();
     await sleep(50);
     assert.strictEqual(calls, before);
-  });
-});
-
-suite('IssuesTreeProvider.load', () => {
-  test('load() returns issues and its footprint is ignored by requestRefresh (shared with the list panel)', async () => {
-    const backend = { list: async () => [issue('a')], show: async () => issue('a'), ready: async () => [],
-      addLabel: async () => {}, removeLabel: async () => {}, setMetadata: async () => {}, setStatus: async () => {}, appendNotes: async () => {}, close: async () => {} };
-    const p = new IssuesTreeProvider(() => backend, { debounceMs: 20, quietMs: 150 });
-    let fired = 0;
-    p.onDidChangeTreeData(() => fired++);
-    assert.deepStrictEqual((await p.load()).map((i) => i.id), ['a']);
-    p.requestRefresh();
-    await sleep(80);
-    assert.strictEqual(fired, 0);
-  });
-
-  test('load() with no backend throws a no-workspace BackendError', async () => {
-    const p = new IssuesTreeProvider(() => undefined);
-    await assert.rejects(p.load(), (e: BackendError) => e.kind === 'no-workspace');
   });
 });
 

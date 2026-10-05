@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
 import { Launcher, SessionTerminals } from './dispatch/launcher';
-import { StallMonitor } from './dispatch/stall';
+import { watchBeadsFolder } from './dispatch/beadsWatch';
+import { SnapshotSource, snapshotBackend } from './dispatch/snapshot';
+import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
 import { Issue } from './backend/types';
@@ -19,20 +21,10 @@ function beadsFolder(): vscode.WorkspaceFolder | undefined {
   return vscode.workspace.workspaceFolders?.[0];
 }
 
-/** Watches `.beads/**` for changes made outside VS Code (a terminal, an AI agent). Re-created when the folder changes. */
-function watchBeads(provider: IssuesTreeProvider): vscode.Disposable {
+/** Watches `.beads` for changes made outside VS Code (a terminal, an AI agent), minus bead worktrees. Re-created when the folder changes. */
+function watchBeads(source: SnapshotSource): vscode.Disposable {
   const folder = beadsFolder();
-  if (!folder) {
-    return new vscode.Disposable(() => {});
-  }
-  const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, '.beads/**'));
-  const onEvent = (uri: vscode.Uri) => {
-    // Bead worktrees live under .beads/worktrees; their churn is not issue data.
-    if (!/[\\/]\.beads[\\/]worktrees[\\/]/.test(uri.fsPath)) {
-      provider.requestRefresh();
-    }
-  };
-  return vscode.Disposable.from(watcher, watcher.onDidChange(onEvent), watcher.onDidCreate(onEvent), watcher.onDidDelete(onEvent));
+  return folder ? watchBeadsFolder(folder.uri, () => source.requestRefresh()) : new vscode.Disposable(() => {});
 }
 
 /** One VS Code terminal per launched bead, named for it; forgotten when the user closes it. */
@@ -112,6 +104,7 @@ function stallMinutes(): number {
 /** What the host-level tests can reach: the real provider, wired to the real watcher and bd. */
 export interface BeadweaverApi {
   issuesProvider: IssuesTreeProvider;
+  snapshot: SnapshotSource;
   openIssuesList(): IssuesListPanel;
   openBead(id: string): BeadPanel;
   stallMonitor: StallMonitor;
@@ -124,18 +117,22 @@ export interface BeadweaverApi {
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
-  const getBackend = () => {
+  // Fresh reads, for decisions and writes: launch, takeover and verify must not act on a cached snapshot.
+  const getRealBackend = () => {
     const folder = beadsFolder();
     return folder ? new BdBackend(folder.uri.fsPath, execBd) : undefined;
   };
-  const provider = new IssuesTreeProvider(getBackend);
-  const openIssuesList = () => IssuesListPanel.show(() => provider.load(), provider.onDidChangeTreeData);
-  const openBead = (id: string) => BeadPanel.show(id, getBackend, provider.onDidChangeTreeData);
+  // One shared read of the bead store; every view and the stall monitor pull from it (bw-bhmc.1).
+  const source = new SnapshotSource(getRealBackend);
+  const getBackend = () => snapshotBackend(source, getRealBackend());
+  const provider = new IssuesTreeProvider(source);
+  const openIssuesList = () => IssuesListPanel.show(() => source.get(), source.onDidChange);
+  const openBead = (id: string) => BeadPanel.show(id, getBackend, source.onDidChange);
   const openInbox = () =>
     InboxPanel.show({
-      load: () => provider.load(),
+      load: () => source.get(),
       getBackend,
-      onChange: provider.onDidChangeTreeData,
+      onChange: source.onDidChange,
       readDiff: gitBranchDiff(beadsFolder()?.uri.fsPath ?? '.'),
       showText: async (content) => {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'diff', content }));
@@ -145,16 +142,16 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     });
   const openDrafts = () =>
     DraftsPanel.show({
-      load: () => provider.load(),
+      load: () => source.get(),
       getBackend,
-      onChange: provider.onDidChangeTreeData,
+      onChange: source.onDidChange,
       showError: (m) => void vscode.window.showErrorMessage(m),
     });
-  const openQueue = () => QueuePanel.show(getBackend, provider.onDidChangeTreeData);
-  const openGraph = () => GraphPanel.show(getBackend, provider.onDidChangeTreeData);
+  const openQueue = () => QueuePanel.show(getBackend, source.onDidChange);
+  const openGraph = () => GraphPanel.show(getBackend, source.onDidChange);
   // A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running).
   const verifySession = async (id: string) => {
-    const backend = getBackend();
+    const backend = getRealBackend();
     if (!backend) {
       return;
     }
@@ -175,14 +172,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     } catch (err) {
       void vscode.window.showErrorMessage(`Verify of ${id} failed: ${(err as Error).message}`);
     } finally {
-      provider.requestRefresh();
+      source.requestRefresh();
     }
   };
   const terminals = new VsCodeTerminals(() => beadsFolder()?.uri.fsPath, (id) => void verifySession(id));
   // One Launcher per workspace folder: its queue is what serializes launches.
   let shared: Launcher | undefined;
   const sharedLauncher = () => {
-    const backend = getBackend();
+    const backend = getRealBackend();
     return (shared ??= backend ? new Launcher(backend, terminals, maxSessions) : undefined);
   };
   const launchBead = async (id?: string) => {
@@ -201,7 +198,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     } catch (err) {
       void vscode.window.showErrorMessage(`Launch of ${target} failed: ${(err as Error).message}`);
     } finally {
-      provider.requestRefresh();
+      source.requestRefresh();
     }
   };
   const takeOverBead = async (id?: string) => {
@@ -218,7 +215,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     } catch (err) {
       void vscode.window.showErrorMessage(`Takeover of ${target} failed: ${(err as Error).message}`);
     } finally {
-      provider.requestRefresh();
+      source.requestRefresh();
     }
   };
   const stallMonitor = new StallMonitor({
@@ -229,15 +226,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return backend ? listRunning(backend) : [];
     },
     worktreeActivityMs,
-    onChange: () => provider.requestRefresh(),
+    // The stalled set changed, not the beads: redraw from the snapshot, no read.
+    onChange: () => source.notify(),
     setInterval: (fn, ms) => setInterval(fn, ms),
     clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
   });
   stallMonitor.start();
   const inboxFor = (issues: readonly Issue[], stalledIds: readonly string[] = stallMonitor.stalled()) => buildInbox(issues, stalledIds);
-  let watching = watchBeads(provider);
+  let watching = watchBeads(source);
+  source.startSafetyPoll(CHECK_EVERY_MS);
 
   context.subscriptions.push(
+    source,
     provider,
     { dispose: () => stallMonitor.stop() },
     { dispose: () => watching.dispose() },
@@ -247,8 +247,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       shared = undefined;
       watching.dispose();
-      watching = watchBeads(provider);
-      provider.refresh();
+      watching = watchBeads(source);
+      void source.invalidate();
     }),
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => provider.refresh()),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
@@ -263,7 +263,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, openIssuesList, openBead, openInbox, openDrafts, openQueue, openGraph, stallMonitor, inboxFor };
+  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openInbox, openDrafts, openQueue, openGraph, stallMonitor, inboxFor };
 }
 
 export function deactivate(): void {}

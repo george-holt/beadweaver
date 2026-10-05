@@ -1,0 +1,205 @@
+/**
+ * The one shared read of the bead store (docs/design/dispatch-views.md §13). Every surface (the
+ * Issues tree and list, Inbox, Drafts, Queue, Graph, bead tabs, the stall monitor) pulls from a
+ * `SnapshotSource` instead of spawning `bd` itself, so a change costs one read, not one per panel.
+ *
+ * The source sits behind `SnapshotReader`, so the read path (today: spawned `bd list --json`) can
+ * be swapped without touching a consumer.
+ */
+
+import * as crypto from 'crypto';
+import * as vscode from 'vscode';
+import { BackendError, Issue, IssueBackend } from '../backend/types';
+
+/** What the source reads through; `IssueBackend` already satisfies it. */
+export type SnapshotReader = Pick<IssueBackend, 'list' | 'ready'>;
+
+export interface SnapshotTiming {
+  /** Wait this long after a file event before reading, so one bd write becomes one read. */
+  debounceMs: number;
+  /** Ignore file events this long after our own read: bd read commands touch .beads internals. */
+  quietMs: number;
+}
+
+type State = { ok: true; issues: Issue[] } | { ok: false; error: unknown };
+
+const digest = (value: string): string => crypto.createHash('sha1').update(value).digest('hex');
+
+export class SnapshotSource implements vscode.Disposable {
+  private readonly changed = new vscode.EventEmitter<void>();
+  /** Fires only when a read's output differs from the one before it (or a read starts or stops failing). */
+  readonly onDidChange = this.changed.event;
+
+  private state: State | undefined;
+  private stateHash: string | undefined;
+  /** Bumped on every change; a lazily read ready set is only valid for the version it was read at. */
+  private version = 0;
+  private ready: { version: number; promise: Promise<Issue[]> } | undefined;
+  private inflight: Promise<void> | undefined;
+  private trailing = false;
+  private quietUntil = 0;
+  private pending: ReturnType<typeof setTimeout> | undefined;
+  private poll: ReturnType<typeof setInterval> | undefined;
+  private disposed = false;
+
+  constructor(
+    private readonly getReader: () => SnapshotReader | undefined,
+    private readonly timing: SnapshotTiming = { debounceMs: 300, quietMs: 1500 },
+  ) {}
+
+  /** Whether there is anything to read (a folder is open). */
+  available(): boolean {
+    return this.getReader() !== undefined;
+  }
+
+  /** The latest snapshot's beads; the first pull reads, later pulls are free. Rejects with the last read's error. */
+  async get(): Promise<Issue[]> {
+    if (!this.state) {
+      await (this.inflight ?? this.refresh()); // join a read under way; refresh() would queue another
+    }
+    const state = this.state!;
+    if (!state.ok) {
+      throw state.error;
+    }
+    return state.issues;
+  }
+
+  /** `bd ready` for the current snapshot, read once on first ask and kept until the snapshot changes. */
+  async getReady(): Promise<Issue[]> {
+    await this.get();
+    if (this.ready?.version !== this.version) {
+      const reader = this.getReader();
+      if (!reader) {
+        throw new BackendError('no-workspace', 'No folder is open');
+      }
+      const version = this.version;
+      const promise = reader.ready();
+      this.ready = { version, promise };
+      promise.catch(() => {
+        if (this.ready?.promise === promise) {
+          this.ready = undefined; // a failed read is not kept: the next ask retries
+        }
+      });
+    }
+    return this.ready!.promise;
+  }
+
+  /**
+   * Read now. A call during a read joins it and schedules exactly one trailing read after it, so
+   * a burst never queues more than one extra read; resolves once the state reflects the burst.
+   */
+  refresh(): Promise<void> {
+    if (this.inflight) {
+      this.trailing = true;
+      return this.inflight;
+    }
+    const run = (async () => {
+      try {
+        do {
+          this.trailing = false;
+          await this.readOnce();
+        } while (this.trailing && !this.disposed);
+      } finally {
+        this.inflight = undefined;
+      }
+    })();
+    this.inflight = run;
+    return run;
+  }
+
+  /** Something derived from the beads changed (the stalled set), not the beads: redraw from the cached snapshot, no read. */
+  notify(): void {
+    if (!this.disposed) {
+      this.changed.fire();
+    }
+  }
+
+  /** Forget the snapshot (a different folder, say) and read again; the result always counts as a change. */
+  invalidate(): Promise<void> {
+    this.state = undefined;
+    this.stateHash = undefined;
+    return this.refresh();
+  }
+
+  /** A `.beads` file changed: read once things settle, unless the change is our own read's footprint. */
+  requestRefresh(): void {
+    if (this.inflight || Date.now() < this.quietUntil) {
+      return;
+    }
+    clearTimeout(this.pending);
+    this.pending = setTimeout(() => {
+      this.pending = undefined;
+      void this.refresh();
+    }, this.timing.debounceMs);
+  }
+
+  /** A slow re-read for changes the file watcher missed; also keeps the stall monitor's view fresh. */
+  startSafetyPoll(ms: number): void {
+    if (this.poll === undefined) {
+      this.poll = setInterval(() => void this.refresh(), ms);
+    }
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    clearTimeout(this.pending);
+    clearInterval(this.poll);
+    this.poll = undefined;
+    this.changed.dispose();
+  }
+
+  private async readOnce(): Promise<void> {
+    let next: State;
+    let nextHash: string;
+    try {
+      const reader = this.getReader();
+      if (!reader) {
+        throw new BackendError('no-workspace', 'No folder is open');
+      }
+      const issues = await reader.list();
+      next = { ok: true, issues };
+      nextHash = 'ok:' + digest(JSON.stringify(issues));
+    } catch (err) {
+      next = { ok: false, error: err };
+      nextHash = 'error:' + (err instanceof BackendError ? err.kind + ':' : '') + (err instanceof Error ? err.message : String(err));
+    } finally {
+      this.quietUntil = Date.now() + this.timing.quietMs;
+    }
+    if (nextHash === this.stateHash) {
+      return;
+    }
+    this.state = next;
+    this.stateHash = nextHash;
+    this.version++;
+    if (!this.disposed) {
+      this.changed.fire();
+    }
+  }
+}
+
+/**
+ * What every consumer is handed in place of the real backend: reads come from the snapshot and a
+ * write refreshes it before resolving, so a view re-rendering after its own write sees the write.
+ * `show` of a bead the snapshot lacks (closed beads are not in `bd list`) asks the real backend.
+ */
+export function snapshotBackend(source: SnapshotSource, real: IssueBackend | undefined): IssueBackend | undefined {
+  if (!real) {
+    return undefined;
+  }
+  const then = async <T>(write: Promise<T>): Promise<T> => {
+    const result = await write;
+    await source.refresh();
+    return result;
+  };
+  return {
+    list: () => source.get(),
+    ready: () => source.getReady(),
+    show: async (id) => (await source.get()).find((i) => i.id === id) ?? real.show(id),
+    addLabel: (id, label) => then(real.addLabel(id, label)),
+    removeLabel: (id, label) => then(real.removeLabel(id, label)),
+    setMetadata: (id, key, value) => then(real.setMetadata(id, key, value)),
+    setStatus: (id, status) => then(real.setStatus(id, status)),
+    appendNotes: (id, text) => then(real.appendNotes(id, text)),
+    close: (id, reason) => then(real.close(id, reason)),
+  };
+}

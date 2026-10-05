@@ -294,3 +294,31 @@ spec pages still describe the built behaviour.
 
 Revisit if: parallel sessions actually collide on files in practice. That is the evidence that
 would justify reviving `bw-mafk`.
+
+## One shared snapshot read behind a read interface (2026-10-05, bw-bhmc.1)
+
+Context: with every panel open, one `.beads` change cost 7 + (open bead tabs) `bd` calls, each
+about 0.8 s at machineTranslate size, and the calls mostly serialize
+([dispatch-views.md §13](../design/dispatch-views.md)). The read path is undecided until bw-gwze.
+
+Decided: all display reads go through `SnapshotSource` ([architecture.md](../design/architecture.md#one-shared-read-bw-bhmc1)),
+behind `SnapshotReader`. Departures from the bead's text, each deliberate:
+- The read stays `bd list --json` (non-closed), not `bd list --all --json` as the bead
+  description says; `--all` would add every closed bead to the tree, queue and graph inputs, which
+  is a product change belonging to the model slice. Consequence: `show` of a closed bead (a tab
+  left open on a bead that closes) falls back to `bd show`.
+- `ready` is read lazily per snapshot rather than with every list, so a change costs one spawn
+  unless the Queue is open (then two). The design wants `ready` derived from the list instead
+  (dispatch-views.md, "does not call `bd ready` on every refresh"); that is a later slice.
+- Launch, takeover and verify keep fresh reads: they act on what they read.
+- The own-read quiet window stays (moved into the source); replacing it is bw-kyww.
+
+Revisit if: the read path changes (bw-gwze), or a surface needs a read the snapshot cannot serve.
+
+Measured 2026-10-05 (bw-bhmc.1, acceptance criterion 5) on machineTranslate's store (`jastudy`, 350
+non-closed beads, bd on Windows, 3 runs). Data-ready time after a change, i.e. bd spawn wall time;
+render time is not included. **Before:** the seven concurrent calls the panels made (6 × `list`,
+1 × `ready`) took 3657, 3271, 3377 ms. **After:** one `list` took 702, 683, 806 ms; `list` +
+`ready` (Queue open) 1022, 1030, 1068 ms. Reproduce by timing those `bd` invocations with
+`Promise.all`. Not measured: open bead tabs (each was one more `show` before, now none) and
+time-to-pixels in VS Code.

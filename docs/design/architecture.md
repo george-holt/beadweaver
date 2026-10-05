@@ -98,11 +98,36 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
 - Status groups from `list()` (non-closed issues; `bd list` hides closed by default), ordered
   in_progress, open, blocked, hooked, deferred, pinned, closed, then unknown statuses;
   issues by priority then id. Empty groups are omitted.
-- Refresh: the title-bar command `beadweaver.refreshIssues`, and a watcher on `.beads/**`
-  (debounced; ignores `.beads/worktrees/` and the file-system footprint of its own reads). Rationale and
-  the measured facts: [decisions/product.md](../decisions/product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3).
+- Refresh: the title-bar command `beadweaver.refreshIssues`, and the watcher and shared read
+  described under "One shared read" below (debounced; ignores the file-system footprint of its own
+  reads). Rationale and the measured facts: [decisions/product.md](../decisions/product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3).
 - Shows the first workspace folder only. Errors (`no-workspace`, `bd-missing`, failures) and an
   empty workspace render as a message row.
+
+## One shared read (bw-bhmc.1)
+
+[src/dispatch/snapshot.ts](../../src/dispatch/snapshot.ts) `SnapshotSource` is the only thing that
+reads the bead store for display. The Issues tree, Issues list, Inbox, Drafts, Queue, Graph, bead
+tabs and the stall monitor pull from it; none spawns `bd` itself. [extension.ts](../../src/extension.ts)
+hands them `snapshotBackend(source, backend)`, an `IssueBackend` whose `list`/`ready`/`show` are
+answered from the snapshot, so the views still depend only on the backend interface.
+
+- **Read interface:** `SnapshotReader` (`list`, `ready`). Today it is the `BdBackend` (spawned
+  `bd list --json`); the read path is undecided until bw-gwze, and swapping it touches no consumer.
+- **One read per change:** single-flight with exactly one trailing read for requests that arrive
+  during a read. Output is hashed; consumers are told (`onDidChange`) only when it differs, so an
+  unchanged read re-renders nothing. `ready` is read lazily, once per snapshot, only when the Queue
+  asks.
+- **Triggers:** the watcher ([beadsWatch.ts](../../src/dispatch/beadsWatch.ts)) on `.beads/*` and
+  `.beads/embeddeddolt/**` (not `.beads/**`, so `.beads/worktrees/` events are never delivered), the
+  refresh command, a write through `snapshotBackend` (refreshes before resolving), and a 60 s safety
+  poll that replaces the stall monitor's own `list`. Events inside the 150 ms debounce, or within
+  1.5 s of our own read, are dropped (the existing quiet window; replacing it is bw-kyww).
+- **Not on the snapshot:** launch, takeover and verify read and write through a fresh `BdBackend`,
+  because they act on the result. `bd list` hides closed beads, so `show` of a bead the snapshot
+  lacks falls back to `bd show`.
+- **Stalled set:** a change in it is not a change in the beads, so the monitor calls `notify()`,
+  which redraws every surface from the cached snapshot without a read.
 
 ## Issues list in an editor tab (bw-1vx.8)
 
@@ -114,9 +139,9 @@ nonce-only CSP; clicking a header sorts, again reverses, and the sort survives r
 the webview's saved state. Default order matches the tree. One panel per window: opening
 again focuses it.
 
-It reads through `IssuesTreeProvider.load()` and re-reads on the provider's
-`onDidChangeTreeData`, so it shares the refresh button, the `.beads` watcher and the
-own-read quiet window (reading `bd` directly would re-trigger the watcher in a loop). No row
+It pulls from the shared `SnapshotSource` and re-renders on its `onDidChange`, so it shares the
+refresh button, the `.beads` watcher and the own-read quiet window (reading `bd` directly would
+re-trigger the watcher in a loop). No row
 click action yet; clicking an Issues *tree* item opens the bead panel (below).
 
 Session-Manager-style features (bw-1vx.9), modelled on Claude Code's Session Manager list:

@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { BackendError, Issue, IssueBackend } from '../../../backend/types';
+import { SnapshotSource } from '../../../dispatch/snapshot';
 import { IssueNode, IssuesTreeProvider } from '../../../views/issuesTree';
 
 function issue(id: string, status: string, over: Partial<Issue> = {}): Issue {
@@ -34,15 +35,19 @@ class FakeBackend implements IssueBackend {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const TIMING = { debounceMs: 20, quietMs: 150 };
 
-/** Stand-in for VS Code: pull the root again whenever the tree says it changed. */
-function pullOnChange(p: IssuesTreeProvider): void {
-  p.onDidChangeTreeData(() => void p.getChildren());
+const sources: SnapshotSource[] = [];
+function provider(getBackend: () => IssueBackend | undefined): IssuesTreeProvider {
+  const source = new SnapshotSource(getBackend, TIMING);
+  sources.push(source);
+  return new IssuesTreeProvider(source);
 }
 
 suite('IssuesTreeProvider', () => {
+  teardown(() => sources.splice(0).forEach((s) => s.dispose()));
+
   test('groups issues by status in a fixed order, omitting empty groups', async () => {
     const backend = new FakeBackend([issue('a', 'open'), issue('b', 'closed'), issue('c', 'in_progress'), issue('d', 'open')]);
-    const p = new IssuesTreeProvider(() => backend);
+    const p = provider(() => backend);
     const roots = await p.getChildren();
     assert.deepStrictEqual(
       roots.map((n) => (n.kind === 'group' ? [n.status, n.issues.length] : n.kind)),
@@ -55,13 +60,13 @@ suite('IssuesTreeProvider', () => {
   });
 
   test('unknown statuses get their own group after the known ones', async () => {
-    const p = new IssuesTreeProvider(() => new FakeBackend([issue('a', 'open'), issue('b', 'triage')]));
+    const p = provider(() => new FakeBackend([issue('a', 'open'), issue('b', 'triage')]));
     const roots = await p.getChildren();
     assert.deepStrictEqual(roots.map((n) => n.kind === 'group' && n.status), ['open', 'triage']);
   });
 
   test('group children are issues sorted by priority then id', async () => {
-    const p = new IssuesTreeProvider(
+    const p = provider(
       () => new FakeBackend([issue('b', 'open', { priority: 1 }), issue('a', 'open', { priority: 2 }), issue('c', 'open', { priority: 1 })]),
     );
     const [group] = await p.getChildren();
@@ -73,7 +78,7 @@ suite('IssuesTreeProvider', () => {
   });
 
   test('tree items: group shows count, issue shows id and title', async () => {
-    const p = new IssuesTreeProvider(() => new FakeBackend([issue('bw-1', 'open', { priority: 1, assignee: 'Ann' })]));
+    const p = provider(() => new FakeBackend([issue('bw-1', 'open', { priority: 1, assignee: 'Ann' })]));
     const [group] = await p.getChildren();
     const g = p.getTreeItem(group);
     assert.strictEqual(g.label, 'open (1)');
@@ -87,7 +92,7 @@ suite('IssuesTreeProvider', () => {
   });
 
   test('no backend (no folder open) yields an explanatory message node', async () => {
-    const p = new IssuesTreeProvider(() => undefined);
+    const p = provider(() => undefined);
     const roots = await p.getChildren();
     assert.strictEqual(roots.length, 1);
     assert.strictEqual(roots[0].kind, 'message');
@@ -95,7 +100,7 @@ suite('IssuesTreeProvider', () => {
 
   test('BackendError kinds map to distinct messages; an empty workspace says so', async () => {
     const text = async (result: Issue[] | Error) => {
-      const [n] = await new IssuesTreeProvider(() => new FakeBackend(result)).getChildren();
+      const [n] = await provider(() => new FakeBackend(result)).getChildren();
       assert.strictEqual(n.kind, 'message');
       return (n as Extract<IssueNode, { kind: 'message' }>).text;
     };
@@ -109,55 +114,22 @@ suite('IssuesTreeProvider', () => {
     assert.ok(messages[2].includes('boom'), 'command failure detail is shown');
   });
 
-  test('refresh() fires onDidChangeTreeData and the next root read refetches', async () => {
+  test('refresh() reads again and redraws only when the output changed; the redraw pulls the cache', async () => {
     const backend = new FakeBackend([issue('a', 'open')]);
-    const p = new IssuesTreeProvider(() => backend, TIMING);
+    const p = provider(() => backend);
     let fired = 0;
     p.onDidChangeTreeData(() => fired++);
     await p.getChildren();
+    assert.strictEqual(fired, 1, 'the first snapshot is a change');
+    p.refresh();
+    await sleep(40);
+    assert.strictEqual(fired, 1, 'same output, no redraw');
     backend.result = [issue('a', 'open'), issue('b', 'open')];
     p.refresh();
-    assert.strictEqual(fired, 1);
+    await sleep(40);
+    assert.strictEqual(fired, 2);
     const [group] = await p.getChildren();
     assert.strictEqual(group.kind === 'group' && group.issues.length, 2);
-    assert.strictEqual(backend.listCalls, 2);
-  });
-
-  test('a burst of file events becomes one refresh after the debounce', async () => {
-    const p = new IssuesTreeProvider(() => new FakeBackend([]), TIMING);
-    let fired = 0;
-    p.onDidChangeTreeData(() => fired++);
-    p.requestRefresh();
-    p.requestRefresh();
-    p.requestRefresh();
-    assert.strictEqual(fired, 0, 'not synchronous');
-    await sleep(TIMING.debounceMs + 60);
-    assert.strictEqual(fired, 1);
-  });
-
-  test('file events caused by our own read are ignored (no refresh loop)', async () => {
-    const backend = new FakeBackend([issue('a', 'open')]);
-    const p = new IssuesTreeProvider(() => backend, TIMING);
-    let fired = 0;
-    p.onDidChangeTreeData(() => fired++);
-    pullOnChange(p);
-    await p.getChildren();
-    p.requestRefresh(); // bd's own read touching .beads, right after the read finished
-    await sleep(TIMING.debounceMs + 60);
-    assert.strictEqual(fired, 0, 'event inside the quiet window is dropped');
-    await sleep(TIMING.quietMs);
-    p.requestRefresh(); // a real external change, after the window
-    await sleep(TIMING.debounceMs + 60);
-    assert.strictEqual(fired, 1);
-  });
-
-  test('dispose cancels a pending debounced refresh', async () => {
-    const p = new IssuesTreeProvider(() => new FakeBackend([]), TIMING);
-    let fired = 0;
-    p.onDidChangeTreeData(() => fired++);
-    p.requestRefresh();
-    p.dispose();
-    await sleep(TIMING.debounceMs + 60);
-    assert.strictEqual(fired, 0);
+    assert.strictEqual(backend.listCalls, 3, 'two refreshes, one read each; getChildren read nothing');
   });
 });

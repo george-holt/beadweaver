@@ -18,6 +18,7 @@ line here whenever you add an entry. The standing reference is
 - [Queue ranks on graph inputs from `blocks` edges, age from created_at (2026-10-04, bw-1vx.4)](product.md#queue-ranks-on-graph-inputs-from-blocks-edges-age-from-created_at-2026-10-04-bw-1vx4)
 - [Read path: embedded bd plus export snapshot, not a Dolt server (2026-10-05, bw-eyrh)](product.md#read-path-embedded-bd-plus-export-snapshot-not-a-dolt-server-2026-10-05-bw-eyrh)
 - [Footprints are shelved: no file-contention concept or enforcement for now (2026-10-05, bw-mafk)](product.md#footprints-are-shelved-no-file-contention-concept-or-enforcement-for-now-2026-10-05-bw-mafk)
+- [One shared snapshot read behind a read interface (2026-10-05, bw-bhmc.1)](product.md#one-shared-snapshot-read-behind-a-read-interface-2026-10-05-bw-bhmc1)
 
 ## Process, tooling and workflow (process.md)
 

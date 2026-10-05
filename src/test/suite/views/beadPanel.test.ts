@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { BackendError, Issue, IssueBackend } from '../../../backend/types';
 import { BeadPanel, BEAD_PANEL_VIEW_TYPE } from '../../../views/beadPanel';
+import { SnapshotSource } from '../../../dispatch/snapshot';
 import { IssuesTreeProvider } from '../../../views/issuesTree';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -72,7 +73,7 @@ suite('BeadPanel', () => {
 
 suite('issue tree click', () => {
   test('an issue item opens the bead panel for its id', () => {
-    const p = new IssuesTreeProvider(() => undefined);
+    const p = new IssuesTreeProvider(new SnapshotSource(() => undefined));
     const item = p.getTreeItem({ kind: 'issue', issue: issue('bw-3') });
     assert.deepStrictEqual(item.command?.arguments, ['bw-3']);
     assert.strictEqual(item.command?.command, 'beadweaver.openBead');
