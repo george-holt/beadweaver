@@ -135,6 +135,14 @@ export class BdBackend implements IssueBackend {
       if (e.code === 'ENOENT' || e.code === WINDOWS_COMMAND_NOT_FOUND) {
         throw new BackendError('bd-missing', 'The bd CLI was not found on PATH');
       }
+      if (e.stderr?.includes('PROJECT IDENTITY MISMATCH')) {
+        const dbId = /database project ID:\s*(\S+)/i.exec(e.stderr)?.[1];
+        throw new BackendError(
+          'identity-mismatch',
+          `Another project now owns this folder's Beads database${dbId ? ` (database project ID ${dbId})` : ''}, so bd refuses to connect. ` +
+            `Folders sharing one database name on a shared Dolt server lock each other out; give one its own with bd init --database <name>.`,
+        );
+      }
       throw new BackendError('command-failed', `bd ${args.join(' ')} failed: ${e.stderr || e.message}`);
     }
     let parsed: unknown;

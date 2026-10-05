@@ -393,3 +393,18 @@ rejected.
 Revisit if: a remote server is used over a real network (latency and drop behaviour are
 unmeasured); a trusted-CA TLS setup contradicts the findings; or snapshot reconcile cost on remote
 proves too high.
+
+### Multi-root collision preflight (2026-10-05, bw-qscg)
+
+Built the cheap detection the Dolt storage spike asked for (findings Q3). `src/backend/storageCollision.ts`
+reads each workspace folder's `.beads/metadata.json` and `config.yaml` (no `bd` spawn) and warns, once per
+distinct collision, when two folders resolve to the same (server, database) under different `project_id`s.
+Server identity is `shared` when `dolt.shared-server: true` (flat or nested key), else `host:port` from
+metadata; embedded folders and per-repo servers have none, because their data dirs are separate. The same
+`project_id` in two folders is one project and does not warn. `PROJECT IDENTITY MISMATCH` on a bd read now
+maps to the `identity-mismatch` `BackendError` kind instead of `command-failed`.
+
+Not built: the other distinct error kinds the spike proposed (`database not found`, `Dolt server
+unreachable`, `Access denied`, `x509`); only the identity mismatch was in scope. Unverified, as in the
+spike: `aa-` vs `AA-` near-collisions and a data-less first project. The views still read only the first
+workspace folder, so this warns about the others rather than supporting them.

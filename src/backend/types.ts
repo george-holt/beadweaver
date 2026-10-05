@@ -40,7 +40,7 @@ export interface IssueBackend {
   close(id: string, reason: string): Promise<void>;
 }
 
-export type BackendErrorKind = 'bd-missing' | 'no-workspace' | 'command-failed' | 'bad-output';
+export type BackendErrorKind = 'bd-missing' | 'no-workspace' | 'command-failed' | 'bad-output' | 'identity-mismatch';
 
 export class BackendError extends Error {
   constructor(

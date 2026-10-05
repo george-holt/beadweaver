@@ -1,6 +1,7 @@
 import * as os from 'os';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
+import { findCollisions, readStorageProfile, StorageProfile } from './backend/storageCollision';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { Launcher } from './dispatch/launcher';
@@ -223,6 +224,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       // an unreadable snapshot is the views' error to show, not the merge watcher's
     }
   };
+  // Two folders on one shared-server database lock each other out: warn once per distinct collision (bw-qscg).
+  const warnedCollisions = new Set<string>();
+  const checkCollisions = () => {
+    const profiles = (vscode.workspace.workspaceFolders ?? []).map((f) => readStorageProfile(f.uri.fsPath)).filter((p): p is StorageProfile => !!p);
+    for (const c of findCollisions(profiles)) {
+      if (!warnedCollisions.has(c.message)) {
+        warnedCollisions.add(c.message);
+        void vscode.window.showWarningMessage(c.message);
+      }
+    }
+  };
+  checkCollisions();
   let watching = watchBeads(source);
   source.startSafetyPoll(CHECK_EVERY_MS);
   void checkMerges();
@@ -237,6 +250,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       shared = undefined;
+      checkCollisions();
       watching.dispose();
       watching = watchBeads(source);
       void source.invalidate();
