@@ -359,3 +359,36 @@ Decided (code: `src/dispatch/model/graph.ts`, `src/dispatch/model/dispatch.ts`):
 
 Revisit if: the pinned test against `bd ready` output (§4.3) shows the readiness rule drifting, or
 a store's derivation trips the 50 ms warning.
+
+## Storage modes: the snapshot read path stands, the "not a server" scope is narrowed (2026-10-05, bw-gwze)
+
+Context: bw-eyrh chose embedded `bd` plus the `export.auto` snapshot with only embedded and one
+per-project server in view. Phase 0 must now support three storage setups (embedded, a local Dolt
+service, a remote Dolt service). Spike [findings](../spikes/dolt-storage-modes.md) ran all of them
+on native Windows (the remote simulated on loopback).
+
+Decided: **(1) The read path stands**: views read the exported snapshot, writes and gaps go through
+spawned `bd`, in every mode (the snapshot was written identically in embedded, per-repo server,
+shared server and remote; bead worktrees share the main checkout's one file). **(2) This
+narrows bw-eyrh's "not a Dolt server":** local and remote services are supported modes, not
+rejected ones; embedded + snapshot stays the lowest-cost default and what we recommend. **(3)
+Amendments to the read path:** set `export.interval` low (the default 60 s throttle left the
+snapshot behind by every write inside the window); in remote or any multi-client setup add a
+spawned reconcile, because another client's write does not reach the local snapshot. **(4)
+Storage mode is detected, not configured:** an adapter-level `StorageProfile` read from
+`.beads/metadata.json` and `config.yaml`, with the password only ever in the per-workspace spawn
+environment (shape: findings, Q5).
+
+Why not reverse to pooled SQL: no measured need (snapshot 1.4 ms vs SQL 2.6 ms, loopback), it adds
+a driver, and its remote numbers are unmeasured.
+
+Hazards the extension must handle, each observed: a prefix collision on a shared server locks the
+*first* project out (`PROJECT IDENTITY MISMATCH`) while the second adopts its data, with no warning
+at init; the shared server is not auto-started (per-repo is) and is a fixed-port singleton; a
+globally exported `BEADS_DOLT_PASSWORD` reaches every project's `bd`; `bd dolt show` can report
+healthy while reads fail; `SSL_CERT_FILE` is ignored on Windows, so a self-signed server cert is
+rejected.
+
+Revisit if: a remote server is used over a real network (latency and drop behaviour are
+unmeasured); a trusted-CA TLS setup contradicts the findings; or snapshot reconcile cost on remote
+proves too high.

@@ -47,6 +47,10 @@ for lite dispatch also live in this repo
 - **The interface is designed from evidence.** Extend it for what a built feature needs, not
   ahead of it. v2 already maps Gas City's concepts; what Gas City exposes concretely (API routes,
   cancel and nudge, minimum bd version) is established before the Gas City backend is built.
+- **Storage modes *(not built)*.** The `bd` adapter must work over embedded, local-service and
+  remote-service Dolt. Proposed shape (`StorageProfile` detected from `.beads/metadata.json`, spawn
+  env per workspace, snapshot read path with a spawn fallback) and the evidence behind it:
+  [spikes/dolt-storage-modes.md](../spikes/dolt-storage-modes.md#q5-proposed-adapter-storage-mode-shape-not-built).
 
 ## The `bd` adapter
 

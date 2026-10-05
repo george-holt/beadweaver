@@ -9,6 +9,11 @@ from the JSONL snapshot `bd` can keep fresh itself (`export.auto`). Server mode 
 hazard, for a speed-up the snapshot already delivers. Decision entry:
 [product.md](../decisions/product.md#read-path-embedded-bd-plus-export-snapshot-not-a-dolt-server-2026-10-05-bw-eyrh).
 
+**Update (bw-gwze, 2026-10-05).** The follow-up spike [dolt-storage-modes.md](dolt-storage-modes.md)
+covers multi-repo, shared-server, remote-server, prefix-collision and worktree behaviour. The
+snapshot read path below stands; the "no case for server mode" scope is narrowed: servers are
+supported modes.
+
 ## Method and environment
 
 Windows 11 Pro 10.0.26200, 64 GB RAM, `bd 1.2.2`, `dolt 1.83.1` (the installed binary; 2.4.1 was
