@@ -250,3 +250,28 @@ inherit its priority and "unblock" the epic); a weighted score (v2's formula nee
 judgments, which lite does not have).
 
 Revisit if: bd gains other blocking dependency types, or an eligible-since timestamp.
+
+## Read path: embedded bd plus export snapshot, not a Dolt server (2026-10-05, bw-eyrh)
+
+Context: the adapter spawns one `bd ... --json` per read (~425 ms p50 embedded, 500 beads). The
+spike ([findings](../spikes/dolt-server-reliability.md)) measured the alternatives on native
+Windows: server mode with per-call `bd` ~250 ms, pooled SQL 2.6 ms, reading the exported JSONL
+snapshot 1.4 ms (`bd config set export.auto true` makes `bd` refresh it after its own writes).
+
+Options: (1) stay on per-call spawn; (2) Dolt server + pooled SQL; (3) embedded + export
+snapshot. Chosen: **(3) for the views' reads**, with writes and anything the snapshot lacks
+staying on spawned `bd`. Server mode recovered well (auto-restart after `kill -9`, stale pid
+ignored, no acknowledged write lost) so it was not rejected on reliability — it was rejected on
+cost for no extra read speed: a separate `dolt` binary the user must install (embedded needs
+none), one persistent 90–340 MB process per project that nothing stops when the editor closes,
+and an unrecoverable-by-the-user version-skew failure (a backup made by bd's embedded engine
+cannot be opened by dolt 1.83.1, only by 2.4.1). Server mode also changes ports on every start
+(not 3307), so a direct-SQL client must re-read `.beads/dolt-server.port` each time.
+
+Follow-up: bw-kyww (adapter snapshot read path). Gas Town needs server mode regardless; a
+snapshot-reading adapter keeps working under it.
+
+Revisit if: dispatched runs show write queueing (embedded: 8 concurrent writers had a 10.4 s
+worst case vs 1.9 s on a server); a view needs sub-second freshness for writes made outside
+`bd`; or the snapshot grows too large. Unverified in the spike: sleep/resume, editor-close
+behaviour with the extension host, a fresh-machine `dolt` install.

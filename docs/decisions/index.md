@@ -16,6 +16,7 @@ line here whenever you add an entry. The standing reference is
 - [Launches are serialized per host; the dispatch-running label is the cap counter (2026-10-03, bw-phfp)](product.md#launches-are-serialized-per-host-the-dispatch-running-label-is-the-cap-counter-2026-10-03-bw-phfp)
 - [Merge detection: reflog tells "merged" from "fresh" (2026-10-04, bw-zywh.1)](product.md#merge-detection-reflog-tells-merged-from-fresh-2026-10-04-bw-zywh1)
 - [Queue ranks on graph inputs from `blocks` edges, age from created_at (2026-10-04, bw-1vx.4)](product.md#queue-ranks-on-graph-inputs-from-blocks-edges-age-from-created_at-2026-10-04-bw-1vx4)
+- [Read path: embedded bd plus export snapshot, not a Dolt server (2026-10-05, bw-eyrh)](product.md#read-path-embedded-bd-plus-export-snapshot-not-a-dolt-server-2026-10-05-bw-eyrh)
 
 ## Process, tooling and workflow (process.md)
 
