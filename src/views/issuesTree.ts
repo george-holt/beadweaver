@@ -37,7 +37,7 @@ export function messageFor(err: unknown): string {
       case 'bd-missing':
         return 'The bd CLI was not found on PATH.';
       case 'access-denied':
-        return `The Dolt server refused the credentials: ${err.message}`;
+        return `The Dolt server refused the credentials (run "Beadweaver: Set Dolt Password" to store one): ${err.message}`;
       case 'tls':
         return `The Dolt server's TLS certificate was not accepted (it must chain to the system trust store): ${err.message}`;
       case 'unreachable':

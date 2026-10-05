@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { BackendError, Issue, IssueBackend } from '../../../backend/types';
 import { SnapshotSource } from '../../../dispatch/snapshot';
-import { IssueNode, IssuesTreeProvider } from '../../../views/issuesTree';
+import { IssueNode, IssuesTreeProvider, messageFor } from '../../../views/issuesTree';
 
 function issue(id: string, status: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status, priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -131,5 +131,12 @@ suite('IssuesTreeProvider', () => {
     const [group] = await p.getChildren();
     assert.strictEqual(group.kind === 'group' && group.issues.length, 2);
     assert.strictEqual(backend.listCalls, 3, 'two refreshes, one read each; getChildren read nothing');
+  });
+});
+
+suite('messageFor', () => {
+  test('access-denied points at the Set Dolt Password command', () => {
+    const text = messageFor(new BackendError('access-denied', 'Access denied for user'));
+    assert.ok(text.includes('Beadweaver: Set Dolt Password'), text);
   });
 });

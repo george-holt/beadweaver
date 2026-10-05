@@ -31,7 +31,8 @@
       { "command": "beadweaver.openInbox", "title": "Beadweaver: Open Attention Inbox", "icon": "$(inbox)" },
       { "command": "beadweaver.openDrafts", "title": "Beadweaver: Open Drafts" },
       { "command": "beadweaver.openQueue", "title": "Beadweaver: Open Queue" },
-      { "command": "beadweaver.openGraph", "title": "Beadweaver: Open Graph" }
+      { "command": "beadweaver.openGraph", "title": "Beadweaver: Open Graph" },
+      { "command": "beadweaver.setDoltPassword", "title": "Beadweaver: Set Dolt Password" }
     ],
     "configuration": {
       "title": "Beadweaver",

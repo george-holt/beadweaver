@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { classifyBdFailure, detectStorageProfile, secretKey, spawnEnv, StorageProfile, workspaceEnv } from '../../../backend/storageProfile';
+import { classifyBdFailure, detectStorageProfile, secretKey, setDoltPassword, spawnEnv, StorageProfile, workspaceEnv } from '../../../backend/storageProfile';
 
 function checkout(metadata: Record<string, unknown> | undefined, config?: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-storage-'));
@@ -178,5 +178,29 @@ suite('storage profile: per-workspace env provider', () => {
     const env = await workspaceEnv(checkout({ ...base, dolt_mode: 'embedded' }), secretsOf({}, asked))();
     assert.deepStrictEqual(env, {});
     assert.deepStrictEqual(asked, []);
+  });
+});
+
+suite('storage profile: storing the Dolt password', () => {
+  const remoteMeta = { ...base, dolt_mode: 'server', dolt_server_host: 'db.example.com' };
+  const memory = () => {
+    const store: Record<string, string> = {};
+    return { store, secrets: { store: async (k: string, v: string) => void (store[k] = v), delete: async (k: string) => void delete store[k] } };
+  };
+
+  test('stores under the key workspaceEnv reads, and the env then carries it', async () => {
+    const dir = checkout(remoteMeta);
+    const { store, secrets } = memory();
+    await setDoltPassword(dir, secrets, 'pw');
+    assert.deepStrictEqual(store, { [secretKey(detectStorageProfile(dir).root)]: 'pw' });
+    assert.strictEqual((await workspaceEnv(dir, { get: async (k) => store[k] })()).BEADS_DOLT_PASSWORD, 'pw');
+  });
+
+  test('undefined clears the stored password', async () => {
+    const dir = checkout(remoteMeta);
+    const { store, secrets } = memory();
+    await setDoltPassword(dir, secrets, 'pw');
+    await setDoltPassword(dir, secrets, undefined);
+    assert.deepStrictEqual(store, {});
   });
 });

@@ -111,6 +111,18 @@ export interface SecretReader {
   get(key: string): PromiseLike<string | undefined>;
 }
 
+/** The write slice of `vscode.SecretStorage`. */
+export interface SecretWriter {
+  store(key: string, value: string): PromiseLike<void>;
+  delete(key: string): PromiseLike<void>;
+}
+
+/** Stores (or, given `undefined`, clears) the Dolt password under the key `workspaceEnv` reads for this workspace. */
+export async function setDoltPassword(folder: string, secrets: SecretWriter, password: string | undefined): Promise<void> {
+  const key = secretKey(detectStorageProfile(folder).root);
+  await (password === undefined ? secrets.delete(key) : secrets.store(key, password));
+}
+
 /** An env provider for one workspace folder; re-detects on each call so a changed `.beads` is picked up. */
 export function workspaceEnv(folder: string, secrets: SecretReader): () => Promise<Record<string, string>> {
   return async () => {

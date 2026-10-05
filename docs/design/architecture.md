@@ -79,8 +79,9 @@ for lite dispatch also live in this repo
   spawn only. `workspaceEnv(folder, context.secrets)` supplies it: only a `remote-service`
   profile reads the password, from SecretStorage key `beadweaver.doltPassword:<main checkout root>`,
   and injects `BEADS_DOLT_PASSWORD` (plus `BEADS_DOLT_SERVER_TLS=true` when the profile says TLS).
-  Nothing is exported to the extension host's own environment. **No command stores the password
-  yet**, so a remote workspace gets `access-denied` until one exists (follow-up bead).
+  Nothing is exported to the extension host's own environment. The command
+  `beadweaver.setDoltPassword` ("Beadweaver: Set Dolt Password", `setDoltPassword`) stores the password
+  under that key from a password-mode input box (empty input clears it); the `access-denied` message names it.
 - **No-workspace is detected by the `.beads/` directory, not by `bd`**: outside
   a workspace `bd list --json` exits 0 and prints `[]` (plus warnings on
   stderr), which is indistinguishable from an empty workspace.

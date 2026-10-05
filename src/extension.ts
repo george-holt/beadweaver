@@ -2,7 +2,7 @@ import * as os from 'os';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
-import { workspaceEnv } from './backend/storageProfile';
+import { setDoltPassword, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { Launcher } from './dispatch/launcher';
@@ -265,6 +265,25 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.commands.registerCommand('beadweaver.openBead', (id: string) => openBead(id)),
     vscode.commands.registerCommand('beadweaver.launchBead', launchBead),
     vscode.commands.registerCommand('beadweaver.takeOverBead', takeOverBead),
+    vscode.commands.registerCommand('beadweaver.setDoltPassword', async () => {
+      const folder = beadsFolder();
+      if (!folder) {
+        void vscode.window.showWarningMessage('No Beads workspace (.beads) in this folder.');
+        return;
+      }
+      const password = await vscode.window.showInputBox({
+        title: 'Beadweaver: Set Dolt Password',
+        prompt: 'Dolt server password for this workspace. Leave empty to clear the stored password.',
+        password: true,
+        ignoreFocusOut: true,
+      });
+      if (password === undefined) {
+        return;
+      }
+      await setDoltPassword(folder.uri.fsPath, context.secrets, password === '' ? undefined : password);
+      void source.invalidate();
+      void vscode.window.showInformationMessage(password === '' ? 'Dolt password cleared.' : 'Dolt password stored.');
+    }),
     vscode.commands.registerCommand('beadweaver.ping', () => {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
