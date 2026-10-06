@@ -325,7 +325,7 @@ function gatesOf(i: Issue, unmet: readonly string[], gateLabels: readonly string
 }
 
 /** The nearest epic up the `parent` chain (or a parent-child dependency); a cycle or a missing parent ends the walk. */
-function resolveEpic(issue: Issue, known: ReadonlyMap<string, Issue>): string | undefined {
+export function resolveEpic(issue: Issue, known: ReadonlyMap<string, Issue>): string | undefined {
   const seen = new Set<string>([issue.id]);
   let cur: Issue | undefined = issue;
   while (cur) {
