@@ -5,7 +5,7 @@
  * derives nothing, and the layout takes the measured width as an argument.
  */
 
-import { DispatchItem, DispatchModel, DispatchState } from '../dispatch/model/dispatch';
+import { ClosedItem, DispatchItem, DispatchModel, DispatchState } from '../dispatch/model/dispatch';
 
 export const TILE_W = 132;
 export const TILE_H = 84;
@@ -22,11 +22,15 @@ const TIER_ORDER: readonly GraphTierNumber[] = [3, 2, 1, 0];
 /** The order a No-epic group lists its tiles in: the ready frontier first. */
 const GROUP_TIER_ORDER: readonly number[] = [1, 0, 2, 3];
 const TYPE_ORDER = ['task', 'bug', 'feature', 'chore', 'spike'];
+const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** A done tile (closed work item) carries no dispatch state; `'closed'` is its own tile state. */
+export type GraphTileState = DispatchState | 'closed';
 
 export interface GraphTile {
   id: string;
   title: string;
-  state: DispatchState;
+  state: GraphTileState;
   tier: GraphTierNumber;
   /** State by word as well as colour: the tile's caption. */
   label: string;
@@ -52,6 +56,8 @@ export interface GraphTier {
   tiles: GraphTile[];
   /** On the in-flight tier of an epic: how many of its beads are closed (the done summary tile). */
   done?: number;
+  /** The same closed beads as `done`, as real tiles: drawn instead of the summary tile when Show done is on. */
+  doneTiles?: GraphTile[];
 }
 
 export interface GraphEdge {
@@ -247,6 +253,19 @@ export function buildGraphView(model: DispatchModel, epicId: string | undefined,
     };
   };
 
+  /** A closed work item as a done tile: never on the unblock path, whatever is selected. */
+  const closedTile = (c: ClosedItem): GraphTile => ({
+    id: c.id,
+    title: c.title,
+    state: 'closed',
+    tier: 0,
+    label: 'DONE',
+    badge: 0,
+    stale: false,
+    onPath: false,
+    selected: c.id === selectedId,
+  });
+
   if (epicId === undefined) {
     const lone = model.items.filter((i) => i.epicId === undefined);
     const types = [...new Set(lone.map((i) => i.issueType))].sort(
@@ -303,12 +322,25 @@ export function buildGraphView(model: DispatchModel, epicId: string | undefined,
     ...own.map((i) => tile(i)),
     ...extra.map((id) => tile(items.get(id)!, items.get(id)!.epicId !== undefined ? epicTitle.get(items.get(id)!.epicId!) ?? items.get(id)!.epicId! : 'No epic')),
   ];
+  const closedOwn = model.closedItems.filter((c) => c.epicId === epicId).sort(byId);
+  const closedIds = new Set(closedOwn.map((c) => c.id));
   const tiers = TIER_ORDER.map((tier): GraphTier => ({
     tier,
     label: TIER_LABEL[tier],
     tiles: tiles.filter((t) => t.tier === tier).sort((a, b) => Number(!!a.outside) - Number(!!b.outside) || (a.rank ?? Infinity) - (b.rank ?? Infinity) || (a.id < b.id ? -1 : 1)),
     done: tier === 0 && epic && epic.done > 0 ? epic.done : undefined,
+    doneTiles: tier === 0 && closedOwn.length > 0 ? closedOwn.map(closedTile) : undefined,
   })).filter((t) => t.tiles.length > 0 || t.done !== undefined);
+
+  // Done tiles show their own edges to each other. A closed bead is on no highlight path, so these join after the critical path is fixed.
+  for (const c of closedOwn) {
+    for (const from of c.blocks) {
+      if (closedIds.has(from)) {
+        edges.push({ from, to: c.id, cross: false, onPath: false, onDownstream: false, onCriticalPath: false });
+      }
+    }
+  }
+  edges.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
 
   return {
     epic: epic && { id: epic.id, title: epic.title, capstone: epic.capstone, done: epic.done, open: epic.open },
@@ -352,8 +384,11 @@ export interface GraphLayout {
 /**
  * Tier rows from the top, each wrapped to as many tiles as fit `width` (at least one). An edge runs
  * from the top of the blocker, which is lower on the page, to the bottom of the bead it blocks.
+ * `showDone` false (the default) lays out exactly as before, the done count as one summary tile: the
+ * Show-done toggle's "off" layout must stay byte-identical. True lays out `doneTiles` individually
+ * instead, each a normal tile in `tiles`.
  */
-export function layoutGraph(view: GraphView, width: number): GraphLayout {
+export function layoutGraph(view: GraphView, width: number, showDone = false): GraphLayout {
   const perRow = Math.max(1, Math.floor((width + TILE_GAP) / (TILE_W + TILE_GAP)));
   const tiles = new Map<string, PlacedTile>();
   const tiers: GraphLayout['tiers'] = [];
@@ -362,10 +397,13 @@ export function layoutGraph(view: GraphView, width: number): GraphLayout {
   for (const tier of view.tiers) {
     tiers.push({ tier: tier.tier, label: tier.label, y });
     const top = y + LABEL_H;
-    const slots = tier.tiles.length + (tier.done !== undefined ? 1 : 0);
+    const doneTiles = showDone ? tier.doneTiles ?? [] : [];
+    const slots = tier.tiles.length + (showDone ? doneTiles.length : tier.done !== undefined ? 1 : 0);
     const place = (n: number): PlacedTile => ({ x: (n % perRow) * (TILE_W + TILE_GAP), y: top + Math.floor(n / perRow) * (TILE_H + TILE_GAP) });
     tier.tiles.forEach((t, n) => tiles.set(t.id, place(n)));
-    if (tier.done !== undefined) {
+    if (showDone) {
+      doneTiles.forEach((t, n) => tiles.set(t.id, place(tier.tiles.length + n)));
+    } else if (tier.done !== undefined) {
       done = place(tier.tiles.length);
     }
     y = top + Math.ceil(Math.max(slots, 1) / perRow) * (TILE_H + TILE_GAP) - TILE_GAP + TIER_GAP;
@@ -383,4 +421,80 @@ export function layoutGraph(view: GraphView, width: number): GraphLayout {
     done,
     edges,
   };
+}
+
+export type GraphDirection = 'up' | 'down' | 'left' | 'right';
+
+/**
+ * The tile in `layout` adjacent to `currentId` in arrow-key direction `dir`, or undefined at an edge.
+ * Pure geometry on the laid-out positions: left/right pick the nearest tile in the same row (same
+ * `y`, i.e. the same tier wrap-line); up/down pick the nearest row above or below, then the closest
+ * by `x` within it. Lets the page move focus across tiers without walking the model's own edges.
+ */
+export function neighborTile(layout: GraphLayout, currentId: string, dir: GraphDirection): string | undefined {
+  const cur = layout.tiles.get(currentId);
+  if (!cur) {
+    return undefined;
+  }
+  const others = [...layout.tiles.entries()].filter(([id]) => id !== currentId);
+  const nearest = (candidates: Array<[string, PlacedTile]>): string | undefined =>
+    candidates.length === 0
+      ? undefined
+      : candidates.reduce((best, c) => (Math.abs(c[1].x - cur.x) < Math.abs(best[1].x - cur.x) ? c : best))[0];
+
+  if (dir === 'left' || dir === 'right') {
+    return nearest(others.filter(([, p]) => p.y === cur.y && (dir === 'right' ? p.x > cur.x : p.x < cur.x)));
+  }
+  const rows = others.filter(([, p]) => (dir === 'down' ? p.y > cur.y : p.y < cur.y));
+  if (rows.length === 0) {
+    return undefined;
+  }
+  const closestY = Math.min(...rows.map(([, p]) => Math.abs(p.y - cur.y)));
+  return nearest(rows.filter(([, p]) => Math.abs(p.y - cur.y) === closestY));
+}
+
+/** The page's pan/zoom state over a laid-out graph: `scale` plus a translate (screen pixels, pre-scale). */
+export interface Camera {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+export const IDLE_CAMERA: Camera = { scale: 1, x: 0, y: 0 };
+export const MIN_SCALE = 0.3;
+export const MAX_SCALE = 2.5;
+
+/** Fit `layout` inside a `vw` x `vh` viewport: shrink to fit (never enlarge past 1x), top-left aligned with a small margin. */
+export function fitCamera(layout: GraphLayout, vw: number, vh: number): Camera {
+  if (layout.width <= 0 || layout.height <= 0 || vw <= 0 || vh <= 0) {
+    return IDLE_CAMERA;
+  }
+  const margin = 16;
+  const scale = Math.max(MIN_SCALE, Math.min(1, (vw - margin) / layout.width, (vh - margin) / layout.height));
+  const x = Math.max(margin / 2, (vw - layout.width * scale) / 2);
+  return { scale, x, y: margin / 2 };
+}
+
+/** Nudge `cam` by the least amount that brings tile `id` fully into a `vw` x `vh` viewport; unchanged if it is already visible or unplaced. */
+export function scrollTileIntoView(cam: Camera, layout: GraphLayout, id: string, vw: number, vh: number): Camera {
+  const p = layout.tiles.get(id);
+  if (!p) {
+    return cam;
+  }
+  const left = p.x * cam.scale + cam.x;
+  const top = p.y * cam.scale + cam.y;
+  const w = TILE_W * cam.scale;
+  const h = TILE_H * cam.scale;
+  let { x, y } = cam;
+  if (left < 0) {
+    x -= left;
+  } else if (left + w > vw) {
+    x -= left + w - vw;
+  }
+  if (top < 0) {
+    y -= top;
+  } else if (top + h > vh) {
+    y -= top + h - vh;
+  }
+  return { ...cam, x, y };
 }

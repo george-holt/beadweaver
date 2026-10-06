@@ -27,6 +27,17 @@ suite('deriveDispatch', () => {
     assert.ok(ids.includes('bw-spk'), 'a spike is a work item');
   });
 
+  test('closedItems carries every closed work item with its own blocks deps, for the bead graph\'s done tiles', () => {
+    const issues = [...syntheticIssues(), bead('bw-shut2', { status: 'closed', parent: 'bw-e1', dependencies: blocks('bw-done') })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const ids = m.closedItems.map((c) => c.id);
+    assert.deepStrictEqual(ids, ['bw-done', 'bw-shut2']);
+    assert.deepStrictEqual(m.closedItems.find((c) => c.id === 'bw-shut2'), {
+      id: 'bw-shut2', title: 'T bw-shut2', issueType: 'task', epicId: 'bw-e1', blocks: ['bw-done'],
+    });
+    assert.strictEqual(m.closedItems.find((c) => c.id === 'bw-done')?.blocks.length, 0);
+  });
+
   test('§4.1: every lifecycle × session state', () => {
     const states = Object.fromEntries(model.items.map((i) => [i.id, i.state]));
     assert.deepStrictEqual(states, {

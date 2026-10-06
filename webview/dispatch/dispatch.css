@@ -686,8 +686,57 @@ ul {
   background: var(--critical);
 }
 
-.tree {
+.graph-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.graph-head .capstone {
+  flex: 1;
+  min-width: 0;
+}
+
+.show-done {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 0.85em;
+}
+
+.tree-toolbar {
   position: relative;
+}
+
+.tree-toolbar .fit {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+}
+
+.tree-viewport {
+  position: relative;
+  height: 60vh;
+  min-height: 320px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.tree-viewport:active {
+  cursor: grabbing;
+}
+
+.tree {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
 }
 
 .edges {
@@ -856,6 +905,11 @@ ul {
   outline-offset: 2px;
 }
 
+.gtile:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
 .gtile .badge {
   position: absolute;
   top: 4px;
@@ -876,6 +930,11 @@ ul {
   color: var(--muted);
   border-style: solid;
   border-color: var(--line);
+}
+
+.gtile.state-closed {
+  border: 1px solid var(--line);
+  opacity: 0.75;
 }
 
 @media (prefers-reduced-motion: no-preference) {

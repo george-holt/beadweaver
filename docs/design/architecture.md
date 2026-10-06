@@ -416,8 +416,8 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
 Built, in the Dispatch panel's centre column; it replaces the standalone Graph tab (`beadweaver.openGraph`,
 `src/views/graph*`, bw-mewp), which is gone. [dispatchGraphModel.ts](../../src/views/dispatchGraphModel.ts) is
 pure: `buildGraphView(model, epicId, selectedId)` is posted inside the `DispatchView` as `graph`, and
-`layoutGraph(graph, width)` places it for the width the page measures (a `ResizeObserver`). The page is
-[webview/dispatch/graph.tsx](../../webview/dispatch/graph.tsx).
+`layoutGraph(graph, width, showDone)` places it for the width the page measures (a `ResizeObserver`); `showDone`
+is page-local state, not posted (§bw-1wr.7). The page is [webview/dispatch/graph.tsx](../../webview/dispatch/graph.tsx).
 
 - **Tiers** are the model's own `DispatchItem.tier` (§4.3), top to bottom BLOCKED 2+ (3), BLOCKED 1 (2),
   READY (1), IN FLIGHT (0), so the graph cannot disagree with the bar. A tier with no bead is not drawn.
@@ -452,3 +452,21 @@ pure: `buildGraphView(model, epicId, selectedId)` is posted inside the `Dispatch
   there, and there is no critical path (`criticalPath` is always empty in this scope). The largest real
   store has 101 such beads ([dispatch-views.md §12](dispatch-views.md)). *(not built)*: keyboard
   navigation of tiles, pan/zoom, closed beads.
+  there. The largest real store has 101 such beads ([dispatch-views.md §12](dispatch-views.md)).
+- **Show done (bw-1wr.7).** A checkbox beside the capstone, shown only when the focused epic has closed work
+  items; page-local, defaults off. Off: the in-flight tier ends with the single `done` summary tile, exactly as
+  before. On: `DispatchModel.closedItems` (every closed work item's own `blocks` deps, open or closed) feeds
+  `GraphTier.doneTiles`, one real `state: 'closed'` tile per closed bead, with the `blocks` edges between two
+  closed tiles drawn the same as any other edge; `onPath` is always false on a done tile, so a closed bead
+  never joins the unblock-path highlight. Edges from a closed bead to an open one it satisfied are not drawn
+  (that data is not kept once the dependency is met); a follow-up can add it if it turns out to matter.
+- **Keyboard (bw-1wr.7).** Every tile is a `<button>` (Tab order, Enter/Space already native). The epic tree
+  additionally runs a roving tabindex: arrow keys move which tile has it via `neighborTile(layout, id, dir)`
+  (pure: nearest tile in the same row for left/right, nearest row above/below then closest by x for up/down),
+  Escape blurs back to the page. The ARIA label (and the tooltip) is `state, id, title`.
+- **Pan/zoom/Fit (bw-1wr.7).** The epic tree sits in a fixed-height viewport; a `Camera { scale, x, y }`
+  (`fitCamera`, `scrollTileIntoView` in `dispatchGraphModel.ts`, pure) drives a CSS transform on the tree
+  underneath. Plain wheel zooms at the pointer (Ctrl+wheel stays the page-wide zoom, [zoom.ts](../../src/views/zoom.ts));
+  dragging the background pans; a **Fit** button and every epic/content/viewport-size change call `fitCamera`
+  to shrink the tree to the viewport (never enlarging past 1x); selecting a tile calls `scrollTileIntoView` so
+  it is always visible after a selection, wherever the camera was.

@@ -1,7 +1,20 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { NO_EPIC_PAGE, TILE_H, TILE_W, buildGraphView, layoutGraph, visibleTiles } from '../../../views/dispatchGraphModel';
+import {
+  IDLE_CAMERA,
+  MIN_SCALE,
+  NO_EPIC_PAGE,
+  TILE_GAP,
+  TILE_H,
+  TILE_W,
+  buildGraphView,
+  fitCamera,
+  layoutGraph,
+  neighborTile,
+  scrollTileIntoView,
+  visibleTiles,
+} from '../../../views/dispatchGraphModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -70,6 +83,134 @@ suite('buildGraphView: tiers', () => {
     assert.strictEqual(tile('bw-noac').label, 'NO CRITERIA');
     assert.strictEqual(tile('bw-gate').label, 'NEEDS DESIGN');
     assert.strictEqual(tile('bw-draft').label, 'DRAFT');
+  });
+});
+
+suite('buildGraphView: Show done', () => {
+  const withClosedChain = () =>
+    derive([
+      ...syntheticIssues(),
+      bead('bw-shut2', { status: 'closed', parent: 'bw-e1', dependencies: blocks('bw-done') }),
+    ]);
+
+  test('the in-flight tier carries doneTiles for every closed work item, each a DONE tile never on the path', () => {
+    const g = buildGraphView(withClosedChain(), 'bw-e1', 'bw-r1');
+    const inFlight = g.tiers.find((t) => t.tier === 0)!;
+    assert.strictEqual(inFlight.done, 2);
+    assert.deepStrictEqual(inFlight.doneTiles?.map((t) => t.id), ['bw-done', 'bw-shut2']);
+    for (const t of inFlight.doneTiles!) {
+      assert.strictEqual(t.state, 'closed');
+      assert.strictEqual(t.label, 'DONE');
+      assert.strictEqual(t.onPath, false);
+    }
+  });
+
+  test('a closed bead that blocks another closed bead draws an edge between their done tiles', () => {
+    const g = buildGraphView(withClosedChain(), 'bw-e1', undefined);
+    assert.deepStrictEqual(
+      g.edges.filter((e) => e.to === 'bw-shut2'),
+      [{ from: 'bw-done', to: 'bw-shut2', cross: false, onPath: false }],
+    );
+  });
+
+  test('layoutGraph with showDone off is unaffected: no doneTiles placed, the summary tile still sits where it always did', () => {
+    const g = buildGraphView(withClosedChain(), 'bw-e1', undefined);
+    const off = layoutGraph(g, 700);
+    assert.strictEqual(off.tiles.has('bw-done'), false);
+    assert.strictEqual(off.tiles.has('bw-shut2'), false);
+    assert.ok(off.done, 'the collapsed summary tile is placed');
+    assert.strictEqual(off.edges.some((e) => e.to === 'bw-shut2'), false, 'the closed-closed edge is dropped when its tiles are not placed');
+  });
+
+  test('layoutGraph with showDone on places every done tile, none overlapping, and drops the summary tile', () => {
+    const g = buildGraphView(withClosedChain(), 'bw-e1', undefined);
+    const on = layoutGraph(g, 700, true);
+    assert.strictEqual(on.done, undefined);
+    const done = on.tiles.get('bw-done')!;
+    const shut2 = on.tiles.get('bw-shut2')!;
+    assert.ok(done && shut2);
+    const apart = done.x + TILE_W <= shut2.x || shut2.x + TILE_W <= done.x || done.y + TILE_H <= shut2.y || shut2.y + TILE_H <= done.y;
+    assert.ok(apart, 'the two done tiles do not overlap');
+    assert.ok(on.edges.some((e) => e.from === 'bw-done' && e.to === 'bw-shut2'), 'their edge is placed too');
+  });
+});
+
+suite('neighborTile', () => {
+  test('left/right move within the same row; up/down cross tiers to the nearest tile in x', () => {
+    const g = buildGraphView(tiered(), 'bw-e', undefined);
+    const l = layoutGraph(g, TILE_W * 2 + TILE_GAP);
+    const ids = [...l.tiles.keys()];
+    assert.ok(ids.length >= 3, 'fixture has enough tiles to exercise every direction');
+    for (const id of ids) {
+      for (const dir of ['up', 'down', 'left', 'right'] as const) {
+        const next = neighborTile(l, id, dir);
+        assert.ok(next === undefined || l.tiles.has(next), `${id} ${dir} -> ${next}`);
+        assert.notStrictEqual(next, id, `${id} ${dir} never returns itself`);
+      }
+    }
+    // bw-a (ready) is below bw-b (blocked 1): up from bw-a reaches bw-b's row.
+    const up = neighborTile(l, 'bw-a', 'up');
+    assert.strictEqual(up, 'bw-b');
+    const down = neighborTile(l, 'bw-b', 'down');
+    assert.strictEqual(down, 'bw-a');
+  });
+
+  test('an edge tile has no neighbour in the direction that runs off the layout', () => {
+    const g = buildGraphView(tiered(), 'bw-e', undefined);
+    const l = layoutGraph(g, 700);
+    assert.strictEqual(neighborTile(l, 'bw-c', 'up'), undefined, 'bw-c is in the topmost tier');
+    assert.strictEqual(neighborTile(l, 'bw-run', 'down'), undefined, 'bw-run is in the bottommost tier');
+    assert.strictEqual(neighborTile(l, 'bw-missing', 'up'), undefined, 'an id with no placed tile has no neighbour');
+  });
+});
+
+suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => {
+  const huge = () =>
+    derive([
+      bead('bw-e', { issueType: 'epic', title: 'E' }),
+      ...Array.from({ length: 120 }, (_, n) => bead(`bw-h${String(n).padStart(3, '0')}`, { parent: 'bw-e' })),
+    ]);
+  const layoutOf = (viewportW: number) => layoutGraph(buildGraphView(huge(), 'bw-e', undefined), viewportW);
+
+  test('Fit shrinks an epic of 120 beads to fit a modest viewport, never enlarges past 1x', () => {
+    const layout = layoutOf(700);
+    assert.ok(layout.height > 1000, 'the fixture is tall enough that a 1000px viewport cannot show it at 1x');
+    const cam = fitCamera(layout, 700, 1000);
+    assert.ok(cam.scale > 0 && cam.scale <= 1);
+    assert.ok(layout.width * cam.scale <= 700 + 1e-6);
+    assert.ok(layout.height * cam.scale <= 1000 + 1e-6);
+
+    const roomy = fitCamera(layout, layout.width * 4, layout.height * 4);
+    assert.strictEqual(roomy.scale, 1, 'Fit never zooms in past 1x just because there is room');
+  });
+
+  test('Fit never shrinks below the legibility floor, even when the epic cannot fully fit: the rest is reached by panning', () => {
+    const layout = layoutOf(700);
+    const cam = fitCamera(layout, 700, 500);
+    assert.strictEqual(cam.scale, MIN_SCALE, 'clamped to the minimum scale rather than shrinking tiles further');
+    assert.ok(layout.height * cam.scale > 500, 'at the floor, a 120-bead epic still overflows a 500px viewport');
+  });
+
+  test('Fit on nothing (zero-sized layout or viewport) is the idle camera', () => {
+    assert.deepStrictEqual(fitCamera({ width: 0, height: 0, tiers: [], tiles: new Map(), edges: [] }, 700, 500), IDLE_CAMERA);
+    assert.deepStrictEqual(fitCamera(layoutOf(700), 0, 0), IDLE_CAMERA);
+  });
+
+  test('selecting a tile off the bottom of the viewport scrolls it fully into view', () => {
+    const layout = layoutOf(700);
+    const lastId = 'bw-h119';
+    const before = layout.tiles.get(lastId)!;
+    assert.ok(before.y + TILE_H > 500, 'the last tile starts below a 500px viewport at the idle camera');
+    const cam = scrollTileIntoView(IDLE_CAMERA, layout, lastId, 700, 500);
+    const top = before.y * cam.scale + cam.y;
+    assert.ok(top >= 0 && top + TILE_H * cam.scale <= 500 + 1e-6, 'the tile now sits fully inside the viewport');
+  });
+
+  test('a tile already fully visible is left alone; an unplaced id leaves the camera unchanged', () => {
+    const layout = layoutOf(700);
+    const cam = fitCamera(layout, 2000, 2000);
+    assert.deepStrictEqual(scrollTileIntoView(cam, layout, 'bw-h000', 2000, 2000), cam);
+    assert.deepStrictEqual(scrollTileIntoView(cam, layout, 'bw-missing', 2000, 2000), cam);
   });
 });
 

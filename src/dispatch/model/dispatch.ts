@@ -132,6 +132,15 @@ export interface DispatchItem {
   rank?: Record<RankMode, number>;
 }
 
+/** A closed work item, kept only for the bead graph's Show-done tiles (§9): its own `blocks` deps, open or closed. */
+export interface ClosedItem {
+  id: string;
+  title: string;
+  issueType: string;
+  epicId?: string;
+  blocks: string[];
+}
+
 export interface EpicSummary {
   id: string;
   title: string;
@@ -169,6 +178,8 @@ export interface Ledger {
 export interface DispatchModel {
   /** Every open work item, sorted by id. */
   items: DispatchItem[];
+  /** Closed work items, sorted by id: only what the bead graph's Show-done tiles need. */
+  closedItems: ClosedItem[];
   /** Epics that are not closed, in epic order. */
   epics: EpicSummary[];
   /** Ready bead ids in each rank mode. */
@@ -272,6 +283,17 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     };
   });
 
+  const closedItems: ClosedItem[] = issues
+    .filter((i) => i.status === 'closed' && isWork(i))
+    .map((i) => ({
+      id: i.id,
+      title: i.title,
+      issueType: i.issueType,
+      epicId: epicOf(i),
+      blocks: i.dependencies.filter((d) => d.type === 'blocks').map((d) => d.dependsOnId),
+    }))
+    .sort(byId);
+
   const epics = epicSummaries(issues, items, epicOf, isWork);
   const epicRank = new Map(epics.all.map((e) => [e.id, e.order]));
 
@@ -302,6 +324,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 
   return {
     items,
+    closedItems,
     epics: epics.open,
     order: ids,
     queue,
