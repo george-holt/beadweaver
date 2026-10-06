@@ -1,0 +1,118 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * A scripted stand-in for a dispatched Claude session, for the unattended Lite v0 demo
+ * (scripts/demo/run-lite-v0.js). Set as `beadweaver.lite.sessionCommand`:
+ *
+ *   node <beadweaver>/scripts/demo/fake-session.js {id} [--ask <id>[,<id>...]]
+ *
+ * Run from the bead repo (a first launch) or the bead's worktree (a relaunch). It does what a real
+ * session's /bw-dispatch does, minus the thinking: makes the bead's worktree (`.beads/worktrees/<id>`,
+ * branch `bead/<id>`) and stamps it in metadata, then writes a handoff through
+ * scripts/dispatch/handoff.js. A bead named in --ask whose notes carry no answer yet gets a
+ * `needs-input` handoff; anything else gets one committed file and a `done` handoff with evidence
+ * for every acceptance criterion. It never claims, merges or closes. It writes nothing real: the
+ * committed file says it came from this script.
+ */
+
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { bd, criteriaOf } = require('../dispatch/handoff');
+
+function git(cwd, ...args) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed in ${cwd}: ${(r.stderr || '').trim()}`);
+  return r.stdout.trim();
+}
+
+/** The main checkout, from either it or one of its worktrees. */
+function repoRoot(cwd) {
+  return path.dirname(git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
+}
+
+function show(id) {
+  const out = bd(['show', id, '--json']);
+  const v = JSON.parse(out);
+  return Array.isArray(v) ? v[0] : v;
+}
+
+function ensureWorktree(root, id) {
+  const wt = path.join(root, '.beads', 'worktrees', id).replace(/\\/g, '/');
+  const branch = `bead/${id}`;
+  if (!fs.existsSync(wt)) {
+    const exists = spawnSync('git', ['rev-parse', '--verify', '--quiet', branch], { cwd: root }).status === 0;
+    git(root, 'worktree', 'add', ...(exists ? [wt, branch] : ['-b', branch, wt, 'main']));
+  }
+  bd(['update', id, '--set-metadata', `git_worktree_path=${wt}`, '--set-metadata', `git_branch=${branch}`]);
+  return { wt, branch };
+}
+
+function writeHandoff(id, handoff) {
+  const file = path.join(os.tmpdir(), `fake-session-${id}-${process.pid}.json`);
+  fs.writeFileSync(file, JSON.stringify(handoff, null, 2));
+  try {
+    const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'dispatch', 'handoff.js'), id, file], { encoding: 'utf8', stdio: 'inherit' });
+    if (r.status !== 0) throw new Error(`handoff.js rejected the handoff for ${id}`);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+}
+
+function main(argv) {
+  const id = argv[0];
+  if (!id) throw new Error('usage: fake-session.js <bead-id> [--ask <id>[,<id>...]]');
+  const at = argv.indexOf('--ask');
+  const ask = at >= 0 && argv[at + 1] ? argv[at + 1].split(',') : [];
+
+  console.log(`[scripted session] ${id}: standing in for claude "/bw-dispatch ${id}"`);
+  const root = repoRoot(process.cwd());
+  process.chdir(root);
+  const bead = show(id);
+  const { wt } = ensureWorktree(root, id);
+  const answered = /answer/i.test(bead.notes || '');
+
+  if (ask.includes(id) && !answered) {
+    writeHandoff(id, {
+      outcome: 'needs-input',
+      summary: 'Nothing built yet: the bead leaves a choice open.',
+      handoff: 'Scripted session: stops before building and asks, as a real session would on an unspecified choice.',
+      question: `Which languages should ${id} support, and should the choice be a flag or an environment variable?`,
+      tests_touched: [],
+      ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: false, evidence: 'not started: waiting on an answer' })),
+    });
+    console.log(`[scripted session] ${id}: asked a question (needs-input)`);
+    return;
+  }
+
+  const rel = path.join('scripted', `${id}.md`);
+  fs.mkdirSync(path.join(wt, 'scripted'), { recursive: true });
+  fs.writeFileSync(
+    path.join(wt, rel),
+    `# ${id}\n\nWritten by scripts/demo/fake-session.js, the scripted stand-in for a Claude session in the Lite v0 demo.\n` +
+      `No real implementation of "${bead.title}" was attempted.\n`,
+  );
+  git(wt, 'add', rel);
+  git(wt, '-c', 'user.name=Scripted session', '-c', 'user.email=scripted@example.invalid', 'commit', '-q', '-m', `Scripted session output for ${id}`);
+  writeHandoff(id, {
+    outcome: 'done',
+    summary: `Scripted session committed ${rel.replace(/\\/g, '/')}${answered ? ' after the answer in the notes' : ''}.`,
+    handoff: 'Scripted session: no real work; the dispatcher verifies the handoff, reruns the configured tests and waits for a human merge.',
+    tests_touched: [],
+    ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: true, evidence: 'scripted demo session (no real evidence)' })),
+  });
+  console.log(`[scripted session] ${id}: done`);
+}
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (err) {
+    console.error(`[scripted session] ${err.message}`);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { main };
