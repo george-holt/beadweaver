@@ -70,6 +70,7 @@ function App() {
       {tab === 'map' ? (
         <EpicMap cards={view.epicMap} filter={filter} onFilter={setFilter} onOpen={openEpic} />
       ) : (
+      <>
       <div class="cols">
         <EpicPicker epics={view.epics} focusEpicId={focusEpicId} onFocus={focus} />
         <div class="centre">

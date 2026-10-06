@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { DispatchPrefs, DispatchState, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { ActionKind, buildDispatchView, filterEpicCards } from '../../../views/dispatchPanelModel';
+import { ActionKind, buildDispatchView, editBatch, filterEpicCards } from '../../../views/dispatchPanelModel';
 import { LIVE_SESSIONS, NOW, bead, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -197,5 +197,134 @@ suite('buildDispatchView: graph', () => {
   });
 });
 
+suite('buildDispatchView: epic map', () => {
+  const cards = () => buildDispatchView(model(), undefined).epicMap;
+  const card = (id: string) => cards().find((c) => c.id === id)!;
+
+  test('cards come in epic order, with the rank and stripe of the epic rows', () => {
+    const view = buildDispatchView(model(), undefined);
+    assert.deepStrictEqual(view.epicMap.map((c) => [c.id, c.rank, c.stripe]), view.epics.map((e) => [e.id, e.rank, e.stripe]));
+    assert.deepStrictEqual(view.epicMap.map((c) => c.id), ['bw-e2', 'bw-e1']);
+  });
+
+  test('the mini bar counts equal the model: done, in session, held, eligible, gated, blocked', () => {
+    const m = model();
+    for (const c of cards()) {
+      const e = m.epics.find((x) => x.id === c.id)!;
+      const mine = m.items.filter((i) => i.epicId === c.id);
+      const n = (s: DispatchState) => mine.filter((i) => i.state === s).length;
+      assert.deepStrictEqual(c.bar, {
+        done: e.done,
+        inSession: n('in-session'),
+        held: HATCHED.reduce((t, s) => t + n(s), 0),
+        eligible: e.eligible,
+        gated: n('gated'),
+        blocked: n('waiting'),
+      });
+      assert.strictEqual(c.open, e.open);
+      assert.strictEqual(c.capstone, e.capstone);
+    }
+    assert.deepStrictEqual(card('bw-e1').bar, { done: 1, inSession: 1, held: 5, eligible: 2, gated: 2, blocked: 0 });
+  });
+
+  test('cross-epic needs and unblocks follow the unmet blocks edges between epics', () => {
+    // bw-xblk (Beta) waits on bw-r2 (Alpha).
+    assert.deepStrictEqual(card('bw-e2').needs.map((n) => n.id), ['bw-e1']);
+    assert.deepStrictEqual(card('bw-e2').unblocks, []);
+    assert.deepStrictEqual(card('bw-e1').unblocks.map((n) => n.id), ['bw-e2']);
+    assert.deepStrictEqual(card('bw-e1').needs, []);
+    assert.deepStrictEqual(card('bw-e1').unblocks[0], { id: 'bw-e2', rank: 1, title: 'Beta' });
+  });
+
+  test('a blocker in the same epic, or outside any epic, is not a cross-epic edge', () => {
+    const issues = syntheticIssues();
+    issues.push(bead('bw-same', { parent: 'bw-e2', dependencies: [{ dependsOnId: 'bw-x1', type: 'blocks' }] }));
+    issues.push(bead('bw-none', { parent: 'bw-e2', dependencies: [{ dependsOnId: 'bw-n1', type: 'blocks' }] }));
+    const c = buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS), undefined).epicMap;
+    assert.deepStrictEqual(c.find((x) => x.id === 'bw-e2')!.needs.map((n) => n.id), ['bw-e1']);
+    assert.deepStrictEqual(c.find((x) => x.id === 'bw-e1')!.unblocks.map((n) => n.id), ['bw-e2']);
+  });
+
+  test('a card is live with a session, parked with only held beads, else idle', () => {
+    assert.strictEqual(card('bw-e1').live, 'session');
+    assert.strictEqual(card('bw-e2').live, 'none');
+    const parked = deriveDispatch({ issues: syntheticIssues(), liveSessions: new Set(), now: NOW }, PREFS);
+    assert.strictEqual(buildDispatchView(parked, undefined).epicMap.find((c) => c.id === 'bw-e1')!.live, 'parked');
+  });
+
+  test('each filter shows exactly the epics it names', () => {
+    const all = cards();
+    assert.deepStrictEqual(filterEpicCards(all, 'all').map((c) => c.id), ['bw-e2', 'bw-e1']);
+    assert.deepStrictEqual(filterEpicCards(all, 'in-flight').map((c) => c.id), ['bw-e1']);
+    assert.deepStrictEqual(filterEpicCards(all, 'has-eligible').map((c) => c.id), ['bw-e2', 'bw-e1']);
+    const quiet = all.map((c) => (c.id === 'bw-e2' ? { ...c, bar: { ...c.bar, eligible: 0 } } : c));
+    assert.deepStrictEqual(filterEpicCards(quiet, 'has-eligible').map((c) => c.id), ['bw-e1']);
+  });
+});
+
+suite('buildDispatchView: slot planner', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => bead(`bw-p${String(i).padStart(2, '0')}`, { priority: 2 }));
+  const big = (n: number, cap: number) =>
+    deriveDispatch({ issues: many(n), liveSessions: new Set(), now: NOW }, { ...PREFS, cap });
+
+  test('the suggested batch is the top-ranked eligible beads, as many as there are free slots', () => {
+    const m = model();
+    const v = buildDispatchView(m, undefined);
+    assert.strictEqual(v.slots.free, 1);
+    assert.deepStrictEqual(v.planner.batch, m.queue.slice(0, 1));
+    const wide = buildDispatchView(model({ cap: 5 }), undefined);
+    assert.deepStrictEqual(wide.planner.batch, model({ cap: 5 }).queue.slice(0, 3));
+  });
+
+  test('the candidate table is the top 18 eligible beads, in rank order, each with its rank, priority and epic', () => {
+    const m = big(25, 3);
+    const v = buildDispatchView(m, undefined);
+    assert.strictEqual(v.planner.candidates.length, 18);
+    assert.deepStrictEqual(v.planner.candidates.map((c) => c.id), m.queue.slice(0, 18));
+    assert.deepStrictEqual(v.planner.candidates.map((c) => c.rank), Array.from({ length: 18 }, (_, i) => i + 1));
+    const small = buildDispatchView(model(), undefined);
+    const first = small.planner.candidates[0];
+    assert.deepStrictEqual([first.id, first.rank, first.effectivePriority, first.epicId], [model().queue[0], 1, 1, 'bw-e2']);
+  });
+
+  test('the table always holds the whole suggested batch, even when the free slots outnumber 18', () => {
+    const m = big(30, 22);
+    const v = buildDispatchView(m, undefined);
+    assert.strictEqual(v.planner.batch.length, 22);
+    assert.deepStrictEqual(v.planner.candidates.map((c) => c.id), m.queue.slice(0, 22));
+  });
+
+  test('no free slot means an empty batch; no eligible bead means no candidates', () => {
+    const full = buildDispatchView(big(5, 0), undefined);
+    assert.deepStrictEqual(full.planner.batch, []);
+    assert.strictEqual(full.planner.candidates.length, 5);
+    const none = buildDispatchView(deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS), undefined);
+    assert.deepStrictEqual(none.planner, { candidates: [], batch: [] });
+  });
+});
+
+suite('editBatch: the planner batch the user adds to and removes from', () => {
+  const view = () => buildDispatchView(model({ cap: 5 }), undefined); // 3 free slots, 5 eligible
+  const queue = () => view().planner.candidates.map((c) => c.id);
+
+  test('with no edit it is the suggestion', () => {
+    assert.deepStrictEqual(editBatch(view(), undefined, {}), view().planner.batch);
+  });
+
+  test('adding puts the bead in rank order, and no more than the free slots are taken', () => {
+    const q = queue();
+    assert.deepStrictEqual(editBatch(view(), [q[2]], { add: q[0] }), [q[0], q[2]]);
+    assert.deepStrictEqual(editBatch(view(), [q[0], q[1], q[2]], { add: q[3] }), [q[0], q[1], q[2]]);
+  });
+
+  test('removing takes the bead out; removing the last one leaves an empty batch, not the suggestion', () => {
+    const q = queue();
+    assert.deepStrictEqual(editBatch(view(), undefined, { remove: q[0] }), [q[1], q[2]]);
+    assert.deepStrictEqual(editBatch(view(), [q[0]], { remove: q[0] }), []);
+  });
+
+  test('a bead that is no longer a candidate drops out of an edited batch', () => {
+    const q = queue();
+    assert.deepStrictEqual(editBatch(view(), [q[0], 'bw-slung'], {}), [q[0]]);
   });
 });
