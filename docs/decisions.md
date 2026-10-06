@@ -18,8 +18,11 @@ This file records *why*.
 **The v2 technical design governs.** Beadweaver is a dispatcher: a VS Code
 cockpit plus a Gas City pack, over a *lite* (beads-only) backend and a *Gas
 City* backend that share one set of bead conventions. The first release is
-Lite v0 on Windows. Merge mode is `human` (default) or `auto`. —
-[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+Lite v0 on Windows. Merge mode is `human` (default), `auto`, or `ask` (the
+dispatched session never merges either way; `ask` just lets an attended
+session type the commands for you after an explicit yes). —
+[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv),
+[process.md](decisions/process.md#dispatcher-merge-mode-gains-ask-confirm-but-the-agent-types-the-commands-2026-10-06-bw-xbqu)
 
 **Beads users broadly is a lower-priority audience, not dropped.** Onboarding
 for strangers and the generic `bd` UI follow the dispatcher's needs.

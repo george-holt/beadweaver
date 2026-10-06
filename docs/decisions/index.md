@@ -44,3 +44,4 @@ line here whenever you add an entry. The standing reference is
 - [Sidebar strip, walkthrough and repository.path (2026-10-06, bw-bhmc.11)](product.md#sidebar-strip-walkthrough-and-repositorypath-2026-10-06-bw-bhmc11)
 - [Session liveness and activity come from Claude Code's session files (2026-10-06, bw-bxru)](product.md#session-liveness-and-activity-come-from-claude-codes-session-files-2026-10-06-bw-bxru)
 - [Coverage via c8, no enforced threshold yet (2026-10-06, bw-cwxg)](process.md#coverage-via-c8-no-enforced-threshold-yet-2026-10-06-bw-cwxg)
+- [Dispatcher merge mode gains `ask`: confirm, but the agent types the commands (2026-10-06, bw-xbqu)](process.md#dispatcher-merge-mode-gains-ask-confirm-but-the-agent-types-the-commands-2026-10-06-bw-xbqu)

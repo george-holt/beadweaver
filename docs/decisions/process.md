@@ -306,3 +306,37 @@ a CI step/threshold" was read as optional, and there is no evidence yet (a regre
 slipped through, a flaky-coverage incident) that a hard gate is worth the false-positive risk of
 blocking merges on it. Revisit if coverage visibly regresses without anyone noticing from the
 artifact alone.
+
+## Dispatcher merge mode gains `ask`: confirm, but the agent types the commands (2026-10-06, bw-xbqu)
+
+The user, mid-session, finished a `/bw-dispatch` run on bw-1wr.2 under merge mode `human`
+(default): the dispatched session correctly refused to merge, and asked the human to run
+`bd-merge.js`/`bd close`/`git push` themselves. The user's reaction: tired of copy-pasting those
+commands, and asked for a policy where the agent still needs explicit permission, but the human
+doesn't have to make the change manually.
+
+Options considered: (a) switch the default to `auto` — rejected, it removes the per-bead
+checkpoint the user still wants, not just the typing; (b) have the dispatched session itself ask
+and then merge in the same run — rejected after checking `src/dispatch/verifyWorkspace.ts`'s
+trigger: verify only runs when the dispatcher sees that session's terminal end
+([Verify](../design/conventions.md#verify), "Trigger"), so a still-running session can never see
+`verify.passed` turn true for its own bead — asking mid-session and then trying to merge would
+just hit `merge-gate.js`'s deny every time, a real example of this found live when the user asked
+a long-running `/bw-dispatch` session to merge its own bead directly and it had to decline.
+
+Chose (c): a third mode, `ask`
+([docs/design/conventions.md#merge-mode](../design/conventions.md#merge-mode)). The dispatched
+session's contract is untouched — still `human`-shaped, never merges/closes/pushes itself. What
+changes is the human side of the handoff: a new project-local command,
+`/merge-bead <id>` (`.claude/commands/merge-bead.md`), lets any *attended* session (one the human
+is actually talking to, after the dispatched one has exited and verify has run) restate the
+handoff and verify result, ask for an explicit yes, and run the three commands itself on yes.
+`merge-gate.js`'s `verify.passed` gate is untouched — `ask` changes who types the commands, not
+what is allowed to run. The pre-existing "verify only fires on session end" limitation is called
+out directly in both the command and the convention, so it reads as a known constraint rather
+than a failure of the new mode.
+
+No code changes: `merge-gate.js`, `bd-merge.js` and the global claim/stop hooks are reused as-is.
+Revisit if a human regularly wants to merge a bead whose dispatched session is still open (that
+would need exposing `verifyBead` as something callable outside the extension process, not just a
+new merge mode).

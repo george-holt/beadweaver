@@ -221,6 +221,26 @@ A setting, per project with a per-bead override; values:
   checks that the branch is merged. (Today `/bead` in this repo merges and closes on the
   session's own judgment; dispatched beads do not.) Later, v2's narrow automated refinery (green, no
   test changes) decides per bead.
+- **`ask`** (user, 2026-10-06). Same contract as `human` for the dispatched session itself — it
+  never merges, closes, pushes, or touches another bead; nothing here changes what that session
+  is allowed to do. What changes is the human's half of the handoff: instead of typing
+  `bd-merge.js`/`bd close`/`git push` by hand once a bead reaches `dispatch-needs-merge`, the
+  human asks any *attended* Claude Code session to do it — `/merge-bead <id>`
+  (`.claude/commands/merge-bead.md`). That command restates the handoff's summary and the verify
+  result, asks for an explicit yes/no, and only on yes runs the three commands itself. It is
+  still bound by the same gate as `human` and `auto` (both above) — asking never substitutes for
+  verify passing, it only removes the copy-paste.
+  - **Why this needed a new mode, not just "ask Claude to run it":** an attended session can
+    already run any command a human approves; the gap `ask` names is that *no command does the
+    asking for you* — without it, you either hand-type the merge yourself (`human`) or trust it
+    to a session you cannot say yes or no to per bead (`auto`). `ask` is the default-safe middle:
+    the same gate, but the keystrokes are the agent's, not yours.
+  - **Known limitation, not new to this mode:** verify only runs when the dispatcher sees the
+    dispatched session's terminal end ([Verify](#verify), "Trigger"). A bead can sit at
+    `dispatch-running` with a `done` handoff indefinitely if that terminal is kept open (for
+    example, by continuing to chat with the same session instead of letting it exit) — `ask`
+    mode cannot merge it either, and `/merge-bead` says so rather than trying to work around the
+    gate.
 
 Built: `scripts/dispatch/merge-gate.js`, a project-local `PreToolUse` hook (`.claude/settings.json`)
 that denies `bd close <id>` and `bd-merge.js <id>` for a *dispatched* bead unless its `verify`
@@ -230,7 +250,7 @@ manual `/bead` claim (`dispatch-human`, no sling record) can close its own bead,
 bead still cannot. It gates the mechanism, not the `auto` setting: a human merging by hand is
 unaffected, and a bead never dispatched is not gated. It fails open when the bead cannot be read.
 
-Both use the same labels; switching changes behaviour, not data.
+All three modes use the same labels; switching changes behaviour, not data.
 
 ## Hooks and the existing claim conventions
 
