@@ -159,8 +159,7 @@
         { "command": "beadweaver.openDispatch", "when": "view =~ /^beadweaver\\./", "group": "views@1" },
         { "command": "beadweaver.openInbox", "when": "view =~ /^beadweaver\\./", "group": "views@2" },
         { "command": "beadweaver.openDrafts", "when": "view =~ /^beadweaver\\./", "group": "views@3" },
-        { "command": "beadweaver.openGraph", "when": "view =~ /^beadweaver\\./", "group": "views@4" },
-        { "command": "beadweaver.openIssuesList", "when": "view =~ /^beadweaver\\./", "group": "views@5" }
+        { "command": "beadweaver.openIssuesList", "when": "view =~ /^beadweaver\\./", "group": "views@4" }
       ],
       "view/item/context": [
         { "command": "beadweaver.launchBead", "when": "(view == beadweaver.queue || view == beadweaver.epics) && viewItem == queue.bead", "group": "inline@1" },

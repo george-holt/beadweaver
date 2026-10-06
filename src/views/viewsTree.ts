@@ -16,7 +16,6 @@ export const VIEW_ENTRIES: readonly ViewEntry[] = [
   { label: 'Dispatch', command: 'beadweaver.openDispatch', icon: 'layout' },
   { label: 'Attention Inbox', command: 'beadweaver.openInbox', icon: 'inbox' },
   { label: 'Drafts', command: 'beadweaver.openDrafts', icon: 'edit' },
-  { label: 'Graph', command: 'beadweaver.openGraph', icon: 'type-hierarchy' },
   { label: 'Issues List', command: 'beadweaver.openIssuesList', icon: 'list-flat' },
 ];
 

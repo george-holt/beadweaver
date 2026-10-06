@@ -19,7 +19,7 @@ const openCommands = contributed.filter((c) => c.startsWith('beadweaver.open') &
 
 suite('Views tree entry points', () => {
   test('there is at least one open command to check', () => {
-    assert.ok(openCommands.length >= 5, openCommands.join(', '));
+    assert.ok(openCommands.length >= 4, openCommands.join(', '));
   });
 
   test('every contributed open command has a Views tree item', () => {
