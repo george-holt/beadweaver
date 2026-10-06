@@ -4,11 +4,13 @@ import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel
 import { Bar, BeadColumnView, BeadList, EpicMap, EpicPicker, HeldStrip, SlotStrip } from './components';
 import { BeadGraph } from './graph';
 import { Planner } from './planner';
+import { installZoom, keepZoom } from '../../src/views/zoom';
 import './dispatch.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getState(): unknown; setState(state: unknown): void };
 
 const vscode = acquireVsCodeApi();
+installZoom(vscode, window, document);
 
 type Centre = 'list' | 'graph';
 
@@ -17,7 +19,7 @@ function App() {
   const [centre, setCentre] = useState<Centre>(() => ((vscode.getState() as { centre?: Centre } | undefined)?.centre === 'graph' ? 'graph' : 'list'));
   const choose = (next: Centre) => {
     setCentre(next);
-    vscode.setState({ centre: next });
+    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), centre: next }));
   };
   const [tab, setTab] = useState<'dispatch' | 'map'>('dispatch');
   const [filter, setFilter] = useState<EpicFilter>('all');

@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { IssueBackend } from '../backend/types';
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
@@ -30,7 +31,7 @@ export class BeadPanel {
     private readonly getBackend: () => IssueBackend | undefined,
     onChange: vscode.Event<void>,
   ) {
-    this.panel = vscode.window.createWebviewPanel(BEAD_PANEL_VIEW_TYPE, id, vscode.ViewColumn.Active, { retainContextWhenHidden: true });
+    this.panel = vscode.window.createWebviewPanel(BEAD_PANEL_VIEW_TYPE, id, vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
     BeadPanel.open.set(id, this);
     this.listener = onChange(() => void this.render());
     this.panel.onDidDispose(() => {
@@ -56,7 +57,7 @@ export class BeadPanel {
     // A slower, older read must not overwrite a newer one, nor write into a closed tab.
     if (seq === this.renderSeq && BeadPanel.open.get(this.id) === this) {
       this.panel.title = state.kind === 'bead' ? state.issue.id : this.id;
-      this.panel.webview.html = renderBeadPanel(state);
+      this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'));
     }
   }
 }

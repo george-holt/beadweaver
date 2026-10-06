@@ -225,7 +225,7 @@ Clicking an issue in the Issues tree runs `beadweaver.openBead <id>` (hidden fro
 needs an id). [src/views/beadPanel.ts](../../src/views/beadPanel.ts) opens one editor tab per bead
 (a second open focuses it), reads it with `backend.show(id)` and re-reads on the provider's
 `onDidChangeTreeData`. [src/views/beadPanelHtml.ts](../../src/views/beadPanelHtml.ts) renders a
-static page (CSP `default-src 'none'`, no script, every value through `esc`): status line, dispatch
+page (CSP `default-src 'none'`, every value through `esc`; its one nonce-tagged script is the Ctrl+wheel zoom and posts nothing to the host): status line, dispatch
 label and other labels, description, acceptance criteria, notes, parent and dependencies, the
 **handoff** (outcome, summary, question, handoff text, per-criterion `ac_evidence` met / not met
 beside the criterion text, `tests_touched`), **verify** and remaining metadata (a legacy `metadata.footprint` is just another row; there is no footprint section).

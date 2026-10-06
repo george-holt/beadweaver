@@ -1,5 +1,5 @@
 import { DraftItem } from './draftsModel';
-import { esc } from './html';
+import { esc, ZOOM_SOURCE } from './html';
 
 const STYLE = `
   body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 0 16px 16px; max-width: 900px; }
@@ -14,6 +14,7 @@ const STYLE = `
 /** Webview glue: posts `approve` messages; the extension re-checks every id against the live list. */
 const SCRIPT = `
   const vscode = acquireVsCodeApi();
+  ${ZOOM_SOURCE}
   for (const b of document.querySelectorAll('button[data-approve]')) {
     b.addEventListener('click', () => vscode.postMessage({ type: 'approve', id: b.dataset.approve }));
   }

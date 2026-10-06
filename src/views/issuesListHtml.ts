@@ -1,6 +1,6 @@
 import { Issue } from '../backend/types';
 import { claudeSessionOf, isActiveStatus, relativeAge, rowVisible } from './issuesListModel';
-import { esc } from './html';
+import { esc, ZOOM_SOURCE } from './html';
 import { statusRank } from './issuesTree';
 
 export type ListState = { kind: 'issues'; issues: Issue[] } | { kind: 'message'; text: string };
@@ -49,6 +49,7 @@ const SCRIPT = `
   ${isActiveStatus.toString()}
   ${rowVisible.toString()}
   const vscode = acquireVsCodeApi();
+  ${ZOOM_SOURCE}
   const table = document.querySelector('table');
   if (table) {
     const head = table.tHead.rows[0].cells;
@@ -58,7 +59,7 @@ const SCRIPT = `
     const boxes = [...document.querySelectorAll('[data-status-filter]')];
     const empty = document.getElementById('empty');
     const state = Object.assign({ key: null, dir: 'ascending', search: '', active: false, hidden: [] }, vscode.getState());
-    const save = () => vscode.setState(state);
+    const save = () => vscode.setState(keepZoom(vscode, state));
 
     const applySort = () => {
       for (const th of head) th.removeAttribute('aria-sort');

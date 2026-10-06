@@ -630,3 +630,23 @@ Revisit if: the graph needs an epic focus separate from the bead list's.
 
 Revisit if: multi-root workspaces need a backend per folder (then `beadsFolder()` becomes a list), or
 the walkthrough should re-open for a workspace with no `.beads`.
+
+## Ctrl+wheel zoom: one shared snippet, CSS zoom on the page root (2026-10-06, bw-xdgy)
+
+VS Code's `editor.mouseWheelZoom` does not apply to webviews and `window.zoomLevel` scales all of VS
+Code, so every Beadweaver webview panel zooms itself. [src/views/zoom.ts](../../src/views/zoom.ts)
+holds one self-contained `installZoom` (Ctrl+wheel in/out in 10% steps, Ctrl+0 resets, CSS `zoom` on
+`<html>`, clamped 50-200%) and `keepZoom`. The string-built pages (bead panel, Issues, Inbox, Drafts)
+inject both with `.toString()` via `ZOOM_SOURCE` in html.ts; the Preact Dispatch page (Queue and Graph
+live there) imports them.
+
+- **Zoom lives in webview state under `zoom`.** Pages that save their own state wrap it in
+  `keepZoom` so a save never reverts the zoom. It survives re-renders and hide/show
+  (`retainContextWhenHidden`). Closing a panel and opening a new one starts at 100%: no
+  `WebviewPanelSerializer` exists, and persisting across that would need the page to message the host.
+- **The bead panel gets a script, and stays untrusted.** It was script-free; it now has `enableScripts`
+  and one nonce-tagged script that posts nothing (tested: no `postMessage`/network in the script).
+- **Not built:** zoom around the cursor with pan (bw-bhmc.8's graph). The sidebar strip is not a panel and is
+  not zoomed. Whether VS Code lets Ctrl+0 through to the page was not checked in a running VS Code.
+
+Revisit if: users want zoom to persist across closed panels (host-side `globalState`, per panel type).

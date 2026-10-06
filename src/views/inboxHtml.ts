@@ -1,5 +1,5 @@
 import { InboxCategory, InboxItem } from './inboxModel';
-import { esc } from './html';
+import { esc, ZOOM_SOURCE } from './html';
 
 const STYLE = `
   body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 0 16px 16px; max-width: 900px; }
@@ -22,7 +22,8 @@ const STYLE = `
 const SCRIPT = `
   const vscode = acquireVsCodeApi();
   const state = Object.assign({ drafts: {} }, vscode.getState());
-  const save = () => vscode.setState(state);
+  ${ZOOM_SOURCE}
+  const save = () => vscode.setState(keepZoom(vscode, state));
   for (const id of (document.body.dataset.clear || '').split(',')) delete state.drafts[id];
   save();
   for (const ta of document.querySelectorAll('textarea[data-answer-for]')) {

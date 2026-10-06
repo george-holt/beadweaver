@@ -26,6 +26,7 @@ line here whenever you add an entry. The standing reference is
 - [Snapshot file reads with a spawned bd fallback (2026-10-05, bw-kyww)](product.md#snapshot-file-reads-with-a-spawned-bd-fallback-2026-10-05-bw-kyww)
 - [Dispatch panel: Preact, one posted model, ids checked against it (2026-10-05, bw-bhmc.7)](product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7)
 - [Bead graph: tiers from the model, No epic paged, the Graph tab retired (2026-10-06, bw-bhmc.8)](product.md#bead-graph-tiers-from-the-model-no-epic-paged-the-graph-tab-retired-2026-10-06-bw-bhmc8)
+- [Ctrl+wheel zoom: one shared snippet, CSS zoom on the page root (2026-10-06, bw-xdgy)](product.md#ctrlwheel-zoom-one-shared-snippet-css-zoom-on-the-page-root-2026-10-06-bw-xdgy)
 
 ## Process, tooling and workflow (process.md)
 

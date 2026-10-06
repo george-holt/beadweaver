@@ -1,7 +1,7 @@
 import { Issue } from '../backend/types';
 import { HANDOFF_KEYS } from '../dispatch/conventions';
 import { dispatchLabelOf, readHandoff } from './beadPanelModel';
-import { esc } from './html';
+import { esc, ZOOM_SOURCE } from './html';
 
 export type BeadPanelState =
   | { kind: 'bead'; issue: Issue }
@@ -101,15 +101,20 @@ ${verifySection(issue)}
 ${otherMetadata(issue)}`;
 }
 
-/** Static page, no script: everything shown is data from the bead store, so nothing here may execute. */
-export function renderBeadPanel(state: BeadPanelState): string {
+/**
+ * Everything shown is data from the bead store, so the page is treated as untrusted: no message is ever
+ * posted to the host. Given a nonce it carries one nonce-tagged script, the Ctrl+wheel zoom and nothing
+ * else; without one it is static and script-free.
+ */
+export function renderBeadPanel(state: BeadPanelState, nonce?: string): string {
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : 'Beadweaver Bead';
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+<meta http-equiv="Content-Security-Policy" content="${nonce ? `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';` : `default-src 'none'; style-src 'unsafe-inline';`}">
 <title>${esc(title)}</title>
 <style>${STYLE}</style></head>
 <body>
 ${state.kind === 'bead' ? bead(state.issue) : `<p class="muted">${esc(state.text)}</p>`}
+${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}</script>` : ''}
 </body></html>`;
 }
