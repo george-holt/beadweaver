@@ -44,10 +44,13 @@ directory in use). Test: `node --test scripts/seed-bw-demo.test.js` (builds a th
 
 ## The complex seed (`--scenario complex`)
 
-For the graph, epic and queue views, not for dispatching: ~70 fixture beads around the greet app,
+For the graph, epic, queue, drafts and dispatch views: 100 beads (11 epics) around the greet app,
 shaped after the machineTranslate beads in `jastudy` (908 beads there: blocks chains up to 11
 deep, ~190 cross-epic blocks edges beside ~220 within-epic ones, epics of 16-52 children). The
-beads have nothing to implement; the basic seed is the one to dispatch. Data:
+`demo-play` beads are real work to sling and the planning beads are for planning; the rest are
+inert structure fixtures with nothing to implement. (Fixtures that are ready and have acceptance
+criteria — `eng7`, `obs1`, `cli2`, … — still count as dispatchable to the queue, 19 in all
+with `demo-play`; sling the `play*` ones.) Data:
 [scripts/seed-bw-demo-complex.js](../scripts/seed-bw-demo-complex.js). It loads in a few seconds
 (one `bd import`).
 
@@ -61,6 +64,34 @@ beads have nothing to implement; the basic seed is the one to dispatch. Data:
 | **Independent epic** | `demo-obs` | A small graph with no epic-level dependency; mostly ready. |
 | **Mixed states** | `eng3` in progress; closed heads in `eng`, `cli`, `rel`; `cli6` deferred; `cli4` `draft`; `eng4` `dispatch-needs-input`; `cli6` and `doc5` without acceptance criteria | Every status, label and flag the views render. |
 | **Non-blocking links, standalone beads** | `demo-bug1`/`bug2` `discovered-from` an `eng` bead; `obs3`/`spike1` `related` | Edges that must *not* count as blockers; beads with no epic. |
+| **Every other dependency type** | `conditional-blocks` `rel22`←`eng7` (blocks like `blocks`); `waits-for` `i18n7`←`obs4`; `tracks` `obs`→`rel` (epic to epic); `caused-by` `bug1`/`bug2`; `validates` `obs6`→`eng5`; `until` `cli6`←`cli5`; `relates-to` `doc1`/`obs1`; `supersedes` `spike2`→`eng6`; `duplicates` `bug3`→`bug1` | All ten bd types (plus `parent-child`). Only `blocks` and `conditional-blocks` keep a bead out of `bd ready`; the rest are information the views can show but must not treat as blockers. |
+| **Nested hierarchy** | epic `demo-trace` inside `demo-obs`; `demo-trace1` has subtasks `trace1a`/`trace1b` | An epic inside an epic and tasks under a task. |
+
+### Ready to sling: `demo-play`
+
+An unblocked epic of 14 beads for the Dispatch view. Each creates one new module plus its pytest
+file in the greet app (`wave`, `morse`, `rot13`, `pig_latin`, `roman`, `fizz`, `acronym`,
+`palindrome`, `wordcount` …), names its files, and has acceptance criteria, so a dispatched
+session visibly writes code and no two beads contend for a file. Priorities vary (P1/P2/P3) so
+ranking has something to order.
+
+| Bead(s) | What it demonstrates |
+|---|---|
+| `play1`–`play9` | Nine independent, dispatchable beads: dispatch several at once to see parallel sessions. |
+| `play9` → `play10` → `play11` → `play12` | A slingable **chain** (word count → ranking → report → CLI): only `play9` is ready; each merge unblocks the next. |
+| `play13` | Slingable but needs input: the mascot is deliberately unspecified, so the session should ask. |
+| `play14` | Ready but flagged: no acceptance criteria. |
+
+### Ready for planning
+
+None of these is dispatchable; they are what a human plans or approves.
+
+| Bead(s) | What it demonstrates |
+|---|---|
+| epic `demo-plugin` + `plug1`–`plug6` | A fully drafted epic (every bead `draft`, with blocks edges between them) waiting in the Drafts view for Approve. |
+| epics `demo-a11y`, `demo-telem` | Epics with a stated goal and **no children**: run `/plan-epic` or `/bw-plan-epic-draft` on them. |
+| `idea1` (`needs-design`), `idea2` (`needs-decision`) | Gated beads with no acceptance criteria; the labels are the proposed `gateLabels` ([dispatch-views.md](design/dispatch-views.md)). |
+| `dec1` | A `decision` bead (a container, never dispatched), `related` to `plug1` and `idea2`. |
 
 ## Opening it with the extension
 

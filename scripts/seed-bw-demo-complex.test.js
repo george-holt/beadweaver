@@ -70,6 +70,43 @@ test('mixed states so every view has something to show', () => {
   assert.ok(sc.deps.some((d) => d.type === 'discovered-from') && sc.deps.some((d) => d.type === 'related'));
 });
 
+const DEP_TYPES = ['blocks', 'conditional-blocks', 'waits-for', 'tracks', 'related', 'relates-to', 'discovered-from', 'caused-by', 'validates', 'until', 'supersedes', 'duplicates'];
+
+test('every dependency type is used, and the hierarchy nests', () => {
+  for (const t of DEP_TYPES) assert.ok(sc.deps.some((d) => d.type === t), `dependency type ${t}`);
+  assert.ok(sc.beads.some((b) => b.type === 'epic' && b.epic && byId[b.epic].type === 'epic'), 'an epic inside an epic');
+  assert.ok(sc.beads.some((b) => b.epic && byId[b.epic].type === 'task'), 'a subtask under a task');
+});
+
+// Dispatchable per docs/design/conventions.md#eligibility: ready, acceptance criteria, no draft/dispatch-*
+// label, not a container. `play*` beads are the ones meant to be slung.
+const gated = (b) => (b.labels || []).some((l) => l === 'draft' || l.startsWith('dispatch-'));
+const playBeads = sc.beads.filter((b) => b.epic === 'demo-play');
+
+test('slingable work: real deliverables with distinct files, including a chain that unblocks as it merges', () => {
+  assert.ok(playBeads.length >= 8, `play beads: ${playBeads.length}`);
+  const withAc = playBeads.filter((b) => b.acceptance && !gated(b));
+  assert.ok(withAc.length >= 8, `dispatchable play beads: ${withAc.length}`);
+  const files = withAc.flatMap((b) => b.files || []);
+  assert.ok(withAc.every((b) => (b.files || []).length >= 2), 'each names its module and its test file');
+  assert.strictEqual(new Set(files).size, files.length, 'no two beads share a file');
+  const chain = ['demo-play9', 'demo-play10', 'demo-play11', 'demo-play12'];
+  for (let i = 1; i < chain.length; i++) assert.ok(blocks.some((d) => d.id === chain[i] && d.on === chain[i - 1]), chain[i]);
+  assert.ok(playBeads.some((b) => !b.acceptance), 'one ready bead is flagged for lacking acceptance criteria');
+});
+
+test('planning-ready work: drafts, childless epics, design/decision gates, decision beads', () => {
+  const draftEpics = sc.beads.filter((b) => b.type === 'epic' && (b.labels || []).includes('draft'));
+  assert.ok(draftEpics.length >= 1, 'an epic of drafts');
+  const drafts = sc.beads.filter((b) => (b.labels || []).includes('draft') && b.epic === draftEpics[0].id);
+  assert.ok(drafts.length >= 5 && drafts.every((b) => (b.labels || []).includes('draft')), 'its children are drafts too');
+  const childless = sc.beads.filter((b) => b.type === 'epic' && !(b.labels || []).includes('draft') && !sc.beads.some((c) => c.epic === b.id));
+  assert.ok(childless.length >= 2, `childless epics: ${childless.length}`);
+  assert.ok(childless.every((e) => e.description && e.description.length > 60), 'each states a goal to plan from');
+  assert.ok(sc.beads.some((b) => (b.labels || []).some((l) => l === 'needs-design' || l === 'needs-decision')), 'a gated bead');
+  assert.ok(sc.beads.some((b) => b.type === 'decision'), 'a decision bead');
+});
+
 test('seed(dir, "complex") builds exactly that graph in a real bd workspace', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demo-complextest-'));
   const sh = (cmd, args) => execFileSync(cmd, args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -97,6 +134,17 @@ test('seed(dir, "complex") builds exactly that graph in a real bd workspace', ()
     // ...while an unblocked epic's free beads, and a bead blocked only by closed beads, are.
     for (const id of ['demo-eng4', 'demo-eng7', 'demo-obs1', 'demo-bug1', 'demo-cli2']) assert.ok(ready.includes(id), `${id} is ready`);
     assert.ok(!ready.includes('demo-eng5'), 'a bead with open blockers is not ready');
+
+    // Slingable: every play bead with acceptance criteria and no gating label is in `bd ready`
+    // except the chain's tail, which waits on its predecessor.
+    const open = (b) => (b.status || 'open') === 'open';
+    const slingable = playBeads.filter((b) => open(b) && b.acceptance && !gated(b)).map((b) => b.id);
+    const tail = new Set(['demo-play10', 'demo-play11', 'demo-play12']);
+    for (const id of slingable) assert.strictEqual(ready.includes(id), !tail.has(id), `${id} readiness`);
+    assert.ok(slingable.filter((id) => ready.includes(id)).length >= 8);
+    // Every dependency type survives the import.
+    const present = new Set(all.flatMap((b) => (b.dependencies || []).map((d) => d.type)));
+    for (const t of DEP_TYPES) assert.ok(present.has(t), `bd holds a ${t} edge`);
   } finally {
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* ignore */ }
   }

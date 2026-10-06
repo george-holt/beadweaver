@@ -119,7 +119,7 @@ function seedComplex(target) {
   const rows = beads.map((b) => ({
     id: b.id,
     title: b.title,
-    description: `${b.title}. Fixture bead from the bw-demo "complex" seed (docs/testing.md); there is nothing to implement.`,
+    description: b.description || `${b.title}. Fixture bead from the bw-demo "complex" seed (docs/testing.md); there is nothing to implement.`,
     issue_type: b.type,
     priority: Number(b.priority),
     status: b.status || 'open',

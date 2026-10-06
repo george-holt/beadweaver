@@ -264,3 +264,15 @@ bd refuses task↔epic `blocks` but allows epic↔epic; `bd create` cannot combi
 ladder is out of `bd ready` while its epic is blocked — kept deliberately, since the cockpit's
 readiness view has to cope with it. Loaded with one `bd import` of JSONL: per-bead `bd` calls took
 ~145s, the import ~6s. The basic scenario remains the default and the one to dispatch.
+
+## Complex seed extended: all dependency types, slingable work, planning work (2026-10-06, bw-twve)
+
+bw-hywc's graph was inert and used four edge types. Added: every bd dependency type (bd's import
+accepts `conditional-blocks`, `waits-for`, `duplicates` and `parent` beyond the ten `bd dep add -t`
+lists; only `blocks` and `conditional-blocks` hold a bead out of `bd ready`); nesting; an unblocked
+`demo-play` epic of real one-module-plus-test beads (distinct files, so concurrent slings never
+conflict, plus a four-bead chain); and planning-ready work (an epic of drafts, childless epics, a
+`decision` bead, `needs-design`/`needs-decision` beads). Constraint found: a (bead, depends-on)
+pair carries one edge type only, so a second link between the same two beads must be avoided.
+Known wart: ready fixture beads with acceptance criteria are also eligible to the queue; only the
+`play*` beads have anything real to do.
