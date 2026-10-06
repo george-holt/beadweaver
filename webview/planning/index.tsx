@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { HostMessage } from '../../src/views/planningPanelModel';
+import { GoalBack } from './goalback';
 import { Progress } from './progress';
 import { installZoom } from '../../src/views/zoom';
 import './planning.css';
@@ -10,8 +11,11 @@ declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getS
 const vscode = acquireVsCodeApi();
 installZoom(vscode, window, document);
 
+type Tab = 'progress' | 'goalback';
+
 function App() {
   const [message, setMessage] = useState<HostMessage | undefined>();
+  const [tab, setTab] = useState<Tab>('progress');
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => setMessage(e.data);
@@ -30,16 +34,23 @@ function App() {
   return (
     <div class="planning">
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected="true">
+        <button role="tab" aria-selected={tab === 'progress'} onClick={() => setTab('progress')}>
           Progress
         </button>
+        <button role="tab" aria-selected={tab === 'goalback'} onClick={() => setTab('goalback')}>
+          Goal-back
+        </button>
       </div>
-      <Progress
-        view={view}
-        onIncludeClosed={(value) => vscode.postMessage({ type: 'setIncludeClosed', value })}
-        onSort={(sort) => vscode.postMessage({ type: 'setSort', sort })}
-        onOpen={(id) => vscode.postMessage({ type: 'openEpic', id })}
-      />
+      {tab === 'progress' ? (
+        <Progress
+          view={view}
+          onIncludeClosed={(value) => vscode.postMessage({ type: 'setIncludeClosed', value })}
+          onSort={(sort) => vscode.postMessage({ type: 'setSort', sort })}
+          onOpen={(id) => vscode.postMessage({ type: 'openEpic', id })}
+        />
+      ) : (
+        <GoalBack view={view.goalBack} onPick={(id) => vscode.postMessage({ type: 'setGoalBackTarget', id })} />
+      )}
     </div>
   );
 }

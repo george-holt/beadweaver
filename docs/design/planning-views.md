@@ -3,9 +3,9 @@
 [Spec index](index.md) · Epic: bw-1wr · Inputs: `docs/design_handoff_bead_dispatch_views/`
 ("Bead Cards" turns 1–3), [dispatch-views.md](dispatch-views.md)
 
-**Status: partly built.** The Planning panel shell and its Progress tab (bw-1wr.2) exist. The
-readiness board, swimlanes, burn-up, goal-back and opportunity-cost views bw-1wr's description
-scopes in are not.
+**Status: partly built.** The Planning panel shell, its Progress tab (bw-1wr.2) and its Goal-back
+tab (bw-1wr.11) exist. The readiness board, swimlanes, burn-up and opportunity-cost views bw-1wr's
+description scopes in are not.
 
 ## The panel
 
@@ -45,8 +45,28 @@ is already `ready`, queued otherwise) and wired to `vscode.commands.registerComm
 the Views tree's "every open command needs an entry point" check the same way `openBead` and
 `slingBatch` are.
 
+## The Goal-back tab
+
+Pick a target bead from a dropdown of every open work item and get back exactly the beads that
+still block it — its transitive unfinished blockers (`Issue 1`), computed by
+[`computeGoalBack`](../../src/dispatch/model/goalback.ts) over the same `unmet` edges graph.ts
+already resolves to open `blocks` targets (`DispatchItem.unmet`), so the route can never disagree
+with the Progress tab's buckets or the Dispatch panel's graph.
+
+The route is partitioned into **waves**: wave *n*'s beads have every route blocker in an earlier
+wave, and no wave holds more beads than the slot cap (the dispatch cap, `ledger.cap`) — so a wave
+is a plausible batch to dispatch together. A dependency cycle among route beads (should not occur
+in practice, since `unmet` only ever names a real open `blocks` target) is placed by id rather than
+hung forever, the same cycle-safety discipline as `computeGraph`/`computeFixPreview`.
+
+Stats shown: beads on the route, number of waves, the widest wave, and **untouched** — open work
+items that are neither the target nor on its route, i.e. what picking this goal leaves alone.
+`buildGoalBackView` ([planningPanelModel.ts](../../src/views/planningPanelModel.ts)) adapts
+`DispatchModel.items` into `computeGoalBack`'s input and is the only new piece of host state
+(`PlanningPanel.goalBackTarget`, not persisted across reloads — bw-1wr.12).
+
 ## Not built yet
 
-- Readiness board, epic swimlanes, burn-up, goal-back, value ledger, option cards — bw-1wr's
-  other children.
-- Persisting the panel's tab, Include-closed and sort state across a reload (bw-1wr.12).
+- Readiness board, epic swimlanes, burn-up, value ledger, option cards — bw-1wr's other children.
+- Persisting the panel's tab, Include-closed, sort and Goal-back target across a reload
+  (bw-1wr.12).

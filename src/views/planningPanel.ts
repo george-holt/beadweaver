@@ -2,7 +2,7 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { DispatchStore } from '../dispatch/store';
 import { esc } from './html';
-import { HostMessage, SortKey, buildPlanningView } from './planningPanelModel';
+import { HostMessage, SortKey, buildGoalBackView, buildPlanningView } from './planningPanelModel';
 
 export const PLANNING_VIEW_TYPE = 'beadweaver.planning';
 
@@ -25,6 +25,7 @@ export class PlanningPanel {
   private ready = false;
   private includeClosed = false;
   private sort: SortKey = 'priority';
+  private goalBackTarget: string | undefined;
   private readonly subscription: { dispose(): void };
 
   static show(deps: PlanningPanelDeps): PlanningPanel {
@@ -68,9 +69,11 @@ export class PlanningPanel {
     if (!this.ready) {
       return;
     }
-    const { planning, error } = this.deps.store;
+    const { planning, model, error } = this.deps.store;
+    const slots = model ? Math.max(1, model.ledger.cap) : 1;
+    const goalBack = buildGoalBackView(model?.items ?? [], this.goalBackTarget, slots);
     this.posted = planning
-      ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort) }
+      ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack) }
       : { type: 'message', text: error ? String(error) : 'Reading beads…' };
     void this.panel.webview.postMessage(this.posted);
   }
@@ -97,6 +100,17 @@ export class PlanningPanel {
       const sort = (m as { sort?: unknown }).sort;
       if (typeof sort === 'string' && SORT_KEYS.includes(sort as SortKey)) {
         this.sort = sort as SortKey;
+        this.post();
+      }
+      return;
+    }
+    if (m.type === 'setGoalBackTarget') {
+      const id = (m as { id?: unknown }).id;
+      if (id === undefined) {
+        this.goalBackTarget = undefined;
+        this.post();
+      } else if (typeof id === 'string' && this.deps.store.model?.items.some((i) => i.id === id)) {
+        this.goalBackTarget = id;
         this.post();
       }
       return;

@@ -4,6 +4,8 @@
  * `includeClosed` and sorted by `sort`. Pure: the page draws this and derives nothing.
  */
 
+import { DispatchItem } from '../dispatch/model/dispatch';
+import { computeGoalBack, GoalBackNode } from '../dispatch/model/goalback';
 import { EpicProgress, PlanningModel } from './planningModel';
 
 export type SortKey = 'priority' | 'percentDone' | 'lastActivity';
@@ -12,12 +14,33 @@ export interface EpicProgressRow extends EpicProgress {
   id: string;
 }
 
+export interface GoalBackCandidate {
+  id: string;
+  title: string;
+}
+
+export interface GoalBackSelection {
+  target: string;
+  route: string[];
+  waves: string[][];
+  untouched: number;
+}
+
+export interface GoalBackView {
+  /** Every open work item, sorted by id: what the picker offers. */
+  candidates: GoalBackCandidate[];
+  slots: number;
+  /** Unset until a target is picked, or if the picked id is no longer an open work item. */
+  selected?: GoalBackSelection;
+}
+
 export interface PlanningView {
   epics: EpicProgressRow[];
   includeClosed: boolean;
   sort: SortKey;
   /** Every id above, for the host to check a click against. */
   ids: string[];
+  goalBack: GoalBackView;
 }
 
 export type HostMessage = { type: 'model'; view: PlanningView } | { type: 'message'; text: string };
@@ -30,9 +53,26 @@ const COMPARE: Record<SortKey, (a: EpicProgressRow, b: EpicProgressRow) => numbe
   lastActivity: (a, b) => (b.lastActivity ? Date.parse(b.lastActivity) : -Infinity) - (a.lastActivity ? Date.parse(a.lastActivity) : -Infinity),
 };
 
-export function buildPlanningView(model: PlanningModel, includeClosed: boolean, sort: SortKey): PlanningView {
+export function buildPlanningView(model: PlanningModel, includeClosed: boolean, sort: SortKey, goalBack: GoalBackView): PlanningView {
   const rows = model.epics.filter((e): e is EpicProgressRow => e.id !== undefined && (includeClosed || !e.closed));
   const compare = COMPARE[sort];
   const epics = [...rows].sort((a, b) => compare(a, b) || byId(a, b));
-  return { epics, includeClosed, sort, ids: epics.map((e) => e.id) };
+  return { epics, includeClosed, sort, ids: epics.map((e) => e.id), goalBack };
+}
+
+const byCandidateId = (a: GoalBackCandidate, b: GoalBackCandidate): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * The Goal-back tab's view: every open work item as a pickable candidate, plus the route to
+ * `targetId` once one is picked. Pure over `items` (`DispatchModel.items`, bw-1wr.1), the same
+ * `unmet` edges the Progress tab's buckets and the Dispatch panel's graph read, so the route can
+ * never disagree with either.
+ */
+export function buildGoalBackView(items: readonly DispatchItem[], targetId: string | undefined, slots: number): GoalBackView {
+  const candidates = items.map((i) => ({ id: i.id, title: i.title })).sort(byCandidateId);
+  if (targetId === undefined || !items.some((i) => i.id === targetId)) {
+    return { candidates, slots };
+  }
+  const nodes: GoalBackNode[] = items.map((i) => ({ id: i.id, unmet: i.unmet }));
+  return { candidates, slots, selected: computeGoalBack(nodes, targetId, slots) };
 }
