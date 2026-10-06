@@ -160,7 +160,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 | `sessions.maxConcurrent` (default 10) | `lite.maxSessions` (default 2) | keep `lite.maxSessions`, default 2 (v2: "start at 2"). The prototype's 10 is aspirational |
 | `sessions.staleAfterDays` (5) | — | add, as `dispatch.staleAfterDays` |
 | — | `lite.stallMinutes` (30) | keep. A different concept (§4.1) |
-| `repository.path` | first workspace folder only | add. Answers the open question in [architecture.md:166](architecture.md): one backend per configured `.beads` folder |
+| `repository.path` | first workspace folder only | **built** (bw-bhmc.11). Answers the open question in [architecture.md](architecture.md#open-questions): one backend, for the configured `.beads` folder |
 | `backend.mode` auto/lite/gascity | — | add when there is a second backend. Include `gastown` then |
 | `sessions.terminalLocation` | — | add (cheap) |
 | `dispatch.requireFootprint`, `footprint.excludeGlobs` | — | drop. Footprints are shelved |
@@ -387,7 +387,9 @@ and shows it in the bead graph
 The slot planner (bw-bhmc.9) is built in the panel: slot, batch and held cards, the top-18 candidate table with
 Add/Remove, and Sling N through `DispatchActions.slingBatch` with per-bead reporting
 ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7)).
-*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the sidebar strip, bw-bhmc.11; the planner's file-overlap hint, footprints being shelved.)*
+*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
+The sidebar strip (under the Views tree), the first-run walkthrough and `repository.path` are built (bw-bhmc.11)
+([architecture.md](architecture.md#sidebar-strip-first-run-walkthrough-and-repositorypath-bw-bhmc11)).
 
 ## 10. Seams (contracts at layer 1)
 

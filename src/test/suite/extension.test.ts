@@ -21,10 +21,25 @@ suite('Beadweaver extension', () => {
     assert.ok(!commands.includes('beadweaver.openGraph'), 'the Graph tab is retired: the graph lives in the Dispatch panel');
   });
 
-  test('contributes the Views, Needs you, Queue, Sessions and Epics trees ahead of Issues, and no Queue tab command', () => {
+  test('contributes the Dispatch strip, Views, Needs you, Queue, Sessions and Epics trees ahead of Issues, and no Queue tab command', () => {
     const contributes = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes;
-    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.views', 'beadweaver.needsYou', 'beadweaver.queue', 'beadweaver.sessions', 'beadweaver.epics', 'beadweaver.issues']);
+    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.dispatchStrip', 'beadweaver.views', 'beadweaver.needsYou', 'beadweaver.queue', 'beadweaver.sessions', 'beadweaver.epics', 'beadweaver.issues']);
     assert.ok(!contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openQueue'));
+  });
+
+  test('the sidebar strip is a webview view, with a first-run walkthrough and a repository.path setting (resource scope)', () => {
+    const pkg = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON;
+    const strip = pkg.contributes.views.beadweaver.find((v: { id: string }) => v.id === 'beadweaver.dispatchStrip');
+    assert.strictEqual(strip.type, 'webview');
+    const walkthrough = pkg.contributes.walkthroughs.find((w: { id: string }) => w.id === 'beadweaver.firstRun');
+    assert.ok(walkthrough.steps.some((st: { description: string }) => st.description.includes('command:beadweaver.selectRepository')));
+    const setting = pkg.contributes.configuration.properties['beadweaver.repository.path'];
+    assert.strictEqual(setting.scope, 'resource');
+    assert.strictEqual(setting.type, 'string');
+  });
+
+  test('Select Bead Repository… is registered', async () => {
+    assert.ok((await vscode.commands.getCommands(true)).includes('beadweaver.selectRepository'));
   });
 
   test('the dispatch settings exist with their documented defaults', () => {

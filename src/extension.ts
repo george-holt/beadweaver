@@ -1,6 +1,7 @@
 import * as os from 'os';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
+import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
 import { detectStorageProfile, setDoltPassword, workspaceEnv } from './backend/storageProfile';
@@ -27,14 +28,23 @@ import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 import { DispatchPanel } from './views/dispatchPanel';
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
+import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
+import { selectRepository } from './views/selectRepository';
 import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { answerQuestion } from './views/inboxAnswer';
 import { registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 
-/** The workspace folder whose `.beads` the views show: the first one (multi-root is an open question in docs/design/architecture.md). */
-function beadsFolder(): vscode.WorkspaceFolder | undefined {
-  return vscode.workspace.workspaceFolders?.[0];
+/** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
+function rootOf(folder: vscode.WorkspaceFolder): vscode.Uri {
+  const configured = vscode.workspace.getConfiguration('beadweaver', folder.uri).get<string>('repository.path');
+  return vscode.Uri.file(resolveBeadsRoot(configured, folder.uri.fsPath));
+}
+
+/** The project whose `.beads` every surface reads: the first workspace folder, or where its `beadweaver.repository.path` points (multi-root is otherwise an open question in docs/design/architecture.md). */
+function beadsFolder(): { uri: vscode.Uri } | undefined {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  return folder && { uri: rootOf(folder) };
 }
 
 /** Watches `.beads` for changes made outside VS Code (a terminal, an AI agent), minus bead worktrees. Re-created when the folder changes. */
@@ -254,7 +264,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Two folders on one shared-server database lock each other out: warn once per distinct collision (bw-qscg).
   const warnedCollisions = new Set<string>();
   const checkCollisions = () => {
-    const profiles = (vscode.workspace.workspaceFolders ?? []).map((f) => readStorageProfile(f.uri.fsPath)).filter((p): p is StorageIdentity => !!p);
+    const profiles = (vscode.workspace.workspaceFolders ?? []).map((f) => readStorageProfile(rootOf(f).fsPath)).filter((p): p is StorageIdentity => !!p);
     for (const c of findCollisions(profiles)) {
       if (!warnedCollisions.has(c.message)) {
         warnedCollisions.add(c.message);
@@ -335,8 +345,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
       reveal,
     });
+  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, execute: (command, ...args) => vscode.commands.executeCommand(command, ...args) });
   void store.refresh();
   let watching = watchBeads(source);
+  // The workspace folders or `beadweaver.repository.path` changed: every surface now reads another `.beads`.
+  const rebind = () => {
+    shared = undefined;
+    checkCollisions();
+    watching.dispose();
+    watching = watchBeads(source);
+    void source.invalidate();
+    void learnExportConfig();
+  };
   source.startSafetyPoll(CHECK_EVERY_MS);
   void checkMerges();
 
@@ -378,14 +398,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       },
     }),
     { dispose: () => terminals.dispose() },
-    vscode.workspace.onDidChangeWorkspaceFolders(() => {
-      shared = undefined;
-      checkCollisions();
-      watching.dispose();
-      watching = watchBeads(source);
-      void source.invalidate();
-      void learnExportConfig();
+    vscode.workspace.onDidChangeWorkspaceFolders(rebind),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('beadweaver.repository.path')) {
+        rebind();
+      }
     }),
+    vscode.window.registerWebviewViewProvider(DISPATCH_STRIP_VIEW_ID, strip),
+    strip,
+    vscode.commands.registerCommand('beadweaver.selectRepository', () => selectRepository(vscode.window, vscode.workspace)),
     vscode.commands.registerCommand('beadweaver.enableSnapshotReads', async () => {
       const folder = beadsFolder();
       if (!folder) {

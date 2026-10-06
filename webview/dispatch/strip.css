@@ -1,0 +1,130 @@
+/*
+ * The sidebar dispatch strip (~110 px). The same segment colours as dispatch.css, from --vscode-* theme
+ * variables only; state is carried by the text line as well as colour.
+ */
+
+:root {
+  --in-session: var(--vscode-charts-blue);
+  --eligible: var(--vscode-charts-green);
+  --gated: var(--vscode-charts-red);
+  --idle: var(--vscode-charts-yellow);
+  --blocked: var(--vscode-disabledForeground);
+  --line: var(--vscode-panel-border);
+  --hatch: repeating-linear-gradient(45deg, color-mix(in srgb, var(--in-session) 40%, transparent) 0 3px, transparent 3px 6px);
+}
+
+body {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--vscode-foreground);
+  font: var(--vscode-font-size) var(--vscode-font-family);
+}
+
+.note,
+.text {
+  margin: 4px 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+.bar {
+  display: flex;
+  height: 8px;
+  gap: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.seg {
+  min-width: 3px;
+}
+
+.b-in-session {
+  background: var(--in-session);
+}
+
+.b-held {
+  background: var(--hatch);
+  border: 1px solid var(--in-session);
+}
+
+.b-eligible {
+  background: var(--eligible);
+}
+
+.b-gated {
+  background: var(--gated);
+}
+
+.b-blocked-1 {
+  background: color-mix(in srgb, var(--blocked) 70%, transparent);
+}
+
+.b-blocked-2 {
+  background: color-mix(in srgb, var(--blocked) 40%, transparent);
+}
+
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.slot {
+  width: 14px;
+  height: 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.slot.in-session {
+  border-color: var(--in-session);
+  background: var(--in-session);
+}
+
+.slot.hatch {
+  border: 1px dashed var(--in-session);
+  background: var(--hatch);
+}
+
+.slot.idle {
+  border: 1px dashed var(--idle);
+}
+
+.buttons {
+  display: flex;
+  gap: 6px;
+}
+
+button {
+  padding: 3px 8px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground);
+}
+
+button.secondary {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}

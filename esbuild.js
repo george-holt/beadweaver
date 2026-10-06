@@ -15,9 +15,9 @@ const extension = {
   logLevel: 'info',
 };
 
-/** The Dispatch panel's page (browser, Preact): dist/webview/dispatch.js, plus dispatch.css from the CSS it imports. */
+/** The Dispatch panel's and the sidebar strip's pages (browser, Preact): dist/webview/{dispatch,strip}.js, plus the .css each imports. */
 const dispatchWebview = {
-  entryPoints: { dispatch: 'webview/dispatch/index.tsx' },
+  entryPoints: { dispatch: 'webview/dispatch/index.tsx', strip: 'webview/dispatch/strip.tsx' },
   bundle: true,
   outdir: 'dist/webview',
   format: 'iife',

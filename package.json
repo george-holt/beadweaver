@@ -18,6 +18,7 @@
     },
     "views": {
       "beadweaver": [
+        { "id": "beadweaver.dispatchStrip", "name": "Dispatch", "type": "webview" },
         { "id": "beadweaver.views", "name": "Views" },
         { "id": "beadweaver.needsYou", "name": "Needs you" },
         { "id": "beadweaver.queue", "name": "Queue" },
@@ -46,12 +47,18 @@
       { "command": "beadweaver.openInbox", "title": "Beadweaver: Open Attention Inbox", "icon": "$(inbox)" },
       { "command": "beadweaver.openDrafts", "title": "Beadweaver: Open Drafts" },
       { "command": "beadweaver.openDispatch", "title": "Beadweaver: Open Dispatch", "icon": "$(layout)" },
+      { "command": "beadweaver.selectRepository", "title": "Beadweaver: Select Bead Repository…", "icon": "$(folder-opened)" },
       { "command": "beadweaver.setDoltPassword", "title": "Beadweaver: Set Dolt Password" },
       { "command": "beadweaver.enableSnapshotReads", "title": "Beadweaver: Enable Fast Snapshot Reads" }
     ],
     "configuration": {
       "title": "Beadweaver",
       "properties": {
+        "beadweaver.repository.path": {
+          "type": "string",
+          "scope": "resource",
+          "description": "The .beads folder Beadweaver reads, absolute or relative to the workspace folder. Empty: the first workspace folder's own .beads. Set it with Beadweaver: Select Bead Repository…"
+        },
         "beadweaver.lite.maxSessions": {
           "type": "integer",
           "default": 2,
@@ -102,6 +109,36 @@
         }
       }
     },
+    "walkthroughs": [
+      {
+        "id": "beadweaver.firstRun",
+        "title": "Get started with Beadweaver",
+        "description": "Point Beadweaver at a Beads repository and sling your first bead.",
+        "steps": [
+          {
+            "id": "beadweaver.firstRun.repository",
+            "title": "Choose your Beads repository",
+            "description": "Pick the project directory (or its .beads folder) Beadweaver should read. It is saved as beadweaver.repository.path for this workspace folder.\n[Select Bead Repository…](command:beadweaver.selectRepository)",
+            "media": { "markdown": "media/walkthrough/repository.md" },
+            "completionEvents": ["onCommand:beadweaver.selectRepository", "onSettingChanged:beadweaver.repository.path"]
+          },
+          {
+            "id": "beadweaver.firstRun.dispatch",
+            "title": "Open the Dispatch cockpit",
+            "description": "See what is running, held and eligible, and which bead is next.\n[Open Dispatch](command:beadweaver.openDispatch)",
+            "media": { "markdown": "media/walkthrough/dispatch.md" },
+            "completionEvents": ["onCommand:beadweaver.openDispatch"]
+          },
+          {
+            "id": "beadweaver.firstRun.sling",
+            "title": "Sling the top bead",
+            "description": "Start a session on the highest-ranked eligible bead.\n[Sling Next Eligible Bead](command:beadweaver.slingNext)",
+            "media": { "markdown": "media/walkthrough/sling.md" },
+            "completionEvents": ["onCommand:beadweaver.slingNext"]
+          }
+        ]
+      }
+    ],
     "menus": {
       "commandPalette": [
         { "command": "beadweaver.openBead", "when": "false" },

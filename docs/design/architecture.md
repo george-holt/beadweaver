@@ -129,7 +129,7 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
 - Refresh: the title-bar command `beadweaver.refreshIssues`, and the watcher and shared read
   described under "One shared read" below (debounced; ignores the file-system footprint of its own
   reads). Rationale and the measured facts: [decisions/product.md](../decisions/product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3).
-- Shows the first workspace folder only. Errors (`no-workspace`, `bd-missing`, failures) and an
+- Shows the first workspace folder only, or the project `beadweaver.repository.path` points at ([below](#sidebar-strip-first-run-walkthrough-and-repositorypath-bw-bhmc11)). Errors (`no-workspace`, `bd-missing`, failures) and an
   empty workspace render as a message row.
 
 ## One shared read (bw-bhmc.1)
@@ -257,7 +257,9 @@ contributed open command is missing from either place. A retired view drops out 
 - Which `bd` version is the minimum supported, and how is it detected?
 - ~~How do views learn about outside changes?~~ Answered for the Issues tree: watch
   `.beads/**`; see above. Other views reuse the same provider mechanism.
-- One backend instance per workspace folder, or per `.beads/` workspace?
+- ~~One backend instance per workspace folder, or per `.beads/` workspace?~~ Answered by
+  `beadweaver.repository.path` (bw-bhmc.11): one backend, for the one `.beads` the first workspace
+  folder's setting names (or that folder's own). Multi-root with a backend per folder is still not built.
 
 ## Attention inbox (bw-dzsp)
 
@@ -325,6 +327,32 @@ re-derives on a snapshot change, a session change or a settings change. The tree
 
 The Queue editor tab (`beadweaver.openQueue`, `QueuePanel`, `renderQueue`) and `buildQueue` are
 retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R5) and a score.
+
+## Sidebar strip, first-run walkthrough and `repository.path` (bw-bhmc.11)
+
+**Strip.** A `WebviewView` (`beadweaver.dispatchStrip`, ~110 px) is the first view of the Beadweaver
+container: [dispatchStrip.ts](../../src/views/dispatchStrip.ts) hosts it,
+`webview/dispatch/strip.tsx` draws it (own esbuild entry, `dist/webview/strip.*`). It shows a mini
+dispatch bar, a slot strip, "n/cap sessions · n held · n eligible" and two buttons. The model is
+`buildStripView` ([dispatchStripModel.ts](../../src/views/dispatchStripModel.ts)), built from
+`buildDispatchView`, so its bar and slots are the panel's own and cannot disagree. **Sling #1 ‹id›** posts
+`sling`, which runs `beadweaver.slingNext` (launches the queue's #1 through the same actions as the
+palette); the page names no bead, so the host acts on nothing the page says. **Open** runs
+`beadweaver.openDispatch`.
+
+**Walkthrough.** `beadweaver.firstRun` (package.json `walkthroughs`, text in `media/walkthrough/`):
+choose the repository, open Dispatch, sling. It opens once, on first activation
+(`globalState` key `beadweaver.firstRunShown`), never in the test host, and is always reachable from
+*Welcome: Open Walkthrough…*.
+
+**`beadweaver.repository.path`** (resource scope) names a `.beads` folder, absolute or relative to the
+workspace folder; empty means the first workspace folder itself. `resolveBeadsRoot`
+([repositoryPath.ts](../../src/backend/repositoryPath.ts)) turns it into the directory bd runs in. Every
+surface reaches the store through `beadsFolder()` in extension.ts, which applies it, so bd, the
+snapshot file, the watcher, git, terminals and the collision check all read that one folder. A change
+to the setting rebinds them like a workspace-folder change. *Beadweaver: Select Bead Repository…*
+(`beadweaver.selectRepository`) asks for a project directory or `.beads` folder, refuses one with no
+`.beads`, and saves the setting for the workspace folder.
 
 ## Dispatch panel (bw-bhmc.7)
 

@@ -605,3 +605,25 @@ Slice 8 of [dispatch-views.md](../design/dispatch-views.md). Choices the design 
   posted model like the picker), selects the Graph centre view and returns to the Dispatch tab.
 
 Revisit if: the graph needs an epic focus separate from the bead list's.
+
+### Sidebar strip, walkthrough and repository.path (2026-10-06, bw-bhmc.11)
+
+- **The strip is built from the panel's own view.** `buildStripView` calls `buildDispatchView` and
+  keeps its `bar` and `slots`, so "same counts as the panel's dispatch bar" holds by construction, and
+  a test compares them. The strip has its own page and stylesheet rather than importing the panel's:
+  the panel's CSS is a full-page layout, and the strip needs a handful of segment rules.
+- **Sling #1 sends no id.** The page posts `sling` and the host runs `beadweaver.slingNext`, which
+  launches `queue[0]`. The button's label names the bead the strip last showed; if the queue moved
+  between that paint and the click, the click launches the new #1, as the palette command would.
+- **`repository.path` takes a `.beads` folder but accepts the project directory.** bd is run in the
+  directory that holds `.beads`, so `resolveBeadsRoot` returns the parent of a `.beads` path. A path
+  not ending in `.beads` is used as the project directory rather than rejected, because pointing at
+  either is an easy mistake. Select Bead Repository… always saves the `.beads` folder.
+- **Scope: one backend.** The setting answers the open question in architecture.md by naming which
+  folder the single backend reads, not by running one backend per folder. Only the first workspace
+  folder's setting is read; multi-root with several backends stays unbuilt.
+- **The walkthrough opens once, by `globalState`, not by a per-workspace flag**, so a user with many
+  projects is not re-welcomed in each; it stays reachable from *Welcome: Open Walkthrough…*.
+
+Revisit if: multi-root workspaces need a backend per folder (then `beadsFolder()` becomes a list), or
+the walkthrough should re-open for a workspace with no `.beads`.
