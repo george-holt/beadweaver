@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { STATES } from '../../../dispatch/model/dispatch';
 import { BEAD_MENU, beadContext, contextAttr, menuFor } from '../../../views/beadContext';
+import { idOf } from '../../../views/dispatchCommands';
 
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -80,5 +81,45 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
     for (const item of BEAD_MENU) {
       assert.ok(declared.has(item.command), `${item.command} is not in contributes.commands`);
     }
+  });
+});
+
+suite('package.json: Copy Bead ID in the tree views', () => {
+  const entries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
+  const copy = entries.filter((e) => e.command === 'beadweaver.copyBeadId');
+  const offeredOn = (view: string, viewItem: string): boolean =>
+    copy.some((e) => {
+      const views = [...e.when.matchAll(/view == (beadweaver\.\w+)/g)].map((m) => m[1]);
+      const excluded = [...e.when.matchAll(/viewItem != ([\w.]+)/g)].map((m) => m[1]);
+      return views.includes(view) && !excluded.includes(viewItem);
+    });
+
+  test('every tree row that is a bead (an epic too) offers it', () => {
+    for (const [view, item] of [
+      ['beadweaver.queue', 'queue.bead'],
+      ['beadweaver.sessions', 'session.in-session'],
+      ['beadweaver.needsYou', 'needsyou.session-lost'],
+      ['beadweaver.epics', 'epic'],
+      ['beadweaver.epics', 'bead'],
+      ['beadweaver.epics', 'queue.bead'],
+      ['beadweaver.issues', 'issue'],
+    ]) {
+      assert.ok(offeredOn(view, item), `${view} ${item}`);
+    }
+  });
+
+  test('group rows (epic bands, status groups) do not', () => {
+    assert.ok(!offeredOn('beadweaver.epics', 'epicBand'));
+    assert.ok(!offeredOn('beadweaver.issues', 'statusGroup'));
+  });
+});
+
+suite('the bead a command is invoked on', () => {
+  test('is read from a bare id, a webview context, a dispatch tree node or an Issues tree node', () => {
+    assert.strictEqual(idOf('bw-a'), 'bw-a');
+    assert.strictEqual(idOf({ id: 'bw-b', beadState: 'ready' }), 'bw-b');
+    assert.strictEqual(idOf({ issue: { id: 'bw-c' } }), 'bw-c');
+    assert.strictEqual(idOf({ issue: undefined } as never), undefined);
+    assert.strictEqual(idOf(undefined), undefined);
   });
 });

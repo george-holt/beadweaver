@@ -185,7 +185,8 @@
         { "command": "beadweaver.relaunchBead", "when": "view == beadweaver.needsYou && (viewItem == needsyou.session-lost || viewItem == needsyou.needs-input)", "group": "inline@2" },
         { "command": "beadweaver.handBackBead", "when": "view == beadweaver.needsYou && viewItem != needsyou.gate-label", "group": "inline@3" },
         { "command": "beadweaver.relaunchBead", "when": "view == beadweaver.sessions && (viewItem == session.session-lost || viewItem == session.needs-input)", "group": "inline@1" },
-        { "command": "beadweaver.handBackBead", "when": "view == beadweaver.sessions && viewItem != session.outside", "group": "inline@2" }
+        { "command": "beadweaver.handBackBead", "when": "view == beadweaver.sessions && viewItem != session.outside", "group": "inline@2" },
+        { "command": "beadweaver.copyBeadId", "when": "(view == beadweaver.queue || view == beadweaver.sessions || view == beadweaver.epics || view == beadweaver.issues || view == beadweaver.needsYou) && viewItem != epicBand && viewItem != statusGroup", "group": "9_copy@1" }
       ]
     }
   },

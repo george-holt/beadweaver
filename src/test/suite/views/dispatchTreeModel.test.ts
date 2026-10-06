@@ -149,7 +149,7 @@ suite('epicBands', () => {
     const m = model();
     const e1 = m.epics.find((e) => e.id === 'bw-e1')!;
     const node = epicBands(m).flatMap((b) => b.epics).find((e) => e.id === 'bw-e1')!;
-    assert.strictEqual(node.label, e1.title);
+    assert.strictEqual(node.label, `${e1.id} ${e1.title}`);
     assert.strictEqual(node.description, `●${e1.inFlight} ◌${e1.open - e1.inFlight} · ${e1.eligible} eligible`);
     assert.ok(e1.inFlight > 0 && e1.eligible > 0, 'the fixture epic has both');
     assert.strictEqual(node.contextValue, 'epic');

@@ -110,7 +110,7 @@ export function epicBands(model: DispatchModel): EpicBand[] {
 function epicNode(e: EpicSummary): EpicNode {
   return {
     id: e.id,
-    label: e.title,
+    label: `${e.id} ${e.title}`,
     description: `●${e.inFlight} ◌${e.open - e.inFlight} · ${e.eligible} eligible`,
     tooltip: `${e.id}: ${e.title}
 P${e.priority} · ${e.done} done, ${e.open} open${e.capstone ? `

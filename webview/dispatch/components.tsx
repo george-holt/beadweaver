@@ -104,7 +104,7 @@ export function EpicPicker({ epics, focusEpicId, onFocus }: { epics: EpicRow[]; 
         <option value="">All epics</option>
         {epics.map((e) => (
           <option key={e.id} value={e.id}>
-            {e.rank}. {e.title}
+            {e.rank}. {e.id} {e.title}
           </option>
         ))}
       </select>
@@ -116,10 +116,12 @@ export function EpicPicker({ epics, focusEpicId, onFocus }: { epics: EpicRow[]; 
         </li>
         {epics.map((e) => (
           <li key={e.id}>
-            <button class={`epic stripe-${e.stripe}`} aria-pressed={e.id === focusEpicId} onClick={() => onFocus(e.id)}>
+            <button class={`epic stripe-${e.stripe}`} aria-pressed={e.id === focusEpicId} {...contextProps(e.id, undefined)} onClick={() => onFocus(e.id)}>
               <span class="rank">{e.rank}</span>
               <span class="grow">
-                <span class="title">{e.title}</span>
+                <span class="title">
+                  <span class="id">{e.id}</span> {e.title}
+                </span>
                 <span class="counts">
                   {e.inSession > 0 ? `● ${e.inSession} · ` : ''}
                   {e.held > 0 ? `◌ ${e.held} · ` : ''}
@@ -302,10 +304,12 @@ export function EpicMap({ cards, filter, onFilter, onOpen }: { cards: EpicCard[]
           const segments = CARD_SEGMENTS.map((s) => ({ ...s, n: s.of(c) }));
           return (
             <li key={c.id}>
-              <button class={`card stripe-${c.stripe} live-${c.live}`} onClick={() => onOpen(c.id)}>
+              <button class={`card stripe-${c.stripe} live-${c.live}`} {...contextProps(c.id, undefined)} onClick={() => onOpen(c.id)}>
                 <span class="card-head">
                   <span class="rank">{c.rank}</span>
-                  <span class="title">{c.title}</span>
+                  <span class="title">
+                    <span class="id">{c.id}</span> {c.title}
+                  </span>
                 </span>
                 {c.capstone && <span class="capstone">{c.capstone}</span>}
                 <span class="bar" role="img" aria-label={segments.map((s) => `${s.n} ${s.label}`).join(', ')}>

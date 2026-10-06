@@ -28,9 +28,17 @@ export interface CommandDeps {
  * A command's bead argument: a tree node, a bare id, the `data-vscode-context` of a webview row (its `beadState` is the
  * state the page drew it in), or nothing (palette), in which case a ranked QuickPick asks.
  */
-type BeadArg = string | { id: string; beadState?: string } | undefined;
+type BeadArg = string | { id: string; beadState?: string } | { issue: { id: string } } | undefined;
 
-const idOf = (arg: BeadArg): string | undefined => (typeof arg === 'string' ? arg : arg && typeof arg.id === 'string' ? arg.id : undefined);
+export const idOf = (arg: BeadArg): string | undefined => {
+  if (typeof arg === 'string') {
+    return arg;
+  }
+  const a = arg as { id?: unknown; issue?: { id?: unknown } } | undefined;
+  // An Issues tree node holds its bead as `issue`.
+  const id = a?.id ?? a?.issue?.id;
+  return typeof id === 'string' ? id : undefined;
+};
 
 /** The setting Toggle Ranking Mode flips. */
 const RANK_KEY = 'ranking.epicMode';
@@ -58,7 +66,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     const given = idOf(arg);
     if (given) {
       // From a webview menu: the bead may have moved on since the page was drawn.
-      const drawn = typeof arg === 'object' ? arg.beadState : undefined;
+      const drawn = typeof arg === 'object' && 'beadState' in arg ? arg.beadState : undefined;
       const why = drawn ? staleReason(given, drawn, store.model?.items.find((i) => i.id === given)?.state) : undefined;
       if (why) {
         void vscode.window.showWarningMessage(why);

@@ -121,8 +121,8 @@ export function BeadGraph({ graph, onSelect }: { graph: GraphView; onSelect: Sel
   return (
     <main class="graph" aria-label="Bead graph">
       {graph.epic ? (
-        <div class="capstone" title={graph.epic.capstone}>
-          <b>{graph.epic.title}</b>
+        <div class="capstone" title={graph.epic.capstone} {...contextProps(graph.epic.id, undefined)}>
+          <b>{graph.epic.title}</b> <span class="meta">{graph.epic.id}</span>
           {graph.epic.capstone ? <span class="meta"> {graph.epic.capstone}</span> : null}
         </div>
       ) : (

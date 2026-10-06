@@ -234,6 +234,11 @@ column's named fix); Relaunch, Open Diff and Hand Back for held beads in the mat
 a draft. Mechanism, state table and refusals: [decision](../decisions/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp).
 New bead elements in the not-yet-built views adopt the same attribute (`beadContext.ts`).
 
+Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics tree; the id beside the title in the
+Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu. The sidebar
+trees (Needs you, Queue, Sessions, Epics, Issues) offer Copy Bead ID on every bead row, an epic included
+(`view/item/context`, group `9_copy`); epic bands and Issues status groups are not beads and do not.
+
 ## 6. Concerns
 
 - **C1 — Built footprint enforcement must come out first.** Today the launcher refuses any bead
