@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { isEpicPermutation } from '../dispatch/model/epicReorder';
 import { DispatchStore } from '../dispatch/store';
 import { ActionKind, DispatchView, HostMessage, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
@@ -15,6 +16,9 @@ export interface DispatchPanelDeps {
   execute(command: string, ...args: unknown[]): Thenable<unknown>;
   /** Select `id` in whichever tree shows it. */
   reveal(id: string): Promise<boolean>;
+  /** Writes through DispatchActions.reorderEpic (bw-1wr.8): band-boundary-only, same write path as Set Epic Priority. */
+  reorderEpic(id: string, order: readonly string[]): Promise<{ ok: boolean; message?: string }>;
+  resetEpicOrder(): Promise<{ ok: boolean; message?: string }>;
 }
 
 /** Each action's command. Sling, attach, relaunch and hand back take the bead id; the rest open an existing surface. */
@@ -135,6 +139,12 @@ export class DispatchPanel {
       await this.deps.execute('beadweaver.showBead');
       return;
     }
+    if (m.type === 'reorderEpics') {
+      return this.reorderEpics(view, (m as { id?: unknown; order?: unknown }).id, (m as { order?: unknown }).order);
+    }
+    if (m.type === 'resetEpicOrder') {
+      return this.runEpicWrite(() => this.deps.resetEpicOrder());
+    }
     // Every other message names a bead. The page never says which beads exist: only the model last posted does.
     if (!view || typeof m.id !== 'string' || !view.ids.includes(m.id)) {
       return;
@@ -165,6 +175,30 @@ export class DispatchPanel {
       return;
     }
     await this.deps.execute('beadweaver.slingBatch', ids);
+  }
+
+  /** Up/down, drag and the command (bw-1wr.8) all reach here: the host accepts the move only if `order` is a
+   * permutation of the epics it last posted and `id` is one of them, never trusting the page's own bookkeeping. */
+  private async reorderEpics(view: DispatchView | undefined, id: unknown, order: unknown): Promise<void> {
+    if (!view || typeof id !== 'string' || !Array.isArray(order) || !order.every((x): x is string => typeof x === 'string')) {
+      return;
+    }
+    const known = view.epics.map((e) => e.id);
+    if (!known.includes(id) || !isEpicPermutation(order, known)) {
+      return;
+    }
+    await this.runEpicWrite(() => this.deps.reorderEpic(id, order));
+  }
+
+  private async runEpicWrite(act: () => Promise<{ ok: boolean; message?: string }>): Promise<void> {
+    try {
+      const r = await act();
+      if (!r.ok) {
+        void vscode.window.showWarningMessage(`Epic order: ${r.message ?? 'refused'}`);
+      }
+    } catch (err) {
+      void vscode.window.showErrorMessage(`Epic order failed: ${(err as Error).message}`);
+    }
   }
 
   private async select(id: string): Promise<void> {

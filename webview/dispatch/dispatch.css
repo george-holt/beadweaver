@@ -292,6 +292,62 @@ ul {
   background: var(--vscode-list-hoverBackground);
 }
 
+/* Epic picker reordering (bw-1wr.8): up/down, drag and Reset to suggested */
+
+.epic-list-head {
+  margin-bottom: 4px;
+}
+
+.reset-order {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.reset-order:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.epic-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.epic-row .epic {
+  margin-bottom: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.epic-reorder {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.epic-reorder button {
+  padding: 0 4px;
+  line-height: 1.2;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+}
+
+.epic-reorder button:hover:not(:disabled) {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.epic-reorder button:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
 .stripe-orange {
   border-left-color: var(--vscode-charts-orange);
 }

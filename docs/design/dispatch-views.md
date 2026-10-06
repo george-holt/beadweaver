@@ -453,6 +453,13 @@ bead marked closed, so a dependent dominated by a *different*, still-open blocke
 bead column shows its own OPENS/ADVANCES/REACH counts; each in-flight blocker in its unblock path names its own
 fix action with the count it would free, e.g. "Open diff, frees 3" (`src/views/dispatchPanelModel.ts`'s
 `fixLabel`).
+**Built (bw-1wr.8):** the epic picker's up/down buttons, drag and drop and Reset to suggested. Epic order is still
+purely derived (Q11: priority, created_at, id; no `epic_rank` metadata), so a reorder can only move an epic across
+a priority-band boundary — it snaps to the priority of whichever epic it now sits beside on the side it just
+passed, through `DispatchActions.reorderEpic`/`setEpicPriority`. A move that stays inside one band writes nothing
+(bw-bhmc.6: two epics in one band still cannot be hand-ordered). Reset to suggested undoes this session's picker
+moves back to each epic's priority as first observed this session (`DispatchStore.epicBaselineMap`), not to some
+computed ideal order — there is no such concept. Up/down are plain buttons, so the keyboard path needs no drag.
 
 ## 10. Seams (contracts at layer 1)
 
@@ -609,7 +616,7 @@ changed re-render.
 
 ## 14. Deferred to layer 2
 
-Tile layout algorithm and edge routing; view-model shape per widget; drag-reorder; keyboard
-navigation and accessibility of the graph; notification policy; persistence of webview state
-across reloads; Gas City session source; metric sampling store; performance budget at 1000+
-beads.
+Tile layout algorithm and edge routing; view-model shape per widget; keyboard navigation and
+accessibility of the graph; notification policy; persistence of webview state across reloads; Gas
+City session source; metric sampling store; performance budget at 1000+ beads. (Epic picker
+drag-reorder is built: bw-1wr.8, §9.)

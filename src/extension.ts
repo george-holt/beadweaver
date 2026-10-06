@@ -281,7 +281,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     };
   };
   const refresh = () => void source.refresh();
-  const actions = new DispatchActions({ launcher, backend: freshBackend(), ui: vscodeActionsUi, model: () => store.model, refresh });
+  const actions = new DispatchActions({ launcher, backend: freshBackend(), ui: vscodeActionsUi, model: () => store.model, refresh, epicBaseline: () => store.epicBaselineMap() });
   // Merge watcher: each snapshot change (the .beads watcher and the safety poll both feed it) checks held beads' branches against main.
   const mergeWatch = new MergeWatch(
     getBackend,
@@ -379,6 +379,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       extensionUri: context.extensionUri,
       execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
       reveal,
+      reorderEpic: (id, order) => actions.reorderEpic(id, order),
+      resetEpicOrder: () => actions.resetEpicOrder(),
     });
   const openPlanning = () =>
     PlanningPanel.show({

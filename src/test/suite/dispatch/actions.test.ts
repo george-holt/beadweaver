@@ -81,8 +81,61 @@ function make(issue: Issue = bead('bw-f', { status: 'in_progress', labels: ['dis
   };
   let refreshes = 0;
   const m = model();
-  const actions = new DispatchActions({ launcher, backend, ui: port, model: () => m, refresh: () => void refreshes++ });
+  const actions = new DispatchActions({ launcher, backend, ui: port, model: () => m, refresh: () => void refreshes++, epicBaseline: () => new Map() });
   return { launcher, backend, ui, asked, actions, refreshes: () => refreshes, model: m };
+}
+
+class MultiFakeBackend implements ActionsBackend {
+  writes: string[] = [];
+  constructor(private readonly issues: Map<string, Issue>) {}
+  async show(id: string) {
+    const i = this.issues.get(id);
+    if (!i) {
+      throw new Error(`no such issue ${id}`);
+    }
+    return JSON.parse(JSON.stringify(i)) as Issue;
+  }
+  async setPriority(id: string, priority: number) {
+    this.writes.push(`priority ${id} ${priority}`);
+    this.issues.get(id)!.priority = priority;
+  }
+  removeLabel(): Promise<void> {
+    throw new Error('not used by these tests');
+  }
+  unsetMetadata(): Promise<void> {
+    throw new Error('not used by these tests');
+  }
+  appendNotes(): Promise<void> {
+    throw new Error('not used by these tests');
+  }
+}
+
+/** Four epics: two tied at P0, one P1, one P2 (docs/design/dispatch-views.md Q11: order is priority, created_at, id). */
+function epicIssues(): Issue[] {
+  return [
+    bead('bw-e0a', { issueType: 'epic', priority: 0, createdAt: '2026-10-01T00:00:00Z' }),
+    bead('bw-e0b', { issueType: 'epic', priority: 0, createdAt: '2026-10-02T00:00:00Z' }),
+    bead('bw-e1', { issueType: 'epic', priority: 1, createdAt: '2026-10-03T00:00:00Z' }),
+    bead('bw-e2', { issueType: 'epic', priority: 2, createdAt: '2026-10-04T00:00:00Z' }),
+  ];
+}
+
+function makeMulti(issues: Issue[] = epicIssues()) {
+  const byId = new Map(issues.map((i): [string, Issue] => [i.id, i]));
+  const launcher = new FakeLauncher();
+  const backend = new MultiFakeBackend(byId);
+  const ui: ActionsUi = { confirm: async () => true, askNote: async () => '' };
+  let refreshes = 0;
+  const baseline = new Map(issues.filter((i) => i.issueType === 'epic').map((i): [string, number] => [i.id, i.priority]));
+  const actions = new DispatchActions({
+    launcher,
+    backend,
+    ui,
+    model: () => deriveDispatch({ issues: [...byId.values()], liveSessions: new Set(), now: NOW }, PREFS),
+    refresh: () => void refreshes++,
+    epicBaseline: () => baseline,
+  });
+  return { backend, actions, refreshes: () => refreshes, baseline };
 }
 
 suite('DispatchActions', () => {
@@ -170,6 +223,7 @@ suite('DispatchActions', () => {
       ui: { confirm: async () => true, askNote: async () => '' },
       model: () => empty,
       refresh: () => {},
+      epicBaseline: () => new Map(),
     });
     const r = await actions.slingNext();
     assert.strictEqual(r.launched, false);
@@ -293,5 +347,52 @@ suite('DispatchActions', () => {
     const { backend, actions } = make(bead('bw-e', { issueType: 'epic', priority: 2 }));
     backend.ignore = 'priority';
     await assert.rejects(actions.setEpicPriority('bw-e', 0), (e: BackendError) => e.kind === 'bad-output');
+  });
+
+  test('reorderEpic rejects an order that is not a permutation of the model epics, writing nothing', async () => {
+    const { backend, actions } = makeMulti();
+    const r = await actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e0b', 'bw-e1']); // missing bw-e2
+    assert.strictEqual(r.ok, false);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('reorderEpic moving an epic across a band boundary writes its new priority through setEpicPriority, and refreshes', async () => {
+    const { backend, actions, refreshes } = makeMulti();
+    // bw-e1 (P1) moves up past bw-e0b (P0): crosses a boundary, joins P0.
+    const r = await actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e1', 'bw-e0b', 'bw-e2']);
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.writes, ['priority bw-e1 0']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('reorderEpic within the same band writes nothing (two same-band epics cannot be hand-ordered)', async () => {
+    const { backend, actions } = makeMulti();
+    const r = await actions.reorderEpic('bw-e0a', ['bw-e0b', 'bw-e0a', 'bw-e1', 'bw-e2']);
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('reorderEpic from up/down and from a drag landing on the same order produce the identical stored write', async () => {
+    const upDown = makeMulti();
+    const drag = makeMulti();
+    await upDown.actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e1', 'bw-e0b', 'bw-e2']);
+    await drag.actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e1', 'bw-e0b', 'bw-e2']);
+    assert.deepStrictEqual(upDown.backend.writes, drag.backend.writes);
+  });
+
+  test('resetEpicOrder writes back only the epics whose priority differs from this session\'s baseline', async () => {
+    const { backend, actions } = makeMulti();
+    await actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e1', 'bw-e0b', 'bw-e2']); // bw-e1 -> P0
+    backend.writes = [];
+    const r = await actions.resetEpicOrder();
+    assert.deepStrictEqual(r, { ok: true, changed: ['bw-e1'] });
+    assert.deepStrictEqual(backend.writes, ['priority bw-e1 1']);
+  });
+
+  test('resetEpicOrder is a no-op once nothing differs from the baseline', async () => {
+    const { backend, actions } = makeMulti();
+    const r = await actions.resetEpicOrder();
+    assert.deepStrictEqual(r, { ok: true, changed: [] });
+    assert.deepStrictEqual(backend.writes, []);
   });
 });

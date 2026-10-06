@@ -89,7 +89,13 @@ function App() {
       ) : (
       <>
       <div class="cols">
-        <EpicPicker epics={view.epics} focusEpicId={focusEpicId} onFocus={focus} />
+        <EpicPicker
+          epics={view.epics}
+          focusEpicId={focusEpicId}
+          onFocus={focus}
+          onReorder={(id, order) => vscode.postMessage({ type: 'reorderEpics', id, order })}
+          onReset={() => vscode.postMessage({ type: 'resetEpicOrder' })}
+        />
         <div class="centre">
           <div class="views" role="group" aria-label="Centre view">
             <button aria-pressed={centre === 'list'} onClick={() => choose('list')}>

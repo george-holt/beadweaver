@@ -180,6 +180,25 @@ suite('DispatchStore', () => {
     assert.strictEqual(changes(), 2);
   });
 
+  test('epicBaselineMap captures each epic\'s priority the first time it is seen, and keeps it through later priority changes', async () => {
+    const { source, store } = make();
+    await store.refresh();
+    assert.strictEqual(store.epicBaselineMap().get('bw-e1'), 1);
+    assert.strictEqual(store.epicBaselineMap().get('bw-e2'), 0);
+    source.issues = syntheticIssues().map((i) => (i.id === 'bw-e1' ? { ...i, priority: 4 } : i));
+    await store.refresh();
+    assert.strictEqual(store.model!.epics.find((e) => e.id === 'bw-e1')?.priority, 4, 'the model reflects the new priority');
+    assert.strictEqual(store.epicBaselineMap().get('bw-e1'), 1, 'the baseline stays what it was first observed as');
+  });
+
+  test('epicBaselineMap adds a new epic the first time it appears, instead of missing it', async () => {
+    const { source, store } = make();
+    await store.refresh();
+    source.issues = [...syntheticIssues(), bead('bw-enew', { issueType: 'epic', priority: 3 })];
+    await store.refresh();
+    assert.strictEqual(store.epicBaselineMap().get('bw-enew'), 3);
+  });
+
   test('dispose stops listening to the source', async () => {
     const { source, store } = make();
     await store.refresh();

@@ -9,6 +9,7 @@ import { BackendError, IssueBackend } from '../backend/types';
 import { isDispatchLabel, META_FAILURE_REASON, META_SESSION_ID } from './conventions';
 import { LaunchResult, RelaunchResult, SlingContext, TakeoverResult } from './launcher';
 import { DispatchModel } from './model/dispatch';
+import { computeEpicReorder } from './model/epicReorder';
 
 export interface ActionsLauncher {
   launch(id: string, context?: SlingContext): Promise<LaunchResult>;
@@ -34,6 +35,8 @@ export interface ActionsDeps {
   model: () => DispatchModel | undefined;
   /** Called after a write, so the views re-read. */
   refresh: () => void;
+  /** Each epic's priority as first observed this session: Reset to suggested undoes picker moves back to this. */
+  epicBaseline: () => ReadonlyMap<string, number>;
 }
 
 export type SlingResult = LaunchResult | { launched: false; reason: 'none-eligible'; message: string };
@@ -162,5 +165,44 @@ export class DispatchActions {
       throw new BackendError('bad-output', `${id} is P${after.priority} when read back, not the P${priority} asked for`);
     }
     return { ok: true };
+  }
+
+  /**
+   * Up/down, drag and the command all call this with the epic being moved and the full requested
+   * order (docs/design/dispatch-views.md, bw-1wr.8): the host validates it is a permutation of the
+   * known epics, then writes through `setEpicPriority` only if the move crosses a priority band
+   * boundary (bw-bhmc.6: two epics in one band cannot be hand-ordered). A same-band move or an
+   * unchanged order writes nothing.
+   */
+  async reorderEpic(id: string, order: readonly string[]): Promise<SetEpicPriorityResult> {
+    const epics = this.deps.model()?.epics;
+    if (!epics) {
+      return { ok: false, message: 'No epics loaded yet' };
+    }
+    const result = computeEpicReorder(epics.map((e) => ({ id: e.id, priority: e.priority })), id, order);
+    if (!result.valid) {
+      return { ok: false, message: 'Not a valid epic order' };
+    }
+    if (!result.move) {
+      return { ok: true };
+    }
+    return this.setEpicPriority(result.move.id, result.move.priority);
+  }
+
+  /** Undo this session's picker moves: write every epic whose priority no longer matches its baseline back to it. */
+  async resetEpicOrder(): Promise<{ ok: true; changed: string[] } | { ok: false; message: string }> {
+    const epics = this.deps.model()?.epics;
+    if (!epics) {
+      return { ok: false, message: 'No epics loaded yet' };
+    }
+    const baseline = this.deps.epicBaseline();
+    const toFix = epics.filter((e) => baseline.has(e.id) && baseline.get(e.id) !== e.priority);
+    for (const e of toFix) {
+      const r = await this.setEpicPriority(e.id, baseline.get(e.id)!);
+      if (!r.ok) {
+        return { ok: false, message: r.message };
+      }
+    }
+    return { ok: true, changed: toFix.map((e) => e.id) };
   }
 }

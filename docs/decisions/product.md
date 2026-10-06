@@ -947,3 +947,38 @@ sweep (bw-rdcs.7); whether the Autonomous-local profile in CLAUDE.md changes (on
 `main`); commits that belong to no bead; the staging branch (bw-bqxx).
 
 Revisit if: a held state needs a distinct bd status for `bd ready` or reporting to be correct (option C).
+## Epic picker reorder: band-boundary-only, no epic_rank metadata (2026-10-06, bw-1wr.8)
+
+The bead's text implied a full, arbitrary-order reorder ("up/down, drag and the command produce
+identical stored order"), but epic order has no stored rank (Q11: priority, created_at, id; "no
+epic_rank metadata"), and bw-bhmc.6 already decided two epics in one band cannot be hand-ordered.
+Asked the user: keep priority as the only knob (band-boundary moves only), or add a new
+epic_rank-style field for a true arbitrary order. **Decided: band-boundary-only, no new
+metadata** — consistent with the project's "invent as little as possible" principle and Gas
+City's own order (no human rank beyond priority).
+
+- **Semantics.** A reorder moves one epic across a priority-band boundary: it snaps to the
+  priority of whichever epic it now sits beside on the side it just passed (`computeEpicReorder`,
+  [epicReorder.ts](../../src/dispatch/model/epicReorder.ts)). A move that stays inside one band
+  writes nothing. The wire message (`{type:'reorderEpics', id, order}`) carries the moved epic's
+  id plus the full requested order; the host accepts it only if `order` is a permutation of the
+  epics it last posted and `id` is one of them (AC1's validator, `isEpicPermutation`), never
+  inferred from diffing two arrays — that is ambiguous for a plain adjacent swap (removing either
+  swapped element from both arrays makes the rest match), so every caller (up/down, drag) already
+  knows which epic it is moving and says so explicitly.
+- **One write path.** `DispatchActions.reorderEpic` and the new `resetEpicOrder` both end in
+  `setEpicPriority`, the same write `beadweaver.setEpicPriority` uses, so a drag and the command
+  can never disagree.
+- **"Reset to suggested" has no computed ideal to reset to.** There is no "suggested order"
+  concept anywhere in the code. Asked the user; decided it undoes *this session's* picker moves:
+  `DispatchStore.epicBaselineMap()` captures each epic's priority the first time it is seen (per
+  `DispatchStore` instance, so a window reload resets the baseline to bd's current priorities),
+  and Reset writes back only the epics that still differ from it. A priority set outside the
+  picker (bd create, the CLI, Set Epic Priority…) is never touched unless that epic was also
+  moved via the picker this session.
+- **Order survives reload and matches the Epics tree** for free: both the Dispatch panel and the
+  Epics tree read `DispatchStore.model.epics`, the same derived order, and a priority write
+  refreshes the one shared store.
+
+Revisit if: a demonstrated need for hand-ordering two same-band epics shows up (open a new bead
+rather than reopening this one).

@@ -92,8 +92,52 @@ export function HeldStrip({ held, selectedId, onSelect }: { held: HeldCell[]; se
   );
 }
 
-/** Left column at full width; below ~1200 px the stylesheet hides the list and shows the dropdown. */
-export function EpicPicker({ epics, focusEpicId, onFocus }: { epics: EpicRow[]; focusEpicId?: string; onFocus: (id: string | undefined) => void }) {
+/**
+ * Left column at full width; below ~1200 px the stylesheet hides the list and shows the dropdown.
+ * Up/down, drag and Reset to suggested (bw-1wr.8) all end up calling `onReorder`/`onReset`, which post
+ * the same reorder message the host validates and applies through the Set Epic Priority write path
+ * (band-boundary-only: docs/decisions/product.md bw-bhmc.6). Up/down are plain buttons, so the keyboard
+ * path needs no drag.
+ */
+export function EpicPicker({
+  epics,
+  focusEpicId,
+  onFocus,
+  onReorder,
+  onReset,
+}: {
+  epics: EpicRow[];
+  focusEpicId?: string;
+  onFocus: (id: string | undefined) => void;
+  onReorder: (id: string, order: string[]) => void;
+  onReset: () => void;
+}) {
+  const ids = epics.map((e) => e.id);
+
+  const withMoved = (from: string, toIndex: number): string[] => {
+    const without = ids.filter((id) => id !== from);
+    const at = Math.max(0, Math.min(toIndex, without.length));
+    return [...without.slice(0, at), from, ...without.slice(at)];
+  };
+
+  const swapAdjacent = (id: string, delta: -1 | 1) => {
+    const at = ids.indexOf(id);
+    const to = at + delta;
+    if (to < 0 || to >= ids.length) {
+      return;
+    }
+    onReorder(id, withMoved(id, to));
+  };
+
+  const onDrop = (e: DragEvent, targetId: string) => {
+    e.preventDefault();
+    const from = e.dataTransfer?.getData('text/plain');
+    if (!from || from === targetId || !ids.includes(from)) {
+      return;
+    }
+    onReorder(from, withMoved(from, ids.indexOf(targetId)));
+  };
+
   return (
     <nav class="epics" aria-label="Epics">
       <select
@@ -108,14 +152,34 @@ export function EpicPicker({ epics, focusEpicId, onFocus }: { epics: EpicRow[]; 
           </option>
         ))}
       </select>
+      <div class="epic-list-head">
+        <button class="reset-order" onClick={onReset}>
+          Reset to suggested
+        </button>
+      </div>
       <ul class="epic-list">
         <li>
           <button class="epic" aria-pressed={focusEpicId === undefined} onClick={() => onFocus(undefined)}>
             <span class="rank">∗</span> All epics
           </button>
         </li>
-        {epics.map((e) => (
-          <li key={e.id}>
+        {epics.map((e, n) => (
+          <li
+            key={e.id}
+            class="epic-row"
+            draggable
+            onDragStart={(ev) => ev.dataTransfer?.setData('text/plain', e.id)}
+            onDragOver={(ev) => ev.preventDefault()}
+            onDrop={(ev) => onDrop(ev, e.id)}
+          >
+            <div class="epic-reorder" role="group" aria-label={`Move ${e.id}`}>
+              <button class="up" aria-label={`Move ${e.id} up`} disabled={n === 0} onClick={() => swapAdjacent(e.id, -1)}>
+                ▲
+              </button>
+              <button class="down" aria-label={`Move ${e.id} down`} disabled={n === epics.length - 1} onClick={() => swapAdjacent(e.id, 1)}>
+                ▼
+              </button>
+            </div>
             <button class={`epic stripe-${e.stripe}`} aria-pressed={e.id === focusEpicId} {...contextProps(e.id, undefined)} onClick={() => onFocus(e.id)}>
               <span class="rank">{e.rank}</span>
               <span class="grow">

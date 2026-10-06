@@ -43,6 +43,8 @@ export class DispatchStore {
   /** The epic the cockpit is focused on (Focus Epic…); unset shows every epic. */
   focusEpicId: string | undefined;
 
+  /** Each epic's priority as first observed this session: Reset to suggested (bw-1wr.8) undoes picker moves back to this. */
+  private readonly epicBaseline = new Map<string, number>();
   private readonly listeners: Array<() => void> = [];
   private readonly subscription: Unsubscribe;
   private seq = 0;
@@ -98,7 +100,18 @@ export class DispatchStore {
     this.model = model;
     this.planning = planning;
     this.error = error;
+    if (model) {
+      for (const e of model.epics) {
+        if (!this.epicBaseline.has(e.id)) {
+          this.epicBaseline.set(e.id, e.priority);
+        }
+      }
+    }
     this.fire();
+  }
+
+  epicBaselineMap(): ReadonlyMap<string, number> {
+    return this.epicBaseline;
   }
 
   select(id: string | undefined): void {

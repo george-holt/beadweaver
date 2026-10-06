@@ -25,13 +25,17 @@ function harness(issues: Issue[] = syntheticIssues(), prefs: DispatchPrefs = PRE
   );
   const executed: Array<{ command: string; args: unknown[] }> = [];
   const revealed: string[] = [];
+  const reordered: Array<{ id: string; order: readonly string[] }> = [];
+  let resets = 0;
   const deps: DispatchPanelDeps = {
     store,
     extensionUri: vscode.Uri.file(__dirname),
     execute: async (command, ...args) => void executed.push({ command, args }),
     reveal: async (id) => (revealed.push(id), true),
+    reorderEpic: async (id, order) => (reordered.push({ id, order }), { ok: true }),
+    resetEpicOrder: async () => (resets++, { ok: true }),
   };
-  return { store, deps, executed, revealed, change: () => listeners.forEach((l) => l()) };
+  return { store, deps, executed, revealed, reordered, resets: () => resets, change: () => listeners.forEach((l) => l()) };
 }
 
 /** A function boundary, so TS does not carry the literal narrowing from this clear into the caller's later read. */
@@ -275,5 +279,38 @@ suite('DispatchPanel: requestGraph (the Planning panel\'s "open on the graph")',
     clearPosted(panel);
     assert.strictEqual(DispatchPanel.show(h.deps, { graph: true }), panel);
     assert.strictEqual(panel.posted?.type, 'showGraph');
+  });
+});
+
+suite('DispatchPanel: epic reorder (bw-1wr.8)', () => {
+  teardown(settle);
+
+  test('a reorder for an epic of the last posted model, whose order is a permutation of those epics, is forwarded', async () => {
+    const { panel, reordered } = await opened();
+    await panel.handleMessage({ type: 'reorderEpics', id: 'bw-e1', order: ['bw-e1', 'bw-e2'] });
+    assert.deepStrictEqual(reordered, [{ id: 'bw-e1', order: ['bw-e1', 'bw-e2'] }]);
+  });
+
+  test('a reorder is ignored when the id is not an epic of the last posted model, the order omits or duplicates an epic, or is malformed', async () => {
+    const { panel, reordered } = await opened();
+    const bad: unknown[] = [
+      { type: 'reorderEpics', id: 'bw-r1', order: ['bw-e1', 'bw-e2'] }, // a bead, not an epic
+      { type: 'reorderEpics', id: 'bw-gone', order: ['bw-e1', 'bw-e2'] },
+      { type: 'reorderEpics', id: 'bw-e1', order: ['bw-e1'] }, // missing bw-e2
+      { type: 'reorderEpics', id: 'bw-e1', order: ['bw-e1', 'bw-e1'] }, // duplicate
+      { type: 'reorderEpics', id: 'bw-e1', order: ['bw-e1', 7] },
+      { type: 'reorderEpics', id: 'bw-e1' },
+      { type: 'reorderEpics', order: ['bw-e1', 'bw-e2'] },
+    ];
+    for (const m of bad) {
+      await panel.handleMessage(m);
+    }
+    assert.deepStrictEqual(reordered, []);
+  });
+
+  test('reset to suggested is forwarded with no payload', async () => {
+    const { panel, resets } = await opened();
+    await panel.handleMessage({ type: 'resetEpicOrder' });
+    assert.strictEqual(resets(), 1);
   });
 });
