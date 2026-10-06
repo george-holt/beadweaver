@@ -115,3 +115,44 @@ export function computeGraph(issues: readonly Issue[], isHeld: (id: string) => b
   }
   return out;
 }
+
+export interface FixPreview {
+  /** Transitive open dependents of the closing bead (REACH). */
+  reach: string[];
+  /** Direct waiters whose only unmet blocker is the closing bead: become eligible once it closes (OPENS). */
+  opens: string[];
+  /** The rest of REACH whose wait actually drops once the closing bead is gone, but that stay blocked (ADVANCES). */
+  advances: string[];
+}
+
+/**
+ * What closing `closingId` would do to the beads waiting on it, directly or transitively. Simulates
+ * the close by re-running `computeGraph` with that bead marked closed, so it inherits the same
+ * cycle-safety; a dependent dominated by a different, still-open blocker (its wait does not actually
+ * shrink) lands in neither OPENS nor ADVANCES.
+ */
+export function computeFixPreview(issues: readonly Issue[], isHeld: (id: string) => boolean, closingId: string): FixPreview {
+  const before = computeGraph(issues, isHeld);
+  const reach = before.get(closingId)?.unblocks ?? [];
+  if (reach.length === 0) {
+    return { reach: [], opens: [], advances: [] };
+  }
+  const after = computeGraph(
+    issues.map((b) => (b.id === closingId ? { ...b, status: 'closed' } : b)),
+    isHeld,
+  );
+  const opens: string[] = [];
+  const advances: string[] = [];
+  for (const id of reach) {
+    const a = after.get(id);
+    if (!a) {
+      continue;
+    }
+    if (a.unmet.length === 0) {
+      opens.push(id);
+    } else if (a.wait < before.get(id)!.wait) {
+      advances.push(id);
+    }
+  }
+  return { reach, opens, advances };
+}

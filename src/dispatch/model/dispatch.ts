@@ -17,7 +17,7 @@ import {
   LABEL_NEEDS_MERGE,
   LABEL_RUNNING,
 } from '../conventions';
-import { computeGraph } from './graph';
+import { computeFixPreview, computeGraph } from './graph';
 
 export type RankMode = 'epic' | 'priority';
 
@@ -105,6 +105,10 @@ export interface DispatchItem {
   tier: number;
   blockerCount: number;
   unblockCount: number;
+  /** Direct waiters that become eligible once this bead closes (OPENS, docs/design/dispatch-views.md §9). */
+  opens: string[];
+  /** The rest of this bead's transitive dependents whose wait would drop, but that stay blocked (ADVANCES). */
+  advances: string[];
   /** Whole days since creation; unset when bd gave no creation time. */
   ageDays?: number;
   /** 1-based position among the ready beads in each mode; set only for a ready bead. */
@@ -204,6 +208,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   const epicOf = (i: Issue): string | undefined => resolveEpic(i, known);
   const items: DispatchItem[] = open.map((i) => {
     const g = graph.get(i.id)!;
+    const preview = computeFixPreview(issues, (id) => heldState.has(id), i.id);
     const gates = heldState.has(i.id) ? [] : gatesOf(i, g.unmet, prefs.gateLabels);
     const failed = gates.find((x) => !x.ok);
     const state = heldState.get(i.id) ?? openStateOf(i, gates, g.unmet.length > 0);
@@ -229,6 +234,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       tier: g.tier,
       blockerCount: g.blockerCount,
       unblockCount: g.unblockCount,
+      opens: preview.opens,
+      advances: preview.advances,
       ageDays: Number.isNaN(created) ? undefined : Math.max(0, Math.floor((snapshot.now - created) / DAY_MS)),
     };
   });

@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { computeGraph } from '../../../../dispatch/model/graph';
+import { computeFixPreview, computeGraph } from '../../../../dispatch/model/graph';
 import { bead, blocks } from './fixture';
 
 const none = () => false;
@@ -79,5 +79,54 @@ suite('computeGraph', () => {
     assert.deepStrictEqual(g.get('bw-a')!.unmet, ['bw-b']);
     assert.ok(Number.isFinite(g.get('bw-a')!.wait));
     assert.deepStrictEqual(g.get('bw-a')!.unblocks, ['bw-b']);
+  });
+});
+
+suite('computeFixPreview', () => {
+  // f -> g -> e (wait(e) = 2), a standalone; d waits on both a and e, so e dominates d's wait.
+  // b waits only on a (opens when a closes); c waits only on b (its wait drops, but b stays open).
+  function fixture() {
+    const a = bead('bw-a');
+    const b = bead('bw-b', { dependencies: blocks('bw-a') });
+    const c = bead('bw-c', { dependencies: blocks('bw-b') });
+    const f = bead('bw-f');
+    const g = bead('bw-g', { dependencies: blocks('bw-f') });
+    const e = bead('bw-e', { dependencies: blocks('bw-g') });
+    const d = bead('bw-d', { dependencies: blocks('bw-a', 'bw-e') });
+    return [a, b, c, d, e, f, g];
+  }
+
+  test('reach is every transitive open dependent', () => {
+    const { reach } = computeFixPreview(fixture(), none, 'bw-a');
+    assert.deepStrictEqual(reach, ['bw-b', 'bw-c', 'bw-d']);
+  });
+
+  test('opens is the direct waiters whose only unmet blocker is the closing bead', () => {
+    const { opens } = computeFixPreview(fixture(), none, 'bw-a');
+    assert.deepStrictEqual(opens, ['bw-b']);
+  });
+
+  test('advances is reach minus opens whose wait actually drops; a dependent dominated by another blocker does not advance', () => {
+    const { advances } = computeFixPreview(fixture(), none, 'bw-a');
+    assert.deepStrictEqual(advances, ['bw-c'], 'bw-d is dominated by bw-e, so closing bw-a does not shrink its wait');
+  });
+
+  test('opens is a subset of reach and disjoint from advances', () => {
+    const { reach, opens, advances } = computeFixPreview(fixture(), none, 'bw-a');
+    assert.ok(opens.every((id) => reach.includes(id)));
+    assert.ok(opens.every((id) => !advances.includes(id)));
+  });
+
+  test('a bead nothing waits on has empty reach, opens and advances', () => {
+    const preview = computeFixPreview(fixture(), none, 'bw-d');
+    assert.deepStrictEqual(preview, { reach: [], opens: [], advances: [] });
+  });
+
+  test('a dependency cycle outside the closing bead does not hang and is excluded from its reach', () => {
+    const a = bead('bw-a');
+    const x = bead('bw-x', { dependencies: blocks('bw-y') });
+    const y = bead('bw-y', { dependencies: blocks('bw-x') });
+    const preview = computeFixPreview([a, x, y], none, 'bw-a');
+    assert.deepStrictEqual(preview, { reach: [], opens: [], advances: [] });
   });
 });

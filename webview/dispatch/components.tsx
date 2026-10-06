@@ -256,12 +256,15 @@ export function BeadColumnView({
                   {b.id}
                 </button>{' '}
                 <span class="meta">{b.title}</span>
+                {b.fix && <span class="meta fix">{b.fix}</span>}
               </li>
             ))}
           </ul>
         </section>
       ))}
-      <p class="meta">Unblocks {column.unblockCount}</p>
+      <p class="meta">
+        Opens {column.opens.length} · Advances {column.advances.length} · Reach {column.unblockCount}
+      </p>
       <div class="actions">
         {column.actions.map((a, n) => (
           <button key={a.kind + n} class={n === 0 ? 'primary' : 'secondary'} onClick={() => onAction(a.kind, column.id)}>

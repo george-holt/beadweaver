@@ -124,6 +124,7 @@ suite('deriveDispatch', () => {
     const x = item(model, 'bw-xblk');
     assert.deepStrictEqual([x.unmet, x.wait, x.tier, x.blockerCount], [['bw-r2'], 1, 2, 1]);
     assert.deepStrictEqual([item(model, 'bw-r2').unblockCount, item(model, 'bw-r1').tier], [1, 1]);
+    assert.deepStrictEqual([item(model, 'bw-r2').opens, item(model, 'bw-r2').advances], [['bw-xblk'], []]);
     assert.deepStrictEqual([item(model, 'bw-run').tier, item(model, 'bw-run').wait], [0, 0]);
     const c1 = item(model, 'bw-c1');
     assert.deepStrictEqual([c1.state, c1.unmet], ['waiting', ['bw-c2']]);

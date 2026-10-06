@@ -154,11 +154,16 @@ export interface BeadColumn {
   effectivePriority: number;
   priorityFrom?: string;
   rank?: number;
+  /** REACH: transitive open dependents. */
   unblockCount: number;
+  /** OPENS: direct waiters that become eligible once this bead closes. */
+  opens: string[];
+  /** ADVANCES: the rest of this bead's dependents whose wait would drop, but stay blocked. */
+  advances: string[];
   stale: boolean;
   gates: Array<{ gate: GateName; ok: boolean; detail?: string }>;
   reason: string;
-  unblockPath: Array<{ group: UnblockGroup; beads: Array<{ id: string; title: string; state: DispatchState }> }>;
+  unblockPath: Array<{ group: UnblockGroup; beads: Array<{ id: string; title: string; state: DispatchState; fix?: string }> }>;
   actions: PanelAction[];
 }
 
@@ -351,6 +356,8 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     priorityFrom: item.priorityFrom,
     rank: rankOf.get(item.id),
     unblockCount: item.unblockCount,
+    opens: item.opens,
+    advances: item.advances,
     stale: item.stale,
     gates: item.gates,
     reason: reasonOf(item, rankOf.get(item.id)),
@@ -413,9 +420,15 @@ function unblockPath(item: DispatchItem, items: ReadonlyMap<string, DispatchItem
       beads: found
         .filter((b) => groupOf(b) === group)
         .sort(byId)
-        .map((b) => ({ id: b.id, title: b.title, state: b.state })),
+        .map((b) => ({ id: b.id, title: b.title, state: b.state, fix: group === 'in-flight' ? fixLabel(b) : undefined })),
     }))
     .filter((g) => g.beads.length > 0);
+}
+
+/** The in-flight blocker's own named fix, naming how many beads it frees (OPENS) once resolved. Unset for a blocker with no fix action (e.g. in progress outside the dispatcher). */
+function fixLabel(b: DispatchItem): string | undefined {
+  const primary = actionsOf(b)[0];
+  return primary ? `${primary.label}, frees ${b.opens.length}` : undefined;
 }
 
 /** The action that names the fix (§4.1 for held beads; the failing gate or first blocker for the rest). */

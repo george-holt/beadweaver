@@ -366,7 +366,7 @@ layer-2 design inside the bead that builds it.
 
 | component | responsibility | new / reuse | location (proposed) |
 |---|---|---|---|
-| **Graph metrics** | per-bead `unmet`, `wait`, `tier`, blocker count, unblock set, effective priority / via. Cycle-safe | extracted from `buildQueue` | `src/dispatch/model/graph.ts` |
+| **Graph metrics** | per-bead `unmet`, `wait`, `tier`, blocker count, unblock set (REACH), effective priority / via, plus what closing the bead would do: OPENS (direct waiters it alone unblocks) and ADVANCES (the rest of REACH whose wait drops but stays blocked). Cycle-safe | extracted from `buildQueue`; OPENS/ADVANCES new (bw-1wr.9) | `src/dispatch/model/graph.ts` |
 | **deriveDispatch** | work items, epic resolution, lifecycle × session state (§4.1), gates (wraps `checkEligibility` + gate labels + bd-ready check), score breakdown, rank (both modes), ledger counts, needs-you list, suggested batch, provenance flags | new, pure | `src/dispatch/model/dispatch.ts` |
 | **SessionRegistry** | `bead ‹id›` terminals: open, focus, list live ids, re-associate by name on activation, emit change and session-ended | extracted from `VsCodeTerminals` in `extension.ts` | `src/dispatch/sessions.ts` |
 | **SnapshotSource** | on watcher / registry / safety-poll change: one `list --all` + registry → one `Snapshot`. Single-flight with a trailing read, defer-not-drop, publish only on change (§13). Replaces the per-panel reads and the stall monitor's own `list` | new, takes over `IssuesTreeProvider`'s watcher | `src/dispatch/snapshot.ts` |
@@ -416,6 +416,15 @@ Add/Remove, and Sling N through `DispatchActions.slingBatch` with per-bead repor
 *(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
 The sidebar strip (under the Views tree), the first-run walkthrough and `repository.path` are built (bw-bhmc.11)
 ([architecture.md](architecture.md#sidebar-strip-first-run-walkthrough-and-repositorypath-bw-bhmc11)).
+**Built (bw-1wr.9):** `computeFixPreview` in `graph.ts`, answering what closing a given bead would do to the
+beads waiting on it: **REACH** (its existing `unblocks`, transitive open dependents), **OPENS** (the subset of
+REACH — always its *direct* waiters — whose only unmet blocker is this bead, so they become eligible), and
+**ADVANCES** (the rest of REACH whose `wait` would actually drop once this bead is gone, but that stay blocked
+because another open blocker still dominates). It simulates the close by re-running `computeGraph` with the
+bead marked closed, so a dependent dominated by a *different*, still-open blocker lands in neither set. The
+bead column shows its own OPENS/ADVANCES/REACH counts; each in-flight blocker in its unblock path names its own
+fix action with the count it would free, e.g. "Open diff, frees 3" (`src/views/dispatchPanelModel.ts`'s
+`fixLabel`).
 
 ## 10. Seams (contracts at layer 1)
 

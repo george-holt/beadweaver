@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { DispatchPrefs, DispatchState, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { ActionKind, buildDispatchView, editBatch, filterEpicCards } from '../../../views/dispatchPanelModel';
-import { LIVE_SESSIONS, NOW, bead, syntheticIssues } from '../dispatch/model/fixture';
+import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
@@ -157,6 +157,20 @@ suite('buildDispatchView: bead column', () => {
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     const groups = Object.fromEntries(buildDispatchView(m, 'bw-top').selected!.unblockPath.map((g) => [g.group, g.beads.map((b) => b.id)]));
     assert.deepStrictEqual(groups, { start: ['bw-r1', 'bw-r2'], 'in-flight': ['bw-run'], gated: ['bw-gate'], blocked: ['bw-xblk'] });
+  });
+
+  test('OPENS, ADVANCES and REACH on the selected column; an in-flight blocker names its fix with the freed count', () => {
+    const issues = [...syntheticIssues(), bead('bw-need', { dependencies: blocks('bw-merge') })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const merge = buildDispatchView(m, 'bw-merge').selected!;
+    assert.deepStrictEqual(merge.opens, ['bw-need']);
+    assert.deepStrictEqual(merge.advances, []);
+    assert.strictEqual(merge.unblockCount, 1);
+
+    const need = buildDispatchView(m, 'bw-need').selected!;
+    const inFlight = need.unblockPath.find((g) => g.group === 'in-flight')!;
+    assert.deepStrictEqual(inFlight.beads.map((b) => b.id), ['bw-merge']);
+    assert.strictEqual(inFlight.beads[0].fix, 'Open diff, frees 1');
   });
 
   test('the reason says why the bead is not simply startable', () => {
