@@ -30,6 +30,7 @@ line here whenever you add an entry. The standing reference is
 - [Right-click menus on beads in webviews: native `webview/context`, no messages (2026-10-06, bw-jxcp)](product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp)
 - [Snapshot `ready` now models `waits-for`/`conditional-blocks`; live comparison blocked by this machine's Dolt server (2026-10-06, bw-hhfj)](product.md#snapshot-ready-now-models-waits-forconditional-blocks-live-comparison-blocked-by-this-machines-dolt-server-2026-10-06-bw-hhfj)
 - [Shared-server lifecycle: ensureReady starts a down server; nothing stops it on editor close (2026-10-06, bw-gmdc)](product.md#shared-server-lifecycle-ensureready-starts-a-down-server-nothing-stops-it-on-editor-close-2026-10-06-bw-gmdc)
+- [Dispatch slot and held tiles: one needs-attention split, not per-state marks (2026-10-06, bw-fnjd)](product.md#dispatch-slot-and-held-tiles-one-needs-attention-split-not-per-state-marks-2026-10-06-bw-fnjd)
 
 ## Process, tooling and workflow (process.md)
 

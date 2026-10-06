@@ -11,7 +11,7 @@ import type {
   HeldCell,
 } from '../../src/views/dispatchPanelModel';
 import { contextProps } from '../../src/views/beadContext';
-import { EPIC_FILTER_LABEL, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
+import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
 
 type Select = (id: string) => void;
 
@@ -53,7 +53,7 @@ export function SlotStrip({ slots, selectedId, onSelect }: { slots: DispatchView
             key={c.id}
             class={`cell slot ${c.state === 'in-session' ? 'in-session' : 'hatch'}${c.working ? ' working' : ''}`}
             aria-pressed={c.id === selectedId}
-            title={`${c.id}: ${c.title}${c.working ? ' (working)' : ''}`}
+            title={`${c.id}: ${c.title} — ${STATE_LABEL[c.state!]}: ${STATE_MEANING[c.state!]}${c.working ? ' (working)' : ''}`}
             {...contextProps(c.id, c.state)}
             onClick={() => onSelect(c.id!)}
           >
@@ -79,9 +79,9 @@ export function HeldStrip({ held, selectedId, onSelect }: { held: HeldCell[]; se
       {held.map((h) => (
         <button
           key={h.id}
-          class={`cell hatch${h.stale ? ' stale' : ''}`}
+          class={`cell hatch${h.attention ? ' attention' : ''}${h.stale ? ' stale' : ''}`}
           aria-pressed={h.id === selectedId}
-          title={`${h.id}: ${h.title}${h.stale ? ' (stale)' : ''}`}
+          title={`${h.id}: ${h.title} — ${STATE_LABEL[h.state]}: ${STATE_MEANING[h.state]}${h.stale ? ' (stale)' : ''}`}
           {...contextProps(h.id, h.state)}
           onClick={() => onSelect(h.id)}
         >

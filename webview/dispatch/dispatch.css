@@ -176,6 +176,14 @@ ul {
   border-color: var(--idle);
 }
 
+/* Needs the user's action now (session-lost, needs-input, failed, awaiting-merge, stale `yours`),
+   vs an expected, quiet wait (`yours`, in progress outside the dispatcher): a solid red border is a
+   shape change as well as a colour change, so it reads without relying on hue alone. Wins over
+   `.stale` above because every stale held bead also needs attention (`needsAttention`, bw-fnjd). */
+.cell.hatch.attention {
+  border: 2px solid var(--gated);
+}
+
 .cell[aria-pressed='true'],
 .row[aria-pressed='true'],
 .epic[aria-pressed='true'] {

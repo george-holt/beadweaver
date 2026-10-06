@@ -833,3 +833,41 @@ already classifies that failure; a retry affordance is unscoped here).
 Revisit if: a user reports Dolt processes accumulating across many closed windows (evidence the
 singleton assumption, or bd's own dedup, doesn't hold); or bd changes `dolt status`'s wording
 across versions, since the down-detection is a text match on 1.2.2's output.
+### Dispatch slot and held tiles: one needs-attention split, not per-state marks (2026-10-06, bw-fnjd)
+
+Reported from a screenshot: hovering a Dispatch strip slot block showed only `${id}: ${title}`, not what
+its colour/pattern meant. Triage found a deeper gap: dispatch-views.md §4.1 proposed per-state marks (a
+gold border for session-lost, a red mark for failed) that were never implemented — every held state with
+no session rendered with the identical plain dashed hatch (`.cell.hatch`,
+`webview/dispatch/dispatch.css:170`), in both the bead panel (`components.tsx`) and the slot planner
+(`planner.tsx`). That lumps session-lost/needs-input/failed/awaiting-merge/stale-`yours` (need the user
+now) together with fresh-`yours`/outside (an expected, quiet wait) with no visual difference.
+
+**Options considered:** (1) implement the table's original per-state marks (gold/red/etc, one per state);
+(2) derive a single "needs attention" boolean from the existing `needsYouOf` rule
+(`src/dispatch/model/dispatch.ts:386`) and give it one consistent mark, distinct from the two colours
+already in use (yellow = idle/stale, pulse = working session mid-turn).
+
+**Decision: (2).** The per-state marks in the original table were never read by any downstream logic —
+nothing distinguished "gold" from "red" except a human looking at it — so they would have been five
+one-off styles encoding the same yes/no the Needs-you tree already computes. `needsAttention` (new,
+`src/views/dispatchPanelModel.ts`) mirrors `needsYouOf` exactly for a held cell: session-lost,
+needs-input, failed and awaiting-merge always need attention; `yours` only once stale; outside never
+does. The visual is a solid border in the gated/red colour (`.cell.hatch.attention`) replacing the plain
+dashed hatch border — a shape change as well as a colour change, so it does not rely on hue alone, and it
+reuses no colour already claimed by idle/stale (yellow) or a working session (pulse). Every tile's tooltip
+also gained the state's label and a one-line meaning (`STATE_LABEL`/`STATE_MEANING`), covering the
+original screenshot report on its own.
+
+The sidebar strip's slot cells needed the tooltip fix only: they only ever render
+`dispatch-running` beads (`usesSlot`), so a hatched strip block is always session-lost today, which
+already reads distinctly from the solid in-session block and the dashed idle block.
+
+Not revisited: whether `.cell.hatch.stale`'s yellow border (`dispatch.css:175`) should stop meaning
+"stale" so yellow means only "idle" (every stale held bead is also an attention bead under this rule, so
+the attention border already wins visually); a distinct glyph for failed vs session-lost vs needs-input
+within the "needs attention" group, if a user ever needs to tell those apart at a glance rather than from
+the tooltip or the Needs-you tree.
+
+Revisit if: a user reports that a single attention mark is not enough to act on without opening the bead
+or the Needs-you tree.

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { DispatchView } from '../../src/views/dispatchPanelModel';
 import { contextProps } from '../../src/views/beadContext';
-import { editBatch } from '../../src/views/dispatchPanelModel';
+import { STATE_LABEL, STATE_MEANING, editBatch } from '../../src/views/dispatchPanelModel';
 import './planner.css';
 
 /**
@@ -63,9 +63,9 @@ export function Planner({
           {view.held.map((h) => (
             <button
               key={h.id}
-              class={`cell hatch${h.stale ? ' stale' : ''}`}
+              class={`cell hatch${h.attention ? ' attention' : ''}${h.stale ? ' stale' : ''}`}
               aria-pressed={h.id === selectedId}
-              title={`${h.id}: ${h.title}${h.stale ? ' (stale)' : ''}`}
+              title={`${h.id}: ${h.title} — ${STATE_LABEL[h.state]}: ${STATE_MEANING[h.state]}${h.stale ? ' (stale)' : ''}`}
               {...contextProps(h.id, h.state)}
               onClick={() => onPick(h.id)}
             >

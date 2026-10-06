@@ -29,6 +29,42 @@ export const STATE_LABEL: Record<DispatchState, string> = {
   ready: 'Eligible',
 };
 
+/** One short line of what a state's colour/pattern means, for a tooltip alongside `STATE_LABEL` (bw-fnjd). */
+export const STATE_MEANING: Record<DispatchState, string> = {
+  'in-session': 'a live session is working on it',
+  'session-lost': 'marked running, but its terminal is gone — needs you',
+  'needs-input': 'the session stopped to ask a question — needs you',
+  failed: 'the session ended without finishing — needs you',
+  'awaiting-merge': 'finished and verified, waiting on a human to merge — needs you',
+  yours: 'handed to you to finish',
+  outside: 'in progress, but not started by the dispatcher',
+  draft: 'a draft, not queued until approved',
+  deferred: 'deferred',
+  waiting: 'blocked on other beads',
+  gated: 'needs a human before it can start',
+  ready: 'eligible to start now',
+};
+
+/**
+ * Whether a held state needs the user's attention rather than being an expected, quiet wait
+ * (the same rule `needsYouOf` applies to the Needs-you tree, src/dispatch/model/dispatch.ts:386):
+ * session-lost, needs-input and failed always do; awaiting-merge always does; `yours` only once
+ * stale; `outside` never does.
+ */
+export function needsAttention(state: DispatchState, stale: boolean): boolean {
+  switch (state) {
+    case 'session-lost':
+    case 'needs-input':
+    case 'failed':
+    case 'awaiting-merge':
+      return true;
+    case 'yours':
+      return stale;
+    default:
+      return false;
+  }
+}
+
 export interface BarView {
   inSession: number;
   heldNoSession: number;
@@ -52,6 +88,8 @@ export interface HeldCell {
   title: string;
   state: DispatchState;
   stale: boolean;
+  /** Needs the user's action now, vs an expected wait (§4.1; `needsAttention`). */
+  attention: boolean;
 }
 
 /** Epic identity is the rank number and a thin stripe; the stripe never carries state (§5). */
@@ -229,7 +267,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
   const held = model.items
     .filter((i) => HELD.includes(i.state) && !i.usesSlot)
     .sort((a, b) => HELD.indexOf(a.state) - HELD.indexOf(b.state) || a.priority - b.priority || byId(a, b))
-    .map((i): HeldCell => ({ id: i.id, title: i.title, state: i.state, stale: i.stale }));
+    .map((i): HeldCell => ({ id: i.id, title: i.title, state: i.state, stale: i.stale, attention: needsAttention(i.state, i.stale) }));
   const stale = held.filter((h) => h.stale).length;
 
   const rankOf = new Map(model.queue.map((id, n) => [id, n + 1]));

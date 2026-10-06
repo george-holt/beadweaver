@@ -72,6 +72,16 @@ suite('buildDispatchView: slot strip, held strip, headline', () => {
     assert.strictEqual(held.find((h) => h.id === 'bw-fail')!.stale, true);
   });
 
+  test('a held cell flags attention: session-lost, needs-input, failed, awaiting-merge and stale `yours`, not outside or fresh `yours`', () => {
+    const { held } = buildDispatchView(model(), undefined);
+    const attention = new Map(held.map((h) => [h.id, h.attention]));
+    assert.strictEqual(attention.get('bw-fail'), true, 'failed always needs attention');
+    assert.strictEqual(attention.get('bw-input'), true, 'needs-input always needs attention');
+    assert.strictEqual(attention.get('bw-merge'), true, 'awaiting-merge always needs attention');
+    assert.strictEqual(attention.get('bw-yours'), true, 'stale yours needs attention');
+    assert.strictEqual(attention.get('bw-out'), false, 'in progress outside the dispatcher is an expected, quiet wait');
+  });
+
   test('the headline names idle slots and eligible beads from the ledger', () => {
     const m = model();
     const v = buildDispatchView(m, undefined);

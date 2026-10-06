@@ -71,17 +71,33 @@ grammar:
 | label | live terminal | proposed state (tile label) | uses a slot | in Needs you | named fix (bead panel action) |
 |---|---|---|---|---|---|
 | `dispatch-running` | yes | **In session** (solid blue) | yes | no | Attach (= take over, §4.6) |
-| `dispatch-running` | no | **Session lost** (blue hatch, gold border) | yes (label is the cap counter) | yes | Relaunch · Hand back |
-| `dispatch-needs-input` | — | **Needs input** (hatch) | no | yes | Answer |
-| `dispatch-failed` | — | **Failed** (hatch, red mark) | no | yes | Open handoff · Take over · Hand back |
-| `dispatch-needs-merge` | — | **Awaiting merge** (hatch) | no | yes | Open diff |
-| `dispatch-human` | either | **Yours** (hatch) | no | no | Open terminal / worktree |
-| `in_progress`, no `dispatch-*` | — | **In progress outside the dispatcher** | no | no | — (see C3) |
+| `dispatch-running` | no | **Session lost** (blue hatch, attention border) | yes (label is the cap counter) | yes | Relaunch · Hand back |
+| `dispatch-needs-input` | — | **Needs input** (hatch, attention border) | no | yes | Answer |
+| `dispatch-failed` | — | **Failed** (hatch, attention border) | no | yes | Open handoff · Take over · Hand back |
+| `dispatch-needs-merge` | — | **Awaiting merge** (hatch, attention border) | no | yes | Open diff |
+| `dispatch-human` | either | **Yours** (hatch; attention border once stale) | no | no (yes once stale) | Open terminal / worktree |
+| `in_progress`, no `dispatch-*` | — | **In progress outside the dispatcher** (hatch) | no | no | — (see C3) |
 
 The dispatch bar keeps the handoff's segments. "In flight, no session" becomes the sum of the
 hatched states, and its tooltip breaks them down. **Stale** (`staleAfterDays`) applies to every
 hatched state. **Stall** (`lite.stallMinutes`, built) applies only to a live
 `dispatch-running` session. They are two settings for two different things (§4.7).
+
+**Built (bw-fnjd):** per-state marks were never implemented — every hatched tile shared one plain
+dashed border, so a user hovering a block for a reminder of what the colour meant got only the
+bead id/title, and nothing told "this needs you" (session-lost, needs-input, failed,
+awaiting-merge, stale `yours`) apart from "this is an expected wait" (fresh `yours`, outside). Two
+fixes, both derived from the existing `needsYou` rule
+(`src/dispatch/model/dispatch.ts:386`, `needsAttention` in `src/views/dispatchPanelModel.ts`) so
+the tile, the bar and the Needs-you tree cannot disagree: (1) every tile's tooltip now adds the
+state's label and a one-line meaning (`STATE_LABEL`/`STATE_MEANING`); (2) a held cell needing
+attention gets a solid border in the gated/red colour instead of the plain dashed hatch border
+(`.cell.hatch.attention`, `webview/dispatch/dispatch.css`) — a shape change, not hue alone, so it
+still reads without colour. The per-state gold/red marks this table originally proposed were
+dropped in favour of one binary "needs you / expected wait" split, since the finer marks were
+never actually distinguished by any downstream logic. The sidebar strip's slot cells never show
+anything but in-session/session-lost/idle (only `dispatch-running` beads use a slot), so the strip
+needed the tooltip fix only, not a new border.
 
 ### 4.2 Concurrency cap: live sessions (handoff) vs `dispatch-running` labels (built)
 

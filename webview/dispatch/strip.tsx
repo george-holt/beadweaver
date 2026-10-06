@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { StripHostMessage } from '../../src/views/dispatchStripModel';
+import { STATE_LABEL, STATE_MEANING } from '../../src/views/dispatchPanelModel';
 import './strip.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
@@ -44,7 +45,7 @@ function App() {
           <span
             key={c.id ?? `free-${n}`}
             class={`slot ${!c.id ? 'idle' : c.state === 'in-session' ? 'in-session' : 'hatch'}`}
-            title={c.id ? `${c.id}: ${c.title}` : 'Idle slot'}
+            title={c.id ? `${c.id}: ${c.title} — ${STATE_LABEL[c.state!]}: ${STATE_MEANING[c.state!]}` : 'Idle slot: no session running'}
           />
         ))}
       </div>
