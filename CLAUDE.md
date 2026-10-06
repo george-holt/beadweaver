@@ -158,12 +158,16 @@ The ready query for picking work excludes containers:
 npm install
 npm run compile   # typecheck (tsc --noEmit) + esbuild bundle -> dist/extension.js
 npm test          # compile, then run the extension-host suite in a downloaded VS Code
+npm run test:coverage  # same suite, under c8; text summary + coverage/ (html, lcov)
 ```
 
 `npm test` downloads VS Code into `.vscode-test/` on first run (~340 MB). It clears
 `ELECTRON_RUN_AS_NODE` itself ([src/test/runTest.ts](src/test/runTest.ts)), which VS Code-hosted
 terminals set and which otherwise makes the downloaded binary reject its own flags. F5 uses
-[.vscode/launch.json](.vscode/launch.json); CI is [.github/workflows/ci.yml](.github/workflows/ci.yml).
+[.vscode/launch.json](.vscode/launch.json); CI runs `test:coverage` and uploads `coverage/` as a
+build artifact ([.github/workflows/ci.yml](.github/workflows/ci.yml)) — see
+[docs/decisions/process.md](docs/decisions/process.md#coverage-via-c8-no-enforced-threshold-yet-2026-10-06-bw-cwxg)
+for why c8 and why no enforced threshold yet.
 
 ## Architecture Overview
 

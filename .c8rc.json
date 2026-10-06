@@ -1,0 +1,12 @@
+{
+  "reporter": ["text", "html", "lcov"],
+  "report-dir": "coverage",
+  "src": "src",
+  "exclude": [
+    "out/test/**",
+    "**/*.test.js",
+    "webview/**",
+    "esbuild.js",
+    "scripts/**"
+  ]
+}

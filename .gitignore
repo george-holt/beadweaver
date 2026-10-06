@@ -11,6 +11,8 @@ out/
 dist/
 *.vsix
 .vscode-test/
+coverage/
+.nyc_output/
 
 # Demo screenshot capture storage
 .demo-vscode/

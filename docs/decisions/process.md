@@ -276,3 +276,33 @@ conflict, plus a four-bead chain); and planning-ready work (an epic of drafts, c
 pair carries one edge type only, so a second link between the same two beads must be avoided.
 Known wart: ready fixture beads with acceptance criteria are also eligible to the queue; only the
 `play*` beads have anything real to do.
+
+## Coverage via c8, no enforced threshold yet (2026-10-06, bw-cwxg)
+
+Before this bead, the Mocha suite (`npm test`, [src/test/runTest.ts](../../src/test/runTest.ts))
+ran with no coverage instrumentation: no nyc/istanbul/c8, no coverage scripts or devDependencies
+in `package.json`, no CI coverage step.
+
+Chose **c8** over `nyc`/`istanbul`: c8 reads V8's built-in coverage via `NODE_V8_COVERAGE` rather
+than instrumenting source at require-time, so it needs no Babel/ts-node hookup and works
+unmodified against the suite's existing `tsc`-compiled `out/*.js` plus source maps
+([tsconfig.json:9](../../tsconfig.json#L9) already has `sourceMap: true`). `nyc` requires an
+instrumentation hook that would have to run inside the Electron extension host, not just the
+parent `node ./out/test/runTest.js` process.
+
+Added `npm run test:coverage` (`c8 node ./out/test/runTest.js`, preceded by `pretest`'s compile
+step explicitly, since `pretest` only auto-runs before the literal `test` script) and a
+`.c8rc.json` excluding `out/test/**`, `**/*.test.js`, `webview/**`, `esbuild.js`, `scripts/**`.
+Confirmed coverage is actually collected inside the downloaded VS Code test host, not just the
+launcher process: `NODE_V8_COVERAGE` propagates through `@vscode/test-electron`'s child-process
+spawn to the Electron extension host, which is itself a Node context, so c8 reports per-file
+coverage for `src/**` even though the instrumented code runs in a spawned subprocess, not the
+`node` process c8 wraps directly.
+
+CI ([.github/workflows/ci.yml](../../.github/workflows/ci.yml)) now runs `npm run test:coverage`
+in place of `npm test` and uploads `coverage/` as a build artifact on every run (`if: always()`),
+giving visibility without gating. **No enforced minimum-coverage threshold**: the bead's "ideally
+a CI step/threshold" was read as optional, and there is no evidence yet (a regression that
+slipped through, a flaky-coverage incident) that a hard gate is worth the false-positive risk of
+blocking merges on it. Revisit if coverage visibly regresses without anyone noticing from the
+artifact alone.
