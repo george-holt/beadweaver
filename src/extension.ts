@@ -270,6 +270,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       unsetMetadata: (id, key) => real().unsetMetadata(id, key),
       setPriority: (id, priority) => real().setPriority(id, priority),
       appendNotes: (id, text) => real().appendNotes(id, text),
+      setStatus: (id, status) => real().setStatus(id, status),
     };
   };
   const refresh = () => void source.refresh();

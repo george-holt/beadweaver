@@ -53,6 +53,12 @@ class FakeBackend implements ActionsBackend {
       this.issue.priority = priority;
     }
   }
+  async setStatus(_id: string, status: string) {
+    this.writes.push(`status ${status}`);
+    if (this.ignore !== 'status') {
+      this.issue.status = status;
+    }
+  }
   async appendNotes(_id: string, text: string) {
     this.writes.push('note');
     if (this.ignore !== 'note') {
@@ -182,10 +188,39 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(await actions.handBack('bw-f'), { handedBack: true });
     assert.strictEqual(asked.length, 1);
     assert.match(asked[0], /bw-f/);
-    assert.deepStrictEqual(backend.writes, ['remove dispatch-failed', 'unset failure_reason']);
+    assert.deepStrictEqual(backend.writes, ['remove dispatch-failed', 'unset failure_reason', 'status open']);
     assert.deepStrictEqual(backend.issue.labels, []);
     assert.strictEqual(backend.issue.metadata?.failure_reason, undefined);
+    assert.strictEqual(backend.issue.status, 'open');
     assert.strictEqual(refreshes(), 1);
+  });
+
+  test('hand back reopens the bead but leaves the worktree link alone, and clears a stale claude_session_id', async () => {
+    const { backend, actions } = make(
+      bead('bw-f', {
+        status: 'in_progress',
+        labels: ['dispatch-failed'],
+        metadata: { failure_reason: 'boom', claude_session_id: 'sess-1', git_worktree_path: '/w/bw-f', git_branch: 'bead/bw-f' },
+      }),
+    );
+    await actions.handBack('bw-f');
+    assert.deepStrictEqual(backend.writes, ['remove dispatch-failed', 'unset failure_reason', 'unset claude_session_id', 'status open']);
+    assert.strictEqual(backend.issue.status, 'open');
+    assert.strictEqual(backend.issue.metadata?.claude_session_id, undefined);
+    assert.strictEqual(backend.issue.metadata?.git_worktree_path, '/w/bw-f');
+    assert.strictEqual(backend.issue.metadata?.git_branch, 'bead/bw-f');
+  });
+
+  test('a handed-back bead re-enters the Queue tree instead of showing as outside', async () => {
+    const issue = bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { failure_reason: 'boom' } });
+    const launcher = new FakeLauncher();
+    const backend = new FakeBackend(issue);
+    const ui: ActionsUi = { confirm: async () => true, askNote: async () => '' };
+    const actions = new DispatchActions({ launcher, backend, ui, model: () => model(), refresh: () => {} });
+    await actions.handBack('bw-f');
+    const after = deriveDispatch({ issues: [...syntheticIssues().filter((i) => i.id !== 'bw-f'), backend.issue], liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.strictEqual(after.items.find((i) => i.id === 'bw-f')?.state, 'ready');
+    assert.ok(after.queue.includes('bw-f'), 'the reopened bead is in the queue');
   });
 
   test('declining the confirmation writes nothing', async () => {
@@ -214,10 +249,10 @@ suite('DispatchActions', () => {
     assert.match(backend.issue.notes ?? '', /rewrite the AC first/);
   });
 
-  test('failure_reason is only unset when the bead has one', async () => {
+  test('failure_reason and claude_session_id are only unset when the bead has them', async () => {
     const { backend, actions } = make(bead('bw-h', { status: 'in_progress', labels: ['dispatch-human'] }));
     await actions.handBack('bw-h');
-    assert.deepStrictEqual(backend.writes, ['remove dispatch-human']);
+    assert.deepStrictEqual(backend.writes, ['remove dispatch-human', 'status open']);
   });
 
   test('a bead with no dispatch-* label is refused with no prompt and no write', async () => {
@@ -228,7 +263,7 @@ suite('DispatchActions', () => {
   });
 
   test('a write that does not show up on read-back is an error, not success', async () => {
-    for (const ignore of ['label', 'metadata'] as const) {
+    for (const ignore of ['label', 'metadata', 'status'] as const) {
       const { backend, actions } = make();
       backend.ignore = ignore;
       await assert.rejects(actions.handBack('bw-f'), /read back/);

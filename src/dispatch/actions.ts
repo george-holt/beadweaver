@@ -6,7 +6,7 @@
  */
 
 import { BackendError, IssueBackend } from '../backend/types';
-import { isDispatchLabel, META_FAILURE_REASON } from './conventions';
+import { isDispatchLabel, META_FAILURE_REASON, META_SESSION_ID } from './conventions';
 import { LaunchResult, RelaunchResult, SlingContext, TakeoverResult } from './launcher';
 import { DispatchModel } from './model/dispatch';
 
@@ -17,7 +17,7 @@ export interface ActionsLauncher {
 }
 
 /** Fresh reads: the read-back after a hand back must not come from a cached snapshot. */
-export type ActionsBackend = Pick<IssueBackend, 'show' | 'removeLabel' | 'unsetMetadata' | 'appendNotes' | 'setPriority'>;
+export type ActionsBackend = Pick<IssueBackend, 'show' | 'removeLabel' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus'>;
 
 export interface ActionsUi {
   /** Resolves true only on an explicit yes. */
@@ -88,8 +88,13 @@ export class DispatchActions {
   }
 
   /**
-   * Return a held bead to the human: remove every `dispatch-*` label (and `failure_reason`), append the
-   * optional note, then read the bead back. Throws if the read-back disagrees, so a silent no-op is not reported as success.
+   * Return a held bead to the human: remove every `dispatch-*` label (and `failure_reason`), clear
+   * `claude_session_id` (docs/decisions/product.md, "Hand back reopens the bead"; a stale session
+   * tag on a reopened bead would trip the one-bead-per-worker ownership guard for whichever session
+   * held it), set status `open` so the bead re-enters the Queue tree instead of showing `outside`
+   * (§4.6), append the optional note, then read the bead back. `git_worktree_path`/`git_branch` are
+   * left untouched: the worktree link survives so a relaunch can still find it. Throws if the
+   * read-back disagrees, so a silent no-op is not reported as success.
    */
   async handBack(id: string): Promise<HandBackResult> {
     const { backend, ui } = this.deps;
@@ -99,8 +104,9 @@ export class DispatchActions {
       return { handedBack: false, reason: 'not-held', message: `${id} carries no dispatch-* label` };
     }
     const hasReason = before.metadata?.[META_FAILURE_REASON] !== undefined;
+    const hasSession = before.metadata?.[META_SESSION_ID] !== undefined;
     const what = `${labels.join(', ')}${hasReason ? ` and ${META_FAILURE_REASON}` : ''}`;
-    if (!(await ui.confirm(`Hand ${id} back? This removes ${what}, so the dispatcher stops managing it.`))) {
+    if (!(await ui.confirm(`Hand ${id} back? This removes ${what} and reopens the bead, so the dispatcher stops managing it.`))) {
       return { handedBack: false, reason: 'cancelled', message: 'Hand back cancelled' };
     }
     const asked = await ui.askNote(id);
@@ -115,6 +121,10 @@ export class DispatchActions {
     if (hasReason) {
       await backend.unsetMetadata(id, META_FAILURE_REASON);
     }
+    if (hasSession) {
+      await backend.unsetMetadata(id, META_SESSION_ID);
+    }
+    await backend.setStatus(id, 'open');
     if (note !== '') {
       await backend.appendNotes(id, `Handed back by the human:\n${note}`);
     }
@@ -124,6 +134,8 @@ export class DispatchActions {
     const problems = [
       (after.labels ?? []).some(isDispatchLabel) ? 'a dispatch-* label' : '',
       hasReason && after.metadata?.[META_FAILURE_REASON] !== undefined ? META_FAILURE_REASON : '',
+      hasSession && after.metadata?.[META_SESSION_ID] !== undefined ? META_SESSION_ID : '',
+      after.status !== 'open' ? `status ${after.status}` : '',
       note !== '' && !after.notes?.includes(note) ? 'the note' : '',
     ].filter(Boolean);
     if (problems.length > 0) {

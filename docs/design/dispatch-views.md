@@ -156,9 +156,13 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
   no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be
   told apart.
-- **Hand back** (lite, no pack): remove the `dispatch-*` label, which returns the bead to
-  eligible. It optionally appends instructions to notes. v2's "slung
-  again" then follows from ranking. Needs a confirmation step (Q7).
+- **Hand back** (lite, no pack): remove the `dispatch-*` label and `failure_reason`, clear a stamped
+  `claude_session_id`, and reopen the bead (status `open`), which returns it to eligible — the Queue
+  tree shows it `ready` (or `waiting`/`gated`) instead of `outside`
+  ([decisions/product.md](../decisions/product.md#hand-back-reopens-the-bead-2026-10-06-bw-yrru),
+  built bw-yrru). `git_worktree_path`/`git_branch` are left alone, so a relaunch can still find the
+  worktree. It optionally appends instructions to notes. v2's "slung again" then follows from ranking.
+  Needs a confirmation step (Q7).
 - **Relaunch / Resume** after an answer or a lost session is not built (the inbox notes the
   relaunch-after-answer gap). What command does a relaunch run? Q8.
 

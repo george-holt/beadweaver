@@ -733,4 +733,29 @@ meaning (count of `dispatch-running` beads, minimum 1, set in VS Code Settings) 
 default moved from 2 (v2's `start at 2`) to 30, in `package.json` and `DEFAULT_MAX_SESSIONS`. An invalid value
 now falls back to 30.
 
+### Hand back reopens the bead (2026-10-06, bw-yrru)
+
+bw-bhmc.4 left this open (see its entry above, "Hand back does not reopen the bead"): removing the
+`dispatch-*` label alone leaves the bead `in_progress`, so `bd ready` still skips it and the Queue tree
+shows it as `outside` rather than `ready` — contradicting dispatch-views.md §4.6 ("returns the bead to
+eligible"). **Decision: yes, hand back also reopens the bead.** `DispatchActions.handBack` now, after
+removing the labels and `failure_reason`, also:
+
+- clears `claude_session_id` when present. Left stamped, it would trip the global claim hooks'
+  one-bead-per-worker check for whichever session held the bead: `bd-claim.js` treats any open bead
+  carrying a session's id as owned by it, so a reopened-but-still-tagged bead would block that session
+  from claiming anything else the next time it ran `bd-claim.js`, with no message pointing at why.
+- sets status to `open` (`IssueBackend.setStatus`, already built for other writers).
+- leaves `git_worktree_path`/`git_branch` untouched, so a relaunch can still find the worktree
+  (acceptance criterion 2's "without losing the worktree link"); hand back never touches those keys.
+
+The read-back check gained two more clauses (status `open`, `claude_session_id` absent) alongside the
+existing label/`failure_reason`/note checks, so a silent no-op on either new write still throws instead of
+reporting success. Tested in `actions.test.ts`: writes include `status open` and, when the bead carries a
+session id, `unset claude_session_id`; the worktree metadata survives; and a handed-back bead's state in
+`deriveDispatch` becomes `ready` (not `outside`) and it appears in `queue`.
+
+Not revisited: whether hand back should also warn or confirm differently when a live session still owns
+the bead (Attach, not hand back, is the escape hatch for that; §4.6).
+
 Revisit if: 30 parallel sessions collide on files or exhaust Claude capacity in practice; lower the default again.

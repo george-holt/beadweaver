@@ -48,6 +48,9 @@ export const HANDOFF_KEYS = [
 /** metadata key holding why a bead went `dispatch-failed` (shown in the attention inbox). */
 export const META_FAILURE_REASON = 'failure_reason';
 
+/** metadata key the claim hooks stamp with the owning Claude session's id (docs/design/conventions.md). */
+export const META_SESSION_ID = 'claude_session_id';
+
 /**
  * metadata key the merge watcher sets (to the merge commit) on a bead whose branch reached `main`
  * without having been `dispatch-needs-merge`: "merged, acceptance criteria not confirmed".
