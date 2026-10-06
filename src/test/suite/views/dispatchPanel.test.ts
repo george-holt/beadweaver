@@ -34,6 +34,11 @@ function harness(issues: Issue[] = syntheticIssues(), prefs: DispatchPrefs = PRE
   return { store, deps, executed, revealed, change: () => listeners.forEach((l) => l()) };
 }
 
+/** A function boundary, so TS does not carry the literal narrowing from this clear into the caller's later read. */
+function clearPosted(panel: DispatchPanel): void {
+  panel.posted = undefined;
+}
+
 async function opened(h = harness()) {
   await h.store.refresh();
   const panel = DispatchPanel.show(h.deps);
@@ -227,5 +232,35 @@ suite('DispatchPanel: epic focus', () => {
     const { panel, store } = await opened();
     store.focusEpic('bw-e2');
     assert.strictEqual(panel.posted?.type === 'model' && panel.posted.view.focusEpicId, 'bw-e2');
+  });
+});
+
+suite('DispatchPanel: requestGraph (the Planning panel\'s "open on the graph")', () => {
+  teardown(settle);
+
+  test('requested after the page is ready, it is posted right away', async () => {
+    const { panel } = await opened();
+    panel.requestGraph();
+    assert.strictEqual(panel.posted?.type, 'showGraph');
+  });
+
+  test('requested before the page says ready, it is posted once the model is, not lost', async () => {
+    const h = harness();
+    await h.store.refresh();
+    const panel = DispatchPanel.show(h.deps);
+    panel.requestGraph();
+    await panel.handleMessage({ type: 'ready' });
+    assert.strictEqual(panel.posted?.type, 'showGraph');
+  });
+
+  test('show(deps, { graph: true }) requests it on open, including a reused panel', async () => {
+    const h = harness();
+    await h.store.refresh();
+    const panel = DispatchPanel.show(h.deps, { graph: true });
+    await panel.handleMessage({ type: 'ready' });
+    assert.strictEqual(panel.posted?.type, 'showGraph');
+    clearPosted(panel);
+    assert.strictEqual(DispatchPanel.show(h.deps, { graph: true }), panel);
+    assert.strictEqual(panel.posted?.type, 'showGraph');
   });
 });

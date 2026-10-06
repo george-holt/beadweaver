@@ -207,8 +207,11 @@ export interface DispatchView {
   selected?: BeadColumn;
 }
 
-/** Host → page. The full view model each time (docs/design/dispatch-views.md §10): the page derives nothing. */
-export type HostMessage = { type: 'model'; view: DispatchView } | { type: 'message'; text: string };
+/**
+ * Host → page. The full view model each time (docs/design/dispatch-views.md §10): the page derives nothing.
+ * `showGraph` is a one-shot nudge (the Planning panel's "open Dispatch on the graph"), not part of the model.
+ */
+export type HostMessage = { type: 'model'; view: DispatchView } | { type: 'message'; text: string } | { type: 'showGraph' };
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 

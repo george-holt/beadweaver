@@ -13,9 +13,11 @@ const vscode = acquireVsCodeApi();
 installZoom(vscode, window, document);
 
 type Centre = 'list' | 'graph';
+/** `showGraph` is handled as a nudge, never stored as the page's message. */
+type RenderMessage = Exclude<HostMessage, { type: 'showGraph' }>;
 
 function App() {
-  const [message, setMessage] = useState<HostMessage | undefined>();
+  const [message, setMessage] = useState<RenderMessage | undefined>();
   const [centre, setCentre] = useState<Centre>(() => ((vscode.getState() as { centre?: Centre } | undefined)?.centre === 'graph' ? 'graph' : 'list'));
   const choose = (next: Centre) => {
     setCentre(next);
@@ -25,7 +27,15 @@ function App() {
   const [filter, setFilter] = useState<EpicFilter>('all');
 
   useEffect(() => {
-    const onMessage = (e: MessageEvent<HostMessage>) => setMessage(e.data);
+    const onMessage = (e: MessageEvent<HostMessage>) => {
+      // The Planning panel's "open Dispatch on the graph": a one-shot nudge, not part of the model.
+      if (e.data.type === 'showGraph') {
+        choose('graph');
+        setTab('dispatch');
+        return;
+      }
+      setMessage(e.data);
+    };
     window.addEventListener('message', onMessage);
     vscode.postMessage({ type: 'ready' });
     return () => window.removeEventListener('message', onMessage);

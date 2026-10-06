@@ -15,6 +15,8 @@ export interface EpicProgress {
   id?: string;
   title: string;
   closed: boolean;
+  /** The epic's own bd priority (0 most urgent to 4); unset for the No-epic bucket. */
+  priority?: number;
   /** Closed work items. */
   done: number;
   /** Open work items in a held state (tier 0). */
@@ -59,10 +61,11 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
   const openItems = new Map(dispatch.items.map((i) => [i.id, i]));
   const buckets = new Map(dispatch.items.map((i) => [i.id, bucketOf(i)]));
 
-  const blank = (id: string | undefined, title: string, closed: boolean): EpicProgress => ({
+  const blank = (id: string | undefined, title: string, closed: boolean, priority?: number): EpicProgress => ({
     id,
     title,
     closed,
+    priority,
     done: 0,
     inProgress: 0,
     blocked: 0,
@@ -79,7 +82,7 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
 
   const epics = new Map<string, EpicProgress>();
   for (const e of snapshot.issues.filter((i) => i.issueType === 'epic')) {
-    const p = blank(e.id, e.title, e.status === 'closed');
+    const p = blank(e.id, e.title, e.status === 'closed', e.priority);
     touch(p, e);
     epics.set(e.id, p);
   }

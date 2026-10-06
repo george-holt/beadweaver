@@ -175,6 +175,15 @@
         "icon": "$(layout)"
       },
       {
+        "command": "beadweaver.openPlanning",
+        "title": "Beadweaver: Open Planning",
+        "icon": "$(graph-line)"
+      },
+      {
+        "command": "beadweaver.showDispatchGraph",
+        "title": "Beadweaver: Show Dispatch Graph (internal)"
+      },
+      {
         "command": "beadweaver.selectRepository",
         "title": "Beadweaver: Select Bead Repository…",
         "icon": "$(folder-opened)"
@@ -331,6 +340,10 @@
         {
           "command": "beadweaver.slingBatch",
           "when": "false"
+        },
+        {
+          "command": "beadweaver.showDispatchGraph",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -408,6 +421,11 @@
           "command": "beadweaver.openIssuesList",
           "when": "view =~ /^beadweaver\\./",
           "group": "views@4"
+        },
+        {
+          "command": "beadweaver.openPlanning",
+          "when": "view =~ /^beadweaver\\./",
+          "group": "views@5"
         }
       ],
       "webview/context": [

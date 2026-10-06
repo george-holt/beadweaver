@@ -30,6 +30,7 @@ proves what the design intends, never what the system does.
 | [architecture.md](architecture.md) | backends, the backend interface, the `bd` adapter, the built views, the pack |
 | [bd-ui.md](bd-ui.md) | the generic human-friendly `bd` UI (lower priority since v2) |
 | [dispatch-views.md](dispatch-views.md) | *(proposal, not built)* the dispatch cockpit's views from the design handoff, reconciled with this spec, plus the first layer of its technical design. Handoff kept verbatim in [source/dispatch-views-handoff/](source/dispatch-views-handoff/README.md) |
+| [planning-views.md](planning-views.md) | *(partly built)* the Planning panel: epic progress today, with the readiness board, swimlanes, burn-up and goal-back views still to come |
 
 ## How to maintain this spec
 

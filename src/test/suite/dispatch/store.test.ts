@@ -81,6 +81,15 @@ suite('DispatchStore', () => {
     assert.strictEqual(changes(), 1);
   });
 
+  test('planning is derived alongside the dispatch model, from the same snapshot', async () => {
+    const { store } = make();
+    assert.strictEqual(store.planning, undefined);
+    await store.refresh();
+    const epic = store.planning!.epics.find((e) => e.id === 'bw-e1')!;
+    assert.ok(epic, 'an epic from the snapshot is in the planning model');
+    assert.strictEqual(epic.priority, 1);
+  });
+
   test('a snapshot change re-derives; a session change re-derives', async () => {
     const { source, sessions, store, changes } = make();
     await store.refresh();

@@ -6,6 +6,7 @@
  */
 
 import { Issue } from '../backend/types';
+import { PlanningModel, derivePlanning } from '../views/planningModel';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { DispatchModel, DispatchPrefs, deriveDispatch } from './model/dispatch';
 
@@ -34,6 +35,8 @@ export interface StoreClaudeSessions {
 export class DispatchStore {
   /** Unset until the first successful read, and again while the last read has failed (see `error`). */
   model: DispatchModel | undefined;
+  /** Derived from the same snapshot as `model`, in the same refresh; unset exactly when `model` is. */
+  planning: PlanningModel | undefined;
   /** Why the last read failed; unset when it succeeded. */
   error: unknown;
   selectedBeadId: string | undefined;
@@ -75,12 +78,15 @@ export class DispatchStore {
   async refresh(): Promise<void> {
     const seq = ++this.seq;
     let model: DispatchModel | undefined;
+    let planning: PlanningModel | undefined;
     let error: unknown;
     try {
       const issues = await this.source.get();
       const files = attributeSessions(this.claude?.sessions() ?? [], issues);
       const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
-      model = deriveDispatch({ issues, liveSessions, workingSessions: files.working, now: this.now() }, this.prefs());
+      const snapshot = { issues, liveSessions, workingSessions: files.working, now: this.now() };
+      model = deriveDispatch(snapshot, this.prefs());
+      planning = derivePlanning(snapshot, model);
     } catch (err) {
       error = err;
     }
@@ -88,6 +94,7 @@ export class DispatchStore {
       return;
     }
     this.model = model;
+    this.planning = planning;
     this.error = error;
     this.fire();
   }

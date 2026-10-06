@@ -31,6 +31,7 @@ import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 import { DispatchPanel } from './views/dispatchPanel';
+import { PlanningPanel } from './views/planningPanel';
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
@@ -102,6 +103,7 @@ export interface BeadweaverApi {
   openDrafts(): DraftsPanel;
   dispatchStore: DispatchStore;
   openDispatch(): DispatchPanel;
+  openPlanning(): PlanningPanel;
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
@@ -385,6 +387,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
       reveal,
     });
+  const openPlanning = () =>
+    PlanningPanel.show({
+      store,
+      extensionUri: context.extensionUri,
+      execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+    });
   const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, execute: (command, ...args) => vscode.commands.executeCommand(command, ...args) });
   void store.refresh();
   let watching = watchBeads(source);
@@ -489,6 +497,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.commands.registerCommand('beadweaver.openInbox', openInbox),
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
+    vscode.commands.registerCommand('beadweaver.openPlanning', openPlanning),
+    // The Planning panel's "clicking an epic opens Dispatch on the graph" (bw-1wr.2); never in the command palette.
+    vscode.commands.registerCommand('beadweaver.showDispatchGraph', () =>
+      DispatchPanel.show(
+        {
+          store,
+          extensionUri: context.extensionUri,
+          execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+          reveal,
+        },
+        { graph: true },
+      ),
+    ),
     // The id, a webview row's context object (data-vscode-context), or a tree node (an Issues node holds it as `issue`).
     vscode.commands.registerCommand('beadweaver.openBead', (arg?: Parameters<typeof idOf>[0]) => {
       const id = idOf(arg);
@@ -545,7 +566,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openInbox, openDrafts, openDispatch, stallMonitor, inboxFor, dispatchStore: store };
+  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openInbox, openDrafts, openDispatch, openPlanning, stallMonitor, inboxFor, dispatchStore: store };
 }
 
 export function deactivate(): void {}

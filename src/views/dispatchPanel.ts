@@ -37,14 +37,26 @@ export class DispatchPanel {
   /** What the page was last sent: messages from the page are checked against this, never trusted. */
   posted: HostMessage | undefined;
   private ready = false;
+  private pendingGraph = false;
   private readonly subscription: { dispose(): void };
 
-  static show(deps: DispatchPanelDeps): DispatchPanel {
-    if (DispatchPanel.current) {
-      DispatchPanel.current.panel.reveal();
-      return DispatchPanel.current;
+  /** `graph`: switch the page to the bead graph once it is ready (the Planning panel's "open Dispatch on the graph"). */
+  static show(deps: DispatchPanelDeps, opts?: { graph?: boolean }): DispatchPanel {
+    const panel = DispatchPanel.current ?? (DispatchPanel.current = new DispatchPanel(deps));
+    panel.panel.reveal();
+    if (opts?.graph) {
+      panel.requestGraph();
     }
-    return (DispatchPanel.current = new DispatchPanel(deps));
+    return panel;
+  }
+
+  /** Nudge the page to the bead graph: right away if it is ready, else once it says so. */
+  requestGraph(): void {
+    if (this.ready) {
+      this.send({ type: 'showGraph' });
+    } else {
+      this.pendingGraph = true;
+    }
   }
 
   private constructor(private readonly deps: DispatchPanelDeps) {
@@ -81,10 +93,17 @@ export class DispatchPanel {
       return;
     }
     const { model, error, selectedBeadId, focusEpicId } = this.deps.store;
-    this.posted = model
-      ? { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId) }
-      : { type: 'message', text: error ? messageFor(error) : 'Reading beads…' };
-    void this.panel.webview.postMessage(this.posted);
+    this.send(
+      model
+        ? { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId) }
+        : { type: 'message', text: error ? messageFor(error) : 'Reading beads…' },
+    );
+  }
+
+  /** What the page was last sent, including a one-shot nudge like `showGraph`. */
+  private send(message: HostMessage): void {
+    this.posted = message;
+    void this.panel.webview.postMessage(message);
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */
@@ -95,7 +114,12 @@ export class DispatchPanel {
     }
     if (m.type === 'ready') {
       this.ready = true;
-      return this.post();
+      this.post();
+      if (this.pendingGraph) {
+        this.pendingGraph = false;
+        this.send({ type: 'showGraph' });
+      }
+      return;
     }
     const view = this.posted?.type === 'model' ? this.posted.view : undefined;
     if (m.type === 'focusEpic') {

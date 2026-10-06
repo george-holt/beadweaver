@@ -68,6 +68,15 @@ suite('derivePlanning: epic progress and readiness buckets', () => {
     assert.strictEqual(b.percentDone, 100);
   });
 
+  test('each epic carries its own bd priority, open or closed', () => {
+    const { planning } = derive([
+      bead('ep-a', { issueType: 'epic', title: 'Epic A', priority: 1 }),
+      bead('ep-b', { issueType: 'epic', title: 'Epic B', status: 'closed', priority: 3 }),
+    ]);
+    assert.strictEqual(planning.epics.find((e) => e.id === 'ep-a')!.priority, 1);
+    assert.strictEqual(planning.epics.find((e) => e.id === 'ep-b')!.priority, 3);
+  });
+
   test('a bead nested under a child feature counts once toward its epic', () => {
     const { planning } = derive();
     const all = [...planning.epics, planning.noEpic];
