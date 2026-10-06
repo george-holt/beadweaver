@@ -107,6 +107,10 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('relaunch'), ['bw-lost', 'bw-input']);
   });
 
+  test('answer offers only beads waiting on an answer', () => {
+    assert.deepStrictEqual(ids('answer'), ['bw-input']);
+  });
+
   test('hand back offers every held bead, not the unmanaged one (it has no dispatch label to remove)', () => {
     assert.deepStrictEqual(ids('handBack'), ['bw-run', 'bw-lost', 'bw-input', 'bw-fail', 'bw-merge', 'bw-yours']);
   });

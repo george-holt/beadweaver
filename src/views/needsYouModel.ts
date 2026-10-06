@@ -1,0 +1,136 @@
+/**
+ * What the Needs-you tree, the activity badge, the status bar and the notifications show
+ * (docs/design/dispatch-views.md §4.1, §4.10), as plain data derived from the `DispatchModel`.
+ * The model's `needsYou` list is the single source: the tree groups it, the badge counts it, and
+ * notifications fire on entries that join it. No `vscode` import, so it is unit-tested without a host.
+ */
+
+import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind } from '../dispatch/model/dispatch';
+import { BeadNode, Icon } from './dispatchTreeModel';
+
+export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = ['session-lost', 'failed', 'needs-input', 'awaiting-merge', 'stale', 'gate-label'];
+
+const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
+  'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: relaunch or hand back', icon: 'debug-disconnect', color: 'charts.yellow' },
+  failed: { label: 'Failed', hint: 'Verify failed or the session failed', icon: 'error', color: 'errorForeground' },
+  'needs-input': { label: 'Needs input', hint: 'The session asked a question', icon: 'question', color: 'charts.yellow' },
+  'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge', icon: 'git-merge', color: 'charts.purple' },
+  stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
+  'gate-label': { label: 'Gated', hint: 'Carries a gate label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
+};
+
+/** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work. */
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'failed', 'needs-input', 'awaiting-merge'];
+
+export interface GroupNode {
+  kind: 'group';
+  /** Stable tree id. */
+  id: string;
+  needsYouKind: NeedsYouKind;
+  label: string;
+  children: BeadNode[];
+  icon: string;
+  color?: string;
+}
+
+export interface SummaryNode {
+  kind: 'summary';
+  id: string;
+  label: string;
+  tooltip: string;
+}
+
+export type NeedsYouNode = GroupNode | SummaryNode;
+
+/** One group per kind that has entries, in the model's order, then a summary of beads with no acceptance criteria. */
+export function needsYouNodes(model: DispatchModel): NeedsYouNode[] {
+  const items = new Map(model.items.map((i) => [i.id, i]));
+  const groups: GroupNode[] = [];
+  for (const entry of model.needsYou) {
+    let group = groups.find((g) => g.needsYouKind === entry.kind);
+    if (!group) {
+      const p = PRESENTATION[entry.kind];
+      group = { kind: 'group', id: `needsyou.${entry.kind}`, needsYouKind: entry.kind, label: '', children: [], icon: p.icon, color: p.color };
+      groups.push(group);
+    }
+    group.children.push(childNode(entry, items.get(entry.id)!));
+  }
+  for (const g of groups) {
+    g.label = `${PRESENTATION[g.needsYouKind].label} (${g.children.length})`;
+  }
+  const nodes: NeedsYouNode[] = [...groups];
+  if (model.ledger.noCriteria > 0) {
+    const n = model.ledger.noCriteria;
+    nodes.push({
+      kind: 'summary',
+      id: 'needsyou.no-criteria',
+      label: `${n} bead${n === 1 ? '' : 's'} without acceptance criteria`,
+      tooltip: 'These open beads fail the criteria gate, so they are never eligible until criteria are written.',
+    });
+  }
+  return nodes;
+}
+
+function childNode(entry: NeedsYouEntry, item: DispatchItem): BeadNode {
+  const p = PRESENTATION[entry.kind];
+  const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : '';
+  return {
+    id: item.id,
+    label: `${item.id} ${item.title}`,
+    description: `P${item.priority}${note}`,
+    tooltip: `${item.id}: ${item.title}\n${p.hint}`,
+    contextValue: `needsyou.${entry.kind}`,
+    icon: p.icon,
+    color: p.color,
+  };
+}
+
+/** The activity-bar badge: how many beads need a human. Eligible work never counts. */
+export const needsYouBadge = (model: DispatchModel): number => model.needsYou.length;
+
+export interface StatusBarState {
+  text: string;
+  tooltip: string;
+  /** Slots are idle while eligible work waits. */
+  warning: boolean;
+}
+
+/** `$(pulse) n/cap · n held · n need you`; "held" is the hatched states: held, but not in a live session (§4.1). */
+export function statusBarState(model: DispatchModel): StatusBarState {
+  const { ledger } = model;
+  const s = ledger.byState;
+  const held = s['session-lost'] + s['needs-input'] + s.failed + s['awaiting-merge'] + s.yours;
+  const waiting = model.queue.length;
+  const warning = ledger.free > 0 && waiting > 0;
+  return {
+    text: `$(pulse) ${ledger.slotsUsed}/${ledger.cap} · ${held} held · ${model.needsYou.length} need you`,
+    tooltip: `${ledger.slotsUsed} of ${ledger.cap} slots in use, ${held} held without a live session, ${model.needsYou.length} need you.${
+      warning ? ` ${ledger.free} slot${ledger.free === 1 ? ' is' : 's are'} idle while ${waiting} eligible bead${waiting === 1 ? ' waits' : 's wait'}.` : ''
+    }`,
+    warning,
+  };
+}
+
+/** The `beadweaver.notifications.notifyOn` value as a set of known kinds; a non-array falls back to the default. */
+export function parseNotifyOn(value: unknown): ReadonlySet<NeedsYouKind> {
+  if (!Array.isArray(value)) {
+    return new Set(DEFAULT_NOTIFY_ON);
+  }
+  return new Set(value.filter((k): k is NeedsYouKind => (NEEDS_YOU_KINDS as readonly unknown[]).includes(k)));
+}
+
+/**
+ * Entries in `next` that were not in `prev` (same bead, same kind) and whose kind is in `notifyOn`.
+ * `prev` undefined is the first model: a baseline, so opening VS Code never announces what was already waiting.
+ */
+export function newNeedsYou(prev: readonly NeedsYouEntry[] | undefined, next: readonly NeedsYouEntry[], notifyOn: ReadonlySet<NeedsYouKind>): NeedsYouEntry[] {
+  if (!prev) {
+    return [];
+  }
+  const before = new Set(prev.map((e) => `${e.kind}:${e.id}`));
+  return next.filter((e) => notifyOn.has(e.kind) && !before.has(`${e.kind}:${e.id}`));
+}
+
+export function notificationText(entry: NeedsYouEntry, title: string): string {
+  return `${entry.id} ${title}: ${PRESENTATION[entry.kind].label.toLowerCase()}`;
+}

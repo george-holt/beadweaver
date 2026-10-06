@@ -22,6 +22,7 @@ line here whenever you add an entry. The standing reference is
 - [The dispatch model derives readiness and held states from the list snapshot (2026-10-05, bw-bhmc.2)](product.md#the-dispatch-model-derives-readiness-and-held-states-from-the-list-snapshot-2026-10-05-bw-bhmc2)
 - [Storage modes: the snapshot read path stands, the "not a server" scope is narrowed (2026-10-05, bw-gwze)](product.md#storage-modes-the-snapshot-read-path-stands-the-not-a-server-scope-is-narrowed-2026-10-05-bw-gwze)
 - [Queue and Sessions trees: relaunch and hand back semantics (2026-10-05, bw-bhmc.4)](product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4)
+- [Needs-you tree, badge, status bar and notifications (2026-10-06, bw-bhmc.5)](product.md#needs-you-tree-badge-status-bar-and-notifications-2026-10-06-bw-bhmc5)
 
 ## Process, tooling and workflow (process.md)
 

@@ -468,3 +468,22 @@ Slice 6 of [dispatch-views.md](../design/dispatch-views.md) (Q2, Q11). Choices t
   It filters nothing yet; the Dispatch panel's graph (bw-bhmc.8) is its consumer.
 
 Revisit if: users want empty bands shown as drop targets, or `●` should count only live sessions.
+
+### Needs-you tree, badge, status bar and notifications (2026-10-06, bw-bhmc.5)
+
+Slice 5 of [dispatch-views.md](../design/dispatch-views.md). Choices the design and the bead left open:
+
+- **The tree is `model.needsYou`, nothing more.** Acceptance criteria 1 and 2 tie the groups and the badge to the
+  model's list. That list has no *stalled* (the StallMonitor's answer, not in the snapshot) or *merged, criteria not
+  confirmed* (a metadata key the model does not read), which the bead's description also lists. They stay in the
+  Inbox tab, which is why the tab is kept ("until the tree covers everything"). Folding them into the model is a
+  follow-up bead.
+- **"Held" in the status bar** is the hatched states (session lost, needs input, failed, awaiting merge, yours):
+  held with no live session, the design's "in flight, no session" (§4.1). `n` in `n/cap` is the slot count (the
+  `dispatch-running` labels, §4.2). The warning shows when `free > 0` and the queue is non-empty.
+- **Notifications fire on entries that newly join the list** (same bead and kind), only for kinds in
+  `notifications.notifyOn` (default: session lost, failed, needs input, awaiting merge; the others only badge). The
+  first model after activation is a baseline, so reopening VS Code does not re-announce what already waited.
+- **Status bar click** focuses the Queue tree (`beadweaver.queue.focus`) until the Dispatch panel exists (bw-bhmc.7).
+- **Answering does not relaunch**, as in the Inbox: it appends to notes and reads back; the Relaunch inline action
+  sits beside it on the tree row.

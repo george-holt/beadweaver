@@ -25,7 +25,9 @@ import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 import { GraphPanel } from './views/graphPanel';
-import { epicsTree, EPICS_VIEW_ID, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
+import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
+import { registerDispatchStatus } from './views/dispatchStatus';
+import { answerQuestion } from './views/inboxAnswer';
 import { registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 
 /** The workspace folder whose `.beads` the views show: the first one (multi-root is an open question in docs/design/architecture.md). */
@@ -238,6 +240,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   checkCollisions();
   const queueProvider = queueTree(store);
   const sessionsProvider = sessionsTree(store);
+  const needsYouProvider = new NeedsYouTreeProvider(store);
+  const needsYouView = vscode.window.createTreeView(NEEDS_YOU_VIEW_ID, { treeDataProvider: needsYouProvider });
   const queueView = vscode.window.createTreeView(QUEUE_VIEW_ID, { treeDataProvider: queueProvider });
   const sessionsView = vscode.window.createTreeView(SESSIONS_VIEW_ID, { treeDataProvider: sessionsProvider });
   const epicsProvider = epicsTree(store);
@@ -296,7 +300,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         void store.refresh();
       }
     }),
-    ...registerDispatchCommands({ store, actions, openBead: (id) => void openBead(id), reveal, revealEpic, refresh }),
+    ...registerDispatchCommands({
+      store,
+      actions,
+      openBead: (id) => void openBead(id),
+      reveal,
+      revealEpic,
+      refresh,
+      answer: async (id, text) => {
+        const backend = getRealBackend();
+        if (!backend) {
+          throw new Error('No folder is open');
+        }
+        await answerQuestion(backend, id, text);
+      },
+    }),
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       shared = undefined;

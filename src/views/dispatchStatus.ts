@@ -1,0 +1,57 @@
+import * as vscode from 'vscode';
+import { DispatchModel, NeedsYouEntry } from '../dispatch/model/dispatch';
+import { DispatchStore } from '../dispatch/store';
+import { needsYouBadge, newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
+
+/** Until the Dispatch panel exists (bw-bhmc.7), a click on the status bar item opens the Queue tree. */
+export const STATUS_CLICK_COMMAND = 'beadweaver.queue.focus';
+
+export interface StatusDeps {
+  store: DispatchStore;
+  /** Gives the Needs-you tree's badge, which VS Code folds into the activity-bar icon. */
+  setBadge(badge: { value: number; tooltip: string } | undefined): void;
+  /** `beadweaver.notifications.notifyOn`, read at each change. */
+  notifyOn(): unknown;
+  notify(message: string, entry: NeedsYouEntry): void;
+}
+
+/** The status bar item, the badge and the notifications, all re-derived from the store's model on each change. */
+export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+  item.command = STATUS_CLICK_COMMAND;
+  let previous: readonly NeedsYouEntry[] | undefined;
+
+  const render = (): void => {
+    const model = deps.store.model;
+    if (!model) {
+      item.hide();
+      deps.setBadge(undefined);
+      previous = undefined;
+      return;
+    }
+    const s = statusBarState(model);
+    item.text = s.text;
+    item.tooltip = s.tooltip;
+    item.backgroundColor = s.warning ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+    item.show();
+    const n = needsYouBadge(model);
+    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} bead${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} you` } : undefined);
+    raise(model);
+  };
+
+  const raise = (model: DispatchModel): void => {
+    const titles = new Map(model.items.map((i) => [i.id, i.title]));
+    for (const entry of newNeedsYou(previous, model.needsYou, parseNotifyOn(deps.notifyOn()))) {
+      deps.notify(notificationText(entry, titles.get(entry.id) ?? ''), entry);
+    }
+    previous = model.needsYou;
+  };
+
+  const sub = deps.store.onDidChange(render);
+  render();
+  return new vscode.Disposable(() => {
+    sub.dispose();
+    item.dispose();
+  });
+}
+

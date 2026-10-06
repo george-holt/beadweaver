@@ -18,6 +18,7 @@
     },
     "views": {
       "beadweaver": [
+        { "id": "beadweaver.needsYou", "name": "Needs you" },
         { "id": "beadweaver.queue", "name": "Queue" },
         { "id": "beadweaver.sessions", "name": "Sessions" },
         { "id": "beadweaver.epics", "name": "Epics" },
@@ -36,6 +37,7 @@
       { "command": "beadweaver.setEpicPriority", "title": "Beadweaver: Set Epic Priority…", "icon": "$(arrow-swap)" },
       { "command": "beadweaver.focusEpic", "title": "Beadweaver: Focus Epic…", "icon": "$(target)" },
       { "command": "beadweaver.toggleRankingMode", "title": "Beadweaver: Toggle Ranking Mode", "icon": "$(list-ordered)" },
+      { "command": "beadweaver.answerQuestion", "title": "Beadweaver: Answer Question…", "icon": "$(comment-discussion)" },
       { "command": "beadweaver.showBead", "title": "Beadweaver: Show Bead…" },
       { "command": "beadweaver.refreshDispatch", "title": "Beadweaver: Refresh", "icon": "$(refresh)" },
       { "command": "beadweaver.openIssuesList", "title": "Beadweaver: Open Issues List", "icon": "$(list-flat)" },
@@ -77,6 +79,12 @@
           "default": "panel",
           "description": "Where a dispatched bead's terminal opens."
         },
+        "beadweaver.notifications.notifyOn": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["session-lost", "failed", "needs-input", "awaiting-merge", "stale", "gate-label"] },
+          "default": ["session-lost", "failed", "needs-input", "awaiting-merge"],
+          "description": "Which kinds of Needs-you entry raise a notification when a bead newly joins them. An empty list turns notifications off; the badge and the Needs-you tree always show everything."
+        },
         "beadweaver.lite.stallMinutes": {
           "type": "integer",
           "default": 30,
@@ -99,6 +107,7 @@
         { "command": "beadweaver.slingNext", "when": "view == beadweaver.queue", "group": "navigation@1" },
         { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.queue", "group": "navigation@2" },
         { "command": "beadweaver.toggleRankingMode", "when": "view == beadweaver.queue", "group": "navigation@3" },
+        { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.needsYou", "group": "navigation@1" },
         { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.sessions", "group": "navigation@1" },
         { "command": "beadweaver.toggleRankingMode", "when": "view == beadweaver.epics", "group": "navigation@1" },
         { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.epics", "group": "navigation@2" },
@@ -111,6 +120,9 @@
         { "command": "beadweaver.setEpicPriority", "when": "view == beadweaver.epics && viewItem == epic", "group": "inline@1" },
         { "command": "beadweaver.focusEpic", "when": "view == beadweaver.epics && viewItem == epic", "group": "inline@2" },
         { "command": "beadweaver.takeOverBead", "when": "view == beadweaver.sessions && viewItem == session.in-session", "group": "inline@1" },
+        { "command": "beadweaver.answerQuestion", "when": "view == beadweaver.needsYou && viewItem == needsyou.needs-input", "group": "inline@1" },
+        { "command": "beadweaver.relaunchBead", "when": "view == beadweaver.needsYou && (viewItem == needsyou.session-lost || viewItem == needsyou.needs-input)", "group": "inline@2" },
+        { "command": "beadweaver.handBackBead", "when": "view == beadweaver.needsYou && viewItem != needsyou.gate-label", "group": "inline@3" },
         { "command": "beadweaver.relaunchBead", "when": "view == beadweaver.sessions && (viewItem == session.session-lost || viewItem == session.needs-input)", "group": "inline@1" },
         { "command": "beadweaver.handBackBead", "when": "view == beadweaver.sessions && viewItem != session.outside", "group": "inline@2" }
       ]

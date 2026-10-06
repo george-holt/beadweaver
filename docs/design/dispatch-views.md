@@ -348,7 +348,7 @@ layer-2 design inside the bead that builds it.
 | **DispatchStore** | holds the latest model + shared UI state (`selectedBeadId`, `focusEpicId`, `batch[]`). One event all surfaces subscribe to. Selection is shared across trees, webviews and QuickPicks | new | `src/dispatch/store.ts` |
 | **DispatchActions** | sling(ids[]) via `Launcher` (per-bead result), attach (`takeOver`), relaunch, hand back, answer (`answerQuestion`), reorder epic. The only writer | new, over built pieces | `src/dispatch/actions.ts` |
 | **Sidebar trees** | Needs you, Sessions, Queue, Epics. TreeItem label + description + codicon, `ThemeColor` for state icons, inline actions, `getParent` so Show Bead… can `reveal` | new | `src/views/dispatchTrees.ts` |
-| **Status bar + badge** | `$(pulse) n/cap · n parked · n need you`, warning background when slots are idle while eligible work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
+| **Status bar + badge** | `$(pulse) n/cap · n held · n need you`, warning background when slots are idle while eligible work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
 | **Commands** | the handoff's 14 commands. Every bead argument resolves through a ranked QuickPick | new + existing | `src/views/dispatchCommands.ts` |
 | **Dispatch panel / strip** | webviews that render a *view model*. They never derive state and never call `bd` | new | `src/views/dispatchPanel.ts`, `webview/dispatch/` |
 
@@ -366,7 +366,11 @@ the commands (Sling Next, Sling Bead…, Attach, Relaunch, Hand Back, Show Bead�
 **Built (bw-bhmc.6):** the Epics tree (priority bands, epics in epic order, each expanding to its open beads),
 Set Epic Priority…, Focus Epic… and Toggle Ranking Mode
 ([decision](../decisions/product.md#epics-tree-bands-the-description-symbols-focus-and-the-rank-toggle-2026-10-06-bw-bhmc6)).
-*(Not built:* score breakdown and provenance flags, phase 6.)*
+**Built (bw-bhmc.5):** the Needs-you tree (`needsYouModel.ts`, `NeedsYouTreeProvider`), the badge on it, the status bar
+item and notifications (`dispatchStatus.ts`), `Answer Question…` (InputBox → `answerQuestion`) and
+`beadweaver.notifications.notifyOn`. The tree shows exactly `model.needsYou` plus a no-criteria summary; *stalled*
+and *merged, criteria not confirmed* stay in the Inbox tab, which is kept ([decision](../decisions/product.md#needs-you-tree-badge-status-bar-and-notifications-2026-10-06-bw-bhmc5)).
+*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you.)*
 
 ## 10. Seams (contracts at layer 1)
 

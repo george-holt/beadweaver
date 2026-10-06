@@ -13,6 +13,8 @@ export interface CommandDeps {
   /** Expand and select `id` in the Epics tree; false when it does not show it. */
   revealEpic(id: string): Promise<boolean>;
   refresh(): void;
+  /** Record `text` as the human's answer in the bead's notes and read it back (`answerQuestion`). */
+  answer(id: string, text: string): Promise<void>;
 }
 
 /** A command's bead argument: a tree node, a bare id, or nothing (palette), in which case a ranked QuickPick asks. */
@@ -28,6 +30,7 @@ const NOTHING: Record<CandidateKind, string> = {
   attach: 'No bead has a live session to attach to.',
   relaunch: 'No bead is session-lost or waiting on an answer.',
   handBack: 'No bead is held by the dispatcher.',
+  answer: 'No bead is waiting on an answer.',
   show: 'No beads.',
 };
 
@@ -153,6 +156,24 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           }
           return r.reason === 'cancelled' ? { ok: true } : { ok: false, message: r.message };
         });
+      }
+    }),
+    reg('answerQuestion', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'answer', 'Answer which bead?');
+      if (!id) {
+        return;
+      }
+      const text = await vscode.window.showInputBox({ title: `Answer ${id}`, prompt: 'Your answer is appended to the notes of the bead; relaunch the session to continue.', ignoreFocusOut: true });
+      if (text === undefined) {
+        return;
+      }
+      try {
+        await deps.answer(id, text);
+        void vscode.window.showInformationMessage(`Answer recorded in the notes of ${id}.`);
+      } catch (err) {
+        void vscode.window.showErrorMessage(`Answer to ${id} failed: ${(err as Error).message}`);
+      } finally {
+        deps.refresh();
       }
     }),
     reg('showBead', async (arg?: BeadArg) => {

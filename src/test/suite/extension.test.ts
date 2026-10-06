@@ -21,9 +21,9 @@ suite('Beadweaver extension', () => {
     assert.ok(commands.includes('beadweaver.openGraph'));
   });
 
-  test('contributes the Queue, Sessions and Epics trees ahead of Issues, and no Queue tab command', () => {
+  test('contributes the Needs you, Queue, Sessions and Epics trees ahead of Issues, and no Queue tab command', () => {
     const contributes = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes;
-    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.queue', 'beadweaver.sessions', 'beadweaver.epics', 'beadweaver.issues']);
+    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.needsYou', 'beadweaver.queue', 'beadweaver.sessions', 'beadweaver.epics', 'beadweaver.issues']);
     assert.ok(!contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openQueue'));
   });
 

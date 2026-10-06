@@ -145,7 +145,7 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBack' | 'show';
+export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBack' | 'answer' | 'show';
 
 /** The ranked QuickPick behind each command: only the beads the command can act on, best first. */
 export function commandCandidates(model: DispatchModel, kind: CandidateKind): BeadNode[] {
@@ -159,6 +159,8 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       return withState('in-session');
     case 'relaunch':
       return withState('session-lost', 'needs-input');
+    case 'answer':
+      return withState('needs-input');
     case 'handBack':
       return sessions.filter((n) => stateOf.get(n.id) !== 'outside');
     case 'show': {

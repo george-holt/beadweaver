@@ -3,6 +3,7 @@ import { DispatchModel } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
 import { BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes, queueNodes, sessionNodes } from './dispatchTreeModel';
 import { messageFor } from './issuesTree';
+import { NeedsYouNode, needsYouNodes } from './needsYouModel';
 
 export const QUEUE_VIEW_ID = 'beadweaver.queue';
 export const SESSIONS_VIEW_ID = 'beadweaver.sessions';
@@ -161,3 +162,61 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
 }
 
 export const epicsTree = (store: DispatchStore) => new EpicsTreeProvider(store);
+
+export const NEEDS_YOU_VIEW_ID = 'beadweaver.needsYou';
+
+type NeedsYouTreeNode = NeedsYouNode | BeadNode | { message: string };
+
+/** The beads waiting on a human, grouped by why, straight from the model's needs-you list. */
+export class NeedsYouTreeProvider implements vscode.TreeDataProvider<NeedsYouTreeNode>, vscode.Disposable {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.changed.event;
+  private readonly subscription: { dispose(): void };
+
+  constructor(private readonly store: DispatchStore) {
+    this.subscription = store.onDidChange(() => this.changed.fire());
+  }
+
+  getTreeItem(node: NeedsYouTreeNode): vscode.TreeItem {
+    if ('message' in node) {
+      return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
+    }
+    if ('kind' in node) {
+      const group = node.kind === 'group';
+      const item = new vscode.TreeItem(node.label, group ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+      item.id = node.id;
+      if (group) {
+        item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
+      } else {
+        item.iconPath = new vscode.ThemeIcon('info');
+        item.tooltip = node.tooltip;
+      }
+      return item;
+    }
+    const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+    item.id = `${node.contextValue}:${node.id}`;
+    item.description = node.description;
+    item.tooltip = node.tooltip;
+    item.contextValue = node.contextValue;
+    item.iconPath = new vscode.ThemeIcon(node.icon ?? 'circle-outline', node.color ? new vscode.ThemeColor(node.color) : undefined);
+    item.command = { command: 'beadweaver.openBead', title: 'Open Bead', arguments: [node.id] };
+    return item;
+  }
+
+  getChildren(node?: NeedsYouTreeNode): NeedsYouTreeNode[] {
+    if (node) {
+      return 'kind' in node && node.kind === 'group' ? node.children : [];
+    }
+    const { model, error } = this.store;
+    if (!model) {
+      return [{ message: error ? messageFor(error) : 'Reading beads…' }];
+    }
+    const nodes = needsYouNodes(model);
+    return nodes.length > 0 ? nodes : [{ message: 'Nothing needs you.' }];
+  }
+
+  dispose(): void {
+    this.subscription.dispose();
+    this.changed.dispose();
+  }
+}
