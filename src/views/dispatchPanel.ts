@@ -132,6 +132,10 @@ export class DispatchPanel {
     if (m.type === 'slingBatch') {
       return this.slingBatch(view, (m as { ids?: unknown }).ids);
     }
+    if (m.type === 'showBead') {
+      await this.deps.execute('beadweaver.showBead');
+      return;
+    }
     // Every other message names a bead. The page never says which beads exist: only the model last posted does.
     if (!view || typeof m.id !== 'string' || !view.ids.includes(m.id)) {
       return;

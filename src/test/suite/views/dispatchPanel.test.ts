@@ -199,6 +199,19 @@ suite('DispatchPanel', () => {
     assert.deepStrictEqual(executed, [{ command: 'beadweaver.openBead', args: ['bw-r1'] }]);
   });
 
+  test('Go to Bead runs the bead quick-pick, with no bead id of its own', async () => {
+    const { panel, executed } = await opened();
+    await panel.handleMessage({ type: 'showBead' });
+    assert.deepStrictEqual(executed, [{ command: 'beadweaver.showBead', args: [] }]);
+  });
+
+  test('Go to Bead works even before a model has been posted', async () => {
+    const h = harness();
+    const panel = DispatchPanel.show(h.deps);
+    await panel.handleMessage({ type: 'showBead' });
+    assert.deepStrictEqual(h.executed, [{ command: 'beadweaver.showBead', args: [] }]);
+  });
+
   test('a failed read posts a message, not a model', async () => {
     const h = harness();
     h.store.error = new Error('bd is gone');

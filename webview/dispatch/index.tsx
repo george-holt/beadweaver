@@ -63,7 +63,12 @@ function App() {
   return (
     <div class="dispatch">
       <header class="top">
-        <Bar bar={view.bar} />
+        <div class="top-row">
+          <Bar bar={view.bar} />
+          <button class="go-to-bead" onClick={() => vscode.postMessage({ type: 'showBead' })} title="Go to Bead…">
+            Go to Bead…
+          </button>
+        </div>
         <SlotStrip slots={view.slots} selectedId={view.selected?.id} onSelect={select} />
         <HeldStrip held={view.held} selectedId={view.selected?.id} onSelect={select} />
         <p class="headline">{view.headline}</p>

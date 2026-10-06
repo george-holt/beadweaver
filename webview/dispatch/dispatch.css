@@ -183,6 +183,26 @@ ul {
   outline-offset: 1px;
 }
 
+.top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.go-to-bead {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+.go-to-bead:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
 .headline {
   margin: 12px 0 2px;
   font-weight: 600;

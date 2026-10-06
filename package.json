@@ -148,7 +148,8 @@
       },
       {
         "command": "beadweaver.showBead",
-        "title": "Beadweaver: Show Bead…"
+        "title": "Beadweaver: Show Bead…",
+        "icon": "$(search)"
       },
       {
         "command": "beadweaver.refreshDispatch",
@@ -347,6 +348,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "beadweaver.showBead",
+          "when": "view =~ /^beadweaver\\./",
+          "group": "navigation@0"
+        },
         {
           "command": "beadweaver.slingNext",
           "when": "view == beadweaver.queue",
