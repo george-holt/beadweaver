@@ -6,6 +6,7 @@
   "private": true,
   "license": "MIT",
   "publisher": "george-holt",
+  "repository": { "type": "git", "url": "https://github.com/george-holt/beadweaver.git" },
   "engines": { "vscode": "^1.90.0" },
   "categories": ["Other"],
   "main": "./dist/extension.js",
@@ -189,6 +190,7 @@
   },
   "scripts": {
     "compile": "tsc -p ./ --noEmit && tsc -p webview && node esbuild.js",
+    "package": "npm run compile && vsce package",
     "compile:tests": "tsc -p ./ --outDir out",
     "watch": "node esbuild.js --watch",
     "pretest": "npm run compile && npm run compile:tests",
@@ -202,6 +204,7 @@
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "^2.4.0",
+    "@vscode/vsce": "^4.0.0",
     "esbuild": "^0.25.0",
     "mocha": "^10.0.0",
     "typescript": "^5.5.0"

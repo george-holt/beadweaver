@@ -37,6 +37,23 @@ npm test      # runs the extension-host tests
 
 Press F5 in VS Code to launch an Extension Development Host.
 
+## Install from a .vsix (self-hosted)
+
+Build an installable package locally; nothing is published anywhere.
+
+```bash
+npm install
+npm run package          # compiles, then vsce -> beadweaver-<version>.vsix in the repo root
+code --install-extension beadweaver-0.0.1.vsix
+```
+
+Or in VS Code: Extensions view → `…` menu → **Install from VSIX…**. Reload the window if asked.
+
+**Update:** pull, run `npm run package` again and install the new file the same way. A newer
+`version` in package.json replaces the installed one; to reinstall the same version add `--force`
+to `code --install-extension`. The `.vsix` is gitignored. `.vscodeignore` limits the package to
+`dist/`, `media/`, `resources/`, the manifest, README and LICENSE.
+
 ## Prerequisites
 
 - [VS Code](https://code.visualstudio.com/)
