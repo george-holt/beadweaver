@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { classifyBdFailure, detectStorageProfile, secretKey, setDoltPassword, spawnEnv, StorageProfile, workspaceEnv } from '../../../backend/storageProfile';
+import { classifyBdFailure, detectStorageProfile, ensureReady, secretKey, setDoltPassword, spawnEnv, StorageProfile, workspaceEnv } from '../../../backend/storageProfile';
 
 function checkout(metadata: Record<string, unknown> | undefined, config?: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-storage-'));
@@ -178,6 +178,51 @@ suite('storage profile: per-workspace env provider', () => {
     const env = await workspaceEnv(checkout({ ...base, dolt_mode: 'embedded' }), secretsOf({}, asked))();
     assert.deepStrictEqual(env, {});
     assert.deepStrictEqual(asked, []);
+  });
+});
+
+suite('storage profile: ensureReady', () => {
+  const shared: StorageProfile = { mode: 'local-service', root: '/r', database: 'd', projectId: 'p', service: { topology: 'shared' } };
+  const perRepo: StorageProfile = { mode: 'local-service', root: '/r', database: 'd', projectId: 'p', service: { topology: 'per-repo' } };
+  const embedded: StorageProfile = { mode: 'embedded', root: '/r', database: 'd', projectId: 'p' };
+  const remote: StorageProfile = { mode: 'remote-service', root: '/r', database: 'd', projectId: 'p', service: { topology: 'external', host: 'h' } };
+
+  function runnerReturning(statusStdout: string | Error) {
+    const calls: string[][] = [];
+    const run = async (args: string[], cwd: string) => {
+      calls.push(args);
+      if (args[0] === 'dolt' && args[1] === 'status' && statusStdout instanceof Error) {
+        throw statusStdout;
+      }
+      return { stdout: args[0] === 'dolt' && args[1] === 'status' ? (statusStdout as string) : '' };
+    };
+    return { run, calls };
+  }
+
+  test('embedded, per-repo and remote: never probed or started', async () => {
+    for (const p of [embedded, perRepo, remote]) {
+      const { run, calls } = runnerReturning('Dolt server: not running');
+      await ensureReady(p, run);
+      assert.deepStrictEqual(calls, []);
+    }
+  });
+
+  test('shared, already running: status checked, start not called', async () => {
+    const { run, calls } = runnerReturning('Dolt server: running (PID 1, port 3308)');
+    await ensureReady(shared, run);
+    assert.deepStrictEqual(calls, [['dolt', 'status']]);
+  });
+
+  test('shared, down: status says not running, so dolt start is run in the profile root', async () => {
+    const { run, calls } = runnerReturning('Dolt server: not running');
+    await ensureReady(shared, run);
+    assert.deepStrictEqual(calls, [['dolt', 'status'], ['dolt', 'start']]);
+  });
+
+  test('shared, status itself fails (server unreachable): treated as down, dolt start still runs', async () => {
+    const { run, calls } = runnerReturning(new Error('Dolt server unreachable at 127.0.0.1:3308'));
+    await ensureReady(shared, run);
+    assert.deepStrictEqual(calls, [['dolt', 'status'], ['dolt', 'start']]);
   });
 });
 

@@ -101,6 +101,33 @@ export function spawnEnv(profile: StorageProfile, secrets: { password?: string }
   return env;
 }
 
+/** The slice of `BdRunner` this needs; a local type avoids a circular import with bdBackend.ts. */
+export type StatusRunner = (args: string[], cwd: string) => Promise<{ stdout: string }>;
+
+/**
+ * bd auto-starts a per-repo server but not the shared one (spike bw-gwze Q1): a down shared
+ * server fails every read with "Dolt server unreachable … Try: bd dolt start" until something
+ * runs that. Embedded and per-repo need no probe; remote is never auto-started by the extension.
+ * `bd dolt start` itself launches the server as its own detached process (observed empirically,
+ * bw-gmdc) — the server is not a child of the spawning `bd`/extension-host process and so is
+ * unaffected by VS Code closing after this resolves; nothing here stops it on editor close, since
+ * the shared server is a machine-wide singleton other open projects/windows may still be using.
+ */
+export async function ensureReady(profile: StorageProfile, run: StatusRunner): Promise<void> {
+  if (profile.mode !== 'local-service' || profile.service?.topology !== 'shared') {
+    return;
+  }
+  let down: boolean;
+  try {
+    down = /not running/i.test((await run(['dolt', 'status'], profile.root)).stdout);
+  } catch {
+    down = true;
+  }
+  if (down) {
+    await run(['dolt', 'start'], profile.root);
+  }
+}
+
 /** SecretStorage key for a workspace's Dolt password; keyed by main-checkout root so worktrees share it and workspaces never do. */
 export function secretKey(root: string): string {
   return `beadweaver.doltPassword:${root}`;

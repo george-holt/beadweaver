@@ -47,11 +47,13 @@ for lite dispatch also live in this repo
 - **The interface is designed from evidence.** Extend it for what a built feature needs, not
   ahead of it. v2 already maps Gas City's concepts; what Gas City exposes concretely (API routes,
   cancel and nudge, minimum bd version) is established before the Gas City backend is built.
-- **Storage modes *(partly built, bw-srza)*.** The `bd` adapter must work over embedded,
-  local-service and remote-service Dolt. Built: `StorageProfile` detected from
-  `.beads/metadata.json` + `config.yaml` without spawning bd, per-workspace spawn env, and distinct
-  error kinds (see [The `bd` adapter](#the-bd-adapter)). Not built: `ensureReady`, the snapshot
-  read-path strategy and cross-folder collision warnings. Shape and evidence:
+- **Storage modes *(partly built, bw-srza, bw-qscg, bw-gmdc)*.** The `bd` adapter must work over
+  embedded, local-service and remote-service Dolt. Built: `StorageProfile` detected from
+  `.beads/metadata.json` + `config.yaml` without spawning bd, per-workspace spawn env, distinct
+  error kinds, cross-folder collision warnings (see [The `bd` adapter](#the-bd-adapter)), and
+  `ensureReady` — a no-op except for a shared local server, which it starts via `bd dolt start`
+  when down; nothing stops it on editor close, by design (decisions/product.md#shared-server-lifecycle-ensureready-starts-a-down-server-nothing-stops-it-on-editor-close-2026-10-06-bw-gmdc).
+  Not built: the snapshot read-path strategy (`snapshotAuthority`). Shape and evidence:
   [spikes/dolt-storage-modes.md](../spikes/dolt-storage-modes.md#q5-proposed-adapter-storage-mode-shape-not-built).
 - **Protections have one owner each.** Which of global Claude hooks, project Claude config, the
   extension, bd config and the orchestrator owns a protection is fixed by the placement rule in

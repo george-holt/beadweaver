@@ -796,3 +796,40 @@ Not revisited: whether hand back should also warn or confirm differently when a 
 the bead (Attach, not hand back, is the escape hatch for that; §4.6).
 
 Revisit if: 30 parallel sessions collide on files or exhaust Claude capacity in practice; lower the default again.
+
+### Shared-server lifecycle: `ensureReady` starts a down server; nothing stops it on editor close (2026-10-06, bw-gmdc)
+
+The spike (bw-gwze Q1) left two things open: bd auto-starts a per-repo server but not the shared
+one, and what stops a shared server when the editor closes was UNVERIFIED (no extension host had
+run one). Built: `ensureReady(profile, run)` in
+[storageProfile.ts](../../src/backend/storageProfile.ts) — a no-op for `embedded`, `per-repo` and
+`remote-service` (bd auto-starts per-repo; the extension never auto-starts a remote server); for
+`shared`, it runs `bd dolt status` and, when the output matches `/not running/i` or the command
+itself throws (a down server also fails `status` outright per the spike), runs `bd dolt start`.
+Wired into `extension.ts`'s `spawnedBackend()`, fired once per workspace root (a `Set`, not
+awaited) rather than on every call, so the common embedded/per-repo path — which `ensureReady`
+resolves without spawning anything — is never stalled waiting on it.
+
+**Editor-close verified** (repo-local experiment, same bd 1.2.2 as the spike, isolated
+`USERPROFILE`/`HOME` under a scratch dir, never touching the real `~/.beads/shared-server`):
+`bd dolt start` returns once it has launched `dolt.exe` as its own detached process — not a child
+of the `bd` process that invoked it, and so not a child of the extension host either. Confirmed
+directly: the scratch server (PID 71488, then PID 103444 after an unrelated restart) kept running,
+queryable (`bd dolt show --json` → `connection_ok: true`), across multiple separate process
+invocations with no parent in common, and had to be stopped with `taskkill` — nothing stopped it
+on its own. **Decision: `ensureReady`/the extension never stops the shared server, on editor close
+or otherwise.** Two reasons: by the time `bd dolt start` resolves the server is already detached,
+so there is no process-tree hook to stop it from even if desired; and it is a machine-wide
+singleton (spike Q1's port-3308 hazard) that other open projects or VS Code windows may still be
+using, so one window closing must not kill it out from under them. This matches `bd dolt stop`'s
+own documented scope in the spike ("stopped the one server for every shared project") — stopping
+is already an all-or-nothing, cross-project action, not a per-window one.
+
+Not built: `snapshotAuthority`, the remaining distinct error kinds beyond `unreachable`
+(`database-not-found`, etc. — already built by bw-srza), and a UI surface for the brief window
+where reads fail while a shared server is starting (the existing `unreachable` `BackendError`
+already classifies that failure; a retry affordance is unscoped here).
+
+Revisit if: a user reports Dolt processes accumulating across many closed windows (evidence the
+singleton assumption, or bd's own dedup, doesn't hold); or bd changes `dolt status`'s wording
+across versions, since the down-detection is a text match on 1.2.2's output.

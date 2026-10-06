@@ -5,7 +5,7 @@ import { BdBackend, execBd } from './backend/bdBackend';
 import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
-import { detectStorageProfile, setDoltPassword, workspaceEnv } from './backend/storageProfile';
+import { detectStorageProfile, ensureReady, setDoltPassword, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { installCommands, planInstall } from './dispatch/installCommands';
@@ -107,9 +107,21 @@ export interface BeadweaverApi {
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
+  // A down shared Dolt server fails every read until `bd dolt start` runs (bw-gmdc); no-op for
+  // every other mode. Fired once per root, not awaited: blocking every spawnedBackend() call on
+  // it would stall the common embedded/per-repo case, which never spawns anything.
+  const readyRoots = new Set<string>();
   const spawnedBackend = () => {
     const folder = beadsFolder();
-    return folder ? new BdBackend(folder.uri.fsPath, execBd, workspaceEnv(folder.uri.fsPath, context.secrets)) : undefined;
+    if (!folder) {
+      return undefined;
+    }
+    const root = folder.uri.fsPath;
+    if (!readyRoots.has(root)) {
+      readyRoots.add(root);
+      void ensureReady(detectStorageProfile(root), execBd).catch(() => undefined);
+    }
+    return new BdBackend(root, execBd, workspaceEnv(root, context.secrets));
   };
   // Where bd's JSONL export is, when it keeps one fresh (export.auto); learned once per folder (bw-kyww).
   const exportConfig = new Map<string, { auto: boolean; file: string }>();
