@@ -148,3 +148,75 @@ suite('MergeWatch (wired pass)', () => {
     assert.match(reports[0], /git exploded/);
   });
 });
+
+suite('MergeWatch: safety poll', () => {
+  test('poll() re-checks every call, so a plain git merge with no bead write is still caught on the next tick', async () => {
+    const beads: Issue[] = [held('bw-n', 'dispatch-needs-merge')];
+    const backend: MergeBackend = {
+      async close(id) {
+        beads.find((b) => b.id === id)!.status = 'closed';
+      },
+      async removeLabel(id, label) {
+        const b = beads.find((x) => x.id === id)!;
+        b.labels = (b.labels ?? []).filter((l) => l !== label);
+      },
+      async setMetadata() {
+        /* not exercised here */
+      },
+    };
+    const merged: Record<string, string> = {};
+    const watch = new MergeWatch(() => backend, { mergeCommit: async (b) => merged[b] }, () => {});
+    const getIssues = async () => beads;
+
+    await watch.poll(getIssues);
+    assert.strictEqual(beads[0].status, 'in_progress', 'the branch has not reached main yet');
+
+    // A plain `git merge` lands: the branch reaches main, but nothing writes the bead, so the
+    // snapshot's hash (and any onDidChange it would have fired) never changes. The next poll
+    // tick re-reads the branch state directly, with no bead change needed to trigger it.
+    merged['bead/bw-n'] = 'c1';
+    await watch.poll(getIssues);
+    assert.strictEqual(beads[0].status, 'closed', 'the poll alone, with no snapshot change, closed the bead');
+  });
+
+  test('poll() swallows a failed read instead of throwing, so one bad tick does not stop the interval', async () => {
+    const watch = new MergeWatch(() => undefined, { mergeCommit: async () => undefined }, () => {});
+    await assert.doesNotReject(() => watch.poll(async () => { throw new Error('bd unavailable'); }));
+  });
+
+  test('startPoll registers an interval that calls poll(); stopPoll clears it', () => {
+    let fn: (() => void) | undefined;
+    let cleared: unknown;
+    const timers = {
+      setInterval: (f: () => void) => {
+        fn = f;
+        return 'handle';
+      },
+      clearInterval: (h: unknown) => {
+        cleared = h;
+      },
+    };
+    const watch = new MergeWatch(() => undefined, { mergeCommit: async () => undefined }, () => {}, timers);
+    watch.startPoll(1000, async () => []);
+    assert.ok(fn, 'startPoll did not register an interval');
+    watch.stopPoll();
+    assert.strictEqual(cleared, 'handle');
+  });
+
+  test('startPoll is idempotent: a second call does not register a second interval', () => {
+    let calls = 0;
+    const timers = {
+      setInterval: () => {
+        calls++;
+        return calls;
+      },
+      clearInterval: () => {
+        /* not exercised here */
+      },
+    };
+    const watch = new MergeWatch(() => undefined, { mergeCommit: async () => undefined }, () => {}, timers);
+    watch.startPoll(1000, async () => []);
+    watch.startPoll(1000, async () => []);
+    assert.strictEqual(calls, 1);
+  });
+});

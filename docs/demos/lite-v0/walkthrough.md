@@ -43,7 +43,7 @@ Relaunch starts a new session for `demo-lang`; it finds the answer, finishes, an
 
 ![Merge, and the bead closes itself](screenshots/06-merged.png)
 
-The human merges `bead/demo-shout` into `main` (here: `git merge --ff-only`) and notes it on the bead. The merge watcher sees the branch reach `main` and closes the bead: "Merged to main in f7951845f8624dc24c7ed01855019c2bcbd39fce; verified before handoff (dispatch-needs-merge).". Known gap: the watcher runs on a bead change, so a merge with no bead write is not noticed until the next one; the demo's note is that write.
+The human merges `bead/demo-shout` into `main` (here: `git merge --ff-only`), with no write to the bead. The merge watcher's safety poll notices the branch reached `main` and closes the bead: "Merged to main in f7951845f8624dc24c7ed01855019c2bcbd39fce; verified before handoff (dispatch-needs-merge).".
 
 ## 7. No acceptance criteria, no launch
 

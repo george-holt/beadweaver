@@ -408,12 +408,16 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   source.startSafetyPoll(CHECK_EVERY_MS);
   void checkMerges();
+  // A plain `git merge` of a held bead's branch writes no bead, so it never changes the snapshot
+  // and never fires onDidChange below; this safety poll catches it within one interval (bw-gtnn).
+  mergeWatch.startPoll(CHECK_EVERY_MS, () => source.get());
 
   context.subscriptions.push(
     source,
     provider,
     source.onDidChange(() => void checkMerges()),
     { dispose: () => stallMonitor.stop() },
+    { dispose: () => mergeWatch.stopPoll() },
     { dispose: () => watching.dispose() },
     store,
     queueProvider,

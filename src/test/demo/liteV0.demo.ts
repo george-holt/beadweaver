@@ -159,14 +159,13 @@ suite('Lite v0 demo', function () {
   test('5. a human merges; the merge watcher closes the bead', async () => {
     const r = spawnSync('git', ['merge', '--ff-only', 'bead/demo-shout'], { cwd: DEMO, encoding: 'utf8' });
     assert.strictEqual(r.status, 0, r.stderr);
-    // The merge watcher runs only when the bead snapshot changes (src/extension.ts, source.onDidChange), and a
-    // bare git merge changes no bead. Until it also watches git, the human's note on the bead is what wakes it.
-    bd('update', 'demo-shout', '--append-notes', 'Merged into main.');
+    // A bare git merge writes no bead; the merge watcher's safety poll (not a bead-change event)
+    // is what notices the branch reached main.
     await until('demo-shout closed by the merge watcher', () => show('demo-shout').status === 'closed');
     await step(
       'Merge, and the bead closes itself',
       '06-merged',
-      `The human merges \`bead/demo-shout\` into \`main\` (here: \`git merge --ff-only\`) and notes it on the bead. The merge watcher sees the branch reach \`main\` and closes the bead: "${show('demo-shout').close_reason ?? ''}". Known gap: the watcher runs on a bead change, so a merge with no bead write is not noticed until the next one; the demo's note is that write.`,
+      `The human merges \`bead/demo-shout\` into \`main\` (here: \`git merge --ff-only\`), with no write to the bead. The merge watcher's safety poll notices the branch reached \`main\` and closes the bead: "${show('demo-shout').close_reason ?? ''}".`,
     );
   });
 

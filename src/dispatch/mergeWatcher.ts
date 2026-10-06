@@ -71,17 +71,57 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
  * a pass queues one trailing pass), and a flagged or error outcome is reported once: a flagged bead
  * is stamped so the next pass skips it, an error is remembered until it changes or goes away.
  */
+export interface MergeWatchTimers {
+  setInterval(fn: () => void, ms: number): unknown;
+  clearInterval(handle: unknown): void;
+}
+
+const defaultTimers: MergeWatchTimers = {
+  setInterval: (fn, ms) => setInterval(fn, ms),
+  clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
+};
+
 export class MergeWatch {
   private running: Promise<void> | undefined;
   private trailing: readonly Issue[] | undefined;
   private reportedErrors = new Map<string, string>();
+  private pollHandle: unknown;
 
   /** @param report called with a human-readable line for each new flagged or error outcome */
   constructor(
     private readonly getBackend: () => MergeBackend | undefined,
     private readonly git: MergeGit,
     private readonly report: (message: string) => void,
+    private readonly timers: MergeWatchTimers = defaultTimers,
   ) {}
+
+  /**
+   * Re-checks on an interval regardless of whether the bead snapshot changed (bw-gtnn): a plain
+   * `git merge` of a held bead's branch writes no bead, so it never changes the snapshot's hash
+   * and never fires the change event `check` is normally driven from. This is the safety net that
+   * still catches it, within one interval.
+   */
+  startPoll(ms: number, getIssues: () => Promise<readonly Issue[]>): void {
+    if (this.pollHandle === undefined) {
+      this.pollHandle = this.timers.setInterval(() => void this.poll(getIssues), ms);
+    }
+  }
+
+  /** One poll tick: read `getIssues` fresh and run a pass over it. Exposed for the scheduler and for tests. */
+  async poll(getIssues: () => Promise<readonly Issue[]>): Promise<void> {
+    try {
+      await this.check(await getIssues());
+    } catch {
+      // an unreadable snapshot is the views' error to show, not the merge watcher's
+    }
+  }
+
+  stopPoll(): void {
+    if (this.pollHandle !== undefined) {
+      this.timers.clearInterval(this.pollHandle);
+      this.pollHandle = undefined;
+    }
+  }
 
   /** Resolves when the pass for `issues` (and any pass queued behind it) is done. */
   check(issues: readonly Issue[]): Promise<void> {
