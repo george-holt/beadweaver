@@ -17,3 +17,6 @@ coverage/
 # Demo screenshot capture storage
 .demo-vscode/
 out/demo/
+
+# Beads / Dolt files (added by bd init)
+*.gate.lock*
