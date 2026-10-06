@@ -11,3 +11,7 @@ out/
 dist/
 *.vsix
 .vscode-test/
+
+# Demo screenshot capture storage
+.demo-vscode/
+out/demo/
