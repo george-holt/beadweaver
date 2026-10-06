@@ -982,3 +982,38 @@ City's own order (no human rank beyond priority).
 
 Revisit if: a demonstrated need for hand-ordering two same-band epics shows up (open a new bead
 rather than reopening this one).
+## Create / update / close issues: a --graph plan file for create, warn-and-confirm for a live session (2026-10-06, bw-1vx.6)
+
+**`bd create`'s title has no safe route onto the command line.** Unlike description/design/notes
+(`--body-file`/`--design-file`/stdin), `bd create --title`/the positional title has no file or
+stdin alternative, and measured directly: Node's `execFile(..., { shell: true })` on Windows does
+**not** safely quote array args for cmd.exe — a title containing `&` or `"` corrupted or split the
+command (confirmed by running it against a real workspace, not just read in docs). `bd create
+--graph <file>` takes a JSON plan (`{"nodes":[{"key","title","type","priority","description"}]}`)
+read from an inert file path instead, so title and description carry any text untouched; confirmed
+against `bw-demo` with `&`, `%`, `"` and a newline in both fields, read back unchanged via `bd show
+--json`. `BdBackend.create` writes this plan to a temp file (cleaned up in a `finally`), runs `bd
+create --graph`, and resolves with `show(id)` as its read-back. The plan's own failure mode:
+`bd create --graph` exits non-zero even for a validation error (e.g. an unknown `type`), with the
+real reason only in its JSON stdout (`{"error": "..."}`), not stderr — `BdBackend` captures stdout
+on a runner rejection too (`execBd` already had `stderr`) and prefers that message over the generic
+exit-code mapping.
+
+**Scope guard for a bead a live Claude session still owns (`claude_session_id` metadata, not
+closed): warn and confirm, not refuse.** Consistent with the existing Hand Back confirmation
+(`dispatch/actions.ts`'s `handBack`) — a human may legitimately need to override a stuck or
+misbehaving session (wrong priority, a status that needs correcting before the session notices) —
+refusing outright would block that with no escape hatch. `IssueActions.write` (shared by
+`setStatus`/`setPriority`/`close`) checks `claudeSessionOf` and asks
+`vscode.window.showWarningMessage(..., { modal: true }, 'Continue')`; declining cancels without
+writing or refreshing. Create has no equivalent check (nothing exists yet to claim).
+
+**Layering**: `views/issueActions.ts` (`IssueActions`, `collectCreateIssueInput`) is the
+backend-and-UI-port-injected writer, framework-free and unit-tested directly (mirrors
+`dispatch/actions.ts`'s `DispatchActions`); `views/issueCommands.ts` is the thin `vscode` wiring
+(prompts, QuickPicks, command registration), mirroring `dispatchCommands.ts` and left untested at
+the command-registration layer the same way that file is.
+
+Revisit if: `bd create` gains a title-file/stdin flag (the `--graph` route could then be dropped
+for the simpler one), or a scope guard is wanted for *create* once something can claim a
+not-yet-created bead (it cannot today).

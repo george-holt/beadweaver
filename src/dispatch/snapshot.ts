@@ -216,6 +216,7 @@ export function snapshotBackend(source: SnapshotSource, real: IssueBackend | und
     list: () => source.get(),
     ready: () => source.getReady(),
     show: async (id) => (await source.get()).find((i) => i.id === id) ?? real.show(id),
+    create: (input) => then(real.create(input)),
     addLabel: (id, label) => then(real.addLabel(id, label)),
     removeLabel: (id, label) => then(real.removeLabel(id, label)),
     setMetadata: (id, key, value) => then(real.setMetadata(id, key, value)),

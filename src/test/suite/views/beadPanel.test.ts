@@ -10,7 +10,7 @@ function issue(id: string, over: Partial<Issue> = {}): Issue {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const backendOf = (show: (id: string) => Promise<Issue>): IssueBackend => ({
-  list: async () => [], show, ready: async () => [],
+  list: async () => [], show, ready: async () => [], create: async () => { throw new Error('unused'); },
   addLabel: async () => {}, removeLabel: async () => {}, setMetadata: async () => {}, unsetMetadata: async () => {}, setStatus: async () => {}, setPriority: async () => {}, appendNotes: async () => {}, close: async () => {},
 });
 const tabs = () =>

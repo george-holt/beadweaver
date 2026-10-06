@@ -19,7 +19,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | List: user-defined groups | `bw-1vx.10` | 1vx.9 |
 | Ready-work view (`bd ready`) | `bw-1vx.4` | 1vx.2 |
 | Issue detail panel | `bw-1vx.5` | 1vx.2 |
-| Create / update / close issues | `bw-1vx.6` | 1vx.2 |
+| Create / update / close issues *(built)* | `bw-1vx.6` | 1vx.2 |
 | Demo of the user-visible result (epic rule) | `bw-1vx.7` | 1vx.3–1vx.6 |
 
 The bead store is authoritative for status and scope; this table is a map,

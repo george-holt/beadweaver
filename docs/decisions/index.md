@@ -32,6 +32,8 @@ line here whenever you add an entry. The standing reference is
 - [Snapshot `ready` now models `waits-for`/`conditional-blocks`; live comparison blocked by this machine's Dolt server (2026-10-06, bw-hhfj)](product.md#snapshot-ready-now-models-waits-forconditional-blocks-live-comparison-blocked-by-this-machines-dolt-server-2026-10-06-bw-hhfj)
 - [Shared-server lifecycle: ensureReady starts a down server; nothing stops it on editor close (2026-10-06, bw-gmdc)](product.md#shared-server-lifecycle-ensureready-starts-a-down-server-nothing-stops-it-on-editor-close-2026-10-06-bw-gmdc)
 - [Dispatch slot and held tiles: one needs-attention split, not per-state marks (2026-10-06, bw-fnjd)](product.md#dispatch-slot-and-held-tiles-one-needs-attention-split-not-per-state-marks-2026-10-06-bw-fnjd)
+- [Session cap default raised to 30 (2026-10-05, bw-dfub)](product.md#session-cap-default-raised-to-30-2026-10-05-bw-dfub)
+- [Create / update / close issues: a --graph plan file for create, warn-and-confirm for a live session (2026-10-06, bw-1vx.6)](product.md#create--update--close-issues-a---graph-plan-file-for-create-warn-and-confirm-for-a-live-session-2026-10-06-bw-1vx6)
 
 ## Process, tooling and workflow (process.md)
 

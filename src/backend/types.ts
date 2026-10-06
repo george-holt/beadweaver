@@ -3,6 +3,13 @@ export interface Dependency {
   type: string;
 }
 
+export interface CreateIssueInput {
+  title: string;
+  issueType: string;
+  priority: number;
+  description?: string;
+}
+
 export interface Issue {
   id: string;
   title: string;
@@ -27,6 +34,8 @@ export interface IssueBackend {
   list(): Promise<Issue[]>;
   show(id: string): Promise<Issue>;
   ready(): Promise<Issue[]>;
+  /** Creates an issue and resolves with it read back; title and description carry any text (bw-1vx.6). */
+  create(input: CreateIssueInput): Promise<Issue>;
   /**
    * Writes. Each resolves only once bd's own response confirms the change (read-back); a response
    * that disagrees rejects with `bad-output`, and an unknown id with `command-failed`.

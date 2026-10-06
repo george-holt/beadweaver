@@ -191,6 +191,24 @@
       {
         "command": "beadweaver.enableSnapshotReads",
         "title": "Beadweaver: Enable Fast Snapshot Reads"
+      },
+      {
+        "command": "beadweaver.createIssue",
+        "title": "Beadweaver: Create Issue…",
+        "icon": "$(add)"
+      },
+      {
+        "command": "beadweaver.setIssueStatus",
+        "title": "Beadweaver: Set Issue Status…"
+      },
+      {
+        "command": "beadweaver.setIssuePriority",
+        "title": "Beadweaver: Set Issue Priority…"
+      },
+      {
+        "command": "beadweaver.closeIssue",
+        "title": "Beadweaver: Close Issue…",
+        "icon": "$(check)"
       }
     ],
     "configuration": {
@@ -391,14 +409,19 @@
           "group": "navigation@2"
         },
         {
-          "command": "beadweaver.openIssuesList",
+          "command": "beadweaver.createIssue",
           "when": "view == beadweaver.issues",
           "group": "navigation@1"
         },
         {
-          "command": "beadweaver.refreshIssues",
+          "command": "beadweaver.openIssuesList",
           "when": "view == beadweaver.issues",
           "group": "navigation@2"
+        },
+        {
+          "command": "beadweaver.refreshIssues",
+          "when": "view == beadweaver.issues",
+          "group": "navigation@3"
         },
         {
           "command": "beadweaver.openDispatch",
@@ -548,6 +571,21 @@
           "command": "beadweaver.copyBeadId",
           "when": "(view == beadweaver.queue || view == beadweaver.sessions || view == beadweaver.epics || view == beadweaver.issues || view == beadweaver.needsYou) && viewItem != epicBand && viewItem != statusGroup",
           "group": "9_copy@1"
+        },
+        {
+          "command": "beadweaver.setIssueStatus",
+          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
+          "group": "2_act@1"
+        },
+        {
+          "command": "beadweaver.setIssuePriority",
+          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
+          "group": "2_act@2"
+        },
+        {
+          "command": "beadweaver.closeIssue",
+          "when": "view == beadweaver.issues && viewItem == issue.open",
+          "group": "2_act@3"
         }
       ]
     }

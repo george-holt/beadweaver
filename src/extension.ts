@@ -23,6 +23,7 @@ import { gitMergeGit } from './dispatch/mergeGit';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
+import { CreateIssueInput } from './backend/types';
 import { BeadPanel } from './views/beadPanel';
 import { DraftsPanel } from './views/draftsPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
@@ -37,6 +38,8 @@ import { registerDispatchStatus } from './views/dispatchStatus';
 import { answerQuestion } from './views/inboxAnswer';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { idOf, registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
+import { IssueActions, IssueActionsBackend } from './views/issueActions';
+import { registerIssueCommands, vscodeIssueActionsUi } from './views/issueCommands';
 
 /** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
 function rootOf(folder: vscode.WorkspaceFolder): vscode.Uri {
@@ -263,25 +266,31 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     takeover: (id) => requireLauncher().takeover(id),
   };
   // Fresh reads and writes, resolved per call: the workspace folder can change after activation.
-  const freshBackend = (): ActionsBackend => {
-    const real = () => {
-      const b = getRealBackend();
-      if (!b) {
-        throw new Error('No folder is open');
-      }
-      return b;
-    };
-    return {
-      show: (id) => real().show(id),
-      removeLabel: (id, label) => real().removeLabel(id, label),
-      unsetMetadata: (id, key) => real().unsetMetadata(id, key),
-      setPriority: (id, priority) => real().setPriority(id, priority),
-      appendNotes: (id, text) => real().appendNotes(id, text),
-      setStatus: (id, status) => real().setStatus(id, status),
-    };
+  const requireRealBackend = () => {
+    const b = getRealBackend();
+    if (!b) {
+      throw new Error('No folder is open');
+    }
+    return b;
   };
+  const freshBackend = (): ActionsBackend => ({
+    show: (id) => requireRealBackend().show(id),
+    removeLabel: (id, label) => requireRealBackend().removeLabel(id, label),
+    unsetMetadata: (id, key) => requireRealBackend().unsetMetadata(id, key),
+    setPriority: (id, priority) => requireRealBackend().setPriority(id, priority),
+    appendNotes: (id, text) => requireRealBackend().appendNotes(id, text),
+    setStatus: (id, status) => requireRealBackend().setStatus(id, status),
+  });
   const refresh = () => void source.refresh();
   const actions = new DispatchActions({ launcher, backend: freshBackend(), ui: vscodeActionsUi, model: () => store.model, refresh, epicBaseline: () => store.epicBaselineMap() });
+  // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
+  const issueActionsBackend: IssueActionsBackend = {
+    create: (input: CreateIssueInput) => requireRealBackend().create(input),
+    setStatus: (id, status) => requireRealBackend().setStatus(id, status),
+    setPriority: (id, priority) => requireRealBackend().setPriority(id, priority),
+    close: (id, reason) => requireRealBackend().close(id, reason),
+  };
+  const issueActions = new IssueActions({ backend: issueActionsBackend, ui: vscodeIssueActionsUi, refresh });
   // Merge watcher: each snapshot change (the .beads watcher and the safety poll both feed it) checks held beads' branches against main.
   const mergeWatch = new MergeWatch(
     getBackend,
@@ -464,6 +473,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       },
       copy: (text) => vscode.env.clipboard.writeText(text),
     }),
+    ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions }),
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(rebind),
     vscode.workspace.onDidChangeConfiguration((e) => {

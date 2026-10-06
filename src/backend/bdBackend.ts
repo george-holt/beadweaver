@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { classifyBdFailure } from './storageProfile';
-import { BackendError, Issue, IssueBackend } from './types';
+import { BackendError, CreateIssueInput, Issue, IssueBackend } from './types';
 
 /** cmd.exe's exit code for an unknown command. */
 const WINDOWS_COMMAND_NOT_FOUND = 9009;
@@ -52,6 +52,55 @@ export class BdBackend implements IssueBackend {
 
   ready(): Promise<Issue[]> {
     return this.query(['ready', '--json', '--exclude-type=epic,decision']);
+  }
+
+  /**
+   * `bd create` has no stdin/file route for its title (unlike description), and on Windows the
+   * shell runner does not safely quote command-line args (confirmed: `&`/`"` in a title corrupts
+   * or splits the command). So title and description go in a `--graph` plan file instead, inert
+   * on the command line; `bd create --graph` creates from that file untouched by shell quoting.
+   */
+  async create(input: CreateIssueInput): Promise<Issue> {
+    const title = input.title.trim();
+    if (title === '') {
+      throw new BackendError('command-failed', 'Title is required');
+    }
+    if (!Number.isInteger(input.priority) || input.priority < 0 || input.priority > 4) {
+      throw new BackendError('command-failed', `Not a valid priority: ${input.priority}`);
+    }
+    if (!fs.existsSync(path.join(this.root, '.beads'))) {
+      throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-create-'));
+    try {
+      const file = path.join(dir, 'graph.json');
+      const node: Record<string, unknown> = { key: 'n1', title, type: input.issueType, priority: input.priority };
+      const description = input.description?.trim();
+      if (description) {
+        node.description = description;
+      }
+      fs.writeFileSync(file, JSON.stringify({ nodes: [node] }));
+      let stdout: string;
+      try {
+        ({ stdout } = await this.run(['create', '--graph', file, '--json'], this.root, undefined, await this.env?.()));
+      } catch (err) {
+        throw this.createError(err);
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(stdout);
+      } catch {
+        throw new BackendError('bad-output', 'bd create did not emit JSON');
+      }
+      const result = parsed as { ids?: Record<string, string>; error?: string };
+      const id = result.ids?.n1;
+      if (!id) {
+        throw new BackendError('bad-output', `bd create did not confirm the new issue${result.error ? `: ${result.error}` : ''}`);
+      }
+      return this.show(id);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   async addLabel(id: string, label: string): Promise<void> {
@@ -152,20 +201,7 @@ export class BdBackend implements IssueBackend {
     try {
       ({ stdout } = await this.run(args, this.root, stdin, await this.env?.()));
     } catch (err) {
-      const e = err as { code?: string | number; message: string; stderr?: string };
-      if (e.code === 'ENOENT' || e.code === WINDOWS_COMMAND_NOT_FOUND) {
-        throw new BackendError('bd-missing', 'The bd CLI was not found on PATH');
-      }
-      if (e.stderr?.includes('PROJECT IDENTITY MISMATCH')) {
-        const dbId = /database project ID:\s*(\S+)/i.exec(e.stderr)?.[1];
-        throw new BackendError(
-          'identity-mismatch',
-          `Another project now owns this folder's Beads database${dbId ? ` (database project ID ${dbId})` : ''}, so bd refuses to connect. ` +
-            `Folders sharing one database name on a shared Dolt server lock each other out; give one its own with bd init --database <name>.`,
-        );
-      }
-      const text = e.stderr || e.message;
-      throw new BackendError(classifyBdFailure(text) ?? 'command-failed', `bd ${args.join(' ')} failed: ${text}`);
+      throw this.execError(err, args);
     }
     let parsed: unknown;
     try {
@@ -181,13 +217,47 @@ export class BdBackend implements IssueBackend {
     }
     return parsed;
   }
+
+  /** Maps a runner rejection (ENOENT, identity mismatch, a classified or generic failure) to a `BackendError`. */
+  private execError(err: unknown, args: string[]): BackendError {
+    const e = err as { code?: string | number; message: string; stderr?: string };
+    if (e.code === 'ENOENT' || e.code === WINDOWS_COMMAND_NOT_FOUND) {
+      return new BackendError('bd-missing', 'The bd CLI was not found on PATH');
+    }
+    if (e.stderr?.includes('PROJECT IDENTITY MISMATCH')) {
+      const dbId = /database project ID:\s*(\S+)/i.exec(e.stderr)?.[1];
+      return new BackendError(
+        'identity-mismatch',
+        `Another project now owns this folder's Beads database${dbId ? ` (database project ID ${dbId})` : ''}, so bd refuses to connect. ` +
+          `Folders sharing one database name on a shared Dolt server lock each other out; give one its own with bd init --database <name>.`,
+      );
+    }
+    const text = e.stderr || e.message;
+    return new BackendError(classifyBdFailure(text) ?? 'command-failed', `bd ${args.join(' ')} failed: ${text}`);
+  }
+
+  /** `bd create --graph` fails non-zero even for a plan-validation error; its own `{error}` in stdout is more specific than exit noise. */
+  private createError(err: unknown): BackendError {
+    const e = err as { stdout?: string };
+    if (typeof e.stdout === 'string') {
+      try {
+        const parsed = JSON.parse(e.stdout) as { error?: string };
+        if (parsed.error) {
+          return new BackendError('command-failed', `bd create failed: ${parsed.error}`);
+        }
+      } catch {
+        // not JSON: fall through to the generic mapping
+      }
+    }
+    return this.execError(err, ['create']);
+  }
 }
 
 /** Real runner: spawns bd (via the shell on Windows, where bd is a .cmd shim). Rejects with the execFile error (code, stderr). */
 export const execBd: BdRunner = (args, cwd, stdin, env) =>
   new Promise((resolve, reject) => {
     const child = execFile('bd', args, { cwd, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: env ? { ...process.env, ...env } : process.env }, (err, stdout, stderr) =>
-      err ? reject(Object.assign(err, { stderr })) : resolve({ stdout }),
+      err ? reject(Object.assign(err, { stderr, stdout })) : resolve({ stdout }),
     );
     child.stdin?.end(stdin ?? '');
   });

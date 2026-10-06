@@ -24,6 +24,9 @@ class FakeBackend implements IssueBackend {
   async ready(): Promise<Issue[]> {
     return [];
   }
+  async create(): Promise<Issue> {
+    throw new Error('unused');
+  }
   async addLabel(): Promise<void> {}
   async removeLabel(): Promise<void> {}
   async setMetadata(): Promise<void> {}

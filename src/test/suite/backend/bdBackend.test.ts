@@ -111,6 +111,118 @@ suite('BdBackend', () => {
     assert.strictEqual(calls.length, 0);
   });
 
+  suite('create', () => {
+    const graphResult = (over: object = {}) => JSON.stringify({ ids: { n1: 'bw-9' }, ...over });
+
+    /** Records the --graph plan file's content (parsed) alongside the args, and answers `show bw-9` with `issue`. */
+    function recorder(stdout: string, issue: object = { ...rawIssue, id: 'bw-9' }) {
+      const calls: { args: string[] }[] = [];
+      let plan: { nodes: { key: string; title: string; type: string; priority: number; description?: string }[] } | undefined;
+      const run: BdRunner = async (args) => {
+        calls.push({ args });
+        if (args[0] === 'show') {
+          return { stdout: JSON.stringify([issue]) };
+        }
+        const file = args[args.indexOf('--graph') + 1];
+        plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+        return { stdout };
+      };
+      return { calls, run, plan: () => plan };
+    }
+
+    test('writes title, type, priority and description into a --graph plan file, never on the command line', async () => {
+      const r = recorder(graphResult());
+      const issue = await new BdBackend(workspace(), r.run).create({ title: 'Ship it & "go"', issueType: 'feature', priority: 1, description: 'uses % and &' });
+      assert.strictEqual(issue.id, 'bw-9');
+      assert.deepStrictEqual(r.calls[0].args.slice(0, 2), ['create', '--graph']);
+      assert.ok(!r.calls[0].args.some((a) => a.includes('&') || a.includes('"')), 'the title never reaches the command line');
+      assert.deepStrictEqual(r.plan(), { nodes: [{ key: 'n1', title: 'Ship it & "go"', type: 'feature', priority: 1, description: 'uses % and &' }] });
+      assert.deepStrictEqual(r.calls[1].args, ['show', 'bw-9', '--json']);
+    });
+
+    test('omits description when not given', async () => {
+      const r = recorder(graphResult());
+      await new BdBackend(workspace(), r.run).create({ title: 'No description', issueType: 'task', priority: 2 });
+      assert.deepStrictEqual(r.plan()?.nodes[0], { key: 'n1', title: 'No description', type: 'task', priority: 2 });
+    });
+
+    test('rejects an empty or blank title without running bd', async () => {
+      const r = recorder(graphResult());
+      await assert.rejects(new BdBackend(workspace(), r.run).create({ title: '   ', issueType: 'task', priority: 2 }), (e: BackendError) => e.kind === 'command-failed');
+      assert.strictEqual(r.calls.length, 0);
+    });
+
+    test('rejects an out-of-range priority without running bd', async () => {
+      const r = recorder(graphResult());
+      await assert.rejects(new BdBackend(workspace(), r.run).create({ title: 'x', issueType: 'task', priority: 9 }), (e: BackendError) => e.kind === 'command-failed');
+      assert.strictEqual(r.calls.length, 0);
+    });
+
+    test('rejects with no-workspace when the root has no .beads, without running bd', async () => {
+      const calls: string[][] = [];
+      const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-bare-'));
+      await assert.rejects(new BdBackend(bare, fakeRunner('[]', calls)).create({ title: 'x', issueType: 'task', priority: 2 }), (e: BackendError) => e.kind === 'no-workspace');
+      assert.strictEqual(calls.length, 0);
+    });
+
+    test('a plan-validation error (non-zero exit, {error} in stdout) surfaces that message as command-failed', async () => {
+      const run: BdRunner = async () => {
+        throw Object.assign(new Error('exit 1'), { code: 1, stderr: '', stdout: JSON.stringify({ error: 'invalid type "bogus"' }) });
+      };
+      await assert.rejects(
+        new BdBackend(workspace(), run).create({ title: 'x', issueType: 'bogus', priority: 2 }),
+        (e: BackendError) => e.kind === 'command-failed' && e.message.includes('invalid type "bogus"'),
+      );
+    });
+
+    test('a runner failure with no parseable stdout falls back to the generic mapping (stderr)', async () => {
+      const run: BdRunner = async () => {
+        throw Object.assign(new Error('exit 1'), { code: 1, stderr: 'disk full' });
+      };
+      await assert.rejects(
+        new BdBackend(workspace(), run).create({ title: 'x', issueType: 'task', priority: 2 }),
+        (e: BackendError) => e.kind === 'command-failed' && e.message.includes('disk full'),
+      );
+    });
+
+    test('rejects with bd-missing when the runner reports ENOENT', async () => {
+      const run: BdRunner = async () => {
+        throw Object.assign(new Error('spawn bd ENOENT'), { code: 'ENOENT' });
+      };
+      await assert.rejects(new BdBackend(workspace(), run).create({ title: 'x', issueType: 'task', priority: 2 }), (e: BackendError) => e.kind === 'bd-missing');
+    });
+
+    test('bad-output when bd emits neither ids nor error', async () => {
+      const r = recorder(JSON.stringify({ schema_version: 1 }));
+      await assert.rejects(new BdBackend(workspace(), r.run).create({ title: 'x', issueType: 'task', priority: 2 }), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    test('bad-output when stdout is not JSON', async () => {
+      const r = recorder('not json');
+      await assert.rejects(new BdBackend(workspace(), r.run).create({ title: 'x', issueType: 'task', priority: 2 }), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    test('the temp plan file is removed after create, success or failure', async () => {
+      let file = '';
+      const run: BdRunner = async (args) => {
+        if (args[0] === 'show') {
+          return { stdout: JSON.stringify([{ ...rawIssue, id: 'bw-9' }]) };
+        }
+        file = args[args.indexOf('--graph') + 1];
+        return { stdout: graphResult() };
+      };
+      await new BdBackend(workspace(), run).create({ title: 'x', issueType: 'task', priority: 2 });
+      assert.ok(!fs.existsSync(file), 'removed on success');
+
+      const failing: BdRunner = async (args) => {
+        file = args[args.indexOf('--graph') + 1];
+        throw Object.assign(new Error('exit 1'), { code: 1, stderr: 'boom' });
+      };
+      await assert.rejects(new BdBackend(workspace(), failing).create({ title: 'x', issueType: 'task', priority: 2 }));
+      assert.ok(!fs.existsSync(file), 'removed on failure too');
+    });
+  });
+
   suite('writes', () => {
     const labelResult = (status: string) => JSON.stringify([{ issue_id: 'bw-1', label: 'draft', status }]);
     const issueResult = (over: object) => JSON.stringify([{ ...rawIssue, ...over }]);
