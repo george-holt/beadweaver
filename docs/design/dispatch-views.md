@@ -225,6 +225,15 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   it (`● IN SESSION`, `ELIGIBLE · #3`).
 - **Fonts.** Map to `--vscode-font-family` / `--vscode-editor-font-family`, as the handoff says.
 
+### Context menus on beads
+
+Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (list, graph tiles, planner,
+slot and held strips, bead column) or the bead panel's header opens VS Code's native menu: Open Bead and
+Copy ID always; Sling for eligible beads; Attach for a live session (or a failed/yours bead, as the bead
+column's named fix); Relaunch, Open Diff and Hand Back for held beads in the matching state; Approve for
+a draft. Mechanism, state table and refusals: [decision](../decisions/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp).
+New bead elements in the not-yet-built views adopt the same attribute (`beadContext.ts`).
+
 ## 6. Concerns
 
 - **C1 — Built footprint enforcement must come out first.** Today the launcher refuses any bead

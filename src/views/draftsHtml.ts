@@ -1,4 +1,5 @@
 import { DraftItem } from './draftsModel';
+import { contextAttr } from './beadContext';
 import { esc, ZOOM_SOURCE } from './html';
 
 const STYLE = `
@@ -29,7 +30,7 @@ export function renderDrafts(drafts: readonly DraftItem[], nonce?: string): stri
   const rows = drafts
     .map(
       (i) =>
-        `<li><code>${esc(i.id)}</code> ${esc(i.title)} <span class="muted">(${esc(i.type)}${i.parent ? `, under <code>${esc(i.parent)}</code>` : ''})</span>${nonce ? `<button data-approve="${esc(i.id)}">Approve</button>` : ''}</li>`,
+        `<li${contextAttr(i.id, 'draft')}><code>${esc(i.id)}</code> ${esc(i.title)} <span class="muted">(${esc(i.type)}${i.parent ? `, under <code>${esc(i.parent)}</code>` : ''})</span>${nonce ? `<button data-approve="${esc(i.id)}">Approve</button>` : ''}</li>`,
     )
     .join('');
   return `<!DOCTYPE html>

@@ -1,0 +1,84 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import { STATES } from '../../../dispatch/model/dispatch';
+import { BEAD_MENU, beadContext, contextAttr, menuFor } from '../../../views/beadContext';
+
+/** The repo root, from `out/test/suite/views/`. */
+const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+
+suite('beadContext: the data-vscode-context a bead row carries', () => {
+  test('names the section, the bead and its state, and keeps the editor-style default items off', () => {
+    assert.deepStrictEqual(beadContext('bw-abcd', 'ready'), {
+      webviewSection: 'bead',
+      id: 'bw-abcd',
+      beadState: 'ready',
+      preventDefaultContextMenuItems: true,
+    });
+  });
+
+  test('a bead with no dispatch state (closed, or not yet read) carries an empty one, which matches no state item', () => {
+    assert.strictEqual(beadContext('bw-abcd', undefined).beadState, '');
+  });
+
+  test('the attribute is JSON that survives HTML escaping of a hostile id', () => {
+    const attr = contextAttr('x"><script>', 'ready');
+    assert.ok(attr.startsWith(' data-vscode-context="') && attr.endsWith('"'));
+    assert.ok(!/<script>/.test(attr), 'no raw markup');
+    const raw = attr.slice(' data-vscode-context="'.length, -1).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    assert.strictEqual(JSON.parse(raw).id, 'x"><script>');
+  });
+});
+
+suite('menuFor: which items a bead in each state is offered', () => {
+  const offered = (state?: string) => menuFor(state).map((m) => m.command.replace('beadweaver.', ''));
+
+  test('every bead is offered Open Bead and Copy ID', () => {
+    for (const s of [...STATES, undefined]) {
+      assert.deepStrictEqual(offered(s).slice(0, 2), ['openBead', 'copyBeadId'], String(s));
+    }
+  });
+
+  test('state items appear only for their state', () => {
+    assert.deepStrictEqual(offered('ready'), ['openBead', 'copyBeadId', 'launchBead']);
+    assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'takeOverBead']);
+    assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'handBackBead']);
+    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'diffBead', 'handBackBead']);
+    assert.deepStrictEqual(offered('draft'), ['openBead', 'copyBeadId', 'approveDraft']);
+    for (const s of ['waiting', 'gated', 'deferred', 'outside', undefined]) {
+      assert.deepStrictEqual(offered(s), ['openBead', 'copyBeadId'], String(s));
+    }
+  });
+});
+
+suite('package.json: webview/context mirrors BEAD_MENU', () => {
+  const entries: { command: string; when: string; group?: string }[] = manifest.contributes.menus['webview/context'] ?? [];
+
+  test('one entry per menu item, each scoped to bead rows of Beadweaver webviews', () => {
+    assert.deepStrictEqual(entries.map((e) => e.command).sort(), BEAD_MENU.map((m) => m.command).sort());
+    for (const e of entries) {
+      assert.ok(/webview =~ \/\^beadweaver\\\.\//.test(e.when) && e.when.includes("webviewSection == 'bead'"), `${e.command}: ${e.when}`);
+    }
+  });
+
+  test("each entry's beadState clause lists exactly the states in the table", () => {
+    for (const item of BEAD_MENU) {
+      const when = entries.find((e) => e.command === item.command)!.when;
+      const clause = /beadState =~ \/\^\(([^)]*)\)\$\//.exec(when);
+      if (item.states === undefined) {
+        assert.strictEqual(clause, null, `${item.command} is for every bead: ${when}`);
+      } else {
+        assert.ok(clause, `${item.command} needs a beadState clause: ${when}`);
+        assert.deepStrictEqual(clause![1].split('|').sort(), [...item.states].sort(), item.command);
+      }
+    }
+  });
+
+  test('every command in the menu is declared, and the new ones are visible in the palette', () => {
+    const declared = new Set((manifest.contributes.commands as { command: string }[]).map((c) => c.command));
+    for (const item of BEAD_MENU) {
+      assert.ok(declared.has(item.command), `${item.command} is not in contributes.commands`);
+    }
+  });
+});

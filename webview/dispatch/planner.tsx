@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { DispatchView } from '../../src/views/dispatchPanelModel';
+import { contextProps } from '../../src/views/beadContext';
 import { editBatch } from '../../src/views/dispatchPanelModel';
 import './planner.css';
 
@@ -42,12 +43,12 @@ export function Planner({
       </h2>
       <div class="strip planner-slots" aria-label="Slot cards">
         {inSession.map((c) => (
-          <button key={c.id} class="cell slot in-session" aria-pressed={c.id === selectedId} title={`${c.id}: ${c.title}`} onClick={() => onPick(c.id!)}>
+          <button key={c.id} class="cell slot in-session" aria-pressed={c.id === selectedId} title={`${c.id}: ${c.title}`} {...contextProps(c.id!, c.state)} onClick={() => onPick(c.id!)}>
             ● {c.id}
           </button>
         ))}
         {batch.map((id) => (
-          <button key={id} class="cell slot batch" aria-pressed={id === selectedId} title={`${id}: ${title.get(id) ?? ''}`} onClick={() => onPick(id)}>
+          <button key={id} class="cell slot batch" aria-pressed={id === selectedId} title={`${id}: ${title.get(id) ?? ''}`} {...contextProps(id, 'ready')} onClick={() => onPick(id)}>
             ▸ {id} <span class="meta">batch</span>
           </button>
         ))}
@@ -65,6 +66,7 @@ export function Planner({
               class={`cell hatch${h.stale ? ' stale' : ''}`}
               aria-pressed={h.id === selectedId}
               title={`${h.id}: ${h.title}${h.stale ? ' (stale)' : ''}`}
+              {...contextProps(h.id, h.state)}
               onClick={() => onPick(h.id)}
             >
               ◌ {h.id}
@@ -91,7 +93,7 @@ export function Planner({
               const epic = c.epicId ? epicOf.get(c.epicId) : undefined;
               const chosen = inBatch.has(c.id);
               return (
-                <tr key={c.id} class={chosen ? 'chosen' : ''} aria-selected={c.id === selectedId}>
+                <tr key={c.id} class={chosen ? 'chosen' : ''} aria-selected={c.id === selectedId} {...contextProps(c.id, 'ready')}>
                   <td>{c.rank}</td>
                   <td>P{c.effectivePriority}</td>
                   <td>

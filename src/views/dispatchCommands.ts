@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { DispatchActions } from '../dispatch/actions';
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
+import { staleReason } from './beadMenuActions';
 import { BeadNode, CandidateKind, commandCandidates } from './dispatchTreeModel';
 
 export interface CommandDeps {
@@ -15,10 +16,19 @@ export interface CommandDeps {
   refresh(): void;
   /** Record `text` as the human's answer in the bead's notes and read it back (`answerQuestion`). */
   answer(id: string, text: string): Promise<void>;
+  /** Approve `id` if a fresh read still shows it a draft (`approveDraft`). */
+  approve(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Show the diff of the branch `id` records now, if a fresh read still shows it awaiting merge (`diffBead`). */
+  openDiff(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Put `text` on the clipboard (`copyBeadId`). */
+  copy(text: string): Thenable<void>;
 }
 
-/** A command's bead argument: a tree node, a bare id, or nothing (palette), in which case a ranked QuickPick asks. */
-type BeadArg = string | { id: string } | undefined;
+/**
+ * A command's bead argument: a tree node, a bare id, the `data-vscode-context` of a webview row (its `beadState` is the
+ * state the page drew it in), or nothing (palette), in which case a ranked QuickPick asks.
+ */
+type BeadArg = string | { id: string; beadState?: string } | undefined;
 
 const idOf = (arg: BeadArg): string | undefined => (typeof arg === 'string' ? arg : arg && typeof arg.id === 'string' ? arg.id : undefined);
 
@@ -31,6 +41,8 @@ const NOTHING: Record<CandidateKind, string> = {
   relaunch: 'No bead is session-lost or waiting on an answer.',
   handBack: 'No bead is held by the dispatcher.',
   answer: 'No bead is waiting on an answer.',
+  diff: 'No bead is awaiting merge.',
+  approve: 'No drafts to approve.',
   show: 'No beads.',
 };
 
@@ -45,6 +57,13 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
   const pick = async (arg: BeadArg, kind: CandidateKind, placeHolder: string): Promise<string | undefined> => {
     const given = idOf(arg);
     if (given) {
+      // From a webview menu: the bead may have moved on since the page was drawn.
+      const drawn = typeof arg === 'object' ? arg.beadState : undefined;
+      const why = drawn ? staleReason(given, drawn, store.model?.items.find((i) => i.id === given)?.state) : undefined;
+      if (why) {
+        void vscode.window.showWarningMessage(why);
+        return undefined;
+      }
       return given;
     }
     const model = store.model;
@@ -195,6 +214,25 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         void vscode.window.showErrorMessage(`Answer to ${id} failed: ${(err as Error).message}`);
       } finally {
         deps.refresh();
+      }
+    }),
+    reg('copyBeadId', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'show', 'Copy the id of which bead?');
+      if (id) {
+        await deps.copy(id);
+        void vscode.window.setStatusBarMessage(`Copied ${id}`, 3000);
+      }
+    }),
+    reg('diffBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'diff', 'Open the diff of which bead?');
+      if (id) {
+        await run('No diff:', id, () => deps.openDiff(id));
+      }
+    }),
+    reg('approveDraft', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'approve', 'Approve which draft?');
+      if (id) {
+        await run('Not approved:', id, () => deps.approve(id));
       }
     }),
     reg('showBead', async (arg?: BeadArg) => {

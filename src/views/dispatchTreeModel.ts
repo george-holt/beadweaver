@@ -145,13 +145,14 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBack' | 'answer' | 'show';
+export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBack' | 'answer' | 'diff' | 'approve' | 'show';
 
 /** The ranked QuickPick behind each command: only the beads the command can act on, best first. */
 export function commandCandidates(model: DispatchModel, kind: CandidateKind): BeadNode[] {
   const sessions = sessionNodes(model);
   const stateOf = new Map(model.items.map((i) => [i.id, i.state]));
   const withState = (...states: DispatchState[]): BeadNode[] => sessions.filter((n) => states.includes(stateOf.get(n.id)!));
+  const plain = (i: DispatchItem): BeadNode => ({ id: i.id, label: `${i.id} ${i.title}`, description: i.state, tooltip: tooltip(i), contextValue: 'bead' });
   switch (kind) {
     case 'sling':
       return queueNodes(model);
@@ -161,6 +162,10 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       return withState('session-lost', 'needs-input');
     case 'answer':
       return withState('needs-input');
+    case 'diff':
+      return withState('awaiting-merge');
+    case 'approve':
+      return model.items.filter((i) => i.state === 'draft').map(plain);
     case 'handBack':
       return sessions.filter((n) => stateOf.get(n.id) !== 'outside');
     case 'show': {
@@ -169,13 +174,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       const rest = model.items
         .filter((i) => !shown.has(i.id))
         .sort((a, b) => a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-        .map((i): BeadNode => ({
-          id: i.id,
-          label: `${i.id} ${i.title}`,
-          description: i.state,
-          tooltip: tooltip(i),
-          contextValue: 'bead',
-        }));
+        .map(plain);
       return [...queue, ...sessions, ...rest];
     }
   }

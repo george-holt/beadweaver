@@ -1,5 +1,6 @@
 import { Issue } from '../backend/types';
 import { claudeSessionOf, isActiveStatus, relativeAge, rowVisible } from './issuesListModel';
+import { contextAttr } from './beadContext';
 import { esc, ZOOM_SOURCE } from './html';
 import { statusRank } from './issuesTree';
 
@@ -118,7 +119,7 @@ const SCRIPT = `
 
 const statusClass = (s: string) => s.replace(/[^a-z0-9_-]/gi, '-');
 
-function row(i: Issue, now: number): string {
+function row(i: Issue, now: number, stateOf: StateOf): string {
   const session = claudeSessionOf(i);
   const updated = i.updatedAt ?? '';
   const cells: string[] = [
@@ -131,10 +132,10 @@ function row(i: Issue, now: number): string {
     `<td class="assignee" data-v="${esc(i.assignee ?? '')}">${esc(i.assignee ?? '')}</td>`,
     `<td class="updated" data-v="${esc(updated)}" title="${esc(updated)}">${esc(relativeAge(i.updatedAt, now))}</td>`,
   ];
-  return `<tr data-id="${esc(i.id)}" data-status="${esc(i.status)}" data-text="${esc(`${i.id} ${i.title}`.toLowerCase())}">${cells.join('')}</tr>`;
+  return `<tr data-id="${esc(i.id)}" data-status="${esc(i.status)}" data-text="${esc(`${i.id} ${i.title}`.toLowerCase())}"${contextAttr(i.id, stateOf(i.id))}>${cells.join('')}</tr>`;
 }
 
-function body(state: ListState, now: number): string {
+function body(state: ListState, now: number, stateOf: StateOf): string {
   if (state.kind === 'message') {
     return `<p class="muted">${esc(state.text)}</p>`;
   }
@@ -152,19 +153,22 @@ function body(state: ListState, now: number): string {
 </div>
 <table>
 <thead><tr>${COLUMNS.map((c) => `<th data-key="${c.key}">${c.label}</th>`).join('')}</tr></thead>
-<tbody>${sorted.map((i) => row(i, now)).join('\n')}</tbody>
+<tbody>${sorted.map((i) => row(i, now, stateOf)).join('\n')}</tbody>
 </table>
 <p id="empty" class="muted" hidden>No issues match the filters.</p>`;
 }
 
-export function renderIssuesList(state: ListState, nonce: string, now: number = Date.now()): string {
+/** The dispatch state of a bead, for its context menu; undefined for one the dispatcher does not track. */
+export type StateOf = (id: string) => string | undefined;
+
+export function renderIssuesList(state: ListState, nonce: string, now: number = Date.now(), stateOf: StateOf = () => undefined): string {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <title>Beadweaver Issues</title>
 <style>${STYLE}</style></head>
 <body>
-${body(state, now)}
+${body(state, now, stateOf)}
 <script nonce="${nonce}">${SCRIPT}</script>
 </body></html>`;
 }

@@ -36,6 +36,7 @@ import { selectRepository } from './views/selectRepository';
 import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { answerQuestion } from './views/inboxAnswer';
+import { approveIfDraft, diffIfAwaitingMerge } from './views/beadMenuActions';
 import { registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 
 /** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
@@ -136,19 +137,31 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const source = new SnapshotSource(getSnapshotReader);
   const getBackend = () => snapshotBackend(source, getRealBackend());
   const provider = new IssuesTreeProvider(source);
-  const openIssuesList = () => IssuesListPanel.show(() => source.get(), source.onDidChange);
-  const openBead = (id: string) => BeadPanel.show(id, getBackend, source.onDidChange);
+  // The dispatch state of a bead as the cockpit last derived it, for the webview context menus; an index per model, not a scan per row.
+  let indexed: { model: unknown; states: Map<string, string> };
+  const stateOf = (id: string): string | undefined => {
+    const model = store.model;
+    if (!indexed || indexed.model !== model) {
+      indexed = { model, states: new Map((model?.items ?? []).map((i) => [i.id, i.state])) };
+    }
+    return indexed.states.get(id);
+  };
+  // Pages that show the menu re-draw when the cockpit's derived state moves too: it re-derives after the snapshot, so a page drawn on the snapshot alone would carry the old state.
+  const stateChanged = new vscode.EventEmitter<void>();
+  const openIssuesList = () => IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf);
+  const openBead = (id: string) => BeadPanel.show(id, getBackend, stateChanged.event, stateOf);
   const openInbox = () =>
     InboxPanel.show({
       load: () => source.get(),
       getBackend,
-      onChange: source.onDidChange,
+      onChange: stateChanged.event,
       readDiff: gitBranchDiff(beadsFolder()?.uri.fsPath ?? '.'),
       showText: async (content) => {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'diff', content }));
       },
       showError: (m) => void vscode.window.showErrorMessage(m),
       inbox: (issues) => inboxFor(issues),
+      stateOf,
     });
   const openDrafts = () =>
     DraftsPanel.show({
@@ -209,6 +222,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const claudePoll = setInterval(() => claudeSessions.refresh(), 2000);
   context.subscriptions.push({ dispose: () => clearInterval(claudePoll) });
   const store = new DispatchStore(source, terminals, prefs, Date.now, claudeSessions);
+  context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   const requireLauncher = (): Launcher => {
     const l = sharedLauncher();
     if (!l) {
@@ -404,6 +418,26 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         }
         await answerQuestion(backend, id, text);
       },
+      approve: async (id) => {
+        const backend = getRealBackend();
+        if (!backend) {
+          throw new Error('No folder is open');
+        }
+        return approveIfDraft(backend, id);
+      },
+      openDiff: async (id) => {
+        const backend = getRealBackend();
+        if (!backend) {
+          throw new Error('No folder is open');
+        }
+        const r = await diffIfAwaitingMerge(backend, id, gitBranchDiff(beadsFolder()?.uri.fsPath ?? '.'));
+        if (!r.ok) {
+          return r;
+        }
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'diff', content: r.diff === '' ? `No changes on ${r.branch} relative to main.` : r.diff }));
+        return { ok: true };
+      },
+      copy: (text) => vscode.env.clipboard.writeText(text),
     }),
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(rebind),
@@ -437,7 +471,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.commands.registerCommand('beadweaver.openInbox', openInbox),
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
-    vscode.commands.registerCommand('beadweaver.openBead', (id: string) => openBead(id)),
+    // The id, or a webview row's context object (data-vscode-context) carrying it.
+    vscode.commands.registerCommand('beadweaver.openBead', (arg: string | { id: string }) => openBead(typeof arg === 'string' ? arg : arg.id)),
     vscode.commands.registerCommand('beadweaver.setDoltPassword', async () => {
       const folder = beadsFolder();
       if (!folder) {

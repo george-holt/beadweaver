@@ -1,5 +1,7 @@
 import { InboxCategory, InboxItem } from './inboxModel';
+import { contextAttr } from './beadContext';
 import { esc, ZOOM_SOURCE } from './html';
+import type { StateOf } from './issuesListHtml';
 
 const STYLE = `
   body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 0 16px 16px; max-width: 900px; }
@@ -56,12 +58,12 @@ function controls(kind: InboxCategory['kind'], i: InboxItem, interactive: boolea
   return '';
 }
 
-function category(c: InboxCategory, interactive: boolean): string {
+function category(c: InboxCategory, interactive: boolean, stateOf: StateOf): string {
   const items = c.items.length
     ? `<ul>${c.items
         .map(
           (i) =>
-            `<li><code>${esc(i.id)}</code> ${esc(i.title)}${i.branch ? ` <span class="muted">(<code>${esc(i.branch)}</code>)</span>` : ''}<pre>${esc(i.detail)}</pre>${controls(c.kind, i, interactive)}</li>`,
+            `<li${contextAttr(i.id, stateOf(i.id))}><code>${esc(i.id)}</code> ${esc(i.title)}${i.branch ? ` <span class="muted">(<code>${esc(i.branch)}</code>)</span>` : ''}<pre>${esc(i.detail)}</pre>${controls(c.kind, i, interactive)}</li>`,
         )
         .join('')}</ul>`
     : '<p class="muted">None.</p>';
@@ -74,7 +76,7 @@ function category(c: InboxCategory, interactive: boolean): string {
  * recorded. Without a nonce it is a static, script-free page. Everything shown is data from the
  * bead store, so all of it is escaped and nothing but that one script may execute.
  */
-export function renderInbox(categories: readonly InboxCategory[], nonce?: string, clearDrafts: readonly string[] = []): string {
+export function renderInbox(categories: readonly InboxCategory[], nonce?: string, clearDrafts: readonly string[] = [], stateOf: StateOf = () => undefined): string {
   const any = categories.some((c) => c.items.length > 0);
   const csp = nonce ? `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';` : `default-src 'none'; style-src 'unsafe-inline';`;
   return `<!DOCTYPE html>
@@ -85,7 +87,7 @@ export function renderInbox(categories: readonly InboxCategory[], nonce?: string
 <body${clearDrafts.length ? ` data-clear="${esc(clearDrafts.join(','))}"` : ''}>
 <h1>Attention inbox</h1>
 ${any ? '' : '<p class="muted">Nothing needs your attention.</p>'}
-${categories.map((c) => category(c, nonce !== undefined)).join('\n')}
+${categories.map((c) => category(c, nonce !== undefined, stateOf)).join('\n')}
 ${nonce ? `<script nonce="${esc(nonce)}">${SCRIPT}</script>` : ''}
 </body></html>`;
 }

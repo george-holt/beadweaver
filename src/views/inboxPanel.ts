@@ -6,6 +6,7 @@ import { esc } from './html';
 import { renderInbox } from './inboxHtml';
 import { answerQuestion } from './inboxAnswer';
 import { InboxCategory, InboxItem } from './inboxModel';
+import type { StateOf } from './issuesListHtml';
 import { messageFor } from './issuesTree';
 
 export const INBOX_VIEW_TYPE = 'beadweaver.inbox';
@@ -21,6 +22,8 @@ export interface InboxDeps {
   showError: (message: string) => void;
   /** The inbox over the beads just read; the caller supplies what decides `stalled`. */
   inbox: (issues: readonly Issue[]) => InboxCategory[];
+  /** The dispatch state of a bead, for its context menu. */
+  stateOf?: StateOf;
 }
 
 /** `git diff main...<branch>` as text. A branch name that could be read as an option is refused. */
@@ -126,7 +129,7 @@ export class InboxPanel {
       this.shown = state.kind === 'inbox' ? state.categories : [];
       this.panel.webview.html =
         state.kind === 'inbox'
-          ? renderInbox(state.categories, crypto.randomBytes(16).toString('hex'), clearDrafts)
+          ? renderInbox(state.categories, crypto.randomBytes(16).toString('hex'), clearDrafts, this.deps.stateOf)
           : `<!DOCTYPE html><html><body style="font-family: var(--vscode-font-family); color: var(--vscode-foreground)"><p>${esc(state.text)}</p></body></html>`;
     }
   }

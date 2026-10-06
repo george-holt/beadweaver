@@ -681,3 +681,40 @@ from that mapping, not seen.
 
 Revisit if: Claude Code changes the file format (the `version` field is not checked, only the shape),
 or pid reuse produces a false live session (the file's `procStart` could disambiguate; not used).
+
+## Right-click menus on beads in webviews: native `webview/context`, no messages (2026-10-06, bw-jxcp)
+
+Every bead row, tile or header in a Beadweaver webview carries `data-vscode-context` =
+`{webviewSection:'bead', id, beadState, preventDefaultContextMenuItems:true}`
+([beadContext.ts](../../src/views/beadContext.ts)); package.json contributes eight `webview/context`
+items whose `when` clauses test `webview =~ /^beadweaver\./ && webviewSection == 'bead' && beadState =~ /^(…)$/`.
+VS Code runs the chosen command with that object as its argument, so the commands read `.id` (the
+existing `idOf`) and the page posts nothing.
+
+- **One table, mirrored.** `BEAD_MENU` lists each item and the states it shows in; a test parses
+  package.json and fails if the `when` clauses drift from it. The states follow the bead panel's
+  named-fix actions (`actionsOf`) and the Needs-you / Sessions tree menus, with one deliberate
+  difference: Relaunch also shows for `needs-input` (the trees do; `actionsOf` offers Answer there,
+  which stays a tree/inbox flow with its input box).
+- **State comes from the cockpit's model, not from the page's own data.** Server-rendered pages get a
+  `stateOf(id)` (extension.ts, indexed once per model); a bead the model does not track (closed) carries
+  `beadState: ''` and is offered only Open Bead and Copy ID. Drafts rows are always `draft`. Pages that
+  show the menu also re-render when the store re-derives, since it lags the snapshot.
+- **Acting on a stale menu is refused twice.** `pick` compares the `beadState` the page drew with the
+  model's current state (`staleReason`) and refuses with both named; then each action re-reads the bead
+  itself (launcher/actions for sling, attach, relaunch, hand back; `approveIfDraft` and
+  `diffIfAwaitingMerge` for the two new ones).
+- **Two new commands, not page messages.** Approve and Open Diff existed only as page→host messages in
+  the Drafts and Inbox panels; as menu items they are `beadweaver.approveDraft` and `beadweaver.diffBead`
+  (named `diffBead`, not `openBeadDiff`: the Views-tree test requires every `beadweaver.open*` command
+  to be a Views entry). Both gained palette candidates (`diff`, `approve`). The Inbox and Drafts panels'
+  own buttons and message handlers are unchanged.
+- **Menu titles carry the "Beadweaver:" prefix**, as every command title does; no `shortTitle` is used.
+
+Not verified here: the native menu itself. The extension-host suite cannot open a webview context menu,
+so what is tested is the attribute on each page, the table-to-package.json mirror, and the commands'
+refusals. Right-click each view in a real window before relying on it.
+
+Revisit if: the planner and epic map from bw-bhmc add bead elements (they must spread `contextProps` or
+emit `contextAttr`; `beadContextWebview.test.ts` counts the Preact sites and will need its numbers
+raised), or a view needs items beyond the eight.

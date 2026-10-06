@@ -1,7 +1,9 @@
 import { Issue } from '../backend/types';
 import { HANDOFF_KEYS } from '../dispatch/conventions';
 import { dispatchLabelOf, readHandoff } from './beadPanelModel';
+import { contextAttr } from './beadContext';
 import { esc, ZOOM_SOURCE } from './html';
+import type { StateOf } from './issuesListHtml';
 
 export type BeadPanelState =
   | { kind: 'bead'; issue: Issue }
@@ -86,12 +88,12 @@ function dependenciesSection(issue: Issue): string {
   return rows.length ? section('Dependencies', `<table>${rows.join('')}</table>`) : '';
 }
 
-function bead(issue: Issue): string {
+function bead(issue: Issue, stateOf: StateOf): string {
   const dispatch = dispatchLabelOf(issue);
   const others = (issue.labels ?? []).filter((l) => l !== dispatch);
-  return `<h1>${esc(issue.id)} ${esc(issue.title)}</h1>
+  return `<header${contextAttr(issue.id, stateOf(issue.id))}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
 <p class="meta"><span>${esc(issue.status)}</span><span>P${esc(issue.priority)}</span><span>${esc(issue.issueType)}</span>${issue.assignee ? `<span>${esc(issue.assignee)}</span>` : ''}</p>
-<p>${dispatch ? `<span class="badge" title="Dispatch state">${esc(dispatch)}</span>` : ''}${others.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p>
+<p>${dispatch ? `<span class="badge" title="Dispatch state">${esc(dispatch)}</span>` : ''}${others.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p></header>
 ${section('Description', textBlock(issue.description, 'No description.'))}
 ${section('Acceptance criteria', textBlock(issue.acceptanceCriteria, 'No acceptance criteria.'))}
 ${issue.notes?.trim() ? section('Notes', textBlock(issue.notes, '')) : ''}
@@ -104,9 +106,9 @@ ${otherMetadata(issue)}`;
 /**
  * Everything shown is data from the bead store, so the page is treated as untrusted: no message is ever
  * posted to the host. Given a nonce it carries one nonce-tagged script, the Ctrl+wheel zoom and nothing
- * else; without one it is static and script-free.
+ * else; without one it is static and script-free. `stateOf` is the dispatch state of a bead, for the header's context menu.
  */
-export function renderBeadPanel(state: BeadPanelState, nonce?: string): string {
+export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: StateOf = () => undefined): string {
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : 'Beadweaver Bead';
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -114,7 +116,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string): string {
 <title>${esc(title)}</title>
 <style>${STYLE}</style></head>
 <body>
-${state.kind === 'bead' ? bead(state.issue) : `<p class="muted">${esc(state.text)}</p>`}
+${state.kind === 'bead' ? bead(state.issue, stateOf) : `<p class="muted">${esc(state.text)}</p>`}
 ${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}</script>` : ''}
 </body></html>`;
 }

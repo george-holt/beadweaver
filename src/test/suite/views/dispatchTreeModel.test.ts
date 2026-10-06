@@ -111,6 +111,11 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('answer'), ['bw-input']);
   });
 
+  test('diff offers only beads awaiting merge; approve only drafts', () => {
+    assert.deepStrictEqual(ids('diff'), ['bw-merge']);
+    assert.deepStrictEqual(ids('approve'), ['bw-draft']);
+  });
+
   test('hand back offers every held bead, not the unmanaged one (it has no dispatch label to remove)', () => {
     assert.deepStrictEqual(ids('handBack'), ['bw-run', 'bw-lost', 'bw-input', 'bw-fail', 'bw-merge', 'bw-yours']);
   });

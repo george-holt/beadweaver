@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { IssueBackend } from '../backend/types';
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
+import type { StateOf } from './issuesListHtml';
 import { messageFor } from './issuesTree';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
@@ -17,19 +18,21 @@ export class BeadPanel {
     id: string,
     getBackend: () => IssueBackend | undefined,
     onChange: vscode.Event<void>,
+    stateOf?: StateOf,
   ): BeadPanel {
     const existing = BeadPanel.open.get(id);
     if (existing) {
       existing.panel.reveal();
       return existing;
     }
-    return new BeadPanel(id, getBackend, onChange);
+    return new BeadPanel(id, getBackend, onChange, stateOf);
   }
 
   private constructor(
     private readonly id: string,
     private readonly getBackend: () => IssueBackend | undefined,
     onChange: vscode.Event<void>,
+    private readonly stateOf?: StateOf,
   ) {
     this.panel = vscode.window.createWebviewPanel(BEAD_PANEL_VIEW_TYPE, id, vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
     BeadPanel.open.set(id, this);
@@ -57,7 +60,7 @@ export class BeadPanel {
     // A slower, older read must not overwrite a newer one, nor write into a closed tab.
     if (seq === this.renderSeq && BeadPanel.open.get(this.id) === this) {
       this.panel.title = state.kind === 'bead' ? state.issue.id : this.id;
-      this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'));
+      this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf);
     }
   }
 }

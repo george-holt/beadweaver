@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { contextProps } from '../../src/views/beadContext';
 import type { GraphTile, GraphView, NoEpicGroup } from '../../src/views/dispatchGraphModel';
 import { NO_EPIC_PAGE, TILE_H, TILE_W, layoutGraph, visibleTiles } from '../../src/views/dispatchGraphModel';
 
@@ -13,7 +14,7 @@ function Tile({ t, onSelect, style }: { t: GraphTile; onSelect: Select; style?: 
     .filter(Boolean)
     .join(' ');
   return (
-    <button class={cls} style={style} title={tileTitle(t)} aria-pressed={t.selected} onClick={() => onSelect(t.id)}>
+    <button class={cls} style={style} title={tileTitle(t)} aria-pressed={t.selected} {...contextProps(t.id, t.state)} onClick={() => onSelect(t.id)}>
       <span class="gtitle">{t.title}</span>
       <span class="gid">{t.id}</span>
       <span class="gcaption">

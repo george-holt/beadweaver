@@ -10,6 +10,7 @@ import type {
   EpicRow,
   HeldCell,
 } from '../../src/views/dispatchPanelModel';
+import { contextProps } from '../../src/views/beadContext';
 import { EPIC_FILTER_LABEL, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
 
 type Select = (id: string) => void;
@@ -53,6 +54,7 @@ export function SlotStrip({ slots, selectedId, onSelect }: { slots: DispatchView
             class={`cell slot ${c.state === 'in-session' ? 'in-session' : 'hatch'}${c.working ? ' working' : ''}`}
             aria-pressed={c.id === selectedId}
             title={`${c.id}: ${c.title}${c.working ? ' (working)' : ''}`}
+            {...contextProps(c.id, c.state)}
             onClick={() => onSelect(c.id!)}
           >
             {c.state === 'in-session' ? '● ' : '◌ '}
@@ -80,6 +82,7 @@ export function HeldStrip({ held, selectedId, onSelect }: { held: HeldCell[]; se
           class={`cell hatch${h.stale ? ' stale' : ''}`}
           aria-pressed={h.id === selectedId}
           title={`${h.id}: ${h.title}${h.stale ? ' (stale)' : ''}`}
+          {...contextProps(h.id, h.state)}
           onClick={() => onSelect(h.id)}
         >
           ◌ {h.id}
@@ -168,7 +171,7 @@ export function BeadList({
                 const epic = b.epicId ? stripeOf.get(b.epicId) : undefined;
                 return (
                   <li key={b.id}>
-                    <button class={`row state-${b.state}${epic ? ` stripe-${epic.stripe}` : ''}`} aria-pressed={b.id === selectedId} onClick={() => onSelect(b.id)}>
+                    <button class={`row state-${b.state}${epic ? ` stripe-${epic.stripe}` : ''}`} aria-pressed={b.id === selectedId} {...contextProps(b.id, b.state)} onClick={() => onSelect(b.id)}>
                       <span class="rank">{b.rank !== undefined ? `#${b.rank}` : epic ? epic.rank : ''}</span>
                       <span class="grow">
                         <span class="title">{b.title}</span>
@@ -216,7 +219,7 @@ export function BeadColumnView({
   const epic = epics.find((e) => e.id === column.epicId);
   return (
     <aside class="column" aria-label={`Bead ${column.id}`}>
-      <div class="column-head">
+      <div class="column-head" {...contextProps(column.id, column.state)}>
         <span class="priority">
           P{column.effectivePriority}
           {column.effectivePriority < column.priority ? ` ↑ via ${column.priorityFrom} (own P${column.priority})` : ''}
@@ -247,7 +250,7 @@ export function BeadColumnView({
           <ul>
             {g.beads.map((b) => (
               <li key={b.id}>
-                <button class="link" title={b.title} onClick={() => onSelect(b.id)}>
+                <button class="link" title={b.title} {...contextProps(b.id, b.state)} onClick={() => onSelect(b.id)}>
                   {b.id}
                 </button>{' '}
                 <span class="meta">{b.title}</span>
