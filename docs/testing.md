@@ -48,8 +48,8 @@ For the graph, epic and queue views, not for dispatching: ~70 fixture beads arou
 shaped after the machineTranslate beads in `jastudy` (908 beads there: blocks chains up to 11
 deep, ~190 cross-epic blocks edges beside ~220 within-epic ones, epics of 16-52 children). The
 beads have nothing to implement; the basic seed is the one to dispatch. Data:
-[scripts/seed-bw-demo-complex.js](../scripts/seed-bw-demo-complex.js). It takes a few minutes
-(one `bd` call per bead and edge).
+[scripts/seed-bw-demo-complex.js](../scripts/seed-bw-demo-complex.js). It loads in a few seconds
+(one `bd import`).
 
 | Structure | Where | What it shows |
 |---|---|---|

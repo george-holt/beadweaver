@@ -252,3 +252,15 @@ a refusal on any workspace whose bd prefix is not `demo`; local only. Two mechan
 bd is a `.cmd` shim on Windows that cannot be spawned shell-free, and a shell mangles quoted
 titles/acceptance text, so the script runs the real `bd.exe` the shim wraps; and `bd init` commits
 `.beads/`, so the baseline tag must come *after* init or a reset removes the bd config.
+
+## bw-demo gets a second, structural seed: `--scenario complex` (2026-10-06, bw-hywc)
+
+The four-bead seed cannot show ordering, epics or cross-epic dependencies. `--scenario complex`
+loads ~70 fixture beads (24-step ordered chain, cross-epic child edges, epic-to-epic edges incl. a
+diamond and a fan-in, mixed states/labels), shaped after the machineTranslate beads in `jastudy`
+(there: chains up to 11, 189 cross-epic vs 222 within-epic blocks edges). Findings that shaped it:
+bd refuses task↔epic `blocks` but allows epic↔epic; `bd create` cannot combine `--id` with
+`--parent`; and `bd ready` treats the children of a blocked epic as blocked, so the whole release
+ladder is out of `bd ready` while its epic is blocked — kept deliberately, since the cockpit's
+readiness view has to cope with it. Loaded with one `bd import` of JSONL: per-bead `bd` calls took
+~145s, the import ~6s. The basic scenario remains the default and the one to dispatch.
