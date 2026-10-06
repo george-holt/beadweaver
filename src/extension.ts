@@ -8,6 +8,7 @@ import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from
 import { detectStorageProfile, setDoltPassword, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
+import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { Launcher } from './dispatch/launcher';
 import { readPreferences } from './dispatch/preferences';
@@ -200,10 +201,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     const workspace = beadsFolder()?.uri.fsPath;
     return workspace ? findCommandProblems(name, { home: os.homedir(), workspace }, nodeCommandFs()) : [];
   };
+  const INSTALL_COMMANDS = 'beadweaver.installCommands';
+  const INSTALL_LABEL = 'Install Commands';
+  /** Warn, offering to install the shipped command files when one is missing from the workspace. */
+  const warnWithInstall = (message: string, problems: string[]) => {
+    const offer = problems.some((p) => p.includes(' is missing: '));
+    void vscode.window.showWarningMessage(message, ...(offer ? [INSTALL_LABEL] : [])).then((pick) => {
+      if (pick === INSTALL_LABEL) {
+        void vscode.commands.executeCommand(INSTALL_COMMANDS);
+      }
+    });
+  };
   // The draft gate is only a gate if /bw-plan-epic-draft is the command that runs: say so at startup, once.
   const startupProblems = [DISPATCH_COMMAND, PLAN_DRAFT_COMMAND].flatMap(commandProblems);
   if (startupProblems.length > 0) {
-    void vscode.window.showWarningMessage(`Beadweaver commands may not run as shipped: ${startupProblems.join('; ')}`);
+    warnWithInstall(`Beadweaver commands may not run as shipped: ${startupProblems.join('; ')}`, startupProblems);
   }
   const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath);
   terminals.onSessionEnded((id) => void verifySession(id));
@@ -213,7 +225,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   let shared: Launcher | undefined;
   const sharedLauncher = () => {
     const backend = getRealBackend();
-    return (shared ??= backend ? new Launcher(backend, terminals, () => prefs().cap, () => commandProblems(DISPATCH_COMMAND)) : undefined);
+    return (shared ??= backend ? new Launcher(backend, terminals, () => prefs().cap, () => {
+        const problems = commandProblems(DISPATCH_COMMAND);
+        if (problems.some((p) => p.includes(' is missing: '))) {
+          warnWithInstall(`Not launched: ${problems.join('; ')}`, problems);
+        }
+        return problems;
+      }) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
@@ -491,6 +509,32 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       await setDoltPassword(folder.uri.fsPath, context.secrets, password === '' ? undefined : password);
       void source.invalidate();
       void vscode.window.showInformationMessage(password === '' ? 'Dolt password cleared.' : 'Dolt password stored.');
+    }),
+    vscode.commands.registerCommand(INSTALL_COMMANDS, async () => {
+      const workspace = beadsFolder()?.uri.fsPath;
+      if (!workspace) {
+        void vscode.window.showWarningMessage('Install Commands: no workspace folder with a .beads directory is open.');
+        return;
+      }
+      const source = path.join(context.extensionUri.fsPath, '.claude', 'commands');
+      const names = [DISPATCH_COMMAND, PLAN_DRAFT_COMMAND];
+      const plan = planInstall(source, workspace, names);
+      const overwrite = new Set<string>();
+      if (plan.differs.length > 0) {
+        const pick = await vscode.window.showWarningMessage(
+          `${plan.differs.map((n) => `/${n}`).join(', ')} already exist${plan.differs.length === 1 ? 's' : ''} in ${workspace} and differ${plan.differs.length === 1 ? 's' : ''} from the shipped copy. Overwrite?`,
+          { modal: true },
+          'Overwrite',
+          'Keep Mine',
+        );
+        if (pick === 'Overwrite') {
+          plan.differs.forEach((n) => overwrite.add(n));
+        }
+      }
+      const r = installCommands(source, workspace, names, overwrite);
+      void vscode.window.showInformationMessage(
+        r.written.length > 0 ? `Installed ${r.written.map((n) => `/${n}`).join(', ')} into ${workspace}.` : 'No commands installed: the workspace already has them.',
+      );
     }),
     vscode.commands.registerCommand('beadweaver.ping', () => {
       void vscode.window.showInformationMessage('Beadweaver is active.');

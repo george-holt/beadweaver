@@ -30,6 +30,7 @@
     },
     "commands": [
       { "command": "beadweaver.ping", "title": "Beadweaver: Ping" },
+      { "command": "beadweaver.installCommands", "title": "Beadweaver: Install Commands" },
       { "command": "beadweaver.refreshIssues", "title": "Beadweaver: Refresh Issues", "icon": "$(refresh)" },
       { "command": "beadweaver.openBead", "title": "Beadweaver: Open Bead" },
       { "command": "beadweaver.slingNext", "title": "Beadweaver: Sling Next Eligible Bead", "icon": "$(play)" },

@@ -15,6 +15,17 @@ detects a shadow. Why the choices were made: [decision](../decisions/process.md#
 The names are constants in [conventions.ts](../../src/dispatch/conventions.ts)
 (`DISPATCH_COMMAND`, `PLAN_DRAFT_COMMAND`); rename the file and the constant together.
 
+## Installing the commands
+
+The two files ship inside the `.vsix` (`.vscodeignore` re-includes `.claude/commands/*.md`), so a
+workspace that is not this repo has no copy until it installs one. **Beadweaver: Install Commands**
+(`beadweaver.installCommands`) copies them from the extension into `<workspace>/.claude/commands/`
+([installCommands.ts](../../src/dispatch/installCommands.ts)). A missing file is written; an
+identical one is left alone; a differing one is the user's edit and is replaced only after a modal
+Overwrite / Keep Mine prompt. The startup warning and the refused-launch warning each carry an
+*Install Commands* button when the problem is a missing file (not a shadow, which an install
+cannot fix). Tests: [installCommands.test.ts](../../src/test/suite/dispatch/installCommands.test.ts).
+
 ## Observed precedence
 
 Claude Code **2.1.195**, Windows 11, `claude -p "/zzcollide" --model haiku` (non-interactive),

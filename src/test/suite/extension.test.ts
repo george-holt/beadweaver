@@ -12,6 +12,7 @@ suite('Beadweaver extension', () => {
   test('registers its commands', async () => {
     const commands = await vscode.commands.getCommands(true);
     assert.ok(commands.includes('beadweaver.ping'));
+    assert.ok(commands.includes('beadweaver.installCommands'));
     assert.ok(commands.includes('beadweaver.refreshIssues'));
     assert.ok(commands.includes('beadweaver.openIssuesList'));
     for (const c of ['slingNext', 'launchBead', 'takeOverBead', 'relaunchBead', 'handBackBead', 'showBead', 'refreshDispatch', 'setEpicPriority', 'focusEpic', 'toggleRankingMode']) {

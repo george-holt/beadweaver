@@ -1,6 +1,8 @@
 .beads/**
 .agents/**
 .claude/**
+!.claude/commands/
+!.claude/commands/*.md
 .codex/**
 .github/**
 .vscode/**
