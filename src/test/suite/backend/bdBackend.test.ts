@@ -36,11 +36,11 @@ function fakeRunner(stdout: string, calls: string[][] = []): BdRunner {
 }
 
 suite('BdBackend', () => {
-  test('list parses bd list --json into issues', async () => {
+  test('list parses bd list --all --json into issues, closed included (the model needs them for done counts)', async () => {
     const calls: string[][] = [];
     const backend = new BdBackend(workspace(), fakeRunner(JSON.stringify([rawIssue]), calls));
     const issues = await backend.list();
-    assert.deepStrictEqual(calls[0], ['list', '--json']);
+    assert.deepStrictEqual(calls[0], ['list', '--all', '--json']);
     assert.strictEqual(issues.length, 1);
     assert.strictEqual(issues[0].id, 'bw-1');
     assert.strictEqual(issues[0].issueType, 'task');

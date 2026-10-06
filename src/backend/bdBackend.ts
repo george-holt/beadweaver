@@ -37,8 +37,9 @@ export class BdBackend implements IssueBackend {
     private readonly env?: EnvProvider,
   ) {}
 
+  /** Every bead, closed included: callers that want only open ones already filter (dispatch.ts's `done` counts need the closed ones). */
   list(): Promise<Issue[]> {
-    return this.query(['list', '--json']);
+    return this.query(['list', '--all', '--json']);
   }
 
   async show(id: string): Promise<Issue> {

@@ -601,7 +601,8 @@
     "compile:demo": "tsc -p tsconfig.demo.json",
     "demo:lite-v0": "npm run compile && npm run compile:tests && node scripts/demo/run-lite-v0.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",
-    "demo:capture": "npm run compile && npm run compile:demo && extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource %USERPROFILE%\\source\\bw-demo"
+    "demo:capture": "npm run compile && npm run compile:demo && extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource %USERPROFILE%\\source\\bw-demo",
+    "demo:verify-graph": "npm run compile && npm run compile:demo && extest setup-and-run out/demo/verify-bead-graph.js --storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource %USERPROFILE%\\source\\bw-demo"
   },
   "dependencies": {
     "preact": "^11.0.0"
