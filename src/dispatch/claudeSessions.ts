@@ -1,0 +1,110 @@
+/**
+ * Claude Code's own session files (docs/design/dispatch-views.md §4.6): `~/.claude/sessions/<pid>.json`,
+ * one per running session. They say whether a session is alive and whether it is working, which a
+ * `bead <id>` terminal cannot. The format is Claude Code's internal one, not ours: anything that does
+ * not parse is skipped, so the cockpit falls back to the terminal registry. No `vscode` import: the
+ * directory and the process table are a port (SessionFiles).
+ */
+
+import { Issue } from '../backend/types';
+
+/** `status` as Claude Code writes it (observed in the 2.1.287 bundle: busy | shell | idle | waiting). */
+export type ClaudeStatus = 'busy' | 'shell' | 'idle' | 'waiting';
+const STATUSES: readonly string[] = ['busy', 'shell', 'idle', 'waiting'];
+
+export interface ClaudeSession {
+  pid: number;
+  sessionId: string;
+  cwd: string;
+  /** Unset when the file has none, or one this build does not know. */
+  status?: ClaudeStatus;
+}
+
+/** Undefined for anything that is not a recognisable session file; never throws. */
+export function parseSessionFile(text: string): ClaudeSession | undefined {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof raw !== 'object' || raw === null) {
+    return undefined;
+  }
+  const o = raw as Record<string, unknown>;
+  if (typeof o.pid !== 'number' || typeof o.sessionId !== 'string' || typeof o.cwd !== 'string') {
+    return undefined;
+  }
+  const status = typeof o.status === 'string' && STATUSES.includes(o.status) ? (o.status as ClaudeStatus) : undefined;
+  return { pid: o.pid, sessionId: o.sessionId, cwd: o.cwd, status };
+}
+
+/** The sessions directory and the process table. */
+export interface SessionFiles {
+  /** Every file in the directory; throws when it cannot be read. */
+  read(): Array<{ name: string; text: string }>;
+  isAlive(pid: number): boolean;
+}
+
+export class ClaudeSessionReader {
+  private current: ClaudeSession[] = [];
+  private signature = '[]';
+  private readonly listeners: Array<() => void> = [];
+
+  constructor(private readonly files: SessionFiles) {}
+
+  onDidChange(cb: () => void): void {
+    this.listeners.push(cb);
+  }
+
+  /** The sessions as of the last `refresh`. */
+  sessions(): readonly ClaudeSession[] {
+    return this.current;
+  }
+
+  /** Re-read the directory; fires onDidChange when the live set or a status differs from last time. */
+  refresh(): void {
+    let found: ClaudeSession[] = [];
+    try {
+      found = this.files
+        .read()
+        .filter((f) => f.name.endsWith('.json'))
+        .map((f) => parseSessionFile(f.text))
+        .filter((s): s is ClaudeSession => s !== undefined && this.files.isAlive(s.pid));
+    } catch {
+      found = [];
+    }
+    found.sort((a, b) => a.pid - b.pid);
+    const signature = JSON.stringify(found);
+    this.current = found;
+    if (signature !== this.signature) {
+      this.signature = signature;
+      this.listeners.forEach((cb) => cb());
+    }
+  }
+}
+
+const normalizePath = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+
+/**
+ * Which beads have a live Claude session, and which of those are working. A session belongs to the
+ * open bead that carries its `claude_session_id`, else the one whose `git_worktree_path` is its cwd.
+ */
+export function attributeSessions(sessions: readonly ClaudeSession[], issues: readonly Issue[]): { live: Set<string>; working: Set<string> } {
+  const live = new Set<string>();
+  const working = new Set<string>();
+  const open = issues.filter((i) => i.status !== 'closed');
+  for (const s of sessions) {
+    const cwd = normalizePath(s.cwd);
+    const bead =
+      open.find((i) => i.metadata?.claude_session_id === s.sessionId) ??
+      open.find((i) => typeof i.metadata?.git_worktree_path === 'string' && normalizePath(i.metadata.git_worktree_path) === cwd);
+    if (bead) {
+      live.add(bead.id);
+      if (s.status === 'busy') {
+        working.add(bead.id);
+      }
+    }
+  }
+  return { live, working };
+}

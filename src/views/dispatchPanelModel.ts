@@ -43,6 +43,8 @@ export interface SlotCell {
   id?: string;
   title?: string;
   state?: DispatchState;
+  /** The bead's session is mid-turn; the page animates the cell. */
+  working?: boolean;
 }
 
 export interface HeldCell {
@@ -211,7 +213,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
   const waiting = model.items.filter((i) => i.state === 'waiting');
 
   const using = model.items.filter((i) => i.usesSlot).sort(byId);
-  const cells: SlotCell[] = using.map((i) => ({ id: i.id, title: i.title, state: i.state }));
+  const cells: SlotCell[] = using.map((i) => ({ id: i.id, title: i.title, state: i.state, working: i.working }));
   while (cells.length < ledger.cap) {
     cells.push({});
   }

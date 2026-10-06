@@ -33,6 +33,12 @@ suite('buildDispatchView: dispatch bar', () => {
     assert.strictEqual(bar.blocked2plus, 1);
   });
 
+  test('a slot cell is working only for an in-session bead whose session is mid-turn', () => {
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, workingSessions: new Set(['bw-run']), now: NOW }, PREFS);
+    const cells = buildDispatchView(m, undefined).slots.cells.filter((c) => c.id);
+    assert.deepStrictEqual(cells.map((c) => [c.id, c.working]).sort(), [['bw-lost', false], ['bw-run', true]]);
+  });
+
   test('an empty store gives an all-zero bar and no slots in use', () => {
     const v = buildDispatchView(deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS), undefined);
     assert.deepStrictEqual(v.bar, { inSession: 0, heldNoSession: 0, eligible: 0, gated: 0, blocked1: 0, blocked2plus: 0 });

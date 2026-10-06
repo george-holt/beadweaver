@@ -50,9 +50,9 @@ export function SlotStrip({ slots, selectedId, onSelect }: { slots: DispatchView
         c.id ? (
           <button
             key={c.id}
-            class={`cell slot ${c.state === 'in-session' ? 'in-session' : 'hatch'}`}
+            class={`cell slot ${c.state === 'in-session' ? 'in-session' : 'hatch'}${c.working ? ' working' : ''}`}
             aria-pressed={c.id === selectedId}
-            title={`${c.id}: ${c.title}`}
+            title={`${c.id}: ${c.title}${c.working ? ' (working)' : ''}`}
             onClick={() => onSelect(c.id!)}
           >
             {c.state === 'in-session' ? '● ' : '◌ '}

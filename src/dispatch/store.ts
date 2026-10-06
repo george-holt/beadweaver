@@ -6,6 +6,7 @@
  */
 
 import { Issue } from '../backend/types';
+import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { DispatchModel, DispatchPrefs, deriveDispatch } from './model/dispatch';
 
 export interface Unsubscribe {
@@ -21,6 +22,12 @@ export interface StoreSource {
 /** The live `bead ‹id›` terminals (`SessionRegistry` satisfies it). */
 export interface StoreSessions {
   liveSessions(): string[];
+  onDidChange(cb: () => void): void;
+}
+
+/** Claude Code's session files (`ClaudeSessionReader` satisfies it). */
+export interface StoreClaudeSessions {
+  sessions(): readonly ClaudeSession[];
   onDidChange(cb: () => void): void;
 }
 
@@ -44,9 +51,12 @@ export class DispatchStore {
     private readonly sessions: StoreSessions,
     private readonly prefs: () => DispatchPrefs,
     private readonly now: () => number = Date.now,
+    /** Optional: without it, or with no readable files, liveness is the terminals alone. */
+    private readonly claude?: StoreClaudeSessions,
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
+    claude?.onDidChange(() => void this.refresh());
   }
 
   onDidChange(cb: () => void): Unsubscribe {
@@ -68,7 +78,9 @@ export class DispatchStore {
     let error: unknown;
     try {
       const issues = await this.source.get();
-      model = deriveDispatch({ issues, liveSessions: new Set(this.sessions.liveSessions()), now: this.now() }, this.prefs());
+      const files = attributeSessions(this.claude?.sessions() ?? [], issues);
+      const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
+      model = deriveDispatch({ issues, liveSessions, workingSessions: files.working, now: this.now() }, this.prefs());
     } catch (err) {
       error = err;
     }

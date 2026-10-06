@@ -650,3 +650,34 @@ live there) imports them.
   not zoomed. Whether VS Code lets Ctrl+0 through to the page was not checked in a running VS Code.
 
 Revisit if: users want zoom to persist across closed panels (host-side `globalState`, per panel type).
+
+## Session liveness and activity come from Claude Code's session files (2026-10-06, bw-bxru)
+
+**Spike: the status vocabulary.** `~/.claude/sessions/<pid>.json` carries `status`. Observed in the
+files on disk: `idle` (sessions at a prompt) and `busy` (three sessions in the middle of a turn, one of them the session that ran this spike).
+The complete set is in Claude Code's own bundle (extension 2.1.289, `extension.js`):
+`var Gg0=["busy","shell","idle","waiting"]`, mapped to its session list as
+`busy→running, waiting→waiting, default→idle` (`shell`, a running shell command, shows as idle
+there). `waiting` and `shell` were not observed in a file during the spike; their meaning is read
+from that mapping, not seen.
+
+**Decision.**
+- `src/dispatch/claudeSessions.ts` (pure, port-style like `SessionRegistry`) parses those files,
+  drops dead pids, and attributes a session to an open bead by `metadata.claude_session_id` ==
+  `sessionId`, else `metadata.git_worktree_path` == `cwd`. The bead's text said cwd only; the
+  session id is added because a session claiming a bead usually runs in the main checkout (the
+  worktree is created on first edit), so cwd alone misses it. `nodeSessionFiles` is the real
+  directory, polled every 2 s (a status flip rewrites the file; no watcher, so no missed events on
+  Windows).
+- **Only `busy` is "working"**, matching Claude Code's own mapping. `waiting`, `shell`, `idle`, an
+  unknown value and a missing one are live but not working.
+- **Live = terminals ∪ session files.** Anything unparseable is skipped, so with no readable files
+  the cockpit behaves exactly as before. Terminal liveness is not removed: it is the only signal
+  for a launched terminal whose `claude` has not yet written its file.
+- `DispatchItem.working` is true only for `in-session` beads; slot cells carry it and pulse (static
+  under `prefers-reduced-motion`). A manually started session on an `outside` bead (no
+  `dispatch-running` label) is still `outside`: the state model is label-driven and this bead does
+  not change that.
+
+Revisit if: Claude Code changes the file format (the `version` field is not checked, only the shape),
+or pid reuse produces a false live session (the file's `procStart` could disambiguate; not used).

@@ -41,3 +41,4 @@ line here whenever you add an entry. The standing reference is
 - [Manual test workspace: bw-demo replaces jastudy (2026-10-04, bw-dphy)](process.md#manual-test-workspace-bw-demo-replaces-jastudy-2026-10-04-bw-dphy)
 - [F5 opens bw-demo, not beadweaver itself (2026-10-04, bw-jstz)](process.md#f5-opens-bw-demo-not-beadweaver-itself-2026-10-04-bw-jstz)
 - [Sidebar strip, walkthrough and repository.path (2026-10-06, bw-bhmc.11)](product.md#sidebar-strip-walkthrough-and-repositorypath-2026-10-06-bw-bhmc11)
+- [Session liveness and activity come from Claude Code's session files (2026-10-06, bw-bxru)](product.md#session-liveness-and-activity-come-from-claude-codes-session-files-2026-10-06-bw-bxru)

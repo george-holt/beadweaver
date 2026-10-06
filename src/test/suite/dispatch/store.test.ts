@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
+import { ClaudeSession } from '../../../dispatch/claudeSessions';
 import { DispatchStore } from '../../../dispatch/store';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
 
@@ -43,13 +44,28 @@ class FakeSessions {
   }
 }
 
+class FakeClaude {
+  list: ClaudeSession[] = [];
+  private listeners: Array<() => void> = [];
+  sessions() {
+    return this.list;
+  }
+  onDidChange(cb: () => void) {
+    this.listeners.push(cb);
+  }
+  fire() {
+    this.listeners.forEach((l) => l());
+  }
+}
+
 function make(over: { prefs?: () => DispatchPrefs } = {}) {
   const source = new FakeSource();
   const sessions = new FakeSessions();
-  const store = new DispatchStore(source, sessions, over.prefs ?? (() => PREFS), () => NOW);
+  const claude = new FakeClaude();
+  const store = new DispatchStore(source, sessions, over.prefs ?? (() => PREFS), () => NOW, claude);
   let changes = 0;
   store.onDidChange(() => changes++);
-  return { source, sessions, store, changes: () => changes };
+  return { source, sessions, claude, store, changes: () => changes };
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -77,6 +93,21 @@ suite('DispatchStore', () => {
     await tick();
     assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-lost')?.state, 'in-session');
     assert.strictEqual(changes(), 3);
+  });
+
+  test("Claude's session files add live and working beads to the terminal registry's, and a change in them re-derives", async () => {
+    const { source, sessions, claude, store } = make();
+    source.issues = syntheticIssues().map((i) => (i.id === 'bw-lost' ? { ...i, metadata: { claude_session_id: 's-lost' } } : i));
+    sessions.live = [];
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-lost')?.state, 'session-lost');
+    claude.list = [{ pid: 1, sessionId: 's-lost', cwd: 'c:/elsewhere', status: 'busy' }];
+    claude.fire();
+    await tick();
+    const lost = store.model!.items.find((i) => i.id === 'bw-lost')!;
+    assert.strictEqual(lost.state, 'in-session');
+    assert.strictEqual(lost.working, true);
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-run')?.state, 'session-lost', 'terminal-only liveness was dropped with the registry list');
   });
 
   test('preferences are read at each derivation, so a settings change applies on the next refresh', async () => {

@@ -36,6 +36,8 @@ export interface DispatchSnapshot {
   issues: readonly Issue[];
   /** Ids with a live `bead ‹id›` terminal. */
   liveSessions: ReadonlySet<string>;
+  /** Ids whose live session is mid-turn (Claude Code's `busy`); a subset of what is live. Absent means unknown, so none. */
+  workingSessions?: ReadonlySet<string>;
   now: number;
 }
 
@@ -87,6 +89,8 @@ export interface DispatchItem {
   priorityFrom?: string;
   epicId?: string;
   state: DispatchState;
+  /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session`. */
+  working: boolean;
   /** Counts against the cap: carries `dispatch-running`, with or without a live session. */
   usesSlot: boolean;
   /** Held and hatched and untouched for `staleAfterDays`. */
@@ -214,6 +218,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       priorityFrom: g.priorityFrom,
       epicId: epicOf(i),
       state,
+      working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
       usesSlot: (i.labels ?? []).includes(LABEL_RUNNING),
       stale: HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS,
       gates,

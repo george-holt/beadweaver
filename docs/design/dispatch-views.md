@@ -143,6 +143,15 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   *Unverified:* whether VS Code persistent sessions keep the `claude` process across a reload on
   Windows. That needs a short spike (procedure and status:
   [lite-v0.md](lite-v0.md#session-persistence-across-reload-bw-bhmc3); registry built, bw-bhmc.3).
+- **Liveness and activity (built, bw-bxru).** Claude Code writes `~/.claude/sessions/<pid>.json` per
+  running session (`pid`, `sessionId`, `cwd`, `status`). The cockpit polls it
+  ([claudeSessions.ts](../../src/dispatch/claudeSessions.ts)), drops dead pids, and attributes a
+  session to the open bead whose `claude_session_id` is its `sessionId`, else whose
+  `git_worktree_path` is its `cwd`. A bead is live if a terminal **or** a session file says so, so
+  unreadable files fall back to the terminal registry. `status: busy` marks the bead *working*
+  (`DispatchItem.working`, `in-session` only); the slot cell pulses, and is still under
+  `prefers-reduced-motion`. Vocabulary and rationale:
+  [decisions/product.md](../decisions/product.md#session-liveness-and-activity-come-from-claude-codes-session-files-2026-10-06-bw-bxru).
 - **Attach = take over.** v2 says typing into a live session redirects it, so the cockpit must
   mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
   no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be

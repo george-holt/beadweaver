@@ -1,4 +1,5 @@
 import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
 import { resolveBeadsRoot } from './backend/repositoryPath';
@@ -11,6 +12,8 @@ import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/act
 import { Launcher } from './dispatch/launcher';
 import { readPreferences } from './dispatch/preferences';
 import { DispatchStore } from './dispatch/store';
+import { ClaudeSessionReader } from './dispatch/claudeSessions';
+import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
 import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
@@ -200,7 +203,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     return (shared ??= backend ? new Launcher(backend, terminals, () => prefs().cap, () => commandProblems(DISPATCH_COMMAND)) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
-  const store = new DispatchStore(source, terminals, prefs);
+  // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
+  const claudeSessions = new ClaudeSessionReader(nodeSessionFiles(path.join(os.homedir(), '.claude', 'sessions')));
+  claudeSessions.refresh();
+  const claudePoll = setInterval(() => claudeSessions.refresh(), 2000);
+  context.subscriptions.push({ dispose: () => clearInterval(claudePoll) });
+  const store = new DispatchStore(source, terminals, prefs, Date.now, claudeSessions);
   const requireLauncher = (): Launcher => {
     const l = sharedLauncher();
     if (!l) {

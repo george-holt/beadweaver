@@ -196,3 +196,18 @@ suite('deriveDispatch', () => {
     assert.strictEqual(warnings.length, 1);
   });
 });
+
+suite('deriveDispatch: working sessions', () => {
+  test('an in-session bead is working only when its session is in workingSessions', () => {
+    const idle = deriveDispatch(snap({}), PREFS);
+    assert.strictEqual(item(idle, 'bw-run').working, false);
+    const busy = deriveDispatch(snap({ workingSessions: new Set(['bw-run']) }), PREFS);
+    assert.strictEqual(item(busy, 'bw-run').working, true);
+  });
+
+  test('a bead that is not in-session is never working, even if its id is listed', () => {
+    const m = deriveDispatch(snap({ workingSessions: new Set(['bw-lost', 'bw-r1']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-lost').working, false);
+    assert.strictEqual(item(m, 'bw-r1').working, false);
+  });
+});
