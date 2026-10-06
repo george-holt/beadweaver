@@ -307,6 +307,38 @@ slipped through, a flaky-coverage incident) that a hard gate is worth the false-
 blocking merges on it. Revisit if coverage visibly regresses without anyone noticing from the
 artifact alone.
 
+## `demo:capture` fixed for extest 8.28.1: no `--ext-path`, TDD mocha hooks, `.vscodeignore` exclusion (2026-10-06, bw-zywh.6)
+
+`npm run demo:capture` (driven by [scripts/demo/capture-cockpit.ts](../../scripts/demo/capture-cockpit.ts)
+via `vscode-extension-tester`/`extest`) was stale against extest 8.28.1, discovered by a dispatched
+session working `bw-1wr.6` that needed it to manually validate a UI change. Three independent
+breakages, all fixed in this bead:
+
+1. **CLI flags**: `extest setup-and-run` in 8.28.1 no longer accepts `--ext-path`/`--workspace`.
+   It packages the extension from `cwd` via `vsce` automatically and opens a workspace/file with
+   `-r`/`--open_resource` instead. [package.json](../../package.json)'s `demo:capture` script now
+   passes `--storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource
+   %USERPROFILE%\source\bw-demo`, dropping the removed flags.
+2. **Mocha interface mismatch**: the driven test file uses TDD-style Mocha (`suite`/`test`), but
+   extest's own Mocha instance defaults to BDD (`describe`/`it`) with no config telling it
+   otherwise, so the TDD globals were undefined at runtime (`ReferenceError: suite is not
+   defined`). Added [scripts/demo/.mocharc.js](../../scripts/demo/.mocharc.js) (`ui: 'tdd'`),
+   passed via `--mocha_config`. That surfaced a second, latent mismatch inside the same file:
+   `capture-cockpit.ts` used the BDD hook `before(...)` inside a TDD `suite(...)` block, which
+   TDD's interface doesn't define (`ReferenceError: before is not defined`) — fixed by using the
+   TDD equivalent, `suiteSetup(...)`.
+3. **Packaging bloat**: `.vscodeignore` didn't exclude `.demo-vscode/` (the downloaded VS Code +
+   ChromeDriver, ~1.5GB locally), so a `demo:capture` run packaged it straight into the `.vsix` —
+   729MB, 3252 files. Added `.demo-vscode/**` to [.vscodeignore](../../.vscodeignore) alongside
+   the existing `.vscode-test/**` exclusion.
+
+Verified end-to-end after the fix: `extest setup-and-run out/demo/capture-cockpit.js --storage
+.demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource
+$USERPROFILE/source/bw-demo` packaged `beadweaver-0.0.1.vsix` at 100.98 KB (21 files), installed
+it into a real downloaded VS Code 1.140.0 instance, opened it on `bw-demo`, and ran all 8 demo
+steps in `capture-cockpit.ts` (`8 passing (2m)`, exit code 0), recapturing every screenshot under
+[docs/demos/dispatch-cockpit/screenshots/](../demos/dispatch-cockpit/screenshots/).
+
 ## Dispatcher merge mode gains `ask`: confirm, but the agent types the commands (2026-10-06, bw-xbqu)
 
 The user, mid-session, finished a `/bw-dispatch` run on bw-1wr.2 under merge mode `human`

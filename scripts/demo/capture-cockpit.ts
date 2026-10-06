@@ -48,7 +48,7 @@ suite('Dispatch Cockpit Demo Capture', function () {
   this.timeout(120_000);
   let workbench: Workbench;
 
-  before(async function () {
+  suiteSetup(async function () {
     this.timeout(60_000);
     ensureDir();
     const browser = VSBrowser.instance;

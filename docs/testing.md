@@ -106,6 +106,34 @@ own. We aren't self-hosting beadweaver on itself yet
 ([bw-jstz](decisions/process.md#f5-opens-bw-demo-not-beadweaver-itself-2026-10-04-bw-jstz)); when
 that changes, this default will need revisiting.
 
+## Demo screenshot capture (`npm run demo:capture`)
+
+`npm run demo:capture` drives a real VS Code instance with the extension installed, opened on
+`bw-demo`, to recapture the walkthrough screenshots under
+[docs/demos/dispatch-cockpit/screenshots/](demos/dispatch-cockpit/screenshots/)
+(driven by [scripts/demo/capture-cockpit.ts](../scripts/demo/capture-cockpit.ts) via
+`vscode-extension-tester`/`extest`). Verified against **extest 8.28.1**:
+
+```bash
+npm run compile && npm run compile:demo
+extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode \
+  --mocha_config scripts/demo/.mocharc.js --open_resource %USERPROFILE%\source\bw-demo
+```
+
+(the `npm run demo:capture` script runs all of this in one step). Notes, from fixing it
+([decision](decisions/process.md#demo-capture-fixed-for-extest-8281-no---ext-path-tdd-mocha-hooks-vscodeignore-exclusion-2026-10-06-bw-zywh6)):
+
+- `extest setup-and-run` in 8.28.1 no longer takes `--ext-path`/`--workspace`: it packages the
+  extension from cwd with `vsce` automatically and opens resources with `-r`/`--open_resource`.
+- The driven test file uses TDD-style Mocha (`suite`/`test`), so its hooks must also be
+  TDD-style (`suiteSetup`/`suiteTeardown`, not `before`/`after`), and
+  [scripts/demo/.mocharc.js](../scripts/demo/.mocharc.js) sets `ui: 'tdd'` and passes via
+  `--mocha_config` — extest's own mocha instance otherwise defaults to BDD and the TDD globals
+  are undefined.
+- [.vscodeignore](../.vscodeignore) excludes `.demo-vscode/**` (the downloaded VS Code +
+  ChromeDriver, ~1.5GB) alongside `.vscode-test/**`, so the packaged `.vsix` stays small — a
+  verified run produced `beadweaver-0.0.1.vsix` at ~101KB.
+
 ## Why not jastudy
 
 `bw-demo` replaces an earlier arrangement that pointed manual testing and the dispatch demo
