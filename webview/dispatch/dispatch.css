@@ -660,15 +660,23 @@ ul {
 }
 
 .gtile .gtitle {
+  display: -webkit-box;
   flex: 1;
   min-height: 0;
   overflow: hidden;
   font-size: 0.9em;
   line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
-.gtile .gid,
-.gtile .gcaption {
+/* The chip overlays the top-left corner: give the title room so its first line never sits under it. */
+.gtile.has-chip .gtitle {
+  margin-top: 16px;
+  -webkit-line-clamp: 2;
+}
+
+.gtile .gid {
   color: var(--muted);
   font-size: 0.75em;
   white-space: nowrap;
@@ -676,9 +684,16 @@ ul {
   text-overflow: ellipsis;
 }
 
-.gtile .gcaption {
-  font-weight: 600;
-  letter-spacing: 0.03em;
+.gtile .chip {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  max-width: calc(100% - 28px);
+  padding: 0 5px;
+  background: var(--vscode-editor-background);
+  font-size: 0.65em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gtile.state-ready {

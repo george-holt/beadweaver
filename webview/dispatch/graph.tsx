@@ -5,22 +5,45 @@ import { NO_EPIC_PAGE, TILE_H, TILE_W, layoutGraph, visibleTiles } from '../../s
 
 type Select = (id: string) => void;
 
+/** States the tier row and border already convey: no caption needed on the tile itself. */
+const NO_CAPTION_STATES = new Set(['ready', 'waiting', 'in-session', 'outside']);
+
+/** The tile's `label`, minus its leading session-dot icon, for the corner chip. */
+function chipWord(t: GraphTile): string | undefined {
+  if (NO_CAPTION_STATES.has(t.state)) {
+    return undefined;
+  }
+  const word = t.label.replace(/^[●◌]\s*/, '');
+  return t.stale ? `${word} · stale` : word;
+}
+
 function tileTitle(t: GraphTile): string {
-  return `${t.id}: ${t.title}${t.badge > 0 ? ` (waits on ${t.badge})` : ''}`;
+  const parts = [`${t.id}: ${t.title}`, t.label];
+  if (t.badge > 0) {
+    parts.push(`waits on ${t.badge}`);
+  }
+  return parts.join(' — ');
 }
 
 function Tile({ t, onSelect, style }: { t: GraphTile; onSelect: Select; style?: Record<string, string> }) {
-  const cls = ['gtile', `state-${t.state}`, t.outside !== undefined ? 'outside' : '', t.stale ? 'stale' : '', t.onPath ? 'on-path' : '', t.selected ? 'selected' : '']
+  const title = tileTitle(t);
+  const chip = chipWord(t);
+  const cls = [
+    'gtile',
+    `state-${t.state}`,
+    t.outside !== undefined ? 'outside' : '',
+    t.stale ? 'stale' : '',
+    t.onPath ? 'on-path' : '',
+    t.selected ? 'selected' : '',
+    chip !== undefined ? 'has-chip' : '',
+  ]
     .filter(Boolean)
     .join(' ');
   return (
-    <button class={cls} style={style} title={tileTitle(t)} aria-pressed={t.selected} {...contextProps(t.id, t.state)} onClick={() => onSelect(t.id)}>
+    <button class={cls} style={style} title={title} aria-label={title} aria-pressed={t.selected} {...contextProps(t.id, t.state)} onClick={() => onSelect(t.id)}>
       <span class="gtitle">{t.title}</span>
       <span class="gid">{t.id}</span>
-      <span class="gcaption">
-        {t.label}
-        {t.stale ? ' · stale' : ''}
-      </span>
+      {chip !== undefined && <span class={`chip state-${t.state}`}>{chip}</span>}
       {t.badge > 0 && (
         <span class="badge" aria-label={`waits on ${t.badge}`}>
           {t.badge}
