@@ -68,6 +68,48 @@ export interface EpicRow {
   done: number;
 }
 
+/** The handoff's epic map filters (§9): every epic, those with a held bead, those with an eligible bead. */
+export type EpicFilter = 'all' | 'in-flight' | 'has-eligible';
+export const EPIC_FILTER_LABEL: Record<EpicFilter, string> = { all: 'All', 'in-flight': 'In flight', 'has-eligible': 'Has eligible' };
+
+/** Another epic named on a card: the rank and title are what the card prints. */
+export interface EpicLink {
+  id: string;
+  rank: number;
+  title: string;
+}
+
+/** One epic-map card: the epic's mini dispatch bar and the epics it waits on or holds up. */
+export interface EpicCard {
+  id: string;
+  title: string;
+  /** The first line of the epic's description; empty when it has none. */
+  capstone: string;
+  rank: number;
+  stripe: Stripe;
+  /** Open work items. */
+  open: number;
+  /** Segments of the mini bar. Draft, deferred and outside-the-dispatcher beads are open but in no segment. */
+  bar: { done: number; inSession: number; held: number; eligible: number; gated: number; blocked: number };
+  /** Border: solid with a live session, dashed with only held beads, plain otherwise. */
+  live: 'session' | 'parked' | 'none';
+  /** Epics holding a bead this epic's open beads wait on, in epic order. */
+  needs: EpicLink[];
+  /** Epics with an open bead waiting on a bead of this epic, in epic order. */
+  unblocks: EpicLink[];
+}
+
+export function filterEpicCards(cards: readonly EpicCard[], filter: EpicFilter): EpicCard[] {
+  switch (filter) {
+    case 'all':
+      return [...cards];
+    case 'in-flight':
+      return cards.filter((c) => c.bar.inSession + c.bar.held > 0);
+    case 'has-eligible':
+      return cards.filter((c) => c.bar.eligible > 0);
+  }
+}
+
 export interface BeadRow {
   id: string;
   title: string;
@@ -126,6 +168,7 @@ export interface DispatchView {
   heldLine: string;
   gatedBreakdown: { criteria: number; label: number };
   epics: EpicRow[];
+  epicMap: EpicCard[];
   /** The epic the cockpit is focused on (the store's `focusEpicId`), if it is still an open epic. */
   focusEpicId?: string;
   beads: BeadRow[];
@@ -214,12 +257,52 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       label: model.items.filter((i) => i.state === 'gated' && i.gates.some((g) => g.gate === 'label' && !g.ok)).length,
     },
     epics,
+    epicMap: epicCards(model, epics),
     focusEpicId: focus,
     beads,
     graph: buildGraphView(model, focus, selectedId),
     ids: model.items.map((i) => i.id),
     selected: selectedId === undefined ? undefined : column(items.get(selectedId), items, rankOf),
   };
+}
+
+function epicCards(model: DispatchModel, epics: readonly EpicRow[]): EpicCard[] {
+  const link = new Map(epics.map((e): [string, EpicLink] => [e.id, { id: e.id, rank: e.rank, title: e.title }]));
+  const epicOf = new Map(model.items.map((i) => [i.id, i.epicId]));
+  // An edge runs from the epic of a waiting bead to the epic of the open bead it waits on.
+  const needs = new Map<string, Set<string>>();
+  const unblocks = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, k: string, v: string) => m.set(k, (m.get(k) ?? new Set()).add(v));
+  for (const i of model.items) {
+    for (const b of i.unmet) {
+      const from = i.epicId;
+      const to = epicOf.get(b);
+      if (from !== undefined && to !== undefined && from !== to && link.has(from) && link.has(to)) {
+        add(needs, from, to);
+        add(unblocks, to, from);
+      }
+    }
+  }
+  const links = (m: Map<string, Set<string>>, id: string): EpicLink[] =>
+    [...(m.get(id) ?? [])].map((x) => link.get(x)!).sort((a, b) => a.rank - b.rank);
+  return model.epics.map((e, n): EpicCard => {
+    const mine = model.items.filter((i) => i.epicId === e.id);
+    const count = (...s: DispatchState[]) => mine.filter((i) => s.includes(i.state)).length;
+    const inSession = count('in-session');
+    const held = count(...HATCHED);
+    return {
+      id: e.id,
+      title: e.title,
+      capstone: e.capstone,
+      rank: epics[n].rank,
+      stripe: epics[n].stripe,
+      open: e.open,
+      bar: { done: e.done, inSession, held, eligible: e.eligible, gated: count('gated'), blocked: count('waiting') },
+      live: inSession > 0 ? 'session' : held > 0 ? 'parked' : 'none',
+      needs: links(needs, e.id),
+      unblocks: links(unblocks, e.id),
+    };
+  });
 }
 
 function column(item: DispatchItem | undefined, items: ReadonlyMap<string, DispatchItem>, rankOf: ReadonlyMap<string, number>): BeadColumn | undefined {

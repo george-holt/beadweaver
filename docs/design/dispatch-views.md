@@ -379,8 +379,13 @@ its own esbuild entry ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7
 path, the No-epic group by type and paged; the standalone Graph tab and `beadweaver.openGraph` are retired
 ([architecture.md](architecture.md#bead-graph-bw-bhmc8),
 [decision](../decisions/product.md#bead-graph-tiers-from-the-model-no-epic-paged-the-graph-tab-retired-2026-10-06-bw-bhmc8)).
-*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the slot planner and epic map
-in the panel, bw-bhmc.9–10; the sidebar strip, bw-bhmc.11.)*
+**Built (bw-bhmc.10):** the *epic map*, an "Epic map" tab beside "Dispatch": a card per open epic in epic order, each
+with a mini dispatch bar (done, in session, held, eligible, gated, blocked), counts, the epic's first description
+line, cross-epic "needs" / "unblocks" and an All / In flight / Has eligible filter. Clicking a card focuses that epic
+and shows it in the bead graph
+([decision](../decisions/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10)).
+*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the slot planner in the
+panel, bw-bhmc.9; the sidebar strip, bw-bhmc.11.)*
 
 ## 10. Seams (contracts at layer 1)
 

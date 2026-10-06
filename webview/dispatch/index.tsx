@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { HostMessage } from '../../src/views/dispatchPanelModel';
-import { Bar, BeadColumnView, BeadList, EpicPicker, HeldStrip, SlotStrip } from './components';
+import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
+import { Bar, BeadColumnView, BeadList, EpicMap, EpicPicker, HeldStrip, SlotStrip } from './components';
 import { BeadGraph } from './graph';
 import './dispatch.css';
 
@@ -18,6 +18,8 @@ function App() {
     setCentre(next);
     vscode.setState({ centre: next });
   };
+  const [tab, setTab] = useState<'dispatch' | 'map'>('dispatch');
+  const [filter, setFilter] = useState<EpicFilter>('all');
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => setMessage(e.data);
@@ -29,6 +31,12 @@ function App() {
   // Selection and the epic focus are shared with the trees, so the host owns both; the page only asks.
   const focus = (id: string | undefined) => vscode.postMessage({ type: 'focusEpic', id });
   const select = (id: string) => vscode.postMessage({ type: 'select', id });
+  // An epic card opens that epic in the bead graph.
+  const openEpic = (id: string) => {
+    focus(id);
+    choose('graph');
+    setTab('dispatch');
+  };
 
   if (!message) {
     return <p class="note">Reading beads…</p>;
@@ -49,6 +57,17 @@ function App() {
           {view.heldLine} · gated: {view.gatedBreakdown.criteria} no criteria · {view.gatedBreakdown.label} gate label
         </p>
       </header>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'dispatch'} onClick={() => setTab('dispatch')}>
+          Dispatch
+        </button>
+        <button role="tab" aria-selected={tab === 'map'} onClick={() => setTab('map')}>
+          Epic map
+        </button>
+      </div>
+      {tab === 'map' ? (
+        <EpicMap cards={view.epicMap} filter={filter} onFilter={setFilter} onOpen={openEpic} />
+      ) : (
       <div class="cols">
         <EpicPicker epics={view.epics} focusEpicId={focusEpicId} onFocus={focus} />
         <div class="centre">
@@ -74,6 +93,7 @@ function App() {
           onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
         />
       </div>
+      )}
     </div>
   );
 }

@@ -590,3 +590,18 @@ Slice 8 of [dispatch-views.md](../design/dispatch-views.md). Choices the design 
 - **Retired:** `src/views/graph{Model,Html,Panel}.ts`, their tests and `beadweaver.openGraph`. Nothing else
   imported them. The static script-free SVG page is gone; the graph needs a webview with script now.
 - **Not drawn:** per-tile idle days on "no session" tiles (the model has no held-since), keyboard navigation.
+
+### Epic map: cards from the posted model; click focuses the epic (2026-10-06, bw-bhmc.10)
+
+- **Cards are model data.** `buildDispatchView` adds `epicMap` (`EpicCard[]`), so the page derives nothing and
+  the counts are the model's (`EpicSummary` for done, open and eligible; item states for the rest).
+- **Bar.** done, in session, held (the §4.1 hatched states), eligible, gated, blocked (`waiting`). Draft,
+  deferred and "outside the dispatcher" beads are open but in no segment, as on the dispatch bar.
+- **Cross-epic edges** are the unmet `blocks` edges (`DispatchItem.unmet`) from an open bead in one open epic to
+  an open bead in a different open epic. "Needs" and "unblocks" list those epics in epic order. Beads outside any
+  epic, and closed blockers, make no edge.
+- **Filters.** In flight = at least one bead in session or held; Has eligible = at least one eligible bead.
+- **Click opens the epic in the bead graph.** It sets the shared epic focus (`focusEpic`, validated against the
+  posted model like the picker), selects the Graph centre view and returns to the Dispatch tab.
+
+Revisit if: the graph needs an epic focus separate from the bead list's.
