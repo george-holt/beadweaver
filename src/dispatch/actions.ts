@@ -37,6 +37,8 @@ export interface ActionsDeps {
 }
 
 export type SlingResult = LaunchResult | { launched: false; reason: 'none-eligible'; message: string };
+/** One bead's outcome in a batch sling: the launcher's own result, or `error` when it threw. */
+export type BatchSlingResult = { id: string } & (LaunchResult | { launched: false; reason: 'error'; message: string });
 export type HandBackResult = { handedBack: true } | { handedBack: false; reason: 'not-held' | 'cancelled'; message: string };
 
 export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string };
@@ -48,6 +50,23 @@ export class DispatchActions {
   async sling(id: string): Promise<LaunchResult> {
     const at = this.deps.model()?.queue.indexOf(id) ?? -1;
     return this.deps.launcher.launch(id, at >= 0 ? { rank: at + 1 } : {});
+  }
+
+  /**
+   * Sling `ids` one at a time, in order (docs/design/dispatch-views.md C5): each launch is awaited before the
+   * next, so the launcher re-checks every bead against what the earlier ones changed. A refusal or a throw is
+   * reported for its bead and the batch goes on; the batch is advice, the launcher is the enforcement point.
+   */
+  async slingBatch(ids: readonly string[]): Promise<BatchSlingResult[]> {
+    const results: BatchSlingResult[] = [];
+    for (const id of ids) {
+      try {
+        results.push({ id, ...(await this.sling(id)) });
+      } catch (err) {
+        results.push({ id, launched: false, reason: 'error', message: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    return results;
   }
 
   /** Launch the #1 bead of the queue. */

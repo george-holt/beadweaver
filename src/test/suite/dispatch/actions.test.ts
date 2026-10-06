@@ -101,6 +101,60 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(launcher.contexts, [{ rank: 1 }]);
   });
 
+  test('slingBatch launches the beads one at a time, in the order given, each with its queue rank', async () => {
+    const { launcher, actions, model: m } = make();
+    let inFlight = 0;
+    let overlapped = false;
+    launcher.launch = async (id: string, ctx: SlingContext = {}) => {
+      overlapped ||= inFlight > 0;
+      inFlight++;
+      launcher.calls.push(`launch ${id}`);
+      launcher.contexts.push(ctx);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return { launched: true };
+    };
+    const ids = [m.queue[1], m.queue[0]];
+    const results = await actions.slingBatch(ids);
+    assert.deepStrictEqual(launcher.calls, ids.map((id) => `launch ${id}`));
+    assert.deepStrictEqual(launcher.contexts, [{ rank: 2 }, { rank: 1 }]);
+    assert.deepStrictEqual(results, ids.map((id) => ({ id, launched: true })));
+    assert.strictEqual(overlapped, false, 'the next launch waited for the previous one');
+  });
+
+  test('slingBatch reports a refusal with its reason and goes on to the next bead', async () => {
+    const { launcher, actions, model: m } = make();
+    const [a, b] = m.queue;
+    launcher.launch = async (id: string) =>
+      id === a ? { launched: false, reason: 'ineligible', message: `${id} changed` } : { launched: true, recordError: 'sling record lost' };
+    const results = await actions.slingBatch([a, b]);
+    assert.deepStrictEqual(results, [
+      { id: a, launched: false, reason: 'ineligible', message: `${a} changed` },
+      { id: b, launched: true, recordError: 'sling record lost' },
+    ]);
+  });
+
+  test('slingBatch reports a launcher that throws as a refusal for that bead only', async () => {
+    const { launcher, actions, model: m } = make();
+    const [a, b] = m.queue;
+    launcher.launch = async (id: string) => {
+      if (id === a) {
+        throw new BackendError('command-failed', 'bd exploded');
+      }
+      return { launched: true };
+    };
+    const results = await actions.slingBatch([a, b]);
+    assert.strictEqual(results[0].launched, false);
+    assert.match((results[0] as { message: string }).message, /bd exploded/);
+    assert.deepStrictEqual(results[1], { id: b, launched: true });
+  });
+
+  test('slingBatch of nothing launches nothing', async () => {
+    const { launcher, actions } = make();
+    assert.deepStrictEqual(await actions.slingBatch([]), []);
+    assert.deepStrictEqual(launcher.calls, []);
+  });
+
   test('slingNext on an empty queue launches nothing and says so', async () => {
     const launcher = new FakeLauncher();
     const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);

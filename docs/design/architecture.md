@@ -359,8 +359,19 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   edges are the model's unmet `blocks` edges between open beads of two different open epics. A card click
   focuses the epic and shows it in the Graph.
 - **Centre:** a **Beads | Graph** toggle (page-local, kept with `getState`/`setState`). Graph is the bead graph
-  below. *(not built)*: slot planner (bw-bhmc.9), sidebar strip (.11); Open diff opens the
-  inbox, the only place the diff flow lives.
+  below.
+- **Slot planner (bw-bhmc.9):** `webview/dispatch/planner.tsx` under the columns. `view.planner` carries the
+  top 18 of the queue (or the whole suggested batch if longer) and the batch, which is `model.batch`: the top
+  of the queue, one per free slot. The page keeps only the user's edit; `editBatch` (`dispatchPanelModel.ts`,
+  pure) derives the shown batch from the view, in rank order and capped at the free slots, dropping beads
+  that are no longer candidates. Sling N posts `slingBatch {ids}`; the host runs `beadweaver.slingBatch`
+  only if every id is a posted candidate, each appears once and there are no more than the free slots.
+  `DispatchActions.slingBatch` awaits each `sling` in turn (so the launcher's serialization and re-checks
+  apply to each) and returns one result per bead; a refusal or a throw is that bead's result and the batch
+  goes on. The command shows a warning per refusal and a summary. A slot card, held card or table row posts
+  `planSelect`: the host selects the bead and focuses its epic (no change when it has none). No file-overlap
+  checks (footprints are shelved).
+- *(not built)*: epic map (.10), sidebar strip (.11); Open diff opens the inbox, the only place the diff flow lives.
 
 ## Bead graph (bw-bhmc.8)
 

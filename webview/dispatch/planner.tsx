@@ -1,0 +1,133 @@
+import { useState } from 'preact/hooks';
+import type { DispatchView } from '../../src/views/dispatchPanelModel';
+import { editBatch } from '../../src/views/dispatchPanelModel';
+import './planner.css';
+
+/**
+ * The slot planner (docs/design/dispatch-views.md §9): slot cards (in session, the batch, free), held
+ * cards, the top-18 candidate table and Sling N. Clicking any card or row selects its bead and focuses its
+ * epic. The page holds only the user's edit of the batch; everything else is the posted view.
+ */
+export function Planner({
+  view,
+  selectedId,
+  onPick,
+  onSling,
+}: {
+  view: DispatchView;
+  selectedId?: string;
+  /** Select the bead and focus its epic. */
+  onPick: (id: string) => void;
+  onSling: (ids: string[]) => void;
+}) {
+  const [edited, setEdited] = useState<string[] | undefined>();
+  const { planner, slots } = view;
+  const batch = editBatch(view, edited, {});
+  const inBatch = new Set(batch);
+  const full = batch.length >= slots.free;
+  const epicOf = new Map(view.epics.map((e) => [e.id, e]));
+  const title = new Map(planner.candidates.map((c) => [c.id, c.title]));
+
+  const inSession = slots.cells.filter((c) => c.id);
+  const freeCells = Math.max(0, slots.free - batch.length);
+  const sling = () => {
+    onSling(batch);
+    setEdited(undefined);
+  };
+
+  return (
+    <section class="planner" aria-label="Slot planner">
+      <h2>
+        Slot planner <span class="count">{slots.free} free of {slots.cap}</span>
+      </h2>
+      <div class="strip planner-slots" aria-label="Slot cards">
+        {inSession.map((c) => (
+          <button key={c.id} class="cell slot in-session" aria-pressed={c.id === selectedId} title={`${c.id}: ${c.title}`} onClick={() => onPick(c.id!)}>
+            ● {c.id}
+          </button>
+        ))}
+        {batch.map((id) => (
+          <button key={id} class="cell slot batch" aria-pressed={id === selectedId} title={`${id}: ${title.get(id) ?? ''}`} onClick={() => onPick(id)}>
+            ▸ {id} <span class="meta">batch</span>
+          </button>
+        ))}
+        {Array.from({ length: freeCells }, (_, n) => (
+          <div key={`free-${n}`} class="cell slot idle">
+            free
+          </div>
+        ))}
+      </div>
+      {view.held.length > 0 && (
+        <div class="strip planner-held" aria-label="Held cards">
+          {view.held.map((h) => (
+            <button
+              key={h.id}
+              class={`cell hatch${h.stale ? ' stale' : ''}`}
+              aria-pressed={h.id === selectedId}
+              title={`${h.id}: ${h.title}${h.stale ? ' (stale)' : ''}`}
+              onClick={() => onPick(h.id)}
+            >
+              ◌ {h.id}
+            </button>
+          ))}
+        </div>
+      )}
+      {planner.candidates.length === 0 ? (
+        <p class="note">No eligible beads to plan.</p>
+      ) : (
+        <table class="candidates">
+          <caption class="sr-only">Top {planner.candidates.length} eligible beads by rank</caption>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>P</th>
+              <th>Bead</th>
+              <th>Epic</th>
+              <th>Batch</th>
+            </tr>
+          </thead>
+          <tbody>
+            {planner.candidates.map((c) => {
+              const epic = c.epicId ? epicOf.get(c.epicId) : undefined;
+              const chosen = inBatch.has(c.id);
+              return (
+                <tr key={c.id} class={chosen ? 'chosen' : ''} aria-selected={c.id === selectedId}>
+                  <td>{c.rank}</td>
+                  <td>P{c.effectivePriority}</td>
+                  <td>
+                    <button class="link" onClick={() => onPick(c.id)}>
+                      {c.id}
+                    </button>{' '}
+                    {c.title}
+                  </td>
+                  <td>{epic ? `${epic.rank} ${epic.title}` : ''}</td>
+                  <td>
+                    {chosen ? (
+                      <button class="secondary" onClick={() => setEdited(editBatch(view, edited, { remove: c.id }))}>
+                        Remove
+                      </button>
+                    ) : (
+                      <button class="secondary" disabled={full} title={full ? 'No free slot left in the batch' : undefined} onClick={() => setEdited(editBatch(view, edited, { add: c.id }))}>
+                        Add
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <div class="actions">
+        <button class="primary" disabled={batch.length === 0} onClick={sling}>
+          Sling {batch.length}
+        </button>
+        {edited !== undefined && (
+          <button class="secondary" onClick={() => setEdited(undefined)}>
+            Reset to suggestion
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

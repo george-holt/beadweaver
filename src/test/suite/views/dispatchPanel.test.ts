@@ -16,12 +16,12 @@ async function settle(): Promise<void> {
   await sleep(50);
 }
 
-function harness(issues: Issue[] = syntheticIssues()) {
+function harness(issues: Issue[] = syntheticIssues(), prefs: DispatchPrefs = PREFS) {
   const listeners: Array<() => void> = [];
   const store = new DispatchStore(
     { get: async () => issues, onDidChange: (cb) => (listeners.push(cb), { dispose: () => undefined }) },
     { liveSessions: () => [...LIVE_SESSIONS], onDidChange: () => undefined },
-    () => PREFS,
+    () => prefs,
   );
   const executed: Array<{ command: string; args: unknown[] }> = [];
   const revealed: string[] = [];
@@ -135,6 +135,49 @@ suite('DispatchPanel', () => {
       { command: 'beadweaver.openBead', args: ['bw-noac'] },
       { command: 'beadweaver.openDrafts', args: [] },
     ]);
+  });
+
+  test('Sling N runs the batch command with the ids chosen, only when each is a posted candidate and they fit the free slots', async () => {
+    const { panel, executed, store } = await opened(harness(syntheticIssues(), { ...PREFS, cap: 5 }));
+    const queue = store.model!.queue;
+    const [a, b, c] = queue;
+    const bad: unknown[] = [
+      { type: 'slingBatch' },
+      { type: 'slingBatch', ids: [] },
+      { type: 'slingBatch', ids: 'bw-r1' },
+      { type: 'slingBatch', ids: [a, 7] },
+      { type: 'slingBatch', ids: ['bw-not-in-the-model'] },
+      { type: 'slingBatch', ids: ['bw-done'] }, // real but closed
+      { type: 'slingBatch', ids: ['bw-run'] }, // posted, but not an eligible candidate
+      { type: 'slingBatch', ids: [a, a] }, // twice
+      { type: 'slingBatch', ids: [a, b, c, queue[3]] }, // 4 beads, 3 free slots
+    ];
+    for (const m of bad) {
+      await panel.handleMessage(m);
+    }
+    assert.deepStrictEqual(executed, []);
+    await panel.handleMessage({ type: 'slingBatch', ids: [b, a] });
+    assert.deepStrictEqual(executed, [{ command: 'beadweaver.slingBatch', args: [[b, a]] }]);
+  });
+
+  test('clicking a planner card selects the bead and focuses its epic', async () => {
+    const { panel, store, revealed } = await opened();
+    await panel.handleMessage({ type: 'planSelect', id: 'bw-r1' });
+    assert.strictEqual(store.selectedBeadId, 'bw-r1');
+    assert.strictEqual(store.focusEpicId, 'bw-e1');
+    assert.deepStrictEqual(revealed, ['bw-r1']);
+    await panel.handleMessage({ type: 'planSelect', id: 'bw-x1' });
+    assert.strictEqual(store.focusEpicId, 'bw-e2');
+  });
+
+  test('a planner click on a bead with no epic selects it and leaves the epic focus alone; an unposted id does nothing', async () => {
+    const { panel, store } = await opened();
+    store.focusEpic('bw-e1');
+    await panel.handleMessage({ type: 'planSelect', id: 'bw-def' }); // deferred, no parent
+    assert.strictEqual(store.selectedBeadId, 'bw-def');
+    assert.strictEqual(store.focusEpicId, 'bw-e1');
+    await panel.handleMessage({ type: 'planSelect', id: 'bw-nope' });
+    assert.strictEqual(store.selectedBeadId, 'bw-def');
   });
 
   test('a select action moves the selection to the named blocker', async () => {

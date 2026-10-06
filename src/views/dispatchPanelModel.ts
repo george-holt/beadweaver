@@ -160,6 +160,26 @@ export interface BeadColumn {
   actions: PanelAction[];
 }
 
+/** One row of the planner's candidate table. */
+export interface Candidate {
+  id: string;
+  title: string;
+  /** 1-based position in the queue. */
+  rank: number;
+  effectivePriority: number;
+  epicId?: string;
+}
+
+/** The slot planner (§9): the top of the queue, and the batch the free slots suggest. Slot and held cards come from `slots` and `held`. */
+export interface PlannerView {
+  /** The top `CANDIDATE_LIMIT` of the queue, or the whole suggested batch if that is longer. */
+  candidates: Candidate[];
+  /** The top of the queue, one per free slot: the page starts from it and the user adds or removes. */
+  batch: string[];
+}
+
+export const CANDIDATE_LIMIT = 18;
+
 export interface DispatchView {
   bar: BarView;
   slots: { cap: number; used: number; free: number; cells: SlotCell[] };
@@ -174,6 +194,7 @@ export interface DispatchView {
   beads: BeadRow[];
   /** The bead graph for the focused epic (or the No-epic scope), with the selected bead's unblock path. */
   graph: GraphView;
+  planner: PlannerView;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
   ids: string[];
   selected?: BeadColumn;
@@ -261,6 +282,13 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     focusEpicId: focus,
     beads,
     graph: buildGraphView(model, focus, selectedId),
+    planner: {
+      candidates: model.queue.slice(0, Math.max(CANDIDATE_LIMIT, model.batch.length)).map((id, n): Candidate => {
+        const i = items.get(id)!;
+        return { id, title: i.title, rank: n + 1, effectivePriority: i.effectivePriority, epicId: i.epicId };
+      }),
+      batch: model.batch,
+    },
     ids: model.items.map((i) => i.id),
     selected: selectedId === undefined ? undefined : column(items.get(selectedId), items, rankOf),
   };
@@ -424,4 +452,20 @@ function actionsOf(i: DispatchItem): PanelAction[] {
     case 'deferred':
       return [{ kind: 'openDetails', label: 'Open details' }];
   }
+}
+
+/**
+ * The batch the planner shows: the suggestion until the user edits it, then their ids, minus any no longer a
+ * candidate (it was slung or taken elsewhere), plus `add` and minus `remove`, in rank order and no longer than
+ * the free slots. Pure, so the page holds only the user's edit and derives the rest from the posted view.
+ */
+export function editBatch(view: DispatchView, edited: readonly string[] | undefined, change: { add?: string; remove?: string }): string[] {
+  const chosen = new Set(edited ?? view.planner.batch);
+  if (change.add !== undefined) {
+    chosen.add(change.add);
+  }
+  if (change.remove !== undefined) {
+    chosen.delete(change.remove);
+  }
+  return view.planner.candidates.map((c) => c.id).filter((id) => chosen.has(id)).slice(0, view.slots.free);
 }

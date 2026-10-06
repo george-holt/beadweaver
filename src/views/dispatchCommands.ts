@@ -121,6 +121,27 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       }
       deps.refresh();
     }),
+    reg('slingBatch', async (ids?: unknown) => {
+      if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => typeof id === 'string')) {
+        return;
+      }
+      try {
+        const results = await actions.slingBatch(ids);
+        for (const r of results) {
+          if (!r.launched) {
+            void vscode.window.showWarningMessage(`Not slung ${r.id}: ${r.message}`);
+          } else if (r.recordError) {
+            void vscode.window.showWarningMessage(`Slung ${r.id}, but ${r.recordError}`);
+          }
+        }
+        const slung = results.filter((r) => r.launched).map((r) => r.id);
+        void vscode.window.showInformationMessage(
+          `Slung ${slung.length} of ${results.length}${slung.length > 0 ? `: ${slung.join(', ')}` : ''}`,
+        );
+      } finally {
+        deps.refresh();
+      }
+    }),
     reg('launchBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'sling', 'Sling which bead? (ranked)');
       if (id) {

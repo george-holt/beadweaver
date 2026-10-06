@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
 import { Bar, BeadColumnView, BeadList, EpicMap, EpicPicker, HeldStrip, SlotStrip } from './components';
 import { BeadGraph } from './graph';
+import { Planner } from './planner';
 import './dispatch.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getState(): unknown; setState(state: unknown): void };
@@ -37,6 +38,7 @@ function App() {
     choose('graph');
     setTab('dispatch');
   };
+  const pick = (id: string) => vscode.postMessage({ type: 'planSelect', id });
 
   if (!message) {
     return <p class="note">Reading beads…</p>;
@@ -93,6 +95,8 @@ function App() {
           onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
         />
       </div>
+      <Planner view={view} selectedId={view.selected?.id} onPick={pick} onSling={(ids) => vscode.postMessage({ type: 'slingBatch', ids })} />
+      </>
       )}
     </div>
   );

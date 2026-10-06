@@ -31,6 +31,7 @@
       { "command": "beadweaver.refreshIssues", "title": "Beadweaver: Refresh Issues", "icon": "$(refresh)" },
       { "command": "beadweaver.openBead", "title": "Beadweaver: Open Bead" },
       { "command": "beadweaver.slingNext", "title": "Beadweaver: Sling Next Eligible Bead", "icon": "$(play)" },
+      { "command": "beadweaver.slingBatch", "title": "Beadweaver: Sling Batch" },
       { "command": "beadweaver.launchBead", "title": "Beadweaver: Sling Bead…", "icon": "$(play)" },
       { "command": "beadweaver.takeOverBead", "title": "Beadweaver: Attach to Session…", "icon": "$(debug-console)" },
       { "command": "beadweaver.relaunchBead", "title": "Beadweaver: Relaunch…", "icon": "$(debug-restart)" },
@@ -103,7 +104,8 @@
     },
     "menus": {
       "commandPalette": [
-        { "command": "beadweaver.openBead", "when": "false" }
+        { "command": "beadweaver.openBead", "when": "false" },
+        { "command": "beadweaver.slingBatch", "when": "false" }
       ],
       "view/title": [
         { "command": "beadweaver.slingNext", "when": "view == beadweaver.queue", "group": "navigation@1" },

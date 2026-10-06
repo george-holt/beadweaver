@@ -105,17 +105,39 @@ export class DispatchPanel {
       }
       return;
     }
+    if (m.type === 'slingBatch') {
+      return this.slingBatch(view, (m as { ids?: unknown }).ids);
+    }
     // Every other message names a bead. The page never says which beads exist: only the model last posted does.
     if (!view || typeof m.id !== 'string' || !view.ids.includes(m.id)) {
       return;
     }
     if (m.type === 'select') {
       await this.select(m.id);
+    } else if (m.type === 'planSelect') {
+      // A planner slot or card: select the bead and move the cockpit's focus to its epic, when it has one.
+      const epicId = view.beads.find((b) => b.id === m.id)?.epicId;
+      if (epicId !== undefined) {
+        this.deps.store.focusEpic(epicId);
+      }
+      await this.select(m.id);
     } else if (m.type === 'openDetails') {
       await this.deps.execute(COMMAND.openDetails.command, m.id);
     } else if (m.type === 'action' && typeof m.kind === 'string') {
       await this.act(view, m.id, m.kind);
     }
+  }
+
+  /** Sling N: only ids the planner offered (its candidates), each once, and no more than there are free slots. Reporting is the command's. */
+  private async slingBatch(view: DispatchView | undefined, ids: unknown): Promise<void> {
+    if (!view || !Array.isArray(ids) || ids.length === 0 || ids.length > view.slots.free) {
+      return;
+    }
+    const offered = new Set(view.planner.candidates.map((c) => c.id));
+    if (!ids.every((id): id is string => typeof id === 'string' && offered.has(id)) || new Set(ids).size !== ids.length) {
+      return;
+    }
+    await this.deps.execute('beadweaver.slingBatch', ids);
   }
 
   private async select(id: string): Promise<void> {

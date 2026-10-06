@@ -384,8 +384,10 @@ with a mini dispatch bar (done, in session, held, eligible, gated, blocked), cou
 line, cross-epic "needs" / "unblocks" and an All / In flight / Has eligible filter. Clicking a card focuses that epic
 and shows it in the bead graph
 ([decision](../decisions/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10)).
-*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the slot planner in the
-panel, bw-bhmc.9; the sidebar strip, bw-bhmc.11.)*
+The slot planner (bw-bhmc.9) is built in the panel: slot, batch and held cards, the top-18 candidate table with
+Add/Remove, and Sling N through `DispatchActions.slingBatch` with per-bead reporting
+([architecture.md](architecture.md#dispatch-panel-bw-bhmc7)).
+*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the sidebar strip, bw-bhmc.11; the planner's file-overlap hint, footprints being shelved.)*
 
 ## 10. Seams (contracts at layer 1)
 
