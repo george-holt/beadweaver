@@ -44,6 +44,7 @@
       { "command": "beadweaver.openInbox", "title": "Beadweaver: Open Attention Inbox", "icon": "$(inbox)" },
       { "command": "beadweaver.openDrafts", "title": "Beadweaver: Open Drafts" },
       { "command": "beadweaver.openGraph", "title": "Beadweaver: Open Graph" },
+      { "command": "beadweaver.openDispatch", "title": "Beadweaver: Open Dispatch", "icon": "$(layout)" },
       { "command": "beadweaver.setDoltPassword", "title": "Beadweaver: Set Dolt Password" },
       { "command": "beadweaver.enableSnapshotReads", "title": "Beadweaver: Enable Fast Snapshot Reads" }
     ],
@@ -106,8 +107,9 @@
       ],
       "view/title": [
         { "command": "beadweaver.slingNext", "when": "view == beadweaver.queue", "group": "navigation@1" },
-        { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.queue", "group": "navigation@2" },
-        { "command": "beadweaver.toggleRankingMode", "when": "view == beadweaver.queue", "group": "navigation@3" },
+        { "command": "beadweaver.openDispatch", "when": "view == beadweaver.queue", "group": "navigation@2" },
+        { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.queue", "group": "navigation@3" },
+        { "command": "beadweaver.toggleRankingMode", "when": "view == beadweaver.queue", "group": "navigation@4" },
         { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.needsYou", "group": "navigation@1" },
         { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.sessions", "group": "navigation@1" },
         { "command": "beadweaver.toggleRankingMode", "when": "view == beadweaver.epics", "group": "navigation@1" },
@@ -130,11 +132,14 @@
     }
   },
   "scripts": {
-    "compile": "tsc -p ./ --noEmit && node esbuild.js",
+    "compile": "tsc -p ./ --noEmit && tsc -p webview && node esbuild.js",
     "compile:tests": "tsc -p ./ --outDir out",
     "watch": "node esbuild.js --watch",
     "pretest": "npm run compile && npm run compile:tests",
     "test": "node ./out/test/runTest.js"
+  },
+  "dependencies": {
+    "preact": "^11.0.0"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.0",

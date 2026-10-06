@@ -26,6 +26,7 @@ import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 import { GraphPanel } from './views/graphPanel';
+import { DispatchPanel } from './views/dispatchPanel';
 import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { answerQuestion } from './views/inboxAnswer';
@@ -86,6 +87,7 @@ export interface BeadweaverApi {
   openDrafts(): DraftsPanel;
   dispatchStore: DispatchStore;
   openGraph(): GraphPanel;
+  openDispatch(): DispatchPanel;
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
@@ -327,6 +329,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   void learnExportConfig();
+  const openDispatch = () =>
+    DispatchPanel.show({
+      store,
+      extensionUri: context.extensionUri,
+      execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+      reveal,
+    });
   void store.refresh();
   let watching = watchBeads(source);
   source.startSafetyPoll(CHECK_EVERY_MS);
@@ -399,6 +408,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.commands.registerCommand('beadweaver.openInbox', openInbox),
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openGraph', openGraph),
+    vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
     vscode.commands.registerCommand('beadweaver.openBead', (id: string) => openBead(id)),
     vscode.commands.registerCommand('beadweaver.setDoltPassword', async () => {
       const folder = beadsFolder();
@@ -423,7 +433,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openInbox, openDrafts, openGraph, stallMonitor, inboxFor, dispatchStore: store };
+  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openInbox, openDrafts, openGraph, openDispatch, stallMonitor, inboxFor, dispatchStore: store };
 }
 
 export function deactivate(): void {}

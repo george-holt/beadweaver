@@ -312,6 +312,37 @@ re-derives on a snapshot change, a session change or a settings change. The tree
 The Queue editor tab (`beadweaver.openQueue`, `QueuePanel`, `renderQueue`) and `buildQueue` are
 retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R5) and a score.
 
+## Dispatch panel (bw-bhmc.7)
+
+Built: `Beadweaver: Open Dispatch` (`beadweaver.openDispatch`, also a button on the Queue view's title)
+opens one editor tab, [dispatchPanel.ts](../../src/views/dispatchPanel.ts), over the shared
+`DispatchStore`. Like the trees it never calls `bd`: the pure
+[dispatchPanelModel.ts](../../src/views/dispatchPanelModel.ts) turns the `DispatchModel` and the selected
+bead into a `DispatchView`, and the host posts all of it on every store change. The page is Preact
+([webview/dispatch/](../../webview/dispatch/)), bundled by a second esbuild entry to
+`dist/webview/dispatch.{js,css}`; `npm run compile` also typechecks it (`webview/tsconfig.json`).
+
+- **Top:** the dispatch bar (in session · held, no session · eligible · gated · blocked 1 · blocked 2+,
+  sized by count, each with a word and a number), the slot strip (`cap` cells, in-session solid, a lost
+  session hatched, free ones dashed), the held strip (held beads that use no slot), the headline and the
+  gated breakdown (no criteria · gate label).
+- **Body:** epics (rank number and a thin orange, purple or neutral stripe; never state colour), the beads
+  grouped Eligible (ranked), In flight, Gated, Blocked, Draft and deferred, and the bead column: priority
+  with inheritance, state chip, id/type/epic, the gate strip (deps, label, criteria), the reason, the
+  unblock path (Start now, In flight, Gated, Also blocked), and the action that names the fix, then Open
+  details, which opens the bead tab. Fixes by state: In session → Attach to session; Session lost →
+  Relaunch, Hand back; Needs input → Answer; Failed → Open handoff, Take over, Hand back; Awaiting merge →
+  Open diff; Yours → Open terminal; eligible → Sling now; gated → Write acceptance criteria or
+  Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
+- **Width:** three columns above 1200 px, two at 1200 px or less (the epic list becomes a dropdown), one at
+  800 px or less.
+- **Trust:** the host acts on a bead id only if it is in the model it last posted, and on an action only if
+  the selected bead's column offered it. Selection is `DispatchStore.selectedBeadId`, so the trees and the
+  panel select each other's beads. See the
+  [decision](../decisions/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7).
+- *(not built)*: the bead graph (bw-bhmc.8), slot planner (.9), epic map (.10), sidebar strip (.11);
+  Open diff opens the inbox, the only place the diff flow lives.
+
 ## Graph (bw-mewp)
 
 Built, in `src/views/graph*`, command `beadweaver.openGraph`. `buildGraph(all)` (`graphModel.ts`,

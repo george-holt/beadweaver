@@ -370,7 +370,13 @@ Set Epic Priority…, Focus Epic… and Toggle Ranking Mode
 item and notifications (`dispatchStatus.ts`), `Answer Question…` (InputBox → `answerQuestion`) and
 `beadweaver.notifications.notifyOn`. The tree shows exactly `model.needsYou` plus a no-criteria summary; *stalled*
 and *merged, criteria not confirmed* stay in the Inbox tab, which is kept ([decision](../decisions/product.md#needs-you-tree-badge-status-bar-and-notifications-2026-10-06-bw-bhmc5)).
-*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you.)*
+**Built (bw-bhmc.7):** the *Dispatch panel* shell, `beadweaver.openDispatch`: the dispatch bar, slot and
+held strips, headline, gated breakdown, the epic picker, a state-grouped bead list and the bead column
+(gate strip, reason, unblock-path groups, the action that names the fix, Open details), in Preact with
+its own esbuild entry ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
+[decision](../decisions/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7)).
+*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the bead graph, slot planner and epic map
+in the panel, bw-bhmc.8–10; the sidebar strip, bw-bhmc.11.)*
 
 ## 10. Seams (contracts at layer 1)
 

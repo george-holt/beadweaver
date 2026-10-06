@@ -1,0 +1,177 @@
+import * as assert from 'assert';
+import { DispatchPrefs, DispatchState, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { ActionKind, buildDispatchView } from '../../../views/dispatchPanelModel';
+import { LIVE_SESSIONS, NOW, bead, syntheticIssues } from '../dispatch/model/fixture';
+
+const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
+const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
+const HATCHED: DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
+
+suite('buildDispatchView: dispatch bar', () => {
+  test('its counts equal the model ledger', () => {
+    const m = model();
+    const { bar } = buildDispatchView(m, undefined);
+    const by = m.ledger.byState;
+    assert.strictEqual(bar.inSession, by['in-session']);
+    assert.strictEqual(bar.heldNoSession, HATCHED.reduce((n, s) => n + by[s], 0));
+    assert.strictEqual(bar.eligible, by.ready);
+    assert.strictEqual(bar.gated, by.gated);
+    assert.strictEqual(bar.blocked1 + bar.blocked2plus, by.waiting);
+    assert.ok(bar.inSession > 0 && bar.heldNoSession > 0 && bar.eligible > 0 && bar.gated > 0 && bar.blocked1 > 0, 'the fixture exercises every segment');
+  });
+
+  test('blocked 1 and blocked 2+ split the waiting beads by how many blockers are unmet', () => {
+    const issues = [
+      ...syntheticIssues(),
+      bead('bw-two', { dependencies: [{ dependsOnId: 'bw-r1', type: 'blocks' }, { dependsOnId: 'bw-r2', type: 'blocks' }] }),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const { bar } = buildDispatchView(m, undefined);
+    const waiting = m.items.filter((i) => i.state === 'waiting');
+    assert.strictEqual(bar.blocked2plus, waiting.filter((i) => i.unmet.length >= 2).length);
+    assert.strictEqual(bar.blocked1, waiting.filter((i) => i.unmet.length === 1).length);
+    assert.strictEqual(bar.blocked2plus, 1);
+  });
+
+  test('an empty store gives an all-zero bar and no slots in use', () => {
+    const v = buildDispatchView(deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS), undefined);
+    assert.deepStrictEqual(v.bar, { inSession: 0, heldNoSession: 0, eligible: 0, gated: 0, blocked1: 0, blocked2plus: 0 });
+    assert.strictEqual(v.slots.used, 0);
+    assert.strictEqual(v.slots.cells.length, 3);
+  });
+});
+
+suite('buildDispatchView: slot strip, held strip, headline', () => {
+  test('the slot strip has `cap` cells, filled by the beads that use a slot (a lost session still does)', () => {
+    const m = model();
+    const { slots } = buildDispatchView(m, undefined);
+    assert.strictEqual(slots.cap, 3);
+    assert.strictEqual(slots.cells.length, 3);
+    assert.deepStrictEqual(slots.cells.filter((c) => c.id).map((c) => c.id).sort(), ['bw-lost', 'bw-run']);
+    assert.strictEqual(slots.used, 2);
+    assert.strictEqual(slots.free, 1);
+  });
+
+  test('over the cap, every bead using a slot is still shown', () => {
+    const { slots } = buildDispatchView(model({ cap: 1 }), undefined);
+    assert.strictEqual(slots.cells.length, 2);
+    assert.strictEqual(slots.free, 0);
+  });
+
+  test('the held strip lists held beads that use no slot, each with its state', () => {
+    const { held } = buildDispatchView(model(), undefined);
+    const byId = new Map(held.map((h) => [h.id, h.state]));
+    assert.deepStrictEqual([...byId.keys()].sort(), ['bw-fail', 'bw-input', 'bw-merge', 'bw-out', 'bw-yours']);
+    assert.strictEqual(byId.get('bw-input'), 'needs-input');
+    assert.strictEqual(held.find((h) => h.id === 'bw-fail')!.stale, true);
+  });
+
+  test('the headline names idle slots and eligible beads from the ledger', () => {
+    const m = model();
+    const v = buildDispatchView(m, undefined);
+    assert.strictEqual(v.headline, `1 of 3 session slots idle · ${m.ledger.byState.ready} eligible beads not started`);
+    assert.match(v.heldLine, /no session/);
+  });
+
+  test('the gated breakdown counts the beads failing each gate', () => {
+    const { gatedBreakdown } = buildDispatchView(model(), undefined);
+    assert.deepStrictEqual(gatedBreakdown, { criteria: 1, label: 1 });
+  });
+});
+
+suite('buildDispatchView: epics and beads', () => {
+  test('epic rows carry the rank number and a stripe cycling orange, purple, neutral; no state colour', () => {
+    const { epics } = buildDispatchView(model(), undefined);
+    assert.deepStrictEqual(epics.map((e) => [e.id, e.rank, e.stripe]), [['bw-e2', 1, 'orange'], ['bw-e1', 2, 'purple']]);
+  });
+
+  test('every open work item is a row; the queue order is the model rank', () => {
+    const m = model();
+    const v = buildDispatchView(m, undefined);
+    assert.deepStrictEqual(v.beads.map((b) => b.id).sort(), m.items.map((i) => i.id).sort());
+    assert.deepStrictEqual(v.beads.filter((b) => b.rank !== undefined).sort((a, b) => a.rank! - b.rank!).map((b) => b.id), m.queue);
+  });
+
+  test('`ids` lists exactly the beads the page can name', () => {
+    const m = model();
+    const v = buildDispatchView(m, undefined);
+    assert.deepStrictEqual([...v.ids].sort(), m.items.map((i) => i.id).sort());
+  });
+});
+
+suite('buildDispatchView: bead column', () => {
+  const column = (id: string) => buildDispatchView(model(), id).selected!;
+  const kinds = (id: string): ActionKind[] => column(id).actions.map((a) => a.kind);
+
+  test('nothing is selected for no id, an unknown id or a closed bead', () => {
+    assert.strictEqual(buildDispatchView(model(), undefined).selected, undefined);
+    assert.strictEqual(buildDispatchView(model(), 'bw-nope').selected, undefined);
+    assert.strictEqual(buildDispatchView(model(), 'bw-done').selected, undefined);
+  });
+
+  test('the action that names the fix, for each §4.1 state', () => {
+    assert.deepStrictEqual(kinds('bw-run'), ['attach']);
+    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-input'), ['answer', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'attach', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-merge'), ['openDiff', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-yours'), ['attach', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-out'), []);
+  });
+
+  test('labels name the fix', () => {
+    const label = (id: string) => column(id).actions[0]?.label;
+    assert.strictEqual(label('bw-run'), 'Attach to session');
+    assert.strictEqual(label('bw-lost'), 'Relaunch');
+    assert.strictEqual(label('bw-input'), 'Answer');
+    assert.strictEqual(label('bw-fail'), 'Open handoff');
+    assert.strictEqual(label('bw-merge'), 'Open diff');
+    assert.strictEqual(label('bw-yours'), 'Open terminal');
+  });
+
+  test('open beads: sling when eligible; otherwise the gate or blocker that must be cleared', () => {
+    assert.deepStrictEqual(column('bw-r1').actions.map((a) => [a.kind, a.label]), [['sling', 'Sling now']]);
+    assert.deepStrictEqual(column('bw-noac').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Write acceptance criteria']]);
+    assert.deepStrictEqual(column('bw-gate').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Resolve: needs-design']]);
+    assert.deepStrictEqual(column('bw-xblk').actions.map((a) => [a.kind, a.label, a.target]), [['select', 'Open bw-r2', 'bw-r2']]);
+    assert.deepStrictEqual(column('bw-draft').actions.map((a) => a.kind), ['openDrafts']);
+    assert.deepStrictEqual(column('bw-def').actions.map((a) => a.kind), ['openDetails']);
+  });
+
+  test('the gate strip is deps, label, criteria; a held bead has none', () => {
+    assert.deepStrictEqual(column('bw-noac').gates.map((g) => [g.gate, g.ok]), [['deps', true], ['label', true], ['criteria', false]]);
+    assert.deepStrictEqual(column('bw-run').gates, []);
+  });
+
+  test('the unblock path groups what must clear first: start now, in flight, gated, also blocked', () => {
+    const issues = [
+      ...syntheticIssues(),
+      bead('bw-top', { dependencies: [{ dependsOnId: 'bw-r1', type: 'blocks' }, { dependsOnId: 'bw-run', type: 'blocks' }, { dependsOnId: 'bw-gate', type: 'blocks' }, { dependsOnId: 'bw-xblk', type: 'blocks' }] }),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const groups = Object.fromEntries(buildDispatchView(m, 'bw-top').selected!.unblockPath.map((g) => [g.group, g.beads.map((b) => b.id)]));
+    assert.deepStrictEqual(groups, { start: ['bw-r1', 'bw-r2'], 'in-flight': ['bw-run'], gated: ['bw-gate'], blocked: ['bw-xblk'] });
+  });
+
+  test('the reason says why the bead is not simply startable', () => {
+    assert.match(column('bw-noac').reason, /acceptance/i);
+    assert.match(column('bw-xblk').reason, /bw-r2/);
+    assert.match(column('bw-r1').reason, /#\d+/);
+  });
+
+  test('priority inheritance is carried', () => {
+    const risen = model().items.find((i) => i.priorityFrom !== undefined && i.state === 'ready')!;
+    const c = buildDispatchView(model(), risen.id).selected!;
+    assert.strictEqual(c.priorityFrom, risen.priorityFrom);
+    assert.ok(c.effectivePriority < c.priority);
+  });
+});
+
+suite('buildDispatchView: epic focus', () => {
+  test('the focused epic is carried only while it is an open epic of the model', () => {
+    assert.strictEqual(buildDispatchView(model(), undefined, 'bw-e1').focusEpicId, 'bw-e1');
+    assert.strictEqual(buildDispatchView(model(), undefined, 'bw-nope').focusEpicId, undefined);
+    assert.strictEqual(buildDispatchView(model(), undefined, 'bw-run').focusEpicId, undefined, 'a bead is not an epic');
+    assert.strictEqual(buildDispatchView(model(), undefined).focusEpicId, undefined);
+  });
+});

@@ -1,0 +1,142 @@
+import * as crypto from 'crypto';
+import * as vscode from 'vscode';
+import { DispatchStore } from '../dispatch/store';
+import { ActionKind, DispatchView, HostMessage, buildDispatchView } from './dispatchPanelModel';
+import { esc } from './html';
+import { messageFor } from './issuesTree';
+
+export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
+
+export interface DispatchPanelDeps {
+  store: DispatchStore;
+  /** The extension's root: the page's script and stylesheet are `dist/webview/dispatch.*` under it. */
+  extensionUri: vscode.Uri;
+  /** Runs a `beadweaver.*` command; the panel reuses the commands' own confirmations and reporting. */
+  execute(command: string, ...args: unknown[]): Thenable<unknown>;
+  /** Select `id` in whichever tree shows it. */
+  reveal(id: string): Promise<boolean>;
+}
+
+/** Each action's command. Sling, attach, relaunch and hand back take the bead id; the rest open an existing surface. */
+const COMMAND: Record<Exclude<ActionKind, 'select'>, { command: string; withId: boolean }> = {
+  sling: { command: 'beadweaver.launchBead', withId: true },
+  attach: { command: 'beadweaver.takeOverBead', withId: true },
+  relaunch: { command: 'beadweaver.relaunchBead', withId: true },
+  handBack: { command: 'beadweaver.handBackBead', withId: true },
+  answer: { command: 'beadweaver.answerQuestion', withId: true },
+  // The diff flow lives only in the attention inbox.
+  openDiff: { command: 'beadweaver.openInbox', withId: false },
+  openDetails: { command: 'beadweaver.openBead', withId: true },
+  openDrafts: { command: 'beadweaver.openDrafts', withId: false },
+};
+
+/** The Dispatch cockpit in an editor tab. One per window; showing again focuses it. */
+export class DispatchPanel {
+  static current: DispatchPanel | undefined;
+  readonly panel: vscode.WebviewPanel;
+  /** What the page was last sent: messages from the page are checked against this, never trusted. */
+  posted: HostMessage | undefined;
+  private ready = false;
+  private readonly subscription: { dispose(): void };
+
+  static show(deps: DispatchPanelDeps): DispatchPanel {
+    if (DispatchPanel.current) {
+      DispatchPanel.current.panel.reveal();
+      return DispatchPanel.current;
+    }
+    return (DispatchPanel.current = new DispatchPanel(deps));
+  }
+
+  private constructor(private readonly deps: DispatchPanelDeps) {
+    const root = vscode.Uri.joinPath(deps.extensionUri, 'dist', 'webview');
+    this.panel = vscode.window.createWebviewPanel(DISPATCH_VIEW_TYPE, 'Beadweaver Dispatch', vscode.ViewColumn.Active, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+      localResourceRoots: [root],
+    });
+    this.panel.webview.html = this.html(root);
+    this.subscription = deps.store.onDidChange(() => this.post());
+    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+    this.panel.onDidDispose(() => {
+      this.subscription.dispose();
+      DispatchPanel.current = undefined;
+    });
+  }
+
+  private html(root: vscode.Uri): string {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const web = this.panel.webview;
+    const asset = (name: string) => esc(web.asWebviewUri(vscode.Uri.joinPath(root, name)).toString());
+    return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource}; script-src 'nonce-${nonce}';">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="${asset('dispatch.css')}">
+</head><body><div id="root"></div><script nonce="${nonce}" src="${asset('dispatch.js')}"></script></body></html>`;
+  }
+
+  /** Send the page the current model (or why there is none). Quiet until the page has said it is ready. */
+  private post(): void {
+    if (!this.ready) {
+      return;
+    }
+    const { model, error, selectedBeadId, focusEpicId } = this.deps.store;
+    this.posted = model
+      ? { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId) }
+      : { type: 'message', text: error ? messageFor(error) : 'Reading beads…' };
+    void this.panel.webview.postMessage(this.posted);
+  }
+
+  /** Public for tests: a webview cannot be driven from the extension host. */
+  async handleMessage(message: unknown): Promise<void> {
+    const m = message as { type?: unknown; id?: unknown; kind?: unknown } | null | undefined;
+    if (!m || typeof m !== 'object') {
+      return;
+    }
+    if (m.type === 'ready') {
+      this.ready = true;
+      return this.post();
+    }
+    const view = this.posted?.type === 'model' ? this.posted.view : undefined;
+    if (m.type === 'focusEpic') {
+      // No id means every epic; an id must be an epic of the model last posted.
+      if (view && (m.id === undefined || (typeof m.id === 'string' && view.epics.some((e) => e.id === m.id)))) {
+        this.deps.store.focusEpic(m.id);
+      }
+      return;
+    }
+    // Every other message names a bead. The page never says which beads exist: only the model last posted does.
+    if (!view || typeof m.id !== 'string' || !view.ids.includes(m.id)) {
+      return;
+    }
+    if (m.type === 'select') {
+      await this.select(m.id);
+    } else if (m.type === 'openDetails') {
+      await this.deps.execute(COMMAND.openDetails.command, m.id);
+    } else if (m.type === 'action' && typeof m.kind === 'string') {
+      await this.act(view, m.id, m.kind);
+    }
+  }
+
+  private async select(id: string): Promise<void> {
+    this.deps.store.select(id);
+    await this.deps.reveal(id);
+  }
+
+  /** Run one of the actions the selected bead's column offered, on that bead. */
+  private async act(view: DispatchView, id: string, kind: string): Promise<void> {
+    const action = view.selected?.id === id ? view.selected.actions.find((a) => a.kind === kind) : undefined;
+    if (!action) {
+      return;
+    }
+    if (action.kind === 'select') {
+      // The target is a blocker named by the model; re-check it like any other id.
+      if (action.target !== undefined && view.ids.includes(action.target)) {
+        await this.select(action.target);
+      }
+      return;
+    }
+    const { command, withId } = COMMAND[action.kind];
+    await (withId ? this.deps.execute(command, id) : this.deps.execute(command));
+  }
+}

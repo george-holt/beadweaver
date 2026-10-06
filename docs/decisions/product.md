@@ -523,3 +523,48 @@ a `bd export` file.
 
 Revisit if: bd changes the export row shape, a store relies on dependency types other than `blocks` for
 readiness, or users report a view lagging behind a write made outside VS Code by more than the interval.
+
+### Dispatch panel: Preact, one posted model, ids checked against it (2026-10-05, bw-bhmc.7)
+
+Slice 7 of [dispatch-views.md](../design/dispatch-views.md) built the Dispatch editor tab. Choices the
+design left open:
+
+- **Framework: Preact (`preact` 11, a runtime dependency).** The page is a few hundred lines of
+  state-to-markup over one view model, which the existing esbuild bundles through its automatic JSX
+  transform; the graph slice (bw-bhmc.8) will want incremental rendering and measured layout, and
+  hand-written DOM updates would have been rewritten then. Cost: one dependency (~4 KB gzipped) and a
+  second esbuild entry (`webview/dispatch/index.tsx` to `dist/webview/dispatch.{js,css}`). The page has
+  its own `webview/tsconfig.json` (DOM lib, Preact JSX), run by `npm run compile`; it imports only *types*
+  and two constants from the pure `src/views/dispatchPanelModel.ts`, never `vscode`.
+- **Protocol.** The page posts `{type:'ready'}` once; the host then posts the full
+  `{type:'model', view}` (or `{type:'message', text}` while there is no model) on every store change. The
+  page posts intents only: `select`, `openDetails`, `action`. The host acts on a bead id **only if it is in
+  the model it last posted** (`view.ids`), and an `action` additionally only if its `kind` is one the
+  selected bead's column offered, for that bead. Branch, worktree and everything else is read from the bead
+  by the commands the intent runs, never from the page (the inbox-panel rule, bw-wmkt).
+- **Selection and epic focus are the store's.** A row click posts `select`; the host calls `store.select` and
+  reveals the bead in whichever tree lists it. A tree selection already calls `store.select`, which re-posts
+  the model with the new selected column. Choosing an epic posts `focusEpic`, which sets
+  `DispatchStore.focusEpicId` (the one bw-bhmc.6's Focus Epic… sets, so the picker and the command agree);
+  the host accepts only an epic of the model last posted, or no id for all epics. The page keeps no state
+  of its own.
+- **Actions run the existing commands** (`launchBead`, `takeOverBead`, `relaunchBead`, `handBackBead`,
+  `openBead`, `openDrafts`) with the bead id, so their confirmations, per-bead refusal messages and
+  refresh come for free. **Answer** runs `answerQuestion` (bw-bhmc.5's InputBox); **Open diff** opens the
+  attention inbox, where the diff flow still lives. **Yours** offers "Open terminal", which is
+  Attach: it focuses the terminal if one is live and says so if not.
+- **Bar.** In session = the ledger's `in-session`; held with no session = the sum of the §4.1 hatched
+  states (session lost, needs input, failed, awaiting merge, yours), so "in progress outside the
+  dispatcher" is in the held strip but not a bar segment; eligible, gated = the ledger; blocked 1 and 2+
+  split `waiting` by how many blockers are unmet (`unmet.length`). Draft and deferred beads are in no
+  segment. The slot strip has `max(cap, slots in use)` cells, so a bead using a slot is never hidden.
+- **Unblock path** is the transitive closure of unmet blockers, grouped Start now (eligible), In flight
+  (held), Gated, Also blocked. It is a list here; the drawn path is bw-bhmc.8's.
+- **Layout.** Three columns (epics | beads | bead column); at 1200 px or less two, with the epic list
+  replaced by a dropdown; at 800 px or less one. The centre is a state-grouped list; the skill tree
+  replaces it in bw-bhmc.8. Colours are `--vscode-*` variables only, enforced by a test over
+  `webview/dispatch/**`.
+
+Revisit if: the page's logic outgrows one model-to-markup function (then split state out of the
+components), or a second webview wants the same components (extract a shared `webview/` library, with
+the sidebar strip, bw-bhmc.11, as the first consumer).

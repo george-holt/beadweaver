@@ -1,0 +1,448 @@
+/*
+ * The Dispatch page. Colours come only from --vscode-* theme variables (docs/design/dispatch-views.md §5):
+ * blue is in session, green eligible, red gated, yellow idle/stale/unblock path, grey blocked. State is
+ * always carried by a word as well as a colour; an epic is its rank number plus a thin stripe.
+ */
+
+:root {
+  --in-session: var(--vscode-charts-blue);
+  --eligible: var(--vscode-charts-green);
+  --gated: var(--vscode-charts-red);
+  --idle: var(--vscode-charts-yellow);
+  --blocked: var(--vscode-disabledForeground);
+  --line: var(--vscode-panel-border);
+  --muted: var(--vscode-descriptionForeground);
+  --hatch: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--in-session) 40%, transparent) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 12px 16px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+h1,
+h2 {
+  margin: 0;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.note,
+.meta,
+.subline,
+.count {
+  color: var(--muted);
+}
+
+.note {
+  padding: 8px 0;
+}
+
+.meta {
+  font-size: 0.9em;
+}
+
+/* Dispatch bar */
+
+.bar {
+  display: flex;
+  height: 14px;
+  gap: 2px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.seg {
+  min-width: 4px;
+}
+
+.b-in-session {
+  background: var(--in-session);
+}
+
+.b-held {
+  background: var(--hatch);
+  border: 1px solid var(--in-session);
+}
+
+.b-eligible {
+  background: var(--eligible);
+}
+
+.b-gated {
+  background: var(--gated);
+}
+
+.b-blocked-1 {
+  background: color-mix(in srgb, var(--blocked) 70%, transparent);
+}
+
+.b-blocked-2 {
+  background: color-mix(in srgb, var(--blocked) 40%, transparent);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 2px;
+}
+
+/* Slot and held strips */
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.cell {
+  padding: 4px 10px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+}
+
+.slot.in-session {
+  border-color: var(--in-session);
+  background: color-mix(in srgb, var(--in-session) 18%, transparent);
+}
+
+.slot.idle {
+  border: 2px dashed var(--idle);
+  color: var(--muted);
+}
+
+.cell.hatch {
+  border: 2px dashed var(--in-session);
+  background: var(--hatch);
+}
+
+.cell.hatch.stale {
+  border-color: var(--idle);
+}
+
+.cell[aria-pressed='true'],
+.row[aria-pressed='true'],
+.epic[aria-pressed='true'] {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.headline {
+  margin: 12px 0 2px;
+  font-weight: 600;
+}
+
+.subline {
+  margin: 0 0 14px;
+}
+
+/* Three columns; two below about 1200 px (the picker becomes a dropdown); one below about 800 px */
+
+.cols {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+.epic-select {
+  display: none;
+  width: 100%;
+  font: inherit;
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border);
+}
+
+@media (max-width: 1200px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+
+  .epics {
+    grid-column: 1 / -1;
+  }
+
+  .epic-list {
+    display: none;
+  }
+
+  .epic-select {
+    display: block;
+  }
+}
+
+@media (max-width: 800px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The selected bead's column comes right after the epic dropdown, not after a long list. */
+  .epics {
+    order: -2;
+  }
+
+  .column {
+    order: -1;
+  }
+}
+
+/* Epic picker and bead rows */
+
+.epic,
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 4px;
+  background: transparent;
+}
+
+.epic:hover,
+.row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.stripe-orange {
+  border-left-color: var(--vscode-charts-orange);
+}
+
+.stripe-purple {
+  border-left-color: var(--vscode-charts-purple);
+}
+
+.stripe-neutral {
+  border-left-color: var(--blocked);
+}
+
+.rank {
+  min-width: 2.2em;
+  font-family: var(--vscode-editor-font-family);
+  font-weight: 600;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.counts {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.beads section {
+  margin-bottom: 14px;
+}
+
+.beads h2,
+.path h2 {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.chip {
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.chip.state-in-session {
+  color: var(--in-session);
+}
+
+.chip.state-session-lost,
+.chip.state-needs-input,
+.chip.state-failed,
+.chip.state-awaiting-merge,
+.chip.state-yours {
+  color: var(--in-session);
+  border-style: dashed;
+}
+
+.chip.state-failed,
+.chip.state-gated {
+  color: var(--gated);
+}
+
+.chip.state-ready {
+  color: var(--eligible);
+}
+
+.chip.state-waiting,
+.chip.state-draft,
+.chip.state-deferred,
+.chip.state-outside {
+  color: var(--blocked);
+  border-style: dashed;
+}
+
+.row.state-ready {
+  border-color: var(--eligible);
+}
+
+.row.state-gated {
+  border-color: var(--gated);
+}
+
+/* Bead column */
+
+.column {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.column h1 {
+  margin: 4px 0 10px;
+  font-size: 1.2em;
+}
+
+.column-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.priority {
+  font-weight: 600;
+}
+
+.gates {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.gate {
+  flex: 1;
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.85em;
+}
+
+.gate.ok {
+  color: var(--eligible);
+}
+
+.gate.fail {
+  color: var(--gated);
+}
+
+.reason {
+  margin: 0 0 12px;
+}
+
+.path {
+  margin-bottom: 10px;
+  padding-left: 8px;
+  border-left: 3px solid var(--idle);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+}
+
+.link:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.actions button {
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+
+.actions .primary {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+.actions .primary:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.actions .secondary {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+.actions .secondary:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cell,
+  .row,
+  .epic {
+    transition: opacity 150ms;
+  }
+}

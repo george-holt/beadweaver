@@ -1,0 +1,269 @@
+import type {
+  ActionKind,
+  BarView,
+  BeadColumn,
+  BeadRow,
+  DispatchView,
+  EpicRow,
+  HeldCell,
+} from '../../src/views/dispatchPanelModel';
+import { UNBLOCK_GROUP_LABEL } from '../../src/views/dispatchPanelModel';
+
+type Select = (id: string) => void;
+
+/** The five handoff segments, sized by count; state is carried by the word as well as the colour. */
+export function Bar({ bar }: { bar: BarView }) {
+  const segments = [
+    { cls: 'b-in-session', label: 'in session', n: bar.inSession },
+    { cls: 'b-held', label: 'held, no session', n: bar.heldNoSession },
+    { cls: 'b-eligible', label: 'eligible', n: bar.eligible },
+    { cls: 'b-gated', label: 'gated', n: bar.gated },
+    { cls: 'b-blocked-1', label: 'blocked 1', n: bar.blocked1 },
+    { cls: 'b-blocked-2', label: 'blocked 2+', n: bar.blocked2plus },
+  ];
+  return (
+    <div class="bar-wrap">
+      <div class="bar" role="img" aria-label={segments.map((s) => `${s.n} ${s.label}`).join(', ')}>
+        {segments.filter((s) => s.n > 0).map((s) => (
+          <div key={s.cls} class={`seg ${s.cls}`} style={{ flexGrow: s.n }} title={`${s.n} ${s.label}`} />
+        ))}
+      </div>
+      <ul class="legend">
+        {segments.map((s) => (
+          <li key={s.cls}>
+            <span class={`swatch ${s.cls}`} />
+            <b>{s.n}</b> {s.label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function SlotStrip({ slots, selectedId, onSelect }: { slots: DispatchView['slots']; selectedId?: string; onSelect: Select }) {
+  return (
+    <div class="strip slots" aria-label="Session slots">
+      {slots.cells.map((c, n) =>
+        c.id ? (
+          <button
+            key={c.id}
+            class={`cell slot ${c.state === 'in-session' ? 'in-session' : 'hatch'}`}
+            aria-pressed={c.id === selectedId}
+            title={`${c.id}: ${c.title}`}
+            onClick={() => onSelect(c.id!)}
+          >
+            {c.state === 'in-session' ? '● ' : '◌ '}
+            {c.id}
+          </button>
+        ) : (
+          <div key={`free-${n}`} class="cell slot idle">
+            idle
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+export function HeldStrip({ held, selectedId, onSelect }: { held: HeldCell[]; selectedId?: string; onSelect: Select }) {
+  if (held.length === 0) {
+    return null;
+  }
+  return (
+    <div class="strip held" aria-label="Held beads">
+      {held.map((h) => (
+        <button
+          key={h.id}
+          class={`cell hatch${h.stale ? ' stale' : ''}`}
+          aria-pressed={h.id === selectedId}
+          title={`${h.id}: ${h.title}${h.stale ? ' (stale)' : ''}`}
+          onClick={() => onSelect(h.id)}
+        >
+          ◌ {h.id}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Left column at full width; below ~1200 px the stylesheet hides the list and shows the dropdown. */
+export function EpicPicker({ epics, focusEpicId, onFocus }: { epics: EpicRow[]; focusEpicId?: string; onFocus: (id: string | undefined) => void }) {
+  return (
+    <nav class="epics" aria-label="Epics">
+      <select
+        class="epic-select"
+        value={focusEpicId ?? ''}
+        onChange={(e) => onFocus((e.currentTarget as HTMLSelectElement).value || undefined)}
+      >
+        <option value="">All epics</option>
+        {epics.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.rank}. {e.title}
+          </option>
+        ))}
+      </select>
+      <ul class="epic-list">
+        <li>
+          <button class="epic" aria-pressed={focusEpicId === undefined} onClick={() => onFocus(undefined)}>
+            <span class="rank">∗</span> All epics
+          </button>
+        </li>
+        {epics.map((e) => (
+          <li key={e.id}>
+            <button class={`epic stripe-${e.stripe}`} aria-pressed={e.id === focusEpicId} onClick={() => onFocus(e.id)}>
+              <span class="rank">{e.rank}</span>
+              <span class="grow">
+                <span class="title">{e.title}</span>
+                <span class="counts">
+                  {e.inSession > 0 ? `● ${e.inSession} · ` : ''}
+                  {e.held > 0 ? `◌ ${e.held} · ` : ''}
+                  {e.eligible} eligible · {e.open} open · {e.done} done
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+const GROUPS: Array<{ title: string; of: (b: BeadRow) => boolean }> = [
+  { title: 'Eligible', of: (b) => b.state === 'ready' },
+  { title: 'In flight', of: (b) => ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside'].includes(b.state) },
+  { title: 'Gated', of: (b) => b.state === 'gated' },
+  { title: 'Blocked', of: (b) => b.state === 'waiting' },
+  { title: 'Draft and deferred', of: (b) => b.state === 'draft' || b.state === 'deferred' },
+];
+
+export function BeadList({
+  beads,
+  epics,
+  focusEpicId,
+  selectedId,
+  onSelect,
+}: {
+  beads: BeadRow[];
+  epics: EpicRow[];
+  focusEpicId?: string;
+  selectedId?: string;
+  onSelect: Select;
+}) {
+  const stripeOf = new Map(epics.map((e) => [e.id, e]));
+  const shown = beads.filter((b) => focusEpicId === undefined || b.epicId === focusEpicId);
+  return (
+    <main class="beads">
+      {GROUPS.map((g) => {
+        const rows = shown.filter(g.of).sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : 1));
+        return rows.length === 0 ? null : (
+          <section key={g.title}>
+            <h2>
+              {g.title} <span class="count">{rows.length}</span>
+            </h2>
+            <ul>
+              {rows.map((b) => {
+                const epic = b.epicId ? stripeOf.get(b.epicId) : undefined;
+                return (
+                  <li key={b.id}>
+                    <button class={`row state-${b.state}${epic ? ` stripe-${epic.stripe}` : ''}`} aria-pressed={b.id === selectedId} onClick={() => onSelect(b.id)}>
+                      <span class="rank">{b.rank !== undefined ? `#${b.rank}` : epic ? epic.rank : ''}</span>
+                      <span class="grow">
+                        <span class="title">{b.title}</span>
+                        <span class="meta">
+                          {b.id} · P{b.effectivePriority}
+                        </span>
+                      </span>
+                      <span class={`chip state-${b.state}`}>
+                        {b.stateLabel}
+                        {b.stale ? ' · stale' : ''}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+      {shown.length === 0 && <p class="note">No beads{focusEpicId ? ' in this epic' : ''}.</p>}
+    </main>
+  );
+}
+
+export function BeadColumnView({
+  column,
+  epics,
+  onSelect,
+  onAction,
+  onOpenDetails,
+}: {
+  column?: BeadColumn;
+  epics: EpicRow[];
+  onSelect: Select;
+  onAction: (kind: ActionKind, id: string) => void;
+  onOpenDetails: Select;
+}) {
+  if (!column) {
+    return (
+      <aside class="column">
+        <p class="note">Select a bead to see why it is, or is not, ready to start.</p>
+      </aside>
+    );
+  }
+  const epic = epics.find((e) => e.id === column.epicId);
+  return (
+    <aside class="column" aria-label={`Bead ${column.id}`}>
+      <div class="column-head">
+        <span class="priority">
+          P{column.effectivePriority}
+          {column.effectivePriority < column.priority ? ` ↑ via ${column.priorityFrom} (own P${column.priority})` : ''}
+        </span>
+        <span class={`chip state-${column.state}`}>
+          {column.stateLabel}
+          {column.stale ? ' · stale' : ''}
+        </span>
+      </div>
+      <p class="meta">
+        {column.id} · {column.issueType}
+        {epic ? ` · epic ${epic.rank} ${epic.title}` : ''}
+      </p>
+      <h1>{column.title}</h1>
+      {column.gates.length > 0 && (
+        <div class="gates" aria-label="Gates">
+          {column.gates.map((g) => (
+            <span key={g.gate} class={`gate ${g.ok ? 'ok' : 'fail'}`} title={g.detail}>
+              {g.ok ? '✓' : '✕'} {g.gate}
+            </span>
+          ))}
+        </div>
+      )}
+      <p class="reason">{column.reason}</p>
+      {column.unblockPath.map((g) => (
+        <section key={g.group} class="path">
+          <h2>{UNBLOCK_GROUP_LABEL[g.group]}</h2>
+          <ul>
+            {g.beads.map((b) => (
+              <li key={b.id}>
+                <button class="link" title={b.title} onClick={() => onSelect(b.id)}>
+                  {b.id}
+                </button>{' '}
+                <span class="meta">{b.title}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <p class="meta">Unblocks {column.unblockCount}</p>
+      <div class="actions">
+        {column.actions.map((a, n) => (
+          <button key={a.kind + n} class={n === 0 ? 'primary' : 'secondary'} onClick={() => onAction(a.kind, column.id)}>
+            {a.label}
+          </button>
+        ))}
+        <button class="secondary" onClick={() => onOpenDetails(column.id)}>
+          Open details
+        </button>
+      </div>
+    </aside>
+  );
+}

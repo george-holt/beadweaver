@@ -1,0 +1,188 @@
+import * as assert from 'assert';
+import * as vscode from 'vscode';
+import { Issue } from '../../../backend/types';
+import { DispatchPrefs } from '../../../dispatch/model/dispatch';
+import { DispatchStore } from '../../../dispatch/store';
+import { DISPATCH_VIEW_TYPE, DispatchPanel, DispatchPanelDeps } from '../../../views/dispatchPanel';
+import { LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
+
+const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Leave no tab behind: the next suite that opens a panel counts editor tabs, and a tab still closing makes it flaky. */
+async function settle(): Promise<void> {
+  DispatchPanel.current?.panel.dispose();
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await sleep(50);
+}
+
+function harness(issues: Issue[] = syntheticIssues()) {
+  const listeners: Array<() => void> = [];
+  const store = new DispatchStore(
+    { get: async () => issues, onDidChange: (cb) => (listeners.push(cb), { dispose: () => undefined }) },
+    { liveSessions: () => [...LIVE_SESSIONS], onDidChange: () => undefined },
+    () => PREFS,
+  );
+  const executed: Array<{ command: string; args: unknown[] }> = [];
+  const revealed: string[] = [];
+  const deps: DispatchPanelDeps = {
+    store,
+    extensionUri: vscode.Uri.file(__dirname),
+    execute: async (command, ...args) => void executed.push({ command, args }),
+    reveal: async (id) => (revealed.push(id), true),
+  };
+  return { store, deps, executed, revealed, change: () => listeners.forEach((l) => l()) };
+}
+
+async function opened(h = harness()) {
+  await h.store.refresh();
+  const panel = DispatchPanel.show(h.deps);
+  await panel.handleMessage({ type: 'ready' });
+  return { ...h, panel };
+}
+
+suite('DispatchPanel', () => {
+  teardown(settle);
+
+  test('opens in an editor tab; a second show reuses it', async () => {
+    const h = harness();
+    const a = DispatchPanel.show(h.deps);
+    assert.strictEqual(DispatchPanel.show(h.deps), a);
+    await sleep(100);
+    const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(DISPATCH_VIEW_TYPE));
+    assert.strictEqual(tabs.length, 1);
+  });
+
+  test('its page is a nonce-guarded script from the extension, with no inline script or remote URL', async () => {
+    const { panel } = await opened();
+    const html = panel.panel.webview.html;
+    const nonce = /script-src 'nonce-([0-9a-f]+)'/.exec(html)?.[1];
+    assert.ok(nonce, html);
+    assert.ok(html.includes(`<script nonce="${nonce}" src=`));
+    assert.ok(!/<script(?![^>]* src=)/.test(html), 'no inline script');
+    assert.ok(!/https?:\/\/(?!file)/.test(html.replace(/https:\/\/[^"']*vscode-cdn[^"']*/g, '')), 'no remote URLs');
+  });
+
+  test('after the page says it is ready, the full view model is posted', async () => {
+    const { panel, store } = await opened();
+    assert.strictEqual(panel.posted?.type, 'model');
+    assert.strictEqual(panel.posted.view.bar.eligible, store.model!.ledger.byState.ready);
+  });
+
+  test('a message naming an id that was not in the last posted model is ignored', async () => {
+    const { panel, store, executed, revealed } = await opened();
+    await panel.handleMessage({ type: 'select', id: 'bw-not-in-the-model' });
+    await panel.handleMessage({ type: 'select', id: 'bw-done' }); // closed: real, but not posted
+    await panel.handleMessage({ type: 'action', kind: 'sling', id: 'bw-not-in-the-model' });
+    assert.strictEqual(store.selectedBeadId, undefined);
+    assert.deepStrictEqual(executed, []);
+    assert.deepStrictEqual(revealed, []);
+  });
+
+  test('malformed messages are ignored', async () => {
+    const { panel, store, executed } = await opened();
+    for (const m of [undefined, null, 'select', 5, {}, { type: 'select' }, { type: 'select', id: 7 }, { type: 'action', id: 'bw-r1' }, { type: 'action', kind: 'rm -rf', id: 'bw-r1' }]) {
+      await panel.handleMessage(m);
+    }
+    assert.strictEqual(store.selectedBeadId, undefined);
+    assert.deepStrictEqual(executed, []);
+  });
+
+  test('selecting a posted bead selects it in the store and the trees', async () => {
+    const { panel, store, revealed } = await opened();
+    await panel.handleMessage({ type: 'select', id: 'bw-r1' });
+    assert.strictEqual(store.selectedBeadId, 'bw-r1');
+    assert.deepStrictEqual(revealed, ['bw-r1']);
+  });
+
+  test('a selection made elsewhere (a tree) reaches the page', async () => {
+    const { panel, store } = await opened();
+    store.select('bw-noac');
+    assert.strictEqual(panel.posted?.type === 'model' && panel.posted.view.selected?.id, 'bw-noac');
+  });
+
+  test('an action is run only for the selected bead and only if the column offered it', async () => {
+    const { panel, store, executed } = await opened();
+    await panel.handleMessage({ type: 'action', kind: 'sling', id: 'bw-r1' }); // nothing selected yet
+    assert.deepStrictEqual(executed, []);
+    store.select('bw-r1');
+    await panel.handleMessage({ type: 'action', kind: 'handBack', id: 'bw-r1' }); // not offered for an eligible bead
+    await panel.handleMessage({ type: 'action', kind: 'sling', id: 'bw-r2' }); // offered, but not for this bead
+    assert.deepStrictEqual(executed, []);
+    await panel.handleMessage({ type: 'action', kind: 'sling', id: 'bw-r1' });
+    assert.deepStrictEqual(executed, [{ command: 'beadweaver.launchBead', args: ['bw-r1'] }]);
+  });
+
+  test('each action kind runs the command that does it', async () => {
+    const { panel, store, executed } = await opened();
+    const run = async (id: string, kind: string) => {
+      store.select(id);
+      await panel.handleMessage({ type: 'action', kind, id });
+    };
+    await run('bw-run', 'attach');
+    await run('bw-lost', 'relaunch');
+    await run('bw-lost', 'handBack');
+    await run('bw-input', 'answer');
+    await run('bw-merge', 'openDiff');
+    await run('bw-noac', 'openDetails');
+    await run('bw-draft', 'openDrafts');
+    assert.deepStrictEqual(executed, [
+      { command: 'beadweaver.takeOverBead', args: ['bw-run'] },
+      { command: 'beadweaver.relaunchBead', args: ['bw-lost'] },
+      { command: 'beadweaver.handBackBead', args: ['bw-lost'] },
+      { command: 'beadweaver.answerQuestion', args: ['bw-input'] },
+      { command: 'beadweaver.openInbox', args: [] },
+      { command: 'beadweaver.openBead', args: ['bw-noac'] },
+      { command: 'beadweaver.openDrafts', args: [] },
+    ]);
+  });
+
+  test('a select action moves the selection to the named blocker', async () => {
+    const { panel, store } = await opened();
+    store.select('bw-xblk');
+    await panel.handleMessage({ type: 'action', kind: 'select', id: 'bw-xblk' });
+    assert.strictEqual(store.selectedBeadId, 'bw-r2');
+  });
+
+  test('Open details opens the bead tab for a bead named by the page, if it was posted', async () => {
+    const { panel, executed } = await opened();
+    await panel.handleMessage({ type: 'openDetails', id: 'bw-r1' });
+    await panel.handleMessage({ type: 'openDetails', id: 'bw-nope' });
+    assert.deepStrictEqual(executed, [{ command: 'beadweaver.openBead', args: ['bw-r1'] }]);
+  });
+
+  test('a failed read posts a message, not a model', async () => {
+    const h = harness();
+    h.store.error = new Error('bd is gone');
+    h.store.model = undefined;
+    const panel = DispatchPanel.show(h.deps);
+    await panel.handleMessage({ type: 'ready' });
+    assert.strictEqual(panel.posted?.type, 'message');
+  });
+});
+
+suite('DispatchPanel: epic focus', () => {
+  teardown(settle);
+
+  test('choosing an epic in the page focuses it in the store; choosing all epics clears it', async () => {
+    const { panel, store } = await opened();
+    await panel.handleMessage({ type: 'focusEpic', id: 'bw-e1' });
+    assert.strictEqual(store.focusEpicId, 'bw-e1');
+    await panel.handleMessage({ type: 'focusEpic' });
+    assert.strictEqual(store.focusEpicId, undefined);
+  });
+
+  test('an id that is not an epic of the last posted model is ignored', async () => {
+    const { panel, store } = await opened();
+    await panel.handleMessage({ type: 'focusEpic', id: 'bw-r1' }); // a bead
+    await panel.handleMessage({ type: 'focusEpic', id: 'bw-gone' });
+    await panel.handleMessage({ type: 'focusEpic', id: 7 });
+    assert.strictEqual(store.focusEpicId, undefined);
+  });
+
+  test('a focus made elsewhere (Focus Epic…) reaches the page', async () => {
+    const { panel, store } = await opened();
+    store.focusEpic('bw-e2');
+    assert.strictEqual(panel.posted?.type === 'model' && panel.posted.view.focusEpicId, 'bw-e2');
+  });
+});
