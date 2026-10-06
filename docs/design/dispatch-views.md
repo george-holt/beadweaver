@@ -166,7 +166,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 
 | handoff | existing | proposal |
 |---|---|---|
-| `sessions.maxConcurrent` (default 10) | `lite.maxSessions` (default 2) | keep `lite.maxSessions`, default 2 (v2: "start at 2"). The prototype's 10 is aspirational |
+| `sessions.maxConcurrent` (default 10) | `lite.maxSessions` (default 30) | keep `lite.maxSessions`; default raised from 2 (v2: "start at 2") to 30 by user request (bw-dfub), no upper bound |
 | `sessions.staleAfterDays` (5) | — | add, as `dispatch.staleAfterDays` |
 | — | `lite.stallMinutes` (30) | keep. A different concept (§4.1) |
 | `repository.path` | first workspace folder only | **built** (bw-bhmc.11). Answers the open question in [architecture.md](architecture.md#open-questions): one backend, for the configured `.beads` folder |

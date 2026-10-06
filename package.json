@@ -198,7 +198,7 @@
         },
         "beadweaver.lite.maxSessions": {
           "type": "integer",
-          "default": 2,
+          "default": 30,
           "minimum": 1,
           "description": "Most dispatched bead sessions (dispatch-running) allowed at once; a launch over the cap is refused."
         },

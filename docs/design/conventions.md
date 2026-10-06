@@ -99,7 +99,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
 - **Launch** (`beadweaver.launchBead`), in this order: re-read `bd ready` and `bd list`; refuse
   `not-ready` if the bead is not in `bd ready`; run `checkEligibility` on the bead
   (refuse `ineligible`, naming every reason); refuse `cap` if the beads labelled `dispatch-running`
-  number `beadweaver.lite.maxSessions` (default 2) or more; write `dispatch-running`; open the
+  number `beadweaver.lite.maxSessions` (default 30) or more; write `dispatch-running`; open the
   terminal. If opening the terminal throws, the label is removed again.
 - **Sling record** (bw-zywh.3): after the terminal opens, the launch writes metadata `dispatch_sling`
   and reads it back. A refused launch, or one whose terminal failed to open, writes none. Format:

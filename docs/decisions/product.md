@@ -725,3 +725,12 @@ refusals. Right-click each view in a real window before relying on it.
 Revisit if: the planner and epic map from bw-bhmc add bead elements (they must spread `contextProps` or
 emit `contextAttr`; `beadContextWebview.test.ts` counts the Preact sites and will need its numbers
 raised), or a view needs items beyond the eight.
+
+## Session cap default raised to 30 (2026-10-05, bw-dfub)
+
+The user wants to run up to at least 30 dispatched sessions at once. `beadweaver.lite.maxSessions` keeps its
+meaning (count of `dispatch-running` beads, minimum 1, set in VS Code Settings) and has no upper bound; only the
+default moved from 2 (v2's `start at 2`) to 30, in `package.json` and `DEFAULT_MAX_SESSIONS`. An invalid value
+now falls back to 30.
+
+Revisit if: 30 parallel sessions collide on files or exhaust Claude capacity in practice; lower the default again.

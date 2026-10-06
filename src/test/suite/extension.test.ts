@@ -56,8 +56,8 @@ suite('Beadweaver extension', () => {
     assert.strictEqual(api.dispatchStore.model === undefined || Array.isArray(api.dispatchStore.model.queue), true);
   });
 
-  test('beadweaver.lite.maxSessions is a setting that defaults to 2', () => {
-    assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('maxSessions'), 2);
+  test('beadweaver.lite.maxSessions is a setting that defaults to 30', () => {
+    assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('maxSessions'), 30);
   });
 
   test('contributes an Issues view in its own activity-bar container', () => {

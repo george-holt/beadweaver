@@ -16,7 +16,7 @@ export interface Preferences extends DispatchPrefs {
 /** `key` is the setting name under `beadweaver.`, e.g. `lite.maxSessions`. */
 export type SettingReader = (key: string) => unknown;
 
-export const DEFAULT_MAX_SESSIONS = 2;
+export const DEFAULT_MAX_SESSIONS = 30;
 export const DEFAULT_GATE_LABELS: readonly string[] = ['needs-design', 'needs-decision'];
 export const DEFAULT_STALE_AFTER_DAYS = 5;
 
