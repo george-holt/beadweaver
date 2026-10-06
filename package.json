@@ -18,8 +18,8 @@
     },
     "views": {
       "beadweaver": [
-        { "id": "beadweaver.dispatchStrip", "name": "Dispatch", "type": "webview" },
         { "id": "beadweaver.views", "name": "Views" },
+        { "id": "beadweaver.dispatchStrip", "name": "Dispatch", "type": "webview" },
         { "id": "beadweaver.needsYou", "name": "Needs you" },
         { "id": "beadweaver.queue", "name": "Queue" },
         { "id": "beadweaver.sessions", "name": "Sessions" },

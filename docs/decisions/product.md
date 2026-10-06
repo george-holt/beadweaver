@@ -622,6 +622,9 @@ Revisit if: the graph needs an epic focus separate from the bead list's.
 - **Scope: one backend.** The setting answers the open question in architecture.md by naming which
   folder the single backend reads, not by running one backend per folder. Only the first workspace
   folder's setting is read; multi-root with several backends stays unbuilt.
+- **The strip is the second view, under Views.** The handoff puts it at the very top, but bw-bjxn's
+  `viewsTree.test.ts` makes the Views tree the first view of the container; the strip sits directly
+  beneath it rather than reversing that.
 - **The walkthrough opens once, by `globalState`, not by a per-workspace flag**, so a user with many
   projects is not re-welcomed in each; it stays reachable from *Welcome: Open Walkthrough…*.
 
