@@ -1,7 +1,8 @@
 /*
  * The Dispatch page. Colours come only from --vscode-* theme variables (docs/design/dispatch-views.md §5):
- * blue is in session, green eligible, red gated, yellow idle/stale/unblock path, grey blocked. State is
- * always carried by a word as well as a colour; an epic is its rank number plus a thin stripe.
+ * blue is in session, green eligible, red gated, yellow idle/stale/unblock path, grey blocked, purple
+ * downstream (what a selection opens up), orange the epic's critical path. State is always carried by a
+ * word as well as a colour; an epic is its rank number plus a thin stripe.
  */
 
 :root {
@@ -10,6 +11,8 @@
   --gated: var(--vscode-charts-red);
   --idle: var(--vscode-charts-yellow);
   --blocked: var(--vscode-disabledForeground);
+  --downstream: var(--vscode-charts-purple);
+  --critical: var(--vscode-charts-orange);
   --line: var(--vscode-panel-border);
   --muted: var(--vscode-descriptionForeground);
   --hatch: repeating-linear-gradient(
@@ -588,6 +591,17 @@ ul {
   border-radius: 14px;
 }
 
+.critical-toggle {
+  margin-left: 8px;
+  padding: 2px 10px;
+  border-radius: 10px;
+}
+
+.critical-toggle[aria-pressed='true'] {
+  color: var(--vscode-button-foreground);
+  background: var(--critical);
+}
+
 .tree {
   position: relative;
 }
@@ -612,6 +626,16 @@ ul {
 .edge.on-path {
   stroke: var(--idle);
   stroke-width: 2.5;
+}
+
+.edge.on-downstream {
+  stroke: var(--downstream);
+  stroke-width: 2.5;
+}
+
+.edge.critical {
+  stroke: var(--critical);
+  stroke-width: 4;
 }
 
 .tier-label {
@@ -731,6 +755,16 @@ ul {
 .gtile.on-path {
   border: 2px solid var(--idle);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--idle) 25%, transparent);
+}
+
+.gtile.on-downstream {
+  border: 2px solid var(--downstream);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--downstream) 25%, transparent);
+}
+
+.gtile.critical {
+  outline: 2px solid var(--critical);
+  outline-offset: 2px;
 }
 
 .gtile.selected {

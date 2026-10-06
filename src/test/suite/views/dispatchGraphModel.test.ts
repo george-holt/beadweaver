@@ -79,13 +79,16 @@ suite('buildGraphView: edges and blockers from outside the epic', () => {
     const outside = tilesOf(g).filter((t) => t.outside);
     assert.deepStrictEqual(outside.map((t) => t.id), ['bw-r2']);
     assert.strictEqual(outside[0].outside, 'Alpha');
-    assert.deepStrictEqual(g.edges, [{ from: 'bw-r2', to: 'bw-xblk', cross: true, onPath: false }]);
+    assert.deepStrictEqual(g.edges, [{ from: 'bw-r2', to: 'bw-xblk', cross: true, onPath: false, onDownstream: false, onCriticalPath: true }]);
   });
 
   test('an edge inside one epic is not cross-epic', () => {
     const issues = [...syntheticIssues(), bead('bw-in', { parent: 'bw-e1', dependencies: blocks('bw-r1') })];
     const g = buildGraphView(derive(issues), 'bw-e1', undefined);
-    assert.deepStrictEqual(g.edges.filter((e) => e.to === 'bw-in'), [{ from: 'bw-r1', to: 'bw-in', cross: false, onPath: false }]);
+    assert.deepStrictEqual(
+      g.edges.filter((e) => e.to === 'bw-in'),
+      [{ from: 'bw-r1', to: 'bw-in', cross: false, onPath: false, onDownstream: false, onCriticalPath: true }],
+    );
   });
 });
 
@@ -129,6 +132,89 @@ suite('buildGraphView: the unblock path', () => {
   test('a dependency cycle does not hang and does not put the bead on its own path', () => {
     const g = buildGraphView(model(), undefined, 'bw-c1');
     assert.ok(!g.path.includes('bw-c1'));
+  });
+});
+
+suite('buildGraphView: the downstream chain', () => {
+  const chain = () =>
+    derive([
+      bead('bw-e', { issueType: 'epic', title: 'E' }),
+      bead('bw-a', { parent: 'bw-e' }),
+      bead('bw-b', { parent: 'bw-e', dependencies: blocks('bw-a') }),
+      bead('bw-c', { parent: 'bw-e', dependencies: blocks('bw-b') }),
+      bead('bw-d', { parent: 'bw-e', dependencies: blocks('bw-c') }),
+      bead('bw-side', { parent: 'bw-e', dependencies: blocks('bw-a') }),
+      bead('bw-shut', { parent: 'bw-e', status: 'closed', dependencies: blocks('bw-a') }),
+      bead('bw-unrelated', { parent: 'bw-e' }),
+    ]);
+
+  test('selecting a bead highlights exactly its transitive open dependents', () => {
+    const g = buildGraphView(chain(), 'bw-e', 'bw-a');
+    assert.deepStrictEqual(g.downstream.sort(), ['bw-b', 'bw-c', 'bw-d', 'bw-side']);
+    assert.deepStrictEqual(tilesOf(g).filter((t) => t.onDownstream).map((t) => t.id).sort(), ['bw-b', 'bw-c', 'bw-d', 'bw-side']);
+    assert.deepStrictEqual(
+      g.edges.filter((e) => e.onDownstream).map((e) => `${e.from}>${e.to}`).sort(),
+      ['bw-a>bw-b', 'bw-a>bw-side', 'bw-b>bw-c', 'bw-c>bw-d'],
+    );
+  });
+
+  test('a closed dependent is not downstream, and a bead nothing waits on has an empty downstream set', () => {
+    const m = chain();
+    assert.deepStrictEqual(buildGraphView(m, 'bw-e', 'bw-d').downstream, []);
+    assert.deepStrictEqual(buildGraphView(m, 'bw-e', undefined).downstream, []);
+  });
+
+  test('a dependency cycle does not hang and does not put the bead on its own downstream set', () => {
+    const g = buildGraphView(model(), undefined, 'bw-c1');
+    assert.ok(!g.downstream.includes('bw-c1'));
+  });
+});
+
+suite('buildGraphView: the critical path', () => {
+  const branching = () =>
+    derive([
+      bead('bw-e', { issueType: 'epic', title: 'E' }),
+      bead('bw-a', { parent: 'bw-e' }),
+      bead('bw-b', { parent: 'bw-e', dependencies: blocks('bw-a') }),
+      bead('bw-c', { parent: 'bw-e', dependencies: blocks('bw-b') }),
+      bead('bw-short', { parent: 'bw-e', dependencies: blocks('bw-a') }),
+    ]);
+
+  test('the critical path is the longest chain of unfinished blocks edges', () => {
+    const g = buildGraphView(branching(), 'bw-e', undefined);
+    assert.deepStrictEqual(g.criticalPath, ['bw-a', 'bw-b', 'bw-c']);
+    assert.deepStrictEqual(tilesOf(g).filter((t) => t.onCriticalPath).map((t) => t.id).sort(), ['bw-a', 'bw-b', 'bw-c']);
+    assert.deepStrictEqual(
+      g.edges.filter((e) => e.onCriticalPath).map((e) => `${e.from}>${e.to}`).sort(),
+      ['bw-a>bw-b', 'bw-b>bw-c'],
+    );
+  });
+
+  test('ties resolve deterministically to the lexicographically smallest chain', () => {
+    const tied = () =>
+      derive([
+        bead('bw-e', { issueType: 'epic', title: 'E' }),
+        bead('bw-p', { parent: 'bw-e' }),
+        bead('bw-q', { parent: 'bw-e' }),
+        bead('bw-r', { parent: 'bw-e', dependencies: blocks('bw-p') }),
+        bead('bw-s', { parent: 'bw-e', dependencies: blocks('bw-q') }),
+      ]);
+    assert.deepStrictEqual(buildGraphView(tied(), 'bw-e', undefined).criticalPath, ['bw-p', 'bw-r']);
+  });
+
+  test('a dependency cycle does not hang and yields a well-formed chain', () => {
+    const cyclic = () =>
+      derive([
+        bead('bw-e', { issueType: 'epic', title: 'E' }),
+        bead('bw-p', { parent: 'bw-e', dependencies: blocks('bw-q') }),
+        bead('bw-q', { parent: 'bw-e', dependencies: blocks('bw-p') }),
+      ]);
+    const g = buildGraphView(cyclic(), 'bw-e', undefined);
+    assert.ok(g.criticalPath.length <= 2);
+  });
+
+  test('empty outside an epic scope', () => {
+    assert.deepStrictEqual(buildGraphView(model(), undefined, undefined).criticalPath, []);
   });
 });
 

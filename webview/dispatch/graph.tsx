@@ -25,7 +25,7 @@ function tileTitle(t: GraphTile): string {
   return parts.join(' — ');
 }
 
-function Tile({ t, onSelect, style }: { t: GraphTile; onSelect: Select; style?: Record<string, string> }) {
+function Tile({ t, onSelect, style, showCritical }: { t: GraphTile; onSelect: Select; style?: Record<string, string>; showCritical?: boolean }) {
   const title = tileTitle(t);
   const chip = chipWord(t);
   const cls = [
@@ -34,6 +34,8 @@ function Tile({ t, onSelect, style }: { t: GraphTile; onSelect: Select; style?: 
     t.outside !== undefined ? 'outside' : '',
     t.stale ? 'stale' : '',
     t.onPath ? 'on-path' : '',
+    t.onDownstream ? 'on-downstream' : '',
+    showCritical && t.onCriticalPath ? 'critical' : '',
     t.selected ? 'selected' : '',
     chip !== undefined ? 'has-chip' : '',
   ]
@@ -54,7 +56,7 @@ function Tile({ t, onSelect, style }: { t: GraphTile; onSelect: Select; style?: 
 }
 
 /** The epic's skill tree: tiers laid out from the measured width, edges as vertical béziers behind the tiles. */
-function EpicTree({ graph, onSelect }: { graph: GraphView; onSelect: Select }) {
+function EpicTree({ graph, onSelect, showCritical }: { graph: GraphView; onSelect: Select; showCritical: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -76,10 +78,19 @@ function EpicTree({ graph, onSelect }: { graph: GraphView; onSelect: Select }) {
           <svg class="edges" width={layout.width} height={layout.height} aria-hidden="true">
             {layout.edges.map((e) => {
               const mid = (e.y1 + e.y2) / 2;
+              const cls = [
+                'edge',
+                e.cross ? 'cross' : '',
+                e.onPath ? 'on-path' : '',
+                e.onDownstream ? 'on-downstream' : '',
+                showCritical && e.onCriticalPath ? 'critical' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
               return (
                 <path
                   key={`${e.from}>${e.to}`}
-                  class={`edge${e.cross ? ' cross' : ''}${e.onPath ? ' on-path' : ''}`}
+                  class={cls}
                   d={`M ${e.x1} ${e.y1} C ${e.x1} ${mid}, ${e.x2} ${mid}, ${e.x2} ${e.y2}`}
                 />
               );
@@ -95,7 +106,7 @@ function EpicTree({ graph, onSelect }: { graph: GraphView; onSelect: Select }) {
           })}
           {tiles.map((t) => {
             const at = layout.tiles.get(t.id)!;
-            return <Tile key={t.id} t={t} onSelect={onSelect} style={{ left: `${at.x}px`, top: `${at.y}px` }} />;
+            return <Tile key={t.id} t={t} onSelect={onSelect} style={{ left: `${at.x}px`, top: `${at.y}px` }} showCritical={showCritical} />;
           })}
           {layout.done && (
             <div class="gtile done" style={{ left: `${layout.done.x}px`, top: `${layout.done.y}px`, width: `${TILE_W}px`, height: `${TILE_H}px` }}>
@@ -141,12 +152,18 @@ function NoEpic({ groups, onSelect }: { groups: NoEpicGroup[]; onSelect: Select 
 }
 
 export function BeadGraph({ graph, onSelect }: { graph: GraphView; onSelect: Select }) {
+  const [showCritical, setShowCritical] = useState(false);
   return (
     <main class="graph" aria-label="Bead graph">
       {graph.epic ? (
         <div class="capstone" title={graph.epic.capstone} {...contextProps(graph.epic.id, undefined)}>
           <b>{graph.epic.title}</b> <span class="meta">{graph.epic.id}</span>
           {graph.epic.capstone ? <span class="meta"> {graph.epic.capstone}</span> : null}
+          {graph.criticalPath.length > 0 && (
+            <button class="secondary critical-toggle" aria-pressed={showCritical} onClick={() => setShowCritical(!showCritical)}>
+              Critical path
+            </button>
+          )}
         </div>
       ) : (
         <div class="capstone">
@@ -157,7 +174,7 @@ export function BeadGraph({ graph, onSelect }: { graph: GraphView; onSelect: Sel
         graph.tiers.length === 0 ? (
           <p class="note">No open beads in this epic.</p>
         ) : (
-          <EpicTree graph={graph} onSelect={onSelect} />
+          <EpicTree graph={graph} onSelect={onSelect} showCritical={showCritical} />
         )
       ) : (
         <NoEpic groups={graph.groups} onSelect={onSelect} />

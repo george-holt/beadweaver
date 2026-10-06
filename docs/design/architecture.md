@@ -422,7 +422,23 @@ pure: `buildGraphView(model, epicId, selectedId)` is posted inside the `Dispatch
   below), dashed when the two beads belong to different epics.
 - **Unblock path.** Selecting a bead (the same `select` as everywhere) highlights, in the idle yellow, exactly
   its transitive unfinished blockers and the edges between them; closed beads are not on it.
+- **Downstream chain (bw-1wr.6).** The same selection also highlights, in purple, the selected bead's
+  transitive open dependents — what finishing it opens up — via `GraphView.downstream` and the tile/edge
+  `onDownstream` flags. `dispatchGraphModel.ts`'s `downstreamOf` is the reverse of the unblock path's
+  `pathOf`: it walks the reverse `unmet` adjacency from the selected bead, cycle-safe via the same
+  seen-set approach, and is empty when nothing waits on the selection or no bead is selected.
+- **Critical path (bw-1wr.6).** A **Critical path** toggle by the capstone (off by default; it never
+  changes layout, only which edges and tiles carry the `critical` class) draws the epic's longest chain
+  of unfinished `blocks` edges, in orange, as the thick line towards the capstone. `GraphView.criticalPath`
+  holds it as an ordered list of ids, computed once per `buildGraphView` call (independent of selection)
+  by `longestChain`: a depth-first walk over the epic's edges (including any outside blockers drawn for
+  it) that never revisits a node already on the current walk, so a dependency cycle cannot hang it and
+  never produces a chain with a repeated id. Ties (equally long chains) resolve to the lexicographically
+  smallest chain, since nodes are scanned in id order and a strictly-greater length is required to
+  replace the current best. Real epics are small (§13: the largest is 18 beads), so this does not
+  memoize.
 - **No epic.** With no epic focused the graph is the beads that belong to none, grouped by type and paged
   `NO_EPIC_PAGE` (24) at a time with Show more; the selected bead and its path are always shown. No edges are drawn
-  there. The largest real store has 101 such beads
-  ([dispatch-views.md §12](dispatch-views.md)). *(not built)*: keyboard navigation of tiles, pan/zoom, closed beads.
+  there, and there is no critical path (`criticalPath` is always empty in this scope). The largest real
+  store has 101 such beads ([dispatch-views.md §12](dispatch-views.md)). *(not built)*: keyboard
+  navigation of tiles, pan/zoom, closed beads.

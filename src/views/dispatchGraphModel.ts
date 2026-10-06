@@ -39,6 +39,10 @@ export interface GraphTile {
   outside?: string;
   /** One of the selected bead's transitive unfinished blockers. */
   onPath: boolean;
+  /** One of the selected bead's transitive open dependents: what selecting it opens up. */
+  onDownstream: boolean;
+  /** Part of the epic's critical path (the longest chain of unfinished blocks edges). */
+  onCriticalPath: boolean;
   selected: boolean;
 }
 
@@ -59,6 +63,10 @@ export interface GraphEdge {
   cross: boolean;
   /** Part of the selected bead's unblock path. */
   onPath: boolean;
+  /** Part of the selected bead's downstream chain. */
+  onDownstream: boolean;
+  /** Part of the epic's critical path. */
+  onCriticalPath: boolean;
 }
 
 export interface NoEpicGroup {
@@ -76,6 +84,10 @@ export interface GraphView {
   groups: NoEpicGroup[];
   /** Ids of the selected bead's transitive unfinished blockers. */
   path: string[];
+  /** Ids of the selected bead's transitive open dependents (what it opens up). */
+  downstream: string[];
+  /** The epic's critical path: the longest chain of unfinished blocks edges, in order. Empty outside an epic scope. */
+  criticalPath: string[];
 }
 
 /** Everything that must finish before `id` can start, transitively; closed beads are not in `items`. A cycle never lists the bead itself. */
@@ -95,6 +107,78 @@ function pathOf(id: string | undefined, items: ReadonlyMap<string, DispatchItem>
   }
   seen.delete(start.id);
   return [...seen].sort();
+}
+
+/** Everything that transitively waits on `id`, directly or indirectly, among open beads. Reverse of {@link pathOf}. */
+function downstreamOf(id: string | undefined, items: ReadonlyMap<string, DispatchItem>): string[] {
+  const start = id === undefined ? undefined : items.get(id);
+  if (!start) {
+    return [];
+  }
+  const dependents = new Map<string, string[]>();
+  for (const i of items.values()) {
+    for (const u of i.unmet) {
+      const arr = dependents.get(u);
+      if (arr) {
+        arr.push(i.id);
+      } else {
+        dependents.set(u, [i.id]);
+      }
+    }
+  }
+  const seen = new Set<string>([start.id]);
+  const stack = [...(dependents.get(start.id) ?? [])];
+  while (stack.length > 0) {
+    const next = stack.pop()!;
+    if (!seen.has(next)) {
+      seen.add(next);
+      stack.push(...(dependents.get(next) ?? []));
+    }
+  }
+  seen.delete(start.id);
+  return [...seen].sort();
+}
+
+/**
+ * The longest chain of `edges` among `nodeIds`, as an ordered list of ids. Deterministic on ties: among
+ * equally long chains, the one with the lexicographically smallest id at the first point of difference wins
+ * (`edges` is assumed sorted by `from` then `to`, and `nodeIds` is sorted before scanning). Cycle-safe: an
+ * edge back into a node already on the current path is never taken, so the walk cannot loop and never
+ * repeats an id. Real epics are small (§13: the largest is 18 beads), so this does not memoize.
+ */
+function longestChain(edges: readonly GraphEdge[], nodeIds: readonly string[]): string[] {
+  const byFrom = new Map<string, GraphEdge[]>();
+  for (const e of edges) {
+    const arr = byFrom.get(e.from);
+    if (arr) {
+      arr.push(e);
+    } else {
+      byFrom.set(e.from, [e]);
+    }
+  }
+  const longestFrom = (id: string, visiting: ReadonlySet<string>): string[] => {
+    const inPath = new Set(visiting).add(id);
+    let best: string[] = [id];
+    for (const e of byFrom.get(id) ?? []) {
+      if (inPath.has(e.to)) {
+        continue;
+      }
+      const sub = longestFrom(e.to, inPath);
+      if (sub.length + 1 > best.length) {
+        best = [id, ...sub];
+      }
+    }
+    return best;
+  };
+
+  let best: string[] = [];
+  for (const id of [...nodeIds].sort()) {
+    const chain = longestFrom(id, new Set());
+    if (chain.length > best.length) {
+      best = chain;
+    }
+  }
+  return best;
 }
 
 function captionOf(i: DispatchItem): string {
@@ -132,6 +216,9 @@ export function buildGraphView(model: DispatchModel, epicId: string | undefined,
   const epicTitle = new Map(model.epics.map((e) => [e.id, e.title]));
   const path = pathOf(selectedId, items);
   const onPath = new Set(path);
+  const downstream = downstreamOf(selectedId, items);
+  const onDownstream = new Set(downstream);
+  let onCriticalPath = new Set<string>();
 
   const tile = (i: DispatchItem, outside?: string): GraphTile => {
     const rank = rankOf.get(i.id);
@@ -146,6 +233,8 @@ export function buildGraphView(model: DispatchModel, epicId: string | undefined,
       stale: i.stale,
       outside,
       onPath: onPath.has(i.id),
+      onDownstream: onDownstream.has(i.id),
+      onCriticalPath: onCriticalPath.has(i.id),
       selected: i.id === selectedId,
     };
   };
@@ -162,7 +251,7 @@ export function buildGraphView(model: DispatchModel, epicId: string | undefined,
         .sort((a, b) => GROUP_TIER_ORDER.indexOf(a.tier) - GROUP_TIER_ORDER.indexOf(b.tier) || (a.id < b.id ? -1 : 1))
         .map((i) => tile(i)),
     }));
-    return { tiers: [], edges: [], groups, path };
+    return { tiers: [], edges: [], groups, path, downstream, criticalPath: [] };
   }
 
   const own = model.items.filter((i) => i.epicId === epicId);
@@ -176,6 +265,31 @@ export function buildGraphView(model: DispatchModel, epicId: string | undefined,
   const extra = [...outsiders].filter((id) => !shown.has(id) && items.has(id)).sort();
   extra.forEach((id) => shown.add(id));
 
+  const edges: GraphEdge[] = [];
+  for (const id of [...shown].sort()) {
+    const to = items.get(id)!;
+    for (const from of [...to.unmet].sort()) {
+      if (shown.has(from)) {
+        edges.push({
+          from,
+          to: id,
+          cross: items.get(from)!.epicId !== to.epicId,
+          onPath: onPath.has(from) && (onPath.has(id) || id === selectedId),
+          onDownstream: (from === selectedId || onDownstream.has(from)) && onDownstream.has(id),
+          onCriticalPath: false,
+        });
+      }
+    }
+  }
+  edges.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
+
+  const criticalPath = longestChain(edges, [...shown]);
+  onCriticalPath = new Set(criticalPath);
+  const criticalEdges = new Set(criticalPath.slice(0, -1).map((id, n) => `${id}>${criticalPath[n + 1]}`));
+  edges.forEach((e) => {
+    e.onCriticalPath = criticalEdges.has(`${e.from}>${e.to}`);
+  });
+
   const epic = model.epics.find((e) => e.id === epicId);
   const tiles = [
     ...own.map((i) => tile(i)),
@@ -188,28 +302,14 @@ export function buildGraphView(model: DispatchModel, epicId: string | undefined,
     done: tier === 0 && epic && epic.done > 0 ? epic.done : undefined,
   })).filter((t) => t.tiles.length > 0 || t.done !== undefined);
 
-  const edges: GraphEdge[] = [];
-  for (const id of [...shown].sort()) {
-    const to = items.get(id)!;
-    for (const from of [...to.unmet].sort()) {
-      if (shown.has(from)) {
-        edges.push({
-          from,
-          to: id,
-          cross: items.get(from)!.epicId !== to.epicId,
-          onPath: onPath.has(from) && (onPath.has(id) || id === selectedId),
-        });
-      }
-    }
-  }
-  edges.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
-
   return {
     epic: epic && { id: epic.id, title: epic.title, capstone: epic.capstone, done: epic.done, open: epic.open },
     tiers,
     edges,
     groups: [],
     path,
+    downstream,
+    criticalPath,
   };
 }
 
