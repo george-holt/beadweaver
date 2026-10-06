@@ -181,15 +181,29 @@ measurements: [decisions/product.md](../decisions/product.md#snapshot-file-reads
 - **Falls back to the spawned `bd`** when the file is missing; older than our own last write (the export
   is throttled; `notingWrites` wraps the backend every writer uses, so any write marks the file
   stale until bd re-exports); has a row that is not an issue with id, title and status, or is not
-  JSON; or, for `ready`, a `blocks` edge points outside the file. The source of each read is
-  `lastSource`.
+  JSON; or, for `ready`, a `blocks`/`conditional-blocks`/`waits-for` edge points outside the file.
+  The source of each read is `lastSource`.
 - **Same shape as `bd list`:** closed rows are dropped (`bd list` omits them); `parent` is the
   `parent-child` edge's target (the export has no `parent` field). `ready` is derived: open, not an epic or
-  decision, every `blocks` blocker closed. Checked equal to `bd ready --exclude-type=epic,decision` on
-  this repo's store (14 = 14); other dependency types (`waits-for`, `conditional-blocks`) are not modelled.
+  decision, every blocker closed, where blockers are `blocks` and `conditional-blocks` targets directly,
+  and for `waits-for`, every `parent-child` child of the target (bd's own semantics: "waits for all of A's
+  children", not A itself — [upstream dependency docs](https://beads.gascity.com/core-concepts/dependencies)).
+  Checked equal to `bd ready --exclude-type=epic,decision` on this repo's store (14 = 14) for `blocks`-only
+  data (bw-kyww); `waits-for`/`conditional-blocks` are unit-tested against the documented unblocking rule
+  (`src/test/suite/backend/snapshotFile.test.ts`, bw-hhfj) but **not** checked against a live `bd ready` on
+  a store using them — this repo's shared Dolt server was unreachable throughout bw-hhfj's verification
+  (`bd doctor`: "database not found"; `bd bootstrap`: "table has unknown fields" schema skew), so no store
+  with those edge types could be queried live. Residual risk: if bd's actual unblocking rule for
+  `conditional-blocks` differs from "closed" (e.g. gated on a specific close reason rather than any close),
+  this would diverge from `bd ready` silently.
 - **Remote Dolt service:** another client's write does not touch the local file, so the reader forces a
   spawned read every 30 s (`reconcileEveryMs`). A write by another process in embedded or local-service
-  mode is seen when bd re-exports (within `export.interval`).
+  mode is seen when bd re-exports (within `export.interval`) — derived from the code (`load()` only
+  compares the file's mtime to our own last write; any externally-triggered re-export makes it look fresh),
+  not from an observed run. Exercising the 30 s reconcile against a real remote Dolt service (rather than
+  bw-gwze's loopback simulation) was not attempted in bw-hhfj for the same reason: this environment's
+  shared Dolt server was itself down, so even a local round-trip could not be driven, let alone a second,
+  genuinely remote server.
 - **Not on the file:** `show` (comment bodies are not in the export; closed beads are), and every write.
 
 ## Issues list in an editor tab (bw-1vx.8)

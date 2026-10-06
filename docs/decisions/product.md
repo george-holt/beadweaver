@@ -524,6 +524,43 @@ a `bd export` file.
 Revisit if: bd changes the export row shape, a store relies on dependency types other than `blocks` for
 readiness, or users report a view lagging behind a write made outside VS Code by more than the interval.
 
+### Snapshot `ready` now models `waits-for`/`conditional-blocks`; live comparison blocked by this machine's Dolt server (2026-10-06, bw-hhfj)
+
+Context: bw-hhfj asked to check bw-kyww's "ready is derived from `blocks` edges only" departure against a
+store using `waits-for`/`conditional-blocks`, and to exercise the remote-service reconcile against a real
+remote Dolt service rather than bw-gwze's loopback simulation.
+
+Decided (code: `src/backend/snapshotFile.ts`; tests:
+`src/test/suite/backend/snapshotFile.test.ts`; spec:
+[architecture.md](../design/architecture.md#reading-the-export-snapshot-bw-kyww)):
+- **`ready` now treats `conditional-blocks` the same as `blocks`** (bd's unblocking rule is uniform —
+  "ready when ALL blocking dependencies are closed" — regardless of *why* B is blocking-dependent on A;
+  [upstream docs](https://beads.gascity.com/core-concepts/dependencies)), and **treats `waits-for` as
+  gating on every `parent-child` child of the target**, not the target itself ("B waits for all of A's
+  children" — fan-out aggregation). Both were previously ignored entirely, so a snapshot-derived `ready`
+  could show a bead as ready that `bd ready` would not. TDD: 3 new tests written red against the
+  pre-fix code (confirmed failing), green after the fix; full suite 667 passing, 0 failing (one
+  `gitMergeGit` timeout seen on an earlier run reproduced as a pass on rerun — pre-existing flake,
+  unrelated to this change).
+- **Not verified against a live `bd ready`** on a store actually built with these edge types, and the
+  remote-reconcile criterion was not exercised against a real remote Dolt service. Both require a working
+  `bd` here, and this repo's shared Dolt server was unreachable for the entire session: `bd doctor`
+  reported "database not found: beadweaver" at the server `bd dolt status` showed running on; `bd
+  bootstrap` (the documented recovery path) then failed with "table has unknown fields" — a schema-skew
+  error, i.e. the server's `beadweaver` database is on a different bd schema version than this client's
+  1.2.2. Not fixed here: `--ignore-schema-skew` or re-running bootstrap destructively would touch shared,
+  multi-session state (the dispatcher may have other bead workers reading the same shared server
+  concurrently) for a problem outside bw-hhfj's code scope. Filed as its own bead rather than worked
+  around.
+- The `conditional-blocks`/`waits-for` semantics above come from beads' own hosted docs
+  (`beads.gascity.com`), not from reading this machine's `bd` source or running it against real data,
+  because neither was possible. If bd's actual schema differs from that documentation, this divergence
+  is unverified in the strongest sense: no local reproduction was possible at all, not merely skipped.
+
+Revisit when: the shared Dolt server here is restored (resolve the bead filed for it, then run `bd dep add
+<a> <b> --type waits-for` / `--type conditional-blocks` against a real store and diff against this
+reader's output), or bd's own source/changelog can be read directly instead of via its hosted docs.
+
 ### Dispatch panel: Preact, one posted model, ids checked against it (2026-10-05, bw-bhmc.7)
 
 Slice 7 of [dispatch-views.md](../design/dispatch-views.md) built the Dispatch editor tab. Choices the

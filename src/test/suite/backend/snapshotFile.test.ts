@@ -130,6 +130,48 @@ suite('SnapshotFileReader', () => {
     await reader.ready();
     assert.strictEqual(fallback.readyCalls, 2);
   });
+
+  test('ready also respects conditional-blocks edges, same as blocks', async () => {
+    write(
+      row('open-free'),
+      row('cond-blocked', { dependencies: [{ issue_id: 'cond-blocked', depends_on_id: 'open-free', type: 'conditional-blocks' }] }),
+      row('cond-unblocked', { dependencies: [{ issue_id: 'cond-unblocked', depends_on_id: 'done', type: 'conditional-blocks' }] }),
+      row('done', { status: 'closed' }),
+    );
+    const reader = new SnapshotFileReader(file, fallback);
+    const ready = await reader.ready();
+    assert.strictEqual(fallback.readyCalls, 0);
+    assert.deepStrictEqual(ready.map((i) => i.id).sort(), ['cond-unblocked', 'open-free']);
+  });
+
+  test('ready respects waits-for edges: blocked until every child of the target is closed', async () => {
+    write(
+      row('parent-with-open-child'),
+      row('open-child', { dependencies: [{ issue_id: 'open-child', depends_on_id: 'parent-with-open-child', type: 'parent-child' }] }),
+      row('waiter-blocked', { dependencies: [{ issue_id: 'waiter-blocked', depends_on_id: 'parent-with-open-child', type: 'waits-for' }] }),
+      row('parent-all-closed'),
+      row('closed-child', { status: 'closed', dependencies: [{ issue_id: 'closed-child', depends_on_id: 'parent-all-closed', type: 'parent-child' }] }),
+      row('waiter-unblocked', { dependencies: [{ issue_id: 'waiter-unblocked', depends_on_id: 'parent-all-closed', type: 'waits-for' }] }),
+      row('parent-no-children'),
+      row('waiter-no-children', { dependencies: [{ issue_id: 'waiter-no-children', depends_on_id: 'parent-no-children', type: 'waits-for' }] }),
+    );
+    const reader = new SnapshotFileReader(file, fallback);
+    const ready = await reader.ready();
+    assert.strictEqual(fallback.readyCalls, 0);
+    assert.deepStrictEqual(
+      ready.map((i) => i.id).sort(),
+      ['open-child', 'parent-all-closed', 'parent-no-children', 'parent-with-open-child', 'waiter-no-children', 'waiter-unblocked'].sort(),
+    );
+  });
+
+  test('ready falls back when a conditional-blocks or waits-for edge points outside the snapshot', async () => {
+    write(row('a', { dependencies: [{ issue_id: 'a', depends_on_id: 'ghost', type: 'conditional-blocks' }] }));
+    const reader = new SnapshotFileReader(file, fallback);
+    assert.deepStrictEqual((await reader.ready()).map((i) => i.id), ['fb-ready']);
+    write(row('b', { dependencies: [{ issue_id: 'b', depends_on_id: 'ghost', type: 'waits-for' }] }));
+    assert.deepStrictEqual((await reader.ready()).map((i) => i.id), ['fb-ready']);
+    assert.strictEqual(fallback.readyCalls, 2);
+  });
 });
 
 suite('notingWrites', () => {

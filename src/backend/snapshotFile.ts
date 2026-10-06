@@ -40,7 +40,8 @@ class Unreadable extends Error {}
  * `list`/`ready` served from the JSONL snapshot `bd` keeps fresh (`export.auto`), at file-read cost
  * instead of a ~400 ms `bd` spawn (docs/spikes/dolt-server-reliability.md). Anything it cannot
  * vouch for goes to `fallback` (the spawned bd): the file is missing, older than our own last write
- * (the export is throttled by `export.interval`), unparseable, or a `blocks` edge points outside it.
+ * (the export is throttled by `export.interval`), unparseable, or a `blocks`/`conditional-blocks`/
+ * `waits-for` edge points outside it.
  *
  * Only writes made through bd refresh the file, and the freshness test only knows about writes made
  * through `noteWrite()`; a write by another process is picked up when it re-exports, not before.
@@ -81,15 +82,32 @@ export class SnapshotFileReader implements ListReadyReader {
       return this.fallback.ready();
     }
     const byId = new Map(rows.map((r) => [r.id, r]));
-    const blockers = (r: ExportRow) => (r.dependencies ?? []).filter((d) => d.type === 'blocks').map((d) => byId.get(d.depends_on_id));
-    if (rows.some((r) => blockers(r).includes(undefined))) {
+    const childrenOf = new Map<string, ExportRow[]>();
+    for (const r of rows) {
+      const parentId = (r.dependencies ?? []).find((d) => d.type === 'parent-child')?.depends_on_id;
+      if (parentId !== undefined) {
+        childrenOf.set(parentId, [...(childrenOf.get(parentId) ?? []), r]);
+      }
+    }
+    // `blocks` and `conditional-blocks` both gate on the target itself closing (bd's unblocking
+    // rule is the same for both: "ready when ALL blocking dependencies are closed" -- conditional-blocks
+    // only differs in *why* B exists, not in when it unblocks). `waits-for` targets a fan-out parent and
+    // gates on ALL of *its children* closing, not the target itself.
+    const directTargets = (r: ExportRow) =>
+      (r.dependencies ?? []).filter((d) => d.type === 'blocks' || d.type === 'conditional-blocks').map((d) => d.depends_on_id);
+    const waitsForTargets = (r: ExportRow) => (r.dependencies ?? []).filter((d) => d.type === 'waits-for').map((d) => d.depends_on_id);
+    const allTargetsKnown = (r: ExportRow) => [...directTargets(r), ...waitsForTargets(r)].every((id) => byId.has(id));
+    if (rows.some((r) => !allTargetsKnown(r))) {
       this.lastSource = 'fallback:unreadable';
       return this.fallback.ready();
     }
+    const isBlocked = (r: ExportRow): boolean =>
+      directTargets(r).some((id) => byId.get(id)!.status !== 'closed') ||
+      waitsForTargets(r).some((id) => (childrenOf.get(id) ?? []).some((c) => c.status !== 'closed'));
     this.lastSource = 'snapshot';
     return rows
       .filter((r) => r.status === 'open' && r.issue_type !== 'epic' && r.issue_type !== 'decision')
-      .filter((r) => blockers(r).every((b) => b!.status === 'closed'))
+      .filter((r) => !isBlocked(r))
       .map(toIssue);
   }
 

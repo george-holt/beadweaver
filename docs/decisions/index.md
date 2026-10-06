@@ -28,6 +28,7 @@ line here whenever you add an entry. The standing reference is
 - [Bead graph: tiers from the model, No epic paged, the Graph tab retired (2026-10-06, bw-bhmc.8)](product.md#bead-graph-tiers-from-the-model-no-epic-paged-the-graph-tab-retired-2026-10-06-bw-bhmc8)
 - [Ctrl+wheel zoom: one shared snippet, CSS zoom on the page root (2026-10-06, bw-xdgy)](product.md#ctrlwheel-zoom-one-shared-snippet-css-zoom-on-the-page-root-2026-10-06-bw-xdgy)
 - [Right-click menus on beads in webviews: native `webview/context`, no messages (2026-10-06, bw-jxcp)](product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp)
+- [Snapshot `ready` now models `waits-for`/`conditional-blocks`; live comparison blocked by this machine's Dolt server (2026-10-06, bw-hhfj)](product.md#snapshot-ready-now-models-waits-forconditional-blocks-live-comparison-blocked-by-this-machines-dolt-server-2026-10-06-bw-hhfj)
 
 ## Process, tooling and workflow (process.md)
 
