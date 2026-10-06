@@ -26,6 +26,7 @@ import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 import { DispatchPanel } from './views/dispatchPanel';
+import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { answerQuestion } from './views/inboxAnswer';
@@ -265,6 +266,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const queueProvider = queueTree(store);
   const sessionsProvider = sessionsTree(store);
   const needsYouProvider = new NeedsYouTreeProvider(store);
+  const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
   const needsYouView = vscode.window.createTreeView(NEEDS_YOU_VIEW_ID, { treeDataProvider: needsYouProvider });
   const queueView = vscode.window.createTreeView(QUEUE_VIEW_ID, { treeDataProvider: queueProvider });
   const sessionsView = vscode.window.createTreeView(SESSIONS_VIEW_ID, { treeDataProvider: sessionsProvider });
@@ -348,6 +350,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     queueProvider,
     sessionsProvider,
     epicsProvider,
+    viewsView,
     queueView,
     sessionsView,
     epicsView,

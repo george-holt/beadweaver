@@ -238,6 +238,20 @@ is shown as a problem line rather than thrown.
   and otherwise "No verify results recorded"; the key name is a placeholder the verify bead should
   confirm or rename (`META_VERIFY` in beadPanelHtml.ts).
 
+## Views tree and entry points (bw-bjxn)
+
+Built: a *Views* tree at the top of the Beadweaver container ([viewsTree.ts](../../src/views/viewsTree.ts)),
+one item per panel (Dispatch, Attention Inbox, Drafts, Graph, Issues List), each with a codicon and
+its `beadweaver.open*` command. The same five commands are in the overflow (`...`) menu of every
+Beadweaver view: one `view/title` entry each with `when: view =~ /^beadweaver\./`, group `views@N`
+(outside `navigation`), so a view added later inherits them.
+
+**Rule: every view needs a sidebar entry point.** A panel opened only from the palette or from one
+view's title bar is not discoverable. A new `beadweaver.open*` command (other than `openBead`, which
+takes an id) must be added to `VIEW_ENTRIES` and to the overflow menus.
+[viewsTree.test.ts](../../src/test/suite/views/viewsTree.test.ts) reads package.json and fails when a
+contributed open command is missing from either place. A retired view drops out with its command.
+
 ## Open questions
 
 - Which `bd` version is the minimum supported, and how is it detected?
