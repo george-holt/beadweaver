@@ -140,8 +140,9 @@ tabs and the stall monitor pull from it; none spawns `bd` itself. [extension.ts]
 hands them `snapshotBackend(source, backend)`, an `IssueBackend` whose `list`/`ready`/`show` are
 answered from the snapshot, so the views still depend only on the backend interface.
 
-- **Read interface:** `SnapshotReader` (`list`, `ready`). Today it is the `BdBackend` (spawned
-  `bd list --json`); the read path is undecided until bw-gwze, and swapping it touches no consumer.
+- **Read interface:** `SnapshotReader` (`list`, `ready`). It is a `SnapshotFileReader` when bd keeps an
+  export fresh (below), the `BdBackend` (spawned `bd list --json`) otherwise; swapping it touches no
+  consumer.
 - **One read per change:** single-flight with exactly one trailing read for requests that arrive
   during a read. Output is hashed; consumers are told (`onDidChange`) only when it differs, so an
   unchanged read re-renders nothing. `ready` is read lazily, once per snapshot, only when the Queue
@@ -149,13 +150,42 @@ answered from the snapshot, so the views still depend only on the backend interf
 - **Triggers:** the watcher ([beadsWatch.ts](../../src/dispatch/beadsWatch.ts)) on `.beads/*` and
   `.beads/embeddeddolt/**` (not `.beads/**`, so `.beads/worktrees/` events are never delivered), the
   refresh command, a write through `snapshotBackend` (refreshes before resolving), and a 60 s safety
-  poll that replaces the stall monitor's own `list`. Events inside the 150 ms debounce, or within
-  1.5 s of our own read, are dropped (the existing quiet window; replacing it is bw-kyww).
+  poll that replaces the stall monitor's own `list`. Events are deferred, never dropped (bw-kyww): one
+  during a read becomes the one trailing read; one inside the 1.5 s quiet window after a read (probably
+  that read's own footprint, as with a spawned bd) becomes one confirming read when the window ends. A
+  confirming read that finds nothing new does not schedule another, which is what stops a spawned read
+  from re-triggering itself.
 - **Not on the snapshot:** launch, takeover and verify read and write through a fresh `BdBackend`,
   because they act on the result. `bd list` hides closed beads, so `show` of a bead the snapshot
   lacks falls back to `bd show`.
 - **Stalled set:** a change in it is not a change in the beads, so the monitor calls `notify()`,
   which redraws every surface from the cached snapshot without a read.
+
+### Reading the export snapshot (bw-kyww)
+
+[src/backend/snapshotFile.ts](../../src/backend/snapshotFile.ts) `SnapshotFileReader` serves `list` and
+`ready` from `.beads/<export.path>` (default `issues.jsonl`), which bd rewrites after each write when
+`export.auto` is on, at file-read cost (~1 ms) instead of a ~400 ms `bd` spawn. Reasoning and
+measurements: [decisions/product.md](../decisions/product.md#snapshot-file-reads-with-a-spawned-bd-fallback-2026-10-05-bw-kyww).
+
+- **Used only when `export.auto` is on** (`readExportConfig`, learned once per folder at activation).
+  Otherwise an old manual export could be trusted. `bd config set` writes the tracked
+  `.beads/config.yaml`, so the extension never enables it silently: a one-time prompt, and the command
+  `beadweaver.enableSnapshotReads` (`enableExport`: `export.auto true`, `export.interval 1s` — the default
+  60 s throttle leaves the file behind every write inside the window).
+- **Falls back to the spawned `bd`** when the file is missing; older than our own last write (the export
+  is throttled; `notingWrites` wraps the backend every writer uses, so any write marks the file
+  stale until bd re-exports); has a row that is not an issue with id, title and status, or is not
+  JSON; or, for `ready`, a `blocks` edge points outside the file. The source of each read is
+  `lastSource`.
+- **Same shape as `bd list`:** closed rows are dropped (`bd list` omits them); `parent` is the
+  `parent-child` edge's target (the export has no `parent` field). `ready` is derived: open, not an epic or
+  decision, every `blocks` blocker closed. Checked equal to `bd ready --exclude-type=epic,decision` on
+  this repo's store (14 = 14); other dependency types (`waits-for`, `conditional-blocks`) are not modelled.
+- **Remote Dolt service:** another client's write does not touch the local file, so the reader forces a
+  spawned read every 30 s (`reconcileEveryMs`). A write by another process in embedded or local-service
+  mode is seen when bd re-exports (within `export.interval`).
+- **Not on the file:** `show` (comment bodies are not in the export; closed beads are), and every write.
 
 ## Issues list in an editor tab (bw-1vx.8)
 

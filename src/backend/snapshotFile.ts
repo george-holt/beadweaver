@@ -1,0 +1,194 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { BdRunner, EnvProvider } from './bdBackend';
+import { Issue, IssueBackend } from './types';
+
+/** What the file reader stands in for, and falls back to. */
+export type ListReadyReader = Pick<IssueBackend, 'list' | 'ready'>;
+
+export type SnapshotSourceKind = 'snapshot' | 'fallback:missing' | 'fallback:stale' | 'fallback:unreadable' | 'fallback:reconcile';
+
+export interface SnapshotFileOptions {
+  /**
+   * Force a spawned read when the last one is older than this. For setups where another client can
+   * write without touching the local file (a remote Dolt service): the snapshot cannot see those.
+   */
+  reconcileEveryMs?: number;
+}
+
+interface ExportRow {
+  id: string;
+  title: string;
+  status: string;
+  priority: number;
+  issue_type: string;
+  description?: string;
+  acceptance_criteria?: string;
+  notes?: string;
+  assignee?: string;
+  created_at?: string;
+  updated_at?: string;
+  metadata?: Record<string, unknown>;
+  labels?: string[];
+  dependencies?: { depends_on_id: string; type: string }[];
+}
+
+/** A snapshot row that cannot be turned into an Issue; the whole file is then not trusted. */
+class Unreadable extends Error {}
+
+/**
+ * `list`/`ready` served from the JSONL snapshot `bd` keeps fresh (`export.auto`), at file-read cost
+ * instead of a ~400 ms `bd` spawn (docs/spikes/dolt-server-reliability.md). Anything it cannot
+ * vouch for goes to `fallback` (the spawned bd): the file is missing, older than our own last write
+ * (the export is throttled by `export.interval`), unparseable, or a `blocks` edge points outside it.
+ *
+ * Only writes made through bd refresh the file, and the freshness test only knows about writes made
+ * through `noteWrite()`; a write by another process is picked up when it re-exports, not before.
+ */
+export class SnapshotFileReader implements ListReadyReader {
+  /** Where the last read came from; for tests and for measuring. */
+  lastSource: SnapshotSourceKind | undefined;
+  private lastWriteAt = 0;
+  private lastSpawnedAt = 0;
+
+  constructor(
+    private readonly file: string,
+    private readonly fallback: ListReadyReader,
+    private readonly options: SnapshotFileOptions = {},
+  ) {}
+
+  /** A bd write was started now; a snapshot not modified after this is stale until bd re-exports. */
+  noteWrite(): void {
+    this.lastWriteAt = Date.now();
+  }
+
+  async list(): Promise<Issue[]> {
+    const rows = this.load();
+    if (typeof rows === 'string') {
+      this.lastSource = rows;
+      this.lastSpawnedAt = Date.now();
+      return this.fallback.list();
+    }
+    this.lastSource = 'snapshot';
+    return rows.filter((r) => r.status !== 'closed').map(toIssue);
+  }
+
+  async ready(): Promise<Issue[]> {
+    const rows = this.load();
+    if (typeof rows === 'string') {
+      this.lastSource = rows;
+      this.lastSpawnedAt = Date.now();
+      return this.fallback.ready();
+    }
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const blockers = (r: ExportRow) => (r.dependencies ?? []).filter((d) => d.type === 'blocks').map((d) => byId.get(d.depends_on_id));
+    if (rows.some((r) => blockers(r).includes(undefined))) {
+      this.lastSource = 'fallback:unreadable';
+      return this.fallback.ready();
+    }
+    this.lastSource = 'snapshot';
+    return rows
+      .filter((r) => r.status === 'open' && r.issue_type !== 'epic' && r.issue_type !== 'decision')
+      .filter((r) => blockers(r).every((b) => b!.status === 'closed'))
+      .map(toIssue);
+  }
+
+  /** The rows, or why the file cannot be used. */
+  private load(): ExportRow[] | Exclude<SnapshotSourceKind, 'snapshot'> {
+    let mtimeMs: number;
+    try {
+      mtimeMs = fs.statSync(this.file).mtimeMs;
+    } catch {
+      return 'fallback:missing';
+    }
+    if (mtimeMs < this.lastWriteAt) {
+      return 'fallback:stale';
+    }
+    if (this.options.reconcileEveryMs !== undefined && Date.now() - this.lastSpawnedAt >= this.options.reconcileEveryMs) {
+      return 'fallback:reconcile';
+    }
+    try {
+      const rows: ExportRow[] = [];
+      for (const line of fs.readFileSync(this.file, 'utf8').split('\n')) {
+        if (!line.trim()) {
+          continue;
+        }
+        const row = JSON.parse(line) as Record<string, unknown>;
+        if (row._type !== undefined && row._type !== 'issue') {
+          continue;
+        }
+        if (typeof row.id !== 'string' || typeof row.title !== 'string' || typeof row.status !== 'string') {
+          throw new Unreadable(`row without id/title/status: ${line.slice(0, 80)}`);
+        }
+        rows.push(row as unknown as ExportRow);
+      }
+      return rows;
+    } catch {
+      return 'fallback:unreadable';
+    }
+  }
+}
+
+function toIssue(raw: ExportRow): Issue {
+  const dependencies = (raw.dependencies ?? []).map((d) => ({ dependsOnId: d.depends_on_id, type: d.type }));
+  return {
+    id: raw.id,
+    title: raw.title,
+    description: raw.description,
+    acceptanceCriteria: raw.acceptance_criteria,
+    notes: raw.notes,
+    status: raw.status,
+    priority: raw.priority,
+    issueType: raw.issue_type,
+    assignee: raw.assignee,
+    parent: dependencies.find((d) => d.type === 'parent-child')?.dependsOnId,
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+    metadata: raw.metadata,
+    labels: raw.labels,
+    dependencies,
+  };
+}
+
+const WRITES = ['addLabel', 'removeLabel', 'setMetadata', 'unsetMetadata', 'setStatus', 'appendNotes', 'close'] as const;
+
+/**
+ * `backend` with `onWrite` called just before each write is started, so a `SnapshotFileReader`
+ * knows its file may be stale until bd re-exports. Wrap the backend every writer uses, not just the
+ * one the views read through.
+ */
+export function notingWrites(backend: IssueBackend, onWrite: () => void): IssueBackend {
+  const wrapped = Object.create(backend) as IssueBackend;
+  for (const name of WRITES) {
+    (wrapped as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
+      onWrite();
+      return (backend[name] as (...a: unknown[]) => Promise<void>)(...args);
+    };
+  }
+  return wrapped;
+}
+
+const DEFAULT_EXPORT_FILE = 'issues.jsonl';
+
+/** Whether bd keeps the snapshot fresh in this workspace, and where it writes it. Unknown counts as off. */
+export async function readExportConfig(run: BdRunner, root: string, env?: EnvProvider): Promise<{ auto: boolean; file: string }> {
+  const get = async (key: string): Promise<string | undefined> => {
+    try {
+      return (await run(['config', 'get', key], root, undefined, await env?.())).stdout.trim();
+    } catch {
+      return undefined;
+    }
+  };
+  const [auto, file] = [await get('export.auto'), await get('export.path')];
+  return { auto: auto === 'true', file: path.join(root, '.beads', file || DEFAULT_EXPORT_FILE) };
+}
+
+/**
+ * Turn the snapshot on. `bd config set` writes the workspace's config.yaml, which is usually
+ * tracked, so this only ever runs when the user asks for it. The 1 s interval is because the
+ * default 60 s throttle leaves the snapshot behind every write inside the window.
+ */
+export async function enableExport(run: BdRunner, root: string, env?: EnvProvider): Promise<void> {
+  await run(['config', 'set', 'export.auto', 'true'], root, undefined, await env?.());
+  await run(['config', 'set', 'export.interval', '1s'], root, undefined, await env?.());
+}

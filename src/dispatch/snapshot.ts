@@ -17,7 +17,7 @@ export type SnapshotReader = Pick<IssueBackend, 'list' | 'ready'>;
 export interface SnapshotTiming {
   /** Wait this long after a file event before reading, so one bd write becomes one read. */
   debounceMs: number;
-  /** Ignore file events this long after our own read: bd read commands touch .beads internals. */
+  /** File events this long after our own read are probably its footprint (bd read commands touch .beads internals): confirm them with one read after the window instead of reading at once. */
   quietMs: number;
 }
 
@@ -38,6 +38,10 @@ export class SnapshotSource implements vscode.Disposable {
   private inflight: Promise<void> | undefined;
   private trailing = false;
   private quietUntil = 0;
+  /** The next read was scheduled by an event that landed inside a quiet window (set when scheduled, consumed by the read). */
+  private confirmingNext = false;
+  /** The last read was such a confirmation and found nothing new: its own footprint must not schedule another. */
+  private confirmedNothing = false;
   private pending: ReturnType<typeof setTimeout> | undefined;
   private poll: ReturnType<typeof setInterval> | undefined;
   private disposed = false;
@@ -121,16 +125,30 @@ export class SnapshotSource implements vscode.Disposable {
     return this.refresh();
   }
 
-  /** A `.beads` file changed: read once things settle, unless the change is our own read's footprint. */
+  /**
+   * A `.beads` file changed. Never dropped: during a read it becomes the one trailing read; inside
+   * the quiet window after a read it becomes one confirming read when the window ends. The one
+   * exception breaks the loop a spawned read would otherwise start: events inside the window after
+   * a confirming read that found nothing new are that read's own footprint.
+   */
   requestRefresh(): void {
-    if (this.inflight || Date.now() < this.quietUntil) {
+    if (this.inflight) {
+      this.trailing = true;
+      return;
+    }
+    const quiet = Date.now() < this.quietUntil;
+    if (quiet && this.confirmedNothing) {
       return;
     }
     clearTimeout(this.pending);
-    this.pending = setTimeout(() => {
-      this.pending = undefined;
-      void this.refresh();
-    }, this.timing.debounceMs);
+    this.confirmingNext = quiet;
+    this.pending = setTimeout(
+      () => {
+        this.pending = undefined;
+        void this.refresh();
+      },
+      Math.max(this.timing.debounceMs, this.quietUntil - Date.now()),
+    );
   }
 
   /** A slow re-read for changes the file watcher missed; also keeps the stall monitor's view fresh. */
@@ -149,6 +167,8 @@ export class SnapshotSource implements vscode.Disposable {
   }
 
   private async readOnce(): Promise<void> {
+    const confirming = this.confirmingNext;
+    this.confirmingNext = false;
     let next: State;
     let nextHash: string;
     try {
@@ -165,6 +185,7 @@ export class SnapshotSource implements vscode.Disposable {
     } finally {
       this.quietUntil = Date.now() + this.timing.quietMs;
     }
+    this.confirmedNothing = confirming && nextHash === this.stateHash;
     if (nextHash === this.stateHash) {
       return;
     }

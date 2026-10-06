@@ -165,17 +165,44 @@ suite('SnapshotSource', () => {
     assert.strictEqual(reader.listCalls, 1);
   });
 
-  test('file events caused by our own read are ignored (no refresh loop)', async () => {
+  test('an event just after a read is deferred to one confirming read, not dropped', async () => {
     const reader = new FakeReader([issue('a')]);
     source = new SnapshotSource(() => reader, TIMING);
     await source.refresh();
-    source.requestRefresh(); // bd's own read touching .beads, right after the read finished
-    await sleep(TIMING.debounceMs + 60);
-    assert.strictEqual(reader.listCalls, 1, 'event inside the quiet window is dropped');
-    await sleep(TIMING.quietMs);
-    source.requestRefresh(); // a real external change, after the window
-    await sleep(TIMING.debounceMs + 80);
-    assert.strictEqual(reader.listCalls, 2);
+    reader.issues = [issue('a'), issue('b')]; // a real change, landing right after the read
+    source.requestRefresh();
+    await sleep(TIMING.debounceMs + 30);
+    assert.strictEqual(reader.listCalls, 1, 'not read inside the quiet window');
+    await sleep(TIMING.quietMs + 60);
+    assert.strictEqual(reader.listCalls, 2, 'one confirming read once the window passed');
+    assert.strictEqual((await source.get()).length, 2, 'and it saw the change');
+  });
+
+  test('a confirming read that finds nothing new does not chain: bd touching .beads is not a loop', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING);
+    await source.refresh();
+    source.requestRefresh(); // bd's own read touching .beads
+    await sleep(TIMING.quietMs + TIMING.debounceMs + 60);
+    assert.strictEqual(reader.listCalls, 2, 'the confirming read');
+    source.requestRefresh(); // the confirming read's own footprint, inside its quiet window
+    await sleep(TIMING.quietMs + TIMING.debounceMs + 60);
+    assert.strictEqual(reader.listCalls, 2, 'no third read: the confirming read changed nothing');
+  });
+
+  test('an event during a read causes exactly one trailing read', async () => {
+    const reader = new FakeReader([issue('a')]);
+    reader.delayMs = 40;
+    source = new SnapshotSource(() => reader, TIMING);
+    const first = source.refresh();
+    await sleep(10);
+    reader.issues = [issue('a'), issue('b')];
+    source.requestRefresh();
+    source.requestRefresh();
+    await first;
+    await sleep(TIMING.quietMs + TIMING.debounceMs + 120);
+    assert.strictEqual(reader.listCalls, 2, 'the read in flight plus one trailing read');
+    assert.strictEqual((await source.get()).length, 2);
   });
 
   test('dispose cancels a pending debounced refresh', async () => {

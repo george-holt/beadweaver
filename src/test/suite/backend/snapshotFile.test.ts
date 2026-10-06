@@ -1,0 +1,224 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { Issue, IssueBackend } from '../../../backend/types';
+import { BdRunner } from '../../../backend/bdBackend';
+import { SnapshotFileReader, enableExport, notingWrites, readExportConfig } from '../../../backend/snapshotFile';
+
+function issue(id: string, over: Partial<Issue> = {}): Issue {
+  return { id, title: `fallback ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
+}
+
+/** One exported row as `bd export` writes it (snake_case, `_type`, no `parent`). */
+function row(id: string, over: Record<string, unknown> = {}): string {
+  return JSON.stringify({ _type: 'issue', id, title: `snap ${id}`, status: 'open', priority: 1, issue_type: 'task', dependencies: [], ...over });
+}
+
+class FakeFallback {
+  listCalls = 0;
+  readyCalls = 0;
+  async list(): Promise<Issue[]> {
+    this.listCalls++;
+    return [issue('fb')];
+  }
+  async ready(): Promise<Issue[]> {
+    this.readyCalls++;
+    return [issue('fb-ready')];
+  }
+}
+
+suite('SnapshotFileReader', () => {
+  let dir: string;
+  let file: string;
+  let fallback: FakeFallback;
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-snapfile-'));
+    file = path.join(dir, 'issues.jsonl');
+    fallback = new FakeFallback();
+  });
+  teardown(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const write = (...rows: string[]) => fs.writeFileSync(file, rows.join('\n') + '\n');
+  const touch = (msFromNow: number) => {
+    const t = new Date(Date.now() + msFromNow);
+    fs.utimesSync(file, t, t);
+  };
+
+  test('fresh snapshot: list is read from the file, not from bd', async () => {
+    write(
+      row('a'),
+      row('b', { dependencies: [{ issue_id: 'b', depends_on_id: 'a', type: 'parent-child' }, { issue_id: 'b', depends_on_id: 'c', type: 'blocks' }] }),
+      row('c', { status: 'closed' }),
+    );
+    const reader = new SnapshotFileReader(file, fallback);
+    const issues = await reader.list();
+    assert.strictEqual(fallback.listCalls, 0);
+    assert.strictEqual(reader.lastSource, 'snapshot');
+    assert.deepStrictEqual(issues.map((i) => i.id), ['a', 'b'], 'closed beads are not in `bd list`, so not here');
+    const b = issues[1];
+    assert.strictEqual(b.title, 'snap b');
+    assert.strictEqual(b.issueType, 'task');
+    assert.strictEqual(b.parent, 'a', 'parent is derived from the parent-child edge');
+    assert.deepStrictEqual(b.dependencies, [{ dependsOnId: 'a', type: 'parent-child' }, { dependsOnId: 'c', type: 'blocks' }]);
+  });
+
+  test('missing file falls back to bd', async () => {
+    const reader = new SnapshotFileReader(file, fallback);
+    const issues = await reader.list();
+    assert.strictEqual(fallback.listCalls, 1);
+    assert.strictEqual(reader.lastSource, 'fallback:missing');
+    assert.deepStrictEqual(issues.map((i) => i.id), ['fb']);
+  });
+
+  test('a snapshot older than our last write falls back, and is trusted again once re-exported', async () => {
+    write(row('a'));
+    touch(-5000);
+    const reader = new SnapshotFileReader(file, fallback);
+    reader.noteWrite();
+    await reader.list();
+    assert.strictEqual(fallback.listCalls, 1);
+    assert.strictEqual(reader.lastSource, 'fallback:stale');
+    touch(+5000); // bd re-exported after the write
+    const issues = await reader.list();
+    assert.strictEqual(fallback.listCalls, 1, 'no further bd spawn');
+    assert.strictEqual(reader.lastSource, 'snapshot');
+    assert.deepStrictEqual(issues.map((i) => i.id), ['a']);
+  });
+
+  test('a corrupt file, or a row without id/title/status, falls back', async () => {
+    fs.writeFileSync(file, row('a') + '\n{"_type":"issue","id":"b"\n');
+    const reader = new SnapshotFileReader(file, fallback);
+    await reader.list();
+    assert.strictEqual(reader.lastSource, 'fallback:unreadable');
+    write(row('a'), JSON.stringify({ _type: 'issue', id: 'x', status: 'open' }));
+    await reader.list();
+    assert.strictEqual(reader.lastSource, 'fallback:unreadable');
+    assert.strictEqual(fallback.listCalls, 2);
+  });
+
+  test('non-issue lines are skipped, not treated as corruption', async () => {
+    write(JSON.stringify({ _type: 'memory', key: 'k' }), row('a'));
+    const reader = new SnapshotFileReader(file, fallback);
+    assert.deepStrictEqual((await reader.list()).map((i) => i.id), ['a']);
+    assert.strictEqual(reader.lastSource, 'snapshot');
+  });
+
+  test('ready is derived from blocks edges: open, unblocked, not an epic or decision', async () => {
+    write(
+      row('open-free'),
+      row('blocked', { dependencies: [{ issue_id: 'blocked', depends_on_id: 'open-free', type: 'blocks' }] }),
+      row('unblocked-by-close', { dependencies: [{ issue_id: 'unblocked-by-close', depends_on_id: 'done', type: 'blocks' }] }),
+      row('done', { status: 'closed' }),
+      row('wip', { status: 'in_progress' }),
+      row('deferred', { status: 'deferred' }),
+      row('epic', { issue_type: 'epic' }),
+      row('decision', { issue_type: 'decision' }),
+      row('child', { dependencies: [{ issue_id: 'child', depends_on_id: 'blocked', type: 'parent-child' }] }),
+    );
+    const reader = new SnapshotFileReader(file, fallback);
+    const ready = await reader.ready();
+    assert.strictEqual(fallback.readyCalls, 0);
+    assert.deepStrictEqual(ready.map((i) => i.id).sort(), ['child', 'open-free', 'unblocked-by-close']);
+  });
+
+  test('ready falls back when a blocks edge points outside the snapshot, and when the file is stale or missing', async () => {
+    write(row('a', { dependencies: [{ issue_id: 'a', depends_on_id: 'ghost', type: 'blocks' }] }));
+    const reader = new SnapshotFileReader(file, fallback);
+    assert.deepStrictEqual((await reader.ready()).map((i) => i.id), ['fb-ready']);
+    fs.rmSync(file);
+    await reader.ready();
+    assert.strictEqual(fallback.readyCalls, 2);
+  });
+});
+
+suite('notingWrites', () => {
+  test('every write notes itself before it starts; reads do not', async () => {
+    const calls: string[] = [];
+    const base = new Proxy({} as IssueBackend, {
+      get: (_t, name: string) => async () => {
+        calls.push(`backend.${name}`);
+        return [];
+      },
+    });
+    const wrapped = notingWrites(base, () => calls.push('note'));
+    await wrapped.list();
+    await wrapped.ready();
+    await wrapped.show('a');
+    assert.deepStrictEqual(calls, ['backend.list', 'backend.ready', 'backend.show']);
+    calls.length = 0;
+    await wrapped.addLabel('a', 'l');
+    await wrapped.removeLabel('a', 'l');
+    await wrapped.setMetadata('a', 'k', 'v');
+    await wrapped.unsetMetadata('a', 'k');
+    await wrapped.setStatus('a', 'open');
+    await wrapped.appendNotes('a', 't');
+    await wrapped.close('a', 'r');
+    assert.deepStrictEqual(
+      calls,
+      ['addLabel', 'removeLabel', 'setMetadata', 'unsetMetadata', 'setStatus', 'appendNotes', 'close'].flatMap((m) => ['note', `backend.${m}`]),
+    );
+  });
+});
+
+suite('notingWrites binding', () => {
+  test('delegated writes keep `this` (BdBackend methods use private helpers)', async () => {
+    class Stateful {
+      closed: string[] = [];
+      async close(id: string): Promise<void> {
+        this.closed.push(id);
+      }
+    }
+    const inner = new Stateful();
+    await notingWrites(inner as unknown as IssueBackend, () => undefined).close('a', 'r');
+    assert.deepStrictEqual(inner.closed, ['a']);
+  });
+});
+
+suite('SnapshotFileReader reconcile', () => {
+  test('with a reconcile period, a spawned read is forced when the last one is older than it', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-snapfile-'));
+    try {
+      const file = path.join(dir, 'issues.jsonl');
+      fs.writeFileSync(file, row('a') + '\n');
+      const fallback = new FakeFallback();
+      const reader = new SnapshotFileReader(file, fallback, { reconcileEveryMs: 60 });
+      await reader.list();
+      assert.strictEqual(reader.lastSource, 'fallback:reconcile', 'the first read is a reconcile: nothing has confirmed the file yet');
+      await reader.list();
+      assert.strictEqual(reader.lastSource, 'snapshot');
+      await new Promise((r) => setTimeout(r, 80));
+      await reader.list();
+      assert.strictEqual(reader.lastSource, 'fallback:reconcile');
+      assert.strictEqual(fallback.listCalls, 2);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+suite('export config', () => {
+  const runnerFor = (answers: Record<string, string>, calls: string[][] = []): BdRunner => async (args) => {
+    calls.push(args);
+    const out = answers[args.join(' ')];
+    if (out === undefined) {
+      throw Object.assign(new Error('nope'), { stderr: 'unknown' });
+    }
+    return { stdout: out };
+  };
+
+  test('reads whether auto-export is on and where the file is', async () => {
+    const on = await readExportConfig(runnerFor({ 'config get export.auto': 'true\n', 'config get export.path': 'snap/issues.jsonl\n' }), '/ws');
+    assert.deepStrictEqual(on, { auto: true, file: path.join('/ws', '.beads', 'snap/issues.jsonl') });
+    const off = await readExportConfig(runnerFor({ 'config get export.auto': 'false\n', 'config get export.path': 'issues.jsonl\n' }), '/ws');
+    assert.strictEqual(off.auto, false);
+    const broken = await readExportConfig(runnerFor({}), '/ws');
+    assert.deepStrictEqual(broken, { auto: false, file: path.join('/ws', '.beads', 'issues.jsonl') }, 'unknown means off, default path');
+  });
+
+  test('enabling sets auto on and a short interval, and nothing else', async () => {
+    const calls: string[][] = [];
+    await enableExport(runnerFor({ 'config set export.auto true': 'ok', 'config set export.interval 1s': 'ok' }, calls), '/ws');
+    assert.deepStrictEqual(calls, [['config', 'set', 'export.auto', 'true'], ['config', 'set', 'export.interval', '1s']]);
+  });
+});

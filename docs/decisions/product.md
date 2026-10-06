@@ -487,3 +487,39 @@ Slice 5 of [dispatch-views.md](../design/dispatch-views.md). Choices the design 
 - **Status bar click** focuses the Queue tree (`beadweaver.queue.focus`) until the Dispatch panel exists (bw-bhmc.7).
 - **Answering does not relaunch**, as in the Inbox: it appends to notes and reads back; the Relaunch inline action
   sits beside it on the tree row.
+
+## Snapshot file reads with a spawned bd fallback (2026-10-05, bw-kyww)
+
+Context: bw-eyrh measured a spawned `bd list --json` at ~425 ms against ~1.4 ms to read the exported
+snapshot; bw-gwze kept the snapshot read path for all three storage modes and asked for a low
+`export.interval` and, for remote stores, a spawned reconcile.
+
+Decided (code: `src/backend/snapshotFile.ts`, wiring in `src/extension.ts`; spec:
+[architecture.md](../design/architecture.md#reading-the-export-snapshot-bw-kyww)):
+- **The snapshot is read only when `export.auto` is on, and is never enabled silently.** `bd config set`
+  rewrites `.beads/config.yaml`, which is tracked (found when a test run of it dirtied this repo's own
+  config). A one-time prompt and the command `beadweaver.enableSnapshotReads` do it on request; until then
+  reads are spawned as before.
+- **Freshness is mtime against our own last write**, not against bd's internals. A write by another
+  process is seen when bd re-exports; `export.interval` is set to 1 s on enabling to shrink that window.
+  Verified against real bd (scratch workspace, interval 1 s): a write followed at once by a read returned
+  the new state each time, from the snapshot when bd had re-exported inside the write, and via the
+  spawned fallback (`fallback:stale`) when the export was throttled; 4 writes, 4 correct reads.
+- **Any doubt falls back to the spawned bd**: missing, stale, unparseable, a row without id/title/status,
+  a `blocks` edge to a bead not in the file, or (remote service) the 30 s reconcile.
+- **Defer, not drop (carried from bw-bhmc planning).** `SnapshotSource.requestRefresh` no longer drops
+  events inside a read or its quiet window: one during a read is the trailing read; one in the window gets
+  a confirming read after it. A confirming read that changes nothing does not chain, so a spawned read's own
+  `.beads` footprint cannot loop.
+- **Departures:** `ready` is derived from `blocks` edges, so `waits-for` and `conditional-blocks` are
+  ignored; it matched `bd ready` on this repo's 98 beads. `show` stays on bd (the export lacks comment
+  bodies and `bd show` is what the bead panel already uses).
+
+Measured 2026-10-05 on this repo (32 non-closed of 98 beads, Windows, bd 1.2.2): spawned
+`bd list --json` p50 471 ms / p95 674 ms (12 runs) against the snapshot read p50 0.9 ms / p95 1.8 ms
+(200 runs), both through the adapter's own `list()`. That is the data-ready cost of the tree refresh's read;
+render time is not included. Reproduce: time `BdBackend.list()` against `SnapshotFileReader.list()` over
+a `bd export` file.
+
+Revisit if: bd changes the export row shape, a store relies on dependency types other than `blocks` for
+readiness, or users report a view lagging behind a write made outside VS Code by more than the interval.

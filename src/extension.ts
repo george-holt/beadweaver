@@ -2,7 +2,8 @@ import * as os from 'os';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
-import { setDoltPassword, workspaceEnv } from './backend/storageProfile';
+import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
+import { detectStorageProfile, setDoltPassword, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
@@ -11,7 +12,7 @@ import { readPreferences } from './dispatch/preferences';
 import { DispatchStore } from './dispatch/store';
 import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
-import { SnapshotSource, snapshotBackend } from './dispatch/snapshot';
+import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
 import { gitMergeGit } from './dispatch/mergeGit';
 import { MergeWatch } from './dispatch/mergeWatcher';
@@ -88,13 +89,37 @@ export interface BeadweaverApi {
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
-  // Fresh reads, for decisions and writes: launch, takeover and verify must not act on a cached snapshot.
-  const getRealBackend = () => {
+  const spawnedBackend = () => {
     const folder = beadsFolder();
     return folder ? new BdBackend(folder.uri.fsPath, execBd, workspaceEnv(folder.uri.fsPath, context.secrets)) : undefined;
   };
+  // Where bd's JSONL export is, when it keeps one fresh (export.auto); learned once per folder (bw-kyww).
+  const exportConfig = new Map<string, { auto: boolean; file: string }>();
+  let snapshotFile: { root: string; file: string; reader: SnapshotFileReader } | undefined;
+  // Fresh reads, for decisions and writes: launch, takeover and verify must not act on a cached snapshot.
+  // Every write notes itself, so the snapshot file is not trusted until bd has re-exported past it.
+  const getRealBackend = () => {
+    const backend = spawnedBackend();
+    return backend && notingWrites(backend, () => snapshotFile?.reader.noteWrite());
+  };
+  // What the shared read goes through: the export file when bd keeps one fresh, spawned bd otherwise.
+  const getSnapshotReader = (): SnapshotReader | undefined => {
+    const folder = beadsFolder();
+    const backend = spawnedBackend();
+    const config = folder && exportConfig.get(folder.uri.fsPath);
+    if (!folder || !backend || !config?.auto) {
+      return backend;
+    }
+    const root = folder.uri.fsPath;
+    if (snapshotFile?.root !== root || snapshotFile.file !== config.file) {
+      // Another client can write a remote Dolt store without touching this file: reconcile by spawning now and then.
+      const reconcileEveryMs = detectStorageProfile(root).mode === 'remote-service' ? 30_000 : undefined;
+      snapshotFile = { root, file: config.file, reader: new SnapshotFileReader(config.file, backend, { reconcileEveryMs }) };
+    }
+    return snapshotFile.reader;
+  };
   // One shared read of the bead store; every view and the stall monitor pull from it (bw-bhmc.1).
-  const source = new SnapshotSource(getRealBackend);
+  const source = new SnapshotSource(getSnapshotReader);
   const getBackend = () => snapshotBackend(source, getRealBackend());
   const provider = new IssuesTreeProvider(source);
   const openIssuesList = () => IssuesListPanel.show(() => source.get(), source.onDidChange);
@@ -274,6 +299,34 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     return false;
   };
+  const learnExportConfig = async () => {
+    const folder = beadsFolder();
+    if (!folder) {
+      return;
+    }
+    const root = folder.uri.fsPath;
+    const config = await readExportConfig(execBd, root, workspaceEnv(root, context.secrets));
+    exportConfig.set(root, config);
+    if (config.auto) {
+      void source.invalidate();
+      return;
+    }
+    const dismissed = `beadweaver.snapshotPromptDismissed:${root}`;
+    if (context.extensionMode === vscode.ExtensionMode.Test || context.workspaceState.get(dismissed)) {
+      return;
+    }
+    const choice = await vscode.window.showInformationMessage(
+      'Beadweaver can read beads ~100x faster from a snapshot bd keeps up to date. Enabling it sets export.auto in .beads/config.yaml (a tracked file).',
+      'Enable',
+      "Don't ask again",
+    );
+    if (choice === 'Enable') {
+      await vscode.commands.executeCommand('beadweaver.enableSnapshotReads');
+    } else if (choice) {
+      await context.workspaceState.update(dismissed, true);
+    }
+  };
+  void learnExportConfig();
   void store.refresh();
   let watching = watchBeads(source);
   source.startSafetyPoll(CHECK_EVERY_MS);
@@ -322,6 +375,24 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       watching.dispose();
       watching = watchBeads(source);
       void source.invalidate();
+      void learnExportConfig();
+    }),
+    vscode.commands.registerCommand('beadweaver.enableSnapshotReads', async () => {
+      const folder = beadsFolder();
+      if (!folder) {
+        void vscode.window.showWarningMessage('No Beads workspace (.beads) in this folder.');
+        return;
+      }
+      const root = folder.uri.fsPath;
+      try {
+        await enableExport(execBd, root, workspaceEnv(root, context.secrets));
+      } catch (err) {
+        void vscode.window.showErrorMessage(`Could not enable the snapshot: ${err instanceof Error ? err.message : String(err)}`);
+        return;
+      }
+      exportConfig.set(root, await readExportConfig(execBd, root, workspaceEnv(root, context.secrets)));
+      void source.invalidate();
+      void vscode.window.showInformationMessage('Snapshot reads enabled (export.auto on, 1 s interval); .beads/config.yaml changed.');
     }),
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => provider.refresh()),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),

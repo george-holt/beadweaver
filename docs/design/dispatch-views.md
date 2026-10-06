@@ -480,6 +480,13 @@ SQL) is its question 5. So R1, R3, R4 and R5 are built now, read-path-agnostic, 
 `SnapshotSource`'s read interface (`bw-bhmc.1`). R2 waits for the read-path decision (`bw-kyww`,
 which is blocked by `bw-gwze`).
 
+**Third note (bw-kyww, built).** The read path is settled: the export snapshot when `export.auto`
+is on, spawned `bd` otherwise, and R2 is built as defer-not-drop (an event during or just after a
+read is never dropped; a confirming read that finds nothing new does not chain). Spec:
+[architecture.md](architecture.md#reading-the-export-snapshot-bw-kyww). One departure from the first
+note above: the snapshot does not remove the quiet window's reason in every setup, because the
+spawned fallback does touch `.beads`.
+
 **Design rules**
 
 - **R1 — One read per change, shared by every surface.** `SnapshotSource` runs a single
