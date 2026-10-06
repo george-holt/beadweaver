@@ -45,7 +45,7 @@ prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.md);
 | acceptance-criteria gate | eligibility rule 5, with `flagged` ([conventions.md:62-68](conventions.md)) |
 | score formula; value / flywheel default 3, "unjudged" | v2 §Selection and ranking, the same text |
 | sessions are terminals named `bead ‹id›`; Attach focuses the terminal | `VsCodeTerminals` ([extension.ts:39-61](../../src/extension.ts)); `takeOverBead` |
-| "Needs you": questions, failures, ready to merge | the attention inbox ([architecture.md:168](architecture.md)) |
+| "Needs you": questions, failures, ready to merge | the attention inbox ([architecture.md](architecture.md#attention-inbox-bw-dzsp-retired-bw-aujf)), later folded into `model.needsYou` (bw-aujf) |
 | every command usable without the webview; QuickPick of ranked candidates | consistent with "views never call `bd` directly" and the existing command style |
 | theme through `--vscode-*` variables | existing webviews already use them |
 
@@ -227,7 +227,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 | Issues list (tab) | — | keep (bd-ui, not dispatch) |
 | Queue panel (tab) | Queue tree + slot-planner candidate table | **retired** (bw-bhmc.4: the Queue tree shipped) |
 | Graph panel (tab): all open beads, layered; conflicts between *any* two open beads | per-epic skill tree; conflicts only against *held* beads | **retired** (bw-bhmc.8: the bead graph shipped). Keep the "two ready beads overlap" hint as a slot-planner status ("shares a file with X") |
-| Attention inbox (tab) | Needs-you tree + badge + Answer Question… | the tree replaces the tab for navigation. Keep the answer flow (InputBox from the tree, the same `answerQuestion`). Retire the tab later |
+| Attention inbox (tab) | Needs-you tree + badge + Answer Question… | **retired** (bw-aujf: every category it showed, stalled and merged-unverified included, is now in `model.needsYou`). Keep the answer flow (InputBox from the tree, the same `answerQuestion`) |
 | Bead panel (tab): handoff, verify, footprint vs changed files | right column of Dispatch | both. The column is the dispatch summary, and "Open details" opens the existing tab |
 | Drafts panel (tab) | — | keep. Its count goes into Needs you |
 
@@ -415,7 +415,15 @@ Set Epic Priority…, Focus Epic… and Toggle Ranking Mode
 **Built (bw-bhmc.5):** the Needs-you tree (`needsYouModel.ts`, `NeedsYouTreeProvider`), the badge on it, the status bar
 item and notifications (`dispatchStatus.ts`), `Answer Question…` (InputBox → `answerQuestion`) and
 `beadweaver.notifications.notifyOn`. The tree shows exactly `model.needsYou` plus a no-criteria summary; *stalled*
-and *merged, criteria not confirmed* stay in the Inbox tab, which is kept ([decision](../decisions/product.md#needs-you-tree-badge-status-bar-and-notifications-2026-10-06-bw-bhmc5)).
+and *merged, criteria not confirmed* stayed in the Inbox tab at first, which bw-aujf folded into the model (next
+paragraph).
+**Built (bw-aujf):** *stalled* (the StallMonitor's answer, carried on the snapshot as `stalledIds`) and
+*merged, criteria not confirmed* (`META_MERGED_UNVERIFIED`) are now `NeedsYouKind`s like any other — in
+`model.needsYou`, the tree, the badge and `notifyOn`'s enum (not its default, matching *stale* and *gate-label*).
+The Inbox tab is retired: `beadweaver.openInbox`, `InboxPanel`, `inboxModel.ts` and `inboxHtml.ts` are gone: the
+Needs-you tree's existing generic row actions (Open Bead, Hand Back, Copy Bead ID) cover both new kinds, and the
+Dispatch panel's "Open diff" action now runs `beadweaver.diffBead` directly instead of opening the Inbox tab
+([decision](../decisions/product.md#fold-stalled-and-merged-unverified-into-needs-you-retire-the-inbox-tab-2026-10-06-bw-aujf)).
 **Built (bw-bhmc.7):** the *Dispatch panel* shell, `beadweaver.openDispatch`: the dispatch bar, slot and
 held strips, headline, gated breakdown, the epic picker, a state-grouped bead list and the bead column
 (gate strip, reason, unblock-path groups, the action that names the fix, Open details), in Preact with

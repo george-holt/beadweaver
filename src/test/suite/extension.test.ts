@@ -81,11 +81,15 @@ suite('Beadweaver extension', () => {
     assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('stallMinutes'), 30);
   });
 
-  test('the stall monitor is wired in: activation exposes it and the inbox reads its answer', async () => {
+  test('the stall monitor is wired in: activation exposes it (its answer reaches needsYou via the store, see dispatch/model/dispatch.test.ts)', async () => {
     const ext = vscode.extensions.getExtension('george-holt.beadweaver')!;
     const api = await ext.activate();
     assert.deepStrictEqual(api.stallMonitor.stalled(), []);
-    const bead = { id: 'bw-x', title: 'x', status: 'in_progress', priority: 1, issueType: 'task', dependencies: [], labels: ['dispatch-running'] };
-    assert.deepStrictEqual(api.inboxFor([bead], ['bw-x']).find((c: { kind: string }) => c.kind === 'stalled').items.map((i: { id: string }) => i.id), ['bw-x']);
+  });
+
+  test('beadweaver.openInbox is retired: no command, no Views tree entry', async () => {
+    assert.ok(!(await vscode.commands.getCommands(true)).includes('beadweaver.openInbox'));
+    const contributes = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes;
+    assert.ok(!contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openInbox'));
   });
 });

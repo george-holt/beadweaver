@@ -1,6 +1,18 @@
+import { execFile } from 'child_process';
 import { IssueBackend } from '../backend/types';
 import { LABEL_DRAFT, LABEL_NEEDS_MERGE } from '../dispatch/conventions';
 import { approveDraft } from './draftsApprove';
+
+/** `git diff main...<branch>` as text. A branch name that could be read as an option is refused. */
+export function gitBranchDiff(cwd: string): (branch: string) => Promise<string | undefined> {
+  return (branch) =>
+    new Promise((resolve) => {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(branch)) {
+        return resolve(undefined);
+      }
+      execFile('git', ['diff', `main...${branch}`, '--'], { cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => resolve(err ? undefined : stdout));
+    });
+}
 
 /**
  * Why a command run from a webview menu must not go ahead: the state the page drew the menu in is no longer

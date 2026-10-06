@@ -488,6 +488,39 @@ Slice 5 of [dispatch-views.md](../design/dispatch-views.md). Choices the design 
 - **Answering does not relaunch**, as in the Inbox: it appends to notes and reads back; the Relaunch inline action
   sits beside it on the tree row.
 
+### Fold stalled and merged-unverified into Needs you; retire the Inbox tab (2026-10-06, bw-aujf)
+
+bw-bhmc.5 left two Inbox categories out of `model.needsYou` — *stalled* (the StallMonitor's answer,
+not on the snapshot) and *merged, criteria not confirmed* (`META_MERGED_UNVERIFIED`, a metadata key the
+model did not read) — and kept the Inbox tab open for them
+([decision](#needs-you-tree-badge-status-bar-and-notifications-2026-10-06-bw-bhmc5)). Both are now on
+`DispatchItem` (`stalled`, `mergedUnverified`) and `NeedsYouKind` ([dispatch.ts](../../src/dispatch/model/dispatch.ts)),
+and the Inbox tab, which had nothing left to show that the Needs-you tree didn't, is retired:
+
+- **`DispatchSnapshot.stalledIds`** carries the StallMonitor's answer in (`DispatchStore`'s constructor takes
+  a `stalledIds` accessor, read fresh each refresh, same pattern as `prefs`); `extension.ts` now builds the
+  `StallMonitor` before the `DispatchStore` so it can pass `() => new Set(stallMonitor.stalled())`. `stalled`
+  is true only for `in-session` items — a `dispatch-running` bead whose session is already gone is
+  `session-lost`, a different kind, not stalled.
+- **`mergedUnverified` takes priority over every other `needsYou` kind** for a bead, mirroring the old Inbox
+  `classify`'s "checked first": a bead's branch reaching `main` unverified is the thing to act on regardless
+  of what dispatch label it still carries.
+- **New kinds are in `NEEDS_YOU_KINDS` (so `notifyOn` accepts them) but not in `DEFAULT_NOTIFY_ON`**, matching
+  `stale` and `gate-label`: badge and tree always show them, notifications are opt-in.
+- **The Inbox tab's own features were already redundant.** `beadweaver.answerQuestion` and
+  `beadweaver.diffBead` (generic, per-id commands the Needs-you tree's `needsyou.needs-input` /
+  `needsyou.awaiting-merge` rows already ran) do everything `InboxPanel`'s answer box and Open diff button
+  did. The Dispatch panel's "Open diff" action, which used to open the whole Inbox tab
+  (`{ command: 'beadweaver.openInbox', withId: false }`) because the diff flow "lived only" there, now runs
+  `beadweaver.diffBead` with the bead id directly. `gitBranchDiff` moved from `inboxPanel.ts` to
+  `beadMenuActions.ts` (where `diffIfAwaitingMerge`, its only other caller, already lived).
+  `beadweaver.openInbox`, `InboxPanel`, `inboxModel.ts`, `inboxHtml.ts` and their tests are deleted;
+  `inboxAnswer.ts` stays (still `answerQuestion`'s home).
+
+Revisit if: a future category needs an action the generic row commands cannot express (the Inbox's answer
+box and diff button both turned out to already have a command-based equivalent; a new kind should check for
+one before growing a bespoke UI again).
+
 ## Snapshot file reads with a spawned bd fallback (2026-10-05, bw-kyww)
 
 Context: bw-eyrh measured a spawned `bd list --json` at ~425 ms against ~1.4 ms to read the exported
@@ -587,8 +620,9 @@ design left open:
   of its own.
 - **Actions run the existing commands** (`launchBead`, `takeOverBead`, `relaunchBead`, `handBackBead`,
   `openBead`, `openDrafts`) with the bead id, so their confirmations, per-bead refusal messages and
-  refresh come for free. **Answer** runs `answerQuestion` (bw-bhmc.5's InputBox); **Open diff** opens the
-  attention inbox, where the diff flow still lives. **Yours** offers "Open terminal", which is
+  refresh come for free. **Answer** runs `answerQuestion` (bw-bhmc.5's InputBox); **Open diff** runs
+  `beadweaver.diffBead` directly with the bead id (bw-aujf: it ran `beadweaver.openInbox` before the
+  Inbox tab was retired). **Yours** offers "Open terminal", which is
   Attach: it focuses the terminal if one is live and says so if not.
 - **Bar.** In session = the ledger's `in-session`; held with no session = the sum of the §4.1 hatched
   states (session lost, needs input, failed, awaiting merge, yours), so "in progress outside the

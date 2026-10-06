@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { StallMonitor } from '../../../dispatch/stall';
-import { buildInbox } from '../../../views/inboxModel';
+import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import { newestMtimeMs, worktreeActivityMs, listRunning } from '../../../dispatch/stallAdapters';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
@@ -56,7 +56,7 @@ suite('dispatch/stallAdapters', () => {
     assert.deepStrictEqual((await listRunning(backend)).map((i: Issue) => i.id), ['a']);
   });
 
-  test('end to end: the inbox shows a running bead stalled only after N minutes of no worktree change and no bead update', async () => {
+  test('end to end: needsYou carries a running bead as stalled only after N minutes of no worktree change and no bead update', async () => {
     const MIN = 60_000;
     const T0 = Date.parse('2026-10-04T10:00:00Z');
     touch('work.txt', T0);
@@ -68,13 +68,16 @@ suite('dispatch/stallAdapters', () => {
       listRunning: () => listRunning({ list: async () => [issue] }), worktreeActivityMs,
       onChange: (ids) => { stalled = ids; }, setInterval: () => 1, clearInterval: () => {},
     });
-    const inboxIds = () => buildInbox([issue], stalled).find((c) => c.kind === 'stalled')!.items.map((i) => i.id);
+    const needsYouIds = () =>
+      deriveDispatch({ issues: [issue], liveSessions: new Set(['a']), stalledIds: new Set(stalled), now }, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 })
+        .needsYou.filter((n) => n.kind === 'stalled')
+        .map((n) => n.id);
     now = T0 + 11 * MIN;
     touch('work.txt', T0 + 8 * MIN); // the agent wrote a file 3 minutes ago, though bd was not touched
     await monitor.check();
-    assert.deepStrictEqual(inboxIds(), []);
+    assert.deepStrictEqual(needsYouIds(), []);
     now = T0 + 19 * MIN; // 11 minutes since the write
     await monitor.check();
-    assert.deepStrictEqual(inboxIds(), ['a']);
+    assert.deepStrictEqual(needsYouIds(), ['a']);
   });
 });

@@ -56,6 +56,8 @@ export class DispatchStore {
     private readonly now: () => number = Date.now,
     /** Optional: without it, or with no readable files, liveness is the terminals alone. */
     private readonly claude?: StoreClaudeSessions,
+    /** The StallMonitor's current answer, read fresh at each refresh. Absent means none stalled. */
+    private readonly stalledIds: () => ReadonlySet<string> = () => new Set(),
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -84,7 +86,7 @@ export class DispatchStore {
       const issues = await this.source.get();
       const files = attributeSessions(this.claude?.sessions() ?? [], issues);
       const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
-      const snapshot = { issues, liveSessions, workingSessions: files.working, now: this.now() };
+      const snapshot = { issues, liveSessions, workingSessions: files.working, stalledIds: this.stalledIds(), now: this.now() };
       model = deriveDispatch(snapshot, this.prefs());
       planning = derivePlanning(snapshot, model);
     } catch (err) {

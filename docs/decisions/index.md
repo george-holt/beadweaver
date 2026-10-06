@@ -23,6 +23,7 @@ line here whenever you add an entry. The standing reference is
 - [Storage modes: the snapshot read path stands, the "not a server" scope is narrowed (2026-10-05, bw-gwze)](product.md#storage-modes-the-snapshot-read-path-stands-the-not-a-server-scope-is-narrowed-2026-10-05-bw-gwze)
 - [Queue and Sessions trees: relaunch and hand back semantics (2026-10-05, bw-bhmc.4)](product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4)
 - [Needs-you tree, badge, status bar and notifications (2026-10-06, bw-bhmc.5)](product.md#needs-you-tree-badge-status-bar-and-notifications-2026-10-06-bw-bhmc5)
+- [Fold stalled and merged-unverified into Needs you; retire the Inbox tab (2026-10-06, bw-aujf)](product.md#fold-stalled-and-merged-unverified-into-needs-you-retire-the-inbox-tab-2026-10-06-bw-aujf)
 - [Snapshot file reads with a spawned bd fallback (2026-10-05, bw-kyww)](product.md#snapshot-file-reads-with-a-spawned-bd-fallback-2026-10-05-bw-kyww)
 - [Dispatch panel: Preact, one posted model, ids checked against it (2026-10-05, bw-bhmc.7)](product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7)
 - [Bead graph: tiers from the model, No epic paged, the Graph tab retired (2026-10-06, bw-bhmc.8)](product.md#bead-graph-tiers-from-the-model-no-epic-paged-the-graph-tab-retired-2026-10-06-bw-bhmc8)

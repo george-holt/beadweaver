@@ -138,19 +138,19 @@ suite('Lite v0 demo', function () {
   test('3. verify sorts the finished sessions: one needs a merge, one asks a question', async () => {
     await until('demo-shout dispatch-needs-merge', () => hasLabel('demo-shout', 'dispatch-needs-merge'));
     await until('demo-lang dispatch-needs-input', () => hasLabel('demo-lang', 'dispatch-needs-input'));
-    api.openInbox();
+    await vscode.commands.executeCommand('beadweaver.needsYou.focus');
     await step(
       'Verify runs when a session ends',
-      '03-inbox',
-      'When each session ended, verify read its handoff, checked evidence for every acceptance criterion and reran `python -m pytest -q` in the worktree. `demo-shout` passed and waits for a human merge (`dispatch-needs-merge`); `demo-lang` asked a question (`dispatch-needs-input`) and appears in the attention inbox.',
+      '03-needsyou',
+      'When each session ended, verify read its handoff, checked evidence for every acceptance criterion and reran `python -m pytest -q` in the worktree. `demo-shout` passed and waits for a human merge (`dispatch-needs-merge`); `demo-lang` asked a question (`dispatch-needs-input`) and appears in the Needs-you tree.',
     );
   });
 
-  test('4. answer the question in the inbox and relaunch', async () => {
-    const inbox = api.openInbox();
-    await inbox.handleMessage({ type: 'answer', id: 'demo-lang', text: 'English, Spanish and French; use a --lang flag.' });
+  test('4. answer the question and relaunch', async () => {
+    // What beadweaver.answerQuestion records, without its InputBox: see views/inboxAnswer.ts.
+    bd('update', 'demo-lang', '--append-notes', "Answer to the session's question (from the human):\nEnglish, Spanish and French; use a --lang flag.");
     await until('the answer in demo-lang notes', () => /--lang flag/.test(show('demo-lang').notes ?? ''));
-    await step('Answer from the inbox', '04-answered', 'The answer typed into the inbox is appended to the notes of `demo-lang`, where the next session reads it.');
+    await step('Answer recorded', '04-answered', 'The answer is appended to the notes of `demo-lang`, where the next session reads it.');
     await vscode.commands.executeCommand('beadweaver.relaunchBead', 'demo-lang');
     await until('demo-lang dispatch-needs-merge after the answer', () => hasLabel('demo-lang', 'dispatch-needs-merge'));
     await step('Relaunch with the answer', '05-relaunched', 'Relaunch starts a new session for `demo-lang`; it finds the answer, finishes, and verify moves it to `dispatch-needs-merge`.');
@@ -190,7 +190,7 @@ suite('Lite v0 demo', function () {
       '> **Real Claude sessions are replaced by a scripted one.** Every session in this walkthrough is',
       '> `scripts/demo/fake-session.js`, set through `beadweaver.lite.sessionCommand`: it makes the',
       '> worktree, commits a placeholder file and writes a handoff (one `done`, one `needs-input`), but',
-      '> does no real work. Everything else — sling, verify, the inbox, relaunch, the merge watcher,',
+      '> does no real work. Everything else — sling, verify, Needs you, relaunch, the merge watcher,',
       '> eligibility — is the real extension acting on a real bd store. One manual run with live Claude',
       '> sessions remains the Lite v0 gate.',
       '',

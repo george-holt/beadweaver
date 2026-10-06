@@ -3,8 +3,6 @@ import { Issue } from '../../../backend/types';
 import { BeadContext } from '../../../views/beadContext';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { renderDrafts } from '../../../views/draftsHtml';
-import { renderInbox } from '../../../views/inboxHtml';
-import { buildInbox } from '../../../views/inboxModel';
 import { renderIssuesList } from '../../../views/issuesListHtml';
 
 const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -29,20 +27,6 @@ suite('webview/context: server-rendered pages tag each bead with its id and stat
   test('Issues list: with no state lookup the rows are still tagged, with an empty state', () => {
     const html = renderIssuesList({ kind: 'issues', issues: [issue('bw-a')] }, 'n0nce');
     assert.deepStrictEqual(contexts(html).map((c) => [c.id, c.beadState]), [['bw-a', '']]);
-  });
-
-  test('Inbox: every item in every category is tagged, with the state the lookup gives', () => {
-    const beads = [
-      issue('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { question: 'Which?' } }),
-      issue('bw-b', { status: 'in_progress', labels: ['dispatch-needs-merge'], metadata: { git_branch: 'bead/bw-b' } }),
-    ];
-    const html = renderInbox(buildInbox(beads), 'n0nce', [], stateOf);
-    assert.deepStrictEqual(contexts(html).map((c) => [c.id, c.beadState]).sort(), [['bw-a', 'ready'], ['bw-b', 'session-lost']]);
-  });
-
-  test('Inbox: the static (script-free) page is tagged too', () => {
-    const html = renderInbox(buildInbox([issue('bw-a', { status: 'in_progress', labels: ['dispatch-failed'] })]), undefined, [], stateOf);
-    assert.deepStrictEqual(contexts(html).map((c) => c.id), ['bw-a']);
   });
 
   test('Drafts: every draft is tagged as a draft, whatever the lookup says', () => {

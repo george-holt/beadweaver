@@ -48,8 +48,7 @@ Invariants:
 - When the bead's merge commit is detected on `main`, the dispatcher closes the bead citing that
   commit, leaves the held state and removes the worktree — **only if the bead was
   `dispatch-needs-merge` (verify passed) when merged**. A merge of a bead in any other state is
-  not closed; it is flagged in the attention inbox as "merged, acceptance criteria not confirmed"
-  ([verify](#verify)).
+  not closed; it is flagged in Needs you as "merged, unverified" ([verify](#verify)).
 
 ## dispatch-human on manual claims (bw-zywh.4)
 
@@ -69,7 +68,7 @@ does not remove it; the label is harmless on a closed bead.
 
 ## Inbox inputs
 
-Metadata the attention inbox reads ([architecture.md](architecture.md#attention-inbox-bw-dzsp)),
+Metadata Needs you reads ([architecture.md](architecture.md#attention-inbox-bw-dzsp-retired-bw-aujf)),
 written by the dispatcher, never by the session: `failure_reason` — why the bead went
 `dispatch-failed`; `merged_unverified` — the merge commit, set by the merge watcher when a bead's
 branch reached `main` without having been `dispatch-needs-merge`. `question` is the handoff key

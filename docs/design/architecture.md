@@ -262,8 +262,8 @@ is shown as a problem line rather than thrown.
 ## Views tree and entry points (bw-bjxn)
 
 Built: a *Views* tree at the top of the Beadweaver container ([viewsTree.ts](../../src/views/viewsTree.ts)),
-one item per panel (Dispatch, Attention Inbox, Drafts, Graph, Issues List), each with a codicon and
-its `beadweaver.open*` command. The same five commands are in the overflow (`...`) menu of every
+one item per panel (Dispatch, Planning, Drafts, Issues List), each with a codicon and
+its `beadweaver.open*` command. The same commands are in the overflow (`...`) menu of every
 Beadweaver view: one `view/title` entry each with `when: view =~ /^beadweaver\./`, group `views@N`
 (outside `navigation`), so a view added later inherits them.
 
@@ -282,33 +282,22 @@ contributed open command is missing from either place. A retired view drops out 
   `beadweaver.repository.path` (bw-bhmc.11): one backend, for the one `.beads` the first workspace
   folder's setting names (or that folder's own). Multi-root with a backend per folder is still not built.
 
-## Attention inbox (bw-dzsp)
+## Attention inbox (bw-dzsp; retired bw-aujf)
 
-Built, in `src/views/inbox*`: `buildInbox(issues, stalledIds?)` (`inboxModel.ts`, pure)
-sorts beads into five fixed categories — needs input (the `question`), failed (`failure_reason`),
-ready to merge (`dispatch-needs-merge`: summary and branch), stalled (`dispatch-running` and reported by the
-`StallMonitor`: no worktree change and no bead update for `beadweaver.lite.stallMinutes`), and merged-but-unverified (`merged_unverified`
-set by the merge watcher, any status). A bead is in at most one. `renderInbox` (`inboxHtml.ts`) is
-a static, script-free page. `answerQuestion` (`inboxAnswer.ts`) appends the human's answer to the
-bead's **notes** through `IssueBackend.appendNotes` (`bd note <id> --stdin --json`; text on stdin,
-and `bd note` emits a bare JSON object, unlike `bd update`'s array) and reads the bead back to
-confirm. *(not built)*: the relaunch after an answer (dispatcher; the label is left as is). Keys are in
-[conventions.md](conventions.md#inbox-inputs).
-
-### Inbox panel (bw-wmkt)
-
-Built: command `beadweaver.openInbox` ("Beadweaver: Open Attention Inbox", also an icon in the
-Issues view title) opens `InboxPanel` (`src/views/inboxPanel.ts`) in an editor tab, one per
-window. It reads `provider.load()` (live `bd list`), runs `buildInbox` with the StallMonitor's ids
-(`inboxFor`), and re-renders on the same
-change event the Issues tree uses. `renderInbox(categories, nonce, clearDrafts)` adds, only when
-given a nonce, an answer box + Send per needs-input item, an Open diff button per ready-to-merge
-item with a branch, and one nonce-tagged script. The page posts `{type:'answer', id, text}` /
-`{type:'diff', id}`; the host takes the id **only if it is in the inbox it last rendered**, and for a
-diff reads the branch from the bead, never from the message. An answer goes through
-`answerQuestion` (notes append + read-back) and then re-renders; failures show as an error
-message and leave the draft. Unsent answers survive re-renders in the webview's saved state. Open
-diff shows `git diff main...<branch>` as an untitled `diff` document.
+First built, in `src/views/inbox*`, as a five-category editor tab (`beadweaver.openInbox`,
+`InboxPanel`): needs input, failed, ready to merge, stalled and merged-but-unverified. bw-aujf
+folded every category into `model.needsYou` ([dispatch.ts](../../src/dispatch/model/dispatch.ts)) —
+stalled and merged-unverified were the last two still missing from it (`needsYouModel.ts`,
+`NeedsYouTreeProvider`, see [dispatch-views.md §4.1](dispatch-views.md)) — and retired the tab:
+`beadweaver.openInbox`, `InboxPanel`, `inboxModel.ts` and `inboxHtml.ts` are gone.
+`answerQuestion` (`inboxAnswer.ts`) stays: it appends the human's answer to the bead's **notes**
+through `IssueBackend.appendNotes` (`bd note <id> --stdin --json`; text on stdin, and `bd note`
+emits a bare JSON object, unlike `bd update`'s array) and reads the bead back to confirm, now only
+reached through `beadweaver.answerQuestion` (an InputBox) on a Needs-you tree row. `gitBranchDiff`
+moved to `beadMenuActions.ts`, used by `beadweaver.diffBead` (which the Dispatch panel's "Open
+diff" action now runs directly, with the bead's id, instead of opening the retired tab). Keys are
+in [conventions.md](conventions.md#inbox-inputs). *(not built)*: the relaunch after an answer
+(dispatcher; the label is left as is).
 ## Queue and Sessions trees (bw-bhmc.4; first built as the Queue tab, bw-1vx.4)
 
 Built: two sidebar trees in the Beadweaver container, *Queue* and *Sessions*, over the shared

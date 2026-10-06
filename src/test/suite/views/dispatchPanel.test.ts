@@ -136,7 +136,7 @@ suite('DispatchPanel', () => {
       { command: 'beadweaver.relaunchBead', args: ['bw-lost'] },
       { command: 'beadweaver.handBackBead', args: ['bw-lost'] },
       { command: 'beadweaver.answerQuestion', args: ['bw-input'] },
-      { command: 'beadweaver.openInbox', args: [] },
+      { command: 'beadweaver.diffBead', args: ['bw-merge'] },
       { command: 'beadweaver.openBead', args: ['bw-noac'] },
       { command: 'beadweaver.openDrafts', args: [] },
     ]);

@@ -23,11 +23,8 @@ import { gitMergeGit } from './dispatch/mergeGit';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
-import { Issue } from './backend/types';
-import { buildInbox, InboxCategory } from './views/inboxModel';
 import { BeadPanel } from './views/beadPanel';
 import { DraftsPanel } from './views/draftsPanel';
-import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 import { DispatchPanel } from './views/dispatchPanel';
@@ -38,7 +35,7 @@ import { selectRepository } from './views/selectRepository';
 import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { answerQuestion } from './views/inboxAnswer';
-import { approveIfDraft, diffIfAwaitingMerge } from './views/beadMenuActions';
+import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { idOf, registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 
 /** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
@@ -97,9 +94,6 @@ export interface BeadweaverApi {
   openIssuesList(): IssuesListPanel;
   openBead(id: string): BeadPanel;
   stallMonitor: StallMonitor;
-  /** The attention inbox over `issues`, with stalled decided by `stalledIds` (default: the monitor's). */
-  inboxFor(issues: readonly Issue[], stalledIds?: readonly string[]): InboxCategory[];
-  openInbox(): InboxPanel;
   openDrafts(): DraftsPanel;
   dispatchStore: DispatchStore;
   openDispatch(): DispatchPanel;
@@ -165,19 +159,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const stateChanged = new vscode.EventEmitter<void>();
   const openIssuesList = () => IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf);
   const openBead = (id: string) => BeadPanel.show(id, getBackend, stateChanged.event, stateOf);
-  const openInbox = () =>
-    InboxPanel.show({
-      load: () => source.get(),
-      getBackend,
-      onChange: stateChanged.event,
-      readDiff: gitBranchDiff(beadsFolder()?.uri.fsPath ?? '.'),
-      showText: async (content) => {
-        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'diff', content }));
-      },
-      showError: (m) => void vscode.window.showErrorMessage(m),
-      inbox: (issues) => inboxFor(issues),
-      stateOf,
-    });
   const openDrafts = () =>
     DraftsPanel.show({
       load: () => source.get(),
@@ -253,7 +234,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   claudeSessions.refresh();
   const claudePoll = setInterval(() => claudeSessions.refresh(), 2000);
   context.subscriptions.push({ dispose: () => clearInterval(claudePoll) });
-  const store = new DispatchStore(source, terminals, prefs, Date.now, claudeSessions);
+  const stallMonitor = new StallMonitor({
+    now: () => Date.now(),
+    stallAfterMinutes: stallMinutes,
+    listRunning: async () => {
+      const backend = getBackend();
+      return backend ? listRunning(backend) : [];
+    },
+    worktreeActivityMs,
+    // The stalled set changed, not the beads: redraw from the snapshot, no read.
+    onChange: () => source.notify(),
+    setInterval: (fn, ms) => setInterval(fn, ms),
+    clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
+  });
+  stallMonitor.start();
+  const store = new DispatchStore(source, terminals, prefs, Date.now, claudeSessions, () => new Set(stallMonitor.stalled()));
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   const requireLauncher = (): Launcher => {
     const l = sharedLauncher();
@@ -287,21 +282,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   const refresh = () => void source.refresh();
   const actions = new DispatchActions({ launcher, backend: freshBackend(), ui: vscodeActionsUi, model: () => store.model, refresh });
-  const stallMonitor = new StallMonitor({
-    now: () => Date.now(),
-    stallAfterMinutes: stallMinutes,
-    listRunning: async () => {
-      const backend = getBackend();
-      return backend ? listRunning(backend) : [];
-    },
-    worktreeActivityMs,
-    // The stalled set changed, not the beads: redraw from the snapshot, no read.
-    onChange: () => source.notify(),
-    setInterval: (fn, ms) => setInterval(fn, ms),
-    clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
-  });
-  stallMonitor.start();
-  const inboxFor = (issues: readonly Issue[], stalledIds: readonly string[] = stallMonitor.stalled()) => buildInbox(issues, stalledIds);
   // Merge watcher: each snapshot change (the .beads watcher and the safety poll both feed it) checks held beads' branches against main.
   const mergeWatch = new MergeWatch(
     getBackend,
@@ -511,7 +491,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => provider.refresh()),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
-    vscode.commands.registerCommand('beadweaver.openInbox', openInbox),
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
     vscode.commands.registerCommand('beadweaver.openPlanning', openPlanning),
@@ -583,7 +562,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openInbox, openDrafts, openDispatch, openPlanning, stallMonitor, inboxFor, dispatchStore: store };
+  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openDrafts, openDispatch, openPlanning, stallMonitor, dispatchStore: store };
 }
 
 export function deactivate(): void {}

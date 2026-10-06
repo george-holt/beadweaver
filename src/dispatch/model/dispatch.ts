@@ -16,6 +16,7 @@ import {
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
   LABEL_RUNNING,
+  META_MERGED_UNVERIFIED,
 } from '../conventions';
 import { computeFixPreview, computeGraph } from './graph';
 
@@ -38,6 +39,8 @@ export interface DispatchSnapshot {
   liveSessions: ReadonlySet<string>;
   /** Ids whose live session is mid-turn (Claude Code's `busy`); a subset of what is live. Absent means unknown, so none. */
   workingSessions?: ReadonlySet<string>;
+  /** The StallMonitor's answer: `dispatch-running` beads with no worktree change or bead update within the stall window. Absent means none. */
+  stalledIds?: ReadonlySet<string>;
   now: number;
 }
 
@@ -95,6 +98,10 @@ export interface DispatchItem {
   usesSlot: boolean;
   /** Held and hatched and untouched for `staleAfterDays`. */
   stale: boolean;
+  /** In session, per the StallMonitor, with no worktree change or bead update within the stall window. */
+  stalled: boolean;
+  /** Carries `META_MERGED_UNVERIFIED`: its branch reached main, but it was not `dispatch-needs-merge` so verify never ran. */
+  mergedUnverified: boolean;
   /** deps, label, criteria, in that order; empty for a held bead. */
   gates: GateResult[];
   firstFailedGate?: GateName;
@@ -132,7 +139,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'failed' | 'needs-input' | 'awaiting-merge' | 'stale' | 'gate-label';
+export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'stale' | 'gate-label';
 
 export interface NeedsYouEntry {
   id: string;
@@ -174,7 +181,16 @@ export const SLOW_DERIVE_MS = 50;
 
 const WORK_TYPES: ReadonlySet<string> = new Set(['task', 'bug', 'feature', 'chore', 'spike']);
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = ['session-lost', 'failed', 'needs-input', 'awaiting-merge', 'stale', 'gate-label'];
+const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
+  'session-lost',
+  'stalled',
+  'failed',
+  'needs-input',
+  'awaiting-merge',
+  'merged-unverified',
+  'stale',
+  'gate-label',
+];
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -226,6 +242,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
       usesSlot: (i.labels ?? []).includes(LABEL_RUNNING),
       stale: HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS,
+      stalled: state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false),
+      mergedUnverified: hasMergedUnverified(i),
       gates,
       firstFailedGate: failed?.gate,
       gateLabels: (i.labels ?? []).filter((l) => prefs.gateLabels.includes(l)),
@@ -287,6 +305,12 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 }
 
 const cmp = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
+
+/** The MergeWatch flagged this bead: its branch reached main but it was not `dispatch-needs-merge`, so verify never ran. */
+function hasMergedUnverified(i: Issue): boolean {
+  const v = i.metadata?.[META_MERGED_UNVERIFIED];
+  return typeof v === 'string' && v.trim() !== '';
+}
 
 /** The held state a bead is in, or undefined if it is not held. A `dispatch-*` label decides; else in_progress alone is "outside". */
 function heldStateOf(i: Issue, live: ReadonlySet<string>): DispatchState | undefined {
@@ -386,8 +410,13 @@ function epicSummaries(
 function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
   const out: NeedsYouEntry[] = [];
   for (const i of items) {
-    if (i.state === 'session-lost' || i.state === 'failed' || i.state === 'needs-input' || i.state === 'awaiting-merge') {
+    // Merged, unverified takes priority: whatever label state the bead is otherwise in, the merge is the thing to act on.
+    if (i.mergedUnverified) {
+      out.push({ id: i.id, kind: 'merged-unverified' });
+    } else if (i.state === 'session-lost' || i.state === 'failed' || i.state === 'needs-input' || i.state === 'awaiting-merge') {
       out.push({ id: i.id, kind: i.state });
+    } else if (i.state === 'in-session' && i.stalled) {
+      out.push({ id: i.id, kind: 'stalled' });
     } else if (i.state === 'yours' && i.stale) {
       out.push({ id: i.id, kind: 'stale' });
     } else if (!HELD.has(i.state) && i.state !== 'draft' && i.gateLabels.length > 0) {

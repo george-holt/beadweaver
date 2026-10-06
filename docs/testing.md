@@ -20,7 +20,7 @@ workspace is **`bw-demo`**, a sibling directory next to this repo
   |---|---|---|
   | `demo-shout` — Add a `--shout` flag to greet | P1 | A quick, finishable bead with acceptance criteria. Touches `greet.py` / `test_greet.py`. |
   | `demo-bye` — Add a farewell function | P1 | A second independent quick bead: new files only (`farewell.py`, `test_farewell.py`), so it runs in parallel with `demo-shout` and merges without conflict. |
-  | `demo-lang` — Greet in the visitor's language | P2 | Needs input: the languages and the flag-vs-env choice are deliberately unspecified, so a session should stop with a `question` handoff and land in the attention inbox. |
+  | `demo-lang` — Greet in the visitor's language | P2 | Needs input: the languages and the flag-vs-env choice are deliberately unspecified, so a session should stop with a `question` handoff and land in Needs you. |
   | `demo-readme` — Tidy the README | P3 | No acceptance criteria: ineligible for launch and flagged for the human instead (`acceptance` rule, [conventions.md](design/conventions.md#eligibility)). |
 
 Run `bd list` from inside `bw-demo` to see current state; it changes as beads there get worked.

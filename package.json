@@ -162,11 +162,6 @@
         "icon": "$(list-flat)"
       },
       {
-        "command": "beadweaver.openInbox",
-        "title": "Beadweaver: Open Attention Inbox",
-        "icon": "$(inbox)"
-      },
-      {
         "command": "beadweaver.openDrafts",
         "title": "Beadweaver: Open Drafts"
       },
@@ -258,9 +253,11 @@
             "type": "string",
             "enum": [
               "session-lost",
+              "stalled",
               "failed",
               "needs-input",
               "awaiting-merge",
+              "merged-unverified",
               "stale",
               "gate-label"
             ]
@@ -277,7 +274,7 @@
           "type": "integer",
           "default": 30,
           "minimum": 1,
-          "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in the attention inbox (only while VS Code is open)."
+          "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in Needs you (only while VS Code is open)."
         },
         "beadweaver.lite.verifyCommands": {
           "type": "array",
@@ -399,14 +396,9 @@
           "group": "navigation@1"
         },
         {
-          "command": "beadweaver.openInbox",
-          "when": "view == beadweaver.issues",
-          "group": "navigation@2"
-        },
-        {
           "command": "beadweaver.refreshIssues",
           "when": "view == beadweaver.issues",
-          "group": "navigation@3"
+          "group": "navigation@2"
         },
         {
           "command": "beadweaver.openDispatch",
@@ -414,24 +406,19 @@
           "group": "views@1"
         },
         {
-          "command": "beadweaver.openInbox",
+          "command": "beadweaver.openDrafts",
           "when": "view =~ /^beadweaver\\./",
           "group": "views@2"
         },
         {
-          "command": "beadweaver.openDrafts",
+          "command": "beadweaver.openIssuesList",
           "when": "view =~ /^beadweaver\\./",
           "group": "views@3"
         },
         {
-          "command": "beadweaver.openIssuesList",
-          "when": "view =~ /^beadweaver\\./",
-          "group": "views@4"
-        },
-        {
           "command": "beadweaver.openPlanning",
           "when": "view =~ /^beadweaver\\./",
-          "group": "views@5"
+          "group": "views@4"
         }
       ],
       "webview/context": [

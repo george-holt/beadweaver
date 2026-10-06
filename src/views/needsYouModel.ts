@@ -8,13 +8,24 @@
 import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind } from '../dispatch/model/dispatch';
 import { BeadNode, Icon } from './dispatchTreeModel';
 
-export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = ['session-lost', 'failed', 'needs-input', 'awaiting-merge', 'stale', 'gate-label'];
+export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
+  'session-lost',
+  'stalled',
+  'failed',
+  'needs-input',
+  'awaiting-merge',
+  'merged-unverified',
+  'stale',
+  'gate-label',
+];
 
 const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
   'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: relaunch or hand back', icon: 'debug-disconnect', color: 'charts.yellow' },
+  stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
   failed: { label: 'Failed', hint: 'Verify failed or the session failed', icon: 'error', color: 'errorForeground' },
   'needs-input': { label: 'Needs input', hint: 'The session asked a question', icon: 'question', color: 'charts.yellow' },
   'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge', icon: 'git-merge', color: 'charts.purple' },
+  'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed', icon: 'git-merge', color: 'charts.orange' },
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'gate-label': { label: 'Gated', hint: 'Carries a gate label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
 };

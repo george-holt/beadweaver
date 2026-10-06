@@ -212,3 +212,39 @@ suite('deriveDispatch: working sessions', () => {
     assert.strictEqual(item(m, 'bw-r1').working, false);
   });
 });
+
+suite('deriveDispatch: stalled and merged-unverified in needsYou', () => {
+  test('a live dispatch-running bead flagged by stalledIds is stalled and needs you', () => {
+    const issues = [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-s']), stalledIds: new Set(['bw-s']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-s').state, 'in-session');
+    assert.strictEqual(item(m, 'bw-s').stalled, true);
+    assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), ['stalled:bw-s']);
+  });
+
+  test('a dispatch-running bead not named in stalledIds is not stalled', () => {
+    const issues = [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-s']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-s').stalled, false);
+    assert.deepStrictEqual(m.needsYou, []);
+  });
+
+  test('stalled never applies outside in-session: a session-lost bead named in stalledIds stays session-lost only', () => {
+    const issues = [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const m = deriveDispatch(snap({ issues, stalledIds: new Set(['bw-s']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-s').state, 'session-lost');
+    assert.strictEqual(item(m, 'bw-s').stalled, false);
+    assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), ['session-lost:bw-s']);
+  });
+
+  test('a held bead whose branch merged without verify is flagged merged-unverified, ahead of its own label state', () => {
+    const issues = [bead('bw-m', { status: 'in_progress', labels: ['dispatch-human'], metadata: { merged_unverified: 'abc123' } })];
+    const m = deriveDispatch(snap({ issues }), PREFS);
+    assert.strictEqual(item(m, 'bw-m').mergedUnverified, true);
+    assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), ['merged-unverified:bw-m']);
+  });
+
+  test('a bead with no merged_unverified metadata is not flagged', () => {
+    assert.strictEqual(item(deriveDispatch(snap(), PREFS), 'bw-yours').mergedUnverified, false);
+  });
+});

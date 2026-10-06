@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue, IssueBackend } from '../../../backend/types';
-import { approveIfDraft, diffIfAwaitingMerge, staleReason } from '../../../views/beadMenuActions';
+import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff, staleReason } from '../../../views/beadMenuActions';
 
 const bead = (id: string, labels: string[], metadata?: Record<string, unknown>): Issue => ({
   id, title: `Title ${id}`, status: 'open', priority: 1, issueType: 'task', dependencies: [], labels, metadata,
@@ -89,5 +89,14 @@ suite('diffIfAwaitingMerge: Open Diff from a menu re-reads the bead first', () =
   test('a diff that cannot be read is reported with the branch', async () => {
     const { b } = backend([merge('bead/bw-m')]);
     assert.deepStrictEqual(await diffIfAwaitingMerge(b, 'bw-m', async () => undefined), { ok: false, message: 'Could not read the diff of bead/bw-m against main' });
+  });
+});
+
+suite('gitBranchDiff', () => {
+  test('refuses branch names that could be read as options or contain odd characters', async () => {
+    const read = gitBranchDiff('.');
+    assert.strictEqual(await read('--output=x'), undefined);
+    assert.strictEqual(await read('a b'), undefined);
+    assert.strictEqual(await read(''), undefined);
   });
 });

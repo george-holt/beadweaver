@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { watchMerges, MergeWatch, MergeGit, MergeBackend } from '../../../dispatch/mergeWatcher';
-import { buildInbox } from '../../../views/inboxModel';
+import { META_MERGED_UNVERIFIED } from '../../../dispatch/conventions';
 import { Issue } from '../../../backend/types';
 
 function held(id: string, label: string, over: Partial<Issue> = {}): Issue {
@@ -103,7 +103,7 @@ suite('watchMerges: flagging', () => {
 });
 
 suite('MergeWatch (wired pass)', () => {
-  test('closes a merged needs-merge bead and puts a merged non-needs-merge bead in the inbox model', async () => {
+  test('closes a merged needs-merge bead and stamps merged_unverified on a merged non-needs-merge bead', async () => {
     const beads: Issue[] = [
       held('bw-n', 'dispatch-needs-merge'),
       held('bw-u', 'dispatch-running'),
@@ -129,7 +129,7 @@ suite('MergeWatch (wired pass)', () => {
     await watch.check(beads);
     assert.strictEqual(beads.find((b) => b.id === 'bw-n')!.status, 'closed');
     assert.ok(!asked.includes('bead/bw-z'), 'closed beads are not asked about');
-    const merged = buildInbox(beads).find((c) => c.kind === 'merged-unverified')!.items;
+    const merged = beads.filter((b) => typeof b.metadata?.[META_MERGED_UNVERIFIED] === 'string');
     assert.deepStrictEqual(merged.map((i) => i.id), ['bw-u']);
     assert.strictEqual(reports.length, 1);
     assert.match(reports[0], /bw-u/);
