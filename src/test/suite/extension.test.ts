@@ -18,7 +18,7 @@ suite('Beadweaver extension', () => {
       assert.ok(commands.includes(`beadweaver.${c}`), c);
     }
     assert.ok(!commands.includes('beadweaver.openQueue'), 'the Queue tab is retired');
-    assert.ok(commands.includes('beadweaver.openGraph'));
+    assert.ok(!commands.includes('beadweaver.openGraph'), 'the Graph tab is retired: the graph lives in the Dispatch panel');
   });
 
   test('contributes the Needs you, Queue, Sessions and Epics trees ahead of Issues, and no Queue tab command', () => {

@@ -446,3 +446,197 @@ ul {
     transition: opacity 150ms;
   }
 }
+
+/* Centre: the list or the graph */
+
+.views {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.views button {
+  padding: 2px 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: none;
+}
+
+.views button[aria-pressed='true'] {
+  border-color: var(--vscode-focusBorder);
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+
+/* Bead graph: 132 x 84 tiles in tiers, blockers below what they block */
+
+.capstone {
+  margin-bottom: 10px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.tree {
+  position: relative;
+}
+
+.edges {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--blocked);
+  stroke-width: 1.5;
+}
+
+.edge.cross {
+  stroke-dasharray: 5 4;
+}
+
+.edge.on-path {
+  stroke: var(--idle);
+  stroke-width: 2.5;
+}
+
+.tier-label {
+  position: absolute;
+  left: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.no-epic .tier-label {
+  position: static;
+  margin: 8px 0 6px;
+}
+
+.flat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.more {
+  margin-top: 8px;
+}
+
+.gtile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 132px;
+  height: 84px;
+  padding: 6px 8px;
+  border: 1px solid var(--blocked);
+  border-style: dashed;
+  border-radius: 10px;
+  background: var(--vscode-editor-background);
+  overflow: hidden;
+}
+
+.flat .gtile {
+  position: relative;
+}
+
+.gtile .gtitle {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 0.9em;
+  line-height: 1.25;
+}
+
+.gtile .gid,
+.gtile .gcaption {
+  color: var(--muted);
+  font-size: 0.75em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gtile .gcaption {
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.gtile.state-ready {
+  border: 2px solid var(--eligible);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--eligible) 20%, transparent);
+}
+
+.gtile.state-gated {
+  border: 2px solid var(--gated);
+}
+
+.gtile.state-in-session {
+  border: 2px solid var(--in-session);
+  background: color-mix(in srgb, var(--in-session) 14%, var(--vscode-editor-background));
+}
+
+.gtile.state-session-lost,
+.gtile.state-needs-input,
+.gtile.state-failed,
+.gtile.state-awaiting-merge,
+.gtile.state-yours,
+.gtile.state-outside {
+  border: 2px dashed var(--in-session);
+}
+
+.gtile.stale {
+  border-color: var(--idle);
+}
+
+.gtile.outside {
+  border: 2px dashed var(--muted);
+  opacity: 0.85;
+}
+
+.gtile.on-path {
+  border: 2px solid var(--idle);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--idle) 25%, transparent);
+}
+
+.gtile.selected {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+.gtile .badge {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--blocked);
+  color: var(--vscode-editor-background);
+  font-size: 0.75em;
+  font-weight: 700;
+  text-align: center;
+}
+
+.gtile.done {
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  border-style: solid;
+  border-color: var(--line);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gtile,
+  .edge {
+    transition: opacity 150ms;
+  }
+}

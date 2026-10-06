@@ -568,3 +568,25 @@ design left open:
 Revisit if: the page's logic outgrows one model-to-markup function (then split state out of the
 components), or a second webview wants the same components (extract a shared `webview/` library, with
 the sidebar strip, bw-bhmc.11, as the first consumer).
+
+### Bead graph: tiers from the model, No epic paged, the Graph tab retired (2026-10-06, bw-bhmc.8)
+
+Slice 8 of [dispatch-views.md](../design/dispatch-views.md). Choices the design left open:
+
+- **Tiers are `DispatchItem.tier`, not recomputed.** The old Graph tab layered by longest blocker chain; the
+  skill tree uses the model's `min(3, 1 + wait)` (held → 0), the rule the bar's blocked-1 / 2+ split already
+  reads, so the two cannot drift. A tier with nothing in it is not drawn.
+- **Badge = direct unmet blockers** (`unmet.length`), the number the bar splits on, not the transitive
+  `blockerCount`. The transitive set is what highlighting shows.
+- **Unblock path is computed in the host model** (`buildGraphView`, a closure over `unmet` that skips closed
+  beads and survives cycles), so the page highlights and derives nothing.
+- **Outside blockers** are drawn for the epic's direct blockers and for the selected bead's whole path, not for
+  every transitive blocker of every bead, which would pull other epics' chains onto the screen.
+- **No epic = "All epics" focus.** The picker has no separate "No epic" entry; with no epic focused the graph
+  shows the beads that belong to no epic, by type, 24 per page, no edges. Selected and on-path beads are never
+  paged out. Revisit if users want an all-epics graph or a "No epic" entry in the picker.
+- **Colours** only from `--vscode-*` variables, as the page's existing rule (`dispatchWebview.test.ts`); the path is
+  the idle/stale yellow (`--vscode-charts-yellow`), the handoff's gold.
+- **Retired:** `src/views/graph{Model,Html,Panel}.ts`, their tests and `beadweaver.openGraph`. Nothing else
+  imported them. The static script-free SVG page is gone; the graph needs a webview with script now.
+- **Not drawn:** per-tile idle days on "no session" tiles (the model has no held-since), keyboard navigation.

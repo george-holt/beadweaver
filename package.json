@@ -43,7 +43,6 @@
       { "command": "beadweaver.openIssuesList", "title": "Beadweaver: Open Issues List", "icon": "$(list-flat)" },
       { "command": "beadweaver.openInbox", "title": "Beadweaver: Open Attention Inbox", "icon": "$(inbox)" },
       { "command": "beadweaver.openDrafts", "title": "Beadweaver: Open Drafts" },
-      { "command": "beadweaver.openGraph", "title": "Beadweaver: Open Graph" },
       { "command": "beadweaver.openDispatch", "title": "Beadweaver: Open Dispatch", "icon": "$(layout)" },
       { "command": "beadweaver.setDoltPassword", "title": "Beadweaver: Set Dolt Password" },
       { "command": "beadweaver.enableSnapshotReads", "title": "Beadweaver: Enable Fast Snapshot Reads" }

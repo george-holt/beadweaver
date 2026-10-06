@@ -197,7 +197,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 | Issues tree (sidebar) | — (generic bd UI) | keep, collapsed, last in the container |
 | Issues list (tab) | — | keep (bd-ui, not dispatch) |
 | Queue panel (tab) | Queue tree + slot-planner candidate table | **retired** (bw-bhmc.4: the Queue tree shipped) |
-| Graph panel (tab): all open beads, layered; conflicts between *any* two open beads | per-epic skill tree; conflicts only against *held* beads | **retire** once the bead graph ships. Keep the "two ready beads overlap" hint as a slot-planner status ("shares a file with X") |
+| Graph panel (tab): all open beads, layered; conflicts between *any* two open beads | per-epic skill tree; conflicts only against *held* beads | **retired** (bw-bhmc.8: the bead graph shipped). Keep the "two ready beads overlap" hint as a slot-planner status ("shares a file with X") |
 | Attention inbox (tab) | Needs-you tree + badge + Answer Question… | the tree replaces the tab for navigation. Keep the answer flow (InputBox from the tree, the same `answerQuestion`). Retire the tab later |
 | Bead panel (tab): handoff, verify, footprint vs changed files | right column of Dispatch | both. The column is the dispatch summary, and "Open details" opens the existing tab |
 | Drafts panel (tab) | — | keep. Its count goes into Needs you |
@@ -375,8 +375,12 @@ held strips, headline, gated breakdown, the epic picker, a state-grouped bead li
 (gate strip, reason, unblock-path groups, the action that names the fix, Open details), in Preact with
 its own esbuild entry ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
 [decision](../decisions/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7)).
-*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the bead graph, slot planner and epic map
-in the panel, bw-bhmc.8–10; the sidebar strip, bw-bhmc.11.)*
+**Built (bw-bhmc.8):** the *bead graph* (skill tree) in the panel's centre column with the selected bead's unblock
+path, the No-epic group by type and paged; the standalone Graph tab and `beadweaver.openGraph` are retired
+([architecture.md](architecture.md#bead-graph-bw-bhmc8),
+[decision](../decisions/product.md#bead-graph-tiers-from-the-model-no-epic-paged-the-graph-tab-retired-2026-10-06-bw-bhmc8)).
+*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the slot planner and epic map
+in the panel, bw-bhmc.9–10; the sidebar strip, bw-bhmc.11.)*
 
 ## 10. Seams (contracts at layer 1)
 

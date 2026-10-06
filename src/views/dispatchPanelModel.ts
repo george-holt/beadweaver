@@ -7,6 +7,7 @@
  */
 
 import { DispatchItem, DispatchModel, DispatchState, GateName } from '../dispatch/model/dispatch';
+import { GraphView, buildGraphView } from './dispatchGraphModel';
 
 /** The held states with no live session: the handoff's "in flight, no session" (§4.1). */
 const HATCHED: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
@@ -128,6 +129,8 @@ export interface DispatchView {
   /** The epic the cockpit is focused on (the store's `focusEpicId`), if it is still an open epic. */
   focusEpicId?: string;
   beads: BeadRow[];
+  /** The bead graph for the focused epic (or the No-epic scope), with the selected bead's unblock path. */
+  graph: GraphView;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
   ids: string[];
   selected?: BeadColumn;
@@ -187,6 +190,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     },
   );
 
+  const focus = epics.some((e) => e.id === focusEpicId) ? focusEpicId : undefined;
   const idle = Math.max(0, ledger.cap - ledger.slotsUsed);
   const heldNoSession = HATCHED.reduce((n, s) => n + ledger.byState[s], 0);
   return {
@@ -210,8 +214,9 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       label: model.items.filter((i) => i.state === 'gated' && i.gates.some((g) => g.gate === 'label' && !g.ok)).length,
     },
     epics,
-    focusEpicId: epics.some((e) => e.id === focusEpicId) ? focusEpicId : undefined,
+    focusEpicId: focus,
     beads,
+    graph: buildGraphView(model, focus, selectedId),
     ids: model.items.map((i) => i.id),
     selected: selectedId === undefined ? undefined : column(items.get(selectedId), items, rankOf),
   };

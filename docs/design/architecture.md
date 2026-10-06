@@ -135,7 +135,7 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
 ## One shared read (bw-bhmc.1)
 
 [src/dispatch/snapshot.ts](../../src/dispatch/snapshot.ts) `SnapshotSource` is the only thing that
-reads the bead store for display. The Issues tree, Issues list, Inbox, Drafts, Queue, Graph, bead
+reads the bead store for display. The Issues tree, Issues list, Inbox, Drafts, Queue, the Dispatch panel, bead
 tabs and the stall monitor pull from it; none spawns `bd` itself. [extension.ts](../../src/extension.ts)
 hands them `snapshotBackend(source, backend)`, an `IssueBackend` whose `list`/`ready`/`show` are
 answered from the snapshot, so the views still depend only on the backend interface.
@@ -340,19 +340,32 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   the selected bead's column offered it. Selection is `DispatchStore.selectedBeadId`, so the trees and the
   panel select each other's beads. See the
   [decision](../decisions/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7).
-- *(not built)*: the bead graph (bw-bhmc.8), slot planner (.9), epic map (.10), sidebar strip (.11);
-  Open diff opens the inbox, the only place the diff flow lives.
+- **Centre:** a **Beads | Graph** toggle (page-local, kept with `getState`/`setState`). Graph is the bead graph
+  below. *(not built)*: slot planner (bw-bhmc.9), epic map (.10), sidebar strip (.11); Open diff opens the
+  inbox, the only place the diff flow lives.
 
-## Graph (bw-mewp)
+## Bead graph (bw-bhmc.8)
 
-Built, in `src/views/graph*`, command `beadweaver.openGraph`. `buildGraph(all)` (`graphModel.ts`,
-pure) takes the not-closed beads from `list()` and returns nodes, `blocks` edges (blocker → waiter,
-open beads only). A node's **state** is its lifecycle label
-([conventions.md](conventions.md#lifecycle)) — `draft`, `dispatch-running`, `-needs-input`,
-`-failed`, `-needs-merge`, `-human` — else `blocked` (an open `blocks` blocker) or `eligible`.
-`blocked` is a display state, not a lifecycle one; `eligible` here means "open, unlabelled,
-unblocked" and does not run the acceptance check, so a bead the queue refuses can still
-show as eligible. The **layer** (column) is the longest chain of open blockers; a cycle is
-tolerated. `renderGraph` is a static, script-free SVG page: state is shown by colour *and* word. There are no footprint conflicts (shelved, [conventions.md](conventions.md#footprints-shelved)).
-`GraphPanel` re-renders on the same `.beads` watcher event as the queue. *(not built)*:
-click-through to the bead panel, pan/zoom, showing closed beads, parent/epic grouping.
+Built, in the Dispatch panel's centre column; it replaces the standalone Graph tab (`beadweaver.openGraph`,
+`src/views/graph*`, bw-mewp), which is gone. [dispatchGraphModel.ts](../../src/views/dispatchGraphModel.ts) is
+pure: `buildGraphView(model, epicId, selectedId)` is posted inside the `DispatchView` as `graph`, and
+`layoutGraph(graph, width)` places it for the width the page measures (a `ResizeObserver`). The page is
+[webview/dispatch/graph.tsx](../../webview/dispatch/graph.tsx).
+
+- **Tiers** are the model's own `DispatchItem.tier` (§4.3), top to bottom BLOCKED 2+ (3), BLOCKED 1 (2),
+  READY (1), IN FLIGHT (0), so the graph cannot disagree with the bar. A tier with no bead is not drawn.
+  The epic is the capstone pill (title and the first line of its description; there are no outcomes), and
+  the in-flight tier ends with a **done** tile (the epic's closed work items).
+- **Tiles** are 132 x 84, wrapped to as many per row as fit the width. State is a caption as well as a
+  colour: `ELIGIBLE · #rank`, `● IN SESSION`, `◌ SESSION LOST` (and the other held states), `NO CRITERIA` or the
+  gate label (`NEEDS DESIGN`), `BLOCKED`, `DRAFT`. A **badge** counts the open beads a tile directly waits on.
+  A blocker in another epic is drawn as a dashed `OUTSIDE · EPIC` tile: the epic's direct ones, and any on
+  the selected bead's path.
+- **Edges** are vertical béziers from the top of a blocker to the bottom of the bead it blocks (blockers sit
+  below), dashed when the two beads belong to different epics.
+- **Unblock path.** Selecting a bead (the same `select` as everywhere) highlights, in the idle yellow, exactly
+  its transitive unfinished blockers and the edges between them; closed beads are not on it.
+- **No epic.** With no epic focused the graph is the beads that belong to none, grouped by type and paged
+  `NO_EPIC_PAGE` (24) at a time with Show more; the selected bead and its path are always shown. No edges are drawn
+  there. The largest real store has 101 such beads
+  ([dispatch-views.md §12](dispatch-views.md)). *(not built)*: keyboard navigation of tiles, pan/zoom, closed beads.

@@ -2,14 +2,22 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { HostMessage } from '../../src/views/dispatchPanelModel';
 import { Bar, BeadColumnView, BeadList, EpicPicker, HeldStrip, SlotStrip } from './components';
+import { BeadGraph } from './graph';
 import './dispatch.css';
 
-declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
+declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getState(): unknown; setState(state: unknown): void };
 
 const vscode = acquireVsCodeApi();
 
+type Centre = 'list' | 'graph';
+
 function App() {
   const [message, setMessage] = useState<HostMessage | undefined>();
+  const [centre, setCentre] = useState<Centre>(() => ((vscode.getState() as { centre?: Centre } | undefined)?.centre === 'graph' ? 'graph' : 'list'));
+  const choose = (next: Centre) => {
+    setCentre(next);
+    vscode.setState({ centre: next });
+  };
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => setMessage(e.data);
@@ -43,7 +51,21 @@ function App() {
       </header>
       <div class="cols">
         <EpicPicker epics={view.epics} focusEpicId={focusEpicId} onFocus={focus} />
-        <BeadList beads={view.beads} epics={view.epics} focusEpicId={focusEpicId} selectedId={view.selected?.id} onSelect={select} />
+        <div class="centre">
+          <div class="views" role="group" aria-label="Centre view">
+            <button aria-pressed={centre === 'list'} onClick={() => choose('list')}>
+              Beads
+            </button>
+            <button aria-pressed={centre === 'graph'} onClick={() => choose('graph')}>
+              Graph
+            </button>
+          </div>
+          {centre === 'graph' ? (
+            <BeadGraph graph={view.graph} onSelect={select} />
+          ) : (
+            <BeadList beads={view.beads} epics={view.epics} focusEpicId={focusEpicId} selectedId={view.selected?.id} onSelect={select} />
+          )}
+        </div>
         <BeadColumnView
           column={view.selected}
           epics={view.epics}

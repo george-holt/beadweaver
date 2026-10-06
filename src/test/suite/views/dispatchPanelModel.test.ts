@@ -175,3 +175,24 @@ suite('buildDispatchView: epic focus', () => {
     assert.strictEqual(buildDispatchView(model(), undefined).focusEpicId, undefined);
   });
 });
+
+suite('buildDispatchView: graph', () => {
+  test('carries the graph for the focused epic and the selected bead', () => {
+    const m = model();
+    const v = buildDispatchView(m, 'bw-xblk', 'bw-e2');
+    assert.strictEqual(v.graph.epic?.id, 'bw-e2');
+    assert.deepStrictEqual(v.graph.path, ['bw-r2']);
+  });
+
+  test('with no epic in focus it is the No-epic scope', () => {
+    const v = buildDispatchView(model(), undefined, undefined);
+    assert.strictEqual(v.graph.epic, undefined);
+    assert.ok(v.graph.groups.length > 0);
+  });
+
+  test('a focus that is not an open epic falls back to the No-epic scope', () => {
+    const v = buildDispatchView(model(), undefined, 'bw-nope');
+    assert.strictEqual(v.focusEpicId, undefined);
+    assert.strictEqual(v.graph.epic, undefined);
+  });
+});
