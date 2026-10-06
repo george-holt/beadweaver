@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { commandCandidates, queueNodes, sessionNodes, SESSION_STATES, STATE_PRESENTATION } from '../../../views/dispatchTreeModel';
+import { commandCandidates, epicBeadNodes, epicBands, queueNodes, sessionNodes, SESSION_STATES, STATE_PRESENTATION } from '../../../views/dispatchTreeModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -33,6 +33,16 @@ suite('queueNodes', () => {
     const n = queueNodes(m).find((x) => x.id === risen.id)!;
     assert.match(n.description, new RegExp(risen.id));
     assert.match(n.description, new RegExp(`via ${risen.priorityFrom}`));
+  });
+
+  test('re-ranks when an priority of an epic changes: the beads of the more urgent epic lead the epic-first queue', () => {
+    const firstEpic = (issues = syntheticIssues()) => {
+      const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+      return m.items.find((i) => i.id === queueNodes(m)[0].id)!.epicId;
+    };
+    assert.strictEqual(firstEpic(), 'bw-e2');
+    const flipped = syntheticIssues().map((i) => (i.id === 'bw-e1' ? { ...i, priority: 0, createdAt: '2026-09-01T00:00:00Z' } : i));
+    assert.strictEqual(firstEpic(flipped), 'bw-e1');
   });
 
   test('a store with nothing eligible gives no nodes', () => {
@@ -108,5 +118,62 @@ suite('commandCandidates', () => {
     assert.strictEqual(new Set(all).size, all.length);
     assert.deepStrictEqual([...all].sort(), m.items.map((i) => i.id).sort());
     assert.ok(all.indexOf('bw-run') > m.queue.length - 1 && all.indexOf('bw-run') < all.indexOf('bw-draft'));
+  });
+});
+
+suite('epicBands', () => {
+  test('groups the open epics into P0..P4 bands, listing only bands that hold an epic, in epic order', () => {
+    const bands = epicBands(model());
+    assert.deepStrictEqual(bands.map((b) => [b.label, b.epics.map((e) => e.id)]), [['P0', ['bw-e2']], ['P1', ['bw-e1']]]);
+  });
+
+  test('within a band the epics follow (created_at, id): the model epic order', () => {
+    const issues = syntheticIssues().concat([
+      bead('bw-e3', { issueType: 'epic', priority: 1, createdAt: '2026-09-01T00:00:00Z', title: 'Older' }),
+      bead('bw-e0', { issueType: 'epic', priority: 1, createdAt: '2026-10-01T00:00:00Z', title: 'Same age, lower id' }),
+    ]);
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.deepStrictEqual(epicBands(m)[1].epics.map((e) => e.id), ['bw-e3', 'bw-e0', 'bw-e1']);
+  });
+
+  test('an epic reads "●<in flight> ◌<open, not held> · <eligible> eligible", titled by the epic', () => {
+    const m = model();
+    const e1 = m.epics.find((e) => e.id === 'bw-e1')!;
+    const node = epicBands(m).flatMap((b) => b.epics).find((e) => e.id === 'bw-e1')!;
+    assert.strictEqual(node.label, e1.title);
+    assert.strictEqual(node.description, `●${e1.inFlight} ◌${e1.open - e1.inFlight} · ${e1.eligible} eligible`);
+    assert.ok(e1.inFlight > 0 && e1.eligible > 0, 'the fixture epic has both');
+    assert.strictEqual(node.contextValue, 'epic');
+  });
+
+  test('no epics gives no bands', () => {
+    assert.deepStrictEqual(epicBands(deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS)), []);
+  });
+});
+
+suite('epicBeadNodes', () => {
+  test('lists the open beads of the epic, the eligible ones first in queue order, then the rest by priority and id', () => {
+    const m = model();
+    const nodes = epicBeadNodes(m, 'bw-e1');
+    const ids = nodes.map((n) => n.id);
+    const mine = m.items.filter((i) => i.epicId === 'bw-e1');
+    assert.deepStrictEqual([...ids].sort(), mine.map((i) => i.id).sort());
+    const ready = m.queue.filter((id) => ids.includes(id));
+    assert.deepStrictEqual(ids.slice(0, ready.length), ready);
+    const rest = nodes.slice(ready.length).map((n) => m.items.find((i) => i.id === n.id)!);
+    assert.deepStrictEqual(rest.map((i) => [i.priority, i.id]), [...rest].sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : 1)).map((i) => [i.priority, i.id]));
+  });
+
+  test('a bead reads "<id> title" with its state, and an eligible one is a Queue bead (so Sling works from here)', () => {
+    const m = model();
+    const nodes = epicBeadNodes(m, 'bw-e1');
+    const run = nodes.find((n) => n.id === 'bw-run')!;
+    assert.strictEqual(run.label, 'bw-run ' + m.items.find((i) => i.id === 'bw-run')!.title);
+    assert.match(run.description, /In session/);
+    assert.strictEqual(nodes.find((n) => n.id === 'bw-r1')!.contextValue, 'queue.bead');
+  });
+
+  test('an unknown epic has no beads', () => {
+    assert.deepStrictEqual(epicBeadNodes(model(), 'bw-nope'), []);
   });
 });

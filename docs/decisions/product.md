@@ -445,3 +445,26 @@ webview. Choices the design left open, and the places the build departs from its
 - **Esc on the hand-back note cancels the hand back; an empty note is no note.** The confirmation comes first.
 
 Revisit if: a user expects Hand Back to put the bead back in the queue (the follow-up bead).
+
+### Epics tree: bands, the description symbols, Focus and the rank toggle (2026-10-06, bw-bhmc.6)
+
+Slice 6 of [dispatch-views.md](../design/dispatch-views.md) (Q2, Q11). Choices the bead left open:
+
+- **Bands list only epics that exist.** The tree shows P0..P4 headings only for a priority that holds an open
+  epic; five mostly-empty headings are noise. Order inside a band is `model.epics`' (priority, created_at, id),
+  so the tree and the queue's epic rank cannot disagree.
+- **Description `●a ◌b · n eligible`.** The bead gave the format but not the symbols' meaning. Built:
+  `●` = open beads of the epic that are held (in a session, session lost, needs input, failed, awaiting merge,
+  yours, outside), `◌` = open beads that are not held, `n eligible` = the ready ones. Closed beads are not
+  counted here.
+- **Set Epic Priority is `bd update --priority`, read back twice.** `IssueBackend.setPriority` checks bd's
+  echo (`bad-output` if it disagrees; a priority outside 0..4 is refused before bd is called);
+  `DispatchActions.setEpicPriority` refuses a non-epic, refreshes so the queue re-ranks, then re-reads the bead
+  and throws if its priority is not the one asked for. Two epics in one band still cannot be hand-ordered (Q11).
+- **Toggle Ranking Mode writes `beadweaver.ranking.epicMode`** at the narrowest scope where it is already set
+  (folder, workspace, else user), so the write is not shadowed by an override. The existing configuration-change
+  listener re-derives the store; the Queue tree follows through the store, not through the command.
+- **Focus Epic sets `DispatchStore.focusEpicId`** and reveals/expands the epic in the Epics tree (target icon).
+  It filters nothing yet; the Dispatch panel's graph (bw-bhmc.8) is its consumer.
+
+Revisit if: users want empty bands shown as drop targets, or `●` should count only live sessions.

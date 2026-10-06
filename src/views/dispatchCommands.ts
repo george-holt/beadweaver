@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { DispatchActions } from '../dispatch/actions';
+import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
 import { BeadNode, CandidateKind, commandCandidates } from './dispatchTreeModel';
 
@@ -9,6 +10,8 @@ export interface CommandDeps {
   openBead(id: string): void;
   /** Select `id` in whichever tree shows it; false when neither does. */
   reveal(id: string): Promise<boolean>;
+  /** Expand and select `id` in the Epics tree; false when it does not show it. */
+  revealEpic(id: string): Promise<boolean>;
   refresh(): void;
 }
 
@@ -16,6 +19,9 @@ export interface CommandDeps {
 type BeadArg = string | { id: string } | undefined;
 
 const idOf = (arg: BeadArg): string | undefined => (typeof arg === 'string' ? arg : arg && typeof arg.id === 'string' ? arg.id : undefined);
+
+/** The setting Toggle Ranking Mode flips. */
+const RANK_KEY = 'ranking.epicMode';
 
 const NOTHING: Record<CandidateKind, string> = {
   sling: 'No eligible beads to sling.',
@@ -50,6 +56,28 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }
     const chosen = await vscode.window.showQuickPick(
       candidates.map((n: BeadNode) => ({ label: n.label, description: n.description, detail: n.tooltip.split('\n')[1], id: n.id })),
+      { placeHolder, matchOnDescription: true },
+    );
+    return chosen?.id;
+  };
+
+  /** A QuickPick over the open epics in epic order, each showing its priority; the epic tree's node or a bare id skips it. */
+  const pickEpic = async (arg: BeadArg, placeHolder: string): Promise<string | undefined> => {
+    const given = idOf(arg);
+    if (given) {
+      return given;
+    }
+    const model = store.model;
+    if (!model) {
+      void vscode.window.showWarningMessage('Beadweaver is still reading the beads; try again in a moment.');
+      return undefined;
+    }
+    if (model.epics.length === 0) {
+      void vscode.window.showInformationMessage('No open epics.');
+      return undefined;
+    }
+    const chosen = await vscode.window.showQuickPick(
+      model.epics.map((e) => ({ label: e.title, description: `P${e.priority} · ${e.id}`, detail: e.capstone || undefined, id: e.id })),
       { placeHolder, matchOnDescription: true },
     );
     return chosen?.id;
@@ -133,6 +161,42 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         store.select(id);
         await deps.reveal(id);
         deps.openBead(id);
+      }
+    }),
+    reg('setEpicPriority', async (arg?: BeadArg) => {
+      const id = await pickEpic(arg, 'Set the priority of which epic?');
+      if (!id) {
+        return;
+      }
+      const current = store.model?.epics.find((e) => e.id === id)?.priority;
+      const band = await vscode.window.showQuickPick(
+        [0, 1, 2, 3, 4].map((p) => ({ label: `P${p}`, description: p === current ? 'current' : undefined, priority: p })),
+        { placeHolder: `Priority band for ${id} (P0 is ranked first)` },
+      );
+      if (band && band.priority !== current) {
+        await run('Priority not set:', id, async () => {
+          const r = await actions.setEpicPriority(id, band.priority);
+          return r.ok ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('focusEpic', async (arg?: BeadArg) => {
+      const id = await pickEpic(arg, 'Focus which epic?');
+      if (id) {
+        store.focusEpic(id);
+        await deps.revealEpic(id);
+      }
+    }),
+    reg('toggleRankingMode', async () => {
+      const config = vscode.workspace.getConfiguration('beadweaver');
+      const next = toggledRankSetting((key) => config.get(key));
+      const where = config.inspect(RANK_KEY);
+      const target = where?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : where?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+      try {
+        await config.update(RANK_KEY, next, target);
+        void vscode.window.showInformationMessage(`Queue ranking: ${next === 'epicFirst' ? 'epic first' : 'priority first'}.`);
+      } catch (err) {
+        void vscode.window.showErrorMessage(`Could not change the ranking mode: ${(err as Error).message}`);
       }
     }),
     reg('refreshDispatch', () => deps.refresh()),

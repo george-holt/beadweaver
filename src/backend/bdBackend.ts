@@ -101,6 +101,15 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'update --status', (r) => r.status === status);
   }
 
+  async setPriority(id: string, priority: number): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    if (!Number.isInteger(priority) || priority < 0 || priority > 4) {
+      throw new BackendError('command-failed', `Not a valid priority: ${priority}`);
+    }
+    const result = await this.write(['update', id, '--priority', String(priority), '--json']);
+    this.expect(result, 'update --priority', (r) => r.priority === priority);
+  }
+
   async appendNotes(id: string, text: string): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     const result = await this.write(['note', id, '--stdin', '--json'], text, true);

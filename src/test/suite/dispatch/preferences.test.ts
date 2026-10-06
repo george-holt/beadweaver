@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { readPreferences } from '../../../dispatch/preferences';
+import { readPreferences, toggledRankSetting } from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -40,5 +40,20 @@ suite('readPreferences', () => {
     assert.deepStrictEqual(p, { rankMode: 'epic', cap: 2, gateLabels: ['ok'], staleAfterDays: 5, terminalLocation: 'panel' });
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 2);
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
+  });
+});
+
+suite('toggledRankSetting', () => {
+  test('flips ranking.epicMode between epicFirst and priorityFirst, and an unset or invalid value counts as epicFirst', () => {
+    assert.strictEqual(toggledRankSetting(from({ 'ranking.epicMode': 'epicFirst' })), 'priorityFirst');
+    assert.strictEqual(toggledRankSetting(from({ 'ranking.epicMode': 'priorityFirst' })), 'epicFirst');
+    assert.strictEqual(toggledRankSetting(from({})), 'priorityFirst');
+    assert.strictEqual(toggledRankSetting(from({ 'ranking.epicMode': 'bogus' })), 'priorityFirst');
+  });
+
+  test('the value it returns reads back as the opposite rank mode', () => {
+    const before = readPreferences(from({}));
+    const after = readPreferences(from({ 'ranking.epicMode': toggledRankSetting(from({})) }));
+    assert.notStrictEqual(after.rankMode, before.rankMode);
   });
 });

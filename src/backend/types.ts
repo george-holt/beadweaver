@@ -37,6 +37,8 @@ export interface IssueBackend {
   /** Removes a metadata key; resolves only once bd's echo no longer carries it. */
   unsetMetadata(id: string, key: string): Promise<void>;
   setStatus(id: string, status: string): Promise<void>;
+  /** Sets the bead's bd priority (0 most urgent to 4); resolves only once bd's echo carries it. */
+  setPriority(id: string, priority: number): Promise<void>;
   /** Appends free text to the bead's notes; the text travels on stdin, so any characters are safe. */
   appendNotes(id: string, text: string): Promise<void>;
   close(id: string, reason: string): Promise<void>;

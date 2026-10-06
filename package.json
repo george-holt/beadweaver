@@ -20,6 +20,7 @@
       "beadweaver": [
         { "id": "beadweaver.queue", "name": "Queue" },
         { "id": "beadweaver.sessions", "name": "Sessions" },
+        { "id": "beadweaver.epics", "name": "Epics" },
         { "id": "beadweaver.issues", "name": "Issues", "visibility": "collapsed" }
       ]
     },
@@ -32,6 +33,9 @@
       { "command": "beadweaver.takeOverBead", "title": "Beadweaver: Attach to Session…", "icon": "$(debug-console)" },
       { "command": "beadweaver.relaunchBead", "title": "Beadweaver: Relaunch…", "icon": "$(debug-restart)" },
       { "command": "beadweaver.handBackBead", "title": "Beadweaver: Hand Back Bead…", "icon": "$(reply)" },
+      { "command": "beadweaver.setEpicPriority", "title": "Beadweaver: Set Epic Priority…", "icon": "$(arrow-swap)" },
+      { "command": "beadweaver.focusEpic", "title": "Beadweaver: Focus Epic…", "icon": "$(target)" },
+      { "command": "beadweaver.toggleRankingMode", "title": "Beadweaver: Toggle Ranking Mode", "icon": "$(list-ordered)" },
       { "command": "beadweaver.showBead", "title": "Beadweaver: Show Bead…" },
       { "command": "beadweaver.refreshDispatch", "title": "Beadweaver: Refresh", "icon": "$(refresh)" },
       { "command": "beadweaver.openIssuesList", "title": "Beadweaver: Open Issues List", "icon": "$(list-flat)" },
@@ -94,13 +98,18 @@
       "view/title": [
         { "command": "beadweaver.slingNext", "when": "view == beadweaver.queue", "group": "navigation@1" },
         { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.queue", "group": "navigation@2" },
+        { "command": "beadweaver.toggleRankingMode", "when": "view == beadweaver.queue", "group": "navigation@3" },
         { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.sessions", "group": "navigation@1" },
+        { "command": "beadweaver.toggleRankingMode", "when": "view == beadweaver.epics", "group": "navigation@1" },
+        { "command": "beadweaver.refreshDispatch", "when": "view == beadweaver.epics", "group": "navigation@2" },
         { "command": "beadweaver.openIssuesList", "when": "view == beadweaver.issues", "group": "navigation@1" },
         { "command": "beadweaver.openInbox", "when": "view == beadweaver.issues", "group": "navigation@2" },
         { "command": "beadweaver.refreshIssues", "when": "view == beadweaver.issues", "group": "navigation@3" }
       ],
       "view/item/context": [
-        { "command": "beadweaver.launchBead", "when": "view == beadweaver.queue && viewItem == queue.bead", "group": "inline@1" },
+        { "command": "beadweaver.launchBead", "when": "(view == beadweaver.queue || view == beadweaver.epics) && viewItem == queue.bead", "group": "inline@1" },
+        { "command": "beadweaver.setEpicPriority", "when": "view == beadweaver.epics && viewItem == epic", "group": "inline@1" },
+        { "command": "beadweaver.focusEpic", "when": "view == beadweaver.epics && viewItem == epic", "group": "inline@2" },
         { "command": "beadweaver.takeOverBead", "when": "view == beadweaver.sessions && viewItem == session.in-session", "group": "inline@1" },
         { "command": "beadweaver.relaunchBead", "when": "view == beadweaver.sessions && (viewItem == session.session-lost || viewItem == session.needs-input)", "group": "inline@1" },
         { "command": "beadweaver.handBackBead", "when": "view == beadweaver.sessions && viewItem != session.outside", "group": "inline@2" }

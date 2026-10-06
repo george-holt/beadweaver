@@ -363,6 +363,9 @@ checks the model's deps-ready set against `bd ready` output captured in `src/tes
 the commands (Sling Next, Sling Bead…, Attach, Relaunch, Hand Back, Show Bead…, Refresh), and
 `Launcher.relaunch`; the Queue tab is retired ([architecture.md](architecture.md#queue-and-sessions-trees-bw-bhmc4-first-built-as-the-queue-tab-bw-1vx4),
 [decision](../decisions/product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4)).
+**Built (bw-bhmc.6):** the Epics tree (priority bands, epics in epic order, each expanding to its open beads),
+Set Epic Priority…, Focus Epic… and Toggle Ranking Mode
+([decision](../decisions/product.md#epics-tree-bands-the-description-symbols-focus-and-the-rank-toggle-2026-10-06-bw-bhmc6)).
 *(Not built:* score breakdown and provenance flags, phase 6.)*
 
 ## 10. Seams (contracts at layer 1)

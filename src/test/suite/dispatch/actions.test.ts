@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { Issue } from '../../../backend/types';
+import { BackendError, Issue } from '../../../backend/types';
 import { DispatchActions, ActionsBackend, ActionsUi } from '../../../dispatch/actions';
 import { LaunchResult, RelaunchResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
@@ -45,6 +45,12 @@ class FakeBackend implements ActionsBackend {
     this.writes.push(`unset ${key}`);
     if (this.ignore !== 'metadata') {
       delete this.issue.metadata?.[key];
+    }
+  }
+  async setPriority(_id: string, priority: number) {
+    this.writes.push(`priority ${priority}`);
+    if (this.ignore !== 'priority') {
+      this.issue.priority = priority;
     }
   }
   async appendNotes(_id: string, text: string) {
@@ -177,5 +183,26 @@ suite('DispatchActions', () => {
     ui.note = 'hello there';
     backend.ignore = 'note';
     await assert.rejects(actions.handBack('bw-f'), /read back/);
+  });
+
+  test('setEpicPriority writes the priority of the epic, refreshes, and reads it back', async () => {
+    const { backend, actions, refreshes } = make(bead('bw-e', { issueType: 'epic', priority: 2 }));
+    assert.deepStrictEqual(await actions.setEpicPriority('bw-e', 0), { ok: true });
+    assert.deepStrictEqual(backend.writes, ['priority 0']);
+    assert.strictEqual(backend.issue.priority, 0);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('setEpicPriority refuses a bead that is not an epic, writing nothing', async () => {
+    const { backend, actions } = make(bead('bw-t', { issueType: 'task', priority: 2 }));
+    const r = await actions.setEpicPriority('bw-t', 0);
+    assert.strictEqual(r.ok, false);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('setEpicPriority throws when the read-back still shows the old priority (a silent no-op)', async () => {
+    const { backend, actions } = make(bead('bw-e', { issueType: 'epic', priority: 2 }));
+    backend.ignore = 'priority';
+    await assert.rejects(actions.setEpicPriority('bw-e', 0), (e: BackendError) => e.kind === 'bad-output');
   });
 });

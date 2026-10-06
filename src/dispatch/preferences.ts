@@ -33,3 +33,8 @@ export function readPreferences(read: SettingReader): Preferences {
     terminalLocation: location === 'editor' ? 'editor' : 'panel',
   };
 }
+
+/** The `ranking.epicMode` value Toggle Ranking Mode writes: the opposite of what the setting reads as now. */
+export function toggledRankSetting(read: SettingReader): 'epicFirst' | 'priorityFirst' {
+  return readPreferences(read).rankMode === 'epic' ? 'priorityFirst' : 'epicFirst';
+}

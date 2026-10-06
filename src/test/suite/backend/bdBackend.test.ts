@@ -192,6 +192,14 @@ suite('BdBackend', () => {
       await assert.rejects(new BdBackend(workspace(), recorder(issueResult({ status: 'open' })).run).setStatus('bw-1', 'blocked'), (e: BackendError) => e.kind === 'bad-output');
     });
 
+    test('setPriority runs bd update --priority and checks the priority read back', async () => {
+      const r = recorder(issueResult({ priority: 1 }));
+      await new BdBackend(workspace(), r.run).setPriority('bw-1', 1);
+      assert.deepStrictEqual(r.calls[0].args, ['update', 'bw-1', '--priority', '1', '--json']);
+      await assert.rejects(new BdBackend(workspace(), recorder(issueResult({ priority: 2 })).run).setPriority('bw-1', 1), (e: BackendError) => e.kind === 'bad-output');
+      await assert.rejects(new BdBackend(workspace(), recorder(issueResult({})).run).setPriority('bw-1', 5), (e: BackendError) => e.kind === 'command-failed');
+    });
+
     test('close sends the reason on stdin, never on the command line', async () => {
       const r = recorder(issueResult({ status: 'closed', close_reason: 'a "b" & %PATH%' }));
       await new BdBackend(workspace(), r.run).close('bw-1', 'a "b" & %PATH%');

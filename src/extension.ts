@@ -25,7 +25,7 @@ import { InboxPanel, gitBranchDiff } from './views/inboxPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 import { GraphPanel } from './views/graphPanel';
-import { queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
+import { epicsTree, EPICS_VIEW_ID, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 
 /** The workspace folder whose `.beads` the views show: the first one (multi-root is an open question in docs/design/architecture.md). */
@@ -189,6 +189,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       show: (id) => real().show(id),
       removeLabel: (id, label) => real().removeLabel(id, label),
       unsetMetadata: (id, key) => real().unsetMetadata(id, key),
+      setPriority: (id, priority) => real().setPriority(id, priority),
       appendNotes: (id, text) => real().appendNotes(id, text),
     };
   };
@@ -239,6 +240,20 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const sessionsProvider = sessionsTree(store);
   const queueView = vscode.window.createTreeView(QUEUE_VIEW_ID, { treeDataProvider: queueProvider });
   const sessionsView = vscode.window.createTreeView(SESSIONS_VIEW_ID, { treeDataProvider: sessionsProvider });
+  const epicsProvider = epicsTree(store);
+  const epicsView = vscode.window.createTreeView(EPICS_VIEW_ID, { treeDataProvider: epicsProvider });
+  const revealEpic = async (id: string): Promise<boolean> => {
+    const node = epicsProvider.findEpic(id);
+    if (!node) {
+      return false;
+    }
+    try {
+      await epicsView.reveal(node, { select: true, focus: false, expand: true });
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const selectedId = (node: { id?: string } | { message: string } | undefined): string | undefined => (node && 'id' in node ? node.id : undefined);
   /** Select `id` in whichever of the two trees lists it. */
   const reveal = async (id: string): Promise<boolean> => {
@@ -269,8 +284,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     store,
     queueProvider,
     sessionsProvider,
+    epicsProvider,
     queueView,
     sessionsView,
+    epicsView,
     queueView.onDidChangeSelection((e) => store.select(selectedId(e.selection[0]))),
     sessionsView.onDidChangeSelection((e) => store.select(selectedId(e.selection[0]))),
     vscode.window.createTreeView('beadweaver.issues', { treeDataProvider: provider }),
@@ -279,7 +296,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         void store.refresh();
       }
     }),
-    ...registerDispatchCommands({ store, actions, openBead: (id) => void openBead(id), reveal, refresh }),
+    ...registerDispatchCommands({ store, actions, openBead: (id) => void openBead(id), reveal, revealEpic, refresh }),
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       shared = undefined;

@@ -14,16 +14,16 @@ suite('Beadweaver extension', () => {
     assert.ok(commands.includes('beadweaver.ping'));
     assert.ok(commands.includes('beadweaver.refreshIssues'));
     assert.ok(commands.includes('beadweaver.openIssuesList'));
-    for (const c of ['slingNext', 'launchBead', 'takeOverBead', 'relaunchBead', 'handBackBead', 'showBead', 'refreshDispatch']) {
+    for (const c of ['slingNext', 'launchBead', 'takeOverBead', 'relaunchBead', 'handBackBead', 'showBead', 'refreshDispatch', 'setEpicPriority', 'focusEpic', 'toggleRankingMode']) {
       assert.ok(commands.includes(`beadweaver.${c}`), c);
     }
     assert.ok(!commands.includes('beadweaver.openQueue'), 'the Queue tab is retired');
     assert.ok(commands.includes('beadweaver.openGraph'));
   });
 
-  test('contributes the Queue and Sessions trees ahead of Issues, and no Queue tab command', () => {
+  test('contributes the Queue, Sessions and Epics trees ahead of Issues, and no Queue tab command', () => {
     const contributes = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes;
-    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.queue', 'beadweaver.sessions', 'beadweaver.issues']);
+    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.queue', 'beadweaver.sessions', 'beadweaver.epics', 'beadweaver.issues']);
     assert.ok(!contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openQueue'));
   });
 

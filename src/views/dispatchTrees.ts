@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 import { DispatchModel } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { BeadNode, queueNodes, sessionNodes } from './dispatchTreeModel';
+import { BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes, queueNodes, sessionNodes } from './dispatchTreeModel';
 import { messageFor } from './issuesTree';
 
 export const QUEUE_VIEW_ID = 'beadweaver.queue';
 export const SESSIONS_VIEW_ID = 'beadweaver.sessions';
+export const EPICS_VIEW_ID = 'beadweaver.epics';
 
 type TreeNode = BeadNode | { message: string };
 
@@ -73,3 +74,90 @@ export class DispatchTreeProvider implements vscode.TreeDataProvider<TreeNode>, 
 
 export const queueTree = (store: DispatchStore) => new DispatchTreeProvider(store, queueNodes, 'No eligible beads.');
 export const sessionsTree = (store: DispatchStore) => new DispatchTreeProvider(store, sessionNodes, 'No held or in-progress beads.');
+
+type EpicsTreeNode = EpicBand | EpicNode | BeadNode | { message: string };
+
+const isBand = (n: EpicsTreeNode): n is EpicBand => 'epics' in n;
+const isEpic = (n: EpicsTreeNode): n is EpicNode => 'contextValue' in n && n.contextValue === 'epic';
+
+/**
+ * The Epics tree (docs/design/dispatch-views.md Q2, Q11): priority bands P0..P4, each holding its epics in
+ * epic order, each epic expanding to its open beads. Reads only the shared `DispatchStore`, so a priority
+ * change or a rank-mode change reaches it as the same store event the Queue tree follows.
+ */
+export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>, vscode.Disposable {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.changed.event;
+  private readonly subscription: { dispose(): void };
+  /** Handed to the tree last time, so `Focus Epic…` can reveal the object the tree holds. */
+  private bands: EpicBand[] = [];
+
+  constructor(private readonly store: DispatchStore) {
+    this.subscription = store.onDidChange(() => this.changed.fire());
+  }
+
+  getTreeItem(node: EpicsTreeNode): vscode.TreeItem {
+    if (isBand(node)) {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
+      item.id = `band.${node.label}`;
+      item.description = `${node.epics.length} epic${node.epics.length === 1 ? '' : 's'}`;
+      item.contextValue = 'epicBand';
+      return item;
+    }
+    if (isEpic(node)) {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Collapsed);
+      item.id = node.id;
+      item.description = node.description;
+      item.tooltip = node.tooltip;
+      item.contextValue = node.contextValue;
+      item.iconPath = new vscode.ThemeIcon(this.store.focusEpicId === node.id ? 'target' : 'layers');
+      return item;
+    }
+    if (!('id' in node)) {
+      return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
+    }
+    const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+    item.id = node.id;
+    item.description = node.description;
+    item.tooltip = node.tooltip;
+    item.contextValue = node.contextValue;
+    if (node.icon) {
+      item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
+    }
+    item.command = { command: 'beadweaver.openBead', title: 'Open Bead', arguments: [node.id] };
+    return item;
+  }
+
+  getChildren(node?: EpicsTreeNode): EpicsTreeNode[] {
+    const { model, error } = this.store;
+    if (!model) {
+      return node ? [] : [{ message: error ? messageFor(error) : 'Reading beads…' }];
+    }
+    if (!node) {
+      const bands = epicBands(model);
+      this.bands = bands;
+      return bands.length > 0 ? bands : [{ message: 'No open epics.' }];
+    }
+    if (isBand(node)) {
+      return node.epics;
+    }
+    return isEpic(node) ? epicBeadNodes(model, node.id) : [];
+  }
+
+  /** Only an epic's parent is needed: `reveal` of an epic walks up to its band. */
+  getParent(node: EpicsTreeNode): EpicBand | undefined {
+    return isEpic(node) ? this.bands.find((b) => b.epics.some((e) => e.id === node.id)) : undefined;
+  }
+
+  /** The epic node the tree currently holds for `id`. */
+  findEpic(id: string): EpicNode | undefined {
+    return this.bands.flatMap((b) => b.epics).find((e) => e.id === id);
+  }
+
+  dispose(): void {
+    this.subscription.dispose();
+    this.changed.dispose();
+  }
+}
+
+export const epicsTree = (store: DispatchStore) => new EpicsTreeProvider(store);

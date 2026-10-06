@@ -1,6 +1,6 @@
 /**
  * DispatchStore (docs/design/dispatch-views.md §9): the latest `DispatchModel` plus the UI state
- * every surface shares (the selected bead), behind one change event. Views read the model from
+ * every surface shares (the selected bead, the focused epic), behind one change event. Views read the model from
  * here and never derive it themselves, so the trees, QuickPicks and panels cannot disagree.
  * No `vscode` import: the source and the session list are ports.
  */
@@ -30,6 +30,8 @@ export class DispatchStore {
   /** Why the last read failed; unset when it succeeded. */
   error: unknown;
   selectedBeadId: string | undefined;
+  /** The epic the cockpit is focused on (Focus Epic…); unset shows every epic. */
+  focusEpicId: string | undefined;
 
   private readonly listeners: Array<() => void> = [];
   private readonly subscription: Unsubscribe;
@@ -81,6 +83,13 @@ export class DispatchStore {
   select(id: string | undefined): void {
     if (id !== this.selectedBeadId) {
       this.selectedBeadId = id;
+      this.fire();
+    }
+  }
+
+  focusEpic(id: string | undefined): void {
+    if (id !== this.focusEpicId) {
+      this.focusEpicId = id;
       this.fire();
     }
   }

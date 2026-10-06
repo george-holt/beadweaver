@@ -1,7 +1,7 @@
 /**
  * DispatchActions (docs/design/dispatch-views.md §9): the one writer behind the cockpit's commands.
  * Sling, Attach and Relaunch go through the `Launcher`, which keeps its serialization and re-reads
- * of bd; Hand Back is the only write made here, and it confirms first and reads the bead back. No
+ * of bd; Hand Back and Set Epic Priority are the writes made here; each reads the bead back. No
  * `vscode` import: confirmation and the note prompt are a port.
  */
 
@@ -17,7 +17,7 @@ export interface ActionsLauncher {
 }
 
 /** Fresh reads: the read-back after a hand back must not come from a cached snapshot. */
-export type ActionsBackend = Pick<IssueBackend, 'show' | 'removeLabel' | 'unsetMetadata' | 'appendNotes'>;
+export type ActionsBackend = Pick<IssueBackend, 'show' | 'removeLabel' | 'unsetMetadata' | 'appendNotes' | 'setPriority'>;
 
 export interface ActionsUi {
   /** Resolves true only on an explicit yes. */
@@ -38,6 +38,8 @@ export interface ActionsDeps {
 
 export type SlingResult = LaunchResult | { launched: false; reason: 'none-eligible'; message: string };
 export type HandBackResult = { handedBack: true } | { handedBack: false; reason: 'not-held' | 'cancelled'; message: string };
+
+export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string };
 
 export class DispatchActions {
   constructor(private readonly deps: ActionsDeps) {}
@@ -109,5 +111,25 @@ export class DispatchActions {
       throw new BackendError('bad-output', `${id} still has ${problems.join(' and ')} when read back after the hand back`);
     }
     return { handedBack: true };
+  }
+
+  /**
+   * Epic order is the epics' bd priority (docs/design/dispatch-views.md Q11), so moving an epic is a
+   * priority write. Refreshes so the queue re-ranks, then reads the epic back and throws if its priority
+   * is not the one asked for: a silent no-op must not be reported as a move.
+   */
+  async setEpicPriority(id: string, priority: number): Promise<SetEpicPriorityResult> {
+    const { backend } = this.deps;
+    const epic = await backend.show(id);
+    if (epic.issueType !== 'epic') {
+      return { ok: false, message: `${id} is a ${epic.issueType}, not an epic` };
+    }
+    await backend.setPriority(id, priority);
+    this.deps.refresh();
+    const after = await backend.show(id);
+    if (after.priority !== priority) {
+      throw new BackendError('bad-output', `${id} is P${after.priority} when read back, not the P${priority} asked for`);
+    }
+    return { ok: true };
   }
 }

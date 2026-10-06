@@ -219,6 +219,7 @@ suite('snapshotBackend', () => {
       setMetadata: async () => {},
       unsetMetadata: async () => {},
       setStatus: async () => {},
+      setPriority: async () => {},
       appendNotes: async () => {},
       close: async () => {},
     };

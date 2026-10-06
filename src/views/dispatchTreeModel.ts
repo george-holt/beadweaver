@@ -1,11 +1,11 @@
 /**
- * What the Queue and Sessions trees show (docs/design/dispatch-views.md §4.1), as plain data: the
+ * What the Queue, Sessions and Epics trees show (docs/design/dispatch-views.md §4.1), as plain data: the
  * model's rank order and held states turned into labels, descriptions, icons and context values.
  * No `vscode` import, so it is unit-tested without a host; `dispatchTrees.ts` maps a `BeadNode`
  * onto a `TreeItem`.
  */
 
-import { DispatchItem, DispatchModel, DispatchState } from '../dispatch/model/dispatch';
+import { DispatchItem, DispatchModel, DispatchState, EpicSummary } from '../dispatch/model/dispatch';
 
 /** A codicon id and, optionally, the id of the `ThemeColor` that tints it. */
 export interface Icon {
@@ -74,6 +74,71 @@ export function sessionNodes(model: DispatchModel): BeadNode[] {
         color: p.color,
       };
     });
+}
+
+/** An epic in the Epics tree. Its beads are `epicBeadNodes`. */
+export interface EpicNode {
+  id: string;
+  label: string;
+  description: string;
+  tooltip: string;
+  contextValue: 'epic';
+}
+
+/** One priority band of the Epics tree: `label` is "P0".."P4". */
+export interface EpicBand {
+  priority: number;
+  label: string;
+  epics: EpicNode[];
+}
+
+/**
+ * The open epics grouped by their bd priority (docs/design/dispatch-views.md Q11). Bands with no epic are
+ * left out. `model.epics` is already in (priority, created_at, id) order, so grouping it keeps that order
+ * inside each band. An epic's description is `●<in flight> ◌<open, not held> · <n> eligible`.
+ */
+export function epicBands(model: DispatchModel): EpicBand[] {
+  const bands = new Map<number, EpicNode[]>();
+  for (const e of model.epics) {
+    const nodes = bands.get(e.priority) ?? [];
+    nodes.push(epicNode(e));
+    bands.set(e.priority, nodes);
+  }
+  return [...bands.entries()].sort(([a], [b]) => a - b).map(([priority, epics]) => ({ priority, label: `P${priority}`, epics }));
+}
+
+function epicNode(e: EpicSummary): EpicNode {
+  return {
+    id: e.id,
+    label: e.title,
+    description: `●${e.inFlight} ◌${e.open - e.inFlight} · ${e.eligible} eligible`,
+    tooltip: `${e.id}: ${e.title}
+P${e.priority} · ${e.done} done, ${e.open} open${e.capstone ? `
+${e.capstone}` : ''}`,
+    contextValue: 'epic',
+  };
+}
+
+/** The open beads of one epic: the eligible ones first in queue order, then the rest by priority and id. */
+export function epicBeadNodes(model: DispatchModel, epicId: string): BeadNode[] {
+  const mine = model.items.filter((i) => i.epicId === epicId);
+  const queueAt = new Map(model.queue.map((id, n) => [id, n]));
+  const ready = mine.filter((i) => queueAt.has(i.id)).sort((a, b) => queueAt.get(a.id)! - queueAt.get(b.id)!);
+  const rest = mine
+    .filter((i) => !queueAt.has(i.id))
+    .sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...ready, ...rest].map((i): BeadNode => {
+    const p = isSessionState(i.state) ? STATE_PRESENTATION[i.state] : undefined;
+    return {
+      id: i.id,
+      label: `${i.id} ${i.title}`,
+      description: p?.label ?? i.state,
+      tooltip: tooltip(i),
+      contextValue: i.state === 'ready' ? 'queue.bead' : 'bead',
+      icon: p?.icon ?? 'circle-outline',
+      color: p?.color,
+    };
+  });
 }
 
 function tooltip(i: DispatchItem): string {
