@@ -28,8 +28,9 @@ Run `bd list` from inside `bw-demo` to see current state; it changes as beads th
 ## Resetting it
 
 ```bash
-node scripts/seed-bw-demo.js            # from this repo; defaults to ~/source/bw-demo
-node scripts/seed-bw-demo.js <path>     # another location
+node scripts/seed-bw-demo.js                      # the basic seed above; defaults to ~/source/bw-demo
+node scripts/seed-bw-demo.js --scenario complex   # the large dependency graph below
+node scripts/seed-bw-demo.js [--scenario ...] <path>   # another location
 ```
 
 One command, run before each demo. **It destroys everything in `bw-demo`**: every bead is deleted
@@ -40,6 +41,26 @@ worked and merged leave nothing behind. The beads are then recreated with the fi
 It refuses any directory that is not a beads workspace with prefix `demo`, and never touches a
 remote. Close editors/terminals with a bead worktree open first (Windows will not delete a
 directory in use). Test: `node --test scripts/seed-bw-demo.test.js` (builds a throwaway repo).
+
+## The complex seed (`--scenario complex`)
+
+For the graph, epic and queue views, not for dispatching: ~70 fixture beads around the greet app,
+shaped after the machineTranslate beads in `jastudy` (908 beads there: blocks chains up to 11
+deep, ~190 cross-epic blocks edges beside ~220 within-epic ones, epics of 16-52 children). The
+beads have nothing to implement; the basic seed is the one to dispatch. Data:
+[scripts/seed-bw-demo-complex.js](../scripts/seed-bw-demo-complex.js). It takes a few minutes
+(one `bd` call per bead and edge).
+
+| Structure | Where | What it shows |
+|---|---|---|
+| **24-bead ordered chain** `1 <- 2 <- … <- 24` | `demo-rel01` … `demo-rel24` (epic `demo-rel`, "Release ladder") | A long linear dependency: 1-6 closed, 7 is the frontier, 8-24 blocked in sequence. `bd ready` still lists none of it: the whole epic is blocked (next row), and bd treats children of a blocked epic as blocked. |
+| **Cross-epic child dependencies** | `demo-rel12` ← `demo-i18n7`, `demo-rel13` ← `demo-doc6`, `demo-rel18` ← `demo-eng7`; `demo-i18n1` ← `demo-eng2`; `demo-cli3` ← `demo-i18n1`; `demo-doc2` ← `demo-i18n3` … | Blocks edges between children of different epics, so an epic's children are blocked from outside it. |
+| **Joins across epics** | `demo-i18n3` ← `demo-i18n2` + `demo-eng4`; `demo-cli3` ← `demo-cli1` + `demo-i18n1` | One bead waiting on two epics at once. |
+| **Epic-to-epic dependencies** | `demo-i18n` ← `demo-eng`; `demo-doc` ← `demo-eng`; `demo-rel` ← `demo-i18n` + `demo-cli` + `demo-doc` | A diamond (`eng` → `i18n`/`doc` → `rel`) and a three-way fan-in. bd only allows epic↔epic blocks, never task↔epic. Blocking is inherited: every child of `demo-i18n`, `demo-doc` and `demo-rel` is out of `bd ready` while its epic is blocked, whatever its own edges say (e.g. `demo-doc5`, which has none). |
+| **Fan-out / fan-in inside an epic** | `demo-eng1` → `eng2`/`eng3`/`eng4` → `eng5`; `demo-doc6` ← four docs | Wide ready sets and merge points. |
+| **Independent epic** | `demo-obs` | A small graph with no epic-level dependency; mostly ready. |
+| **Mixed states** | `eng3` in progress; closed heads in `eng`, `cli`, `rel`; `cli6` deferred; `cli4` `draft`; `eng4` `dispatch-needs-input`; `cli6` and `doc5` without acceptance criteria | Every status, label and flag the views render. |
+| **Non-blocking links, standalone beads** | `demo-bug1`/`bug2` `discovered-from` an `eng` bead; `obs3`/`spike1` `related` | Edges that must *not* count as blockers; beads with no epic. |
 
 ## Opening it with the extension
 

@@ -1,6 +1,6 @@
 'use strict';
 // Reset the bw-demo test workspace to its documented seed (docs/testing.md, bw-fqzx).
-//   node scripts/seed-bw-demo.js [path-to-bw-demo]     (default: ~/source/bw-demo)
+//   node scripts/seed-bw-demo.js [--scenario basic|complex] [path-to-bw-demo]   (default: basic, ~/source/bw-demo)
 // DESTROYS everything in the target: all beads are deleted, bead/* branches and worktrees are
 // removed, and main is hard-reset to the `seed-baseline` tag (created at HEAD on the first run).
 // Safe by construction only because the target is a disposable workspace, so it refuses anything
@@ -9,6 +9,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+
+const { complexScenario } = require('./seed-bw-demo-complex.js');
 
 const BASELINE_TAG = 'seed-baseline';
 
@@ -102,11 +104,7 @@ function resetCode(target) {
   git(target, 'reset', '--hard', '-q', BASELINE_TAG);
 }
 
-function seed(target) {
-  assertDemoWorkspace(target);
-  const existing = JSON.parse(bd(target, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
-  if (existing.length) bd(target, 'delete', ...existing, '--cascade', '--force');
-  resetCode(target);
+function seedBasic(target) {
   for (const s of SEEDS) {
     const args = ['cre' + 'ate', '--id', s.id, '--title', s.title, '--description', s.description, '-t', 'task', '-p', s.priority, '--silent'];
     if (s.acceptance) args.push('--acceptance', s.acceptance);
@@ -114,11 +112,53 @@ function seed(target) {
   }
 }
 
+// The complex scenario goes in through one `bd import` of JSONL (statuses, labels and
+// dependencies included): ~70 beads and ~100 edges one call at a time took minutes.
+function seedComplex(target) {
+  const { beads, deps } = complexScenario();
+  const rows = beads.map((b) => ({
+    id: b.id,
+    title: b.title,
+    description: `${b.title}. Fixture bead from the bw-demo "complex" seed (docs/testing.md); there is nothing to implement.`,
+    issue_type: b.type,
+    priority: Number(b.priority),
+    status: b.status || 'open',
+    ...(b.status === 'closed' ? { close_reason: 'Seeded as already done' } : {}),
+    ...(b.acceptance ? { acceptance_criteria: b.acceptance } : {}),
+    ...(b.labels ? { labels: b.labels } : {}),
+    dependencies: [
+      ...(b.epic ? [{ issue_id: b.id, depends_on_id: b.epic, type: 'parent-child' }] : []),
+      ...deps.filter((d) => d.id === b.id).map((d) => ({ issue_id: d.id, depends_on_id: d.on, type: d.type })),
+    ],
+  }));
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demo-seed-')), 'complex.jsonl');
+  fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  try {
+    bd(target, 'import', file);
+  } finally {
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  }
+}
+
+const SCENARIOS = { basic: seedBasic, complex: seedComplex };
+
+function seed(target, scenario = 'basic') {
+  if (!SCENARIOS[scenario]) throw new Error(`unknown scenario ${scenario}; expected one of ${Object.keys(SCENARIOS).join(', ')}`);
+  assertDemoWorkspace(target);
+  const existing = JSON.parse(bd(target, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
+  if (existing.length) bd(target, 'delete', ...existing, '--cascade', '--force');
+  resetCode(target);
+  SCENARIOS[scenario](target);
+}
+
 module.exports = { seed, SEEDS, BD };
 
 if (require.main === module) {
-  const target = path.resolve(process.argv[2] || path.join(os.homedir(), 'source', 'bw-demo'));
-  seed(target);
-  console.log(`Reset ${target} to the documented seed:`);
-  for (const s of SEEDS) console.log(`  ${s.id}  ${s.title}`);
+  const args = process.argv.slice(2);
+  const i = args.indexOf('--scenario');
+  const scenario = i >= 0 ? args.splice(i, 2)[1] : 'basic';
+  const target = path.resolve(args[0] || path.join(os.homedir(), 'source', 'bw-demo'));
+  seed(target, scenario);
+  console.log(`Reset ${target} to the "${scenario}" seed`);
+  if (scenario === 'basic') for (const s of SEEDS) console.log(`  ${s.id}  ${s.title}`);
 }
