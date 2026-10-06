@@ -202,6 +202,11 @@
           "minimum": 1,
           "description": "Most dispatched bead sessions (dispatch-running) allowed at once; a launch over the cap is refused."
         },
+        "beadweaver.lite.sessionCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Testing/demo only. A command line run in a dispatched bead's terminal instead of claude \"/bw-dispatch <id>\"; {id} is replaced with the bead id. Empty (the default): the real Claude session."
+        },
         "beadweaver.dispatch.gateLabels": {
           "type": "array",
           "items": {

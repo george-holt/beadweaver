@@ -38,3 +38,9 @@ export function readPreferences(read: SettingReader): Preferences {
 export function toggledRankSetting(read: SettingReader): 'epicFirst' | 'priorityFirst' {
   return readPreferences(read).rankMode === 'epic' ? 'priorityFirst' : 'epicFirst';
 }
+
+/** `beadweaver.lite.sessionCommand`: a command line that replaces the launched `claude` session, `{id}` substituted; undefined (the default) when unset or blank. */
+export function sessionCommandOverride(read: SettingReader): string | undefined {
+  const v = read('lite.sessionCommand');
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+}

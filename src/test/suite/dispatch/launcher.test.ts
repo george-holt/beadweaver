@@ -89,10 +89,10 @@ class FakeTerminals implements SessionTerminals {
   }
 }
 
-function setup(beads: Issue[], max = 2, commandProblems: () => string[] = () => []) {
+function setup(beads: Issue[], max = 2, commandProblems: () => string[] = () => [], sessionCommand: () => string | undefined = () => undefined) {
   const backend = new FakeBackend(beads);
   const terminals = new FakeTerminals();
-  const launcher = new Launcher(backend, terminals, () => max, commandProblems);
+  const launcher = new Launcher(backend, terminals, () => max, commandProblems, sessionCommand);
   return { backend, terminals, launcher };
 }
 
@@ -156,6 +156,13 @@ suite('Launcher.launch', () => {
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running']);
     assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'claude "/bw-dispatch bw-a"' }]);
+  });
+
+  test('beadweaver.lite.sessionCommand replaces the claude command, {id} substituted, and skips the /bw-dispatch shadow check', async () => {
+    const { backend, terminals, launcher } = setup([bead('bw-a')], 2, () => ['/bw-dispatch is missing: x'], () => 'node fake.js {id} --again {id}');
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running']);
+    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'node fake.js bw-a --again bw-a' }]);
   });
 
   test('refuses when the command would not run as shipped, naming why; no label write, no terminal', async () => {
@@ -283,6 +290,12 @@ suite('Launcher.takeover', () => {
 
 suite('Launcher.relaunch', () => {
   const lost = (labels = ['dispatch-running'], over: Partial<Issue> = {}) => bead('bw-a', { status: 'in_progress', labels, ...over });
+
+  test('a relaunch uses the beadweaver.lite.sessionCommand override too', async () => {
+    const { terminals, launcher } = setup([lost()], 2, () => [], () => 'fake {id}');
+    assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
+    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'fake bw-a' }]);
+  });
 
   test('a session-lost bead gets a new /bw-dispatch session in its worktree; the label is already there, so no label write', async () => {
     const { backend, terminals, launcher } = setup([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a' } })]);

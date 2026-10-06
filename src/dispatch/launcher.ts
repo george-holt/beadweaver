@@ -66,6 +66,8 @@ export class Launcher {
     private readonly maxSessions: () => number,
     /** Why the launch command would not run as shipped (src/dispatch/commandShadow.ts); empty when fine. */
     private readonly commandProblems: () => string[] = () => [],
+    /** `beadweaver.lite.sessionCommand`, read at each launch: replaces the claude command, `{id}` substituted. */
+    private readonly sessionCommand: () => string | undefined = () => undefined,
   ) {}
 
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
@@ -91,7 +93,7 @@ export class Launcher {
   }
 
   private async doLaunch(id: string, context: SlingContext): Promise<LaunchResult> {
-    const shadowed = this.commandProblems();
+    const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
     if (shadowed.length > 0) {
       return refuse('command-shadowed', shadowed.join('; '));
     }
@@ -115,7 +117,7 @@ export class Launcher {
     await this.backend.addLabel(id, LABEL_RUNNING);
     try {
       // A bead released mid-work keeps its worktree; relaunch there. A first launch has none yet.
-      this.terminals.open(id, `claude "/${DISPATCH_COMMAND} ${id}"`, worktreeOf(target));
+      this.terminals.open(id, this.commandFor(id), worktreeOf(target));
     } catch (err) {
       // No session exists, so the bead must not stay held as running.
       await this.backend.removeLabel(id, LABEL_RUNNING);
@@ -140,7 +142,7 @@ export class Launcher {
   }
 
   private async doRelaunch(id: string): Promise<RelaunchResult> {
-    const shadowed = this.commandProblems();
+    const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
     if (shadowed.length > 0) {
       return refuseRelaunch('command-shadowed', shadowed.join('; '));
     }
@@ -165,7 +167,7 @@ export class Launcher {
       await this.backend.removeLabel(id, LABEL_NEEDS_INPUT);
     }
     try {
-      this.terminals.open(id, `claude "/${DISPATCH_COMMAND} ${id}"`, worktreeOf(issue));
+      this.terminals.open(id, this.commandFor(id), worktreeOf(issue));
     } catch (err) {
       if (!lost) {
         await this.backend.addLabel(id, LABEL_NEEDS_INPUT);
@@ -174,6 +176,12 @@ export class Launcher {
       throw err;
     }
     return { launched: true };
+  }
+
+  /** The session command line: the override with `{id}` substituted, else claude running /bw-dispatch. `id` is already safe. */
+  private commandFor(id: string): string {
+    const override = this.sessionCommand();
+    return override === undefined ? `claude "/${DISPATCH_COMMAND} ${id}"` : override.split('{id}').join(id);
   }
 
   private async doTakeover(id: string): Promise<TakeoverResult> {

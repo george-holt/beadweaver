@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { readPreferences, toggledRankSetting } from '../../../dispatch/preferences';
+import { readPreferences, sessionCommandOverride, toggledRankSetting } from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -41,6 +41,18 @@ suite('readPreferences', () => {
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 30);
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 50 })).cap, 50);
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
+  });
+});
+
+suite('sessionCommandOverride', () => {
+  test('off by default: unset, blank or non-string reads as no override', () => {
+    assert.strictEqual(sessionCommandOverride(from({})), undefined);
+    assert.strictEqual(sessionCommandOverride(from({ 'lite.sessionCommand': '  ' })), undefined);
+    assert.strictEqual(sessionCommandOverride(from({ 'lite.sessionCommand': 3 })), undefined);
+  });
+
+  test('a non-blank string is the override, trimmed', () => {
+    assert.strictEqual(sessionCommandOverride(from({ 'lite.sessionCommand': ' node fake.js {id} ' })), 'node fake.js {id}');
   });
 });
 
