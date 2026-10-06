@@ -408,42 +408,42 @@
       "webview/context": [
         {
           "command": "beadweaver.openBead",
-          "when": "webview =~ /^beadweaver\\./ && webviewSection == 'bead'",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver\\./ && webviewSection == 'bead'",
           "group": "1_open@1"
         },
         {
           "command": "beadweaver.copyBeadId",
-          "when": "webview =~ /^beadweaver\\./ && webviewSection == 'bead'",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver\\./ && webviewSection == 'bead'",
           "group": "1_open@2"
         },
         {
           "command": "beadweaver.launchBead",
-          "when": "webview =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(ready)$/",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(ready)$/",
           "group": "2_act@1"
         },
         {
           "command": "beadweaver.takeOverBead",
-          "when": "webview =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|failed|yours)$/",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|failed|yours)$/",
           "group": "2_act@2"
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "webview =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(session-lost|needs-input)$/",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(session-lost|needs-input)$/",
           "group": "2_act@3"
         },
         {
           "command": "beadweaver.diffBead",
-          "when": "webview =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(awaiting-merge)$/",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(awaiting-merge)$/",
           "group": "2_act@4"
         },
         {
           "command": "beadweaver.handBackBead",
-          "when": "webview =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(session-lost|needs-input|failed|awaiting-merge|yours)$/",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(session-lost|needs-input|failed|awaiting-merge|yours)$/",
           "group": "2_act@5"
         },
         {
           "command": "beadweaver.approveDraft",
-          "when": "webview =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(draft)$/",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(draft)$/",
           "group": "2_act@6"
         }
       ],
@@ -492,6 +492,41 @@
           "command": "beadweaver.handBackBead",
           "when": "view == beadweaver.sessions && viewItem != session.outside",
           "group": "inline@2"
+        },
+        {
+          "command": "beadweaver.openBead",
+          "when": "(view == beadweaver.queue || view == beadweaver.sessions || view == beadweaver.epics || view == beadweaver.issues || view == beadweaver.needsYou) && viewItem != epicBand && viewItem != statusGroup",
+          "group": "1_open@1"
+        },
+        {
+          "command": "beadweaver.launchBead",
+          "when": "(view == beadweaver.queue || view == beadweaver.epics) && viewItem == queue.bead",
+          "group": "2_act@1"
+        },
+        {
+          "command": "beadweaver.takeOverBead",
+          "when": "view == beadweaver.sessions && viewItem =~ /^session.(in-session|failed|yours)$/",
+          "group": "2_act@2"
+        },
+        {
+          "command": "beadweaver.relaunchBead",
+          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input)$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|needs-input)$/)",
+          "group": "2_act@3"
+        },
+        {
+          "command": "beadweaver.diffBead",
+          "when": "view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge",
+          "group": "2_act@4"
+        },
+        {
+          "command": "beadweaver.handBackBead",
+          "when": "(view == beadweaver.needsYou && viewItem != needsyou.gate-label) || (view == beadweaver.sessions && viewItem != session.outside)",
+          "group": "2_act@5"
+        },
+        {
+          "command": "beadweaver.answerQuestion",
+          "when": "view == beadweaver.needsYou && viewItem == needsyou.needs-input",
+          "group": "2_act@6"
         },
         {
           "command": "beadweaver.copyBeadId",

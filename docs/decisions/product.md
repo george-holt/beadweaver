@@ -711,6 +711,13 @@ existing `idOf`) and the page posts nothing.
   own buttons and message handlers are unchanged.
 - **Menu titles carry the "Beadweaver:" prefix**, as every command title does; no `shortTitle` is used.
 
+**Correction (2026-10-05, bw-vpwn): the menus never showed.** For a `WebviewPanel` VS Code sets the `webview` context key to
+`mainThreadWebview-<viewType>`, not the bare view type, so `webview =~ /^beadweaver\./` matched nothing and every
+item stayed hidden. Clauses are now `/^(mainThreadWebview-)?beadweaver\./` (the optional prefix also covers the sidebar
+strip, a webview *view* with its bare id); a test runs each clause's regex against both key shapes. Same bead: the tree
+views' right-click menu had only Copy Bead ID because the other actions were `inline` group (icons only), so they now
+also appear as right-click entries, and `openBead` reads its bead through `idOf` so it works on an Issues tree node.
+
 Not verified here: the native menu itself. The extension-host suite cannot open a webview context menu,
 so what is tested is the attribute on each page, the table-to-package.json mirror, and the commands'
 refusals. Right-click each view in a real window before relying on it.

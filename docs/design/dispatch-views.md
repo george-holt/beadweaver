@@ -236,8 +236,11 @@ New bead elements in the not-yet-built views adopt the same attribute (`beadCont
 
 Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics tree; the id beside the title in the
 Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu. The sidebar
-trees (Needs you, Queue, Sessions, Epics, Issues) offer Copy Bead ID on every bead row, an epic included
-(`view/item/context`, group `9_copy`); epic bands and Issues status groups are not beads and do not.
+trees (Needs you, Queue, Sessions, Epics, Issues) offer Open Bead and Copy Bead ID on every bead row, an epic included
+(`view/item/context`, groups `1_open` and `9_copy`); epic bands and Issues status groups are not beads and do not. Between
+them the right-click menu repeats the row's inline actions by `viewItem` (Sling on queue beads; Attach, Relaunch, Hand Back
+on Sessions and Needs you; Open Diff on a Needs-you merge row; Answer on a question) -- inline icons alone never
+appear in the right-click menu.
 
 ## 6. Concerns
 

@@ -38,7 +38,7 @@ import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queu
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { answerQuestion } from './views/inboxAnswer';
 import { approveIfDraft, diffIfAwaitingMerge } from './views/beadMenuActions';
-import { registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
+import { idOf, registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 
 /** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
 function rootOf(folder: vscode.WorkspaceFolder): vscode.Uri {
@@ -489,8 +489,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.commands.registerCommand('beadweaver.openInbox', openInbox),
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
-    // The id, or a webview row's context object (data-vscode-context) carrying it.
-    vscode.commands.registerCommand('beadweaver.openBead', (arg: string | { id: string }) => openBead(typeof arg === 'string' ? arg : arg.id)),
+    // The id, a webview row's context object (data-vscode-context), or a tree node (an Issues node holds it as `issue`).
+    vscode.commands.registerCommand('beadweaver.openBead', (arg?: Parameters<typeof idOf>[0]) => {
+      const id = idOf(arg);
+      if (id) {
+        openBead(id);
+      }
+    }),
     vscode.commands.registerCommand('beadweaver.setDoltPassword', async () => {
       const folder = beadsFolder();
       if (!folder) {

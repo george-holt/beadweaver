@@ -59,7 +59,19 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
   test('one entry per menu item, each scoped to bead rows of Beadweaver webviews', () => {
     assert.deepStrictEqual(entries.map((e) => e.command).sort(), BEAD_MENU.map((m) => m.command).sort());
     for (const e of entries) {
-      assert.ok(/webview =~ \/\^beadweaver\\\.\//.test(e.when) && e.when.includes("webviewSection == 'bead'"), `${e.command}: ${e.when}`);
+      assert.ok(e.when.includes("webviewSection == 'bead'"), `${e.command}: ${e.when}`);
+    }
+  });
+
+  test("the webview clause matches a panel's real key (mainThreadWebview-<viewType>) and a sidebar view's bare id", () => {
+    for (const e of entries) {
+      const re = /webview =~ \/(.+?)\/ &&/.exec(e.when);
+      assert.ok(re, `${e.command}: no webview regex in ${e.when}`);
+      const rx = new RegExp(re![1]);
+      for (const key of ['mainThreadWebview-beadweaver.dispatch', 'mainThreadWebview-beadweaver.bead', 'beadweaver.dispatchStrip']) {
+        assert.ok(rx.test(key), `${e.command}: ${rx} does not match ${key}`);
+      }
+      assert.ok(!rx.test('mainThreadWebview-other.thing'), `${e.command} must not match other extensions' webviews`);
     }
   });
 
@@ -121,5 +133,16 @@ suite('the bead a command is invoked on', () => {
     assert.strictEqual(idOf({ issue: { id: 'bw-c' } }), 'bw-c');
     assert.strictEqual(idOf({ issue: undefined } as never), undefined);
     assert.strictEqual(idOf(undefined), undefined);
+  });
+});
+
+suite('package.json: right-click menus in the tree views (not just inline icons)', () => {
+  const entries: { command: string; when: string; group?: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
+  const rightClick = (command: string) => entries.filter((e) => e.command === command && !(e.group ?? '').startsWith('inline'));
+
+  test('every bead action a webview menu offers is also on a tree row', () => {
+    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.relaunchBead', 'beadweaver.handBackBead', 'beadweaver.answerQuestion']) {
+      assert.ok(rightClick(command).length > 0, `${command} has no right-click entry in view/item/context`);
+    }
   });
 });
