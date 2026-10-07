@@ -362,6 +362,25 @@ suite('Launcher.takeover', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
+  test('a bead waiting on the human (question, stuck, ready to merge) is taken over with no terminal (bw-rdcs.9)', async () => {
+    for (const label of ['dispatch-needs-input', 'dispatch-failed', 'dispatch-needs-merge']) {
+      const { backend, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: [label] })]);
+      assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true }, label);
+      assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-human', `remove bw-a ${label}`], label);
+      assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human'], label);
+    }
+  });
+
+  test('a bead the system still has (queued, retrying, merging, cleanup pending) cannot be taken over (bw-rdcs.9)', async () => {
+    for (const label of ['dispatch-queued', 'dispatch-retrying', 'dispatch-merging', 'dispatch-cleanup-pending']) {
+      const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: [label] })]);
+      terminals.live.add('bw-a');
+      const result = await launcher.takeover('bw-a');
+      assert.strictEqual(reason(result), 'not-takeable', label);
+      assert.deepStrictEqual(backend.writes, [], label);
+    }
+  });
+
   test('a bead already dispatch-human just refocuses, no label write', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: ['dispatch-human'] })]);
     terminals.live.add('bw-a');

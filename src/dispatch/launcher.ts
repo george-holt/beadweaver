@@ -59,7 +59,7 @@ export interface BeadWorkspaces {
 
 export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed';
 export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed';
-export type TakeoverRefusal = 'not-dispatched' | 'no-terminal';
+export type TakeoverRefusal = 'not-dispatched' | 'no-terminal' | 'not-takeable';
 
 /** What the dispatch model knew when it picked this bead; recorded in the sling record. */
 export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
@@ -285,11 +285,19 @@ export class Launcher {
     if (labels.length === 0) {
       return { tookOver: false, reason: 'not-dispatched', message: `${id} carries no dispatch-* label` };
     }
-    if (!this.terminals.focus(id)) {
-      return { tookOver: false, reason: 'no-terminal', message: `no session terminal is open for ${id}` };
-    }
     if (labels.includes(LABEL_HUMAN)) {
+      this.terminals.focus(id);
       return { tookOver: true };
+    }
+    // What the contract allows (bw-rdcs.9): a bead waiting on the human needs no terminal (its session has ended);
+    // a running one is taken over by attaching to its live terminal. Queued, retrying, merging and cleanup-pending are the system's.
+    const waiting = labels.some((l) => TAKEOVER_WAITING.includes(l));
+    if (!waiting && !labels.includes(LABEL_RUNNING)) {
+      return { tookOver: false, reason: 'not-takeable', message: `${id} is ${labels.join(', ')}: the system still has it, so there is nothing to take over` };
+    }
+    const focused = this.terminals.focus(id);
+    if (!waiting && !focused) {
+      return { tookOver: false, reason: 'no-terminal', message: `no session terminal is open for ${id}` };
     }
     // Add before removing: a bead is never briefly without a dispatch label while a session lives.
     await this.backend.addLabel(id, LABEL_HUMAN);
@@ -299,6 +307,9 @@ export class Launcher {
     return { tookOver: true };
   }
 }
+
+/** The held states that wait on the human and have no live session: Take over needs no terminal for them. */
+const TAKEOVER_WAITING: readonly string[] = [LABEL_NEEDS_INPUT, LABEL_FAILED, LABEL_NEEDS_MERGE];
 
 function isHeld(b: Issue): boolean {
   return b.status !== 'closed' && (b.labels ?? []).some(isDispatchLabel);
