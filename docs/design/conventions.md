@@ -25,12 +25,37 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 |---|---|---|---|---|---|
 | Draft | open | `draft` | no | no | human removes the label |
 | Eligible | open | — | no | yes | dispatcher launches it |
-| Running | in_progress | `dispatch-running` | yes | no | session finishes, stalls, times out, or is cancelled |
+| Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes or the human reopens it |
+| Queued | in_progress | `dispatch-queued` | yes | no | a session slot frees and the session starts |
+| Running | in_progress | `dispatch-running` | yes | no | session finishes, stalls, times out, or is cancelled; verify runs under this label |
+| Retrying | in_progress | `dispatch-retrying` | yes | no | the failure was sent back to the same session; it passes (awaiting merge) or fails again (failed) |
 | Needs input | in_progress | `dispatch-needs-input` | yes | no | human answers (resume) or takes over |
-| Failed | in_progress | `dispatch-failed` | yes | no | human rewrites the bead and clears the label, or takes over |
-| Awaiting merge | in_progress | `dispatch-needs-merge` | yes | no | merge detected on `main` |
+| Failed (stuck) | in_progress | `dispatch-failed` | yes | no | human rewrites the bead and clears the label, or takes over |
+| Awaiting merge | in_progress | `dispatch-needs-merge` | yes | no | the human merges (→ merging) or sends it back for re-work |
+| Merging | in_progress | `dispatch-merging` | yes | no | the merge queue squash-merges it, or fails it back to the session (→ retrying, then failed) |
 | Human-owned | in_progress | `dispatch-human` | yes | no | human finishes or hands back (see below) |
+| Merged, cleanup pending | closed | `dispatch-cleanup-pending` | no | no | the worktree and branch are removed, then the label is dropped |
 | Merged | closed | — | released | no | terminal |
+| Won't do | closed | — | released | no | terminal: *Set aside…* "never really wanted this", reason in the close reason |
+
+**v2 lifecycle contract (bw-dafz, bw-rdcs.1).** The system runs the work; the human is interrupted
+only when it is stuck or a decision is theirs
+([decision](../decisions/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
+*(Only the labels, keys and the model's derivation of them are built; the launcher, retry, merge queue and
+cleanup that set them are the other `bw-rdcs` children.)*
+
+- **bd status per place:** `open` in the queue; `in_progress` from sling to merge (every held state, the
+  detail being the label); `deferred` for later; `closed` for merged or won't do.
+- **Exactly one `dispatch-*` label per held state**, one per bead at a time. `dispatch-cleanup-pending`
+  is the exception to "held": it sits on a *closed* bead, so the model keeps showing that bead (and Needs You
+  lists it) until cleanup removes the label. Only `dispatch-running` and `dispatch-retrying` hold a session
+  slot, because only they have a running session; a session waiting on the human keeps its state, not a slot.
+- **Needs You** lists the beads waiting on the human: needs input, failed, awaiting merge, session lost,
+  cleanup pending, stale, gate label. Queued, running, retrying and merging are the system's and never appear.
+- **Metadata keys:** `claude_session_id` — the owning session's id; nothing clears it before close, because
+  resume needs it. `dispatch_retry_count` — failed-check retries already spent (default budget 1, configurable;
+  a session that reports itself blocked is not retried). `merged_commit` — the squash commit the merge queue
+  put on `main`; "is merged" checks accept it as well as branch reachability.
 
 **Relaunch and hand back (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
 bead that is `dispatch-running` with no live terminal, or `dispatch-needs-input` (which becomes

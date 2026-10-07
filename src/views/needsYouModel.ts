@@ -15,6 +15,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'needs-input',
   'awaiting-merge',
   'merged-unverified',
+  'cleanup-pending',
   'stale',
   'gate-label',
 ];
@@ -26,6 +27,7 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
   'needs-input': { label: 'Needs input', hint: 'The session asked a question', icon: 'question', color: 'charts.yellow' },
   'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge', icon: 'git-merge', color: 'charts.purple' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed', icon: 'git-merge', color: 'charts.orange' },
+  'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there: remove it', icon: 'trash', color: 'charts.yellow' },
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'gate-label': { label: 'Gated', hint: 'Carries a gate label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
 };

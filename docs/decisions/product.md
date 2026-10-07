@@ -905,3 +905,45 @@ the tooltip or the Needs-you tree.
 
 Revisit if: a user reports that a single attention mark is not enough to act on without opening the bead
 or the Needs-you tree.
+
+## Lite dispatch v2: the system runs the work, the human handles exceptions (2026-10-07, bw-dafz, bw-rdcs.1)
+
+Records the decision bead **bw-dafz** (`bd show bw-dafz`; the user's decisions of 2026-10-06, its notes carry
+the full reasoning). As built, the lite cockpit made the human trigger almost every transition; the intent is
+"a bunch of things run, and if they get stuck they ask for help" (v2's human-as-mayor framing). Decided:
+
+- A bead is in the Queue, with the system (running, verifying, retrying, merging), waiting on the human
+  (question, stuck, ready to merge, taken over) or Done (merged; cleanup pending or done).
+- Sessions run in the background (`claude -p`), with no window until the user connects; connecting does not
+  take ownership, and a taken-over bead can be passed back to the system.
+- Happy path: sling, the session comes back validated, the user reads it and uses Merge / Merge… or sends it
+  back for re-work. A failed check is stuck, but is first sent back to the same session: 1 retry,
+  configurable; a session that reports itself blocked goes straight to the human.
+- The dispatcher owns the bead from sling to merge; sessions never claim or release. Checks run in a fresh
+  checkout on current `main`, before Ready to merge and always again in the merge queue; Merge = approve and
+  enqueue; SQUASH merge; bead branches are pushed and deleted by the queue after the squash; only the queue
+  advances `main`. Giving up needs a decision (*Set aside…*): later is `deferred`, never wanted is closed as
+  won't do. The worktree and branch are removed when the bead merges; "cleanup pending" shows when that does
+  not happen. Only running sessions count towards the cap.
+
+**This bead's slice, the shared contract**, so the other `bw-rdcs` children build to one set of names: bd
+status per place (open, in_progress from sling to merge, deferred, closed); one `dispatch-*` label per held
+state, adding `dispatch-queued`, `dispatch-retrying`, `dispatch-merging` and `dispatch-cleanup-pending`;
+metadata `claude_session_id` (nothing clears it before close), `dispatch_retry_count`, `merged_commit`.
+Table and rules: [conventions.md](../design/conventions.md#lifecycle). Resolutions of bw-dafz's open
+questions: **bd status while held** is the recommended coarse option (`in_progress`, detail in the label),
+not custom statuses; beads waiting on the human hold **no slot**; the retry budget is **1**; cleanup runs
+**at the bead's merge**.
+
+Choices made in the model (`src/dispatch/model/dispatch.ts`): `queued`, `retrying`, `merging` and
+`cleanup-pending` are new `DispatchState`s derived from label and status alone; `retrying` uses a slot,
+`queued` and `merging` do not; `cleanup-pending` is the only state on a closed bead (the model includes such a
+bead, gives it no graph metrics, and leaves it out of its epic's open count) and the only new Needs You kind.
+The other `bw-rdcs` beads own richer presentation; the panel and graph views got only the labels and captions
+their exhaustive switches needed to compile.
+
+Not decided here, left to their beads: the squash-aware "is merged" checks in the global close guard and
+sweep (bw-rdcs.7); whether the Autonomous-local profile in CLAUDE.md changes (only the queue advances
+`main`); commits that belong to no bead; the staging branch (bw-bqxx).
+
+Revisit if: a held state needs a distinct bd status for `bd ready` or reporting to be correct (option C).

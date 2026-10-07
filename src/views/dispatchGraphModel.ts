@@ -199,6 +199,14 @@ function captionOf(i: DispatchItem): string {
       return '◌ YOURS';
     case 'outside':
       return '◌ NOT DISPATCHED';
+    case 'queued':
+      return '● QUEUED';
+    case 'retrying':
+      return '● RETRYING';
+    case 'merging':
+      return '● MERGING';
+    case 'cleanup-pending':
+      return '◌ CLEANUP PENDING';
     case 'gated':
       return i.firstFailedGate === 'label' ? (i.gateLabels[0] ?? 'gate label').toUpperCase().replace(/[-_]/g, ' ') : 'NO CRITERIA';
     case 'waiting':

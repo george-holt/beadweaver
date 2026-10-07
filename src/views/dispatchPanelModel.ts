@@ -22,6 +22,10 @@ export const STATE_LABEL: Record<DispatchState, string> = {
   'awaiting-merge': 'Awaiting merge',
   yours: 'Yours',
   outside: 'In progress outside the dispatcher',
+  queued: 'Queued',
+  retrying: 'Retrying',
+  merging: 'Merging',
+  'cleanup-pending': 'Cleanup pending',
   draft: 'Draft',
   deferred: 'Deferred',
   waiting: 'Blocked',
@@ -429,6 +433,14 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return 'Handed to you';
     case 'outside':
       return 'In progress, but not started by the dispatcher';
+    case 'queued':
+      return 'Slung: waiting for a session slot';
+    case 'retrying':
+      return 'A check failed: the failure was sent back to its session';
+    case 'merging':
+      return 'In the merge queue';
+    case 'cleanup-pending':
+      return 'Merged, but its worktree or branch has not been removed';
     case 'draft':
       return 'A draft: it is not queued until it is approved';
     case 'deferred':
@@ -489,6 +501,10 @@ function actionsOf(i: DispatchItem): PanelAction[] {
     case 'yours':
       return [{ kind: 'attach', label: 'Open terminal' }, handBack];
     case 'outside':
+    case 'queued':
+    case 'retrying':
+    case 'merging':
+    case 'cleanup-pending':
       return [];
     case 'ready':
       return [{ kind: 'sling', label: 'Sling now' }];

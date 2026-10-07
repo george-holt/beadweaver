@@ -1,13 +1,45 @@
 import * as assert from 'assert';
-import { DISPATCH_LABELS, HANDOFF_KEYS, LABEL_DRAFT, META_FOOTPRINT, META_SLING, SlingRecord, decodeSling, encodeSling, isDispatchLabel } from '../../../dispatch/conventions';
+import {
+  DISPATCH_LABELS,
+  HANDOFF_KEYS,
+  LABEL_CLEANUP_PENDING,
+  LABEL_DRAFT,
+  LABEL_MERGING,
+  LABEL_QUEUED,
+  LABEL_RETRYING,
+  META_FOOTPRINT,
+  META_MERGED_COMMIT,
+  META_RETRY_COUNT,
+  META_SESSION_ID,
+  META_SLING,
+} from '../../../dispatch/conventions';
+import { SlingRecord, decodeSling, encodeSling, isDispatchLabel } from '../../../dispatch/conventions';
 
 suite('dispatch conventions', () => {
+  test('v2 lifecycle labels and metadata keys (bw-dafz)', () => {
+    assert.deepStrictEqual(
+      [LABEL_QUEUED, LABEL_RETRYING, LABEL_MERGING, LABEL_CLEANUP_PENDING],
+      ['dispatch-queued', 'dispatch-retrying', 'dispatch-merging', 'dispatch-cleanup-pending'],
+    );
+    assert.deepStrictEqual([META_SESSION_ID, META_RETRY_COUNT, META_MERGED_COMMIT], ['claude_session_id', 'dispatch_retry_count', 'merged_commit']);
+  });
+
   test('constants match docs/design/conventions.md', () => {
     assert.strictEqual(LABEL_DRAFT, 'draft');
     assert.strictEqual(META_FOOTPRINT, 'footprint');
     assert.deepStrictEqual(
       [...DISPATCH_LABELS].sort(),
-      ['dispatch-failed', 'dispatch-human', 'dispatch-needs-input', 'dispatch-needs-merge', 'dispatch-running'],
+      [
+        'dispatch-cleanup-pending',
+        'dispatch-failed',
+        'dispatch-human',
+        'dispatch-merging',
+        'dispatch-needs-input',
+        'dispatch-needs-merge',
+        'dispatch-queued',
+        'dispatch-retrying',
+        'dispatch-running',
+      ],
     );
     assert.deepStrictEqual(
       [...HANDOFF_KEYS].sort(),

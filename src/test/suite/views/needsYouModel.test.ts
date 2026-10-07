@@ -105,3 +105,29 @@ suite('newNeedsYou / parseNotifyOn', () => {
     assert.deepStrictEqual([...parseNotifyOn([])], []);
   });
 });
+
+suite('needsYouNodes: v2 states (bw-dafz)', () => {
+  const issues = [
+    bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'] }),
+    bead('bw-rt', { status: 'in_progress', labels: ['dispatch-retrying'] }),
+    bead('bw-mg', { status: 'in_progress', labels: ['dispatch-merging'] }),
+    bead('bw-cl', { status: 'closed', labels: ['dispatch-cleanup-pending'] }),
+  ];
+  const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
+
+  test('only a merged bead whose cleanup is pending needs you; queued, retrying and merging are the system\'s', () => {
+    const groups = needsYouNodes(m).filter((n) => n.kind === 'group');
+    assert.deepStrictEqual(groups.map((g) => `${g.needsYouKind}:${g.children.map((c) => c.id)}`), ['cleanup-pending:bw-cl']);
+    assert.strictEqual(groups[0].label, 'Cleanup pending (1)');
+    assert.strictEqual(needsYouBadge(m), 1);
+  });
+
+  test('a new cleanup-pending entry notifies only when it is in notifyOn', () => {
+    assert.strictEqual(newNeedsYou([], m.needsYou, parseNotifyOn(['cleanup-pending'])).length, 1);
+    assert.strictEqual(newNeedsYou([], m.needsYou, parseNotifyOn(undefined)).length, 0);
+  });
+
+  test('the status bar counts a retrying bead as using a slot and a queued or merging one as held by the system', () => {
+    assert.match(statusBarState(m).text, /^\$\(pulse\) 1\/3 · 0 held · 1 need you$/);
+  });
+});

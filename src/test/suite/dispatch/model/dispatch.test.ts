@@ -144,6 +144,7 @@ suite('deriveDispatch', () => {
   test('ledger: counts per state, slots, free slots, needs-you and missing criteria', () => {
     assert.deepStrictEqual(model.ledger.byState, {
       'in-session': 1, 'session-lost': 1, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
+      queued: 0, retrying: 0, merging: 0, 'cleanup-pending': 0,
       draft: 1, deferred: 1, waiting: 3, gated: 2, ready: 7,
     });
     assert.deepStrictEqual(
@@ -246,5 +247,48 @@ suite('deriveDispatch: stalled and merged-unverified in needsYou', () => {
 
   test('a bead with no merged_unverified metadata is not flagged', () => {
     assert.strictEqual(item(deriveDispatch(snap(), PREFS), 'bw-yours').mergedUnverified, false);
+  });
+});
+
+suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
+  const held = (id: string, label: string, over = {}) => bead(id, { status: 'in_progress', labels: [label], parent: 'bw-e1', ...over });
+  const issues = () => [
+    bead('bw-e1', { issueType: 'epic' }),
+    held('bw-q', 'dispatch-queued'),
+    held('bw-rt', 'dispatch-retrying'),
+    held('bw-mg', 'dispatch-merging'),
+    held('bw-run', 'dispatch-running'),
+    bead('bw-cl', { status: 'closed', labels: ['dispatch-cleanup-pending'], parent: 'bw-e1' }),
+    bead('bw-closed', { status: 'closed', parent: 'bw-e1' }),
+  ];
+  const m = deriveDispatch(snap({ issues: issues(), liveSessions: new Set(['bw-run']) }), PREFS);
+
+  test('each new label gives its state; no label on a closed bead gives none', () => {
+    const states = Object.fromEntries(m.items.map((i) => [i.id, i.state]));
+    assert.deepStrictEqual(states, {
+      'bw-q': 'queued', 'bw-rt': 'retrying', 'bw-mg': 'merging', 'bw-run': 'in-session', 'bw-cl': 'cleanup-pending',
+    });
+  });
+
+  test('only running sessions use a slot: retrying does, queued and merging do not', () => {
+    assert.deepStrictEqual(m.items.filter((i) => i.usesSlot).map((i) => i.id), ['bw-rt', 'bw-run']);
+    assert.strictEqual(m.ledger.slotsUsed, 2);
+  });
+
+  test('queued, retrying and merging are the system\'s: not in the queue and not needs-you; cleanup-pending needs you', () => {
+    assert.deepStrictEqual(m.queue, []);
+    assert.deepStrictEqual(m.needsYou, [{ id: 'bw-cl', kind: 'cleanup-pending' }]);
+  });
+
+  test('a cleanup-pending bead is not an open item of its epic but still counts as done', () => {
+    const epic = m.epics.find((e) => e.id === 'bw-e1')!;
+    assert.strictEqual(epic.open, 4);
+    assert.strictEqual(epic.inFlight, 4);
+    assert.strictEqual(epic.done, 2);
+  });
+
+  test('the cleanup-pending label on a bead that is not closed makes no state of its own: it is a dispatch-* label, so the bead is gated', () => {
+    const odd = deriveDispatch(snap({ issues: [bead('bw-x', { labels: ['dispatch-cleanup-pending'] })], liveSessions: new Set() }), PREFS);
+    assert.strictEqual(odd.items[0].state, 'gated');
   });
 });

@@ -15,6 +15,14 @@ export const LABEL_NEEDS_INPUT = 'dispatch-needs-input';
 export const LABEL_FAILED = 'dispatch-failed';
 export const LABEL_NEEDS_MERGE = 'dispatch-needs-merge';
 export const LABEL_HUMAN = 'dispatch-human';
+/** Slung and waiting for a session slot (bw-dafz); holds no slot. */
+export const LABEL_QUEUED = 'dispatch-queued';
+/** A failed check sent back to the same session for its one retry (bw-dafz); the session runs, so it holds a slot. */
+export const LABEL_RETRYING = 'dispatch-retrying';
+/** The human pressed Merge and the merge queue has the bead (bw-dafz); holds no slot. */
+export const LABEL_MERGING = 'dispatch-merging';
+/** On a CLOSED bead: merged, but its worktree or branch was not removed (bw-dafz). */
+export const LABEL_CLEANUP_PENDING = 'dispatch-cleanup-pending';
 
 export const DISPATCH_LABELS = [
   LABEL_RUNNING,
@@ -22,6 +30,10 @@ export const DISPATCH_LABELS = [
   LABEL_FAILED,
   LABEL_NEEDS_MERGE,
   LABEL_HUMAN,
+  LABEL_QUEUED,
+  LABEL_RETRYING,
+  LABEL_MERGING,
+  LABEL_CLEANUP_PENDING,
 ] as const;
 
 /** Any `dispatch-*` label, known or not: the dispatcher skips a bead carrying one. */
@@ -48,8 +60,17 @@ export const HANDOFF_KEYS = [
 /** metadata key holding why a bead went `dispatch-failed` (shown in the attention inbox). */
 export const META_FAILURE_REASON = 'failure_reason';
 
-/** metadata key the claim hooks stamp with the owning Claude session's id (docs/design/conventions.md). */
+/**
+ * metadata key holding the owning Claude session's id (docs/design/conventions.md). Stamped by the claim
+ * hooks or the launcher; under v2 nothing clears it before the bead closes, because resume needs it.
+ */
 export const META_SESSION_ID = 'claude_session_id';
+
+/** metadata key counting failed-check retries already spent on this bead's session (bw-dafz). */
+export const META_RETRY_COUNT = 'dispatch_retry_count';
+
+/** metadata key holding the squash commit the merge queue put on `main`; "is merged" checks accept it (bw-dafz). */
+export const META_MERGED_COMMIT = 'merged_commit';
 
 /**
  * metadata key the merge watcher sets (to the merge commit) on a bead whose branch reached `main`

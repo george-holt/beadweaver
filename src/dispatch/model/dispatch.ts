@@ -9,12 +9,15 @@
 import { Issue } from '../../backend/types';
 import { checkEligibility } from '../eligibility';
 import {
-  DISPATCH_LABELS,
+  LABEL_CLEANUP_PENDING,
   LABEL_DRAFT,
   LABEL_FAILED,
   LABEL_HUMAN,
+  LABEL_MERGING,
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
+  LABEL_QUEUED,
+  LABEL_RETRYING,
   LABEL_RUNNING,
   META_MERGED_UNVERIFIED,
 } from '../conventions';
@@ -52,6 +55,10 @@ export const STATES = [
   'awaiting-merge',
   'yours',
   'outside',
+  'queued',
+  'retrying',
+  'merging',
+  'cleanup-pending',
   'draft',
   'deferred',
   'waiting',
@@ -61,7 +68,7 @@ export const STATES = [
 export type DispatchState = (typeof STATES)[number];
 
 /** Held: someone or something owns the bead's work. */
-const HELD: ReadonlySet<DispatchState> = new Set(['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside']);
+const HELD: ReadonlySet<DispatchState> = new Set(['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'merging']);
 /** The §4.1 "hatched" states: held, but not in a live session. Stale applies to these. */
 const HATCHED: ReadonlySet<DispatchState> = new Set(['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours']);
 
@@ -70,6 +77,9 @@ const LABEL_STATE: Record<string, DispatchState> = {
   [LABEL_FAILED]: 'failed',
   [LABEL_NEEDS_MERGE]: 'awaiting-merge',
   [LABEL_HUMAN]: 'yours',
+  [LABEL_QUEUED]: 'queued',
+  [LABEL_RETRYING]: 'retrying',
+  [LABEL_MERGING]: 'merging',
 };
 
 export type GateName = 'deps' | 'label' | 'criteria';
@@ -139,7 +149,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'stale' | 'gate-label';
+export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'stale' | 'gate-label';
 
 export interface NeedsYouEntry {
   id: string;
@@ -188,6 +198,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'needs-input',
   'awaiting-merge',
   'merged-unverified',
+  'cleanup-pending',
   'stale',
   'gate-label',
 ];
@@ -209,7 +220,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   const issues = [...snapshot.issues].sort(byId);
   const known = new Map(issues.map((i) => [i.id, i]));
   const isWork = (i: Issue): boolean => WORK_TYPES.has(i.issueType);
-  const open = issues.filter((i) => i.status !== 'closed' && isWork(i));
+  // A closed bead whose cleanup is pending stays on screen until its worktree and branch are gone.
+  const open = issues.filter((i) => isWork(i) && (i.status !== 'closed' || (i.labels ?? []).includes(LABEL_CLEANUP_PENDING)));
 
   // Pass 1: the held states need no graph. The graph's wait/tier rule needs to know what is held.
   const heldState = new Map<string, DispatchState>();
@@ -223,11 +235,13 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 
   const epicOf = (i: Issue): string | undefined => resolveEpic(i, known);
   const items: DispatchItem[] = open.map((i) => {
-    const g = graph.get(i.id)!;
-    const preview = computeFixPreview(issues, (id) => heldState.has(id), i.id);
-    const gates = heldState.has(i.id) ? [] : gatesOf(i, g.unmet, prefs.gateLabels);
+    // The graph covers open beads only: a closed bead (cleanup pending) has no dependents to free.
+    const closed = i.status === 'closed';
+    const g = graph.get(i.id) ?? { unmet: [], wait: 0, tier: 0, blockerCount: 0, unblocks: [], unblockCount: 0, effectivePriority: i.priority };
+    const preview = closed ? { opens: [], advances: [] } : computeFixPreview(issues, (id) => heldState.has(id), i.id);
+    const gates = heldState.has(i.id) || i.status === 'closed' ? [] : gatesOf(i, g.unmet, prefs.gateLabels);
     const failed = gates.find((x) => !x.ok);
-    const state = heldState.get(i.id) ?? openStateOf(i, gates, g.unmet.length > 0);
+    const state = heldState.get(i.id) ?? (i.status === 'closed' ? 'cleanup-pending' : openStateOf(i, gates, g.unmet.length > 0));
     const created = i.createdAt ? Date.parse(i.createdAt) : NaN;
     const touched = Date.parse(i.updatedAt ?? i.createdAt ?? '');
     return {
@@ -240,7 +254,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       epicId: epicOf(i),
       state,
       working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
-      usesSlot: (i.labels ?? []).includes(LABEL_RUNNING),
+      usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),
       stale: HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS,
       stalled: state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false),
       mergedUnverified: hasMergedUnverified(i),
@@ -314,11 +328,14 @@ function hasMergedUnverified(i: Issue): boolean {
 
 /** The held state a bead is in, or undefined if it is not held. A `dispatch-*` label decides; else in_progress alone is "outside". */
 function heldStateOf(i: Issue, live: ReadonlySet<string>): DispatchState | undefined {
+  if (i.status === 'closed') {
+    return undefined;
+  }
   const labels = i.labels ?? [];
-  const label = DISPATCH_LABELS.find((l) => labels.includes(l));
-  if (label === LABEL_RUNNING) {
+  if (labels.includes(LABEL_RUNNING)) {
     return live.has(i.id) ? 'in-session' : 'session-lost';
   }
+  const label = Object.keys(LABEL_STATE).find((l) => labels.includes(l));
   if (label) {
     return LABEL_STATE[label];
   }
@@ -390,7 +407,7 @@ function epicSummaries(
     .filter((i) => i.issueType === 'epic')
     .sort((a, b) => a.priority - b.priority || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || byId(a, b))
     .map((e, n): EpicSummary => {
-      const mine = items.filter((i) => i.epicId === e.id);
+      const mine = items.filter((i) => i.epicId === e.id && i.state !== 'cleanup-pending');
       return {
         id: e.id,
         title: e.title,
@@ -413,7 +430,7 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
     // Merged, unverified takes priority: whatever label state the bead is otherwise in, the merge is the thing to act on.
     if (i.mergedUnverified) {
       out.push({ id: i.id, kind: 'merged-unverified' });
-    } else if (i.state === 'session-lost' || i.state === 'failed' || i.state === 'needs-input' || i.state === 'awaiting-merge') {
+    } else if (i.state === 'session-lost' || i.state === 'failed' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'cleanup-pending') {
       out.push({ id: i.id, kind: i.state });
     } else if (i.state === 'in-session' && i.stalled) {
       out.push({ id: i.id, kind: 'stalled' });
