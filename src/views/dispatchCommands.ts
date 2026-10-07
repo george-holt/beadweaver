@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { DispatchActions, SetAsideChoice } from '../dispatch/actions';
+import { DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
 import { staleReason } from './beadMenuActions';
@@ -334,9 +334,6 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('refreshDispatch', () => deps.refresh()),
   ];
 }
-
-/** The date a deferral may name: an ISO date or `+Nd`/`+Nh` (no spaces, so it is safe on bd's command line); empty is indefinitely. */
-export const DEFER_UNTIL = /^(\d{4}-\d{2}-\d{2}|\+\d+[dhw])?$/;
 
 /** The Set aside… prompts, as VS Code dialogs: the human must pick later or never wanted. */
 export const vscodeActionsUi = {

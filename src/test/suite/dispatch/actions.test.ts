@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { BackendError, Issue } from '../../../backend/types';
-import { DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
+import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
 import { ConnectResult, LaunchResult, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
@@ -389,6 +389,15 @@ suite('DispatchActions', () => {
       const r = await actions.handBackToSystem('bw-t');
       assert.deepStrictEqual([r.handedBack, reasonOf(r)], [false, reason]);
       assert.deepStrictEqual([backend.writes, verified], [[], []]);
+    }
+  });
+
+  test('the defer date the prompt accepts is empty, an ISO date or +N<d|h|w>, nothing a shell could misread', () => {
+    for (const ok of ['', '2026-11-01', '+7d', '+12h', '+2w']) {
+      assert.ok(DEFER_UNTIL.test(ok), ok);
+    }
+    for (const bad of ['tomorrow', 'next monday', '2026-11-01; calc', '-1d', '+d', '11/01/2026']) {
+      assert.ok(!DEFER_UNTIL.test(bad), bad);
     }
   });
 

@@ -73,6 +73,9 @@ export type SetAsideResult =
   | { setAside: true; kind: 'later' | 'never' }
   | { setAside: false; reason: 'not-held' | 'system-owned' | 'session-live' | 'reason-required' | 'cancelled'; message: string };
 
+/** The date a deferral may name: an ISO date or `+Nd`/`+Nh`/`+Nw` (no spaces, so it is safe on bd's command line); empty is indefinitely. */
+export const DEFER_UNTIL = /^(\d{4}-\d{2}-\d{2}|\+\d+[dhw])?$/;
+
 /** Held states the system still works on: only the human's states can be set aside. */
 const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_MERGING, LABEL_CLEANUP_PENDING];
 
