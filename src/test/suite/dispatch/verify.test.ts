@@ -218,4 +218,56 @@ suite('verifyBead', () => {
     assert.match(r.reason ?? '', /rerun/);
     assert.match(r.reason ?? '', /test-integrity/);
   });
+
+  test('rebase conflict: dispatch-failed with a distinct rebase check naming the files; nothing rerun; workspace disposed', async () => {
+    const ran: string[] = [];
+    const log: string[] = [];
+    const ws: VerifyWorkspace = {
+      ...fakeWorkspace({}, ran),
+      async prepare() {
+        log.push('prepare');
+        return { ok: false, conflicts: ['src/a.ts', 'docs/b.md'] };
+      },
+      async dispose() {
+        log.push('dispose');
+      },
+    };
+    const issue = bead();
+    const r = await verifyBead('bw-x', fakeBackend(issue), ws, CMDS);
+    assert.strictEqual(r.label, 'dispatch-failed');
+    const c = check(r, 'rebase');
+    assert.strictEqual(c.ok, false);
+    assert.match(c.detail, /src\/a\.ts/);
+    assert.match(c.detail, /docs\/b\.md/);
+    assert.match(r.reason ?? '', /rebase: .*src\/a\.ts/);
+    assert.deepStrictEqual(ran, []);
+    assert.deepStrictEqual(log, ['prepare', 'dispose']);
+  });
+
+  test('prepared workspace: a rebase check passes, checks run, and dispose runs after a pass, a failure and a throw', async () => {
+    for (const mode of ['pass', 'fail', 'throw']) {
+      const log: string[] = [];
+      const base = fakeWorkspace({ runs: mode === 'fail' ? { 'npm test': { exitCode: 1, output: '' } } : {} });
+      const ws: VerifyWorkspace = {
+        ...base,
+        async prepare() {
+          log.push('prepare');
+          return { ok: true };
+        },
+        async run(command) {
+          if (mode === 'throw') {
+            throw new Error('boom');
+          }
+          return base.run(command);
+        },
+        async dispose() {
+          log.push('dispose');
+        },
+      };
+      const r = await verifyBead('bw-x', fakeBackend(bead()), ws, CMDS);
+      assert.strictEqual(check(r, 'rebase').ok, true, mode);
+      assert.strictEqual(r.passed, mode === 'pass', mode);
+      assert.deepStrictEqual(log, ['prepare', 'dispose'], mode);
+    }
+  });
 });

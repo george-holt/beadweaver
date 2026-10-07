@@ -23,6 +23,13 @@ export interface ChangedFile {
 
 /** The bead's worktree, as the checks see it. Paths are repo-relative with `/`. */
 export interface VerifyWorkspace {
+  /**
+   * Make the checkout the checks run in (a temporary one, rebased on current main). `ok: false`
+   * is a rebase conflict naming the files. Absent: the checks run in place.
+   */
+  prepare?(): Promise<{ ok: true } | { ok: false; conflicts: string[] }>;
+  /** Remove whatever `prepare` made. Always called once verify is done, pass, fail or throw. */
+  dispose?(): Promise<void>;
   /** Files changed against the base the branch was cut from. */
   changedFiles(): Promise<ChangedFile[]>;
   /** Lines added against that base, with the file each is in. */
@@ -44,7 +51,7 @@ export interface CommandRun {
 }
 
 export interface CheckResult {
-  name: 'handoff' | 'acceptance' | 'rerun' | 'test-integrity';
+  name: 'handoff' | 'acceptance' | 'rebase' | 'rerun' | 'test-integrity';
   ok: boolean;
   detail: string;
   /** ok, but worth surfacing. */
@@ -258,8 +265,23 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
     const h = read.handoff;
     const checks: CheckResult[] = [{ name: 'handoff', ok: true, detail: `outcome done: ${h.summary}` }];
     checks.push(checkAcceptance(issue, h));
-    checks.push(await checkRerun(ws, opts.commands));
-    checks.push(await checkIntegrity(ws, h));
+    try {
+      const prepared = ws.prepare ? await ws.prepare() : { ok: true as const };
+      if (ws.prepare) {
+        checks.push(
+          prepared.ok
+            ? { name: 'rebase', ok: true, detail: 'rebased onto current main without conflicts' }
+            : { name: 'rebase', ok: false, detail: `rebase onto main conflicts in: ${prepared.conflicts.join(', ')}` },
+        );
+      }
+      // A branch that does not rebase has no combined result to check.
+      if (prepared.ok) {
+        checks.push(await checkRerun(ws, opts.commands));
+        checks.push(await checkIntegrity(ws, h));
+      }
+    } finally {
+      await ws.dispose?.();
+    }
     const failed = checks.filter((c) => !c.ok);
     result =
       failed.length === 0

@@ -2,13 +2,15 @@
  * Real git/process adapter for verify's `VerifyWorkspace` port, and the trigger that runs verify
  * when a dispatched session ends (docs/design/conventions.md#verify). No `vscode` import.
  *
- * "Against the base" is the merge-base of the worktree's HEAD and `main`, compared with the
- * working tree, so committed work, uncommitted edits and untracked files all count and `main`
- * moving on does not show up as the session's change.
+ * "Against the base" is the merge-base of the checkout's HEAD and `main`. The checkout is a
+ * temporary one holding the branch's committed work rebased on current `main`, so only committed
+ * work counts (uncommitted edits and untracked files in the session's worktree are not seen) and
+ * `main` moving on does not show up as the session's change.
  */
 
 import { execFile, spawn } from 'child_process';
 import * as fs from 'fs/promises';
+import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
 import { LABEL_RUNNING } from './conventions';
@@ -102,29 +104,80 @@ command timed out after ${timeoutMs} ms and was killed` }
   });
 }
 
-/** @param worktree the bead's worktree (any directory of the repo works for the git side) */
+/** Identity for the rebase's replayed commits: the temporary checkout need not have one. */
+const REBASE_IDENTITY = ['-c', 'user.name=beadweaver', '-c', 'user.email=beadweaver@localhost', '-c', 'commit.gpgsign=false'];
+
+type Prepared = { ok: true } | { ok: false; conflicts: string[] };
+
+/**
+ * The checks run in a temporary checkout of the branch's committed HEAD rebased onto `mainRef`
+ * (docs/design/conventions.md#verify), never in `worktree` itself, so what is tested is what would
+ * land and nothing uncommitted or untracked in the session's worktree can affect it. `prepare`
+ * makes it and `dispose` removes it; the other methods make it on first use.
+ *
+ * @param worktree the bead's worktree (any directory of the repo works for the git side)
+ */
 export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions = {}): VerifyWorkspace {
   const mainRef = options.mainRef ?? 'main';
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const base = async () => (await git(worktree, ['merge-base', 'HEAD', mainRef])).trim();
-  const untracked = async () => (await git(worktree, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0').filter(Boolean);
+  let checkout: string | undefined;
+  let prepared: Promise<Prepared> | undefined;
+
+  async function make(): Promise<Prepared> {
+    const head = (await git(worktree, ['rev-parse', 'HEAD'])).trim();
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-verify-'));
+    checkout = dir; // set before anything can fail so dispose always sees it
+    await git(worktree, ['worktree', 'add', '--detach', dir, head]);
+    const r = await exec('git', [...REBASE_IDENTITY, 'rebase', mainRef], dir);
+    if (r.code === 0) {
+      return { ok: true };
+    }
+    const conflicts = (await git(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).split('\0').filter(Boolean);
+    await exec('git', ['rebase', '--abort'], dir);
+    if (conflicts.length === 0) {
+      throw new Error(`git rebase ${mainRef} failed in the temporary checkout: ${r.stderr.trim() || `exit ${r.code}`}`);
+    }
+    return { ok: false, conflicts };
+  }
+
+  const prepare = (): Promise<Prepared> => (prepared ??= make());
+  /** The directory checks run in; a branch whose rebase conflicts has none. */
+  const root = async (): Promise<string> => {
+    const p = await prepare();
+    if (!p.ok || checkout === undefined) {
+      throw new Error(`the branch does not rebase onto ${mainRef}${p.ok ? '' : ` (conflicts: ${p.conflicts.join(', ')})`}`);
+    }
+    return checkout;
+  };
+  const base = async () => (await git(await root(), ['merge-base', 'HEAD', mainRef])).trim();
 
   return {
+    prepare,
+
+    async dispose() {
+      const dir = checkout;
+      checkout = undefined;
+      prepared = undefined;
+      if (dir === undefined) {
+        return;
+      }
+      await exec('git', ['worktree', 'remove', '--force', dir], worktree);
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      await exec('git', ['worktree', 'prune'], worktree);
+    },
+
     async changedFiles() {
-      const out = await git(worktree, ['diff', '--name-status', '--no-renames', '-z', await base()]);
+      const out = await git(await root(), ['diff', '--name-status', '--no-renames', '-z', await base()]);
       const parts = out.split('\0').filter(Boolean);
       const files: ChangedFile[] = [];
       for (let i = 0; i + 1 < parts.length; i += 2) {
         files.push({ path: parts[i + 1], status: STATUS[parts[i][0]] ?? 'modified' });
       }
-      for (const p of await untracked()) {
-        files.push({ path: p, status: 'added' });
-      }
       return files;
     },
 
     async addedLines() {
-      const out = await git(worktree, ['-c', 'core.quotepath=off', 'diff', '-U0', '--no-renames', '--no-color', await base()]);
+      const out = await git(await root(), ['-c', 'core.quotepath=off', 'diff', '-U0', '--no-renames', '--no-color', await base()]);
       const lines: { path: string; text: string }[] = [];
       let file: string | undefined;
       for (const l of out.split(/\r?\n/)) {
@@ -134,23 +187,12 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
           lines.push({ path: file, text: l.slice(1) });
         }
       }
-      for (const p of await untracked()) {
-        let content: string;
-        try {
-          content = await fs.readFile(path.join(worktree, p), 'utf8');
-        } catch {
-          continue; // unreadable or vanished: nothing to scan
-        }
-        for (const text of content.split(/\r?\n/)) {
-          if (text !== '') {
-            lines.push({ path: p, text });
-          }
-        }
-      }
       return lines;
     },
 
-    run: (command) => runCommand(command, worktree, timeoutMs),
+    async run(command) {
+      return runCommand(command, await root(), timeoutMs);
+    },
   };
 }
 

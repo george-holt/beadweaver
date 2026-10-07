@@ -45,7 +45,7 @@ suite('gitVerifyWorkspace (real git)', () => {
     }
   });
 
-  test('changedFiles: added, modified, deleted against the branch base, committed or not; main moving on is ignored', async () => {
+  test('changedFiles: added, modified, deleted against the branch base; main moving on and uncommitted files are ignored', async () => {
     write('src/new.ts', 'new\n');
     write('src/mod.ts', 'one\ntwo\n');
     fs.rmSync(path.join(dir, 'src/old.test.ts'));
@@ -56,47 +56,120 @@ suite('gitVerifyWorkspace (real git)', () => {
     git('checkout', '-q', 'bead/bw-x');
     write('src/untracked.ts', 'u\n');
 
-    const files = await gitVerifyWorkspace(dir).changedFiles();
+    const ws = gitVerifyWorkspace(dir);
+    const files = await ws.changedFiles();
+    await ws.dispose!();
     const by = Object.fromEntries(files.map((f) => [f.path, f.status]));
     assert.deepStrictEqual(by, {
       'src/new.ts': 'added',
       'src/mod.ts': 'modified',
       'src/old.test.ts': 'deleted',
-      'src/untracked.ts': 'added',
     });
   });
 
-  test('addedLines: only the + lines, with their file, including an untracked file', async () => {
+  test('addedLines: only the + lines of committed work, with their file', async () => {
     write('src/mod.ts', 'one\ntwo\n');
     write('src/a.test.ts', 'it.skip("x", () => {});\n');
     commit('work');
-    write('src/u.test.ts', 'xit("y");\n');
+    write('src/u.test.ts', 'xit("y");\n'); // uncommitted: not part of what is verified
 
-    const lines = await gitVerifyWorkspace(dir).addedLines();
+    const ws = gitVerifyWorkspace(dir);
+    const lines = await ws.addedLines();
+    await ws.dispose!();
     assert.deepStrictEqual(
       lines.sort((a, b) => a.path.localeCompare(b.path)),
       [
         { path: 'src/a.test.ts', text: 'it.skip("x", () => {});' },
         { path: 'src/mod.ts', text: 'two' },
-        { path: 'src/u.test.ts', text: 'xit("y");' },
       ],
     );
   });
 
-  test('run: exit code and combined output, in the worktree', async () => {
+  test('run: exit code and combined output, in the temporary checkout', async () => {
     const ws = gitVerifyWorkspace(dir);
     const ok = await ws.run('node -e "console.log(process.cwd()); console.error(\'3 passing\')"');
     assert.strictEqual(ok.exitCode, 0);
     assert.ok(ok.output.includes('3 passing'), ok.output);
-    assert.ok(fs.realpathSync(ok.output.split(/\r?\n/)[0]) === fs.realpathSync(dir), ok.output);
+    assert.ok(fs.realpathSync(ok.output.split(/\r?\n/)[0]) !== fs.realpathSync(dir), ok.output);
     const bad = await ws.run('node -e "process.exit(3)"');
     assert.strictEqual(bad.exitCode, 3);
+    await ws.dispose!();
   });
 
   test('run: a command over the timeout is killed and reported as a failure', async () => {
-    const r = await gitVerifyWorkspace(dir, { timeoutMs: 300 }).run('node -e "setTimeout(()=>{}, 20000)"');
+    const ws = gitVerifyWorkspace(dir, { timeoutMs: 300 });
+    const r = await ws.run('node -e "setTimeout(()=>{}, 20000)"');
+    await ws.dispose!();
     assert.notStrictEqual(r.exitCode, 0);
     assert.ok(/timed out/i.test(r.output), r.output);
+  });
+});
+
+suite('gitVerifyWorkspace refinery checkout (real git)', () => {
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-refinery-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'T');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'commit.gpgsign', 'false');
+    write('shared.ts', 'base\n');
+    commit('root');
+    git('checkout', '-q', '-b', 'bead/bw-x');
+    write('feature.ts', 'feature\n');
+    commit('bead work');
+    git('checkout', '-q', 'main');
+    write('main-only.ts', 'm\n');
+    commit('main moves on');
+    git('checkout', '-q', 'bead/bw-x');
+  });
+  teardown(() => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // best effort
+    }
+  });
+
+  test('checks run in a temporary checkout of the branch rebased on current main, not in the worktree; dispose removes it', async () => {
+    write('dirty.ts', 'uncommitted\n'); // must not leak into what is verified
+    const ws = gitVerifyWorkspace(dir);
+    const prepared = await ws.prepare!();
+    assert.deepStrictEqual(prepared, { ok: true });
+    const r = await ws.run(
+      'node -e "console.log(process.cwd()); console.log(require(\'fs\').readdirSync(\'.\').join(\',\'))"',
+    );
+    const [cwd, files] = r.output.split(/\r?\n/);
+    assert.notStrictEqual(fs.realpathSync(cwd), fs.realpathSync(dir), 'ran in the session worktree');
+    assert.ok(files.includes('main-only.ts') && files.includes('feature.ts'), `not rebased: ${files}`);
+    assert.ok(!files.includes('dirty.ts'), `uncommitted file leaked: ${files}`);
+    assert.deepStrictEqual((await ws.changedFiles()).map((f) => f.path), ['feature.ts']);
+    await ws.dispose!();
+    assert.ok(!fs.existsSync(cwd), 'temporary checkout still exists');
+    assert.ok(!git('worktree', 'list').includes(path.basename(cwd)), 'worktree still registered');
+    assert.strictEqual(git('branch', '--show-current'), 'bead/bw-x');
+    assert.ok(fs.existsSync(path.join(dir, 'dirty.ts')), 'session worktree was touched');
+  });
+
+  test('a rebase conflict is reported with the conflicting files, and the checkout is left disposable', async () => {
+    git('checkout', '-q', 'main');
+    write('shared.ts', 'main change\n');
+    commit('main edits shared');
+    git('checkout', '-q', 'bead/bw-x');
+    write('shared.ts', 'bead change\n');
+    commit('bead edits shared');
+    const ws = gitVerifyWorkspace(dir);
+    const prepared = await ws.prepare!();
+    assert.deepStrictEqual(prepared, { ok: false, conflicts: ['shared.ts'] });
+    await ws.dispose!();
+    assert.strictEqual(git('worktree', 'list').split(/\r?\n/).length, 1);
+  });
+
+  test('dispose is safe without prepare and twice', async () => {
+    const ws = gitVerifyWorkspace(dir);
+    await ws.dispose!();
+    await ws.prepare!();
+    await ws.dispose!();
+    await ws.dispose!();
   });
 });
 

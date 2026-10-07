@@ -192,7 +192,9 @@ branch has no commits beyond its merge base with `main`. `blocked` and `needs-in
 1. **Handoff** present and well-formed; `outcome` is `done`.
 2. **Acceptance criteria:** `ac_evidence` has an entry for every criterion, none `not met`.
 3. **Rerun:** the project's configured build and test commands, run by the dispatcher (not the
-   session) in the worktree; pass/fail counts recorded on the bead.
+   session) in a temporary checkout of the branch rebased on current `main` (see
+   "Refinery checkout" below), never in the session's worktree; pass/fail counts recorded on the
+   bead.
 4. **Test integrity:** diff against the base for deleted tests, new skip/only markers, and
    `tests_touched` entries without a reason.
 
@@ -204,11 +206,21 @@ Built: `verifyBead(id, backend, workspace, {commands})` in `src/dispatch/verify.
 and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `VerifyWorkspace`
 (`gitVerifyWorkspace`) and the trigger (`verifyFinishedSession`, wired in `src/extension.ts`).
 
-- Adapter: "against the base" is `git merge-base HEAD main` compared with the working tree, so
-  committed work, uncommitted edits and untracked files count and `main` moving on does not.
-  `run` executes each command through the shell in the bead's worktree
-  (`metadata.git_worktree_path`) with a 10-minute limit; on timeout the whole process tree is
-  killed and the run fails.
+- Adapter: "against the base" is `git merge-base HEAD main` in the refinery checkout, so only
+  committed work counts (uncommitted edits and untracked files in the session's worktree are not
+  seen) and `main` moving on does not show up as the session's change. `run` executes each
+  command through the shell in that checkout with a 10-minute limit; on timeout the whole
+  process tree is killed and the run fails.
+- Refinery checkout (`prepare`/`dispose` on `VerifyWorkspace`, implemented by `gitVerifyWorkspace`;
+  the merge queue reuses it): verify makes a temporary detached worktree
+  (`<tmpdir>/bw-verify-*`, `git worktree add --detach`) at the bead worktree's committed `HEAD`,
+  rebases it onto current local `main`, and runs the rerun and test-integrity checks there, so
+  what is tested is what would land. A **rebase conflict** fails verify with its own check,
+  `rebase` (`rebase onto main conflicts in: <files>`), the rebase is aborted, and nothing is rerun
+  (there is no combined result to check). The checkout is removed (`git worktree remove --force`,
+  then `prune`) in a `finally`, so after a pass, a failure, a command timeout or an exception.
+  Limit: the fresh checkout has no `node_modules`/build output, so a configured command must
+  install or link what it needs (follow-up: bw-udye).
 - Trigger: the extension reports a launched session ended when its terminal's command finishes
   (`onDidEndTerminalShellExecution`, needs VS Code shell integration) or its terminal closes,
   once per launch. Verify then runs **only if the bead is still `dispatch-running`** — a takeover
@@ -221,7 +233,8 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
 - Order: the handoff check first. `outcome: needs-input` with a `question` sets
   `dispatch-needs-input` (the question is the reason); any other non-`done` outcome, or a handoff
   that does not parse, sets `dispatch-failed` — and nothing is rerun for a session that did not
-  finish. On `done`, checks 2–5 all run and every failure is reported, not just the first.
+  finish. On `done`, checks 2–5 all run and every failure is reported, not just the first. The `rebase` check sits between acceptance and rerun; a conflict skips rerun
+  and test integrity.
 - Rerun commands come from `beadweaver.lite.verifyCommands` (default empty). **No commands
   configured fails the rerun check**: nothing was rerun, so nothing is verified. Pass/fail counts
   are read from `N passing` / `N failing` (mocha-style) in the output when present; the exit code
