@@ -578,3 +578,32 @@ seven sessions working against a store that had silently changed. Unparseable ou
 not block, so the check cannot itself become the outage. Not done here: bd's `Notice: shared-server mode is enabled`
 stderr (dropped on success, `bdBackend.ts`) and the `bd-dolt-autopush.js` Stop hook, both noted on bw-akka; the
 `migration-pending` pattern is a guess (UNVERIFIED) because bd's real message was not captured.
+
+## The global claim guard recognises a dispatched session by its `dispatch_session` id (2026-10-07, bw-rdcs.15)
+
+**Found by** the bw-rdcs.12 demo rerun: a real headless `claude -p` in a bead worktree was denied every Bash call.
+The cause is the exclusion rule in `~/.claude/hooks/bd-claim-guard.js` (`findForeignWorktreeOwner`): a target inside a
+bead's recorded worktree is denied unless the session owns that bead via `claude_session_id`. The dispatcher records its
+session id under `dispatch_session` and deliberately not `claude_session_id` (bw-rdcs.2: stamping it makes the stop guard
+block the headless session, and release would clear it), so the session looked like a stranger in its own worktree.
+
+**Chosen: option C** (user, via the coordinator, 2026-10-07): confine dispatched sessions by launch-scoped permissions
+(`src/dispatch/permissions.ts`, `--permission-mode dontAsk --allowedTools/--disallowedTools`) and have the global guard
+skip sessions it can identify as dispatched. Identification is a session-id match: the guard now treats a worktree as the
+session's own when the bead's `dispatch_session` equals the calling session id. No env var was added, because the
+launcher already passes `--session-id` and records the same value (`src/dispatch/launcher.ts:207`).
+
+**Scope of the exemption:** only that one bead's worktree. The same id in another bead's worktree is still denied, and a
+manual session (any id that is not a `dispatch_session`) is confined exactly as before. The stop guard needed no change:
+a dispatched session owns no `claude_session_id` bead, so it takes the "0 owned, allow" path, and no hook references
+`dispatch_session` (grep over `~/.claude/hooks`, no matches), so none can clear it.
+
+**Rejected:** (A) stamping `claude_session_id` too, which reopens the stop-guard and release problems bw-rdcs.2 closed;
+(B) an env-var opt-out, which adds a second thing to keep in sync and is spoofable by anything that sets the variable.
+
+**Residual:** anyone who can write bead metadata can name a session id as a bead's `dispatch_session`; that already
+grants them `bd` access, so this adds no new capability beyond reaching that one worktree.
+
+**Tests:** `~/.claude` hooks, `test-bead-workspace.js` scenario 21 (dispatched allow in Bash and Edit, other session
+denied, same id denied in a foreign worktree, manual owner still confined, stop guard allows, `dispatch_session` intact).
+Hook change committed in `~/.claude` on branch `bead/bw-rdcs.15` (cf3161b).
