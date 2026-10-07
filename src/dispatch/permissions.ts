@@ -69,7 +69,9 @@ export function dispatchPermissionFlags(buildCommands: string[], handoffScript?:
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
   const handoff = handoffScript !== undefined && SCRIPT_PATH.test(handoffScript) ? [`Bash(node ${handoffScript}:*)`] : [];
   const build = buildCommands.map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
-  const denied = DENIED.flatMap((r) => [r, r.replace(/^Bash\(/, 'PowerShell(')]);
+  // The model runs a command through either shell, so each shell rule has a PowerShell twin (bw-pcvv E4, bw-qjxw.1).
+  const twinned = (rules: string[]) => rules.flatMap((r) => (r.startsWith('Bash(') ? [r, r.replace(/^Bash\(/, 'PowerShell(')] : [r]));
+  const denied = twinned(DENIED);
   const quote = (rules: string[]) => rules.map((r) => `"${r}"`).join(' ');
   let ask = '';
   if (askConfig !== undefined) {
@@ -78,7 +80,7 @@ export function dispatchPermissionFlags(buildCommands: string[], handoffScript?:
     }
     ask = ` --mcp-config "${askConfig}" --strict-mcp-config --permission-prompt-tool ${ASK_TOOL}`;
   }
-  return `--permission-mode manual --allowedTools ${quote([...ALLOWED, ...handoff, ...build])} --disallowedTools ${quote(denied)}${ask}`;
+  return `--permission-mode manual --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${ask}`;
 }
 
 export function parseFlags(flags: string): ParsedFlags {

@@ -853,3 +853,21 @@ nothing for that bead.
 **Not changed here.** The spec pages (conventions.md "dispatch-human on manual claims" and "Hooks and the existing claim
 conventions", docs/design/product.md:53, clean-install.md's inventory) still describe the global install. That is still what runs.
 The switchover (bw-rcxh.4) rewrites them when the install moves.
+
+## Allowed shell rules get PowerShell twins too (2026-10-07, bw-qjxw.1)
+
+**Question.** bw-pcvv twinned only the *deny* rules with `PowerShell(...)` and kept the allowlist as `Bash(...)` rules.
+Under `--permission-mode manual` an unlisted call becomes an ask. Should an allowed command run through PowerShell also
+skip the ask?
+
+**Chosen: yes (user, 2026-10-07).** Every `Bash(...)` allow (the fixed list, the shipped handoff script and each
+`beadweaver.lite.verifyCommands` entry) is emitted with a `PowerShell(...)` twin. Non-shell rules (`Read`, `Edit(./**)`, …)
+are unchanged. This widens what the bw-pcvv entry recorded: the same commands are allowed, through either shell.
+
+**Evidence.** The first real launch under `manual` (bw-demo `demo-ntallow`, session `3d431d71-…`) opened with
+`PowerShell: bd show demo-ntallow; git log --oneline -3; git status --short`, which became an ask although `Bash(bd show:*)`
+was allowed. On Windows the model often picks PowerShell, so without twins most allowlisted work would ask the human.
+
+**Revisit if** Claude Code starts matching one shell's rules against the other's commands, or if a PowerShell form of an
+allowed prefix turns out to let through more than the Bash form does. How Claude Code matches a PowerShell prefix rule
+against a chained command was not tested here.

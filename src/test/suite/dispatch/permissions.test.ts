@@ -38,6 +38,20 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     assert.throws(() => dispatchPermissionFlags([], undefined, 'C:/x/"; rm -rf ~/a.json'), /not usable/);
   });
 
+  test('bw-qjxw.1: every allowed Bash rule has a PowerShell twin (a session that picked PowerShell for bd show was asked)', () => {
+    const r = rules(dispatchPermissionFlags(['npm test'], 'C:/ext/scripts/dispatch/handoff.js', CONFIG));
+    const bash = r.allowed.filter((a) => a.startsWith('Bash('));
+    assert.ok(bash.length > 0);
+    for (const rule of bash) {
+      const twin = rule.replace(/^Bash\(/, 'PowerShell(');
+      assert.ok(r.allowed.includes(twin), `${twin} missing`);
+    }
+    for (const rule of ['PowerShell(bd show:*)', 'PowerShell(git commit:*)', 'PowerShell(npm test *)', 'PowerShell(node C:/ext/scripts/dispatch/handoff.js:*)']) {
+      assert.ok(r.allowed.includes(rule), `${rule} missing`);
+    }
+    assert.ok(!r.allowed.some((a) => /^PowerShell\((Read|Edit|Write)/.test(a)), 'only shell rules are twinned');
+  });
+
   test('bw-qjxw.1: the rule lists hold rules only, not the flags that follow them', () => {
     const r = rules(dispatchPermissionFlags([], undefined, CONFIG));
     assert.ok(r.disallowed.every((d) => /^(Bash|PowerShell)\(/.test(d)), r.disallowed.join(' | '));

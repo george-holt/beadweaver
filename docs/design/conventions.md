@@ -386,7 +386,9 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   directory, the bead's worktree, so an edit anywhere else is asked); read-only git plus `git add`
   and `git commit`; `bd show/list/ready`; `node <extension>/scripts/dispatch/handoff.js`; and each
   `beadweaver.lite.verifyCommands` entry (exact and with arguments; an entry that is not shell-inert
-  is left out, so asked). These run without an ask.
+  is left out, so asked). These run without an ask. Each `Bash(...)` allow also has a `PowerShell(...)` twin
+  (bw-qjxw.1, [decision](../decisions/process.md#allowed-shell-rules-get-powershell-twins-too-2026-10-07-bw-qjxw1)):
+  the first real session under `manual` ran `bd show` through PowerShell and was asked for it.
 - `beadweaver.lite.sessionCommand` receives the flags only where it contains `{permissions}`.
 - Answer questions… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)), as
   does a verify retry; the interactive *Connect…* terminal carries none (a human is attached there). An interactive
