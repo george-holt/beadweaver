@@ -68,15 +68,25 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
     }
   });
 
-  test("the webview clause matches a panel's real key (mainThreadWebview-<viewType>) and a sidebar view's bare id", () => {
+  // bw-wnss: VS Code's did-context-menu handler overlays exactly one webview key, `webviewId`, set to
+  // the bare viewType of a panel or the view id of a sidebar view. There is no `webview` key, and the
+  // mainThreadWebview- prefix exists only on the panel's editor input view type, not here.
+  test('every clause tests only webviewId, webviewSection and beadState', () => {
     for (const e of entries) {
-      const re = /webview =~ \/(.+?)\/ &&/.exec(e.when);
-      assert.ok(re, `${e.command}: no webview regex in ${e.when}`);
-      const rx = new RegExp(re![1]);
-      for (const key of ['mainThreadWebview-beadweaver.dispatch', 'mainThreadWebview-beadweaver.bead', 'beadweaver.dispatchStrip']) {
-        assert.ok(rx.test(key), `${e.command}: ${rx} does not match ${key}`);
+      const keys = [...e.when.matchAll(/([A-Za-z_.]+)\s*(?:==|!=|=~)/g)].map((m) => m[1]);
+      assert.deepStrictEqual(keys.filter((k) => !['webviewId', 'webviewSection', 'beadState'].includes(k)), [], `${e.command}: ${e.when}`);
+      assert.ok(keys.includes('webviewId'), `${e.command}: no webviewId clause in ${e.when}`);
+    }
+  });
+
+  test('the webviewId clause matches every Beadweaver webview id and no other extension\'s', () => {
+    const ids = ['beadweaver.bead', 'beadweaver.dispatch', 'beadweaver.dispatchStrip', 'beadweaver.drafts', 'beadweaver.issuesList', 'beadweaver.planning'];
+    for (const e of entries) {
+      const rx = new RegExp(/webviewId =~ \/(.+?)\/ &&/.exec(e.when)![1]);
+      for (const id of ids) {
+        assert.ok(rx.test(id), `${e.command}: ${rx} does not match ${id}`);
       }
-      assert.ok(!rx.test('mainThreadWebview-other.thing'), `${e.command} must not match other extensions' webviews`);
+      assert.ok(!rx.test('other.thing') && !rx.test('beadweaverX.thing'), `${e.command}: ${rx} must not match other extensions' webviews`);
     }
   });
 

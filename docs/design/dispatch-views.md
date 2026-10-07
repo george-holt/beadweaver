@@ -252,7 +252,8 @@ Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (lis
 slot and held strips, bead column) or the bead panel's header opens VS Code's native menu: Open Bead and
 Copy ID always; Sling for eligible beads; Attach for a live session (or a failed/yours bead, as the bead
 column's named fix); Relaunch, Open Diff and Hand Back for held beads in the matching state; Approve for
-a draft. Mechanism, state table and refusals: [decision](../decisions/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp).
+a draft. The items are scoped by the `webviewId` context key (the bare view type or view id of the
+webview that was right-clicked) together with the row's `webviewSection` and `beadState`. Mechanism, state table and refusals: [decision](../decisions/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp).
 New bead elements in the not-yet-built views adopt the same attribute (`beadContext.ts`).
 
 Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics tree; the id beside the title in the

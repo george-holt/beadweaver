@@ -758,7 +758,8 @@ or pid reuse produces a false live session (the file's `procStart` could disambi
 Every bead row, tile or header in a Beadweaver webview carries `data-vscode-context` =
 `{webviewSection:'bead', id, beadState, preventDefaultContextMenuItems:true}`
 ([beadContext.ts](../../src/views/beadContext.ts)); package.json contributes eight `webview/context`
-items whose `when` clauses test `webview =~ /^beadweaver\./ && webviewSection == 'bead' && beadState =~ /^(…)$/`.
+items whose `when` clauses test `webviewId =~ /^beadweaver\./ && webviewSection == 'bead' && beadState =~ /^(…)$/`
+(originally `webview =~`, a key VS Code never sets -- see the bw-wnss correction below).
 VS Code runs the chosen command with that object as its argument, so the commands read `.id` (the
 existing `idOf`) and the page posts nothing.
 
@@ -782,12 +783,30 @@ existing `idOf`) and the page posts nothing.
   own buttons and message handlers are unchanged.
 - **Menu titles carry the "Beadweaver:" prefix**, as every command title does; no `shortTitle` is used.
 
-**Correction (2026-10-05, bw-vpwn): the menus never showed.** For a `WebviewPanel` VS Code sets the `webview` context key to
+**Correction (2026-10-05, bw-vpwn; its diagnosis was wrong, see bw-wnss below): the menus never showed.** For a `WebviewPanel` VS Code sets the `webview` context key to
 `mainThreadWebview-<viewType>`, not the bare view type, so `webview =~ /^beadweaver\./` matched nothing and every
 item stayed hidden. Clauses are now `/^(mainThreadWebview-)?beadweaver\./` (the optional prefix also covers the sidebar
 strip, a webview *view* with its bare id); a test runs each clause's regex against both key shapes. Same bead: the tree
 views' right-click menu had only Copy Bead ID because the other actions were `inline` group (icons only), so they now
 also appear as right-click entries, and `openBead` reads its bead through `idOf` so it works on an Issues tree node.
+
+**Correction (2026-10-07, bw-wnss): the key is `webviewId`, and there is no `webview` key.** bw-vpwn's prefix fix
+still matched nothing, because no `webview` context key exists for these menus. In the installed VS Code 1.140.0 and
+1.141.0 (`resources/app/out/vs/workbench/workbench.desktop.main.js`), the webview element's `did-context-menu` handler
+builds the menu's context as `createOverlay([...Object.entries(g.context), [pls, this.providedViewType]])` with
+`var pls="webviewId"`, and passes the command `getActionsContext:()=>({...g.context, webview:this.providedViewType})`
+-- so `webview` is a property of the command's *argument* (which `idOf` ignores, reading `.id`), never a context key.
+`providedViewType` is bare: `$createWebviewPanel` calls `openWebview({providedViewType:i, …},
+this.webviewPanelViewType.fromExternal(i), …)`, and only the second argument, the editor input's view type, carries
+`mainThreadWebview-` (`fromExternal(o){return this.prefix+o}`; VS Code's own editor ids such as
+`mainThreadWebview-simpleBrowser.view` show that shape, and it is the shape bw-vpwn mistook for this key). Even
+`activeWebviewPanelId` is bare: `getWebviewId` returns `t?.webview.providedViewType`. A webview view passes
+`providedViewType:this.id`. All six Beadweaver ids are bare `beadweaver.*` (`VIEW_TYPE` in `src/views/*Panel.ts`,
+`DISPATCH_STRIP_VIEW_ID`). The page side was also checked: `pre/index.html`'s `contextmenu` listener returns early only
+if `e.defaultPrevented`, and no Beadweaver page listens for `contextmenu`. Clauses are now `webviewId =~ /^beadweaver\./`;
+`beadContext.test.ts` fails if a clause tests any key other than `webviewId`, `webviewSection` and `beadState`, or if
+its regex misses one of the six ids. The lesson for the next one: read the key from the code that sets it, not from a
+similar-looking name elsewhere in VS Code.
 
 Not verified here: the native menu itself. The extension-host suite cannot open a webview context menu,
 so what is tested is the attribute on each page, the table-to-package.json mirror, and the commands'
