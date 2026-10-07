@@ -764,7 +764,7 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
   scope, and splitting it off would keep one global hook in every project for this project's sake, the cost the user
   objected to. The harm in the 2026-10-06 incident fell on bead-workflow sessions working the store. Those run in kit
   repos, where the guard still fires. Since bw-chny, `checkStore` (`:576-581`) also refuses dispatch on a mismatch. That
-  detection did not exist when row `:414` was written. Which session wrote `~/.beads/config.yaml:68` is not recorded
+  detection did not exist when row `:414` was written. Which session wrote the `dolt.shared-server: true` line in the trigger (`:382`) is not recorded
   (*UNVERIFIED* whether it was a kit-repo session). **Revisit if** a store change from a non-kit session recurs. The
   store guard alone can be installed globally again without the rest of the kit.
 - **bw-akka "Lite to Gas City or Gas Town", "Stay global"** (#1-#10, #13 of the inventory; `:474`, "they guard Claude
@@ -806,8 +806,10 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
   - bw-efzs (`:622-625`): `~/.claude/hooks/lib/git-workspace.js` `ensureWorktreesIgnored()` writes `.beads/worktrees/`
     into `.git/info/exclude` "for every other project", so repos using the claim hook stop listing worktrees as
     untracked. The rationale is tied to the claim hook creating worktrees, and it moves with it: the function ships in
-    the kit and runs in every kit repo. A repo without the kit gets no bead worktrees, so it does not need the
-    exclude.
+    the kit and runs in every kit repo. A repo without the kit loses it, and can still get bead worktrees: the
+    dispatcher creates them itself (`src/dispatch/beadWorkspaces.ts:68`, `:72`) and writes no exclude. That gap
+    already exists today for a customer without the author's hooks. The dispatcher takes over bw-efzs's rule there:
+    bw-rggx.
 - **bw-zywh.4** (`:213-220`): the global claim script adds `dispatch-human` because "the claim script is the only place
   every claim passes through". That still holds in a kit repo. The label moves with the claim script into the kit,
   and a kit config key (`dispatchHumanLabel`) replaces bd config `dispatch.human_label` as the switch. Outside a kit
