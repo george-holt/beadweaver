@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { BackendError, Issue } from '../../../backend/types';
 import { DispatchActions, ActionsBackend, ActionsUi } from '../../../dispatch/actions';
-import { LaunchResult, RelaunchResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
+import { ConnectResult, LaunchResult, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
 
@@ -20,6 +20,15 @@ class FakeLauncher {
   async relaunch(id: string): Promise<RelaunchResult> {
     this.calls.push(`relaunch ${id}`);
     return { launched: true };
+  }
+  resumeResult: ResumeResult = { resumed: true };
+  async resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult> {
+    this.calls.push(`resume ${id} ${kind} ${text}`);
+    return this.resumeResult;
+  }
+  async connect(id: string): Promise<ConnectResult> {
+    this.calls.push(`connect ${id}`);
+    return { connected: true };
   }
   async takeover(id: string): Promise<TakeoverResult> {
     this.calls.push(`takeover ${id}`);
@@ -398,4 +407,52 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(r, { ok: true, changed: [] });
     assert.deepStrictEqual(backend.writes, []);
   });
+
+  test('bw-rdcs.8 answer: resumes the session with the text, then records it in the notes and reads it back; the views refresh', async () => {
+    const { launcher, backend, actions, refreshes } = make(bead('bw-q', { status: 'in_progress', labels: ['dispatch-needs-input'] }));
+    assert.deepStrictEqual(await actions.answer('bw-q', '  Use port 8080 '), { resumed: true });
+    assert.deepStrictEqual(launcher.calls, ['resume bw-q answer Use port 8080']);
+    assert.deepStrictEqual(backend.writes, ['note']);
+    assert.ok(backend.issue.notes?.includes('Use port 8080') && /answer/i.test(backend.issue.notes));
+    assert.ok(refreshes() > 0);
+  });
+
+  test('bw-rdcs.8 answer refused by the launcher (cap, wrong state, ...) writes no note and returns the refusal', async () => {
+    const { launcher, backend, actions } = make(bead('bw-q', { labels: ['dispatch-needs-input'] }));
+    launcher.resumeResult = { resumed: false, reason: 'cap', message: '2 of 2 sessions already running' };
+    assert.deepStrictEqual(await actions.answer('bw-q', 'x'), launcher.resumeResult);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('bw-rdcs.8 answer whose note does not read back is an error, not success', async () => {
+    const { backend, actions } = make(bead('bw-q', { labels: ['dispatch-needs-input'] }));
+    backend.ignore = 'note';
+    await assert.rejects(actions.answer('bw-q', 'Use port 8080'), (e: BackendError) => e.kind === 'bad-output');
+  });
+
+  test('bw-rdcs.8 sendBack: resumes with the instructions and notes them as sent back', async () => {
+    const { launcher, backend, actions } = make(bead('bw-m', { status: 'in_progress', labels: ['dispatch-needs-merge'] }));
+    assert.deepStrictEqual(await actions.sendBack('bw-m', 'Handle the empty list'), { resumed: true });
+    assert.deepStrictEqual(launcher.calls, ['resume bw-m sendBack Handle the empty list']);
+    assert.ok(/sent back/i.test(backend.issue.notes ?? '') && backend.issue.notes!.includes('Handle the empty list'));
+  });
+
+  test('bw-rdcs.8 connect delegates to the launcher and writes nothing', async () => {
+    const { launcher, backend, actions } = make();
+    assert.deepStrictEqual(await actions.connect('bw-f'), { connected: true });
+    assert.deepStrictEqual(launcher.calls, ['connect bw-f']);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('bw-rdcs.8 question: the session question for needs-input, the verify failure for failed', async () => {
+    const asked = make(bead('bw-q', { labels: ['dispatch-needs-input'], metadata: { question: 'Which port?' } }));
+    assert.deepStrictEqual(await asked.actions.question('bw-q'), { kind: 'question', text: 'Which port?' });
+    const failed = make(bead('bw-f', { labels: ['dispatch-failed'], metadata: { verify: JSON.stringify({ reason: 'rerun: npm test exit 1' }), failure_reason: 'old' } }));
+    assert.deepStrictEqual(await failed.actions.question('bw-f'), { kind: 'verify', text: 'rerun: npm test exit 1' });
+    const reasonOnly = make(bead('bw-f', { labels: ['dispatch-failed'], metadata: { failure_reason: 'boom' } }));
+    assert.deepStrictEqual(await reasonOnly.actions.question('bw-f'), { kind: 'verify', text: 'boom' });
+    const neither = make(bead('bw-x', { labels: ['dispatch-running'] }));
+    assert.strictEqual(await neither.actions.question('bw-x'), undefined);
+  });
+
 });

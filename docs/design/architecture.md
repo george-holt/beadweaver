@@ -296,8 +296,9 @@ emits a bare JSON object, unlike `bd update`'s array) and reads the bead back to
 reached through `beadweaver.answerQuestion` (an InputBox) on a Needs-you tree row. `gitBranchDiff`
 moved to `beadMenuActions.ts`, used by `beadweaver.diffBead` (which the Dispatch panel's "Open
 diff" action now runs directly, with the bead's id, instead of opening the retired tab). Keys are
-in [conventions.md](conventions.md#inbox-inputs). *(not built)*: the relaunch after an answer
-(dispatcher; the label is left as is).
+in [conventions.md](conventions.md#inbox-inputs). Since bw-rdcs.8 `DispatchActions.answer` resumes the session first
+(`Launcher.resume`) and then calls `answerQuestion` to record the answer; see
+[conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
 ## Queue and Sessions trees (bw-bhmc.4; first built as the Queue tab, bw-1vx.4)
 
 Built: two sidebar trees in the Beadweaver container, *Queue* and *Sessions*, over the shared
@@ -321,15 +322,18 @@ re-derives on a snapshot change, a session change or a settings change. The tree
 - **Commands**, each usable from the palette with no webview open (a ranked QuickPick over the model's
   candidates, or the tree item's own bead): Sling Next Eligible Bead (`slingNext`), Sling Bead…
   (`launchBead`), Attach to Session… (`takeOverBead`), Relaunch… (`relaunchBead`), Hand Back Bead…
-  (`handBackBead`), Show Bead… (`showBead`), Refresh (`refreshDispatch`). The UI verb is Sling; the
+  (`handBackBead`), Answer Questions… (`answerQuestion`), Send Back… (`sendBackBead`), Connect to Session…
+  (`connectBead`), Show Bead… (`showBead`), Refresh (`refreshDispatch`). The UI verb is Sling; the
   command ids of the first two did not change. All writes go through `DispatchActions`
   ([actions.ts](../../src/dispatch/actions.ts)).
 - **Sling** passes the bead's position in the queue as the sling record's `rank`. The score breakdown
   is not recorded: the model has no score until planner judgments exist (phase 6).
 - **Relaunch** is `Launcher.relaunch`: a new `/bw-dispatch` session for a session-lost bead
-  (`dispatch-running`, no live terminal; it already holds its slot) or an answered one
-  (`dispatch-needs-input`, which swaps to `dispatch-running` and is cap-checked). It opens in the bead's
-  `git_worktree_path` and writes no new sling record.
+  (`dispatch-running`, no live terminal; it already holds its slot). It opens in the bead's
+  `git_worktree_path` and writes no new sling record. An answered bead is no longer relaunched: **Answer
+  questions…** / **Send back…** (`Launcher.resume`, background `claude -p --resume`) and **Connect…**
+  (`Launcher.connect` → `SessionTerminals.connect`, a plain terminal that is not a session) are described in
+  [conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
 - **Hand back** asks for confirmation, then an optional note (Esc cancels, empty means none), removes
   every `dispatch-*` label and `failure_reason`, appends the note, and reads the bead back, failing
   loudly if any of it is still there. It does not change the bead's status; see the
@@ -383,8 +387,8 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   with inheritance, state chip, id/type/epic, the gate strip (deps, label, criteria), the reason, the
   unblock path (Start now, In flight, Gated, Also blocked), and the action that names the fix, then Open
   details, which opens the bead tab. Fixes by state: In session → Attach to session; Session lost →
-  Relaunch, Hand back; Needs input → Answer; Failed → Open handoff, Take over, Hand back; Awaiting merge →
-  Open diff; Yours → Open terminal; eligible → Sling now; gated → Write acceptance criteria or
+  Relaunch, Connect…, Hand back; Needs input → Answer questions…, Connect…; Failed → Open handoff, Answer
+  questions…, Take over, Connect…, Hand back; Awaiting merge → Open diff, Send back…, Connect…; Yours → Open terminal; eligible → Sling now; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
 - **Width:** three columns above 1200 px, two at 1200 px or less (the epic list becomes a dropdown), one at
   800 px or less.

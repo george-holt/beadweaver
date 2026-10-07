@@ -100,6 +100,17 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     this.changed();
   }
 
+  /**
+   * Connect (bw-rdcs.8): a plain visible terminal running `command` in `cwd`. Deliberately not registered as the
+   * bead's session: it is not named `bead <id>` (so `adopt` ignores it) and its end reports nothing, so closing it
+   * triggers no push or verify.
+   */
+  connect(beadId: string, command: string, cwd: string): void {
+    const terminal = this.window.create({ name: `connect ${beadId}`, cwd });
+    terminal.show();
+    terminal.sendText(command);
+  }
+
   /** Run the session as a background process (no terminal); its exit reports the session ended. */
   startProcess(beadId: string, command: string, cwd: string): void {
     if (!this.runner) {

@@ -126,11 +126,11 @@ suite('buildDispatchView: bead column', () => {
   });
 
   test('the action that names the fix, for each §4.1 state', () => {
-    assert.deepStrictEqual(kinds('bw-run'), ['attach']);
-    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'handBack']);
-    assert.deepStrictEqual(kinds('bw-input'), ['answer', 'handBack']);
-    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'attach', 'handBack']);
-    assert.deepStrictEqual(kinds('bw-merge'), ['openDiff', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-run'), ['attach', 'connect']);
+    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'connect', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-input'), ['answer', 'connect', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'answer', 'attach', 'connect', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-merge'), ['openDiff', 'sendBack', 'connect', 'handBack']);
     assert.deepStrictEqual(kinds('bw-yours'), ['attach', 'handBack']);
     assert.deepStrictEqual(kinds('bw-out'), []);
   });
@@ -139,7 +139,7 @@ suite('buildDispatchView: bead column', () => {
     const label = (id: string) => column(id).actions[0]?.label;
     assert.strictEqual(label('bw-run'), 'Attach to session');
     assert.strictEqual(label('bw-lost'), 'Relaunch');
-    assert.strictEqual(label('bw-input'), 'Answer');
+    assert.strictEqual(label('bw-input'), 'Answer questions…');
     assert.strictEqual(label('bw-fail'), 'Open handoff');
     assert.strictEqual(label('bw-merge'), 'Open diff');
     assert.strictEqual(label('bw-yours'), 'Open terminal');

@@ -102,13 +102,15 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('sling'), model().queue);
   });
 
-  test('attach offers only beads with a live session; relaunch only session-lost and needs-input ones', () => {
+  test('attach offers only beads with a live session; relaunch only session-lost ones (an answered bead is resumed by Answer questions…, bw-rdcs.8)', () => {
     assert.deepStrictEqual(ids('attach'), ['bw-run']);
-    assert.deepStrictEqual(ids('relaunch'), ['bw-lost', 'bw-input']);
+    assert.deepStrictEqual(ids('relaunch'), ['bw-lost']);
   });
 
-  test('answer offers only beads waiting on an answer', () => {
-    assert.deepStrictEqual(ids('answer'), ['bw-input']);
+  test('answer offers beads waiting on an answer and beads whose verify failed; send back only beads ready to merge; connect every state with a session to connect to', () => {
+    assert.deepStrictEqual(ids('answer'), ['bw-input', 'bw-fail']);
+    assert.deepStrictEqual(ids('sendBack'), ['bw-merge']);
+    assert.deepStrictEqual(ids('connect'), ['bw-run', 'bw-lost', 'bw-input', 'bw-fail', 'bw-merge']);
   });
 
   test('diff offers only beads awaiting merge; approve only drafts', () => {

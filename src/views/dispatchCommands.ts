@@ -14,8 +14,6 @@ export interface CommandDeps {
   /** Expand and select `id` in the Epics tree; false when it does not show it. */
   revealEpic(id: string): Promise<boolean>;
   refresh(): void;
-  /** Record `text` as the human's answer in the bead's notes and read it back (`answerQuestion`). */
-  answer(id: string, text: string): Promise<void>;
   /** Approve `id` if a fresh read still shows it a draft (`approveDraft`). */
   approve(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /** Show the diff of the branch `id` records now, if a fresh read still shows it awaiting merge (`diffBead`). */
@@ -46,9 +44,11 @@ const RANK_KEY = 'ranking.epicMode';
 const NOTHING: Record<CandidateKind, string> = {
   sling: 'No eligible beads to sling.',
   attach: 'No bead has a live session to attach to.',
-  relaunch: 'No bead is session-lost or waiting on an answer.',
+  relaunch: 'No bead is session-lost.',
   handBack: 'No bead is held by the dispatcher.',
-  answer: 'No bead is waiting on an answer.',
+  answer: 'No bead is waiting on an answer or has a failed verify.',
+  sendBack: 'No bead is ready to merge.',
+  connect: 'No bead has a session to connect to.',
   diff: 'No bead is awaiting merge.',
   approve: 'No drafts to approve.',
   show: 'No beads.',
@@ -211,17 +211,49 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       if (!id) {
         return;
       }
-      const text = await vscode.window.showInputBox({ title: `Answer ${id}`, prompt: 'Your answer is appended to the notes of the bead; relaunch the session to continue.', ignoreFocusOut: true });
-      if (text === undefined) {
+      const asked = await actions.question(id).catch(() => undefined);
+      if (!asked) {
+        void vscode.window.showWarningMessage(`Answer questions ${id}: it is not waiting on an answer or a failed verify`);
         return;
       }
-      try {
-        await deps.answer(id, text);
-        void vscode.window.showInformationMessage(`Answer recorded in the notes of ${id}.`);
-      } catch (err) {
-        void vscode.window.showErrorMessage(`Answer to ${id} failed: ${(err as Error).message}`);
-      } finally {
-        deps.refresh();
+      const shown = asked.text === '' ? '(the session left no text)' : asked.text.length > 600 ? `${asked.text.slice(0, 600)}…` : asked.text;
+      const text = await vscode.window.showInputBox({
+        title: `Answer questions: ${id}`,
+        prompt: `${asked.kind === 'question' ? 'The session asks' : 'Verify failed'}: ${shown}`,
+        placeHolder: 'Your answer resumes the same session',
+        ignoreFocusOut: true,
+      });
+      if (text !== undefined) {
+        await run('Not resumed:', id, async () => {
+          const r = await actions.answer(id, text);
+          return r.resumed ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('sendBackBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'sendBack', 'Send back which bead?');
+      if (!id) {
+        return;
+      }
+      const text = await vscode.window.showInputBox({
+        title: `Send back: ${id}`,
+        prompt: 'What should the session change? It resumes in the same worktree and is verified again when it exits.',
+        ignoreFocusOut: true,
+      });
+      if (text !== undefined) {
+        await run('Not sent back:', id, async () => {
+          const r = await actions.sendBack(id, text);
+          return r.resumed ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('connectBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'connect', 'Connect to which session?');
+      if (id) {
+        await run('Not connected:', id, async () => {
+          const r = await actions.connect(id);
+          return r.connected ? { ok: true } : { ok: false, message: r.message };
+        });
       }
     }),
     reg('copyBeadId', async (arg?: BeadArg) => {

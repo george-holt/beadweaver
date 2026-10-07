@@ -1090,3 +1090,21 @@ session first, `beadweaver.lite.verifyRetries` times (default 1, `0` disables), 
   is applied to the session-end verify only; the merge queue's failed re-check is unchanged.
 - Considered and rejected: a retry for a handoff-less failed bead is allowed (the session may simply have exited early), which is
   why only the two explicit outcomes are excluded.
+
+## Answer, Send back and Connect resume the bead's own session (2026-10-07, bw-rdcs.8)
+
+Decision (bw-dafz #3, #6, #9): the human reaches a session only through three verbs on the bead and session entities, and none of them
+takes ownership away from the system except by an explicit takeover.
+
+- *Answer questions…* (needs-input, or a failed verify) and *Send back…* (ready to merge) resume the recorded `dispatch_session` in the
+  background (`claude -p <permission flags> --resume <id> "<prompt>"`, the retry mechanism) and move the bead to `dispatch-running`, so the
+  normal exit path (push, verify, retry) applies again. *Connect…* opens `claude --resume <id>` in a visible terminal and writes nothing.
+- The separate *Relaunch* of an answered bead is superseded and removed; *Relaunch* stays for session-lost beads (a fresh `/bw-dispatch`
+  session, since no answer exists to resume with).
+- User text is reduced to retry.ts's inert character set before it enters the command line; the exact text is kept in the bead's notes. A
+  consequence: apostrophes, quotes and newlines in an answer are dropped from the prompt the session sees.
+- Considered and rejected: passing the text through a file or stdin (a larger change to the process runner, with no current need); resetting
+  the retry budget on a human answer (kept as is, so a bead the human sends back and that fails again is Stuck after the normal retry).
+- Connect is a plain terminal named `connect <id>`, not a registered session, so closing it triggers no push or verify even while the
+  background session of the same bead is live.
+

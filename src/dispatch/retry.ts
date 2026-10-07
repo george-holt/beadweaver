@@ -21,7 +21,7 @@ export type RetryOutcome = { retried: true; attempt: number } | { retried: false
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 /** The failure as one inert line: the command goes through a shell, so only a plain character set survives. */
-function inert(reason: string): string {
+export function inert(reason: string): string {
   return reason.replace(/[^A-Za-z0-9 .,:;_/()=+@#-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500);
 }
 
@@ -36,7 +36,7 @@ function failureReason(raw: unknown): string {
 const refuse = (reason: RetryRefusal, message: string): RetryOutcome => ({ retried: false, reason, message });
 
 /** A claude session id is a UUID; it goes into a command line, so nothing else is accepted. */
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Send a failed verify back to the bead's own session, if the budget allows: records the attempt

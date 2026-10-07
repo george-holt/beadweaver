@@ -173,7 +173,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'handBack' | 'answer' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
+export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'handBack' | 'answer' | 'sendBack' | 'connect' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -492,17 +492,18 @@ function fixLabel(b: DispatchItem): string | undefined {
 /** The action that names the fix (§4.1 for held beads; the failing gate or first blocker for the rest). */
 function actionsOf(i: DispatchItem): PanelAction[] {
   const handBack: PanelAction = { kind: 'handBack', label: 'Hand back' };
+  const connect: PanelAction = { kind: 'connect', label: 'Connect…' };
   switch (i.state) {
     case 'in-session':
-      return [{ kind: 'attach', label: 'Attach to session' }];
+      return [{ kind: 'attach', label: 'Attach to session' }, connect];
     case 'session-lost':
-      return [{ kind: 'relaunch', label: 'Relaunch' }, handBack];
+      return [{ kind: 'relaunch', label: 'Relaunch' }, connect, handBack];
     case 'needs-input':
-      return [{ kind: 'answer', label: 'Answer' }, handBack];
+      return [{ kind: 'answer', label: 'Answer questions…' }, connect, handBack];
     case 'failed':
-      return [{ kind: 'openDetails', label: 'Open handoff' }, { kind: 'attach', label: 'Take over' }, handBack];
+      return [{ kind: 'openDetails', label: 'Open handoff' }, { kind: 'answer', label: 'Answer questions…' }, { kind: 'attach', label: 'Take over' }, connect, handBack];
     case 'awaiting-merge':
-      return [{ kind: 'openDiff', label: 'Open diff' }, handBack];
+      return [{ kind: 'openDiff', label: 'Open diff' }, { kind: 'sendBack', label: 'Send back…' }, connect, handBack];
     case 'yours':
       return [{ kind: 'attach', label: 'Open terminal' }, handBack];
     case 'outside':

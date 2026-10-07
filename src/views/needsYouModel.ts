@@ -23,9 +23,9 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
 const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
   'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: relaunch or hand back', icon: 'debug-disconnect', color: 'charts.yellow' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
-  failed: { label: 'Failed', hint: 'Verify failed or the session failed', icon: 'error', color: 'errorForeground' },
-  'needs-input': { label: 'Needs input', hint: 'The session asked a question', icon: 'question', color: 'charts.yellow' },
-  'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge', icon: 'git-merge', color: 'charts.purple' },
+  failed: { label: 'Failed', hint: 'Verify failed or the session failed: answer questions to resume its session, or connect', icon: 'error', color: 'errorForeground' },
+  'needs-input': { label: 'Needs input', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },
+  'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge, or send it back with new instructions', icon: 'git-merge', color: 'charts.purple' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed', icon: 'git-merge', color: 'charts.orange' },
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there: remove it', icon: 'trash', color: 'charts.yellow' },
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },

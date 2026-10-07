@@ -17,8 +17,10 @@ import {
   DISPATCH_COMMAND,
   encodeSling,
   isDispatchLabel,
+  LABEL_FAILED,
   LABEL_HUMAN,
   LABEL_NEEDS_INPUT,
+  LABEL_NEEDS_MERGE,
   LABEL_RUNNING,
   META_DISPATCH_SESSION,
   META_RETRY_COUNT,
@@ -26,6 +28,7 @@ import {
   SlingRecord,
 } from './conventions';
 import { checkEligibility } from './eligibility';
+import { inert, SESSION_ID } from './retry';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'setStatus'>;
 
@@ -34,6 +37,8 @@ export interface SessionTerminals {
   open(beadId: string, command: string, cwd?: string): void;
   /** Run the session as a background process in `cwd`, with no terminal (bw-rdcs.2). May throw. */
   startProcess(beadId: string, command: string, cwd: string): void;
+  /** Open a plain, visible terminal running `command` in `cwd` (Connect, bw-rdcs.8): not a session, so its end triggers nothing. May throw. */
+  connect(beadId: string, command: string, cwd: string): void;
   focus(beadId: string): boolean;
   /** Whether the bead has a session terminal that has not ended. */
   isLive(beadId: string): boolean;
@@ -53,7 +58,7 @@ export interface BeadWorkspaces {
 }
 
 export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed';
-export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'cap' | 'command-shadowed';
+export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed';
 export type TakeoverRefusal = 'not-dispatched' | 'no-terminal';
 
 /** What the dispatch model knew when it picked this bead; recorded in the sling record. */
@@ -63,6 +68,10 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
 export type LaunchResult = { launched: true; recordError?: string } | { launched: false; reason: LaunchRefusal; message: string };
 /** A relaunch writes no sling record: the bead keeps the one from its first launch. */
 export type RelaunchResult = { launched: true } | { launched: false; reason: RelaunchRefusal; message: string };
+export type ResumeKind = 'answer' | 'sendBack';
+export type ResumeRefusal = 'not-resumable' | 'empty-text' | 'custom-command' | 'session-live' | 'no-session' | 'no-worktree' | 'cap';
+export type ResumeResult = { resumed: true } | { resumed: false; reason: ResumeRefusal; message: string };
+export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'no-session' | 'no-worktree'; message: string };
 export type TakeoverResult = { tookOver: true } | { tookOver: false; reason: TakeoverRefusal; message: string };
 
 /** The id goes into a shell command line, so it must be inert (and not read as a flag). */
@@ -99,10 +108,35 @@ export class Launcher {
     return this.serialized(() => this.doLaunch(id, context));
   }
 
-  /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal) or answered (`dispatch-needs-input`). */
+  /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal). An answered bead is resumed by `resume` (bw-rdcs.8). */
   async relaunch(id: string): Promise<RelaunchResult> {
     safeId(id);
     return this.serialized(() => this.doRelaunch(id));
+  }
+
+  /**
+   * Answer questions… / Send back… (bw-rdcs.8): resume the bead's own recorded session, in the background,
+   * with the human's text. The bead returns to `dispatch-running`, so verify runs again when the session exits.
+   * The text is reduced to an inert character set (the same rule as a retry) before it goes into the command line.
+   */
+  async resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult> {
+    safeId(id);
+    return this.serialized(() => this.doResume(id, kind, text));
+  }
+
+  /** Connect… (bw-rdcs.8): `claude --resume <session>` in a visible terminal in the bead's worktree; writes nothing. */
+  async connect(id: string): Promise<ConnectResult> {
+    safeId(id);
+    const issue = await this.backend.show(id);
+    const found = resumable(issue);
+    if (issue.status === 'closed') {
+      return { connected: false, reason: 'not-connectable', message: `${id} is closed` };
+    }
+    if (!found.ok) {
+      return { connected: false, reason: found.reason, message: found.message };
+    }
+    this.terminals.connect(id, `claude --resume ${found.session}`, found.cwd);
+    return { connected: true };
   }
 
   async takeover(id: string): Promise<TakeoverResult> {
@@ -179,35 +213,14 @@ export class Launcher {
     if (shadowed.length > 0) {
       return refuseRelaunch('command-shadowed', shadowed.join('; '));
     }
-    const [issue, all] = await Promise.all([this.backend.show(id), this.backend.list()]);
-    const labels = issue.labels ?? [];
-    const lost = labels.includes(LABEL_RUNNING);
-    const answered = labels.includes(LABEL_NEEDS_INPUT);
-    if (issue.status === 'closed' || (!lost && !answered)) {
-      return refuseRelaunch('not-relaunchable', `${id} is not session-lost or waiting on an answer (use Hand Back or Attach)`);
+    const issue = await this.backend.show(id);
+    if (issue.status === 'closed' || !(issue.labels ?? []).includes(LABEL_RUNNING)) {
+      return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Answer questions, Send back or Hand Back)`);
     }
     if (this.terminals.isLive(id)) {
       return refuseRelaunch('session-live', `${id} still has a live session`);
     }
-    if (!lost) {
-      const max = this.maxSessions();
-      const running = all.filter((b) => isHeld(b) && b.labels?.includes(LABEL_RUNNING)).length;
-      if (running >= max) {
-        return refuseRelaunch('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
-      }
-      // Add before removing: the bead is never briefly without a dispatch label.
-      await this.backend.addLabel(id, LABEL_RUNNING);
-      await this.backend.removeLabel(id, LABEL_NEEDS_INPUT);
-    }
-    try {
-      this.terminals.open(id, this.commandFor(id), worktreeOf(issue));
-    } catch (err) {
-      if (!lost) {
-        await this.backend.addLabel(id, LABEL_NEEDS_INPUT);
-        await this.backend.removeLabel(id, LABEL_RUNNING);
-      }
-      throw err;
-    }
+    this.terminals.open(id, this.commandFor(id), worktreeOf(issue));
     return { launched: true };
   }
 
@@ -224,6 +237,46 @@ export class Launcher {
     return sessionId === undefined
       ? `claude "/${DISPATCH_COMMAND} ${id}"`
       : `claude -p ${this.permissionFlags()} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}"`;
+  }
+
+  private async doResume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult> {
+    const said = inert(text);
+    if (said === '') {
+      return refuseResume('empty-text', kind === 'answer' ? 'The answer is empty' : 'The instructions are empty');
+    }
+    if (this.sessionCommand() !== undefined) {
+      return refuseResume('custom-command', 'A custom beadweaver.lite.sessionCommand cannot be resumed; connect to the session instead');
+    }
+    const [issue, all] = await Promise.all([this.backend.show(id), this.backend.list()]);
+    const from = (issue.labels ?? []).find((l) => RESUME_FROM[kind].includes(l));
+    if (issue.status === 'closed' || from === undefined) {
+      const what = kind === 'answer' ? 'waiting on an answer or failed verify' : 'ready to merge';
+      return refuseResume('not-resumable', `${id} is not ${what}`);
+    }
+    const found = resumable(issue);
+    if (!found.ok) {
+      return refuseResume(found.reason, found.message);
+    }
+    if (this.terminals.isLive(id)) {
+      return refuseResume('session-live', `${id} still has a live session`);
+    }
+    const max = this.maxSessions();
+    const running = all.filter((b) => isHeld(b) && b.labels?.includes(LABEL_RUNNING)).length;
+    if (running >= max) {
+      return refuseResume('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
+    }
+    const prompt = promptFor(kind, from, said);
+    // Add before removing: the bead is never briefly without a dispatch label.
+    await this.backend.addLabel(id, LABEL_RUNNING);
+    await this.backend.removeLabel(id, from);
+    try {
+      this.terminals.startProcess(id, `claude -p ${this.permissionFlags()} --resume ${found.session} "${prompt}"`, found.cwd);
+    } catch (err) {
+      await this.backend.addLabel(id, from);
+      await this.backend.removeLabel(id, LABEL_RUNNING);
+      throw err;
+    }
+    return { resumed: true };
   }
 
   private async doTakeover(id: string): Promise<TakeoverResult> {
@@ -257,6 +310,35 @@ function refuse(reason: LaunchRefusal, message: string): LaunchResult {
 
 function refuseRelaunch(reason: RelaunchRefusal, message: string): RelaunchResult {
   return { launched: false, reason, message };
+}
+
+const RESUME_FROM: Record<ResumeKind, string[]> = { answer: [LABEL_NEEDS_INPUT, LABEL_FAILED], sendBack: [LABEL_NEEDS_MERGE] };
+
+/** The recorded session id and worktree of a bead, if it has usable ones. The id goes into a command line: only a UUID is accepted. */
+function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok: false; reason: 'no-session' | 'no-worktree'; message: string } {
+  const session = String(b.metadata?.[META_DISPATCH_SESSION] ?? '').trim();
+  if (!SESSION_ID.test(session)) {
+    return { ok: false, reason: 'no-session', message: `${b.id} records no resumable session (${META_DISPATCH_SESSION})` };
+  }
+  const cwd = worktreeOf(b);
+  if (cwd === undefined) {
+    return { ok: false, reason: 'no-worktree', message: `${b.id} records no git_worktree_path to resume in` };
+  }
+  return { ok: true, session, cwd };
+}
+
+function promptFor(kind: ResumeKind, from: string, said: string): string {
+  const tail = 'Continue in this worktree, commit, and write the handoff again.';
+  if (kind === 'sendBack') {
+    return `The human reviewed your work and sent it back for rework. Instructions: ${said} ${tail}`;
+  }
+  return from === LABEL_FAILED
+    ? `Verification of this bead failed and the human has answered. Answer: ${said} ${tail}`
+    : `The human answered your question. Answer: ${said} ${tail}`;
+}
+
+function refuseResume(reason: ResumeRefusal, message: string): ResumeResult {
+  return { resumed: false, reason, message };
 }
 
 /** The directory a held bead's earlier session worked in; undefined for a bead that has none yet. */

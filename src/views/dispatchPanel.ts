@@ -28,6 +28,8 @@ const COMMAND: Record<Exclude<ActionKind, 'select'>, { command: string; withId: 
   relaunch: { command: 'beadweaver.relaunchBead', withId: true },
   handBack: { command: 'beadweaver.handBackBead', withId: true },
   answer: { command: 'beadweaver.answerQuestion', withId: true },
+  sendBack: { command: 'beadweaver.sendBackBead', withId: true },
+  connect: { command: 'beadweaver.connectBead', withId: true },
   openDiff: { command: 'beadweaver.diffBead', withId: true },
   openDetails: { command: 'beadweaver.openBead', withId: true },
   openDrafts: { command: 'beadweaver.openDrafts', withId: false },

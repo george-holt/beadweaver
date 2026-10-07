@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { ProcessRunner, SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
+import { ProcessRunner, SessionRegistry, TerminalWindow, beadIdOfTerminalName } from '../../../dispatch/sessions';
 
 class FakeTerminal {
   shown = 0;
@@ -188,5 +188,31 @@ suite('SessionRegistry background processes (bw-rdcs.2)', () => {
     const { r } = makeBg();
     r.startProcess('bw-a', 'c', '/wt');
     assert.strictEqual(r.focus('bw-a'), false);
+  });
+});
+
+suite('SessionRegistry.connect (bw-rdcs.8)', () => {
+  test('AC3: opens a shown terminal named for the bead in the given cwd and runs the command, without becoming a session', () => {
+    const w = new FakeWindow();
+    const { r, ended } = make(w);
+    r.connect('bw-a', 'claude --resume x', '/wt');
+    assert.strictEqual(w.terminals.length, 1);
+    assert.notStrictEqual(beadIdOfTerminalName(w.terminals[0].name), 'bw-a', 'not a `bead <id>` session terminal');
+    assert.ok(w.terminals[0].name.includes('bw-a'));
+    assert.strictEqual(w.terminals[0].cwd, '/wt');
+    assert.deepStrictEqual(w.terminals[0].sent, ['claude --resume x']);
+    assert.strictEqual(w.terminals[0].shown, 1);
+    assert.strictEqual(r.isLive('bw-a'), false);
+    assert.deepStrictEqual(r.liveSessions(), []);
+    w.endCommand(w.terminals[0]);
+    w.close(w.terminals[0]);
+    assert.deepStrictEqual(ended, [], 'closing a connected terminal ends no session, so triggers no verify');
+  });
+
+  test('a connect does not disturb a live background session of the same bead, and is not adopted after a reload', () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    r.connect('bw-a', 'c', '/wt');
+    assert.deepStrictEqual(r.adopt(), []);
   });
 });

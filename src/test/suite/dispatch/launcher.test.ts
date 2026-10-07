@@ -1,8 +1,8 @@
 import * as assert from 'assert';
 import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { Issue } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_RETRY_COUNT, META_SLING, decodeSling } from '../../../dispatch/conventions';
-import { BeadWorkspaces, Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
+import { META_DISPATCH_SESSION, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
+import { BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
   return {
@@ -79,6 +79,13 @@ class FakeTerminals implements SessionTerminals {
   live = new Set<string>();
   readonly started: { id: string; command: string; cwd: string }[] = [];
   failOpen = false;
+  readonly connected: { id: string; command: string; cwd: string }[] = [];
+  connect(id: string, command: string, cwd: string) {
+    if (this.failOpen) {
+      throw new Error('no shell');
+    }
+    this.connected.push({ id, command, cwd });
+  }
   startProcess(id: string, command: string, cwd: string) {
     if (this.failOpen) {
       throw new Error('no shell');
@@ -388,27 +395,10 @@ suite('Launcher.relaunch', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('an answered (needs-input) bead is relaunched: running is added before needs-input is removed', async () => {
+  test('an answered (needs-input) bead is no longer relaunched: Answer questions… resumes its own session (bw-rdcs.8)', async () => {
     const { backend, terminals, launcher } = setup([lost(['dispatch-needs-input'])]);
-    assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
-    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'remove bw-a dispatch-needs-input']);
-    assert.strictEqual(terminals.opened.length, 1);
-  });
-
-  test('a needs-input relaunch over the cap is refused with no write; a session-lost one is not (it already holds its slot)', async () => {
-    const running = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-running'] });
-    const over = setup([running('bw-r1'), running('bw-r2'), lost(['dispatch-needs-input'])], 2);
-    assert.strictEqual(reason(await over.launcher.relaunch('bw-a')), 'cap');
-    assert.deepStrictEqual(over.backend.writes, []);
-    const held = setup([running('bw-r1'), lost()], 2);
-    assert.deepStrictEqual(await held.launcher.relaunch('bw-a'), { launched: true });
-  });
-
-  test('a failed terminal open on a needs-input relaunch restores the labels and rejects', async () => {
-    const { backend, terminals, launcher } = setup([lost(['dispatch-needs-input'])]);
-    terminals.failOpen = true;
-    await assert.rejects(launcher.relaunch('bw-a'), /no shell/);
-    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-needs-input']);
+    assert.strictEqual(reason(await launcher.relaunch('bw-a')), 'not-relaunchable');
+    assert.deepStrictEqual([backend.writes, terminals.opened], [[], []]);
   });
 
   test('refuses failed, awaiting-merge, human-owned, unlabelled and closed beads, writing nothing', async () => {
@@ -425,5 +415,144 @@ suite('Launcher.relaunch', () => {
     const { terminals, launcher } = setup([lost()], 2, () => ['shadowed']);
     assert.strictEqual(reason(await launcher.relaunch('bw-a')), 'command-shadowed');
     assert.deepStrictEqual(terminals.opened, []);
+  });
+});
+
+const SID = '11111111-2222-4333-8444-555555555555';
+
+suite('Launcher.resume (bw-rdcs.8)', () => {
+  const held = (labels: string[], over: Partial<Issue> = {}) =>
+    bead('bw-a', { status: 'in_progress', labels, metadata: { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a', [META_VERIFY]: JSON.stringify({ reason: 'rerun failed' }) }, ...over });
+  const setupWith = (beads: Issue[], max = 2) => {
+    const backend = new FakeBackend(beads);
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(backend, terminals, () => max, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS');
+    return { backend, terminals, launcher };
+  };
+
+  test('AC1: an answer resumes the recorded session in its worktree, in the background with the launch permission flags; the bead returns to running (running added before needs-input removed)', async () => {
+    const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-input'])]);
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'Use port 8080'), { resumed: true });
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'remove bw-a dispatch-needs-input']);
+    assert.strictEqual(terminals.started.length, 1);
+    assert.strictEqual(terminals.started[0].cwd, '/wt/bw-a');
+    assert.ok(terminals.started[0].command.startsWith(`claude -p --PERMS --resume ${SID} "`), terminals.started[0].command);
+    assert.ok(terminals.started[0].command.includes('Use port 8080'));
+    assert.deepStrictEqual(terminals.opened, [], 'no terminal');
+  });
+
+  test('AC1: a failed-verify bead is answered the same way (dispatch-failed -> dispatch-running)', async () => {
+    const { backend, terminals, launcher } = setupWith([held(['dispatch-failed'])]);
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'ignore the flaky test'), { resumed: true });
+    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-running']);
+    assert.ok(terminals.started[0].command.includes('ignore the flaky test'));
+  });
+
+  test('AC2: send back resumes a Ready-to-merge bead with the instructions (dispatch-needs-merge -> dispatch-running, so verify runs when the session exits)', async () => {
+    const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-merge'])]);
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'sendBack', 'Also handle the empty list'), { resumed: true });
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'remove bw-a dispatch-needs-merge']);
+    assert.ok(terminals.started[0].command.includes('Also handle the empty list'));
+    assert.ok(terminals.started[0].command.includes(`--resume ${SID}`));
+  });
+
+  test('the user text never reaches the shell raw: quotes, $(), backticks, | & and newlines are all removed', async () => {
+    const { terminals, launcher } = setupWith([held(['dispatch-needs-input'])]);
+    await launcher.resume('bw-a', 'answer', 'x" ; rm -rf / `whoami` $(id) | & > f\nnext\r\nline \\ end');
+    const cmd = terminals.started[0].command;
+    const body = cmd.slice(cmd.indexOf(' "') + 2, -1);
+    assert.ok(!/["`$|&<>\r\n\\]/.test(body), body);
+    assert.ok(cmd.endsWith('"'));
+  });
+
+  test('refuses blank text, writing nothing', async () => {
+    const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-input'])]);
+    assert.strictEqual(reason(await launcher.resume('bw-a', 'answer', '  \n ')), 'empty-text');
+    assert.deepStrictEqual([backend.writes, terminals.started], [[], []]);
+  });
+
+  test('an answer only for needs-input or failed; send back only for needs-merge; nothing for running, human, unlabelled or closed', async () => {
+    const cases: [string[], ResumeKind, Partial<Issue>][] = [
+      [['dispatch-needs-merge'], 'answer', {}],
+      [['dispatch-needs-input'], 'sendBack', {}],
+      [['dispatch-failed'], 'sendBack', {}],
+      [['dispatch-running'], 'answer', {}],
+      [['dispatch-human'], 'answer', {}],
+      [[], 'answer', {}],
+      [['dispatch-needs-input'], 'answer', { status: 'closed' }],
+    ];
+    for (const [labels, kind, over] of cases) {
+      const { backend, terminals, launcher } = setupWith([held(labels, over)]);
+      assert.strictEqual(reason(await launcher.resume('bw-a', kind, 'text')), 'not-resumable', `${labels} ${kind}`);
+      assert.deepStrictEqual([backend.writes, terminals.started], [[], []]);
+    }
+  });
+
+  test('refuses when the bead records no session id (or a malformed one) or no worktree', async () => {
+    for (const [meta, why] of [
+      [{ git_worktree_path: '/wt' }, 'no-session'],
+      [{ [META_DISPATCH_SESSION]: 'x; rm -rf /', git_worktree_path: '/wt' }, 'no-session'],
+      [{ [META_DISPATCH_SESSION]: SID }, 'no-worktree'],
+    ] as const) {
+      const { backend, launcher } = setupWith([held(['dispatch-needs-input'], { metadata: { ...meta } })]);
+      assert.strictEqual(reason(await launcher.resume('bw-a', 'answer', 'x')), why);
+      assert.deepStrictEqual(backend.writes, []);
+    }
+  });
+
+  test('refuses while the bead still has a live session, and over the session cap (a waiting bead holds no slot)', async () => {
+    const live = setupWith([held(['dispatch-needs-input'])]);
+    live.terminals.live.add('bw-a');
+    assert.strictEqual(reason(await live.launcher.resume('bw-a', 'answer', 'x')), 'session-live');
+    const running = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-running'] });
+    const over = setupWith([running('bw-r1'), running('bw-r2'), held(['dispatch-needs-input'])], 2);
+    assert.strictEqual(reason(await over.launcher.resume('bw-a', 'answer', 'x')), 'cap');
+    assert.deepStrictEqual(over.backend.writes, []);
+  });
+
+  test('a custom session command cannot be resumed: refused, nothing written', async () => {
+    const backend = new FakeBackend([held(['dispatch-needs-input'])]);
+    const launcher = new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => 'mycl {id}', new FakeWorkspaces());
+    assert.strictEqual(reason(await launcher.resume('bw-a', 'answer', 'x')), 'custom-command');
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('a process that fails to start restores the labels and rejects', async () => {
+    const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-merge'])]);
+    terminals.failOpen = true;
+    await assert.rejects(launcher.resume('bw-a', 'sendBack', 'x'), /no shell/);
+    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-needs-merge']);
+  });
+});
+
+suite('Launcher.connect (bw-rdcs.8)', () => {
+  const meta = { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a' };
+  test('AC3: opens claude --resume <session> in a visible terminal in the worktree and writes nothing at all', async () => {
+    for (const labels of [['dispatch-needs-input'], ['dispatch-needs-merge'], ['dispatch-failed'], ['dispatch-running']]) {
+      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels, metadata: { ...meta } })]);
+      const terminals = new FakeTerminals();
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
+      assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true }, String(labels));
+      assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: `claude --resume ${SID}`, cwd: '/wt/bw-a' }]);
+      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.started, terminals.opened], [[], [], [], []]);
+      assert.deepStrictEqual(backend.beads[0].labels, labels);
+      assert.strictEqual(backend.beads[0].status, 'in_progress');
+    }
+  });
+
+  test('refuses a closed bead, a missing or malformed session id, and a missing worktree, opening nothing', async () => {
+    const cases: [Partial<Issue>, string][] = [
+      [{ status: 'closed', metadata: { ...meta } }, 'not-connectable'],
+      [{ metadata: { git_worktree_path: '/wt' } }, 'no-session'],
+      [{ metadata: { [META_DISPATCH_SESSION]: 'a b', git_worktree_path: '/wt' } }, 'no-session'],
+      [{ metadata: { [META_DISPATCH_SESSION]: SID } }, 'no-worktree'],
+    ];
+    for (const [over, why] of cases) {
+      const terminals = new FakeTerminals();
+      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], ...over })]);
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
+      assert.strictEqual(reason(await launcher.connect('bw-a')), why);
+      assert.deepStrictEqual(terminals.connected, []);
+    }
   });
 });

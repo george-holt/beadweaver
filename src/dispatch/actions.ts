@@ -6,8 +6,9 @@
  */
 
 import { BackendError, IssueBackend } from '../backend/types';
-import { isDispatchLabel, META_FAILURE_REASON, META_SESSION_ID } from './conventions';
-import { LaunchResult, RelaunchResult, SlingContext, TakeoverResult } from './launcher';
+import { answerQuestion, recordHumanNote } from '../views/inboxAnswer';
+import { isDispatchLabel, LABEL_FAILED, LABEL_NEEDS_INPUT, META_FAILURE_REASON, META_SESSION_ID, META_VERIFY } from './conventions';
+import { ConnectResult, LaunchResult, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from './launcher';
 import { DispatchModel } from './model/dispatch';
 import { computeEpicReorder } from './model/epicReorder';
 
@@ -15,6 +16,8 @@ export interface ActionsLauncher {
   launch(id: string, context?: SlingContext): Promise<LaunchResult>;
   relaunch(id: string): Promise<RelaunchResult>;
   takeover(id: string): Promise<TakeoverResult>;
+  resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult>;
+  connect(id: string): Promise<ConnectResult>;
 }
 
 /** Fresh reads: the read-back after a hand back must not come from a cached snapshot. */
@@ -88,6 +91,52 @@ export class DispatchActions {
 
   relaunch(id: string): Promise<RelaunchResult> {
     return this.deps.launcher.relaunch(id);
+  }
+
+  /** What Answer questions… shows (bw-rdcs.8): the session's question for a bead waiting on one, the verify failure for a failed bead; undefined for any other. */
+  async question(id: string): Promise<{ kind: 'question' | 'verify'; text: string } | undefined> {
+    const issue = await this.deps.backend.show(id);
+    const labels = issue.labels ?? [];
+    const meta = issue.metadata ?? {};
+    const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+    if (labels.includes(LABEL_NEEDS_INPUT)) {
+      return { kind: 'question', text: str(meta.question) || str(meta.summary) };
+    }
+    if (labels.includes(LABEL_FAILED)) {
+      let reason = '';
+      try {
+        reason = str((JSON.parse(str(meta[META_VERIFY])) as { reason?: unknown }).reason);
+      } catch {
+        // no usable verify record: fall back to failure_reason
+      }
+      return { kind: 'verify', text: reason || str(meta[META_FAILURE_REASON]) };
+    }
+    return undefined;
+  }
+
+  /** Answer questions…: resume the bead's own session with the answer, then record the answer in its notes. */
+  async answer(id: string, text: string): Promise<ResumeResult> {
+    const r = await this.deps.launcher.resume(id, 'answer', text.trim());
+    if (r.resumed) {
+      this.deps.refresh();
+      await answerQuestion(this.deps.backend, id, text);
+    }
+    return r;
+  }
+
+  /** Send back…: resume the session of a Ready-to-merge bead with new instructions; verify runs again when it exits. */
+  async sendBack(id: string, text: string): Promise<ResumeResult> {
+    const r = await this.deps.launcher.resume(id, 'sendBack', text.trim());
+    if (r.resumed) {
+      this.deps.refresh();
+      await recordHumanNote(this.deps.backend, id, 'Sent back by the human for rework:', text, 'instructions');
+    }
+    return r;
+  }
+
+  /** Connect…: a terminal in the bead's session; changes no label or status. */
+  connect(id: string): Promise<ConnectResult> {
+    return this.deps.launcher.connect(id);
   }
 
   /**

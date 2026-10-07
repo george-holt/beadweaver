@@ -41,7 +41,6 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { selectRepository } from './views/selectRepository';
 import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
-import { answerQuestion } from './views/inboxAnswer';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { idOf, registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
@@ -295,6 +294,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     launch: (id, ctx) => requireLauncher().launch(id, ctx),
     relaunch: (id) => requireLauncher().relaunch(id),
     takeover: (id) => requireLauncher().takeover(id),
+    resume: (id, kind, text) => requireLauncher().resume(id, kind, text),
+    connect: (id) => requireLauncher().connect(id),
   };
   // Fresh reads and writes, resolved per call: the workspace folder can change after activation.
   const requireRealBackend = () => {
@@ -507,13 +508,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       reveal,
       revealEpic,
       refresh,
-      answer: async (id, text) => {
-        const backend = getRealBackend();
-        if (!backend) {
-          throw new Error('No folder is open');
-        }
-        await answerQuestion(backend, id, text);
-      },
       approve: async (id) => {
         const backend = getRealBackend();
         if (!backend) {

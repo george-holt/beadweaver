@@ -29,9 +29,9 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 | Queued | in_progress | `dispatch-queued` | yes | no | a session slot frees and the session starts |
 | Running | in_progress | `dispatch-running` | yes | no | session finishes, stalls, times out, or is cancelled; verify runs under this label |
 | Retrying | in_progress | `dispatch-retrying` | yes | no | the failure was sent back to the same session; it passes (awaiting merge) or fails again (failed) |
-| Needs input | in_progress | `dispatch-needs-input` | yes | no | human answers (resume) or takes over |
-| Failed (stuck) | in_progress | `dispatch-failed` | yes | no | human rewrites the bead and clears the label, or takes over |
-| Awaiting merge | in_progress | `dispatch-needs-merge` | yes | no | the human merges (→ merging) or sends it back for re-work |
+| Needs input | in_progress | `dispatch-needs-input` | yes | no | human *Answer questions…* (resumes the session → running) or takes over |
+| Failed (stuck) | in_progress | `dispatch-failed` | yes | no | human *Answer questions…* (resumes the session with guidance → running), rewrites the bead and clears the label, or takes over |
+| Awaiting merge | in_progress | `dispatch-needs-merge` | yes | no | the human merges (→ merging) or *Send back…* with new instructions (resumes the session → running; verify runs again on exit) |
 | Merging | in_progress | `dispatch-merging` | yes | no | the merge queue squash-merges it, or fails it back to the session (→ retrying, then failed) |
 | Human-owned | in_progress | `dispatch-human` | yes | no | human finishes or hands back (see below) |
 | Merged, cleanup pending | closed | `dispatch-cleanup-pending` | no | no | the worktree and branch are removed, then the label is dropped |
@@ -61,8 +61,8 @@ only when it is stuck or a decision is theirs
   put on `main`; "is merged" checks accept it as well as branch reachability.
 
 **Relaunch and hand back (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
-bead that is `dispatch-running` with no live terminal, or `dispatch-needs-input` (which becomes
-`dispatch-running`); any other held bead is refused. *Hand back* removes every `dispatch-*` label and
+bead that is `dispatch-running` with no live terminal; any other held bead is refused (an answered bead
+is resumed by *Answer questions…*, [Resume and connect](#resume-and-connect-bw-rdcs8)). *Hand back* removes every `dispatch-*` label and
 `failure_reason` after a confirmation, with an optional note appended to the bead's notes. It leaves
 `status` as it is, so a handed-back `in_progress` bead shows as "in progress outside the dispatcher"
 until a human reopens or closes it.
@@ -100,7 +100,7 @@ Metadata Needs you reads ([architecture.md](architecture.md#attention-inbox-bw-d
 written by the dispatcher, never by the session: `failure_reason` — why the bead went
 `dispatch-failed`; `merged_unverified` — the merge commit, set by the merge watcher when a bead's
 branch reached `main` without having been `dispatch-needs-merge`. `question` is the handoff key
-above. The human's answer to a `question` is appended to the bead's notes.
+above. The human's answer to a `question` is appended to the bead's notes (and resumes the session, [Resume and connect](#resume-and-connect-bw-rdcs8)).
 
 ## Eligibility
 
@@ -141,8 +141,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   ended — no shell integration or closed terminal is involved. The extension then **pushes the bead
   branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a failed push is
   shown as a warning and does not skip verify) and then runs [verify](#verify). The branch is pushed
-  after every session exit. Only the launch path is background: *Relaunch* still opens an interactive
-  terminal until bw-rdcs.8 resumes the bead's own session.
+  after every session exit. The launch, a retry, *Answer questions…* and *Send back…* run in the background; only *Relaunch* of a session-lost bead and *Connect…* open a terminal.
 - **Sling record** (bw-zywh.3): after the session starts, the launch writes metadata `dispatch_sling`
   and reads it back. A refused launch, or one whose session failed to start, writes none. Format:
   `<UTC ISO time>[/r<rank>][/<name>:<number>...]`, e.g. `2026-10-05T12:00:00.000Z/r2/priority:1/age_days:3.5`.
@@ -267,6 +266,25 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   before the old `dispatch-*` label is removed, so the bead is never outside a held state, and the
   bead is re-read: a result or label set that did not stick throws.
 
+### Resume and connect (bw-rdcs.8)
+
+The human reaches a session only when they choose to, through three verbs on the bead and session entities (Dispatch panel, Sessions view,
+dispatch bar, Needs You; each is offered in the states below, enforced by `BEAD_MENU` and the `package.json` menus):
+
+| Verb | Offered in | What it does |
+|---|---|---|
+| *Answer questions…* (`answerQuestion`) | Needs input, Failed | Shows the session's `question` (or the verify failure), takes the answer, resumes the recorded session with it; the bead goes to `dispatch-running`. The answer is appended to the notes (read back). |
+| *Send back…* (`sendBackBead`) | Awaiting merge | Takes new instructions and resumes the session with them; the bead goes `dispatch-needs-merge` → `dispatch-running`, so verify runs again when the session exits. Instructions are noted too. |
+| *Connect…* (`connectBead`) | In session, Session lost, Needs input, Failed, Awaiting merge, Retrying | Opens `claude --resume <dispatch_session>` in a visible terminal in the worktree. Changes **no** label or status and is not a session: closing that terminal triggers no push or verify. |
+
+*Answer questions…* and *Send back…* are `Launcher.resume`, which uses the retry mechanism ([Retry](#retry-bw-rdcs5)): background `claude -p
+<permission flags> --resume <dispatch_session> "<prompt>"` in `git_worktree_path`, running label added before the old one is removed
+(restored if the process cannot start). The user's text reaches the command line only through the same `inert` character filter as a retry
+(letters, digits and ` .,:;_/()=+@#-`; quotes, `$`, backticks, pipes, redirects and newlines are dropped; at most 1500 characters), with the
+unfiltered text kept in the notes. Refused, with nothing written: empty text, a bead not in the verb's state, no recorded session id (only a UUID
+is accepted) or worktree, a live session, the `maxSessions` cap (a bead waiting on the human holds no slot), and a custom
+`beadweaver.lite.sessionCommand` (not known to be resumable). The retry budget is not touched. *Relaunch* now applies to session-lost beads only.
+
 ### Retry (bw-rdcs.5)
 
 A failed verify is stuck, but the system first sends the failure back to the session that did the work
@@ -319,8 +337,7 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   result's `permission_denials` lists it); `bw-dispatch.md` tells the session to stop and hand off
   `needs-input` whose `question` names the refused action. There is no dispatcher-side parsing of
   denials: the mechanism is the denial message plus that prompt rule, verified end to end (below).
-- Not covered: the interactive relaunch of an answered bead still starts plain `claude` (a human
-  is attached there, and bw-rdcs.8 replaces it).
+- Answer questions… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)); the interactive *Connect…* terminal carries none (a human is attached there).
 
 Verified against Claude Code 2.1.292 (`claude --help`: `--permission-mode <mode>` choices include
 `dontAsk`; `--allowedTools`/`--disallowedTools` "Comma or space-separated list of tool names";

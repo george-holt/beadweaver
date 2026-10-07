@@ -43,9 +43,13 @@ suite('menuFor: which items a bead in each state is offered', () => {
 
   test('state items appear only for their state', () => {
     assert.deepStrictEqual(offered('ready'), ['openBead', 'copyBeadId', 'launchBead']);
-    assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'takeOverBead']);
-    assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'handBackBead']);
-    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'diffBead', 'handBackBead']);
+    assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'takeOverBead', 'connectBead']);
+    assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'connectBead', 'handBackBead']);
+    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'diffBead', 'sendBackBead', 'connectBead', 'handBackBead']);
+    // bw-rdcs.8: an answered bead no longer offers Relaunch; Answer questions… resumes the session itself.
+    assert.deepStrictEqual(offered('needs-input'), ['openBead', 'copyBeadId', 'answerQuestion', 'connectBead', 'handBackBead']);
+    assert.deepStrictEqual(offered('failed'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'handBackBead']);
+    assert.deepStrictEqual(offered('retrying'), ['openBead', 'copyBeadId', 'connectBead']);
     assert.deepStrictEqual(offered('draft'), ['openBead', 'copyBeadId', 'approveDraft']);
     for (const s of ['waiting', 'gated', 'deferred', 'outside', undefined]) {
       assert.deepStrictEqual(offered(s), ['openBead', 'copyBeadId'], String(s));
@@ -141,8 +145,50 @@ suite('package.json: right-click menus in the tree views (not just inline icons)
   const rightClick = (command: string) => entries.filter((e) => e.command === command && !(e.group ?? '').startsWith('inline'));
 
   test('every bead action a webview menu offers is also on a tree row', () => {
-    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.relaunchBead', 'beadweaver.handBackBead', 'beadweaver.answerQuestion']) {
+    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.relaunchBead', 'beadweaver.handBackBead', 'beadweaver.answerQuestion', 'beadweaver.sendBackBead', 'beadweaver.connectBead']) {
       assert.ok(rightClick(command).length > 0, `${command} has no right-click entry in view/item/context`);
     }
+  });
+});
+
+suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
+  const entries: { command: string; when: string; group?: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
+  /** Evaluate a `when` clause for a tree row: the three atoms the manifest uses are replaced by their truth, the rest is boolean algebra. */
+  const holds = (when: string, view: string, viewItem: string): boolean => {
+    const expr = when
+      .replace(/viewItem (==|!=) ([\w.-]+)/g, (_m, op: string, v: string) => String((op === '==') === (viewItem === v)))
+      .replace(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => String(new RegExp(re).test(viewItem)))
+      .replace(/\bview == ([\w.]+)/g, (_m, v: string) => String(v === view));
+    assert.ok(/^[\s()&|truefals]+$/.test(expr), `unevaluated atoms left in: ${expr}`);
+    return Function(`return (${expr})`)() as boolean;
+  };
+  const offeredOn = (command: string, view: string, viewItem: string): boolean => entries.filter((e) => e.command === command).some((e) => holds(e.when, view, viewItem));
+
+  test('Answer questions… is on needs-input and failed rows of Sessions and Needs You', () => {
+    for (const [view, item] of [['beadweaver.sessions', 'session.needs-input'], ['beadweaver.sessions', 'session.failed'], ['beadweaver.needsYou', 'needsyou.needs-input'], ['beadweaver.needsYou', 'needsyou.failed']]) {
+      assert.ok(offeredOn('beadweaver.answerQuestion', view, item), `${view} ${item}`);
+    }
+    assert.ok(!offeredOn('beadweaver.answerQuestion', 'beadweaver.sessions', 'session.awaiting-merge'));
+  });
+
+  test('Send back… is on awaiting-merge rows of Sessions and Needs You only', () => {
+    assert.ok(offeredOn('beadweaver.sendBackBead', 'beadweaver.sessions', 'session.awaiting-merge'));
+    assert.ok(offeredOn('beadweaver.sendBackBead', 'beadweaver.needsYou', 'needsyou.awaiting-merge'));
+    assert.ok(!offeredOn('beadweaver.sendBackBead', 'beadweaver.sessions', 'session.needs-input'));
+  });
+
+  test('Connect… is on the rows that have a session to connect to, in both trees', () => {
+    for (const state of ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge']) {
+      assert.ok(offeredOn('beadweaver.connectBead', 'beadweaver.sessions', `session.${state}`), state);
+    }
+    assert.ok(offeredOn('beadweaver.connectBead', 'beadweaver.needsYou', 'needsyou.needs-input'));
+    assert.ok(!offeredOn('beadweaver.connectBead', 'beadweaver.sessions', 'session.outside'));
+  });
+
+  test('Relaunch is only for a session-lost row now: an answered bead is resumed by Answer questions…', () => {
+    assert.ok(offeredOn('beadweaver.relaunchBead', 'beadweaver.sessions', 'session.session-lost'));
+    assert.ok(offeredOn('beadweaver.relaunchBead', 'beadweaver.needsYou', 'needsyou.session-lost'));
+    assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.sessions', 'session.needs-input'));
+    assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.needsYou', 'needsyou.needs-input'));
   });
 });
