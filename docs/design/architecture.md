@@ -53,6 +53,11 @@ for lite dispatch also live in this repo
   error kinds (see [The `bd` adapter](#the-bd-adapter)). Not built: `ensureReady`, the snapshot
   read-path strategy and cross-folder collision warnings. Shape and evidence:
   [spikes/dolt-storage-modes.md](../spikes/dolt-storage-modes.md#q5-proposed-adapter-storage-mode-shape-not-built).
+- **Protections have one owner each.** Which of global Claude hooks, project Claude config, the
+  extension, bd config and the orchestrator owns a protection is fixed by the placement rule in
+  [decisions/process.md](../decisions/process.md#placement-rule-which-namespace-owns-which-protection-2026-10-07-bw-akka):
+  declare in the repo, enforce where the actor cannot edit, detect where both are visible. Topology
+  is never declared in global bd config; detectors ask `bd` for the effective value.
 
 ## The `bd` adapter
 

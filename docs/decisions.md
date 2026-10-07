@@ -52,6 +52,11 @@ wrote it. The pack lives in this repo. —
 
 ## Process
 
+**Each protection has one owning namespace.** Topology is declared in the repo, never in global
+bd config; agent-scope guards are global Claude hooks; dispatch conventions are project; preflights
+are the extension; detectors ask bd for the effective value. —
+[process.md](decisions/process.md#placement-rule-which-namespace-owns-which-protection-2026-10-07-bw-akka)
+
 **The repo stays private and the extension is not published until the user
 explicitly asks.** Not to the VS Code Marketplace, not to Open VSX, not
 anywhere. The eventual targets are both marketplaces, MIT-licensed. —

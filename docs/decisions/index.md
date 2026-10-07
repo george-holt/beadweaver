@@ -45,3 +45,4 @@ line here whenever you add an entry. The standing reference is
 - [Session liveness and activity come from Claude Code's session files (2026-10-06, bw-bxru)](product.md#session-liveness-and-activity-come-from-claude-codes-session-files-2026-10-06-bw-bxru)
 - [Coverage via c8, no enforced threshold yet (2026-10-06, bw-cwxg)](process.md#coverage-via-c8-no-enforced-threshold-yet-2026-10-06-bw-cwxg)
 - [Dispatcher merge mode gains `ask`: confirm, but the agent types the commands (2026-10-06, bw-xbqu)](process.md#dispatcher-merge-mode-gains-ask-confirm-but-the-agent-types-the-commands-2026-10-06-bw-xbqu)
+- [Placement rule: which namespace owns which protection (2026-10-07, bw-akka)](process.md#placement-rule-which-namespace-owns-which-protection-2026-10-07-bw-akka)

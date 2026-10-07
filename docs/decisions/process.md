@@ -340,3 +340,137 @@ No code changes: `merge-gate.js`, `bd-merge.js` and the global claim/stop hooks 
 Revisit if a human regularly wants to merge a bead whose dispatched session is still open (that
 would need exposing `verifyBead` as something callable outside the extension process, not just a
 new merge mode).
+
+## Placement rule: which namespace owns which protection (2026-10-07, bw-akka)
+
+**Trigger.** On 2026-10-06 `~/.beads/config.yaml:68` (`dolt.shared-server: true`, file mtime
+12:49:09 -0700) redirected every repo's `bd` to the shared Dolt server while this repo's
+`.beads/metadata.json` kept `"dolt_mode": "embedded"`. Writes split across two stores under seven
+concurrent sessions. Still observable: `bd show` prints "Notice: shared-server mode is enabled
+(BEADS_DOLT_SHARED_SERVER or dolt.shared-server in config.yaml) but .beads/metadata.json pins
+dolt_mode="embedded". Using the shared server for this run." The extension never saw it:
+`src/backend/bdBackend.ts:189-190` resolves a successful spawn as `{ stdout }` and drops stderr,
+and it reads only repo files (`storageProfile.ts:82`, `storageCollision.ts:36`).
+
+### The five namespaces
+
+| namespace | lives in | reaches | travels with the repo | the constrained agent can rewrite it |
+|---|---|---|---|---|
+| **global Claude** | `~/.claude/settings.json`, `~/.claude/hooks/` | every Claude session on this machine, launched by us or not | no | only via an out-of-repo edit, which `bd-repo-guard.js` gates; `~/.claude` is itself a git repo |
+| **project Claude** | `.claude/settings.json`, `.claude/commands/`, `scripts/dispatch/` | every session whose cwd is in the repo, manual and dispatched alike | yes | yes, in its own worktree (reviewed at merge) |
+| **extension** | `src/` | what runs inside VS Code; the only party that sees both sides of a disagreement and can ask a human | yes | yes, same as project |
+| **bd config** | `~/.beads/config.yaml`, `.beads/config.yaml`, `.beads/metadata.json` | every `bd` call; bd cannot enforce, it can only warn | repo files yes, global no | yes |
+| **orchestrator** | Gas City pack overlays/provider hooks; Gas Town daemon | sessions it starts, in its own filesystem | with the pack | no (it starts the session) |
+
+### The rule
+
+1. **Declare in the repo, enforce where the actor cannot edit, detect where both are visible.**
+   A protection has three parts and each may sit in a different namespace, but the *declaration*
+   (what must be true) is always in the repo so it travels and is reviewed in git.
+2. **One owner per protection.** A fact is declared in one namespace only. A second namespace may
+   *detect* disagreement with it; it may not restate or override it.
+3. **Class to owner:**
+
+| class | owner | reason |
+|---|---|---|
+| store topology (which Dolt store, embedded vs server) | **declared** in repo `.beads/metadata.json`; **never** in global bd config; **detected** by the extension | global bd config overrides the repo silently (the incident); the extension is the only party that can ask a human |
+| store lifecycle (start/stop server, migrate, sync) | extension in lite (`ensureReady`, bw-gmdc); orchestrator under Gas City/Town | lifecycle needs runtime state and a human prompt; the orchestrator owns its own topology (`docs/spikes/dolt-storage-modes.md:273-274`) |
+| **agents may not change topology or lifecycle** | **global Claude** guard (bw-qtch) | must cover sessions Beadweaver did not launch and any repo sharing `~/.beads` |
+| bead ownership: claim, release, one per worker, stop | **global Claude** | applies to every session on the machine; the tag is a Claude session id |
+| worktree confinement, edit-requires-a-repo, merge-before-close | **global Claude** | same: agent-scope, repo-independent, no reason to differ per project |
+| conventions only this project defines (dispatch labels, `verify`, handoff, merge mode, bead-id format) | **project Claude** | needs this repo's metadata schema; must travel with it |
+| permissions that differ between dispatched and manual sessions | **launch** (the extension passes them) | project settings cannot tell the two apart; only the launcher knows |
+| personal permissions | global settings, never naming another project's paths | |
+| preflight before dispatch (effective store = declared store, command not shadowed) | **extension** | needs to ask bd and to refuse a launch |
+| slash command text (what to do) | project `.claude/commands/` | versioned; behaviour that matters is enforced elsewhere, never only here |
+
+4. **Prose is not an enforcement location.** A rule in a command prompt or a CLAUDE.md is a
+   declaration. If it matters it also needs an owner from the table that can deny.
+5. **Detectors ask bd for the effective value.** Parsing repo files to guess what bd does is how
+   the extension missed the override. Compare bd's answer with the declaration, and surface what
+   bd itself prints.
+
+### Inventory
+
+Locators for `bd-*.js` are under `~/.claude/hooks/`; `settings.json` lines are `~/.claude/settings.json`.
+**Rule** column: `ok`, or `violates` with the follow-up bead.
+
+| # | protection | protects | namespace | locator | rule |
+|---|---|---|---|---|---|
+| 1 | `bd-claim-guard.js` | raw claim/release bypass; edit and Bash confined to the bead's worktree; leading `cd` handling | global | settings.json:71; `bd-claim-guard.js:8-12`, `:292` checkBdCommand, `:564` checkEditPath, `:584` checkBashCwd, `:200` leadingNavigationTarget | ok |
+| 2 | `bd-claim.js` | one bead per worker; foreign claims; outcome beads human-owned | global | `bd-claim.js:6-8`, `:118` | ok |
+| 3 | `bd-session-release.js` | release only with a four-field checkpoint | global | `bd-session-release.js:51-53` | ok |
+| 4 | `bd-abandon.js` | abandon without destroying work | global | `bd-abandon.js:1-20` | ok |
+| 5 | `bd-stop-guard.js` | no stop while owning an open bead | global | settings.json:125; `bd-stop-guard.js:52`, `:61` | ok |
+| 6 | `bd-close-guard.js` | close only after merge, clean worktree, not already closed | global | settings.json:81; `bd-close-guard.js:108`, `:167`, `:223` | ok |
+| 7 | `bd-close-cleanup.js` | clears the session tag after a real close | global | settings.json:113; `bd-close-cleanup.js:48` | ok |
+| 8 | `bd-merge.js` | sanctioned rebase and `--ff-only` merge | global | `bd-merge.js:189` | ok |
+| 9 | `bd-repo-guard.js` + confirm | edits outside any git repo need a human yes | global | settings.json:101; `bd-repo-guard.js:42`, `:80` | ok |
+| 10 | `bd-session-recover.js` | points a resumed session at durable state; warns on missing remotes and a stale push | global | settings.json:159; `bd-session-recover.js:45`, `:88` | ok |
+| 11 | `bd-dolt-autopush.js` | keeps the off-machine Dolt backup current | global | settings.json:130; `bd-dolt-autopush.js:94` | ok, an accepted exception (see Deviations); a second consumer of the bw-chny check |
+| 12 | `bd-create-guard.js` + `bd-id.js` | `bw-` bead-id format | global | `bd-create-guard.js:6`; CLAUDE.md "Bead ids" | **violates** (project convention in a global hook): bw-dtmc |
+| 13 | `bd-retire-workspaces.js` | sweep of merged worktrees | global | `bd-retire-workspaces.js:1-10` | ok |
+| 14 | global permission allow-list | what any session may run unprompted | global | settings.json:25-54 (music-sort at :25, subly at :35-44, bd.exe create entries for a Japanese-corpus project at :49-54), :32-34 (`grep *`, `find *`, `xargs *`) | **violates** (other projects' rules in the global list): bw-xsaz |
+| 15 | `merge-gate.js` | no `bd close` / `bd-merge.js` of a dispatched bead without `verify.passed` | project | `.claude/settings.json:7`; `scripts/dispatch/merge-gate.js:5-17` | ok |
+| 16 | `bw-dispatch.md` rules | a dispatched session never merges, closes or pushes | project (prompt text only) | `.claude/commands/bw-dispatch.md:12` | **violates** (a declaration with no enforcer; nothing denies `git push`): bw-napf |
+| 17 | `merge-bead.md` | merge on an explicit yes, never bypassing verify | project | `.claude/commands/merge-bead.md:7-8` | ok (the enforcer is #15) |
+| 18 | `bw-plan-epic-draft.md` | the draft label keeps unapproved beads out of dispatch | project | `.claude/commands/bw-plan-epic-draft.md:8-9` | ok |
+| 19 | SessionStart `bd prime` | workflow context | project | `.claude/settings.json:18` | ok |
+| 20 | bd-managed git hooks | bd export and sync around git operations | bd (repo) | `.beads/hooks/pre-push:2-3`; local `core.hooksPath` points at the main checkout's `.beads/hooks` | ok; `core.hooksPath` is local config, so a fresh clone does not get it (residual) |
+| 21 | storage-profile detection | which storage profile a folder has | extension | `src/backend/storageProfile.ts:61` | **violates** rule 5 (reads files, not bd's effective answer): bw-chny (existing) |
+| 22 | collision check | two folders on one shared-server database | extension | `src/backend/storageCollision.ts:55`; `src/extension.ts:307-318` | ok for what it covers; same blind spot as #21 |
+| 23 | failure classification | distinct error kinds for identity mismatch, unreachable server, auth | extension | `src/backend/bdBackend.ts:159`; `storageProfile.ts:145` | ok; never looks at stderr on success |
+| 24 | `ensureReady` | starts a down shared server | extension | `bead/bw-gmdc:src/backend/storageProfile.ts:116` (unmerged) | ok |
+| 25 | command-shadow check | a user command or plugin shadowing `/bw-dispatch` | extension | `src/dispatch/commandShadow.ts:42`; refusal at `src/dispatch/launcher.ts:36-37` | ok (the extension is the only party that sees both lists) |
+| 26 | eligibility and verify | what may be dispatched; evidence before needs-merge | extension | `src/dispatch/eligibility.ts:30`; `src/dispatch/verify.ts:249` | ok |
+| 27 | command install | ships `.claude/commands` into a workspace | extension | `src/dispatch/installCommands.ts:1-6` | ok |
+| 28 | `dolt.shared-server: true` | (a topology declaration) | global bd config | `~/.beads/config.yaml:68` | **violates** rule 3, class "store topology": bw-zanh |
+| 29 | polecat permissions | edits in the worktree only; no push, merge or foreign writes | orchestrator *(not built)* | `docs/design/source/technical-design-v2.md:423` | designed; `pack/` does not exist (`ls pack`: no such directory) |
+| 30 | Dolt topology under Gas Town/City | server per town/city | orchestrator *(not built)* | `docs/spikes/dolt-storage-modes.md:273-274`; bw-jwcu | designed |
+| 31 | topology-change guard | agents cannot reconfigure the store | none yet | bw-qtch | placement confirmed: **global Claude**, beside `bd-repo-guard.js` |
+
+Not found: any dispatch-scoped permission rule in this repo. `grep -rn -i -E
+"permission|allowedTools|--settings|dangerously" src --include=*.ts` (excluding `src/test`)
+matches nothing, so a lite dispatched session runs with the user's global permissions.
+
+### Lite to Gas City or Gas Town
+
+- **Stay global** (they guard Claude sessions on this machine, whoever starts them): #1-#10, #13.
+  Caveat, *UNVERIFIED*: Gas City runs in WSL 2, which has its own home directory, so the Windows
+  `~/.claude` hooks are not expected to reach an orchestrated session there. Verify before relying
+  on it.
+- **Move to the pack/overlay** for an orchestrator-started session: worktree confinement and
+  permission denies (design `:423` already says so), and claim/ownership, which the controller
+  supersedes with its own assignment. Ownership and stop guards (#1-#5) are not named in design
+  `:423`; the pack bead that builds overlays must install equivalents or record that the controller
+  replaces them. Recorded on bw-jwcu.
+- **Move to the orchestrator**: store topology and lifecycle. The extension stops being the
+  lifecycle owner and becomes a reader; `StorageProfile` stays the bd adapter's concern
+  (`docs/spikes/dolt-storage-modes.md:273-274`).
+- **Stay project**: `merge-gate.js`, handoff, verify, merge mode. They read metadata the
+  conventions define, shared by both backends (`docs/design/conventions.md`).
+- **Stay extension**: preflights, the command-shadow check, drafts approval.
+
+**Detecting a silent disagreement between two namespaces.** By who can see it:
+
+1. bd already prints a Notice for global-vs-repo topology. The extension must stop discarding
+   stderr on success and treat that Notice as a blocking preflight finding (bw-chny).
+2. For any fact with a declaration and an effective value, the extension asks bd for the
+   effective value and compares (rule 5).
+3. At session start, `bd-session-recover.js` (`:45`, `:88`) is the existing precedent for
+   warn-don't-block store checks; the cheap place for an advisory when a repo's declared and
+   effective store differ.
+
+*UNVERIFIED:* that `bd` exposes the effective store in a machine-readable form (`bd dolt show`
+was not run); bw-chny must establish this first.
+
+### Deviations from the instruction
+
+- Criterion 3 asks for a bead per violating protection: #12 bw-dtmc, #14 bw-xsaz, #16 bw-napf,
+  #28 bw-zanh, #21 bw-chny (existing). #11 is judged an accepted exception, not a violation: a
+  judgment, with the alternative (move it into bd's own sync config) rejected because its header
+  reports that bd's own auto-push does not fire in this setup.
+- #29-#31 are not existing protections; listed so the placement is on record.
+- "ok" for #1-#10 rests on the class rows "bead ownership" and "worktree confinement"
+  (agent-scope, repo-independent). That is a judgment; the alternative, per-project copies, would
+  need every repo to carry the hooks.
