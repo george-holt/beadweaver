@@ -1132,3 +1132,23 @@ Decided in bw-dafz; built here.
   won't-do bead's branch stays until the human deletes it; the bead's note names the branch and worktree. Considered and rejected: deleting them on
   never-wanted (silent loss of unmerged work) and a `dispatch-cleanup-pending` label on the closed bead (that label means merged-but-not-cleaned).
 - Residual: a bead set aside *later* keeps its stale `dispatch_sling`; when it is slung again the launcher rewrites it as for any sling.
+
+## Merge and Merge… replace /merge-bead and merge mode `ask` (2026-10-07, bw-rdcs.10)
+
+Decided in bw-dafz; built here.
+
+- **Merge** (acts at once) and **Merge…** (review first) are the human's half of the handoff, on bead and session entities in the Dispatch
+  panel, Sessions view and Needs You, in Ready to merge only. Merge moves the bead from `dispatch-needs-merge` to `dispatch-merging`
+  (add before remove) and the merge queue does the rest; both re-read the bead at the click and refuse one that is no longer Ready to merge.
+- **The queue's label is `dispatch-merging`, not `dispatch-queued`.** The brief for this bead said `dispatch-queued`, but the queue
+  (`mergeQueue.ts`) takes `dispatch-merging` and `dispatch-queued` already means "slung, waiting for a session slot", so using it would put a
+  merge-ready bead back in line for a slot. The contract in conventions.md already names `dispatch-merging` as "the human pressed Merge".
+- **Merge… is a text document plus a modal confirm, not a new webview.** It shows the handoff summary, each acceptance criterion with its
+  `ac_evidence` entry (or "No evidence"), the `verify` result and `git diff main...<branch>` in one markdown editor tab, then asks; only the
+  "Merge" button queues. Considered and rejected: a bespoke review panel (a new surface for four read-only sections), and the bead panel plus a
+  separate diff tab (two places to look, nothing to anchor the confirm to).
+- **`ask` mode and `/merge-bead` are removed.** They existed so an attended agent would type the merge commands after a yes; the verbs do the
+  asking and the queue does the merging, so the agent adds nothing. `merge-gate.js` stays: it still denies a manual `bd close` / `bd-merge.js` of
+  a dispatched bead until verify passed. The 2026-10-06 `ask` entry above is history and is left as written.
+- **The dispatch bar has no bead entities** (capacity only), so the verbs are not on it, matching how bw-rdcs.8 treated its verbs. "Only the
+  queue advances main" enforcement is bw-rdcs.11, untouched here.

@@ -45,7 +45,7 @@ suite('menuFor: which items a bead in each state is offered', () => {
     assert.deepStrictEqual(offered('ready'), ['openBead', 'copyBeadId', 'launchBead']);
     assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'takeOverBead', 'connectBead']);
     assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'takeOverBead', 'diffBead', 'sendBackBead', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'mergeBead', 'mergeReviewBead', 'takeOverBead', 'diffBead', 'sendBackBead', 'connectBead', 'setAsideBead']);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Answer questions… resumes the session itself.
     assert.deepStrictEqual(offered('needs-input'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'setAsideBead']);
     assert.deepStrictEqual(offered('failed'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'setAsideBead']);
@@ -146,7 +146,7 @@ suite('package.json: right-click menus in the tree views (not just inline icons)
   const rightClick = (command: string) => entries.filter((e) => e.command === command && !(e.group ?? '').startsWith('inline'));
 
   test('every bead action a webview menu offers is also on a tree row', () => {
-    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.relaunchBead', 'beadweaver.handBackToSystemBead', 'beadweaver.setAsideBead', 'beadweaver.answerQuestion', 'beadweaver.sendBackBead', 'beadweaver.connectBead']) {
+    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.relaunchBead', 'beadweaver.handBackToSystemBead', 'beadweaver.setAsideBead', 'beadweaver.answerQuestion', 'beadweaver.sendBackBead', 'beadweaver.connectBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead']) {
       assert.ok(rightClick(command).length > 0, `${command} has no right-click entry in view/item/context`);
     }
   });
@@ -176,6 +176,16 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
     assert.ok(offeredOn('beadweaver.sendBackBead', 'beadweaver.sessions', 'session.awaiting-merge'));
     assert.ok(offeredOn('beadweaver.sendBackBead', 'beadweaver.needsYou', 'needsyou.awaiting-merge'));
     assert.ok(!offeredOn('beadweaver.sendBackBead', 'beadweaver.sessions', 'session.needs-input'));
+  });
+
+  test('Merge and Merge… are on awaiting-merge (Ready to merge) rows of Sessions and Needs You only (bw-rdcs.10)', () => {
+    for (const command of ['beadweaver.mergeBead', 'beadweaver.mergeReviewBead']) {
+      assert.ok(offeredOn(command, 'beadweaver.sessions', 'session.awaiting-merge'), command);
+      assert.ok(offeredOn(command, 'beadweaver.needsYou', 'needsyou.awaiting-merge'), command);
+      for (const [view, item] of [['beadweaver.sessions', 'session.failed'], ['beadweaver.sessions', 'session.yours'], ['beadweaver.sessions', 'session.merging'], ['beadweaver.needsYou', 'needsyou.failed'], ['beadweaver.queue', 'queue.bead']]) {
+        assert.ok(!offeredOn(command, view, item), `${command} ${view} ${item}`);
+      }
+    }
   });
 
   test('Connect… is on the rows that have a session to connect to, in both trees', () => {

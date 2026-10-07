@@ -145,7 +145,7 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'connect' | 'diff' | 'approve' | 'show';
+export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'connect' | 'diff' | 'approve' | 'show';
 
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
 export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
@@ -169,6 +169,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'answer':
       return withState('needs-input', 'failed');
     case 'sendBack':
+    case 'merge':
       return withState('awaiting-merge');
     case 'connect':
       return withState(...CONNECT_STATES);

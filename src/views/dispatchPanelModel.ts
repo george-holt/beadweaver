@@ -173,7 +173,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'connect' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
+export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'connect' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -504,7 +504,7 @@ function actionsOf(i: DispatchItem): PanelAction[] {
     case 'failed':
       return [{ kind: 'openDetails', label: 'Open handoff' }, { kind: 'answer', label: 'Answer questions…' }, takeOver, connect, setAside];
     case 'awaiting-merge':
-      return [{ kind: 'openDiff', label: 'Open diff' }, { kind: 'sendBack', label: 'Send back…' }, takeOver, connect, setAside];
+      return [{ kind: 'merge', label: 'Merge' }, { kind: 'mergeReview', label: 'Merge…' }, { kind: 'openDiff', label: 'Open diff' }, { kind: 'sendBack', label: 'Send back…' }, takeOver, connect, setAside];
     case 'yours':
       return [{ kind: 'handBackToSystem', label: 'Hand back to system' }, { kind: 'attach', label: 'Open terminal' }, setAside];
     case 'outside':

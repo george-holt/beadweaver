@@ -110,6 +110,7 @@ suite('commandCandidates', () => {
   test('answer offers beads waiting on an answer and beads whose verify failed; send back only beads ready to merge; connect every state with a session to connect to', () => {
     assert.deepStrictEqual(ids('answer'), ['bw-input', 'bw-fail']);
     assert.deepStrictEqual(ids('sendBack'), ['bw-merge']);
+    assert.deepStrictEqual(ids('merge'), ['bw-merge']);
     assert.deepStrictEqual(ids('connect'), ['bw-run', 'bw-lost', 'bw-input', 'bw-fail', 'bw-merge']);
   });
 

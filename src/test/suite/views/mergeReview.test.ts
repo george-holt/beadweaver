@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { buildMergeReview, mergeAfterReview } from '../../../views/mergeReview';
+import { buildMergeReview, mergeAfterReview, reviewIfAwaitingMerge } from '../../../views/mergeReview';
 
 const issue = (over: Partial<Issue> = {}): Issue => ({
   id: 'bw-m',
@@ -78,5 +78,24 @@ suite('mergeAfterReview: queues only on an explicit confirm', () => {
     const { calls, r } = await run(true, false);
     assert.deepStrictEqual(calls, []);
     assert.deepStrictEqual(r, { ok: false, message: 'not awaiting merge' });
+  });
+});
+
+suite('reviewIfAwaitingMerge: the review is built from a fresh read at the click', () => {
+  const backend = (i: Issue) => ({ show: async () => i }) as never;
+
+  test('a Ready-to-merge bead is reviewed with the diff of the branch it records now', async () => {
+    const asked: string[] = [];
+    const r = await reviewIfAwaitingMerge(backend(issue()), 'bw-m', async (b) => (asked.push(b), 'D'));
+    assert.deepStrictEqual(asked, ['bead/bw-m']);
+    assert.ok(r.ok && r.text.includes('```diff\nD\n```'));
+  });
+
+  test('a bead that is no longer awaiting merge is refused with no diff read; an unreadable diff is shown as such, not hidden', async () => {
+    let read = 0;
+    const r = await reviewIfAwaitingMerge(backend(issue({ labels: ['dispatch-merging'] })), 'bw-m', async () => (read++, 'D'));
+    assert.deepStrictEqual([r.ok, read], [false, 0]);
+    const u = await reviewIfAwaitingMerge(backend(issue()), 'bw-m', async () => undefined);
+    assert.ok(u.ok && /diff could not be read/i.test(u.text));
   });
 });

@@ -387,7 +387,7 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   unblock path (Start now, In flight, Gated, Also blocked), and the action that names the fix, then Open
   details, which opens the bead tab. Fixes by state: In session → Attach to session; Session lost →
   Relaunch, Connect…, Set aside…; Needs input → Answer questions…, Take over, Connect…, Set aside…; Failed → Open handoff, Answer
-  questions…, Take over, Connect…, Set aside…; Awaiting merge → Open diff, Send back…, Take over, Connect…, Set aside…; Yours → Hand back to system, Open terminal, Set aside…; eligible → Sling now; gated → Write acceptance criteria or
+  questions…, Take over, Connect…, Set aside…; Awaiting merge → Merge, Merge…, Open diff, Send back…, Take over, Connect…, Set aside…; Yours → Hand back to system, Open terminal, Set aside…; eligible → Sling now; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
 - **Width:** three columns above 1200 px, two at 1200 px or less (the epic list becomes a dropdown), one at
   800 px or less.

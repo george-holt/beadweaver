@@ -45,6 +45,8 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.openBead' },
   { command: 'beadweaver.copyBeadId' },
   { command: 'beadweaver.launchBead', states: ['ready'] },
+  { command: 'beadweaver.mergeBead', states: ['awaiting-merge'] },
+  { command: 'beadweaver.mergeReviewBead', states: ['awaiting-merge'] },
   { command: 'beadweaver.takeOverBead', states: ['in-session', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
   { command: 'beadweaver.relaunchBead', states: ['session-lost'] },
   { command: 'beadweaver.answerQuestion', states: ['needs-input', 'failed'] },

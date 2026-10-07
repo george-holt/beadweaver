@@ -42,7 +42,7 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 only when it is stuck or a decision is theirs
 ([decision](../decisions/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
 *(Built: the labels, keys and the model's derivation of them, the launcher, the merge queue with its cleanup
-([Merge queue](#merge-queue-bw-rdcs6)) and the verify retry ([Retry](#retry-bw-rdcs5)); the Merge verbs are another `bw-rdcs` child.)*
+([Merge queue](#merge-queue-bw-rdcs6)) and the verify retry ([Retry](#retry-bw-rdcs5)); the Merge verbs ([Merge verbs](#merge-verbs-bw-rdcs10)).)*
 
 - **bd status per place:** `open` in the queue; `in_progress` from sling to merge (every held state, the
   detail being the label); `deferred` for later; `closed` for merged or won't do.
@@ -302,6 +302,20 @@ unfiltered text kept in the notes. Refused, with nothing written: empty text, a 
 is accepted) or worktree, a live session, the `maxSessions` cap (a bead waiting on the human holds no slot), and a custom
 `beadweaver.lite.sessionCommand` (not known to be resumable). The retry budget is not touched. *Relaunch* now applies to session-lost beads only.
 
+### Merge verbs (bw-rdcs.10)
+
+The human's one routine decision, on the bead and session entities (Dispatch panel, Sessions view, Needs You; the dispatch bar
+shows capacity only and carries no bead entities), offered in **Ready to merge** (`dispatch-needs-merge`) only, enforced by
+`BEAD_MENU` and the `package.json` menus:
+
+| Verb | What it does |
+|---|---|
+| *Merge* (`mergeBead`) | At once: `DispatchActions.merge` re-reads the bead, requires `dispatch-needs-merge`, adds `dispatch-merging`, then removes `dispatch-needs-merge` (never unlabelled), reads back. The [merge queue](#merge-queue-bw-rdcs6) does the rest. |
+| *Merge…* (`mergeReviewBead`) | First opens a review document (`buildMergeReview`, [src/views/mergeReview.ts](../../src/views/mergeReview.ts)) built from a fresh read: the handoff `summary`, each acceptance criterion with its `ac_evidence` entry (or "No evidence"), the `verify` result, and `git diff main...<git_branch>`. A modal confirm follows; only "Merge" queues, anything else changes nothing. |
+
+The queue picks up `dispatch-merging` (not `dispatch-queued`, which is "waiting for a session slot"). Both verbs refuse a bead
+that is no longer Ready to merge when clicked, so a stale menu cannot queue a bead that was sent back or already queued.
+
 ### Retry (bw-rdcs.5)
 
 A failed verify is stuck, but the system first sends the failure back to the session that did the work
@@ -380,26 +394,9 @@ A setting, per project with a per-bead override; values:
   checks that the branch is merged. (Today `/bead` in this repo merges and closes on the
   session's own judgment; dispatched beads do not.) Later, v2's narrow automated refinery (green, no
   test changes) decides per bead.
-- **`ask`** (user, 2026-10-06). Same contract as `human` for the dispatched session itself — it
-  never merges, closes, pushes, or touches another bead; nothing here changes what that session
-  is allowed to do. What changes is the human's half of the handoff: instead of typing
-  `bd-merge.js`/`bd close`/`git push` by hand once a bead reaches `dispatch-needs-merge`, the
-  human asks any *attended* Claude Code session to do it — `/merge-bead <id>`
-  (`.claude/commands/merge-bead.md`). That command restates the handoff's summary and the verify
-  result, asks for an explicit yes/no, and only on yes runs the three commands itself. It is
-  still bound by the same gate as `human` and `auto` (both above) — asking never substitutes for
-  verify passing, it only removes the copy-paste.
-  - **Why this needed a new mode, not just "ask Claude to run it":** an attended session can
-    already run any command a human approves; the gap `ask` names is that *no command does the
-    asking for you* — without it, you either hand-type the merge yourself (`human`) or trust it
-    to a session you cannot say yes or no to per bead (`auto`). `ask` is the default-safe middle:
-    the same gate, but the keystrokes are the agent's, not yours.
-  - **Known limitation, not new to this mode:** verify only runs when the dispatcher sees the
-    dispatched session's terminal end ([Verify](#verify), "Trigger"). A bead can sit at
-    `dispatch-running` with a `done` handoff indefinitely if that terminal is kept open (for
-    example, by continuing to chat with the same session instead of letting it exit) — `ask`
-    mode cannot merge it either, and `/merge-bead` says so rather than trying to work around the
-    gate.
+The former `ask` mode and its `/merge-bead` command are removed (bw-rdcs.10): the human's half of the handoff is
+now two verbs in the cockpit ([Merge verbs](#merge-verbs-bw-rdcs10)), which put the bead on the merge queue instead of
+having an attended agent type `bd-merge.js`/`bd close`/`git push`. The dispatched session's contract is unchanged.
 
 Built: `scripts/dispatch/merge-gate.js`, a project-local `PreToolUse` hook (`.claude/settings.json`)
 that denies `bd close <id>` and `bd-merge.js <id>` for a *dispatched* bead unless its `verify`
@@ -415,7 +412,7 @@ All three modes use the same labels; switching changes behaviour, not data.
 
 The only thing that lands work on `main` ([bw-dafz](../decisions/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
 `MergeQueue` ([src/dispatch/mergeQueue.ts](../../src/dispatch/mergeQueue.ts)) takes the beads labelled
-`dispatch-merging` (the human pressed Merge; the verbs are bw-rdcs.10), oldest `updated_at` first, **one at a time**
+`dispatch-merging` (the human pressed Merge: [Merge verbs](#merge-verbs-bw-rdcs10)), oldest `updated_at` first, **one at a time**
 (a pass never overlaps another; a change during a pass queues one trailing pass). For each:
 
 1. **Re-check against current main, always.** The refinery check ([Verify](#verify): `checkBead`, the same four

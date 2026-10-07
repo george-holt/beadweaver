@@ -152,6 +152,16 @@
         "icon": "$(comment-discussion)"
       },
       {
+        "command": "beadweaver.mergeBead",
+        "title": "Beadweaver: Merge",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "beadweaver.mergeReviewBead",
+        "title": "Beadweaver: Merge…",
+        "icon": "$(git-pull-request)"
+      },
+      {
         "command": "beadweaver.sendBackBead",
         "title": "Beadweaver: Send Back…",
         "icon": "$(debug-reverse-continue)"
@@ -525,6 +535,16 @@
           "command": "beadweaver.approveDraft",
           "when": "webview =~ /^(mainThreadWebview-)?beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(draft)$/",
           "group": "2_act@9"
+        },
+        {
+          "command": "beadweaver.mergeBead",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver./ && webviewSection == 'bead' && beadState =~ /^(awaiting-merge)$/",
+          "group": "2_act@0"
+        },
+        {
+          "command": "beadweaver.mergeReviewBead",
+          "when": "webview =~ /^(mainThreadWebview-)?beadweaver./ && webviewSection == 'bead' && beadState =~ /^(awaiting-merge)$/",
+          "group": "2_act@1"
         }
       ],
       "view/item/context": [
@@ -657,6 +677,21 @@
           "command": "beadweaver.connectBead",
           "when": "(view == beadweaver.sessions && viewItem =~ /^session.(in-session|session-lost|needs-input|failed|awaiting-merge|retrying)$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|stalled|failed|needs-input|awaiting-merge)$/)",
           "group": "2_act@7"
+        },
+        {
+          "command": "beadweaver.mergeBead",
+          "when": "(view == beadweaver.sessions && viewItem == session.awaiting-merge) || (view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge)",
+          "group": "2_act@0"
+        },
+        {
+          "command": "beadweaver.mergeReviewBead",
+          "when": "(view == beadweaver.sessions && viewItem == session.awaiting-merge) || (view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge)",
+          "group": "2_act@1"
+        },
+        {
+          "command": "beadweaver.mergeReviewBead",
+          "when": "(view == beadweaver.sessions && viewItem == session.awaiting-merge) || (view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge)",
+          "group": "inline@0"
         }
       ]
     }

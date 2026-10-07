@@ -30,6 +30,8 @@ const COMMAND: Record<Exclude<ActionKind, 'select'>, { command: string; withId: 
   setAside: { command: 'beadweaver.setAsideBead', withId: true },
   answer: { command: 'beadweaver.answerQuestion', withId: true },
   sendBack: { command: 'beadweaver.sendBackBead', withId: true },
+  merge: { command: 'beadweaver.mergeBead', withId: true },
+  mergeReview: { command: 'beadweaver.mergeReviewBead', withId: true },
   connect: { command: 'beadweaver.connectBead', withId: true },
   openDiff: { command: 'beadweaver.diffBead', withId: true },
   openDetails: { command: 'beadweaver.openBead', withId: true },

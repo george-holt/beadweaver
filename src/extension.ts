@@ -41,6 +41,7 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { selectRepository } from './views/selectRepository';
 import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
+import { reviewIfAwaitingMerge } from './views/mergeReview';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { idOf, registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
@@ -530,6 +531,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'diff', content: r.diff === '' ? `No changes on ${r.branch} relative to main.` : r.diff }));
         return { ok: true };
       },
+      reviewMerge: async (id) => {
+        const backend = getRealBackend();
+        if (!backend) {
+          throw new Error('No folder is open');
+        }
+        return reviewIfAwaitingMerge(backend, id, gitBranchDiff(beadsFolder()?.uri.fsPath ?? '.'));
+      },
+      showReview: async (text) => {
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'markdown', content: text }), { preview: false });
+      },
+      confirmMerge: async (id) =>
+        (await vscode.window.showInformationMessage(`Queue ${id} for the merge queue? It is re-checked on current main, squash-merged, pushed and closed.`, { modal: true }, 'Merge')) === 'Merge',
       copy: (text) => vscode.env.clipboard.writeText(text),
     }),
     ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions }),

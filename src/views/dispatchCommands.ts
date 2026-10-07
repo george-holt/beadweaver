@@ -3,6 +3,7 @@ import { DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/action
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
 import { staleReason } from './beadMenuActions';
+import { mergeAfterReview } from './mergeReview';
 import { BeadNode, CandidateKind, commandCandidates } from './dispatchTreeModel';
 
 export interface CommandDeps {
@@ -18,6 +19,12 @@ export interface CommandDeps {
   approve(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /** Show the diff of the branch `id` records now, if a fresh read still shows it awaiting merge (`diffBead`). */
   openDiff(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** A fresh read of `id` and its diff as the Merge… review text; not ok when it is no longer awaiting merge (`mergeReviewBead`). */
+  reviewMerge(id: string): Promise<{ ok: true; text: string } | { ok: false; message: string }>;
+  /** Open the review text for reading. */
+  showReview(text: string): Promise<void>;
+  /** The explicit yes before Merge… queues `id`. */
+  confirmMerge(id: string): Promise<boolean>;
   /** Put `text` on the clipboard (`copyBeadId`). */
   copy(text: string): Thenable<void>;
 }
@@ -49,6 +56,7 @@ const NOTHING: Record<CandidateKind, string> = {
   setAside: 'No bead is waiting on you to set aside.',
   answer: 'No bead is waiting on an answer or has a failed verify.',
   sendBack: 'No bead is ready to merge.',
+  merge: 'No bead is ready to merge.',
   connect: 'No bead has a session to connect to.',
   diff: 'No bead is awaiting merge.',
   approve: 'No drafts to approve.',
@@ -257,6 +265,23 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           const r = await actions.sendBack(id, text);
           return r.resumed ? { ok: true } : { ok: false, message: r.message };
         });
+      }
+    }),
+    reg('mergeBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'merge', 'Merge which bead?');
+      if (id) {
+        await run('Not merged:', id, async () => {
+          const r = await actions.merge(id);
+          return r.queued ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('mergeReviewBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'merge', 'Review and merge which bead?');
+      if (id) {
+        await run('Not merged:', id, () =>
+          mergeAfterReview(id, { review: deps.reviewMerge, show: deps.showReview, confirm: deps.confirmMerge, merge: (b) => actions.merge(b) }),
+        );
       }
     }),
     reg('connectBead', async (arg?: BeadArg) => {

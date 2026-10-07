@@ -130,7 +130,7 @@ suite('buildDispatchView: bead column', () => {
     assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-input'), ['answer', 'attach', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'answer', 'attach', 'connect', 'setAside']);
-    assert.deepStrictEqual(kinds('bw-merge'), ['openDiff', 'sendBack', 'attach', 'connect', 'setAside']);
+    assert.deepStrictEqual(kinds('bw-merge'), ['merge', 'mergeReview', 'openDiff', 'sendBack', 'attach', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-yours'), ['handBackToSystem', 'attach', 'setAside']);
     assert.deepStrictEqual(kinds('bw-out'), []);
   });
@@ -141,7 +141,7 @@ suite('buildDispatchView: bead column', () => {
     assert.strictEqual(label('bw-lost'), 'Relaunch');
     assert.strictEqual(label('bw-input'), 'Answer questions…');
     assert.strictEqual(label('bw-fail'), 'Open handoff');
-    assert.strictEqual(label('bw-merge'), 'Open diff');
+    assert.strictEqual(label('bw-merge'), 'Merge');
     assert.strictEqual(label('bw-yours'), 'Hand back to system');
   });
 
@@ -180,7 +180,7 @@ suite('buildDispatchView: bead column', () => {
     const need = buildDispatchView(m, 'bw-need').selected!;
     const inFlight = need.unblockPath.find((g) => g.group === 'in-flight')!;
     assert.deepStrictEqual(inFlight.beads.map((b) => b.id), ['bw-merge']);
-    assert.strictEqual(inFlight.beads[0].fix, 'Open diff, frees 1');
+    assert.strictEqual(inFlight.beads[0].fix, 'Merge, frees 1');
   });
 
   test('the reason says why the bead is not simply startable', () => {

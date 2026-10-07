@@ -4,9 +4,9 @@
  * at the click, never from what the menu was drawn with. Plain text so it opens in an editor tab with no new webview.
  */
 
-import { Issue } from '../backend/types';
+import { Issue, IssueBackend } from '../backend/types';
 import { MergeResult } from '../dispatch/actions';
-import { META_VERIFY } from '../dispatch/conventions';
+import { LABEL_NEEDS_MERGE, META_VERIFY } from '../dispatch/conventions';
 import { readHandoff } from './beadPanelModel';
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -92,4 +92,18 @@ export async function mergeAfterReview(id: string, deps: MergeReviewDeps): Promi
   }
   const m = await deps.merge(id);
   return m.queued ? { ok: true } : { ok: false, message: m.message };
+}
+
+/** Re-read `id`; only a bead still `dispatch-needs-merge` is reviewed, with the diff of the branch it records now. */
+export async function reviewIfAwaitingMerge(
+  backend: Pick<IssueBackend, 'show'>,
+  id: string,
+  readDiff: (branch: string) => Promise<string | undefined>,
+): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+  const issue = await backend.show(id);
+  if (!(issue.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
+    return { ok: false, message: `${id} is not awaiting merge` };
+  }
+  const branch = text(issue.metadata?.git_branch);
+  return { ok: true, text: buildMergeReview(issue, branch === '' ? undefined : await readDiff(branch)) };
 }
