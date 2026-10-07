@@ -669,8 +669,8 @@ human live instead?
 per-session named pipe to the extension host, which shows it in VS Code and returns the answer. bw-napf's deny rules stay
 and still win without an ask; allowed rules (including the bw-urfw allowlist setting) still run without an ask; Deny or no
 answer before a deadline returns a denial, and the session hands off `needs-input` as today (option C stays the fallback).
-Built by epic bw-qjxw (.1 broker, .2 ask UI, .3 demo). This **reverses bw-napf's `dontAsk`** for dispatched sessions,
-not its deny list or its placement on the command line.
+Built by epic bw-qjxw (.1 broker, .2 ask UI, .3 demo). This **reverses bw-napf's `dontAsk`** for dispatched sessions and adds a `PowerShell(...)` twin to each of its deny rules;
+it keeps the deny list itself and its placement on the command line.
 
 **Evidence** (claude 2.1.293, Windows 11, VS Code 1.141.0 test build; full transcripts summarised in bw-pcvv's notes;
 prototype kept in the session scratchpad, not in `src/`):
