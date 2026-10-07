@@ -19,7 +19,7 @@ import {
   LABEL_HUMAN,
   LABEL_NEEDS_INPUT,
   LABEL_RUNNING,
-  META_SESSION_ID,
+  META_DISPATCH_SESSION,
   META_SLING,
   SlingRecord,
 } from './conventions';
@@ -142,7 +142,7 @@ export class Launcher {
       await this.backend.setStatus(id, 'in_progress');
       await this.backend.setMetadata(id, 'git_branch', workspace.branch);
       await this.backend.setMetadata(id, 'git_worktree_path', workspace.path);
-      await this.backend.setMetadata(id, META_SESSION_ID, sessionId);
+      await this.backend.setMetadata(id, META_DISPATCH_SESSION, sessionId);
       this.terminals.startProcess(id, this.commandFor(id, sessionId), workspace.path);
     } catch (err) {
       // No session exists, so the bead must not stay held as running.

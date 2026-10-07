@@ -1023,19 +1023,18 @@ not-yet-created bead (it cannot today).
 
 Sling now does what `gt sling` does: the launcher creates `bead/<id>` and `.beads/worktrees/<id>` (the global
 claim hooks' names, via `git worktree add`), sets `in_progress`, records `git_branch`, `git_worktree_path` and
-`claude_session_id` (a UUID it generates and passes as `claude --session-id`), and runs
+`dispatch_session` (a UUID it generates and passes as `claude --session-id`), and runs
 `claude -p --session-id <uuid> "/bw-dispatch <id>"` as a hidden child process. `/bw-dispatch` no longer runs
 `bd-claim.js` / `bd-session-release.js`. The process exit (any code) is the session-ended event that feeds
 the existing verify trigger, preceded by a plain `git push -u origin bead/<id>` (failure warns, never skips
 verify). Relaunch stays interactive until bw-rdcs.8.
 
-**Known hazard, not solved here:** the global `bd-stop-guard.js` blocks a Stop for any session whose id is
-the `claude_session_id` of a non-closed bead with a clean worktree, and has no opt-out. A headless
-dispatched session that finishes with everything committed is therefore told it still owns the bead and
-continues, up to Claude Code's stop-hook block cap, before it can exit. The two policies (v2: nothing clears
-the key, resume needs it; global hook: ownership means "release before stopping") conflict; resolving it
-needs a change to the global hook (skip sessions the dispatcher launched) or a different key, and is a
-decision for the user. Also open: headless `-p` cannot answer permission prompts, so unattended sessions need
-the permission rules of bw-napf before they can run Bash/Edit unattended.
+**Session id key (resolved in review):** the id is stored under its own key `dispatch_session`, not
+`claude_session_id`. That key is the global hooks' ownership tag: `bd-stop-guard.js` blocks a Stop for a session
+whose id equals a non-closed bead's tag (clean worktree, no opt-out) and `bd-session-release.js` clears it, which
+would loop the headless session and destroy the id resume needs. A dispatched session therefore never carries the
+tag, manual `/bead` sessions and the Agent badge are untouched, and nothing clears `dispatch_session` before
+close. Still open: headless `-p` cannot answer permission prompts, so unattended sessions need the permission
+rules of bw-napf before they can run Bash/Edit unattended.
 
-Revisit if: the stop-hook loop is observed to cost tokens or time in real dispatches.
+Revisit if: a consumer needs the dispatched session in the Agent badge (it matches by `claude_session_id`, falling back to worktree cwd).

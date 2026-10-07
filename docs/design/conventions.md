@@ -52,8 +52,11 @@ cleanup that set them are the other `bw-rdcs` children.)*
   slot, because only they have a running session; a session waiting on the human keeps its state, not a slot.
 - **Needs You** lists the beads waiting on the human: needs input, failed, awaiting merge, session lost,
   cleanup pending, stale, gate label. Queued, running, retrying and merging are the system's and never appear.
-- **Metadata keys:** `claude_session_id` — the owning session's id; nothing clears it before close, because
-  resume needs it. `dispatch_retry_count` — failed-check retries already spent (default budget 1, configurable;
+- **Metadata keys:** `dispatch_session` — the id the launcher chose for the dispatched session
+  (`claude --session-id`); nothing clears it before close, because resume needs it. It is deliberately not
+  `claude_session_id`, the global hooks' ownership tag (claim stamps it, release clears it, the stop guard
+  blocks a session whose id equals it): a dispatched session never carries that tag, so manual `/bead`
+  sessions and the Agent badge keep working unchanged. `dispatch_retry_count` — failed-check retries already spent (default budget 1, configurable;
   a session that reports itself blocked is not retried). `merged_commit` — the squash commit the merge queue
   put on `main`; "is merged" checks accept it as well as branch reachability.
 
@@ -127,7 +130,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   sling** (bw-rdcs.2; the session never claims or releases): create `bead/<id>` and the worktree
   `.beads/worktrees/<id>` (the global hooks' names, cut from `master` else `main`; reused if they
   exist); write `dispatch-running`; set status `in_progress`; record metadata `git_branch`,
-  `git_worktree_path` and `claude_session_id` (the id the launcher chose and passes as
+  `git_worktree_path` and `dispatch_session` (the id the launcher chose and passes as
   `claude --session-id`; nothing in this path clears it); then start the session as a **background
   process, no terminal and no window**: `claude -p --session-id <uuid> "/bw-dispatch <id>"` in the
   worktree (`claude --help`: `-p, --print` "Print response and exit", `--session-id <uuid>`

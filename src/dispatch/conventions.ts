@@ -62,9 +62,17 @@ export const META_FAILURE_REASON = 'failure_reason';
 
 /**
  * metadata key holding the owning Claude session's id (docs/design/conventions.md). Stamped by the claim
- * hooks or the launcher; under v2 nothing clears it before the bead closes, because resume needs it.
+ * hooks (manual `/bead` sessions) and the source of the Agent badge; a dispatched session carries `META_DISPATCH_SESSION` instead.
  */
 export const META_SESSION_ID = 'claude_session_id';
+
+/**
+ * metadata key holding the id the launcher chose for the dispatched session (`claude --session-id`;
+ * bw-rdcs.2), which resume needs. Deliberately NOT `claude_session_id`: that is the global hooks'
+ * ownership tag, which makes the stop guard block the session and which release clears. Nothing
+ * clears this key before the bead closes.
+ */
+export const META_DISPATCH_SESSION = 'dispatch_session';
 
 /** metadata key counting failed-check retries already spent on this bead's session (bw-dafz). */
 export const META_RETRY_COUNT = 'dispatch_retry_count';

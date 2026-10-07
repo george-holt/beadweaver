@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_SESSION_ID, META_SLING, decodeSling } from '../../../dispatch/conventions';
+import { META_DISPATCH_SESSION, META_SLING, decodeSling } from '../../../dispatch/conventions';
 import { BeadWorkspaces, Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
@@ -139,7 +139,7 @@ suite('Launcher.launch', () => {
     assert.strictEqual(rec.score, undefined);
   });
 
-  test('sling creates the bead branch and worktree, sets in_progress and records branch, worktree and the chosen session id (bw-rdcs.2 AC1)', async () => {
+  test('sling creates the bead branch and worktree, sets in_progress and records branch, worktree and the chosen session id under dispatch_session (bw-rdcs.2 AC1)', async () => {
     const { backend, workspaces, terminals, launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(workspaces.ensured, ['bw-a']);
@@ -147,7 +147,9 @@ suite('Launcher.launch', () => {
     assert.strictEqual(b.status, 'in_progress');
     assert.strictEqual(b.metadata?.git_branch, 'bead/bw-a');
     assert.strictEqual(b.metadata?.git_worktree_path, 'C:/repo/.beads/worktrees/bw-a');
-    assert.strictEqual(b.metadata?.[META_SESSION_ID], '00000000-0000-4000-8000-000000000001');
+    assert.strictEqual(b.metadata?.[META_DISPATCH_SESSION], '00000000-0000-4000-8000-000000000001');
+    assert.strictEqual(b.metadata?.claude_session_id, undefined, 'the global ownership tag is never stamped on a dispatched session');
+    assert.strictEqual(META_DISPATCH_SESSION, 'dispatch_session');
     assert.strictEqual(terminals.started[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress'], 'nothing in the launch path clears the session id or the label');
   });
