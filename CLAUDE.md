@@ -38,7 +38,9 @@ closing out their own work, without stopping to ask first.
 - force-pushing (`git push --force`, `--force-with-lease`) to any branch
 - rewriting history already pushed to `main`
 - deleting a remote branch ref without first confirming, per branch, that its tip commit is
-  reachable from `main` (`git merge-base --is-ancestor <branch> main`)
+  reachable from `main` (`git merge-base --is-ancestor <branch> main`). For a squash-merged
+  branch the tip is never reachable: delete only after the bead's recorded merge commit
+  (`merged_commit` metadata) is confirmed on `main` (`git merge-base --is-ancestor <merged_commit> main`)
 - changing the GitHub repo's visibility, or publishing the extension anywhere (VS Code
   Marketplace, Open VSX, a GitHub release), unless the user explicitly asks in the current
   conversation — the repo stays private
