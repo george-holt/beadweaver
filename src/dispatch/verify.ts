@@ -300,8 +300,10 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
 
   const record = JSON.stringify({ ...result, at: new Date().toISOString() });
   await backend.setMetadata(id, META_VERIFY, record);
-  // Add before removing: the bead is never outside a held state.
-  const labels = issue.labels ?? [];
+  // Add before removing: the bead is never outside a held state. The labels are read again here, not
+  // taken from the snapshot above: the checks take minutes, and an overlapping verify or retry may have
+  // relabelled the bead meanwhile (a stale snapshot left dispatch-failed beside dispatch-retrying, bw-rdcs.17).
+  const labels = (await backend.show(id)).labels ?? [];
   if (!labels.includes(result.label)) {
     await backend.addLabel(id, result.label);
   }

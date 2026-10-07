@@ -164,4 +164,10 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
     assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], '0');
   });
+
+  test('bw-rdcs.17: a stray second dispatch-* label is cleared too, so the retried bead carries dispatch-retrying alone', async () => {
+    const { deps, issue } = setup(failedBead({ labels: ['dispatch-failed', 'dispatch-needs-merge'] }));
+    await retryFailedVerify('bw-a', deps);
+    assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
+  });
 });

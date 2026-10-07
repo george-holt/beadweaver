@@ -4,6 +4,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../../backend/bdBackend';
+import { retryFailedVerify } from '../../../dispatch/retry';
+import { verifyBead, VerifyWorkspace } from '../../../dispatch/verify';
 
 /**
  * Against a REAL bd in a throwaway embedded workspace (bw-rdcs.14): the fake-runner tests could not see that
@@ -60,5 +62,23 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
   test('a normal string stays a string and a mismatching string is still not confirmed', async () => {
     await backend.setMetadata(id, 'word', 'hello');
     assert.strictEqual((await backend.show(id)).metadata?.word, 'hello');
+  });
+
+  test('verify fail -> retry -> verify fail leaves one dispatch-* label (bw-rdcs.17)', async () => {
+    const bead = await backend.create({ title: 'labels', priority: 2, issueType: 'task' });
+    await backend.setMetadata(bead.id, 'outcome', 'done');
+    await backend.setMetadata(bead.id, 'dispatch_session', '11111111-2222-4333-8444-555555555555');
+    await backend.setMetadata(bead.id, 'git_worktree_path', 'C:/wt');
+    await backend.addLabel(bead.id, 'dispatch-running');
+    const ws: VerifyWorkspace = { changedFiles: async () => [], addedLines: async () => [], run: async () => ({ exitCode: 0, output: '' }) };
+    const dispatch = async () => ((await backend.show(bead.id)).labels ?? []).filter((l) => l.startsWith('dispatch-'));
+
+    await verifyBead(bead.id, backend, ws, { commands: ['x'] });
+    assert.deepStrictEqual(await dispatch(), ['dispatch-failed']);
+    const r = await retryFailedVerify(bead.id, { backend, startProcess() {}, retries: () => 1, permissionFlags: () => '' });
+    assert.strictEqual(r.retried, true);
+    assert.deepStrictEqual(await dispatch(), ['dispatch-retrying']);
+    await verifyBead(bead.id, backend, ws, { commands: ['x'] });
+    assert.deepStrictEqual(await dispatch(), ['dispatch-failed']);
   });
 });

@@ -303,3 +303,25 @@ suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
     assert.strictEqual(odd.items[0].state, 'gated');
   });
 });
+
+suite('a bead with two dispatch-* labels (bw-rdcs.17)', () => {
+  const two = deriveDispatch(
+    snap({
+      issues: [
+        bead('bw-two', { status: 'in_progress', labels: ['dispatch-retrying', 'dispatch-failed'] }),
+        bead('bw-one', { status: 'in_progress', labels: ['dispatch-failed'] }),
+      ],
+      liveSessions: new Set(),
+    }),
+    PREFS,
+  );
+
+  test('the model still picks one state, deterministically, and flags the conflict', () => {
+    assert.strictEqual(item(two, 'bw-two').state, 'failed');
+    assert.deepStrictEqual(item(two, 'bw-two').labelConflict, ['dispatch-failed', 'dispatch-retrying']);
+  });
+
+  test('a bead with one dispatch-* label is not flagged', () => {
+    assert.strictEqual(item(two, 'bw-one').labelConflict, undefined);
+  });
+});

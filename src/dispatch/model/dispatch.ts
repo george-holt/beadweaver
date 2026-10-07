@@ -9,6 +9,7 @@
 import { Issue } from '../../backend/types';
 import { checkEligibility } from '../eligibility';
 import {
+  isDispatchLabel,
   LABEL_CLEANUP_PENDING,
   LABEL_DRAFT,
   LABEL_FAILED,
@@ -104,6 +105,8 @@ export interface DispatchItem {
   state: DispatchState;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session`. */
   working: boolean;
+  /** The bead carries more than one `dispatch-*` label (a convention violation): all of them, sorted. The state shown is still one, deterministically. Unset otherwise. */
+  labelConflict?: string[];
   /** Counts against the cap: carries `dispatch-running`, with or without a live session. */
   usesSlot: boolean;
   /** Held and hatched and untouched for `staleAfterDays`. */
@@ -265,6 +268,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       epicId: epicOf(i),
       state,
       working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
+      ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),
       stale: HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS,
       stalled: state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false),
@@ -347,6 +351,11 @@ const cmp = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
 function hasMergedUnverified(i: Issue): boolean {
   const v = i.metadata?.[META_MERGED_UNVERIFIED];
   return typeof v === 'string' && v.trim() !== '';
+}
+
+function labelConflictOf(i: Issue): string[] | undefined {
+  const found = (i.labels ?? []).filter(isDispatchLabel);
+  return found.length > 1 ? [...found].sort() : undefined;
 }
 
 /** The held state a bead is in, or undefined if it is not held. A `dispatch-*` label decides; else in_progress alone is "outside". */

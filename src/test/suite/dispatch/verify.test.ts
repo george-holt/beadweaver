@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import { verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
+import { retryFailedVerify } from '../../../dispatch/retry';
 
 const GOOD_EVIDENCE = [
   { criterion: 1, met: true, evidence: 'verify.test.ts: fixture per check' },
@@ -269,5 +270,53 @@ suite('verifyBead', () => {
       assert.strictEqual(r.passed, mode === 'pass', mode);
       assert.deepStrictEqual(log, ['prepare', 'dispose'], mode);
     }
+  });
+});
+
+suite('one dispatch-* label per bead after any verify outcome (bw-rdcs.17)', () => {
+  const dispatchLabels = (i: Issue) => (i.labels ?? []).filter((l) => l.startsWith('dispatch-'));
+  const FAIL_RUN = { 'npm test': { exitCode: 1, output: '' } };
+
+  const OUTCOMES: { name: string; meta: Record<string, unknown>; runs?: Record<string, { exitCode: number; output: string }>; label: string }[] = [
+    { name: 'pass', meta: {}, label: 'dispatch-needs-merge' },
+    { name: 'rerun fails', meta: {}, runs: FAIL_RUN, label: 'dispatch-failed' },
+    { name: 'handoff blocked', meta: { outcome: 'blocked' }, label: 'dispatch-failed' },
+    { name: 'needs-input', meta: { outcome: 'needs-input', question: 'which?' }, label: 'dispatch-needs-input' },
+  ];
+  const STARTS = [['dispatch-running'], ['dispatch-retrying'], ['dispatch-retrying', 'dispatch-failed'], ['dispatch-running', 'dispatch-human']];
+
+  for (const o of OUTCOMES) {
+    for (const start of STARTS) {
+      test(`${o.name} from [${start.join(', ')}] leaves exactly ${o.label}`, async () => {
+        const issue = bead(o.meta, { labels: [...start] });
+        await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ runs: o.runs }), CMDS);
+        assert.deepStrictEqual(dispatchLabels(issue), [o.label]);
+      });
+    }
+  }
+
+  test('fail, retry, fail again: the bead ends with dispatch-failed alone', async () => {
+    const issue = bead({ dispatch_session: '11111111-2222-4333-8444-555555555555', git_worktree_path: 'C:/wt' }, { labels: ['dispatch-running'] });
+    const backend = fakeBackend(issue);
+    const failing = fakeWorkspace({ runs: FAIL_RUN });
+    await verifyBead('bw-x', backend, failing, CMDS);
+    const r = await retryFailedVerify('bw-x', { backend, startProcess() {}, retries: () => 1, permissionFlags: () => '' });
+    assert.strictEqual(r.retried, true);
+    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-retrying']);
+    await verifyBead('bw-x', backend, failing, CMDS);
+    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-failed']);
+  });
+
+  test('labels that change while the checks run (an overlapping verify and retry) are not left behind by a stale snapshot', async () => {
+    const issue = bead({}, { labels: ['dispatch-running'] });
+    const ws = fakeWorkspace({ runs: FAIL_RUN });
+    const run = ws.run.bind(ws);
+    ws.run = async (c) => {
+      // Mid-checks, another verify already failed the bead and its retry relabelled it dispatch-retrying.
+      issue.labels = ['dispatch-retrying'];
+      return run(c);
+    };
+    await verifyBead('bw-x', fakeBackend(issue), ws, CMDS);
+    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-failed']);
   });
 });

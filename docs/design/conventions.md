@@ -50,6 +50,10 @@ only when it is stuck or a decision is theirs
   is the exception to "held": it sits on a *closed* bead, so the model keeps showing that bead (and Needs You
   lists it) until cleanup removes the label. Only `dispatch-running` and `dispatch-retrying` hold a session
   slot, because only they have a running session; a session waiting on the human keeps its state, not a slot.
+  Verify and retry enforce the invariant at write time: verify re-reads the bead's labels just before relabelling
+  (the checks take minutes, and an overlapping verify or retry may have changed them) and removes every other
+  `dispatch-*` label; retry clears any stray one with `dispatch-failed`. If a bead still carries two, the model
+  shows one state (deterministic) and flags it as `labelConflict` (bw-rdcs.17).
 - **Needs You** lists the beads waiting on the human: needs input, failed, awaiting merge, session lost,
   cleanup pending, stale, gate label. Queued, running, retrying and merging are the system's and never appear.
 - **Metadata keys:** `dispatch_session` — the id the launcher chose for the dispatched session

@@ -1,7 +1,7 @@
 /** Retry a failed verify in the same session (docs/design/conventions.md#retry-bw-rdcs5). No `vscode` import. */
 
 import { IssueBackend } from '../backend/types';
-import { LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_RETRY_COUNT, META_VERIFY } from './conventions';
+import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_RETRY_COUNT, META_VERIFY } from './conventions';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
 
@@ -74,6 +74,10 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
   // Add before removing: the bead is never outside a held state.
   await deps.backend.addLabel(id, LABEL_RETRYING);
   await deps.backend.removeLabel(id, LABEL_FAILED);
+  // One dispatch-* label per bead: a stray second one is cleared with it (bw-rdcs.17).
+  for (const stray of (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_FAILED && l !== LABEL_RETRYING)) {
+    await deps.backend.removeLabel(id, stray);
+  }
   try {
     deps.startProcess(id, `claude -p ${deps.permissionFlags()} --resume ${session} "${prompt}"`, cwd);
   } catch (err) {
