@@ -16,9 +16,11 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 
 ## Steps
 
-1. **Claim.** `node ~/.claude/hooks/bd-claim.js $ARGUMENTS --with-workspace`, then `bd show
-   $ARGUMENTS`. Work only in the worktree it reports. No acceptance criteria → hand off
-   `needs-input` asking for them; do not guess.
+1. **Orient.** The dispatcher already claimed the bead (`in_progress`), created its branch
+   `bead/$ARGUMENTS` and worktree, recorded this session's id on it, and started you inside that
+   worktree, headless (`claude -p`). Never run `bd-claim.js` or `bd-session-release.js`: the
+   dispatcher owns the bead from sling to merge. Run `bd show $ARGUMENTS`; work only in the
+   current directory. No acceptance criteria → hand off `needs-input` asking for them; do not guess.
 2. **Work** the bead: tests first (red, then green), smallest change that meets each criterion.
    Commit on the bead's branch.
    **Commit everything before handing off `done`**: no uncommitted or untracked files, at least
@@ -40,13 +42,4 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    entry: the test, or the command and its result. `done` requires every entry `met: true`; use
    `blocked` with `met: false` and the reason otherwise. If the script rejects the handoff
    nothing was written — fix the JSON and rerun until it prints "read back".
-4. **Release.** The global stop guard blocks a session that still owns the bead, so hand
-   ownership back:
-
-   ```
-   node ~/.claude/hooks/bd-session-release.js $ARGUMENTS --done=... --remaining=... \
-     --verification=... --blocker=...
-   ```
-
-   `--blocker` for a `done` handoff is "awaiting human merge (dispatch-needs-merge)".
-5. Stop. Report the outcome in one or two lines; the bead is the record.
+4. Stop. If a Stop hook says this session still owns the bead, that is the dispatcher's ownership: do not release it. Report the outcome in one or two lines; the bead is the record.

@@ -10,6 +10,7 @@
  * the write (bd has no compare-and-set on labels).
  */
 
+import { randomUUID } from 'crypto';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
 import {
   DISPATCH_COMMAND,
@@ -18,19 +19,35 @@ import {
   LABEL_HUMAN,
   LABEL_NEEDS_INPUT,
   LABEL_RUNNING,
+  META_SESSION_ID,
   META_SLING,
   SlingRecord,
 } from './conventions';
 import { checkEligibility } from './eligibility';
 
-export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
+export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'setStatus'>;
 
 /** The terminal side. `open` may throw (`cwd` overrides the default directory); `focus` returns false when no live session terminal exists for the bead. */
 export interface SessionTerminals {
   open(beadId: string, command: string, cwd?: string): void;
+  /** Run the session as a background process in `cwd`, with no terminal (bw-rdcs.2). May throw. */
+  startProcess(beadId: string, command: string, cwd: string): void;
   focus(beadId: string): boolean;
   /** Whether the bead has a session terminal that has not ended. */
   isLive(beadId: string): boolean;
+}
+
+/** A bead's own branch and worktree (the git side of sling). */
+export interface BeadWorkspace {
+  branch: string;
+  /** Forward-slash path of the worktree. */
+  path: string;
+}
+export interface BeadWorkspaces {
+  /** Create `bead/<id>` and `.beads/worktrees/<id>`, or reuse them if they exist. */
+  ensure(beadId: string): Promise<BeadWorkspace>;
+  /** Push the bead branch to origin from its worktree. */
+  push(branch: string, cwd: string): Promise<void>;
 }
 
 export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed';
@@ -68,6 +85,9 @@ export class Launcher {
     private readonly commandProblems: () => string[] = () => [],
     /** `beadweaver.lite.sessionCommand`, read at each launch: replaces the claude command, `{id}` substituted. */
     private readonly sessionCommand: () => string | undefined = () => undefined,
+    private readonly workspaces: BeadWorkspaces,
+    /** The id handed to `claude --session-id`; recorded before the session starts. */
+    private readonly newSessionId: () => string = randomUUID,
   ) {}
 
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
@@ -114,13 +134,20 @@ export class Launcher {
       return refuse('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
     }
 
+    const workspace = await this.workspaces.ensure(id);
+    const sessionId = this.newSessionId();
     await this.backend.addLabel(id, LABEL_RUNNING);
     try {
-      // A bead released mid-work keeps its worktree; relaunch there. A first launch has none yet.
-      this.terminals.open(id, this.commandFor(id), worktreeOf(target));
+      // The dispatcher owns the bead from sling (bw-dafz): in_progress, its workspace and the session id it chose.
+      await this.backend.setStatus(id, 'in_progress');
+      await this.backend.setMetadata(id, 'git_branch', workspace.branch);
+      await this.backend.setMetadata(id, 'git_worktree_path', workspace.path);
+      await this.backend.setMetadata(id, META_SESSION_ID, sessionId);
+      this.terminals.startProcess(id, this.commandFor(id, sessionId), workspace.path);
     } catch (err) {
       // No session exists, so the bead must not stay held as running.
       await this.backend.removeLabel(id, LABEL_RUNNING);
+      await this.backend.setStatus(id, 'open');
       throw err;
     }
     return this.recordSling(id, context);
@@ -178,10 +205,19 @@ export class Launcher {
     return { launched: true };
   }
 
-  /** The session command line: the override with `{id}` substituted, else claude running /bw-dispatch. `id` is already safe. */
-  private commandFor(id: string): string {
+  /**
+   * The session command line: the override with `{id}` (and `{session}`) substituted, else a
+   * background `claude -p` running /bw-dispatch under the chosen session id. Both are already safe.
+   * A relaunch (still interactive, until bw-rdcs.8) passes no session id.
+   */
+  private commandFor(id: string, sessionId?: string): string {
     const override = this.sessionCommand();
-    return override === undefined ? `claude "/${DISPATCH_COMMAND} ${id}"` : override.split('{id}').join(id);
+    if (override !== undefined) {
+      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '');
+    }
+    return sessionId === undefined
+      ? `claude "/${DISPATCH_COMMAND} ${id}"`
+      : `claude -p --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}"`;
   }
 
   private async doTakeover(id: string): Promise<TakeoverResult> {

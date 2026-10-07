@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_SLING, decodeSling } from '../../../dispatch/conventions';
-import { Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
+import { META_SESSION_ID, META_SLING, decodeSling } from '../../../dispatch/conventions';
+import { BeadWorkspaces, Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
   return {
@@ -46,16 +46,20 @@ class FakeBackend implements LauncherBackend {
     this.writes.push(`add ${id} ${label}`);
     const b = this.beads.find((x) => x.id === id)!;
     b.labels = [...(b.labels ?? []), label];
-    b.status = 'in_progress';
+  }
+  async setStatus(id: string, status: string) {
+    await new Promise((r) => setImmediate(r));
+    this.writes.push(`status ${id} ${status}`);
+    this.beads.find((x) => x.id === id)!.status = status;
   }
   /** Enforces the real adapter's value charset (src/backend/bdBackend.ts INERT_VALUE), so a violating encoding fails here. */
   async setMetadata(id: string, key: string, value: string) {
     await new Promise((r) => setImmediate(r));
-    if (this.failSet || !/^[A-Za-z0-9._:/@+-]+$/.test(value)) {
+    if ((this.failSet && key === META_SLING) || !/^[A-Za-z0-9._:/@+-]+$/.test(value)) {
       throw new Error('metadata write refused');
     }
     this.metaWrites.push(`${id} ${key}`);
-    if (!this.dropSet) {
+    if (!(this.dropSet && key === META_SLING)) {
       const b = this.beads.find((x) => x.id === id)!;
       b.metadata = { ...(b.metadata ?? {}), [key]: value };
     }
@@ -72,7 +76,15 @@ class FakeTerminals implements SessionTerminals {
   readonly opened: { id: string; command: string; cwd?: string }[] = [];
   readonly focused: string[] = [];
   live = new Set<string>();
+  readonly started: { id: string; command: string; cwd: string }[] = [];
   failOpen = false;
+  startProcess(id: string, command: string, cwd: string) {
+    if (this.failOpen) {
+      throw new Error('no shell');
+    }
+    this.started.push({ id, command, cwd });
+    this.live.add(id);
+  }
   open(id: string, command: string, cwd?: string) {
     if (this.failOpen) {
       throw new Error('no shell');
@@ -89,11 +101,26 @@ class FakeTerminals implements SessionTerminals {
   }
 }
 
+class FakeWorkspaces implements BeadWorkspaces {
+  readonly ensured: string[] = [];
+  failEnsure = false;
+  async push() {}
+  async ensure(id: string) {
+    if (this.failEnsure) {
+      throw new Error('git worktree failed');
+    }
+    this.ensured.push(id);
+    return { branch: `bead/${id}`, path: `C:/repo/.beads/worktrees/${id}` };
+  }
+}
+
 function setup(beads: Issue[], max = 2, commandProblems: () => string[] = () => [], sessionCommand: () => string | undefined = () => undefined) {
   const backend = new FakeBackend(beads);
   const terminals = new FakeTerminals();
-  const launcher = new Launcher(backend, terminals, () => max, commandProblems, sessionCommand);
-  return { backend, terminals, launcher };
+  const workspaces = new FakeWorkspaces();
+  let n = 0;
+  const launcher = new Launcher(backend, terminals, () => max, commandProblems, sessionCommand, workspaces, () => `00000000-0000-4000-8000-00000000000${++n}`);
+  return { backend, terminals, workspaces, launcher };
 }
 
 const reason = (r: unknown) => (r as { reason: string }).reason;
@@ -105,18 +132,41 @@ suite('Launcher.launch', () => {
     const before = Date.now();
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     const rec = decodeSling(String(backend.beads[0].metadata?.[META_SLING]));
-    assert.deepStrictEqual(backend.metaWrites, ['bw-a dispatch_sling']);
+    assert.deepStrictEqual(backend.metaWrites.filter((w) => w.endsWith('dispatch_sling')), ['bw-a dispatch_sling']);
     assert.ok(rec, 'record present and decodable');
     assert.ok(Date.parse(rec.at) >= before && Date.parse(rec.at) <= Date.now());
     assert.strictEqual(rec.rank, undefined);
     assert.strictEqual(rec.score, undefined);
   });
 
-  test('a bead that records a git_worktree_path is launched in it; one without is launched with no cwd', async () => {
-    const { terminals, launcher } = setup([bead('bw-a', { metadata: { git_worktree_path: '/wt/bw-a' } }), bead('bw-b')]);
+  test('sling creates the bead branch and worktree, sets in_progress and records branch, worktree and the chosen session id (bw-rdcs.2 AC1)', async () => {
+    const { backend, workspaces, terminals, launcher } = setup([bead('bw-a')]);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.deepStrictEqual(workspaces.ensured, ['bw-a']);
+    const b = backend.beads[0];
+    assert.strictEqual(b.status, 'in_progress');
+    assert.strictEqual(b.metadata?.git_branch, 'bead/bw-a');
+    assert.strictEqual(b.metadata?.git_worktree_path, 'C:/repo/.beads/worktrees/bw-a');
+    assert.strictEqual(b.metadata?.[META_SESSION_ID], '00000000-0000-4000-8000-000000000001');
+    assert.strictEqual(terminals.started[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress'], 'nothing in the launch path clears the session id or the label');
+  });
+
+  test('the session runs as a background claude -p with the recorded --session-id, no terminal opened (bw-rdcs.2 AC2)', async () => {
+    const { terminals, launcher } = setup([bead('bw-a')]);
     await launcher.launch('bw-a');
-    await launcher.launch('bw-b');
-    assert.deepStrictEqual(terminals.opened.map((o) => o.cwd), ['/wt/bw-a', undefined]);
+    assert.deepStrictEqual(terminals.opened, []);
+    assert.deepStrictEqual(terminals.started, [
+      { id: 'bw-a', command: 'claude -p --session-id 00000000-0000-4000-8000-000000000001 "/bw-dispatch bw-a"', cwd: 'C:/repo/.beads/worktrees/bw-a' },
+    ]);
+  });
+
+  test('a failed workspace creation writes nothing and starts nothing', async () => {
+    const { backend, workspaces, terminals, launcher } = setup([bead('bw-a')]);
+    workspaces.failEnsure = true;
+    await assert.rejects(launcher.launch('bw-a'), /git worktree failed/);
+    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(terminals.started, []);
   });
 
   test('launch records the rank and score breakdown when given', async () => {
@@ -136,7 +186,7 @@ suite('Launcher.launch', () => {
     failed.terminals.failOpen = true;
     await assert.rejects(failed.launcher.launch('bw-b'));
     assert.strictEqual(failed.backend.beads[0].metadata?.[META_SLING], undefined);
-    assert.deepStrictEqual(failed.backend.metaWrites, []);
+    assert.deepStrictEqual(failed.backend.metaWrites.filter((w) => w.endsWith('dispatch_sling')), []);
   });
 
   test('a record that cannot be written or does not read back does not undo the launch, and is reported', async () => {
@@ -146,23 +196,23 @@ suite('Launcher.launch', () => {
       const result = await launcher.launch('bw-a');
       assert.strictEqual(result.launched, true);
       assert.match((result as { recordError?: string }).recordError ?? '', /dispatch_sling/);
-      assert.strictEqual(terminals.opened.length, 1);
+      assert.strictEqual(terminals.started.length, 1);
       assert.ok(backend.beads[0].labels?.includes('dispatch-running'));
     }
   });
 
-  test('launches an eligible bead with no metadata.footprint: label written, then terminal opened running /bw-dispatch', async () => {
+  test('launches an eligible bead with no metadata.footprint: label written, then session started running /bw-dispatch', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
-    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running']);
-    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'claude "/bw-dispatch bw-a"' }]);
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress']);
+    assert.strictEqual(terminals.started.length, 1);
   });
 
   test('beadweaver.lite.sessionCommand replaces the claude command, {id} substituted, and skips the /bw-dispatch shadow check', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')], 2, () => ['/bw-dispatch is missing: x'], () => 'node fake.js {id} --again {id}');
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
-    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running']);
-    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'node fake.js bw-a --again bw-a' }]);
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress']);
+    assert.deepStrictEqual(terminals.started.map((o) => o.command), ['node fake.js bw-a --again bw-a']);
   });
 
   test('refuses when the command would not run as shipped, naming why; no label write, no terminal', async () => {
@@ -172,7 +222,7 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(result), 'command-shadowed');
     assert.match(message(result), /shadowed by ~\/\.claude\/commands\/bw-dispatch\.md/);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.opened, []);
+    assert.deepStrictEqual(terminals.started, []);
   });
 
   test('refuses an ineligible bead, naming every reason; no write, no terminal', async () => {
@@ -182,7 +232,7 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(result), 'ineligible');
     assert.match(message(result), /acceptance/);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.opened, []);
+    assert.deepStrictEqual(terminals.started, []);
   });
 
   test('refuses a bead that is not ready (already in progress, or unknown)', async () => {
@@ -190,7 +240,7 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(await launcher.launch('bw-a')), 'not-ready');
     assert.strictEqual(reason(await launcher.launch('bw-zzz')), 'not-ready');
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.opened, []);
+    assert.deepStrictEqual(terminals.started, []);
   });
 
   test('refuses when running sessions are at the cap', async () => {
@@ -200,13 +250,13 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(result), 'cap');
     assert.match(message(result), /2/);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.opened, []);
+    assert.deepStrictEqual(terminals.started, []);
   });
 
   test('only dispatch-running counts towards the cap, and the cap is read at each launch', async () => {
     const human = bead('bw-h', { status: 'in_progress', labels: ['dispatch-human'] });
     let max = 1;
-    const launcher = new Launcher(new FakeBackend([human, bead('bw-a'), bead('bw-b')]), new FakeTerminals(), () => max);
+    const launcher = new Launcher(new FakeBackend([human, bead('bw-a'), bead('bw-b')]), new FakeTerminals(), () => max, () => [], () => undefined, new FakeWorkspaces());
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.strictEqual(reason(await launcher.launch('bw-b')), 'cap');
     max = 2;
@@ -217,23 +267,23 @@ suite('Launcher.launch', () => {
     const { backend, terminals, launcher } = setup([bead('bw-a'), bead('bw-b')], 1);
     const results = await Promise.all([launcher.launch('bw-a'), launcher.launch('bw-b')]);
     assert.strictEqual(results.filter((r) => r.launched).length, 1);
-    assert.strictEqual(backend.writes.length, 1);
-    assert.strictEqual(terminals.opened.length, 1);
+    assert.strictEqual(backend.writes.length, 2);
+    assert.strictEqual(terminals.started.length, 1);
   });
 
   test('two concurrent launches of the same bead: exactly one wins', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')], 5);
     const results = await Promise.all([launcher.launch('bw-a'), launcher.launch('bw-a')]);
     assert.strictEqual(results.filter((r) => r.launched).length, 1);
-    assert.strictEqual(backend.writes.length, 1);
-    assert.strictEqual(terminals.opened.length, 1);
+    assert.strictEqual(backend.writes.length, 2);
+    assert.strictEqual(terminals.started.length, 1);
   });
 
   test('a failed label write opens no terminal and rejects; the next launch is not blocked by it', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')]);
     backend.failAdd = true;
     await assert.rejects(launcher.launch('bw-a'), /bd down/);
-    assert.deepStrictEqual(terminals.opened, []);
+    assert.deepStrictEqual(terminals.started, []);
     backend.failAdd = false;
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
   });
@@ -242,7 +292,7 @@ suite('Launcher.launch', () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')]);
     terminals.failOpen = true;
     await assert.rejects(launcher.launch('bw-a'), /no shell/);
-    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'remove bw-a dispatch-running']);
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress', 'remove bw-a dispatch-running', 'status bw-a open']);
   });
 
   test('rejects an id that is not safe on a command line, before any call', async () => {

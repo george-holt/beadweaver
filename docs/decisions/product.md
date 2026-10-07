@@ -1017,3 +1017,25 @@ the command-registration layer the same way that file is.
 Revisit if: `bd create` gains a title-file/stdin flag (the `--graph` route could then be dropped
 for the simpler one), or a scope guard is wanted for *create* once something can claim a
 not-yet-created bead (it cannot today).
+
+
+## Dispatcher-owned launch: background `claude -p`, ownership stamped by the launcher (2026-10-07, bw-rdcs.2)
+
+Sling now does what `gt sling` does: the launcher creates `bead/<id>` and `.beads/worktrees/<id>` (the global
+claim hooks' names, via `git worktree add`), sets `in_progress`, records `git_branch`, `git_worktree_path` and
+`claude_session_id` (a UUID it generates and passes as `claude --session-id`), and runs
+`claude -p --session-id <uuid> "/bw-dispatch <id>"` as a hidden child process. `/bw-dispatch` no longer runs
+`bd-claim.js` / `bd-session-release.js`. The process exit (any code) is the session-ended event that feeds
+the existing verify trigger, preceded by a plain `git push -u origin bead/<id>` (failure warns, never skips
+verify). Relaunch stays interactive until bw-rdcs.8.
+
+**Known hazard, not solved here:** the global `bd-stop-guard.js` blocks a Stop for any session whose id is
+the `claude_session_id` of a non-closed bead with a clean worktree, and has no opt-out. A headless
+dispatched session that finishes with everything committed is therefore told it still owns the bead and
+continues, up to Claude Code's stop-hook block cap, before it can exit. The two policies (v2: nothing clears
+the key, resume needs it; global hook: ownership means "release before stopping") conflict; resolving it
+needs a change to the global hook (skip sessions the dispatcher launched) or a different key, and is a
+decision for the user. Also open: headless `-p` cannot answer permission prompts, so unattended sessions need
+the permission rules of bw-napf before they can run Bash/Edit unattended.
+
+Revisit if: the stop-hook loop is observed to cost tokens or time in real dispatches.

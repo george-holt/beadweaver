@@ -24,6 +24,11 @@ export interface TerminalWindow<T extends SessionTerminal = SessionTerminal> {
   onDidEndCommand(cb: (t: T) => void): Unsubscribe;
 }
 
+/** Runs a session as a background process with no terminal; `onExit` fires once, whatever the exit code. */
+export interface ProcessRunner {
+  spawn(command: string, cwd: string, onExit: () => void): void;
+}
+
 const PREFIX = 'bead ';
 
 /** The bead id in a terminal named `bead <id>`; undefined for any other name (including a bare `bead `). */
@@ -37,6 +42,9 @@ export function beadIdOfTerminalName(name: string): string | undefined {
 
 export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
   private readonly byBead = new Map<string, T>();
+  /** Beads with a background session (bw-rdcs.2), by start token: an exit from a superseded process is ignored. */
+  private readonly processes = new Map<string, number>();
+  private starts = 0;
   /** Beads whose current session has been reported ended, so command-end then close fires once. */
   private readonly ended = new Set<string>();
   private readonly endedListeners: Array<(beadId: string) => void> = [];
@@ -47,6 +55,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
   constructor(
     private readonly window: TerminalWindow<T>,
     private readonly cwd: () => string | undefined,
+    private readonly runner?: ProcessRunner,
   ) {
     this.subscriptions = [
       window.onDidClose((t) => this.forget(t)),
@@ -91,6 +100,22 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     this.changed();
   }
 
+  /** Run the session as a background process (no terminal); its exit reports the session ended. */
+  startProcess(beadId: string, command: string, cwd: string): void {
+    if (!this.runner) {
+      throw new Error('no process runner configured');
+    }
+    const token = ++this.starts;
+    this.processes.set(beadId, token);
+    this.ended.delete(beadId);
+    this.runner.spawn(command, cwd, () => {
+      if (this.processes.get(beadId) === token) {
+        this.end(beadId);
+      }
+    });
+    this.changed();
+  }
+
   focus(beadId: string): boolean {
     const terminal = this.byBead.get(beadId);
     terminal?.show();
@@ -99,11 +124,11 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
 
   /** Ids whose session has a terminal and has not ended. */
   liveSessions(): string[] {
-    return [...this.byBead.keys()].filter((id) => !this.ended.has(id));
+    return [...new Set([...this.byBead.keys(), ...this.processes.keys()])].filter((id) => !this.ended.has(id));
   }
 
   isLive(beadId: string): boolean {
-    return this.byBead.has(beadId) && !this.ended.has(beadId);
+    return (this.byBead.has(beadId) || this.processes.has(beadId)) && !this.ended.has(beadId);
   }
 
   dispose(): void {

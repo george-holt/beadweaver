@@ -10,7 +10,10 @@ import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
+import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { Launcher } from './dispatch/launcher';
+import { shellProcessRunner } from './dispatch/processRunner';
+import { finishSession } from './dispatch/sessionExit';
 import { readPreferences, sessionCommandOverride } from './dispatch/preferences';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
@@ -195,6 +198,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       source.requestRefresh();
     }
   };
+  const endSession = async (id: string) => {
+    const backend = getRealBackend();
+    const root = beadsFolder()?.uri.fsPath;
+    if (!backend || !root) {
+      return;
+    }
+    const workspaces = gitBeadWorkspaces(root);
+    const { pushError } = await finishSession(id, { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: verifySession });
+    if (pushError) {
+      void vscode.window.showWarningMessage(pushError);
+    }
+  };
   const commandProblems = (name: string) => {
     const workspace = beadsFolder()?.uri.fsPath;
     return workspace ? findCommandProblems(name, { home: os.homedir(), workspace }, nodeCommandFs()) : [];
@@ -215,8 +230,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   if (startupProblems.length > 0) {
     warnWithInstall(`Beadweaver commands may not run as shipped: ${startupProblems.join('; ')}`, startupProblems);
   }
-  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath);
-  terminals.onSessionEnded((id) => void verifySession(id));
+  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellProcessRunner);
+  // A session ended (its process exited, or a relaunched terminal's command finished or closed): push its branch, then verify.
+  terminals.onSessionEnded((id) => void endSession(id));
   // After a window reload, `bead <id>` terminals persist; re-associate them (docs/design/lite-v0.md#session-persistence-across-reload-bw-bhmc3).
   terminals.adopt();
   // One Launcher per workspace folder: its queue is what serializes launches.
@@ -229,7 +245,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           warnWithInstall(`Not launched: ${problems.join('; ')}`, problems);
         }
         return problems;
-      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key))) : undefined);
+      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? '')) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

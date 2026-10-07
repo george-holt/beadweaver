@@ -123,10 +123,25 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
 - **Launch** (`beadweaver.launchBead`), in this order: re-read `bd ready` and `bd list`; refuse
   `not-ready` if the bead is not in `bd ready`; run `checkEligibility` on the bead
   (refuse `ineligible`, naming every reason); refuse `cap` if the beads labelled `dispatch-running`
-  number `beadweaver.lite.maxSessions` (default 30) or more; write `dispatch-running`; open the
-  terminal. If opening the terminal throws, the label is removed again.
-- **Sling record** (bw-zywh.3): after the terminal opens, the launch writes metadata `dispatch_sling`
-  and reads it back. A refused launch, or one whose terminal failed to open, writes none. Format:
+  number `beadweaver.lite.maxSessions` (default 30) or more. Then the **dispatcher owns the bead from
+  sling** (bw-rdcs.2; the session never claims or releases): create `bead/<id>` and the worktree
+  `.beads/worktrees/<id>` (the global hooks' names, cut from `master` else `main`; reused if they
+  exist); write `dispatch-running`; set status `in_progress`; record metadata `git_branch`,
+  `git_worktree_path` and `claude_session_id` (the id the launcher chose and passes as
+  `claude --session-id`; nothing in this path clears it); then start the session as a **background
+  process, no terminal and no window**: `claude -p --session-id <uuid> "/bw-dispatch <id>"` in the
+  worktree (`claude --help`: `-p, --print` "Print response and exit", `--session-id <uuid>`
+  "Use a specific session ID"). If anything after the label write throws, the label is removed and
+  the status set back to `open`. `beadweaver.lite.sessionCommand` still replaces the whole command
+  (`{id}` and `{session}` substituted) and runs the same way, as a background process.
+- **When the process exits** (any exit code, or failing to start), the registry reports the session
+  ended — no shell integration or closed terminal is involved. The extension then **pushes the bead
+  branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a failed push is
+  shown as a warning and does not skip verify) and then runs [verify](#verify). The branch is pushed
+  after every session exit. Only the launch path is background: *Relaunch* still opens an interactive
+  terminal until bw-rdcs.8 resumes the bead's own session.
+- **Sling record** (bw-zywh.3): after the session starts, the launch writes metadata `dispatch_sling`
+  and reads it back. A refused launch, or one whose session failed to start, writes none. Format:
   `<UTC ISO time>[/r<rank>][/<name>:<number>...]`, e.g. `2026-10-05T12:00:00.000Z/r2/priority:1/age_days:3.5`.
   It is not JSON because the adapter limits metadata values to `[A-Za-z0-9._:/@+-]` (see
   [architecture.md](architecture.md)); `rank` is a 1-based integer and each score component name
@@ -222,9 +237,10 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   The repo's `node_modules` (resolved from the worktree's top level, if present) is junctioned
   into the checkout and unlinked before removal, so `npm run compile`/`npm test` work there.
   Limit: only `node_modules` is provided, not other build output (follow-up: bw-udye).
-- Trigger: the extension reports a launched session ended when its terminal's command finishes
-  (`onDidEndTerminalShellExecution`, needs VS Code shell integration) or its terminal closes,
-  once per launch. Verify then runs **only if the bead is still `dispatch-running`** — a takeover
+- Trigger: the extension reports a launched session ended when its background process exits
+  (bw-rdcs.2; no shell integration needed), and, for a relaunched interactive session, when its
+  terminal's command finishes (`onDidEndTerminalShellExecution`, needs VS Code shell integration) or
+  its terminal closes — once per launch. After the branch push ([Launch](#launch-and-takeover)). Verify then runs **only if the bead is still `dispatch-running`** — a takeover
   (`dispatch-human`) or an already-labelled bead is left alone. A bead with no
   `git_worktree_path` raises an error message and keeps its label. Limit: without shell
   integration, a session that exits into an open shell prompt is not seen until the terminal is

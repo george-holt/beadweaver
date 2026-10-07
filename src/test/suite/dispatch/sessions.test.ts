@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
+import { ProcessRunner, SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
 
 class FakeTerminal {
   shown = 0;
@@ -133,5 +133,60 @@ suite('SessionRegistry', () => {
     w.close(old);
     assert.deepStrictEqual(ended, []);
     assert.deepStrictEqual(r.liveSessions(), ['bw-a']);
+  });
+});
+
+/** A background-process port whose processes exit when the test says so. */
+class FakeRunner implements ProcessRunner {
+  readonly spawned: { command: string; cwd: string; exit: () => void }[] = [];
+  spawn(command: string, cwd: string, onExit: () => void) {
+    this.spawned.push({ command, cwd, exit: onExit });
+  }
+}
+
+suite('SessionRegistry background processes (bw-rdcs.2)', () => {
+  function makeBg() {
+    const w = new FakeWindow();
+    const runner = new FakeRunner();
+    const ended: string[] = [];
+    const r = new SessionRegistry(w, () => '/repo', runner);
+    r.onSessionEnded((id) => ended.push(id));
+    return { w, runner, ended, r };
+  }
+
+  test('startProcess runs the command in the cwd with no terminal, and the session is live until the process exits', () => {
+    const { w, runner, r } = makeBg();
+    r.startProcess('bw-a', 'claude -p x', '/wt/bw-a');
+    assert.deepStrictEqual(w.terminals, []);
+    assert.deepStrictEqual(runner.spawned.map((p) => [p.command, p.cwd]), [['claude -p x', '/wt/bw-a']]);
+    assert.strictEqual(r.isLive('bw-a'), true);
+    assert.deepStrictEqual(r.liveSessions(), ['bw-a']);
+  });
+
+  test('process exit reports the session ended once, with no shell integration or closed terminal (AC3)', () => {
+    const { runner, ended, r } = makeBg();
+    r.startProcess('bw-a', 'c', '/wt');
+    runner.spawned[0].exit();
+    runner.spawned[0].exit();
+    assert.deepStrictEqual(ended, ['bw-a']);
+    assert.strictEqual(r.isLive('bw-a'), false);
+  });
+
+  test('a second session for the same bead after the first exits is live again and reports its own end', () => {
+    const { runner, ended, r } = makeBg();
+    r.startProcess('bw-a', 'c', '/wt');
+    runner.spawned[0].exit();
+    r.startProcess('bw-a', 'c', '/wt');
+    assert.strictEqual(r.isLive('bw-a'), true);
+    runner.spawned[0].exit(); // a stale exit from the first process must not end the second
+    assert.strictEqual(r.isLive('bw-a'), true);
+    runner.spawned[1].exit();
+    assert.deepStrictEqual(ended, ['bw-a', 'bw-a']);
+  });
+
+  test('focus is false for a background session: there is no terminal to show', () => {
+    const { r } = makeBg();
+    r.startProcess('bw-a', 'c', '/wt');
+    assert.strictEqual(r.focus('bw-a'), false);
   });
 });
