@@ -404,7 +404,12 @@ the directory was likewise in `permission_denials`, and the in-directory write s
 ## Merge mode
 
 *Refinement of v2* ([decision](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
-A setting, per project with a per-bead override; values:
+Designed as a setting, per project with a per-bead override; **the setting is not built**:
+nothing in `package.json` or `src/` declares or reads a merge mode (searched `mergeMode|merge_mode|merge.mode`
+over `package.json`, `src`, `scripts`, `.claude`, `pack`: no match). Today every dispatched session behaves as `human`, because
+the launch denies `git push`, `git merge` and `bd close` unconditionally
+([permissions.ts](../../src/dispatch/permissions.ts) `DENIED`). When built, it is declared in the repo
+(placement rule 1), not in global settings. Values:
 
 - **`human`** (default). The session stops at `dispatch-needs-merge`: no merge, close, push, or
   edits to other beads. Enforced by [launch-scoped permission

@@ -50,8 +50,11 @@ for lite dispatch also live in this repo
 - **Storage modes *(partly built, bw-srza, bw-qscg, bw-gmdc)*.** The `bd` adapter must work over
   embedded, local-service and remote-service Dolt. Built: `StorageProfile` detected from
   `.beads/metadata.json` + `config.yaml` without spawning bd, per-workspace spawn env, distinct
-  error kinds, cross-folder collision warnings (see [The `bd` adapter](#the-bd-adapter)), and
-  `ensureReady` — a no-op except for a shared local server, which it starts via `bd dolt start`
+  error kinds ([storageProfile.ts](../../src/backend/storageProfile.ts) `detectStorageProfile`,
+  `classifyBdFailure`), cross-folder collision warnings
+  ([storageCollision.ts](../../src/backend/storageCollision.ts), wired at
+  [extension.ts](../../src/extension.ts)) (see [The `bd` adapter](#the-bd-adapter)), and
+  `ensureReady` ([storageProfile.ts](../../src/backend/storageProfile.ts), called from extension.ts) — a no-op except for a shared local server, which it starts via `bd dolt start`
   when down; nothing stops it on editor close, by design (decisions/product.md#shared-server-lifecycle-ensureready-starts-a-down-server-nothing-stops-it-on-editor-close-2026-10-06-bw-gmdc).
   Not built: the snapshot read-path strategy (`snapshotAuthority`). Shape and evidence:
   [spikes/dolt-storage-modes.md](../spikes/dolt-storage-modes.md#q5-proposed-adapter-storage-mode-shape-not-built).
@@ -60,6 +63,8 @@ for lite dispatch also live in this repo
   [decisions/process.md](../decisions/process.md#placement-rule-which-namespace-owns-which-protection-2026-10-07-bw-akka):
   declare in the repo, enforce where the actor cannot edit, detect where both are visible. Topology
   is never declared in global bd config; detectors ask `bd` for the effective value.
+  Which protections move to the pack under Gas City: [Lite to Gas City or Gas
+  Town](../decisions/process.md#lite-to-gas-city-or-gas-town).
 
 ## The `bd` adapter
 
