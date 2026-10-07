@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { DispatchPrefs, DispatchState, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { ActionKind, buildDispatchView, editBatch, filterEpicCards } from '../../../views/dispatchPanelModel';
+import { ActionKind, buildDispatchView, editBatch, filterEpicCards, needsAttention } from '../../../views/dispatchPanelModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -356,5 +356,14 @@ suite('editBatch: the planner batch the user adds to and removes from', () => {
   test('a bead that is no longer a candidate drops out of an edited batch', () => {
     const q = queue();
     assert.deepStrictEqual(editBatch(view(), [q[0], 'bw-slung'], {}), [q[0]]);
+  });
+});
+
+suite('needsAttention: v2 states (bw-dafz)', () => {
+  test('only cleanup-pending of the new states needs the user; queued, retrying and merging are quiet', () => {
+    assert.strictEqual(needsAttention('cleanup-pending', false), true);
+    for (const s of ['queued', 'retrying', 'merging'] as const) {
+      assert.strictEqual(needsAttention(s, false), false, s);
+    }
   });
 });

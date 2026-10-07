@@ -42,6 +42,10 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   'awaiting-merge': 'finished and verified, waiting on a human to merge — needs you',
   yours: 'handed to you to finish',
   outside: 'in progress, but not started by the dispatcher',
+  queued: 'slung, waiting for a session slot',
+  retrying: 'a check failed; the failure went back to its session',
+  merging: 'in the merge queue',
+  'cleanup-pending': 'merged, but its worktree or branch is still there — needs you',
   draft: 'a draft, not queued until approved',
   deferred: 'deferred',
   waiting: 'blocked on other beads',
@@ -52,7 +56,7 @@ export const STATE_MEANING: Record<DispatchState, string> = {
 /**
  * Whether a held state needs the user's attention rather than being an expected, quiet wait
  * (the same rule `needsYouOf` applies to the Needs-you tree, src/dispatch/model/dispatch.ts:386):
- * session-lost, needs-input and failed always do; awaiting-merge always does; `yours` only once
+ * session-lost, needs-input and failed always do; awaiting-merge and cleanup-pending always do; `yours` only once
  * stale; `outside` never does.
  */
 export function needsAttention(state: DispatchState, stale: boolean): boolean {
@@ -61,6 +65,7 @@ export function needsAttention(state: DispatchState, stale: boolean): boolean {
     case 'needs-input':
     case 'failed':
     case 'awaiting-merge':
+    case 'cleanup-pending':
       return true;
     case 'yours':
       return stale;
