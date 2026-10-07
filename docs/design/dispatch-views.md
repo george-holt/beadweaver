@@ -172,12 +172,11 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
   no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be
   told apart.
-- **Hand back** (lite, no pack): remove the `dispatch-*` label and `failure_reason`, clear a stamped
-  `claude_session_id`, and reopen the bead (status `open`), which returns it to eligible — the Queue
-  tree shows it `ready` (or `waiting`/`gated`) instead of `outside`
-  ([decisions/product.md](../decisions/product.md#hand-back-reopens-the-bead-2026-10-06-bw-yrru),
-  built bw-yrru). `git_worktree_path`/`git_branch` are left alone, so a relaunch can still find the
-  worktree. It optionally appends instructions to notes. v2's "slung again" then follows from ranking.
+- **Hand back** (lite, no pack) **was replaced by bw-rdcs.9**: it reopened the bead (bw-yrru), so a bead the human
+  did not want could be slung again. Now *Hand back to system* returns a taken-over bead to the dispatcher and
+  verifies it, and *Set aside…* makes the human choose *later* (`bd defer`) or *never wanted* (closed as won't do); a bead
+  never drops back into the queue
+  ([conventions.md](conventions.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-bw-rdcs9)).
   Needs a confirmation step (Q7).
 - **Relaunch / Resume** after an answer or a lost session is not built (the inbox notes the
   relaunch-after-answer gap). What command does a relaunch run? Q8.
@@ -317,7 +316,7 @@ City already has a concept, use theirs. Where neither has one, don't add one unl
 | Q4 | Gate labels | **Yes:** `dispatch.gateLabels`, default `needs-design`, `needs-decision` |
 | Q5 | Footprints | **Shelved** entirely (`bw-mafk`). See §1 |
 | Q6 | Beads claimed outside the dispatcher | **`/bead` applies a label, and the views also show unlabelled `in_progress` beads as *unmanaged*** (we can't prevent every path). See the note below |
-| Q7 | Hand back (lite) | **Yes:** remove the `dispatch-*` label (and `failure_reason` for a failed bead), optional note, confirm first |
+| Q7 | Hand back (lite) | **Superseded (bw-rdcs.9):** Hand back to system (verify) and Set aside… (later / won't do); no return to the queue |
 | Q8 | Relaunch | **A new session:** `claude "/bw-dispatch <id>"`, seeded by the bead's handoff and notes |
 | Q9 | Retire the Queue / Graph tabs | **Yes**, each in the slice that replaces it |
 | Q10 | Metrics | **Yes:** record each sling's rank and score breakdown on the bead now. Defer sampled metrics |

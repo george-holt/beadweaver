@@ -33,7 +33,7 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 | Failed (stuck) | in_progress | `dispatch-failed` | yes | no | human *Answer questions…* (resumes the session with guidance → running), rewrites the bead and clears the label, or takes over |
 | Awaiting merge | in_progress | `dispatch-needs-merge` | yes | no | the human merges (→ merging) or *Send back…* with new instructions (resumes the session → running; verify runs again on exit) |
 | Merging | in_progress | `dispatch-merging` | yes | no | the merge queue squash-merges it, or fails it back to the session (→ retrying, then failed) |
-| Human-owned | in_progress | `dispatch-human` | yes | no | human finishes or hands back (see below) |
+| Human-owned | in_progress | `dispatch-human` | yes | no | human finishes, or *Hand back to system* (→ running, verify runs on the worktree) or *Set aside…* |
 | Merged, cleanup pending | closed | `dispatch-cleanup-pending` | no | no | the worktree and branch are removed, then the label is dropped |
 | Merged | closed | — | released | no | terminal |
 | Won't do | closed | — | released | no | terminal: *Set aside…* "never really wanted this", reason in the close reason |
@@ -60,12 +60,27 @@ only when it is stuck or a decision is theirs
   a session that reports itself blocked or asks a question is not retried; set to `0` by every sling). `merged_commit` — the squash commit the merge queue
   put on `main`; "is merged" checks accept it as well as branch reachability.
 
-**Relaunch and hand back (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
+**Relaunch (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
 bead that is `dispatch-running` with no live terminal; any other held bead is refused (an answered bead
-is resumed by *Answer questions…*, [Resume and connect](#resume-and-connect-bw-rdcs8)). *Hand back* removes every `dispatch-*` label and
-`failure_reason` after a confirmation, with an optional note appended to the bead's notes. It leaves
-`status` as it is, so a handed-back `in_progress` bead shows as "in progress outside the dispatcher"
-until a human reopens or closes it.
+is resumed by *Answer questions…*, [Resume and connect](#resume-and-connect-bw-rdcs8)).
+
+## Ownership verbs: Take over, Hand back to system, Set aside… (bw-rdcs.9)
+
+*(Built: [launcher.ts](../../src/dispatch/launcher.ts) `takeover`, [actions.ts](../../src/dispatch/actions.ts)
+`handBackToSystem` and `setAside`, `BdBackend.defer`.)* **The old Hand Back-to-queue verb is gone**: it removed the
+labels and reopened the bead, so a bead the human did not want could be slung again
+([decision](../decisions/product.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-replace-hand-back-2026-10-07-bw-rdcs9)).
+
+| Verb | From | What it does |
+|---|---|---|
+| *Take over* (`takeOverBead`) | Needs input, Failed, Awaiting merge (no terminal needed: the session has ended); Running with a live terminal (focuses it) | Adds `dispatch-human`, removes the other `dispatch-*` label. Refused for Queued, Retrying, Merging and Cleanup pending: the system still has the bead. *Connect…* never changes ownership. |
+| *Hand back to system* (`handBackToSystemBead`) | Human-owned, with a sling record or `dispatch_session` and a `git_worktree_path` | Adds `dispatch-running`, removes `dispatch-human`, pushes the branch and runs verify on the current worktree (the same path as a session's end, including the verify retry): the bead becomes Awaiting merge, or Failed after its retry. Acts at once, no prompt. A manual `/bead` claim (no sling record) is refused. |
+| *Set aside…* (`setAsideBead`) | Session lost, Needs input, Failed, Awaiting merge, Human-owned (not a live session, not Queued/Retrying/Merging) | The human **must choose**: *Later* runs `bd defer` (status `deferred`, optionally `--until` an ISO date or `+Nd`/`+Nh`/`+Nw`; without a date it is the indefinite icebox) or *Never wanted* runs `bd close` with reason `Won't do: <the human's reason>` (a reason is required). Both remove the `dispatch-*` label and `failure_reason`/`claude_session_id`, append a note and read the bead back. The bead is **never left `open`**, so nothing returns to the queue to be slung again. |
+
+**Branch and worktree on Set aside.** Nothing is deleted: the bead's branch and worktree may hold unmerged work. *Later* keeps
+both for when the bead is slung again; *Never wanted* leaves them in place, unmerged, and the bead's note names them so the
+human can delete them by hand (the merged-and-clean sweep only retires merged workspaces, so it will not touch them).
+`dispatch_session` is kept, because resume needs it.
 
 Invariants:
 
@@ -158,10 +173,12 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   that queue immediately before the label write, so a second launch sees the first's label (held
   state, cap count) and is refused. Limit: two VS Code windows on one repo can still
   race between read and write; `bd` has no compare-and-set on labels.
-- **Takeover** (`beadweaver.takeOverBead`): needs a dispatch-* label and a live session terminal
-  (the extension only knows terminals it opened this window); focuses it, adds `dispatch-human`,
-  then removes the other `dispatch-*` labels. Only `dispatch-running` counts towards the cap, so a
-  taken-over bead frees its slot.
+- **Takeover** (`beadweaver.takeOverBead`): needs a dispatch-* label. A bead waiting on the human (needs input,
+  failed, awaiting merge) needs no terminal; a `dispatch-running` bead needs a live session terminal (the extension
+  only knows terminals it opened this window) and focuses it. Adds `dispatch-human`, then removes the other
+  `dispatch-*` labels; Queued, Retrying, Merging and Cleanup-pending beads are refused. Only `dispatch-running`
+  counts towards the cap, so a taken-over bead frees its slot. The way back is *Hand back to system*
+  ([Ownership verbs](#ownership-verbs-take-over-hand-back-to-system-and-set-aside-bw-rdcs9)).
 
 ## Footprints (shelved)
 
@@ -389,7 +406,7 @@ that denies `bd close <id>` and `bd-merge.js <id>` for a *dispatched* bead unles
 metadata has `passed: true`. A bead is dispatched when it has a `dispatch_sling` record
 ([sling record](#launch-and-takeover)) or any `dispatch-*` label other than `dispatch-human`; so a
 manual `/bead` claim (`dispatch-human`, no sling record) can close its own bead, and a taken-over
-bead still cannot. It gates the mechanism, not the `auto` setting: a human merging by hand is
+bead still cannot until *Hand back to system* has run verify on it. It gates the mechanism, not the `auto` setting: a human merging by hand is
 unaffected, and a bead never dispatched is not gated. It fails open when the bead cannot be read.
 
 All three modes use the same labels; switching changes behaviour, not data.

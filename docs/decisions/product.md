@@ -1108,3 +1108,27 @@ takes ownership away from the system except by an explicit takeover.
 - Connect is a plain terminal named `connect <id>`, not a registered session, so closing it triggers no push or verify even while the
   background session of the same bead is live.
 
+
+## Ownership verbs: Take over, Hand back to system and Set aside… replace Hand Back (2026-10-07, bw-rdcs.9)
+
+Decided in bw-dafz; built here.
+
+- **Hand back-to-queue is removed**, superseding [Hand back reopens the bead](#hand-back-reopens-the-bead-2026-10-06-bw-yrru): it set
+  the bead `open`, so a bead the human no longer wanted re-entered the queue and could be slung again. Nothing now returns a held bead
+  to the queue; the human decides.
+- **Take over works without a terminal** for the three states that wait on the human (needs input, failed, awaiting merge), since their
+  `claude -p` session has already ended; a running bead still needs a live terminal. Queued, retrying, merging and cleanup-pending beads are
+  refused (`not-takeable`): the system still has them. Connect… never changes ownership (bw-rdcs.8).
+- **Hand back to system** adds `dispatch-running`, removes `dispatch-human`, then calls the same session-end path as a finished session
+  (branch push, then `verifyFinishedSession` with its retry). That path only acts on `dispatch-running`/`dispatch-retrying`, so reusing it is
+  what closes the gap where a taken-over bead could never finish, and `merge-gate.js` needed no change: a taken-over bead keeps its sling
+  record and stays gated until verify passes. Refused for a bead with no `dispatch-human`, no sling record/`dispatch_session` (a manual `/bead`
+  claim), or no `git_worktree_path`. No confirmation: the verb has no ellipsis, so it acts at once.
+- **Set aside…** forces a choice. *Later*: `bd defer` (status `deferred`, optional `--until`; only an ISO date or `+N[dhw]` is accepted, because
+  bd runs through a shell on Windows). *Never wanted*: `bd close` with `Won't do: <reason>`, reason required. Dispatch labels,
+  `failure_reason` and `claude_session_id` are removed and a note is appended; `dispatch_session` is kept for resume. Not offered on a live session or
+  a system-held state.
+- **Branch and worktree are never deleted by Set aside.** They may hold unmerged work, and the merged-and-clean sweep only retires merged workspaces, so a
+  won't-do bead's branch stays until the human deletes it; the bead's note names the branch and worktree. Considered and rejected: deleting them on
+  never-wanted (silent loss of unmerged work) and a `dispatch-cleanup-pending` label on the closed bead (that label means merged-but-not-cleaned).
+- Residual: a bead set aside *later* keeps its stale `dispatch_sling`; when it is slung again the launcher rewrites it as for any sling.

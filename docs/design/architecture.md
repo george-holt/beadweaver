@@ -321,8 +321,8 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   `beadweaver.dispatch.staleAfterDays`. Order: state, then priority, then id.
 - **Commands**, each usable from the palette with no webview open (a ranked QuickPick over the model's
   candidates, or the tree item's own bead): Sling Next Eligible Bead (`slingNext`), Sling Bead…
-  (`launchBead`), Attach to Session… (`takeOverBead`), Relaunch… (`relaunchBead`), Hand Back Bead…
-  (`handBackBead`), Answer Questions… (`answerQuestion`), Send Back… (`sendBackBead`), Connect to Session…
+  (`launchBead`), Take Over Bead (`takeOverBead`), Relaunch… (`relaunchBead`), Hand Back to System
+  (`handBackToSystemBead`), Set Aside… (`setAsideBead`), Answer Questions… (`answerQuestion`), Send Back… (`sendBackBead`), Connect to Session…
   (`connectBead`), Show Bead… (`showBead`), Refresh (`refreshDispatch`). The UI verb is Sling; the
   command ids of the first two did not change. All writes go through `DispatchActions`
   ([actions.ts](../../src/dispatch/actions.ts)).
@@ -334,10 +334,9 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   questions…** / **Send back…** (`Launcher.resume`, background `claude -p --resume`) and **Connect…**
   (`Launcher.connect` → `SessionTerminals.connect`, a plain terminal that is not a session) are described in
   [conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
-- **Hand back** asks for confirmation, then an optional note (Esc cancels, empty means none), removes
-  every `dispatch-*` label and `failure_reason`, appends the note, and reads the bead back, failing
-  loudly if any of it is still there. It does not change the bead's status; see the
-  [decision](../decisions/product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4).
+- **Hand back (to the queue) no longer exists** (bw-rdcs.9): *Hand back to system* returns a taken-over bead to the
+  dispatcher and verifies it, and *Set aside…* makes the human choose later (`bd defer`) or never wanted (closed as won't do); see
+  [conventions.md](conventions.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-bw-rdcs9).
 
 The Queue editor tab (`beadweaver.openQueue`, `QueuePanel`, `renderQueue`) and `buildQueue` are
 retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R5) and a score.
@@ -387,8 +386,8 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   with inheritance, state chip, id/type/epic, the gate strip (deps, label, criteria), the reason, the
   unblock path (Start now, In flight, Gated, Also blocked), and the action that names the fix, then Open
   details, which opens the bead tab. Fixes by state: In session → Attach to session; Session lost →
-  Relaunch, Connect…, Hand back; Needs input → Answer questions…, Connect…; Failed → Open handoff, Answer
-  questions…, Take over, Connect…, Hand back; Awaiting merge → Open diff, Send back…, Connect…; Yours → Open terminal; eligible → Sling now; gated → Write acceptance criteria or
+  Relaunch, Connect…, Set aside…; Needs input → Answer questions…, Take over, Connect…, Set aside…; Failed → Open handoff, Answer
+  questions…, Take over, Connect…, Set aside…; Awaiting merge → Open diff, Send back…, Take over, Connect…, Set aside…; Yours → Hand back to system, Open terminal, Set aside…; eligible → Sling now; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
 - **Width:** three columns above 1200 px, two at 1200 px or less (the epic list becomes a dropdown), one at
   800 px or less.
