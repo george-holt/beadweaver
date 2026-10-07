@@ -222,6 +222,7 @@ export function snapshotBackend(source: SnapshotSource, real: IssueBackend | und
     setMetadata: (id, key, value) => then(real.setMetadata(id, key, value)),
     unsetMetadata: (id, key) => then(real.unsetMetadata(id, key)),
     setStatus: (id, status) => then(real.setStatus(id, status)),
+    defer: (id, until) => then(real.defer(id, until)),
     setPriority: (id, priority) => then(real.setPriority(id, priority)),
     appendNotes: (id, text) => then(real.appendNotes(id, text)),
     close: (id, reason) => then(real.close(id, reason)),

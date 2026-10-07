@@ -304,6 +304,18 @@ suite('BdBackend', () => {
       await assert.rejects(new BdBackend(workspace(), recorder(issueResult({ status: 'open' })).run).setStatus('bw-1', 'blocked'), (e: BackendError) => e.kind === 'bad-output');
     });
 
+    test('defer runs bd defer (with --until when given) and checks the deferred status read back (bw-rdcs.9)', async () => {
+      const r = recorder(issueResult({ status: 'deferred' }));
+      await new BdBackend(workspace(), r.run).defer('bw-1');
+      await new BdBackend(workspace(), r.run).defer('bw-1', '2026-11-01');
+      assert.deepStrictEqual(r.calls[0].args, ['defer', 'bw-1', '--json']);
+      assert.deepStrictEqual(r.calls[1].args, ['defer', 'bw-1', '--until=2026-11-01', '--json']);
+      await assert.rejects(new BdBackend(workspace(), recorder(issueResult({ status: 'open' })).run).defer('bw-1'), (e: BackendError) => e.kind === 'bad-output');
+      for (const until of ['tomorrow & calc', 'next monday', '']) {
+        await assert.rejects(new BdBackend(workspace(), r.run).defer('bw-1', until), (e: BackendError) => e.kind === 'command-failed', until);
+      }
+    });
+
     test('setPriority runs bd update --priority and checks the priority read back', async () => {
       const r = recorder(issueResult({ priority: 1 }));
       await new BdBackend(workspace(), r.run).setPriority('bw-1', 1);

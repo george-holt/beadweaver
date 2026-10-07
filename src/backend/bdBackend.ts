@@ -151,6 +151,16 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'update --status', (r) => r.status === status);
   }
 
+  async defer(id: string, until?: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    const args = ['defer', id];
+    if (until !== undefined) {
+      args.push(`--until=${inert(INERT_VALUE, 'defer date', until)}`);
+    }
+    const result = await this.write([...args, '--json']);
+    this.expect(result, 'defer', (r) => r.status === 'deferred');
+  }
+
   async setPriority(id: string, priority: number): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     if (!Number.isInteger(priority) || priority < 0 || priority > 4) {
