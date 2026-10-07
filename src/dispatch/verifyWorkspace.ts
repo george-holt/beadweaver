@@ -104,6 +104,25 @@ command timed out after ${timeoutMs} ms and was killed` }
   });
 }
 
+/** The first existing `node_modules` among the worktree's top level and the repo's main checkout. */
+async function dependencyDir(worktree: string): Promise<string | undefined> {
+  const tops = [(await git(worktree, ['rev-parse', '--show-toplevel'])).trim()];
+  try {
+    const common = (await git(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+    tops.push(path.dirname(common));
+  } catch {
+    // no common dir: only the worktree's own
+  }
+  for (const top of tops) {
+    try {
+      return await fs.realpath(path.join(top, 'node_modules'));
+    } catch {
+      // not here
+    }
+  }
+  return undefined;
+}
+
 /** Identity for the rebase's replayed commits: the temporary checkout need not have one. */
 const REBASE_IDENTITY = ['-c', 'user.name=beadweaver', '-c', 'user.email=beadweaver@localhost', '-c', 'commit.gpgsign=false'];
 
@@ -129,13 +148,19 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-verify-'));
     checkout = dir; // set before anything can fail so dispose always sees it
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
-    // The fresh checkout has no dependencies: link the repo's (read-only use; dispose unlinks first).
-    try {
-      const top = (await git(worktree, ['rev-parse', '--show-toplevel'])).trim();
-      await fs.symlink(await fs.realpath(path.join(top, 'node_modules')), path.join(dir, 'node_modules'), 'junction');
-      linked = true;
-    } catch {
-      // no node_modules to link: the commands must provide what they need
+    // The fresh checkout has no dependencies (bw-udye). In order: link the bead worktree's node_modules,
+    // else the main checkout's (bead worktrees are often never installed), else `npm ci` into the
+    // checkout itself when the repo has a lockfile. All three leave the session worktree untouched.
+    const source = await dependencyDir(worktree);
+    if (source !== undefined) {
+      try {
+        await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
+        linked = true;
+      } catch {
+        // could not link: the commands must provide what they need
+      }
+    } else if (await fs.stat(path.join(dir, 'package-lock.json')).then(() => true, () => false)) {
+      await runCommand('npm ci', dir, timeoutMs).catch(() => undefined); // a failed install shows up as the commands failing
     }
     const r = await exec('git', [...REBASE_IDENTITY, 'rebase', mainRef], dir);
     if (r.code === 0) {

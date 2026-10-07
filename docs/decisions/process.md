@@ -548,3 +548,17 @@ passing each. Those suites do many real `git` spawns (a single test measured 0.6
 when cold or loaded; that this is what hit the bw-rdcs.5/.10/.1 first runs is a likely, unproven explanation.
 Rejected: per-suite timeouts (the next real-git suite would rediscover the flake) and a warm-up (cold process spawn is the
 cause and cannot be warmed from inside the host). A 30 s bound still fails a real hang; no test was skipped or weakened.
+
+## The verify checkout gets dependencies by link, then main's link, then npm ci (2026-10-07, bw-udye)
+
+Decision: `gitVerifyWorkspace` (src/dispatch/verifyWorkspace.ts, `dependencyDir`) provides dependencies to the
+temporary refinery checkout in this order: junction the bead worktree's `node_modules`; else the main checkout's; else,
+if the checkout has a `package-lock.json`, run `npm ci` inside the checkout. The session worktree is never modified.
+Why: bw-rdcs.4 already junctioned only the bead worktree's `node_modules` (the bead text predates or overlooks that), but
+bead worktrees are created by `bd-claim` without an install, so the link silently found nothing and verify would fail
+there. OBSERVED: this worktree had no `node_modules` when claimed. Also observed: the main checkout's `node_modules` was
+empty, so the main-checkout fallback alone does not fix this repo; the `npm ci` step is what makes it self-sufficient.
+Rejected: a configurable per-project setup command (more surface; the lockfile is a sufficient signal today); installing
+into the session worktree (violates "without touching the session worktree"). Cost: a cold `npm ci` per verify when
+nothing is linkable (time-bounded by the existing per-command timeout). NOT checked: `npm ci` against this repo's real
+lockfile and network (tests use a dependency-free lockfile and prove the install ran via the root `prepare` script).

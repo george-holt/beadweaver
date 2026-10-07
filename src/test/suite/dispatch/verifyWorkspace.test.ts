@@ -174,6 +174,34 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.ok(fs.existsSync(path.join(dir, 'node_modules/dep/index.js')), 'dispose deleted the real node_modules');
   });
 
+  test('a bead worktree without its own node_modules falls back to the main checkout node_modules (bw-udye)', async () => {
+    write('node_modules/dep/index.js', 'module.exports = 1;\n'); // in the main checkout only (untracked)
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-beadwt-'));
+    git('worktree', 'add', '-q', '-b', 'bead/bw-y', wt, 'bead/bw-x');
+    try {
+      const ws = gitVerifyWorkspace(wt);
+      const r = await ws.run('node -e "console.log(require(\'./node_modules/dep\'))"');
+      assert.strictEqual(r.exitCode, 0, r.output);
+      await ws.dispose!();
+      assert.ok(fs.existsSync(path.join(dir, 'node_modules/dep/index.js')), 'dispose deleted the real node_modules');
+    } finally {
+      git('worktree', 'remove', '--force', wt);
+    }
+  });
+
+  test('no node_modules anywhere but a package-lock.json: the checkout installs its own with npm ci, leaving the worktree alone (bw-udye)', async () => {
+    // npm ci with no dependencies creates no node_modules, so prove it ran through the root `prepare` script
+    const prepare = `node -e "require('fs').writeFileSync('installed.txt', '1')"`;
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', scripts: { prepare } }) + '\n');
+    write('package-lock.json', '{"name":"x","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"x","version":"1.0.0"}}}\n');
+    commit('add package files');
+    const ws = gitVerifyWorkspace(dir);
+    const r = await ws.run('node -e "console.log(require(\'fs\').existsSync(\'installed.txt\'))"');
+    assert.strictEqual(r.output.trim(), 'true', r.output);
+    await ws.dispose!();
+    assert.ok(!fs.existsSync(path.join(dir, 'installed.txt')), 'npm ci ran in the session worktree');
+  });
+
   test('dispose is safe without prepare and twice', async () => {
     const ws = gitVerifyWorkspace(dir);
     await ws.dispose!();
