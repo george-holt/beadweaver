@@ -79,3 +79,11 @@ bd.db
 # Added by bd (missing required patterns)
 *.gate.lock*
 dolt-server-config.yaml
+
+# Per-bead git worktrees (created by bd-claim.js; local checkouts, never committed) (bw-efzs)
+worktrees/
+
+# Dolt config log (runtime) and the passive JSONL export. The extension reads issues.jsonl
+# straight off disk (src/backend/snapshotFile.ts), so ignoring it changes nothing there. (bw-efzs)
+dolt-config.log
+issues.jsonl

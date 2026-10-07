@@ -607,3 +607,19 @@ grants them `bd` access, so this adds no new capability beyond reaching that one
 **Tests:** `~/.claude` hooks, `test-bead-workspace.js` scenario 21 (dispatched allow in Bash and Edit, other session
 denied, same id denied in a foreign worktree, manual owner still confined, stop guard allows, `dispatch_session` intact).
 Hook change committed in `~/.claude` on branch `bead/bw-rdcs.15` (cf3161b).
+
+## Bead worktrees and the bd runtime files are ignored; the claim hook enforces it everywhere (2026-10-07, bw-efzs)
+
+`.beads/worktrees/<id>` (created by `bd-claim.js`) was never ignored, so `git status` listed it as untracked in every
+repo using the claim hook; `dolt-config.log` and `issues.jsonl` were untracked too.
+
+**Decided:** (1) beadweaver's tracked `.beads/.gitignore` now ignores `worktrees/`, `dolt-config.log` and `issues.jsonl`.
+`issues.jsonl` is a per-machine export that the extension reads straight off disk
+(`src/backend/snapshotFile.ts`, `DEFAULT_EXPORT_FILE`); ignoring it only affects git, not that read. (2) For every other
+project, `~/.claude/hooks/lib/git-workspace.js` `ensureWorktreesIgnored()` appends `.beads/worktrees/` to the repo's
+`.git/info/exclude` (common git dir, per-clone, no tracked file touched) before `createWorkspace` makes a worktree, unless
+`git check-ignore` already says it is ignored. Idempotent; repos with the problem heal on their next claim.
+
+**Rejected:** editing each project's tracked `.gitignore` from the hook (surprise commits in repos we do not own).
+
+**Tests:** `~/.claude/hooks/test/test-ensure-ignored.js` (6 scenarios).
