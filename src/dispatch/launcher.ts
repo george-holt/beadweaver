@@ -215,7 +215,7 @@ export class Launcher {
     }
     const issue = await this.backend.show(id);
     if (issue.status === 'closed' || !(issue.labels ?? []).includes(LABEL_RUNNING)) {
-      return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Answer questions, Send back or Hand Back)`);
+      return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Answer questions, Send back, Take over or Set aside)`);
     }
     if (this.terminals.isLive(id)) {
       return refuseRelaunch('session-live', `${id} still has a live session`);

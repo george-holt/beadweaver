@@ -44,11 +44,12 @@ suite('menuFor: which items a bead in each state is offered', () => {
   test('state items appear only for their state', () => {
     assert.deepStrictEqual(offered('ready'), ['openBead', 'copyBeadId', 'launchBead']);
     assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'takeOverBead', 'connectBead']);
-    assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'connectBead', 'handBackBead']);
-    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'diffBead', 'sendBackBead', 'connectBead', 'handBackBead']);
+    assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'takeOverBead', 'diffBead', 'sendBackBead', 'connectBead', 'setAsideBead']);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Answer questions… resumes the session itself.
-    assert.deepStrictEqual(offered('needs-input'), ['openBead', 'copyBeadId', 'answerQuestion', 'connectBead', 'handBackBead']);
-    assert.deepStrictEqual(offered('failed'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'handBackBead']);
+    assert.deepStrictEqual(offered('needs-input'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(offered('failed'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(offered('yours'), ['openBead', 'copyBeadId', 'takeOverBead', 'handBackToSystemBead', 'setAsideBead']);
     assert.deepStrictEqual(offered('retrying'), ['openBead', 'copyBeadId', 'connectBead']);
     assert.deepStrictEqual(offered('draft'), ['openBead', 'copyBeadId', 'approveDraft']);
     for (const s of ['waiting', 'gated', 'deferred', 'outside', undefined]) {
@@ -145,7 +146,7 @@ suite('package.json: right-click menus in the tree views (not just inline icons)
   const rightClick = (command: string) => entries.filter((e) => e.command === command && !(e.group ?? '').startsWith('inline'));
 
   test('every bead action a webview menu offers is also on a tree row', () => {
-    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.relaunchBead', 'beadweaver.handBackBead', 'beadweaver.answerQuestion', 'beadweaver.sendBackBead', 'beadweaver.connectBead']) {
+    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.relaunchBead', 'beadweaver.handBackToSystemBead', 'beadweaver.setAsideBead', 'beadweaver.answerQuestion', 'beadweaver.sendBackBead', 'beadweaver.connectBead']) {
       assert.ok(rightClick(command).length > 0, `${command} has no right-click entry in view/item/context`);
     }
   });
@@ -190,5 +191,43 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
     assert.ok(offeredOn('beadweaver.relaunchBead', 'beadweaver.needsYou', 'needsyou.session-lost'));
     assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.sessions', 'session.needs-input'));
     assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.needsYou', 'needsyou.needs-input'));
+  });
+});
+
+suite('package.json: Take over, Hand back to system and Set aside… in the trees (bw-rdcs.9)', () => {
+  const entries: { command: string; when: string; group?: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
+  const holds = (when: string, view: string, viewItem: string): boolean => {
+    const expr = when
+      .replace(/viewItem (==|!=) ([\w.-]+)/g, (_m, op: string, v: string) => String((op === '==') === (viewItem === v)))
+      .replace(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => String(new RegExp(re).test(viewItem)))
+      .replace(/\bview == ([\w.]+)/g, (_m, v: string) => String(v === view));
+    assert.ok(/^[\s()&|truefals]+$/.test(expr), `unevaluated atoms left in: ${expr}`);
+    return Function(`return (${expr})`)() as boolean;
+  };
+  const offeredOn = (command: string, view: string, viewItem: string): boolean => entries.filter((e) => e.command === command).some((e) => holds(e.when, view, viewItem));
+
+  test('Take over is on the rows that wait on the human, in both trees', () => {
+    for (const state of ['needs-input', 'failed', 'awaiting-merge']) {
+      assert.ok(offeredOn('beadweaver.takeOverBead', 'beadweaver.sessions', `session.${state}`), `sessions ${state}`);
+      assert.ok(offeredOn('beadweaver.takeOverBead', 'beadweaver.needsYou', `needsyou.${state}`), `needsYou ${state}`);
+    }
+    assert.ok(!offeredOn('beadweaver.takeOverBead', 'beadweaver.sessions', 'session.session-lost'));
+  });
+
+  test('Hand back to system is only on a taken-over (yours) row', () => {
+    assert.ok(offeredOn('beadweaver.handBackToSystemBead', 'beadweaver.sessions', 'session.yours'));
+    assert.ok(!offeredOn('beadweaver.handBackToSystemBead', 'beadweaver.sessions', 'session.failed'));
+    assert.ok(!offeredOn('beadweaver.handBackToSystemBead', 'beadweaver.needsYou', 'needsyou.awaiting-merge'));
+  });
+
+  test('Set aside… replaces Hand Back: on the rows waiting on the human, never on a live session, and no handBackBead command remains', () => {
+    for (const state of ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours']) {
+      assert.ok(offeredOn('beadweaver.setAsideBead', 'beadweaver.sessions', `session.${state}`), state);
+    }
+    assert.ok(!offeredOn('beadweaver.setAsideBead', 'beadweaver.sessions', 'session.in-session'));
+    assert.ok(!offeredOn('beadweaver.setAsideBead', 'beadweaver.sessions', 'session.outside'));
+    assert.ok(!offeredOn('beadweaver.setAsideBead', 'beadweaver.needsYou', 'needsyou.gate-label'));
+    const everywhere = JSON.stringify(manifest.contributes);
+    assert.ok(!everywhere.includes('handBackBead'), 'the old Hand Back command is gone from the manifest');
   });
 });

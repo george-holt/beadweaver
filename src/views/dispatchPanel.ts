@@ -21,12 +21,13 @@ export interface DispatchPanelDeps {
   resetEpicOrder(): Promise<{ ok: boolean; message?: string }>;
 }
 
-/** Each action's command. Sling, attach, relaunch and hand back take the bead id; the rest open an existing surface. */
+/** Each action's command. Sling, attach, relaunch, hand back to system and set aside take the bead id; the rest open an existing surface. */
 const COMMAND: Record<Exclude<ActionKind, 'select'>, { command: string; withId: boolean }> = {
   sling: { command: 'beadweaver.launchBead', withId: true },
   attach: { command: 'beadweaver.takeOverBead', withId: true },
   relaunch: { command: 'beadweaver.relaunchBead', withId: true },
-  handBack: { command: 'beadweaver.handBackBead', withId: true },
+  handBackToSystem: { command: 'beadweaver.handBackToSystemBead', withId: true },
+  setAside: { command: 'beadweaver.setAsideBead', withId: true },
   answer: { command: 'beadweaver.answerQuestion', withId: true },
   sendBack: { command: 'beadweaver.sendBackBead', withId: true },
   connect: { command: 'beadweaver.connectBead', withId: true },

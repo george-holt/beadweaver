@@ -145,7 +145,10 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBack' | 'answer' | 'sendBack' | 'connect' | 'diff' | 'approve' | 'show';
+export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'connect' | 'diff' | 'approve' | 'show';
+
+/** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
+export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
 
 /** The states whose bead has a recorded session a human can connect to (bw-rdcs.8). */
 export const CONNECT_STATES: readonly DispatchState[] = ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'];
@@ -160,7 +163,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'sling':
       return queueNodes(model);
     case 'attach':
-      return withState('in-session');
+      return withState('in-session', 'needs-input', 'failed', 'awaiting-merge');
     case 'relaunch':
       return withState('session-lost');
     case 'answer':
@@ -173,8 +176,10 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       return withState('awaiting-merge');
     case 'approve':
       return model.items.filter((i) => i.state === 'draft').map(plain);
-    case 'handBack':
-      return sessions.filter((n) => stateOf.get(n.id) !== 'outside');
+    case 'handBackToSystem':
+      return withState('yours');
+    case 'setAside':
+      return withState(...SET_ASIDE_STATES);
     case 'show': {
       const queue = queueNodes(model);
       const shown = new Set([...queue, ...sessions].map((n) => n.id));

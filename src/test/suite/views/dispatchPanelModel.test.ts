@@ -127,11 +127,11 @@ suite('buildDispatchView: bead column', () => {
 
   test('the action that names the fix, for each §4.1 state', () => {
     assert.deepStrictEqual(kinds('bw-run'), ['attach', 'connect']);
-    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'connect', 'handBack']);
-    assert.deepStrictEqual(kinds('bw-input'), ['answer', 'connect', 'handBack']);
-    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'answer', 'attach', 'connect', 'handBack']);
-    assert.deepStrictEqual(kinds('bw-merge'), ['openDiff', 'sendBack', 'connect', 'handBack']);
-    assert.deepStrictEqual(kinds('bw-yours'), ['attach', 'handBack']);
+    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'connect', 'setAside']);
+    assert.deepStrictEqual(kinds('bw-input'), ['answer', 'attach', 'connect', 'setAside']);
+    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'answer', 'attach', 'connect', 'setAside']);
+    assert.deepStrictEqual(kinds('bw-merge'), ['openDiff', 'sendBack', 'attach', 'connect', 'setAside']);
+    assert.deepStrictEqual(kinds('bw-yours'), ['handBackToSystem', 'attach', 'setAside']);
     assert.deepStrictEqual(kinds('bw-out'), []);
   });
 
@@ -142,7 +142,7 @@ suite('buildDispatchView: bead column', () => {
     assert.strictEqual(label('bw-input'), 'Answer questions…');
     assert.strictEqual(label('bw-fail'), 'Open handoff');
     assert.strictEqual(label('bw-merge'), 'Open diff');
-    assert.strictEqual(label('bw-yours'), 'Open terminal');
+    assert.strictEqual(label('bw-yours'), 'Hand back to system');
   });
 
   test('open beads: sling when eligible; otherwise the gate or blocker that must be cleared', () => {

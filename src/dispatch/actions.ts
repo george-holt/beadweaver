@@ -1,13 +1,28 @@
 /**
  * DispatchActions (docs/design/dispatch-views.md §9): the one writer behind the cockpit's commands.
  * Sling, Attach and Relaunch go through the `Launcher`, which keeps its serialization and re-reads
- * of bd; Hand Back and Set Epic Priority are the writes made here; each reads the bead back. No
+ * of bd; Hand back to system, Set aside and Set Epic Priority are the writes made here; each reads the bead back. No
  * `vscode` import: confirmation and the note prompt are a port.
  */
 
 import { BackendError, IssueBackend } from '../backend/types';
 import { answerQuestion, recordHumanNote } from '../views/inboxAnswer';
-import { isDispatchLabel, LABEL_FAILED, LABEL_NEEDS_INPUT, META_FAILURE_REASON, META_SESSION_ID, META_VERIFY } from './conventions';
+import {
+  isDispatchLabel,
+  LABEL_CLEANUP_PENDING,
+  LABEL_FAILED,
+  LABEL_HUMAN,
+  LABEL_MERGING,
+  LABEL_NEEDS_INPUT,
+  LABEL_QUEUED,
+  LABEL_RETRYING,
+  LABEL_RUNNING,
+  META_DISPATCH_SESSION,
+  META_FAILURE_REASON,
+  META_SESSION_ID,
+  META_SLING,
+  META_VERIFY,
+} from './conventions';
 import { ConnectResult, LaunchResult, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from './launcher';
 import { DispatchModel } from './model/dispatch';
 import { computeEpicReorder } from './model/epicReorder';
@@ -20,14 +35,18 @@ export interface ActionsLauncher {
   connect(id: string): Promise<ConnectResult>;
 }
 
-/** Fresh reads: the read-back after a hand back must not come from a cached snapshot. */
-export type ActionsBackend = Pick<IssueBackend, 'show' | 'removeLabel' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus'>;
+/** Fresh reads: the read-back after a write must not come from a cached snapshot. */
+export type ActionsBackend = Pick<
+  IssueBackend,
+  'show' | 'addLabel' | 'removeLabel' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus' | 'defer' | 'close'
+>;
+
+/** What the human decided in Set aside…: `later` (optionally until a date: ISO `YYYY-MM-DD` or `+Nd`) or `never` wanted, with a reason. */
+export type SetAsideChoice = { kind: 'later'; until?: string } | { kind: 'never'; reason: string };
 
 export interface ActionsUi {
-  /** Resolves true only on an explicit yes. */
-  confirm(message: string): Promise<boolean>;
-  /** The optional note for a hand back: '' for none, undefined when the prompt was cancelled. */
-  askNote(beadId: string): Promise<string | undefined>;
+  /** The Set aside… choice, which must be made: undefined when the prompt was cancelled. */
+  chooseSetAside(beadId: string): Promise<SetAsideChoice | undefined>;
 }
 
 export interface ActionsDeps {
@@ -36,6 +55,8 @@ export interface ActionsDeps {
   ui: ActionsUi;
   /** The latest model; undefined before the first read. */
   model: () => DispatchModel | undefined;
+  /** Verify a `dispatch-running` bead (the same path as a session's end, with its retry): Hand back to system calls it. */
+  verify: (id: string) => Promise<void>;
   /** Called after a write, so the views re-read. */
   refresh: () => void;
   /** Each epic's priority as first observed this session: Reset to suggested undoes picker moves back to this. */
@@ -45,7 +66,15 @@ export interface ActionsDeps {
 export type SlingResult = LaunchResult | { launched: false; reason: 'none-eligible'; message: string };
 /** One bead's outcome in a batch sling: the launcher's own result, or `error` when it threw. */
 export type BatchSlingResult = { id: string } & (LaunchResult | { launched: false; reason: 'error'; message: string });
-export type HandBackResult = { handedBack: true } | { handedBack: false; reason: 'not-held' | 'cancelled'; message: string };
+export type HandBackResult =
+  | { handedBack: true }
+  | { handedBack: false; reason: 'not-taken-over' | 'not-dispatched' | 'no-worktree'; message: string };
+export type SetAsideResult =
+  | { setAside: true; kind: 'later' | 'never' }
+  | { setAside: false; reason: 'not-held' | 'system-owned' | 'session-live' | 'reason-required' | 'cancelled'; message: string };
+
+/** Held states the system still works on: only the human's states can be set aside. */
+const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_MERGING, LABEL_CLEANUP_PENDING];
 
 export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string };
 
@@ -140,60 +169,102 @@ export class DispatchActions {
   }
 
   /**
-   * Return a held bead to the human: remove every `dispatch-*` label (and `failure_reason`), clear
-   * `claude_session_id` (docs/decisions/product.md, "Hand back reopens the bead"; a stale session
-   * tag on a reopened bead would trip the one-bead-per-worker ownership guard for whichever session
-   * held it), set status `open` so the bead re-enters the Queue tree instead of showing `outside`
-   * (§4.6), append the optional note, then read the bead back. `git_worktree_path`/`git_branch` are
-   * left untouched: the worktree link survives so a relaunch can still find it. Throws if the
-   * read-back disagrees, so a silent no-op is not reported as success.
+   * Hand back to system (bw-rdcs.9): a taken-over bead (`dispatch-human` plus its sling record) returns to the dispatcher.
+   * It becomes `dispatch-running` (add before remove, so it is never unlabelled) and `deps.verify` runs on its recorded
+   * worktree, which labels it ready to merge or failed and gives a failure its retry: the normal loop. Closes the gap
+   * where a taken-over bead could never finish (verify and the merge gate only recognise a running bead).
    */
-  async handBack(id: string): Promise<HandBackResult> {
+  async handBackToSystem(id: string): Promise<HandBackResult> {
+    const { backend } = this.deps;
+    const before = await backend.show(id);
+    if (!(before.labels ?? []).includes(LABEL_HUMAN)) {
+      return { handedBack: false, reason: 'not-taken-over', message: `${id} is not taken over (no ${LABEL_HUMAN} label)` };
+    }
+    const meta = before.metadata ?? {};
+    if (meta[META_SLING] === undefined && meta[META_DISPATCH_SESSION] === undefined) {
+      return { handedBack: false, reason: 'not-dispatched', message: `${id} was never dispatched, so there is no session to hand back to` };
+    }
+    const wt = meta.git_worktree_path;
+    if (typeof wt !== 'string' || wt.trim() === '') {
+      return { handedBack: false, reason: 'no-worktree', message: `${id} records no git_worktree_path to verify in` };
+    }
+    await backend.addLabel(id, LABEL_RUNNING);
+    await backend.removeLabel(id, LABEL_HUMAN);
+    this.deps.refresh();
+    try {
+      await this.deps.verify(id);
+    } finally {
+      this.deps.refresh();
+    }
+    return { handedBack: true };
+  }
+
+  /**
+   * Set aside… (bw-rdcs.9, replaces Hand Back-to-queue): the human must choose. `later` defers the bead (`bd defer`, to a
+   * date or indefinitely); `never` closes it as won't do with the human's reason. Either way the dispatch labels go, and the
+   * bead is never left `open`, so nothing returns to the queue to be slung again. The bead's branch and worktree are NOT
+   * deleted (they may hold unmerged work); a note on the bead says where they are. Reads the bead back and throws on a mismatch.
+   */
+  async setAside(id: string): Promise<SetAsideResult> {
     const { backend, ui } = this.deps;
     const before = await backend.show(id);
     const labels = (before.labels ?? []).filter(isDispatchLabel);
     if (labels.length === 0) {
-      return { handedBack: false, reason: 'not-held', message: `${id} carries no dispatch-* label` };
+      return { setAside: false, reason: 'not-held', message: `${id} carries no dispatch-* label` };
     }
-    const hasReason = before.metadata?.[META_FAILURE_REASON] !== undefined;
-    const hasSession = before.metadata?.[META_SESSION_ID] !== undefined;
-    const what = `${labels.join(', ')}${hasReason ? ` and ${META_FAILURE_REASON}` : ''}`;
-    if (!(await ui.confirm(`Hand ${id} back? This removes ${what} and reopens the bead, so the dispatcher stops managing it.`))) {
-      return { handedBack: false, reason: 'cancelled', message: 'Hand back cancelled' };
+    if (labels.some((l) => SYSTEM_OWNED.includes(l))) {
+      return { setAside: false, reason: 'system-owned', message: `${id} is still the system's (${labels.join(', ')}); set it aside once it waits on you` };
     }
-    const asked = await ui.askNote(id);
-    if (asked === undefined) {
-      return { handedBack: false, reason: 'cancelled', message: 'Hand back cancelled' };
+    if (labels.includes(LABEL_RUNNING) && this.deps.model()?.items.find((i) => i.id === id)?.state === 'in-session') {
+      return { setAside: false, reason: 'session-live', message: `${id} has a live session; take it over or wait for it to end first` };
     }
-    const note = asked.trim();
+    const choice = await ui.chooseSetAside(id);
+    if (choice === undefined) {
+      return { setAside: false, reason: 'cancelled', message: 'Set aside cancelled' };
+    }
+    const never = choice.kind === 'never';
+    const why = choice.kind === 'never' ? choice.reason.trim() : '';
+    if (never && why === '') {
+      return { setAside: false, reason: 'reason-required', message: 'Never wanted needs a reason: it becomes the close reason' };
+    }
 
+    const meta = before.metadata ?? {};
+    const branch = typeof meta.git_branch === 'string' ? meta.git_branch : undefined;
+    const worktree = typeof meta.git_worktree_path === 'string' ? meta.git_worktree_path : undefined;
+    const where = [branch && `branch ${branch}`, worktree && `worktree ${worktree}`].filter(Boolean).join(' and ');
+    const kept =
+      where === ''
+        ? ''
+        : ` The ${where} are kept${never ? ', unmerged: nothing was deleted, so delete them by hand if the work is not wanted' : ' for when the bead is slung again'}.`;
+    const until = choice.kind === 'later' && choice.until ? ` until ${choice.until}` : '';
+    const note = (never ? `Set aside by the human: never wanted (won't do). Reason: ${why}.` : `Set aside by the human: later${until}.`) + kept;
+
+    if (choice.kind === 'never') {
+      await backend.close(id, `Won't do: ${why}`);
+    } else {
+      await backend.defer(id, choice.until);
+    }
     for (const label of labels) {
       await backend.removeLabel(id, label);
     }
-    if (hasReason) {
-      await backend.unsetMetadata(id, META_FAILURE_REASON);
+    for (const key of [META_FAILURE_REASON, META_SESSION_ID]) {
+      if (meta[key] !== undefined) {
+        await backend.unsetMetadata(id, key);
+      }
     }
-    if (hasSession) {
-      await backend.unsetMetadata(id, META_SESSION_ID);
-    }
-    await backend.setStatus(id, 'open');
-    if (note !== '') {
-      await backend.appendNotes(id, `Handed back by the human:\n${note}`);
-    }
+    await backend.appendNotes(id, note);
     this.deps.refresh();
 
     const after = await backend.show(id);
     const problems = [
       (after.labels ?? []).some(isDispatchLabel) ? 'a dispatch-* label' : '',
-      hasReason && after.metadata?.[META_FAILURE_REASON] !== undefined ? META_FAILURE_REASON : '',
-      hasSession && after.metadata?.[META_SESSION_ID] !== undefined ? META_SESSION_ID : '',
-      after.status !== 'open' ? `status ${after.status}` : '',
-      note !== '' && !after.notes?.includes(note) ? 'the note' : '',
+      after.status !== (never ? 'closed' : 'deferred') ? `status ${after.status}` : '',
+      !after.notes?.includes(note) ? 'the note' : '',
     ].filter(Boolean);
     if (problems.length > 0) {
-      throw new BackendError('bad-output', `${id} still has ${problems.join(' and ')} when read back after the hand back`);
+      throw new BackendError('bad-output', `${id} still has ${problems.join(' and ')} when read back after setting it aside`);
     }
-    return { handedBack: true };
+    return { setAside: true, kind: choice.kind };
   }
 
   /**

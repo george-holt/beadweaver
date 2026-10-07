@@ -21,7 +21,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
 ];
 
 const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
-  'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: relaunch or hand back', icon: 'debug-disconnect', color: 'charts.yellow' },
+  'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: relaunch or set it aside', icon: 'debug-disconnect', color: 'charts.yellow' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
   failed: { label: 'Failed', hint: 'Verify failed or the session failed: answer questions to resume its session, or connect', icon: 'error', color: 'errorForeground' },
   'needs-input': { label: 'Needs input', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },

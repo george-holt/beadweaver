@@ -115,7 +115,7 @@ suite('DispatchPanel', () => {
     await panel.handleMessage({ type: 'action', kind: 'sling', id: 'bw-r1' }); // nothing selected yet
     assert.deepStrictEqual(executed, []);
     store.select('bw-r1');
-    await panel.handleMessage({ type: 'action', kind: 'handBack', id: 'bw-r1' }); // not offered for an eligible bead
+    await panel.handleMessage({ type: 'action', kind: 'setAside', id: 'bw-r1' }); // not offered for an eligible bead
     await panel.handleMessage({ type: 'action', kind: 'sling', id: 'bw-r2' }); // offered, but not for this bead
     assert.deepStrictEqual(executed, []);
     await panel.handleMessage({ type: 'action', kind: 'sling', id: 'bw-r1' });
@@ -130,7 +130,8 @@ suite('DispatchPanel', () => {
     };
     await run('bw-run', 'attach');
     await run('bw-lost', 'relaunch');
-    await run('bw-lost', 'handBack');
+    await run('bw-lost', 'setAside');
+    await run('bw-yours', 'handBackToSystem');
     await run('bw-input', 'answer');
     await run('bw-merge', 'sendBack');
     await run('bw-lost', 'connect');
@@ -140,7 +141,8 @@ suite('DispatchPanel', () => {
     assert.deepStrictEqual(executed, [
       { command: 'beadweaver.takeOverBead', args: ['bw-run'] },
       { command: 'beadweaver.relaunchBead', args: ['bw-lost'] },
-      { command: 'beadweaver.handBackBead', args: ['bw-lost'] },
+      { command: 'beadweaver.setAsideBead', args: ['bw-lost'] },
+      { command: 'beadweaver.handBackToSystemBead', args: ['bw-yours'] },
       { command: 'beadweaver.answerQuestion', args: ['bw-input'] },
       { command: 'beadweaver.sendBackBead', args: ['bw-merge'] },
       { command: 'beadweaver.connectBead', args: ['bw-lost'] },

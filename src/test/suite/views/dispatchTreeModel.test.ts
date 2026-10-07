@@ -102,8 +102,8 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('sling'), model().queue);
   });
 
-  test('attach offers only beads with a live session; relaunch only session-lost ones (an answered bead is resumed by Answer questions…, bw-rdcs.8)', () => {
-    assert.deepStrictEqual(ids('attach'), ['bw-run']);
+  test('take over offers a live session and the beads waiting on the human (question, stuck, ready to merge); relaunch only session-lost ones (an answered bead is resumed by Answer questions…, bw-rdcs.8)', () => {
+    assert.deepStrictEqual(ids('attach'), ['bw-run', 'bw-input', 'bw-fail', 'bw-merge']);
     assert.deepStrictEqual(ids('relaunch'), ['bw-lost']);
   });
 
@@ -118,8 +118,9 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('approve'), ['bw-draft']);
   });
 
-  test('hand back offers every held bead, not the unmanaged one (it has no dispatch label to remove)', () => {
-    assert.deepStrictEqual(ids('handBack'), ['bw-run', 'bw-lost', 'bw-input', 'bw-fail', 'bw-merge', 'bw-yours']);
+  test('hand back to system offers only taken-over beads; set aside offers the beads waiting on the human, never a live session or an unmanaged bead (bw-rdcs.9)', () => {
+    assert.deepStrictEqual(ids('handBackToSystem'), ['bw-yours']);
+    assert.deepStrictEqual(ids('setAside'), ['bw-lost', 'bw-input', 'bw-fail', 'bw-merge', 'bw-yours']);
   });
 
   test('show offers the queue, then the sessions, then every other open work item, each once', () => {

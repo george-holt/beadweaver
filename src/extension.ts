@@ -307,14 +307,17 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   const freshBackend = (): ActionsBackend => ({
     show: (id) => requireRealBackend().show(id),
+    addLabel: (id, label) => requireRealBackend().addLabel(id, label),
     removeLabel: (id, label) => requireRealBackend().removeLabel(id, label),
+    defer: (id, until) => requireRealBackend().defer(id, until),
+    close: (id, reason) => requireRealBackend().close(id, reason),
     unsetMetadata: (id, key) => requireRealBackend().unsetMetadata(id, key),
     setPriority: (id, priority) => requireRealBackend().setPriority(id, priority),
     appendNotes: (id, text) => requireRealBackend().appendNotes(id, text),
     setStatus: (id, status) => requireRealBackend().setStatus(id, status),
   });
   const refresh = () => void source.refresh();
-  const actions = new DispatchActions({ launcher, backend: freshBackend(), ui: vscodeActionsUi, model: () => store.model, refresh, epicBaseline: () => store.epicBaselineMap() });
+  const actions = new DispatchActions({ launcher, backend: freshBackend(), ui: vscodeActionsUi, model: () => store.model, verify: endSession, refresh, epicBaseline: () => store.epicBaselineMap() });
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {
     create: (input: CreateIssueInput) => requireRealBackend().create(input),

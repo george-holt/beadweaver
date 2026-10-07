@@ -45,13 +45,14 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.openBead' },
   { command: 'beadweaver.copyBeadId' },
   { command: 'beadweaver.launchBead', states: ['ready'] },
-  { command: 'beadweaver.takeOverBead', states: ['in-session', 'failed', 'yours'] },
+  { command: 'beadweaver.takeOverBead', states: ['in-session', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
   { command: 'beadweaver.relaunchBead', states: ['session-lost'] },
   { command: 'beadweaver.answerQuestion', states: ['needs-input', 'failed'] },
   { command: 'beadweaver.diffBead', states: ['awaiting-merge'] },
   { command: 'beadweaver.sendBackBead', states: ['awaiting-merge'] },
   { command: 'beadweaver.connectBead', states: ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
-  { command: 'beadweaver.handBackBead', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
+  { command: 'beadweaver.handBackToSystemBead', states: ['yours'] },
+  { command: 'beadweaver.setAsideBead', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
   { command: 'beadweaver.approveDraft', states: ['draft'] },
 ];
 

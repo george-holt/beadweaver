@@ -173,7 +173,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'handBack' | 'answer' | 'sendBack' | 'connect' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
+export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'connect' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -491,21 +491,22 @@ function fixLabel(b: DispatchItem): string | undefined {
 
 /** The action that names the fix (§4.1 for held beads; the failing gate or first blocker for the rest). */
 function actionsOf(i: DispatchItem): PanelAction[] {
-  const handBack: PanelAction = { kind: 'handBack', label: 'Hand back' };
+  const setAside: PanelAction = { kind: 'setAside', label: 'Set aside…' };
+  const takeOver: PanelAction = { kind: 'attach', label: 'Take over' };
   const connect: PanelAction = { kind: 'connect', label: 'Connect…' };
   switch (i.state) {
     case 'in-session':
       return [{ kind: 'attach', label: 'Attach to session' }, connect];
     case 'session-lost':
-      return [{ kind: 'relaunch', label: 'Relaunch' }, connect, handBack];
+      return [{ kind: 'relaunch', label: 'Relaunch' }, connect, setAside];
     case 'needs-input':
-      return [{ kind: 'answer', label: 'Answer questions…' }, connect, handBack];
+      return [{ kind: 'answer', label: 'Answer questions…' }, takeOver, connect, setAside];
     case 'failed':
-      return [{ kind: 'openDetails', label: 'Open handoff' }, { kind: 'answer', label: 'Answer questions…' }, { kind: 'attach', label: 'Take over' }, connect, handBack];
+      return [{ kind: 'openDetails', label: 'Open handoff' }, { kind: 'answer', label: 'Answer questions…' }, takeOver, connect, setAside];
     case 'awaiting-merge':
-      return [{ kind: 'openDiff', label: 'Open diff' }, { kind: 'sendBack', label: 'Send back…' }, connect, handBack];
+      return [{ kind: 'openDiff', label: 'Open diff' }, { kind: 'sendBack', label: 'Send back…' }, takeOver, connect, setAside];
     case 'yours':
-      return [{ kind: 'attach', label: 'Open terminal' }, handBack];
+      return [{ kind: 'handBackToSystem', label: 'Hand back to system' }, { kind: 'attach', label: 'Open terminal' }, setAside];
     case 'outside':
     case 'queued':
     case 'retrying':

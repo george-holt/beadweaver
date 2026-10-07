@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { DispatchActions } from '../dispatch/actions';
+import { DispatchActions, SetAsideChoice } from '../dispatch/actions';
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
 import { staleReason } from './beadMenuActions';
@@ -43,9 +43,10 @@ const RANK_KEY = 'ranking.epicMode';
 
 const NOTHING: Record<CandidateKind, string> = {
   sling: 'No eligible beads to sling.',
-  attach: 'No bead has a live session to attach to.',
+  attach: 'No bead has a session to attach to or a decision waiting to take over.',
   relaunch: 'No bead is session-lost.',
-  handBack: 'No bead is held by the dispatcher.',
+  handBackToSystem: 'No bead is taken over.',
+  setAside: 'No bead is waiting on you to set aside.',
   answer: 'No bead is waiting on an answer or has a failed verify.',
   sendBack: 'No bead is ready to merge.',
   connect: 'No bead has a session to connect to.',
@@ -176,9 +177,9 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       }
     }),
     reg('takeOverBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'attach', 'Attach to which session?');
+      const id = await pick(arg, 'attach', 'Take over which bead?');
       if (id) {
-        await run('Not attached:', id, async () => {
+        await run('Not taken over:', id, async () => {
           const r = await actions.attach(id);
           return r.tookOver ? { ok: true } : { ok: false, message: r.message };
         });
@@ -193,13 +194,24 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
       }
     }),
-    reg('handBackBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'handBack', 'Hand back which bead?');
+    reg('handBackToSystemBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'handBackToSystem', 'Hand back to system which bead?');
       if (id) {
         await run('Not handed back:', id, async () => {
-          const r = await actions.handBack(id);
-          if (r.handedBack) {
-            void vscode.window.showInformationMessage(`${id} handed back; it no longer carries a dispatch-* label.`);
+          const r = await actions.handBackToSystem(id);
+          return r.handedBack ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('setAsideBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'setAside', 'Set aside which bead?');
+      if (id) {
+        await run('Not set aside:', id, async () => {
+          const r = await actions.setAside(id);
+          if (r.setAside) {
+            void vscode.window.showInformationMessage(
+              r.kind === 'later' ? `${id} deferred; its branch and worktree are kept.` : `${id} closed as won't do; its branch and worktree are kept, unmerged.`,
+            );
             return { ok: true };
           }
           return r.reason === 'cancelled' ? { ok: true } : { ok: false, message: r.message };
@@ -323,12 +335,37 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
   ];
 }
 
-/** The two prompts Hand Back needs, as VS Code dialogs. */
+/** The date a deferral may name: an ISO date or `+Nd`/`+Nh` (no spaces, so it is safe on bd's command line); empty is indefinitely. */
+export const DEFER_UNTIL = /^(\d{4}-\d{2}-\d{2}|\+\d+[dhw])?$/;
+
+/** The Set aside… prompts, as VS Code dialogs: the human must pick later or never wanted. */
 export const vscodeActionsUi = {
-  async confirm(message: string): Promise<boolean> {
-    return (await vscode.window.showWarningMessage(message, { modal: true }, 'Hand Back')) === 'Hand Back';
-  },
-  askNote(beadId: string): Promise<string | undefined> {
-    return Promise.resolve(vscode.window.showInputBox({ prompt: `Optional note for ${beadId} (kept in its notes); Enter with nothing to skip`, ignoreFocusOut: true }));
+  async chooseSetAside(beadId: string): Promise<SetAsideChoice | undefined> {
+    const pickedKind = await vscode.window.showQuickPick(
+      [
+        { label: 'Later', description: 'Defer it: it leaves the queue until a date, or until you undefer it', choice: 'later' as const },
+        { label: 'Never wanted', description: "Close it as won't do, with your reason", choice: 'never' as const },
+      ],
+      { title: `Set aside ${beadId}`, placeHolder: 'It will not return to the queue on its own', ignoreFocusOut: true },
+    );
+    if (!pickedKind) {
+      return undefined;
+    }
+    if (pickedKind.choice === 'later') {
+      const until = await vscode.window.showInputBox({
+        title: `Defer ${beadId}`,
+        prompt: 'Until when? A date (2026-11-01) or +7d; leave empty to defer indefinitely',
+        validateInput: (v) => (DEFER_UNTIL.test(v.trim()) ? undefined : 'Use YYYY-MM-DD, +Nd, +Nh or +Nw, or leave empty'),
+        ignoreFocusOut: true,
+      });
+      return until === undefined ? undefined : until.trim() === '' ? { kind: 'later' } : { kind: 'later', until: until.trim() };
+    }
+    const reason = await vscode.window.showInputBox({
+      title: `Close ${beadId} as won't do`,
+      prompt: 'Why is it not wanted? This becomes the close reason',
+      validateInput: (v) => (v.trim() === '' ? 'A reason is required' : undefined),
+      ignoreFocusOut: true,
+    });
+    return reason === undefined ? undefined : { kind: 'never', reason: reason.trim() };
   },
 };
