@@ -225,6 +225,12 @@
           "minimum": 1,
           "description": "Most dispatched bead sessions (dispatch-running) allowed at once; a launch over the cap is refused."
         },
+        "beadweaver.lite.verifyRetries": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 0,
+          "description": "How many times a bead whose verify failed is sent back to its own session (claude -p --resume, with the failure details) before it is Stuck and waits in Needs You. 0 turns the retry off. A session that reported itself blocked or asked a question is never retried, and a custom beadweaver.lite.sessionCommand is never resumed. The count is kept on the bead (dispatch_retry_count) and reset when the bead is slung again."
+        },
         "beadweaver.lite.sessionCommand": {
           "type": "string",
           "default": "",

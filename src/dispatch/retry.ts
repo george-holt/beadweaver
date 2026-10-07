@@ -1,0 +1,83 @@
+/** Retry a failed verify in the same session (docs/design/conventions.md#retry-bw-rdcs5). No `vscode` import. */
+
+import { IssueBackend } from '../backend/types';
+import { LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_RETRY_COUNT, META_VERIFY } from './conventions';
+
+export type RetryBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
+
+export interface RetryDeps {
+  backend: RetryBackend;
+  /** Run a background process in `cwd` (the session registry's `startProcess`). May throw. */
+  startProcess(beadId: string, command: string, cwd: string): void;
+  /** `beadweaver.lite.verifyRetries`, read at each decision. */
+  retries(): number;
+}
+
+export type RetryRefusal = 'not-failed' | 'handoff-blocked' | 'handoff-needs-input' | 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed';
+export type RetryOutcome = { retried: true; attempt: number } | { retried: false; reason: RetryRefusal; message: string };
+
+const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/** The failure as one inert line: the command goes through a shell, so only a plain character set survives. */
+function inert(reason: string): string {
+  return reason.replace(/[^A-Za-z0-9 .,:;_/()=+@#-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500);
+}
+
+function failureReason(raw: unknown): string {
+  try {
+    return text((JSON.parse(text(raw)) as { reason?: unknown }).reason);
+  } catch {
+    return '';
+  }
+}
+
+const refuse = (reason: RetryRefusal, message: string): RetryOutcome => ({ retried: false, reason, message });
+
+/** A claude session id is a UUID; it goes into a command line, so nothing else is accepted. */
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Send a failed verify back to the bead's own session, if the budget allows: records the attempt
+ * count, relabels `dispatch-failed` -> `dispatch-retrying`, then starts
+ * `claude -p --resume <dispatch_session> "<failure>"` in the bead's worktree. When the session
+ * exits the caller verifies again. Any refusal leaves the bead untouched, i.e. Stuck.
+ */
+export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<RetryOutcome> {
+  const issue = await deps.backend.show(id);
+  const meta = issue.metadata ?? {};
+  if (!(issue.labels ?? []).includes(LABEL_FAILED)) {
+    return refuse('not-failed', `${id} is not dispatch-failed`);
+  }
+  const outcome = text(meta.outcome);
+  if (outcome === 'blocked' || outcome === 'needs-input') {
+    return refuse(outcome === 'blocked' ? 'handoff-blocked' : 'handoff-needs-input', `${id}'s session reported ${outcome}: that goes to the human, not back to the session`);
+  }
+  const spent = Number(text(meta[META_RETRY_COUNT]) || '0');
+  const budget = deps.retries();
+  if (!(spent < budget)) {
+    return refuse('budget-spent', `${id} has used ${Number.isFinite(spent) ? spent : '?'} of ${budget} retries (beadweaver.lite.verifyRetries)`);
+  }
+  const session = text(meta[META_DISPATCH_SESSION]);
+  if (!SESSION_ID.test(session)) {
+    return refuse('no-session', `${id} records no resumable session (${META_DISPATCH_SESSION})`);
+  }
+  const cwd = text(meta.git_worktree_path);
+  if (cwd === '') {
+    return refuse('no-worktree', `${id} records no git_worktree_path to resume in`);
+  }
+  const prompt = `Verification of this bead failed. Fix the failure below in this worktree, commit, and write the handoff again. Failure: ${inert(failureReason(meta[META_VERIFY]))}`;
+  const attempt = spent + 1;
+  await deps.backend.setMetadata(id, META_RETRY_COUNT, String(attempt));
+  // Add before removing: the bead is never outside a held state.
+  await deps.backend.addLabel(id, LABEL_RETRYING);
+  await deps.backend.removeLabel(id, LABEL_FAILED);
+  try {
+    deps.startProcess(id, `claude -p --resume ${session} "${prompt}"`, cwd);
+  } catch (err) {
+    await deps.backend.addLabel(id, LABEL_FAILED);
+    await deps.backend.removeLabel(id, LABEL_RETRYING);
+    await deps.backend.setMetadata(id, META_RETRY_COUNT, String(spent));
+    return refuse('start-failed', `could not resume the session of ${id}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return { retried: true, attempt };
+}

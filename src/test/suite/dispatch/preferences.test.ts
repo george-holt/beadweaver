@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { readPreferences, sessionCommandOverride, toggledRankSetting } from '../../../dispatch/preferences';
+import { readPreferences, sessionCommandOverride, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -68,5 +68,19 @@ suite('toggledRankSetting', () => {
     const before = readPreferences(from({}));
     const after = readPreferences(from({ 'ranking.epicMode': toggledRankSetting(from({})) }));
     assert.notStrictEqual(after.rankMode, before.rankMode);
+  });
+});
+
+suite('verifyRetries (bw-rdcs.5 AC1)', () => {
+  test('default is one retry when unset, and for anything that is not a non-negative integer', () => {
+    assert.strictEqual(verifyRetries(from({})), 1);
+    for (const bad of [-1, 1.5, '2', null, NaN]) {
+      assert.strictEqual(verifyRetries(from({ 'lite.verifyRetries': bad })), 1, String(bad));
+    }
+  });
+
+  test('a configured count is used; 0 turns the retry off', () => {
+    assert.strictEqual(verifyRetries(from({ 'lite.verifyRetries': 3 })), 3);
+    assert.strictEqual(verifyRetries(from({ 'lite.verifyRetries': 0 })), 0);
   });
 });

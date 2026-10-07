@@ -14,7 +14,8 @@ import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { Launcher } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { finishSession } from './dispatch/sessionExit';
-import { readPreferences, sessionCommandOverride } from './dispatch/preferences';
+import { readPreferences, sessionCommandOverride, verifyRetries } from './dispatch/preferences';
+import { retryFailedVerify } from './dispatch/retry';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
@@ -190,7 +191,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         verifyCommands(),
       );
       if (r) {
-        const msg = `${id}: ${r.label}${r.reason ? ` — ${r.reason}` : ''}`;
+        const read = (key: string) => vscode.workspace.getConfiguration('beadweaver').get(key);
+        // A failed verify goes back to the same session first (bw-rdcs.5); a custom session command cannot be resumed, so it gets none.
+        const retry = r.passed
+          ? undefined
+          : await retryFailedVerify(id, {
+              backend,
+              startProcess: (i, command, cwd) => terminals.startProcess(i, command, cwd),
+              retries: () => (sessionCommandOverride(read) === undefined ? verifyRetries(read) : 0),
+            });
+        const msg = retry?.retried
+          ? `${id}: verify failed, sent back to its session (retry ${retry.attempt}) — ${r.reason}`
+          : `${id}: ${r.label}${r.reason ? ` — ${r.reason}` : ''}`;
         void (r.passed ? vscode.window.showInformationMessage(msg) : vscode.window.showWarningMessage(msg));
       }
     } catch (err) {

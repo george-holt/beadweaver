@@ -44,3 +44,11 @@ export function sessionCommandOverride(read: SettingReader): string | undefined 
   const v = read('lite.sessionCommand');
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
 }
+
+export const DEFAULT_VERIFY_RETRIES = 1;
+
+/** `beadweaver.lite.verifyRetries`: how many times a failed verify goes back to its session before the bead is Stuck. */
+export function verifyRetries(read: SettingReader): number {
+  const v = read('lite.verifyRetries');
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : DEFAULT_VERIFY_RETRIES;
+}

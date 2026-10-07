@@ -13,7 +13,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
-import { LABEL_RUNNING } from './conventions';
+import { LABEL_RETRYING, LABEL_RUNNING } from './conventions';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -211,7 +211,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
 }
 
 /**
- * Run verify for a bead whose session just ended — but only while it is still `dispatch-running`:
+ * Run verify for a bead whose session just ended — but only while it is still `dispatch-running` (or `dispatch-retrying`, its resumed session just exited):
  * a takeover (`dispatch-human`) or an already-verified bead is not the dispatcher's to relabel.
  * Returns undefined when it did nothing. Throws, leaving the labels untouched, when the bead
  * records no worktree (`git_worktree_path`) to verify in.
@@ -223,7 +223,8 @@ export async function verifyFinishedSession(
   commands: readonly string[],
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
-  if (!(issue.labels ?? []).includes(LABEL_RUNNING)) {
+  const labels = issue.labels ?? [];
+  if (!labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING)) {
     return undefined;
   }
   const ws = workspaceFor(issue);

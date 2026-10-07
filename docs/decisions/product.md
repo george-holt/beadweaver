@@ -1075,3 +1075,18 @@ breaking the one behaviour it covers (broken code never committed, restored, the
 | beads without dispatch-merging left alone | drop the label filter | deepStrictEqual (bead processed) |
 
 The ordering test was vacuous (input order equalled age order) until its timestamps were swapped.
+
+## A failed verify resumes the same session once before the bead is Stuck (2026-10-07, bw-rdcs.5)
+
+Decision (bw-dafz #7 and its answered open question): a failed verify counts as stuck, but the failure goes back to the same
+session first, `beadweaver.lite.verifyRetries` times (default 1, `0` disables), then the bead stays `dispatch-failed` (Needs You).
+
+- Resume command: `claude -p --resume <dispatch_session> "<failure>"` in the bead's worktree, using the id the launcher recorded
+  (bw-rdcs.2). `claude --help` (2026-10-07) lists `-p, --print` and `-r, --resume [value]` "Resume a conversation by session ID".
+- Never retried: a handoff `outcome` of `blocked` or `needs-input` (the session said it cannot proceed or asked), a bead with no
+  recorded session or worktree, and a custom `beadweaver.lite.sessionCommand` (not known to be resumable). The failure text is
+  sanitised to a plain character set because the command runs through a shell.
+- The count lives on the bead (`dispatch_retry_count`) and sling resets it, so a re-slung bead has a full budget. The retry
+  is applied to the session-end verify only; the merge queue's failed re-check is unchanged.
+- Considered and rejected: a retry for a handoff-less failed bead is allowed (the session may simply have exited early), which is
+  why only the two explicit outcomes are excluded.

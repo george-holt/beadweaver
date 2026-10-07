@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../../../backend/types';
+import { retryFailedVerify } from '../../../dispatch/retry';
 import { VerifyBackend } from '../../../dispatch/verify';
 import { gitVerifyWorkspace, verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
 
@@ -235,5 +236,48 @@ suite('verifyFinishedSession', () => {
     const issue = bead(['dispatch-running'], { git_worktree_path: undefined, outcome: 'done' });
     await assert.rejects(verifyFinishedSession('bw-x', backendOf(issue), () => undefined, ['npm test']), /worktree/i);
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+  });
+
+  test('a dispatch-retrying bead (its resumed session just exited) is verified too (bw-rdcs.5)', async () => {
+    const issue = bead(['dispatch-retrying'], { outcome: 'blocked', summary: 'still stuck' });
+    const r = await verifyFinishedSession('bw-x', backendOf(issue), () => ws, ['npm test']);
+    assert.strictEqual(r?.label, 'dispatch-failed');
+    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+  });
+
+  const SESSION = '11111111-2222-4333-8444-555555555555';
+  const failingWs = { ...ws, run: async () => ({ exitCode: 1, output: '2 failing' }) };
+  const passingWs = { ...ws, run: async () => ({ exitCode: 0, output: '9 passing' }) };
+  const doneBead = () => bead(['dispatch-running'], { outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]', dispatch_session: SESSION });
+  const retryDeps = (issue: Issue, started: string[], budget: number) => ({
+    backend: backendOf(issue),
+    startProcess: (_id: string, command: string) => void started.push(command),
+    retries: () => budget,
+  });
+
+  test('chain: fail -> retry -> the resumed session fixes it -> awaiting merge, count 1 (bw-rdcs.5 AC1, AC4)', async () => {
+    const issue = doneBead();
+    const started: string[] = [];
+    await verifyFinishedSession('bw-x', backendOf(issue), () => failingWs, ['npm test']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+    assert.strictEqual((await retryFailedVerify('bw-x', retryDeps(issue, started, 1))).retried, true);
+    assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
+    assert.match(started[0], /--resume 11111111-2222-4333-8444-555555555555 ".*2 failing/);
+    const r = await verifyFinishedSession('bw-x', backendOf(issue), () => passingWs, ['npm test']);
+    assert.strictEqual(r?.label, 'dispatch-needs-merge');
+    assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
+    assert.strictEqual(issue.metadata?.dispatch_retry_count, '1');
+  });
+
+  test('chain: fail -> retry -> fails again -> Stuck (dispatch-failed, no second retry) (bw-rdcs.5 AC2)', async () => {
+    const issue = doneBead();
+    const started: string[] = [];
+    await verifyFinishedSession('bw-x', backendOf(issue), () => failingWs, ['npm test']);
+    await retryFailedVerify('bw-x', retryDeps(issue, started, 1));
+    await verifyFinishedSession('bw-x', backendOf(issue), () => failingWs, ['npm test']);
+    const again = await retryFailedVerify('bw-x', retryDeps(issue, started, 1));
+    assert.strictEqual(again.retried === false && again.reason, 'budget-spent');
+    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+    assert.strictEqual(started.length, 1);
   });
 });

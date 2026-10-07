@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_SLING, decodeSling } from '../../../dispatch/conventions';
+import { META_DISPATCH_SESSION, META_RETRY_COUNT, META_SLING, decodeSling } from '../../../dispatch/conventions';
 import { BeadWorkspaces, Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
@@ -161,6 +161,12 @@ suite('Launcher.launch', () => {
     assert.deepStrictEqual(terminals.started, [
       { id: 'bw-a', command: 'claude -p --session-id 00000000-0000-4000-8000-000000000001 "/bw-dispatch bw-a"', cwd: 'C:/repo/.beads/worktrees/bw-a' },
     ]);
+  });
+
+  test('sling resets the retry count: a bead slung again starts with a full retry budget (bw-rdcs.5 AC4)', async () => {
+    const { backend, launcher } = setup([bead('bw-a', { metadata: { [META_RETRY_COUNT]: '1' } })]);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.strictEqual(backend.beads[0].metadata?.[META_RETRY_COUNT], '0');
   });
 
   test('a failed workspace creation writes nothing and starts nothing', async () => {

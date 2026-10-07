@@ -41,8 +41,8 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 **v2 lifecycle contract (bw-dafz, bw-rdcs.1).** The system runs the work; the human is interrupted
 only when it is stuck or a decision is theirs
 ([decision](../decisions/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
-*(Built: the labels, keys and the model's derivation of them, the launcher, and the merge queue with its cleanup
-([Merge queue](#merge-queue-bw-rdcs6)); retry and the Merge verbs are the other `bw-rdcs` children.)*
+*(Built: the labels, keys and the model's derivation of them, the launcher, the merge queue with its cleanup
+([Merge queue](#merge-queue-bw-rdcs6)) and the verify retry ([Retry](#retry-bw-rdcs5)); the Merge verbs are another `bw-rdcs` child.)*
 
 - **bd status per place:** `open` in the queue; `in_progress` from sling to merge (every held state, the
   detail being the label); `deferred` for later; `closed` for merged or won't do.
@@ -56,8 +56,8 @@ only when it is stuck or a decision is theirs
   (`claude --session-id`); nothing clears it before close, because resume needs it. It is deliberately not
   `claude_session_id`, the global hooks' ownership tag (claim stamps it, release clears it, the stop guard
   blocks a session whose id equals it): a dispatched session never carries that tag, so manual `/bead`
-  sessions and the Agent badge keep working unchanged. `dispatch_retry_count` — failed-check retries already spent (default budget 1, configurable;
-  a session that reports itself blocked is not retried). `merged_commit` — the squash commit the merge queue
+  sessions and the Agent badge keep working unchanged. `dispatch_retry_count` — failed-check retries already spent (budget `beadweaver.lite.verifyRetries`, default 1;
+  a session that reports itself blocked or asks a question is not retried; set to `0` by every sling). `merged_commit` — the squash commit the merge queue
   put on `main`; "is merged" checks accept it as well as branch reachability.
 
 **Relaunch and hand back (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
@@ -71,8 +71,8 @@ Invariants:
 
 - The dispatcher only considers beads with no `draft` and no `dispatch-*` label, whatever
   `bd ready` returns.
-- A failed bead re-enters the queue on its own only if retry allows it (default: no retry), and
-  leaves its held state only when the human abandons it or clears the label.
+- A failed bead goes back to *its own session* (not the queue) at most `beadweaver.lite.verifyRetries` times
+  (default 1; [Retry](#retry-bw-rdcs5)); after that it leaves its held state only when the human abandons it or clears the label.
 - When the bead's merge commit is detected on `main`, the dispatcher closes the bead citing that
   commit, leaves the held state and removes the worktree — **only if the bead was
   `dispatch-needs-merge` (verify passed) when merged**. A merge of a bead in any other state is
@@ -243,7 +243,7 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
 - Trigger: the extension reports a launched session ended when its background process exits
   (bw-rdcs.2; no shell integration needed), and, for a relaunched interactive session, when its
   terminal's command finishes (`onDidEndTerminalShellExecution`, needs VS Code shell integration) or
-  its terminal closes — once per launch. After the branch push ([Launch](#launch-and-takeover)). Verify then runs **only if the bead is still `dispatch-running`** — a takeover
+  its terminal closes — once per launch. After the branch push ([Launch](#launch-and-takeover)). Verify then runs **only if the bead is still `dispatch-running`** (or `dispatch-retrying`, [Retry](#retry-bw-rdcs5)) — a takeover
   (`dispatch-human`) or an already-labelled bead is left alone. A bead with no
   `git_worktree_path` raises an error message and keeps its label. Limit: without shell
   integration, a session that exits into an open shell prompt is not seen until the terminal is
@@ -266,6 +266,33 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   `ok`, `detail`, and for rerun the per-command exit code and counts). The new label is added
   before the old `dispatch-*` label is removed, so the bead is never outside a held state, and the
   bead is re-read: a result or label set that did not stick throws.
+
+### Retry (bw-rdcs.5)
+
+A failed verify is stuck, but the system first sends the failure back to the session that did the work
+([decision](../decisions/product.md#a-failed-verify-resumes-the-same-session-once-before-the-bead-is-stuck-2026-10-07-bw-rdcs5)).
+`retryFailedVerify(id, deps)` in `src/dispatch/retry.ts`, called by the extension right after a verify that did not pass:
+
+1. **Eligible** only if the bead is `dispatch-failed`, its handoff `outcome` is neither `blocked` nor `needs-input` (those go
+   straight to the human: the session said it cannot proceed, so a retry would only repeat it), `dispatch_retry_count` is below
+   `beadweaver.lite.verifyRetries` (integer >= 0, default 1, `0` turns it off), and it records a resumable
+   `dispatch_session` (a UUID) and a `git_worktree_path`. A custom `beadweaver.lite.sessionCommand` is never resumed (its
+   command is not known to be `claude`), so it gets no retry. A refusal changes nothing: the bead stays `dispatch-failed`, which
+   is Stuck, and Needs You lists it.
+2. **Resume.** The count is incremented and recorded (`dispatch_retry_count`), the bead goes `dispatch-failed` ->
+   `dispatch-retrying` (added before removed), then the registry starts, in the bead's worktree,
+   `claude -p --resume <dispatch_session> "<failure details>"` (`claude --help`: `-p, --print`, `-r, --resume [value]` "Resume a
+   conversation by session ID"). The details are the `verify` record's `reason`, reduced to a plain character set and 1500
+   characters, because the command line goes through a shell. If the process cannot start the bead is put back to
+   `dispatch-failed` and the count restored.
+3. **Verify again.** The resumed process is a session like the first: when it exits the branch is pushed and verify runs, now
+   accepted from `dispatch-retrying` as well as `dispatch-running`. Pass -> `dispatch-needs-merge`; fail -> `dispatch-failed`
+   and, the budget being spent, no further retry.
+4. **Reset.** Every sling writes `dispatch_retry_count` = `0`, so a bead slung again has a full budget.
+
+Not covered: the merge queue's failed re-check still goes straight to Stuck (it may reuse `retryFailedVerify` later; its
+contract is unchanged). Limit: the retry is issued by the extension host, so a session that ends while VS Code is closed
+is verified, and retried, only when the bead is next seen by a running extension.
 
 ## Merge mode
 
@@ -335,8 +362,8 @@ The only thing that lands work on `main` ([bw-dafz](../decisions/product.md#lite
    `dispatch-cleanup-pending` and Needs You lists it.
 
 A failure at step 1 or 2 puts the bead on `dispatch-failed` (Stuck) with `failure_reason` and, for a failed check,
-the `verify` record; nothing else changes. The one-retry rule (the failure goes back to the session first) is
-bw-rdcs.5 and not built: today a queue failure goes straight to Stuck. A queue pass that died after pushing but
+the `verify` record; nothing else changes. The one-retry rule (the failure goes back to the session first, [Retry](#retry-bw-rdcs5)) is
+not applied here: a queue failure goes straight to Stuck. A queue pass that died after pushing but
 before closing is recovered: a bead whose `merged_commit` is already on `main` is closed and cleaned up, never
 squashed twice.
 
