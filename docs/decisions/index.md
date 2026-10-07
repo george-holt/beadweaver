@@ -57,3 +57,4 @@ line here whenever you add an entry. The standing reference is
 - [`demo:capture` fixed for extest 8.28.1: no `--ext-path`, TDD mocha hooks, `.vscodeignore` exclusion (2026-10-06, bw-zywh.6)](process.md#demo-capture-fixed-for-extest-8281-no---ext-path-tdd-mocha-hooks-vscodeignore-exclusion-2026-10-06-bw-zywh6)
 - [The test runner's default timeout is 30 s, not mocha's 2 s (2026-10-07, bw-wxxb)](process.md#the-test-runners-default-timeout-is-30-s-not-mochas-2-s-2026-10-07-bw-wxxb)
 - [The global claim guard recognises a dispatched session by its `dispatch_session` id (2026-10-07, bw-rdcs.15)](process.md#the-global-claim-guard-recognises-a-dispatched-session-by-its-dispatch_session-id-2026-10-07-bw-rdcs15)
+- [Clean install: isolate dispatched sessions from ~/.claude, detect the rest (2026-10-07, bw-jmec)](process.md#clean-install-isolate-dispatched-sessions-from-claude-detect-the-rest-2026-10-07-bw-jmec)

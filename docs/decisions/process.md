@@ -623,3 +623,36 @@ project, `~/.claude/hooks/lib/git-workspace.js` `ensureWorktreesIgnored()` appen
 **Rejected:** editing each project's tracked `.gitignore` from the hook (surprise commits in repos we do not own).
 
 **Tests:** `~/.claude/hooks/test/test-ensure-ignored.js` (6 scenarios).
+
+## Clean install: isolate dispatched sessions from `~/.claude`, detect the rest (2026-10-07, bw-jmec)
+
+**Question.** Beadweaver works on the author's machine partly because of the author's `~/.claude` (hooks, commands,
+`CLAUDE.md`, allow rules). What must a customer have, and what happens when their config conflicts?
+
+**Found.** Inventory, definition and evidence: [docs/design/clean-install.md](../design/clean-install.md). The dispatch
+path itself references nothing under `~/.claude/hooks` (grep in §2 of that page); the one shipped file that does is
+`.claude/commands/bw-plan-epic-draft.md:4,149-150` (`bd-id.js`). The real defect is the opposite direction: global
+config leaks into dispatched sessions. Observed on claude 2.1.293: user hooks fire in `claude -p` (SessionStart 1,
+PreToolUse 4, Stop 3), user `CLAUDE.md` is loaded, and a user allow rule (`Bash(git fetch *)`) ran under
+`--permission-mode dontAsk --allowedTools Read` — so the `permissions.ts` allowlist is not the whole policy today.
+
+**Chosen.**
+1. Dispatched and planner `claude -p` sessions are launched with `--setting-sources project,local` (drops user hooks,
+   commands, agents, allow rules; keeps sign-in, project commands and hooks) plus a generated `--settings` file whose
+   `claudeMdExcludes` names the user `CLAUDE.md` by absolute forward-slash path (the only form that worked).
+2. Rejected: `--bare` and an empty `CLAUDE_CONFIG_DIR` — both log a subscription user out. Beadweaver never handles auth.
+3. What cannot be isolated (managed settings, managed `CLAUDE.md`, a shadowing command, bd store topology, a signed-out
+   CLI) is detected in preflight and reported; no finding offers to edit the customer's global config. The extension writes
+   nothing under `~/.claude` or `CLAUDE_CONFIG_DIR`.
+4. The author's guards (claim, stop, close, repo, store) are class **b, personal**: they stay global, Beadweaver must not
+   depend on them, and under (1) they stop firing in dispatched sessions, which also retires the dispatch-session
+   special case of bw-rdcs.15 for lite dispatch.
+5. Command delivery stays "install into the workspace" for now; `--plugin-dir` (`/bwplug:cmd` resolves under isolation)
+   is a spike, not adopted.
+
+**Contradicted source.** A docs query claimed `--setting-sources` does not stop user hooks and that user allow rules are
+irrelevant under `dontAsk`; both are contradicted by runs V2 and V6 on this version. Behaviour is relied on, and the
+clean-install check re-runs it on Claude Code upgrades. Managed-settings behaviour is UNVERIFIED (no managed file here).
+
+**Trade-off accepted.** A customer's user-level deny rules also stop applying to dispatched sessions; the launch denies
+plus the `dontAsk` allowlist replace them.
