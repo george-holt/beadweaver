@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { dispatchPermissionFlags } from '../../../dispatch/permissions';
-import { Issue } from '../../../backend/types';
+import { BackendError, Issue } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
 
@@ -189,6 +189,23 @@ suite('Launcher.launch', () => {
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS');
     await launcher.launch('bw-a');
     assert.strictEqual(terminals.started[0].command, 'claude -p --PERMS --session-id sid "/bw-dispatch bw-a"');
+  });
+
+  test('a store preflight failure refuses the launch with its message and starts nothing (bw-chny)', async () => {
+    const terminals = new FakeTerminals();
+    const store = async () => {
+      throw new BackendError('store-mismatch', 'declares embedded but bd will use shared Dolt server');
+    };
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => undefined, store);
+    const r = await launcher.launch('bw-a');
+    assert.deepStrictEqual(r, { launched: false, reason: 'store-unsafe', message: 'declares embedded but bd will use shared Dolt server' });
+    assert.strictEqual(terminals.started.length, 0);
+  });
+
+  test('a passing store preflight changes nothing (bw-chny)', async () => {
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => undefined, async () => undefined);
+    assert.strictEqual((await launcher.launch('bw-a')).launched, true);
   });
 
   test('a custom session command places the flags with {permissions}; without the placeholder it gets none (bw-napf)', async () => {

@@ -65,7 +65,11 @@ export type BackendErrorKind =
   | 'tls'
   | 'unreachable'
   | 'database-not-found'
-  | 'identity-mismatch';
+  | 'identity-mismatch'
+  // Store preflight (bw-chny): the store bd will use differs from the repo's declared one, or cannot be opened
+  | 'store-mismatch'
+  | 'engine-too-old'
+  | 'migration-pending';
 
 export class BackendError extends Error {
   constructor(

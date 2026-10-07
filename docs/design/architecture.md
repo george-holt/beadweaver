@@ -81,6 +81,18 @@ for lite dispatch also live in this repo
   port is never stored. A worktree's `root` is the main checkout, via the `.git` file's gitdir and
   its `commondir`. A missing or unparseable `metadata.json` yields `embedded` with no project id.
   `dolt_server_tls` is **UNVERIFIED** (not seen in any captured metadata; read only if present).
+- **Store preflight (bw-chny).** The profile above is read from repo files only, but `bd` also honours
+  `~/.beads/config.yaml` and `BEADS_*` variables, so the declared store can differ from the one bd
+  serves (2026-10-06: a global `dolt.shared-server: true` over a repo declaring embedded). `checkStore`
+  (`src/backend/storageProfile.ts`) runs `bd dolt show --json` (`embedded`, `shared_server`, `database`,
+  `host`, `port`) and compares it with `detectStorageProfile`: mode, shared vs per-repo, database and
+  a remote's host. A difference throws `BackendError` kind `store-mismatch`, with a message naming both
+  stores and the fix. A failure whose text classifies as `table has unknown fields` throws
+  `engine-too-old` (dolt older than the engine that wrote the store); pending schema migrations throw
+  `migration-pending` (fix: `bd migrate schema`). It runs before every launch (`Launcher`'s `storeCheck`,
+  refusal `store-unsafe`, nothing started) and once per root at activation (a warning). Unparseable
+  output or an unclassified failure does not block. The `migration-pending` wording is **UNVERIFIED**:
+  bd's real message was not captured, so the pattern is a guess until one is seen.
 - **Spawn env is per workspace.** `BdRunner` takes a fourth `env` argument; `BdBackend` takes an
   optional `EnvProvider` resolved on every call, and `execBd` merges it over `process.env` for that
   spawn only. `workspaceEnv(folder, context.secrets)` supplies it: only a `remote-service`

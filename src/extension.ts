@@ -6,7 +6,7 @@ import { BdBackend, execBd } from './backend/bdBackend';
 import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
-import { detectStorageProfile, ensureReady, setDoltPassword, workspaceEnv } from './backend/storageProfile';
+import { checkStore, detectStorageProfile, ensureReady, setDoltPassword, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { installCommands, planInstall } from './dispatch/installCommands';
@@ -30,7 +30,7 @@ import { MergeQueue } from './dispatch/mergeQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
-import { CreateIssueInput } from './backend/types';
+import { BackendError, CreateIssueInput } from './backend/types';
 import { BeadPanel } from './views/beadPanel';
 import { DraftsPanel } from './views/draftsPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
@@ -124,6 +124,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     if (!readyRoots.has(root)) {
       readyRoots.add(root);
       void ensureReady(detectStorageProfile(root), execBd).catch(() => undefined);
+      // bw-chny: surface a declared/effective store mismatch at activation, not only when a launch is refused
+      void checkStore(detectStorageProfile(root), execBd).catch((e: unknown) => {
+        if (e instanceof BackendError) {
+          void vscode.window.showWarningMessage(`Beadweaver: ${e.message}`);
+        }
+      });
     }
     return new BdBackend(root, execBd, workspaceEnv(root, context.secrets));
   };
@@ -266,7 +272,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           warnWithInstall(`Not launched: ${problems.join('; ')}`, problems);
         }
         return problems;
-      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? ''), undefined, () => dispatchPermissionFlags(verifyCommands(), shippedHandoffScript()), shippedHandoffScript) : undefined);
+      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? ''), undefined, () => dispatchPermissionFlags(verifyCommands(), shippedHandoffScript()), shippedHandoffScript, async () => {
+      // bw-chny: before each dispatch, bd's effective store must be the declared one and openable
+      const root = beadsFolder()?.uri.fsPath;
+      if (root) {
+        await checkStore(detectStorageProfile(root), execBd);
+      }
+    }) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

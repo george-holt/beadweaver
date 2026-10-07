@@ -2,7 +2,8 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { classifyBdFailure, detectStorageProfile, ensureReady, secretKey, setDoltPassword, spawnEnv, StorageProfile, workspaceEnv } from '../../../backend/storageProfile';
+import { BackendError } from '../../../backend/types';
+import { checkStore, classifyBdFailure, detectStorageProfile, ensureReady, secretKey, setDoltPassword, spawnEnv, StorageProfile, workspaceEnv } from '../../../backend/storageProfile';
 
 function checkout(metadata: Record<string, unknown> | undefined, config?: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-storage-'));
@@ -247,5 +248,64 @@ suite('storage profile: storing the Dolt password', () => {
     await setDoltPassword(dir, secrets, 'pw');
     await setDoltPassword(dir, secrets, undefined);
     assert.deepStrictEqual(store, {});
+  });
+});
+
+suite('storage profile: preflight (declared vs effective store)', () => {
+  const embedded: StorageProfile = { mode: 'embedded', root: '/r', database: 'proj', projectId: 'p' };
+  const perRepo: StorageProfile = { mode: 'local-service', root: '/r', database: 'proj', projectId: 'p', service: { topology: 'per-repo' } };
+  const sharedP: StorageProfile = { mode: 'local-service', root: '/r', database: 'proj', projectId: 'p', service: { topology: 'shared' } };
+  const show = (o: Record<string, unknown>) =>
+    JSON.stringify({ backend: 'dolt', database: 'proj', embedded: false, shared_server: false, host: '127.0.0.1', port: 3308, connection_ok: true, ...o });
+  const runs = (stdout: string) => async (args: string[]) => {
+    assert.deepStrictEqual(args, ['dolt', 'show', '--json']);
+    return { stdout };
+  };
+  const isKind = (kind: string) => (e: unknown) => e instanceof BackendError && e.kind === kind;
+
+  test('agreeing stores: no finding', async () => {
+    assert.strictEqual(await checkStore(embedded, runs(show({ embedded: true }))), undefined);
+    assert.strictEqual(await checkStore(perRepo, runs(show({}))), undefined);
+    assert.strictEqual(await checkStore(sharedP, runs(show({ shared_server: true }))), undefined);
+  });
+
+  test('declared embedded but bd serves a shared server (the 2026-10-06 incident): store-mismatch naming both', async () => {
+    await assert.rejects(checkStore(embedded, runs(show({ shared_server: true }))), (e: unknown) => {
+      assert.ok(e instanceof BackendError);
+      assert.strictEqual(e.kind, 'store-mismatch');
+      assert.match(e.message, /embedded/);
+      assert.match(e.message, /shared Dolt server/);
+      assert.match(e.message, /3308/);
+      return true;
+    });
+  });
+
+  test('declared per-repo but effective shared, declared shared but effective not, and a different database all mismatch', async () => {
+    for (const [p, o] of [[perRepo, { shared_server: true }], [sharedP, {}], [perRepo, { database: 'other' }]] as const) {
+      await assert.rejects(checkStore(p, runs(show(o))), isKind('store-mismatch'));
+    }
+  });
+
+  test('unparseable output or a failed unclassified call does not block', async () => {
+    assert.strictEqual(await checkStore(embedded, runs('not json')), undefined);
+    assert.strictEqual(
+      await checkStore(embedded, async () => {
+        throw new Error('boom');
+      }),
+      undefined,
+    );
+  });
+
+  test('a failure that classifies (engine too old, pending migrations) surfaces as its own kind', async () => {
+    const failing = (msg: string) => async () => {
+      throw new Error(msg);
+    };
+    await assert.rejects(checkStore(perRepo, failing('Error 1105: table has unknown fields')), isKind('engine-too-old'));
+    await assert.rejects(checkStore(perRepo, failing('13 pending migrations; run bd migrate schema')), isKind('migration-pending'));
+  });
+
+  test('classifyBdFailure maps the two new kinds', () => {
+    assert.strictEqual(classifyBdFailure('failed to open database: schema skew check: ... table has unknown fields'), 'engine-too-old');
+    assert.strictEqual(classifyBdFailure('13 pending migrations; run bd migrate schema'), 'migration-pending');
   });
 });

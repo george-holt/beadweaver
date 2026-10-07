@@ -566,3 +566,15 @@ Rule for "present" (added after independent check): a `node_modules` is a link s
 an empty directory counts as absent and the order falls through to the next source, finally `npm ci`. Chosen over
 marker files (`.package-lock.json`, `.bin`) as the simplest rule that handles this repo's observed empty main
 `node_modules`; a half-populated directory would still be linked (not detected).
+
+## Dispatch preflights the store bd will actually use (2026-10-07, bw-chny)
+
+`checkStore` (`src/backend/storageProfile.ts`) asks `bd dolt show --json` for the effective store and compares it with
+the repo's declared profile before every launch and once at activation; this is rule 5 of the placement rule (the
+extension owns it). Machine-readable output was confirmed with the real bd 1.3.1 (`embedded`, `shared_server`, `database`,
+`host`, `port`). Three new `BackendError` kinds: `store-mismatch`, `engine-too-old` (`table has unknown fields`),
+`migration-pending`. A mismatch blocks (`store-unsafe` refusal) rather than warns, since the 2026-10-06 incident was
+seven sessions working against a store that had silently changed. Unparseable output or an unclassified failure does
+not block, so the check cannot itself become the outage. Not done here: bd's `Notice: shared-server mode is enabled`
+stderr (dropped on success, `bdBackend.ts`) and the `bd-dolt-autopush.js` Stop hook, both noted on bw-akka; the
+`migration-pending` pattern is a guess (UNVERIFIED) because bd's real message was not captured.

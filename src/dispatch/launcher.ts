@@ -61,7 +61,7 @@ export interface BeadWorkspaces {
   push(branch: string, cwd: string): Promise<void>;
 }
 
-export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed';
+export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe';
 export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed';
 export type TakeoverRefusal = 'not-dispatched' | 'no-terminal' | 'not-takeable';
 
@@ -107,6 +107,8 @@ export class Launcher {
     private readonly permissionFlags: () => string = () => dispatchPermissionFlags([]),
     /** Absolute path of the handoff script shipped with the extension (bw-rdcs.16); undefined when it is not known or not shell-inert. */
     private readonly handoffScript: () => string | undefined = () => undefined,
+    /** Store preflight (bw-chny): rejects with a BackendError when bd's effective store differs from the declared one or cannot be opened. */
+    private readonly storeCheck: () => Promise<void> = async () => undefined,
   ) {}
 
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
@@ -160,6 +162,14 @@ export class Launcher {
     const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
     if (shadowed.length > 0) {
       return refuse('command-shadowed', shadowed.join('; '));
+    }
+    try {
+      await this.storeCheck();
+    } catch (e) {
+      if (e instanceof BackendError) {
+        return refuse('store-unsafe', e.message);
+      }
+      throw e;
     }
     const [ready, all] = await Promise.all([this.backend.ready(), this.backend.list()]);
     const held = all.filter(isHeld);
