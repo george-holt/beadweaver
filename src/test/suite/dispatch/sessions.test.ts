@@ -80,12 +80,14 @@ suite('SessionRegistry', () => {
     assert.strictEqual(w.terminals[0].cwd, '/repo/.beads/worktrees/bw-a');
   });
 
-  test('adopt registers existing "bead <id>" terminals only, and focus reaches them', () => {
+  test('adopt registers existing "bead <id>" terminals only, but never as live (bw-gjbv: claude does not survive a reload)', () => {
     const keep = new FakeTerminal('bead bw-x');
     const w = new FakeWindow([keep, new FakeTerminal('bash'), new FakeTerminal('bead '), new FakeTerminal('bead bw-x extra')]);
-    const { r, changes } = make(w);
+    const { r, ended, changes } = make(w);
     r.adopt();
-    assert.deepStrictEqual(r.liveSessions(), ['bw-x']);
+    assert.deepStrictEqual(r.liveSessions(), []);
+    assert.strictEqual(r.isLive('bw-x'), false);
+    assert.deepStrictEqual(ended, ['bw-x']);
     assert.strictEqual(changes(), 1);
     assert.strictEqual(r.focus('bw-x'), true);
     assert.strictEqual(keep.shown, 1);

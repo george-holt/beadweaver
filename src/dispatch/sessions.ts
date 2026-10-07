@@ -73,20 +73,23 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     this.changeListeners.push(cb);
   }
 
-  /** Register `bead <id>` terminals already in the window (after a reload); returns the ids registered. */
+  /**
+   * Register `bead <id>` terminals already in the window (after a reload); returns the ids
+   * registered. Never live: the bw-gjbv spike confirmed a terminal's shell process does not
+   * survive `Developer: Reload Window` or a full quit on Windows, so whatever claude was running
+   * in an adopted terminal is already gone -- adopt() only lets it be focused and reports it as
+   * ended, rather than presenting stale scrollback as a live session.
+   */
   adopt(): string[] {
     const adopted: string[] = [];
     for (const t of this.window.terminals) {
       const id = beadIdOfTerminalName(t.name);
       if (id !== undefined && ![...this.byBead.values()].includes(t)) {
         this.byBead.set(id, t);
-        this.ended.delete(id);
         adopted.push(id);
       }
     }
-    if (adopted.length > 0) {
-      this.changed();
-    }
+    adopted.forEach((id) => this.end(id));
     return adopted;
   }
 

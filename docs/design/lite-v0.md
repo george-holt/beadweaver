@@ -49,18 +49,25 @@ whose `claude` is still running from one VS Code revived with a fresh shell, and
 that a command finished while no window was listening, so an adopted session reads as live until
 its terminal closes.
 
-**Spike: does `claude` survive a window reload on Windows? — NOT YET ANSWERED.** The spike
-needs a human at a real window (an agent session cannot reload the window it runs in), so no
-empirical result is recorded. What is known is limited to design: VS Code keeps terminal
-processes in a separate pty host; whether that keeps a running `claude` alive across
-*Developer: Reload Window* on Windows, as opposed to only re-creating a terminal with replayed
-scrollback, is exactly what is unverified. To run it:
+**Spike: does `claude` survive a window reload on Windows? — ANSWERED: no (bw-gjbv,
+2026-10-06/07, VS Code 1.140.0).** A human at a real window turned out not to be the only way to
+answer this: an agent cannot reload the window it runs in, but it can launch a *separate* VS
+Code instance via `@vscode/test-electron` and reload or quit **that** one instead, then check the
+recorded terminal pid from outside it at the OS level (`tasklist`). That sidesteps the limitation
+rather than contradicting it.
 
-1. Open a workspace with `terminal.integrated.enablePersistentSessions` at its default (true).
-2. Run `beadweaver.launchBead` on a ready bead; wait until `claude` is mid-turn.
-3. *Developer: Reload Window*. Record: is the `bead <id>` terminal present; does `claude` keep
-   running (its pid in Task Manager unchanged; the turn completes) or is it a fresh prompt?
-4. Repeat with a full VS Code quit and reopen, which revives rather than reattaches.
+Result (`npm run spike:reload`, driver: [scripts/spike/run-reload-spike.js](../../scripts/spike/run-reload-spike.js), specs:
+[src/test/spike/](../../src/test/spike/)):
 
-If `claude` does not survive, the limit is: **a reload loses the session**, and `adopt()` should
-then only focus-and-flag the terminal rather than present it as live. Tracked by a follow-up bead.
+- **Reload**: a `bead <id>` terminal's shell pid does **not** survive `Developer: Reload Window`
+  — the pid recorded before the reload no longer exists afterward (`tasklist` confirms it).
+  Triggering the reload also ends the whole test-electron run; nothing inside that process
+  resumes to observe a "phase 2".
+- **Full quit + reopen**: relaunching the same profile/workspace does not bring the terminal tab
+  back at all (`terminalPresentAfterReopen: false`), let alone with the same pid.
+
+Both scenarios ran with `terminal.integrated.enablePersistentSessions` at its default (true), so
+this is not a settings gap. The limit is confirmed: **a reload or quit loses the session.**
+`adopt()` now only focuses and flags such a terminal as ended rather than presenting it as live
+([src/dispatch/sessions.ts](../../src/dispatch/sessions.ts), tested in
+[sessions.test.ts](../../src/test/suite/dispatch/sessions.test.ts)).
