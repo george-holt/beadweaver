@@ -1,5 +1,8 @@
 /** Launch-scoped permission rules for dispatched sessions (docs/design/conventions.md#permissions-bw-napf). No `vscode` import. */
 
+import * as path from 'path';
+import { SESSION_ID } from './retry';
+
 export interface ParsedFlags {
   mode: string;
   allowed: string[];
@@ -36,18 +39,46 @@ export const SCRIPT_PATH = /^[A-Za-z0-9._:/@+-]+$/;
 
 const INERT = /^[A-Za-z0-9 ._:/=@+-]+$/;
 
+/** Where the extension host listens for a dispatched session's asks: one pipe per `dispatch_session`. */
+export function askPipe(sessionId: string, platform: NodeJS.Platform, tmpdir: string): string {
+  if (!SESSION_ID.test(sessionId)) {
+    throw new Error(`Not a dispatch session id: ${sessionId}`);
+  }
+  return platform === 'win32' ? `\\\\.\\pipe\\beadweaver-${sessionId}` : path.posix.join(tmpdir, `beadweaver-${sessionId}.sock`);
+}
+
+/** The `--mcp-config` file content: scripts/dispatch/permission-server.js as server `bw`, told its pipe and how long to wait for an absent host. */
+export function askConfigJson(serverScript: string, pipe: string, deadlineMs: number): string {
+  const env = { BW_ASK_PIPE: pipe, BW_ASK_DEADLINE_MS: String(deadlineMs) };
+  return JSON.stringify({ mcpServers: { bw: { type: 'stdio', command: 'node', args: [serverScript], env } } }, null, 2);
+}
+
+/** The MCP server name and tool in the ask config (`mcpServers.bw`, tool `approve`), as `--permission-prompt-tool` names it. */
+export const ASK_TOOL = 'mcp__bw__approve';
+
 /**
- * The permission flags for a dispatched `claude -p` session, for both the first launch and a resume.
- * `dontAsk` turns every unlisted action into a refusal (a headless session cannot prompt), `--allowedTools`
- * is the allowlist and `--disallowedTools` the explicit prohibitions. Build commands that are not
- * shell-inert are left out, i.e. refused, rather than quoted into the line.
+ * The permission flags for a dispatched `claude -p` session, for the first launch, a verify retry and a resume.
+ * `--allowedTools` runs without an ask and `--disallowedTools` is refused without one (a deny wins); each deny
+ * has a `PowerShell(...)` twin, since the model may reach for either shell. Everything else is an ask: with
+ * `askConfig` (the per-session MCP config, bw-qjxw.1) it goes through `mcp__bw__approve` to VS Code; without
+ * one there is no prompt tool, so a headless session is refused and an interactive one asks in its terminal.
+ * `manual`, not `dontAsk`: under `dontAsk` the prompt tool is never called (bw-pcvv E1). Build commands that are
+ * not shell-inert are left out, i.e. asked, rather than quoted into the line.
  */
-export function dispatchPermissionFlags(buildCommands: string[], handoffScript?: string): string {
+export function dispatchPermissionFlags(buildCommands: string[], handoffScript?: string, askConfig?: string): string {
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
   const handoff = handoffScript !== undefined && SCRIPT_PATH.test(handoffScript) ? [`Bash(node ${handoffScript}:*)`] : [];
   const build = buildCommands.map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
+  const denied = DENIED.flatMap((r) => [r, r.replace(/^Bash\(/, 'PowerShell(')]);
   const quote = (rules: string[]) => rules.map((r) => `"${r}"`).join(' ');
-  return `--permission-mode dontAsk --allowedTools ${quote([...ALLOWED, ...handoff, ...build])} --disallowedTools ${quote(DENIED)}`;
+  let ask = '';
+  if (askConfig !== undefined) {
+    if (!INERT.test(askConfig) || askConfig.includes('=')) {
+      throw new Error(`The ask config path is not usable on a command line: ${askConfig}`);
+    }
+    ask = ` --mcp-config "${askConfig}" --strict-mcp-config --permission-prompt-tool ${ASK_TOOL}`;
+  }
+  return `--permission-mode manual --allowedTools ${quote([...ALLOWED, ...handoff, ...build])} --disallowedTools ${quote(denied)}${ask}`;
 }
 
 export function parseFlags(flags: string): ParsedFlags {
@@ -64,6 +95,8 @@ export function parseFlags(flags: string): ParsedFlags {
       target = 'allowed';
     } else if (tok === '--disallowedTools') {
       target = 'disallowed';
+    } else if (m[2]?.startsWith('--')) {
+      target = undefined;
     } else if (target) {
       out[target].push(tok);
     }

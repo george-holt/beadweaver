@@ -1,10 +1,12 @@
 import * as assert from 'assert';
-import { dispatchPermissionFlags, parseFlags } from '../../../dispatch/permissions';
+import { askConfigJson, askPipe, dispatchPermissionFlags, parseFlags } from '../../../dispatch/permissions';
 
 /** The rule lists the flags carry, for asserting on rules rather than on string layout. */
 function rules(flags: string) {
   return parseFlags(flags);
 }
+
+const CONFIG = 'C:/Users/u/AppData/Roaming/Code/User/globalStorage/beadweaver/ask/0f8fad5b-d9cb-469f-a165-70867728950e.json';
 
 suite('dispatchPermissionFlags (bw-napf)', () => {
   test('AC1: git push, git merge and bd close are denied outright', () => {
@@ -14,8 +16,40 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     }
   });
 
-  test('unlisted tools are refused rather than prompted: dontAsk mode, so a headless refusal is a denial', () => {
-    assert.strictEqual(rules(dispatchPermissionFlags([])).mode, 'dontAsk');
+  test('bw-qjxw.1 AC1: manual mode, never dontAsk (under dontAsk the prompt tool is never called)', () => {
+    assert.strictEqual(rules(dispatchPermissionFlags([])).mode, 'manual');
+    assert.strictEqual(rules(dispatchPermissionFlags([], undefined, CONFIG)).mode, 'manual');
+    assert.ok(!dispatchPermissionFlags([], undefined, CONFIG).includes('dontAsk'));
+  });
+
+  test('bw-qjxw.1 AC1: with an ask config, unlisted actions go to the bw MCP server through its approve tool', () => {
+    const flags = dispatchPermissionFlags([], undefined, CONFIG);
+    assert.ok(flags.includes(`--mcp-config "${CONFIG}"`), flags);
+    assert.ok(/(^| )--strict-mcp-config( |$)/.test(flags), flags);
+    assert.ok(flags.includes('--permission-prompt-tool mcp__bw__approve'), flags);
+  });
+
+  test('bw-qjxw.1: without an ask config there is no prompt tool (an interactive relaunch asks in its terminal)', () => {
+    const flags = dispatchPermissionFlags([]);
+    assert.ok(!flags.includes('--mcp-config') && !flags.includes('--permission-prompt-tool'), flags);
+  });
+
+  test('bw-qjxw.1: an ask config path that is not shell-inert is refused rather than quoted into the command line', () => {
+    assert.throws(() => dispatchPermissionFlags([], undefined, 'C:/x/"; rm -rf ~/a.json'), /not usable/);
+  });
+
+  test('bw-qjxw.1: the rule lists hold rules only, not the flags that follow them', () => {
+    const r = rules(dispatchPermissionFlags([], undefined, CONFIG));
+    assert.ok(r.disallowed.every((d) => /^(Bash|PowerShell)\(/.test(d)), r.disallowed.join(' | '));
+    assert.ok(r.allowed.every((a) => !a.startsWith('--')), r.allowed.join(' | '));
+  });
+
+  test('bw-qjxw.1 AC1: every deny rule has a PowerShell twin (a Bash deny alone let a PowerShell git push through to an ask)', () => {
+    const r = rules(dispatchPermissionFlags([], undefined, CONFIG));
+    for (const cmd of ['git push:*', 'git merge:*', 'bd close:*']) {
+      assert.ok(r.disallowed.includes(`Bash(${cmd})`), `Bash(${cmd}) missing`);
+      assert.ok(r.disallowed.includes(`PowerShell(${cmd})`), `PowerShell(${cmd}) missing: ${r.disallowed.join(' | ')}`);
+    }
   });
 
   test('edits are allowed only inside the launch directory (the bead worktree)', () => {
@@ -50,5 +84,36 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
   test('a configured command cannot widen past the denies (it is only an allow; deny wins)', () => {
     const r = rules(dispatchPermissionFlags(['git push']));
     assert.ok(r.disallowed.includes('Bash(git push:*)'));
+  });
+});
+
+suite('ask config (bw-qjxw.1)', () => {
+  const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+  test(String.raw`the pipe is per dispatch session: \\.\pipe\beadweaver-<session> on Windows`, () => {
+    assert.strictEqual(askPipe(SESSION, 'win32', 'C:/tmp'), String.raw`\\.\pipe\beadweaver-` + SESSION);
+  });
+
+  test('elsewhere the pipe is a socket file in the temp directory', () => {
+    assert.strictEqual(askPipe(SESSION, 'linux', '/tmp'), `/tmp/beadweaver-${SESSION}.sock`);
+  });
+
+  test('a session id that is not a UUID gets no pipe (it would name a path)', () => {
+    assert.throws(() => askPipe('../x', 'win32', 'C:/tmp'), /session/);
+  });
+
+  test('the MCP config runs the shipped server under the name bw, with the pipe and deadline in its environment', () => {
+    const PIPE = String.raw`\\.\pipe\beadweaver-x`;
+    const config = JSON.parse(askConfigJson('C:/ext/scripts/dispatch/permission-server.js', PIPE, 120000));
+    assert.deepStrictEqual(config, {
+      mcpServers: {
+        bw: {
+          type: 'stdio',
+          command: 'node',
+          args: ['C:/ext/scripts/dispatch/permission-server.js'],
+          env: { BW_ASK_PIPE: PIPE, BW_ASK_DEADLINE_MS: '120000' },
+        },
+      },
+    });
   });
 });
