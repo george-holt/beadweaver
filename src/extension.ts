@@ -22,7 +22,8 @@ import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
-import { gitMergeGit } from './dispatch/mergeGit';
+import { gitMergeGit, gitQueueGit } from './dispatch/mergeGit';
+import { MergeQueue } from './dispatch/mergeQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
@@ -311,12 +312,43 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const mergeWatch = new MergeWatch(
     getBackend,
     // Resolved per call: the workspace folder can change after activation.
-    { mergeCommit: (branch) => gitMergeGit(beadsFolder()?.uri.fsPath ?? '.').mergeCommit(branch) },
+    {
+      mergeCommit: (branch) => gitMergeGit(beadsFolder()?.uri.fsPath ?? '.').mergeCommit(branch),
+      isOnMain: (commit) => gitMergeGit(beadsFolder()?.uri.fsPath ?? '.').isOnMain!(commit),
+    },
     (m) => void vscode.window.showWarningMessage(m),
   );
+  // The merge queue (bw-rdcs.6): the only thing that lands work on main. Resolved per call like the watcher's git.
+  const mergeQueue = new MergeQueue({
+    backend: {
+      show: (id) => requireRealBackend().show(id),
+      addLabel: (id, l) => requireRealBackend().addLabel(id, l),
+      removeLabel: (id, l) => requireRealBackend().removeLabel(id, l),
+      setMetadata: (id, k, v) => requireRealBackend().setMetadata(id, k, v),
+      close: (id, reason) => requireRealBackend().close(id, reason),
+    },
+    git: {
+      land: (branch, message) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').land(branch, message),
+      isOnMain: (commit) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').isOnMain(commit),
+      removeWorktree: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeWorktree(dir),
+      removeBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
+    },
+    workspaceFor: (issue) => {
+      const wt = issue.metadata?.git_worktree_path;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt) : undefined;
+    },
+    get commands() {
+      return verifyCommands();
+    },
+    report: (m) => void vscode.window.showInformationMessage(m),
+  });
   const checkMerges = async () => {
     try {
-      await mergeWatch.check(await source.get());
+      const issues = await source.get();
+      await mergeWatch.check(issues);
+      if ((await mergeQueue.process(issues)).length > 0) {
+        source.requestRefresh();
+      }
     } catch {
       // an unreadable snapshot is the views' error to show, not the merge watcher's
     }

@@ -11,21 +11,26 @@
  */
 
 import { execFile } from 'child_process';
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
+import { LandResult, QueueGit } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
 
 interface GitResult {
   code: number;
   stdout: string;
+  stderr: string;
 }
 
 /** Runs git (no shell, so a branch name is never interpreted) and resolves with the exit code. */
 function run(cwd: string, args: string[]): Promise<GitResult> {
   return new Promise((resolve, reject) => {
-    execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => {
+    execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (!err) {
-        resolve({ code: 0, stdout: stdout.trim() });
+        resolve({ code: 0, stdout: stdout.trim(), stderr: stderr.trim() });
       } else if (typeof err.code === 'number') {
-        resolve({ code: err.code, stdout: stdout.trim() });
+        resolve({ code: err.code, stdout: stdout.trim(), stderr: stderr.trim() });
       } else {
         reject(err); // git missing or not spawnable: a real failure, not "not merged"
       }
@@ -38,6 +43,8 @@ export function gitMergeGit(cwd: string, mainRef = 'main'): MergeGit {
   const isAncestor = async (a: string, b: string) => (await run(cwd, ['merge-base', '--is-ancestor', a, b])).code === 0;
 
   return {
+    isOnMain: (commit) => isAncestor(commit, mainRef),
+
     async mergeCommit(branch) {
       const ref = `refs/heads/${branch}`;
       const tip = await run(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
@@ -67,6 +74,80 @@ export function gitMergeGit(cwd: string, mainRef = 'main'): MergeGit {
       // branch ever carried commits of its own.
       const log = await run(cwd, ['reflog', 'show', '--format=%gs', ref, '--']);
       return log.stdout.split('\n').some((subject) => subject.startsWith('commit')) ? tip.stdout : undefined;
+    },
+  };
+}
+
+/**
+ * The merge queue's git side (docs/design/conventions.md#merge-mode). `repo` is the main checkout.
+ * `main` only moves when the squash commit is already on `origin`: the squash is built in a
+ * temporary detached worktree, pushed from there, and only then does local `main` follow, so a
+ * conflict or a rejected push leaves `main` (local and remote) exactly as it was. A repository
+ * with no `origin` remote skips the push.
+ */
+export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
+  const must = async (cwd: string, args: string[]): Promise<string> => {
+    const r = await run(cwd, args);
+    if (r.code !== 0) {
+      throw new Error(`git ${args[0]} failed: ${r.stderr || `exit ${r.code}`}`);
+    }
+    return r.stdout;
+  };
+  const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
+
+  return {
+    async land(branch, message): Promise<LandResult> {
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
+      try {
+        await must(repo, ['worktree', 'add', '--detach', dir, mainRef]);
+        const merge = await run(dir, ['merge', '--squash', branch]);
+        if (merge.code !== 0) {
+          return { ok: false, reason: `squash of ${branch} onto ${mainRef} failed: ${merge.stderr || merge.stdout}` };
+        }
+        if ((await run(dir, ['diff', '--cached', '--quiet'])).code === 0) {
+          return { ok: false, reason: `${branch} adds nothing to ${mainRef}` };
+        }
+        await must(dir, ['commit', '-q', '-m', message]);
+        const commit = await must(dir, ['rev-parse', 'HEAD']);
+        if (await hasOrigin()) {
+          const push = await run(dir, ['push', 'origin', `${commit}:refs/heads/${mainRef}`]);
+          if (push.code !== 0) {
+            return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr}` };
+          }
+        }
+        // Local main follows: through the checkout when main is checked out there, else just the ref.
+        const head = await run(repo, ['symbolic-ref', '-q', 'HEAD']);
+        if (head.stdout === `refs/heads/${mainRef}`) {
+          await must(repo, ['merge', '--ff-only', commit]);
+        } else {
+          await must(repo, ['update-ref', `refs/heads/${mainRef}`, commit]);
+        }
+        return { ok: true, commit };
+      } finally {
+        await run(repo, ['worktree', 'remove', '--force', dir]);
+        await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        await run(repo, ['worktree', 'prune']);
+      }
+    },
+
+    async isOnMain(commit) {
+      return (await run(repo, ['merge-base', '--is-ancestor', commit, mainRef])).code === 0;
+    },
+
+    async removeWorktree(dir) {
+      if (await fs.stat(dir).then(() => true, () => false)) {
+        await must(repo, ['worktree', 'remove', '--force', dir]);
+      }
+      await run(repo, ['worktree', 'prune']);
+    },
+
+    async removeBranch(branch) {
+      if ((await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0) {
+        await must(repo, ['branch', '-D', branch]);
+      }
+      if ((await hasOrigin()) && (await run(repo, ['ls-remote', '--exit-code', '--heads', 'origin', branch])).code === 0) {
+        await must(repo, ['push', 'origin', '--delete', branch]);
+      }
     },
   };
 }

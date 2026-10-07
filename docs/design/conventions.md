@@ -41,8 +41,8 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 **v2 lifecycle contract (bw-dafz, bw-rdcs.1).** The system runs the work; the human is interrupted
 only when it is stuck or a decision is theirs
 ([decision](../decisions/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
-*(Only the labels, keys and the model's derivation of them are built; the launcher, retry, merge queue and
-cleanup that set them are the other `bw-rdcs` children.)*
+*(Built: the labels, keys and the model's derivation of them, the launcher, and the merge queue with its cleanup
+([Merge queue](#merge-queue-bw-rdcs6)); retry and the Merge verbs are the other `bw-rdcs` children.)*
 
 - **bd status per place:** `open` in the queue; `in_progress` from sling to merge (every held state, the
   detail being the label); `deferred` for later; `closed` for merged or won't do.
@@ -312,6 +312,39 @@ bead still cannot. It gates the mechanism, not the `auto` setting: a human mergi
 unaffected, and a bead never dispatched is not gated. It fails open when the bead cannot be read.
 
 All three modes use the same labels; switching changes behaviour, not data.
+
+### Merge queue (bw-rdcs.6)
+
+The only thing that lands work on `main` ([bw-dafz](../decisions/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
+`MergeQueue` ([src/dispatch/mergeQueue.ts](../../src/dispatch/mergeQueue.ts)) takes the beads labelled
+`dispatch-merging` (the human pressed Merge; the verbs are bw-rdcs.10), oldest `updated_at` first, **one at a time**
+(a pass never overlaps another; a change during a pass queues one trailing pass). For each:
+
+1. **Re-check against current main, always.** The refinery check ([Verify](#verify): `checkBead`, the same four
+   checks in a fresh checkout rebased on current `main`) runs again whatever verify said before. A rebase conflict
+   or any failing check stops here.
+2. **Squash.** In a temporary detached worktree of `main`: `git merge --squash bead/<id>`, one commit whose
+   message is `<title> (<id>)` plus the handoff `summary` as the body. **Push** it to `origin/main`
+   (`<sha>:refs/heads/main`, never forced; a repo with no `origin` skips the push), and only then move local
+   `main` (fast-forward through the checkout when `main` is checked out there, else the ref). A conflict, an
+   empty squash or a rejected push leaves `main`, local and remote, exactly as it was.
+3. **Confirm, record, close.** The commit must be reachable from `main`; then `merged_commit` is set on the bead, the
+   bead is closed ("Merged to main in <sha> by the merge queue (squash)") and `dispatch-merging` removed.
+4. **Clean up, after the confirmation.** The bead's worktree (`git_worktree_path`) is removed, then `bead/<id>` is
+   deleted locally (`-D`: a squashed branch is not reachable) and on `origin`. If either fails the *closed* bead gets
+   `dispatch-cleanup-pending` and Needs You lists it.
+
+A failure at step 1 or 2 puts the bead on `dispatch-failed` (Stuck) with `failure_reason` and, for a failed check,
+the `verify` record; nothing else changes. The one-retry rule (the failure goes back to the session first) is
+bw-rdcs.5 and not built: today a queue failure goes straight to Stuck. A queue pass that died after pushing but
+before closing is recovered: a bead whose `merged_commit` is already on `main` is closed and cleaned up, never
+squashed twice.
+
+**Merge watcher and the queue.** The squash commit is not reachable from the bead branch, so reachability cannot see a
+queue merge; the watcher keys on `merged_commit` (it must be on `main`) and, for a bead the queue landed but did not
+close, closes it citing that commit. A merge made *outside* the queue (a fast-forward or merge commit that carries the
+branch) is still detected by reachability and, unless the bead was `dispatch-needs-merge`, flagged
+"merged, unverified" as before. Wired in `extension.ts`: every snapshot change runs the watcher, then the queue.
 
 ## Hooks and the existing claim conventions
 

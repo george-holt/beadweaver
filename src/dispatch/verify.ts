@@ -250,11 +250,10 @@ function unfinished(read: ReadHandoff): VerifyResult {
 }
 
 /**
- * Run the four checks for `id`, set the resulting `dispatch-*` label, record the result under
- * metadata `verify` and read both back (throws if the store disagrees).
+ * The four checks against `issue`'s handoff and a prepared workspace, with no side effect on the
+ * bead (the merge queue reuses this to re-check against current main, bw-rdcs.6).
  */
-export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyWorkspace, opts: VerifyOptions): Promise<VerifyResult> {
-  const issue = await backend.show(id);
+export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyOptions): Promise<VerifyResult> {
   const meta = issue.metadata ?? {};
   let result: VerifyResult;
 
@@ -288,6 +287,16 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
         ? { passed: true, label: LABEL_NEEDS_MERGE, checks }
         : { passed: false, label: LABEL_FAILED, reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '), checks };
   }
+  return result;
+}
+
+/**
+ * Run the four checks for `id`, set the resulting `dispatch-*` label, record the result under
+ * metadata `verify` and read both back (throws if the store disagrees).
+ */
+export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyWorkspace, opts: VerifyOptions): Promise<VerifyResult> {
+  const issue = await backend.show(id);
+  const result = await checkBead(issue, ws, opts);
 
   const record = JSON.stringify({ ...result, at: new Date().toISOString() });
   await backend.setMetadata(id, META_VERIFY, record);

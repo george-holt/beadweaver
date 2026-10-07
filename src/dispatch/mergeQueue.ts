@@ -1,0 +1,179 @@
+/**
+ * The merge queue (docs/design/conventions.md#merge-mode, bw-rdcs.6): the only thing that lands
+ * work on `main`. Beads the human merged (`dispatch-merging`) are processed one at a time: the
+ * refinery check reruns against current main, the branch is squash-merged with the handoff summary
+ * as the message and pushed, `merged_commit` is recorded, the bead closed, and its branch and
+ * worktree removed. Any failure leaves `main` untouched and the bead `dispatch-failed` (retries
+ * are bw-rdcs.5). Git, bd and the checkout are injected.
+ */
+
+import { Issue, IssueBackend } from '../backend/types';
+import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_VERIFY } from './conventions';
+import { checkBead, VerifyWorkspace } from './verify';
+
+export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'close'>;
+
+export type LandResult = { ok: true; commit: string } | { ok: false; reason: string };
+
+export interface QueueGit {
+  /** Squash `branch` onto main with `message`, push main, and move local main; on `ok: false` main is untouched everywhere. */
+  land(branch: string, message: string): Promise<LandResult>;
+  isOnMain(commit: string): Promise<boolean>;
+  removeWorktree(dir: string): Promise<void>;
+  /** Delete the branch locally and on origin; absent branches are fine. */
+  removeBranch(branch: string): Promise<void>;
+}
+
+export interface MergeQueueDeps {
+  backend: QueueBackend;
+  git: QueueGit;
+  /** The checkout the refinery check runs in; undefined when the bead records no worktree. */
+  workspaceFor(issue: Issue): VerifyWorkspace | undefined;
+  commands: readonly string[];
+  /** Called with a line for each bead that merged, went stuck, or could not be cleaned up. */
+  report?(message: string): void;
+}
+
+export type QueueOutcome =
+  | { kind: 'merged'; id: string; commit: string }
+  | { kind: 'cleanup-pending'; id: string; commit: string; message: string }
+  | { kind: 'stuck'; id: string; reason: string }
+  | { kind: 'error'; id: string; message: string };
+
+const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+export class MergeQueue {
+  private running: Promise<QueueOutcome[]> | undefined;
+  private trailing: readonly Issue[] | undefined;
+
+  constructor(private readonly deps: MergeQueueDeps) {}
+
+  /**
+   * Process the `dispatch-merging` beads among `issues`, oldest first, strictly one at a time. A
+   * call while a pass runs queues one trailing pass over the newest snapshot.
+   */
+  process(issues: readonly Issue[]): Promise<QueueOutcome[]> {
+    if (this.running) {
+      this.trailing = issues;
+      return this.running;
+    }
+    const run = (async () => {
+      const outcomes: QueueOutcome[] = [];
+      try {
+        let next: readonly Issue[] | undefined = issues;
+        while (next) {
+          this.trailing = undefined;
+          outcomes.push(...(await this.pass(next)));
+          next = this.trailing;
+        }
+      } finally {
+        this.running = undefined;
+      }
+      return outcomes;
+    })();
+    this.running = run;
+    return run;
+  }
+
+  private async pass(issues: readonly Issue[]): Promise<QueueOutcome[]> {
+    const queued = issues
+      .filter((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING))
+      .sort((a, b) => (a.updatedAt ?? '￿').localeCompare(b.updatedAt ?? '￿'));
+    const outcomes: QueueOutcome[] = [];
+    for (const issue of queued) {
+      let outcome: QueueOutcome;
+      try {
+        outcome = await this.one(issue.id);
+      } catch (e) {
+        outcome = { kind: 'error', id: issue.id, message: e instanceof Error ? e.message : String(e) };
+      }
+      outcomes.push(outcome);
+      this.deps.report?.(describe(outcome));
+    }
+    return outcomes;
+  }
+
+  private async one(id: string): Promise<QueueOutcome> {
+    const { backend, git } = this.deps;
+    const issue = await backend.show(id);
+    if (issue.status === 'closed' || !(issue.labels ?? []).includes(LABEL_MERGING)) {
+      return { kind: 'error', id, message: 'no longer queued' };
+    }
+    const meta = issue.metadata ?? {};
+
+    // Recovery: an earlier pass landed the commit but died before closing the bead. Never squash twice.
+    const landed = text(meta[META_MERGED_COMMIT]);
+    if (landed !== '' && (await git.isOnMain(landed))) {
+      return this.finish(issue, landed);
+    }
+
+    const ws = this.deps.workspaceFor(issue);
+    if (!ws) {
+      return this.stuck(issue, `${id} records no git_worktree_path, so there is no checkout to verify`);
+    }
+    const result = await checkBead(issue, ws, { commands: this.deps.commands });
+    if (!result.passed) {
+      return this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`, JSON.stringify({ ...result, at: new Date().toISOString() }));
+    }
+
+    const branch = text(meta.git_branch) || `bead/${id}`;
+    const summary = text(meta.summary);
+    const land = await git.land(branch, `${issue.title} (${id})${summary === '' ? '' : `\n\n${summary}`}`);
+    if (!land.ok) {
+      return this.stuck(issue, `merge queue could not land ${id}: ${land.reason}`);
+    }
+    if (!(await git.isOnMain(land.commit))) {
+      throw new Error(`${id}: squash commit ${land.commit} is not on main after landing; branch and worktree kept`);
+    }
+    await backend.setMetadata(id, META_MERGED_COMMIT, land.commit);
+    return this.finish(issue, land.commit);
+  }
+
+  /** The commit is on main and recorded: close, then clean up. Cleanup failure only labels the closed bead. */
+  private async finish(issue: Issue, commit: string): Promise<QueueOutcome> {
+    const { backend, git } = this.deps;
+    const id = issue.id;
+    if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
+      await backend.setMetadata(id, META_MERGED_COMMIT, commit);
+    }
+    await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);
+    await backend.removeLabel(id, LABEL_MERGING);
+    const dir = text(issue.metadata?.git_worktree_path);
+    const branch = text(issue.metadata?.git_branch) || `bead/${id}`;
+    try {
+      if (dir !== '') {
+        await git.removeWorktree(dir);
+      }
+      await git.removeBranch(branch);
+    } catch (e) {
+      await backend.addLabel(id, LABEL_CLEANUP_PENDING);
+      return { kind: 'cleanup-pending', id, commit, message: e instanceof Error ? e.message : String(e) };
+    }
+    return { kind: 'merged', id, commit };
+  }
+
+  /** Needs-you: main is untouched; the reason is recorded, `dispatch-failed` replaces `dispatch-merging`. */
+  private async stuck(issue: Issue, reason: string, verify?: string): Promise<QueueOutcome> {
+    const { backend } = this.deps;
+    if (verify !== undefined) {
+      await backend.setMetadata(issue.id, META_VERIFY, verify);
+    }
+    await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
+    await backend.addLabel(issue.id, LABEL_FAILED);
+    await backend.removeLabel(issue.id, LABEL_MERGING);
+    return { kind: 'stuck', id: issue.id, reason };
+  }
+}
+
+function describe(o: QueueOutcome): string {
+  switch (o.kind) {
+    case 'merged':
+      return `${o.id}: merged to main in ${o.commit}.`;
+    case 'cleanup-pending':
+      return `${o.id}: merged in ${o.commit}, but cleanup did not finish: ${o.message}`;
+    case 'stuck':
+      return `${o.id}: stuck, not merged. ${o.reason}`;
+    case 'error':
+      return `Merge queue: ${o.id} failed: ${o.message}`;
+  }
+}

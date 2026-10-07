@@ -6,7 +6,7 @@
  */
 
 import { Issue, IssueBackend } from '../backend/types';
-import { isDispatchLabel, LABEL_NEEDS_MERGE, META_MERGED_UNVERIFIED } from './conventions';
+import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, META_MERGED_COMMIT, META_MERGED_UNVERIFIED } from './conventions';
 
 export interface MergeGit {
   /**
@@ -14,6 +14,11 @@ export interface MergeGit {
    * missing or has not reached `main`. A branch with no commits of its own has not "merged".
    */
   mergeCommit(branch: string): Promise<string | undefined>;
+  /**
+   * Whether `commit` is reachable from `main`. The merge queue squashes, so its work is on main
+   * under a commit the branch never reaches; the bead's `merged_commit` is what ties them.
+   */
+  isOnMain?(commit: string): Promise<boolean>;
 }
 
 export type MergeBackend = Pick<IssueBackend, 'close' | 'removeLabel' | 'setMetadata'>;
@@ -38,6 +43,14 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
       continue;
     }
     try {
+      // The queue landed it (merged_commit on main) but did not get to close the bead: finish the close.
+      const queued = issue.metadata?.[META_MERGED_COMMIT];
+      if (typeof queued === 'string' && queued !== '' && (await git.isOnMain?.(queued))) {
+        await backend.close(issue.id, `Merged to main in ${queued} by the merge queue.`);
+        await backend.removeLabel(issue.id, LABEL_MERGING);
+        outcomes.push({ kind: 'closed', id: issue.id, commit: queued });
+        continue;
+      }
       const commit = await git.mergeCommit(branchOf(issue));
       if (commit === undefined) {
         continue;

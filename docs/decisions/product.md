@@ -1038,3 +1038,18 @@ close. Still open: headless `-p` cannot answer permission prompts, so unattended
 rules of bw-napf before they can run Bash/Edit unattended.
 
 Revisit if: a consumer needs the dispatched session in the Agent badge (it matches by `claude_session_id`, falling back to worktree cwd).
+
+## Merge queue lands work from a temporary worktree and moves local main only after the push (2026-10-07, bw-rdcs.6)
+
+The queue never touches the main checkout's working tree to squash: it builds the squash commit in a temporary
+detached worktree of `main`, pushes `<sha>:refs/heads/main` from there (never forced), and only then moves local
+`main` (`merge --ff-only` through the checkout when `main` is checked out, else `update-ref`). So a conflict, an
+empty squash or a rejected push leaves local and remote `main` untouched, which is what "on failure main is untouched"
+needs without a rollback path. The check is `checkBead`, extracted from `verifyBead` (same four checks, no label or
+metadata side effects), so the queue and verify cannot drift. A bead whose `merged_commit` is already on `main` is
+closed and cleaned up, never squashed twice (crash recovery); the merge watcher does the same close if the queue is
+not running. A repo with no `origin` skips the push. Cleanup (worktree, then local and remote branch, `-D` because a
+squashed branch is unreachable) runs only after the squash commit is confirmed on `main` and the bead closed; failure
+labels the closed bead `dispatch-cleanup-pending`.
+
+Revisit if: the queue must batch several beads per check (bw-bqxx staging branch), or a protected `main` rejects direct pushes.

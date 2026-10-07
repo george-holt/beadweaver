@@ -92,6 +92,37 @@ suite('watchMerges', () => {
   });
 });
 
+
+suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
+  /** `onMain` lists the commits git reports as reachable from main. */
+  function gitWith(merged: Record<string, string>, onMain: string[]): MergeGit {
+    return { ...fakeGit(merged), async isOnMain(commit) { return onMain.includes(commit); } };
+  }
+
+  test('a bead the queue landed (merged_commit on main) but did not get to close is closed citing that commit, not flagged', async () => {
+    const calls: string[] = [];
+    const bead = held('bw-q', 'dispatch-merging', { metadata: { merged_commit: 'sq1' } });
+    const out = await watchMerges([bead], fakeBackend(calls), gitWith({}, ['sq1']));
+    assert.deepStrictEqual(out, [{ kind: 'closed', id: 'bw-q', commit: 'sq1' }]);
+    assert.match(calls[0], /^close bw-q: .*sq1.*merge queue/);
+    assert.strictEqual(calls[1], 'unlabel bw-q dispatch-merging');
+    assert.strictEqual(calls.length, 2);
+  });
+
+  test('a merged_commit that is not on main yet changes nothing', async () => {
+    const calls: string[] = [];
+    const bead = held('bw-q', 'dispatch-merging', { metadata: { merged_commit: 'sq1' } });
+    assert.deepStrictEqual(await watchMerges([bead], fakeBackend(calls), gitWith({}, [])), []);
+    assert.deepStrictEqual(calls, []);
+  });
+
+  test('a merge made outside the queue (no merged_commit) is still flagged merged-unverified', async () => {
+    const calls: string[] = [];
+    const out = await watchMerges([held('bw-o', 'dispatch-merging')], fakeBackend(calls), gitWith({ 'bead/bw-o': 'ff9' }, ['ff9']));
+    assert.deepStrictEqual(out.map((o) => o.kind), ['flagged']);
+    assert.deepStrictEqual(calls, ['meta bw-o merged_unverified=ff9']);
+  });
+});
 suite('watchMerges: flagging', () => {
   test('a flagged bead gets merged_unverified stamped with the commit; an already-stamped one is left alone', async () => {
     const calls: string[] = [];
