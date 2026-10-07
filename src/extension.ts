@@ -504,6 +504,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           extensionUri: context.extensionUri,
           execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
           reveal,
+          reorderEpic: (id, order) => actions.reorderEpic(id, order),
+          resetEpicOrder: () => actions.resetEpicOrder(),
         },
         { graph: true },
       ),

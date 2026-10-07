@@ -102,6 +102,9 @@ class MultiFakeBackend implements ActionsBackend {
   removeLabel(): Promise<void> {
     throw new Error('not used by these tests');
   }
+  setStatus(): Promise<void> {
+    throw new Error('not used by these tests');
+  }
   unsetMetadata(): Promise<void> {
     throw new Error('not used by these tests');
   }
@@ -270,7 +273,7 @@ suite('DispatchActions', () => {
     const launcher = new FakeLauncher();
     const backend = new FakeBackend(issue);
     const ui: ActionsUi = { confirm: async () => true, askNote: async () => '' };
-    const actions = new DispatchActions({ launcher, backend, ui, model: () => model(), refresh: () => {} });
+    const actions = new DispatchActions({ launcher, backend, ui, model: () => model(), refresh: () => {}, epicBaseline: () => new Map() });
     await actions.handBack('bw-f');
     const after = deriveDispatch({ issues: [...syntheticIssues().filter((i) => i.id !== 'bw-f'), backend.issue], liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     assert.strictEqual(after.items.find((i) => i.id === 'bw-f')?.state, 'ready');
