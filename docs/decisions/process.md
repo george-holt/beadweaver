@@ -538,8 +538,13 @@ that the shipped command depends on files the workspace lacks. Test hook: `BW_HA
 Decision: `src/test/suite/index.ts` constructs Mocha with `timeout: 30000`; a test that needs more still sets its own
 `this.timeout()`. `src/test/suite/mochaTimeout.test.ts` pins the default.
 Why: the first `npm test` after `npm ci` intermittently failed 1-2 real-git tests (bw-rdcs.5, .10, .1 observations).
-Reproduced as 7 timeouts at mocha's default 2000 ms (mergeGit hook, five beadWorkspaces tests, two handoffShipping
-push tests) by running those suites with ~120 busy node processes on a 28-core box; the same run at 30000 ms passed
-55/55. Those suites do many real `git` spawns (a single test measured 0.6-1.2 s warm) so 2 s has no margin when cold or loaded.
+Evidence, stated plainly: a plain cold run did NOT fail (881 passing, twice, before the fix), so the root cause is
+INFERRED, not observed on a true cold first run. What was reproduced is the same failure class under artificial load:
+running the real-git suites through the mocha CLI at the default 2000 ms with ~120 busy node processes on a 28-core box
+gave 7 timeouts among the 48 tests run, in two files: mergeGit.test.ts (the before-each hook) and beadWorkspaces.test.ts
+(four ensure/discard tests plus the two push tests, which are in beadWorkspaces.test.ts, not handoffShipping). The same
+run at 30000 ms passed 55/55, and five cold runs (rm -rf out node_modules, npm ci, npm test) after the fix gave 882
+passing each. Those suites do many real `git` spawns (a single test measured 0.6-1.2 s unloaded), so 2 s has no margin
+when cold or loaded; that this is what hit the bw-rdcs.5/.10/.1 first runs is a likely, unproven explanation.
 Rejected: per-suite timeouts (the next real-git suite would rediscover the flake) and a warm-up (cold process spawn is the
 cause and cannot be warmed from inside the host). A 30 s bound still fails a real hang; no test was skipped or weakened.
