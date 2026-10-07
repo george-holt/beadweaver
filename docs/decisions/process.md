@@ -656,3 +656,55 @@ clean-install check re-runs it on Claude Code upgrades. Managed-settings behavio
 
 **Trade-off accepted.** A customer's user-level deny rules also stop applying to dispatched sessions; the launch denies
 plus the `dontAsk` allowlist replace them.
+
+## Dispatched sessions ask the human through a permission-prompt MCP tool, not by refusal alone (2026-10-07, bw-pcvv)
+
+**Question.** A dispatched session runs hidden (`claude -p`, no terminal) under bw-napf's `--permission-mode dontAsk`,
+so any action outside the allowlist is refused and reaches the human only as a `needs-input` handoff after the session
+has ended (bw-pnct hit this on `node --test`); a question the model asks comes back the same way. Can the ask reach the
+human live instead?
+
+**Chosen: option A.** Launch with `--permission-mode manual --permission-prompt-tool mcp__bw__approve --mcp-config <file>
+--strict-mcp-config`, where the MCP server is a small stdio script shipped in the extension that forwards each ask over a
+per-session named pipe to the extension host, which shows it in VS Code and returns the answer. bw-napf's deny rules stay
+and still win without an ask; allowed rules (including the bw-urfw allowlist setting) still run without an ask; Deny or no
+answer before a deadline returns a denial, and the session hands off `needs-input` as today (option C stays the fallback).
+Built by epic bw-qjxw (.1 broker, .2 ask UI, .3 demo). This **reverses bw-napf's `dontAsk`** for dispatched sessions,
+not its deny list or its placement on the command line.
+
+**Evidence** (claude 2.1.293, Windows 11, VS Code 1.141.0 test build; full transcripts summarised in bw-pcvv's notes;
+prototype kept in the session scratchpad, not in `src/`):
+- Under `dontAsk` the prompt tool is never called: "Permission to use Bash has been denied because Claude Code is running
+  in don't ask mode", server log without an ask (E1). Under `manual` it receives `{tool_name, input, tool_use_id}`;
+  `{"behavior":"allow","updatedInput":...}` ran `node --test` (pass 1, fail 0) and `{"behavior":"deny","message":M}`
+  reached the model as the tool error M and in `permission_denials` (E2, E3). The tool is absent from the model's tool list.
+- `--permission-prompt-tool` is accepted although `claude --help` lists only `--permission-prompts host|none` (default
+  `host`), which names it.
+- Deny rules need a PowerShell twin: with only `Bash(git push:*)` denied, the model used the PowerShell tool and the push
+  became an ask (E4); with `PowerShell(git push:*)` added, both were denied with no ask (E4b).
+- Real VS Code window, session spawned as `processRunner.ts` does: the ask reached the extension host 6 s after launch, a
+  `showWarningMessage` toast with Allow once / Allow for this session / Deny appeared, and pressing a button through the
+  workbench (`notification.acceptPrimaryAction`) ran the command (Allow) or returned the denial (Deny).
+- Window reload with an ask pending: claude.exe kept its pid, the MCP server retried, the new extension host received the
+  same `tool_use_id`, and Allow ran the command (10 s ask-to-answer). Quit with an ask pending: claude kept running, the
+  server retried for its 60 s budget, then denied ("not reachable") and the session ended. Session killed with an ask
+  pending: the host saw the pipe close at once, but the toast stays (the API cannot withdraw it). These are single
+  observations in a test-electron instance; process survival in a real window belongs to bw-pnct.
+- Waits of 150 s and 600 s were answered normally (no MCP tool timeout). Hours untested.
+- "Allow for this session": returning `updatedPermissions` `[{"type":"addRules","rules":[{"toolName":"Bash",
+  "ruleContent":"node --test:*"}],"behavior":"allow","destination":"session"}]` gave one ask for three runs (E8).
+- Questions: `AskUserQuestion` goes to the same tool under `manual` (denied under `dontAsk`); allow with
+  `updatedInput.answers = {<question>: <label>}` delivered the answer (E9). One mechanism covers both, and
+  `--input-format stream-json` is not needed.
+- Compatible with bw-jmec's `--setting-sources project,local` (E10).
+
+**Rejected.** Option B (interactive `claude` in a `hideFromUser` terminal revealed by a Notification hook) was not tried:
+the bead made it conditional on A failing. It would also give up the background-process model of bw-rdcs and
+the structured answer. Option C alone (`dontAsk` + allowlist + `needs-input` + *Answer questions…* resume) is a round trip
+per ask, not a live one. It stays as the fallback path. Stream-json control requests on the session's own stdin
+(the Agent SDK `canUseTool` route) were not pursued: they tie the pending ask to the extension host's pipes, where the MCP
+server can reconnect to a new host after a reload.
+
+**Revisit if** a Claude Code upgrade changes `--permission-prompt-tool` (the clean-install check should re-run E1–E3), if
+asks arrive faster than a human can answer them (then batch or widen the allowlist), or if real-window reload kills the
+session process (bw-pnct), which would remove the reload benefit but not the mechanism.

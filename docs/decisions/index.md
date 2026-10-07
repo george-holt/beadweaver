@@ -58,3 +58,4 @@ line here whenever you add an entry. The standing reference is
 - [The test runner's default timeout is 30 s, not mocha's 2 s (2026-10-07, bw-wxxb)](process.md#the-test-runners-default-timeout-is-30-s-not-mochas-2-s-2026-10-07-bw-wxxb)
 - [The global claim guard recognises a dispatched session by its `dispatch_session` id (2026-10-07, bw-rdcs.15)](process.md#the-global-claim-guard-recognises-a-dispatched-session-by-its-dispatch_session-id-2026-10-07-bw-rdcs15)
 - [Clean install: isolate dispatched sessions from ~/.claude, detect the rest (2026-10-07, bw-jmec)](process.md#clean-install-isolate-dispatched-sessions-from-claude-detect-the-rest-2026-10-07-bw-jmec)
+- [Dispatched sessions ask the human through a permission-prompt MCP tool, not by refusal alone (2026-10-07, bw-pcvv)](process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv)

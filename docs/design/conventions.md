@@ -392,6 +392,12 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   `needs-input` whose `question` names the refused action. There is no dispatcher-side parsing of
   denials: the mechanism is the denial message plus that prompt rule, verified end to end (below).
 - Answer questions… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)); the interactive *Connect…* terminal carries none (a human is attached there).
+- **Asking the human live** *(not built; epic bw-qjxw,
+  [decision](../decisions/process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv))*:
+  `dontAsk` is to be replaced by `--permission-mode manual` plus `--permission-prompt-tool mcp__bw__approve`, served by a
+  per-session MCP script in the extension that forwards each unlisted action and each `AskUserQuestion` over a named pipe
+  to VS Code. The deny list gains a `PowerShell(...)` twin per rule, the allowlist still skips the ask, and Deny or no answer
+  still ends in `needs-input`.
 
 Verified against Claude Code 2.1.292 (`claude --help`: `--permission-mode <mode>` choices include
 `dontAsk`; `--allowedTools`/`--disallowedTools` "Comma or space-separated list of tool names";
