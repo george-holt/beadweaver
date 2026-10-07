@@ -217,8 +217,8 @@ suite('MergeQueue (scratch repo + local bare origin)', function () {
     const wtB = makeBead('bw-2', 'two.txt');
     const events: string[] = [];
     const inner = memoryBackend([
-      bead('bw-1', wtA, { updatedAt: '2026-10-07T09:00:00Z' }),
-      bead('bw-2', wtB, { updatedAt: '2026-10-07T10:00:00Z' }),
+      bead('bw-1', wtA, { updatedAt: '2026-10-07T10:00:00Z' }),
+      bead('bw-2', wtB, { updatedAt: '2026-10-07T09:00:00Z' }),
     ]);
     const backend: QueueBackend = {
       ...inner,
@@ -240,8 +240,8 @@ suite('MergeQueue (scratch repo + local bare origin)', function () {
     });
     const out = await q.process([...inner.all.values()]);
 
-    assert.deepStrictEqual(events, ['start bw-1', 'closed bw-1', 'start bw-2', 'closed bw-2']);
-    assert.deepStrictEqual(out.map((o) => `${o.kind} ${o.id}`), ['merged bw-1', 'merged bw-2']);
+    assert.deepStrictEqual(events, ['start bw-2', 'closed bw-2', 'start bw-1', 'closed bw-1']); // bw-2 is older although listed second
+    assert.deepStrictEqual(out.map((o) => `${o.kind} ${o.id}`), ['merged bw-2', 'merged bw-1']);
     const squash2 = git(repo, 'rev-parse', 'main');
     assert.strictEqual(git(repo, 'rev-parse', `${squash2}^`), (inner.all.get('bw-1') as Issue).metadata?.[META_MERGED_COMMIT] ?? git(repo, 'rev-parse', `${squash2}^`));
     assert.strictEqual(git(repo, 'rev-list', '--count', 'HEAD'), '3');

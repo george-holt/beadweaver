@@ -1053,3 +1053,25 @@ squashed branch is unreachable) runs only after the squash commit is confirmed o
 labels the closed bead `dispatch-cleanup-pending`.
 
 Revisit if: the queue must batch several beads per check (bw-bqxx staging branch), or a protected `main` rejects direct pushes.
+
+**Red evidence (bw-rdcs.6).** The queue tests were written beside the code, so each was afterwards made to fail by
+breaking the one behaviour it covers (broken code never committed, restored, then green). `npx mocha -g <test>`:
+
+| test | breaking change | observed failure |
+|---|---|---|
+| squash-merged, pushed, recorded, closed, cleaned up | skip the push | `main pushed` |
+| same | merge with `--no-ff` instead of `--squash` | `one new commit on main, however many the branch had` |
+| same | skip recording `merged_commit` (both places) | `merged_commit` strictEqual mismatch |
+| same | skip `removeBranch` | `local branch deleted` |
+| same | skip `removeWorktree` | deepStrictEqual on the cleanup/labels state |
+| failing check leaves main untouched | proceed on a failed check | strictEqual (outcome kind) |
+| check reruns against current main | skip the re-check | strictEqual (outcome kind) |
+| branch conflicting with main is stuck | skip the re-check | strictEqual (reason no longer names the rebase conflict) |
+| rejected push | ignore the push failure | strictEqual (outcome kind) |
+| one at a time, oldest first | run the beads concurrently | deepStrictEqual (event order) |
+| same | drop the oldest-first sort | deepStrictEqual (event order; the test lists the older bead second) |
+| cleanup failure -> cleanup-pending | swallow the cleanup failure | strictEqual (outcome kind) |
+| recorded commit already on main | drop the recovery shortcut | strictEqual (second squash attempted) |
+| beads without dispatch-merging left alone | drop the label filter | deepStrictEqual (bead processed) |
+
+The ordering test was vacuous (input order equalled age order) until its timestamps were swapped.
