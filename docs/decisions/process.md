@@ -759,9 +759,20 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
   through one source and the installer. bw-akka's own Deviations named this alternative's price ("per-project copies,
   would need every repo to carry the hooks"); that price is accepted, and `--check` is how it is paid.
 - **Row `:414`** (topology guard → global Claude, "must cover sessions Beadweaver did not launch and any repo sharing
-  `~/.beads`"): no longer met for sessions outside a kit repo. See "Given up" 2.
-- **bw-akka "Lite to Gas City or Gas Town", "Stay global"** (#1-#10, #13 of the inventory): they move to the kit; the
-  Gas City/Town split in that section is otherwise unchanged.
+  `~/.beads`"). This one is overridden, not met: a session outside a kit repo can again edit `~/.beads/config.yaml`
+  unprevented ("Given up" 2). Why accept that: the store guard is part of the workflow the user moved out of global
+  scope, and splitting it off would keep one global hook in every project for this project's sake, the cost the user
+  objected to. The harm in the 2026-10-06 incident fell on bead-workflow sessions working the store. Those run in kit
+  repos, where the guard still fires. Since bw-chny, `checkStore` (`:576-581`) also refuses dispatch on a mismatch. That
+  detection did not exist when row `:414` was written. Which session wrote `~/.beads/config.yaml:68` is not recorded
+  (*UNVERIFIED* whether it was a kit-repo session). **Revisit if** a store change from a non-kit session recurs. The
+  store guard alone can be installed globally again without the rest of the kit.
+- **bw-akka "Lite to Gas City or Gas Town", "Stay global"** (#1-#10, #13 of the inventory; `:474`, "they guard Claude
+  sessions on this machine, whoever starts them"). Same answer as rows `:415-416`: reaching every session on the
+  machine is now counted as a cost. Its caveat (`:475-477`: the Windows `~/.claude` hooks are not expected to reach a
+  Gas City session in WSL 2's own home) cuts the other way now. A project install travels with the repo into whichever
+  home the session runs in, if that environment has `node` (*UNVERIFIED*, as the caveat was). The Gas City/Town split
+  in that section is otherwise unchanged.
 - **bw-fvh** ("Process commands live globally in `~/.claude`"): chosen so Beadweaver kept no project copies, with a
   project override as the escape hatch (jastudy). Now every kit repo carries copies from one source, and the jastudy
   override is reconciled at its install instead of shadowing a global command.
@@ -774,6 +785,24 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
   still takes its "0 owned, allow" path for a dispatched session (`:601-602`). bw-rcxh.4 criterion 3 runs
   `scripts/demo dispatch` with the kit firing. In a customer repo without the kit nothing fires, which is bw-jmec's
   clean-install goal.
+- **Restatements of the same placement**, superseded by the bullets above and not argued separately:
+  [decisions.md](../decisions.md) "Process" summary ("agent-scope guards are global Claude hooks"; standing reference,
+  rewritten by the switchover with the spec pages); bw-c5g (`:28-30`, process tooling "goes in the global
+  `~/.claude`", where bw-fvh came from); bw-yty (`:127-129`, the `/bead` and `bd-start.js` paths); the bw-akka
+  namespace table (`:395`) and inventory rows 1-13 (`:436-448`, namespace "global"; row 12's violation is fixed
+  inside the kit by bw-dtmc), and row 31 (`:466`, "placement confirmed: **global Claude**", answered with row `:414`).
+- **bw-zywh.4** (`:213-220`): the global claim script adds `dispatch-human` because "the claim script is the only place
+  every claim passes through". That still holds in a kit repo. The label moves with the claim script into the kit,
+  and a kit config key (`dispatchHumanLabel`) replaces bd config `dispatch.human_label` as the switch. Outside a kit
+  repo no claim script runs, so there is no label (below).
+- **bw-wurv point 3** ([product.md decisions](product.md) `:104`, "Hooks: project-local, globals untouched"; any
+  further conflict gets "a narrow, project-config-keyed opt-out in the global hook ... never a fork"). That rested on
+  global hooks that other projects keep using. With the kit project-scoped there is no global hook to opt out of. A
+  per-repo difference becomes a kit config key in `.claude/kit/config.json`: the same project-keyed switch, without a
+  global hook.
+- **bw-rdcs.2** (product.md decisions `:1052`, `dispatch_session` and not `claude_session_id`, "the global hooks'
+  ownership tag"): unchanged in substance. The kit's claim, stop and release hooks keep that tag and that
+  behaviour; only the word "global" goes.
 
 **Given up.**
 
