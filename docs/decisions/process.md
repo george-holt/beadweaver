@@ -85,6 +85,8 @@ children with explicit `blocks` edges and a per-bead file footprint.
 
 ## Process commands live globally in `~/.claude` (2026-10-01, bw-fvh)
 
+*Reversed by [bw-ftxd](#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd) (2026-10-07): the commands and agent move into a per-repo kit.*
+
 `/bead`, `/ready-beads`, `/plan-epic` and the `independent-check` agent are
 global: `~/.claude/commands/`, `~/.claude/agents/`, and
 `~/.claude/scripts/ready-beads.js`, versioned in the `~/.claude` git repo
@@ -375,6 +377,8 @@ new merge mode).
 
 ## Placement rule: which namespace owns which protection (2026-10-07, bw-akka)
 
+*Narrowed by [bw-ftxd](#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd) (2026-10-07): class rows bead ownership, worktree confinement and the topology guard move from global Claude to a per-repo kit.*
+
 **Trigger.** On 2026-10-06 `~/.beads/config.yaml:68` (`dolt.shared-server: true`, file mtime
 12:49:09 -0700) redirected every repo's `bd` to the shared Dolt server while this repo's
 `.beads/metadata.json` kept `"dolt_mode": "embedded"`. Writes split across two stores under seven
@@ -626,6 +630,8 @@ project, `~/.claude/hooks/lib/git-workspace.js` `ensureWorktreesIgnored()` appen
 
 ## Clean install: isolate dispatched sessions from `~/.claude`, detect the rest (2026-10-07, bw-jmec)
 
+*Point 4 narrowed by [bw-ftxd](#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd) (2026-10-07): the guards move into a per-repo kit and fire in dispatched sessions in kit repos.*
+
 **Question.** Beadweaver works on the author's machine partly because of the author's `~/.claude` (hooks, commands,
 `CLAUDE.md`, allow rules). What must a customer have, and what happens when their config conflicts?
 
@@ -708,3 +714,94 @@ server can reconnect to a new host after a reload.
 **Revisit if** a Claude Code upgrade changes `--permission-prompt-tool` (the clean-install check should re-run E1–E3), if
 asks arrive faster than a human can answer them (then batch or widen the allowlist), or if real-window reload kills the
 session process (bw-pnct), which would remove the reload benefit but not the mechanism.
+
+## The bead-workflow kit is project-owned and installed per repo (2026-10-07, bw-ftxd)
+
+**Question.** The bw-akka audit found `dispatch-human` labelling, a convention only this project defines (class row
+at `:417`, owner **project Claude**), implemented in global hooks: `~/.claude/hooks/bd-claim.js:223-224` adds it,
+`bd-session-release.js:106` removes it, `lib/dispatch-label.js:15-16` holds the label and its bd config key. Move only
+that, or more?
+
+**Chosen** (user, 2026-10-07, comment on bw-ftxd: "all of this stuff should be in the project scope, not the global
+scope"; delivery details settled in the bw-rcxh planning conversation). The author's whole bead workflow is owned by
+this project and copied into each repo that wants it: the claim, release, abandon, stop, close, merge, recover, retire
+and autopush hooks, worktree confinement (claim guard), the repo guard, the store guard, the bead-id guard and
+generator, `/bead`, `/plan-epic`, `/ready-beads`, the `independent-check` agent, and the "One Bead per worker,
+enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built by epic bw-rcxh.
+
+- **Source** in `kit/` here, laid out like a Claude Code plugin (`kit/hooks/`, `kit/hooks/lib/`, `kit/test/`,
+  `kit/commands/`, `kit/agents/`, `kit/POLICY.md`), so moving to plugin delivery later only changes packaging
+  (bw-rcxh.1).
+- **Delivery** by copy: `scripts/kit/install.js <repo>` writes `<repo>/.claude/kit/`, `.claude/commands/`,
+  `.claude/agents/`, merges hook entries into `.claude/settings.json` without dropping or duplicating existing ones
+  (`merge-gate.js`), gitignores `.claude/kit/state/`, stamps a version; `--check` reports drift (bw-rcxh.2). Beadweaver
+  installs its own kit like any other repo. Each kit repo's `CLAUDE.md` imports `@.claude/kit/POLICY.md`.
+- **Per-repo config** `.claude/kit/config.json`: `idFormat` (bead-id policy; absent means no id guard) and
+  `dispatchHumanLabel` (a manual claim adds `dispatch-human`). They replace the `bw` format hard-coded in
+  `bd-create-guard.js` and the bd config key `dispatch.human_label` (bw-dtmc).
+- **Targets**: beadweaver, bw-demo, jastudy, machineTranslate-workspace, switched in one step so no hook fires
+  twice (global and project) or not at all (bw-rcxh.4). jastudy already has its own `.claude/commands/` `bead.md`,
+  `plan-epic.md` and `ready-beads.md` (`ls ~/source/jastudy/.claude/commands`), which the install there must not
+  silently overwrite.
+- **Plugin delivery rejected for now.** Plugin commands resolve under `--setting-sources project,local` (`--plugin-dir`,
+  [clean-install.md](../design/clean-install.md) §4 V9), but plugin *hooks* are untested there (clean-install.md
+  conflict table, "plugin hooks scope: untested under isolation"), the marketplace path is machine-specific, and
+  commands become namespaced (`/bwplug:cmd`). Revisit if bw-ymxw shows plugins work under dispatch.
+
+**Reverses or narrows**, each with the rationale it gave:
+
+- **Placement rule rows `:415-416`** (bead ownership; worktree confinement, edit-requires-a-repo, merge-before-close →
+  **global Claude**), reasons "applies to every session on the machine; the tag is a Claude session id" and
+  "agent-scope, repo-independent, no reason to differ per project". The mechanism is still repo-independent; what
+  changes is where it is installed. Reaching every session on the machine was counted as the benefit; for every
+  project that does not use this workflow it is the cost, because those projects inherit hooks, commands and policy
+  text written for it (the user's reason: global scope pollutes other projects). The code stays shared across repos
+  through one source and the installer. bw-akka's own Deviations named this alternative's price ("per-project copies,
+  would need every repo to carry the hooks"); that price is accepted, and `--check` is how it is paid.
+- **Row `:414`** (topology guard → global Claude, "must cover sessions Beadweaver did not launch and any repo sharing
+  `~/.beads`"): no longer met for sessions outside a kit repo. See "Given up" 2.
+- **bw-akka "Lite to Gas City or Gas Town", "Stay global"** (#1-#10, #13 of the inventory): they move to the kit; the
+  Gas City/Town split in that section is otherwise unchanged.
+- **bw-fvh** ("Process commands live globally in `~/.claude`"): chosen so Beadweaver kept no project copies, with a
+  project override as the escape hatch (jastudy). Now every kit repo carries copies from one source, and the jastudy
+  override is reconciled at its install instead of shadowing a global command.
+- **bw-jmec point 4** ("the author's guards ... stay global, Beadweaver must not depend on them, and under (1) they
+  stop firing in dispatched sessions"). "Must not depend on them" stands (below). "Stop firing" no longer holds in a
+  kit repo: point 1's `--setting-sources project,local` keeps project hooks, and the kit is a project hook, so it fires
+  in dispatched sessions there. That isolation is decided but not built (`grep -rn "setting-sources\|settingSources"
+  src --include=*.ts`, excluding `src/test`: no matches), so dispatched sessions get the global hooks today anyway.
+  bw-rdcs.15's `dispatch_session` exemption moves with the claim guard into the kit and stays in use; the stop guard
+  still takes its "0 owned, allow" path for a dispatched session (`:601-602`). bw-rcxh.4 criterion 3 runs
+  `scripts/demo dispatch` with the kit firing. In a customer repo without the kit nothing fires, which is bw-jmec's
+  clean-install goal.
+
+**Given up.**
+
+1. **No guards outside a kit repo.** A session started elsewhere gets no claim, stop or close guard, no worktree
+   confinement and no edit-requires-a-repo check. Today `bd-repo-guard.js` fires for every session on the machine.
+2. **`~/.beads/config.yaml` drops from prevention to detection for such sessions.** The store guard (bw-qtch) no longer
+   stops a session outside a kit repo from editing the global bd config that every repo reads. What remains is the
+   extension's preflight (`checkStore`, bw-chny, `:576-581`): dispatch refuses when bd's effective store differs from
+   the declared one. It catches the change at the next launch or activation, not at the write, and only in a workspace
+   the extension has open.
+3. **The guards become editable by the agent they constrain.** In `~/.claude` they are outside the agent's repo, and
+   edits there need a human yes (`bd-repo-guard.js`; "constrained agent can rewrite it" column, `:395`). Installed per
+   repo, `.claude/kit/hooks/` is a project file (`:396`, "yes, in its own worktree"). A dispatched session's cwd is
+   its worktree, so it would run its own edited copy on its next tool call. Until bw-rcxh.3 lands (hooks run from the
+   main checkout's copy; edits to `.claude/kit/**` need a human yes), an agent that edits the kit can disable it, and
+   the only check left is review at merge.
+4. **Copies drift.** A fix lands in `kit/` and reaches the other repos only when the installer runs again there.
+   `--check` reports drift; nothing runs it automatically.
+
+**product.md:53** ("the extension depends only on bead data, not on the author's global Claude Code hooks") holds with
+"global" dropped: the extension depends on bead data, not on the kit, which is the author's workflow. Grep check:
+`grep -rn "\.claude/kit\|\.claude/hooks" src --include=*.ts`, excluding `src/test`, matches only a comment
+(`src/dispatch/beadWorkspaces.ts:4`), which says the dispatcher uses the same worktree naming as the hooks. Without the
+kit, things degrade but nothing breaks. A manual claim gets no `dispatch-human`, so the dispatch views do not show
+the bead as Human-owned ([conventions.md](../design/conventions.md) state table, `dispatch-human` row). The Agent badge,
+which reads `claude_session_id` (`src/views/issuesListModel.ts:38`, `src/dispatch/claudeSessions.ts:100`), shows
+nothing for that bead.
+
+**Not changed here.** The spec pages (conventions.md "dispatch-human on manual claims" and "Hooks and the existing claim
+conventions", product.md:53, clean-install.md's inventory) still describe the global install. That is still what runs.
+The switchover (bw-rcxh.4) rewrites them when the install moves.

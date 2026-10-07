@@ -59,3 +59,4 @@ line here whenever you add an entry. The standing reference is
 - [The global claim guard recognises a dispatched session by its `dispatch_session` id (2026-10-07, bw-rdcs.15)](process.md#the-global-claim-guard-recognises-a-dispatched-session-by-its-dispatch_session-id-2026-10-07-bw-rdcs15)
 - [Clean install: isolate dispatched sessions from ~/.claude, detect the rest (2026-10-07, bw-jmec)](process.md#clean-install-isolate-dispatched-sessions-from-claude-detect-the-rest-2026-10-07-bw-jmec)
 - [Dispatched sessions ask the human through a permission-prompt MCP tool, not by refusal alone (2026-10-07, bw-pcvv)](process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv)
+- [The bead-workflow kit is project-owned and installed per repo (2026-10-07, bw-ftxd)](process.md#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd)
