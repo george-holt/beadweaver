@@ -109,7 +109,7 @@ suite('buildGraphView: Show done', () => {
     const g = buildGraphView(withClosedChain(), 'bw-e1', undefined);
     assert.deepStrictEqual(
       g.edges.filter((e) => e.to === 'bw-shut2'),
-      [{ from: 'bw-done', to: 'bw-shut2', cross: false, onPath: false }],
+      [{ from: 'bw-done', to: 'bw-shut2', cross: false, onPath: false, onDownstream: false, onCriticalPath: false }],
     );
   });
 
