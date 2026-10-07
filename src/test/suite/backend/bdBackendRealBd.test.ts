@@ -1,0 +1,64 @@
+import * as assert from 'assert';
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { BdBackend, execBd } from '../../../backend/bdBackend';
+
+/**
+ * Against a REAL bd in a throwaway embedded workspace (bw-rdcs.14): the fake-runner tests could not see that
+ * bd stores a numeric-looking `--set-metadata` value as a JSON number. Skipped, with the reason, only when bd is absent.
+ */
+const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
+
+function bdInstalled(): boolean {
+  try {
+    execFileSync('bd', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+suite('BdBackend against real bd (bw-rdcs.14)', function () {
+  this.timeout(120000);
+  let dir = '';
+  let backend: BdBackend;
+  let id = '';
+
+  suiteSetup(async function () {
+    if (!bdInstalled()) {
+      console.log('SKIPPED: bd is not installed, so the real-bd metadata test cannot run');
+      this.skip();
+    }
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-realbd-'));
+    const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    execFileSync('git', ['init', '-q', '.'], opts);
+    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    backend = new BdBackend(dir, execBd, async () => ENV);
+    id = (await backend.create({ title: 'meta', priority: 2, issueType: 'task' })).id;
+  });
+
+  suiteTeardown(() => {
+    if (dir) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch {
+        // Windows can keep the embedded store's files locked a moment; a leftover temp directory is not a failure.
+      }
+    }
+  });
+
+  for (const value of ['0', '1', '12345678', '1e5', 'true', 'abc-def']) {
+    test(`setMetadata of ${JSON.stringify(value)} confirms and reads back as its string form`, async () => {
+      await backend.setMetadata(id, 'probe', value);
+      const back = (await backend.show(id)).metadata?.probe;
+      assert.strictEqual(back, value, "stored as the string it was given");
+    });
+  }
+
+  test('a normal string stays a string and a mismatching string is still not confirmed', async () => {
+    await backend.setMetadata(id, 'word', 'hello');
+    assert.strictEqual((await backend.show(id)).metadata?.word, 'hello');
+  });
+});

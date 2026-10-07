@@ -30,7 +30,7 @@ import {
 import { checkEligibility } from './eligibility';
 import { inert, SESSION_ID } from './retry';
 
-export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'setStatus'>;
+export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'unsetMetadata' | 'setStatus'>;
 
 /** The terminal side. `open` may throw (`cwd` overrides the default directory); `focus` returns false when no live session terminal exists for the bead. */
 export interface SessionTerminals {
@@ -49,10 +49,14 @@ export interface BeadWorkspace {
   branch: string;
   /** Forward-slash path of the worktree. */
   path: string;
+  /** What this `ensure` call created; absent or false means it was already there and is not this launch's to remove. */
+  created?: { branch: boolean; worktree: boolean };
 }
 export interface BeadWorkspaces {
   /** Create `bead/<id>` and `.beads/worktrees/<id>`, or reuse them if they exist. */
   ensure(beadId: string): Promise<BeadWorkspace>;
+  /** Remove what `ensure` reported creating (a failed sling's rollback); never anything that existed before. */
+  discard(workspace: BeadWorkspace): Promise<void>;
   /** Push the bead branch to origin from its worktree. */
   push(branch: string, cwd: string): Promise<void>;
 }
@@ -174,23 +178,63 @@ export class Launcher {
 
     const workspace = await this.workspaces.ensure(id);
     const sessionId = this.newSessionId();
-    await this.backend.addLabel(id, LABEL_RUNNING);
+    // What the launch has done so far, so a failure undoes exactly that and nothing else (bw-rdcs.14).
+    const done = { label: false, status: false, keys: [] as string[] };
+    const meta = async (key: string, value: string) => {
+      done.keys.push(key);
+      await this.backend.setMetadata(id, key, value);
+    };
     try {
+      await this.backend.addLabel(id, LABEL_RUNNING);
+      done.label = true;
       // The dispatcher owns the bead from sling (bw-dafz): in_progress, its workspace and the session id it chose.
       await this.backend.setStatus(id, 'in_progress');
-      await this.backend.setMetadata(id, 'git_branch', workspace.branch);
-      await this.backend.setMetadata(id, 'git_worktree_path', workspace.path);
-      await this.backend.setMetadata(id, META_DISPATCH_SESSION, sessionId);
+      done.status = true;
+      await meta('git_branch', workspace.branch);
+      await meta('git_worktree_path', workspace.path);
+      await meta(META_DISPATCH_SESSION, sessionId);
       // A fresh sling is a fresh retry budget (bw-rdcs.5).
-      await this.backend.setMetadata(id, META_RETRY_COUNT, '0');
+      await meta(META_RETRY_COUNT, '0');
       this.terminals.startProcess(id, this.commandFor(id, sessionId), workspace.path);
     } catch (err) {
-      // No session exists, so the bead must not stay held as running.
-      await this.backend.removeLabel(id, LABEL_RUNNING);
-      await this.backend.setStatus(id, 'open');
+      const problems = await this.rollBack(id, target, workspace, done);
+      if (problems.length > 0 && err instanceof Error) {
+        err.message += ` (rollback incomplete: ${problems.join('; ')})`;
+      }
       throw err;
     }
     return this.recordSling(id, context);
+  }
+
+  /**
+   * No session exists, so undo what this launch did: the running label, the status, the metadata keys it wrote
+   * (restored to the values the bead had before, or removed) and the branch and worktree it created. Best effort:
+   * every step is tried, and the ones that fail are returned so the caller can say so.
+   */
+  private async rollBack(id: string, before: Issue, workspace: BeadWorkspace, done: { label: boolean; status: boolean; keys: string[] }): Promise<string[]> {
+    const problems: string[] = [];
+    const step = async (what: string, fn: () => Promise<void>) => {
+      try {
+        await fn();
+      } catch (e) {
+        problems.push(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    };
+    if (done.label) {
+      await step('label', () => this.backend.removeLabel(id, LABEL_RUNNING));
+    }
+    if (done.status) {
+      await step('status', () => this.backend.setStatus(id, 'open'));
+    }
+    for (const key of done.keys) {
+      const prior = before.metadata?.[key];
+      const text = typeof prior === 'string' ? prior : typeof prior === 'number' || typeof prior === 'boolean' ? String(prior) : undefined;
+      await step(`metadata ${key}`, () => (text === undefined ? this.backend.unsetMetadata(id, key) : this.backend.setMetadata(id, key, text)));
+    }
+    if (workspace.created?.branch || workspace.created?.worktree) {
+      await step('branch/worktree', () => this.workspaces.discard(workspace));
+    }
+    return problems;
   }
 
   /** Only reached after a session opened. A failure is reported, not thrown: the session already exists. */

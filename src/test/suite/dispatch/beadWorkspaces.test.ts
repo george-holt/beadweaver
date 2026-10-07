@@ -32,7 +32,10 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     assert.strictEqual(first.path, path.join(main, '.beads', 'worktrees', 'bw-a').split(path.sep).join('/'));
     assert.ok(fs.existsSync(path.join(first.path, 'a.txt')));
     assert.strictEqual(git(first.path, 'rev-parse', '--abbrev-ref', 'HEAD'), 'bead/bw-a');
-    assert.deepStrictEqual(await ws.ensure('bw-a'), first);
+    const again = await ws.ensure('bw-a');
+    assert.deepStrictEqual({ branch: again.branch, path: again.path }, { branch: first.branch, path: first.path });
+    assert.deepStrictEqual(first.created, { branch: true, worktree: true });
+    assert.deepStrictEqual(again.created, { branch: false, worktree: false }, 'a reused workspace reports nothing created');
   });
 
   test('ensure reattaches a branch whose worktree was removed', async () => {
@@ -40,8 +43,35 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     const ws = gitBeadWorkspaces(main);
     const w = await ws.ensure('bw-a');
     git(main, 'worktree', 'remove', '--force', w.path);
-    assert.deepStrictEqual(await ws.ensure('bw-a'), w);
+    const back = await ws.ensure('bw-a');
+    assert.deepStrictEqual({ branch: back.branch, path: back.path }, { branch: w.branch, path: w.path });
+    assert.deepStrictEqual(back.created, { branch: false, worktree: true }, 'the branch was already there; only the worktree is new');
     assert.ok(fs.existsSync(path.join(w.path, 'a.txt')));
+  });
+
+  test('discard removes the worktree and branch a launch created (bw-rdcs.14)', async () => {
+    const { main } = repo();
+    const ws = gitBeadWorkspaces(main);
+    const w = await ws.ensure('bw-a');
+    await ws.discard(w);
+    assert.ok(!fs.existsSync(w.path), 'worktree directory gone');
+    assert.strictEqual(git(main, 'branch', '--list', 'bead/bw-a'), '');
+    assert.strictEqual(git(main, 'worktree', 'list', '--porcelain').includes('bw-a'), false);
+  });
+
+  test('discard leaves alone a branch or worktree the launch did not create (bw-rdcs.14)', async () => {
+    const { main } = repo();
+    const ws = gitBeadWorkspaces(main);
+    const first = await ws.ensure('bw-a');
+    const reused = await ws.ensure('bw-a');
+    await ws.discard(reused);
+    assert.ok(fs.existsSync(first.path), 'a reused worktree survives');
+    assert.strictEqual(git(main, 'branch', '--list', 'bead/bw-a').includes('bead/bw-a'), true);
+    git(main, 'worktree', 'remove', '--force', first.path);
+    const reattached = await ws.ensure('bw-a');
+    await ws.discard(reattached);
+    assert.ok(!fs.existsSync(reattached.path), 'the worktree it created is removed');
+    assert.strictEqual(git(main, 'branch', '--list', 'bead/bw-a').includes('bead/bw-a'), true, 'a branch that already existed is kept');
   });
 
   test('push sends the branch to origin and leaves main alone', async () => {

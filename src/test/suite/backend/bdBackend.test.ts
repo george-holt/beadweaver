@@ -285,6 +285,33 @@ suite('BdBackend', () => {
       );
     });
 
+    test('setMetadata confirms an echo bd typed as a number or boolean, by its string form (bw-rdcs.14)', async () => {
+      for (const [value, echoed] of [['0', 0], ['12345678', 12345678], ['007', 7], ['true', true]] as const) {
+        const r = recorder(issueResult({ metadata: { k: echoed } }));
+        await new BdBackend(workspace(), r.run).setMetadata('bw-1', 'k', value);
+      }
+    });
+
+    test('setMetadata keeps strings strict: a different string, or a number that is not the value, is bad-output (bw-rdcs.14)', async () => {
+      for (const [value, echoed] of [['0', '1'], ['abc', 'abd'], ['0', 1], ['abc', 0], ['abc', true], ['true', false], ['0', undefined]] as const) {
+        const r = recorder(issueResult({ metadata: { k: echoed } }));
+        await assert.rejects(new BdBackend(workspace(), r.run).setMetadata('bw-1', 'k', value), (e: BackendError) => e.kind === 'bad-output', `${value} vs ${String(echoed)}`);
+      }
+    });
+
+    test('a numeric- or boolean-looking value is sent in a --metadata file so bd stores it as the string it is (bw-rdcs.14)', async () => {
+      for (const value of ['0', '1e5', '12345678', 'true']) {
+        let body = '';
+        const run: BdRunner = async (args) => {
+          assert.ok(args.includes('--metadata'), `${value}: expected --metadata in ${args.join(' ')}`);
+          body = fs.readFileSync(args[args.indexOf('--metadata') + 1].replace(/^@/, ''), 'utf8');
+          return { stdout: issueResult({ metadata: { k: JSON.parse(body).k } }) };
+        };
+        await new BdBackend(workspace(), run).setMetadata('bw-1', 'k', value);
+        assert.deepStrictEqual(JSON.parse(body), { k: value });
+      }
+    });
+
     test('unsetMetadata runs bd update --unset-metadata and checks the key is gone from the echo', async () => {
       const r = recorder(issueResult({ metadata: { other: 'x' } }));
       await new BdBackend(workspace(), r.run).unsetMetadata('bw-1', 'failure_reason');

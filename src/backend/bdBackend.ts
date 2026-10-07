@@ -30,6 +30,26 @@ function inert(re: RegExp, what: string, value: string): string {
   return value;
 }
 
+/**
+ * `bd update --set-metadata k=v` stores a value that parses as JSON (a number, a boolean) as that type, so the echo
+ * of '0' is the number 0. A string must still match exactly; a number or boolean is confirmed by its string form
+ * (or, for a number, by value: bd normalises '1e5' and '007').
+ */
+export function storedAs(stored: unknown, value: string): boolean {
+  if (typeof stored === 'string') {
+    return stored === value;
+  }
+  if (typeof stored === 'boolean') {
+    return String(stored) === value;
+  }
+  return typeof stored === 'number' && (String(stored) === value || (value.trim() !== '' && Number(value) === stored));
+}
+
+/** Whether bd's `--set-metadata` would store this string as a number or boolean rather than a string. */
+function looksTyped(value: string): boolean {
+  return value === 'true' || value === 'false' || (value.trim() !== '' && Number.isFinite(Number(value)));
+}
+
 export class BdBackend implements IssueBackend {
   constructor(
     private readonly root: string,
@@ -121,8 +141,9 @@ export class BdBackend implements IssueBackend {
   async setMetadata(id: string, key: string, value: string): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     inert(INERT_ID, 'metadata key', key);
-    const confirms = (r: Record<string, unknown>) => (r.metadata as Record<string, unknown> | undefined)?.[key] === value;
-    if (INERT_VALUE.test(value)) {
+    const confirms = (r: Record<string, unknown>) => storedAs((r.metadata as Record<string, unknown> | undefined)?.[key], value);
+    // A value bd would parse as a number or boolean goes through the JSON file, where a string stays a string (bw-rdcs.14).
+    if (INERT_VALUE.test(value) && !looksTyped(value)) {
       this.expect(await this.write(['update', id, '--set-metadata', `${key}=${value}`, '--json']), 'update --set-metadata', confirms);
       return;
     }

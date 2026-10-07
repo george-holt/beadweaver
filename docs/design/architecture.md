@@ -110,6 +110,11 @@ for lite dispatch also live in this repo
   (the `verify` JSON record, bw-nwcg) is written to a temp file and passed as `--metadata @file`
   (bd merges it into the existing metadata and stores the string as a string); the file is removed after.
   Verified end to end against real bd by running the compiled adapter with `execBd`.
+  **Typing rule (bw-rdcs.14):** `--set-metadata k=v` stores a value that parses as JSON (`0`, `12345678`, `1e5`,
+  `true`) as a number or boolean, not a string, so the echo is `0`, not `"0"`. The adapter therefore sends such a value
+  through the `--metadata @file` route (stays a string), and its read-back accepts a number or boolean echo by its
+  string form while a string must still match exactly. Readers treat metadata scalars as text whatever bd stored
+  (`retry.ts`). `src/test/suite/backend/bdBackendRealBd.test.ts` runs this against a real bd in a scratch workspace.
 
 - **`list` is not truncated at 50 (bw-anju, bd 1.2.2).** `bd list --help` says
   "default 50", but on a synthetic 5000-issue workspace `bd list --json` with no

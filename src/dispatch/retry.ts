@@ -18,7 +18,8 @@ export interface RetryDeps {
 export type RetryRefusal = 'not-failed' | 'handoff-blocked' | 'handoff-needs-input' | 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed';
 export type RetryOutcome = { retried: true; attempt: number } | { retried: false; reason: RetryRefusal; message: string };
 
-const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+/** Metadata scalars as text: bd stores a numeric-looking value as a JSON number (bw-rdcs.14), so a number or boolean counts too. */
+const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '');
 
 /** The failure as one inert line: the command goes through a shell, so only a plain character set survives. */
 export function inert(reason: string): string {

@@ -3,6 +3,7 @@ import { DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/action
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
 import { staleReason } from './beadMenuActions';
+import { describeFailure } from './failureToast';
 import { mergeAfterReview } from './mergeReview';
 import { BeadNode, CandidateKind, commandCandidates } from './dispatchTreeModel';
 
@@ -130,7 +131,10 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         void vscode.window.showWarningMessage(`${what} ${id}: ${r.message}`);
       }
     } catch (err) {
-      void vscode.window.showErrorMessage(`${what} ${id} failed: ${(err as Error).message}`);
+      // VS Code cuts a long toast off with no way to read the rest (bw-rdcs.14): keep it short, open the whole message on request.
+      const failure = describeFailure(what, id, (err as Error).message);
+      const items = failure.hasMore ? ['Show full message'] : [];
+      void vscode.window.showErrorMessage(failure.toast, ...items).then((picked) => (picked ? deps.showReview(failure.full) : undefined));
     } finally {
       deps.refresh();
     }

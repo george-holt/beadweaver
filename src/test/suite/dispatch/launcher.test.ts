@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { Issue } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
-import { BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
+import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
   return {
@@ -24,6 +24,8 @@ class FakeBackend implements LauncherBackend {
   readonly metaWrites: string[] = [];
   failAdd = false;
   failSet = false;
+  /** Fails a write of this metadata key (the real failure of bw-rdcs.14 was on the retry count). */
+  failKey: string | undefined;
   dropSet = false;
   constructor(readonly beads: Issue[]) {}
   private async tick<T>(v: T): Promise<T> {
@@ -56,7 +58,7 @@ class FakeBackend implements LauncherBackend {
   /** Enforces the real adapter's value charset (src/backend/bdBackend.ts INERT_VALUE), so a violating encoding fails here. */
   async setMetadata(id: string, key: string, value: string) {
     await new Promise((r) => setImmediate(r));
-    if ((this.failSet && key === META_SLING) || !/^[A-Za-z0-9._:/@+-]+$/.test(value)) {
+    if ((this.failSet && key === META_SLING) || key === this.failKey || !/^[A-Za-z0-9._:/@+-]+$/.test(value)) {
       throw new Error('metadata write refused');
     }
     this.metaWrites.push(`${id} ${key}`);
@@ -64,6 +66,13 @@ class FakeBackend implements LauncherBackend {
       const b = this.beads.find((x) => x.id === id)!;
       b.metadata = { ...(b.metadata ?? {}), [key]: value };
     }
+  }
+  async unsetMetadata(id: string, key: string) {
+    await new Promise((r) => setImmediate(r));
+    this.metaWrites.push(`${id} unset ${key}`);
+    const b = this.beads.find((x) => x.id === id)!;
+    const { [key]: _gone, ...rest } = b.metadata ?? {};
+    b.metadata = rest;
   }
   async removeLabel(id: string, label: string) {
     await new Promise((r) => setImmediate(r));
@@ -111,14 +120,18 @@ class FakeTerminals implements SessionTerminals {
 
 class FakeWorkspaces implements BeadWorkspaces {
   readonly ensured: string[] = [];
+  readonly discarded: BeadWorkspace[] = [];
   failEnsure = false;
   async push() {}
-  async ensure(id: string) {
+  async discard(w: BeadWorkspace) {
+    this.discarded.push(w);
+  }
+  async ensure(id: string): Promise<BeadWorkspace> {
     if (this.failEnsure) {
       throw new Error('git worktree failed');
     }
     this.ensured.push(id);
-    return { branch: `bead/${id}`, path: `C:/repo/.beads/worktrees/${id}` };
+    return { branch: `bead/${id}`, path: `C:/repo/.beads/worktrees/${id}`, created: { branch: true, worktree: true } };
   }
 }
 
@@ -325,6 +338,41 @@ suite('Launcher.launch', () => {
     terminals.failOpen = true;
     await assert.rejects(launcher.launch('bw-a'), /no shell/);
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress', 'remove bw-a dispatch-running', 'status bw-a open']);
+  });
+
+  test('a failed sling rolls back everything the launch created: label, status, metadata, branch and worktree (bw-rdcs.14 AC3)', async () => {
+    for (const fail of ['retry', 'start'] as const) {
+      const { backend, terminals, workspaces, launcher } = setup([bead('bw-a')]);
+      if (fail === 'retry') {
+        backend.failKey = META_RETRY_COUNT;
+      } else {
+        terminals.failOpen = true;
+      }
+      await assert.rejects(launcher.launch('bw-a'), fail === 'retry' ? /metadata write refused/ : /no shell/);
+      const b = backend.beads[0];
+      assert.strictEqual(b.status, 'open', fail);
+      assert.deepStrictEqual(b.labels, [], fail);
+      assert.deepStrictEqual(b.metadata ?? {}, {}, `${fail}: no half-written metadata`);
+      assert.deepStrictEqual(workspaces.discarded.map((w) => w.branch), ['bead/bw-a'], `${fail}: the created branch and worktree are discarded`);
+    }
+  });
+
+  test('a failed sling restores a retry count and workspace metadata the bead already had, and discards only what was created (bw-rdcs.14 AC3)', async () => {
+    const { backend, terminals, workspaces, launcher } = setup([bead('bw-a', { metadata: { [META_RETRY_COUNT]: '2', git_branch: 'bead/old' } })]);
+    workspaces.ensure = async (id: string) => ({ branch: `bead/${id}`, path: `C:/repo/.beads/worktrees/${id}`, created: { branch: false, worktree: true } });
+    terminals.failOpen = true;
+    await assert.rejects(launcher.launch('bw-a'), /no shell/);
+    assert.deepStrictEqual(backend.beads[0].metadata, { [META_RETRY_COUNT]: '2', git_branch: 'bead/old' });
+    assert.deepStrictEqual(workspaces.discarded.map((w) => w.created), [{ branch: false, worktree: true }]);
+  });
+
+  test('a rollback step that fails does not hide the original error, and is named in it (bw-rdcs.14 AC3)', async () => {
+    const { terminals, workspaces, launcher } = setup([bead('bw-a')]);
+    terminals.failOpen = true;
+    workspaces.discard = async () => {
+      throw new Error('worktree is locked');
+    };
+    await assert.rejects(launcher.launch('bw-a'), (e: Error) => /no shell/.test(e.message) && /worktree is locked/.test(e.message));
   });
 
   test('rejects an id that is not safe on a command line, before any call', async () => {

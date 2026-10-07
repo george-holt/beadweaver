@@ -62,15 +62,24 @@ export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
         if (here.branch !== branch) {
           throw new Error(`Worktree at ${wt} is on "${here.branch ?? 'detached HEAD'}", not ${branch}; reconcile manually`);
         }
-        return { branch, path: wt };
+        return { branch, path: wt, created: { branch: false, worktree: false } };
       }
       if (await exists(`refs/heads/${branch}`)) {
         await git(repoRoot, ['worktree', 'add', wt, branch]);
-      } else {
-        const base = (await exists('refs/heads/master')) ? 'master' : 'main';
-        await git(repoRoot, ['worktree', 'add', '-b', branch, wt, base]);
+        return { branch, path: wt, created: { branch: false, worktree: true } };
       }
-      return { branch, path: wt };
+      const base = (await exists('refs/heads/master')) ? 'master' : 'main';
+      await git(repoRoot, ['worktree', 'add', '-b', branch, wt, base]);
+      return { branch, path: wt, created: { branch: true, worktree: true } };
+    },
+
+    async discard(w) {
+      if (w.created?.worktree) {
+        await git(repoRoot, ['worktree', 'remove', '--force', w.path]);
+      }
+      if (w.created?.branch) {
+        await git(repoRoot, ['branch', '-D', w.branch]);
+      }
     },
 
     /** A plain push (never forced): later pushes of the same branch fast-forward. */

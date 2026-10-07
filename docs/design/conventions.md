@@ -169,6 +169,10 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   says so (rolling back a running session for lost metadata would be worse); the extension shows
   it as a warning. This gives the override-rate metric from bead data alone, and `/bead` labelling
   and the merge gate (bw-zywh.4) key on its presence ([dispatch-views Q6, Q10](dispatch-views.md)).
+- **A failed sling rolls back what it made (bw-rdcs.14):** if anything fails between the running label and the process
+  start, the launcher removes the label, sets the status back to `open`, restores or removes each metadata key it wrote
+  and discards the branch and worktree *it* created (`BeadWorkspaces.discard`; a reused branch or worktree stays).
+  A rollback step that fails is named in the thrown error.
 - **Race guard:** launches run one at a time per extension host, and the re-read happens inside
   that queue immediately before the label write, so a second launch sees the first's label (held
   state, cap count) and is refused. Limit: two VS Code windows on one repo can still

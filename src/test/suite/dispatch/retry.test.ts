@@ -5,7 +5,7 @@ import { retryFailedVerify } from '../../../dispatch/retry';
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
 
-function failedBead(over: { labels?: string[]; meta?: Record<string, string> } = {}): Issue {
+function failedBead(over: { labels?: string[]; meta?: Record<string, unknown> } = {}): Issue {
   return {
     id: 'bw-a',
     title: 'a',
@@ -90,6 +90,13 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
 
     const more = setup(failedBead({ meta: { [META_RETRY_COUNT]: '1' } }), 2);
     assert.deepStrictEqual(await retryFailedVerify('bw-a', more.deps), { retried: true, attempt: 2 });
+  });
+
+  test('a retry count bd stored as a JSON number still counts against the budget (bw-rdcs.14)', async () => {
+    const spent = setup(failedBead({ meta: { [META_RETRY_COUNT]: 1 } }), 1);
+    const r = await retryFailedVerify('bw-a', spent.deps);
+    assert.strictEqual(r.retried === false && r.reason, 'budget-spent');
+    assert.deepStrictEqual(spent.started, []);
   });
 
   test('AC2: a refused retry leaves the bead exactly as it was (still dispatch-failed)', async () => {
