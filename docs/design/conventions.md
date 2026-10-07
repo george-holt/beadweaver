@@ -157,6 +157,18 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a failed push is
   shown as a warning and does not skip verify) and then runs [verify](#verify). The branch is pushed
   after every session exit. The launch, a retry, *Answer questions…* and *Send back…* run in the background; only *Relaunch* of a session-lost bead and *Connect…* open a terminal.
+- **The handoff script travels with the extension, not the repo (bw-rdcs.16; supersedes bw-mgcq).** A worktree of
+  any repo other than Beadweaver has no `scripts/dispatch/handoff.js`, so the launch resolves the script inside the
+  running extension (`<extension>/scripts/dispatch/handoff.js`, packaged by the `!scripts/dispatch/handoff.js` line
+  of `.vscodeignore`) and passes its forward-slashed absolute path as the second argument:
+  `"/bw-dispatch <id> <path>"`. The command file reads `$1` (the id) and `$2` (the path) and runs `node $2 $1 <file.json>`;
+  with no `$2` (a custom `sessionCommand` that does not use `{handoff}`) it falls back to the repo's own copy. The
+  [permission flags](#permissions-bw-napf) allow exactly `Bash(node <path>:*)`. A path with a character outside
+  `[A-Za-z0-9._:/@+-]` (a space) is not passed, since it would have to be quoted into a command line. Because the path is
+  resolved from the running extension at each launch, the script cannot be a stale copy. The command file *is* installed
+  into the workspace (*Install Commands*), so it can be stale: both it and the script carry a contract version
+  (`bw-handoff-contract: N` marker, `CONTRACT = N`), kept equal by a test, and a differing installed copy is
+  already offered for overwrite. `{handoff}` is substituted in `beadweaver.lite.sessionCommand`.
 - **Sling record** (bw-zywh.3): after the session starts, the launch writes metadata `dispatch_sling`
   and reads it back. A refused launch, or one whose session failed to start, writes none. Format:
   `<UTC ISO time>[/r<rank>][/<name>:<number>...]`, e.g. `2026-10-05T12:00:00.000Z/r2/priority:1/age_days:3.5`.

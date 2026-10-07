@@ -15,12 +15,18 @@
  * outcome done is also refused unless, in the current directory (run it from the worktree), the
  * worktree is clean and the branch has commits beyond main.
  * Nothing is written to the bead unless the whole handoff validates.
+ *
+ * Shipped inside the extension (not the repo being worked): the launcher passes this file's absolute
+ * path to /bw-dispatch as its second argument (bw-rdcs.16). CONTRACT is the version the shipped
+ * .claude/commands/bw-dispatch.md names in its `bw-handoff-contract` marker; a test keeps them equal.
+ * BW_HANDOFF_BD, when set, is a JS file run with node in place of `bd` (tests only).
  */
 
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const CONTRACT = 1;
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence'];
 
@@ -133,6 +139,7 @@ function metadataArgs(h) {
  * mangle free-text metadata values (&, %, quotes). Run the shim's bd.js with node directly.
  */
 function bdCommand() {
+  if (process.env.BW_HANDOFF_BD) return [process.execPath, [process.env.BW_HANDOFF_BD]];
   if (process.platform !== 'win32') return ['bd', []];
   for (const dir of (process.env.PATH || '').split(path.delimiter)) {
     const js = path.join(dir, 'node_modules', '@beads', 'bd', 'bin', 'bd.js');
@@ -194,4 +201,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { branchErrors, inspectBranch, criteriaOf, validateHandoff, metadataArgs, bd };
+module.exports = { CONTRACT, branchErrors, inspectBranch, criteriaOf, validateHandoff, metadataArgs, bd };

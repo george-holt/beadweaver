@@ -519,3 +519,16 @@ user's global allows (verified in a scratch `claude -p`, see conventions.md#perm
 A refusal reaches the dispatcher as a `needs-input` handoff written by the session under a rule in
 bw-dispatch.md, not by parsing `permission_denials`; revisit if sessions are seen ignoring that rule.
 Relaunch of an answered bead is still interactive plain `claude` (bw-rdcs.8 replaces it).
+
+## The handoff script ships with the extension and its path is passed at launch (2026-10-07, bw-rdcs.16)
+
+Decision: `scripts/dispatch/handoff.js` is packaged in the vsix and the launcher passes its absolute path as
+`/bw-dispatch`'s second argument (also `{handoff}` in `sessionCommand`, and an allow rule in the permission flags),
+instead of installing the script into the target workspace.
+Why not install it: a bead worktree contains only tracked files, so a copy placed in the workspace would be absent
+from the worktree the session runs in (the bw-rdcs.12 demo failure). Why the path is in the prompt, not baked into
+the installed command file: the extension's location changes with each version, and an installed command is a user-owned
+copy that may be stale; resolving at launch makes the script current by construction. Remaining drift (an old installed
+command text) is guarded by the equal contract version in the command and script, checked by a test.
+Considered and rejected: an environment variable (shell- and permission-rule-dependent). Honours bw-mgcq's concern
+that the shipped command depends on files the workspace lacks. Test hook: `BW_HANDOFF_BD` replaces `bd` in the script.

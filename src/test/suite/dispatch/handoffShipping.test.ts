@@ -1,0 +1,111 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { spawnSync } from 'child_process';
+import { Issue } from '../../../backend/types';
+import { dispatchPermissionFlags } from '../../../dispatch/permissions';
+import { Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
+
+// bw-rdcs.16: a dispatched session in a repo that is not Beadweaver has no scripts/dispatch/handoff.js in its
+// worktree, so the extension ships the script and the launch hands the session its absolute path.
+
+const repo = path.resolve(__dirname, '../../../../');
+const SCRIPT = 'C:/ext/scripts/dispatch/handoff.js';
+
+const issue: Issue = { id: 'bw-a', title: 'a', status: 'open', priority: 1, issueType: 'task', acceptanceCriteria: 'It works.', labels: [], dependencies: [] };
+
+function launcherWith(handoff: (() => string | undefined) | undefined, override?: string) {
+  const started: string[] = [];
+  const backend = {
+    ready: async () => [issue],
+    list: async () => [issue],
+    show: async () => ({ ...issue, metadata: { dispatch_sling: 'x' } }),
+    addLabel: async () => undefined,
+    removeLabel: async () => undefined,
+    setMetadata: async () => undefined,
+    unsetMetadata: async () => undefined,
+    setStatus: async () => undefined,
+  } as unknown as LauncherBackend;
+  const terminals = { startProcess: (_i: string, c: string) => started.push(c) } as unknown as SessionTerminals;
+  const workspaces = { ensure: async () => ({ branch: 'bead/bw-a', path: 'C:/wt/bw-a' }), discard: async () => undefined, push: async () => undefined };
+  const launcher = new Launcher(backend, terminals, () => 2, () => [], () => override, workspaces, () => 'sid', () => 'PERMS', handoff);
+  return { launcher, started };
+}
+
+suite('shipping the handoff script (bw-rdcs.16)', () => {
+  test('the launch prompt carries the absolute path of the extension-shipped handoff script', async () => {
+    const { launcher, started } = launcherWith(() => SCRIPT);
+    await launcher.launch('bw-a');
+    assert.strictEqual(started[0], `claude -p PERMS --session-id sid "/bw-dispatch bw-a ${SCRIPT}"`);
+  });
+
+  test('no shipped script known: the prompt is unchanged', async () => {
+    const { launcher, started } = launcherWith(undefined);
+    await launcher.launch('bw-a');
+    assert.strictEqual(started[0], 'claude -p PERMS --session-id sid "/bw-dispatch bw-a"');
+  });
+
+  test('a sessionCommand override can use {handoff}', async () => {
+    const { launcher, started } = launcherWith(() => SCRIPT, 'node fake.js {id} {handoff}');
+    await launcher.launch('bw-a');
+    assert.strictEqual(started[0], `node fake.js bw-a ${SCRIPT}`);
+  });
+
+  test('the permission flags allow running exactly that script, and only when the path is shell-inert', () => {
+    assert.ok(dispatchPermissionFlags([], SCRIPT).includes(`"Bash(node ${SCRIPT}:*)"`));
+    assert.ok(!dispatchPermissionFlags([]).includes(SCRIPT));
+    assert.ok(!dispatchPermissionFlags([], 'C:/a b/h"x.js').includes('a b'));
+  });
+
+  test('the command file takes the script path from its second argument, not from the repo, and falls back to the repo copy', () => {
+    const text = fs.readFileSync(path.join(repo, '.claude', 'commands', 'bw-dispatch.md'), 'utf8');
+    assert.match(text, /node \$2 \$1 /);
+    assert.doesNotMatch(text, /\$ARGUMENTS/);
+    assert.match(text, /scripts\/dispatch\/handoff\.js/, 'the fallback for a launch that passed no path (a custom sessionCommand)');
+  });
+
+  test('the command file and the script name the same contract version, so an installed copy of either cannot drift silently', () => {
+    const cmd = fs.readFileSync(path.join(repo, '.claude', 'commands', 'bw-dispatch.md'), 'utf8').match(/bw-handoff-contract: (\d+)/);
+    const js = fs.readFileSync(path.join(repo, 'scripts', 'dispatch', 'handoff.js'), 'utf8').match(/CONTRACT = (\d+)/);
+    assert.ok(cmd && js, 'both carry a contract version');
+    assert.strictEqual(cmd[1], js[1]);
+  });
+
+  test('the script is packaged in the vsix: .vscodeignore un-ignores it after ignoring scripts/**', () => {
+    const lines = fs.readFileSync(path.join(repo, '.vscodeignore'), 'utf8').split(/\r?\n/);
+    const ignored = lines.indexOf('scripts/**');
+    const kept = lines.indexOf('!scripts/dispatch/handoff.js');
+    assert.ok(ignored >= 0 && kept > ignored);
+  });
+
+  test('from a scratch workspace with no scripts/, the shipped script writes a handoff and reads it back', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-handoff-'));
+    try {
+      const fakeBd = path.join(root, 'fake-bd.js');
+      const store = path.join(root, 'store.json');
+      fs.writeFileSync(store, JSON.stringify({ acceptance_criteria: '1. It works.', metadata: {} }));
+      fs.writeFileSync(fakeBd, [
+        "const fs=require('fs');const s=JSON.parse(fs.readFileSync(process.argv[3]));",
+        "const a=process.argv.slice(2);",
+        "if(a[0]==='update'){for(let i=2;i<a.length;i+=2){const kv=a[i+1];const j=kv.indexOf('=');s.metadata[kv.slice(0,j)]=kv.slice(j+1);}fs.writeFileSync(process.argv[3],JSON.stringify(s));}",
+        "else{process.stdout.write(JSON.stringify([s]));}",
+      ].join('\n'));
+      // fake bd is invoked as: node fake-bd.js <bd args...>; the store path rides in BW_FAKE_STORE
+      fs.writeFileSync(fakeBd, fs.readFileSync(fakeBd, 'utf8').split('process.argv[3]').join('process.env.BW_FAKE_STORE'));
+      const json = path.join(root, 'h.json');
+      fs.writeFileSync(json, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e' }] }));
+      assert.ok(!fs.existsSync(path.join(root, 'scripts')));
+      const r = spawnSync(process.execPath, [path.join(repo, 'scripts', 'dispatch', 'handoff.js'), 'bw-x', json], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, BW_HANDOFF_BD: fakeBd, BW_FAKE_STORE: store },
+      });
+      assert.strictEqual(r.status, 0, r.stderr);
+      assert.match(r.stdout, /Handoff written to bw-x and read back/);
+      assert.strictEqual(JSON.parse(fs.readFileSync(store, 'utf8')).metadata.outcome, 'blocked');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

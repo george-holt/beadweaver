@@ -278,6 +278,14 @@ takes an id) must be added to `VIEW_ENTRIES` and to the overflow menus.
 [viewsTree.test.ts](../../src/test/suite/views/viewsTree.test.ts) reads package.json and fails when a
 contributed open command is missing from either place. A retired view drops out with its command.
 
+## Shipped files a session needs (bw-rdcs.16)
+
+The extension is the only thing guaranteed present when a bead of another repo is dispatched, so anything a
+session must *run* ships inside it and is referenced by absolute path, not installed into the repo: today
+`scripts/dispatch/handoff.js` (un-ignored in `.vscodeignore`; resolved by `shippedHandoffScript` in
+`src/extension.ts`, passed by `Launcher`). Only the slash-command *text* is installed into a workspace
+(`src/dispatch/installCommands.ts`). Detail: [conventions.md, Launch](conventions.md#launch-and-takeover).
+
 ## Open questions
 
 - Which `bd` version is the minimum supported, and how is it detected?

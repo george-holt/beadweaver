@@ -11,7 +11,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import { dispatchPermissionFlags } from './permissions';
+import { dispatchPermissionFlags, SCRIPT_PATH } from './permissions';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
 import {
   DISPATCH_COMMAND,
@@ -105,6 +105,8 @@ export class Launcher {
     private readonly newSessionId: () => string = randomUUID,
     /** The launch-scoped permission flags (src/dispatch/permissions.ts); the extension adds the configured build commands. */
     private readonly permissionFlags: () => string = () => dispatchPermissionFlags([]),
+    /** Absolute path of the handoff script shipped with the extension (bw-rdcs.16); undefined when it is not known or not shell-inert. */
+    private readonly handoffScript: () => string | undefined = () => undefined,
   ) {}
 
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
@@ -276,11 +278,22 @@ export class Launcher {
   private commandFor(id: string, sessionId?: string): string {
     const override = this.sessionCommand();
     if (override !== undefined) {
-      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags());
+      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags()).split('{handoff}').join(this.handoffPath() ?? '');
     }
     return sessionId === undefined
-      ? `claude "/${DISPATCH_COMMAND} ${id}"`
-      : `claude -p ${this.permissionFlags()} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}"`;
+      ? `claude "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`
+      : `claude -p ${this.permissionFlags()} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
+  }
+
+  private handoffPath(): string | undefined {
+    const p = this.handoffScript();
+    return p !== undefined && SCRIPT_PATH.test(p) ? p : undefined;
+  }
+
+  /** The second argument of /bw-dispatch: where the handoff script lives, so a session in another repo can run it. */
+  private handoffArg(): string {
+    const p = this.handoffPath();
+    return p === undefined ? '' : ` ${p}`;
   }
 
   private async doResume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult> {

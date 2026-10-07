@@ -31,6 +31,9 @@ const ALLOWED = [
 ];
 
 /** Goes into a shell command line inside double quotes, so only an inert character set is accepted. */
+/** An absolute script path that can sit in a prompt and a permission rule unquoted: no spaces. */
+export const SCRIPT_PATH = /^[A-Za-z0-9._:/@+-]+$/;
+
 const INERT = /^[A-Za-z0-9 ._:/=@+-]+$/;
 
 /**
@@ -39,10 +42,12 @@ const INERT = /^[A-Za-z0-9 ._:/=@+-]+$/;
  * is the allowlist and `--disallowedTools` the explicit prohibitions. Build commands that are not
  * shell-inert are left out, i.e. refused, rather than quoted into the line.
  */
-export function dispatchPermissionFlags(buildCommands: string[]): string {
+export function dispatchPermissionFlags(buildCommands: string[], handoffScript?: string): string {
+  // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
+  const handoff = handoffScript !== undefined && SCRIPT_PATH.test(handoffScript) ? [`Bash(node ${handoffScript}:*)`] : [];
   const build = buildCommands.map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
   const quote = (rules: string[]) => rules.map((r) => `"${r}"`).join(' ');
-  return `--permission-mode dontAsk --allowedTools ${quote([...ALLOWED, ...build])} --disallowedTools ${quote(DENIED)}`;
+  return `--permission-mode dontAsk --allowedTools ${quote([...ALLOWED, ...handoff, ...build])} --disallowedTools ${quote(DENIED)}`;
 }
 
 export function parseFlags(flags: string): ParsedFlags {

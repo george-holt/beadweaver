@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -200,7 +201,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
               backend,
               startProcess: (i, command, cwd) => terminals.startProcess(i, command, cwd),
               retries: () => (sessionCommandOverride(read) === undefined ? verifyRetries(read) : 0),
-              permissionFlags: () => dispatchPermissionFlags(verifyCommands()),
+              permissionFlags: () => dispatchPermissionFlags(verifyCommands(), shippedHandoffScript()),
             });
         const msg = retry?.retried
           ? `${id}: verify failed, sent back to its session (retry ${retry.attempt}) — ${r.reason}`
@@ -228,6 +229,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const commandProblems = (name: string) => {
     const workspace = beadsFolder()?.uri.fsPath;
     return workspace ? findCommandProblems(name, { home: os.homedir(), workspace }, nodeCommandFs()) : [];
+  };
+  /** The handoff script shipped inside the extension, forward-slashed, for the launch prompt (bw-rdcs.16); undefined if not packaged. */
+  const shippedHandoffScript = (): string | undefined => {
+    const p = path.join(context.extensionUri.fsPath, 'scripts', 'dispatch', 'handoff.js');
+    return fs.existsSync(p) ? p.split(path.sep).join('/') : undefined;
   };
   const INSTALL_COMMANDS = 'beadweaver.installCommands';
   const INSTALL_LABEL = 'Install Commands';
@@ -260,7 +266,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           warnWithInstall(`Not launched: ${problems.join('; ')}`, problems);
         }
         return problems;
-      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? ''), undefined, () => dispatchPermissionFlags(verifyCommands())) : undefined);
+      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? ''), undefined, () => dispatchPermissionFlags(verifyCommands(), shippedHandoffScript()), shippedHandoffScript) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

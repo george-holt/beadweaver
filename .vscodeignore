@@ -18,6 +18,7 @@ esbuild.js
 tsconfig.json
 webview/**
 scripts/**
+!scripts/dispatch/handoff.js
 **/*.map
 *.vsix
 .gitignore
