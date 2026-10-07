@@ -392,6 +392,30 @@ suite('DispatchActions', () => {
     }
   });
 
+  const READY = { status: 'in_progress', labels: ['dispatch-needs-merge'], metadata: { git_branch: 'bead/bw-m' } };
+
+  test('Merge queues a Ready-to-merge bead: dispatch-merging is added before dispatch-needs-merge is removed (bw-rdcs.10)', async () => {
+    const { backend, actions, refreshes } = make(bead('bw-m', READY));
+    assert.deepStrictEqual(await actions.merge('bw-m'), { queued: true });
+    assert.deepStrictEqual(backend.writes, ['add dispatch-merging', 'remove dispatch-needs-merge']);
+    assert.ok(refreshes() >= 1);
+  });
+
+  test('Merge refuses a bead that is not Ready to merge (re-read at the click), an already queued one included; no write', async () => {
+    for (const labels of [['dispatch-failed'], ['dispatch-merging'], ['dispatch-human'], []]) {
+      const { backend, actions } = make(bead('bw-m', { ...READY, labels }));
+      const r = await actions.merge('bw-m');
+      assert.deepStrictEqual([r.queued, reasonOf(r)], [false, 'not-ready'], labels.join());
+      assert.deepStrictEqual(backend.writes, []);
+    }
+  });
+
+  test('a Merge whose label write does not show on read-back is an error, not success', async () => {
+    const { backend, actions } = make(bead('bw-m', READY));
+    backend.ignore = 'label';
+    await assert.rejects(actions.merge('bw-m'), /read back/);
+  });
+
   test('the defer date the prompt accepts is empty, an ISO date or +N<d|h|w>, nothing a shell could misread', () => {
     for (const ok of ['', '2026-11-01', '+7d', '+12h', '+2w']) {
       assert.ok(DEFER_UNTIL.test(ok), ok);

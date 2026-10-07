@@ -14,6 +14,7 @@ import {
   LABEL_HUMAN,
   LABEL_MERGING,
   LABEL_NEEDS_INPUT,
+  LABEL_NEEDS_MERGE,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
@@ -69,6 +70,7 @@ export type BatchSlingResult = { id: string } & (LaunchResult | { launched: fals
 export type HandBackResult =
   | { handedBack: true }
   | { handedBack: false; reason: 'not-taken-over' | 'not-dispatched' | 'no-worktree'; message: string };
+export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready'; message: string };
 export type SetAsideResult =
   | { setAside: true; kind: 'later' | 'never' }
   | { setAside: false; reason: 'not-held' | 'system-owned' | 'session-live' | 'reason-required' | 'cancelled'; message: string };
@@ -164,6 +166,27 @@ export class DispatchActions {
       await recordHumanNote(this.deps.backend, id, 'Sent back by the human for rework:', text, 'instructions');
     }
     return r;
+  }
+
+  /**
+   * Merge (bw-rdcs.10): hand a Ready-to-merge bead to the merge queue, which does the rest (re-check, squash, push,
+   * close, clean up). Re-reads the bead at the click; only `dispatch-needs-merge` qualifies. `dispatch-merging` is
+   * added before `dispatch-needs-merge` is removed, so the bead is never unlabelled; reads back and throws on a mismatch.
+   */
+  async merge(id: string): Promise<MergeResult> {
+    const { backend } = this.deps;
+    const before = await backend.show(id);
+    if (!(before.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
+      return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so it was not queued` };
+    }
+    await backend.addLabel(id, LABEL_MERGING);
+    await backend.removeLabel(id, LABEL_NEEDS_MERGE);
+    this.deps.refresh();
+    const after = (await backend.show(id)).labels ?? [];
+    if (!after.includes(LABEL_MERGING) || after.includes(LABEL_NEEDS_MERGE)) {
+      throw new BackendError('bad-output', `${id} is not queued for merge when read back after Merge`);
+    }
+    return { queued: true };
   }
 
   /** Connect…: a terminal in the bead's session; changes no label or status. */
