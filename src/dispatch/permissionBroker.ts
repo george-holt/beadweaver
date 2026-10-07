@@ -7,6 +7,9 @@
  */
 
 import * as net from 'net';
+import { Issue } from '../backend/types';
+import { LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_SESSION } from './conventions';
+import { SESSION_ID } from './retry';
 
 export interface AskSession {
   beadId: string;
@@ -191,4 +194,24 @@ function parseAsk(line: string): { tool_name: string; input: Record<string, unkn
   } catch {
     return undefined;
   }
+}
+
+/** The beads whose dispatched session may be running and asking: running or retrying, with a recorded session id. */
+export function liveAskSessions(issues: Issue[]): AskSession[] {
+  return issues
+    .filter((b) => b.status !== 'closed' && (b.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING))
+    .map((b) => ({ beadId: b.id, sessionId: String(b.metadata?.[META_DISPATCH_SESSION] ?? '').trim() }))
+    .filter((s) => SESSION_ID.test(s.sessionId));
+}
+
+/** What the session wants to do, in one line: the tool and its command, else its file, else its input. */
+export function describeAsk(ask: PendingAsk): string {
+  const { command, file_path: file } = ask.input;
+  const what = typeof command === 'string' ? command : typeof file === 'string' ? file : JSON.stringify(ask.input);
+  return `${ask.toolName}: ${what.length > 200 ? `${what.slice(0, 199)}…` : what}`;
+}
+
+/** The answer to a refused ask: the model quotes it in its needs-input handoff instead of trying another way. */
+export function denial(ask: PendingAsk, how: 'denied' | 'dismissed'): AskDecision {
+  return { behavior: 'deny', message: `The Beadweaver user ${how} ${describeAsk(ask)}. Do not retry it; hand off needs-input naming it if you cannot continue without it.` };
 }

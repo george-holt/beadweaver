@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { readPreferences, sessionCommandOverride, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
+import { askTimeoutSeconds, readPreferences, sessionCommandOverride, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -82,5 +82,19 @@ suite('verifyRetries (bw-rdcs.5 AC1)', () => {
   test('a configured count is used; 0 turns the retry off', () => {
     assert.strictEqual(verifyRetries(from({ 'lite.verifyRetries': 3 })), 3);
     assert.strictEqual(verifyRetries(from({ 'lite.verifyRetries': 0 })), 0);
+  });
+});
+
+suite('askTimeoutSeconds (bw-qjxw.1)', () => {
+  test('default is 120 s when unset, and for anything that is not a non-negative number', () => {
+    assert.strictEqual(askTimeoutSeconds(from({})), 120);
+    for (const bad of [-1, '30', null, NaN, Infinity]) {
+      assert.strictEqual(askTimeoutSeconds(from({ 'lite.askTimeoutSeconds': bad })), 120, String(bad));
+    }
+  });
+
+  test('a configured value is used; 0 denies as soon as VS Code is unreachable', () => {
+    assert.strictEqual(askTimeoutSeconds(from({ 'lite.askTimeoutSeconds': 600 })), 600);
+    assert.strictEqual(askTimeoutSeconds(from({ 'lite.askTimeoutSeconds': 0 })), 0);
   });
 });

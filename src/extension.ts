@@ -15,9 +15,10 @@ import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { Launcher } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { finishSession } from './dispatch/sessionExit';
-import { readPreferences, sessionCommandOverride, verifyRetries } from './dispatch/preferences';
+import { askTimeoutSeconds, readPreferences, sessionCommandOverride, verifyRetries } from './dispatch/preferences';
 import { retryFailedVerify } from './dispatch/retry';
-import { dispatchPermissionFlags } from './dispatch/permissions';
+import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
+import { denial, describeAsk, liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
@@ -207,7 +208,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
               backend,
               startProcess: (i, command, cwd) => terminals.startProcess(i, command, cwd),
               retries: () => (sessionCommandOverride(read) === undefined ? verifyRetries(read) : 0),
-              permissionFlags: () => dispatchPermissionFlags(verifyCommands(), shippedHandoffScript()),
+              permissionFlags: sessionPermissionFlags,
             });
         const msg = retry?.retried
           ? `${id}: verify failed, sent back to its session (retry ${retry.attempt}) — ${r.reason}`
@@ -241,6 +242,55 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     const p = path.join(context.extensionUri.fsPath, 'scripts', 'dispatch', 'handoff.js');
     return fs.existsSync(p) ? p.split(path.sep).join('/') : undefined;
   };
+  /** The permission prompt server shipped inside the extension (bw-qjxw.1), forward-slashed; undefined if not packaged. */
+  const shippedPermissionServer = (): string | undefined => {
+    const p = path.join(context.extensionUri.fsPath, 'scripts', 'dispatch', 'permission-server.js');
+    return fs.existsSync(p) ? p.split(path.sep).join('/') : undefined;
+  };
+  // A dispatched session's asks (bw-qjxw.1): one pipe per dispatch_session, kept by the broker until answered.
+  const pipeOf = (session: string) => askPipe(session, process.platform, os.tmpdir());
+  const broker = new PermissionBroker(pipeOf);
+  context.subscriptions.push({ dispose: () => broker.dispose() });
+  const askConfigOf = (session: string) => path.join(context.globalStorageUri.fsPath, 'ask', `${session}.json`);
+  /**
+   * The permission flags for a bead's session. With a session id (a background `claude -p`), its ask config is written
+   * outside the worktree and its pipe listened on before the process starts; without one there is no prompt tool.
+   */
+  const sessionPermissionFlags = (beadId: string, sessionId?: string): string => {
+    const server = shippedPermissionServer();
+    if (sessionId === undefined || server === undefined) {
+      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript());
+    }
+    const pipe = pipeOf(sessionId);
+    const config = askConfigOf(sessionId);
+    const deadlineMs = askTimeoutSeconds((key) => vscode.workspace.getConfiguration('beadweaver').get(key)) * 1000;
+    fs.mkdirSync(path.dirname(config), { recursive: true });
+    fs.writeFileSync(config, askConfigJson(server, pipe, deadlineMs));
+    void broker.listen(beadId, sessionId);
+    return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), config.split(path.sep).join('/'));
+  };
+  /** Until bw-qjxw.2's Needs You entries: a notification per ask, Allow once or Deny; closing it denies, so no session waits on a lost toast. */
+  const respondToAsk = async (ask: PendingAsk) => {
+    if (ask.toolName === 'AskUserQuestion') {
+      broker.answer(ask.beadId, ask.toolUseId, { behavior: 'deny', message: 'Questions are not answered live yet: hand off needs-input with your question instead.' });
+      return;
+    }
+    const pick = await vscode.window.showWarningMessage(`Dispatched session (${ask.beadId}) wants to run ${describeAsk(ask)}`, 'Allow once', 'Deny');
+    const decision = pick === 'Allow once' ? { behavior: 'allow' as const, updatedInput: ask.input } : denial(ask, pick === 'Deny' ? 'denied' : 'dismissed');
+    if (!broker.answer(ask.beadId, ask.toolUseId, decision)) {
+      void vscode.window.showInformationMessage(`${ask.beadId}: the session is no longer waiting for that answer.`);
+    }
+  };
+  const shownAsks = new Set<string>();
+  broker.onDidChange(() => {
+    for (const ask of broker.pending()) {
+      const key = `${ask.beadId} ${ask.toolUseId}`;
+      if (!shownAsks.has(key)) {
+        shownAsks.add(key);
+        void respondToAsk(ask).finally(() => shownAsks.delete(key));
+      }
+    }
+  });
   const INSTALL_COMMANDS = 'beadweaver.installCommands';
   const INSTALL_LABEL = 'Install Commands';
   /** Warn, offering to install the shipped command files when one is missing from the workspace. */
@@ -259,7 +309,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   }
   const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellProcessRunner);
   // A session ended (its process exited, or a relaunched terminal's command finished or closed): push its branch, then verify.
-  terminals.onSessionEnded((id) => void endSession(id));
+  terminals.onSessionEnded((id) => {
+    // Its asks die with it; a verify retry or a resume writes a new config and listens again.
+    for (const s of broker.listening().filter((l) => l.beadId === id)) {
+      fs.rmSync(askConfigOf(s.sessionId), { force: true });
+    }
+    broker.close(id);
+    void endSession(id);
+  });
+  // After a window reload the sessions are still running: listen again for every running bead's session, and keep in step.
+  const reconcileAsks = () => void source.get().then((issues) => broker.reconcile(liveAskSessions(issues)), () => undefined);
+  context.subscriptions.push(source.onDidChange(reconcileAsks));
+  reconcileAsks();
   // After a window reload, `bead <id>` terminals persist; re-associate them (docs/design/lite-v0.md#session-persistence-across-reload-bw-bhmc3).
   terminals.adopt();
   // One Launcher per workspace folder: its queue is what serializes launches.
@@ -272,7 +333,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           warnWithInstall(`Not launched: ${problems.join('; ')}`, problems);
         }
         return problems;
-      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? ''), undefined, () => dispatchPermissionFlags(verifyCommands(), shippedHandoffScript()), shippedHandoffScript, async () => {
+      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? ''), undefined, sessionPermissionFlags, shippedHandoffScript, async () => {
       // bw-chny: before each dispatch, bd's effective store must be the declared one and openable
       const root = beadsFolder()?.uri.fsPath;
       if (root) {

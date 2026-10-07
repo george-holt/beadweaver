@@ -52,3 +52,11 @@ export function verifyRetries(read: SettingReader): number {
   const v = read('lite.verifyRetries');
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : DEFAULT_VERIFY_RETRIES;
 }
+
+export const DEFAULT_ASK_TIMEOUT_SECONDS = 120;
+
+/** `beadweaver.lite.askTimeoutSeconds`: how long a dispatched session's pending ask waits for VS Code to come back (a reload, a quit) before it is denied (bw-qjxw.1). */
+export function askTimeoutSeconds(read: SettingReader): number {
+  const v = read('lite.askTimeoutSeconds');
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : DEFAULT_ASK_TIMEOUT_SECONDS;
+}

@@ -4,7 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { askPipe } from '../../../dispatch/permissions';
-import { AskDecision, PermissionBroker } from '../../../dispatch/permissionBroker';
+import { Issue } from '../../../backend/types';
+import { AskDecision, denial, describeAsk, liveAskSessions, PendingAsk, PermissionBroker } from '../../../dispatch/permissionBroker';
 
 // bw-qjxw.1: the extension-host side of a dispatched session's permission asks. The client is the shipped
 // permission-server.js itself, so the two ends are tested against each other.
@@ -147,5 +148,51 @@ suite('PermissionBroker (bw-qjxw.1)', () => {
     await broker.listen('bw-a', s);
     await broker.listen('bw-a', s);
     assert.strictEqual(broker.listening().length, 1);
+  });
+});
+
+suite('ask helpers (bw-qjxw.1)', () => {
+  const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const issue = (id: string, labels: string[], session?: string): Issue => ({
+    id,
+    title: id,
+    status: 'in_progress',
+    priority: 1,
+    issueType: 'task',
+    labels,
+    dependencies: [],
+    metadata: session === undefined ? {} : { dispatch_session: session },
+  });
+
+  test('live sessions: a running or retrying bead with a recorded dispatch_session; nothing else', () => {
+    const live = liveAskSessions([
+      issue('bw-a', ['dispatch-running'], SESSION),
+      issue('bw-b', ['dispatch-retrying'], SESSION),
+      issue('bw-c', ['dispatch-needs-input'], SESSION),
+      issue('bw-d', ['dispatch-running']),
+      issue('bw-e', ['dispatch-running'], 'not a uuid'),
+      { ...issue('bw-f', ['dispatch-running'], SESSION), status: 'closed' },
+    ]);
+    assert.deepStrictEqual(live, [
+      { beadId: 'bw-a', sessionId: SESSION },
+      { beadId: 'bw-b', sessionId: SESSION },
+    ]);
+  });
+
+  const ask = (toolName: string, input: Record<string, unknown>): PendingAsk => ({ beadId: 'bw-a', sessionId: SESSION, toolUseId: 't', toolName, input });
+
+  test('an ask is described by its tool and its command, else its file, else its input', () => {
+    assert.strictEqual(describeAsk(ask('Bash', { command: 'node --test t.test.js', description: 'x' })), 'Bash: node --test t.test.js');
+    assert.strictEqual(describeAsk(ask('Edit', { file_path: 'C:/elsewhere/a.ts', old_string: 'a' })), 'Edit: C:/elsewhere/a.ts');
+    assert.strictEqual(describeAsk(ask('WebFetch', { url: 'https://x' })), 'WebFetch: {"url":"https://x"}');
+    assert.ok(describeAsk(ask('X', { blob: 'y'.repeat(1000) })).length <= 210, 'long input is cut');
+  });
+
+  test('a denial names the action and tells the session to hand off needs-input rather than retry', () => {
+    const d = denial(ask('Bash', { command: 'node --test t.test.js' }), 'denied');
+    assert.deepStrictEqual(d, {
+      behavior: 'deny',
+      message: 'The Beadweaver user denied Bash: node --test t.test.js. Do not retry it; hand off needs-input naming it if you cannot continue without it.',
+    });
   });
 });

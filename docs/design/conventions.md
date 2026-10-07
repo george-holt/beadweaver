@@ -376,30 +376,57 @@ flags go on the first launch (`claude -p ... --session-id`) and on a verify retr
 (`claude -p ... --resume`); a manual session passes none and is unaffected. This supersedes the
 prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates it.
 
-- `--permission-mode dontAsk`: any action not allowed is refused instead of prompted (a headless
-  `-p` session cannot prompt).
-- `--disallowedTools`: `Bash(git push:*)`, `Bash(git merge:*)`, `Bash(bd close:*)`. A deny wins over any
-  allow, including the user's global settings and a configured build command.
+- `--permission-mode manual` (bw-qjxw.1, replacing bw-napf's `dontAsk`): an action that is neither allowed nor
+  denied is *asked* (below). Not `dontAsk`: under it the prompt tool is never called (spike bw-pcvv E1).
+- `--disallowedTools`: `Bash(git push:*)`, `Bash(git merge:*)`, `Bash(bd close:*)`, each with a `PowerShell(...)` twin
+  (`PowerShell(git push:*)`, …): with only the Bash rule the model ran `git push` through the PowerShell tool and it
+  became an ask (bw-pcvv E4). A deny wins over any allow, including the user's global settings and a configured build
+  command, and is refused without an ask.
 - `--allowedTools`: `Read`, `Glob`, `Grep`; `Edit(./**)` and `Write(./**)` (relative to the launch
-  directory, the bead's worktree, so an edit anywhere else is refused); read-only git plus `git add`
-  and `git commit`; `bd show/list/ready`; `node scripts/dispatch/handoff.js`; and each
+  directory, the bead's worktree, so an edit anywhere else is asked); read-only git plus `git add`
+  and `git commit`; `bd show/list/ready`; `node <extension>/scripts/dispatch/handoff.js`; and each
   `beadweaver.lite.verifyCommands` entry (exact and with arguments; an entry that is not shell-inert
-  is left out, so refused). Writes to other beads are refused by omission: only the handoff script
-  writes the bead.
+  is left out, so asked). These run without an ask.
 - `beadweaver.lite.sessionCommand` receives the flags only where it contains `{permissions}`.
-- **A refusal surfaces as `needs-input`.** The refused call returns a denial to the model (the JSON
-  result's `permission_denials` lists it); `bw-dispatch.md` tells the session to stop and hand off
-  `needs-input` whose `question` names the refused action. There is no dispatcher-side parsing of
-  denials: the mechanism is the denial message plus that prompt rule, verified end to end (below).
-- Answer questions… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)); the interactive *Connect…* terminal carries none (a human is attached there).
-- **Asking the human live** *(not built; epic bw-qjxw,
-  [decision](../decisions/process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv))*:
-  `dontAsk` is to be replaced by `--permission-mode manual` plus `--permission-prompt-tool mcp__bw__approve`, served by a
-  per-session MCP script in the extension that forwards each unlisted action and each `AskUserQuestion` over a named pipe
-  to VS Code. The deny list gains a `PowerShell(...)` twin per rule, the allowlist still skips the ask, and Deny or no answer
-  still ends in `needs-input`.
+- Answer questions… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)), as
+  does a verify retry; the interactive *Connect…* terminal carries none (a human is attached there). An interactive
+  *Relaunch* gets the rules without an ask config, so it asks in its own terminal.
 
-Verified against Claude Code 2.1.292 (`claude --help`: `--permission-mode <mode>` choices include
+### Asking the human (bw-qjxw.1)
+
+[Decision](../decisions/process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv).
+Every `claude -p` a dispatched bead runs (launch, verify retry, resume) also gets
+`--mcp-config "<file>" --strict-mcp-config --permission-prompt-tool mcp__bw__approve`, so Claude Code sends each ask to the
+`approve` tool of an MCP server `bw` instead of refusing it.
+
+- **The config** is written per session, just before its process starts, to
+  `<extension global storage>/ask/<dispatch_session>.json` (outside the worktree, so a session cannot commit or edit it;
+  forward-slashed on the command line; a path that is not shell-inert refuses the launch). It runs
+  `node <extension>/scripts/dispatch/permission-server.js` (shipped in the vsix by `!scripts/dispatch/permission-server.js`
+  in `.vscodeignore`, resolved from the running extension like the handoff script) with `BW_ASK_PIPE` and
+  `BW_ASK_DEADLINE_MS` in its environment. `--strict-mcp-config` keeps the user's own MCP servers out of the session.
+- **The pipe** is per session: `\\.\pipe\beadweaver-<dispatch_session>` (a socket file in the temp directory off Windows).
+  [`permission-server.js`](../../scripts/dispatch/permission-server.js) connects once per ask, writes
+  `{tool_name, input, tool_use_id}` as one JSON line and returns the one-line answer as the tool's text:
+  `{"behavior":"allow","updatedInput":…,"updatedPermissions"?:[…]}` or `{"behavior":"deny","message":…}`. A connected host
+  is waited on however long the human takes.
+- **No host** (a window reload, a quit, a pipe that closed without an answer): the server re-sends the same ask every
+  second until no host has held it for `beadweaver.lite.askTimeoutSeconds` (default 120), then denies with "Beadweaver is
+  not reachable …; hand off needs-input naming it". The deadline runs from when a host last held the ask, not from the ask.
+- **The broker** ([permissionBroker.ts](../../src/dispatch/permissionBroker.ts)) listens on the pipe of each session the
+  extension starts, and — so a reloaded window re-attaches to sessions it did not start — on the pipe of every
+  `dispatch-running` or `dispatch-retrying` bead with a `dispatch_session`, re-checked on each snapshot change. It stops
+  listening when the session's process ends (deleting the config) or when a bead it saw running no longer is. It holds
+  each ask as pending until answered; an ask whose session went away is dropped, and so is a late answer to it.
+- **The answer, until bw-qjxw.2:** a warning notification "Dispatched session (<id>) wants to run <tool>: <command>"
+  with *Allow once* (`allow` with the input unchanged) and *Deny*. Deny — or closing the notification — returns "The
+  Beadweaver user denied <tool>: <command>. Do not retry it; hand off needs-input naming it …". An `AskUserQuestion`
+  is denied at once with a request to hand off `needs-input` with the question (bw-qjxw.2 answers it in a QuickPick).
+- **A denial still surfaces as `needs-input`.** The denied call returns its message to the model (the JSON result's
+  `permission_denials` lists it); `bw-dispatch.md` tells the session to stop and hand off `needs-input` whose `question`
+  names the refused action. There is no dispatcher-side parsing of denials.
+
+bw-napf's original verification, under `dontAsk`, kept for the deny and allow rules it established. Verified against Claude Code 2.1.292 (`claude --help`: `--permission-mode <mode>` choices include
 `dontAsk`; `--allowedTools`/`--disallowedTools` "Comma or space-separated list of tool names";
 `--settings` not needed). In a scratch directory, `claude -p --permission-mode dontAsk --allowedTools
 ... "Bash(git push *)" --disallowedTools "Bash(git push:*)" ... --output-format json` with a prompt to run
