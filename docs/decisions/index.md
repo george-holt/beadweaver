@@ -61,3 +61,4 @@ line here whenever you add an entry. The standing reference is
 - [Dispatched sessions ask the human through a permission-prompt MCP tool, not by refusal alone (2026-10-07, bw-pcvv)](process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv)
 - [The bead-workflow kit is project-owned and installed per repo (2026-10-07, bw-ftxd)](process.md#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd)
 - [The Asking group: a closed notification is not a refusal; a session rule is confirmed, not guessed (2026-10-08, bw-qjxw.2)](process.md#the-asking-group-a-closed-notification-is-not-a-refusal-a-session-rule-is-confirmed-not-guessed-2026-10-08-bw-qjxw2)
+- [Dispatched sessions may run `node --test` and the project's `allowedCommands` (2026-10-07, bw-urfw)](process.md#dispatched-sessions-may-run-node---test-and-the-projects-allowedcommands-2026-10-07-bw-urfw)

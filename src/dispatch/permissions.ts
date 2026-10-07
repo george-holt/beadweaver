@@ -65,7 +65,7 @@ export const ASK_TOOL = 'mcp__bw__approve';
  * `manual`, not `dontAsk`: under `dontAsk` the prompt tool is never called (bw-pcvv E1). Build commands that are
  * not shell-inert are left out, i.e. asked, rather than quoted into the line.
  */
-export function dispatchPermissionFlags(buildCommands: string[], handoffScript?: string, askConfig?: string): string {
+export function dispatchPermissionFlags(buildCommands: string[], handoffScript?: string, askConfig?: string, allowedCommands: string[] = []): string {
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
   const handoff = handoffScript !== undefined && SCRIPT_PATH.test(handoffScript) ? [`Bash(node ${handoffScript}:*)`] : [];
   const build = buildCommands.map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);

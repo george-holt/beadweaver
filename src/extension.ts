@@ -87,7 +87,16 @@ const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {
 
 /** `beadweaver.lite.verifyCommands`, read per verify; non-string entries and blanks are dropped. */
 function verifyCommands(): string[] {
-  const v = vscode.workspace.getConfiguration('beadweaver.lite').get<unknown>('verifyCommands', []);
+  return commandList('verifyCommands');
+}
+
+/** `beadweaver.lite.allowedCommands`: commands a dispatched session may run beyond the defaults (bw-urfw). */
+function allowedCommands(): string[] {
+  return commandList('allowedCommands');
+}
+
+function commandList(key: string): string[] {
+  const v = vscode.workspace.getConfiguration('beadweaver.lite').get<unknown>(key, []);
   return Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string' && c.trim() !== '') : [];
 }
 
@@ -260,7 +269,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const sessionPermissionFlags = (beadId: string, sessionId?: string): string => {
     const server = shippedPermissionServer();
     if (sessionId === undefined || server === undefined) {
-      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript());
+      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands());
     }
     const pipe = pipeOf(sessionId);
     const config = askConfigOf(sessionId);
@@ -268,7 +277,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     fs.mkdirSync(path.dirname(config), { recursive: true });
     fs.writeFileSync(config, askConfigJson(server, pipe, deadlineMs));
     void broker.listen(beadId, sessionId);
-    return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), config.split(path.sep).join('/'));
+    return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), config.split(path.sep).join('/'), allowedCommands());
   };
   // Each pending ask raises one notification (the attention signal) and stands as a Needs You entry until answered or its
   // session is gone (bw-qjxw.2). Closing the notification answers nothing.

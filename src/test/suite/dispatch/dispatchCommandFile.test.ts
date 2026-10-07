@@ -21,4 +21,9 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     // The prompt rule is now backed by launch flags: it must say so, not claim to be the only enforcement.
     assert.match(text, /permissions.ts|launch-scoped/i);
   });
+
+  test('a refused command is asked about together with the setting that would allow it (bw-urfw item d)', () => {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /beadweaver\.lite\.allowedCommands/);
+  });
 });

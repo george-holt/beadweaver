@@ -895,3 +895,19 @@ Clear All* then denied every pending ask. What should answer an ask, and what sh
 
 **Revisit if** users forget asks (add a reminder or a timeout setting for windows that are open), or Claude Code's own matching
 of `Bash(<prefix>:*)` against chained commands lets a confirmed prefix through more than the user read.
+## Dispatched sessions may run `node --test` and the project's `allowedCommands` (2026-10-07, bw-urfw)
+
+Decision: bw-napf's allowlist gains `node --test` by default (exact and with arguments) and a setting,
+`beadweaver.lite.allowedCommands`, whose shell-inert entries are allowed the same way as `verifyCommands`
+(src/dispatch/permissions.ts). The deny list (`git push`, `git merge`, `bd close`) is unchanged and still wins.
+Why: the first real sling after bw-rdcs.15 (bw-pnct) handed off `needs-input` because `node --test` on one file was
+refused. A dispatched session must show a single test red then green before writing production code (TDD rule,
+docs/verification.md), and `verifyCommands` covers only whole-suite commands, so every implementation bead stalled.
+Why `node --test` is safe to allow by default: the session can already edit any file in its worktree and run
+`npm test`, which executes arbitrary repo code, so allowing the built-in runner widens nothing that matters.
+Why a separate setting rather than reusing `verifyCommands`: those are rerun by verify, so listing a single-file or
+helper command there would make verify run it too. bw-pcvv's permission-prompt tool (epic bw-qjxw) will turn a
+refusal into a live ask; the allowlist still decides what runs without one.
+Found while working this bead (dispatched, `npm install` refused): a bead worktree has no `node_modules`, and
+`esbuild.js` copies codicons from `<worktree>/node_modules`, so `npm test` fails silently (exit 1 after the
+`compile` banner) in a dispatched worktree even though `tsc` resolves the main checkout's packages by walking up.

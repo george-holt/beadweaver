@@ -341,6 +341,14 @@
           "minimum": 1,
           "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in Needs you (only while VS Code is open)."
         },
+        "beadweaver.lite.allowedCommands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra commands a dispatched session may run, exact and with arguments (e.g. [\"node scripts/check.js\", \"python -m pytest\"]), beyond the defaults (read-only git, git add/commit, node --test) and beadweaver.lite.verifyCommands. An entry with shell metacharacters is ignored. git push, git merge and bd close stay denied whatever is listed."
+        },
         "beadweaver.lite.verifyCommands": {
           "type": "array",
           "items": {

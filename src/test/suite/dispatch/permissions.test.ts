@@ -99,6 +99,28 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     const r = rules(dispatchPermissionFlags(['git push']));
     assert.ok(r.disallowed.includes('Bash(git push:*)'));
   });
+
+  test('bw-urfw AC1: node --test is allowed by default, exact and with arguments, so a session can show red then green', () => {
+    const r = rules(dispatchPermissionFlags([]));
+    for (const rule of ['Bash(node --test)', 'Bash(node --test *)']) {
+      assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
+    }
+  });
+
+  test('bw-urfw AC1: beadweaver.lite.allowedCommands entries are allowed when shell-inert and omitted otherwise', () => {
+    const flags = dispatchPermissionFlags([], undefined, ['node scripts/survival/snapshot.js', 'python -m pytest', 'node x.js; git push']);
+    const r = rules(flags);
+    for (const rule of ['Bash(node scripts/survival/snapshot.js)', 'Bash(node scripts/survival/snapshot.js *)', 'Bash(python -m pytest)', 'Bash(python -m pytest *)']) {
+      assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
+    }
+    assert.ok(!flags.includes('node x.js'), 'a non-inert allowed command must be left out');
+  });
+
+  test('bw-urfw AC3: the deny list is exactly git push, git merge and bd close, whatever is allowed', () => {
+    for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags(['npm test'], undefined, ['git push', 'git merge', 'bd close'])]) {
+      assert.deepStrictEqual(rules(flags).disallowed, ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(bd close:*)']);
+    }
+  });
 });
 
 suite('ask config (bw-qjxw.1)', () => {
