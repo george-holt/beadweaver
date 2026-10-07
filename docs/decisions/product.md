@@ -1202,3 +1202,9 @@ The prototype `Dispatch Graph v4.dc.html` needs an HTTP server (it `fetch`es `da
 | Always | Open bead, Peek, Spotlight epic, Spotlight state, Copy bead ID; Copy session ID when a session exists |
 
 Considered and rejected: adding `dispatch-waiting` (a further lifecycle label for what one metadata key expresses), and keeping Send Back on stalled and failed as rev 4's table has it.
+
+## Codicons ship in dist/webview; rev-4 tokens are plain CSS variables over --vscode-* (2026-10-07, bw-vczt.3)
+
+- **Font.** `@vscode/codicons` is a runtime dependency; `esbuild.js` copies `codicon.css` and `codicon.ttf` from it into `dist/webview/` (the stylesheet's `@font-face` is relative, so both must sit together). The dispatch panel and strip HTML link `codicon.css` and add `font-src ${web.cspSource}` to the CSP. The Planning panel is not wired (not in this bead's footprint); add the same two lines when it first uses an icon.
+- **Tokens.** `dispatch.css` and `strip.css` each define the README's roles (`--bg --canvas --surface --raised --fg --mut --bd --bd2 --edge --blue --red --green --yellow --grey --button --button-secondary --button-secondary-fg`) as `var(--vscode-*)` per its table, plus type (`--fs-*`, `--fw-*`), radii (`--r-*`) and spacing (`--gap-card`, `--gutter-*`, `--pad-panel`). Duplicated across the two sheets, as the existing `--in-session` etc. already are; the old names remain until the v4 layout bead replaces their users. `dispatchWebview.test.ts` pins the mapping.
+- **Not yet shown.** No component uses a codicon yet, so the rendered-icon screenshot in both themes belongs with bw-vczt.4, the first consumer.

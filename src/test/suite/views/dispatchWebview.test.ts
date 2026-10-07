@@ -48,3 +48,60 @@ suite('the Dispatch page: layout breakpoints', () => {
     assert.strictEqual(columns(/@media\s*\(max-width:\s*800px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/), 1);
   });
 });
+
+/** The rev-4 design tokens (design handoff README, "Design tokens"): role -> the --vscode-* variable it maps to. */
+const TOKENS: Record<string, string> = {
+  bg: 'editor-background',
+  canvas: 'sideBar-background',
+  surface: 'editorWidget-background',
+  raised: 'editorHoverWidget-background',
+  fg: 'foreground',
+  mut: 'descriptionForeground',
+  bd: 'panel-border',
+  bd2: 'widget-border',
+  edge: 'editorIndentGuide-background',
+  blue: 'charts-blue',
+  red: 'charts-red',
+  green: 'charts-green',
+  yellow: 'charts-yellow',
+  grey: 'disabledForeground',
+  button: 'button-background',
+  'button-secondary': 'button-secondaryBackground',
+  'button-secondary-fg': 'button-secondaryForeground',
+};
+
+suite('the Dispatch page and strip: rev-4 design tokens', () => {
+  for (const sheet of ['dispatch.css', 'strip.css']) {
+    test(`${sheet} maps every token role to its theme variable, plus type, radii and spacing`, () => {
+      const text = fs.readFileSync(path.join(PAGE, sheet), 'utf8');
+      for (const [role, variable] of Object.entries(TOKENS)) {
+        assert.ok(new RegExp(String.raw`--${role}:\s*var\(--vscode-${variable}[,)]`).test(text), `${sheet}: --${role} is not mapped to --vscode-${variable}`);
+      }
+      for (const name of ['--fs-meta', '--fs-body', '--fs-title', '--fw-regular', '--fw-semibold', '--r-card', '--r-chip', '--r-band', '--r-popover', '--r-button', '--r-menu-item', '--gap-card', '--pad-panel']) {
+        assert.ok(new RegExp(`${name}:`).test(text), `${sheet}: ${name} is not defined`);
+      }
+      assert.ok(/font-variant-numeric:\s*tabular-nums/.test(text), `${sheet}: tabular-nums`);
+    });
+
+    test(`${sheet} imports nothing for icons: the codicon stylesheet is linked by the page HTML`, () => {
+      assert.ok(!/@import/.test(fs.readFileSync(path.join(PAGE, sheet), 'utf8')));
+    });
+  }
+});
+
+suite('the codicon font ships with the webviews', () => {
+  const dist = path.join(ROOT, 'dist', 'webview');
+  test('the build copies codicon.css and the font next to the page scripts', () => {
+    assert.ok(fs.existsSync(path.join(dist, 'codicon.css')), 'dist/webview/codicon.css');
+    assert.ok(fs.existsSync(path.join(dist, 'codicon.ttf')), 'dist/webview/codicon.ttf');
+    assert.ok(/url\(["']?\.\/codicon\.ttf/.test(fs.readFileSync(path.join(dist, 'codicon.css'), 'utf8')), 'the @font-face points at the copied font');
+  });
+
+  for (const [name, file] of [['dispatch panel', 'dispatchPanel.ts'], ['sidebar strip', 'dispatchStrip.ts']]) {
+    test(`the ${name} page links codicon.css and allows the font under its CSP`, () => {
+      const src = fs.readFileSync(path.join(ROOT, 'src', 'views', file), 'utf8');
+      assert.ok(src.includes("asset('codicon.css')"), 'links codicon.css');
+      assert.ok(/font-src \$\{web\.cspSource\}/.test(src), 'font-src allows the webview resource origin');
+    });
+  }
+});

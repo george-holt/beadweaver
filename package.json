@@ -711,6 +711,7 @@
     "demo:verify-graph": "npm run compile && npm run compile:demo && extest setup-and-run out/demo/verify-bead-graph.js --storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource %USERPROFILE%\\source\\bw-demo"
   },
   "dependencies": {
+    "@vscode/codicons": "^0.0.46-24",
     "preact": "^11.0.0"
   },
   "devDependencies": {

@@ -1,4 +1,6 @@
 const esbuild = require('esbuild');
+const fs = require('fs');
+const path = require('path');
 
 const watch = process.argv.includes('--watch');
 
@@ -29,8 +31,18 @@ const dispatchWebview = {
   logLevel: 'info',
 };
 
+/** The codicon font and its stylesheet (its @font-face is `url(./codicon.ttf)`), copied next to the page scripts so the webview CSP can serve them. */
+function copyCodicons() {
+  const from = path.join(__dirname, 'node_modules', '@vscode', 'codicons', 'dist');
+  fs.mkdirSync('dist/webview', { recursive: true });
+  for (const name of ['codicon.css', 'codicon.ttf']) {
+    fs.copyFileSync(path.join(from, name), path.join('dist/webview', name));
+  }
+}
+
 Promise.all([extension, dispatchWebview].map((options) => esbuild.context(options)))
   .then(async (contexts) => {
+    copyCodicons();
     if (watch) {
       await Promise.all(contexts.map((ctx) => ctx.watch()));
     } else {
