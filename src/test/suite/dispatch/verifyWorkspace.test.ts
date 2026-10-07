@@ -164,6 +164,15 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.strictEqual(git('worktree', 'list').split(/\r?\n/).length, 1);
   });
 
+  test('the repo node_modules is linked into the checkout, and disposing removes only the link', async () => {
+    write('node_modules/dep/index.js', 'module.exports = 1;\n');
+    const ws = gitVerifyWorkspace(dir);
+    const r = await ws.run('node -e "console.log(require(\'./node_modules/dep\'))"');
+    assert.strictEqual(r.exitCode, 0, r.output);
+    await ws.dispose!();
+    assert.ok(fs.existsSync(path.join(dir, 'node_modules/dep/index.js')), 'dispose deleted the real node_modules');
+  });
+
   test('dispose is safe without prepare and twice', async () => {
     const ws = gitVerifyWorkspace(dir);
     await ws.dispose!();

@@ -219,8 +219,9 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   `rebase` (`rebase onto main conflicts in: <files>`), the rebase is aborted, and nothing is rerun
   (there is no combined result to check). The checkout is removed (`git worktree remove --force`,
   then `prune`) in a `finally`, so after a pass, a failure, a command timeout or an exception.
-  Limit: the fresh checkout has no `node_modules`/build output, so a configured command must
-  install or link what it needs (follow-up: bw-udye).
+  The repo's `node_modules` (resolved from the worktree's top level, if present) is junctioned
+  into the checkout and unlinked before removal, so `npm run compile`/`npm test` work there.
+  Limit: only `node_modules` is provided, not other build output (follow-up: bw-udye).
 - Trigger: the extension reports a launched session ended when its terminal's command finishes
   (`onDidEndTerminalShellExecution`, needs VS Code shell integration) or its terminal closes,
   once per launch. Verify then runs **only if the bead is still `dispatch-running`** — a takeover

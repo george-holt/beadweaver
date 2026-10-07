@@ -121,6 +121,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   const mainRef = options.mainRef ?? 'main';
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let checkout: string | undefined;
+  let linked = false;
   let prepared: Promise<Prepared> | undefined;
 
   async function make(): Promise<Prepared> {
@@ -128,6 +129,14 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-verify-'));
     checkout = dir; // set before anything can fail so dispose always sees it
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
+    // The fresh checkout has no dependencies: link the repo's (read-only use; dispose unlinks first).
+    try {
+      const top = (await git(worktree, ['rev-parse', '--show-toplevel'])).trim();
+      await fs.symlink(await fs.realpath(path.join(top, 'node_modules')), path.join(dir, 'node_modules'), 'junction');
+      linked = true;
+    } catch {
+      // no node_modules to link: the commands must provide what they need
+    }
     const r = await exec('git', [...REBASE_IDENTITY, 'rebase', mainRef], dir);
     if (r.code === 0) {
       return { ok: true };
@@ -160,6 +169,11 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       prepared = undefined;
       if (dir === undefined) {
         return;
+      }
+      if (linked) {
+        linked = false;
+        // unlink only the junction: removing it recursively could delete the real node_modules
+        await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => {}));
       }
       await exec('git', ['worktree', 'remove', '--force', dir], worktree);
       await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
