@@ -773,9 +773,14 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
   Gas City session in WSL 2's own home) cuts the other way now. A project install travels with the repo into whichever
   home the session runs in, if that environment has `node` (*UNVERIFIED*, as the caveat was). The Gas City/Town split
   in that section is otherwise unchanged.
-- **bw-fvh** ("Process commands live globally in `~/.claude`"): chosen so Beadweaver kept no project copies, with a
-  project override as the escape hatch (jastudy). Now every kit repo carries copies from one source, and the jastudy
-  override is reconciled at its install instead of shadowing a global command.
+- **bw-fvh**, and bw-c5g where it came from (`:29-30`: "Process tooling that is not project-specific (`/bead`,
+  `/ready-beads`, `/plan-epic`, the `independent-check` agent) goes in the global `~/.claude`"; `:94`: "Beadweaver
+  has no project-level copies"). The premise is that tooling which is not project-specific belongs where every
+  project gets it. The code is still not project-specific, and one source in `kit/` keeps it that way. But whether a
+  project *uses* the workflow is project-specific: other projects on this machine do not use it and still received it.
+  So placement now follows opt-in, not generality. The cost is project copies, which bw-fvh avoided; one source plus
+  `--check` keeps them identical. The jastudy override, which was the escape hatch, is reconciled at its install
+  instead of shadowing a global command.
 - **bw-jmec point 4** ("the author's guards ... stay global, Beadweaver must not depend on them, and under (1) they
   stop firing in dispatched sessions"). "Must not depend on them" stands (below). "Stop firing" no longer holds in a
   kit repo: point 1's `--setting-sources project,local` keeps project hooks, and the kit is a project hook, so it fires
@@ -785,12 +790,24 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
   still takes its "0 owned, allow" path for a dispatched session (`:601-602`). bw-rcxh.4 criterion 3 runs
   `scripts/demo dispatch` with the kit firing. In a customer repo without the kit nothing fires, which is bw-jmec's
   clean-install goal.
-- **Restatements of the same placement**, superseded by the bullets above and not argued separately:
-  [decisions.md](../decisions.md) "Process" summary ("agent-scope guards are global Claude hooks"; standing reference,
-  rewritten by the switchover with the spec pages); bw-c5g (`:28-30`, process tooling "goes in the global
-  `~/.claude`", where bw-fvh came from); bw-yty (`:127-129`, the `/bead` and `bd-start.js` paths); the bw-akka
-  namespace table (`:395`) and inventory rows 1-13 (`:436-448`, namespace "global"; row 12's violation is fixed
-  inside the kit by bw-dtmc), and row 31 (`:466`, "placement confirmed: **global Claude**", answered with row `:414`).
+- **Restatements and consequences of the same placement**, each with its own rationale:
+  - [decisions.md](../decisions.md) standing reference: the "Process" summary ("agent-scope guards are global Claude
+    hooks") and the bw-wurv summary ("Dispatch conventions run as project-local hooks; global `~/.claude` hooks are
+    untouched"). Both summarise decisions answered in this list (rows `:414-416`, bw-wurv point 3) and give no reason
+    of their own. They are rewritten with the spec pages at the switchover (bw-rcxh.4), while the global install
+    still runs.
+  - bw-yty (`:127-129`, `/bead` "global, `~/.claude/commands/bead.md`" and `~/.claude/hooks/bd-start.js`). Its
+    rationale was testability: "nested quoting and no tests". Location was not part of it. `bd-start.js` and its
+    tests move to `kit/` together (bw-rcxh.1), so that rationale is kept.
+  - The bw-akka namespace table row `:395` and inventory rows 1-13 (`:436-448`, namespace "global") describe where
+    each protection lives; they cite the class rows answered above and change when the install moves. Row 12's
+    violation (`bw` format in a global hook) is fixed inside the kit by bw-dtmc. Row 31 (`:466`, "placement
+    confirmed: **global Claude**") is the store guard, answered with row `:414`.
+  - bw-efzs (`:622-625`): `~/.claude/hooks/lib/git-workspace.js` `ensureWorktreesIgnored()` writes `.beads/worktrees/`
+    into `.git/info/exclude` "for every other project", so repos using the claim hook stop listing worktrees as
+    untracked. The rationale is tied to the claim hook creating worktrees, and it moves with it: the function ships in
+    the kit and runs in every kit repo. A repo without the kit gets no bead worktrees, so it does not need the
+    exclude.
 - **bw-zywh.4** (`:213-220`): the global claim script adds `dispatch-human` because "the claim script is the only place
   every claim passes through". That still holds in a kit repo. The label moves with the claim script into the kit,
   and a kit config key (`dispatchHumanLabel`) replaces bd config `dispatch.human_label` as the switch. Outside a kit
@@ -822,7 +839,7 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
 4. **Copies drift.** A fix lands in `kit/` and reaches the other repos only when the installer runs again there.
    `--check` reports drift; nothing runs it automatically.
 
-**product.md:53** ("the extension depends only on bead data, not on the author's global Claude Code hooks") holds with
+**[docs/design/product.md](../design/product.md):53** ("the extension depends only on bead data, not on the author's global Claude Code hooks") holds with
 "global" dropped: the extension depends on bead data, not on the kit, which is the author's workflow. Grep check:
 `grep -rn "\.claude/kit\|\.claude/hooks" src --include=*.ts`, excluding `src/test`, matches only a comment
 (`src/dispatch/beadWorkspaces.ts:4`), which says the dispatcher uses the same worktree naming as the hooks. Without the
@@ -832,5 +849,5 @@ which reads `claude_session_id` (`src/views/issuesListModel.ts:38`, `src/dispatc
 nothing for that bead.
 
 **Not changed here.** The spec pages (conventions.md "dispatch-human on manual claims" and "Hooks and the existing claim
-conventions", product.md:53, clean-install.md's inventory) still describe the global install. That is still what runs.
+conventions", docs/design/product.md:53, clean-install.md's inventory) still describe the global install. That is still what runs.
 The switchover (bw-rcxh.4) rewrites them when the install moves.
