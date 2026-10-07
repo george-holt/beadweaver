@@ -1,0 +1,3 @@
+{
+  "beadweaver.lite.verifyCommands": ["npm run compile", "npm test"]
+}
