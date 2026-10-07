@@ -56,6 +56,12 @@ function setup(issue: Issue, retries = 1) {
 }
 
 suite('retryFailedVerify (bw-rdcs.5)', () => {
+  test('the retry asks for the flags of the bead\'s recorded session (bw-qjxw.1)', async () => {
+    const { deps, started } = setup(failedBead());
+    await retryFailedVerify('bw-a', { ...deps, permissionFlags: (id: string, session?: string) => `--PERMS:${id}:${session}` });
+    assert.match(started[0].command, new RegExp(`^claude -p --PERMS:bw-a:${SESSION} --resume ${SESSION} "`));
+  });
+
   test('AC1: a failed verify resumes the recorded session with the failure details, in its worktree', async () => {
     const { deps, started } = setup(failedBead());
     const r = await retryFailedVerify('bw-a', deps);

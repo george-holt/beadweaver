@@ -11,8 +11,8 @@ export interface RetryDeps {
   startProcess(beadId: string, command: string, cwd: string): void;
   /** `beadweaver.lite.verifyRetries`, read at each decision. */
   retries(): number;
-  /** The launch-scoped permission flags: a resumed session keeps the prohibitions of its first launch. */
-  permissionFlags(): string;
+  /** The launch-scoped permission flags of the bead's session: a resumed session keeps the prohibitions of its first launch, and asks the same way (bw-qjxw.1). */
+  permissionFlags(beadId: string, sessionId: string): string;
 }
 
 export type RetryRefusal = 'not-failed' | 'handoff-blocked' | 'handoff-needs-input' | 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed';
@@ -79,7 +79,7 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
     await deps.backend.removeLabel(id, stray);
   }
   try {
-    deps.startProcess(id, `claude -p ${deps.permissionFlags()} --resume ${session} "${prompt}"`, cwd);
+    deps.startProcess(id, `claude -p ${deps.permissionFlags(id, session)} --resume ${session} "${prompt}"`, cwd);
   } catch (err) {
     await deps.backend.addLabel(id, LABEL_FAILED);
     await deps.backend.removeLabel(id, LABEL_RETRYING);

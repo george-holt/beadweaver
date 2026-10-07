@@ -103,8 +103,11 @@ export class Launcher {
     private readonly workspaces: BeadWorkspaces,
     /** The id handed to `claude --session-id`; recorded before the session starts. */
     private readonly newSessionId: () => string = randomUUID,
-    /** The launch-scoped permission flags (src/dispatch/permissions.ts); the extension adds the configured build commands. */
-    private readonly permissionFlags: () => string = () => dispatchPermissionFlags([]),
+    /**
+     * The launch-scoped permission flags (src/dispatch/permissions.ts) for the bead's session; the extension adds the configured
+     * build commands and, given a session id, that session's ask config (bw-qjxw.1). Called right before each process starts.
+     */
+    private readonly permissionFlags: (beadId: string, sessionId?: string) => string = () => dispatchPermissionFlags([]),
     /** Absolute path of the handoff script shipped with the extension (bw-rdcs.16); undefined when it is not known or not shell-inert. */
     private readonly handoffScript: () => string | undefined = () => undefined,
     /** Store preflight (bw-chny): rejects with a BackendError when bd's effective store differs from the declared one or cannot be opened. */
@@ -288,11 +291,11 @@ export class Launcher {
   private commandFor(id: string, sessionId?: string): string {
     const override = this.sessionCommand();
     if (override !== undefined) {
-      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags()).split('{handoff}').join(this.handoffPath() ?? '');
+      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags(id, sessionId)).split('{handoff}').join(this.handoffPath() ?? '');
     }
     return sessionId === undefined
       ? `claude "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`
-      : `claude -p ${this.permissionFlags()} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
+      : `claude -p ${this.permissionFlags(id, sessionId)} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
   }
 
   private handoffPath(): string | undefined {
@@ -337,7 +340,7 @@ export class Launcher {
     await this.backend.addLabel(id, LABEL_RUNNING);
     await this.backend.removeLabel(id, from);
     try {
-      this.terminals.startProcess(id, `claude -p ${this.permissionFlags()} --resume ${found.session} "${prompt}"`, found.cwd);
+      this.terminals.startProcess(id, `claude -p ${this.permissionFlags(id, found.session)} --resume ${found.session} "${prompt}"`, found.cwd);
     } catch (err) {
       await this.backend.addLabel(id, from);
       await this.backend.removeLabel(id, LABEL_RUNNING);

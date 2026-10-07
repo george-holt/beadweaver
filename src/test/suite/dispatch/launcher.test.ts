@@ -191,6 +191,22 @@ suite('Launcher.launch', () => {
     assert.strictEqual(terminals.started[0].command, 'claude -p --PERMS --session-id sid "/bw-dispatch bw-a"');
   });
 
+  test('the flags are per session: asked for with the bead and the session id the launch chose (bw-qjxw.1)', async () => {
+    const terminals = new FakeTerminals();
+    const flags = (id: string, session?: string) => `--PERMS:${id}:${session}`;
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', flags);
+    await launcher.launch('bw-a');
+    assert.strictEqual(terminals.started[0].command, 'claude -p --PERMS:bw-a:sid --session-id sid "/bw-dispatch bw-a"');
+  });
+
+  test('a custom command\'s {permissions} gets the per-session flags too (bw-qjxw.1)', async () => {
+    const terminals = new FakeTerminals();
+    const flags = (id: string, session?: string) => `--PERMS:${id}:${session}`;
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => 'mycl {permissions} {id}', new FakeWorkspaces(), () => 'sid', flags);
+    await launcher.launch('bw-a');
+    assert.strictEqual(terminals.started[0].command, 'mycl --PERMS:bw-a:sid bw-a');
+  });
+
   test('a store preflight failure refuses the launch with its message and starts nothing (bw-chny)', async () => {
     const terminals = new FakeTerminals();
     const store = async () => {
@@ -523,6 +539,15 @@ suite('Launcher.resume (bw-rdcs.8)', () => {
     assert.ok(terminals.started[0].command.startsWith(`claude -p --PERMS --resume ${SID} "`), terminals.started[0].command);
     assert.ok(terminals.started[0].command.includes('Use port 8080'));
     assert.deepStrictEqual(terminals.opened, [], 'no terminal');
+  });
+
+  test('a resume asks for the flags of the bead\'s recorded session (bw-qjxw.1)', async () => {
+    const backend = new FakeBackend([held(['dispatch-needs-input'])]);
+    const terminals = new FakeTerminals();
+    const flags = (id: string, session?: string) => `--PERMS:${id}:${session}`;
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', flags);
+    await launcher.resume('bw-a', 'answer', 'yes');
+    assert.ok(terminals.started[0].command.startsWith(`claude -p --PERMS:bw-a:${SID} --resume ${SID} "`), terminals.started[0].command);
   });
 
   test('AC1: a failed-verify bead is answered the same way (dispatch-failed -> dispatch-running)', async () => {
