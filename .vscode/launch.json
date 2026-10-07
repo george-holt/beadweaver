@@ -9,8 +9,17 @@
         "--extensionDevelopmentPath=${workspaceFolder}",
         "~\\source\\bw-demo"
       ],
-      "outFiles": ["${workspaceFolder}/dist/**/*.js"],
+      "outFiles": [
+        "${workspaceFolder}/dist/**/*.js"
+      ],
       "preLaunchTask": "npm: compile"
+    },
+    {
+      "name": "Run Extension from a bead worktree",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/dev-host.js",
+      "console": "integratedTerminal"
     }
   ]
 }

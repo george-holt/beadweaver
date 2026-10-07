@@ -106,6 +106,28 @@ own. We aren't self-hosting beadweaver on itself yet
 ([bw-jstz](decisions/process.md#f5-opens-bw-demo-not-beadweaver-itself-2026-10-04-bw-jstz)); when
 that changes, this default will need revisiting.
 
+### Testing a bead's worktree (not the main checkout)
+
+F5 on `Run Extension` always loads the **main checkout** (`${workspaceFolder}`), so it runs
+pre-merge code without telling you. To test a bead's change, pick **Run Extension from a bead
+worktree** in the same Run and Debug dropdown instead
+([scripts/dev-host.js](../scripts/dev-host.js)). It lists the folders under `.beads/worktrees/`
+in the integrated terminal, you answer with a number or a bead id, and it then runs `npm ci`
+(only if that worktree has no `node_modules`), `npm run compile`, and opens the Extension
+Development Host from the worktree on `bw-demo`. `node scripts/dev-host.js [bead-id]` does the
+same from any terminal. Confirm which code loaded: the Extension Host log says
+`Loading development extension at …`. No debugger is attached in this mode.
+
+`.beads/worktrees` is hidden from the Explorer and search by
+[.vscode/settings.json](../.vscode/settings.json) (`files.exclude`, `search.exclude`), so the
+worktrees never show up as a second copy of the repo.
+
+By hand, the CLI form is
+`code --extensionDevelopmentPath=<worktree> C:UsersGeorgsourcew-demo`. In a VS Code-hosted
+terminal it fails with `bad option` because `ELECTRON_RUN_AS_NODE` is set; clear it first
+(`Remove-Item Env:ELECTRON_RUN_AS_NODE` in PowerShell, `unset ELECTRON_RUN_AS_NODE` in bash).
+The script does this for you. Test: `node --test scripts/dev-host.test.js`.
+
 ## Demo screenshot capture (`npm run demo:capture`)
 
 `npm run demo:capture` drives a real VS Code instance with the extension installed, opened on
