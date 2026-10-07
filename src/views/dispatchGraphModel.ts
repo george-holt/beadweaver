@@ -263,6 +263,8 @@ export function buildGraphView(model: DispatchModel, epicId: string | undefined,
     badge: 0,
     stale: false,
     onPath: false,
+    onDownstream: false,
+    onCriticalPath: false,
     selected: c.id === selectedId,
   });
 
