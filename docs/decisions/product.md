@@ -1171,13 +1171,13 @@ Decided in bw-dafz; built here.
 Decided with the user on 2026-10-07 while planning epic bw-vczt. The handoff is kept verbatim in
 [source/dispatch-views-rev4/](../design/source/dispatch-views-rev4/README.md) (sections 1-4 are the epic's scope; 5-7 are
 capacity and planning, bw-hjrn and bw-uhtd). It supersedes revision 2 as the current input to [dispatch-views.md](../design/dispatch-views.md).
-The prototype `Dispatch Graph v4.dc.html` needs an HTTP server (it `fetch`es `data/scenario-v3.json`; a `file://` open blocks that), e.g. `python -m http.server` in that folder.
+The prototype `Dispatch Graph v4.dc.html` needs an HTTP server (it `fetch`es `data/scenario-v3.json`; a `file://` open blocks that), e.g. `python -m http.server` in that folder (checked: the page, `support.js` and the scenario JSON all return 200 that way).
 
-- **The verify step gets its own label, `dispatch-verifying`.** The handoff shows verification as a distinct system move; hiding it under `dispatch-running` would make a bead that is being checked look like one that is coding.
+- **The verify step gets its own label, `dispatch-verifying`.** The handoff shows verification as a distinct system move; the user's decision; the reason recorded here is the planning session's, that a bead being checked should not look like one that is coding.
 - **Waiting for capacity is `dispatch-queued` plus metadata `dispatch_wait_reason`; no new label.** This is the handoff's own stated alternative (README section 5 "Alternative"), and `dispatch-queued` already means "slung, waiting for a slot". Values: `pool:<name>`, `window:<resetISO>`, `week:<resetISO>`, `heavy:<resetISO>`, `api:month`. The handoff's `dispatch-waiting` label is not adopted.
 - **Connect... keeps its name and never takes ownership.** Take over is the ownership verb; Connect only attaches to the session.
 - **Input needed... replaces Answer questions...** and covers both a question and a verify failure, so one verb answers whatever the system is waiting on.
-- **Send back... is offered only on Ready to merge.** Stalled and failed beads are not sent back (Connect, Take over and Set aside... cover them).
+- **Send back... is offered only on Ready to merge.** Rev 4's own table also offers it on stalled and failed; the user dropped it there.
 - **The slot and held strips are removed.** Legend chips plus a Sessions count replace them.
 - **Every existing graph feature stays:** pan/zoom, Fit, show done, critical path, keyboard navigation, epic reorder.
 - **The hue rule for critical path and downstream is deferred** to the evaluation bead bw-zbrq (blocked by bw-vczt.4); until then those two keep their current treatment.
@@ -1201,5 +1201,4 @@ The prototype `Dispatch Graph v4.dc.html` needs an HTTP server (it `fetch`es `da
 | Open terminal | yours |
 | Always | Open bead, Peek, Spotlight epic, Spotlight state, Copy bead ID; Copy session ID when a session exists |
 
-Considered and rejected: adding `dispatch-waiting` (a ninth lifecycle label for what one metadata key expresses), and keeping the handoff's
-Send Back on stalled and failed (rev 4's table) because Take over and Input needed... already give those states a way forward.
+Considered and rejected: adding `dispatch-waiting` (a further lifecycle label for what one metadata key expresses), and keeping Send Back on stalled and failed as rev 4's table has it.
