@@ -12,6 +12,8 @@
  * (required when needs-input). `criterion` is the 1-based number of the acceptance criterion;
  * criteria are the non-blank lines of the bead's acceptance_criteria with list markers stripped
  * (a one-paragraph criteria field is one criterion). Every criterion needs exactly one entry.
+ * outcome done is also refused unless, in the current directory (run it from the worktree), the
+ * worktree is clean and the branch has commits beyond main.
  * Nothing is written to the bead unless the whole handoff validates.
  */
 
@@ -91,6 +93,30 @@ function validateHandoff(h, acceptanceCriteria) {
   return errs;
 }
 
+/** Problems with the branch state that make a `done` claim untrustworthy; none for other outcomes. */
+function branchErrors(outcome, state) {
+  if (outcome !== 'done') return [];
+  const errs = [];
+  const files = state.porcelain.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (files.length > 0) {
+    errs.push(`done requires a clean worktree; commit everything first. Uncommitted or untracked: ${files.map((l) => l.slice(3)).join(', ')}`);
+  }
+  if (state.ahead === 0) {
+    errs.push('done requires the branch to have commits beyond its merge base with main; it has no commits');
+  }
+  return errs;
+}
+
+/** Reads git state in `cwd`: `git status --porcelain` and commits ahead of `base`. */
+function inspectBranch(cwd, base) {
+  const git = (...a) => {
+    const r = spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`git ${a[0]} failed: ${r.stderr || r.error}`);
+    return r.stdout;
+  };
+  return { porcelain: git('status', '--porcelain'), ahead: Number(git('rev-list', '--count', `${base}..HEAD`).trim()) };
+}
+
 /** `bd update` arguments setting one metadata key per present handoff key. */
 function metadataArgs(h) {
   const args = [];
@@ -143,6 +169,18 @@ function main(argv) {
     process.stderr.write(`Rejected, nothing written to ${id}:\n${errs.map((e) => `  - ${e}`).join('\n')}\n`);
     return 1;
   }
+  if (handoff.outcome === 'done') {
+    let berrs;
+    try {
+      berrs = branchErrors('done', inspectBranch(process.cwd(), 'main'));
+    } catch (e) {
+      berrs = [`cannot inspect the branch: ${e.message}`];
+    }
+    if (berrs.length > 0) {
+      process.stderr.write(`Rejected, nothing written to ${id}:\n${berrs.map((e) => `  - ${e}`).join('\n')}\n`);
+      return 1;
+    }
+  }
   bd(['update', id, ...metadataArgs(handoff)]);
   const written = JSON.parse(bd(['show', id, '--json']))[0].metadata || {};
   const missing = KEYS.filter((k) => handoff[k] !== undefined && written[k] === undefined);
@@ -156,4 +194,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { criteriaOf, validateHandoff, metadataArgs, bd };
+module.exports = { branchErrors, inspectBranch, criteriaOf, validateHandoff, metadataArgs, bd };

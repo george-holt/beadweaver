@@ -154,6 +154,10 @@ non-blank lines of the bead's acceptance criteria (list markers stripped; a one-
 one criterion) and `criterion` is the 1-based line number; every criterion needs exactly one entry,
 and `outcome: done` requires all `met: true`. A bead with no acceptance criteria cannot be handed off.
 
+**A `done` claim is the branch alone** (as `gt done`): run from the bead's worktree, `handoff.js`
+refuses `outcome: done` while `git status --porcelain` is non-empty (naming the files) or the
+branch has no commits beyond its merge base with `main`. `blocked` and `needs-input` are unaffected.
+
 ## Verify
 
 *Refinement of v2: v2's verify is a Gas City formula step; lite gets the same step*

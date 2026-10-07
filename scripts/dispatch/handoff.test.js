@@ -84,3 +84,49 @@ test('metadataArgs emits one --set-metadata per present key, structured values a
   assert.deepStrictEqual(JSON.parse(ev.slice('ac_evidence='.length)), good().ac_evidence);
   assert.ok(args.includes('outcome=done'));
 });
+
+const { branchErrors } = require('./handoff.js');
+
+test('done is refused when the worktree is dirty, naming the files', () => {
+  const errs = branchErrors('done', { porcelain: ' M src/a.ts\n?? notes.txt\n', ahead: 2 });
+  assert.ok(errs.some((e) => /src\/a\.ts/.test(e) && /notes\.txt/.test(e)), errs.join('; '));
+});
+
+test('done is refused when the branch has no commits beyond main', () => {
+  const errs = branchErrors('done', { porcelain: '', ahead: 0 });
+  assert.ok(errs.some((e) => /no commits/.test(e)), errs.join('; '));
+});
+
+test('done with a clean branch ahead of main is accepted', () => {
+  assert.deepStrictEqual(branchErrors('done', { porcelain: '', ahead: 1 }), []);
+});
+
+test('blocked and needs-input handoffs ignore branch state', () => {
+  for (const o of ['blocked', 'needs-input']) {
+    assert.deepStrictEqual(branchErrors(o, { porcelain: ' M x\n', ahead: 0 }), []);
+  }
+});
+
+test('inspectBranch reads a real worktree: dirty, untracked, ahead count', () => {
+  const { execFileSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { inspectBranch } = require('./handoff.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hf-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-b', 'main');
+  fs.writeFileSync(path.join(dir, 'a'), '1');
+  git('add', '.'); git('commit', '-m', 'base');
+  git('checkout', '-b', 'bead/x');
+  let s = inspectBranch(dir, 'main');
+  assert.strictEqual(s.ahead, 0);
+  assert.strictEqual(s.porcelain, '');
+  fs.writeFileSync(path.join(dir, 'b'), '2');
+  assert.match(inspectBranch(dir, 'main').porcelain, /\?\? b/);
+  git('add', '.'); git('commit', '-m', 'work');
+  s = inspectBranch(dir, 'main');
+  assert.strictEqual(s.ahead, 1);
+  assert.strictEqual(s.porcelain, '');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

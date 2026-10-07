@@ -21,6 +21,9 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    `needs-input` asking for them; do not guess.
 2. **Work** the bead: tests first (red, then green), smallest change that meets each criterion.
    Commit on the bead's branch.
+   **Commit everything before handing off `done`**: no uncommitted or untracked files, at least
+   one commit beyond `main`. `handoff.js` refuses a `done` handoff otherwise (run it from the
+   worktree). `blocked` and `needs-input` are not checked.
 3. **Write the handoff** — for *every* outcome, including `blocked` and `needs-input`. Write a
    JSON file in your scratchpad, then:
 
