@@ -506,3 +506,16 @@ was not run); bw-chny must establish this first.
 - "ok" for #1-#10 rests on the class rows "bead ownership" and "worktree confinement"
   (agent-scope, repo-independent). That is a judgment; the alternative, per-project copies, would
   need every repo to carry the hooks.
+
+## Dispatched sessions get launch-scoped permission rules (2026-10-07, bw-napf)
+
+The human-mode prohibitions (no `git push`, `git merge`, `bd close`; no edits outside the bead's
+worktree) moved from prompt prose to flags the launcher puts on `claude -p` at both first launch and
+verify-retry resume: `--permission-mode dontAsk` plus `--allowedTools`/`--disallowedTools`
+(src/dispatch/permissions.ts). Placement follows bw-akka: only the launch knows a session is
+dispatched, so project settings cannot carry it without binding manual `/bead` sessions. Chosen over
+a `--settings` file because flags need no file to write, clean up or race, and a deny wins over the
+user's global allows (verified in a scratch `claude -p`, see conventions.md#permissions-bw-napf).
+A refusal reaches the dispatcher as a `needs-input` handoff written by the session under a rule in
+bw-dispatch.md, not by parsing `permission_denials`; revisit if sessions are seen ignoring that rule.
+Relaunch of an answered bead is still interactive plain `claude` (bw-rdcs.8 replaces it).

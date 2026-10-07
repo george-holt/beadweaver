@@ -16,6 +16,7 @@ import { shellProcessRunner } from './dispatch/processRunner';
 import { finishSession } from './dispatch/sessionExit';
 import { readPreferences, sessionCommandOverride, verifyRetries } from './dispatch/preferences';
 import { retryFailedVerify } from './dispatch/retry';
+import { dispatchPermissionFlags } from './dispatch/permissions';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
@@ -199,6 +200,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
               backend,
               startProcess: (i, command, cwd) => terminals.startProcess(i, command, cwd),
               retries: () => (sessionCommandOverride(read) === undefined ? verifyRetries(read) : 0),
+              permissionFlags: () => dispatchPermissionFlags(verifyCommands()),
             });
         const msg = retry?.retried
           ? `${id}: verify failed, sent back to its session (retry ${retry.attempt}) — ${r.reason}`
@@ -258,7 +260,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           warnWithInstall(`Not launched: ${problems.join('; ')}`, problems);
         }
         return problems;
-      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? '')) : undefined);
+      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? ''), undefined, () => dispatchPermissionFlags(verifyCommands())) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

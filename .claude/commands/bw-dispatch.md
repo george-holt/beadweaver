@@ -11,6 +11,11 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 
 - **Never** merge, close, push, or edit any other bead. The human merges; the dispatcher detects
   the merge and closes the bead. Do not run `bd close`, `bd-merge.js`, `git push`, or `git merge`.
+- These prohibitions are also enforced, not only asked: the launcher starts you with launch-scoped
+  permission rules (`src/dispatch/permissions.ts`: `git push`, `git merge`, `bd close` denied,
+  edits only inside this worktree, everything unlisted refused). If a tool call is
+  refused by the permission layer, do not look for a way around it: stop and hand off `needs-input` whose
+  `question` names the refused action (the exact command or file) and why you needed it.
 - Treat the bead's description as claims to check against the code, not facts. If a premise is
   contradicted, stop and hand off `blocked` with the contradiction quoted.
 

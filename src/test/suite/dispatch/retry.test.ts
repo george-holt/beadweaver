@@ -50,6 +50,7 @@ function setup(issue: Issue, retries = 1) {
       started.push({ id, command, cwd });
     },
     retries: () => retries,
+    permissionFlags: () => '--PERMS',
   };
   return { issue, log, started, deps };
 }
@@ -61,7 +62,7 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.deepStrictEqual(r, { retried: true, attempt: 1 });
     assert.strictEqual(started.length, 1);
     assert.strictEqual(started[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
-    assert.match(started[0].command, new RegExp(`^claude -p --resume ${SESSION} "`));
+    assert.match(started[0].command, new RegExp(`^claude -p --PERMS --resume ${SESSION} "`));
     assert.match(started[0].command, /npm test/);
     assert.match(started[0].command, /2 failing/);
   });

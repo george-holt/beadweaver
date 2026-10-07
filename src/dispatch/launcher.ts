@@ -11,6 +11,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { dispatchPermissionFlags } from './permissions';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
 import {
   DISPATCH_COMMAND,
@@ -89,6 +90,8 @@ export class Launcher {
     private readonly workspaces: BeadWorkspaces,
     /** The id handed to `claude --session-id`; recorded before the session starts. */
     private readonly newSessionId: () => string = randomUUID,
+    /** The launch-scoped permission flags (src/dispatch/permissions.ts); the extension adds the configured build commands. */
+    private readonly permissionFlags: () => string = () => dispatchPermissionFlags([]),
   ) {}
 
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
@@ -209,18 +212,18 @@ export class Launcher {
   }
 
   /**
-   * The session command line: the override with `{id}` (and `{session}`) substituted, else a
+   * The session command line: the override with `{id}` (and `{session}`, `{permissions}`) substituted, else a
    * background `claude -p` running /bw-dispatch under the chosen session id. Both are already safe.
    * A relaunch (still interactive, until bw-rdcs.8) passes no session id.
    */
   private commandFor(id: string, sessionId?: string): string {
     const override = this.sessionCommand();
     if (override !== undefined) {
-      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '');
+      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags());
     }
     return sessionId === undefined
       ? `claude "/${DISPATCH_COMMAND} ${id}"`
-      : `claude -p --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}"`;
+      : `claude -p ${this.permissionFlags()} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}"`;
   }
 
   private async doTakeover(id: string): Promise<TakeoverResult> {

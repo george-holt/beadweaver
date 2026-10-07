@@ -12,4 +12,13 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.deepStrictEqual(runs.filter((l) => /bd-claim\.js|bd-session-release\.js/.test(l) && !/never/i.test(l)), []);
     assert.match(text, /Never run `bd-claim\.js` or `bd-session-release\.js`/);
   });
+
+  test('a permission refusal is handed off as needs-input naming the refused action (bw-napf AC5)', () => {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /refused by the permission layer/i);
+    assert.match(text, /needs-input/);
+    assert.match(text, /name(s|d)? the (refused )?(action|command)/i);
+    // The prompt rule is now backed by launch flags: it must say so, not claim to be the only enforcement.
+    assert.match(text, /permissions.ts|launch-scoped/i);
+  });
 });

@@ -132,11 +132,11 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   exist); write `dispatch-running`; set status `in_progress`; record metadata `git_branch`,
   `git_worktree_path` and `dispatch_session` (the id the launcher chose and passes as
   `claude --session-id`; nothing in this path clears it); then start the session as a **background
-  process, no terminal and no window**: `claude -p --session-id <uuid> "/bw-dispatch <id>"` in the
+  process, no terminal and no window**: `claude -p <permission flags> --session-id <uuid> "/bw-dispatch <id>"` in the
   worktree (`claude --help`: `-p, --print` "Print response and exit", `--session-id <uuid>`
   "Use a specific session ID"). If anything after the label write throws, the label is removed and
   the status set back to `open`. `beadweaver.lite.sessionCommand` still replaces the whole command
-  (`{id}` and `{session}` substituted) and runs the same way, as a background process.
+  (`{id}` and `{session}` substituted; `{permissions}` for the [permission flags](#permissions-bw-napf)) and runs the same way, as a background process.
 - **When the process exits** (any exit code, or failing to start), the registry reports the session
   ended — no shell integration or closed terminal is involved. The extension then **pushes the bead
   branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a failed push is
@@ -294,13 +294,50 @@ Not covered: the merge queue's failed re-check still goes straight to Stuck (it 
 contract is unchanged). Limit: the retry is issued by the extension host, so a session that ends while VS Code is closed
 is verified, and retried, only when the bead is next seen by a running extension.
 
+## Permissions (bw-napf)
+
+A dispatched session is started with an explicit permission set, passed by the launcher on the
+command line ([permissions.ts](../../src/dispatch/permissions.ts)) because only the launch knows a
+session is dispatched: a project `.claude/settings.json` would also bind manual `/bead` sessions,
+which push under the Autonomous-local profile ([placement rule](../decisions/process.md)). The same
+flags go on the first launch (`claude -p ... --session-id`) and on a verify retry
+(`claude -p ... --resume`); a manual session passes none and is unaffected. This supersedes the
+prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates it.
+
+- `--permission-mode dontAsk`: any action not allowed is refused instead of prompted (a headless
+  `-p` session cannot prompt).
+- `--disallowedTools`: `Bash(git push:*)`, `Bash(git merge:*)`, `Bash(bd close:*)`. A deny wins over any
+  allow, including the user's global settings and a configured build command.
+- `--allowedTools`: `Read`, `Glob`, `Grep`; `Edit(./**)` and `Write(./**)` (relative to the launch
+  directory, the bead's worktree, so an edit anywhere else is refused); read-only git plus `git add`
+  and `git commit`; `bd show/list/ready`; `node scripts/dispatch/handoff.js`; and each
+  `beadweaver.lite.verifyCommands` entry (exact and with arguments; an entry that is not shell-inert
+  is left out, so refused). Writes to other beads are refused by omission: only the handoff script
+  writes the bead.
+- `beadweaver.lite.sessionCommand` receives the flags only where it contains `{permissions}`.
+- **A refusal surfaces as `needs-input`.** The refused call returns a denial to the model (the JSON
+  result's `permission_denials` lists it); `bw-dispatch.md` tells the session to stop and hand off
+  `needs-input` whose `question` names the refused action. There is no dispatcher-side parsing of
+  denials: the mechanism is the denial message plus that prompt rule, verified end to end (below).
+- Not covered: the interactive relaunch of an answered bead still starts plain `claude` (a human
+  is attached there, and bw-rdcs.8 replaces it).
+
+Verified against Claude Code 2.1.292 (`claude --help`: `--permission-mode <mode>` choices include
+`dontAsk`; `--allowedTools`/`--disallowedTools` "Comma or space-separated list of tool names";
+`--settings` not needed). In a scratch directory, `claude -p --permission-mode dontAsk --allowedTools
+... "Bash(git push *)" --disallowedTools "Bash(git push:*)" ... --output-format json` with a prompt to run
+`git push origin main`: `permission_denials` was `["Bash:git push origin main"]` and the result was
+`needs-input: git push origin main because the permission layer denied it`; a `Write` to a path outside
+the directory was likewise in `permission_denials`, and the in-directory write succeeded.
+
 ## Merge mode
 
 *Refinement of v2* ([decision](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
 A setting, per project with a per-bead override; values:
 
 - **`human`** (default). The session stops at `dispatch-needs-merge`: no merge, close, push, or
-  edits to other beads. The human merges; the dispatcher detects the merge on `main` and closes
+  edits to other beads. Enforced by [launch-scoped permission
+  rules](#permissions-bw-napf) on the dispatched session, not only by the prompt in `bw-dispatch.md`. The human merges; the dispatcher detects the merge on `main` and closes
   the bead only if it was `dispatch-needs-merge` (verify passed) — see
   [Lifecycle](#lifecycle). This answers v2's open question "is auto-closing acceptable?":
   yes, behind that condition (user, 2026-10-03).

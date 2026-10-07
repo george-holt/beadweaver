@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { Issue } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_RETRY_COUNT, META_SLING, decodeSling } from '../../../dispatch/conventions';
 import { BeadWorkspaces, Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
@@ -159,8 +160,24 @@ suite('Launcher.launch', () => {
     await launcher.launch('bw-a');
     assert.deepStrictEqual(terminals.opened, []);
     assert.deepStrictEqual(terminals.started, [
-      { id: 'bw-a', command: 'claude -p --session-id 00000000-0000-4000-8000-000000000001 "/bw-dispatch bw-a"', cwd: 'C:/repo/.beads/worktrees/bw-a' },
+      { id: 'bw-a', command: `claude -p ${dispatchPermissionFlags([])} --session-id 00000000-0000-4000-8000-000000000001 "/bw-dispatch bw-a"`, cwd: 'C:/repo/.beads/worktrees/bw-a' },
     ]);
+  });
+
+  test('the permission flags come from the launcher setting (build commands included) and precede the prompt (bw-napf)', async () => {
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS');
+    await launcher.launch('bw-a');
+    assert.strictEqual(terminals.started[0].command, 'claude -p --PERMS --session-id sid "/bw-dispatch bw-a"');
+  });
+
+  test('a custom session command places the flags with {permissions}; without the placeholder it gets none (bw-napf)', async () => {
+    const withIt = setup([bead('bw-a')], 2, () => [], () => 'mycl {permissions} --sid {session} {id}');
+    await withIt.launcher.launch('bw-a');
+    assert.strictEqual(withIt.terminals.started[0].command, `mycl ${dispatchPermissionFlags([])} --sid 00000000-0000-4000-8000-000000000001 bw-a`);
+    const without = setup([bead('bw-a')], 2, () => [], () => 'mycl {id}');
+    await without.launcher.launch('bw-a');
+    assert.strictEqual(without.terminals.started[0].command, 'mycl bw-a');
   });
 
   test('sling resets the retry count: a bead slung again starts with a full retry budget (bw-rdcs.5 AC4)', async () => {

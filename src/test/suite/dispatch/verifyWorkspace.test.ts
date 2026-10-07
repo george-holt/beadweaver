@@ -253,6 +253,7 @@ suite('verifyFinishedSession', () => {
     backend: backendOf(issue),
     startProcess: (_id: string, command: string) => void started.push(command),
     retries: () => budget,
+    permissionFlags: () => '',
   });
 
   test('chain: fail -> retry -> the resumed session fixes it -> awaiting merge, count 1 (bw-rdcs.5 AC1, AC4)', async () => {
