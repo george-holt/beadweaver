@@ -1,0 +1,1009 @@
+{
+ "exported": "2026-10-06",
+ "exportedAt": "2026-10-06T15:00",
+ "source": "synthetic scenario (design brief rev 3)",
+ "prefix": "bw-",
+ "summary": {
+  "maxSessions": 30,
+  "slotsUsed": 4,
+  "byState": {
+   "epic": 3,
+   "closed": 3,
+   "running": 2,
+   "retrying": 1,
+   "needs-input": 1,
+   "awaiting-merge": 1,
+   "queued": 2,
+   "ready": 19,
+   "waiting": 14,
+   "gated": 7,
+   "failed": 1,
+   "merging": 1,
+   "session-lost": 1,
+   "yours": 2,
+   "cleanup-pending": 1,
+   "outside": 1,
+   "draft": 1,
+   "deferred": 1
+  },
+  "blocked1": 12,
+  "blocked2plus": 2
+ },
+ "beads": [
+  {
+   "i": "acct",
+   "s": "o",
+   "y": "epic",
+   "t": "Accounts and sign-in",
+   "p": 1,
+   "status": "open",
+   "state": "epic",
+   "c": "2026-09-27T15:00",
+   "u": "2026-10-06T14:00"
+  },
+  {
+   "i": "acct.1",
+   "s": "c",
+   "y": "task",
+   "e": "acct",
+   "t": "Password hashing with argon2",
+   "status": "closed",
+   "state": "closed"
+  },
+  {
+   "i": "acct.2",
+   "s": "c",
+   "y": "task",
+   "e": "acct",
+   "t": "Sign-up form validation",
+   "status": "closed",
+   "state": "closed"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.3",
+   "e": "acct",
+   "t": "Email verification links",
+   "s": "o",
+   "status": "in_progress",
+   "state": "running",
+   "l": [
+    "dispatch-running"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "session": {
+    "id": "5e551011-0000-4000-8000-000000000001",
+    "name": null,
+    "startedAt": "2026-10-06T14:37",
+    "lastActivityAt": "2026-10-06T15:00",
+    "working": true,
+    "phase": "implementing"
+   }
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.4",
+   "e": "acct",
+   "t": "Rate-limit failed sign-ins",
+   "s": "o",
+   "status": "in_progress",
+   "state": "retrying",
+   "l": [
+    "dispatch-retrying"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "retries": {
+    "used": 1,
+    "budget": 1
+   },
+   "why": "verify failed: 2 of 148 tests failing in auth/rateLimit.test.ts; sent back to the session",
+   "session": {
+    "id": "5e551011-0000-4000-8000-000000000002",
+    "name": null,
+    "startedAt": "2026-10-06T13:49",
+    "lastActivityAt": "2026-10-06T14:59",
+    "working": true,
+    "phase": "fixing a failed check"
+   }
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.5",
+   "e": "acct",
+   "t": "Session timeout policy",
+   "s": "o",
+   "status": "in_progress",
+   "state": "needs-input",
+   "l": [
+    "dispatch-needs-input"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "why": "question: \"Should idle timeout reset on background API calls, or only on user interaction?\"",
+   "session": {
+    "id": "5e551011-0000-4000-8000-000000000003",
+    "name": null,
+    "startedAt": "2026-10-06T12:40",
+    "endedAt": "2026-10-06T14:08",
+    "resumable": true
+   }
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.6",
+   "e": "acct",
+   "t": "Remember-me cookie",
+   "s": "o",
+   "status": "in_progress",
+   "state": "awaiting-merge",
+   "l": [
+    "dispatch-needs-merge"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "why": "verified: build clean, 151 tests passing, 4 acceptance criteria evidenced; +212 −31 in 6 files",
+   "session": {
+    "id": "5e551011-0000-4000-8000-000000000004",
+    "name": null,
+    "startedAt": "2026-10-06T10:00",
+    "endedAt": "2026-10-06T14:25",
+    "resumable": true
+   }
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.7",
+   "e": "acct",
+   "t": "Account deletion flow",
+   "s": "o",
+   "status": "in_progress",
+   "state": "queued",
+   "l": [
+    "dispatch-queued"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "queuedAt": "2026-10-06T14:56"
+  },
+  {
+   "y": "task",
+   "p": 1,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.8",
+   "e": "acct",
+   "t": "Two-factor setup screen",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.9",
+   "e": "acct",
+   "t": "Audit log for sign-ins",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.10",
+   "e": "acct",
+   "t": "Lockout notification email",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.11",
+   "e": "acct",
+   "t": "Resend verification email",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "acct.3"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.12",
+   "e": "acct",
+   "t": "Idle-session warning banner",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "acct.5"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.13",
+   "e": "acct",
+   "t": "Sign-in settings page",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "acct.11",
+    "acct.6"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "acct.14",
+   "e": "acct",
+   "t": "SSO with SAML",
+   "s": "o",
+   "status": "open",
+   "state": "gated",
+   "gate": "no acceptance criteria"
+  },
+  {
+   "i": "rep",
+   "s": "o",
+   "y": "epic",
+   "t": "Reporting exports",
+   "p": 2,
+   "status": "open",
+   "state": "epic",
+   "c": "2026-09-27T15:00",
+   "u": "2026-10-06T14:00"
+  },
+  {
+   "i": "rep.1",
+   "s": "c",
+   "y": "task",
+   "e": "rep",
+   "t": "CSV writer",
+   "status": "closed",
+   "state": "closed"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.2",
+   "e": "rep",
+   "t": "Excel export",
+   "s": "o",
+   "status": "in_progress",
+   "state": "running",
+   "l": [
+    "dispatch-running"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "stalled": true,
+   "why": "no file activity for 34 minutes (stall threshold 30)",
+   "session": {
+    "id": "5e551011-0000-4000-8000-000000000005",
+    "name": null,
+    "startedAt": "2026-10-06T13:25",
+    "lastActivityAt": "2026-10-06T14:26",
+    "working": false,
+    "phase": "implementing"
+   }
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.3",
+   "e": "rep",
+   "t": "Scheduled report emails",
+   "s": "o",
+   "status": "in_progress",
+   "state": "failed",
+   "l": [
+    "dispatch-failed"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "retries": {
+    "used": 1,
+    "budget": 1
+   },
+   "why": "stuck: verify failed twice — scheduler tests time out in CI-like checkout",
+   "session": {
+    "id": "5e551011-0000-4000-8000-000000000006",
+    "name": null,
+    "startedAt": "2026-10-06T08:20",
+    "endedAt": "2026-10-06T12:00",
+    "resumable": true
+   }
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.4",
+   "e": "rep",
+   "t": "Column picker for exports",
+   "s": "o",
+   "status": "in_progress",
+   "state": "merging",
+   "l": [
+    "dispatch-merging"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "mergeQueue": {
+    "position": 1,
+    "of": 1
+   }
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.5",
+   "e": "rep",
+   "t": "PDF export",
+   "s": "o",
+   "status": "in_progress",
+   "state": "session-lost",
+   "l": [
+    "dispatch-running"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "why": "labelled running, but its process is gone (VS Code was restarted)",
+   "session": {
+    "id": "5e551011-0000-4000-8000-000000000007",
+    "name": null,
+    "startedAt": "2026-10-06T10:40",
+    "lost": true
+   }
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.6",
+   "e": "rep",
+   "t": "Export file naming",
+   "s": "o",
+   "status": "in_progress",
+   "state": "yours",
+   "l": [
+    "dispatch-human"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "takenOverAt": "2026-10-06T11:40"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.7",
+   "e": "rep",
+   "t": "Export progress indicator",
+   "s": "o",
+   "status": "in_progress",
+   "state": "queued",
+   "l": [
+    "dispatch-queued"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "queuedAt": "2026-10-06T14:58"
+  },
+  {
+   "y": "task",
+   "p": 1,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.8",
+   "e": "rep",
+   "t": "Date-range filter",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.9",
+   "e": "rep",
+   "t": "Export history list",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.10",
+   "e": "rep",
+   "t": "Timezone handling in exports",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 3,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.11",
+   "e": "rep",
+   "t": "Large export streaming",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.12",
+   "e": "rep",
+   "t": "Export permissions check",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.13",
+   "e": "rep",
+   "t": "Report email unsubscribe",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "rep.3"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.14",
+   "e": "rep",
+   "t": "Saved column presets",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "rep.4"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.15",
+   "e": "rep",
+   "t": "Download link expiry",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "rep.6"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.16",
+   "e": "rep",
+   "t": "Unsubscribe audit trail",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "rep.13"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.17",
+   "e": "rep",
+   "t": "Export format chooser",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "rep.2",
+    "rep.5"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.18",
+   "e": "rep",
+   "t": "Branded report templates",
+   "s": "o",
+   "status": "open",
+   "state": "gated",
+   "l": [
+    "needs-design"
+   ],
+   "gate": "gate label: needs-design"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "rep.19",
+   "e": "rep",
+   "t": "Export to Google Sheets",
+   "s": "o",
+   "status": "open",
+   "state": "gated",
+   "gate": "no acceptance criteria"
+  },
+  {
+   "i": "rep.20",
+   "s": "c",
+   "y": "task",
+   "e": "rep",
+   "t": "JSON export",
+   "status": "closed",
+   "state": "cleanup-pending",
+   "l": [
+    "dispatch-cleanup-pending"
+   ],
+   "w": 1,
+   "why": "merged as 3f9c2a1, but its worktree .beads/worktrees/bw-rep.20 is still there"
+  },
+  {
+   "i": "srch",
+   "s": "o",
+   "y": "epic",
+   "t": "Search",
+   "p": 2,
+   "status": "open",
+   "state": "epic",
+   "c": "2026-09-27T15:00",
+   "u": "2026-10-06T14:00"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-01T15:00",
+   "i": "srch.1",
+   "e": "srch",
+   "t": "Search index schema",
+   "s": "o",
+   "status": "in_progress",
+   "state": "yours",
+   "l": [
+    "dispatch-human"
+   ],
+   "st": "2026-10-05",
+   "w": 1,
+   "stale": true,
+   "takenOverAt": "2026-10-01T15:00"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.2",
+   "e": "srch",
+   "t": "Tokenizer for CJK text",
+   "s": "o",
+   "status": "in_progress",
+   "state": "outside",
+   "st": "2026-10-04",
+   "why": "in progress, but not started by Beadweaver (no dispatch label)"
+  },
+  {
+   "y": "task",
+   "p": 1,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.3",
+   "e": "srch",
+   "t": "Search box component",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.4",
+   "e": "srch",
+   "t": "Result highlighting",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.5",
+   "e": "srch",
+   "t": "Search keyboard shortcuts",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.6",
+   "e": "srch",
+   "t": "Recent searches",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.7",
+   "e": "srch",
+   "t": "Empty-result suggestions",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.8",
+   "e": "srch",
+   "t": "Search analytics events",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.9",
+   "e": "srch",
+   "t": "Search result pagination",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.10",
+   "e": "srch",
+   "t": "Reindex on schema change",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "srch.1"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.11",
+   "e": "srch",
+   "t": "Language detection",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "srch.2"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.12",
+   "e": "srch",
+   "t": "Incremental indexing",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "srch.10"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.13",
+   "e": "srch",
+   "t": "Per-language ranking",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "srch.11"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.14",
+   "e": "srch",
+   "t": "Search filters sidebar",
+   "s": "o",
+   "status": "open",
+   "state": "gated",
+   "l": [
+    "needs-design"
+   ],
+   "gate": "gate label: needs-design"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.15",
+   "e": "srch",
+   "t": "Fuzzy matching",
+   "s": "o",
+   "status": "open",
+   "state": "gated",
+   "gate": "no acceptance criteria"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.16",
+   "e": "srch",
+   "t": "Synonyms",
+   "s": "o",
+   "status": "open",
+   "state": "gated",
+   "gate": "no acceptance criteria"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.17",
+   "e": "srch",
+   "t": "Voice search",
+   "s": "o",
+   "status": "open",
+   "state": "draft",
+   "l": [
+    "draft"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "srch.18",
+   "e": "srch",
+   "t": "Search in attachments",
+   "s": "o",
+   "status": "deferred",
+   "state": "deferred",
+   "deferUntil": "2026-11-01"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "misc.1",
+   "t": "Upgrade the test runner",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 1,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "misc.2",
+   "t": "Fix flaky clock test",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 3,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "misc.3",
+   "t": "Lint rule for unused exports",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 3,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "misc.4",
+   "t": "README quick start",
+   "s": "o",
+   "status": "open",
+   "state": "ready"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "misc.5",
+   "t": "Telemetry opt-in",
+   "s": "o",
+   "status": "open",
+   "state": "gated",
+   "gate": "no acceptance criteria"
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "misc.6",
+   "t": "Remove old test runner config",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "misc.1"
+   ]
+  },
+  {
+   "y": "task",
+   "p": 2,
+   "a": 1,
+   "c": "2026-09-30T15:00",
+   "u": "2026-10-06T13:30",
+   "i": "misc.7",
+   "t": "Deleted-account data purge job",
+   "s": "o",
+   "status": "open",
+   "state": "waiting",
+   "b": [
+    "acct.7"
+   ]
+  }
+ ]
+}

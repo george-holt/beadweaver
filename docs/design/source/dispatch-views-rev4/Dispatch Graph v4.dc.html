@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.36/dist/codicon.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>body{margin:0;background:oklch(0.93 0.005 80);color:oklch(0.22 0.01 80)}a{color:#005fb8}a:hover{color:#004a8f}@keyframes bwBreathe{0%,100%{opacity:.2}50%{opacity:1}}@keyframes bwDrift{from{transform:translateX(-100%)}to{transform:translateX(167%)}}@keyframes bwSpin{to{transform:rotate(360deg)}}@keyframes bwWave{from{transform:translateX(-50%)}to{transform:translateX(0)}}</style>
+</helmet>
+<section id="4" data-screen-label="Planning sessions" style="padding:56px 56px 0;display:flex;flex-direction:column;gap:24px;width:max-content;font-family:'IBM Plex Sans',sans-serif">
+  <div style="display:flex;flex-direction:column;gap:8px;max-width:1400px">
+    <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.06em;color:oklch(0.5 0.01 80)">TURN 4 · PLANNING SESSIONS</span>
+    <span style="font:600 30px/1.2 'IBM Plex Sans'">Planning keeps the runway full</span>
+    <span style="font-size:16px;line-height:1.5;color:oklch(0.38 0.01 80);max-width:1100px;text-wrap:pretty">Slinging spends the ready beads; planning makes more of them. Planning is a second kind of session with the same visual grammar: system blue while it works, red with a 2px border when it needs you. It lives in the Needs planning band, because it still has no "when". <b style="font-weight:600">To try it:</b> right-click a card in a Needs planning band and choose Plan · Deep, or hover the card and press P. SSO with SAML (Accounts) and Search filters sidebar (Search) produce a spec document; the rest ask inline.</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,330px));gap:20px">
+    <div id="4a" style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">4a · STATES</span>
+      <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.4;color:oklch(0.3 0.01 80)">
+        <span style="display:grid;grid-template-columns:16px auto minmax(0,1fr);gap:8px;align-items:baseline"><i class="codicon codicon-clock" style="color:#1a85ff"></i><b style="font-weight:600;white-space:nowrap">Plan queued</b><span style="color:oklch(0.5 0.01 80);min-width:0;text-wrap:pretty">dashed · planning pool full</span></span>
+        <span style="display:grid;grid-template-columns:16px auto minmax(0,1fr);gap:8px;align-items:baseline"><i class="codicon codicon-sync" style="color:#1a85ff"></i><b style="font-weight:600;white-space:nowrap">Planning · deep</b><span style="color:oklch(0.5 0.01 80);min-width:0;text-wrap:pretty">glance · breathes</span></span>
+        <span style="display:grid;grid-template-columns:16px auto minmax(0,1fr);gap:8px;align-items:baseline"><i class="codicon codicon-question" style="color:#e51400"></i><b style="font-weight:600;white-space:nowrap">3 plan questions</b><span style="color:oklch(0.5 0.01 80);min-width:0;text-wrap:pretty">act now · blocks</span></span>
+        <span style="display:grid;grid-template-columns:16px auto minmax(0,1fr);gap:8px;align-items:baseline"><i class="codicon codicon-checklist" style="color:#e51400"></i><b style="font-weight:600;white-space:nowrap">Plan to review</b><span style="color:oklch(0.5 0.01 80);min-width:0;text-wrap:pretty">act now</span></span>
+        <span style="display:grid;grid-template-columns:16px auto minmax(0,1fr);gap:8px;align-items:baseline"><i class="codicon codicon-circle-large-outline" style="color:#388a34"></i><b style="font-weight:600;white-space:nowrap">Ready</b><span style="color:oklch(0.5 0.01 80);min-width:0;text-wrap:pretty">after Approve Plan</span></span>
+      </div>
+      <span style="font-size:12px;line-height:1.5;color:oklch(0.45 0.01 80);text-wrap:pretty">New labels: <span style="font-family:'IBM Plex Mono'">dispatch-planning</span>, <span style="font-family:'IBM Plex Mono'">dispatch-plan-input</span>, <span style="font-family:'IBM Plex Mono'">dispatch-plan-review</span>. Plan queued reuses dispatch-planning with a wait reason. Send Back returns a plan to Planning with your note; Cancel Plan restores the bead's earlier state.</span>
+    </div>
+    <div id="4b" style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">4b · TWO ANSWER FORMATS</span>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.3 0.01 80);text-wrap:pretty"><b style="font-weight:600">Inline:</b> up to 3 short questions with fixed options are answered as chips, right in Peek. <b style="font-weight:600">Spec document:</b> used when there are more than 3 questions, any open-ended one, or a design or decision gate. The planner writes <span style="font-family:'IBM Plex Mono';font-size:12px">.beads/plans/&lt;id&gt;.md</span> with each question as a callout. It opens as an editor tab where you answer in place, and the same file becomes the plan you review.</span>
+    </div>
+    <div id="4c" style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">4c · PROFILES</span>
+      <div style="display:flex;flex-direction:column;gap:6px;font-family:'Segoe UI',system-ui,sans-serif;font-size:12px">
+        <div style="display:flex;flex-direction:column;gap:2px;padding:8px 10px;background:#fff;border:1px solid #e0e0e0;border-radius:6px"><b style="font-weight:600;font-size:13px">Deep plan · P</b><span style="color:#616161">Opus · high effort · planner agent · ≤ 3% of week</span></div>
+        <div style="display:flex;flex-direction:column;gap:2px;padding:8px 10px;background:#fff;border:1px solid #e0e0e0;border-radius:6px"><b style="font-weight:600;font-size:13px">Quick plan</b><span style="color:#616161">Sonnet · medium effort · planner agent · ≤ 1% of week</span></div>
+      </div>
+      <span style="font-size:12px;line-height:1.5;color:oklch(0.45 0.01 80);text-wrap:pretty">A profile sets the model, effort, agent prompt and a spend cap per plan. You left this open, so I picked those four. Profiles are named in settings, and the menu shows each as a Plan · &lt;name&gt; verb.</span>
+    </div>
+    <div id="4d" style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">4d · LIMITS (YOUR CALLS)</span>
+      <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:13px;line-height:1.45;color:oklch(0.3 0.01 80)">
+        <li><b style="font-weight:600">Manual:</b> planning starts only when you press Plan, or Plan N on a band.</li>
+        <li><b style="font-weight:600">Runway in ready beads:</b> when fewer than 10 are ready, the bands say "Runway low".</li>
+        <li><b style="font-weight:600">Separate planning pool:</b> 2 at once. Extra plans queue. The pools chip shows Planning n/2.</li>
+        <li><b style="font-weight:600">Questions block:</b> planning pauses until every question is answered.</li>
+        <li><b style="font-weight:600">Review cap 5:</b> with 5 plans waiting on you, Plan is refused with a notice.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+<section id="3" data-screen-label="Capacity, not slots" style="padding:56px 56px 0;display:flex;flex-direction:column;gap:24px;width:max-content;font-family:'IBM Plex Sans',sans-serif">
+  <div style="display:flex;flex-direction:column;gap:8px;max-width:1400px">
+    <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.06em;color:oklch(0.5 0.01 80)">TURN 3 · CAPACITY</span>
+    <span style="font:600 30px/1.2 'IBM Plex Sans'">Budget, not slots</span>
+    <span style="font-size:16px;line-height:1.5;color:oklch(0.38 0.01 80);max-width:1100px;text-wrap:pretty">Slots counted sessions, which is not compute. The dispatcher now spends a budget measured in the plan's own units, and keeps the most it can use on track without touching your reserve. Concurrency still exists, but it becomes <b style="font-weight:600">pools</b>: limits on real things, like sessions you can review, a GPU, or a test cluster.</span>
+  </div>
+
+  <div id="3a" style="display:grid;grid-template-columns:repeat(2,minmax(0,640px));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:18px;padding:22px;background:#ffffff;border-radius:10px;font-family:'Segoe UI',system-ui,sans-serif;color:#2b2b2b">
+      <div style="display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap"><span style="font:600 12px 'IBM Plex Mono';padding:2px 7px;border-radius:4px;background:oklch(0.22 0.01 80);color:#fff">3a</span><span style="font-size:16px;font-weight:600;white-space:nowrap">Subscription · Pro and Max</span><span style="font-size:12px;color:#616161">the dispatcher reads the same percentages as Claude's usage view</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:baseline;gap:8px;font-size:13px;white-space:nowrap"><span style="font-weight:600;flex:none">This window</span><span style="color:#616161;min-width:0;overflow:hidden;text-overflow:ellipsis">5 hours, rolling</span><span style="flex:1"></span><span style="font-weight:600">46%</span><span style="color:#616161">used</span></div>
+        <div style="position:relative;height:10px;border-radius:5px;background:#e6e6e6;overflow:hidden"><span style="position:absolute;left:0;top:0;bottom:0;width:46%;background:#1a85ff"></span><span style="position:absolute;left:46%;top:0;bottom:0;width:26%;background:color-mix(in srgb,#1a85ff 35%,#e6e6e6)"></span><span style="position:absolute;right:0;top:0;bottom:0;width:15%;box-sizing:border-box;border-left:2px solid #616161;background:#ffffff"></span></div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#616161"><span style="flex:none;white-space:nowrap">Resets 17:10 · in 2h 10m</span><span style="flex:1"></span><i class="codicon codicon-warning" style="font-size:14px;color:#bf8803"></i><span style="color:#2b2b2b;text-align:right;text-wrap:pretty">13% will expire unused at this pace. Sling 3 more to use it.</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:baseline;gap:8px;font-size:13px;white-space:nowrap"><span style="font-weight:600;flex:none">This week</span><span style="color:#616161;min-width:0;overflow:hidden;text-overflow:ellipsis">all models</span><span style="flex:1"></span><span style="font-weight:600">62%</span><span style="color:#616161">used</span></div>
+        <div style="position:relative;height:10px;border-radius:5px;background:#e6e6e6;overflow:visible"><span style="position:absolute;left:0;top:0;bottom:0;width:62%;background:#1a85ff;border-radius:5px 0 0 5px"></span><span style="position:absolute;left:62%;top:0;bottom:0;width:9%;background:color-mix(in srgb,#1a85ff 35%,#e6e6e6)"></span><span style="position:absolute;right:0;top:0;bottom:0;width:10%;box-sizing:border-box;border-left:2px solid #616161;background:#ffffff;border-radius:0 5px 5px 0"></span><span style="position:absolute;left:71%;top:-4px;bottom:-4px;width:2px;background:#2b2b2b"></span></div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#616161"><span style="flex:none;white-space:nowrap">Day 5 of 7 · resets Thu 09:00</span><span style="flex:1"></span><i class="codicon codicon-check" style="font-size:14px;color:#388a34"></i><span style="color:#2b2b2b;text-align:right;text-wrap:pretty">9% under pace. Room to push.</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:baseline;gap:8px;font-size:13px;white-space:nowrap"><span style="font-weight:600;flex:none">Heavier models</span><span style="color:#616161;min-width:0;overflow:hidden;text-overflow:ellipsis">Max only · second weekly cap</span><span style="flex:1"></span><span style="font-weight:600">40%</span><span style="color:#616161">used</span></div>
+        <div style="position:relative;height:10px;border-radius:5px;background:#e6e6e6;overflow:visible"><span style="position:absolute;left:0;top:0;bottom:0;width:40%;background:#1a85ff;border-radius:5px 0 0 5px"></span><span style="position:absolute;right:0;top:0;bottom:0;width:10%;box-sizing:border-box;border-left:2px solid #616161;background:#ffffff;border-radius:0 5px 5px 0"></span><span style="position:absolute;left:71%;top:-4px;bottom:-4px;width:2px;background:#2b2b2b"></span></div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#616161"><span style="flex:none;white-space:nowrap">Planning and hard beads route here</span><span style="flex:1"></span><span style="color:#2b2b2b;text-align:right;text-wrap:pretty">31% under pace. Opus is cheap this week.</span></div>
+      </div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#616161;padding-top:10px;border-top:1px solid #ececec">
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;height:8px;border-radius:2px;background:#1a85ff"></span>used</span>
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;height:8px;border-radius:2px;background:color-mix(in srgb,#1a85ff 35%,#e6e6e6)"></span>projected by reset</span>
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:14px;height:8px;box-sizing:border-box;border-left:2px solid #616161;background:#fff;outline:1px solid #e6e6e6"></span>your reserve</span>
+        <span style="display:flex;align-items:center;gap:5px"><span style="width:2px;height:12px;background:#2b2b2b"></span>pace (even spend to reset)</span>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:18px;padding:22px;background:#ffffff;border-radius:10px;font-family:'Segoe UI',system-ui,sans-serif;color:#2b2b2b">
+      <div style="display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap"><span style="font:600 12px 'IBM Plex Mono';padding:2px 7px;border-radius:4px;background:oklch(0.22 0.01 80);color:#fff">3b</span><span style="font-size:16px;font-weight:600;white-space:nowrap">API · pay as you go</span><span style="font-size:12px;color:#616161">the same meter, in dollars and tokens</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:baseline;gap:8px;font-size:13px;white-space:nowrap"><span style="font-weight:600;flex:none">This month</span><span style="color:#616161;min-width:0;overflow:hidden;text-overflow:ellipsis">your budget, not a hard cap</span><span style="flex:1"></span><span style="font-weight:600">$412</span><span style="color:#616161">of $600</span></div>
+        <div style="position:relative;height:10px;border-radius:5px;background:#e6e6e6;overflow:visible"><span style="position:absolute;left:0;top:0;bottom:0;width:68.7%;background:#1a85ff;border-radius:5px 0 0 5px"></span><span style="position:absolute;right:0;top:0;bottom:0;width:8%;box-sizing:border-box;border-left:2px solid #616161;background:#ffffff;border-radius:0 5px 5px 0"></span><span style="position:absolute;left:64.5%;top:-4px;bottom:-4px;width:2px;background:#2b2b2b"></span></div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#616161"><span style="flex:none;white-space:nowrap">Day 20 of 31</span><span style="flex:1"></span><i class="codicon codicon-arrow-down" style="font-size:14px;color:#bf8803"></i><span style="color:#2b2b2b;text-align:right;text-wrap:pretty">4% ahead of pace. Routing to Sonnet until back on pace.</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:baseline;gap:8px;font-size:13px;white-space:nowrap"><span style="font-weight:600;flex:none">Rate limit</span><span style="color:#616161;min-width:0;overflow:hidden;text-overflow:ellipsis">tokens per minute, moment to moment</span><span style="flex:1"></span><span style="font-weight:600">380k</span><span style="color:#616161">of 800k</span></div>
+        <div style="position:relative;height:10px;border-radius:5px;background:#e6e6e6;overflow:hidden"><span style="position:absolute;left:0;top:0;bottom:0;width:47.5%;background:#1a85ff"></span></div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#616161"><span style="flex:none;white-space:nowrap">A throttle, not a budget. Sessions back off and retry on their own.</span></div>
+      </div>
+      <span style="font-size:13px;line-height:1.55;color:#3b3b3b;text-wrap:pretty;padding-top:10px;border-top:1px solid #ececec">A subscription expires unused capacity every window, so its rule is "use it or lose it". An API budget doesn't expire, so its rule is "spend evenly to the end of the month". The same meter shows both: used, projected, reserve, pace.</span>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,310px));gap:20px">
+    <div id="3c" style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">3c · THE DISPATCHER'S RULE</span>
+      <ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.45;color:oklch(0.3 0.01 80)">
+        <li>Never spend into a reserve.</li>
+        <li>Stay at or under the weekly pace line.</li>
+        <li>Within that, fill the current window before it resets. Near a reset, prefer beads that finish quickly.</li>
+        <li>Pick the model by need, then by whichever cap has room.</li>
+        <li>Start a bead only if every pool it needs has room.</li>
+      </ol>
+    </div>
+    <div id="3d" style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">3d · RESERVE, MY RECOMMENDATION</span>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.3 0.01 80);text-wrap:pretty">Default to <b style="font-weight:600">15% of each window</b> and a <b style="font-weight:600">10% weekly floor</b>, and let the reserve learn. The dispatcher already measures its own spend, so everything else in the shared pool is you. After a week it can suggest: "you use about 9% of a window yourself; lower the reserve to 10%?" You still decide, but from data rather than a guess.</span>
+    </div>
+    <div id="3e" style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">3e · CONCURRENCY BECOMES POOLS</span>
+      <div style="display:flex;flex-direction:column;gap:6px;font-family:'Segoe UI',system-ui,sans-serif;font-size:12px">
+        <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;background:#fff;border:1px solid #e0e0e0;border-radius:6px"><i class="codicon codicon-server-process" style="font-size:14px;color:#616161"></i><b style="font-weight:600">Sessions</b><span style="color:#616161">your review bandwidth</span><span style="flex:1"></span><b style="font-weight:600">4/8</b></div>
+        <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;background:#fff;border:1px solid #e0e0e0;border-radius:6px"><i class="codicon codicon-chip" style="font-size:14px;color:#616161"></i><b style="font-weight:600">gpu</b><span style="color:#616161">local, 1 waiting</span><span style="flex:1"></span><b style="font-weight:600">1/1</b></div>
+        <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;background:#fff;border:1px solid #e0e0e0;border-radius:6px"><i class="codicon codicon-beaker" style="font-size:14px;color:#616161"></i><b style="font-weight:600">test-cluster</b><span style="color:#616161">shared</span><span style="flex:1"></span><b style="font-weight:600">2/3</b></div>
+      </div>
+      <span style="font-size:13px;line-height:1.5;color:oklch(0.3 0.01 80);text-wrap:pretty">A bead declares the pools it needs with <span style="font-family:'IBM Plex Mono';font-size:12px">pool:*</span> labels, which is eligibility rule 4, already in the spec. The Sessions pool answers your worry about too little concurrency: when the window would go unused, the warning says how many more sessions would use it, and you raise the pool or accept the loss.</span>
+    </div>
+    <div id="3f" style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">3f · ONE NEW STATE</span>
+      <div style="display:flex;flex-direction:column;gap:6px;font-family:'Segoe UI',system-ui,sans-serif">
+        <div style="width:208px;height:52px;box-sizing:border-box;border:1px dashed #1a85ff;border-radius:8px;background:#fff;padding:0 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;color:#2b2b2b"><div style="display:flex;align-items:center;gap:6px;font-size:12px"><i class="codicon codicon-clock" style="font-size:14px;color:#1a85ff"></i><b style="font-weight:600">Waiting for gpu</b><span style="flex:1"></span><span style="color:#616161">rep.11</span></div><div style="font-size:13px">Large export streaming</div></div>
+        <div style="width:208px;height:52px;box-sizing:border-box;border:1px dashed #1a85ff;border-radius:8px;background:#fff;padding:0 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;color:#2b2b2b"><div style="display:flex;align-items:center;gap:6px;font-size:12px"><i class="codicon codicon-clock" style="font-size:14px;color:#1a85ff"></i><b style="font-weight:600">Waiting for window · 17:10</b></div><div style="font-size:13px">Account deletion flow</div></div>
+      </div>
+      <span style="font-size:13px;line-height:1.5;color:oklch(0.3 0.01 80);text-wrap:pretty">It is Queued with a reason: the system's move, dashed and blue. It never lands in Needs you, unless a pool stays full past a threshold.</span>
+    </div>
+  </div>
+  <span style="font-size:13px;color:oklch(0.45 0.01 80);max-width:1300px;text-wrap:pretty">Still to verify: the dispatcher needs to read the window and week percentages that your screenshot shows. Per-bead spend comes from each session's own usage report. The pool sizes and the meter values above are illustrative, not from the scenario data. The graph's ledger below now shows the compact version: two meters, a pools chip, and the unused-window warning.</span>
+</section>
+<section id="2" data-screen-label="Working motion options" style="padding:56px 56px 0;display:flex;flex-direction:column;gap:22px;width:max-content;font-family:'IBM Plex Sans',sans-serif">
+  <div style="display:flex;flex-direction:column;gap:8px;max-width:1300px">
+    <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.06em;color:oklch(0.5 0.01 80)">TURN 2 · MOTION FOR "SYSTEM WORKING"</span>
+    <span style="font:600 30px/1.2 'IBM Plex Sans'">Whole-card motion without banding</span>
+    <span style="font-size:16px;line-height:1.5;color:oklch(0.38 0.01 80);max-width:1000px;text-wrap:pretty">Each option covers the whole card and runs on a 5s cycle, about the speed you liked. Every card shares one phase. Under reduced motion, every option becomes a still 6% tint. "Apply" switches the graph below; the Motion tweak does the same.</span>
+  </div>
+  <div style="display:flex;gap:24px;flex-wrap:wrap">
+    <sc-for list="{{motionOpts}}" as="o" hint-placeholder-count="4">
+      <div id="{{o.id}}" style="width:330px;display:flex;flex-direction:column;gap:12px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+        <div style="display:flex;align-items:center;gap:10px"><span style="font:600 12px 'IBM Plex Mono';padding:3px 8px;border-radius:4px;background:{{o.badgeBg}};color:#fff">{{o.id}}</span><span style="font:600 18px 'IBM Plex Sans'">{{o.m}}</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:8px;background:#f6f6f6">
+          <div style="position:relative;width:208px;height:52px;box-sizing:border-box;border:1px solid #1a85ff;border-radius:8px;background:#ffffff;padding:0 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif;color:#2b2b2b">
+            {{o.L}}
+            <div style="position:relative;z-index:1;display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px;white-space:nowrap"><i class="codicon codicon-sync" style="font-size:14px;color:#1a85ff"></i><span style="font-weight:600">Working 23m</span><span style="flex:1"></span><span style="color:#616161">acct.3</span></div>
+            <div style="position:relative;z-index:1;font-size:13px;line-height:18px;white-space:nowrap">Email verification links</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:8px;background:#181818">
+          <div style="position:relative;width:208px;height:52px;box-sizing:border-box;border:1px solid #3794ff;border-radius:8px;background:#232323;padding:0 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif;color:#e2e2e2">
+            {{o.Dk}}
+            <div style="position:relative;z-index:1;display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px;white-space:nowrap"><i class="codicon codicon-sync" style="font-size:14px;color:#3794ff"></i><span style="font-weight:600">Working 23m</span><span style="flex:1"></span><span style="color:#a0a0a0">acct.3</span></div>
+            <div style="position:relative;z-index:1;font-size:13px;line-height:18px;white-space:nowrap">Email verification links</div>
+          </div>
+        </div>
+        <span style="font-size:14px;line-height:1.5;color:oklch(0.34 0.01 80);text-wrap:pretty;min-height:84px">{{o.d}}</span>
+        <span onClick="{{o.pick}}" style="height:30px;border-radius:5px;border:1px solid oklch(0.22 0.01 80);background:{{o.btnBg}};color:{{o.btnFg}};display:flex;align-items:center;justify-content:center;font-size:13px;cursor:pointer">{{o.btn}}</span>
+      </div>
+    </sc-for>
+  </div>
+</section>
+<section id="1" data-screen-label="Graph v4" style="padding:56px;display:flex;flex-direction:column;gap:44px;width:max-content;font-family:'IBM Plex Sans',sans-serif">
+
+  <div style="display:flex;flex-direction:column;gap:10px;max-width:1600px">
+    <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.06em;color:oklch(0.5 0.01 80)">BEADWEAVER · BEAD GRAPH · REVISION 4</span>
+    <span style="font:600 40px/1.15 'IBM Plex Sans';text-wrap:pretty">One channel, one job.</span>
+    <span style="font:400 17px/1.5 'IBM Plex Sans';color:oklch(0.38 0.01 80);max-width:1150px;text-wrap:pretty">The earlier directions mixed channels: in one, position meant urgency; in another, it meant lifecycle. A design system stays readable when each visual channel answers exactly one question, and answers it the same way in every view. Below is that assignment, then the graph rebuilt on it.</span>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,380px));gap:20px">
+    <div style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">POSITION → WHEN</span>
+      <div style="display:flex;align-items:center;gap:6px;height:34px"><span style="width:56px;height:22px;border:1px solid #d0d0d0;border-radius:5px"></span><i class="codicon codicon-arrow-right" style="font-size:14px;color:#8a8a8a"></i><span style="width:56px;height:22px;border:1px solid #1a85ff;border-radius:5px;background:#fff"></span><i class="codicon codicon-arrow-right" style="font-size:14px;color:#8a8a8a"></i><span style="width:56px;height:22px;border:1px solid #d0d0d0;border-radius:5px"></span><i class="codicon codicon-arrow-right" style="font-size:14px;color:#8a8a8a"></i><span style="width:56px;height:22px;border:1px solid #d0d0d0;border-radius:5px"></span></div>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.34 0.01 80);text-wrap:pretty">Left to right is the order in which work can happen: Ready → In flight → Next → Later. The bar, the board and the graph all keep this order. Work that can't be scheduled yet sits off the axis, in its own Needs planning band.</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">WEIGHT → HOW MUCH ATTENTION</span>
+      <div style="display:flex;align-items:center;gap:8px;height:34px;padding:0 6px;background:#f8f8f8;border-radius:6px"><span style="width:72px;height:24px;box-sizing:border-box;border:2px solid #e51400;border-radius:6px;background:#fdf0ef;box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 16px rgba(0,0,0,.1)"></span><span style="width:72px;height:24px;box-sizing:border-box;border:1px solid #1a85ff;border-radius:6px;background:#fff"></span><span style="width:72px;height:24px;box-sizing:border-box;border:1px solid #d6d6d6;border-radius:6px"></span></div>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.34 0.01 80);text-wrap:pretty">There are three levels. <b style="font-weight:600">Act now</b> cards are raised, tinted, with a 2px border. <b style="font-weight:600">Glance</b> cards are flat with a 1px border. <b style="font-weight:600">Ignore</b> cards have no fill, a hairline border and quiet text. Peripheral vision picks up weight first, so weight carries the most important message.</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">HUE → WHOSE MOVE</span>
+      <div style="display:flex;align-items:center;gap:12px;height:34px;font-size:13px"><span style="display:flex;align-items:center;gap:4px"><i class="codicon codicon-circle-filled" style="color:#e51400"></i>you</span><span style="display:flex;align-items:center;gap:4px"><i class="codicon codicon-circle-filled" style="color:#1a85ff"></i>system</span><span style="display:flex;align-items:center;gap:4px"><i class="codicon codicon-circle-filled" style="color:#388a34"></i>ready</span><span style="display:flex;align-items:center;gap:4px"><i class="codicon codicon-circle-filled" style="color:#8a8a8a"></i>waiting</span></div>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.34 0.01 80);text-wrap:pretty">Red: yours to act. Blue: the system's. Green: ready to start. Grey: waiting. Beads you are finishing by hand are neutral. Hue is never the only signal; it confirms what weight and the word already say.</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">ICON + WORD → EXACTLY WHAT</span>
+      <div style="display:flex;align-items:center;gap:14px;height:34px;font-size:12px;font-weight:600"><span style="display:flex;align-items:center;gap:5px"><i class="codicon codicon-error" style="font-size:14px;color:#e51400"></i>Stuck</span><span style="display:flex;align-items:center;gap:5px"><i class="codicon codicon-question" style="font-size:14px;color:#e51400"></i>Question</span><span style="display:flex;align-items:center;gap:5px"><i class="codicon codicon-watch" style="font-size:14px;color:#e51400"></i>Silent 34m</span></div>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.34 0.01 80);text-wrap:pretty">The one channel you actually read. It comes first on every card, in sentence case, in one weight. Everything else on the card exists so you don't have to read it.</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">LINE → REAL OR PROVISIONAL</span>
+      <div style="display:flex;align-items:center;gap:10px;height:34px"><span style="width:90px;height:24px;box-sizing:border-box;border:1px solid #9a9a9a;border-radius:6px"></span><span style="width:90px;height:24px;box-sizing:border-box;border:1px dashed #9a9a9a;border-radius:6px"></span></div>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.34 0.01 80);text-wrap:pretty">A solid line means committed. A dashed line means it isn't real yet: queued, draft, needs planning, or an ended session.</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">MOTION → AN AGENT IS SPENDING</span>
+      <div style="display:flex;align-items:center;height:34px"><span style="position:relative;width:190px;height:24px;box-sizing:border-box;border:1px solid #1a85ff;border-radius:6px;background:#fff;overflow:hidden">{{demoSweep}}</span></div>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.34 0.01 80);text-wrap:pretty">Any agent activity moves: working, retrying, verifying, merging and planning. If it spends tokens, it moves. The whole card breathes on a 5s cycle, and every card shares one phase. A session that is quiet, stalled or waiting on you never moves. With reduced motion, the card gets a still tint and the word ("Verifying") carries the meaning.</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">OPACITY → YOUR FOCUS</span>
+      <div style="display:flex;align-items:center;gap:8px;height:34px"><span style="width:56px;height:24px;box-sizing:border-box;border:1px solid #1a85ff;border-radius:6px;background:#fff;opacity:.25"></span><span style="width:56px;height:24px;box-sizing:border-box;border:2px solid #e51400;border-radius:6px;background:#fdf0ef"></span><span style="width:56px;height:24px;box-sizing:border-box;border:1px solid #d6d6d6;border-radius:6px;opacity:.25"></span></div>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.34 0.01 80);text-wrap:pretty">Opacity is reserved for spotlight. No state ever dims itself, so a dimmed card always means "you asked to look elsewhere", never "this matters less".</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;padding:18px;background:oklch(0.98 0.003 80);border-radius:10px">
+      <span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">SIZE → WHICH VIEW</span>
+      <div style="display:flex;align-items:center;gap:8px;height:34px"><span style="width:110px;height:30px;box-sizing:border-box;border:1px solid #9a9a9a;border-radius:6px"></span><span style="width:64px;height:20px;box-sizing:border-box;border:1px solid #9a9a9a;border-radius:4px"></span><span style="width:150px;height:12px;box-sizing:border-box;border:1px solid #9a9a9a;border-radius:3px"></span></div>
+      <span style="font-size:14px;line-height:1.5;color:oklch(0.34 0.01 80);text-wrap:pretty">A card, a chip and a tree row share one anatomy at three scales: state, then title, then id. Within a view, every card is the same size, so size never competes with weight.</span>
+    </div>
+  </div>
+
+  <div id="1a" style="display:flex;flex-direction:column;gap:16px">
+    <div style="display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:14px;max-width:1600px"><span style="font:600 13px 'IBM Plex Mono';padding:3px 9px;border-radius:4px;background:oklch(0.22 0.01 80);color:oklch(0.97 0.003 80)">1a</span><span style="font:600 24px 'IBM Plex Sans';white-space:nowrap">The graph, rebuilt</span><span style="font-size:15px;color:oklch(0.42 0.01 80);text-wrap:pretty">Everything here is live. Click a legend chip or an epic to spotlight it, hover a chip for a quick look, click a card to light up its path, and use the arrow on an epic row to open the single-epic view.</span></div>
+
+    <div onClick="{{closeAll}}" style="position:relative;width:1600px;background:{{T.bg}};color:{{T.fg}};border:1px solid {{T.bd2}};border-radius:10px;overflow:hidden;font:13px/1.4 'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums;box-shadow:0 20px 50px oklch(0.3 0.01 80 / 0.16)">
+      <div style="height:35px;display:flex;align-items:stretch;background:{{T.tab}};border-bottom:1px solid {{T.bd}}">
+        <span style="display:flex;align-items:center;gap:6px;padding:0 14px;background:{{T.bg}};border-top:1px solid {{T.btn}};border-right:1px solid {{T.bd}};white-space:nowrap"><i class="codicon codicon-pulse" style="font-size:14px;color:{{T.btn}}"></i>Beadweaver Dispatch</span>
+        <span style="flex:1"></span>
+        <span onClick="{{toggleTheme}}" style="display:flex;align-items:center;gap:6px;padding:0 14px;font-size:12px;color:{{T.mut}};cursor:pointer;white-space:nowrap"><i class="{{themeIcon}}" style="font-size:14px"></i>{{T.name}}</span>
+      </div>
+
+      <div style="padding:14px 18px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid {{T.bd}}">
+        <sc-for list="{{legend}}" as="g" hint-placeholder-count="7">
+          <span onClick="{{g.pick}}" onMouseEnter="{{g.enter}}" onMouseLeave="{{g.leave}}" style="height:30px;box-sizing:border-box;padding:0 11px;display:flex;align-items:center;gap:7px;border:{{g.border}};border-radius:7px;background:{{g.bg}};box-shadow:{{g.shadow}};outline:{{g.ring}};outline-offset:2px;cursor:pointer;white-space:nowrap;opacity:{{g.op}};transition:opacity .2s">
+            <i class="{{g.icon}}" style="font-size:14px;color:{{g.ic}}"></i><span style="font-weight:600">{{g.n}}</span><span style="color:{{g.lc}}">{{g.l}}</span>
+          </span>
+        </sc-for>
+        <sc-if value="{{hasNotice}}" hint-placeholder-val="{{false}}"><span style="height:30px;padding:0 10px;display:flex;align-items:center;gap:6px;border-radius:7px;border:1px solid {{T.yellow}};font-size:12px;white-space:nowrap"><i class="codicon codicon-warning" style="font-size:14px;color:{{T.yellow}}"></i>{{noticeT}}</span></sc-if>
+        <sc-if value="{{spotOn}}" hint-placeholder-val="{{false}}"><span onClick="{{clearSpot}}" style="height:30px;padding:0 10px;display:flex;align-items:center;gap:5px;color:{{T.mut}};cursor:pointer;white-space:nowrap"><i class="codicon codicon-close" style="font-size:14px"></i>Clear spotlight</span></sc-if>
+        <span style="flex:1"></span>
+        <span style="display:flex;align-items:center;gap:14px;white-space:nowrap">
+          <sc-for list="{{meters}}" as="m"><span title="{{m.tip}}" style="display:flex;flex-direction:column;gap:3px;width:128px"><span style="display:flex;justify-content:space-between;font-size:11px"><span style="color:{{T.mut}}">{{m.l}}</span><span style="font-weight:600">{{m.v}}</span></span><span style="position:relative;height:6px;border-radius:3px;background:{{m.track}};overflow:hidden;display:block"><span style="position:absolute;left:0;top:0;bottom:0;width:{{m.used}};background:{{T.blue}}"></span><span style="position:absolute;left:{{m.used}};top:0;bottom:0;width:{{m.proj}};background:{{m.projC}}"></span><span style="position:absolute;right:0;top:0;bottom:0;width:{{m.res}};box-sizing:border-box;border-left:2px solid {{T.mut}};background:{{T.bg}}"></span><span style="position:absolute;left:{{m.pace}};top:-1px;bottom:-1px;width:2px;background:{{T.fg}};opacity:{{m.paceOp}}"></span></span></span></sc-for>
+          <span style="display:flex;align-items:center;gap:5px;height:24px;padding:0 8px;border:1px solid {{T.bd2}};border-radius:5px;font-size:12px"><i class="codicon codicon-server-process" style="font-size:13px;color:{{T.mut}}"></i>{{poolLine}}</span>
+          <span style="display:flex;align-items:center;gap:5px"><i class="codicon codicon-warning" style="font-size:15px;color:{{T.yellow}}"></i>{{capLine}}</span>
+        </span>
+        <span style="height:28px;padding:0 12px;border-radius:3px;background:{{T.btn}};color:#fff;display:flex;align-items:center;gap:5px;white-space:nowrap"><i class="codicon codicon-play" style="font-size:14px"></i>Sling…</span>
+      </div>
+
+      <div style="display:grid;grid-template-columns:232px 1024px minmax(0,1fr);gap:16px;padding:16px 18px 20px;align-items:start">
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <span style="font-size:12px;font-weight:600;color:{{T.mut}};padding:0 4px 4px">Epics</span>
+          <sc-for list="{{epics}}" as="e" hint-placeholder-count="5">
+            <div onClick="{{e.pick}}" style="padding:8px 8px 8px 10px;border-radius:7px;border:1px solid {{e.bd}};background:{{e.bg}};display:flex;align-items:center;gap:8px;cursor:pointer;opacity:{{e.op}};transition:opacity .2s">
+              <div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1">
+                <span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{e.name}}</span>
+                <span style="display:flex;gap:9px;font-size:12px;color:{{T.mut}};white-space:nowrap"><sc-for list="{{e.ind}}" as="g"><span style="display:flex;align-items:center;gap:3px"><i class="{{g.icon}}" style="font-size:13px;color:{{g.ic}}"></i>{{g.n}}</span></sc-for><span>{{e.sub}}</span></span>
+              </div>
+              <span onClick="{{e.focus}}" title="Open single-epic view" style="width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;color:{{T.mut}};flex:none" style-hover="background:rgba(128,128,128,.18)"><i class="{{e.focusIcon}}" style="font-size:15px"></i></span>
+            </div>
+          </sc-for>
+          <span style="font-size:12px;line-height:1.5;color:{{T.mut}};padding:8px 4px 0;text-wrap:pretty">Click an epic to spotlight it. The arrow opens it on its own.</span>
+        </div>
+
+        <div ref="{{cvRef}}" style="position:relative;width:1024px;height:{{cvH}};background:{{T.canvas}};border:1px solid {{T.bd}};border-radius:10px;overflow:hidden">
+          <sc-for list="{{heads}}" as="h"><div style="position:absolute;left:{{h.x}};top:12px;width:208px;display:flex;align-items:baseline;gap:6px;white-space:nowrap;z-index:3"><span style="font-size:12px;font-weight:600">{{h.l}}</span><span style="font-size:12px;color:{{T.mut}}">{{h.s}}</span></div></sc-for>
+          <sc-for list="{{lanes}}" as="l">
+            <div style="position:absolute;left:0;right:0;top:{{l.y}};height:{{l.h}};border-top:1px solid {{T.bd}};opacity:{{l.op}};transition:opacity .2s;z-index:0">
+              <div style="position:absolute;left:16px;top:10px;display:flex;align-items:baseline;gap:10px;white-space:nowrap"><span style="font-size:13px;font-weight:600">{{l.name}}</span><span style="font-size:12px;color:{{T.mut}}">{{l.meta}}</span></div>
+            </div>
+            <sc-if value="{{l.hasBand}}" hint-placeholder-val="{{false}}">
+              <div style="position:absolute;left:10px;width:1002px;top:{{l.bandY}};height:{{l.bandH}};box-sizing:border-box;border:1px dashed {{T.bd2}};border-radius:9px;opacity:{{l.bandOp}};transition:opacity .2s;z-index:0">
+                <div style="position:absolute;left:12px;top:8px;display:flex;align-items:center;gap:8px;white-space:nowrap"><i class="codicon codicon-checklist" style="font-size:14px;color:{{T.mut}}"></i><span style="font-size:12px;font-weight:600">Needs planning</span><span style="font-size:12px;color:{{T.mut}}">{{l.bandMeta}}</span><sc-if value="{{l.hasNote}}" hint-placeholder-val="{{false}}"><span style="display:flex;align-items:center;gap:4px;font-size:12px"><i class="codicon codicon-warning" style="font-size:13px;color:{{T.yellow}}"></i>{{l.bandNote}}</span></sc-if></div>
+                <sc-if value="{{l.canPlanAll}}" hint-placeholder-val="{{false}}"><span onClick="{{l.planAll}}" style="position:absolute;right:10px;top:6px;height:22px;padding:0 9px;border-radius:3px;display:flex;align-items:center;gap:5px;font-size:12px;background:{{l.planAllBg}};color:{{l.planAllFg}};cursor:pointer;white-space:nowrap;z-index:3"><i class="codicon codicon-sparkle" style="font-size:13px"></i>{{l.planAllL}}</span></sc-if>
+              </div>
+            </sc-if>
+          </sc-for>
+          <svg width="1024" height="{{cvHn}}" style="position:absolute;left:0;top:0;z-index:1;pointer-events:none;overflow:visible">
+            <sc-for list="{{edges}}" as="e"><path d="{{e.d}}" style="fill:none;stroke:{{e.c}};stroke-width:{{e.w}};opacity:{{e.op}};transition:opacity .2s, stroke .2s"></path><circle cx="{{e.tx}}" cy="{{e.ty}}" r="3" style="fill:{{e.c}};opacity:{{e.op}}"></circle></sc-for>
+          </svg>
+          <sc-for list="{{cards}}" as="c">
+            <div onClick="{{c.pick}}" onContextMenu="{{c.ctx}}" onDoubleClick="{{c.peek}}" onMouseEnter="{{c.enter}}" onMouseLeave="{{c.leave}}" style="position:absolute;left:{{c.x}};top:{{c.y}};width:208px;height:52px;box-sizing:border-box;border:{{c.border}};border-radius:8px;background:{{c.bg}};box-shadow:{{c.shadow}};outline:{{c.ring}};outline-offset:2px;opacity:{{c.op}};transition:opacity .2s;padding:0 10px;display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden;cursor:pointer;z-index:2">
+              <div style="position:relative;z-index:1;display:flex;align-items:center;gap:6px;font-size:12px;line-height:16px;white-space:nowrap"><i class="{{c.icon}}" style="font-size:14px;color:{{c.ic}};flex:none"></i><span style="font-weight:600;color:{{c.wc}};overflow:hidden;text-overflow:ellipsis">{{c.word}}</span><span style="flex:1"></span><span style="color:{{T.mut}}">{{c.id}}</span></div>
+              <div style="position:relative;z-index:1;font-size:13px;line-height:18px;color:{{c.tc}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{c.t}}</div>
+              {{c.sweep}}
+            </div>
+          </sc-for>
+          <sc-if value="{{hasPeek}}" hint-placeholder-val="{{false}}">
+            <div onClick="{{stop}}" style="position:absolute;left:{{pk.x}};top:{{pk.y}};width:{{pk.w}};z-index:6;box-sizing:border-box;background:{{T.raised}};border:1px solid {{T.bd2}};border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;white-space:nowrap"><i class="{{pk.icon}}" style="font-size:15px;color:{{pk.ic}}"></i>{{pk.word}}<span style="font-weight:400;color:{{T.mut}}">· {{pk.level}}</span><span style="flex:1"></span><i onClick="{{closePeek}}" class="codicon codicon-close" style="font-size:14px;color:{{T.mut}};cursor:pointer"></i></div>
+              <div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:600;line-height:1.3;text-wrap:pretty">{{pk.t}}</span><span style="font-size:12px;color:{{T.mut}}">{{pk.id}} · {{pk.epn}} · P{{pk.p}}</span></div>
+              <sc-if value="{{pk.hasWhy}}" hint-placeholder-val="{{false}}"><span style="font-size:13px;line-height:1.5;text-wrap:pretty">{{pk.why}}</span></sc-if>
+              <sc-if value="{{pk.hasSess}}" hint-placeholder-val="{{false}}"><span style="display:flex;align-items:center;gap:6px;font-size:12px;color:{{T.mut}}"><i class="{{pk.sIcon}}" style="font-size:13px"></i>{{pk.sLine}}</span></sc-if>
+              <sc-if value="{{pk.isQ}}" hint-placeholder-val="{{false}}">
+                <sc-if value="{{pk.isDoc}}" hint-placeholder-val="{{false}}">
+                  <div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid {{T.bd2}};border-radius:8px">
+                    <span style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600"><i class="codicon codicon-markdown" style="font-size:15px;color:{{T.mut}}"></i>{{pk.docName}}</span>
+                    <span style="font-size:12px;line-height:1.5;color:{{T.mut}};text-wrap:pretty">{{pk.docSummary}}</span>
+                    <span onClick="{{pk.openDoc}}" style="height:28px;border-radius:3px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;background:{{T.btn}};color:#fff;cursor:pointer"><i class="codicon codicon-go-to-file" style="font-size:13px"></i>Open spec to answer</span>
+                  </div>
+                </sc-if>
+                <sc-if value="{{pk.isInline}}" hint-placeholder-val="{{false}}">
+                  <div style="display:flex;flex-direction:column;gap:12px;padding-top:8px;border-top:1px solid {{T.bd}}">
+                    <sc-for list="{{pk.qs}}" as="q"><div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;font-weight:600;line-height:1.35">{{q.n}}. {{q.q}}</span><div style="display:flex;gap:5px;flex-wrap:wrap"><sc-for list="{{q.opts}}" as="o"><span onClick="{{o.pick}}" style="padding:4px 9px;border-radius:5px;font-size:12px;border:1px solid {{o.bd}};background:{{o.bg}};color:{{o.fg}};cursor:pointer">{{o.l}}</span></sc-for></div></div></sc-for>
+                    <span onClick="{{pk.send}}" style="height:28px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:12px;background:{{pk.sendBg}};color:{{pk.sendFg}};cursor:pointer">{{pk.sendL}}</span>
+                  </div>
+                </sc-if>
+              </sc-if>
+              <sc-if value="{{pk.isR}}" hint-placeholder-val="{{false}}">
+                <div style="display:flex;flex-direction:column;gap:10px;padding-top:8px;border-top:1px solid {{T.bd}}">
+                  <sc-if value="{{pk.hasBased}}" hint-placeholder-val="{{false}}"><span style="font-size:12px;line-height:1.5;color:{{T.mut}};text-wrap:pretty">{{pk.based}}</span></sc-if>
+                  <div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;font-weight:600;color:{{T.mut}}">Acceptance criteria, proposed</span><sc-for list="{{pk.crit}}" as="c"><span style="display:flex;gap:6px;font-size:12.5px;line-height:1.45"><i class="codicon codicon-add" style="font-size:13px;color:{{T.green}};margin-top:2px;flex:none"></i>{{c.t}}</span></sc-for></div>
+                  <sc-if value="{{pk.hasSplit}}" hint-placeholder-val="{{false}}"><div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;font-weight:600;color:{{T.mut}}">New beads, proposed</span><sc-for list="{{pk.split}}" as="c"><span style="display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border:1px dashed {{T.bd2}};border-radius:6px;font-size:12px"><i class="codicon codicon-add" style="font-size:13px;color:{{T.green}}"></i>{{c.t}}</span></sc-for></div></sc-if>
+                  <sc-if value="{{pk.hasDeps}}" hint-placeholder-val="{{false}}"><div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px;font-weight:600;color:{{T.mut}}">Dependencies, proposed</span><sc-for list="{{pk.deps}}" as="c"><span style="display:flex;align-items:center;gap:6px;font-size:12px"><i class="codicon codicon-circle-slash" style="font-size:13px;color:{{T.grey}}"></i>Blocked by {{c.t}}</span></sc-for></div></sc-if>
+                  <sc-if value="{{pk.isDoc}}" hint-placeholder-val="{{false}}"><span onClick="{{pk.openDoc}}" style="height:26px;border-radius:3px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;border:1px solid {{T.bd2}};cursor:pointer"><i class="codicon codicon-markdown" style="font-size:13px"></i>Review the full spec</span></sc-if>
+                </div>
+              </sc-if>
+              <sc-if value="{{pk.showRel}}" hint-placeholder-val="{{true}}">
+              <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding-top:8px;border-top:1px solid {{T.bd}}">
+                <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:12px;font-weight:600;color:{{T.mut}}">Waiting on · {{pk.upN}}</span><sc-for list="{{pk.up}}" as="r"><span style="display:flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap;overflow:hidden"><i class="{{r.icon}}" style="font-size:13px;color:{{r.ic}}"></i><span style="overflow:hidden;text-overflow:ellipsis">{{r.t}}</span></span></sc-for></div>
+                <div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:12px;font-weight:600;color:{{T.mut}}">Unblocks · {{pk.downN}}</span><sc-for list="{{pk.down}}" as="r"><span style="display:flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap;overflow:hidden"><i class="{{r.icon}}" style="font-size:13px;color:{{r.ic}}"></i><span style="overflow:hidden;text-overflow:ellipsis">{{r.t}}</span></span></sc-for></div>
+              </div>
+              </sc-if>
+              <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{pk.verbs}}" as="b"><span onClick="{{b.pick}}" style="height:26px;padding:0 10px;border-radius:3px;display:flex;align-items:center;font-size:12px;background:{{b.bg}};color:{{b.fg}};white-space:nowrap;cursor:pointer">{{b.l}}</span></sc-for></div>
+              <span style="font-size:11px;color:{{T.mut}}">Space or Esc closes · Enter opens the bead</span>
+            </div>
+          </sc-if>
+          <sc-if value="{{hasMenu}}" hint-placeholder-val="{{false}}">
+            <div onClick="{{stop}}" style="position:absolute;left:{{mn.x}};top:{{mn.y}};width:236px;z-index:7;box-sizing:border-box;background:{{T.menu}};border:1px solid {{T.menuBd}};border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.24);padding:4px;font-size:13px;display:flex;flex-direction:column">
+              <sc-for list="{{mn.items}}" as="m">
+                <sc-if value="{{m.sep}}"><span style="height:1px;background:{{T.menuBd}};margin:4px 6px"></span></sc-if>
+                <sc-if value="{{m.isItem}}"><span onClick="{{m.pick}}" style="height:24px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:4px;cursor:pointer;white-space:nowrap" style-hover="background:#0078d4;color:#ffffff"><span style="flex:1">{{m.l}}</span><span style="font-size:11px;opacity:.7">{{m.key}}</span></span></sc-if>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px;padding:4px 2px">
+          <sc-if value="{{hasSel}}" hint-placeholder-val="{{true}}">
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <span style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600"><i class="{{ins.icon}}" style="font-size:15px;color:{{ins.ic}}"></i>{{ins.word}}<span style="font-weight:400;color:{{T.mut}}">· {{ins.level}}</span></span>
+              <span style="font-size:15px;font-weight:600;line-height:1.3;text-wrap:pretty">{{ins.t}}</span>
+              <span style="font-size:12px;color:{{T.mut}}">{{ins.id}} · {{ins.epn}} · P{{ins.p}}</span>
+            </div>
+            <sc-if value="{{ins.hasWhy}}" hint-placeholder-val="{{false}}"><span style="font-size:13px;line-height:1.5;text-wrap:pretty">{{ins.why}}</span></sc-if>
+            <sc-if value="{{ins.hasSess}}" hint-placeholder-val="{{false}}"><span style="display:flex;align-items:center;gap:6px;font-size:12px;color:{{T.mut}}"><i class="{{ins.sIcon}}" style="font-size:13px"></i>{{ins.sLine}}</span></sc-if>
+            <div style="display:flex;gap:6px;flex-wrap:wrap"><sc-for list="{{ins.verbs}}" as="b"><span onClick="{{b.pick}}" style="height:26px;padding:0 10px;border-radius:3px;display:flex;align-items:center;font-size:12px;background:{{b.bg}};color:{{b.fg}};white-space:nowrap;cursor:pointer">{{b.l}}</span></sc-for></div>
+            <div style="display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px solid {{T.bd}}">
+              <span style="font-size:12px;font-weight:600;color:{{T.mut}}">Waiting on · {{ins.upN}}</span>
+              <sc-for list="{{ins.up}}" as="r"><div onClick="{{r.pick}}" style="display:flex;align-items:center;gap:6px;height:24px;cursor:pointer;font-size:12px;white-space:nowrap"><i class="{{r.icon}}" style="font-size:13px;color:{{r.ic}}"></i><span style="font-weight:600">{{r.word}}</span><span style="color:{{T.mut}};overflow:hidden;text-overflow:ellipsis">{{r.t}}</span></div></sc-for>
+              <sc-if value="{{ins.noUp}}" hint-placeholder-val="{{false}}"><span style="font-size:12px;color:{{T.mut}}">Nothing</span></sc-if>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <span style="font-size:12px;font-weight:600;color:{{T.mut}}">Unblocks · {{ins.downN}}</span>
+              <sc-for list="{{ins.down}}" as="r"><div onClick="{{r.pick}}" style="display:flex;align-items:center;gap:6px;height:24px;cursor:pointer;font-size:12px;white-space:nowrap"><i class="{{r.icon}}" style="font-size:13px;color:{{r.ic}}"></i><span style="font-weight:600">{{r.word}}</span><span style="color:{{T.mut}};overflow:hidden;text-overflow:ellipsis">{{r.t}}</span></div></sc-for>
+              <sc-if value="{{ins.noDown}}" hint-placeholder-val="{{false}}"><span style="font-size:12px;color:{{T.mut}}">Nothing waits on this</span></sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+      <sc-if value="{{hasDoc}}" hint-placeholder-val="{{false}}">
+        <div onClick="{{stop}}" style="position:absolute;inset:0;z-index:12;background:{{T.bg}};display:flex;flex-direction:column">
+          <div style="height:35px;flex:none;display:flex;align-items:stretch;background:{{T.tab}};border-bottom:1px solid {{T.bd}}">
+            <span onClick="{{dc.closeDoc}}" style="display:flex;align-items:center;gap:6px;padding:0 14px;color:{{T.mut}};border-right:1px solid {{T.bd}};white-space:nowrap;cursor:pointer"><i class="codicon codicon-pulse" style="font-size:14px"></i>Beadweaver Dispatch</span>
+            <span style="display:flex;align-items:center;gap:6px;padding:0 10px 0 14px;background:{{T.bg}};border-top:1px solid {{T.btn}};border-right:1px solid {{T.bd}};white-space:nowrap"><i class="codicon codicon-markdown" style="font-size:14px;color:{{T.blue}}"></i>{{dc.docName}}<i onClick="{{dc.closeDoc}}" class="codicon codicon-close" style="font-size:14px;color:{{T.mut}};margin-left:8px;cursor:pointer"></i></span>
+            <span style="flex:1"></span>
+            <span style="display:flex;align-items:center;gap:8px;padding:0 12px">
+              <sc-if value="{{dc.isQ}}" hint-placeholder-val="{{false}}"><span onClick="{{dc.send}}" style="height:24px;padding:0 12px;border-radius:3px;display:flex;align-items:center;font-size:12px;background:{{dc.sendBg}};color:{{dc.sendFg}};white-space:nowrap;cursor:pointer">{{dc.sendL}}</span></sc-if>
+              <sc-if value="{{dc.isR}}" hint-placeholder-val="{{false}}"><span onClick="{{dc.sendBack}}" style="height:24px;padding:0 12px;border-radius:3px;display:flex;align-items:center;font-size:12px;background:{{T.btn2}};color:{{T.btn2Fg}};white-space:nowrap;cursor:pointer">Send Back…</span><span onClick="{{dc.approve}}" style="height:24px;padding:0 12px;border-radius:3px;display:flex;align-items:center;font-size:12px;background:{{T.btn}};color:#fff;white-space:nowrap;cursor:pointer">Approve Plan</span></sc-if>
+            </span>
+          </div>
+          <div style="flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 300px">
+            <div style="padding:36px 56px 60px;display:flex;flex-direction:column;gap:16px;max-width:820px;font-size:14px;line-height:1.6">
+              <span style="font-size:12px;color:{{T.mut}}">{{dc.docFile}} · {{dc.prof}}</span>
+              <span style="font-size:26px;font-weight:600;line-height:1.25">{{dc.docTitle}}</span>
+              <span style="display:flex;align-items:center;gap:6px;font-size:12px;color:{{T.mut}}"><i class="{{dc.icon}}" style="font-size:14px;color:{{dc.ic}}"></i><b style="font-weight:600;color:{{T.fg}}">{{dc.word}}</b> · {{dc.id}} · {{dc.epn}}</span>
+              <sc-for list="{{dc.docSec}}" as="s">
+                <div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:17px;font-weight:600;padding-top:6px">{{s.h}}</span><sc-if value="{{s.hasP}}"><span style="text-wrap:pretty">{{s.p}}</span></sc-if><sc-for list="{{s.items}}" as="it"><span style="display:flex;gap:8px"><span style="color:{{T.mut}}">•</span><span style="text-wrap:pretty">{{it.t}}</span></span></sc-for></div>
+              </sc-for>
+              <sc-if value="{{dc.isQ}}" hint-placeholder-val="{{false}}">
+                <span style="font-size:17px;font-weight:600;padding-top:6px">Open questions</span>
+                <span style="font-size:13px;color:{{T.mut}};margin-top:-8px">Planning is paused until each one has an answer. Pick an option, write your own, or both.</span>
+                <sc-for list="{{dc.qs}}" as="q">
+                  <div style="display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:{{q.bw}} solid {{q.bd}};border-radius:8px;background:{{T.surface}}">
+                    <span style="display:flex;align-items:flex-start;gap:8px;font-weight:600;line-height:1.4"><i class="{{q.stIcon}}" style="font-size:16px;color:{{q.stC}};margin-top:2px"></i>Q{{q.n}}. {{q.q}}</span>
+                    <sc-if value="{{q.hasOpts}}"><div style="display:flex;gap:6px;flex-wrap:wrap;padding-left:24px"><sc-for list="{{q.opts}}" as="o"><span onClick="{{o.pick}}" style="padding:4px 10px;border-radius:5px;font-size:13px;border:1px solid {{o.bd}};background:{{o.bg}};color:{{o.fg}};cursor:pointer">{{o.l}}</span></sc-for></div></sc-if>
+                    <textarea value="{{q.txt}}" onChange="{{q.onTxt}}" placeholder="Write an answer or add context…" style="margin-left:24px;min-height:52px;resize:vertical;box-sizing:border-box;padding:8px 10px;border:1px solid {{T.bd2}};border-radius:6px;background:{{T.bg}};color:{{T.fg}};font:13px/1.5 'Segoe UI',system-ui,sans-serif"></textarea>
+                  </div>
+                </sc-for>
+              </sc-if>
+              <sc-if value="{{dc.isR}}" hint-placeholder-val="{{false}}">
+                <sc-if value="{{dc.hasBased}}"><span style="font-size:17px;font-weight:600;padding-top:6px">Decisions</span><sc-for list="{{dc.dec}}" as="x"><div style="display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid {{T.bd2}};border-radius:8px"><span style="font-size:12px;color:{{T.mut}}">{{x.q}}</span><span style="font-weight:600">{{x.a}}</span></div></sc-for></sc-if>
+                <span style="font-size:17px;font-weight:600;padding-top:6px">Acceptance criteria <span style="font-size:12px;font-weight:400;color:{{T.green}}">proposed</span></span>
+                <sc-for list="{{dc.crit}}" as="c"><span style="display:flex;gap:8px;padding:4px 10px;border-radius:5px;background:color-mix(in srgb, {{T.green}} 9%, transparent)"><i class="codicon codicon-add" style="font-size:14px;color:{{T.green}};margin-top:4px;flex:none"></i><span style="text-wrap:pretty">{{c.t}}</span></span></sc-for>
+                <sc-if value="{{dc.hasSplit}}"><span style="font-size:17px;font-weight:600;padding-top:6px">New beads <span style="font-size:12px;font-weight:400;color:{{T.green}}">proposed</span></span><sc-for list="{{dc.split}}" as="c"><span style="display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px dashed {{T.bd2}};border-radius:8px"><i class="codicon codicon-add" style="font-size:14px;color:{{T.green}}"></i>{{c.t}}</span></sc-for></sc-if>
+                <sc-if value="{{dc.hasDeps}}"><span style="font-size:17px;font-weight:600;padding-top:6px">Dependencies <span style="font-size:12px;font-weight:400;color:{{T.green}}">proposed</span></span><sc-for list="{{dc.deps}}" as="c"><span style="display:flex;align-items:center;gap:8px"><i class="codicon codicon-circle-slash" style="font-size:14px;color:{{T.grey}}"></i>Blocked by {{c.t}}</span></sc-for></sc-if>
+              </sc-if>
+            </div>
+            <div style="border-left:1px solid {{T.bd}};padding:36px 20px;display:flex;flex-direction:column;gap:10px;background:{{T.tab}}">
+              <span style="font-size:12px;font-weight:600;color:{{T.mut}}">Outline</span>
+              <span style="font-size:13px;font-weight:600">{{dc.outline}}</span>
+              <sc-if value="{{dc.isQ}}" hint-placeholder-val="{{false}}"><sc-for list="{{dc.qs}}" as="q"><span style="display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:1.45"><i class="{{q.stIcon}}" style="font-size:13px;color:{{q.stC}};margin-top:2px;flex:none"></i>Q{{q.n}}. {{q.q}}</span></sc-for></sc-if>
+              <span style="font-size:12px;line-height:1.5;color:{{T.mut}};margin-top:8px;text-wrap:pretty">This is a real markdown file in the repo. Questions are written as callouts, so you can also answer them in any editor or another Claude session, and the plan picks the answers up.</span>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,420px));gap:28px;font-size:14px;line-height:1.5;color:oklch(0.32 0.01 80)">
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Right-click = every verb</b><span style="text-wrap:pretty">Each card's menu starts with that state's verbs from the lifecycle contract (Sling, Approve, Connect…, Answer Questions…, Merge / Merge…, Open Diff, Send Back…, Set Aside…, Relaunch, Hand Back…, Open Worktree). After those come Peek, Open Bead, Spotlight and Copy. Verbs change the state here, so you can demo the flow. In production this is VS Code's native webview menu (bw-jxcp), styled here to match.</span></div>
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Peek, not hover-expand</b><span style="text-wrap:pretty">Hover-expand fires on every pass of the mouse and covers the neighbouring cards, which works against scanning. Peek is deliberate: Space on a hovered card, a double-click, or Peek in the menu opens a popover beside the card. It shows the reason, the session, the chain and the verbs, and Space or Esc closes it.</span></div>
+      
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Act where you look</b><span style="text-wrap:pretty">Hover a card and press S to sling it, Space to peek, or Enter to open it. Connect… opens the session in a VS Code terminal, as it does today. The right-hand column is now a pinned record of the selection, not the place you have to travel to.</span></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,380px));gap:28px;font-size:14px;line-height:1.5;color:oklch(0.32 0.01 80)">
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Arcs</b><span style="text-wrap:pretty">Edges are as smooth as possible, but they never cross a card. Each edge leaves the blocker's right side and ends in a dot on the waiting bead's left side. An edge that skips a column runs flat through that column's nearest free gap, joined by S-curves with horizontal tangents. Edges into the same bead converge on that dot, so they bundle on their own. They're quiet by default; selecting a card draws its whole chain in the foreground colour.</span></div>
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Type</b><span style="text-wrap:pretty">One family, two sizes (12 and 13), two weights. The state word is the only semibold text on a card, and it is always first. Sentence case throughout, with tabular numbers.</span></div>
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Spotlight</b><span style="text-wrap:pretty">Epic and state spotlights combine: click Reporting and then Needs you to see exactly the beads waiting on you in Reporting. Hovering a chip gives a quick look without changing what is pinned. Positions never move.</span></div>
+      <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Needs planning</b><span style="text-wrap:pretty">A dashed band under each epic holds the beads that can't be executed yet: no acceptance criteria, a gate label, or a draft. Each card says which piece is missing. The band sits off the time axis because these beads have no "when" yet.</span></div>
+    </div>
+  </div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Light&quot;,&quot;Dark&quot;],&quot;default&quot;:&quot;Light&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Preview&quot;},&quot;motion&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Breathe&quot;,&quot;Glow&quot;,&quot;Edge&quot;,&quot;Wave&quot;],&quot;default&quot;:&quot;Breathe&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Preview&quot;},&quot;reducedMotion&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Preview&quot;}}">
+const NOW=Date.parse('2026-10-06T15:00:00Z');
+const tms=t=>Date.parse(t.length===10?t+'T00:00:00Z':t+':00Z');
+const ago=t=>Math.round((NOW-tms(t))/6e4);
+const dur=m=>m<60?m+'m':m<1440?Math.floor(m/60)+'h'+(m%60?' '+(m%60)+'m':''):Math.round(m/1440)+'d';
+const ci=k=>'codicon codicon-'+k;
+const mix=(c,p,b)=>`color-mix(in srgb, ${c} ${p}%, ${b})`;
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const TH={
+ Light:{name:'Light Modern',bg:'#ffffff',tab:'#f8f8f8',canvas:'#f6f6f6',surface:'#ffffff',raised:'#ffffff',fg:'#2b2b2b',mut:'#616161',bd:'#e5e5e5',bd2:'#cfcfcf',edge:'#c2c2c2',blue:'#1a85ff',red:'#e51400',green:'#388a34',yellow:'#bf8803',grey:'#8a8a8a',btn:'#005fb8',btn2:'#e5e5e5',btn2Fg:'#2b2b2b',menu:'#ffffff',menuBd:'#d4d4d4',tint:7,shadow:'0 1px 2px rgba(0,0,0,.06), 0 6px 16px rgba(0,0,0,.09)'},
+ Dark:{name:'Dark Modern',bg:'#1f1f1f',tab:'#181818',canvas:'#181818',surface:'#232323',raised:'#2a2a2a',fg:'#e2e2e2',mut:'#a0a0a0',bd:'#2b2b2b',bd2:'#444444',edge:'#4d4d4d',blue:'#3794ff',red:'#f14c4c',green:'#89d185',yellow:'#cca700',grey:'#8b8b8b',btn:'#0078d4',btn2:'#313131',btn2Fg:'#e2e2e2',menu:'#1f1f1f',menuBd:'#454545',tint:14,shadow:'0 1px 2px rgba(0,0,0,.45), 0 8px 22px rgba(0,0,0,.5)'}};
+const K={
+ draft:{p:'plan',h:'grey',i:'edit',w:'draft · approve',band:1},
+ gated:{p:'plan',h:'grey',i:'lock',w:'gated',band:1},
+ 'plan-queued':{p:'queue',h:'blue',i:'clock',w:'plan queued',ln:'dashed',bc:'blue',band:1},
+ planning:{p:'system',h:'blue',i:'sync',w:'planning',bc:'blue',band:1},
+ 'plan-questions':{p:'you',h:'red',i:'question',w:'plan questions',band:1},
+ 'plan-review':{p:'you',h:'red',i:'checklist',w:'plan to review',band:1},
+ ready:{p:'ready',h:'green',i:'circle-large-outline',w:'ready'},
+ waiting:{p:'blocked',h:'grey',i:'circle-slash',w:'blocked by 1'},
+ blocked2:{p:'blocked',h:'grey',i:'circle-slash',w:'blocked by 2'},
+ queued:{p:'queue',h:'blue',i:'clock',w:'queued',ln:'dashed',bc:'blue'},
+ running:{p:'system',h:'blue',i:'sync',w:'working',bc:'blue'},
+ quiet:{p:'system',h:'blue',i:'sync',w:'running',bc:'blue'},
+ retrying:{p:'system',h:'blue',i:'refresh',w:'retrying',bc:'blue'},
+ merging:{p:'system',h:'blue',i:'git-merge',w:'merging',bc:'blue'},
+ verifying:{p:'system',h:'blue',i:'beaker',w:'verifying',bc:'blue'},
+ stalled:{p:'you',h:'red',i:'watch',w:'silent'},
+ 'session-lost':{p:'you',h:'red',i:'debug-disconnect',w:'session lost'},
+ 'needs-input':{p:'you',h:'red',i:'question',w:'question'},
+ failed:{p:'you',h:'red',i:'error',w:'stuck'},
+ 'awaiting-merge':{p:'you',h:'red',i:'git-pull-request',w:'ready to merge'},
+ 'cleanup-pending':{p:'you',h:'red',i:'trash',w:'cleanup'},
+ 'yours-stale':{p:'you',h:'yellow',i:'person',w:'stale'},
+ yours:{p:'yours',h:'fg',i:'person',w:'yours',bc:'mut'},
+ outside:{p:'yours',h:'grey',i:'link-external',w:'outside',ln:'dotted',bc:'grey'}};
+const LEVEL={you:'act',system:'glance',queue:'glance',yours:'glance',ready:'ignore',blocked:'ignore',plan:'ignore'};
+const LEVELN={act:'Act now',glance:'Glance',ignore:'Ignore'};
+const URG=['session-lost','stalled','needs-input','failed','awaiting-merge','cleanup-pending','yours-stale'];
+const GORDER=['you','system','queue','yours','ready','blocked','plan'];
+const GL={you:['bell-dot','red','need you'],system:['sync','blue','system working'],queue:['clock','blue','queued'],yours:['person','fg','yours'],ready:['circle-large-outline','green','ready'],blocked:['circle-slash','grey','blocked'],plan:['checklist','grey','need planning']};
+const VERBS={verifying:[],'session-lost':['Relaunch','Hand Back…'],stalled:['Connect…','Send Back…'],'needs-input':['Answer Questions…','Connect…'],failed:['Connect…','Send Back…','Set Aside…'],'awaiting-merge':['Merge','Merge…','Open Diff','Send Back…'],'yours-stale':['Open Worktree','Hand Back…'],yours:['Open Worktree','Hand Back…'],running:['Connect…'],quiet:['Connect…'],retrying:['Connect…'],ready:['Sling'],draft:['Plan · Deep','Plan · Quick','Approve'],gated:['Plan · Deep','Plan · Quick'],'plan-queued':['Cancel Plan'],planning:['Cancel Plan'],'plan-questions':['Answer Questions…','Cancel Plan'],'plan-review':['Review Plan…','Approve Plan','Send Back…']};
+const PROF={Deep:{name:'Deep plan',model:'Opus',effort:'high',agent:'planner',spend:'≤ 3% of week'},Quick:{name:'Quick plan',model:'Sonnet',effort:'medium',agent:'planner',spend:'≤ 1% of week'}};
+const PLAN_POOL=2,REVIEW_CAP=5,RUNWAY_TARGET=10;
+const QS={
+ 'acct.14':[['Which identity providers must work at launch?',['Okta and Azure AD','Any SAML 2.0 IdP','Okta only']],['Can SSO users still sign in with a password?',['No, SSO only','Yes, as a fallback','Admin decides per org']],['Create accounts on first SSO sign-in?',['Yes, just in time','No, invite first']]],
+ 'rep.18':[['Who designs the template?',['Design provides mocks','Derive from current PDF styles']],['Which formats get branding?',['PDF only','PDF and Excel','All formats']]],
+ 'rep.19':[['Write to a new sheet or an existing one?',['New sheet each time','Pick an existing sheet','Both']],['How is the Google account connected?',['Per-user OAuth','Org-wide service account']]],
+ 'srch.14':[['Which filters ship first?',['Type and date','Type, date and author','Everything indexed']],['Filters on small screens?',['Bottom sheet','Hidden in v1']],['Anything the design must match? Links or notes.',[]]],
+ 'srch.15':[['How tolerant should matching be?',['1 typo per word','2 typos for long words','Configurable']],['Rank fuzzy hits below exact hits?',['Always','Only on ties']]],
+ 'srch.16':[['Where do synonyms come from?',['Admin-curated list','Built-in dictionary','Both']],['Per language?',['Yes','English only in v1']]],
+ 'srch.17':[['Which platforms?',['Web only','Web and mobile']],['Where does speech-to-text run?',['Browser API','Server-side service']]],
+ 'misc.5':[['Default for new installs?',['Off until opt-in','Ask on first run']],['What is collected?',['Feature usage counts','Usage and error reports']]],
+ _:[['What does done look like?',['Behaviour plus tests','Behaviour only']],['Any constraints?',['None','Must ship behind a flag']]]};
+const DOC={
+ 'acct.14':{file:'acct.14.plan.md',title:'Plan: SSO with SAML',summary:'A one-page spec with 3 questions embedded: providers, password fallback, account creation.',
+  sec:[['Context','Business-tier customers need to sign in with their company identity provider. Today sign-in is email and password only (acct.1 to acct.3).',[]],
+   ['Proposed approach','',['Add SAML 2.0 service-provider support on the existing session layer.','Org admins upload their IdP metadata in org settings.','Map the IdP email to an existing account, or create one (question 3).','Record the IdP and assertion id in the sign-in audit log, which needs acct.9.']],
+   ['Risks','',['Clock skew between the IdP and our servers breaks assertions. Allow 3 minutes.','Orgs mid-migration will have both SSO and password users.']]]},
+ 'srch.14':{file:'srch.14.plan.md',title:'Plan: Search filters sidebar',summary:'Gated on design. A spec with 3 questions, one open-ended, so it needs a document rather than chips.',
+  sec:[['Context','Results show 10 hits with no way to narrow them. Design has a rough sketch; nothing is final.',[]],
+   ['Proposed approach','',['A collapsible sidebar left of the results, with facet groups.','Facet counts come from the index (srch.1 schema).','Selected filters show as removable chips above the results and in the URL.']]]}};
+const PROP={
+ 'acct.14':{c:['Sign-in via SAML 2.0 works against Okta and Azure AD test tenants','Orgs that enforce SSO reject password sign-in with a clear message','First SSO sign-in creates the account from the IdP email','The sign-in audit log records the IdP and assertion id'],s:['SAML metadata upload in org settings','Just-in-time provisioning'],d:['acct.9 Audit log for sign-ins']},
+ 'rep.18':{c:['Org logo and accent colour apply to exported files','The preview matches the exported file','Falls back to the default template when no brand is set'],s:[],d:['rep.5 PDF export']},
+ 'srch.14':{c:['Type, date and author facets narrow results and show live counts','Selected filters appear as chips and survive a page reload via the URL','On small screens filters open in a bottom sheet','Matches the approved design in the linked Figma frame'],s:['Facet counts endpoint'],d:['srch.1 Search index schema']},
+ 'rep.19':{c:['Export creates or updates a Google Sheet with the selected columns','A revoked token shows a reconnect prompt, not an error','Exports over 100k rows are refused with a reason'],s:['Google account connection'],d:['rep.12 Export permissions check']},
+ _:{c:['The behaviour described in the bead works end to end','Covered by tests that fail without the change','No change to existing public behaviour'],s:[],d:[]}};
+const KEYS={'Plan · Deep':'P','Sling':'S','Peek':'Space','Open Bead':'Enter'};
+const EPN={acct:'Accounts and sign-in',rep:'Reporting exports',srch:'Search',none:'No epic'};
+const LANES=['acct','rep','srch','none'];
+const kindOf=b=>{const s=b.state;if(s==='running'&&b.session&&b.session.phase==='verifying')return 'verifying';if(s==='running')return b.stalled?'stalled':(b.session&&b.session.working?'running':'quiet');if(s==='yours'&&b.stale)return 'yours-stale';if(s==='waiting'&&(b.b||[]).length>1)return 'blocked2';return s;};
+const AGENT_ACTIVE=new Set(['merging','planning','verifying']);
+const working=(b,k)=>AGENT_ACTIVE.has(k)||((k==='running'||k==='retrying')&&b.session&&b.session.working);
+function word(b,k){switch(k){
+ case 'running':return 'working '+dur(ago(b.session.startedAt));
+ case 'retrying':return `retry ${b.retries.used}/${b.retries.budget}`;
+ case 'merging':return `merging ${b.mergeQueue.position}/${b.mergeQueue.of}`;
+ case 'queued':return 'queued '+dur(ago(b.queuedAt));
+ case 'stalled':return 'silent '+dur(ago(b.session.lastActivityAt));
+ case 'yours':return 'yours '+dur(ago(b.takenOverAt));
+ case 'yours-stale':return 'stale '+dur(ago(b.takenOverAt));
+ case 'blocked2':return 'blocked by '+b.b.length;
+ case 'gated':return b.gate&&b.gate.includes('design')?'needs design':'no criteria';
+ case 'planning':return 'planning · '+(b.profile||'Deep').toLowerCase();
+ case 'plan-questions':return (b.qs||[]).length+' plan questions';
+ default:return K[k].w;}}
+function sess(b,k){const h=b.session?'s·'+b.session.id.slice(-4):'';
+ switch(k){case 'running':case 'quiet':return {i:'sync',l:`Session ${h} · started ${b.session.startedAt.slice(11)}`};
+ case 'retrying':return {i:'refresh',l:`Session ${h} · fixing a failed check`};
+ case 'stalled':return {i:'watch',l:`Session ${h} · last file activity ${b.session.lastActivityAt.slice(11)}`};
+ case 'needs-input':case 'failed':case 'awaiting-merge':return {i:'debug-pause',l:`Session ${h} · ended ${b.session.endedAt.slice(11)}, resumable`};
+ case 'session-lost':return {i:'debug-disconnect',l:`Session ${h} · process gone`};
+ case 'queued':return {i:'clock',l:'No session yet · waiting for a slot'};
+ case 'verifying':return {i:'beaker',l:'Session '+h+' ended · verify running in a refinery checkout'};
+ case 'planning':{const p=PROF[b.profile||'Deep'];return {i:'sync',l:`${p.name} · ${p.model} · ${p.effort} effort · ${p.spend}`};}
+ case 'plan-queued':return {i:'clock',l:`Waiting for a planning slot (${PLAN_POOL} max)`};
+ case 'plan-questions':return {i:'debug-pause',l:'Planning is paused until you answer'};
+ case 'plan-review':return {i:'check',l:PROF[b.profile||'Deep'].name+' finished'};
+ case 'yours':case 'yours-stale':return {i:'person',l:`You took over ${dur(ago(b.takenOverAt))} ago`};
+ default:return null;}}
+class Component extends DCLogic {
+  state={d:null,theme:null,sel:'rep.3',spotE:null,spotS:null,hoverS:null,scope:'all',menu:null,peek:null,pip:null,tick:0};
+  componentDidMount(){this.phase=-(Date.now()%5000);fetch('data/scenario-v3.json').then(r=>r.json()).then(d=>this.prep(d)).catch(()=>{});
+    this._k=e=>{const tg=e.target;if(tg&&/INPUT|TEXTAREA/.test(tg.tagName))return;
+      if(e.key==='Escape'){this.setState({menu:null,peek:null});return;}
+      const id=this.hc;if(!id||!this.by)return;const b=this.by[id];
+      if(e.key===' '){e.preventDefault();this.setState(s=>({peek:s.peek===id?null:id,menu:null}));}
+      else if(e.key==='Enter')this.setState({sel:id});
+      else if((e.key==='s'||e.key==='S')&&kindOf(b)==='ready')this.act(id,'Sling');
+      else if((e.key==='p'||e.key==='P')&&['gated','draft'].includes(kindOf(b)))this.act(id,'Plan · Deep');
+};
+    window.addEventListener('keydown',this._k);}
+  componentWillUnmount(){window.removeEventListener('keydown',this._k);}
+  depthCalc(){const by=this.by,depth={};const dp=(id,g=0)=>{const b=by[id];if(!b||b.state!=='waiting'||g>20)return 0;if(depth[id]!=null)return depth[id];return depth[id]=1+Math.max(0,...b.b.map(x=>dp(x,g+1)));};
+    Object.keys(by).forEach(i=>dp(i));this.depth=depth;}
+  planningN(){return this.state.d.beads.filter(x=>x.state==='planning').length;}
+  waitingOnYou(){return this.state.d?this.state.d.beads.filter(x=>x.state==='plan-questions'||x.state==='plan-review').length:0;}
+  notice(t){clearTimeout(this._nt);this.setState({notice:t,menu:null});this._nt=setTimeout(()=>this.setState({notice:null}),4500);}
+  plan(id,prof,batch){const b=this.by[id];if(this.waitingOnYou()>=REVIEW_CAP){this.notice(`${REVIEW_CAP} plans are waiting on you. Answer or review one before starting another.`);return;}
+    b.pre=b.pre||{state:b.state,l:b.l,gate:b.gate};b.profile=prof;b.answered=false;b.l=['dispatch-planning'];
+    if(this.planningN()>=PLAN_POOL)b.state='plan-queued';else this.startPlan(b);if(!batch)this.refresh({menu:null});}
+  startPlan(b){b.state='planning';b.status='in_progress';b.l=['dispatch-planning'];b.planStart=Date.now();
+    setTimeout(()=>{if(b.state!=='planning')return;if(b.answered){b.state='plan-review';b.l=['dispatch-plan-review'];}else{b.state='plan-questions';b.l=['dispatch-plan-input'];b.qs=QS[b.i]||QS._;}this.nextPlan();this.refresh();},b.answered?2500:3500);}
+  nextPlan(){const q=this.state.d.beads.find(x=>x.state==='plan-queued');if(q&&this.planningN()<PLAN_POOL)this.startPlan(q);}
+  refresh(extra){this.depthCalc();this.items=this.state.d.beads.filter(b=>b.y!=='epic'&&K[kindOf(b)]);this.setState(s=>({...(extra||{}),tick:s.tick+1}));}
+  act(id,v){const b=this.by[id],T0='2026-10-06T15:00',st=this.state;
+    const run=()=>{b.state='running';b.status='in_progress';b.l=['dispatch-running'];b.stalled=false;b.stale=false;b.session={id:(b.session&&b.session.id)||'5e551011-0000-4000-8000-0000000000'+(10+Math.floor(Math.random()*89)),startedAt:T0,lastActivityAt:T0,working:true,phase:'implementing'};};
+    const free=()=>(this.rev[id]||[]).forEach(x=>{const w=this.by[x];if(w.state==='waiting'){w.b=w.b.filter(y=>y!==id);if(!w.b.length){w.state='ready';delete w.b;}}});
+    const pk=kindOf(b);
+    if(v.startsWith('Plan · ')){this.plan(id,v.slice(7));return;}
+    if(v==='Cancel Plan'){Object.assign(b,b.pre||{state:'gated'});b.pre=null;b.status='open';this.nextPlan();this.refresh({menu:null});return;}
+    if(v==='Approve Plan'){b.a=1;b.l=[];b.state='ready';b.status='open';delete b.gate;b.pre=null;b.answered=false;this.refresh({menu:null,peek:null});return;}
+    if(v==='Review Plan…'||(v==='Answer Questions…'&&pk==='plan-questions'))return this.setState({menu:null,peek:id});
+    if(v==='Send Back…'&&pk==='plan-review'){b.answered=true;if(this.planningN()>=PLAN_POOL)b.state='plan-queued';else this.startPlan(b);this.refresh({menu:null,peek:null});return;}
+    switch(v){
+      case 'Sling':b.state='queued';b.status='in_progress';b.l=['dispatch-queued'];b.queuedAt=T0;
+        setTimeout(()=>{if(b.state!=='queued')return;run();this.refresh();
+          setTimeout(()=>{if(b.state!=='running'||!b.session)return;b.session={...b.session,phase:'verifying',working:true};this.refresh();
+            setTimeout(()=>{if(b.state!=='running'||b.session.phase!=='verifying')return;b.state='awaiting-merge';b.l=['dispatch-needs-merge'];b.why='verified: build clean, tests passing, acceptance criteria evidenced';b.session={...b.session,endedAt:'2026-10-06T15:00',working:false,resumable:true};this.refresh();},4000);},6000);},2500);break;
+      case 'Approve':b.l=[];if(b.a)b.state='ready';else{b.state='gated';b.gate='no acceptance criteria';}break;
+      case 'Merge':case 'Merge…':b.state='merging';b.l=['dispatch-merging'];b.mergeQueue={position:1,of:1};setTimeout(()=>{if(b.state==='merging'){b.state='closed';b.s='c';b.status='closed';free();this.refresh();}},4000);break;
+      case 'Answer Questions…':case 'Relaunch':run();break;
+      case 'Send Back…':run();b.state='retrying';b.l=['dispatch-retrying'];b.retries={used:1,budget:1};b.session.phase='fixing a failed check';break;
+      case 'Set Aside…':b.state='deferred';b.status='deferred';b.l=[];break;
+      case 'Hand Back…':b.l=[];b.status='open';b.stale=false;b.state=b.a?'ready':'gated';break;
+      case 'Peek':return this.setState({menu:null,peek:id});
+      case 'Open Bead':return this.setState({menu:null,sel:id});
+      case 'Spotlight Epic':return this.setState({menu:null,scope:'all',spotE:b.e||'none'});
+      case 'Spotlight State':return this.setState({menu:null,spotS:this.grp(b)});
+      default:return this.setState({menu:null});}
+    this.refresh({menu:null,peek:st.peek===id?id:st.peek});}
+  detail(id,T){const b=id&&this.by[id];if(!b||!K[kindOf(b)])return null;const k=kindOf(b),g=this.grp(b),lk=this.look(k,T,LEVEL[g]),s=sess(b,k);
+    const row=x0=>{const x=this.by[x0];const kk=kindOf(x);return K[kk]?{icon:ci(K[kk].i),ic:this.look(kk,T,LEVEL[K[kk].p]).ic,word:cap(word(x,kk)),t:x.t,pick:()=>this.setState({sel:x0})}:{icon:ci('check'),ic:T.grey,word:'Merged',t:x.t,pick:()=>{}};};
+    const up=(b.b||[]).filter(x=>this.by[x]).map(row),down=(this.rev[b.i]||[]).map(row);
+    const ans=(this.state.ans||{})[id]||{},txt=(this.state.txt||{})[id]||{},isA=qi=>ans[qi]!=null||!!(txt[qi]||'').trim();
+    const qs=(b.qs||[]).map(([q,opts],qi)=>({n:String(qi+1),q,done:isA(qi),hasOpts:opts.length>0,txt:txt[qi]||'',bd:isA(qi)?T.bd2:T.red,bw:isA(qi)?'1px':'2px',stIcon:ci(isA(qi)?'pass-filled':'circle-large-outline'),stC:isA(qi)?T.green:T.red,
+      onTxt:e=>{const v=e.target.value;this.setState(s=>({txt:{...(s.txt||{}),[id]:{...((s.txt||{})[id]||{}),[qi]:v}}}));},opts:opts.map((l,oi)=>{const on=ans[qi]===oi;return {l,bg:on?T.btn:'transparent',fg:on?'#fff':T.fg,bd:on?T.btn:T.bd2,pick:e=>{e.stopPropagation();this.setState(s=>({ans:{...(s.ans||{}),[id]:{...((s.ans||{})[id]||{}),[qi]:oi}}}));}};})}));
+    const nAns=qs.filter(q=>q.done).length,all=qs.length>0&&nAns===qs.length,P=PROP[b.i]||PROP._,D=DOC[b.i];
+    const dec=(b.qs||[]).map(([q,opts],qi)=>{const a=(b.answers||{})[qi],t=((b.answerTxt||{})[qi]||'').trim();return {q,a:a!=null?opts[a]+(t?' · '+t:''):t};}).filter(x=>x.a);
+    const based=dec.map(x=>x.a).join(' · ');
+    const extra={isQ:k==='plan-questions',isR:k==='plan-review',showRel:!['plan-questions','plan-review'].includes(k),qs,
+      sendL:all?'Send answers and resume planning':`Answer all ${qs.length} to resume (${nAns}/${qs.length})`,sendBg:all?T.btn:T.btn2,sendFg:all?'#fff':T.mut,
+      send:e=>{e&&e.stopPropagation();if(!all)return;b.answers=ans;b.answerTxt=txt;b.answered=true;if(this.planningN()>=PLAN_POOL)b.state='plan-queued';else this.startPlan(b);this.refresh({peek:null,doc:null});},
+      isDoc:!!D,isInline:!D,docName:D?D.file:'',docSummary:D?D.summary:'',openDoc:e=>{e.stopPropagation();this.setState({doc:id,peek:null});},
+      nAns:String(nAns),nQ:String(qs.length),allAns:all,dec,
+      docSec:D?D.sec.map(([hh,p,items])=>({h:hh,p,hasP:!!p,items:items.map(t=>({t}))})):[],docFile:D?'.beads/plans/'+D.file:'',docTitle:D?D.title:'',
+      based:based?'Based on your answers: '+based:'',hasBased:!!based,crit:P.c.map(t=>({t})),split:P.s.map(t=>({t})),hasSplit:P.s.length>0,deps:P.d.map(t=>({t})),hasDeps:P.d.length>0};
+    return {...extra,k,icon:ci(K[k].i),ic:lk.ic,word:cap(word(b,k)),level:LEVELN[LEVEL[g]],t:b.t,id:'bw-'+b.i,epn:EPN[b.e||'none'],p:String(b.p),why:b.why||(k==='yours-stale'?`Taken over ${dur(ago(b.takenOverAt))} ago and untouched since.`:k==='gated'?`Can't start: ${b.gate}.`:k==='draft'?'Planned, not approved yet.':''),
+      hasWhy:!!(b.why||['yours-stale','gated','draft'].includes(k)),hasSess:!!s,sIcon:s?ci(s.i):'',sLine:s?s.l:'',
+      verbs:(VERBS[k]||[]).map((l,i)=>({l,bg:i===0?T.btn:T.btn2,fg:i===0?'#fff':T.btn2Fg,pick:e=>{e&&e.stopPropagation();this.act(id,l);}})),up,down,upN:String(up.length),downN:String(down.length),noUp:!up.length,noDown:!down.length};}
+  menuVM(){const m=this.state.menu;if(!m||!this.by[m.id])return null;const b=this.by[m.id],k=kindOf(b);if(!K[k])return null;
+    const it=l=>({l,key:KEYS[l]||'',sep:false,isItem:true,pick:e=>{e.stopPropagation();this.act(m.id,l);}}),sep={sep:true,isItem:false,l:'',key:'',pick:()=>{}};
+    const prim=(VERBS[k]||[]).map(it);
+    const items=[...prim,...(prim.length?[sep]:[]),it('Peek'),it('Open Bead'),sep,it('Spotlight Epic'),it('Spotlight State'),sep,it('Copy Bead ID'),...(b.session?[it('Copy Session ID')]:[])];
+    const hgt=items.length*24+12;return {items,x:Math.min(m.x,1024-244)+'px',y:Math.max(4,Math.min(m.y,(this.cvHn||800)-hgt-6))+'px'};}
+  prep(d){const by={},rev={};d.beads.forEach(b=>{by[b.i]=b;});d.beads.forEach(b=>(b.b||[]).forEach(x=>{(rev[x]=rev[x]||[]).push(b.i);}));
+    const depth={};const dp=(id,g=0)=>{const b=by[id];if(!b||b.state!=='waiting'||g>20)return 0;if(depth[id]!=null)return depth[id];return depth[id]=1+Math.max(...b.b.map(x=>dp(x,g+1)));};
+    d.beads.forEach(b=>dp(b.i));this.by=by;this.rev=rev;this.depth=depth;this.cvEl=null;
+    this.items=d.beads.filter(b=>b.y!=='epic'&&K[kindOf(b)]);this.setState({d});}
+  rm(){return !!this.props.reducedMotion;}
+  mode(){return this.state.motion||this.props.motion||'Breathe';}
+  sweep(c,bg,m){m=m||this.mode();const e=React.createElement,box={position:'absolute',inset:0,pointerEvents:'none',zIndex:0,borderRadius:'inherit',overflow:'hidden'},ph=this.phase||0;
+    if(m==='Wave')return this.wave(c);
+    if(this.rm())return e('span',{style:{...box,background:`color-mix(in srgb, ${c} 6%, transparent)`}});
+    if(m==='Breathe')return e('span',{style:{...box,background:`color-mix(in srgb, ${c} 10%, transparent)`,animation:`bwBreathe 5s ease-in-out ${ph}ms infinite`}});
+    if(m==='Glow'){const blob=d=>e('span',{key:d,style:{position:'absolute',top:'-40%',bottom:'-40%',left:0,width:'60%',borderRadius:'50%',background:c,opacity:.13,filter:'blur(16px)',animation:`bwDrift 5s linear ${ph-d}ms infinite`}});return e('span',{style:box},blob(0),blob(2500));}
+    if(m==='Edge')return e('span',{style:box},e('span',{style:{position:'absolute',left:'50%',top:'50%',width:'300%',aspectRatio:'1',marginLeft:'-150%',marginTop:'-150%',background:`conic-gradient(from 0deg, transparent 0 62%, color-mix(in srgb, ${c} 70%, transparent) 82%, transparent 100%)`,animation:`bwSpin 5s linear ${ph}ms infinite`}}),e('span',{style:{position:'absolute',inset:1.5,borderRadius:6.5,background:bg||'#fff'}}),e('span',{style:{position:'absolute',inset:1.5,borderRadius:6.5,background:`color-mix(in srgb, ${c} 5%, transparent)`}}));
+    return '';}
+  wave(c){const e=React.createElement,wash=`color-mix(in srgb, ${c} 8%, transparent)`,base={position:'absolute',inset:0,pointerEvents:'none',zIndex:0,borderRadius:'inherit',overflow:'hidden'};
+    if(this.rm())return e('span',{style:{...base,background:`linear-gradient(90deg, transparent, ${wash})`}});
+    return e('span',{style:base},e('span',{style:{position:'absolute',top:0,bottom:0,left:0,width:'200%',background:`linear-gradient(90deg, transparent 0%, ${wash} 25%, transparent 50%, ${wash} 75%, transparent 100%)`,animation:`bwWave 5s linear ${this.phase||0}ms infinite`}}));}
+  grp(b){return K[kindOf(b)].p;}
+  look(k,T,lvl){const D=K[k],ic=D.h==='fg'?T.fg:T[D.h];
+    if(lvl==='act')return {bg:mix(T.red,T.tint,T.raised),border:`2px solid ${T.red}`,shadow:T.shadow,tc:T.fg,wc:T.fg,ic};
+    if(lvl==='glance')return {bg:T.surface,border:`1px ${D.ln||'solid'} ${D.bc==='mut'?T.mut:T[D.bc]||T.bd2}`,shadow:'none',tc:T.fg,wc:T.fg,ic};
+    return {bg:'transparent',border:`1px ${D.p==='plan'?'dashed':'solid'} ${T.bd2}`,shadow:'none',tc:T.mut,wc:T.mut,ic};}
+  vis(b){const s=this.state,S=s.hoverS||s.spotS;const lane=b.e||'none';
+    return (s.scope!=='all'||!s.spotE||lane===s.spotE)&&(!S||this.grp(b)===S);}
+  pathSets(){const up=new Set(),down=new Set(),s=this.state.sel;if(!s)return {up,down};
+    const u=id=>(this.by[id].b||[]).forEach(x=>{if(this.by[x]&&!up.has(x)){up.add(x);u(x);}});
+    const dn=id=>(this.rev[id]||[]).forEach(x=>{if(!down.has(x)){down.add(x);dn(x);}});u(s);dn(s);return {up,down};}
+  layout(T){const st=this.state,lanes=st.scope==='all'?LANES:[st.scope];
+    const X={ready:16,flight:238,next:524,later:810},CW=208,H=52,STEP=60;
+    const pos={},cards=[],laneVM=[];let y=40;const {up,down}=this.pathSets();
+    lanes.forEach(L=>{const all=this.items.filter(b=>(b.e||'none')===L);
+      const flight=all.filter(b=>!K[kindOf(b)].band&&['you','system','queue','yours'].includes(this.grp(b))).sort((a,b)=>{const la=LEVEL[this.grp(a)],lb=LEVEL[this.grp(b)];return (la!==lb?(la==='act'?-1:1):0)||(URG.indexOf(kindOf(a))-URG.indexOf(kindOf(b)))||GORDER.indexOf(this.grp(a))-GORDER.indexOf(this.grp(b));});
+      const ready=all.filter(b=>this.grp(b)==='ready').sort((a,b)=>a.p-b.p);
+      const blk=all.filter(b=>this.grp(b)==='blocked'),plan=all.filter(b=>K[kindOf(b)].band).sort((a,b)=>({act:0,glance:1,ignore:2}[LEVEL[this.grp(a)]])-({act:0,glance:1,ignore:2}[LEVEL[this.grp(b)]]));
+      const y0=y+40;const put=(b,x,yy)=>{pos[b.i]={x,y:yy};};
+      flight.forEach((b,i)=>put(b,X.flight,y0+i*STEP));ready.forEach((b,i)=>put(b,X.ready,y0+i*STEP));
+      const bary=b=>{const ys=(b.b||[]).map(x=>pos[x]?pos[x].y:9e9);return Math.min(...ys);};
+      const next=blk.filter(b=>this.depth[b.i]===1).sort((a,b)=>bary(a)-bary(b));next.forEach((b,i)=>put(b,X.next,Math.max(y0+i*STEP,0)));
+      const later=blk.filter(b=>this.depth[b.i]>1).sort((a,b)=>bary(a)-bary(b));later.forEach((b,i)=>put(b,X.later,y0+i*STEP));
+      const colH=Math.max(1,flight.length,ready.length,next.length,later.length)*STEP;
+      const bandY=y0+colH+6,CX=[X.ready,X.flight,X.next,X.later],bRows=Math.ceil(plan.length/4);
+      plan.forEach((b,i)=>put(b,CX[i%4],bandY+32+Math.floor(i/4)*STEP));
+      const bandH=32+bRows*STEP+4,h=(plan.length?bandY+bandH+16:y0+colH+8)-y;
+      const done=this.state.d.beads.filter(b=>(b.e||'none')===L&&b.state==='closed').length,def=this.state.d.beads.filter(b=>(b.e||'none')===L&&b.state==='deferred').length;
+      const ep=this.by[L];const vl=st.scope!=='all'||!st.spotE||st.spotE===L;
+      const reasons=[...new Set(plan.filter(b=>['gated','draft'].includes(kindOf(b))).map(b=>word(b,kindOf(b)).replace(' · approve','')))].join(', ');
+      const todo=plan.filter(b=>['gated','draft'].includes(kindOf(b))),wy=this.waitingOnYou(),low=this.items.filter(b=>b.state==='ready').length<RUNWAY_TARGET;
+      laneVM.push({y:y+'px',h:h+'px',name:EPN[L],meta:[ep?'bw-'+L+' · P'+ep.p:'',`${all.length} open`,done?`${done} done`:'',def?`${def} deferred`:''].filter(Boolean).join(' · '),op:vl?'1':'0.25',
+        hasBand:plan.length>0,bandY:bandY+'px',bandH:bandH+'px',bandMeta:`${plan.length}${reasons?' · '+reasons:''}`,canPlanAll:todo.length>0,planAllL:wy>=REVIEW_CAP?`${wy}/${REVIEW_CAP} plans waiting on you`:`Plan ${todo.length}`,planAllBg:wy>=REVIEW_CAP?'transparent':T.btn2,planAllFg:wy>=REVIEW_CAP?T.mut:T.btn2Fg,
+        bandNote:low?`Runway low: fewer than ${RUNWAY_TARGET} ready`:'',hasNote:low,planAll:e=>{e.stopPropagation();todo.forEach(b=>this.plan(b.i,'Deep',true));this.refresh({menu:null});},bandOp:vl&&(!(st.hoverS||st.spotS)||(st.hoverS||st.spotS)==='plan')?'1':'0.25'});
+      all.forEach(b=>{const k=kindOf(b),g=this.grp(b),lvl=LEVEL[g],lk=this.look(k,T,lvl),p=pos[b.i],wk=working(b,k);
+        cards.push({x:p.x+'px',y:p.y+'px',...lk,icon:ci(K[k].i)+(wk&&!this.rm()&&(k==='running'||k==='retrying')?' codicon-modifier-spin':''),word:cap(word(b,k)),id:b.i,t:b.t,
+          op:this.vis(b)?'1':'0.25',ring:st.sel===b.i?`2px solid ${T.btn}`:'0px solid transparent',sweep:wk?this.sweep(T.blue,lk.bg):'',pick:e=>{e.stopPropagation();this.setState({sel:b.i,menu:null});},
+          ctx:e=>{e.preventDefault();e.stopPropagation();const el=this.cvEl;if(!el)return;const r=el.getBoundingClientRect(),z=r.width/1024||1;this.setState({menu:{id:b.i,x:(e.clientX-r.left)/z,y:(e.clientY-r.top)/z},sel:b.i});},
+          peek:e=>{e.stopPropagation();this.setState({peek:b.i,menu:null});},enter:()=>{this.hc=b.i;},leave:()=>{if(this.hc===b.i)this.hc=null;}});});
+      y+=h;});this.pos=pos;
+    const rects=Object.values(pos),M=4;
+    const free=(cx,y)=>!rects.some(r=>r.x<cx+CW&&r.x+CW>cx&&y>r.y-M&&y<r.y+H+M);
+    const route=(sx,sy,tx,ty)=>{const cols=[X.ready,X.flight,X.next,X.later].filter(cx=>cx>=sx&&cx+CW<=tx);
+      const pts=[[sx,sy]];let py=sy;
+      cols.forEach(cx=>{const occ=rects.filter(r=>r.x<cx+CW&&r.x+CW>cx);
+        const cand=[py,...occ.flatMap(r=>[r.y-M,r.y+H+M])].filter(y=>free(cx,y));
+        const wy=cand.sort((a,b)=>Math.abs(a-py)-Math.abs(b-py))[0];pts.push([cx-6,wy,'in'],[cx+CW+6,wy,'out']);py=wy;});
+      pts.push([tx,ty]);let d=`M${sx},${sy}`;
+      for(let i=1;i<pts.length;i++){const [px,pyy,pk]=pts[i-1],[qx,qy,qk]=pts[i];
+        if(pk==='in'&&qk==='out')d+=` L${qx},${qy}`;else{const dx=Math.max(8,(qx-px)*0.5);d+=` C${px+dx},${pyy} ${qx-dx},${qy} ${qx},${qy}`;}}
+      return d;};
+    const edges=[];this.items.forEach(b=>(b.b||[]).forEach(x=>{const A=pos[x],B=pos[b.i];if(!A||!B)return;
+      const sx=A.x+CW,sy=A.y+H/2,tx=B.x,ty=B.y+H/2;
+      const s=st.sel,on=(x===s||up.has(x))&&(b.i===s||up.has(b.i))||(x===s||down.has(x))&&(b.i===s||down.has(b.i));
+      const vis=this.vis(this.by[x])&&this.vis(b);
+      edges.push({d:route(sx,sy,tx,ty),tx,ty,c:on?T.fg:T.edge,w:on?'2':'1.25',op:vis?'1':'0.2',on});}));
+    edges.sort((a,b)=>a.on-b.on);
+    return {cards,edges,lanes:laneVM,cvH:y+16,heads:[['ready','Ready','can start'],['flight','In flight','now'],['next','Next','blocked by 1 step'],['later','Later','2+ steps']].map(([k,l,s])=>({x:X[k]+'px',l,s}))};}
+  renderVals(){const st=this.state,T=TH[st.theme||this.props.theme||'Light'];
+    const base={T,themeIcon:ci(T===TH.Dark?'color-mode':'color-mode'),toggleTheme:()=>this.setState({theme:T===TH.Dark?'Light':'Dark'}),demoSweep:this.sweep('#1a85ff','#ffffff'),
+      motionOpts:[['2a','Breathe','The whole card slowly brightens and dims, 5s per breath. It is one flat tint, so it can never band. The calmest option, and the one I recommend.'],
+        ['2b','Glow','Two soft, blurred pools of light drift left to right, half a cycle apart, so one is always on the card. It keeps the direction you liked, and the blur hides most of the banding.'],
+        ['2c','Edge','A light travels around the card\'s border once every 5s, over a faint flat tint. The movement covers the whole card outline but never sits behind the text.'],
+        ['2d','Wave','The current version, kept for comparison: a repeating gradient across the card. Low-alpha linear gradients band on 8-bit displays.']].map(([id,m,d])=>{const on=this.mode()===m;
+        return {id,m,d,on,badgeBg:on?'#005fb8':'oklch(0.22 0.01 80)',btn:on?'Applied to the graph':'Apply to the graph',btnBg:on?'transparent':'oklch(0.22 0.01 80)',btnFg:on?'oklch(0.4 0.01 80)':'oklch(0.97 0.003 80)',
+          pick:()=>this.setState({motion:m}),
+          L:this.sweep(TH.Light.blue,TH.Light.surface,m),Dk:this.sweep(TH.Dark.blue,TH.Dark.surface,m)};})};
+    if(!st.d)return {...base,legend:[],cells:[],epics:[],heads:[],lanes:[],edges:[],cards:[],cvH:'600px',cvHn:600,hasSel:false,ins:{},spotOn:false,capLine:'',poolLine:'',meters:[],hasNotice:false,noticeT:''};
+    const Lo=this.layout(T),S=st.hoverS||st.spotS;
+    const legend=GORDER.map(g=>{const n=this.items.filter(b=>this.grp(b)===g).length,[i,h,l]=GL[g],lvl=LEVEL[g];
+      const lk=lvl==='act'?{bg:mix(T.red,T.tint,T.raised),border:`2px solid ${T.red}`,shadow:T.shadow}:lvl==='glance'?{bg:T.surface,border:`1px solid ${h==='fg'?T.mut:T[h]}`,shadow:'none'}:{bg:'transparent',border:`1px ${g==='plan'?'dashed':'solid'} ${T.bd2}`,shadow:'none'};
+      return {...lk,icon:ci(i),ic:h==='fg'?T.fg:T[h],n:String(n),l,lc:lvl==='ignore'?T.mut:T.fg,ring:st.spotS===g?`2px solid ${T.btn}`:'0px solid transparent',op:!S||S===g?'1':'0.45',
+        pick:()=>this.setState(s=>({spotS:s.spotS===g?null:g})),enter:()=>this.setState({hoverS:g}),leave:()=>this.setState({hoverS:null})};});
+    const hold=this.items.filter(b=>['running','quiet','retrying','stalled','session-lost'].includes(kindOf(b)));
+    const cells=Array.from({length:30},(_,i)=>{const b=hold[i];if(!b)return {b:`1px dashed ${T.yellow}`,bg:'transparent'};const k=kindOf(b);
+      return k==='stalled'||k==='session-lost'?{b:`2px solid ${T.red}`,bg:'transparent'}:{b:`1px solid ${T.blue}`,bg:T.blue};});
+    const ready=this.items.filter(b=>b.state==='ready').length;
+    const epics=[{id:'all',name:'All epics'},...LANES.map(id=>({id,name:EPN[id]}))].map(e=>{const L=e.id==='all'?this.items:this.items.filter(b=>(b.e||'none')===e.id);
+      const c=g=>L.filter(b=>this.grp(b)===g).length;const spot=st.spotE===e.id,inScope=st.scope===e.id||(e.id==='all'&&st.scope==='all');
+      return {name:e.name,ind:[['bell-dot',T.red,c('you')],['sync',T.blue,c('system')+c('queue')],['person',T.fg,c('yours')]].filter(x=>x[2]).map(([i,ic,n])=>({icon:ci(i),ic,n:String(n)})),sub:`${c('ready')} ready`,
+        bd:spot||(inScope&&st.scope!=='all')?T.btn:T.bd,bg:spot?mix(T.btn,10,T.bg):inScope?T.canvas:T.bg,op:st.scope==='all'&&st.spotE&&!spot&&e.id!=='all'?'0.55':'1',
+        focusIcon:ci(e.id==='all'?'layers':(st.scope===e.id?'arrow-left':'arrow-right')),
+        pick:()=>e.id==='all'?this.setState({scope:'all',spotE:null}):this.setState(s=>s.scope==='all'?{spotE:s.spotE===e.id?null:e.id}:{scope:e.id}),
+        focus:ev=>{ev.stopPropagation();this.setState(s=>e.id==='all'?{scope:'all',spotE:null}:{scope:s.scope===e.id?'all':e.id,spotE:null});}};});
+    this.cvHn=Lo.cvH;const ins=this.detail(st.sel,T)||{};const pk0=this.detail(st.peek,T),pp=st.peek&&this.pos[st.peek];
+    const big=pk0&&(pk0.isQ||pk0.isR),pw=big?400:340;const pk=pk0&&pp?{...pk0,w:pw+'px',x:(pp.x<560?pp.x+216:pp.x-pw-8)+'px',y:Math.max(40,Math.min(pp.y-(big?200:8),Lo.cvH-(big?520:340)))+'px'}:{};
+    const mn=this.menuVM();const dc0=st.doc?this.detail(st.doc,T):null;
+    const dc=dc0?{...dc0,prof:(()=>{const p=PROF[this.by[st.doc].profile||'Deep'];return `${p.name} · ${p.model} · ${p.effort} effort`;})(),
+      outline:dc0.isQ?`${dc0.nAns} of ${dc0.nQ} answered`:dc0.isR?`${dc0.crit.length} criteria · ${dc0.split.length} new beads · ${dc0.deps.length} dependencies`:'',
+      closeDoc:e=>{e.stopPropagation();this.setState({doc:null});},
+      approve:e=>{e.stopPropagation();this.act(st.doc,'Approve Plan');this.setState({doc:null});},
+      sendBack:e=>{e.stopPropagation();this.act(st.doc,'Send Back…');this.setState({doc:null});}}:null;
+    return {...base,legend,cells,capLine:`13% of this window goes unused at this pace · ${ready} ready`,
+      poolLine:`Sessions 4/8 · Planning ${this.planningN()}/${PLAN_POOL} · gpu 1/1 · test-cluster 2/3`,hasNotice:!!st.notice,noticeT:st.notice||'',
+      meters:[['Window',46,26,15,null,'5-hour window · 46% used · resets 17:10 (in 2h 10m) · projected 72% · reserve 15% kept for you'],['Week',62,9,10,71,'7-day · 62% used · pace 71% · resets Thu 09:00 · floor 10% kept for you']].map(([l,u,p,r,pc,tip])=>({l,v:u+'%',used:u+'%',proj:p+'%',res:r+'%',pace:(pc||0)+'%',paceOp:pc?'1':'0',tip,track:T===TH.Dark?'#333':'#e6e6e6',projC:`color-mix(in srgb, ${T.blue} 35%, ${T===TH.Dark?'#333':'#e6e6e6'})`})),epics,...Lo,cvH:Lo.cvH+'px',cvHn:Lo.cvH,
+      hasSel:!!ins.t,ins,hasPeek:!!pk.t,pk,hasMenu:!!mn,mn:mn||{items:[]},hasDoc:!!dc,dc:dc||{qs:[],docSec:[],crit:[],split:[],deps:[],dec:[]},
+      cvRef:el=>{this.cvEl=el;},stop:e=>e.stopPropagation(),closePeek:e=>{e.stopPropagation();this.setState({peek:null});},
+      closeAll:()=>{if(this.state.menu||this.state.peek)this.setState({menu:null,peek:null});},spotOn:!!(st.spotS||st.spotE),clearSpot:()=>this.setState({spotS:null,spotE:null})};}
+}
+</script>
+</body>
+</html>

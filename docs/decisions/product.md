@@ -1165,3 +1165,41 @@ Decided in bw-dafz; built here.
 - **Cause.** `verifyBead` computed which `dispatch-*` labels to remove from the `show` it took *before* the checks, which run for minutes. If an overlapping verify (a duplicate session-end event) and its retry relabelled the bead meanwhile (`failed` then `retrying`), the stale snapshot said "no `failed` yet", so verify added `dispatch-failed` and removed only the `running` it remembered: the bead ended with `dispatch-retrying` and `dispatch-failed`. The sequential fail -> retry -> fail path was already correct (checked against real bd). The overlap was reproduced with a fake backend that relabels mid-checks; I did not find which production event produces the overlap, so it is a verified hole, not a proven origin of the demo's bead.
 - **Fix.** `verify.ts` re-reads the labels immediately before writing them and removes every other `dispatch-*` label from that fresh set (add before remove is kept). `retry.ts` also removes any stray `dispatch-*` label it finds, not only `dispatch-failed`. The read-back that throws on a wrong label set is unchanged. Not done: serialising verifies per bead (would also stop the duplicate work; a separate bead if the overlap is seen again).
 - **The model tolerates but flags.** `heldStateOf` already picks one state deterministically (running, else the first label in `LABEL_STATE` order). `DispatchItem.labelConflict` now lists the labels when a bead carries more than one `dispatch-*` label, so a violation is visible instead of silently displayed as one state.
+
+## Dispatch graph v4: design handoff rev 4 is the input, and its open questions are settled (2026-10-07, bw-vczt.1)
+
+Decided with the user on 2026-10-07 while planning epic bw-vczt. The handoff is kept verbatim in
+[source/dispatch-views-rev4/](../design/source/dispatch-views-rev4/README.md) (sections 1-4 are the epic's scope; 5-7 are
+capacity and planning, bw-hjrn and bw-uhtd). It supersedes revision 2 as the current input to [dispatch-views.md](../design/dispatch-views.md).
+The prototype `Dispatch Graph v4.dc.html` needs an HTTP server (it `fetch`es `data/scenario-v3.json`; a `file://` open blocks that), e.g. `python -m http.server` in that folder.
+
+- **The verify step gets its own label, `dispatch-verifying`.** The handoff shows verification as a distinct system move; hiding it under `dispatch-running` would make a bead that is being checked look like one that is coding.
+- **Waiting for capacity is `dispatch-queued` plus metadata `dispatch_wait_reason`; no new label.** This is the handoff's own stated alternative (README section 5 "Alternative"), and `dispatch-queued` already means "slung, waiting for a slot". Values: `pool:<name>`, `window:<resetISO>`, `week:<resetISO>`, `heavy:<resetISO>`, `api:month`. The handoff's `dispatch-waiting` label is not adopted.
+- **Connect... keeps its name and never takes ownership.** Take over is the ownership verb; Connect only attaches to the session.
+- **Input needed... replaces Answer questions...** and covers both a question and a verify failure, so one verb answers whatever the system is waiting on.
+- **Send back... is offered only on Ready to merge.** Stalled and failed beads are not sent back (Connect, Take over and Set aside... cover them).
+- **The slot and held strips are removed.** Legend chips plus a Sessions count replace them.
+- **Every existing graph feature stays:** pan/zoom, Fit, show done, critical path, keyboard navigation, epic reorder.
+- **The hue rule for critical path and downstream is deferred** to the evaluation bead bw-zbrq (blocked by bw-vczt.4); until then those two keep their current treatment.
+
+**Verb contract per state** (the single source for the right-click menu and the inspector buttons):
+
+| Verb | Offered on |
+|---|---|
+| Plan | epic, gated, draft |
+| Approve | draft |
+| Sling | ready |
+| Connect... | running, retrying, stalled, needs input, failed, awaiting merge, session lost |
+| Take over | running, stalled, needs input, failed, awaiting merge |
+| Input needed... | needs input, failed |
+| Send back... | awaiting merge |
+| Merge, Merge..., Open diff | awaiting merge |
+| Open handoff | failed |
+| Relaunch | session lost |
+| Set aside... | needs input, failed, awaiting merge, session lost, yours |
+| Hand back to system | yours |
+| Open terminal | yours |
+| Always | Open bead, Peek, Spotlight epic, Spotlight state, Copy bead ID; Copy session ID when a session exists |
+
+Considered and rejected: adding `dispatch-waiting` (a ninth lifecycle label for what one metadata key expresses), and keeping the handoff's
+Send Back on stalled and failed (rev 4's table) because Take over and Input needed... already give those states a way forward.

@@ -1,8 +1,10 @@
 # Dispatch views: harmonizing the design handoff with the build
 
 [Spec index](index.md) · Inputs:
-[design handoff README](source/dispatch-views-handoff/README.md) (revision 2) and its
-prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.md);
+[design handoff rev 4 README](source/dispatch-views-rev4/README.md) (current; decisions in
+[product.md](../decisions/product.md#dispatch-graph-v4-design-handoff-rev-4-is-the-input-and-its-open-questions-are-settled-2026-10-07-bw-vczt1))
+and its prototype `Dispatch Graph v4.dc.html`; [design handoff README](source/dispatch-views-handoff/README.md) (revision 2, superseded)
+and its prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.md);
 [conventions.md](conventions.md); [architecture.md](architecture.md); [lite-v0.md](lite-v0.md)
 
 > **Status: proposal, 2026-10-04 — not approved, nothing built.** Part 1 reconciles the handoff

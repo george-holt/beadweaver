@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.36/dist/codicon.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>body{margin:0;background:oklch(0.93 0.005 80);color:oklch(0.22 0.01 80)}a{color:#005fb8}a:hover{color:#004a8f}@keyframes bwSweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}</style>
+</helmet>
+<section id="1" data-screen-label="Rev 3: whose move is it" style="padding:56px;display:flex;flex-direction:column;gap:48px;width:max-content;font-family:'IBM Plex Sans',sans-serif">
+
+  <div style="display:flex;flex-direction:column;gap:10px;max-width:1500px">
+    <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.06em;color:oklch(0.5 0.01 80)">BEADWEAVER · DISPATCH VIEWS · REVISION 3 · SCENARIO 2026-10-06 15:00</span>
+    <span style="font:600 40px/1.15 'IBM Plex Sans';text-wrap:pretty">Whose move is it: the system's, or mine?</span>
+    <span style="font:400 17px/1.5 'IBM Plex Sans';color:oklch(0.38 0.01 80);max-width:1100px;text-wrap:pretty">Four directions, each in Light Modern and Dark Modern, all drawn from the 62-bead scenario. Every state has a non-colour signal: a word, a codicon and a border weight, plus where it sits. Blue now means only "the system has it". A 2px red border means "you must act", with an icon that says why. Motion means the system is working, nothing else.</span>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;font:500 13px 'IBM Plex Sans'">
+      <a href="#1a" style="padding:5px 12px;border-radius:999px;border:1px solid currentColor;text-decoration:none;white-space:nowrap">1a Graph-first</a>
+      <a href="#1b" style="padding:5px 12px;border-radius:999px;border:1px solid currentColor;text-decoration:none;white-space:nowrap">1b Whose-move bar</a>
+      <a href="#1c" style="padding:5px 12px;border-radius:999px;border:1px solid currentColor;text-decoration:none;white-space:nowrap">1c Lifecycle board</a>
+      <a href="#1d" style="padding:5px 12px;border-radius:999px;border:1px solid currentColor;text-decoration:none;white-space:nowrap">1d Needs-you-first</a>
+      <a href="#spec" style="padding:5px 12px;border-radius:999px;border:1px solid currentColor;text-decoration:none;white-space:nowrap">Decisions · motion · state table</a>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-wrap:wrap;gap:72px;max-width:3200px">
+
+    <div id="1a" style="display:flex;flex-direction:column;gap:16px">
+      <div style="display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:14px;max-width:1540px"><span style="font:600 13px 'IBM Plex Mono';padding:3px 9px;border-radius:4px;background:oklch(0.22 0.01 80);color:oklch(0.97 0.003 80)">1a</span><span style="font:600 24px 'IBM Plex Sans';white-space:nowrap">Graph-first</span><span style="font-size:15px;color:oklch(0.42 0.01 80);text-wrap:pretty">The strips are gone. Live work sits on the bead graph, with a session card behind each tile. One ledger line is all that's left of the summary.</span></div>
+      <div style="display:flex;gap:28px;align-items:flex-start">
+        <sc-for list="{{A}}" as="v" hint-placeholder-count="2">
+          <div style="width:1540px;flex:none;background:{{v.T.bg}};color:{{v.T.fg}};border:1px solid {{v.T.bd2}};border-radius:8px;overflow:hidden;font:13px/1.4 'Segoe UI',system-ui,sans-serif">
+            <div style="height:35px;display:flex;align-items:stretch;background:{{v.T.tabBg}};border-bottom:1px solid {{v.T.bd}}"><span style="display:flex;align-items:center;gap:6px;padding:0 14px;background:{{v.T.bg}};border-top:1px solid {{v.T.btn}};border-right:1px solid {{v.T.bd}};white-space:nowrap"><i class="codicon codicon-pulse" style="font-size:14px;color:{{v.T.btn}}"></i>Beadweaver Dispatch</span><span style="flex:1"></span><span style="display:flex;align-items:center;padding:0 14px;font-size:12px;color:{{v.T.mut}}">{{v.T.name}}</span></div>
+            <div style="padding:14px 18px 18px;display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:8px 12px;border:1px solid {{v.T.bd}};border-radius:6px;background:{{v.T.side}}">
+                <sc-for list="{{v.ledger}}" as="g"><span style="display:flex;align-items:center;gap:6px;white-space:nowrap"><i class="{{g.icon}}" style="font-size:16px;color:{{g.ic}}"></i><b style="font-weight:600">{{g.n}}</b><span style="color:{{v.T.mut}}">{{g.l}}</span></span></sc-for>
+                <span style="flex:1"></span>
+                <span style="display:flex;align-items:center;gap:8px"><span style="color:{{v.T.mut}}">{{v.slotsLine}}</span><span style="display:flex;gap:2px"><sc-for list="{{v.cells}}" as="c"><span style="width:8px;height:16px;box-sizing:border-box;border:{{c.b}};background:{{c.bg}};border-radius:2px"></span></sc-for></span></span>
+                <span style="display:flex;align-items:center;gap:6px"><i class="codicon codicon-warning" style="font-size:16px;color:{{v.T.yellow}}"></i>{{v.idle}}</span>
+                <span style="height:24px;padding:0 10px;border-radius:2px;background:{{v.T.btn}};color:#fff;display:flex;align-items:center;gap:5px"><i class="codicon codicon-play" style="font-size:14px"></i>Sling…</span>
+              </div>
+              <div style="display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px">
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  <span style="font-size:11px;font-weight:700;letter-spacing:.04em;color:{{v.T.mut}}">EPICS · LIVE WORK SHOWN PER EPIC</span>
+                  <sc-for list="{{v.epics}}" as="e">
+                    <div style="padding:8px 10px;border-radius:4px;border:1px solid {{e.bd}};background:{{e.bg}};display:flex;flex-direction:column;gap:5px;cursor:pointer">
+                      <div style="display:flex;gap:8px;align-items:center"><i class="{{e.icon}}" style="font-size:14px;color:{{v.T.mut}}"></i><span style="font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{e.name}}</span><span style="font:11px 'Cascadia Code',Consolas,'IBM Plex Mono',monospace;color:{{v.T.mut}}">{{e.id}}</span></div>
+                      <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;align-items:center"><sc-for list="{{e.ind}}" as="g"><span title="{{g.l}}" style="display:flex;align-items:center;gap:3px;white-space:nowrap"><i class="{{g.icon}}" style="font-size:13px;color:{{g.ic}}"></i>{{g.n}}</span></sc-for><span style="color:{{v.T.mut}}">{{e.sub}}</span></div>
+                    </div>
+                  </sc-for>
+                  <span style="font-size:12px;line-height:1.45;color:{{v.T.mut}};margin-top:6px;text-wrap:pretty">The icons use the ledger's vocabulary: sync for the system, bell for you, clock for queued, person for yours. "All live work" swaps the graph for every in-flight tile across epics.</span>
+                </div>
+                <div style="position:relative;height:{{v.gh}}">
+                  <sc-for list="{{v.labels}}" as="l"><span style="position:absolute;left:18px;top:{{l.y}};white-space:nowrap;font-size:11px;font-weight:700;letter-spacing:.04em;color:{{v.T.mut}}">{{l.l}}</span></sc-for>
+                  <svg width="100%" height="100%" style="position:absolute;inset:0;z-index:0;overflow:visible">
+                    <sc-for list="{{v.edges}}" as="e"><path d="{{e.d}}" style="fill:none;stroke:{{v.T.faint}};stroke-width:1.5;stroke-linejoin:round"></path><path d="{{e.a}}" style="fill:{{v.T.faint}};stroke:none"></path></sc-for>
+                  </svg>
+                  <sc-for list="{{v.cards}}" as="c">
+                    <div title="{{c.tip}}" style="position:absolute;left:{{c.x}};top:{{c.y}};width:124px;height:46px;box-sizing:border-box;border:{{c.border}};border-radius:6px;background:{{c.bg}};z-index:1;overflow:hidden;cursor:pointer;padding:0 7px">
+                      <span style="display:flex;align-items:center;gap:4px;height:17px;font-size:10.5px;white-space:nowrap"><i class="{{c.icon}}" style="font-size:11px;color:{{c.ic}}"></i><span style="font-family:'Cascadia Code',Consolas,'IBM Plex Mono',monospace">{{c.h}}</span><span style="color:{{v.T.mut}}">{{c.p}}</span></span>
+                      {{c.sweep}}
+                    </div>
+                  </sc-for>
+                  <sc-for list="{{v.tiles}}" as="t">
+                    <div style="position:absolute;left:{{t.x}};top:{{t.y}};width:124px;height:84px;box-sizing:border-box;border:{{t.border}};border-radius:6px;background:{{t.bg}};padding:7px 9px;display:flex;flex-direction:column;gap:3px;overflow:hidden;z-index:2;cursor:pointer">
+                      <span style="display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;overflow:hidden"><i class="{{t.icon}}" style="font-size:12px;color:{{t.ic}}"></i>{{t.word}}</span>
+                      <span style="font-size:12px;font-weight:600;line-height:1.25;max-height:30px;overflow:hidden">{{t.t}}</span>
+                      <span style="margin-top:auto;display:flex;justify-content:space-between;font:10.5px 'Cascadia Code',Consolas,'IBM Plex Mono',monospace;color:{{v.T.mut}}"><span>{{t.id}}</span><span>{{t.pr}}</span></span>
+                      {{t.sweep}}
+                    </div>
+                  </sc-for>
+                  <sc-if value="{{v.menu}}" hint-placeholder-val="{{false}}">
+                    <div style="position:absolute;left:{{v.menuX}};top:{{v.menuY}};z-index:5;width:230px;background:{{v.T.bg}};border:1px solid {{v.T.bd2}};border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:4px;font-size:13px;display:flex;flex-direction:column">
+                      <span style="height:22px;display:flex;align-items:center;padding:0 10px;font-size:11px;color:{{v.T.mut}}">Session s·0006 · bw-rep.3</span>
+                      <span style="height:24px;display:flex;align-items:center;padding:0 10px;border-radius:4px;background:{{v.T.btn}};color:#fff">Connect…</span>
+                      <span style="height:24px;display:flex;align-items:center;padding:0 10px">Answer questions…</span>
+                      <span style="height:24px;display:flex;align-items:center;padding:0 10px">Send back…</span>
+                      <span style="height:1px;background:{{v.T.bd}};margin:4px 0"></span>
+                      <span style="height:24px;display:flex;align-items:center;padding:0 10px">Copy Session ID</span>
+                    </div>
+                  </sc-if>
+                </div>
+              </div>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,380px));gap:28px;font-size:14px;line-height:1.5;color:oklch(0.32 0.01 80)">
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Sessions in other epics</b><span style="text-wrap:pretty">Every epic row counts its live work using the ledger's icons, so "2 system, 2 need you" in Accounts can be seen while you look at Reporting. "All live work" is one click away for the full picture.</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Ended, resumable, queued</b><span style="text-wrap:pretty">An ended but resumable session gets a dashed card with a pause icon and "ended 14:08". A lost session gets a dashed red card that says "gone". A queued bead gets a dashed blue card: "no session yet". A merging bead has no card, because the merge queue isn't a session.</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Cards and edges</b><span style="text-wrap:pretty">Cards sit up and to the left. Edges leave and enter at the tile's right edge and run up the gutters, so they never cross a card or a tile. Each tier gap has room for the card's exposed strip.</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Idle capacity</b><span style="text-wrap:pretty">The ledger keeps a 30-cell meter and a yellow warning, "26 idle while 19 eligible wait", next to Sling. Slot holders that need you (stalled, lost) show as red-bordered cells.</span></div>
+      </div>
+    </div>
+
+    <div id="1b" style="display:flex;flex-direction:column;gap:16px">
+      <div style="display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:14px;max-width:1540px"><span style="font:600 13px 'IBM Plex Mono';padding:3px 9px;border-radius:4px;background:oklch(0.22 0.01 80);color:oklch(0.97 0.003 80)">1b</span><span style="font:600 24px 'IBM Plex Sans';white-space:nowrap">Whose-move bar and chips</span><span style="font-size:15px;color:oklch(0.42 0.01 80);text-wrap:pretty">The summary strip stays but is regrouped by place. Every chip has an icon, the bead id and a word, so nothing depends on hover.</span></div>
+      <div style="display:flex;gap:28px;align-items:flex-start">
+        <sc-for list="{{B}}" as="v" hint-placeholder-count="2">
+          <div style="width:1540px;flex:none;background:{{v.T.bg}};color:{{v.T.fg}};border:1px solid {{v.T.bd2}};border-radius:8px;overflow:hidden;font:13px/1.4 'Segoe UI',system-ui,sans-serif">
+            <div style="height:35px;display:flex;align-items:stretch;background:{{v.T.tabBg}};border-bottom:1px solid {{v.T.bd}}"><span style="display:flex;align-items:center;gap:6px;padding:0 14px;background:{{v.T.bg}};border-top:1px solid {{v.T.btn}};border-right:1px solid {{v.T.bd}};white-space:nowrap"><i class="codicon codicon-pulse" style="font-size:14px;color:{{v.T.btn}}"></i>Beadweaver Dispatch</span><span style="flex:1"></span><span style="display:flex;align-items:center;padding:0 14px;font-size:12px;color:{{v.T.mut}}">{{v.T.name}}</span></div>
+            <div style="padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;gap:3px;align-items:flex-end">
+                <sc-for list="{{v.segs}}" as="s"><div style="flex:{{s.f}} 1 0;min-width:{{s.min}};display:flex;flex-direction:column;gap:5px;margin-left:{{s.ml}}">
+                  <span style="display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap"><i class="{{s.icon}}" style="font-size:14px;color:{{s.ic}}"></i><b style="font-weight:600">{{s.n}}</b><span style="color:{{v.T.mut}}">{{s.l}}</span></span>
+                  <span style="height:12px;border-radius:2px;box-sizing:border-box;background:{{s.bg}};border:{{s.b}}"></span>
+                </div></sc-for>
+              </div>
+              <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+                <span style="display:flex;gap:3px"><sc-for list="{{v.cells}}" as="c"><span style="width:26px;height:22px;box-sizing:border-box;border:{{c.b}};background:{{c.bg}};border-radius:3px;display:flex;align-items:center;justify-content:center"><i class="{{c.icon}}" style="font-size:12px;color:{{c.ic}}"></i></span></sc-for></span>
+                <span style="display:flex;align-items:center;gap:6px;font-weight:600"><i class="codicon codicon-warning" style="font-size:16px;color:{{v.T.yellow}}"></i>{{v.headline}}</span>
+                <span style="color:{{v.T.mut}}">{{v.sub}}</span>
+                <span style="flex:1"></span>
+                <span style="height:26px;padding:0 12px;border-radius:2px;background:{{v.T.btn}};color:#fff;display:flex;align-items:center;gap:5px"><i class="codicon codicon-play" style="font-size:14px"></i>Sling…</span>
+              </div>
+              <div style="display:flex;flex-direction:column">
+                <sc-for list="{{v.rows}}" as="r">
+                  <div style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;padding:10px 0;border-top:1px solid {{v.T.bd}}">
+                    <div style="display:flex;flex-direction:column;gap:2px"><span style="display:flex;align-items:center;gap:6px;font-weight:600"><i class="{{r.icon}}" style="font-size:16px;color:{{r.ic}}"></i>{{r.title}}<span style="font-weight:400;color:{{v.T.mut}}">{{r.n}}</span></span><span style="font-size:12px;color:{{v.T.mut}};text-wrap:pretty">{{r.hint}}</span></div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;align-content:flex-start">
+                      <sc-for list="{{r.chips}}" as="c"><div title="{{c.t}}" style="position:relative;height:28px;box-sizing:border-box;padding:0 10px 0 8px;display:flex;align-items:center;gap:6px;border:{{c.border}};border-radius:4px;background:{{c.bg}};overflow:hidden;white-space:nowrap;cursor:pointer"><i class="{{c.icon}}" style="font-size:14px;color:{{c.ic}}"></i><span style="font:12px 'Cascadia Code',Consolas,'IBM Plex Mono',monospace">{{c.id}}</span><span style="font-size:12px;color:{{c.wc}}">{{c.word}}</span>{{c.sweep}}</div></sc-for>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,420px));gap:28px;font-size:14px;line-height:1.5;color:oklch(0.32 0.01 80)">
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Bar order</b><span style="text-wrap:pretty">Needs you · System · Queue · Yours, then a gap, then Eligible · Blocked · Gated. Green never touches red, and Gated is hollow while Needs you is solid. Each segment has a minimum width so its label fits above it. No segment carries text.</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Slots that hold you up</b><span style="text-wrap:pretty">Each slot cell carries the state's icon. Stalled and lost hold a slot but need you, so they are red-bordered cells, and the same beads appear first in the Needs you row.</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">At 30 sessions</b><span style="text-wrap:pretty">The System row wraps to about two lines at 1500px. The sweeps share one phase, so 30 of them read as one rhythm rather than a shimmer.</span></div>
+      </div>
+    </div>
+
+    <div id="1c" style="display:flex;flex-direction:column;gap:16px">
+      <div style="display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:14px;max-width:1540px"><span style="font:600 13px 'IBM Plex Mono';padding:3px 9px;border-radius:4px;background:oklch(0.22 0.01 80);color:oklch(0.97 0.003 80)">1c</span><span style="font:600 24px 'IBM Plex Sans';white-space:nowrap">Lifecycle board</span><span style="font-size:15px;color:oklch(0.42 0.01 80);text-wrap:pretty">One column per place, and beads move left to right. Not-started work is counts only.</span></div>
+      <div style="display:flex;gap:28px;align-items:flex-start">
+        <sc-for list="{{C}}" as="v" hint-placeholder-count="2">
+          <div style="width:1540px;flex:none;background:{{v.T.bg}};color:{{v.T.fg}};border:1px solid {{v.T.bd2}};border-radius:8px;overflow:hidden;font:13px/1.4 'Segoe UI',system-ui,sans-serif">
+            <div style="height:35px;display:flex;align-items:stretch;background:{{v.T.tabBg}};border-bottom:1px solid {{v.T.bd}}"><span style="display:flex;align-items:center;gap:6px;padding:0 14px;background:{{v.T.bg}};border-top:1px solid {{v.T.btn}};border-right:1px solid {{v.T.bd}};white-space:nowrap"><i class="codicon codicon-pulse" style="font-size:14px;color:{{v.T.btn}}"></i>Beadweaver Dispatch</span><span style="flex:1"></span><span style="display:flex;align-items:center;padding:0 14px;font-size:12px;color:{{v.T.mut}}">{{v.T.name}}</span></div>
+            <div style="padding:16px 18px 18px;display:grid;grid-template-columns:190px repeat(5,minmax(0,1fr));gap:12px;align-items:start">
+              <div style="display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid {{v.T.bd}};border-radius:6px">
+                <span style="font-size:11px;font-weight:700;letter-spacing:.04em;color:{{v.T.mut}}">NOT STARTED</span>
+                <sc-for list="{{v.rail}}" as="g"><span style="display:flex;align-items:center;gap:6px;white-space:nowrap"><i class="{{g.icon}}" style="font-size:14px;color:{{g.ic}}"></i><b style="font-weight:600">{{g.n}}</b><span style="color:{{v.T.mut}}">{{g.l}}</span></span></sc-for>
+                <span style="display:flex;align-items:flex-start;gap:6px;font-size:12px;margin-top:4px"><i class="codicon codicon-warning" style="font-size:14px;color:{{v.T.yellow}}"></i>{{v.idle}}</span>
+                <span style="height:26px;border-radius:2px;background:{{v.T.btn}};color:#fff;display:flex;align-items:center;justify-content:center;gap:5px"><i class="codicon codicon-play" style="font-size:14px"></i>Sling…</span>
+              </div>
+              <sc-for list="{{v.cols}}" as="col">
+                <div style="display:flex;flex-direction:column;gap:8px;background:{{v.T.side}};border:1px solid {{v.T.bd}};border-radius:6px;padding:10px;min-height:560px">
+                  <div style="display:flex;flex-direction:column;gap:1px"><span style="display:flex;align-items:center;gap:6px;font-weight:600"><i class="{{col.icon}}" style="font-size:16px;color:{{col.ic}}"></i>{{col.title}}<span style="font-weight:400;color:{{v.T.mut}}">{{col.n}}</span></span><span style="font-size:12px;color:{{v.T.mut}}">{{col.sub}}</span></div>
+                  <sc-for list="{{col.cards}}" as="c">
+                    <div style="position:relative;box-sizing:border-box;border:{{c.border}};border-radius:6px;background:{{c.bg}};padding:8px 10px;display:flex;flex-direction:column;gap:3px;overflow:hidden;cursor:pointer">
+                      <span style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em"><i class="{{c.icon}}" style="font-size:13px;color:{{c.ic}}"></i>{{c.word}}</span>
+                      <span style="font-size:13px;font-weight:600;line-height:1.3">{{c.t}}</span>
+                      <span style="font:11px 'Cascadia Code',Consolas,'IBM Plex Mono',monospace;color:{{v.T.mut}}">{{c.id}} · {{c.epn}}</span>
+                      <sc-if value="{{c.hasS}}" hint-placeholder-val="{{false}}"><span style="font-size:11.5px;color:{{v.T.mut}};display:flex;gap:4px;align-items:center"><i class="{{c.sIcon}}" style="font-size:12px"></i>{{c.sLine}}</span></sc-if>
+                      {{c.sweep}}
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,560px));gap:28px;font-size:14px;line-height:1.5;color:oklch(0.32 0.01 80)">
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Good at</b><span style="text-wrap:pretty">Showing flow and how lopsided it is: a tall Waiting on you column is the signal in itself. Very legible, and each card has room for the session line.</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Costs</b><span style="text-wrap:pretty">It competes with the graph for the main area and drops dependencies, so it can't say what a merge would unblock. At 30 sessions the System column is a long scroll. It duplicates the Needs You tree.</span></div>
+      </div>
+    </div>
+
+    <div id="1d" style="display:flex;flex-direction:column;gap:16px">
+      <div style="display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:14px;max-width:1540px"><span style="font:600 13px 'IBM Plex Mono';padding:3px 9px;border-radius:4px;background:oklch(0.22 0.01 80);color:oklch(0.97 0.003 80)">1d</span><span style="font:600 24px 'IBM Plex Sans';white-space:nowrap">Needs-you-first</span><span style="font-size:15px;color:oklch(0.42 0.01 80);text-wrap:pretty">The top of the panel is your list, each item with its reason and verbs inline. Everything the system owns collapses into one moving line.</span></div>
+      <div style="display:flex;gap:28px;align-items:flex-start">
+        <sc-for list="{{D}}" as="v" hint-placeholder-count="2">
+          <div style="width:1540px;flex:none;background:{{v.T.bg}};color:{{v.T.fg}};border:1px solid {{v.T.bd2}};border-radius:8px;overflow:hidden;font:13px/1.4 'Segoe UI',system-ui,sans-serif">
+            <div style="height:35px;display:flex;align-items:stretch;background:{{v.T.tabBg}};border-bottom:1px solid {{v.T.bd}}"><span style="display:flex;align-items:center;gap:6px;padding:0 14px;background:{{v.T.bg}};border-top:1px solid {{v.T.btn}};border-right:1px solid {{v.T.bd}};white-space:nowrap"><i class="codicon codicon-pulse" style="font-size:14px;color:{{v.T.btn}}"></i>Beadweaver Dispatch</span><span style="flex:1"></span><span style="display:flex;align-items:center;padding:0 14px;font-size:12px;color:{{v.T.mut}}">{{v.T.name}}</span></div>
+            <div style="padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px">
+              <span style="display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600"><i class="codicon codicon-bell-dot" style="font-size:18px;color:{{v.T.red}}"></i>Needs you<span style="font-weight:400;color:{{v.T.mut}}">{{v.n}} · most urgent first</span></span>
+              <sc-for list="{{v.rows}}" as="r">
+                <div style="display:grid;grid-template-columns:34px 140px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 12px;border:1px solid {{v.T.bd}};border-radius:6px;cursor:pointer">
+                  <span style="width:30px;height:30px;box-sizing:border-box;border-radius:15px;display:flex;align-items:center;justify-content:center;border:2px solid {{v.T.red}}"><i class="{{r.icon}}" style="font-size:16px;color:{{r.ic}}"></i></span>
+                  <span style="font-weight:600">{{r.word}}</span>
+                  <div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="font-weight:600">{{r.t}}</b>  <span style="font:12px 'Cascadia Code',Consolas,'IBM Plex Mono',monospace;color:{{v.T.mut}}">{{r.id}} · {{r.epn}}</span></span><span style="font-size:12px;color:{{v.T.mut}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.why}}</span></div>
+                  <div style="display:flex;gap:6px"><sc-for list="{{r.verbs}}" as="b"><span style="height:26px;padding:0 10px;border-radius:2px;display:flex;align-items:center;font-size:12px;background:{{b.bg}};color:{{b.fg}};white-space:nowrap">{{b.l}}</span></sc-for></div>
+                </div>
+              </sc-for>
+              <div style="position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid {{v.T.blue}};background:{{v.sysBg}};border-radius:6px;overflow:hidden;margin-top:8px">
+                <i class="{{v.sysIcon}}" style="font-size:16px;color:{{v.T.blue}}"></i><b style="font-weight:600;white-space:nowrap">The system has {{v.sysN}}</b>
+                <span style="color:{{v.T.mut}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">{{v.sysList}}</span>
+                <span style="flex:1"></span>
+                <span style="display:flex;align-items:center;gap:6px;white-space:nowrap"><i class="codicon codicon-warning" style="font-size:15px;color:{{v.T.yellow}}"></i>{{v.cap}}</span>
+                <span style="height:24px;padding:0 10px;border-radius:2px;background:{{v.T.btn}};color:#fff;display:flex;align-items:center;gap:5px;white-space:nowrap"><i class="codicon codicon-play" style="font-size:14px"></i>Sling…</span>
+                <i class="codicon codicon-chevron-down" style="font-size:16px;color:{{v.T.mut}}"></i>
+                {{v.sysSweep}}
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid {{v.T.bd}};border-radius:6px">
+                <i class="codicon codicon-person" style="font-size:16px;color:{{v.T.fg}}"></i><b style="font-weight:600">Yours {{v.yN}}</b><span style="color:{{v.T.mut}}">{{v.yList}}</span><span style="flex:1"></span><i class="codicon codicon-chevron-right" style="font-size:16px;color:{{v.T.mut}}"></i>
+              </div>
+              <div style="display:flex;align-items:center;gap:16px;padding:8px 12px;border:1px solid {{v.T.bd}};border-radius:6px">
+                <b style="font-weight:600">Not started</b>
+                <sc-for list="{{v.rest}}" as="g"><span style="display:flex;align-items:center;gap:5px;white-space:nowrap"><i class="{{g.icon}}" style="font-size:14px;color:{{g.ic}}"></i><b style="font-weight:600">{{g.n}}</b><span style="color:{{v.T.mut}}">{{g.l}}</span></span></sc-for>
+                <span style="flex:1"></span><span style="color:{{v.T.mut}}">Open graph</span><i class="codicon codicon-chevron-right" style="font-size:16px;color:{{v.T.mut}}"></i>
+              </div>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,560px));gap:28px;font-size:14px;line-height:1.5;color:oklch(0.32 0.01 80)">
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Good at</b><span style="text-wrap:pretty">Answering question 1 fastest. Each row has the reason, the evidence and the verb that fixes it. It matches the model: the system runs the work and you handle the exceptions.</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><b style="font-weight:600;color:oklch(0.22 0.01 80)">Costs</b><span style="text-wrap:pretty">With system work squeezed into one line, a quiet morning looks empty. Stalls are safe because they move into the list. Dependencies and capacity are one click away rather than visible.</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="spec" data-screen-label="Decisions and spec" style="display:flex;flex-direction:column;gap:40px;max-width:1900px">
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px">
+      <div style="display:flex;flex-direction:column;gap:8px;padding:20px;background:oklch(0.98 0.003 80);border-radius:8px"><span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">OPEN DECISION 1</span><span style="font:600 18px/1.3 'IBM Plex Sans'">Red stays shared with Gated: red means "a human must act".</span><span style="font-size:14px;line-height:1.5;color:oklch(0.36 0.01 80);text-wrap:pretty">The two are told apart by weight, icon and place, not by hue. Needs you has a 2px solid border, a reason icon and sits first. Gated has a 1px border and a lock, and sits in Not started. In the bar, Needs you is solid red, Gated is hollow red, and Gated comes after grey Blocked, away from green.</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px;padding:20px;background:oklch(0.98 0.003 80);border-radius:8px"><span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">OPEN DECISION 2</span><span style="font:600 18px/1.3 'IBM Plex Sans'">Yours is its own category until it goes stale.</span><span style="font-size:14px;line-height:1.5;color:oklch(0.36 0.01 80);text-wrap:pretty">A fresh takeover is an expected wait: you are already working on it. Once stale, it moves into Needs you with a yellow person icon and "stale 5d", and leaves Yours, so it is counted once. Outside-the-dispatcher beads stay in Yours, grey and dotted.</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px;padding:20px;background:oklch(0.98 0.003 80);border-radius:8px"><span style="font:500 12px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">OPEN DECISION 3</span><span style="font:600 18px/1.3 'IBM Plex Sans'">Under graph-first, one ledger line remains.</span><span style="font-size:14px;line-height:1.5;color:oklch(0.36 0.01 80);text-wrap:pretty">It shows the four places (Needs you, System, Queue, Yours) as icon + count + word, a 30-cell capacity meter, and the idle warning next to Sling. Eligible, gated and blocked counts move to the epic rows and tier headers, where they can act on them.</span></div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 20px 'IBM Plex Sans'">What moves where</span>
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.5;color:oklch(0.32 0.01 80)">
+          <li>Blue now means only that the system has it: queued, running, retrying, merging.</li>
+          <li>Yours moves from blue hatch to the neutral foreground, with a person icon.</li>
+          <li>Outside the dispatcher moves to grey, with a dotted border and an external-link icon.</li>
+          <li>Session lost moves from blue hatch to Needs you (red). It also shows as a red cell in the meter, because it holds a slot.</li>
+          <li>Hatch is retired from every element that carries text. The bar uses solid and hollow fills instead.</li>
+          <li>Yellow (idle, stale), green, grey, purple and orange are unchanged.</li>
+        </ul>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 20px 'IBM Plex Sans'">Motion</span>
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.5;color:oklch(0.32 0.01 80)">
+          <li><b style="font-weight:600">Sweep:</b> a 2px segment, 40% of the width, crosses the bottom edge of a chip or card (in 1a, the top edge of the session card) in 1.6s, linear, looping. It never sits behind text.</li>
+          <li><b style="font-weight:600">Spin:</b> the sync and refresh icons spin, but only while the session is producing output.</li>
+          <li><b style="font-weight:600">Only for</b> running while working, retrying while working, and merging. Nothing moves for queued, quiet running, stalled or any Needs you state.</li>
+          <li><b style="font-weight:600">In sync:</b> every sweep shares one phase, taken from one clock. Thirty staggered sweeps would read as flicker; in phase they read as one heartbeat.</li>
+          <li><b style="font-weight:600">Reduced motion:</b> the sweep becomes a static, full-width 2px line, the spin stops, and the word stays ("working 23m"). A stalled bead has no line at all, so the difference survives. To preview this, use the Reduced motion tweak.</li>
+        </ul>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 20px 'IBM Plex Sans'">Naming a session</span>
+        <span style="font-size:14px;line-height:1.5;color:oklch(0.32 0.01 80);text-wrap:pretty">There is no session name, so I haven't invented one. The card says what the session is doing and for how long: "working 23m", "silent 34m", "ended 14:08". It is identified by a short handle, <b style="font-family:'IBM Plex Mono';font-weight:500">s·0001</b>, the last four hex digits of the session uuid. Copy Session ID gives the full uuid for resume. The bead id is already on the tile in front, so repeating it would waste the card's only exposed strip.</span>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:600 20px 'IBM Plex Sans'">Every state: colour, non-colour signal, and position in each direction</span>
+      <span style="font-size:14px;color:oklch(0.4 0.01 80)">All four directions share one vocabulary of colour, border, icon and word. What changes between them is position, the extra channel.</span>
+      <div style="display:grid;grid-template-columns:170px 190px 90px 120px 120px 150px 80px repeat(4,minmax(0,1fr));font-size:12.5px;line-height:1.4;background:#ffffff;border-radius:8px;overflow:hidden;border:1px solid #e5e5e5">
+        <span style="padding:8px 10px;font-weight:600;background:#f3f3f3">State</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">Sample (icon + word)</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">Place</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">Colour</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">Border</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">Motion</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">Slot</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">1a Graph-first</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">1b Bar + chips</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">1c Board</span><span style="padding:8px 10px;font-weight:600;background:#f3f3f3">1d Needs-you-first</span>
+        <sc-for list="{{table}}" as="r" hint-placeholder-count="12">
+          <span style="padding:7px 10px;border-top:1px solid #ececec;font-weight:600">{{r.name}}</span>
+          <span style="padding:5px 10px;border-top:1px solid #ececec"><span style="position:relative;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;box-sizing:border-box;border:{{r.border}};border-radius:4px;background:{{r.bg}};overflow:hidden;white-space:nowrap"><i class="{{r.icon}}" style="font-size:13px;color:{{r.ic}}"></i>{{r.word}}{{r.sweep}}</span></span>
+          <span style="padding:7px 10px;border-top:1px solid #ececec">{{r.place}}</span>
+          <span style="padding:7px 10px;border-top:1px solid #ececec">{{r.colour}}</span>
+          <span style="padding:7px 10px;border-top:1px solid #ececec">{{r.bdw}}</span>
+          <span style="padding:7px 10px;border-top:1px solid #ececec">{{r.motion}}</span>
+          <span style="padding:7px 10px;border-top:1px solid #ececec">{{r.slot}}</span>
+          <span style="padding:7px 10px;border-top:1px solid #ececec;color:#555">{{r.a}}</span>
+          <span style="padding:7px 10px;border-top:1px solid #ececec;color:#555">{{r.b}}</span>
+          <span style="padding:7px 10px;border-top:1px solid #ececec;color:#555">{{r.c}}</span>
+          <span style="padding:7px 10px;border-top:1px solid #ececec;color:#555">{{r.d}}</span>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:36px;align-items:start">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <span style="font:600 20px 'IBM Plex Sans'">Trade-offs</span>
+        <div style="display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr);gap:0;font-size:13.5px;line-height:1.45;border-top:1px solid oklch(0.82 0.005 80)">
+          <b style="padding:10px 0;font-weight:600">1a Graph</b><span style="padding:10px 12px 10px 0;text-wrap:pretty">One surface for state, dependencies and sessions. You can see what a merge unblocks right where you act. Session cards are directly selectable.</span><span style="padding:10px 0;color:oklch(0.42 0.01 80);text-wrap:pretty">Shows one epic at a time, so it needs the ledger and the epic indicators. The cards add density. The No-epic paging hides live work unless the scope is "All live work".</span>
+          <b style="padding:10px 0;font-weight:600;border-top:1px solid oklch(0.88 0.005 80)">1b Bar</b><span style="padding:10px 12px 10px 0;border-top:1px solid oklch(0.88 0.005 80);text-wrap:pretty">Every in-flight bead across every epic in one glance. The cheapest change to today's panel.</span><span style="padding:10px 0;border-top:1px solid oklch(0.88 0.005 80);color:oklch(0.42 0.01 80);text-wrap:pretty">No dependency context. It is still a second picture beside the graph, and at 30 sessions the chips wrap.</span>
+          <b style="padding:10px 0;font-weight:600;border-top:1px solid oklch(0.88 0.005 80)">1c Board</b><span style="padding:10px 12px 10px 0;border-top:1px solid oklch(0.88 0.005 80);text-wrap:pretty">The best at showing flow and imbalance.</span><span style="padding:10px 0;border-top:1px solid oklch(0.88 0.005 80);color:oklch(0.42 0.01 80);text-wrap:pretty">It takes the main area from the graph and drops dependencies. It duplicates the Needs You tree.</span>
+          <b style="padding:10px 0;font-weight:600;border-top:1px solid oklch(0.88 0.005 80)">1d List</b><span style="padding:10px 12px 10px 0;border-top:1px solid oklch(0.88 0.005 80);text-wrap:pretty">Shows what needs you, why, and the verb, all in one row. It fits the "system runs, human handles exceptions" model.</span><span style="padding:10px 0;border-top:1px solid oklch(0.88 0.005 80);color:oklch(0.42 0.01 80);text-wrap:pretty">System work and capacity sink into one line, and dependencies are one click away.</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;padding:22px;border-radius:8px;background:oklch(0.22 0.01 80);color:oklch(0.97 0.003 80)">
+        <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.06em;color:oklch(0.75 0.01 80)">RECOMMENDATION</span>
+        <span style="font:600 20px/1.3 'IBM Plex Sans';text-wrap:pretty">Build 1a as the panel, and reuse the 1b and 1d grammar elsewhere.</span>
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.5;color:oklch(0.88 0.005 80)">
+          <li>The main area is the graph with session cards and the ledger line (1a).</li>
+          <li>Every small bead mark (sidebar strip, ledger, slot cells) uses the chip grammar from 1b: icon + id + word, a 2px border for Needs you, a sweep for working.</li>
+          <li>The Needs You tree and the bead column use 1d's rows: reason word + evidence + primary verb.</li>
+          <li>Skip 1c. It is a second main view competing with the graph.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;reducedMotion&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Preview&quot;},&quot;themes&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Both&quot;,&quot;Light&quot;,&quot;Dark&quot;],&quot;default&quot;:&quot;Both&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Preview&quot;}}">
+const NOW=Date.parse('2026-10-06T15:00:00Z');
+const tms=t=>Date.parse(t.length===10?t+'T00:00:00Z':t+':00Z');
+const ago=t=>Math.round((NOW-tms(t))/6e4);
+const dur=m=>m<60?m+'m':m<1440?Math.floor(m/60)+'h'+(m%60?' '+(m%60)+'m':''):Math.round(m/1440)+'d';
+const ci=k=>'codicon codicon-'+k;
+const mix=(c,p,b)=>`color-mix(in srgb, ${c} ${p}%, ${b})`;
+const TH={
+ light:{name:'Light Modern',bg:'#ffffff',side:'#f8f8f8',tabBg:'#f8f8f8',fg:'#3b3b3b',mut:'#616161',faint:'#9a9a9a',bd:'#e5e5e5',bd2:'#cecece',blue:'#1a85ff',red:'#e51400',green:'#388a34',yellow:'#bf8803',grey:'#8a8a8a',btn:'#005fb8',btn2:'#e5e5e5',btn2Fg:'#3b3b3b',onBlue:'#ffffff',blk:'#c4c4c4',blk2:'#dedede'},
+ dark:{name:'Dark Modern',bg:'#1f1f1f',side:'#181818',tabBg:'#181818',fg:'#cccccc',mut:'#9d9d9d',faint:'#6e6e6e',bd:'#2b2b2b',bd2:'#3c3c3c',blue:'#3794ff',red:'#f14c4c',green:'#89d185',yellow:'#cca700',grey:'#848484',btn:'#0078d4',btn2:'#313131',btn2Fg:'#cccccc',onBlue:'#1f1f1f',blk:'#5a5a5a',blk2:'#404040'}};
+const K={
+ draft:{p:'start',h:'grey',i:'edit',w:'draft',ln:'dashed'},
+ ready:{p:'start',h:'green',i:'circle-large-outline',w:'eligible',bw:1.5,bc:'green'},
+ gated:{p:'start',h:'red',i:'lock',w:'gated',bc:'red'},
+ waiting:{p:'start',h:'grey',i:'circle-slash',w:'blocked by 1'},
+ blocked2:{p:'start',h:'grey',i:'circle-slash',w:'blocked by 2'},
+ deferred:{p:'start',h:'grey',i:'calendar',w:'deferred',ln:'dashed'},
+ queued:{p:'queue',h:'blue',i:'clock',w:'queued',ln:'dashed',bc:'blue'},
+ running:{p:'system',h:'blue',i:'sync',w:'working',bc:'blue',tint:1},
+ quiet:{p:'system',h:'blue',i:'sync',w:'running',bc:'blue',tint:1},
+ retrying:{p:'system',h:'blue',i:'refresh',w:'retrying',bc:'blue',tint:1},
+ merging:{p:'system',h:'blue',i:'git-merge',w:'merging',bc:'blue',tint:1},
+ stalled:{p:'you',h:'red',i:'watch',w:'stalled'},
+ 'session-lost':{p:'you',h:'red',i:'debug-disconnect',w:'session lost'},
+ 'needs-input':{p:'you',h:'red',i:'question',w:'question'},
+ failed:{p:'you',h:'red',i:'error',w:'stuck'},
+ 'awaiting-merge':{p:'you',h:'red',i:'git-pull-request',w:'ready to merge'},
+ 'cleanup-pending':{p:'you',h:'red',i:'trash',w:'cleanup'},
+ unverified:{p:'you',h:'red',i:'warning',w:'merged, unverified'},
+ 'yours-stale':{p:'you',h:'yellow',i:'person',w:'stale'},
+ yours:{p:'yours',h:'fg',i:'person',w:'yours',bc:'mut'},
+ outside:{p:'yours',h:'grey',i:'link-external',w:'outside',ln:'dotted',bc:'grey'},
+ closed:{p:'done',h:'grey',i:'check',w:'merged'},
+ wontdo:{p:'done',h:'grey',i:'close',w:"won't do"}};
+const URG=['session-lost','stalled','needs-input','failed','awaiting-merge','cleanup-pending','yours-stale'];
+const VERBS={'session-lost':['Relaunch','Hand back…'],stalled:['Connect…','Send back…'],'needs-input':['Answer questions…','Connect…'],failed:['Connect…','Send back…','Set aside…'],'awaiting-merge':['Merge','Merge…','Send back…'],'cleanup-pending':['Open bead'],'yours-stale':['Open worktree','Hand back…']};
+const EPN={acct:'Accounts',rep:'Reporting',srch:'Search',none:'No epic'};
+const kindOf=b=>{const s=b.state;if(s==='running')return b.stalled?'stalled':(b.session&&b.session.working?'running':'quiet');if(s==='yours'&&b.stale)return 'yours-stale';if(s==='waiting'&&(b.b||[]).length>1)return 'blocked2';return s;};
+const working=(b,k)=>k==='merging'||((k==='running'||k==='retrying')&&b.session&&b.session.working);
+function word(b,k){switch(k){
+ case 'running':return 'working '+dur(ago(b.session.startedAt));
+ case 'retrying':return `retry ${b.retries.used}/${b.retries.budget}`;
+ case 'merging':return `merging ${b.mergeQueue.position}/${b.mergeQueue.of}`;
+ case 'queued':return 'queued '+dur(ago(b.queuedAt));
+ case 'stalled':return 'stalled '+dur(ago(b.session.lastActivityAt));
+ case 'yours':return 'yours '+dur(ago(b.takenOverAt));
+ case 'yours-stale':return 'yours · stale '+dur(ago(b.takenOverAt));
+ case 'blocked2':return 'blocked by '+b.b.length;
+ case 'gated':return b.gate&&b.gate.includes('design')?'needs design':'no criteria';
+ default:return K[k].w;}}
+function sess(b,k){const h=b.session?'s·'+b.session.id.slice(-4):'';
+ switch(k){case 'running':return {h,p:'working '+dur(ago(b.session.startedAt)),i:'sync',kind:'live'};
+ case 'quiet':return {h,p:'running',i:'sync',kind:'live'};
+ case 'retrying':return {h,p:'fixing '+dur(ago(b.session.startedAt)),i:'refresh',kind:'live'};
+ case 'stalled':return {h,p:'silent '+dur(ago(b.session.lastActivityAt)),i:'watch',kind:'stalled'};
+ case 'needs-input':case 'failed':case 'awaiting-merge':return {h,p:'ended '+b.session.endedAt.slice(11),i:'debug-pause',kind:'ended'};
+ case 'session-lost':return {h,p:'gone',i:'debug-disconnect',kind:'lost'};
+ case 'queued':return {h:'',p:'no session yet',i:'clock',kind:'ghost'};
+ case 'yours':case 'yours-stale':return {h:'you',p:dur(ago(b.takenOverAt)),i:'person',kind:'you'};
+ default:return null;}}
+class Component extends DCLogic {
+  state={d:null};
+  componentDidMount(){this.phase=-(Date.now()%1600);fetch('data/scenario-v3.json').then(r=>r.json()).then(d=>this.setState({d})).catch(()=>{});}
+  rm(){return !!this.props.reducedMotion;}
+  sweep(c,edge){const e=React.createElement,base={position:'absolute',left:0,right:0,height:2,pointerEvents:'none'};base[edge||'bottom']=0;
+    if(this.rm())return e('span',{style:{...base,background:c}});
+    return e('span',{style:{...base,overflow:'hidden'}},e('span',{style:{position:'absolute',top:0,bottom:0,left:0,width:'40%',background:c,animation:`bwSweep 1.6s linear ${this.phase||0}ms infinite`}}));}
+  sty(k,T,wk){const D=K[k],you=D.p==='you';const ic=D.h==='fg'?T.fg:T[D.h];
+    const bc=you?T.red:D.bc?(D.bc==='mut'?T.mut:T[D.bc]):T.bd2;
+    return {icon:ci(D.i)+(wk&&!this.rm()&&(k==='running'||k==='retrying')?' codicon-modifier-spin':''),ic,
+      border:`${you?2:D.bw||1}px ${you?'solid':D.ln||'solid'} ${bc}`,
+      bg:D.tint?mix(T.blue,12,T.bg):you?mix(T.red,6,T.bg):D.p==='done'?T.side:T.bg};}
+  chip(b,T){const k=kindOf(b),wk=working(b,k),D=K[k];
+    return {...this.sty(k,T,wk),k,place:D.p,id:'bw-'+b.i,t:b.t,word:word(b,k),wc:D.p==='you'?T.fg:T.mut,epn:EPN[b.e||'none'],
+      why:b.why||(k==='yours-stale'?`taken over ${dur(ago(b.takenOverAt))} ago and untouched since (stale after 5 days)`:''),sweep:wk?this.sweep(T.blue,'bottom'):''};}
+  cells(T,big){const hold=this.live.filter(b=>['running','quiet','retrying','stalled','session-lost'].includes(kindOf(b)));
+    return Array.from({length:30},(_,i)=>{const b=hold[i];if(!b)return {b:`1px dashed ${T.yellow}`,bg:'transparent',icon:'',ic:''};const k=kindOf(b);
+      if(k==='stalled')return {b:`2px solid ${T.red}`,bg:mix(T.blue,25,T.bg),icon:ci('watch'),ic:T.red};
+      if(k==='session-lost')return {b:`2px solid ${T.red}`,bg:'transparent',icon:ci('debug-disconnect'),ic:T.red};
+      return {b:`1px solid ${T.blue}`,bg:T.blue,icon:ci(k==='retrying'?'refresh':'sync'),ic:T.onBlue};});}
+  groups(){const by=p=>this.live.filter(b=>K[kindOf(b)].p===p);
+    const you=by('you').sort((a,b)=>URG.indexOf(kindOf(a))-URG.indexOf(kindOf(b)));
+    return {you,sys:by('system'),q:by('queue'),yours:by('yours')};}
+  counts(){const o=this.open;const c=s=>o.filter(b=>b.state===s).length;
+    return {ready:c('ready'),gated:c('gated'),b1:o.filter(b=>b.state==='waiting'&&b.b.length===1).length,b2:o.filter(b=>b.state==='waiting'&&b.b.length>1).length,draft:c('draft'),deferred:c('deferred')};}
+  buildA(T,menu){const G=this.groups(),N=this.counts(),by=this.by;
+    const W=124,H=84,GAP=26,X0=18,CY=18,CX=12,ROW=148;
+    const tiers=[['BLOCKED 2+',[['rep.16',2]]],['BLOCKED 1',[['rep.17',0],['rep.13',2],['rep.14',3],['rep.15',4]]],['READY',[['rep.8',0],['rep.9',1],['rep.10',2],['rep.11',3],['rep.12',4],['rep.18',5],['rep.19',6]]],['IN FLIGHT',[['rep.2',0],['rep.5',1],['rep.3',2],['rep.4',3],['rep.6',4],['rep.7',5],['rep.20',6],['#done',7]]]];
+    const pos={},tiles=[],cards=[],labels=[];
+    tiers.forEach(([lab,items],r)=>{labels.push({l:`${lab} · ${items.filter(x=>x[0][0]!=='#').length}`,y:r*ROW+'px'});
+      items.forEach(([id,c])=>{const x=X0+c*(W+GAP),y=r*ROW+22+CY+4;pos[id]={x,y};
+        if(id==='#done'){tiles.push({x:x+'px',y:y+'px',border:`1px solid ${T.bd}`,bg:T.side,icon:ci('check'),ic:T.grey,word:'done',t:'1 merged',id:'rep.1',pr:'',sweep:''});return;}
+        const b=by[id],ch=this.chip(b,T);
+        tiles.push({x:x+'px',y:y+'px',border:ch.border,bg:ch.bg,icon:ch.icon,ic:ch.ic,word:ch.word,t:b.t,id:'bw-'+b.i,pr:'P'+b.p,sweep:''});
+        const s=sess(b,ch.k);if(s){const wk=working(b,ch.k);
+          const st={live:[`1px solid ${T.blue}`,mix(T.blue,16,T.bg),T.blue],stalled:[`1px solid ${T.blue}`,mix(T.blue,8,T.bg),T.red],ended:[`1px dashed ${T.mut}`,T.side,T.mut],lost:[`1px dashed ${T.red}`,T.side,T.red],ghost:[`1px dashed ${T.blue}`,T.bg,T.blue],you:[`1px solid ${T.mut}`,T.side,T.fg]}[s.kind];
+          cards.push({x:x-CX+'px',y:y-CY+'px',border:st[0],bg:st[1],ic:st[2],icon:ci(s.i)+(wk&&!this.rm()?' codicon-modifier-spin':''),h:s.h,p:s.p,tip:b.session?`Session ${b.session.id}`:'',sweep:wk?this.sweep(T.blue,'top'):''});
+          if(ch.k==='merging')cards.pop();}
+        if(ch.k==='merging')tiles[tiles.length-1].sweep=this.sweep(T.blue,'bottom');});});
+    const edges=[['rep.2','rep.17'],['rep.5','rep.17'],['rep.3','rep.13'],['rep.4','rep.14'],['rep.6','rep.15'],['rep.13','rep.16']].map(([a,b])=>{const A=pos[a],B=pos[b];
+      const ax=A.x+W-8,gx=A.x+W+GAP/2,bx=B.x+W-8,by_=B.y+H,ly=B.y+H+12;
+      return {d:`M${ax},${A.y} V${A.y-CY-12} H${gx} V${ly} H${bx} V${by_+5}`,a:`M${bx-4},${by_+6} L${bx+4},${by_+6} L${bx},${by_} Z`};});
+    const ind=list=>{const c=p=>list.filter(b=>K[kindOf(b)].p===p).length;
+      return [['sync','blue',c('system'),'system'],['bell-dot','red',c('you'),'needs you'],['clock','blue',c('queue'),'queued'],['person','fg',c('yours'),'yours']].filter(x=>x[2]).map(([i,h,n,l])=>({icon:ci(i),ic:T[h],n:String(n),l}));};
+    const eps=[['*','All live work','layers'],['acct','Accounts and sign-in','folder'],['rep','Reporting exports','folder-opened'],['srch','Search','folder'],['none','No epic','folder']].map(([id,name,icon])=>{
+      const L=id==='*'?this.live:this.live.filter(b=>(b.e||'none')===id),el=this.open.filter(b=>b.state==='ready'&&(id==='*'||(b.e||'none')===id)).length,sel=id==='rep';
+      return {id:id==='*'||id==='none'?'':'bw-'+id+(by[id]?' · P'+by[id].p:''),name,icon:ci(icon),ind:ind(L),sub:`${el} eligible`,bd:sel?T.btn:T.bd,bg:sel?mix(T.btn,10,T.bg):T.bg};});
+    const used=this.cells(T).filter(c=>c.icon).length;
+    const r3=pos['rep.3'];
+    return {T,ledger:[['bell-dot','red',G.you.length,'need you'],['sync','blue',G.sys.length,'system working'],['clock','blue',G.q.length,'queued'],['person','fg',G.yours.length,'yours']].map(([i,h,n,l])=>({icon:ci(i)+(i==='sync'&&!this.rm()?' codicon-modifier-spin':''),ic:T[h],n:String(n),l})),
+      cells:this.cells(T),slotsLine:`${used}/30 slots`,idle:`${30-used} idle while ${N.ready} eligible wait`,
+      epics:eps,labels,tiles,cards,edges,gh:4*ROW-8+'px',menu,menuX:r3.x+60+'px',menuY:r3.y-CY-150+'px'};}
+  buildB(T){const G=this.groups(),N=this.counts();const used=this.cells(T).filter(c=>c.icon).length;
+    const seg=(i,h,n,l,bg,b,ml)=>({icon:ci(i),ic:h,n:String(n),l,bg,b,f:String(n),min:Math.max(64,l.length*7+40)+'px',ml:ml||'0px'});
+    const segs=[seg('bell-dot',T.red,G.you.length,'need you',T.red,'none'),seg('sync',T.blue,G.sys.length,'system',T.blue,'none'),seg('clock',T.blue,G.q.length,'queued',mix(T.blue,15,T.bg),`1px dashed ${T.blue}`),seg('person',T.fg,G.yours.length,'yours',T.mut,'none'),
+      seg('circle-large-outline',T.green,N.ready,'eligible',T.green,'none','14px'),seg('circle-slash',T.grey,N.b1,'blocked by 1',T.blk,'none'),seg('circle-slash',T.grey,N.b2,'blocked by 2+',T.blk2,'none'),seg('lock',T.red,N.gated,'gated','transparent',`2px solid ${T.red}`)];
+    const C=l=>l.map(b=>this.chip(b,T));
+    const cnt=(i,h,n,l,ln,bc)=>({icon:ci(i),ic:h,id:String(n),word:l,border:`1px ${ln||'solid'} ${bc||T.bd2}`,bg:T.bg,wc:T.mut,t:'',sweep:''});
+    return {T,segs,cells:this.cells(T,true),headline:`${30-used} of 30 slots idle · ${N.ready} eligible not started`,sub:`${G.q.length} queued are starting · 2 slots held by beads that need you`,
+      rows:[{icon:ci('bell-dot'),ic:T.red,title:'Needs you',n:String(G.you.length),hint:'Your move. 2px border, the icon says why.',chips:C(G.you)},
+        {icon:ci('sync')+(this.rm()?'':' codicon-modifier-spin'),ic:T.blue,title:'System working',n:String(G.sys.length),hint:'The system\'s move. The sweep means output now.',chips:C(G.sys)},
+        {icon:ci('clock'),ic:T.blue,title:'Queue',n:String(G.q.length),hint:'Slung, waiting for a slot.',chips:C(G.q)},
+        {icon:ci('person'),ic:T.fg,title:'Yours',n:String(G.yours.length),hint:'You are finishing these. +1 stale, listed in Needs you.',chips:C(G.yours)},
+        {icon:ci('circle-large-outline'),ic:T.green,title:'Not started',n:String(N.ready+N.gated+N.b1+N.b2+N.draft+N.deferred),hint:'Counts. Open the graph for beads.',chips:[cnt('circle-large-outline',T.green,N.ready,'eligible','solid',T.green),cnt('circle-slash',T.grey,N.b1+N.b2,'blocked'),cnt('lock',T.red,N.gated,'gated','solid',T.red),cnt('edit',T.grey,N.draft,'draft','dashed'),cnt('calendar',T.grey,N.deferred,'deferred','dashed')]}]};}
+  buildC(T){const G=this.groups(),N=this.counts();const used=this.cells(T).filter(c=>c.icon).length;
+    const card=b=>{const ch=this.chip(b,T),s=sess(b,ch.k);return {...ch,hasS:!!s,sIcon:s?ci(s.i):'',sLine:s?[s.h,s.p].filter(Boolean).join(' · '):''};};
+    const done=this.all.filter(b=>b.state==='closed').map(card);
+    return {T,idle:`${30-used} slots idle while ${N.ready} eligible wait`,
+      rail:[['circle-large-outline',T.green,N.ready,'eligible'],['circle-slash',T.grey,N.b1,'blocked by 1'],['circle-slash',T.grey,N.b2,'blocked by 2+'],['lock',T.red,N.gated,'gated'],['edit',T.grey,N.draft,'draft'],['calendar',T.grey,N.deferred,'deferred']].map(([i,ic,n,l])=>({icon:ci(i),ic,n:String(n),l})),
+      cols:[{icon:ci('clock'),ic:T.blue,title:'Queue',n:String(G.q.length),sub:'waiting for a slot',cards:G.q.map(card)},
+        {icon:ci('sync')+(this.rm()?'':' codicon-modifier-spin'),ic:T.blue,title:'System has it',n:String(G.sys.length),sub:`${used}/30 slots in use, 2 by beads that need you`,cards:G.sys.map(card)},
+        {icon:ci('bell-dot'),ic:T.red,title:'Waiting on you',n:String(G.you.length),sub:'most urgent first',cards:G.you.map(card)},
+        {icon:ci('person'),ic:T.fg,title:'Yours',n:String(G.yours.length),sub:'+1 stale, in Waiting on you',cards:G.yours.map(card)},
+        {icon:ci('check'),ic:T.grey,title:'Done',n:String(done.length),sub:'merged this week',cards:done}]};}
+  buildD(T){const G=this.groups(),N=this.counts();const used=this.cells(T).filter(c=>c.icon).length;
+    const rows=G.you.map(b=>{const ch=this.chip(b,T);return {icon:ch.icon,ic:ch.ic,word:ch.word.replace(/^yours · /,''),t:b.t,id:ch.id,epn:ch.epn,why:ch.why,
+      verbs:(VERBS[ch.k]||[]).map((l,i)=>({l,bg:i===0?T.btn:T.btn2,fg:i===0?'#fff':T.btn2Fg}))};});
+    return {T,n:String(G.you.length),rows,sysN:String(G.sys.length),sysList:G.sys.map(b=>`bw-${b.i} ${word(b,kindOf(b))}`).join(' · ')+` · ${G.q.length} queued, starting`,
+      sysIcon:ci('sync')+(this.rm()?'':' codicon-modifier-spin'),sysBg:mix(T.blue,8,T.bg),sysSweep:this.sweep(T.blue,'bottom'),
+      cap:`${used}/30 slots · ${30-used} idle while ${N.ready} eligible wait`,yN:String(G.yours.length),
+      yList:G.yours.map(b=>`bw-${b.i} ${b.t} · ${word(b,kindOf(b))}`).join('   ·   '),
+      rest:[['circle-large-outline',T.green,N.ready,'eligible'],['circle-slash',T.grey,N.b1+N.b2,'blocked'],['lock',T.red,N.gated,'gated'],['edit',T.grey,N.draft,'draft'],['calendar',T.grey,N.deferred,'deferred']].map(([i,ic,n,l])=>({icon:ci(i),ic,n:String(n),l}))};}
+  table(){const T=TH.light;
+    const P={start:['Not started','READY / BLOCKED tier tile','bar segment + count chip','Not started rail (count)','Not started line (count)'],
+      queue:['Queue','IN FLIGHT tile + dashed "no session yet" card','Queue row','Queue column','in the system line'],
+      system:['System','IN FLIGHT tile + live session card','System working row','System has it column','the moving system line'],
+      you:['Needs you','IN FLIGHT tile, 2px border; ledger + epic bell count','Needs you row, first','Waiting on you column','a row in the top list, with its verb'],
+      yours:['Yours','IN FLIGHT tile + "you" card','Yours row','Yours column','Yours line'],
+      done:['Done','done tile (count)','not shown','Done column','not shown']};
+    const R=[['Draft','draft','grey','1px dashed','none','no','draft'],['Eligible','ready','green','1.5px solid','none','no'],['Gated','gated','red','1px solid','none','no','no criteria / needs design'],['Blocked by 1','waiting','grey','1px solid','none','no'],['Blocked by 2+','blocked2','grey','1px solid','none','no','blocked by 2'],['Deferred','deferred','grey','1px dashed','none','no','deferred to 1 Nov'],
+      ['Queued','queued','blue','1px dashed','none','no','queued 2m'],['Running · working','running','blue','1px solid + tint','sweep + spin','yes','working 23m'],['Running · quiet','quiet','blue','1px solid + tint','none','yes'],['Retrying','retrying','blue','1px solid + tint','sweep + spin while working','yes','retry 1/1'],['Merging','merging','blue','1px solid + tint','sweep','no','merging 1/1'],
+      ['Running · stalled','stalled','red border, blue slot','2px solid','none (it stopped)','yes','stalled 34m'],['Session lost','session-lost','red','2px solid','none','yes, until fixed'],['Needs input','needs-input','red','2px solid','none','no'],['Failed (stuck)','failed','red','2px solid','none','no'],['Awaiting merge','awaiting-merge','red','2px solid','none','no'],['Cleanup pending','cleanup-pending','red','2px solid','none','no'],['Merged, unverified','unverified','red','2px solid','none','no'],['Yours · stale','yours-stale','yellow icon, red border','2px solid','none','no','stale 5d'],
+      ['Yours','yours','foreground','1px solid','none','no','yours 3h 20m'],['Outside the dispatcher','outside','grey','1px dotted','none','no'],['Merged','closed','grey','1px solid, filled','none','no'],["Won't do",'wontdo','grey','1px solid, filled','none','no']];
+    return R.map(([name,k,colour,bdw,motion,slot,w])=>{const s=this.sty(k,T,k==='running'||k==='retrying'||k==='merging'),p=P[K[k].p];
+      return {name,...s,word:w||K[k].w,colour,bdw,motion,slot,place:p[0],a:p[1],b:p[2],c:p[3],d:p[4],sweep:motion.startsWith('sweep')?this.sweep(T.blue,'bottom'):''};});}
+  renderVals(){const d=this.state.d;const show=this.props.themes??'Both';
+    const themes=[['light',TH.light],['dark',TH.dark]].filter(([k])=>show==='Both'||show.toLowerCase()===k);
+    if(!d)return {A:[],B:[],C:[],D:[],table:[]};
+    if(this._d!==d){this._d=d;this.all=d.beads;this.by={};d.beads.forEach(b=>{this.by[b.i]=b;});
+      this.open=d.beads.filter(b=>b.s==='o'&&b.y!=='epic');
+      this.live=d.beads.filter(b=>b.y!=='epic'&&K[kindOf(b)]&&['you','system','queue','yours'].includes(K[kindOf(b)].p));}
+    return {A:themes.map(([k,T],i)=>this.buildA(T,i===0)),B:themes.map(([,T])=>this.buildB(T)),C:themes.map(([,T])=>this.buildC(T)),D:themes.map(([,T])=>this.buildD(T)),table:this.table()};}
+}
+</script>
+</body>
+</html>
