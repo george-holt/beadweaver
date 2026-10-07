@@ -54,3 +54,4 @@ line here whenever you add an entry. The standing reference is
 - [Dispatcher merge mode gains `ask`: confirm, but the agent types the commands (2026-10-06, bw-xbqu)](process.md#dispatcher-merge-mode-gains-ask-confirm-but-the-agent-types-the-commands-2026-10-06-bw-xbqu)
 - [Placement rule: which namespace owns which protection (2026-10-07, bw-akka)](process.md#placement-rule-which-namespace-owns-which-protection-2026-10-07-bw-akka)
 - [`demo:capture` fixed for extest 8.28.1: no `--ext-path`, TDD mocha hooks, `.vscodeignore` exclusion (2026-10-06, bw-zywh.6)](process.md#demo-capture-fixed-for-extest-8281-no---ext-path-tdd-mocha-hooks-vscodeignore-exclusion-2026-10-06-bw-zywh6)
+- [The test runner's default timeout is 30 s, not mocha's 2 s (2026-10-07, bw-wxxb)](process.md#the-test-runners-default-timeout-is-30-s-not-mochas-2-s-2026-10-07-bw-wxxb)
