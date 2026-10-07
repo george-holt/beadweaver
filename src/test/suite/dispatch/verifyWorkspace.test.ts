@@ -202,6 +202,33 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.ok(!fs.existsSync(path.join(dir, 'installed.txt')), 'npm ci ran in the session worktree');
   });
 
+  test('an empty node_modules counts as absent: an empty one in the bead worktree falls through to a populated main one (bw-udye)', async () => {
+    write('node_modules/dep/index.js', 'module.exports = 1;\n'); // main checkout, populated
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-beadwt-'));
+    git('worktree', 'add', '-q', '-b', 'bead/bw-y', wt, 'bead/bw-x');
+    fs.mkdirSync(path.join(wt, 'node_modules')); // worktree, empty
+    try {
+      const ws = gitVerifyWorkspace(wt);
+      const r = await ws.run('node -e "console.log(require(\'./node_modules/dep\'))"');
+      assert.strictEqual(r.exitCode, 0, r.output);
+      await ws.dispose!();
+    } finally {
+      git('worktree', 'remove', '--force', wt);
+    }
+  });
+
+  test('an empty node_modules in both places falls through to npm ci (bw-udye)', async () => {
+    const prepare = `node -e "require('fs').writeFileSync('installed.txt', '1')"`;
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', scripts: { prepare } }) + '\n');
+    write('package-lock.json', '{"name":"x","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"x","version":"1.0.0"}}}\n');
+    commit('add package files');
+    fs.mkdirSync(path.join(dir, 'node_modules'));
+    const ws = gitVerifyWorkspace(dir);
+    const r = await ws.run('node -e "console.log(require(\'fs\').existsSync(\'installed.txt\'))"');
+    assert.strictEqual(r.output.trim(), 'true', r.output);
+    await ws.dispose!();
+  });
+
   test('dispose is safe without prepare and twice', async () => {
     const ws = gitVerifyWorkspace(dir);
     await ws.dispose!();

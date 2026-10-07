@@ -562,3 +562,7 @@ Rejected: a configurable per-project setup command (more surface; the lockfile i
 into the session worktree (violates "without touching the session worktree"). Cost: a cold `npm ci` per verify when
 nothing is linkable (time-bounded by the existing per-command timeout). NOT checked: `npm ci` against this repo's real
 lockfile and network (tests use a dependency-free lockfile and prove the install ran via the root `prepare` script).
+Rule for "present" (added after independent check): a `node_modules` is a link source only if it has at least one entry;
+an empty directory counts as absent and the order falls through to the next source, finally `npm ci`. Chosen over
+marker files (`.package-lock.json`, `.bin`) as the simplest rule that handles this repo's observed empty main
+`node_modules`; a half-populated directory would still be linked (not detected).

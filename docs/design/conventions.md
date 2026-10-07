@@ -273,7 +273,7 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   `rebase` (`rebase onto main conflicts in: <files>`), the rebase is aborted, and nothing is rerun
   (there is no combined result to check). The checkout is removed (`git worktree remove --force`,
   then `prune`) in a `finally`, so after a pass, a failure, a command timeout or an exception.
-  Dependencies (bw-udye), first that applies: the `node_modules` at the bead worktree's top level is
+  Dependencies (bw-udye), first that applies (a `node_modules` with no entries counts as absent): the `node_modules` at the bead worktree's top level is
   junctioned into the checkout; else the main checkout's (bead worktrees are usually never installed);
   else, when the checkout has a `package-lock.json`, `npm ci` runs inside the checkout (same
   per-command time limit; a failed install just shows up as the rerun failing). A junction is unlinked

@@ -104,7 +104,7 @@ command timed out after ${timeoutMs} ms and was killed` }
   });
 }
 
-/** The first existing `node_modules` among the worktree's top level and the repo's main checkout. */
+/** The first non-empty `node_modules` among the worktree's top level and the repo's main checkout. */
 async function dependencyDir(worktree: string): Promise<string | undefined> {
   const tops = [(await git(worktree, ['rev-parse', '--show-toplevel'])).trim()];
   try {
@@ -115,7 +115,11 @@ async function dependencyDir(worktree: string): Promise<string | undefined> {
   }
   for (const top of tops) {
     try {
-      return await fs.realpath(path.join(top, 'node_modules'));
+      const nm = await fs.realpath(path.join(top, 'node_modules'));
+      // An empty directory is "not installed", not a source to link (an empty one is the main checkout's state in this repo).
+      if ((await fs.readdir(nm)).length > 0) {
+        return nm;
+      }
     } catch {
       // not here
     }
