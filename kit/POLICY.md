@@ -1,0 +1,77 @@
+# Bead-workflow kit policy
+
+The operating policy the kit's hooks enforce, moved here from the author's global
+`.claude/kit/POLICY.md` (sections "One Bead per worker, enforced at stop" and its subsections;
+imported in bw-rcxh.1). Paths are the installed location `.claude/kit/...` resolved from the repo.
+The kit's source lives in `kit/`; see the bw-rcxh epic for how it is installed per repo.
+
+### One Bead per worker, enforced at stop
+
+A worker claims and owns one coherent Bead at a time unless explicitly instructed otherwise. Claim and release are mechanism, not convention — never run a raw `bd update ... --claim` or `bd update ... --unset-metadata claude_session_id`; use the wrappers:
+
+```
+node .claude/kit/hooks/bd-claim.js <bead-id>
+```
+
+stamps session ownership atomically with the claim, and refuses if this session already owns a *different* open Bead (one-Bead-per-worker). For implementation work it also provides the Bead's own isolated Git branch and worktree (created or reused deterministically from the Bead id) and reports the path to work in — the Bead owns that workspace independently of any one Claude session, so do not create or manage worktrees by hand. A global `PreToolUse` hook (`.claude/kit/hooks/bd-claim-guard.js`) denies a raw claim command that doesn't also set the tag inline, and denies edits that land in the main checkout instead of the assigned worktree, so neither can be silently skipped by habit or a shortcut.
+
+This is not prose-only policy. A global `Stop` hook (`.claude/kit/hooks/bd-stop-guard.js`) deterministically checks, on every attempt to end the turn, whether this session still owns a non-closed Bead and blocks the stop with a reason if so. It distinguishes: no Beads workspace here → allow; workspace found, no owned Bead → allow; exactly one owned open Bead → block with what to do; *more than one* owned open Bead → block as an ownership-invariant violation (reconcile before stopping, don't just pick one); and if the ownership query itself fails inside a known workspace → block, because unknown lifecycle state is not the same as "no ownership" (Claude Code's own Stop-hook block cap, default 8 consecutive blocks without progress, is the backstop against this wedging a broken session). It reads only Beads state — never an LLM judgment of whether the code "looks done" — so treat a block as authoritative, not as something to route around.
+
+Closing has its own gate. A global `PreToolUse` hook (`.claude/kit/hooks/bd-close-guard.js`) denies a `bd close` for a Bead whose recorded branch has not reached the repository's integration branch (`master`, else `main`), naming the branch and the merge command. Closed-and-unmerged is otherwise invisible: Beads reads "done" while the code sits on a ref nothing else sees, and because every new Bead worktree is cut from the integration branch, the next Bead that depends on that work gets a checkout without it — silent until someone debugs the missing module. Like the other guards it reads only deterministic state (branch reachability, never whether the work "looks done") and allows on every ambiguity — no workspace, no git repo, no master/main, a Bead with no branch, a branch already deleted. Merge, then close; if the branch genuinely holds nothing, delete it first.
+
+**Completion test**, applied before closing a Bead:
+
+> If this session were terminated immediately after closing the Bead, could a completely fresh agent reconstruct everything important from Git, Beads, tests, and durable project documentation — with nothing needed from this conversation?
+
+If not, the Bead is not ready to close. Concretely, before `bd close`:
+
+- every acceptance criterion is satisfied or explicitly reconciled in the close reason;
+- relevant tests/verification have been run, and the results (pass/fail counts, what was checked) go in the close reason or Bead notes — not left implicit;
+- failures are fixed, or clearly identified as pre-existing/unrelated;
+- architectural decisions are recorded in the project's decision/design docs, not only in conversation;
+- independent follow-up work discovered along the way has its own Bead, not a mental note;
+- no durable implementation knowledge exists only in this conversation.
+
+A Bead is not complete merely because the implementation appears finished — the checks above are what "done" means here. A fully closed Bead does not normally need a separate handoff document: canonical project state (the close reason, the diff, the tests) should already be sufficient for a fresh session.
+
+**Genuinely interrupted or blocked work** is the escape hatch, not a way to avoid the above. If a Bead cannot be finished this session, release it — never clear the tag directly:
+
+```
+node .claude/kit/hooks/bd-session-release.js <bead-id> \
+  --done="what's done" --remaining="exact remaining work" \
+  --verification="verification already performed" --blocker="why releasing now"
+```
+
+This writes the checkpoint into the Bead and clears session ownership in one call, and refuses — before touching the Bead at all — if any of the four fields is missing, so "released" always means "checkpointed," never "tag cleared and state left implicit." Represent any discovered follow-up work as its own Bead first. The same `PreToolUse` hook that guards claim also denies a raw `bd ... --unset-metadata claude_session_id` outright, since a raw command can't also enforce that a checkpoint exists. Release never touches the Bead's branch or worktree — a fresh session claiming this Bead later reuses the same one.
+
+Only after a real release like this should the Bead stay open at session end. Do not close a Bead early just to satisfy the hook — release it instead.
+
+After compaction or resume, a global `SessionStart` hook (`.claude/kit/hooks/bd-session-recover.js`) looks up this session's owned Bead (same tag) and injects its id, acceptance criteria, and last checkpoint notes — a pointer back to durable state, not a generated summary. Reconstruct actual context from `bd show <id>`, `git status`/`git diff`, and the project's design/decision docs, not from memory of the pre-compaction conversation.
+
+#### Multi-repo worktree isolation
+
+A Bead's work is not assumed to stay inside one repo. `bd-claim-guard.js`'s confinement/exclusion checks resolve which repo an edit belongs to from the **edited file's own path** (`git rev-parse` on its directory, walked back to the main repo root even from inside a linked worktree), not from `cwd` or a single pre-registered repo. The first edit inside a repo the claimed Bead hasn't touched yet gets the same lazy-workspace treatment `machineTranslate-0pdg.6` established for the Bead's original repo: a worktree/branch is created there, denied once with a pointer to it, then confined exactly as in the single-repo case. A Bead's workspaces are recorded as a JSON array under the `git_workspaces` metadata key (one `{repoRoot, worktreePath, branch}` entry per repo touched); the older singular `git_repo_root`/`git_worktree_path`/`git_branch` keys are still stamped for a Bead's first ("primary") repo for backward compatibility and are folded into the same array on read (`lib/git-workspace.js`'s `parseWorkspaceEntries`), so nothing that reads the old keys directly breaks. `bd-close-guard.js`'s branch-reachability and dirty-worktree checks iterate every recorded repo, not just the one `bd close` happens to run from — a Bead spanning two repos needs both merged and clean before it may close.
+
+A Bash/PowerShell command whose first segment is cd <path> / Set-Location <path> followed by further segments is confined against <path> — the command's real cwd — rather than against the tool's input.cwd (bd-claim-guard.js's leadingNavigationTarget, machineTranslate-0pdg.25). This exists because a subagent's shell cwd resets on every tool call, so cd <worktree> && <command> is the only way an unattended agent can run anything inside its worktree. Only the first segment is honored: a later directory-changing command in the same line is denied outright, and a first segment containing a pipe, subshell or substitution gets no rewrite. Monitor is handled by the same code path.
+
+Deliberately NOT generalized: `retireWorkspaces` (the closed-and-merged worktree sweep `bd-claim.js` runs on every claim) still only sweeps the one repo it's invoked against. It does not walk a Bead's other recorded repos looking for stray worktrees to clean up — that would mean touching repos the current claim has no other reason to touch. A multi-repo Bead's non-primary worktrees are cleaned up the next time *that* repo's own claim cycle runs a sweep, not eagerly.
+
+#### Edit-requires-a-repo invariant
+
+An Edit/Write targeting a path that isn't inside any git repository has no worktree isolation, no commit history, and no diff an independent-check pass could ever audit — the gap that made `~/.claude` itself (before it was `git init`'d for this reason) an unaudited blind spot for hook/skill/memory changes. A global `PreToolUse` hook (`.claude/kit/hooks/bd-repo-guard.js`, `Edit|Write`) enforces this, independently of Bead ownership (it runs even with no Bead claimed):
+
+- inside a git repo → allowed, silently;
+- inside the sanctioned scratchpad directory (the OS temp root's `claude/` subdirectory Claude Code assigns per session) → allowed, silently and unconditionally — the scratchpad convention exists precisely for files that don't belong in a repo, and this invariant must not fight it;
+- anywhere else → denied, with instructions to ask the user for explicit confirmation. A `PreToolUse` hook can only allow or deny, so "ask" is implemented as a deny whose reason tells the agent to get the human's yes/no and, only on yes, run `node .claude/kit/hooks/bd-repo-guard-confirm.js <directory>` (never speculatively, never on the agent's own judgment) before retrying. Confirmation is scoped to that directory and the current session only (`.claude/kit/hooks/lib/repo-guard-state.js`, gitignored under `hooks/state/`) — it does not carry to other out-of-repo paths or other sessions.
+
+#### Store-topology guard
+
+The bead store is one resource shared by every concurrent session, and any agent can reconfigure it (2026-10-06: an unreviewed `dolt.shared-server: true` in `~/.beads/config.yaml` split writes across two Dolt stores under seven sessions; the repair then ran `bd doctor --fix`, `bd dolt stop`, `bd migrate --force` and `bd dolt push` ungated — bw-akka, bw-qtch). A global `PreToolUse` hook (`.claude/kit/hooks/bd-store-guard.js`, `Bash|PowerShell|Edit|Write`, runs with or without a claimed Bead) denies, with a reason naming the confirm command:
+
+- Edit/Write of `~/.beads/config.yaml`, `<repo>/.beads/config.yaml`, `<repo>/.beads/metadata.json`;
+- `bd config set|unset dolt.*`, `bd dolt set|stop|killall`, `bd migrate` (any form), `bd doctor --fix`, `bd bootstrap`, `bd init`;
+- `bd dolt push` once this session has confirmed a `bd migrate` (before that it is allowed);
+- `dolt sql` with a write statement or with no `-q` (cannot be told from a write), `dolt sql-server`;
+- `winget`/`npm`/`pnpm`/`yarn`/`scoop`/`choco`/`brew` install, upgrade or remove of dolt or `@beads/bd`.
+
+Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same allow/deny mechanism as the repo guard: on the human's yes, run `node .claude/kit/hooks/bd-store-guard-confirm.js "<label from the denial>"` (never speculatively); it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.

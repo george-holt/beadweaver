@@ -1,0 +1,655 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * PreToolUse guard (matcher: Bash|PowerShell|Edit|Write), two independent
+ * checks:
+ *
+ * 1. Bash/PowerShell: rejects the two raw bd invocations that would
+ *    silently bypass the session-ownership mechanism bd-stop-guard.js
+ *    relies on -- `bd ... --claim` without also tagging claude_session_id
+ *    inline, and `bd ... --unset-metadata claude_session_id` in any form
+ *    (release must go through bd-session-release.js, which can also
+ *    enforce that a checkpoint was written).
+ *
+ * 2. Workspace confinement/exclusion, for Edit/Write AND Bash/PowerShell:
+ *    two independent workspace properties, neither subsuming the other
+ *    (machineTranslate-0pdg.9), enforced by the shared
+ *    enforceWorkspaceConfinement() below against whichever target applies
+ *    (the file being written for Edit/Write; `input.cwd` for Bash/
+ *    PowerShell, since Bash has no file_path to key off -- this is the fix
+ *    for the gap where a Bash command could write into a Bead's main
+ *    checkout with neither check ever firing). Two exemptions from this
+ *    check for Bash/PowerShell, both because they cannot write anything
+ *    regardless of cwd:
+ *      - a `bd` query itself (`bd show`, `bd ready`, ...) -- it never
+ *        touches the working tree, only the Dolt DB, and is exactly the
+ *        "work item analysis" phase that's meant to stay available while a
+ *        worktree is still being prepared.
+ *      - a navigation-only command (isNavigationOnly() -- cd/Set-Location
+ *        and nothing else chained in). Without this, a session confined to
+ *        a worktree could never issue the very `cd`/`Set-Location` that
+ *        would move it there: that command's OWN cwd, evaluated before it
+ *        runs, is still the main checkout, so it would fail confinement
+ *        forever -- caught live (machineTranslate-0pdg's own worktree-
+ *        confinement work) when a concurrent session's `Set-Location` into
+ *        its own already-created worktree was denied for exactly this
+ *        reason, leaving it stuck.
+ *
+ *    CONFINEMENT -- "Ensure the worker performs implementation in that
+ *    worktree" can't be done by making a script change the model's future
+ *    cwd, but it CAN be done by denying an edit/command that lands inside
+ *    the main checkout of a Bead this session owns but outside that Bead's
+ *    recorded worktree -- the same shape of enforcement Claude Code's own
+ *    bgIsolation uses for background sessions, applied here to Bead-scoped
+ *    workspaces instead of session-scoped ones. Only fires when this
+ *    session owns exactly one Bead with a recorded worktree.
+ *
+ *    LAZY WORKSPACE CREATION (machineTranslate-0pdg.6) -- bd-claim.js no
+ *    longer creates a worktree by default; it stamps git_repo_root instead.
+ *    CONFINEMENT's "outside that Bead's recorded worktree" case therefore
+ *    now splits in two: no workspace recorded AT ALL (epic, decision -- as
+ *    before, unrestricted), versus no *worktree* recorded yet but a
+ *    git_repo_root is (an implementation Bead still in the lazy-claim
+ *    state). The second case is this guard's cue to create the workspace on
+ *    the spot -- via the same reconcileWorkspace used by bd-claim.js's
+ *    --with-workspace path, so the result is identical either way -- record
+ *    it on the Bead, and deny with a pointer to the new worktree. Not truly
+ *    silent (the edit/command still has to be retried once), but the
+ *    worktree now exists before any file inside the main checkout is
+ *    touched, which is what "transparently" means for the acceptance
+ *    criteria on machineTranslate-0pdg.6: the session never has to invoke
+ *    workspace creation itself. A session that wants to avoid even that one
+ *    retry can run `bd-claim.js <id> --with-workspace` as a *backgrounded*
+ *    Bash call right after claiming, overlapping worktree creation with the
+ *    bead/premise analysis that follows -- see .claude/commands/bead.md.
+ *
+ *    EXCLUSION -- an edit/command landing inside ANY Bead's recorded
+ *    worktree is denied unless this session owns that specific Bead,
+ *    regardless of how many Beads (zero, one, or more) this session owns.
+ *    Confinement alone misses this: it early-returns whenever the session
+ *    owns no Bead (e.g. right after a release -- see machineTranslate-0pdg.8)
+ *    or a non-implementation one, which left every worktree wide open to a
+ *    session with nothing of its own claimed.
+ *
+ *    No restriction on an edit/command that isn't inside any Bead's repo or
+ *    recorded worktree at all -- editing unrelated files, e.g. these hooks
+ *    themselves, or ordinary untracked work in the main checkout by a
+ *    session that owns nothing, is never blocked.
+ *
+ *    A command whose FIRST segment is `cd <path>`/`Set-Location <path>` and
+ *    which has further segments is confined against <path>, the command's
+ *    real cwd, instead of `input.cwd` (leadingNavigationTarget,
+ *    machineTranslate-0pdg.25) -- the shape a cwd-pinned subagent needs.
+ *    Known limitation: the Bash/PowerShell case checks `input.cwd`, not
+ *    path arguments inside the command -- a command run from inside the
+ *    correct worktree that names an absolute path elsewhere (`sed -i
+ *    /other/repo/file`) is not caught. A full shell/argument parse was
+ *    rejected as brittle; cwd confinement is the same mechanism bgIsolation
+ *    uses and is what's practically enforceable without one.
+ *
+ * Deliberately pattern-based for (1), not a full shell parse: false
+ * positives fail safe (denial, with a pointer to the wrapper); false
+ * negatives just mean the Stop hook's own fail-closed fallback still
+ * applies.
+ *
+ * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop".
+ */
+
+const path = require('path');
+const {
+  readStdinJson,
+  getSessionId,
+  resolveWorkspace,
+  ownedIssues,
+  issuesWithMetadataKey,
+  runBd,
+} = require('./lib/bd-common');
+const {
+  normalizePath,
+  reconcileWorkspace,
+  repoRootOrNull,
+  parseWorkspaceEntries,
+  findWorkspaceEntry,
+  workspacesMetadataArgs,
+  isPathInside,
+} = require('./lib/git-workspace');
+const guardCache = require('./lib/guard-cache');
+
+const BD_INVOCATION = /\bbd(\.exe|\.cmd)?\b/i;
+const CLAIM_FLAG = /--claim\b/;
+const SETS_SESSION_TAG = /--set-metadata[= ]+["']?claude_session_id=/;
+const UNSET_SESSION_TAG = /--unset-metadata\b[\s\S]*claude_session_id\b/;
+
+// Any redirection, pipe, subshell or command substitution anywhere in the
+// command disqualifies it from the navigation-only exemption below outright
+// -- these are exactly the constructs that could smuggle a write past a
+// segment-by-segment check.
+const HAS_SHELL_ESCAPE = /[|<>`$(){}]/;
+// One "segment" (split on && / ; / single &) is nav-only if it is nothing
+// but a directory-change or directory-read command and its argument -- cd,
+// PowerShell's Set-Location/Push-Location/Pop-Location (and their aliases),
+// or a bare pwd/Get-Location to confirm where the shell landed. None of
+// these touch the filesystem.
+const NAV_SEGMENT = /^(cd|chdir|pushd|popd|Set-Location|sl|Push-Location|Pop-Location|pwd|Get-Location|gl)(\s+\S.*)?$/i;
+
+/*
+ * True if `command` consists ONLY of navigation (cd/Set-Location and their
+ * relatives) -- no file, network or process side effects, regardless of
+ * cwd. Exists because the confinement check below is keyed off cwd BEFORE
+ * the command runs: without this exemption, a session confined to a
+ * worktree can never issue the very `cd`/`Set-Location` that would move it
+ * there, since that command's own cwd (still the main checkout) always
+ * fails confinement. The next command after a successful cd is re-checked
+ * fresh against the new cwd regardless -- this exemption never needs to
+ * "remember" that a cd happened.
+ */
+function isNavigationOnly(command) {
+  if (!command || !command.trim()) return false;
+  if (HAS_SHELL_ESCAPE.test(command)) return false;
+  const segments = command
+    .split(/&&|;|(?<!&)&(?!&)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return segments.length > 0 && segments.every((seg) => NAV_SEGMENT.test(seg));
+}
+
+// A navigation command WITH a target path -- the shape that can serve as a
+// leading segment (`cd <wt> && ...` / `Set-Location <wt>; ...`). Bare
+// pwd/Get-Location/popd have no target and never qualify here.
+const NAV_WITH_TARGET = /^(cd|chdir|pushd|Set-Location|sl|Push-Location)\s+(?:-(?:Path|LiteralPath)\s+)?(\S.*)$/i;
+// The subset of NAV_SEGMENT that actually MOVES the cwd -- what a later
+// segment must not contain. pwd/Get-Location/gl only read it, so they are
+// harmless after a leading cd (machineTranslate-0pdg.26).
+const DIR_CHANGING_SEGMENT = /^(cd|chdir|pushd|popd|Set-Location|sl|Push-Location|Pop-Location)(\s+\S.*)?$/i;
+
+function splitSegments(command) {
+  return command
+    .split(/&&|;|(?<!&)&(?!&)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/*
+ * The effective cwd of a command whose FIRST segment is a navigation command
+ * with a target, followed by at least one more segment (machineTranslate-
+ * 0pdg.25). A subagent spawned with the Agent tool gets its shell cwd reset
+ * on every tool call (probed 2026-10-01: Set-Location/cd then Get-Location/
+ * pwd as separate calls always came back at the primary working directory),
+ * so `cd <worktree> && <command>` is the only way an unattended agent can
+ * ever run anything inside its worktree -- and confining that command
+ * against input.cwd (still the main checkout) denied every one of them.
+ * The chained command's REAL cwd is the navigated path, so evaluating
+ * confinement against that path is confinement by construction, not an
+ * exemption.
+ *
+ * Deliberately narrow:
+ * - only the FIRST segment is read; a navigation command anywhere later
+ *   (`cd <wt> && cd .. && ls`) could move the real cwd somewhere this
+ *   function did not evaluate, so it is reported as `laterNavigation` and
+ *   the caller denies outright rather than guessing;
+ * - a first segment containing any shell-escape construct (pipe, subshell,
+ *   substitution, braces) gets no rewrite -- `cd "$(...)"` resolves to a
+ *   path this function cannot know, so the caller falls back to input.cwd;
+ * - a relative target resolves against input.cwd, the same directory the
+ *   shell itself would resolve it against; a Git-Bash `/c/...` drive form is
+ *   mapped to `C:/...` so isPathInside compares like with like.
+ * Returns null when the command has no such leading segment (including the
+ * navigation-ONLY case isNavigationOnly already exempts).
+ */
+function leadingNavigationTarget(command, cwd) {
+  if (!command || !command.trim()) return null;
+  const segments = splitSegments(command);
+  if (segments.length < 2) return null;
+  const first = segments[0];
+  if (HAS_SHELL_ESCAPE.test(first)) return null;
+  const match = NAV_WITH_TARGET.exec(first);
+  if (!match) return null;
+  if (segments.slice(1).some((seg) => DIR_CHANGING_SEGMENT.test(seg))) return { laterNavigation: true };
+
+  let target = match[2].trim().replace(/^(['"])(.*)\1$/, '$2');
+  const drive = /^\/([a-zA-Z])\/(.*)$/.exec(target);
+  if (drive) target = `${drive[1].toUpperCase()}:/${drive[2]}`;
+  return { target: require('path').resolve(cwd, target) };
+}
+
+// Anchored to the START of a segment -- unlike BD_INVOCATION above (which
+// matches `bd` as a bare word ANYWHERE, fine for checkBdCommand's narrow use:
+// a false match there just means checking for --claim/--unset-metadata flags
+// that probably aren't present). Reusing that loose match to exempt a Bash
+// command from confinement entirely is a much bigger blast radius: a false
+// positive means skipping confinement outright. Caught live in this repo's
+// own test sandbox (`bd-ws-test-<random>` under the OS temp dir) -- a `cd
+// "<path through that dir>" && ls` was wrongly exempted because the PATH
+// ARGUMENT contained the standalone word "bd", not because the command
+// itself was a bd invocation. A real project directory named e.g.
+// `old-bd-migration` would trigger the identical false positive.
+const BD_COMMAND_START = /^bd(\.exe|\.cmd)?\b/i;
+
+/*
+ * True if `command` is nothing but bd invocation(s) -- the "work item
+ * analysis" phase (bd show, bd ready, ...) that must stay available
+ * regardless of confinement, since it never touches the working tree, only
+ * the Dolt DB. Segment-anchored like isNavigationOnly, for the same reason:
+ * requiring EVERY segment to itself START with bd, not just contain the
+ * substring anywhere, is what avoids the false positive above.
+ */
+function isBdQueryOnly(command) {
+  if (!command || !command.trim()) return false;
+  if (HAS_SHELL_ESCAPE.test(command)) return false;
+  const segments = command
+    .split(/&&|;|(?<!&)&(?!&)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return segments.length > 0 && segments.every((seg) => BD_COMMAND_START.test(seg));
+}
+
+// Matches exactly `node <anything>bd-merge.js <bead-id>` as the WHOLE
+// command (no chaining) -- deliberately narrow, unlike BD_COMMAND_START's
+// bare-word match, since a false positive here means exempting a command
+// from confinement outright. Anchored so a prefix or suffix around the
+// script name can't sneak another command in ahead of or behind it; a
+// shell-escape anywhere disqualifies it for the same reason isNavigationOnly
+// and isBdQueryOnly refuse one.
+const MERGE_WRAPPER = /^node\s+\S*[/\\]?bd-merge\.js\s+(\S+)\s*$/i;
+
+/*
+ * The Bead id `command` invokes bd-merge.js for, or null if `command` isn't
+ * exactly that (see MERGE_WRAPPER). bd-merge.js is the sanctioned route for
+ * CLAUDE.md's "Merging a bead branch" (machineTranslate-0pdg.23): every git
+ * operation it runs is path-explicit (`git -C <repo>`), so unlike the raw
+ * `git checkout master && git merge --ff-only bead/<id>` it replaces, its
+ * own cwd never matters -- there is nothing for confinement to usefully
+ * check here. checkBashCwd below still requires the returned id to be the
+ * SPECIFIC Bead this session owns before exempting it; bd-merge.js re-checks
+ * ownership against claude_session_id independently on top of that, so this
+ * is defense in depth, not the only check.
+ */
+function mergeWrapperBeadId(command) {
+  if (!command || !command.trim()) return null;
+  if (HAS_SHELL_ESCAPE.test(command)) return null;
+  const match = MERGE_WRAPPER.exec(command.trim());
+  return match ? match[1] : null;
+}
+
+function allow() {
+  process.exit(0);
+}
+
+function deny(reason) {
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: reason,
+      },
+    })
+  );
+  process.exit(0);
+}
+
+function checkBdCommand(command) {
+  if (!command || !BD_INVOCATION.test(command)) return;
+
+  if (CLAIM_FLAG.test(command) && !SETS_SESSION_TAG.test(command)) {
+    deny(
+      'Raw `bd ... --claim` without also setting claude_session_id in the same command is ' +
+        'blocked: it would silently bypass the Stop-hook ownership check (see global CLAUDE.md, ' +
+        '"One Bead per worker, enforced at stop"). Use: node .claude/kit/hooks/bd-claim.js <bead-id>'
+    );
+  }
+
+  if (UNSET_SESSION_TAG.test(command)) {
+    deny(
+      'Raw `bd ... --unset-metadata claude_session_id` is blocked: releasing ownership must go ' +
+        'through the checkpoint wrapper, which requires done/remaining/verification/blocker before ' +
+        'clearing the tag. Use: node .claude/kit/hooks/bd-session-release.js <bead-id> --done="..." ' +
+        '--remaining="..." --verification="..." --blocker="..."'
+    );
+  }
+}
+
+/* EXCLUSION: is `targetPath` inside some OTHER Bead's recorded worktree that
+ * this session does not own? Returns that Bead's record, or null.
+ * `candidates` is every Bead with a recorded git_worktree_path, not just the
+ * session's own, since the whole point is to catch worktrees this session
+ * has no claim on at all -- supplied by the caller (live or cached) rather
+ * than queried here. `targetPath` may be a file (Edit/Write) or a directory
+ * (Bash/PowerShell's cwd) -- isPathInside handles both, including the cwd
+ * case where it equals the worktree root exactly. */
+function findForeignWorktreeOwner(targetPath, owned, candidates, sessionId) {
+  const ownedIds = new Set(owned.map((b) => b.id));
+  const hit = candidates.find((b) =>
+    parseWorkspaceEntries(b).some((e) => e.worktreePath && isPathInside(e.worktreePath, targetPath))
+  );
+
+  if (!hit || ownedIds.has(hit.id)) return null; // not inside any recorded worktree, or it's one this session owns
+  // A headless session the Beadweaver dispatcher launched with --session-id records that id as the
+  // bead's dispatch_session instead of claude_session_id (bw-rdcs.2/.15): it owns no bead as far as
+  // the stop guard is concerned, but the worktree is its own. Only that bead's worktree is exempt.
+  if (sessionId && hit.metadata && hit.metadata.dispatch_session === sessionId) return null;
+  return hit;
+}
+
+/*
+ * Cached resolution of this Edit/Write's guard inputs: workspace status,
+ * this session's owned Beads, and the cross-session worktree index. Two
+ * independent cache layers (see lib/guard-cache.js) sit in front of the
+ * three `bd` calls checkEditPath used to make unconditionally on every
+ * single call (machineTranslate-0pdg.11) -- every miss or cache-read failure
+ * here falls straight through to the same live bd query as before, so a
+ * broken or missing cache degrades to the old behavior, never to a wrong
+ * decision.
+ */
+function getGuardInputs(cwd, sessionId) {
+  let resolved = guardCache.getCachedWorkspaceResolution(cwd);
+  if (!resolved) {
+    resolved = resolveWorkspace(cwd);
+    if (resolved.status === 'workspace') {
+      guardCache.setCachedWorkspaceResolution(cwd, resolved.workspaceDir);
+    }
+  }
+  if (resolved.status !== 'workspace') return { workspace: false };
+
+  const workspaceDir = resolved.workspaceDir;
+  // Captured BEFORE the live queries below (if any run) so a concurrent
+  // invalidation during those queries can't be mistaken for having happened
+  // after them -- see setCachedData's contract in lib/guard-cache.js.
+  const stampAtStart = guardCache.currentStamp(workspaceDir);
+  const cached = guardCache.getCachedData(workspaceDir) || {};
+
+  // A failure here must propagate to the caller: the original code's own
+  // try/catch around ownedIssues() treats "can't determine ownership" as
+  // "don't guess at a file-edit gate" for the WHOLE check, not just
+  // confinement -- so this call is deliberately NOT wrapped here.
+  let owned = cached.owned && cached.owned[sessionId];
+  const ownedWasCached = !!owned;
+  if (!owned) {
+    owned = ownedIssues(sessionId, cwd);
+  }
+
+  // issuesWithMetadataKey failure, by contrast, only disabled the EXCLUSION
+  // check in the original code (findForeignWorktreeOwner's own try/catch,
+  // returning null) -- confinement still ran on `owned` regardless. Preserve
+  // that: catch locally, never let it take down the whole check the way an
+  // ownedIssues failure does.
+  let worktreeIndex = cached.worktreeIndex;
+  const worktreeIndexWasCached = !!worktreeIndex;
+  if (!worktreeIndex) {
+    try {
+      // Two keys, not one: `git_worktree_path` is the legacy singular field
+      // (still stamped for a Bead's first/primary repo), `git_workspaces` is
+      // the multi-repo array (machineTranslate-0pdg.19). A Bead touching only
+      // its primary repo has just the former; a Bead spanning several repos
+      // has the latter too. Dedup by id since a Bead with both can appear in
+      // both lists.
+      const byWorktree = issuesWithMetadataKey('git_worktree_path', cwd);
+      const byWorkspaces = issuesWithMetadataKey('git_workspaces', cwd);
+      const seen = new Set();
+      worktreeIndex = [...byWorktree, ...byWorkspaces].filter((b) => {
+        if (seen.has(b.id)) return false;
+        seen.add(b.id);
+        return true;
+      });
+    } catch {
+      worktreeIndex = null;
+    }
+  }
+
+  const ownedFreshlyFetched = !ownedWasCached;
+  const worktreeIndexFreshlyFetched = !worktreeIndexWasCached && worktreeIndex !== null;
+  if (ownedFreshlyFetched || worktreeIndexFreshlyFetched) {
+    // Never cache a failed worktreeIndex fetch -- leave that slot as it was
+    // (absent, or a still-valid earlier value) so the next call retries it
+    // rather than pinning a "couldn't read it" outcome under a valid stamp.
+    guardCache.setCachedData(
+      workspaceDir,
+      {
+        owned: { ...(cached.owned || {}), [sessionId]: owned },
+        worktreeIndex: worktreeIndexFreshlyFetched ? worktreeIndex : cached.worktreeIndex,
+      },
+      stampAtStart
+    );
+  }
+
+  return { workspace: true, workspaceDir, owned, worktreeIndex: worktreeIndex || [] };
+}
+
+/*
+ * Shared EXCLUSION + CONFINEMENT enforcement for both Edit/Write (target =
+ * the file being written, resolveDir = its containing directory) and
+ * Bash/PowerShell (target = input.cwd, resolveDir = the same cwd, since it's
+ * already a directory). `describeTarget`/`describeAction` shape deny
+ * messages only -- the logic is identical either way.
+ */
+function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTarget, describeAction }) {
+  const sessionId = getSessionId(input);
+  const cwd = input.cwd || process.cwd();
+  if (!sessionId) return;
+
+  let inputs;
+  try {
+    inputs = getGuardInputs(cwd, sessionId);
+  } catch {
+    return; // can't determine ownership -- don't guess at a confinement gate
+  }
+  if (!inputs.workspace) return;
+  const { workspaceDir, owned, worktreeIndex } = inputs;
+
+  // EXCLUSION first: a target inside a worktree this session doesn't own is
+  // always wrong, regardless of what (if anything) this session owns --
+  // checked ahead of confinement so a session that owns Bead X touching Bead
+  // Y's worktree is reported against Y (the actual target), not misread as
+  // "outside your own worktree" against X.
+  const foreign = findForeignWorktreeOwner(targetPath, owned, worktreeIndex, sessionId);
+  if (foreign) {
+    const ownedNote =
+      owned.length > 0
+        ? ` This session currently owns ${owned.map((b) => b.id).join(', ')}, not ${foreign.id}.`
+        : ' This session owns no Bead.';
+    deny(
+      `${describeTarget} land inside ${foreign.id}'s implementation workspace ` +
+        `(${foreign.metadata.git_worktree_path}), which this session does not own.${ownedNote} ` +
+        `Re-claim with: node .claude/kit/hooks/bd-claim.js ${foreign.id}`
+    );
+    return;
+  }
+
+  // CONFINEMENT: if this session owns exactly one Bead, a target inside a repo
+  // that Bead has touched (or is now touching for the first time) but outside
+  // ITS OWN worktree in that repo is denied -- forces implementation into the
+  // worktree rather than any repo's main checkout. Repo-agnostic
+  // (machineTranslate-0pdg.19): which repo is derived from the target's own
+  // path, not from a single stored "the" repo, so a Bead's work spanning
+  // several repos (the tool repo, a content workspace, ~/.claude itself, ...)
+  // gets this same treatment in each one independently.
+  if (owned.length !== 1) return; // 0 owned: nothing to confine to. 2+: bd-stop-guard's invariant to catch, not this gate's.
+
+  const bead = owned[0];
+
+  // Nothing recorded for this Bead at all (epic, decision) -- unrestricted,
+  // as before. A Bead with at least one recorded workspace (even in a
+  // different repo) still needs the repo-resolution below, since THIS target
+  // may be its first touch of a NEW repo.
+  if (parseWorkspaceEntries(bead).length === 0) return;
+
+  const targetRepoRoot = repoRootOrNull(resolveDir);
+  if (!targetRepoRoot) return; // target isn't inside any repo -- bd-repo-guard.js's invariant, not this gate's
+
+  const entry = findWorkspaceEntry(bead, targetRepoRoot);
+
+  if (!entry || !entry.worktreePath) {
+    // Either the first time this Bead has touched this repo (no entry at
+    // all), or this IS the Bead's original lazy-claim repo recorded with
+    // git_repo_root but no worktree yet (parseWorkspaceEntries' legacy
+    // fallback returns an entry with worktreePath: null in that case --
+    // conflating the two here crashed on normalizePath(null) until this fix,
+    // caught by test-bead-workspace.js scenario 11d against the merged main
+    // checkout). Either way, create the workspace now -- reconcileWorkspace
+    // resolves the repo from the path we pass it, so this works identically
+    // whether targetRepoRoot is the Bead's original claim repo or a brand
+    // new one, and whether resolveDir came from a file's directory or a
+    // Bash cwd.
+    let created;
+    try {
+      created = reconcileWorkspace(bead.id, resolveDir);
+    } catch (e) {
+      deny(
+        `Could not create ${bead.id}'s implementation workspace in ${targetRepoRoot} for ${describeAction}: ` +
+          `${e.message} Investigate (git worktree list / bd show) before retrying.`
+      );
+      return;
+    }
+
+    const newEntry = { repoRoot: targetRepoRoot, worktreePath: created.worktreePath, branch: created.branch };
+    const setArgs = ['update', bead.id, ...workspacesMetadataArgs(bead, newEntry)];
+    // Also stamp the legacy singular keys when this IS the Bead's originally
+    // lazily-claimed repo (bd-claim.js already recorded git_repo_root for it)
+    // and they aren't set yet -- keeps existing tooling/tests that read
+    // git_worktree_path/git_branch directly working for a Bead's primary
+    // repo, exactly as before this change.
+    const isPrimaryRepo =
+      bead.metadata &&
+      bead.metadata.git_repo_root &&
+      normalizePath(bead.metadata.git_repo_root) === normalizePath(targetRepoRoot);
+    if (isPrimaryRepo && !bead.metadata.git_worktree_path) {
+      setArgs.push('--set-metadata', `git_worktree_path=${created.worktreePath}`, '--set-metadata', `git_branch=${created.branch}`);
+    }
+    setArgs.push('-C', cwd);
+
+    try {
+      runBd(setArgs);
+    } catch (e) {
+      deny(
+        `Created ${bead.id}'s workspace at ${created.worktreePath} but could not record it on the ` +
+          `Bead (${e.message}). The workspace exists on disk -- retry ${describeAction} there directly, or ` +
+          `re-run node .claude/kit/hooks/bd-claim.js ${bead.id} --with-workspace to reconcile the metadata.`
+      );
+      return;
+    }
+
+    // This write just changed the Bead's workspace metadata -- the cached
+    // worktree index (this session's own, and any other session's) must not
+    // keep answering as if the workspace this session just created doesn't
+    // exist yet.
+    guardCache.bumpInvalidation(workspaceDir);
+
+    deny(
+      `Denied, nothing happened yet: this is a PreToolUse hook, so it runs before the edit/command ` +
+        `executes -- no write has happened anywhere, in any repo's main checkout or otherwise. Only ` +
+        `\`bd\` queries (bd show, bd ready, ...) are permitted in ${targetRepoRoot}'s main checkout ` +
+        `once ${bead.id} is claimed; everything else belongs in its own implementation workspace. That ` +
+        `workspace did not exist yet for this repo -- it was just created now at ${created.worktreePath} ` +
+        `(branch ${created.branch}). Retry ${describeAction} there instead; everything else for this ` +
+        `Bead in this repo belongs there too. If a write is ever reported as having landed in a main ` +
+        `checkout despite this guard, that is a bug in this hook, not expected behavior -- investigate it.`
+    );
+    return;
+  }
+
+  if (!isPathInside(targetRepoRoot, targetPath)) return; // shouldn't happen: targetRepoRoot was derived from this target
+  if (isPathInside(entry.worktreePath, targetPath)) return; // inside the right place
+
+  const mergeHint =
+    describeAction === 'this command'
+      ? ` If you're trying to merge ${bead.id}'s branch into ${targetRepoRoot}'s integration branch, ` +
+        `that is exactly what this denies when run as a raw git command here -- use ` +
+        `\`node .claude/kit/hooks/bd-merge.js ${bead.id}\` instead (see CLAUDE.md, "Merging a bead branch").`
+      : '';
+
+  deny(
+    `Denied: this session owns ${bead.id}, whose implementation workspace in ${targetRepoRoot} is ` +
+      `${entry.worktreePath} -- ${describeTarget} in that repo's main checkout, outside that worktree, ` +
+      `are never permitted. Do this in the worktree instead.${mergeHint}`
+  );
+}
+
+function checkEditPath(input) {
+  const filePath = input.tool_input && input.tool_input.file_path;
+  if (!filePath) return;
+
+  enforceWorkspaceConfinement(input, {
+    targetPath: normalizePath(filePath),
+    resolveDir: path.dirname(filePath),
+    describeTarget: `Edits to ${filePath}`,
+    describeAction: 'this edit',
+  });
+}
+
+/*
+ * Bash/PowerShell confinement: keyed off input.cwd, since neither tool has a
+ * file_path. Exempt `bd` queries entirely -- checkBdCommand already governs
+ * the narrow raw-claim/raw-unset cases for them, and a `bd show`/`bd ready`
+ * never touches the working tree, so it stays available as "work item
+ * analysis" even while a worktree is still being prepared (see
+ * .claude/commands/bead.md's two-phase claim flow).
+ */
+function checkBashCwd(input) {
+  const command = input.tool_input && input.tool_input.command;
+  if (isBdQueryOnly(command)) return;
+  if (isNavigationOnly(command)) return;
+
+  const cwd = input.cwd || process.cwd();
+
+  // Sanctioned merge wrapper (machineTranslate-0pdg.23): exempt invoking
+  // bd-merge.js for the Bead this session actually owns, regardless of cwd
+  // -- it performs every git operation with an explicit -C, so its own cwd
+  // is never load-bearing, unlike the raw checkout+merge this replaces.
+  // Restricted to the session's OWN Bead; anything else falls through to the
+  // ordinary confinement check below (and bd-merge.js itself would refuse a
+  // foreign id anyway).
+  const mergeBeadId = mergeWrapperBeadId(command);
+  if (mergeBeadId) {
+    const sessionId = getSessionId(input);
+    let owned = [];
+    try {
+      owned = sessionId ? ownedIssues(sessionId, cwd) : [];
+    } catch {
+      owned = [];
+    }
+    if (owned.length === 1 && owned[0].id === mergeBeadId) return;
+  }
+
+  // A leading `cd <path> && ...` / `Set-Location <path>; ...` makes <path>
+  // the command's real cwd -- confine against that, not input.cwd
+  // (machineTranslate-0pdg.25, see leadingNavigationTarget).
+  const nav = leadingNavigationTarget(command, cwd);
+  if (nav && nav.laterNavigation) {
+    deny(
+      'A navigation command (cd/Set-Location/pushd/...) after the first segment is never honored: ' +
+        'only a LEADING `cd <path> && ...` sets the directory this command is confined against, and a ' +
+        'later one could move the real cwd somewhere unchecked. Put the single cd first, or run the ' +
+        'navigation on its own.'
+    );
+    return;
+  }
+  const effectiveCwd = nav ? nav.target : cwd;
+
+  enforceWorkspaceConfinement(input, {
+    targetPath: normalizePath(effectiveCwd),
+    resolveDir: effectiveCwd,
+    describeTarget: nav
+      ? `This command (cwd ${cwd}, confined against its leading cd target ${effectiveCwd})`
+      : `This command (cwd ${cwd})`,
+    describeAction: 'this command',
+  });
+}
+
+function main() {
+  const input = readStdinJson();
+
+  // Monitor is a background-shell tool with the same `command` input shape;
+  // it was outside the matcher until machineTranslate-0pdg.25, and an agent
+  // routed around confinement through it on first contact.
+  if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell' || input.tool_name === 'Monitor') {
+    checkBdCommand(input.tool_input && input.tool_input.command);
+    checkBashCwd(input);
+  } else if (input.tool_name === 'Edit' || input.tool_name === 'Write') {
+    checkEditPath(input);
+  }
+
+  allow();
+}
+
+main();

@@ -1,0 +1,277 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * PreToolUse guard (matcher: Bash|PowerShell): refuses `bd close <id>` while
+ * that Bead's own branch has not reached the repository's integration branch,
+ * or while that Bead's worktree has uncommitted changes.
+ *
+ * Why the branch check exists: Bead work happens on a per-Bead branch in a
+ * per-Bead worktree, and bd-claim.js cuts every new worktree from the
+ * integration branch. So a Bead that is closed while its branch is unmerged
+ * leaves its code on a ref nothing else sees -- Beads reads "done", and the
+ * next Bead that depends on that code gets a worktree without it. The
+ * failure is silent until someone debugs the missing module. It has
+ * happened three times in machineTranslate (vsy, 9x1.8, 3gt); see
+ * machineTranslate-czm.
+ *
+ * Why the dirty-worktree check exists (machineTranslate-3cmn.2): the branch
+ * check only sees committed history. Uncommitted changes sitting in a
+ * Bead's worktree at close time are the same failure one step earlier --
+ * they were never on the branch to begin with, so a clean merge check
+ * passes while that work is still one `git worktree remove` away from being
+ * gone for good. Closing is the chosen gate over a session-Stop gate: Stop
+ * already blocks while a Bead stays open and owned (bd-stop-guard.js), and a
+ * paused-but-released Bead legitimately keeps uncommitted WIP in its
+ * worktree between sessions -- blocking Stop on that would punish the
+ * checkpoint-and-release path this project relies on. Blocking close is
+ * where it matters: close asserts the work is done, and undone (uncommitted)
+ * work at that moment is exactly the silent-loss shape this file already
+ * guards against, so it is denied, not merely warned about.
+ *
+ * Why the already-closed check exists (machineTranslate-3cmn.4): `bd close`
+ * on a Bead that is already `closed` is a silent no-op -- bd prints the same
+ * "Closed <id>" success message and exits 0, without touching close_reason
+ * or closed_at. A session that re-closes a Bead believing its new --reason
+ * recorded the write can walk away certain state was persisted when nothing
+ * happened. This check reads the Bead's current status and denies the
+ * command outright when it is already closed, naming the existing
+ * close_reason so the denial itself shows there is nothing left to do.
+ *
+ * All three checks: deterministic state only, never a judgement about
+ * whether the work looks finished. Ownership and the completion test are
+ * bd-stop-guard.js's and prose policy's business, not this gate's.
+ *
+ * Every ambiguity allows rather than denies: no Beads workspace, no git
+ * repo, no master/main, a Bead with no branch or worktree (decisions,
+ * epics, research), a branch or worktree that no longer exists, or a Bead
+ * that can't be read at all. A false denial would block legitimate closes
+ * with no way around it short of disabling the hook; a false allow only
+ * restores today's behaviour.
+ *
+ * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop".
+ */
+
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const { readStdinJson, checkWorkspace, showBead } = require('./lib/bd-common');
+const { getRepoRoot, branchExists, parseWorkspaceEntries, isRecordedMergeCommitOn } = require('./lib/git-workspace');
+const { parseCloseIds } = require('./lib/bd-close-ids');
+
+function allow() {
+  process.exit(0);
+}
+
+function deny(reason) {
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: reason,
+      },
+    })
+  );
+  process.exit(0);
+}
+
+/*
+ * The branch a closed Bead's work must have reached. Deliberately the same
+ * candidates, in the same order, that git-workspace.js cuts new worktrees
+ * from -- the guard is only meaningful against the ref those worktrees
+ * start at. Unlike resolveBaseRef it does NOT fall back to the current
+ * branch: with neither master nor main there is no identifiable integration
+ * branch, and guessing would deny legitimate closes.
+ */
+function resolveIntegrationBranch(repoRoot) {
+  for (const candidate of ['master', 'main']) {
+    if (branchExists(repoRoot, candidate)) return candidate;
+  }
+  return null;
+}
+
+function isAncestor(repoRoot, branch, baseRef) {
+  try {
+    execFileSync('git', ['-C', repoRoot, 'merge-base', '--is-ancestor', branch, baseRef], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    return true;
+  } catch (e) {
+    // Exit 1 is the real answer "not an ancestor". Anything else (bad ref,
+    // git missing, corrupt repo) is an unreadable state, not a verdict.
+    if (e.status === 1) return false;
+    return true;
+  }
+}
+
+function checkCloseCommand(command, cwd) {
+  const ids = parseCloseIds(command);
+  if (ids.length === 0) return;
+
+  if (checkWorkspace(cwd) !== 'workspace') return;
+
+  // Every repo this Bead has a recorded workspace in (machineTranslate-0pdg.19:
+  // a Bead's work may span more than the one repo `bd close` happens to be run
+  // from), each checked against ITS OWN integration branch -- a Bead that
+  // touched both jastudy and ~/.claude must have both branches merged before
+  // it may close, not just whichever repo cwd is in.
+  const unmerged = [];
+  for (const id of ids) {
+    let bead;
+    try {
+      bead = showBead(id, cwd);
+    } catch {
+      continue; // unknown/unreadable Bead -- don't guess
+    }
+    for (const entry of parseWorkspaceEntries(bead)) {
+      if (!entry.repoRoot || !entry.branch) continue;
+      let repoRoot;
+      try {
+        repoRoot = getRepoRoot(entry.repoRoot);
+      } catch {
+        continue; // recorded repo no longer a git repo -- nothing to be unmerged into
+      }
+      const baseRef = resolveIntegrationBranch(repoRoot);
+      if (!baseRef) continue;
+      if (!branchExists(repoRoot, entry.branch)) continue; // already cleaned up
+      if (isAncestor(repoRoot, entry.branch, baseRef)) continue;
+      // Squash merges never make the tip an ancestor: a recorded merge commit
+      // (generic `merged_commit` metadata) that is on baseRef counts as merged.
+      if (isRecordedMergeCommitOn(repoRoot, bead, baseRef)) continue;
+      unmerged.push({ id, branch: entry.branch, repoRoot, baseRef });
+    }
+  }
+
+  if (unmerged.length === 0) return;
+
+  const detail = unmerged
+    .map(({ id, branch, repoRoot, baseRef }) => `  ${id}: branch ${branch} in ${repoRoot} is not merged into ${baseRef}`)
+    .join('\n');
+  const mergeCommands = unmerged
+    .map(({ branch, repoRoot, baseRef }) => `  git -C ${repoRoot} checkout ${baseRef} && git -C ${repoRoot} merge ${branch}`)
+    .join('\n');
+
+  deny(
+    `Blocked: closing a Bead whose branch has not reached its repo's integration branch leaves its ` +
+      'code on a ref nothing else sees -- new Bead worktrees are cut from that branch, so the next ' +
+      'Bead that depends on this work gets a checkout without it.\n\n' +
+      `${detail}\n\nMerge first, then close:\n${mergeCommands}\n\n` +
+      'If a branch genuinely holds nothing to merge, delete it before closing.'
+  );
+}
+
+/*
+ * Uncommitted changes (tracked or untracked, respecting .gitignore -- same
+ * as `git status --porcelain`) in a to-be-closed Bead's own worktree. Unlike
+ * checkCloseCommand this needs no repo/integration-branch context: a dirty
+ * worktree is dirty regardless of where its branch sits relative to master.
+ */
+function checkDirtyWorktree(command, cwd) {
+  const ids = parseCloseIds(command);
+  if (ids.length === 0) return;
+
+  if (checkWorkspace(cwd) !== 'workspace') return;
+
+  const dirty = [];
+  for (const id of ids) {
+    let bead;
+    try {
+      bead = showBead(id, cwd);
+    } catch {
+      continue; // unknown/unreadable Bead -- don't guess
+    }
+    for (const entry of parseWorkspaceEntries(bead)) {
+      const worktreePath = entry.worktreePath;
+      if (!worktreePath) continue; // epic, decision, or any Bead with no workspace
+      if (!fs.existsSync(worktreePath)) continue; // already cleaned up
+
+      let status;
+      try {
+        status = execFileSync('git', ['-C', worktreePath, 'status', '--porcelain'], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+        });
+      } catch {
+        continue; // not a readable git worktree -- don't guess
+      }
+      if (status.trim() !== '') dirty.push({ id, worktreePath });
+    }
+  }
+
+  if (dirty.length === 0) return;
+
+  const detail = dirty
+    .map(({ id, worktreePath }) => `  ${id}: worktree ${worktreePath} has uncommitted changes`)
+    .join('\n');
+  const checkCommands = dirty
+    .map(({ worktreePath }) => `  git -C ${worktreePath} status`)
+    .join('\n');
+
+  deny(
+    'Blocked: closing a Bead whose worktree has uncommitted changes leaves that work outside any ' +
+      "branch history -- it never reached a commit, so it is not part of what the branch-merge check " +
+      'above verifies, and it is lost the moment the worktree is cleaned up.\n\n' +
+      `${detail}\n\nCommit or explicitly discard the changes, then close:\n${checkCommands}`
+  );
+}
+
+/*
+ * A `bd close` on a Bead whose status is already `closed` is a silent no-op
+ * (bd reports success but does not update close_reason or closed_at). Deny
+ * it and name the existing close reason so the denial itself carries the
+ * state the no-op would have hidden.
+ */
+function checkAlreadyClosed(command, cwd) {
+  const ids = parseCloseIds(command);
+  if (ids.length === 0) return;
+
+  if (checkWorkspace(cwd) !== 'workspace') return;
+
+  const alreadyClosed = [];
+  for (const id of ids) {
+    let bead;
+    try {
+      bead = showBead(id, cwd);
+    } catch {
+      continue; // unknown/unreadable Bead -- don't guess
+    }
+    if (bead.status === 'closed') alreadyClosed.push(bead);
+  }
+
+  if (alreadyClosed.length === 0) return;
+
+  const detail = alreadyClosed
+    .map(
+      ({ id, close_reason: closeReason, closed_at: closedAt }) =>
+        `  ${id}: already closed${closedAt ? ` at ${closedAt}` : ''}` +
+        `${closeReason ? ` -- ${closeReason}` : ' (no close reason recorded)'}`
+    )
+    .join('\n');
+
+  deny(
+    'Blocked: this Bead is already closed. Closing it again is a silent no-op -- bd reports success ' +
+      'without changing close_reason or closed_at, so a new --reason here would not actually be ' +
+      'recorded.\n\n' +
+      `${detail}\n\n` +
+      'If this close should have said something different, update the existing record instead ' +
+      '(bd update <id> --notes=... or reopen and re-close).'
+  );
+}
+
+function main() {
+  const input = readStdinJson();
+
+  if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell') {
+    const command = input.tool_input && input.tool_input.command;
+    const cwd = input.cwd || process.cwd();
+    checkAlreadyClosed(command, cwd);
+    checkCloseCommand(command, cwd);
+    checkDirtyWorktree(command, cwd);
+  }
+
+  allow();
+}
+
+main();

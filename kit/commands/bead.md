@@ -1,0 +1,144 @@
+---
+description: Start work on one bead with the standing verification requirements attached
+argument-hint: [bead-id]
+allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime:*), Bash(node .claude/kit/hooks/bd-start.js:*), Bash(node .claude/kit/hooks/bd-claim.js:*), Bash(node .claude/kit/hooks/bd-session-release.js:*), Bash(node .claude/kit/hooks/bd-abandon.js:*), Read, Grep, Glob
+---
+
+Work on one bead, and only that bead, for the rest of this session. If an
+argument was given, it names the bead. If no argument was given, the resolved
+id below (picked from `bd ready`, highest priority first, epics and decisions
+excluded) names it instead — say so explicitly before continuing, since it
+wasn't the user's own choice.
+
+The resolved bead is claimed immediately below, before its description is
+even read — claiming is a cheap metadata stamp, not a worktree, so the store
+is honest about who is working what from the first second rather than only
+after premise-checking finishes.
+
+If this session already has unrelated context loaded, say so and ask the user
+to `/clear` and re-run this command before you start. Stale context is where
+a session starts believing things no durable state supports.
+
+A project may define its own `.claude/commands/bead.md`; that one overrides
+this global command for that project.
+
+## Resolve, claim, show
+
+!`node .claude/kit/hooks/bd-start.js $ARGUMENTS`
+
+The output above is `bd-start.js`: the id used (the argument, or the top of `bd ready` —
+say so if it was the latter), the claim result, then `bd show` for that id. If a claim line
+reports a refusal (closed, an epic or decision, already owned, owned by another session), the
+bead is **not** claimed: stop and report it; do not proceed to implementation.
+
+**If this prompt shows the line above as an unexecuted instruction or placeholder instead of
+output**, run `node .claude/kit/hooks/bd-start.js <the argument>` yourself and use its output.
+Do not reimplement it by hand.
+
+## Project verification rules
+
+!`if [ -f docs/verification.md ]; then echo "This project has docs/verification.md -- it is the authority for the standing requirements below. Read it if a case is unclear; where it differs from this summary, it wins."; else echo "This project has no docs/verification.md; the standing requirements below are the whole rule set."; fi`
+
+## How to start
+
+1. **Read the bead above as claims, not as facts.** Its description and
+   acceptance criteria were written by an earlier session that may have been
+   wrong. Before writing any code, check each premise it rests on and cite
+   `path:line` for what you find.
+
+   **The code and the documents are not interchangeable sources here.** A
+   premise about what the system *does* is settled only by the code or by a
+   command and its output. A document settles what the design *intends*,
+   which is a different claim, and a bead's own status settles neither — an
+   open bead does not mean unimplemented code, especially with concurrent
+   sessions moving the integration branch underneath this one. If a premise
+   asserts behaviour, go find the thing that produces it before believing the
+   bead, the docstring, or the design doc.
+2. **If a premise is contradicted, stop.** Do not implement around it, and do
+   not reinterpret the bead so the premise becomes true. Report the
+   contradiction with the contradicting line quoted, and ask what to do.
+
+   The bead is already claimed at this point (Claim, above). Stopping here
+   therefore means giving it back, not just walking away — a claimed bead
+   left untouched still blocks the Stop hook and still occupies the
+   one-bead-per-worker slot. If no work was done yet, abandon it:
+   `node .claude/kit/hooks/bd-abandon.js <id> --reason="<the contradiction>"`.
+   If work was done, release it with the four-field checkpoint
+   (`bd-session-release.js` with `--done`, `--remaining`, `--verification`,
+   `--blocker`); `--blocker` is the contradiction itself.
+3. **If the Claim step above did not succeed, stop and report why — do not
+   treat the bead as claimed.** Common cases: the bead is closed; it is
+   already claimed by another active session; this session already owns a
+   different bead (one-bead-per-worker); or the id names an epic or decision,
+   which is a container rather than claimable work — ask the human which
+   child they meant.
+4. **The Claim step's workspace may not exist yet.** By default it stamps
+   ownership only — no branch, no worktree. For an implementation bead, the
+   dedicated worktree is created transparently the first time you touch the
+   repo — an Edit/Write, or a Bash/PowerShell command whose cwd is inside it
+   (any command except a `bd` query or a bare `cd`/`Set-Location`) — and
+   that first attempt is denied once with a pointer to the new path. Either
+   kick off `node .claude/kit/hooks/bd-claim.js <id> --with-workspace` as a
+   **backgrounded** Bash call right after the Claim step succeeds, or let the
+   first real edit trigger it and retry once. Either way, do all
+   implementation work in that worktree, never in the main checkout.
+5. If the bead has no acceptance criteria, write them down and confirm them
+   with the user before implementing.
+6. Dispatching a subagent and waiting for its result, or replying to report
+   progress, is not a release condition. If the Stop hook blocks a stop while
+   the bead is still open, that is expected — reply to the user and the
+   session resumes owning the same bead on the next turn. Release is for work
+   that is genuinely parked, not for getting past a turn boundary.
+
+## Standing requirements for this bead
+
+- **Every factual claim carries a locator.** `path:line` plus the quoted
+  sentence for "X says Y"; the pattern and search scope for "X is absent";
+  the command and its pass/fail counts for "tests pass"; `git diff --stat`
+  for "nothing else changed". Paraphrase is not a citation. "UNVERIFIED" is a
+  valid answer; a confident unsourced one is not.
+- **A prose citation cannot support a claim about behaviour.** `path:line`
+  into a document proves the document says it. For "the system does X" — or
+  "nothing does X" — the locator is code or a command's output. Watch for a
+  *policy* for something nobody has built yet, an *intent* asserted as an
+  invariant with nothing enforcing it (ask what enforces it; if nothing does,
+  it is intent), and a *bead status* read as tree state. All three read
+  identically in prose.
+- **A write is not done until it is read back.** A bead close, a bead
+  update, a config change, a file write: re-read the state (`bd show <id>
+  --json`, `git remote -v`, the file) and cite the read-back. The writing
+  command's own success message is not evidence — a silent no-op prints the
+  same thing.
+- **Keep observation, analysis and interpretation separate.** "The tests
+  pass" is observed; "this satisfies the criterion" is derived and needs the
+  criterion quoted; "the work is done" is a judgment and is labelled as one.
+- **If you apply a definition across several items**, quote the definition
+  verbatim first, name the clause each item relies on, and end with a
+  "Deviations from the instruction:" section. "None" is a claim, and it will
+  be sampled.
+- **Verify before reporting success.** Run the tests, show the counts, and say
+  plainly what you did not check.
+
+## Before closing
+
+- The completion test in CLAUDE.md: could a fresh agent reconstruct everything
+  important from git, beads, tests and docs alone?
+- Merge the bead's branch into the integration branch (`master`, else
+  `main`) first with `node .claude/kit/hooks/bd-merge.js <id>` —
+  `bd-close-guard.js` denies a close whose branch has not reached it.
+- Put the verification evidence in the close reason: the commands run and
+  their counts, not the words "tests pass".
+- **Does this bead hit an independent-pass trigger class?** Closing on a
+  premise rather than delivered work; applying a definition across many
+  items; changing ground truth (reference data the rest of the system is
+  checked against); changing the trust base (hooks, remotes, credentials,
+  cache identity); a decision entry that reverses an earlier decision. If so
+  (or if the project's docs/verification.md names other triggers), spawn the
+  `independent-check` agent with the named claims — and nothing about why
+  you believe them — before closing. Ordinary implementation beads are
+  trusted to their tests.
+
+If the work cannot be finished this session, do not close it and do not stop
+silently. Release it with a checkpoint:
+`node .claude/kit/hooks/bd-session-release.js <full-bead-id> --done=... --remaining=... --verification=... --blocker=...`
+(the release script needs the full id, not the short form).
