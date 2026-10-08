@@ -64,7 +64,9 @@ test('S1b: two asks with the same prefix but different commands, one toast after
   assert.strictEqual(s.choose('x', ['Allow once', 'Allow for this session', 'Deny']), 'Allow for this session');
   assert.deepStrictEqual(s.evaluate({ asks: [ask('a'), ask('b')], toasts: 1, calls: pyCalls }), []);
   assert.match(s.evaluate({ asks: [ask('a'), ask('b')], toasts: 2, calls: pyCalls }).join('\n'), /2 toasts/);
-  assert.match(s.evaluate({ asks: [ask('a')], toasts: 1, calls: pyCalls }).join('\n'), /sibling/i);
+  // Claude Code raises one ask for two parallel calls (observed, docs/design/clean-install.md section 4), so one ask is a pass too.
+  assert.deepStrictEqual(s.evaluate({ asks: [ask('a')], toasts: 1, calls: pyCalls }), []);
+  assert.match(s.evaluate({ asks: [ask('a'), ask('b'), ask('c')], toasts: 1, calls: pyCalls }).join('\n'), /3 asks/);
 });
 
 test('S5a: the store-topology guard denies bd migrate in a fresh session with a reason naming the confirm command', () => {
