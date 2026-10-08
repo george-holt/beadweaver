@@ -107,6 +107,13 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     }
   });
 
+  test('bw-urfw (human answer): npm is allowed by default, so a fresh worktree can npm install and npm test', () => {
+    const r = rules(dispatchPermissionFlags([]));
+    for (const rule of ['Bash(npm)', 'Bash(npm *)']) {
+      assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
+    }
+  });
+
   test('bw-urfw AC1: beadweaver.lite.allowedCommands entries are allowed when shell-inert and omitted otherwise', () => {
     const flags = dispatchPermissionFlags([], undefined, ['node scripts/survival/snapshot.js', 'python -m pytest', 'node x.js; git push']);
     const r = rules(flags);
