@@ -108,6 +108,47 @@ suite('splitSegments / sessionPrefixes (bw-avqu)', () => {
   });
 });
 
+suite('subshells and time (bw-phxb.1)', () => {
+  test('a leading time is dropped and ( ... ) is unwrapped, so the real commands are offered', () => {
+    assert.deepStrictEqual(sessionPrefixes('cd x && time (npx tsc -p . | tail -3)'), ['npx tsc -p', 'tail -3']);
+    assert.deepStrictEqual(splitSegments('time npx mocha a'), ['npx mocha a']);
+  });
+
+  test('$( ... ) is not split: it stays inside its segment', () => {
+    assert.deepStrictEqual(splitSegments('echo $(git rev-parse HEAD)'), ['echo $(git rev-parse HEAD)']);
+  });
+});
+
+suite('AskPrompter: pending sibling asks (bw-phxb.1)', () => {
+  test('after Allow for this session, a pending ask of the same session whose segments are all covered is answered allow; an uncovered one is left', async () => {
+    const { broker, ui, prompter } = setup();
+    const first = bash('cd /w && time (npx tsc -p . | tail -3)', 't1');
+    const covered = bash('cd /w && time (npx tsc -p . | tail -3)', 't2');
+    const uncovered = bash('npx tsc -p . | rm x', 't3');
+    const other: PendingAsk = { ...bash('npx tsc -p .', 't4'), sessionId: 'other' };
+    ui.warnPicks = ['Allow for this session'];
+    ui.inputs = ['npx tsc -p ; tail -3'];
+    prompter.sync([first, covered, uncovered, other]);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepStrictEqual(
+      broker.sent.map((s) => s.toolUseId),
+      ['t1', 't2'],
+    );
+    assert.deepStrictEqual(broker.sent[1].decision, { behavior: 'allow', updatedInput: covered.input });
+  });
+
+  test('an ask arriving after the grant and covered by it raises no toast', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.warnPicks = ['Allow for this session'];
+    ui.inputs = ['npx tsc -p'];
+    await prompter.raise(bash('npx tsc -p .', 't1'));
+    const shown = ui.shown.length;
+    prompter.sync([bash('npx tsc -p . | tail', 't9'), bash('npx tsc -p x', 't8')]);
+    assert.strictEqual(ui.shown.length, shown + 1);
+    assert.deepStrictEqual(broker.sent.map((s) => s.toolUseId), ['t1', 't8']);
+  });
+});
+
 suite('sessionAllow with several prefixes (bw-avqu)', () => {
   test('one rule per prefix, in one addRules entry', () => {
     const d = sessionAllow(bash('npx tsc | tail -3'), ['npx tsc', 'tail -3']) as { updatedPermissions: Array<{ rules: unknown[] }> };

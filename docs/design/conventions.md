@@ -477,7 +477,12 @@ Every `claude -p` a dispatched bead runs (launch, verify retry, resume) also get
   and there is one prefix and one rule per segment, minus `cd` and segments the launch rules already allow
   (`launchCovers`, [permissions.ts](../../src/dispatch/permissions.ts): the fixed allow list and `npm`/`node --test`; a configured
   build command is not known to it and only adds a redundant rule). A single-segment command gets the one prefix it always did
-  ([bw-avqu](../decisions/process.md#allow-for-this-session-grants-one-rule-per-command-segment-2026-10-08-bw-avqu): a `cd … && npx tsc | tail` used to grant only `cd:*`, so everything after it asked again). *Deny* returns "The Beadweaver user denied
+  ([bw-avqu](../decisions/process.md#allow-for-this-session-grants-one-rule-per-command-segment-2026-10-08-bw-avqu): a `cd … && npx tsc | tail` used to grant only `cd:*`, so everything after it asked again). Segmenting also drops a leading `time` and unwraps `( … )` (`$( … )` stays inside its
+  segment), so `cd x && time (npx tsc -p . | tail -3)` offers `npx tsc -p ; tail -3`, not `time ; tail`. After a grant the
+  prompter answers `allow` (plain, no toast) every *other* pending ask of the same session and tool whose segments are all
+  `cd`, launch-covered or covered by the granted prefixes, and does the same for an ask that arrives later and is covered;
+  an ask with any uncovered segment still raises its toast (bw-phxb.1: Claude Code raised a second ask before the first was
+  answered, and a toast per identical call). *Deny* returns "The Beadweaver user denied
   <tool>: <command>. Do not retry it; hand off needs-input naming it …". An `AskUserQuestion` ask is answered with one
   pick list per question (multi-select honoured, plus *Other…* for free text): `allow` with `updatedInput` = the input plus
   `answers: {<question text>: <label>}` (spike bw-pcvv E9; several labels are joined with `, `). An answer to an ask that is

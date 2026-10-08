@@ -78,19 +78,22 @@ export function defaultPrefix(command: string): string {
 /**
  * The command's segments: Claude Code matches each part joined by `&&`, `||`, `;` or `|` against the rules on its
  * own (bw-avqu), so a rule has to be per segment. Operators inside single or double quotes do not split; `2>&1` is
- * not `&&`.
+ * not `&&`. A leading `time` is dropped and `( ... )` is unwrapped (bw-phxb.1); `$( ... )` stays in its segment.
  */
 export function splitSegments(command: string): string[] {
   const out: string[] = [];
   let cur = '';
   let quote = '';
+  let substitutions = 0;
   for (let i = 0; i < command.length; i++) {
     const c = command[i];
     if (quote) {
       quote = c === quote ? '' : quote;
     } else if (c === '"' || c === "'") {
       quote = c;
-    } else if (c === ';' || c === '|' || c === '\n' || (c === '&' && command[i + 1] === '&')) {
+    } else if ((c === '(' && command[i - 1] === '$') || (c === ')' && substitutions > 0)) {
+      substitutions += c === '(' ? 1 : -1;
+    } else if (c === ';' || c === '|' || c === '\n' || c === '(' || c === ')' || (c === '&' && command[i + 1] === '&')) {
       if ((c === '|' || c === '&') && command[i + 1] === c) {
         i++;
       }
@@ -101,7 +104,7 @@ export function splitSegments(command: string): string[] {
     cur += c;
   }
   out.push(cur);
-  return out.map((s) => s.trim()).filter((s) => s !== '');
+  return out.map((s) => s.trim().replace(/^time(\s+|$)/, '')).filter((s) => s !== '');
 }
 
 /**
@@ -120,8 +123,21 @@ export function sessionAllow(ask: PendingAsk, prefix: string | string[]): AskDec
   return { behavior: 'allow', updatedInput: ask.input, updatedPermissions: [{ type: 'addRules', rules, behavior: 'allow', destination: 'session' }] };
 }
 
+/** Whether every segment of the ask's command is `cd`, launch-covered, or starts with a granted prefix: Claude Code would not ask. */
+function coveredBy(ask: PendingAsk, prefixes: ReadonlySet<string>): boolean {
+  const command = ask.input.command;
+  if (!SHELL_TOOLS.includes(ask.toolName) || typeof command !== 'string') {
+    return false;
+  }
+  const segments = splitSegments(command);
+  return segments.length > 0 && segments.every((s) => /^cd(\s|$)/.test(s) || launchCovers(s) || [...prefixes].some((p) => s === p || s.startsWith(`${p} `)));
+}
+
 export class AskPrompter {
   private readonly raised = new Set<string>();
+  private pending: readonly PendingAsk[] = [];
+  /** Prefixes granted for the session, by `sessionId:toolName`. */
+  private readonly granted = new Map<string, Set<string>>();
 
   constructor(
     private readonly broker: AskAnswerer,
@@ -130,6 +146,7 @@ export class AskPrompter {
 
   /** Raise a notification for each pending ask not raised before; forget asks that are gone. A closed notification is not raised again. */
   sync(pending: readonly PendingAsk[]): void {
+    this.pending = pending;
     const keys = new Set(pending.map(keyOf));
     for (const k of [...this.raised]) {
       if (!keys.has(k)) {
@@ -139,6 +156,9 @@ export class AskPrompter {
     for (const ask of pending) {
       if (!this.raised.has(keyOf(ask))) {
         this.raised.add(keyOf(ask));
+        if (this.allowIfGranted(ask)) {
+          continue;
+        }
         void this.raise(ask);
       }
     }
@@ -205,9 +225,26 @@ export class AskPrompter {
               : 'Each prefix must be the start of a command in the line.',
       );
       if (typed !== undefined) {
-        this.send(ask, sessionAllow(ask, parse(typed)));
+        const prefixes = parse(typed);
+        this.send(ask, sessionAllow(ask, prefixes));
+        const key = `${ask.sessionId}:${ask.toolName}`;
+        this.granted.set(key, new Set([...(this.granted.get(key) ?? []), ...prefixes]));
+        for (const other of this.pending) {
+          if (keyOf(other) !== keyOf(ask)) {
+            this.allowIfGranted(other);
+          }
+        }
       }
     }
+  }
+
+  /** Answer allow, with no toast, an ask whose session already holds a grant that covers every segment. */
+  private allowIfGranted(ask: PendingAsk): boolean {
+    const prefixes = this.granted.get(`${ask.sessionId}:${ask.toolName}`);
+    if (!prefixes || !coveredBy(ask, prefixes)) {
+      return false;
+    }
+    return this.broker.answer(ask.beadId, ask.toolUseId, { behavior: 'allow', updatedInput: ask.input });
   }
 
   private async askQuestions(ask: PendingAsk, questions: AskQuestion[]): Promise<void> {
