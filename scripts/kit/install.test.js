@@ -1,0 +1,170 @@
+'use strict';
+// Run: node --test scripts/kit/install.test.js
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const INSTALL = path.join(__dirname, 'install.js');
+
+function write(root, rel, text) {
+  const p = path.join(root, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, text);
+}
+
+// A fixture kit, so these tests do not depend on the real kit content.
+function makeKit() {
+  const kit = fs.mkdtempSync(path.join(os.tmpdir(), 'kitsrc-'));
+  write(kit, 'POLICY.md', 'policy\n');
+  write(kit, 'hooks/a.js', 'a\n');
+  write(kit, 'hooks/lib/b.js', 'b\n');
+  write(kit, 'commands/bead.md', 'bead cmd\n');
+  write(kit, 'agents/checker.md', 'checker agent\n');
+  write(kit, 'settings.fragment.json', JSON.stringify({
+    hooks: {
+      PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/.claude/kit/hooks/a.js"', timeout: 10 }] }],
+      Stop: [{ matcher: '', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/.claude/kit/hooks/b.js"', timeout: 15 }] }],
+    },
+  }));
+  return kit;
+}
+
+function makeRepo() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'kitrepo-'));
+}
+
+function run(kit, repo, ...flags) {
+  return spawnSync('node', [INSTALL, repo, '--kit', kit, ...flags], { encoding: 'utf8' });
+}
+
+// Every file under dir as relative path -> content, for byte-for-byte comparison.
+function snapshot(dir) {
+  const out = {};
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else out[path.relative(dir, p)] = fs.readFileSync(p).toString('base64');
+    }
+  })(dir);
+  return out;
+}
+
+const settingsOf = (repo) => JSON.parse(fs.readFileSync(path.join(repo, '.claude/settings.json'), 'utf8'));
+const commandsIn = (ev) => ev.flatMap((g) => g.hooks.map((h) => h.command));
+
+test('AC1: an empty repo gets every kit file, the hook entries and the .gitignore line', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  const r = run(kit, repo);
+  assert.strictEqual(r.status, 0, r.stderr);
+  for (const f of ['POLICY.md', 'hooks/a.js', 'hooks/lib/b.js', 'commands/bead.md', 'agents/checker.md']) {
+    assert.ok(fs.existsSync(path.join(repo, '.claude/kit', f)), `.claude/kit/${f}`);
+  }
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.claude/commands/bead.md'), 'utf8'), 'bead cmd\n');
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.claude/agents/checker.md'), 'utf8'), 'checker agent\n');
+  const s = settingsOf(repo);
+  assert.ok(commandsIn(s.hooks.PreToolUse).some((c) => c.includes('kit/hooks/a.js')));
+  assert.ok(commandsIn(s.hooks.Stop).some((c) => c.includes('kit/hooks/b.js')));
+  assert.ok(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8').split(/\r?\n/).includes('.claude/kit/hooks/state/'));
+  assert.ok(fs.existsSync(path.join(repo, '.claude/kit/VERSION')));
+});
+
+test('AC2: a second run changes nothing, byte for byte', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  assert.strictEqual(run(kit, repo).status, 0);
+  const before = snapshot(repo);
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.deepStrictEqual(snapshot(repo), before);
+});
+
+test('AC3: an existing merge-gate hook entry survives and nothing is duplicated', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  const gate = { type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/scripts/dispatch/merge-gate.js"' };
+  const prime = { type: 'command', command: 'bd prime --hook-json' };
+  write(repo, '.claude/settings.json', JSON.stringify({
+    permissions: { allow: ['Bash(ls)'] },
+    hooks: {
+      PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [gate] }],
+      SessionStart: [{ matcher: '', hooks: [prime] }],
+    },
+  }));
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.strictEqual(run(kit, repo).status, 0);
+  const s = settingsOf(repo);
+  assert.deepStrictEqual(s.permissions, { allow: ['Bash(ls)'] });
+  const pre = commandsIn(s.hooks.PreToolUse);
+  assert.strictEqual(pre.filter((c) => c === gate.command).length, 1);
+  assert.strictEqual(pre.filter((c) => c.includes('kit/hooks/a.js')).length, 1);
+  assert.deepStrictEqual(commandsIn(s.hooks.SessionStart), [prime.command]);
+});
+
+test('AC4: --check names an edited installed file and exits non-zero; zero when clean', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  assert.strictEqual(run(kit, repo).status, 0);
+  const clean = run(kit, repo, '--check');
+  assert.strictEqual(clean.status, 0, clean.stdout + clean.stderr);
+
+  write(repo, '.claude/kit/hooks/a.js', 'tampered\n');
+  fs.rmSync(path.join(repo, '.claude/agents/checker.md'));
+  const before = snapshot(repo);
+  const dirty = run(kit, repo, '--check');
+  assert.notStrictEqual(dirty.status, 0);
+  assert.match(dirty.stdout + dirty.stderr, /\.claude[\\/]kit[\\/]hooks[\\/]a\.js/);
+  assert.match(dirty.stdout + dirty.stderr, /\.claude[\\/]agents[\\/]checker\.md/);
+  assert.deepStrictEqual(snapshot(repo), before, '--check must not write');
+});
+
+test('AC4b: --check reports a missing hook entry', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  assert.strictEqual(run(kit, repo).status, 0);
+  fs.writeFileSync(path.join(repo, '.claude/settings.json'), '{}\n');
+  const r = run(kit, repo, '--check');
+  assert.notStrictEqual(r.status, 0);
+  assert.match(r.stdout + r.stderr, /settings\.json/);
+});
+
+test('AC5: nothing is written outside the target repo', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kithome-'));
+  const before = { kit: snapshot(kit), home: snapshot(home) };
+  const r = spawnSync('node', [INSTALL, repo, '--kit', kit], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+  });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.deepStrictEqual(snapshot(kit), before.kit);
+  assert.deepStrictEqual(snapshot(home), before.home);
+});
+
+test('VERSION holds the kit source commit when the kit is in a git repo', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: kit, encoding: 'utf8' });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'x');
+  const sha = git('rev-parse', 'HEAD').stdout.trim();
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.claude/kit/VERSION'), 'utf8').trim(), sha);
+});
+
+test('the real kit fragment only references hook scripts that exist in kit/hooks', () => {
+  const kit = path.join(__dirname, '..', '..', 'kit');
+  const fragment = JSON.parse(fs.readFileSync(path.join(kit, 'settings.fragment.json'), 'utf8'));
+  const cmds = Object.values(fragment.hooks).flatMap(commandsIn);
+  assert.ok(cmds.length >= 9, `expected the kit's hook entries, got ${cmds.length}`);
+  for (const c of cmds) {
+    const m = /\.claude\/kit\/(hooks\/[\w./-]+\.js)"/.exec(c);
+    assert.ok(m, `command does not point into .claude/kit/hooks: ${c}`);
+    assert.ok(fs.existsSync(path.join(kit, m[1])), `missing ${m[1]}`);
+  }
+});
