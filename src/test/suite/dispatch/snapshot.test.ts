@@ -65,6 +65,25 @@ suite('SnapshotSource', () => {
     assert.strictEqual(reader.listCalls, 1);
   });
 
+  test('the first pull resolves with the first snapshot even while file events keep the read loop going (bw-rzuv.1)', async () => {
+    // Each bd read touches .beads, and the watcher's event lands during the next read: the in-flight loop never ends by itself.
+    const reader = new FakeReader([issue('a')]);
+    reader.delayMs = 20;
+    let looping = true;
+    const list = reader.list.bind(reader);
+    reader.list = async () => {
+      if (looping) {
+        source!.requestRefresh();
+      }
+      return list();
+    };
+    source = new SnapshotSource(() => reader, TIMING);
+    const got = await Promise.race([source.get(), sleep(1000).then(() => 'timeout' as const)]);
+    looping = false;
+    assert.notStrictEqual(got, 'timeout', 'get() waited for a read loop that never ends instead of for the first snapshot');
+    assert.strictEqual((got as Issue[]).length, 1);
+  });
+
   test('refreshes requested during a read collapse into one trailing read', async () => {
     const reader = new FakeReader([issue('a')]);
     reader.delayMs = 40;

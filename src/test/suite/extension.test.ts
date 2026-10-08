@@ -82,6 +82,10 @@ suite('Beadweaver extension', () => {
     assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('stallMinutes'), 30);
   });
 
+  test('beadweaver.lite.reconcileGraceSeconds is a setting that defaults to 120', () => {
+    assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('reconcileGraceSeconds'), 120);
+  });
+
   test('the stall monitor is wired in: activation exposes it (its answer reaches needsYou via the store, see dispatch/model/dispatch.test.ts)', async () => {
     const ext = vscode.extensions.getExtension('george-holt.beadweaver')!;
     const api = await ext.activate();

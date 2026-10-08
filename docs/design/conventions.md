@@ -27,7 +27,7 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 | Eligible | open | — | no | yes | dispatcher launches it |
 | Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes or the human reopens it |
 | Queued | in_progress | `dispatch-queued` | yes | no | a session slot frees and the session starts |
-| Running | in_progress | `dispatch-running` | yes | no | session finishes, stalls, times out, or is cancelled; verify runs under this label |
+| Running | in_progress | `dispatch-running` | yes | no | session finishes, stalls, times out, or is cancelled; verify runs under this label; a missed exit is caught by [Reconcile](#reconcile-lite-bw-rzuv1) |
 | Retrying | in_progress | `dispatch-retrying` | yes | no | the failure was sent back to the same session; it passes (awaiting merge) or fails again (failed) |
 | Needs input | in_progress | `dispatch-needs-input` | yes | no | human *Answer questions…* (resumes the session → running) or takes over |
 | Failed (stuck) | in_progress | `dispatch-failed` | yes | no | human *Answer questions…* (resumes the session with guidance → running), rewrites the bead and clears the label, or takes over |
@@ -366,6 +366,39 @@ A failed verify is stuck, but the system first sends the failure back to the ses
 Not covered: the merge queue's failed re-check still goes straight to Stuck (it may reuse `retryFailedVerify` later; its
 contract is unchanged). Limit: the retry is issued by the extension host, so a session that ends while VS Code is closed
 is verified, and retried, only when the bead is next seen by a running extension.
+
+## Reconcile (lite) (bw-rzuv.1)
+
+*(Built: R1 and R2 below. Not built: the offers and the freshness stamp, bw-rzuv.2 to .5.)*
+
+A bead's state is the durable facts about it (status, labels, metadata) plus whether a session is alive. Events
+move it on (a session exits, verify finishes), and an event is missed whenever the host is not there: a window
+reload or quit kills only the tracked terminal, the real session keeps running, finishes and writes its handoff,
+and nothing verifies it ([survival results](lite-v0.md), bw-pnct). The reconciler re-derives "what should happen
+next" from the facts on activation, on every store change and every 60 s, so a missed event costs a delay, not a
+stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a runner (`src/dispatch/reconciler.ts`).
+
+| rule | durable facts | next state | mode |
+|---|---|---|---|
+| R1 `verify-lost-session` | `dispatch-running`, not closed; no live session; no session end in flight; not live for at least the grace; `outcome` is `done`, `blocked` or `needs-input`; no `verify` key; `git_worktree_path` set | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` | auto |
+| R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `needs-input`, `failed`, `needs-merge`, `merging`, `queued`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
+| (anything else) | e.g. running, not live, no handoff; or a `verify` record already there | none; the reason is logged (`no handoff: offered in child 3`, `has a verify record: needs the freshness stamp of child 2`, `within grace`, `live session`, `verify in flight`) | skip |
+
+`dispatch-human` is the human's: no rule touches a bead carrying it (an open bead with only `dispatch-human` is
+skipped, `dispatch-human is the human's`), and `dispatch-merging` never gets R1.
+
+- **Grace.** `beadweaver.lite.reconcileGraceSeconds` (default 120). Counted from when this window first saw the
+  bead without a live session, and activation counts as the first sighting, so nothing acts within the grace of
+  activation, which lets `terminals.adopt()` and Claude Code's session files settle first.
+- **Re-read, then write.** The pass works from a snapshot; before applying, the runner re-reads the bead with
+  `show` and re-evaluates. It runs one pass at a time with one trailing pass (as the merge watcher does).
+- **One session end per bead.** A single in-flight guard wraps the session-end path, so the terminal exit, *Hand
+  back to system* and the reconciler cannot run two verifies for one bead; the second is dropped and logged.
+- **Backoff.** An apply that leaves the bead `dispatch-running`, or throws, backs off per bead: 1 minute,
+  doubling, to 30 minutes; any change to the bead's status, labels or metadata resets it.
+- **Observability.** The *Beadweaver* output channel logs a bead's proposal when its (kind, mode, reason)
+  changes, each apply attempt and result, and each guard drop. An applied auto transition appends a bead note,
+  `Reconciler <iso>: <rule> - <reason>`.
 
 ## Permissions (bw-napf)
 

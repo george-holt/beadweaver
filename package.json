@@ -341,6 +341,12 @@
           "minimum": 1,
           "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in Needs you (only while VS Code is open)."
         },
+        "beadweaver.lite.reconcileGraceSeconds": {
+          "type": "integer",
+          "default": 120,
+          "minimum": 0,
+          "description": "Seconds a running bead must have had no live session before the reconciler acts on it (verifies a lost session whose handoff was never verified). Counted from when this window first saw it without one, so nothing happens within this long of activation."
+        },
         "beadweaver.lite.allowedCommands": {
           "type": "array",
           "items": {

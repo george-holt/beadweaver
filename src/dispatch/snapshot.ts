@@ -59,13 +59,32 @@ export class SnapshotSource implements vscode.Disposable {
   /** The latest snapshot's beads; the first pull reads, later pulls are free. Rejects with the last read's error. */
   async get(): Promise<Issue[]> {
     if (!this.state) {
-      await (this.inflight ?? this.refresh()); // join a read under way; refresh() would queue another
+      await this.firstState();
     }
     const state = this.state!;
     if (!state.ok) {
       throw state.error;
     }
     return state.issues;
+  }
+
+  /**
+   * Resolves once a read has landed, not once the read loop has drained: a bd read touches `.beads`, and the watcher's
+   * event during the next read keeps the loop going, so waiting for `inflight` to finish may never return (bw-rzuv.1).
+   * Joins a read under way; refresh() would queue another.
+   */
+  private firstState(): Promise<void> {
+    return new Promise((resolve) => {
+      const landed = this.changed.event(() => {
+        landed.dispose();
+        resolve();
+      });
+      const done = () => {
+        landed.dispose();
+        resolve();
+      };
+      (this.inflight ?? this.refresh()).then(done, done);
+    });
   }
 
   /** `bd ready` for the current snapshot, read once on first ask and kept until the snapshot changes. */

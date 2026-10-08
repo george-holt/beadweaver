@@ -27,6 +27,8 @@ import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
+import { InFlightGuard, Reconciler } from './dispatch/reconciler';
+import { attributeSessions } from './dispatch/claudeSessions';
 import { gitMergeGit, gitQueueGit } from './dispatch/mergeGit';
 import { MergeQueue } from './dispatch/mergeQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
@@ -106,6 +108,14 @@ const DEFAULT_STALL_MINUTES = 30;
 function stallMinutes(): number {
   const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('stallMinutes', DEFAULT_STALL_MINUTES);
   return Number.isInteger(n) && n >= 1 ? n : DEFAULT_STALL_MINUTES;
+}
+
+const DEFAULT_RECONCILE_GRACE_SECONDS = 120;
+
+/** `beadweaver.lite.reconcileGraceSeconds`, read each pass; anything that is not a non-negative integer falls back to the default. */
+function reconcileGraceMs(): number {
+  const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('reconcileGraceSeconds', DEFAULT_RECONCILE_GRACE_SECONDS);
+  return (Number.isInteger(n) && n >= 0 ? n : DEFAULT_RECONCILE_GRACE_SECONDS) * 1000;
 }
 
 /** What the host-level tests can reach: the real provider, wired to the real watcher and bd. */
@@ -193,6 +203,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       onChange: source.onDidChange,
       showError: (m) => void vscode.window.showErrorMessage(m),
     });
+  // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
+  const output = vscode.window.createOutputChannel('Beadweaver', { log: true });
+  context.subscriptions.push(output);
+  // One session end per bead at a time, whichever path starts it: the terminal exit, Hand back to system, the reconciler.
+  const endGuard = new InFlightGuard((line) => output.info(line));
   // A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running).
   const verifySession = async (id: string) => {
     const backend = getRealBackend();
@@ -231,18 +246,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       source.requestRefresh();
     }
   };
-  const endSession = async (id: string) => {
-    const backend = getRealBackend();
-    const root = beadsFolder()?.uri.fsPath;
-    if (!backend || !root) {
-      return;
-    }
-    const workspaces = gitBeadWorkspaces(root);
-    const { pushError } = await finishSession(id, { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: verifySession });
-    if (pushError) {
-      void vscode.window.showWarningMessage(pushError);
-    }
-  };
+  const endSession = (id: string): Promise<void> =>
+    endGuard
+      .run(id, async () => {
+        const backend = getRealBackend();
+        const root = beadsFolder()?.uri.fsPath;
+        if (!backend || !root) {
+          return;
+        }
+        const workspaces = gitBeadWorkspaces(root);
+        const { pushError } = await finishSession(id, { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: verifySession });
+        if (pushError) {
+          void vscode.window.showWarningMessage(pushError);
+        }
+      })
+      .then(() => undefined);
   const commandProblems = (name: string) => {
     const workspace = beadsFolder()?.uri.fsPath;
     return workspace ? findCommandProblems(name, { home: os.homedir(), workspace }, nodeCommandFs()) : [];
@@ -382,6 +400,29 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   stallMonitor.start();
   const store = new DispatchStore(source, terminals, prefs, Date.now, claudeSessions, () => new Set(stallMonitor.stalled()));
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
+  // Bring a bead's labels and status in line with its durable facts when an event was missed (docs/design/conventions.md#reconcile-lite).
+  // Started after adopt() and the first claudeSessions.refresh(): the first pass is the first sighting, so nothing acts within the grace of activation.
+  const reconciler = new Reconciler({
+    list: () => source.get(),
+    show: async (id) => {
+      const backend = getRealBackend();
+      if (!backend) {
+        throw new Error('no bead store is open');
+      }
+      return backend.show(id);
+    },
+    live: (issues) => new Set([...terminals.liveSessions(), ...attributeSessions(claudeSessions.sessions(), issues).live]),
+    isInFlight: (id) => endGuard.has(id),
+    endSession,
+    setStatus: async (id, status) => void (await getRealBackend()?.setStatus(id, status)),
+    appendNotes: async (id, text) => void (await getRealBackend()?.appendNotes(id, text)),
+    log: (line) => output.info(line),
+    now: () => Date.now(),
+    graceMs: reconcileGraceMs,
+  });
+  context.subscriptions.push(store.onDidChange(() => void reconciler.check()), { dispose: () => reconciler.stop() });
+  reconciler.start(CHECK_EVERY_MS);
+  void reconciler.check();
   const requireLauncher = (): Launcher => {
     const l = sharedLauncher();
     if (!l) {

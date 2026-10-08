@@ -1250,3 +1250,46 @@ worktrees, no refusal. Verified end to end: the built runner with a `c:/…` cwd
 
 **Not covered.** `terminals.open` (interactive Relaunch, Connect) uses a VS Code terminal cwd, not this runner;
 if those show the same symptom the fix belongs there too. Why `claude` cares about the case is not established.
+
+## Reconcile from durable facts: auto-verify a lost session, with a grace and a setting (2026-10-08, bw-rzuv.1)
+
+- **Problem.** A window reload or quit kills only the tracked `cmd.exe`; the session below it keeps going, finishes
+  and writes its handoff, and nothing verifies it (bw-pnct). The bead sits at `dispatch-running` with a finished
+  handoff until a human notices (bw-gjbv was exactly this).
+- **Decision.** The extension re-derives each bead's next step from its durable facts on activation, on store
+  changes and every 60 s ([Reconcile (lite)](../design/conventions.md#reconcile-lite-bw-rzuv1)). Two rules are
+  **auto**: R1 runs the existing session-end path (push, verify) for a lost session whose handoff has no verify
+  record, and R2 sets `in_progress` on an `open` bead carrying a dispatcher-owned label. Everything that needs a
+  judgment (no handoff, an existing verify record) is **skipped with a logged reason** now and becomes an **offer**
+  in later children (bw-rzuv.2, .3).
+- **Why auto for R1.** The evidence is strong and the action is what would have happened had the host stayed up:
+  an `outcome` was written by the session's last step, the session is gone, and verify only reads the committed
+  worktree and records a result. A human would press the same button. The user chose auto-verify on strong
+  evidence (bw-rzuv notes).
+- **Grace is a setting, not a constant.** `beadweaver.lite.reconcileGraceSeconds`, default 120. The bead text said
+  a constant; the user's recorded decision (bw-rzuv notes) is a setting, and that wins. It guards against acting
+  on a session that is merely not yet adopted or between turns.
+- **Not an event journal, not a Verify button.** A journal needs every producer to write it and misses the very
+  case here (the host was not running). The facts are already in `bd`. A Verify button (bw-tsjs) makes the human
+  do what the system can see is due; it is superseded.
+- **Failure.** A failed apply backs off per bead (1 min doubling to 30 min, reset when the bead changes) instead of
+  retrying every tick; the failure is in the output channel. Retry-then-Needs-You for a failed verify is the
+  existing verify retry, unchanged.
+
+## SnapshotSource.get() waits for the first snapshot, not for the read loop to drain (2026-10-08, bw-rzuv.1)
+
+- **Problem.** `get()` before any state existed awaited `inflight`, the whole single-flight loop (read, then a trailing
+  read for every request that landed during it). A `bd` read touches `.beads`; in a repo without `export.auto` the
+  watcher's event for that touch lands during the next read and sets the trailing flag again, so the loop never drains
+  (measured on `bw-demo`: `bd list --all --json` about every 0.7 s, continuously). Every consumer that called `get()`
+  once data existed was fine; the reconciler's activation-time call (no state yet) never returned, so it logged and
+  did nothing.
+- **Decision.** `get()` with no state now awaits `firstState()`: it resolves on the first `onDidChange` (a read landed)
+  or when the loop ends, whichever comes first. The loop itself is unchanged, so one change is still one read and the
+  concurrent-first-pull test still sees one read.
+- **Not done.** The endless loop is not broken here (the event-during-read self-trigger the `confirmedNothing` guard
+  only covers outside a read). It costs one `bd` spawn per second per such repo; enabling `export.auto` (the prompt the
+  extension shows) removes it. Left alone because the cockpit's freshness depends on that loop and the fix belongs to
+  its own bead.
+- **Footprint.** `src/dispatch/snapshot.ts` and its test joined this bead's footprint because the reconciler cannot
+  start without it.
