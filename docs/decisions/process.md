@@ -1003,3 +1003,20 @@ each part of a command joined by `&&`, `||`, `;` or `|` on its own, so `cd wt &&
 own prefix, and `cd` and segments the fixed launch rules allow (`launchCovers`) are dropped. The confirm box lists
 the prefixes `;`-separated and the answer carries one rule per prefix. Single-segment commands are unchanged.
 Not done: segments covered only by configured build commands are not recognised (a redundant rule, harmless).
+
+## Worktree removal unlinks junctions and symlinks first (2026-10-08, bw-ncrj)
+
+**Found:** after bw-rdcs.1 closed, the sweep left the main checkout's `node_modules` and `.vscode-test` empty. Workers had
+junctioned both from the main checkout into their bead worktree.
+
+**Confirmed mechanism:** with git 2.51.0.windows.1, `git worktree remove` on a clean worktree whose git-ignored
+`node_modules` is a junction deletes the junction target's contents. Ignored files keep the worktree "clean", so every
+safety predicate in `retireWorkspaces` passes.
+
+**Decision:** `removeWorktree` (`kit/hooks/lib/git-workspace.js`) unlinks every symlink and junction under the worktree
+(never following one) before `git worktree remove`. The retire sweep and `bd-abandon.js` both use it. Unlink was chosen
+over refusing: refusing would leave junctioned worktrees to accumulate. Test: scenario 17b in
+`kit/test/test-bead-workspace.js`.
+
+**Residual:** a link created between the unlink pass and the git removal is not covered; nothing else touches a closed
+bead's worktree in that window.
