@@ -47,6 +47,9 @@ for lite dispatch also live in this repo
 - **The interface is designed from evidence.** Extend it for what a built feature needs, not
   ahead of it. v2 already maps Gas City's concepts; what Gas City exposes concretely (API routes,
   cancel and nudge, minimum bd version) is established before the Gas City backend is built.
+  Read from upstream source, not yet called live: [spikes/gas-integration-surfaces.md](../spikes/gas-integration-surfaces.md)
+  (bw-7hi) — cancel is `session/{id}/stop` (HTTP only) then `kill`, nudge is `session/{id}/messages`
+  or `submit`, Gas City needs bd 1.0.4+, and standalone `gt` is a different surface from the Gastown pack.
 - **Storage modes *(partly built, bw-srza, bw-qscg, bw-gmdc)*.** The `bd` adapter must work over
   embedded, local-service and remote-service Dolt. Built: `StorageProfile` detected from
   `.beads/metadata.json` + `config.yaml` without spawning bd, per-workspace spawn env, distinct
