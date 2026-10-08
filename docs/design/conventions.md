@@ -439,6 +439,15 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   commands its sessions need (bw-urfw,
   [decision](../decisions/process.md#dispatched-sessions-may-run-npm-node---test-and-the-projects-allowedcommands-2026-10-07-bw-urfw)).
   Writes to other beads are refused by omission: only the handoff script writes the bead.
+- **Isolation (bw-ymry,** [design](clean-install.md)**).** The flags end in
+  `--setting-sources project,local --settings "<extension global storage>/isolation.json"`
+  ([isolation.ts](../../src/dispatch/isolation.ts)), on every launch, verify retry and resume, so the customer's user-scope
+  hooks, commands, agents and `permissions.allow` rules stay out of a dispatched session: the allow list above is the
+  whole policy (the customer's user-level *deny* rules stop applying too). `--setting-sources` alone still loads
+  `~/.claude/CLAUDE.md`, so the generated file sets `claudeMdExcludes` to its absolute forward-slash path (`~/…` and
+  backslashes did not match, clean-install.md §4 V5); it is rewritten per launch, outside the worktree. Both flags are
+  non-variadic, so they also close the variadic `--disallowedTools` list before `--session-id`/`--resume` and the prompt.
+  The `{permissions}` placeholder of `sessionCommand` carries them too.
 - `beadweaver.lite.sessionCommand` receives the flags only where it contains `{permissions}`.
 - Answer questions… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)), as
   does a verify retry; the interactive *Connect…* terminal carries none (a human is attached there). An interactive

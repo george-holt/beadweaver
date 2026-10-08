@@ -17,6 +17,7 @@ import { shellProcessRunner } from './dispatch/processRunner';
 import { finishSession } from './dispatch/sessionExit';
 import { askTimeoutSeconds, readPreferences, sessionCommandOverride, verifyRetries } from './dispatch/preferences';
 import { retryFailedVerify } from './dispatch/retry';
+import { isolationSettingsJson } from './dispatch/isolation';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
 import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
 import { AskPrompter, AskUi } from './views/askPrompt';
@@ -284,10 +285,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
    * The permission flags for a bead's session. With a session id (a background `claude -p`), its ask config is written
    * outside the worktree and its pipe listened on before the process starts; without one there is no prompt tool.
    */
+  /** The generated `--settings` file (bw-ymry), rewritten per launch outside the worktree; forward slashes for the command line. */
+  const isolationSettingsFile = (): string => {
+    const file = path.join(context.globalStorageUri.fsPath, 'isolation.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, isolationSettingsJson(os.homedir()));
+    return file.split(path.sep).join('/');
+  };
   const sessionPermissionFlags = (beadId: string, sessionId?: string): string => {
     const server = shippedPermissionServer();
+    const isolation = isolationSettingsFile();
     if (sessionId === undefined || server === undefined) {
-      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands());
+      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands(), isolation);
     }
     const pipe = pipeOf(sessionId);
     const config = askConfigOf(sessionId);
@@ -295,7 +304,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     fs.mkdirSync(path.dirname(config), { recursive: true });
     fs.writeFileSync(config, askConfigJson(server, pipe, deadlineMs));
     void broker.listen(beadId, sessionId);
-    return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), config.split(path.sep).join('/'), allowedCommands());
+    return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), config.split(path.sep).join('/'), allowedCommands(), isolation);
   };
   // Each pending ask raises one notification (the attention signal) and stands as a Needs You entry until answered or its
   // session is gone (bw-qjxw.2). Closing the notification answers nothing.
