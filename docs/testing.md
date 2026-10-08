@@ -169,3 +169,12 @@ rationale.
 `demo-shout` whose scripted session (`scripts/demo/fake-ask-session.js`, standing in for Claude Code only) asks
 through the real permission-prompt server. Output and the honest limits: [demos/ask-live/walkthrough.md](demos/ask-live/walkthrough.md)
 (epic bw-qjxw).
+
+## The clean-install check
+
+`npm run check:clean-install` (bw-qjzn; [design/clean-install.md](design/clean-install.md) §1, results in §4) starts a real
+`claude -p` with the launcher's own flags in a fresh temp copy of `bw-demo`, once under an empty profile and once under yours,
+hosts the real permission broker and ask prompter in-process, answers asks from a per-scenario script and exits non-zero on any
+mismatch. Scenarios S0-S3 are in `scripts/clean-install/scenarios.js`; add the deferred real-run checks of other beads there.
+Re-run it on a Claude Code upgrade. It needs `claude` signed in, uses `--model haiku` (a few cents) and leaves `bw-demo`
+untouched. `--control-no-isolation` must fail. Unit tests: `node --test scripts/clean-install/lib.test.js scripts/clean-install/scenarios.test.js`.

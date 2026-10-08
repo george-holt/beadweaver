@@ -757,6 +757,7 @@
     "demo:lite-v0": "npm run compile && npm run compile:tests && node scripts/demo/run-lite-v0.js",
     "demo:ask": "npm run compile && npm run compile:tests && node scripts/demo/run-ask-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",
+    "check:clean-install": "node scripts/clean-install/run.js",
     "survival:snapshot": "node scripts/survival/snapshot.js snapshot",
     "survival:diff": "node scripts/survival/snapshot.js diff",
     "demo:capture": "npm run compile && npm run compile:demo && extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource %USERPROFILE%\\source\\bw-demo",

@@ -1047,3 +1047,14 @@ Not adopted: the bead's fourth note ("a post-merge human check is not a blocker;
 unmet"). `validateHandoff` rejects `done` with any `met: false` entry (`handoff.js`, "so outcome cannot be done") and
 verify fails a bead with an unmet criterion, so the advice would make sessions' handoffs fail. Needs a design decision
 (a `human` criterion kind?); filed as its own bead.
+
+## The clean-install check tells user scope by difference, against a credentials-only profile (2026-10-08, bw-qjzn)
+
+`scripts/clean-install/run.js` runs real `claude -p` scenarios under two profiles and fails when their stream-json events differ.
+Decisions: (1) the "empty" profile is a temp `CLAUDE_CONFIG_DIR` holding only a copy of `.credentials.json`, because an empty
+config dir logs the user out (clean-install.md V3) and `--bare` does too (V4). (2) `hook_started` events carry only `hook_event`/
+`hook_name`, no command or scope, so user-scope hooks are found by comparing the two runs (tool hooks per tool call, session hooks
+absolute), not by reading a command path; the bw-demo copy's own project hooks fire identically in both. (3) The extension's real
+`PermissionBroker` and `AskPrompter` are hosted in the runner (compiled `out/`), so S1/S2 exercise the shipped grant logic rather than a
+re-implementation. (4) Scenarios use `--model haiku` with prompts that name exact commands; a model that deviates shows as a mismatch
+(exit 1), not a silent pass. Not adopted: running the unattended check in CI (needs a signed-in `claude`).

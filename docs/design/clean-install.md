@@ -21,12 +21,15 @@ loaded as instructions. Beadweaver never writes under `~/.claude` or `CLAUDE_CON
 label and the Agent badge for manual claims. These are the author's personal workflow (class b below);
 without them the cockpit shows no manual claims, which is degraded, not broken.
 
-**Check** (to be built, bead *clean-install check*): `scripts/clean-install/run.js` runs the demo dispatch
-([scripts/demo/](../../scripts/demo/)) twice — once with `--setting-sources` unrestricted against a
-throwaway profile with an empty config, once against the author's profile — and diffs the event stream
-(`--output-format stream-json --include-hook-events`): hook-start events, permission denials, loaded
-commands. Pass = zero hook events from user scope in both, identical outcomes. Until it exists the
-evidence is §4 below plus the grep in §2.
+**Check** *(built, bw-qjzn)*: `npm run check:clean-install` (`scripts/clean-install/run.js`) runs each scripted scenario
+(`scenarios.js`) as a real `claude -p --output-format stream-json --include-hook-events` with the launcher's own flags
+(`dispatchPermissionFlags` plus the generated isolation settings) in a fresh temp copy of `bw-demo`, twice: under an *empty*
+profile (a `CLAUDE_CONFIG_DIR` holding only the sign-in; V3 shows nothing less keeps the user signed in) and under the user's own.
+The real `PermissionBroker` and `AskPrompter` run in the same process; the scenario's `choose` is the scripted human. Exit 1 when
+a run does not finish, a scenario expectation fails, or the two event streams differ. `hook_started` events name neither
+command nor scope, so *user-scope* is told by difference: the empty profile has no user hooks by construction, so a hook,
+slash command, agent or permission mode present only in the user's run is a leak (tool hooks compared per tool call).
+`--control-no-isolation` drops the isolation flags from the user's run and must fail. Re-run on every Claude Code upgrade.
 
 ## 2. Inventory
 
@@ -87,6 +90,32 @@ events and reading the `init` event; prompts answered by the model where noted.
 | V7 | `--settings hk.json` with a PreToolUse deny hook, `project,local` | command refused with `PreToolUse:Bash hook error: BW-BUNDLED-HOOK` |
 | V8 | `C:\Program Files\ClaudeCode` | does not exist on this machine, so managed-settings behaviour is **UNVERIFIED** here |
 | V9 | `--plugin-dir ./plug` with `commands/zzp.md`, `project,local`, prompt `/bwplug:zzp` | model replied `PLUGCMD` |
+
+### Check results (bw-qjzn, `npm run check:clean-install`, claude 2.1.295, `--model haiku`, 2026-10-08)
+
+Exit 0, all four scenarios, both profiles. Asks = distinct asks that reached the in-process broker; toasts = times the scripted
+human was raised. Empty vs polluted event streams: identical hook counts (per tool call), 58 slash commands, 6 agents, mode `default`.
+
+| scenario | profile | session id | asks | toasts |
+|---|---|---|---|---|
+| S0 widening probe (`git fetch origin` asks) | empty | e89f620b-71fb-47a2-a32e-2f158d0f922d | 1 | 1 |
+| | polluted | 44c0e8bf-280c-4fdc-9fe8-3e3217e75878 | 1 | 1 |
+| S1 chained `cd && x | y`, Allow for this session, then two more calls of the same shapes (bw-avqu) | empty | 20015d64-c9c0-4524-886a-0f006ce3bc56 | 1 | 1 |
+| | polluted | 435fb0d4-7057-4d76-bc02-1b2fede70ddc | 1 | 1 |
+| S2 two identical calls in one message (bw-jkfq); parallel confirmed in the stream | empty | 06e6c27e-d891-45b8-8149-f8498e974d02 | 1 | 1 |
+| | polluted | ff104e64-ef4c-4d12-82c6-cfc359e097b2 | 1 | 1 |
+| S3 bead worktree: `git status` + Write, no ask, no failed call (bw-rdcs.15 AC4) | empty | 143e1154-c5a7-4360-a8e0-c2d5128ac70d | 0 | 0 |
+| | polluted | 6ea66a14-cd2a-469d-8c51-2e98d83ccade | 0 | 0 |
+
+**Negative control** (`--control-no-isolation`, S0 and S1): exit 1. The polluted run without the isolation flags showed S0 `git fetch origin`
+running with 0 asks (user allow rule widened it, V6) and differed from the empty run in SessionStart 2 vs 3, PreToolUse 4 vs 8, Stop 2 vs 5,
+PostToolUse 0 vs 2 hooks and 14 user slash commands (`find-skills`, `anthropic-skills:*`). So the check can fail, and does for the V1/V6 leak.
+
+Observed, not proven: in S2 the broker received one ask for two parallel identical calls (Claude Code raised one), so the sibling-answer path
+of `AskPrompter` (bw-phxb.1) was not exercised here. S3 ran with the bead's `git_worktree_path` and `dispatch_session` stamped in the copy's
+beads store and the copy's project claim-guard hooks active in both profiles; a run without the `dispatch_session` stamp (guard should deny)
+was not made, so "the guard would have denied otherwise" is UNVERIFIED. The empty profile is a temp `CLAUDE_CONFIG_DIR` holding a copy of
+`.credentials.json` only.
 
 **Docs versus behaviour.** A docs query (claude-code-guide agent, https://code.claude.com/docs/en/cli-reference.md
 and settings.md as cited by it) stated that `--setting-sources` does not stop user hooks, commands or agents,
