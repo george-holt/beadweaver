@@ -79,3 +79,52 @@ as "In session"
 ([src/dispatch/sessions.ts](../../src/dispatch/sessions.ts), tested in
 [sessions.test.ts](../../src/test/suite/dispatch/sessions.test.ts)). If bw-pnct finds the process
 survives, revisit this together with the reconciler (bw-rzuv.1).
+
+## Do background sessions survive a reload? (bw-pnct)
+
+The test above is about interactive terminals. A dispatched session is different: the launcher
+spawns `claude -p` with stdio ignored and `shell: true`
+([processRunner.ts](../../src/dispatch/processRunner.ts)), no terminal, tracked only in memory
+(`SessionRegistry.processes`). Nobody has measured whether that process outlives *Developer:
+Reload Window* or a quit. The tooling in [scripts/survival/](../../scripts/survival/) makes it one
+procedure, with a sleeper that takes no tokens but goes through the same spawn path.
+
+**Procedure** (Windows; repo root; `npm run` scripts take extra arguments after `--`):
+
+1. Settings: `"beadweaver.lite.sessionCommand": "node <repo>/scripts/survival/sleeper.js {id} 10"`.
+   The sleeper sleeps 10 minutes, prints nothing, writes a `blocked` handoff through
+   [handoff.js](../../scripts/dispatch/handoff.js) and exits 0. Do the whole procedure inside the
+   10 minutes (pass a larger number to allow longer).
+2. Sling a throwaway ready bead (Sling Bead…). Its `dispatch-running` label appears.
+3. `npm run survival:snapshot -- --label before`. Lists every process whose command line contains
+   `sleeper.js` or `--session-id` (override with `--match a,b`) with pid, parent pid and start
+   time, and appends to `.survival/snapshots.json`. Expect the `node` sleeper under a `cmd.exe`
+   under the extension host. Your own shell command lines can match too; ignore those.
+4. *Developer: Reload Window*. Wait for the extension to activate.
+5. `npm run survival:snapshot -- --label after`, then `npm run survival:diff`. It prints, for the
+   last two snapshots: **survived** (same pid and same start time), **died**, **new**, and
+   **re-parented** (a survivor whose parent pid changed). A reused pid with a different start
+   time reads as died plus new.
+6. `bd show <id>`: the `dispatch-*` label and whether a `verify` key was written. If the sleeper
+   outlives its 10 minutes, a `handoff` metadata key appears and the dispatcher should verify it.
+7. Record a row in the table below. Repeat with a full VS Code quit and reopen (snapshot before
+   quitting and after reopening), and once more for an interactive terminal session (clear
+   `sessionCommand`; `beadweaver.launchBead`; snapshot with `--match claude`).
+
+**Reading the outcome.**
+
+| Diff and bead state | Meaning |
+|---|---|
+| Sleeper pids under **died** (or never reappear) | The process dies with the window. A reload loses every background session: the reconciler (bw-rzuv.1) must treat a `dispatch-running` bead with no live process after activation as stuck, and `adopt()` must not present anything as live. |
+| Sleeper pids **survived**, but no `verify` key and the label stays `dispatch-running` after the sleeper has exited | The process outlives the window but the extension, having lost its in-memory registry, never notices the exit. The reconciler must re-attach by `dispatch_session` / process start time or time out; `adopt()` alone is not enough. |
+| Sleeper pids **survived** and `verify` fires after it exits | Background sessions are fine across this event; no reconciler change is needed for it. Note whether the parent was **re-parented**: if so, ownership by parent pid is not a usable test. |
+
+**Results** (fill in from a real window; one row per run):
+
+| VS Code version | Date | Event (reload / quit / terminal) | Process survived (Y/N) | Same pid (Y/N) | Verify fired (Y/N) | Label after |
+|---|---|---|---|---|---|---|
+| _pending_ | | reload | | | | |
+| _pending_ | | quit | | | | |
+| _pending_ | | terminal, reload | | | | |
+
+Decision consequences of each outcome: [decisions/process.md](../decisions/process.md#background-session-survival-test-what-each-result-means-2026-10-08-bw-pnct).

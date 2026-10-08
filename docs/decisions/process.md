@@ -914,3 +914,27 @@ session that worked this bead had `npm install` refused and could not run any te
 `install`/`ci`/`test`) follows the same argument as `node --test`: npm scripts already run arbitrary repo code.
 Residual risk, not closed here: `npm publish` is allowed too. This repo is `"private": true`, which makes npm refuse
 it, but a project dispatched by Beadweaver may not be. The deny list was kept as the bead specified it.
+## Background-session survival test: what each result means (2026-10-08, bw-pnct)
+
+**Context.** bw-gjbv measured that terminal processes do not survive reload or quit in a test
+instance, but a real window shows the panes coming back, and the background `claude -p` sessions
+(spawned with stdio ignored, no terminal, tracked in memory only) were never tested. The result
+decides how the stuck-beads reconciler (bw-rzuv.1) behaves and whether bw-gjbv's held `adopt()`
+change is right.
+
+**Chosen.** Ship the measurement as one command, not a conclusion: `scripts/survival/`
+(`sleeper.js` as `sessionCommand`; `snapshot.js` with `survival:snapshot` / `survival:diff`; diff
+logic unit-tested) and the procedure plus results table in
+[lite-v0.md](../design/lite-v0.md#do-background-sessions-survive-a-reload-bw-pnct). The
+real-window result is a human step and is **not recorded yet**; until it is, neither consumer
+changes.
+
+**What each result means** (rows 1-3 of the outcome table in lite-v0.md):
+- *Process dies:* bw-rzuv.1 must treat `dispatch-running` with no live process after activation as
+  stuck; bw-gjbv's `adopt()` change is moot for background sessions (nothing to adopt).
+- *Survives, verify never fires:* bw-rzuv.1 must re-attach by `dispatch_session` plus process
+  start time, or time out; `adopt()` for terminals does not cover background sessions.
+- *Survives, verify fires:* no reconciler work for this event.
+
+Not changed here: `adopt()` (bw-gjbv, held) and the reconciler (bw-rzuv.1). Follow-up beads for
+the recorded result are filed when the human fills the table.

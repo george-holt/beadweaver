@@ -18,5 +18,8 @@ coverage/
 .demo-vscode/
 out/demo/
 
+# Survival-test snapshots (bw-pnct)
+.survival/
+
 # Beads / Dolt files (added by bd init)
 *.gate.lock*
