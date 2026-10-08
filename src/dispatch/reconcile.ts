@@ -54,6 +54,24 @@ function isAtOrAfter(a: string, b: string): boolean {
   return !Number.isNaN(x) && !Number.isNaN(y) && x >= y;
 }
 
+/** No start stamp: true with no verify key, or when `handoff_at` is at or after the verify record's `at`. */
+function handoffFollowsVerify(meta: Record<string, unknown>): boolean {
+  const raw = meta[META_VERIFY];
+  if (text(raw) === '') {
+    return true;
+  }
+  let record: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      record = JSON.parse(raw);
+    } catch {
+      return false;
+    }
+  }
+  const at = (record as { at?: unknown } | null)?.at;
+  return isAtOrAfter(text(meta[META_HANDOFF_AT]), text(at));
+}
+
 const skip = (kind: ReconcileKind, reason: string): Proposal => ({ kind, mode: 'skip', reason });
 
 export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
@@ -86,8 +104,8 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     }
     const started = text(meta[META_DISPATCH_STARTED_AT]);
     // A handoff written since the session started is fresh; with no start stamp (a bead slung before the stamp
-    // existed) only a bead that was never verified has a handoff that is certainly this session's.
-    const fresh = started === '' ? text(meta[META_VERIFY]) === '' : isAtOrAfter(text(meta[META_HANDOFF_AT]), started);
+    // existed) it is fresh when the bead was never verified, or when it was written at or after the last verify.
+    const fresh = started === '' ? handoffFollowsVerify(meta) : isAtOrAfter(text(meta[META_HANDOFF_AT]), started);
     if (!OUTCOMES.includes(text(meta.outcome)) || !fresh) {
       return skip(kind, 'session ended without a fresh handoff');
     }

@@ -390,7 +390,7 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 
 | rule | durable facts | next state | mode |
 |---|---|---|---|
-| R1 `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not closed; no live session; no session end in flight; not live for at least the grace; `outcome` is `done`, `blocked` or `needs-input`; the handoff is fresh: `handoff_at` >= `dispatch_started_at` (or, for a bead with no `dispatch_started_at`, no `verify` key); `git_worktree_path` set | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` | auto |
+| R1 `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not closed; no live session; no session end in flight; not live for at least the grace; `outcome` is `done`, `blocked` or `needs-input`; the handoff is fresh: `handoff_at` >= `dispatch_started_at` (or, for a bead with no `dispatch_started_at`, no `verify` key, or `handoff_at` >= the `verify` record's `at`; an unparseable record is stale); `git_worktree_path` set | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` | auto |
 | R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `needs-input`, `failed`, `needs-merge`, `merging`, `queued`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
 | (anything else) | e.g. running or retrying, not live, no handoff or a stale one (written before the session started) | none; the reason is logged (`session ended without a fresh handoff`, which bw-rzuv.3 turns into an offer; `within grace`, `live session`, `verify in flight`) | skip |
 

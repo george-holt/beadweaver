@@ -83,6 +83,24 @@ suite('reconcileBead R1 verify-lost-session', () => {
     assert.strictEqual(p.reason, 'session ended without a fresh handoff');
   });
 
+  test('no start stamp, handoff_at after verify.at (bw-rzuv.6): auto', () => {
+    const verify = JSON.stringify({ passed: false, at: '2026-10-08T18:45:09Z' });
+    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify, handoff_at: '2026-10-08T20:22:03Z', git_worktree_path: 'C:/wt' } }), facts());
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-lost-session', mode: 'auto' });
+  });
+
+  test('no start stamp, handoff_at before verify.at (bw-rzuv.6): skip', () => {
+    const verify = JSON.stringify({ passed: false, at: '2026-10-08T20:22:03Z' });
+    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify, handoff_at: '2026-10-08T18:45:09Z', git_worktree_path: 'C:/wt' } }), facts());
+    assert.strictEqual(p.mode, 'skip');
+    assert.strictEqual(p.reason, 'session ended without a fresh handoff');
+  });
+
+  test('no start stamp, verify record without a parseable at (bw-rzuv.6): skip', () => {
+    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify: 'not json', handoff_at: '2026-10-08T20:22:03Z', git_worktree_path: 'C:/wt' } }), facts());
+    assert.strictEqual(p.mode, 'skip');
+  });
+
   test('no worktree recorded: skip', () => {
     const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done' } }), facts());
     assert.strictEqual(p.mode, 'skip');
