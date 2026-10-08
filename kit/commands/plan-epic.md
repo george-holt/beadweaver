@@ -56,6 +56,15 @@ an omission is not.
 Propose the child beads. For each: title, one-paragraph description, **its
 own file footprint**, and acceptance criteria.
 
+**Every acceptance criterion names the command, test or harness scenario that
+checks it** (e.g. `npm test -- --grep "..."`, a `bd` query and its expected
+output, a named harness scenario). A dispatched session works unattended and
+cannot click, so a criterion like "in a real window ..." or "a human clicks ..."
+is not checkable by it. Such wording is allowed **only** on a criterion
+explicitly labelled `attended:`, and attended criteria go to the epic's demo
+bead (Step 4), never an ordinary bead. If a criterion cannot name its check,
+rewrite it until it can, or label it attended and move it.
+
 Then two checks, both reported:
 
 **1. Ordering — `blocks` edges for correctness constraints only.**
