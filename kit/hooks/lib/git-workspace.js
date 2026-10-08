@@ -404,6 +404,39 @@ function isPathInside(outer, inner) {
 }
 
 /*
+ * Unlink every symlink and directory junction under `dir` (without
+ * following any), skipping .git. `git worktree remove` follows Windows
+ * junctions and deletes the target's contents (bw-ncrj: a worker's
+ * node_modules/.vscode-test junction into the main checkout was emptied when
+ * the bead's worktree was swept), so links must be gone before it runs.
+ * Returns the unlinked paths.
+ */
+function unlinkLinksUnder(dir) {
+  const unlinked = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (ent.name === '.git') continue;
+    const p = path.join(dir, ent.name);
+    if (fs.lstatSync(p).isSymbolicLink()) {
+      try {
+        fs.unlinkSync(p);
+      } catch (_) {
+        fs.rmdirSync(p); // a junction can need rmdir; both remove only the link
+      }
+      unlinked.push(p);
+    } else if (ent.isDirectory()) {
+      unlinked.push(...unlinkLinksUnder(p));
+    }
+  }
+  return unlinked;
+}
+
+/* `git worktree remove`, after unlinking links so removal cannot delete through them. */
+function removeWorktree(repoRoot, worktreePath) {
+  if (fs.existsSync(worktreePath)) unlinkLinksUnder(worktreePath);
+  git(['-C', repoRoot, 'worktree', 'remove', worktreePath]);
+}
+
+/*
  * Retirement counterpart to reconcileWorkspace: bead-owned worktrees (paths
  * under .beads/worktrees, branches under bead/*) eligible to have their
  * worktree and branch removed. Eligible means ALL of: the bead is closed;
@@ -521,7 +554,7 @@ function retireWorkspaces(cwd, { execute = false } = {}) {
     }
 
     try {
-      git(['-C', repoRoot, 'worktree', 'remove', wt.path]);
+      removeWorktree(repoRoot, wt.path);
       git(['-C', repoRoot, 'branch', '-D', wt.branch]);
       retired.push({ ...entry, ancestorOf: baseRef, action: 'retired' });
     } catch (e) {
@@ -559,4 +592,6 @@ module.exports = {
   isWorktreeClean,
   isPathInside,
   retireWorkspaces,
+  removeWorktree,
+  unlinkLinksUnder,
 };

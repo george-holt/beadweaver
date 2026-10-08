@@ -44,6 +44,7 @@ const {
   isAncestorStrict,
   isWorktreeClean,
   isPathInside,
+  removeWorktree,
 } = require('./lib/git-workspace');
 
 function fail(msg) {
@@ -189,7 +190,7 @@ function main() {
       workspaceMsg = ` ${plan.message}`;
     } else {
       try {
-        git(plan.repoRoot, ['worktree', 'remove', worktreePath]);
+        removeWorktree(plan.repoRoot, worktreePath);
         git(plan.repoRoot, ['branch', '-D', branch]);
         workspaceMsg = ` Removed workspace ${worktreePath} and branch ${branch} (clean, no commits beyond ${plan.baseRef}).`;
         metadataUnsets.push('git_worktree_path', 'git_branch');

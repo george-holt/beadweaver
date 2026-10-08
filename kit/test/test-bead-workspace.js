@@ -699,6 +699,31 @@ function main() {
       retireWorkspaces(sandbox, { execute: true }); // now safe to retire from outside it
     });
 
+    record('17b. bw-ncrj: retiring a worktree never deletes through a directory junction', () => {
+      const { id, worktreePath } = claimCommitMerge('session-R6b', 'Junction worktree');
+      release(id, 'session-R6b');
+      close(id);
+
+      // A junctioned, git-ignored node_modules (what bw-rdcs workers were told to
+      // create) keeps the worktree 'clean'; git worktree remove then followed it.
+      const target = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-junction-target-'));
+      try {
+        fs.mkdirSync(path.join(target, 'sub'));
+        fs.writeFileSync(path.join(target, 'a.txt'), 'a');
+        fs.writeFileSync(path.join(target, 'sub', 'b.txt'), 'b');
+        fs.appendFileSync(path.join(sandbox, '.git', 'info', 'exclude'), 'node_modules\n');
+        fs.symlinkSync(target, path.join(worktreePath, 'node_modules'), 'junction');
+
+        const result = retireWorkspaces(sandbox, { execute: true });
+        assert.ok(result.retired.some((r) => r.beadId === id), JSON.stringify(result.skipped));
+        assert.ok(!fs.existsSync(worktreePath), 'worktree should be gone');
+        assert.ok(fs.existsSync(path.join(target, 'a.txt')), 'junction target file a.txt was deleted');
+        assert.ok(fs.existsSync(path.join(target, 'sub', 'b.txt')), 'junction target file sub/b.txt was deleted');
+      } finally {
+        fs.rmSync(target, { recursive: true, force: true });
+      }
+    });
+
     record(
       '18. REACHABILITY: bd-claim.js retires eligible workspaces automatically; count stays bounded',
       () => {
