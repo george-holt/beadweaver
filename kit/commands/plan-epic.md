@@ -65,6 +65,17 @@ explicitly labelled `attended:`, and attended criteria go to the epic's demo
 bead (Step 4), never an ordinary bead. If a criterion cannot name its check,
 rewrite it until it can, or label it attended and move it.
 
+**Attended means a human JUDGES the result, not that a human drives the run.**
+An attended criterion is one only a human can judge (watch a recording, approve
+a result). Producing the run, the screenshots and the recording is scripted
+work the demo bead's session does itself, by a **named command** (an npm
+script in the style of `npm run demo:ask` / `npm run demo:capture`, which
+drive a real VS Code instance and screenshot it). Write the criterion as
+"`<command>` produces <artifact>; attended: a human judges <what>". Never
+word it so the session must sit at a window ("a human has viewed it in a real
+window") -- that reads as "the session cannot do this" and gets the bead
+released.
+
 Then two checks, both reported:
 
 **1. Ordering — `blocks` edges for correctness constraints only.**
