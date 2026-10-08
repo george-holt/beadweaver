@@ -347,7 +347,7 @@
             "type": "string"
           },
           "default": [],
-          "description": "Extra commands a dispatched session may run, exact and with arguments (e.g. [\"node scripts/check.js\", \"python -m pytest\"]), beyond the defaults (read-only git, git add/commit, node --test) and beadweaver.lite.verifyCommands. An entry with shell metacharacters is ignored. git push, git merge and bd close stay denied whatever is listed."
+          "description": "Extra commands a dispatched session may run, exact and with arguments (e.g. [\"node scripts/check.js\", \"python -m pytest\"]), beyond the defaults (read-only git, git add/commit, npm, node --test) and beadweaver.lite.verifyCommands. An entry with shell metacharacters is ignored. git push, git merge and bd close stay denied whatever is listed."
         },
         "beadweaver.lite.verifyCommands": {
           "type": "array",

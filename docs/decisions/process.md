@@ -895,9 +895,9 @@ Clear All* then denied every pending ask. What should answer an ask, and what sh
 
 **Revisit if** users forget asks (add a reminder or a timeout setting for windows that are open), or Claude Code's own matching
 of `Bash(<prefix>:*)` against chained commands lets a confirmed prefix through more than the user read.
-## Dispatched sessions may run `node --test` and the project's `allowedCommands` (2026-10-07, bw-urfw)
+## Dispatched sessions may run `npm`, `node --test` and the project's `allowedCommands` (2026-10-07, bw-urfw)
 
-Decision: bw-napf's allowlist gains `node --test` by default (exact and with arguments) and a setting,
+Decision: bw-napf's allowlist gains `npm` and `node --test` by default (exact and with arguments) and a setting,
 `beadweaver.lite.allowedCommands`, whose shell-inert entries are allowed the same way as `verifyCommands`
 (src/dispatch/permissions.ts). The deny list (`git push`, `git merge`, `bd close`) is unchanged and still wins.
 Why: the first real sling after bw-rdcs.15 (bw-pnct) handed off `needs-input` because `node --test` on one file was
@@ -908,6 +908,9 @@ Why `node --test` is safe to allow by default: the session can already edit any 
 Why a separate setting rather than reusing `verifyCommands`: those are rerun by verify, so listing a single-file or
 helper command there would make verify run it too. bw-pcvv's permission-prompt tool (epic bw-qjxw) will turn a
 refusal into a live ask; the allowlist still decides what runs without one.
-Found while working this bead (dispatched, `npm install` refused): a bead worktree has no `node_modules`, and
-`esbuild.js` copies codicons from `<worktree>/node_modules`, so `npm test` fails silently (exit 1 after the
-`compile` banner) in a dispatched worktree even though `tsc` resolves the main checkout's packages by walking up.
+Why `npm` (whole command, human's answer while this bead was dispatched): a bead worktree has no `node_modules`, and
+`esbuild.js` copies codicons from `<worktree>/node_modules`, so `npm test` cannot pass in a fresh worktree. The
+session that worked this bead had `npm install` refused and could not run any test. Allowing all of `npm` (not only
+`install`/`ci`/`test`) follows the same argument as `node --test`: npm scripts already run arbitrary repo code.
+Residual risk, not closed here: `npm publish` is allowed too. This repo is `"private": true`, which makes npm refuse
+it, but a project dispatched by Beadweaver may not be. The deny list was kept as the bead specified it.

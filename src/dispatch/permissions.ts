@@ -33,6 +33,12 @@ const ALLOWED = [
   'Bash(node scripts/dispatch/handoff.js:*)',
 ];
 
+/**
+ * Allowed exact and with arguments, like a configured command (bw-urfw): `npm` so a fresh worktree can install and
+ * run its suite, `node --test` so a single test file can be shown red then green.
+ */
+const DEFAULT_COMMANDS = ['npm', 'node --test'];
+
 /** Goes into a shell command line inside double quotes, so only an inert character set is accepted. */
 /** An absolute script path that can sit in a prompt and a permission rule unquoted: no spaces. */
 export const SCRIPT_PATH = /^[A-Za-z0-9._:/@+-]+$/;
@@ -68,7 +74,7 @@ export const ASK_TOOL = 'mcp__bw__approve';
 export function dispatchPermissionFlags(buildCommands: string[], handoffScript?: string, askConfig?: string, allowedCommands: string[] = []): string {
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
   const handoff = handoffScript !== undefined && SCRIPT_PATH.test(handoffScript) ? [`Bash(node ${handoffScript}:*)`] : [];
-  const build = buildCommands.map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
+  const build = [...DEFAULT_COMMANDS, ...buildCommands, ...allowedCommands].map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
   // The model runs a command through either shell, so each shell rule has a PowerShell twin (bw-pcvv E4, bw-qjxw.1).
   const twinned = (rules: string[]) => rules.flatMap((r) => (r.startsWith('Bash(') ? [r, r.replace(/^Bash\(/, 'PowerShell(')] : [r]));
   const denied = twinned(DENIED);
