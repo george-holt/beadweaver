@@ -88,10 +88,13 @@ suite('gitVerifyWorkspace (real git)', () => {
 
   test('run: exit code and combined output, in the temporary checkout', async () => {
     const ws = gitVerifyWorkspace(dir);
-    const ok = await ws.run('node -e "console.log(process.cwd()); console.error(\'3 passing\')"');
+    // stdout and stderr are interleaved in arrival order, so the cwd line is found by its tag, not its position.
+    const ok = await ws.run('node -e "console.error(\'3 passing\'); console.log(\'CWD=\' + process.cwd())"');
     assert.strictEqual(ok.exitCode, 0);
     assert.ok(ok.output.includes('3 passing'), ok.output);
-    assert.ok(fs.realpathSync(ok.output.split(/\r?\n/)[0]) !== fs.realpathSync(dir), ok.output);
+    const cwd = /^CWD=(.*?)\r?$/m.exec(ok.output)?.[1];
+    assert.ok(cwd, ok.output);
+    assert.ok(fs.realpathSync(cwd) !== fs.realpathSync(dir), ok.output);
     const bad = await ws.run('node -e "process.exit(3)"');
     assert.strictEqual(bad.exitCode, 3);
     await ws.dispose!();

@@ -5,6 +5,7 @@ import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
 import { DISPATCH_VIEW_TYPE, DispatchPanel, DispatchPanelDeps } from '../../../views/dispatchPanel';
 import { LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
+import { settledAt } from '../waitFor';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -57,9 +58,8 @@ suite('DispatchPanel', () => {
     const h = harness();
     const a = DispatchPanel.show(h.deps);
     assert.strictEqual(DispatchPanel.show(h.deps), a);
-    await sleep(100);
-    const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(DISPATCH_VIEW_TYPE));
-    assert.strictEqual(tabs.length, 1);
+    const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(DISPATCH_VIEW_TYPE));
+    assert.strictEqual(await settledAt(() => tabs().length, 1), 1);
   });
 
   test('its page is a nonce-guarded script from the extension, with no inline script or remote URL', async () => {

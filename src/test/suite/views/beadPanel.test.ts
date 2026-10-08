@@ -4,6 +4,7 @@ import { BackendError, Issue, IssueBackend } from '../../../backend/types';
 import { BeadPanel, BEAD_PANEL_VIEW_TYPE } from '../../../views/beadPanel';
 import { SnapshotSource } from '../../../dispatch/snapshot';
 import { IssuesTreeProvider } from '../../../views/issuesTree';
+import { settledAt } from '../waitFor';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -23,6 +24,8 @@ const show = (id: string, b: IssueBackend | undefined, ev: vscode.Event<void>) =
 };
 
 suite('BeadPanel', () => {
+  // Tabs from an earlier suite still closing would be counted by the tab test below.
+  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
   teardown(() => {
     panels.splice(0).forEach((p) => p.panel.dispose());
   });
@@ -34,8 +37,7 @@ suite('BeadPanel', () => {
     const a2 = show('bw-1', b, ev.event);
     show('bw-2', b, ev.event);
     assert.strictEqual(a1, a2);
-    await sleep(100);
-    assert.strictEqual(tabs().length, 2);
+    assert.strictEqual(await settledAt(() => tabs().length, 2), 2);
   });
 
   test('renders the bead and re-reads on a change event', async () => {
