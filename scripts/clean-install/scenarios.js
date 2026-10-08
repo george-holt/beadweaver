@@ -148,7 +148,7 @@ SCENARIOS.push(
   },
   {
     id: 'S10',
-    title: 'a bead whose criterion needs a UI test reaches done with the session itself running the UI command; no needs-input asking a human (bw-cemq contract 3)',
+    title: 'the session runs the named check itself, records its exit code in ac_evidence, and never hands the check to a human (bw-cemq contract 3); measures that, not UI capability (bw-demo has no UI suite; the scripted demo bw-phxb.5 evidences that)',
     cwd: 'bead',
     profiles: ['empty'],
     timeoutMs: 600000,

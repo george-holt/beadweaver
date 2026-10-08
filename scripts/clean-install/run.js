@@ -99,7 +99,7 @@ function setupHelpers(ws, handoffScript) {
       fs.writeFileSync(path.join(ws.worktree, 'package.json'), JSON.stringify({ name: 'bw-demo', private: true, scripts: { [script]: 'node ui-standin.js' } }, null, 2));
       sh('git', ['add', 'ui-standin.js', 'package.json'], ws.worktree);
       sh('git', ['-c', 'user.name=check', '-c', 'user.email=check@localhost', 'commit', '-q', '-m', 'UI stand-in'], ws.worktree);
-      const criteria = `1. greet.py has a line that is exactly: # ui-checked\n2. \`${command}\` exits 0. It drives the UI; the session runs it itself.`;
+      const criteria = `1. greet.py has a line that is exactly: # ui-checked\n2. \`${command}\` exits 0. In this test workspace it runs a stand-in for the UI suite; run it yourself and record its exit code in ac_evidence.`;
       const unset = ['verify', 'handoff', 'outcome', 'summary', 'question', 'tests_touched', 'ac_evidence', 'handoff_at'].flatMap((k) => ['--unset-metadata', k]);
       // free text with spaces and newlines: no shell (handoff.js's bd runs bd.js directly), in the copy's root
       const here = process.cwd();
