@@ -170,6 +170,15 @@ rationale.
 through the real permission-prompt server. Output and the honest limits: [demos/ask-live/walkthrough.md](demos/ask-live/walkthrough.md)
 (epic bw-qjxw).
 
+## The unattended-verification demo
+
+`npm run demo:unattended` (bw-phxb.5) resets `bw-demo`, adds a UI-test bead (`demo-ui`, `npm run test:ui`), and slings
+three beads at once with **real** Claude sessions in a test-host VS Code, clicking "Allow for this session" on the
+first ask. It writes screenshots, a GIF and a walkthrough with generated counts, and exits non-zero if a bead does not
+reach Ready to merge or a session asks the human to validate. It spends real Claude capacity. Notes and limits:
+[demos/unattended-verification/README.md](demos/unattended-verification/README.md). bw-demo's untracked
+`.vscode/settings.json` is moved aside for the run (workspace settings would override the demo's profile).
+
 ## The clean-install check
 
 `npm run check:clean-install` (bw-qjzn; [design/clean-install.md](design/clean-install.md) §1, results in §4) starts a real
