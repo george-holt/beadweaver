@@ -162,3 +162,10 @@ extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode \
 (`bw-rfyv`) at `jastudy`, an unrelated, pre-existing personal project — borrowed history and
 purpose that had nothing to do with beadweaver. See the decision entry above for the full
 rationale.
+
+## The ask-live demo
+
+`npm run demo:ask` resets `bw-demo` and replays the live-ask path in a real VS Code window: a dispatched
+`demo-shout` whose scripted session (`scripts/demo/fake-ask-session.js`, standing in for Claude Code only) asks
+through the real permission-prompt server. Output and the honest limits: [demos/ask-live/walkthrough.md](demos/ask-live/walkthrough.md)
+(epic bw-qjxw).
