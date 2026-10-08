@@ -39,6 +39,17 @@ const ALLOWED = [
  */
 const DEFAULT_COMMANDS = ['npm', 'node --test'];
 
+/**
+ * Whether a single command segment already runs without an ask under the launch rules that do not depend on
+ * configuration (`ALLOWED`'s `Bash(<prefix>:*)` entries and `DEFAULT_COMMANDS`); a configured build command that
+ * is not listed here only costs a redundant session rule (bw-avqu).
+ */
+export function launchCovers(segment: string): boolean {
+  const prefixes = [...ALLOWED.flatMap((r) => /^Bash\((.+):\*\)$/.exec(r)?.[1] ?? []), ...DEFAULT_COMMANDS];
+  const s = segment.trim();
+  return prefixes.some((p) => s === p || s.startsWith(`${p} `));
+}
+
 /** Goes into a shell command line inside double quotes, so only an inert character set is accepted. */
 /** An absolute script path that can sit in a prompt and a permission rule unquoted: no spaces. */
 export const SCRIPT_PATH = /^[A-Za-z0-9._:/@+-]+$/;

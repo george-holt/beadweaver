@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { AskDecision, PendingAsk } from '../../../dispatch/permissionBroker';
-import { AskPrompter, AskUi, askSubject, defaultPrefix, parseQuestions, sessionAllow } from '../../../views/askPrompt';
+import { AskPrompter, AskUi, askSubject, defaultPrefix, parseQuestions, sessionAllow, sessionPrefixes, splitSegments } from '../../../views/askPrompt';
 
 // bw-qjxw.2: what a pending ask offers the human and what the session receives back. No VS Code host: the UI is a fake.
 
@@ -87,6 +87,37 @@ suite('defaultPrefix', () => {
   });
 });
 
+suite('splitSegments / sessionPrefixes (bw-avqu)', () => {
+  test('splits on && || ; | outside quotes, and leaves 2>&1 and quoted operators alone', () => {
+    assert.deepStrictEqual(splitSegments('cd x && npx tsc -p . | tail -3; npx mocha a || echo hi'), ['cd x', 'npx tsc -p .', 'tail -3', 'npx mocha a', 'echo hi']);
+    assert.deepStrictEqual(splitSegments('node --test x.js 2>&1 | grep -E "a|b;c"'), ['node --test x.js 2>&1', 'grep -E "a|b;c"']);
+  });
+
+  test('a chained command yields a prefix for every segment that is not cd and not already covered', () => {
+    assert.deepStrictEqual(sessionPrefixes('cd C:/x/wt && npx tsc -p . | tail -3; npx mocha t.js'), ['npx tsc -p', 'tail -3', 'npx mocha']);
+  });
+
+  test('a piped test command yields only the pipe target: node --test is already allowed at launch', () => {
+    assert.deepStrictEqual(sessionPrefixes('node --test x.js 2>&1 | grep -E "^# (pass|fail)"'), ['grep -E']);
+  });
+
+  test('a single-segment command is as before; duplicates collapse; an all-covered command falls back to the whole-command prefix', () => {
+    assert.deepStrictEqual(sessionPrefixes('node --test src/a.test.js'), ['node --test']);
+    assert.deepStrictEqual(sessionPrefixes('tail -3 | tail -3 x.txt'), ['tail -3']);
+    assert.deepStrictEqual(sessionPrefixes('cd x'), ['cd x']);
+  });
+});
+
+suite('sessionAllow with several prefixes (bw-avqu)', () => {
+  test('one rule per prefix, in one addRules entry', () => {
+    const d = sessionAllow(bash('npx tsc | tail -3'), ['npx tsc', 'tail -3']) as { updatedPermissions: Array<{ rules: unknown[] }> };
+    assert.deepStrictEqual(d.updatedPermissions[0].rules, [
+      { toolName: 'Bash', ruleContent: 'npx tsc:*' },
+      { toolName: 'Bash', ruleContent: 'tail -3:*' },
+    ]);
+  });
+});
+
 suite('askSubject / parseQuestions', () => {
   test('a command, else a file, else the first question, else the input', () => {
     assert.strictEqual(askSubject(bash('ls')), 'ls');
@@ -125,6 +156,23 @@ suite('AskPrompter: permission asks', () => {
     await prompter.raise(bash('node --test t.js'));
     assert.match(ui.shown[1], /^input:.*\|node --test$/);
     assert.deepStrictEqual(broker.sent[0].decision, sessionAllow(bash('node --test t.js'), 'node --test'));
+  });
+
+  test('a chained command shows every uncovered prefix, ";"-separated, and grants one rule each', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.warnPicks = ['Allow for this session'];
+    ui.inputs = ['npx tsc -p ; tail -3'];
+    await prompter.raise(bash('cd /w && npx tsc -p . | tail -3'));
+    assert.match(ui.shown[1], /^input:.*\|npx tsc -p ; tail -3$/);
+    assert.deepStrictEqual(broker.sent[0].decision, sessionAllow(bash('cd /w && npx tsc -p . | tail -3'), ['npx tsc -p', 'tail -3']));
+  });
+
+  test('a prefix that is not the start of any segment is refused when several are listed', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.warnPicks = ['Allow for this session'];
+    ui.inputs = ['npx tsc ; rm'];
+    await prompter.raise(bash('npx tsc | tail -3'));
+    assert.deepStrictEqual(broker.sent, []);
   });
 
   test('a prefix that is not a prefix of the command, or is empty, is refused by the input and nothing is sent', async () => {

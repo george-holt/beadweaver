@@ -994,3 +994,12 @@ test only compared the contract markers and never exercised substitution.
 **`CONTRACT` stays 2.** The contract version names what the session must do (the `bw-dispatch.md` steps and the JSON it feeds the script). `handoff.js` adds `handoff_at` itself and rejects it in the session's JSON, so nothing a session does changes and an older command file still works against the new script. Bumping would force a command-file and marker change for no behavioural difference.
 
 **A failed retry start does not unset a stamp the bead did not have before:** it returns to `dispatch-failed`, where the stamp means nothing, and the next start overwrites it (the retry backend has no `unsetMetadata`).
+
+## Allow for this session grants one rule per command segment (2026-10-08, bw-avqu)
+
+*Allow for this session* used to take `defaultPrefix` of the whole command and grant one rule. Claude Code evaluates
+each part of a command joined by `&&`, `||`, `;` or `|` on its own, so `cd wt && npx tsc | tail -3` granted only
+`cd:*` and `npx tsc`, `tail` asked again. Now the command is split into segments (quotes respected), each gets its
+own prefix, and `cd` and segments the fixed launch rules allow (`launchCovers`) are dropped. The confirm box lists
+the prefixes `;`-separated and the answer carries one rule per prefix. Single-segment commands are unchanged.
+Not done: segments covered only by configured build commands are not recognised (a redundant rule, harmless).

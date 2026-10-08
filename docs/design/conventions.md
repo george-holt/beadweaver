@@ -469,9 +469,15 @@ Every `claude -p` a dispatched bead runs (launch, verify retry, resume) also get
   <tool>: <command>" with *Allow once*, *Allow for this session* (Bash and PowerShell only) and *Deny*. **Closing the
   notification answers nothing** (it used to deny): the ask stays pending, listed under *Asking*, until a button, the
   entry or the `askTimeoutSeconds` deadline answers it. *Allow once* is `allow` with the input unchanged. *Allow for this
-  session* first shows the command prefix (editable, must be the start of the command), then returns `allow` with
-  `updatedPermissions: [{"type":"addRules","rules":[{"toolName":"<Bash|PowerShell>","ruleContent":"<prefix>:*"}],"behavior":"allow","destination":"session"}]`,
-  which Claude Code holds for the rest of that session (spike bw-pcvv E8). *Deny* returns "The Beadweaver user denied
+  session* first shows the command prefixes (editable, `;`-separated, each must be the start of a command in the line),
+  then returns `allow` with
+  `updatedPermissions: [{"type":"addRules","rules":[{"toolName":"<Bash|PowerShell>","ruleContent":"<prefix>:*"}, …],"behavior":"allow","destination":"session"}]`,
+  which Claude Code holds for the rest of that session (spike bw-pcvv E8). Claude Code matches each part of a command
+  joined by `&&`, `||`, `;` or `|` on its own, so the line is split into segments (quotes respected, `2>&1` not a split)
+  and there is one prefix and one rule per segment, minus `cd` and segments the launch rules already allow
+  (`launchCovers`, [permissions.ts](../../src/dispatch/permissions.ts): the fixed allow list and `npm`/`node --test`; a configured
+  build command is not known to it and only adds a redundant rule). A single-segment command gets the one prefix it always did
+  ([bw-avqu](../decisions/process.md#allow-for-this-session-grants-one-rule-per-command-segment-2026-10-08-bw-avqu): a `cd … && npx tsc | tail` used to grant only `cd:*`, so everything after it asked again). *Deny* returns "The Beadweaver user denied
   <tool>: <command>. Do not retry it; hand off needs-input naming it …". An `AskUserQuestion` ask is answered with one
   pick list per question (multi-select honoured, plus *Other…* for free text): `allow` with `updatedInput` = the input plus
   `answers: {<question text>: <label>}` (spike bw-pcvv E9; several labels are joined with `, `). An answer to an ask that is

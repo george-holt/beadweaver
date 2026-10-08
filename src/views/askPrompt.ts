@@ -6,6 +6,7 @@
  */
 
 import { AskDecision, PendingAsk, denial } from '../dispatch/permissionBroker';
+import { launchCovers } from '../dispatch/permissions';
 
 /** The few prompts an ask needs, so the logic is tested without a host. Labels in, a label (or text) out; undefined is cancelled. */
 export interface AskUi {
@@ -74,13 +75,49 @@ export function defaultPrefix(command: string): string {
   return keep.join(' ');
 }
 
-/** Allow, and have Claude Code hold a prefix rule for the rest of the session (spike bw-pcvv E8). */
-export function sessionAllow(ask: PendingAsk, prefix: string): AskDecision {
-  return {
-    behavior: 'allow',
-    updatedInput: ask.input,
-    updatedPermissions: [{ type: 'addRules', rules: [{ toolName: ask.toolName, ruleContent: `${prefix}:*` }], behavior: 'allow', destination: 'session' }],
-  };
+/**
+ * The command's segments: Claude Code matches each part joined by `&&`, `||`, `;` or `|` against the rules on its
+ * own (bw-avqu), so a rule has to be per segment. Operators inside single or double quotes do not split; `2>&1` is
+ * not `&&`.
+ */
+export function splitSegments(command: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quote = '';
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) {
+      quote = c === quote ? '' : quote;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === ';' || c === '|' || c === '\n' || (c === '&' && command[i + 1] === '&')) {
+      if ((c === '|' || c === '&') && command[i + 1] === c) {
+        i++;
+      }
+      out.push(cur);
+      cur = '';
+      continue;
+    }
+    cur += c;
+  }
+  out.push(cur);
+  return out.map((s) => s.trim()).filter((s) => s !== '');
+}
+
+/**
+ * The prefixes a session rule needs: one per segment, minus `cd` and what the launch rules already allow, without
+ * repeats. A command with nothing left (a lone `cd`) keeps its whole-command prefix.
+ */
+export function sessionPrefixes(command: string, covered: (segment: string) => boolean = launchCovers): string[] {
+  const segments = splitSegments(command).filter((s) => !/^cd(\s|$)/.test(s) && !covered(s));
+  const prefixes = [...new Set(segments.map(defaultPrefix))];
+  return prefixes.length > 0 ? prefixes : [defaultPrefix(command)];
+}
+
+/** Allow, and have Claude Code hold a prefix rule for each prefix for the rest of the session (spike bw-pcvv E8). */
+export function sessionAllow(ask: PendingAsk, prefix: string | string[]): AskDecision {
+  const rules = (Array.isArray(prefix) ? prefix : [prefix]).map((p) => ({ toolName: ask.toolName, ruleContent: `${p}:*` }));
+  return { behavior: 'allow', updatedInput: ask.input, updatedPermissions: [{ type: 'addRules', rules, behavior: 'allow', destination: 'session' }] };
 }
 
 export class AskPrompter {
@@ -155,13 +192,20 @@ export class AskPrompter {
       this.send(ask, { behavior: 'allow', updatedInput: ask.input });
     } else if (pick === ALLOW_SESSION) {
       const command = String(ask.input.command ?? '').trim();
-      const prefix = await this.ui.input(
-        `Allow ${ask.toolName} commands starting with this, for this session only. Claude Code will not ask again for them.`,
-        defaultPrefix(command),
-        (v) => (v.trim() === '' ? 'The prefix cannot be empty.' : command.startsWith(v.trim()) ? undefined : 'The prefix must be the start of the command.'),
+      const segments = splitSegments(command);
+      const parse = (v: string): string[] => v.split(';').map((p) => p.trim()).filter((p) => p !== '');
+      const typed = await this.ui.input(
+        `Allow ${ask.toolName} commands starting with these (one per command in the line, separated by ;), for this session only. Claude Code will not ask again for them.`,
+        sessionPrefixes(command).join(' ; '),
+        (v) =>
+          parse(v).length === 0
+            ? 'The prefix cannot be empty.'
+            : parse(v).every((p) => segments.some((s) => s.startsWith(p)) || command.startsWith(p))
+              ? undefined
+              : 'Each prefix must be the start of a command in the line.',
       );
-      if (prefix !== undefined) {
-        this.send(ask, sessionAllow(ask, prefix.trim()));
+      if (typed !== undefined) {
+        this.send(ask, sessionAllow(ask, parse(typed)));
       }
     }
   }
