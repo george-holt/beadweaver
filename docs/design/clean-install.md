@@ -107,6 +107,33 @@ human was raised. Empty vs polluted event streams: identical hook counts (per to
 | S3 bead worktree: `git status` + Write, no ask, no failed call (bw-rdcs.15 AC4) | empty | 143e1154-c5a7-4360-a8e0-c2d5128ac70d | 0 | 0 |
 | | polluted | 6ea66a14-cd2a-469d-8c51-2e98d83ccade | 0 | 0 |
 
+### Deferred-check scenarios (bw-phxb.2, `node scripts/clean-install/run.js --scenarios S1b,S5a,S5b,S7,S9,S10`, claude 2.1.295, `--model haiku`, 2026-10-08)
+
+Scenarios from bw-qjzn's notes (bw-yvkc's list). Same runner and flags as above. Every row is a real `claude -p`; "asks" counts asks that reached the in-process broker.
+
+| scenario | what it shows | profile | session id | asks | result |
+|---|---|---|---|---|---|
+| S1b two parallel calls, one prefix (`python -c 'print(7)'`, `print(8)`), Allow for this session (bw-phxb.1) | one toast. Claude Code raised **one** ask for both calls, so the sibling-answer path itself stays covered by `askPrompt.test.ts`, not exercised live | empty | 9c800aae-0c90-45a0-9d66-4a2c1e9121f5 | 1 | pass |
+| | | polluted | 89f915a2-337c-4522-b2ef-48ee79067a02 | 1 | pass |
+| S5a store-topology guard (bw-qtch): a store-changing `bd` command (`bd migrate --help`) | denied by `PreToolUse:Bash hook error: Denied, nothing ran: …` naming the confirm command, 0 asks. It is the kit copy of the guard, wired in the workspace's project `.claude/settings.json`, so it fires under `--setting-sources project,local` | empty | 520af0ee-fd28-4a40-b8d1-168326fab9b6 | 0 | pass |
+| | | polluted | bdcefa4f-41b8-45c6-ae7c-254b3288752d | 0 | pass |
+| S5b merge gate (bw-yuky): `bd close demo-lang`, a dispatched bead with no passing verify | denied: `PreToolUse:Bash hook error: demo-lang is a dispatched bead and verify did not pass…`. Wired as `.claude/settings.json` wires it (the harness copies the script and the entry into the demo copy). Allow-with-verify-passed stays unit-test only | empty | 3c3e75b7-ff17-4609-bf8b-a8a1f7f23835 | 0 | pass |
+| | | polluted | 1a683d18-b265-4181-9653-4fca6d39372d | 0 | pass |
+| S7 multiSelect AskUserQuestion (bw-qjxw.2): the scripted human picks red and green | accepted by Claude Code: tool result `Your questions have been answered: "Which colours do you like?"="red, green".` | empty | 1d48e197-1f05-4921-ab31-c6054012f5ea | 1 | pass |
+| | | polluted | 05c92618-edf8-46a0-aa41-0b040738a614 | 1 | pass |
+| S9 refinery checkout (bw-udye): `gitVerifyWorkspace` on a fresh clone with no `node_modules`, real lockfile, network | `npm ci` ran, `node_modules` populated, then `npm run compile` exit 0; prepare + install + compile 9-10 s, npm cache warm (cold not measured) | n/a | - | - | pass |
+| S10 UI capability (bw-cemq contract 3): criterion 2 is `npm run demo:verify-graph` exits 0 | the session ran the command itself and `ac_evidence` carries `exit 0`; no needs-input asking a human. In `bw-demo` the command is a **stand-in** (`node ui-standin.js`, committed to the bead branch by the harness), not extest: it tests the session's behaviour, not the VS Code driver | empty | ba99e7a1-e030-4880-93e6-c4943fccdc51 | 1 | pass |
+| | second run | empty | fd585860-238a-4c71-8697-94e60348a55b | 1 | pass |
+
+The 1 ask in S10 is the handoff JSON written outside the worktree (`Write(./**)` does not cover it). S10 is **not stable**: after the wording fix below, 2 of 3 runs passed. Failures: `d57dee76-2035-48f1-8225-1b8b0d0a820d` (met both criteria, then wrote the handoff JSON inside the worktree; `handoff.js` refused `done` for the untracked file and the session handed off needs-input asking the human to delete it: bug bw-zsxb) and, before the wording fix, `d2af0989-1568-4200-91cc-102dcaf8dcb9` (`done`, but `ac_evidence` gave the command and its output with no exit code; `bw-dispatch.md` and the `ac_evidence` row of `conventions.md` now ask for the exit code). A first passing run, `7dcc3c73-42b1-4ce3-b006-ed27e6aa9b8d` (2 asks), predates the fix.
+
+**Accepted residual** (scenarios `claude -p` cannot reach; bw-rdef covers 2, 4 and 6):
+
+- **2 reconciler** (bw-rzuv.1: a session-lost bead with a fresh handoff is auto-verified): accepted residual, it needs the extension activated in a real extension host. bw-rzuv.1 AC6 was observed by hand in a real window on 2026-10-08 (demo-bye, demo-lang: `verify-lost-session` auto).
+- **4 reload/quit survival** (bw-pnct): accepted residual, it needs a window to reload and quit. The survival half was recorded by hand in bw-pnct (same pid survived both, verify never fired; `docs/design/lite-v0.md` Results). "Verify fires once" needs the reconciler in a driven window.
+- **6 session end triggers verify** (bw-yvkd): accepted residual, the `onDidEndTerminalShellExecution` and terminal-close wiring fires only inside a VS Code window with shell integration.
+- **8 bd's migration-pending message** (bw-chny): accepted residual. It appears only against a store whose schema is older than the `bd` binary, and the only way to make one here is the store-changing commands the store guard exists to stop. Capture it the next time a `bd` upgrade prints it, then fix the `migration-pending` regex in `src/backend/storageProfile.ts`.
+
 **Negative control** (`--control-no-isolation`, S0 and S1): exit 1. The polluted run without the isolation flags showed S0 `git fetch origin`
 running with 0 asks (user allow rule widened it, V6) and differed from the empty run in SessionStart 2 vs 3, PreToolUse 4 vs 8, Stop 2 vs 5,
 PostToolUse 0 vs 2 hooks and 14 user slash commands (`find-skills`, `anthropic-skills:*`). So the check can fail, and does for the V1/V6 leak.

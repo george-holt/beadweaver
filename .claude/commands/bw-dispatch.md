@@ -63,7 +63,7 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    (`[{"criterion": N, "met": true|false, "evidence": "..."}]`), and `question` when
    `needs-input`. `criterion` is the 1-based number of the acceptance criterion (non-blank lines
    of the criteria field; a one-paragraph field is criterion 1) and **every** criterion needs one
-   entry: the test, or the command and its result. `done` requires every entry `met: true`; use
+   entry: the test, or the command and its exit code (say `exit 0`, or the number). `done` requires every entry `met: true`; use
    `blocked` with `met: false` and the reason otherwise. A `met: false` entry must also carry
    `"attempt": {"command": "...", "exit": N, "output_tail": "..."}`: the last command you ran
    to try to meet or check it, its exit code and the tail of its output (empty string if none). "Cannot verify" without

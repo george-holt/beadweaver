@@ -229,7 +229,7 @@ Written to the bead by the session's last step, for every outcome:
 | `question` | required when `needs-input` |
 | `tests_touched` | existing tests changed, skipped or removed, each with a reason |
 | `handoff` | what was tried, where it got stuck, what's next |
-| `ac_evidence` | one entry per acceptance criterion: the test, or the command and its result, that shows it met — or `not met` with why |
+| `ac_evidence` | one entry per acceptance criterion: the test, or the command and its exit code, that shows it met — or `not met` with why |
 | `handoff_at` | ISO UTC time `handoff.js` wrote the handoff. Stamped by the script (the session's JSON may not carry it) and covered by its read-back; the reconciler compares it with `dispatch_started_at`. `CONTRACT` stays 2: the script adds the key itself, so the session's input and `bw-dispatch.md` are unchanged ([decision](../decisions/process.md#handoff-freshness-stamps-2026-10-08-bw-rzuv2)) |
 
 **Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local

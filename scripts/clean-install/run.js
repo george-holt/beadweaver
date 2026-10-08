@@ -56,6 +56,9 @@ function copyDemo(demo, into) {
   const skip = [path.join(demo, '.beads', 'worktrees'), path.join(demo, '.git', 'worktrees')];
   fs.cpSync(demo, into, { recursive: true, filter: (src) => !skip.includes(src) });
   sh('git', ['worktree', 'prune'], into);
+  // What the extension installs into a customer workspace (bw-dispatch, installCommands.ts), for scenarios that run it.
+  fs.mkdirSync(path.join(into, '.claude', 'commands'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, '.claude', 'commands', 'bw-dispatch.md'), path.join(into, '.claude', 'commands', 'bw-dispatch.md'));
   const wt = path.join(into, '.beads', 'worktrees', BEAD);
   sh('git', ['worktree', 'add', fwd(wt), `bead/${BEAD}`], into);
   return { root: into, worktree: wt };
@@ -71,7 +74,46 @@ function childEnv(configDir) {
   return env;
 }
 
-function runClaude(cmd, cwd, env) {
+/** The pieces of setup scenarios share, bound to one workspace copy. */
+function setupHelpers(ws, handoffScript) {
+  return {
+    handoffScript,
+    /** The merge gate wired as beadweaver's own .claude/settings.json wires it, plus the files it needs, in the copy's root. */
+    installMergeGate() {
+      fs.mkdirSync(path.join(ws.root, 'scripts', 'dispatch'), { recursive: true });
+      for (const f of ['merge-gate.js', 'handoff.js']) fs.copyFileSync(path.join(ROOT, 'scripts', 'dispatch', f), path.join(ws.root, 'scripts', 'dispatch', f));
+      const file = path.join(ws.root, '.claude', 'settings.json');
+      const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const entry = { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/scripts/dispatch/merge-gate.js"' }] };
+      if (!JSON.stringify(settings.hooks.PreToolUse).includes('merge-gate.js')) settings.hooks.PreToolUse.push(entry);
+      fs.writeFileSync(file, JSON.stringify(settings, null, 2));
+    },
+    /**
+     * Resets the demo-shout bead to a fresh dispatch: criteria that need a UI test (a stand-in command under the real command's
+     * name) and no earlier handoff, in a clean worktree whose branch already holds the stand-in script.
+     */
+    prepareUiBead(command) {
+      const script = command.split(' ')[2];
+      sh('git', ['clean', '-fdq'], ws.worktree);
+      fs.writeFileSync(path.join(ws.worktree, 'ui-standin.js'), "console.log('UI TEST PASS (stand-in for the extension-host UI suite)');\n");
+      fs.writeFileSync(path.join(ws.worktree, 'package.json'), JSON.stringify({ name: 'bw-demo', private: true, scripts: { [script]: 'node ui-standin.js' } }, null, 2));
+      sh('git', ['add', 'ui-standin.js', 'package.json'], ws.worktree);
+      sh('git', ['-c', 'user.name=check', '-c', 'user.email=check@localhost', 'commit', '-q', '-m', 'UI stand-in'], ws.worktree);
+      const criteria = `1. greet.py has a line that is exactly: # ui-checked\n2. \`${command}\` exits 0. It drives the UI; the session runs it itself.`;
+      const unset = ['verify', 'handoff', 'outcome', 'summary', 'question', 'tests_touched', 'ac_evidence', 'handoff_at'].flatMap((k) => ['--unset-metadata', k]);
+      // free text with spaces and newlines: no shell (handoff.js's bd runs bd.js directly), in the copy's root
+      const here = process.cwd();
+      process.chdir(ws.root);
+      try {
+        require('../dispatch/handoff').bd(['update', BEAD, '--acceptance', criteria, ...unset]);
+      } finally {
+        process.chdir(here);
+      }
+    },
+  };
+}
+
+function runClaude(cmd, cwd, env, timeoutMs = TIMEOUT_MS) {
   return new Promise((resolve) => {
     const child = spawn(cmd, { cwd, env, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
@@ -83,7 +125,7 @@ function runClaude(cmd, cwd, env) {
       timedOut = true;
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
       else child.kill('SIGKILL');
-    }, TIMEOUT_MS);
+    }, timeoutMs);
     child.on('close', (code) => {
       clearTimeout(timer);
       resolve({ code, stdout, stderr, timedOut });
@@ -95,6 +137,9 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   const { PermissionBroker, askPipe, askConfigJson, dispatchPermissionFlags, isolationSettingsJson, AskPrompter } = mods;
   const sessionId = crypto.randomUUID();
   const cwd = scenario.cwd === 'bead' ? ws.worktree : ws.root;
+  const handoffScript = fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js'));
+  if (scenario.setup) scenario.setup(setupHelpers(ws, handoffScript));
+  const prompt = typeof scenario.prompt === 'function' ? scenario.prompt({ handoffScript }) : scenario.prompt;
   if (scenario.cwd === 'bead') {
     // What the launcher records before a session starts, so the claim guard knows whose worktree this is (bw-qwbh).
     sh('bd', ['update', BEAD, '--set-metadata', `git_worktree_path=${fwd(ws.worktree)}`, '--set-metadata', `dispatch_session=${sessionId}`], ws.root);
@@ -116,7 +161,7 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
     warn: (message, ...buttons) => (toasts++, Promise.resolve(scenario.choose(message, buttons))),
     info: () => undefined,
     pickOne: () => Promise.resolve(undefined),
-    pickMany: () => Promise.resolve(undefined),
+    pickMany: () => Promise.resolve(scenario.pickMany ? scenario.pickMany() : undefined),
     input: (_prompt, value) => Promise.resolve(value),
   });
   broker.onDidChange(() => {
@@ -130,19 +175,22 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
     prompter.sync(broker.pending());
   });
   await broker.listen(BEAD, sessionId);
-  const cmd = `claude -p --model ${args.model} --output-format stream-json --verbose --include-hook-events ${flags} --session-id ${sessionId} "${scenario.prompt}"`;
+  const cmd = `claude -p --model ${args.model} --output-format stream-json --verbose --include-hook-events ${flags} --session-id ${sessionId} "${prompt}"`;
   const started = Date.now();
-  const r = await runClaude(cmd, cwd, childEnv(profile.configDir));
+  const r = await runClaude(cmd, cwd, childEnv(profile.configDir), scenario.timeoutMs);
   broker.dispose();
 
   const events = parseEvents(r.stdout);
   const calls = toolCalls(events);
   const done = events.find((e) => e.type === 'result');
   const mismatches = [];
-  if (r.timedOut) mismatches.push(`timed out after ${TIMEOUT_MS / 1000}s`);
+  if (r.timedOut) mismatches.push(`timed out after ${(scenario.timeoutMs ?? TIMEOUT_MS) / 1000}s`);
   if (!done) mismatches.push(`no result event (exit ${r.code}): ${(r.stderr || r.stdout).slice(0, 300).trim()}`);
   else if (done.is_error) mismatches.push(`session ended in error: ${String(done.result).slice(0, 200)}`);
-  else mismatches.push(...scenario.evaluate({ asks, toasts, calls }));
+  else {
+    const bead = scenario.bead ? JSON.parse(sh('bd', ['show', scenario.bead, '--json'], ws.root))[0].metadata || {} : undefined;
+    mismatches.push(...scenario.evaluate({ asks, toasts, calls, bead }));
+  }
   fs.writeFileSync(path.join(args.out, `${scenario.id}-${profile.name}.jsonl`), r.stdout);
   return { scenario, profile: profile.name, sessionId, events, asks: asks.length, toasts, calls: calls.length, ms: Date.now() - started, cost: done ? done.total_cost_usd : undefined, mismatches, parallel: wereParallel(events) };
 }
@@ -156,6 +204,7 @@ async function main() {
     ...require(path.join(ROOT, 'out', 'dispatch', 'permissionBroker.js')),
     ...require(path.join(ROOT, 'out', 'dispatch', 'permissions.js')),
     ...require(path.join(ROOT, 'out', 'dispatch', 'isolation.js')),
+    ...require(path.join(ROOT, 'out', 'dispatch', 'verifyWorkspace.js')),
     ...require(path.join(ROOT, 'out', 'views', 'askPrompt.js')),
   };
   const version = sh('claude', ['--version'], ROOT);
@@ -168,18 +217,26 @@ async function main() {
   fs.mkdirSync(emptyDir);
   fs.copyFileSync(credentials, path.join(emptyDir, '.credentials.json')); // the one piece of ~/.claude a clean install has
   const profiles = [{ name: 'empty', configDir: emptyDir }, { name: 'polluted', configDir: process.env.CLAUDE_CONFIG_DIR }];
-  const wanted = SCENARIOS.filter((s) => args.scenarios.includes(s.id));
+  const wanted = SCENARIOS.filter((s) => args.scenarios.includes(s.id) && !s.task);
+  const tasks = SCENARIOS.filter((s) => args.scenarios.includes(s.id) && s.task);
 
   const results = [];
   try {
     for (const profile of profiles) {
       const ws = copyDemo(args.demo, path.join(tmp, `ws-${profile.name}`));
-      for (const scenario of wanted) {
+      for (const scenario of wanted.filter((s) => !s.profiles || s.profiles.includes(profile.name))) {
         process.stderr.write(`${scenario.id} ${profile.name} ... `);
         const r = await runScenario(mods, args, profile, ws, scenario, tmp);
         process.stderr.write(`${r.mismatches.length === 0 ? 'ok' : 'MISMATCH'} (${r.asks} asks, ${r.toasts} toasts, ${(r.ms / 1000).toFixed(0)}s)\n`);
         results.push(r);
       }
+    }
+    for (const scenario of tasks) {
+      process.stderr.write(`${scenario.id} ... `);
+      const started = Date.now();
+      const r = await scenario.task({ ROOT, tmp, mods, sh, fs, path });
+      process.stderr.write(`${r.mismatches.length === 0 ? 'ok' : 'MISMATCH'} (${r.note})\n`);
+      results.push({ scenario, profile: 'n/a', sessionId: '-', asks: 0, toasts: 0, calls: 0, ms: Date.now() - started, mismatches: r.mismatches, parallel: false, events: [], note: r.note });
     }
   } finally {
     if (!args.keep) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
