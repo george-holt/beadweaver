@@ -3,9 +3,9 @@ description: Work one dispatched bead to a handoff, in human merge mode (never m
 argument-hint: <bead-id> [handoff-script-path]
 ---
 
-<!-- bw-handoff-contract: 1 -->
-You were launched by the Beadweaver dispatcher to work bead **$1** and only that bead. Your arguments are `<bead-id> <handoff-script>`: `$1` is the
-bead id and `$2`, when present, is the absolute path of the handoff script shipped with the extension.
+<!-- bw-handoff-contract: 2 -->
+You were launched by the Beadweaver dispatcher to work bead **$0** and only that bead. Your arguments are `<bead-id> <handoff-script>`: `$0` is the
+bead id and `$1`, when present, is the absolute path of the handoff script shipped with the extension.
 Contract: `docs/design/conventions.md` (handoff metadata, verify, merge mode `human`). The
 dispatcher owns every `dispatch-*` label — you never set or clear one.
 
@@ -25,9 +25,9 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 ## Steps
 
 1. **Orient.** The dispatcher already claimed the bead (`in_progress`), created its branch
-   `bead/$1` and worktree, recorded this session's id on it, and started you inside that
+   `bead/$0` and worktree, recorded this session's id on it, and started you inside that
    worktree, headless (`claude -p`). Never run `bd-claim.js` or `bd-session-release.js`: the
-   dispatcher owns the bead from sling to merge. Run `bd show $1`; work only in the
+   dispatcher owns the bead from sling to merge. Run `bd show $0`; work only in the
    current directory. No acceptance criteria → hand off `needs-input` asking for them; do not guess.
 2. **Work** the bead: tests first (red, then green), smallest change that meets each criterion.
    Commit on the bead's branch.
@@ -38,10 +38,10 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    JSON file in your scratchpad, then:
 
    ```
-   node $2 $1 <file.json>
+   node $1 $0 <file.json>
    ```
 
-   If `$2` is empty (a launch that passed no path), use `scripts/dispatch/handoff.js` from the
+   If `$1` is empty (a launch that passed no path), use `scripts/dispatch/handoff.js` from the
    worktree; only the Beadweaver repo has it, so if it is missing too, stop and say the path was
    not passed. Fields: `outcome` (`done`|`blocked`|`needs-input`), `summary` (what was built), `handoff` (what
    you tried, where you stuck, what's next), `tests_touched` (`[{"test","reason"}]` for existing

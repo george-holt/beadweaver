@@ -172,7 +172,8 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   resolved from the running extension at each launch, the script cannot be a stale copy. The command file *is* installed
   into the workspace (*Install Commands*), so it can be stale: both it and the script carry a contract version
   (`bw-handoff-contract: N` marker, `CONTRACT = N`), kept equal by a test, and a differing installed copy is
-  already offered for overwrite. `{handoff}` is substituted in `beadweaver.lite.sessionCommand`.
+  already offered for overwrite. Command arguments are numbered from `$0` in Claude Code (`/cmd a b`: `$0`=a, `$1`=b),
+  so the command file reads the bead id as `$0` and the script path as `$1` (contract 2, bw-awzr). `{handoff}` is substituted in `beadweaver.lite.sessionCommand`.
 - **Sling record** (bw-zywh.3): after the session starts, the launch writes metadata `dispatch_sling`
   and reads it back. A refused launch, or one whose session failed to start, writes none. Format:
   `<UTC ISO time>[/r<rank>][/<name>:<number>...]`, e.g. `2026-10-05T12:00:00.000Z/r2/priority:1/age_days:3.5`.

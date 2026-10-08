@@ -60,7 +60,10 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
 
   test('the command file takes the script path from its second argument, not from the repo, and falls back to the repo copy', () => {
     const text = fs.readFileSync(path.join(repo, '.claude', 'commands', 'bw-dispatch.md'), 'utf8');
-    assert.match(text, /node \$2 \$1 /);
+    // Claude Code 2.1.293 numbers positional arguments from $0 (probe, bw-awzr): `/cmd a b` gives $0=a, $1=b, $2 empty.
+    assert.match(text, /node \$1 \$0 /);
+    assert.match(text, /work bead \*\*\$0\*\*/);
+    assert.doesNotMatch(text, /\$2/, 'there are only two arguments, so $2 is never set');
     assert.doesNotMatch(text, /\$ARGUMENTS/);
     assert.match(text, /scripts\/dispatch\/handoff\.js/, 'the fallback for a launch that passed no path (a custom sessionCommand)');
   });

@@ -976,3 +976,13 @@ guard. Windows path aliases of an Edit/Write `file_path` also pass: trailing dot
 `settings.json.`), `::$DATA`, 8.3 short names (`KIT~1`). `MultiEdit`/`NotebookEdit` are not matched; the fragment
 matchers do not list them either. A write to `.claude/settings.local.json` can add
 hooks but cannot remove the kit's.
+
+## Slash-command arguments are numbered from `$0` (2026-10-08, bw-awzr)
+
+Decision: `.claude/commands/bw-dispatch.md` reads the bead id as `$0` and the handoff script path as `$1`. It had used
+`$1`/`$2`, so every dispatched session was told the handoff path was its bead id (found by bw-qjxw.1's e2e).
+Probe (Claude Code 2.1.293, `claude -p "/probe bw-xxxx second third"`): `$0`=`bw-xxxx`, `$1`=`second`, `$2`=`third`,
+`$ARGUMENTS[0]`=`bw-xxxx`. Note that a Windows path in an argument must not go through Git Bash (MSYS rewrites and splits it).
+The handoff contract is bumped 1 -> 2 (marker and `CONTRACT`), so installed copies of the old command are offered for
+overwrite. `handoffShipping.test.ts` now asserts the placeholders (`node $1 $0`, `bead **$0**`, no `$2`); before this the
+test only compared the contract markers and never exercised substitution.
