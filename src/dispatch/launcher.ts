@@ -23,6 +23,7 @@ import {
   LABEL_NEEDS_MERGE,
   LABEL_RUNNING,
   META_DISPATCH_SESSION,
+  META_DISPATCH_STARTED_AT,
   noSessionMessage,
   META_RETRY_COUNT,
   META_SLING,
@@ -211,6 +212,7 @@ export class Launcher {
       await meta(META_DISPATCH_SESSION, sessionId);
       // A fresh sling is a fresh retry budget (bw-rdcs.5).
       await meta(META_RETRY_COUNT, '0');
+      await meta(META_DISPATCH_STARTED_AT, new Date().toISOString());
       this.terminals.startProcess(id, this.commandFor(id, sessionId), workspace.path);
     } catch (err) {
       const problems = await this.rollBack(id, target, workspace, done);
@@ -280,6 +282,7 @@ export class Launcher {
     if (this.terminals.isLive(id)) {
       return refuseRelaunch('session-live', `${id} still has a live session`);
     }
+    await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
     this.terminals.open(id, this.commandFor(id), worktreeOf(issue));
     return { launched: true };
   }
@@ -340,14 +343,26 @@ export class Launcher {
     // Add before removing: the bead is never briefly without a dispatch label.
     await this.backend.addLabel(id, LABEL_RUNNING);
     await this.backend.removeLabel(id, from);
+    await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
     try {
       this.terminals.startProcess(id, `claude -p ${this.permissionFlags(id, found.session)} --resume ${found.session} "${prompt}"`, found.cwd);
     } catch (err) {
       await this.backend.addLabel(id, from);
       await this.backend.removeLabel(id, LABEL_RUNNING);
+      await this.restoreStamp(id, issue);
       throw err;
     }
     return { resumed: true };
+  }
+
+  /** Puts `dispatch_started_at` back to what `before` had (a start that failed has no session to stamp). */
+  private async restoreStamp(id: string, before: Issue): Promise<void> {
+    const prior = before.metadata?.[META_DISPATCH_STARTED_AT];
+    if (typeof prior === 'string') {
+      await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, prior);
+    } else {
+      await this.backend.unsetMetadata(id, META_DISPATCH_STARTED_AT);
+    }
   }
 
   private async doTakeover(id: string): Promise<TakeoverResult> {

@@ -14,6 +14,8 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  META_DISPATCH_STARTED_AT,
+  META_HANDOFF_AT,
   META_VERIFY,
 } from './conventions';
 
@@ -45,6 +47,13 @@ const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_NEEDS_INPUT, LABEL_FA
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : v === undefined || v === null ? '' : String(v).trim());
 
+/** `a` and `b` are ISO UTC times; false when either does not parse. */
+function isAtOrAfter(a: string, b: string): boolean {
+  const x = Date.parse(a);
+  const y = Date.parse(b);
+  return !Number.isNaN(x) && !Number.isNaN(y) && x >= y;
+}
+
 const skip = (kind: ReconcileKind, reason: string): Proposal => ({ kind, mode: 'skip', reason });
 
 export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
@@ -62,8 +71,8 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     return { kind: 'status-matches-label', mode: 'auto', reason: `open but carries ${owned}: held states are in_progress` };
   }
 
-  // R1: a running bead whose session is gone, with a handoff nobody verified.
-  if (labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_MERGING)) {
+  // R1: a running or retrying bead whose session is gone, with a handoff that session wrote and nobody verified.
+  if ((labels.includes(LABEL_RUNNING) || labels.includes(LABEL_RETRYING)) && !labels.includes(LABEL_MERGING)) {
     const kind = 'verify-lost-session';
     const meta = issue.metadata ?? {};
     if (facts.live) {
@@ -75,11 +84,12 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     if (facts.notLiveSinceMs === undefined || facts.now - facts.notLiveSinceMs < facts.graceMs) {
       return skip(kind, 'within grace');
     }
-    if (!OUTCOMES.includes(text(meta.outcome))) {
-      return skip(kind, 'no handoff: offered in child 3');
-    }
-    if (text(meta[META_VERIFY]) !== '') {
-      return skip(kind, 'has a verify record: needs the freshness stamp of child 2');
+    const started = text(meta[META_DISPATCH_STARTED_AT]);
+    // A handoff written since the session started is fresh; with no start stamp (a bead slung before the stamp
+    // existed) only a bead that was never verified has a handoff that is certainly this session's.
+    const fresh = started === '' ? text(meta[META_VERIFY]) === '' : isAtOrAfter(text(meta[META_HANDOFF_AT]), started);
+    if (!OUTCOMES.includes(text(meta.outcome)) || !fresh) {
+      return skip(kind, 'session ended without a fresh handoff');
     }
     if (text(meta.git_worktree_path) === '') {
       return skip(kind, 'no git_worktree_path: nothing to verify in');

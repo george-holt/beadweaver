@@ -74,6 +74,15 @@ export const META_SESSION_ID = 'claude_session_id';
  */
 export const META_DISPATCH_SESSION = 'dispatch_session';
 
+/**
+ * metadata key holding when the dispatcher last started a session on the bead (ISO UTC; bw-rzuv.2). Written by
+ * launch, relaunch, resume and retry before the session starts; the reconciler compares it with `handoff_at`.
+ */
+export const META_DISPATCH_STARTED_AT = 'dispatch_started_at';
+
+/** metadata key holding when `handoff.js` wrote the handoff (ISO UTC; bw-rzuv.2). Written by the script, never by the session. */
+export const META_HANDOFF_AT = 'handoff_at';
+
 /** metadata key counting failed-check retries already spent on this bead's session (bw-dafz). */
 export const META_RETRY_COUNT = 'dispatch_retry_count';
 

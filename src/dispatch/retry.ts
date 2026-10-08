@@ -1,7 +1,7 @@
 /** Retry a failed verify in the same session (docs/design/conventions.md#retry-bw-rdcs5). No `vscode` import. */
 
 import { IssueBackend } from '../backend/types';
-import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_RETRY_COUNT, noSessionMessage, META_VERIFY } from './conventions';
+import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, noSessionMessage, META_VERIFY } from './conventions';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
 
@@ -71,6 +71,7 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
   const prompt = `Verification of this bead failed. Fix the failure below in this worktree, commit, and write the handoff again. Failure: ${inert(failureReason(meta[META_VERIFY]))}`;
   const attempt = spent + 1;
   await deps.backend.setMetadata(id, META_RETRY_COUNT, String(attempt));
+  await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
   // Add before removing: the bead is never outside a held state.
   await deps.backend.addLabel(id, LABEL_RETRYING);
   await deps.backend.removeLabel(id, LABEL_FAILED);
@@ -84,6 +85,11 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
     await deps.backend.addLabel(id, LABEL_FAILED);
     await deps.backend.removeLabel(id, LABEL_RETRYING);
     await deps.backend.setMetadata(id, META_RETRY_COUNT, String(spent));
+    // A stamp the bead did not have before stays: it is overwritten by the next start and means nothing under dispatch-failed.
+    const prior = meta[META_DISPATCH_STARTED_AT];
+    if (typeof prior === 'string') {
+      await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, prior);
+    }
     return refuse('start-failed', `could not resume the session of ${id}: ${err instanceof Error ? err.message : String(err)}`);
   }
   return { retried: true, attempt };

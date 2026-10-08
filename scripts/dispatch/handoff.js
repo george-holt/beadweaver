@@ -19,6 +19,8 @@
  * Shipped inside the extension (not the repo being worked): the launcher passes this file's absolute
  * path to /bw-dispatch as its second argument (bw-rdcs.16). CONTRACT is the version the shipped
  * .claude/commands/bw-dispatch.md names in its `bw-handoff-contract` marker; a test keeps them equal.
+ * handoff_at (ISO UTC) is written with the handoff keys and is not in CONTRACT: the script adds it itself, the
+ * session's JSON and the command file are unchanged, so CONTRACT stays 2 (bw-rzuv.2).
  * BW_HANDOFF_BD, when set, is a JS file run with node in place of `bd` (tests only).
  */
 
@@ -28,6 +30,7 @@ const path = require('node:path');
 
 const CONTRACT = 2;
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
+const HANDOFF_AT = 'handoff_at';
 const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence'];
 
 function criteriaOf(text) {
@@ -124,13 +127,15 @@ function inspectBranch(cwd, base) {
 }
 
 /** `bd update` arguments setting one metadata key per present handoff key. */
-function metadataArgs(h) {
+function metadataArgs(h, now = new Date().toISOString()) {
   const args = [];
   for (const k of KEYS) {
     if (h[k] === undefined) continue;
     const v = typeof h[k] === 'string' ? h[k] : JSON.stringify(h[k]);
     args.push('--set-metadata', `${k}=${v}`);
   }
+  // The script stamps the time, never the session: the reconciler compares it with dispatch_started_at (bw-rzuv.2).
+  args.push('--set-metadata', `${HANDOFF_AT}=${now}`);
   return args;
 }
 
@@ -190,12 +195,12 @@ function main(argv) {
   }
   bd(['update', id, ...metadataArgs(handoff)]);
   const written = JSON.parse(bd(['show', id, '--json']))[0].metadata || {};
-  const missing = KEYS.filter((k) => handoff[k] !== undefined && written[k] === undefined);
+  const missing = [...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT].filter((k) => written[k] === undefined);
   if (missing.length > 0) {
     process.stderr.write(`Wrote ${id} but read-back is missing: ${missing.join(', ')}\n`);
     return 1;
   }
-  process.stdout.write(`Handoff written to ${id} and read back (${KEYS.filter((k) => handoff[k] !== undefined).join(', ')}).\n`);
+  process.stdout.write(`Handoff written to ${id} and read back (${[...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT].join(', ')}).\n`);
   return 0;
 }
 

@@ -986,3 +986,11 @@ Probe (Claude Code 2.1.293, `claude -p "/probe bw-xxxx second third"`): `$0`=`bw
 The handoff contract is bumped 1 -> 2 (marker and `CONTRACT`), so installed copies of the old command are offered for
 overwrite. `handoffShipping.test.ts` now asserts the placeholders (`node $1 $0`, `bead **$0**`, no `$2`); before this the
 test only compared the contract markers and never exercised substitution.
+
+## Handoff freshness stamps (2026-10-08, bw-rzuv.2)
+
+`dispatch_started_at` (set by every path that starts a session) and `handoff_at` (set by `handoff.js`) let the reconciler tell a handoff written by the current session from one left by an earlier session, which a retry, Answer or Send back restart leaves in place beside a `verify` record. R1 acts on `handoff_at >= dispatch_started_at`; a bead with no start stamp keeps the bw-rzuv.1 rule (no `verify` key).
+
+**`CONTRACT` stays 2.** The contract version names what the session must do (the `bw-dispatch.md` steps and the JSON it feeds the script). `handoff.js` adds `handoff_at` itself and rejects it in the session's JSON, so nothing a session does changes and an older command file still works against the new script. Bumping would force a command-file and marker change for no behavioural difference.
+
+**A failed retry start does not unset a stamp the bead did not have before:** it returns to `dispatch-failed`, where the stamp means nothing, and the next start overwrites it (the retry backend has no `unsetMetadata`).

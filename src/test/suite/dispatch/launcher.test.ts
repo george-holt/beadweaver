@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { BackendError, Issue } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
+import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
@@ -484,7 +484,7 @@ suite('Launcher.relaunch', () => {
     assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
     assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'claude "/bw-dispatch bw-a"', cwd: '/wt/bw-a' }]);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(backend.metaWrites, [], 'a relaunch is not a sling: the original record stays');
+    assert.deepStrictEqual(backend.metaWrites, ['bw-a dispatch_started_at'], 'a relaunch is not a sling: only the start stamp is written, the original record stays');
   });
 
   test('refuses while the bead still has a live session', async () => {
@@ -684,5 +684,58 @@ suite('Launcher.connect (bw-rdcs.8)', () => {
       assert.strictEqual(reason(await launcher.connect('bw-a')), why);
       assert.deepStrictEqual(terminals.connected, []);
     }
+  });
+});
+
+suite('dispatch_started_at stamp (bw-rzuv.2 AC1)', () => {
+  const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+  const stamp = (b: Issue) => b.metadata?.[META_DISPATCH_STARTED_AT];
+  const held = (labels: string[]) =>
+    bead('bw-a', { status: 'in_progress', labels, metadata: { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a', [META_VERIFY]: JSON.stringify({ reason: 'x' }) } });
+  const mk = (beads: Issue[]) => {
+    const backend = new FakeBackend(beads);
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS');
+    return { backend, terminals, launcher };
+  };
+
+  test('launch writes an ISO UTC stamp before the session starts', async () => {
+    const { backend, terminals, launcher } = mk([bead('bw-a')]);
+    const order: string[] = [];
+    const start = terminals.startProcess.bind(terminals);
+    terminals.startProcess = (id, c, cwd) => {
+      order.push(`start:${String(stamp(backend.beads[0]))}`);
+      start(id, c, cwd);
+    };
+    await launcher.launch('bw-a');
+    assert.match(String(stamp(backend.beads[0])), ISO);
+    assert.strictEqual(order[0], `start:${String(stamp(backend.beads[0]))}`, 'the stamp was already there when the session started');
+  });
+
+  test('a failed sling rolls the stamp back (absent, or its old value)', async () => {
+    const a = mk([bead('bw-a')]);
+    a.terminals.failOpen = true;
+    await assert.rejects(a.launcher.launch('bw-a'), /no shell/);
+    assert.strictEqual(stamp(a.backend.beads[0]), undefined);
+    const b = mk([bead('bw-a', { metadata: { [META_DISPATCH_STARTED_AT]: '2020-01-01T00:00:00.000Z' } })]);
+    b.terminals.failOpen = true;
+    await assert.rejects(b.launcher.launch('bw-a'), /no shell/);
+    assert.strictEqual(stamp(b.backend.beads[0]), '2020-01-01T00:00:00.000Z');
+  });
+
+  test('relaunch writes the stamp', async () => {
+    const { backend, launcher } = mk([bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt/bw-a' } })]);
+    await launcher.relaunch('bw-a');
+    assert.match(String(stamp(backend.beads[0])), ISO);
+  });
+
+  test('resume writes the stamp before starting; a failed start restores the old value', async () => {
+    const ok = mk([held(['dispatch-needs-input'])]);
+    await ok.launcher.resume('bw-a', 'answer', 'yes');
+    assert.match(String(stamp(ok.backend.beads[0])), ISO);
+    const bad = mk([{ ...held(['dispatch-needs-input']), metadata: { ...held([]).metadata, [META_DISPATCH_STARTED_AT]: '2020-01-01T00:00:00.000Z' } }]);
+    bad.terminals.failOpen = true;
+    await assert.rejects(bad.launcher.resume('bw-a', 'answer', 'yes'), /no shell/);
+    assert.strictEqual(stamp(bad.backend.beads[0]), '2020-01-01T00:00:00.000Z');
   });
 });

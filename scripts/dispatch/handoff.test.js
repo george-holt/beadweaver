@@ -79,10 +79,50 @@ test('a bead with no acceptance criteria cannot be handed off', () => {
 test('metadataArgs emits one --set-metadata per present key, structured values as JSON', () => {
   const args = metadataArgs(good());
   assert.deepStrictEqual(args.filter((a) => a !== '--set-metadata').map((a) => a.split('=')[0]),
-    ['outcome', 'summary', 'tests_touched', 'handoff', 'ac_evidence']);
+    ['outcome', 'summary', 'tests_touched', 'handoff', 'ac_evidence', 'handoff_at']);
   const ev = args.find((a) => a.startsWith('ac_evidence='));
   assert.deepStrictEqual(JSON.parse(ev.slice('ac_evidence='.length)), good().ac_evidence);
   assert.ok(args.includes('outcome=done'));
+});
+
+test('metadataArgs stamps handoff_at with the given time (bw-rzuv.2 AC2)', () => {
+  assert.ok(metadataArgs(good(), '2026-10-08T10:05:00.000Z').includes('handoff_at=2026-10-08T10:05:00.000Z'));
+  assert.ok(metadataArgs(good()).some((a) => /^handoff_at=\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(a)), 'defaults to now, ISO UTC');
+});
+
+test('a handoff may not supply handoff_at itself', () => {
+  assert.ok(validateHandoff(good({ handoff_at: '2000-01-01T00:00:00Z' }), AC).some((e) => /unknown key "handoff_at"/.test(e)));
+});
+
+test('main writes handoff_at and reads it back; a missing read-back is reported (bw-rzuv.2 AC2)', () => {
+  const { spawnSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ho-'));
+  try {
+    const store = path.join(dir, 'store.json');
+    const fakeBd = path.join(dir, 'fakebd.js');
+    fs.writeFileSync(fakeBd, `
+const fs = require('fs'); const f = ${JSON.stringify(store)}; const a = process.argv.slice(2);
+const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { metadata: {} };
+if (a[0] === 'show') { console.log(JSON.stringify([{ acceptance_criteria: 'one', metadata: st.metadata }])); }
+else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const [k, ...v] = a[i + 1].split('='); if (k !== process.env.DROP) st.metadata[k] = v.join('='); } fs.writeFileSync(f, JSON.stringify(st)); }
+`);
+    const hf = path.join(dir, 'h.json');
+    fs.writeFileSync(hf, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e' }] }));
+    const run = (env) => spawnSync(process.execPath, [path.join(__dirname, 'handoff.js'), 'bw-x', hf], { encoding: 'utf8', env: { ...process.env, BW_HANDOFF_BD: fakeBd, ...env } });
+    const ok = run({});
+    assert.strictEqual(ok.status, 0, ok.stderr);
+    assert.match(JSON.parse(fs.readFileSync(store, 'utf8')).metadata.handoff_at, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+    assert.match(ok.stdout, /handoff_at/);
+    fs.rmSync(store);
+    const dropped = run({ DROP: 'handoff_at' });
+    assert.strictEqual(dropped.status, 1);
+    assert.match(dropped.stderr, /read-back is missing: handoff_at/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 const { branchErrors } = require('./handoff.js');

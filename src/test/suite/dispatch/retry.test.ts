@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_RETRY_COUNT, META_VERIFY } from '../../../dispatch/conventions';
+import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_VERIFY } from '../../../dispatch/conventions';
 import { retryFailedVerify } from '../../../dispatch/retry';
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
@@ -161,6 +161,9 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
   test('AC4: the count is recorded, the bead goes failed -> retrying (add before remove), and only then the session starts', async () => {
     const { deps, log, issue } = setup(failedBead());
     await retryFailedVerify('bw-a', deps);
+    assert.strictEqual(log.length, 5);
+    assert.match(log[1], /^meta dispatch_started_at=\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+    log.splice(1, 1);
     assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'add dispatch-retrying', 'remove dispatch-failed', 'start']);
     assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
     assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], '1');
@@ -182,5 +185,16 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     const { deps, issue } = setup(failedBead({ labels: ['dispatch-failed', 'dispatch-needs-merge'] }));
     await retryFailedVerify('bw-a', deps);
     assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
+  });
+});
+
+suite('retry start stamp (bw-rzuv.2 AC1)', () => {
+  test('a retry that cannot start restores the stamp it replaced', async () => {
+    const { deps, issue } = setup(failedBead({ meta: { [META_DISPATCH_STARTED_AT]: '2020-01-01T00:00:00.000Z' } }));
+    deps.startProcess = () => {
+      throw new Error('spawn failed');
+    };
+    await retryFailedVerify('bw-a', deps);
+    assert.strictEqual(issue.metadata?.[META_DISPATCH_STARTED_AT], '2020-01-01T00:00:00.000Z');
   });
 });

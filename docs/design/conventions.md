@@ -60,7 +60,7 @@ only when it is stuck or a decision is theirs
   (`claude --session-id`); nothing clears it before close, because resume needs it. It is deliberately not
   `claude_session_id`, the global hooks' ownership tag (claim stamps it, release clears it, the stop guard
   blocks a session whose id equals it): a dispatched session never carries that tag, so manual `/bead`
-  sessions and the Agent badge keep working unchanged. `dispatch_retry_count` — failed-check retries already spent (budget `beadweaver.lite.verifyRetries`, default 1;
+  sessions and the Agent badge keep working unchanged. `dispatch_started_at` — ISO UTC time the dispatcher last started a session on the bead, written by launch, relaunch, resume and retry before the session starts (rolled back with a failed sling or start); R1 compares it with `handoff_at`. `dispatch_retry_count` — failed-check retries already spent (budget `beadweaver.lite.verifyRetries`, default 1;
   a session that reports itself blocked or asks a question is not retried; set to `0` by every sling). `merged_commit` — the squash commit the merge queue
   put on `main`; "is merged" checks accept it as well as branch reachability.
 
@@ -224,6 +224,7 @@ Written to the bead by the session's last step, for every outcome:
 | `tests_touched` | existing tests changed, skipped or removed, each with a reason |
 | `handoff` | what was tried, where it got stuck, what's next |
 | `ac_evidence` | one entry per acceptance criterion: the test, or the command and its result, that shows it met — or `not met` with why |
+| `handoff_at` | ISO UTC time `handoff.js` wrote the handoff. Stamped by the script (the session's JSON may not carry it) and covered by its read-back; the reconciler compares it with `dispatch_started_at`. `CONTRACT` stays 2: the script adds the key itself, so the session's input and `bw-dispatch.md` are unchanged ([decision](../decisions/process.md#handoff-freshness-stamps-2026-10-08-bw-rzuv2)) |
 
 **Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local
 `/bw-dispatch` command, `.claude/commands/bw-dispatch.md`). It validates, writes nothing unless the whole
@@ -369,7 +370,7 @@ is verified, and retried, only when the bead is next seen by a running extension
 
 ## Reconcile (lite) (bw-rzuv.1)
 
-*(Built: R1 and R2 below. Not built: the offers and the freshness stamp, bw-rzuv.2 to .5.)*
+*(Built: R1 and R2 below, with the freshness stamps (bw-rzuv.2). Not built: the offers, bw-rzuv.3 to .5.)*
 
 A bead's state is the durable facts about it (status, labels, metadata) plus whether a session is alive. Events
 move it on (a session exits, verify finishes), and an event is missed whenever the host is not there: a window
@@ -380,9 +381,9 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 
 | rule | durable facts | next state | mode |
 |---|---|---|---|
-| R1 `verify-lost-session` | `dispatch-running`, not closed; no live session; no session end in flight; not live for at least the grace; `outcome` is `done`, `blocked` or `needs-input`; no `verify` key; `git_worktree_path` set | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` | auto |
+| R1 `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not closed; no live session; no session end in flight; not live for at least the grace; `outcome` is `done`, `blocked` or `needs-input`; the handoff is fresh: `handoff_at` >= `dispatch_started_at` (or, for a bead with no `dispatch_started_at`, no `verify` key); `git_worktree_path` set | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` | auto |
 | R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `needs-input`, `failed`, `needs-merge`, `merging`, `queued`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
-| (anything else) | e.g. running, not live, no handoff; or a `verify` record already there | none; the reason is logged (`no handoff: offered in child 3`, `has a verify record: needs the freshness stamp of child 2`, `within grace`, `live session`, `verify in flight`) | skip |
+| (anything else) | e.g. running or retrying, not live, no handoff or a stale one (written before the session started) | none; the reason is logged (`session ended without a fresh handoff`, which bw-rzuv.3 turns into an offer; `within grace`, `live session`, `verify in flight`) | skip |
 
 `dispatch-human` is the human's: no rule touches a bead carrying it (an open bead with only `dispatch-human` is
 skipped, `dispatch-human is the human's`), and `dispatch-merging` never gets R1.
