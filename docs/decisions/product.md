@@ -1293,3 +1293,12 @@ if those show the same symptom the fix belongs there too. Why `claude` cares abo
   its own bead.
 - **Footprint.** `src/dispatch/snapshot.ts` and its test joined this bead's footprint because the reconciler cannot
   start without it.
+
+## Relaunch stays interactive but owns a session id (2026-10-08, bw-qwbh)
+
+- **Problem.** A relaunch ran `claude "/bw-dispatch <id>"` with no `--session-id`, so the new session's id never matched
+  `dispatch_session` and the claim guard denied every command in the bead's worktree (found on bw-jhqc).
+- **Decision.** Minimal fix: the relaunch generates the id, writes `dispatch_session` and reads it back before the terminal
+  opens (a failed write or read-back throws and starts nothing), and passes `--session-id`. It stays interactive.
+- **Rejected for now.** Moving relaunch to `-p` like the other verbs (bw-rdcs.8 is the planned move off interactive); that
+  is also where an ask config for relaunch belongs, so asks still do not reach the toast from a relaunch.

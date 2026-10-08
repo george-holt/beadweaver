@@ -282,23 +282,33 @@ export class Launcher {
     if (this.terminals.isLive(id)) {
       return refuseRelaunch('session-live', `${id} still has a live session`);
     }
+    // The claim guard matches the session's own id against dispatch_session (bw-qwbh), so the relaunched
+    // session needs a fresh id that is recorded, and read back, before it starts.
+    const sessionId = this.newSessionId();
+    await this.backend.setMetadata(id, META_DISPATCH_SESSION, sessionId);
+    const back = await this.backend.show(id);
+    if (back.metadata?.[META_DISPATCH_SESSION] !== sessionId) {
+      throw new Error(`${META_DISPATCH_SESSION} not recorded for ${id}: did not read back`);
+    }
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
-    this.terminals.open(id, this.commandFor(id), worktreeOf(issue));
+    this.terminals.open(id, this.commandFor(id, sessionId, true), worktreeOf(issue));
     return { launched: true };
   }
 
   /**
    * The session command line: the override with `{id}` (and `{session}`, `{permissions}`) substituted, else a
    * background `claude -p` running /bw-dispatch under the chosen session id. Both are already safe.
-   * A relaunch (still interactive, until bw-rdcs.8) passes no session id.
+   * A relaunch (interactive, no `-p`) passes `--session-id` only.
    */
-  private commandFor(id: string, sessionId?: string): string {
+  private commandFor(id: string, sessionId?: string, interactive = false): string {
     const override = this.sessionCommand();
     if (override !== undefined) {
       return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags(id, sessionId)).split('{handoff}').join(this.handoffPath() ?? '');
     }
     return sessionId === undefined
       ? `claude "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`
+      : interactive
+      ? `claude --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`
       : `claude -p ${this.permissionFlags(id, sessionId)} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
   }
 

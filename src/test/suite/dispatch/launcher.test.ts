@@ -482,9 +482,32 @@ suite('Launcher.relaunch', () => {
   test('a session-lost bead gets a new /bw-dispatch session in its worktree; the label is already there, so no label write', async () => {
     const { backend, terminals, launcher } = setup([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a' } })]);
     assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
-    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: 'claude "/bw-dispatch bw-a"', cwd: '/wt/bw-a' }]);
+    const sid = '00000000-0000-4000-8000-000000000001';
+    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude --session-id ${sid} "/bw-dispatch bw-a"`, cwd: '/wt/bw-a' }]);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(backend.metaWrites, ['bw-a dispatch_started_at'], 'a relaunch is not a sling: only the start stamp is written, the original record stays');
+    assert.deepStrictEqual(backend.metaWrites.sort(), ['bw-a dispatch_session', 'bw-a dispatch_started_at'], 'a relaunch is not a sling: the session id and start stamp are written, the original record stays');
+  });
+
+  test('bw-qwbh: a relaunch passes a fresh --session-id and has recorded it as dispatch_session (read back) before the session starts, so the claim guard matches it', async () => {
+    const { backend, terminals, launcher } = setup([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a', dispatch_session: '3e35e851-old' } })]);
+    const seen: (unknown)[] = [];
+    const open = terminals.open.bind(terminals);
+    terminals.open = (id, command, cwd) => {
+      seen.push(backend.beads[0].metadata?.dispatch_session);
+      open(id, command, cwd);
+    };
+    await launcher.relaunch('bw-a');
+    const sid = '00000000-0000-4000-8000-000000000001';
+    assert.deepStrictEqual(seen, [sid], 'dispatch_session already names the new session when the terminal opens');
+    assert.ok(terminals.opened[0].command.includes(`--session-id ${sid}`), terminals.opened[0].command);
+    assert.strictEqual(backend.beads[0].metadata?.dispatch_session, sid);
+  });
+
+  test('bw-qwbh: a relaunch whose session id cannot be recorded starts nothing', async () => {
+    const { backend, terminals, launcher } = setup([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a' } })]);
+    backend.failKey = 'dispatch_session';
+    await assert.rejects(launcher.relaunch('bw-a'), /metadata write refused/);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('refuses while the bead still has a live session', async () => {

@@ -68,6 +68,12 @@ only when it is stuck or a decision is theirs
 bead that is `dispatch-running` with no live terminal; any other held bead is refused (an answered bead
 is resumed by *Answer questions…*, [Resume and connect](#resume-and-connect-bw-rdcs8)).
 
+*Relaunch* stays interactive (no `-p`), but it is not anonymous: it generates a fresh session id, writes it to
+`dispatch_session` (read back) before the terminal opens, and runs `claude --session-id <id> "/bw-dispatch <id>"`.
+Without that the new session's id would not match `dispatch_session`, and the global claim guard would deny every
+command in the bead's worktree as "owns no Bead" (bw-qwbh). The previous `dispatch_session` is replaced, so only the
+latest session is resumable. If the id cannot be recorded, nothing starts.
+
 ## Ownership verbs: Take over, Hand back to system, Set aside… (bw-rdcs.9)
 
 *(Built: [launcher.ts](../../src/dispatch/launcher.ts) `takeover`, [actions.ts](../../src/dispatch/actions.ts)
