@@ -963,6 +963,10 @@ apply on its next tool call. In `~/.claude` the guards were out of reach (edits 
   "kit edit"`, only after the human says yes. It must be the main checkout's copy, because the state file sits beside the
   copy that runs. A kit update then goes through the installer (bw-rcxh.2).
 
-**Residual.** A shell write that names neither path (an interpreter writing the file, `git checkout` of an older kit
-into the main checkout) is not caught, same limit as the store guard. A write to `.claude/settings.local.json` can add
+**Residual** (independent check, bw-rcxh.3, demonstrated against the real guard). A shell write whose text names
+neither path is not caught: `node -e`/`python -c` writes, `cd .claude/kit && echo a > x`, `rm -rf .claude`,
+`mv .claude ...`, `git checkout <ref> -- .claude/kit`, globs and variables, .NET `WriteAllText`. Same limit as the store
+guard. Windows path aliases of an Edit/Write `file_path` also pass: trailing dot (`.claude/kit./x`,
+`settings.json.`), `::$DATA`, 8.3 short names (`KIT~1`). `MultiEdit`/`NotebookEdit` are not matched; the fragment
+matchers do not list them either. A write to `.claude/settings.local.json` can add
 hooks but cannot remove the kit's.
