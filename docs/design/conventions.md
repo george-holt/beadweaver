@@ -428,6 +428,19 @@ Every `claude -p` a dispatched bead runs (launch, verify retry, resume) also get
   `permission_denials` lists it); `bw-dispatch.md` tells the session to stop and hand off `needs-input` whose `question`
   names the refused action. There is no dispatcher-side parsing of denials.
 
+**Verified end to end (bw-qjxw.1, 2026-10-07; Claude Code 2.1.293, Windows 11, VS Code 1.141.0 test build with this
+extension loaded from its bead worktree, bw-demo beads asking the session to run `node --test smoke.test.js`).** Allow:
+the toast "Dispatched session (demo-ntquit) wants to run Bash: node --test smoke.test.js 2>&1 | tail -15" appeared; a
+second ask left unanswered for 12 minutes was answered *Allow once* by a mouse click in the Notification Center and the
+session's tool result was `# tests 1 # pass 1 # fail 0`, then commit and handoff `outcome: done`. Deny (mouse click on
+*Deny*): tool result "The Beadweaver user denied Bash: node --test smoke.test.js …", handoff `needs-input` whose question
+names the command, label `dispatch-needs-input`. Reload with the ask pending: the reloaded window's extension host (new
+pid) re-listened from the bead's `dispatch_session`, the server re-sent the same `tool_use_id`, the toast reappeared, and
+*Allow once* ran the test (`# pass 1 # fail 0`). Quit with the ask pending (`askTimeoutSeconds` 30): `Code.exe` exited,
+the session kept running, and 31 s later its tool result was "Beadweaver is not reachable (ENOENT) … hand off needs-input
+naming it"; it handed off `needs-input` naming `node --test smoke.test.js`. Allowlisted `bd show` and the shipped handoff
+script ran without an ask throughout.
+
 bw-napf's original verification, under `dontAsk`, kept for the deny and allow rules it established. Verified against Claude Code 2.1.292 (`claude --help`: `--permission-mode <mode>` choices include
 `dontAsk`; `--allowedTools`/`--disallowedTools` "Comma or space-separated list of tool names";
 `--settings` not needed). In a scratch directory, `claude -p --permission-mode dontAsk --allowedTools
