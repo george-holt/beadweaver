@@ -49,7 +49,7 @@ whose `claude` is still running from one VS Code revived with a fresh shell, and
 that a command finished while no window was listening, so an adopted session reads as live until
 its terminal closes.
 
-**Spike: does `claude` survive a window reload on Windows? — ANSWERED: no (bw-gjbv,
+**Spike: does `claude` survive a window reload on Windows? — ANSWERED in a test instance: no; CONTRADICTED in a real window (bw-gjbv,
 2026-10-06/07, VS Code 1.140.0).** A human at a real window turned out not to be the only way to
 answer this: an agent cannot reload the window it runs in, but it can launch a *separate* VS
 Code instance via `@vscode/test-electron` and reload or quit **that** one instead, then check the
@@ -66,8 +66,16 @@ Result (`npm run spike:reload`, driver: [scripts/spike/run-reload-spike.js](../.
 - **Full quit + reopen**: relaunching the same profile/workspace does not bring the terminal tab
   back at all (`terminalPresentAfterReopen: false`), let alone with the same pid.
 
-Both scenarios ran with `terminal.integrated.enablePersistentSessions` at its default (true), so
-this is not a settings gap. The limit is confirmed: **a reload or quit loses the session.**
-`adopt()` now only focuses and flags such a terminal as ended rather than presenting it as live
+Both scenarios ran with `terminal.integrated.enablePersistentSessions` at its default (true), but in a
+**fresh profile in a test-electron instance**, which is not a normal window.
+
+**Caveat (2026-10-07, user, real window):** after *Developer: Reload Window* and after a full quit,
+the terminal pane repopulates quickly and Claude Code panes come back, slower to resume. So the
+result above does not describe a normal window. What is still unknown is whether that is the *same*
+`claude` process or a restarted/resumed one; the real-window test is bw-pnct. Until it reports,
+**treat a terminal found after a reload as not provably live.** `adopt()` therefore registers it
+(so it can be focused) but reports it as ended rather than live, so a revived shell is never shown
+as "In session"
 ([src/dispatch/sessions.ts](../../src/dispatch/sessions.ts), tested in
-[sessions.test.ts](../../src/test/suite/dispatch/sessions.test.ts)).
+[sessions.test.ts](../../src/test/suite/dispatch/sessions.test.ts)). If bw-pnct finds the process
+survives, revisit this together with the reconciler (bw-rzuv.1).
