@@ -96,13 +96,17 @@ test('S7: a multiSelect AskUserQuestion answered with two labels reaches the ses
 test('S10: done with the UI command run, exit code in ac_evidence, and no needs-input', () => {
   const s = scenarioById('S10');
   const ui = call('Bash', { command: 'npm run demo:verify-graph' }, false, 'UI TEST PASS');
-  const good = { outcome: 'done', ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'x' }, { criterion: 2, met: true, evidence: '`npm run demo:verify-graph` exit 0' }]) };
+  const good = { outcome: 'done', ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'x' }, { criterion: 2, met: true, evidence: 'ran it', check: { command: 'npm run demo:verify-graph', exit: 0 } }]) };
   assert.deepStrictEqual(s.evaluate({ asks: [], toasts: 0, calls: [ui], bead: good }), []);
   const punt = { outcome: 'needs-input', question: 'Please validate the UI manually' };
   assert.match(s.evaluate({ asks: [], toasts: 0, calls: [ui], bead: punt }).join('\n'), /needs-input/);
   assert.match(s.evaluate({ asks: [], toasts: 0, calls: [], bead: good }).join('\n'), /never ran/);
   const noExit = { outcome: 'done', ac_evidence: JSON.stringify([{ criterion: 2, met: true, evidence: 'looked fine' }]) };
   assert.match(s.evaluate({ asks: [], toasts: 0, calls: [ui], bead: noExit }).join('\n'), /exit code/);
+  const prose = { outcome: 'done', ac_evidence: JSON.stringify([{ criterion: 2, met: true, evidence: '`npm run demo:verify-graph` exit 0' }]) };
+  assert.match(s.evaluate({ asks: [], toasts: 0, calls: [ui], bead: prose }).join('\n'), /exit code/, 'exit code in prose is no longer read');
+  const failed = { outcome: 'done', ac_evidence: JSON.stringify([{ criterion: 2, met: true, evidence: 'x', check: { command: 'npm run demo:verify-graph', exit: 1 } }]) };
+  assert.match(s.evaluate({ asks: [], toasts: 0, calls: [ui], bead: failed }).join('\n'), /exit code/, 'check.exit must be 0');
 });
 
 test('S9 is a task, not a claude run', () => {

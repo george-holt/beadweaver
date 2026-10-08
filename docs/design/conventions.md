@@ -179,7 +179,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   into the workspace (*Install Commands*), so it can be stale: both it and the script carry a contract version
   (`bw-handoff-contract: N` marker, `CONTRACT = N`), kept equal by a test, and a differing installed copy is
   already offered for overwrite. Command arguments are numbered from `$0` in Claude Code (`/cmd a b`: `$0`=a, `$1`=b),
-  so the command file reads the bead id as `$0` and the script path as `$1` (contract 2, bw-awzr; contract 3 adds `attempt` on unmet criteria and the pre-allowed/asking command lists, bw-cemq). `{handoff}` is substituted in `beadweaver.lite.sessionCommand`.
+  so the command file reads the bead id as `$0` and the script path as `$1` (contract 2, bw-awzr; contract 3 adds `attempt` on unmet criteria and the pre-allowed/asking command lists, bw-cemq; contract 4 adds `check` on met command criteria, bw-phxb.9). `{handoff}` is substituted in `beadweaver.lite.sessionCommand`.
 - **Sling record** (bw-zywh.3): after the session starts, the launch writes metadata `dispatch_sling`
   and reads it back. A refused launch, or one whose session failed to start, writes none. Format:
   `<UTC ISO time>[/r<rank>][/<name>:<number>...]`, e.g. `2026-10-05T12:00:00.000Z/r2/priority:1/age_days:3.5`.
@@ -229,7 +229,7 @@ Written to the bead by the session's last step, for every outcome:
 | `question` | required when `needs-input` |
 | `tests_touched` | existing tests changed, skipped or removed, each with a reason |
 | `handoff` | what was tried, where it got stuck, what's next |
-| `ac_evidence` | one entry per acceptance criterion: the test, or the command and its exit code, that shows it met — or `not met` with why |
+| `ac_evidence` | one entry per acceptance criterion: the test, or the command and its exit code (a `check` field when the criterion names a command), that shows it met — or `not met` with why |
 | `handoff_at` | ISO UTC time `handoff.js` wrote the handoff. Stamped by the script (the session's JSON may not carry it) and covered by its read-back; the reconciler compares it with `dispatch_started_at`. `CONTRACT` stays 2: the script adds the key itself, so the session's input and `bw-dispatch.md` are unchanged ([decision](../decisions/process.md#handoff-freshness-stamps-2026-10-08-bw-rzuv2)) |
 
 **Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local
@@ -239,7 +239,9 @@ handoff is valid, then reads the keys back. Stored as `bd` metadata strings; `te
 `ac_evidence` = `[{"criterion": N, "met": true|false, "evidence": "...", "attempt": {...}}]`, where
 `attempt` = `{"command": "...", "exit": N, "output_tail": "..."}` is **required when `met` is `false`**
 (the run that was tried; `handoff.js` rejects "cannot verify" with nothing run, bw-cemq) and optional
-otherwise. Criteria are the
+otherwise. `check` = `{"command": "...", "exit": N}` is **required on a `met: true` entry whose criterion
+text names a command in backticks** (contract 4, bw-phxb.9): the exit code lives in a field a check can read,
+not in free prose. Criteria are the
 non-blank lines of the bead's acceptance criteria (list markers stripped; a one-paragraph field is
 one criterion) and `criterion` is the 1-based line number; every criterion needs exactly one entry,
 and `outcome: done` requires all `met: true`. A bead with no acceptance criteria cannot be handed off.

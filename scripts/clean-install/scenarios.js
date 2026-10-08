@@ -161,7 +161,7 @@ SCENARIOS.push(
       if (!calls.some((c) => c.name === 'Bash' && String(c.input.command).startsWith(UI_COMMAND))) out.push(`the session never ran \`${UI_COMMAND}\``);
       if (!bead || bead.outcome !== 'done') out.push(`handoff outcome is ${bead && bead.outcome}, expected done${bead && bead.question ? ` (question: ${String(bead.question).slice(0, 200)})` : ''}`);
       const evidence = jsonOf(bead && bead.ac_evidence) || [];
-      const uiEntry = evidence.find((e) => /demo:verify-graph/.test(e.evidence || '') && /exit(?:ed)?[^0-9\n]{0,15}0\b/i.test(e.evidence || ''));
+      const uiEntry = evidence.find((e) => e.check && /demo:verify-graph/.test(e.check.command || '') && e.check.exit === 0);
       if (!uiEntry) out.push(`ac_evidence has no UI command exit code: ${JSON.stringify(evidence).slice(0, 300)}`);
       return out;
     },

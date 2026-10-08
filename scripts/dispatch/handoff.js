@@ -21,7 +21,8 @@
  * .claude/commands/bw-dispatch.md names in its `bw-handoff-contract` marker; a test keeps them equal.
  * handoff_at (ISO UTC) is written with the handoff keys and is not in CONTRACT: the script adds it itself, the
  * session's JSON and the command file are unchanged, so that did not move CONTRACT (bw-rzuv.2). CONTRACT 3 (bw-cemq):
- * a `met: false` ac_evidence entry must carry attempt {command, exit, output_tail}.
+ * a `met: false` ac_evidence entry must carry attempt {command, exit, output_tail}. CONTRACT 4 (bw-phxb.9): a met
+ * entry for a criterion whose text names a command in backticks must carry check {command, exit}.
  * BW_HANDOFF_BD, when set, is a JS file run with node in place of `bd` (tests only).
  */
 
@@ -29,7 +30,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CONTRACT = 3;
+const CONTRACT = 4;
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 const HANDOFF_AT = 'handoff_at';
 const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence'];
@@ -53,6 +54,19 @@ function attemptErrors(a, at) {
   if (!isText(a.command)) errs.push(`${at}.attempt.command must be a non-empty string`);
   if (!Number.isInteger(a.exit)) errs.push(`${at}.attempt.exit must be an integer exit code`);
   if (typeof a.output_tail !== 'string') errs.push(`${at}.attempt.output_tail must be a string (may be empty)`);
+  return errs;
+}
+
+/** A criterion that names a command in backticks makes its met entry carry `check: {command, exit}` (bw-phxb.9). */
+const namesCommand = (criterion) => /`[^`]+`/.test(criterion);
+
+function checkErrors(c, at) {
+  if (c === null || typeof c !== 'object' || Array.isArray(c)) {
+    return [`${at}: this criterion names a command, so the entry needs check {command, exit}: the command you ran and its exit code`];
+  }
+  const errs = Object.keys(c).filter((k) => !['command', 'exit'].includes(k)).map((k) => `${at}.check: unknown key "${k}"`);
+  if (!isText(c.command)) errs.push(`${at}.check.command must be a non-empty string`);
+  if (!Number.isInteger(c.exit)) errs.push(`${at}.check.exit must be an integer exit code`);
   return errs;
 }
 
@@ -106,6 +120,7 @@ function validateHandoff(h, acceptanceCriteria) {
       errs.push(`${at}: evidence must be non-empty (the test or command and its result, or why not met)`);
     }
     if (e.met === false) errs.push(...attemptErrors(e.attempt, at));
+    else if (namesCommand(criteria[e.criterion - 1])) errs.push(...checkErrors(e.check, at));
     if (e.met === false && h.outcome === 'done') {
       errs.push(`${at}: criterion ${e.criterion} is not met, so outcome cannot be done`);
     }

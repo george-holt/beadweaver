@@ -3,7 +3,7 @@ description: Work one dispatched bead to a handoff, in human merge mode (never m
 argument-hint: <bead-id> [handoff-script-path]
 ---
 
-<!-- bw-handoff-contract: 3 -->
+<!-- bw-handoff-contract: 4 -->
 You were launched by the Beadweaver dispatcher to work bead **$0** and only that bead. Your arguments are `<bead-id> <handoff-script>`: `$0` is the
 bead id and `$1`, when present, is the absolute path of the handoff script shipped with the extension.
 Contract: `docs/design/conventions.md` (handoff metadata, verify, merge mode `human`). The
@@ -67,6 +67,8 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    `blocked` with `met: false` and the reason otherwise. A `met: false` entry must also carry
    `"attempt": {"command": "...", "exit": N, "output_tail": "..."}`: the last command you ran
    to try to meet or check it, its exit code and the tail of its output (empty string if none). "Cannot verify" without
-   having run something is not accepted; the script rejects it. If the script rejects the handoff
+   having run something is not accepted; the script rejects it. When a criterion's text names a command in backticks,
+   its entry (when `met: true`) must also carry `"check": {"command": "...", "exit": N}`: the command you ran and its
+   exit code as a number, not in the prose; the script rejects the entry without it. If the script rejects the handoff
    nothing was written — fix the JSON and rerun until it prints "read back".
 4. Stop. If a Stop hook says this session still owns the bead, that is the dispatcher's ownership: do not release it. Report the outcome in one or two lines; the bead is the record.

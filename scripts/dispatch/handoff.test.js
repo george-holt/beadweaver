@@ -86,6 +86,25 @@ test('a met:false entry needs attempt {command, exit, output_tail}; a met:true e
   assert.deepStrictEqual(errs(good()), [], 'met:true needs no attempt');
 });
 
+test('a criterion naming a backticked command needs check {command, exit} on its met entry (bw-phxb.9 AC1)', () => {
+  const ac = '1. greet.py has a line\n2. `npm run demo:verify-graph` exits 0';
+  const ev = (extra) => good({ ac_evidence: [good().ac_evidence[0], { criterion: 2, met: true, evidence: 'ran it', ...extra }] });
+  const errs = (h) => validateHandoff(h, ac);
+  assert.ok(errs(ev({})).some((e) => /check/.test(e) && /ac_evidence\[1\]/.test(e)), 'no check');
+  assert.ok(errs(ev({ check: { command: '', exit: 0 } })).some((e) => /check\.command/.test(e)));
+  assert.ok(errs(ev({ check: { command: 'npm run demo:verify-graph', exit: '0' } })).some((e) => /check\.exit/.test(e)));
+  assert.ok(errs(ev({ check: { command: 'x', exit: 0, output_tail: '' } })).some((e) => /output_tail/.test(e)));
+  assert.deepStrictEqual(errs(ev({ check: { command: 'npm run demo:verify-graph', exit: 0 } })), []);
+  assert.deepStrictEqual(errs(ev({ check: { command: 'npm run demo:verify-graph', exit: 2 } })), [], 'a nonzero exit is recorded, not judged here');
+  assert.deepStrictEqual(validateHandoff(good(), AC), [], 'a criterion without backticks needs no check');
+});
+
+test('a met:false entry for a command criterion carries attempt, not check', () => {
+  const ac = '1. a\n2. `npm test` passes';
+  const h = good({ outcome: 'blocked', ac_evidence: [good().ac_evidence[0], { criterion: 2, met: false, evidence: 'x', attempt: ATTEMPT }] });
+  assert.deepStrictEqual(validateHandoff(h, ac), []);
+});
+
 test('a bead with no acceptance criteria cannot be handed off', () => {
   assert.ok(validateHandoff(good({ ac_evidence: [] }), '').some((e) => /acceptance criteria/.test(e)));
 });
