@@ -115,7 +115,7 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
   });
 
   test('bw-urfw AC1: beadweaver.lite.allowedCommands entries are allowed when shell-inert and omitted otherwise', () => {
-    const flags = dispatchPermissionFlags([], undefined, ['node scripts/survival/snapshot.js', 'python -m pytest', 'node x.js; git push']);
+    const flags = dispatchPermissionFlags([], undefined, undefined, ['node scripts/survival/snapshot.js', 'python -m pytest', 'node x.js; git push']);
     const r = rules(flags);
     for (const rule of ['Bash(node scripts/survival/snapshot.js)', 'Bash(node scripts/survival/snapshot.js *)', 'Bash(python -m pytest)', 'Bash(python -m pytest *)']) {
       assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
@@ -123,9 +123,9 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     assert.ok(!flags.includes('node x.js'), 'a non-inert allowed command must be left out');
   });
 
-  test('bw-urfw AC3: the deny list is exactly git push, git merge and bd close, whatever is allowed', () => {
-    for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags(['npm test'], undefined, ['git push', 'git merge', 'bd close'])]) {
-      assert.deepStrictEqual(rules(flags).disallowed, ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(bd close:*)']);
+  test('bw-urfw AC3: the deny list is exactly git push, git merge and bd close (each with its PowerShell twin), whatever is allowed', () => {
+    for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags(['npm test'], undefined, undefined, ['git push', 'git merge', 'bd close'])]) {
+      assert.deepStrictEqual(rules(flags).disallowed, ['git push', 'git merge', 'bd close'].flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]));
     }
   });
 });
