@@ -1227,3 +1227,26 @@ Considered and rejected: adding `dispatch-waiting` (a further lifecycle label fo
 - **Font.** `@vscode/codicons` is a runtime dependency; `esbuild.js` copies `codicon.css` and `codicon.ttf` from it into `dist/webview/` (the stylesheet's `@font-face` is relative, so both must sit together). The dispatch panel and strip HTML link `codicon.css` and add `font-src ${web.cspSource}` to the CSP. The Planning panel is not wired (not in this bead's footprint); add the same two lines when it first uses an icon.
 - **Tokens.** `dispatch.css` and `strip.css` each define the README's roles (`--bg --canvas --surface --raised --fg --mut --bd --bd2 --edge --blue --red --green --yellow --grey --button --button-secondary --button-secondary-fg`) as `var(--vscode-*)` per its table, plus type (`--fs-*`, `--fw-*`), radii (`--r-*`) and spacing (`--gap-card`, `--gutter-*`, `--pad-panel`). Duplicated across the two sheets, as the existing `--in-session` etc. already are; the old names remain until the v4 layout bead replaces their users. `dispatchWebview.test.ts` pins the mapping.
 - **Not yet shown.** No component uses a codicon yet, so the rendered-icon screenshot in both themes belongs with bw-vczt.4, the first consumer.
+
+## Session processes get an upper-case drive letter in their cwd (2026-10-08, bw-hkcn)
+
+**Finding.** A dispatched session in a repo whose `.claude/commands/bw-dispatch.md` was installed but not
+committed answered `/bw-dispatch` with `unknown_command_fallback`. Probed in a scratch repo (untracked
+`.claude/commands/probe.md`, committed `.claude/settings.json`, linked worktree), `node spawn('claude -p "/probe"')`:
+
+| cwd form | shell | result |
+|---|---|---|
+| `C:\…` / `C:/…` | cmd.exe, Git Bash | `PROBE-OK` |
+| `c:/…` | cmd.exe | "`/probe` isn't available in this session" |
+| `c:\…` | cmd.exe | "`/probe` isn't available in this session" |
+
+Only the **case of the drive letter** decides it; separator and shell do not (the Git Bash row for `c:/` is
+muddled by MSYS rewriting `/probe` as a path, so it is not evidence). Committed commands are unaffected, which
+is why the beadweaver repo's own dispatches worked.
+
+**Decision.** `shellProcessRunner` upper-cases a leading drive letter of the cwd it spawns in
+(`upperDriveLetter`, `src/dispatch/processRunner.ts`). Nothing else is changed: no copying commands into
+worktrees, no refusal. Verified end to end: the built runner with a `c:/…` cwd printed `PROBE-OK`.
+
+**Not covered.** `terminals.open` (interactive Relaunch, Connect) uses a VS Code terminal cwd, not this runner;
+if those show the same symptom the fix belongs there too. Why `claude` cares about the case is not established.

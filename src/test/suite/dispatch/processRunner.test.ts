@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { shellProcessRunner } from '../../../dispatch/processRunner';
+import { shellProcessRunner, upperDriveLetter } from '../../../dispatch/processRunner';
 
 const exited = (run: (onExit: () => void) => void) => new Promise<void>((resolve) => run(resolve));
 
@@ -19,5 +19,24 @@ suite('shellProcessRunner (bw-rdcs.2)', () => {
     await exited((done) => shellProcessRunner.spawn('definitely-not-a-command-bw', os.tmpdir(), () => { n++; done(); }));
     await new Promise((r) => setTimeout(r, 200));
     assert.strictEqual(n, 2);
+  });
+
+  // bw-hkcn: claude finds a project's uncommitted .claude/commands only when the cwd's drive letter is upper-case.
+  test('upperDriveLetter upper-cases a leading drive letter and leaves other paths alone', () => {
+    assert.strictEqual(upperDriveLetter('c:/Users/x/wt'), 'C:/Users/x/wt');
+    assert.strictEqual(upperDriveLetter('d:\a\b'), 'D:\a\b');
+    assert.strictEqual(upperDriveLetter('C:/already'), 'C:/already');
+    assert.strictEqual(upperDriveLetter('/home/x'), '/home/x');
+    assert.strictEqual(upperDriveLetter('relative/c:/x'), 'relative/c:/x');
+  });
+
+  test('a lower-case drive letter in the cwd reaches the process upper-cased', async function () {
+    if (process.platform !== 'win32') {
+      this.skip();
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-run-'));
+    const lower = dir[0].toLowerCase() + dir.slice(1);
+    await exited((done) => shellProcessRunner.spawn('node -e "require(\'fs\').writeFileSync(\'ran.txt\', process.cwd())"', lower, done));
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'ran.txt'), 'utf8')[0], dir[0].toUpperCase());
   });
 });

@@ -6,6 +6,14 @@
 import { spawn } from 'child_process';
 import type { ProcessRunner } from './sessions';
 
+/**
+ * `claude` finds a project's uncommitted `.claude/commands` only when the cwd's drive letter is upper-case
+ * (bw-hkcn: `c:/...` answers "isn't a command in this session", `C:/...` runs it; separator and shell do not matter).
+ */
+export function upperDriveLetter(p: string): string {
+  return p.replace(/^[a-z](?=:)/, (d) => d.toUpperCase());
+}
+
 export const shellProcessRunner: ProcessRunner = {
   spawn(command, cwd, onExit) {
     let done = false;
@@ -16,7 +24,7 @@ export const shellProcessRunner: ProcessRunner = {
       }
     };
     // The command line comes from a setting or the launcher's own template, as it did when it was typed into a terminal.
-    const child = spawn(command, { cwd, shell: true, stdio: 'ignore', windowsHide: true });
+    const child = spawn(command, { cwd: upperDriveLetter(cwd), shell: true, stdio: 'ignore', windowsHide: true });
     child.on('error', finish);
     child.on('close', finish);
   },
