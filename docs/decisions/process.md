@@ -942,3 +942,27 @@ changes.
 
 Not changed here: `adopt()` (bw-gjbv, held) and the reconciler (bw-rzuv.1). Follow-up beads for
 the recorded result are filed when the human fills the table.
+
+## Kit guards run from the main checkout; edits to the kit need a confirmation (2026-10-08, bw-rcxh.3)
+
+**Context.** Installed per repo, a dispatched session's `$CLAUDE_PROJECT_DIR` is its bead worktree, which carries its
+own copy of `.claude/kit/hooks`. Run from there, a guard could be edited by the agent it constrains and the edit would
+apply on its next tool call. In `~/.claude` the guards were out of reach (edits there are gated by `bd-repo-guard`).
+
+**Chosen.**
+- Every kit hook entry in `kit/settings.fragment.json` runs
+  `node "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js" <hook>`,
+  so the resolver itself is the main checkout's copy. `kit/hooks/run.js` re-derives the main checkout the same way and
+  executes its copy of `<hook>.js`, passing stdin, output and exit code through. Not in a git repo, or no such hook in
+  the main checkout: exit 0 with a note (the kit allows on ambiguity; nothing is installed there to constrain yet).
+- `bd-claim-guard.js` denies, for any session and independent of bead ownership: Edit/Write under `.claude/kit/`, a
+  Edit/Write to `.claude/settings.json` that changes a kit-owned hook group (a group with a command naming
+  `.claude/kit/`; matcher changes and removals count, edits to other hook entries do not), and a shell write to either
+  (`writesMatching` in `lib/store-guard.js`, same peeling as the store guard). Reads are not matched.
+- Confirmation reuses the store guard's per-session label store: `node <main>/.claude/kit/hooks/bd-store-guard-confirm.js
+  "kit edit"`, only after the human says yes. It must be the main checkout's copy, because the state file sits beside the
+  copy that runs. A kit update then goes through the installer (bw-rcxh.2).
+
+**Residual.** A shell write that names neither path (an interpreter writing the file, `git checkout` of an older kit
+into the main checkout) is not caught, same limit as the store guard. A write to `.claude/settings.local.json` can add
+hooks but cannot remove the kit's.

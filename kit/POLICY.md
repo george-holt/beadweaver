@@ -75,3 +75,13 @@ The bead store is one resource shared by every concurrent session, and any agent
 - `winget`/`npm`/`pnpm`/`yarn`/`scoop`/`choco`/`brew` install, upgrade or remove of dolt or `@beads/bd`.
 
 Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same allow/deny mechanism as the repo guard: on the human's yes, run `node .claude/kit/hooks/bd-store-guard-confirm.js "<label from the denial>"` (never speculatively); it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.
+
+#### Kit self-protection
+
+The guards run from the main checkout, not a bead worktree: each kit hook entry in `.claude/settings.json` goes through
+`hooks/run.js` (found via `git rev-parse --git-common-dir`), which executes the main checkout's copy. So an agent that
+edits the guard in its own worktree changes nothing that runs. `bd-claim-guard.js` also denies Edit/Write under
+`.claude/kit/`, Edit/Write to `.claude/settings.json` that changes a kit hook group, and shell writes to either, unless
+the human confirmed for this session: `node <main checkout>/.claude/kit/hooks/bd-store-guard-confirm.js "kit edit"`
+(never speculatively). Updating the kit goes through the installer after that. Tests:
+`node kit/test/test-kit-protection.js`.

@@ -88,6 +88,12 @@
  *    rejected as brittle; cwd confinement is the same mechanism bgIsolation
  *    uses and is what's practically enforceable without one.
  *
+ * 3. Kit self-protection (bw-rcxh.3), for every tool and independent of bead ownership: Edit/Write
+ *    of anything under .claude/kit/, of the kit's hook entries in .claude/settings.json, and a
+ *    shell write to either, is denied unless the human confirmed it for this session. This guard
+ *    runs from the main checkout (hooks/run.js), so a dispatched session cannot edit the guards
+ *    that constrain it. Updating the kit goes through the installer after that confirmation.
+ *
  * Deliberately pattern-based for (1), not a full shell parse: false
  * positives fail safe (denial, with a pointer to the wrapper); false
  * negatives just mean the Stop hook's own fail-closed fallback still
@@ -115,6 +121,9 @@ const {
   isPathInside,
 } = require('./lib/git-workspace');
 const guardCache = require('./lib/guard-cache');
+const fs = require('fs');
+const storeGuardState = require('./lib/store-guard-state');
+const { writesMatching } = require('./lib/store-guard');
 
 const BD_INVOCATION = /\bbd(\.exe|\.cmd)?\b/i;
 const CLAIM_FLAG = /--claim\b/;
@@ -287,6 +296,87 @@ function deny(reason) {
     })
   );
   process.exit(0);
+}
+
+// Kit self-protection (bw-rcxh.3). The confirmation is a store-guard-state label, so it is scoped to
+// one session; bd-store-guard-confirm.js records it and, because the state file lives beside the
+// running copy of the hooks, must be the MAIN checkout's copy (the one run.js executes).
+const KIT_LABEL = 'kit edit';
+const KIT_PATH = /\/\.claude\/kit(\/|$)/i;
+const SETTINGS_PATH = /\/\.claude\/settings\.json$/i;
+const KIT_SHELL_TARGET = /\.claude[\\/](kit\b|settings\.json\b)/i;
+const KIT_COMMAND = /\.claude\/kit\//;
+
+/* The kit's hook groups in a settings.json text, as a sorted list of stable strings, or null if the
+ * text is not parseable settings JSON. A group is kit-owned when any of its commands names .claude/kit/. */
+function kitHookGroups(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const out = [];
+  const hooks = parsed && typeof parsed === 'object' && parsed.hooks;
+  for (const [event, groups] of Object.entries(hooks || {})) {
+    for (const group of Array.isArray(groups) ? groups : []) {
+      const commands = Array.isArray(group && group.hooks) ? group.hooks.map((h) => String((h && h.command) || '')) : [];
+      if (commands.some((c) => KIT_COMMAND.test(c.replace(/\\/g, '/')))) out.push(JSON.stringify([event, group]));
+    }
+  }
+  return out.sort();
+}
+
+/* Would this Edit/Write change the kit's hook groups in the settings.json it targets? */
+function changesKitHooks(input, filePath) {
+  let current = '';
+  try {
+    current = fs.readFileSync(filePath, 'utf8');
+  } catch {
+    /* new file */
+  }
+  const ti = input.tool_input;
+  let after;
+  if (input.tool_name === 'Write') {
+    after = String(ti.content || '');
+  } else if (typeof ti.old_string === 'string' && typeof ti.new_string === 'string') {
+    after = ti.replace_all ? current.split(ti.old_string).join(ti.new_string) : current.replace(ti.old_string, () => ti.new_string);
+  } else {
+    return true; // an edit shape this guard cannot read
+  }
+  const before = kitHookGroups(current);
+  const next = kitHookGroups(after);
+  if (next === null) return before !== null; // breaking the file would switch the kit off
+  return JSON.stringify(before || []) !== JSON.stringify(next);
+}
+
+function denyKitEdit(input, dir, what) {
+  const sessionId = getSessionId(input);
+  if (sessionId && storeGuardState.isConfirmed(sessionId, KIT_LABEL)) return;
+  const root = repoRootOrNull(dir) || dir;
+  deny(
+    `Denied: ${what}. The kit's guards constrain this session, so changing them needs the human's explicit yes, ` +
+      `once per session. Ask the human; only on a yes, run: node ${root}/.claude/kit/hooks/bd-store-guard-confirm.js "${KIT_LABEL}" ` +
+      `(never speculatively, and from the main checkout's copy -- the one run.js executes), then retry. ` +
+      `A kit update goes through the installer after that confirmation.`
+  );
+}
+
+function checkKitEdit(input) {
+  const filePath = input.tool_input && input.tool_input.file_path;
+  if (!filePath) return;
+  const normalized = normalizePath(filePath);
+  if (KIT_PATH.test(normalized)) {
+    denyKitEdit(input, path.dirname(filePath), `${filePath} is part of the installed kit (.claude/kit/**)`);
+  } else if (SETTINGS_PATH.test(normalized) && changesKitHooks(input, filePath)) {
+    denyKitEdit(input, path.dirname(filePath), `this change to ${filePath} alters the kit's hook entries`);
+  }
+}
+
+function checkKitShell(input) {
+  const command = input.tool_input && input.tool_input.command;
+  if (!writesMatching(command, KIT_SHELL_TARGET)) return;
+  denyKitEdit(input, input.cwd || process.cwd(), 'this command writes to .claude/kit/** or .claude/settings.json');
 }
 
 function checkBdCommand(command) {
@@ -644,8 +734,10 @@ function main() {
   // routed around confinement through it on first contact.
   if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell' || input.tool_name === 'Monitor') {
     checkBdCommand(input.tool_input && input.tool_input.command);
+    checkKitShell(input);
     checkBashCwd(input);
   } else if (input.tool_name === 'Edit' || input.tool_name === 'Write') {
+    checkKitEdit(input);
     checkEditPath(input);
   }
 

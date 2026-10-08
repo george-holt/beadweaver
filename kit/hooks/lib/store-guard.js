@@ -189,6 +189,26 @@ function classifyCommand(command, depth = 0) {
   return found;
 }
 
+/* True if any write segment of `command` (same peeling as classifyCommand) mentions `target`
+ * (a RegExp). Reads (cat, grep) are not matched. Used by the claim guard for the kit paths. */
+function writesMatching(command, target, depth = 0) {
+  if (!command || depth > 3) return false;
+  for (const raw of splitSegments(command)) {
+    const peeled = peel(raw);
+    if (peeled.skip) continue;
+    if (peeled.inner !== undefined) {
+      if (writesMatching(peeled.inner, target, depth + 1)) return true;
+      continue;
+    }
+    const toks = tokens(peeled.segment);
+    if (toks.length === 0) continue;
+    const stripped = peeled.segment.replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
+    const writes = WRITE_PROGRAMS.has(baseName(toks[0])) || /(?:^|[^<>])>/.test(stripped);
+    if (writes && target.test(peeled.segment)) return true;
+  }
+  return false;
+}
+
 function normalize(p) {
   return path.resolve(p).replace(/\\/g, '/');
 }
@@ -203,4 +223,4 @@ function classifyEditPath(filePath) {
   return null;
 }
 
-module.exports = { classifyCommand, classifyEditPath, home: normalize(os.homedir()) };
+module.exports = { classifyCommand, classifyEditPath, writesMatching, home: normalize(os.homedir()) };
