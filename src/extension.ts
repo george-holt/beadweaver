@@ -18,7 +18,8 @@ import { finishSession } from './dispatch/sessionExit';
 import { askTimeoutSeconds, readPreferences, sessionCommandOverride, verifyRetries } from './dispatch/preferences';
 import { retryFailedVerify } from './dispatch/retry';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
-import { denial, describeAsk, liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
+import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
+import { AskPrompter, AskUi } from './views/askPrompt';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
@@ -269,28 +270,37 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     void broker.listen(beadId, sessionId);
     return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), config.split(path.sep).join('/'));
   };
-  /** Until bw-qjxw.2's Needs You entries: a notification per ask, Allow once or Deny; closing it denies, so no session waits on a lost toast. */
-  const respondToAsk = async (ask: PendingAsk) => {
-    if (ask.toolName === 'AskUserQuestion') {
-      broker.answer(ask.beadId, ask.toolUseId, { behavior: 'deny', message: 'Questions are not answered live yet: hand off needs-input with your question instead.' });
-      return;
-    }
-    const pick = await vscode.window.showWarningMessage(`Dispatched session (${ask.beadId}) wants to run ${describeAsk(ask)}`, 'Allow once', 'Deny');
-    const decision = pick === 'Allow once' ? { behavior: 'allow' as const, updatedInput: ask.input } : denial(ask, pick === 'Deny' ? 'denied' : 'dismissed');
-    if (!broker.answer(ask.beadId, ask.toolUseId, decision)) {
-      void vscode.window.showInformationMessage(`${ask.beadId}: the session is no longer waiting for that answer.`);
+  // Each pending ask raises one notification (the attention signal) and stands as a Needs You entry until answered or its
+  // session is gone (bw-qjxw.2). Closing the notification answers nothing.
+  const askUi: AskUi = {
+    warn: (message, ...buttons) => vscode.window.showWarningMessage(message, ...buttons),
+    info: (message) => void vscode.window.showInformationMessage(message),
+    pickOne: async (placeHolder, labels) => (await vscode.window.showQuickPick(labels, { placeHolder, ignoreFocusOut: true }))?.toString(),
+    pickMany: async (placeHolder, labels) => {
+      const picked = await vscode.window.showQuickPick(labels, { placeHolder, canPickMany: true, ignoreFocusOut: true });
+      return picked && picked.length > 0 ? [...picked] : undefined;
+    },
+    input: (prompt, value, validate) => vscode.window.showInputBox({ prompt, value, ignoreFocusOut: true, validateInput: validate }),
+  };
+  const asker = new AskPrompter(broker, askUi);
+  const unsubscribeAsks = broker.onDidChange(() => asker.sync(broker.pending()));
+  context.subscriptions.push({ dispose: unsubscribeAsks });
+  const pendingAsk = (a: unknown, b?: unknown): PendingAsk | undefined => {
+    const ref = typeof a === 'string' ? { beadId: a, toolUseId: String(b) } : (a as { ask?: { beadId: string; toolUseId: string } } | undefined)?.ask;
+    return broker.pending().find((p) => p.beadId === ref?.beadId && p.toolUseId === ref?.toolUseId);
+  };
+  const withAsk = (act: (ask: PendingAsk) => Promise<void>) => async (a?: unknown, b?: unknown) => {
+    const ask = pendingAsk(a, b);
+    if (ask) {
+      await act(ask);
+    } else {
+      void vscode.window.showInformationMessage('That session is no longer waiting for an answer.');
     }
   };
-  const shownAsks = new Set<string>();
-  broker.onDidChange(() => {
-    for (const ask of broker.pending()) {
-      const key = `${ask.beadId} ${ask.toolUseId}`;
-      if (!shownAsks.has(key)) {
-        shownAsks.add(key);
-        void respondToAsk(ask).finally(() => shownAsks.delete(key));
-      }
-    }
-  });
+  context.subscriptions.push(
+    vscode.commands.registerCommand('beadweaver.answerAsk', withAsk((ask) => asker.respond(ask))),
+    vscode.commands.registerCommand('beadweaver.denyAsk', withAsk((ask) => asker.deny(ask))),
+  );
   const INSTALL_COMMANDS = 'beadweaver.installCommands';
   const INSTALL_LABEL = 'Install Commands';
   /** Warn, offering to install the shipped command files when one is missing from the workspace. */
@@ -465,7 +475,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   checkCollisions();
   const queueProvider = queueTree(store);
   const sessionsProvider = sessionsTree(store);
-  const needsYouProvider = new NeedsYouTreeProvider(store);
+  const needsYouProvider = new NeedsYouTreeProvider(store, broker);
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
   const needsYouView = vscode.window.createTreeView(NEEDS_YOU_VIEW_ID, { treeDataProvider: needsYouProvider });
   const queueView = vscode.window.createTreeView(QUEUE_VIEW_ID, { treeDataProvider: queueProvider });
@@ -562,6 +572,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   mergeWatch.startPoll(CHECK_EVERY_MS, () => source.get());
 
   context.subscriptions.push(
+    registerDispatchStatus({
+      store,
+      asks: broker,
+      setBadge: (badge) => (needsYouView.badge = badge),
+      notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
+      notify: (message) => void vscode.window.showInformationMessage(message),
+    }),
+    needsYouProvider,
+    needsYouView,
     source,
     provider,
     source.onDidChange(() => void checkMerges()),

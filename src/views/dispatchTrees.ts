@@ -3,7 +3,8 @@ import { DispatchModel } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
 import { BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes, queueNodes, sessionNodes } from './dispatchTreeModel';
 import { messageFor } from './issuesTree';
-import { NeedsYouNode, needsYouNodes } from './needsYouModel';
+import { PendingAsk } from '../dispatch/permissionBroker';
+import { AskNode, NeedsYouNode, needsYouNodes } from './needsYouModel';
 
 export const QUEUE_VIEW_ID = 'beadweaver.queue';
 export const SESSIONS_VIEW_ID = 'beadweaver.sessions';
@@ -165,16 +166,27 @@ export const epicsTree = (store: DispatchStore) => new EpicsTreeProvider(store);
 
 export const NEEDS_YOU_VIEW_ID = 'beadweaver.needsYou';
 
-type NeedsYouTreeNode = NeedsYouNode | BeadNode | { message: string };
+type NeedsYouTreeNode = NeedsYouNode | BeadNode | AskNode | { message: string };
 
-/** The beads waiting on a human, grouped by why, straight from the model's needs-you list. */
+/** The pending asks of dispatched sessions: the permission broker, or a stand-in. */
+export interface AskSource {
+  pending(): PendingAsk[];
+  onDidChange(cb: () => void): () => void;
+}
+
+/** The beads waiting on a human, grouped by why, straight from the model's needs-you list; pending asks lead (bw-qjxw.2). */
 export class NeedsYouTreeProvider implements vscode.TreeDataProvider<NeedsYouTreeNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
   private readonly subscription: { dispose(): void };
 
-  constructor(private readonly store: DispatchStore) {
-    this.subscription = store.onDidChange(() => this.changed.fire());
+  constructor(
+    private readonly store: DispatchStore,
+    private readonly asks?: AskSource,
+  ) {
+    const unsubscribe = asks?.onDidChange(() => this.changed.fire());
+    const sub = store.onDidChange(() => this.changed.fire());
+    this.subscription = { dispose: () => (sub.dispose(), unsubscribe?.()) };
   }
 
   getTreeItem(node: NeedsYouTreeNode): vscode.TreeItem {
@@ -182,36 +194,38 @@ export class NeedsYouTreeProvider implements vscode.TreeDataProvider<NeedsYouTre
       return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
     }
     if ('kind' in node) {
-      const group = node.kind === 'group';
+      const group = node.kind === 'group' || node.kind === 'asking';
       const item = new vscode.TreeItem(node.label, group ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
       item.id = node.id;
-      if (group) {
-        item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
-      } else {
+      if (node.kind === 'summary') {
         item.iconPath = new vscode.ThemeIcon('info');
         item.tooltip = node.tooltip;
+      } else {
+        item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
       }
       return item;
     }
     const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
-    item.id = `${node.contextValue}:${node.id}`;
+    item.id = 'ask' in node ? node.treeId : `${node.contextValue}:${node.id}`;
     item.description = node.description;
     item.tooltip = node.tooltip;
     item.contextValue = node.contextValue;
     item.iconPath = new vscode.ThemeIcon(node.icon ?? 'circle-outline', node.color ? new vscode.ThemeColor(node.color) : undefined);
-    item.command = { command: 'beadweaver.openBead', title: 'Open Bead', arguments: [node.id] };
+    item.command = 'ask' in node
+      ? { command: 'beadweaver.answerAsk', title: 'Answer', arguments: [node.ask.beadId, node.ask.toolUseId] }
+      : { command: 'beadweaver.openBead', title: 'Open Bead', arguments: [node.id] };
     return item;
   }
 
   getChildren(node?: NeedsYouTreeNode): NeedsYouTreeNode[] {
     if (node) {
-      return 'kind' in node && node.kind === 'group' ? node.children : [];
+      return 'kind' in node && (node.kind === 'group' || node.kind === 'asking') ? node.children : [];
     }
     const { model, error } = this.store;
     if (!model) {
       return [{ message: error ? messageFor(error) : 'Reading beads…' }];
     }
-    const nodes = needsYouNodes(model);
+    const nodes = needsYouNodes(model, this.asks?.pending());
     return nodes.length > 0 ? nodes : [{ message: 'Nothing needs you.' }];
   }
 

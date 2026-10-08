@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import { DispatchPrefs, NeedsYouEntry, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, statusBarState } from '../../../views/needsYouModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
+import { PendingAsk } from '../../../dispatch/permissionBroker';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
@@ -129,5 +130,49 @@ suite('needsYouNodes: v2 states (bw-dafz)', () => {
 
   test('the status bar counts a retrying bead as using a slot and a queued or merging one as held by the system', () => {
     assert.match(statusBarState(m).text, /^\$\(pulse\) 1\/3 · 0 held · 1 need you$/);
+  });
+});
+
+suite('Asking group (bw-qjxw.2)', () => {
+  const ask = (beadId: string, toolUseId: string, toolName: string, input: Record<string, unknown>): PendingAsk => ({ beadId, sessionId: 's', toolUseId, toolName, input });
+  const bash = ask('bw-run', 't1', 'Bash', { command: 'node --test a.js' });
+  const q = ask('bw-lost', 't2', 'AskUserQuestion', { questions: [{ question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'a', description: '' }] }] });
+
+  test('a pending ask appears under Asking with its bead id, tool and command, before every other group', () => {
+    const nodes = needsYouNodes(model(), [bash]);
+    assert.strictEqual(nodes[0].kind, 'asking');
+    const g = nodes[0] as Extract<(typeof nodes)[number], { kind: 'asking' }>;
+    assert.strictEqual(g.label, 'Asking (1)');
+    assert.strictEqual(g.children.length, 1);
+    assert.match(g.children[0].label, /^bw-run Bash$/);
+    assert.strictEqual(g.children[0].description, 'node --test a.js');
+    assert.strictEqual(g.children[0].contextValue, 'needsyou.asking');
+    assert.deepStrictEqual(g.children[0].ask, { beadId: 'bw-run', toolUseId: 't1' });
+  });
+
+  test('a question shows its first question text', () => {
+    const g = needsYouNodes(model(), [q])[0] as Extract<ReturnType<typeof needsYouNodes>[number], { kind: 'asking' }>;
+    assert.strictEqual(g.children[0].description, 'Which database?');
+    assert.match(g.children[0].label, /^bw-lost AskUserQuestion$/);
+  });
+
+  test('it disappears when answered or when the session is gone: with no pending asks there is no Asking group', () => {
+    const before = needsYouNodes(model(), [bash]);
+    const after = needsYouNodes(model(), []);
+    assert.ok(before.some((n) => n.kind === 'asking'));
+    assert.ok(!after.some((n) => n.kind === 'asking'));
+    assert.deepStrictEqual(after.map((n) => n.id), needsYouNodes(model()).map((n) => n.id));
+  });
+
+  test('two asks from one bead are two entries with distinct tree ids', () => {
+    const g = needsYouNodes(model(), [bash, ask('bw-run', 't9', 'Bash', { command: 'ls' })])[0] as Extract<ReturnType<typeof needsYouNodes>[number], { kind: 'asking' }>;
+    assert.strictEqual(new Set(g.children.map((c) => c.treeId)).size, 2);
+  });
+
+  test('the badge and the status bar count pending asks, and say "asking" in words', () => {
+    const m = model();
+    assert.strictEqual(needsYouBadge(m, 2), m.needsYou.length + 2);
+    assert.strictEqual(statusBarState(m, 0).text, statusBarState(m).text);
+    assert.match(statusBarState(m, 2).text, new RegExp(`· ${m.needsYou.length + 2} need you \\(2 asking\\)$`));
   });
 });

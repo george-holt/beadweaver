@@ -420,10 +420,18 @@ Every `claude -p` a dispatched bead runs (launch, verify retry, resume) also get
   `dispatch-running` or `dispatch-retrying` bead with a `dispatch_session`, re-checked on each snapshot change. It stops
   listening when the session's process ends (deleting the config) or when a bead it saw running no longer is. It holds
   each ask as pending until answered; an ask whose session went away is dropped, and so is a late answer to it.
-- **The answer, until bw-qjxw.2:** a warning notification "Dispatched session (<id>) wants to run <tool>: <command>"
-  with *Allow once* (`allow` with the input unchanged) and *Deny*. Deny — or closing the notification — returns "The
-  Beadweaver user denied <tool>: <command>. Do not retry it; hand off needs-input naming it …". An `AskUserQuestion`
-  is denied at once with a request to hand off `needs-input` with the question (bw-qjxw.2 answers it in a QuickPick).
+- **The answer (bw-qjxw.2; surfaces in [dispatch-views.md §4.11](dispatch-views.md#411-the-asking-group-bw-qjxw2)).** Each
+  pending ask is a Needs You entry under *Asking* and one warning notification "Dispatched session (<id>) wants to run
+  <tool>: <command>" with *Allow once*, *Allow for this session* (Bash and PowerShell only) and *Deny*. **Closing the
+  notification answers nothing** (it used to deny): the ask stays pending, listed under *Asking*, until a button, the
+  entry or the `askTimeoutSeconds` deadline answers it. *Allow once* is `allow` with the input unchanged. *Allow for this
+  session* first shows the command prefix (editable, must be the start of the command), then returns `allow` with
+  `updatedPermissions: [{"type":"addRules","rules":[{"toolName":"<Bash|PowerShell>","ruleContent":"<prefix>:*"}],"behavior":"allow","destination":"session"}]`,
+  which Claude Code holds for the rest of that session (spike bw-pcvv E8). *Deny* returns "The Beadweaver user denied
+  <tool>: <command>. Do not retry it; hand off needs-input naming it …". An `AskUserQuestion` ask is answered with one
+  pick list per question (multi-select honoured, plus *Other…* for free text): `allow` with `updatedInput` = the input plus
+  `answers: {<question text>: <label>}` (spike bw-pcvv E9; several labels are joined with `, `). An answer to an ask that is
+  no longer pending (the session ended, or another surface answered first) sends nothing and says so.
 - **A denial still surfaces as `needs-input`.** The denied call returns its message to the model (the JSON result's
   `permission_denials` lists it); `bw-dispatch.md` tells the session to stop and hand off `needs-input` whose `question`
   names the refused action. There is no dispatcher-side parsing of denials.
@@ -440,6 +448,16 @@ pid) re-listened from the bead's `dispatch_session`, the server re-sent the same
 the session kept running, and 31 s later its tool result was "Beadweaver is not reachable (ENOENT) … hand off needs-input
 naming it"; it handed off `needs-input` naming `node --test smoke.test.js`. Allowlisted `bd show` and the shipped handoff
 script ran without an ask throughout.
+
+**Verified with a real session (bw-qjxw.2, 2026-10-08; Claude Code 2.1.293, Windows 11).** `claude -p` with the launcher's
+real permission flags and ask config, the shipped `permission-server.js`, the real `PermissionBroker` and `AskPrompter`;
+only the VS Code widgets were replaced by a scripted `AskUi` (so the notification, pick list and input box as drawn by VS
+Code were *not* observed in this run). Prompt: run `node -e "console.log(111)"`, then the identical command a second
+time. *Allow for this session* (prefix prefilled `node -e`): one ask reached the host, the broker's answer was
+`{"behavior":"allow",…,"updatedPermissions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"node -e:*"}],"behavior":"allow","destination":"session"}]}`,
+and the session printed `111` twice with `permission_denials: []`. Control, *Allow once*: two asks. `AskUserQuestion` (sqlite
+or postgres): the toast offered *Answer…* and *Deny*, the pick list showed `sqlite | postgres | Other…`, the answer
+`updatedInput.answers = {"Which database should we use?":"postgres"}` reached the session, whose reply was `CHOSEN=postgres`.
 
 bw-napf's original verification, under `dontAsk`, kept for the deny and allow rules it established. Verified against Claude Code 2.1.292 (`claude --help`: `--permission-mode <mode>` choices include
 `dontAsk`; `--allowedTools`/`--disallowedTools` "Comma or space-separated list of tool names";

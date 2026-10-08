@@ -871,3 +871,27 @@ was allowed. On Windows the model often picks PowerShell, so without twins most 
 **Revisit if** Claude Code starts matching one shell's rules against the other's commands, or if a PowerShell form of an
 allowed prefix turns out to let through more than the Bash form does. How Claude Code matches a PowerShell prefix rule
 against a chained command was not tested here.
+
+## The Asking group: a closed notification is not a refusal; a session rule is confirmed, not guessed (2026-10-08, bw-qjxw.2)
+
+**Question.** bw-qjxw.1's responder was a single notification that treated a closed toast as `denied … dismissed`. Real use
+(bw-qjxw.1's e2e) showed a toast leaves the screen after a while and sits in the Notification Center, and *Notifications:
+Clear All* then denied every pending ask. What should answer an ask, and what should "Allow for this session" grant?
+
+**Chosen.**
+- Each pending ask is a durable Needs You entry (group *Asking*, first), removed when answered or when the broker drops it. The
+  notification stays as the attention signal, once per ask (`AskPrompter.sync`), and **closing it answers nothing**. Only a
+  button, the entry, or `askTimeoutSeconds` (when no window is there) ends an ask. The cost: a forgotten ask blocks its session
+  until someone answers it, which the badge, the status bar `(n asking)` and the entry are there to prevent.
+- *Allow for this session* never grants a guessed prefix: an input box shows the prefix (the command's leading words, at most
+  three, stopping at the first path, quote or file name), editable, and it must be the start of the command. Escape grants
+  nothing. Offered for Bash and PowerShell only; other tools get *Allow once* and *Deny*. The rule is
+  `{toolName: <the asking tool>, ruleContent: "<prefix>:*"}` with `destination: "session"`, so it dies with the session.
+- `AskUserQuestion` is answered in a QuickPick per question; *Other…* asks for text; several labels of a multi-select are joined
+  with `, ` (that join is a choice: spike E9 only exercised single labels).
+- `registerDispatchStatus` (status bar, activity-bar badge, `notifyOn` notifications) had been built in bw-bhmc.5 and imported by
+  `extension.ts` but never called, so none of it was live. It is called now, because the badge and status bar must count
+  asks; this also turns on the `notifyOn` notifications bw-bhmc.5 documented.
+
+**Revisit if** users forget asks (add a reminder or a timeout setting for windows that are open), or Claude Code's own matching
+of `Bash(<prefix>:*)` against chained commands lets a confirmed prefix through more than the user read.

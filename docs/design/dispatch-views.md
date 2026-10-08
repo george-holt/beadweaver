@@ -232,6 +232,33 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 | Bead panel (tab): handoff, verify, footprint vs changed files | right column of Dispatch | both. The column is the dispatch summary, and "Open details" opens the existing tab |
 | Drafts panel (tab) | — | keep. Its count goes into Needs you |
 
+### 4.11 The Asking group (bw-qjxw.2)
+
+A dispatched session that needs a permission or a question answered waits for a human (conventions.md,
+[Permissions](conventions.md#permissions-bw-napf)). Needs You shows each such ask as an entry in a first group, **Asking (n)**,
+above every other group, because a live session is blocked on it:
+
+- **Entry:** label `<bead id> <tool>`, description the command (else the file, else the first question), icon
+  `$(comment-discussion)`. The word *Asking* and the icon carry the meaning; the yellow is extra
+  (bd memory `colour-never-the-only-signal`). Click, or the inline *Answer*, opens the answer; the inline *Deny* refuses without a prompt.
+- **Lifetime:** an entry exists while the broker holds the ask. It is removed when the ask is answered (from any surface) and when
+  the session's pipe closes (session ended, or `askTimeoutSeconds` ran out).
+- **Notification:** still raised once per ask as the attention signal, with the same choices. It cannot be withdrawn, so it
+  may outlive the ask: an answer to it then sends nothing and shows "<id>: the session is no longer waiting for that answer;
+  nothing was sent." **Closing it, or Notifications: Clear All, answers nothing**; the entry remains.
+- **Prompt wording:** *Allow once* · *Allow for this session* · *Deny*. The last two shell options never grant silently: after
+  *Allow for this session* an input box shows "Allow <tool> commands starting with this, for this session only. Claude Code
+  will not ask again for them." with the prefix prefilled (the command's leading words, at most three, stopping at the first
+  path, quote or file name). The text must be the start of the command; Escape grants nothing. Tools other than Bash and
+  PowerShell offer only *Allow once* and *Deny*. An `AskUserQuestion` ask's notification offers *Answer…* and *Deny*; *Answer…* opens
+  one QuickPick per question (multi-select for `multiSelect`, always with a final *Other…* that asks for free text); Escape on
+  any of them sends nothing.
+- **Counts:** the Needs You badge and the status bar count pending asks with the other needs-you entries; the status bar names
+  them in words: `$(pulse) 1/3 · 0 held · 2 need you (1 asking)`.
+
+Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the choices and the decisions sent),
+`dispatchTrees.ts` (the tree), `dispatchStatus.ts` (badge, status bar).
+
 ## 5. Design-level adjustments for VS Code
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
@@ -419,6 +446,7 @@ item and notifications (`dispatchStatus.ts`), `Answer Question…` (InputBox →
 `beadweaver.notifications.notifyOn`. The tree shows exactly `model.needsYou` plus a no-criteria summary; *stalled*
 and *merged, criteria not confirmed* stayed in the Inbox tab at first, which bw-aujf folded into the model (next
 paragraph).
+**Built (bw-qjxw.2):** the *Asking* group ([§4.11](#411-the-asking-group-bw-qjxw2)), `askPrompt.ts`, `Answer`/`Deny` on its entries, and pending asks in the badge and the status bar. `registerDispatchStatus` was imported but never called until this bead, so the status bar item, the badge and the `notifyOn` notifications bw-bhmc.5 describes became live here.
 **Built (bw-aujf):** *stalled* (the StallMonitor's answer, carried on the snapshot as `stalledIds`) and
 *merged, criteria not confirmed* (`META_MERGED_UNVERIFIED`) are now `NeedsYouKind`s like any other — in
 `model.needsYou`, the tree, the badge and `notifyOn`'s enum (not its default, matching *stale* and *gate-label*).

@@ -152,6 +152,16 @@
         "icon": "$(comment-discussion)"
       },
       {
+        "command": "beadweaver.answerAsk",
+        "title": "Beadweaver: Answer Session's Ask…",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "beadweaver.denyAsk",
+        "title": "Beadweaver: Deny Session's Ask",
+        "icon": "$(close)"
+      },
+      {
         "command": "beadweaver.mergeBead",
         "title": "Beadweaver: Merge",
         "icon": "$(git-merge)"
@@ -386,6 +396,14 @@
     ],
     "menus": {
       "commandPalette": [
+        {
+          "command": "beadweaver.answerAsk",
+          "when": "false"
+        },
+        {
+          "command": "beadweaver.denyAsk",
+          "when": "false"
+        },
         {
           "command": "beadweaver.openBead",
           "when": "false"
@@ -633,6 +651,16 @@
           "command": "beadweaver.closeIssue",
           "when": "view == beadweaver.issues && viewItem == issue.open",
           "group": "2_act@3"
+        },
+        {
+          "command": "beadweaver.answerAsk",
+          "when": "view == beadweaver.needsYou && viewItem == needsyou.asking",
+          "group": "inline@1"
+        },
+        {
+          "command": "beadweaver.denyAsk",
+          "when": "view == beadweaver.needsYou && viewItem == needsyou.asking",
+          "group": "inline@2"
         },
         {
           "command": "beadweaver.answerQuestion",

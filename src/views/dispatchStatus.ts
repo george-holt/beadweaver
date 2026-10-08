@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { DispatchModel, NeedsYouEntry } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
+import { AskSource } from './dispatchTrees';
 import { needsYouBadge, newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
 
 /** Until the Dispatch panel exists (bw-bhmc.7), a click on the status bar item opens the Queue tree. */
@@ -13,6 +14,8 @@ export interface StatusDeps {
   /** `beadweaver.notifications.notifyOn`, read at each change. */
   notifyOn(): unknown;
   notify(message: string, entry: NeedsYouEntry): void;
+  /** Pending asks of dispatched sessions: counted in the badge and the status bar (bw-qjxw.2). */
+  asks?: AskSource;
 }
 
 /** The status bar item, the badge and the notifications, all re-derived from the store's model on each change. */
@@ -29,13 +32,14 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
       previous = undefined;
       return;
     }
-    const s = statusBarState(model);
+    const asking = deps.asks?.pending().length ?? 0;
+    const s = statusBarState(model, asking);
     item.text = s.text;
     item.tooltip = s.tooltip;
     item.backgroundColor = s.warning ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
-    const n = needsYouBadge(model);
-    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} bead${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} you` } : undefined);
+    const n = needsYouBadge(model, asking);
+    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} bead${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} you${asking > 0 ? ` (${asking} asking)` : ''}` } : undefined);
     raise(model);
   };
 
@@ -48,9 +52,11 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
   };
 
   const sub = deps.store.onDidChange(render);
+  const asksSub = deps.asks?.onDidChange(render);
   render();
   return new vscode.Disposable(() => {
     sub.dispose();
+    asksSub?.();
     item.dispose();
   });
 }

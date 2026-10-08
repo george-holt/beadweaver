@@ -60,3 +60,4 @@ line here whenever you add an entry. The standing reference is
 - [Clean install: isolate dispatched sessions from ~/.claude, detect the rest (2026-10-07, bw-jmec)](process.md#clean-install-isolate-dispatched-sessions-from-claude-detect-the-rest-2026-10-07-bw-jmec)
 - [Dispatched sessions ask the human through a permission-prompt MCP tool, not by refusal alone (2026-10-07, bw-pcvv)](process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv)
 - [The bead-workflow kit is project-owned and installed per repo (2026-10-07, bw-ftxd)](process.md#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd)
+- [The Asking group: a closed notification is not a refusal; a session rule is confirmed, not guessed (2026-10-08, bw-qjxw.2)](process.md#the-asking-group-a-closed-notification-is-not-a-refusal-a-session-rule-is-confirmed-not-guessed-2026-10-08-bw-qjxw2)

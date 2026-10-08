@@ -1,0 +1,202 @@
+/**
+ * What a dispatched session's pending ask offers the human, and what the session receives back (bw-qjxw.2;
+ * docs/design/dispatch-views.md "Asking"). The broker holds the ask; the Needs You tree shows it as a durable entry;
+ * this module answers it, from a notification (the attention signal) or from that entry. Closing a notification
+ * answers nothing: only a button or a pick refuses or allows. No `vscode` import: the UI is `AskUi`.
+ */
+
+import { AskDecision, PendingAsk, denial } from '../dispatch/permissionBroker';
+
+/** The few prompts an ask needs, so the logic is tested without a host. Labels in, a label (or text) out; undefined is cancelled. */
+export interface AskUi {
+  warn(message: string, ...buttons: string[]): PromiseLike<string | undefined>;
+  info(message: string): void;
+  pickOne(placeHolder: string, labels: string[]): PromiseLike<string | undefined>;
+  pickMany(placeHolder: string, labels: string[]): PromiseLike<string[] | undefined>;
+  /** `validate` returns an error message, or undefined when the text is acceptable. */
+  input(prompt: string, value: string, validate: (value: string) => string | undefined): PromiseLike<string | undefined>;
+}
+
+export interface AskAnswerer {
+  answer(beadId: string, toolUseId: string, decision: AskDecision): boolean;
+}
+
+const ALLOW_ONCE = 'Allow once';
+const ALLOW_SESSION = 'Allow for this session';
+const DENY = 'Deny';
+const ANSWER = 'Answer…';
+const OTHER = 'Other…';
+const SHELL_TOOLS: readonly string[] = ['Bash', 'PowerShell'];
+
+export interface AskQuestion {
+  question: string;
+  multiSelect: boolean;
+  options: Array<{ label: string }>;
+}
+
+/** The questions of an AskUserQuestion input, or undefined when it is not that shape. */
+export function parseQuestions(input: Record<string, unknown>): AskQuestion[] | undefined {
+  const raw = input.questions;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return undefined;
+  }
+  const out: AskQuestion[] = [];
+  for (const q of raw as Array<Record<string, unknown>>) {
+    if (typeof q?.question !== 'string' || !Array.isArray(q.options)) {
+      return undefined;
+    }
+    const options = (q.options as Array<Record<string, unknown>>).filter((o) => typeof o?.label === 'string').map((o) => ({ label: o.label as string }));
+    out.push({ question: q.question, multiSelect: q.multiSelect === true, options });
+  }
+  return out;
+}
+
+const isQuestion = (ask: PendingAsk): boolean => ask.toolName === 'AskUserQuestion' && parseQuestions(ask.input) !== undefined;
+
+/** What the session wants, in one line: its command, else its file, else its first question, else its input. */
+export function askSubject(ask: PendingAsk): string {
+  const { command, file_path: file } = ask.input;
+  const first = isQuestion(ask) ? parseQuestions(ask.input)![0].question : undefined;
+  const what = typeof command === 'string' ? command : typeof file === 'string' ? file : first ?? JSON.stringify(ask.input);
+  return what.length > 200 ? `${what.slice(0, 199)}…` : what;
+}
+
+/** The command's leading words, up to three, stopping at the first that looks like a path, a quote or a file: the part a rule should cover. */
+export function defaultPrefix(command: string): string {
+  const words = command.trim().split(/\s+/);
+  const keep: string[] = [];
+  for (const w of words.slice(0, 3)) {
+    if (keep.length > 0 && /[\\/"'`$;|&<>()]|\.\w+$/.test(w)) {
+      break;
+    }
+    keep.push(w);
+  }
+  return keep.join(' ');
+}
+
+/** Allow, and have Claude Code hold a prefix rule for the rest of the session (spike bw-pcvv E8). */
+export function sessionAllow(ask: PendingAsk, prefix: string): AskDecision {
+  return {
+    behavior: 'allow',
+    updatedInput: ask.input,
+    updatedPermissions: [{ type: 'addRules', rules: [{ toolName: ask.toolName, ruleContent: `${prefix}:*` }], behavior: 'allow', destination: 'session' }],
+  };
+}
+
+export class AskPrompter {
+  private readonly raised = new Set<string>();
+
+  constructor(
+    private readonly broker: AskAnswerer,
+    private readonly ui: AskUi,
+  ) {}
+
+  /** Raise a notification for each pending ask not raised before; forget asks that are gone. A closed notification is not raised again. */
+  sync(pending: readonly PendingAsk[]): void {
+    const keys = new Set(pending.map(keyOf));
+    for (const k of [...this.raised]) {
+      if (!keys.has(k)) {
+        this.raised.delete(k);
+      }
+    }
+    for (const ask of pending) {
+      if (!this.raised.has(keyOf(ask))) {
+        this.raised.add(keyOf(ask));
+        void this.raise(ask);
+      }
+    }
+  }
+
+  /** The attention signal: a notification with the buttons. Closing it answers nothing; the Needs You entry stays. */
+  async raise(ask: PendingAsk): Promise<void> {
+    const who = `Dispatched session (${ask.beadId})`;
+    if (isQuestion(ask)) {
+      const pick = await this.ui.warn(`${who} asks: ${askSubject(ask)}`, ANSWER, DENY);
+      if (pick === ANSWER) {
+        await this.respond(ask);
+      } else if (pick === DENY) {
+        await this.deny(ask);
+      }
+      return;
+    }
+    const buttons = this.actions(ask);
+    const grant = buttons.includes(ALLOW_SESSION) ? ` "${ALLOW_SESSION}" lets it run commands starting with a prefix you confirm.` : '';
+    const pick = await this.ui.warn(`${who} wants to run ${ask.toolName}: ${askSubject(ask)}${grant}`, ...buttons);
+    if (pick !== undefined) {
+      await this.act(ask, pick);
+    }
+  }
+
+  /** From the Needs You entry: the same choices in a pick list, or the questions one by one. Cancelling answers nothing. */
+  async respond(ask: PendingAsk): Promise<void> {
+    const questions = isQuestion(ask) ? parseQuestions(ask.input) : undefined;
+    if (questions) {
+      await this.askQuestions(ask, questions);
+      return;
+    }
+    const pick = await this.ui.pickOne(`${ask.beadId} wants to run ${ask.toolName}: ${askSubject(ask)}`, this.actions(ask));
+    if (pick !== undefined) {
+      await this.act(ask, pick);
+    }
+  }
+
+  async deny(ask: PendingAsk): Promise<void> {
+    this.send(ask, denial(ask, 'denied'));
+  }
+
+  private actions(ask: PendingAsk): string[] {
+    return SHELL_TOOLS.includes(ask.toolName) && typeof ask.input.command === 'string' ? [ALLOW_ONCE, ALLOW_SESSION, DENY] : [ALLOW_ONCE, DENY];
+  }
+
+  private async act(ask: PendingAsk, pick: string): Promise<void> {
+    if (pick === DENY) {
+      await this.deny(ask);
+    } else if (pick === ALLOW_ONCE) {
+      this.send(ask, { behavior: 'allow', updatedInput: ask.input });
+    } else if (pick === ALLOW_SESSION) {
+      const command = String(ask.input.command ?? '').trim();
+      const prefix = await this.ui.input(
+        `Allow ${ask.toolName} commands starting with this, for this session only. Claude Code will not ask again for them.`,
+        defaultPrefix(command),
+        (v) => (v.trim() === '' ? 'The prefix cannot be empty.' : command.startsWith(v.trim()) ? undefined : 'The prefix must be the start of the command.'),
+      );
+      if (prefix !== undefined) {
+        this.send(ask, sessionAllow(ask, prefix.trim()));
+      }
+    }
+  }
+
+  private async askQuestions(ask: PendingAsk, questions: AskQuestion[]): Promise<void> {
+    const answers: Record<string, string> = {};
+    for (const q of questions) {
+      const labels = [...q.options.map((o) => o.label), OTHER];
+      const chosen = q.multiSelect ? await this.ui.pickMany(q.question, labels) : await this.ui.pickOne(q.question, labels);
+      if (chosen === undefined) {
+        return;
+      }
+      const picked = Array.isArray(chosen) ? chosen : [chosen];
+      const parts: string[] = [];
+      for (const label of picked) {
+        if (label !== OTHER) {
+          parts.push(label);
+          continue;
+        }
+        const text = await this.ui.input(q.question, '', (v) => (v.trim() === '' ? 'Type an answer.' : undefined));
+        if (text === undefined) {
+          return;
+        }
+        parts.push(text.trim());
+      }
+      answers[q.question] = parts.join(', ');
+    }
+    this.send(ask, { behavior: 'allow', updatedInput: { ...ask.input, answers } });
+  }
+
+  private send(ask: PendingAsk, decision: AskDecision): void {
+    if (!this.broker.answer(ask.beadId, ask.toolUseId, decision)) {
+      this.ui.info(`${ask.beadId}: the session is no longer waiting for that answer; nothing was sent.`);
+    }
+  }
+}
+
+const keyOf = (ask: PendingAsk): string => `${ask.beadId}\0${ask.toolUseId}`;

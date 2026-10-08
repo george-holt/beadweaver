@@ -6,6 +6,8 @@
  */
 
 import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind } from '../dispatch/model/dispatch';
+import { PendingAsk } from '../dispatch/permissionBroker';
+import { askSubject } from './askPrompt';
 import { BeadNode, Icon } from './dispatchTreeModel';
 
 export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
@@ -53,10 +55,49 @@ export interface SummaryNode {
   tooltip: string;
 }
 
-export type NeedsYouNode = GroupNode | SummaryNode;
+/** One pending ask of a dispatched session (bw-qjxw.2): a durable entry the notification cannot be, since a toast cannot be withdrawn. */
+export interface AskNode extends BeadNode {
+  /** Unique in the tree: a bead can have more than one ask pending. */
+  treeId: string;
+  ask: { beadId: string; toolUseId: string };
+}
 
-/** One group per kind that has entries, in the model's order, then a summary of beads with no acceptance criteria. */
-export function needsYouNodes(model: DispatchModel): NeedsYouNode[] {
+/** The "Asking" group: sessions blocked on a human right now, so it comes before every other group. */
+export interface AskingGroupNode {
+  kind: 'asking';
+  id: string;
+  label: string;
+  children: AskNode[];
+  icon: string;
+  color?: string;
+}
+
+export type NeedsYouNode = GroupNode | SummaryNode | AskingGroupNode;
+
+function askingGroup(asks: readonly PendingAsk[]): AskingGroupNode {
+  return {
+    kind: 'asking',
+    id: 'needsyou.asking',
+    label: `Asking (${asks.length})`,
+    icon: 'comment-discussion',
+    color: 'charts.yellow',
+    children: asks.map((a) => ({
+      id: a.beadId,
+      treeId: `needsyou.asking:${a.beadId}:${a.toolUseId}`,
+      ask: { beadId: a.beadId, toolUseId: a.toolUseId },
+      label: `${a.beadId} ${a.toolName}`,
+      description: askSubject(a),
+      tooltip: `${a.beadId} is waiting for you: ${a.toolName} ${askSubject(a)}
+Click to answer. A closed notification does not answer it.`,
+      contextValue: 'needsyou.asking',
+      icon: 'comment-discussion',
+      color: 'charts.yellow',
+    })),
+  };
+}
+
+/** Pending asks first (Asking), then one group per kind that has entries, in the model's order, then a summary of beads with no acceptance criteria. */
+export function needsYouNodes(model: DispatchModel, asks: readonly PendingAsk[] = []): NeedsYouNode[] {
   const items = new Map(model.items.map((i) => [i.id, i]));
   const groups: GroupNode[] = [];
   for (const entry of model.needsYou) {
@@ -71,7 +112,7 @@ export function needsYouNodes(model: DispatchModel): NeedsYouNode[] {
   for (const g of groups) {
     g.label = `${PRESENTATION[g.needsYouKind].label} (${g.children.length})`;
   }
-  const nodes: NeedsYouNode[] = [...groups];
+  const nodes: NeedsYouNode[] = [...(asks.length > 0 ? [askingGroup(asks)] : []), ...groups];
   if (model.ledger.noCriteria > 0) {
     const n = model.ledger.noCriteria;
     nodes.push({
@@ -98,8 +139,8 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem): BeadNode {
   };
 }
 
-/** The activity-bar badge: how many beads need a human. Eligible work never counts. */
-export const needsYouBadge = (model: DispatchModel): number => model.needsYou.length;
+/** The activity-bar badge: how many beads need a human, and how many pending asks. Eligible work never counts. */
+export const needsYouBadge = (model: DispatchModel, asking = 0): number => model.needsYou.length + asking;
 
 export interface StatusBarState {
   text: string;
@@ -108,16 +149,18 @@ export interface StatusBarState {
   warning: boolean;
 }
 
-/** `$(pulse) n/cap · n held · n need you`; "held" is the hatched states: held, but not in a live session (§4.1). */
-export function statusBarState(model: DispatchModel): StatusBarState {
+/** `$(pulse) n/cap · n held · n need you`; "held" is the hatched states: held, but not in a live session (§4.1). Pending asks count as needing you, and are named in words: `(n asking)`. */
+export function statusBarState(model: DispatchModel, asking = 0): StatusBarState {
   const { ledger } = model;
   const s = ledger.byState;
   const held = s['session-lost'] + s['needs-input'] + s.failed + s['awaiting-merge'] + s.yours;
   const waiting = model.queue.length;
   const warning = ledger.free > 0 && waiting > 0;
+  const need = model.needsYou.length + asking;
+  const asks = asking > 0 ? ` (${asking} asking)` : '';
   return {
-    text: `$(pulse) ${ledger.slotsUsed}/${ledger.cap} · ${held} held · ${model.needsYou.length} need you`,
-    tooltip: `${ledger.slotsUsed} of ${ledger.cap} slots in use, ${held} held without a live session, ${model.needsYou.length} need you.${
+    text: `$(pulse) ${ledger.slotsUsed}/${ledger.cap} · ${held} held · ${need} need you${asks}`,
+    tooltip: `${ledger.slotsUsed} of ${ledger.cap} slots in use, ${held} held without a live session, ${need} need you${asks}.${
       warning ? ` ${ledger.free} slot${ledger.free === 1 ? ' is' : 's are'} idle while ${waiting} eligible bead${waiting === 1 ? ' waits' : 's wait'}.` : ''
     }`,
     warning,

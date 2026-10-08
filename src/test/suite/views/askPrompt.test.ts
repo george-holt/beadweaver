@@ -1,0 +1,245 @@
+import * as assert from 'assert';
+import { AskDecision, PendingAsk } from '../../../dispatch/permissionBroker';
+import { AskPrompter, AskUi, askSubject, defaultPrefix, parseQuestions, sessionAllow } from '../../../views/askPrompt';
+
+// bw-qjxw.2: what a pending ask offers the human and what the session receives back. No VS Code host: the UI is a fake.
+
+const bash = (command: string, id = 'toolu_1'): PendingAsk => ({ beadId: 'bw-a', sessionId: 's', toolUseId: id, toolName: 'Bash', input: { command } });
+const QUESTION_INPUT = {
+  questions: [
+    { question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'sqlite', description: 'file' }, { label: 'postgres', description: 'server' }] },
+    { question: 'Which checks?', header: 'Checks', multiSelect: true, options: [{ label: 'lint', description: '' }, { label: 'unit', description: '' }, { label: 'e2e', description: '' }] },
+  ],
+};
+const question = (): PendingAsk => ({ beadId: 'bw-q', sessionId: 's', toolUseId: 'toolu_q', toolName: 'AskUserQuestion', input: QUESTION_INPUT });
+
+class FakeBroker {
+  sent: Array<{ beadId: string; toolUseId: string; decision: AskDecision }> = [];
+  stale = false;
+  answer(beadId: string, toolUseId: string, decision: AskDecision): boolean {
+    if (this.stale) {
+      return false;
+    }
+    this.sent.push({ beadId, toolUseId, decision });
+    return true;
+  }
+}
+
+/** Scripted answers, consumed in order per kind of prompt; records what was shown. */
+class FakeUi implements AskUi {
+  shown: string[] = [];
+  infos: string[] = [];
+  warnPicks: Array<string | undefined> = [];
+  oneLabels: Array<string | undefined> = [];
+  manyLabels: Array<string[] | undefined> = [];
+  inputs: Array<string | undefined> = [];
+  async warn(message: string, ...buttons: string[]): Promise<string | undefined> {
+    this.shown.push(`warn:${message}|${buttons.join(',')}`);
+    return this.warnPicks.shift();
+  }
+  info(message: string): void {
+    this.infos.push(message);
+  }
+  async pickOne(placeHolder: string, labels: string[]): Promise<string | undefined> {
+    this.shown.push(`one:${placeHolder}|${labels.join(',')}`);
+    return this.oneLabels.shift();
+  }
+  async pickMany(placeHolder: string, labels: string[]): Promise<string[] | undefined> {
+    this.shown.push(`many:${placeHolder}|${labels.join(',')}`);
+    return this.manyLabels.shift();
+  }
+  async input(prompt: string, value: string, validate: (v: string) => string | undefined): Promise<string | undefined> {
+    this.shown.push(`input:${prompt}|${value}`);
+    const v = this.inputs.shift();
+    return v === undefined ? undefined : (validate(v) ? undefined : v);
+  }
+}
+
+const setup = () => {
+  const broker = new FakeBroker();
+  const ui = new FakeUi();
+  return { broker, ui, prompter: new AskPrompter(broker, ui) };
+};
+
+suite('sessionAllow (bw-qjxw.2)', () => {
+  test('the JSON shape Claude Code holds for the session: addRules, allow, destination session, a prefix rule naming the same tool', () => {
+    assert.deepStrictEqual(sessionAllow(bash('node --test t.js'), 'node --test'), {
+      behavior: 'allow',
+      updatedInput: { command: 'node --test t.js' },
+      updatedPermissions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'node --test:*' }], behavior: 'allow', destination: 'session' }],
+    });
+  });
+
+  test('a PowerShell ask names PowerShell', () => {
+    const ps: PendingAsk = { ...bash('Get-ChildItem x'), toolName: 'PowerShell' };
+    const d = sessionAllow(ps, 'Get-ChildItem') as { updatedPermissions: Array<{ rules: Array<{ toolName: string }> }> };
+    assert.strictEqual(d.updatedPermissions[0].rules[0].toolName, 'PowerShell');
+  });
+});
+
+suite('defaultPrefix', () => {
+  test('keeps leading words up to the first path, quote or extension, at most three', () => {
+    assert.strictEqual(defaultPrefix('node --test src/a.test.js'), 'node --test');
+    assert.strictEqual(defaultPrefix('npm run test'), 'npm run test');
+    assert.strictEqual(defaultPrefix('npm run test:unit -- --grep x'), 'npm run test:unit');
+    assert.strictEqual(defaultPrefix('git commit -m "x"'), 'git commit -m');
+    assert.strictEqual(defaultPrefix('./run.sh now'), './run.sh now');
+  });
+});
+
+suite('askSubject / parseQuestions', () => {
+  test('a command, else a file, else the first question, else the input', () => {
+    assert.strictEqual(askSubject(bash('ls')), 'ls');
+    assert.strictEqual(askSubject({ ...bash('x'), toolName: 'Edit', input: { file_path: 'a/b.ts' } }), 'a/b.ts');
+    assert.strictEqual(askSubject(question()), 'Which database?');
+  });
+
+  test('parseQuestions reads the AskUserQuestion input and rejects other shapes', () => {
+    assert.deepStrictEqual(parseQuestions(QUESTION_INPUT)?.map((q) => [q.question, q.multiSelect, q.options.map((o) => o.label)]), [
+      ['Which database?', false, ['sqlite', 'postgres']],
+      ['Which checks?', true, ['lint', 'unit', 'e2e']],
+    ]);
+    assert.strictEqual(parseQuestions({ questions: [] }), undefined);
+    assert.strictEqual(parseQuestions({}), undefined);
+  });
+});
+
+suite('AskPrompter: permission asks', () => {
+  test('Allow once answers allow with the original input', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.warnPicks = ['Allow once'];
+    await prompter.raise(bash('node t.js'));
+    assert.deepStrictEqual(broker.sent, [{ beadId: 'bw-a', toolUseId: 'toolu_1', decision: { behavior: 'allow', updatedInput: { command: 'node t.js' } } }]);
+  });
+
+  test('the toast offers the three buttons and names the command', async () => {
+    const { ui, prompter } = setup();
+    await prompter.raise(bash('node t.js'));
+    assert.match(ui.shown[0], /^warn:.*bw-a.*node t\.js.*\|Allow once,Allow for this session,Deny$/);
+  });
+
+  test('Allow for this session shows the prefix for editing before granting it', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.warnPicks = ['Allow for this session'];
+    ui.inputs = ['node --test'];
+    await prompter.raise(bash('node --test t.js'));
+    assert.match(ui.shown[1], /^input:.*\|node --test$/);
+    assert.deepStrictEqual(broker.sent[0].decision, sessionAllow(bash('node --test t.js'), 'node --test'));
+  });
+
+  test('a prefix that is not a prefix of the command, or is empty, is refused by the input and nothing is sent', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.warnPicks = ['Allow for this session'];
+    ui.inputs = ['rm'];
+    await prompter.raise(bash('node t.js'));
+    assert.deepStrictEqual(broker.sent, []);
+    ui.warnPicks = ['Allow for this session'];
+    ui.inputs = [' '];
+    await prompter.raise(bash('node t.js'));
+    assert.deepStrictEqual(broker.sent, []);
+  });
+
+  test('a tool that is not a shell offers no session rule', async () => {
+    const { ui, prompter } = setup();
+    await prompter.raise({ ...bash('x'), toolName: 'Edit', input: { file_path: 'a.ts' } });
+    assert.match(ui.shown[0], /\|Allow once,Deny$/);
+  });
+
+  test('Deny sends a denial the model can quote', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.warnPicks = ['Deny'];
+    await prompter.raise(bash('rm -rf x'));
+    const d = broker.sent[0].decision;
+    assert.strictEqual(d.behavior, 'deny');
+    assert.match((d as { message: string }).message, /denied Bash: rm -rf x/);
+  });
+
+  test('closing the toast answers nothing: the ask stays pending', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.warnPicks = [undefined];
+    await prompter.raise(bash('node t.js'));
+    assert.deepStrictEqual(broker.sent, []);
+    assert.deepStrictEqual(ui.infos, []);
+  });
+
+  test('an answer to a stale toast (the session is gone) sends nothing and says so', async () => {
+    const { broker, ui, prompter } = setup();
+    broker.stale = true;
+    ui.warnPicks = ['Allow once'];
+    await prompter.raise(bash('node t.js'));
+    assert.deepStrictEqual(broker.sent, []);
+    assert.strictEqual(ui.infos.length, 1);
+    assert.match(ui.infos[0], /bw-a.*no longer waiting.*nothing was sent/);
+  });
+
+  test('respond (from the Needs You entry) offers the same choices in a pick list', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.oneLabels = ['Allow once'];
+    await prompter.respond(bash('node t.js'));
+    assert.match(ui.shown[0], /^one:.*\|Allow once,Allow for this session,Deny$/);
+    assert.strictEqual(broker.sent[0].decision.behavior, 'allow');
+  });
+
+  test('deny (from the entry menu) refuses without a prompt', async () => {
+    const { broker, ui, prompter } = setup();
+    await prompter.deny(bash('node t.js'));
+    assert.deepStrictEqual(ui.shown, []);
+    assert.strictEqual(broker.sent[0].decision.behavior, 'deny');
+  });
+});
+
+suite('AskPrompter: AskUserQuestion', () => {
+  test('one pick list per question (multi-select honoured); the answers are keyed by question text', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.oneLabels = ['postgres'];
+    ui.manyLabels = [['lint', 'e2e']];
+    await prompter.respond(question());
+    assert.match(ui.shown[0], /^one:Which database\?.*\|sqlite,postgres,Other…$/);
+    assert.match(ui.shown[1], /^many:Which checks\?.*\|lint,unit,e2e,Other…$/);
+    assert.deepStrictEqual(broker.sent[0].decision, {
+      behavior: 'allow',
+      updatedInput: { ...QUESTION_INPUT, answers: { 'Which database?': 'postgres', 'Which checks?': 'lint, e2e' } },
+    });
+  });
+
+  test('Other… asks for free text and sends it as the answer', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.oneLabels = ['Other…'];
+    ui.inputs = ['mysql'];
+    ui.manyLabels = [['unit']];
+    await prompter.respond(question());
+    const d = broker.sent[0].decision as unknown as { updatedInput: { answers: Record<string, string> } };
+    assert.strictEqual(d.updatedInput.answers['Which database?'], 'mysql');
+  });
+
+  test('cancelling any question sends nothing', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.oneLabels = ['sqlite'];
+    ui.manyLabels = [undefined];
+    await prompter.respond(question());
+    assert.deepStrictEqual(broker.sent, []);
+  });
+
+  test('the toast for a question has one button, Answer…, which opens the questions', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.warnPicks = ['Answer…'];
+    ui.oneLabels = ['sqlite'];
+    ui.manyLabels = [['unit']];
+    await prompter.raise(question());
+    assert.match(ui.shown[0], /^warn:.*Which database\?.*\|Answer…,Deny$/);
+    assert.strictEqual(broker.sent.length, 1);
+  });
+});
+
+suite('AskPrompter.sync', () => {
+  test('each pending ask raises once, even after its toast is closed; it can raise again only after it left and came back', async () => {
+    const { ui, prompter } = setup();
+    const a = bash('a');
+    await prompter.sync([a]);
+    await prompter.sync([a]);
+    assert.strictEqual(ui.shown.length, 1);
+    await prompter.sync([]);
+    await prompter.sync([a]);
+    assert.strictEqual(ui.shown.length, 2);
+  });
+});
