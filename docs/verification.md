@@ -90,6 +90,13 @@ generic "cite your sources" gets rationalized:
   anything reaches it. If no such path exists yet, that is a legitimate
   state, but it must be named in the close reason *and* filed as its own bead
   before closing.
+- **"X was not verified"** (a close reason says a check was NOT run, NOT
+  checked, or left for a real window, a real session or a human) → the same
+  line names where that check now lives: a bead id that carries it (an open
+  bead, or a harness scenario in bw-qjzn), or `accepted residual: <why>`.
+  A bare "NOT verified" is a check nobody owns. It resurfaces later as an
+  attended run the human has to drive. About 55 of 160 closed beads carried
+  one when this was audited ([bw-yvkc](decisions/process.md#a-not-verified-line-names-its-carrier-2026-10-08-bw-yvkc)).
 
 Cost: seconds per claim. This is the part that is always on.
 
@@ -152,6 +159,7 @@ reporting it.
 | release only with a written checkpoint | global `bd-session-release.js` refuses missing fields | enforced |
 | citation requirement stated at bead start | `/bead <id>` shows the bead and restates §1, §2, §4 and the trigger classes | enforced when the command is used; a session that starts a bead by hand gets nothing |
 | reachability citation before closing a capability bead | §2, "X is built" | prose only; residual |
+| a "not verified" line names its carrier or says accepted residual | §2, "X was not verified" | prose only; residual |
 | independent pass has a fixed output shape | `independent-check` agent template | enforced by the template's required output |
 | independent pass *happens* on trigger classes | — | not gated; a gate on a `verified-by` field would enforce the field, not the verification |
 | the pass is *correct* | — | residual |

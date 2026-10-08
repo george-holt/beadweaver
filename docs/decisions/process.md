@@ -1020,3 +1020,14 @@ over refusing: refusing would leave junctioned worktrees to accumulate. Test: sc
 
 **Residual:** a link created between the unlink pass and the git removal is not covered; nothing else touches a closed
 bead's worktree in that window.
+
+## A "not verified" line names its carrier (2026-10-08, bw-yvkc)
+
+An audit of the store on 2026-10-08 found about 55 of 160 closed beads whose close reason marked a real-window or
+real-session check as NOT verified, mostly with nothing carrying it (bw-yuhg was even closed with its one check still
+"Remaining"). Those checks did not go away: they came back as attended runs the human drove one at a time, the
+single-threaded pattern that cost most of 2026-10-08 (bw-avqu, bw-jhqc, bw-jkfq). Rule ([verification.md
+§2](../verification.md#2-the-citation-requirement-every-bead-always)): a "not verified" line names a carrying bead or
+harness scenario, or says `accepted residual: <why>`. The backlog was triaged in bw-yvkc: settled-by-use checks
+accepted, risky ones moved to bw-qjzn as unattended harness scenarios. Not enforced by a hook: the close guard reads
+only branch reachability, and parsing free text for "not verified" would enforce wording, not ownership.
