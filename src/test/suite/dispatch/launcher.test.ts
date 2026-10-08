@@ -634,6 +634,27 @@ suite('Launcher.resume (bw-rdcs.8)', () => {
   });
 });
 
+suite('legacy-slung beads (bw-buck)', () => {
+  const legacy = { dispatch_sling: '2026-10-06T05:44:00.000Z/r1', git_worktree_path: '/wt/bw-a' };
+  const expected = /slung before session tracking.*Relaunch.*fresh session/;
+  test('connect and resume name the cause and the next step for a bead with a sling record but no session', async () => {
+    const mk = () => {
+      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { ...legacy } })]);
+      return new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces());
+    };
+    const c = await mk().connect('bw-a');
+    assert.ok(!c.connected && c.reason === 'no-session' && expected.test(c.message), JSON.stringify(c));
+    const r = await mk().resume('bw-a', 'answer', 'x');
+    assert.ok(!r.resumed && r.reason === 'no-session' && expected.test(r.message), JSON.stringify(r));
+  });
+
+  test('a bead never slung keeps the plain message', async () => {
+    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { git_worktree_path: '/wt' } })]);
+    const c = await new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces()).connect('bw-a');
+    assert.ok(!c.connected && /records no resumable session/.test(c.message) && !/before session tracking/.test(c.message), JSON.stringify(c));
+  });
+});
+
 suite('Launcher.connect (bw-rdcs.8)', () => {
   const meta = { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a' };
   test('AC3: opens claude --resume <session> in a visible terminal in the worktree and writes nothing at all', async () => {

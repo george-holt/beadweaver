@@ -151,6 +151,13 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.deepStrictEqual([a.started, b.started, c.started, a.log, b.log, c.log], [[], [], [], [], [], []]);
   });
 
+  test('a legacy-slung bead (sling record, no session) is refused with the cause and the next step (bw-buck)', async () => {
+    const { deps, started } = setup(failedBead({ meta: { [META_DISPATCH_SESSION]: '', dispatch_sling: '2026-10-06T05:44:00.000Z/r1' } }));
+    const r = await retryFailedVerify('bw-a', deps);
+    assert.ok(r.retried === false && r.reason === 'no-session' && /slung before session tracking.*Relaunch.*fresh session/.test(r.message), JSON.stringify(r));
+    assert.deepStrictEqual(started, []);
+  });
+
   test('AC4: the count is recorded, the bead goes failed -> retrying (add before remove), and only then the session starts', async () => {
     const { deps, log, issue } = setup(failedBead());
     await retryFailedVerify('bw-a', deps);

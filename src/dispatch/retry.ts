@@ -1,7 +1,7 @@
 /** Retry a failed verify in the same session (docs/design/conventions.md#retry-bw-rdcs5). No `vscode` import. */
 
 import { IssueBackend } from '../backend/types';
-import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_RETRY_COUNT, META_VERIFY } from './conventions';
+import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_RETRY_COUNT, noSessionMessage, META_VERIFY } from './conventions';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
 
@@ -62,7 +62,7 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
   }
   const session = text(meta[META_DISPATCH_SESSION]);
   if (!SESSION_ID.test(session)) {
-    return refuse('no-session', `${id} records no resumable session (${META_DISPATCH_SESSION})`);
+    return refuse('no-session', noSessionMessage(id, meta));
   }
   const cwd = text(meta.git_worktree_path);
   if (cwd === '') {

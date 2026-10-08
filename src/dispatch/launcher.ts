@@ -23,6 +23,7 @@ import {
   LABEL_NEEDS_MERGE,
   LABEL_RUNNING,
   META_DISPATCH_SESSION,
+  noSessionMessage,
   META_RETRY_COUNT,
   META_SLING,
   SlingRecord,
@@ -399,7 +400,7 @@ const RESUME_FROM: Record<ResumeKind, string[]> = { answer: [LABEL_NEEDS_INPUT, 
 function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok: false; reason: 'no-session' | 'no-worktree'; message: string } {
   const session = String(b.metadata?.[META_DISPATCH_SESSION] ?? '').trim();
   if (!SESSION_ID.test(session)) {
-    return { ok: false, reason: 'no-session', message: `${b.id} records no resumable session (${META_DISPATCH_SESSION})` };
+    return { ok: false, reason: 'no-session', message: noSessionMessage(b.id, b.metadata) };
   }
   const cwd = worktreeOf(b);
   if (cwd === undefined) {

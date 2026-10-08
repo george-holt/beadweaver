@@ -89,6 +89,17 @@ export const META_MERGED_UNVERIFIED = 'merged_unverified';
 /** metadata key holding the sling record: when a launch happened, and its rank and score breakdown. */
 export const META_SLING = 'dispatch_sling';
 
+/**
+ * The refusal for a bead with no usable `dispatch_session`. A bead with a sling record but no session was slung before
+ * session tracking (bw-rdcs.2); say so and name the next step, instead of a bare "records no resumable session" (bw-buck).
+ */
+export function noSessionMessage(id: string, meta: Record<string, unknown> | undefined): string {
+  if (meta?.[META_SLING] !== undefined && String(meta[META_DISPATCH_SESSION] ?? '').trim() === '') {
+    return `${id} was slung before session tracking, so no session was recorded to resume. Relaunch it to start a fresh session in its worktree.`;
+  }
+  return `${id} records no resumable session (${META_DISPATCH_SESSION})`;
+}
+
 /** What the dispatcher knew when it launched a bead. `rank` is 1-based; `score` maps component name to value. */
 export interface SlingRecord {
   at: string;
