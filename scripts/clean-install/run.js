@@ -23,6 +23,7 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { parseEvents, toolCalls, wereParallel, initOf, diffRuns } = require('./lib');
 const { SCENARIOS } = require('./scenarios');
+const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const fwd = (p) => p.replace(/\\/g, '/');
@@ -197,6 +198,7 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  assertNoSessionCommandOverride(args.demo); // before compiling or launching anything
   args.out = args.out ?? fs.mkdtempSync(path.join(os.tmpdir(), 'bw-clean-install-'));
   fs.mkdirSync(args.out, { recursive: true });
   if (args.compile) sh('npm', ['run', 'compile:tests'], ROOT);

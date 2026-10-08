@@ -17,6 +17,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -28,6 +29,7 @@ async function main() {
   const out = path.join(ROOT, 'docs', 'demos', 'lite-v0');
 
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' });
+  assertNoSessionCommandOverride(demo); // the reseed removes one; this refuses if it could not
 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-lite-v0-'));
   const fake = path.join(ROOT, 'scripts', 'demo', 'fake-session.js').replace(/\\/g, '/');

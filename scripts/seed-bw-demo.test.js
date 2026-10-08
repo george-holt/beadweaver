@@ -71,3 +71,18 @@ test('seed() refuses a directory that is not a demo-prefixed beads workspace', (
 function cleanup(dir) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* ignore */ }
 }
+
+test('seed() removes an untracked .vscode/settings.json and says so (bw-phxb.10)', () => {
+  const dir = makeRepo();
+  try {
+    const file = path.join(dir, '.vscode', 'settings.json');
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, JSON.stringify({ 'beadweaver.lite.sessionCommand': 'node sleeper.js {id}' }));
+    const result = seed(dir);
+    assert.ok(!fs.existsSync(file), 'settings.json survived the reseed');
+    assert.deepStrictEqual(result.removed, [file]);
+    assert.deepStrictEqual(seed(dir).removed, [], 'nothing to remove the second time');
+  } finally {
+    cleanup(dir);
+  }
+});

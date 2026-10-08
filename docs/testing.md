@@ -38,6 +38,11 @@ One command, run before each demo. **It destroys everything in `bw-demo`**: ever
 branch and bead worktree is removed, and `main` is `git reset --hard` to the `seed-baseline` tag
 (created at `HEAD` on the first run; it points at the trivial `greet` app) — so beads that were
 worked and merged leave nothing behind. The beads are then recreated with the fixed ids above.
+Untracked files survive a `git reset --hard`, so the one that mattered is removed explicitly: `bw-demo/.vscode/settings.json`
+(left by the survival tests with a `beadweaver.lite.sessionCommand` pointing at a sleeper, which silently replaced real sessions)
+is deleted on every reseed and the command prints `removed untracked <path>`. The demo runners and
+`scripts/clean-install/run.js` also exit non-zero, naming the file, if the workspace they would open still sets
+`beadweaver.lite.sessionCommand` (`scripts/workspace-settings.js`).
 It refuses any directory that is not a beads workspace with prefix `demo`, and never touches a
 remote. Close editors/terminals with a bead worktree open first (Windows will not delete a
 directory in use). Test: `node --test scripts/seed-bw-demo.test.js` (builds a throwaway repo).

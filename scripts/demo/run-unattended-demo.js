@@ -20,6 +20,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { execFileSync } = require('node:child_process');
 const { decodePng, encodeGif } = require('./gif');
 const { BD } = require('../seed-bw-demo');
@@ -61,6 +62,7 @@ async function main() {
   const out = path.join(ROOT, 'docs', 'demos', 'unattended-verification');
 
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' });
+  assertNoSessionCommandOverride(demo); // the reseed removes one; this refuses if it could not
   addUiBead(demo);
 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-unattended-'));
@@ -87,13 +89,6 @@ async function main() {
   }
   fs.mkdirSync(path.join(out, 'screenshots'), { recursive: true });
 
-  // bw-demo may carry an untracked .vscode/settings.json from another test (the survival one sets sessionCommand to a
-  // sleeper); workspace settings beat the profile's, so set it aside for the run and put it back after.
-  const wsSettings = path.join(demo, '.vscode', 'settings.json');
-  const aside = `${wsSettings}.bw-unattended.bak`;
-  const movedAside = fs.existsSync(wsSettings);
-  if (movedAside) fs.renameSync(wsSettings, aside);
-
   const { runTests } = require('@vscode/test-electron');
   let failed = null;
   try {
@@ -107,7 +102,6 @@ async function main() {
     failed = err;
   } finally {
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
-    if (movedAside) fs.renameSync(aside, wsSettings);
   }
 
   const framesDir = path.join(out, 'frames');

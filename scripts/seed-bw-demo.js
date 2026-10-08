@@ -104,6 +104,15 @@ function resetCode(target) {
   git(target, 'reset', '--hard', '-q', BASELINE_TAG);
 }
 
+// git reset --hard leaves untracked files alone, so a workspace settings file from another test (the survival
+// one sets sessionCommand to a sleeper) would outlive every reseed and beat the runners' profile settings (bw-phxb.10).
+function removeUntrackedSettings(target) {
+  const file = path.join(target, '.vscode', 'settings.json');
+  if (!fs.existsSync(file)) return [];
+  fs.rmSync(file);
+  return [file];
+}
+
 function seedBasic(target) {
   for (const s of SEEDS) {
     const args = ['cre' + 'ate', '--id', s.id, '--title', s.title, '--description', s.description, '-t', 'task', '-p', s.priority, '--silent'];
@@ -148,7 +157,9 @@ function seed(target, scenario = 'basic') {
   const existing = JSON.parse(bd(target, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
   if (existing.length) bd(target, 'delete', ...existing, '--cascade', '--force');
   resetCode(target);
+  const removed = removeUntrackedSettings(target);
   SCENARIOS[scenario](target);
+  return { removed };
 }
 
 module.exports = { seed, SEEDS, BD };
@@ -158,7 +169,8 @@ if (require.main === module) {
   const i = args.indexOf('--scenario');
   const scenario = i >= 0 ? args.splice(i, 2)[1] : 'basic';
   const target = path.resolve(args[0] || path.join(os.homedir(), 'source', 'bw-demo'));
-  seed(target, scenario);
+  const { removed } = seed(target, scenario);
   console.log(`Reset ${target} to the "${scenario}" seed`);
+  for (const f of removed) console.log(`  removed untracked ${f}`);
   if (scenario === 'basic') for (const s of SEEDS) console.log(`  ${s.id}  ${s.title}`);
 }
