@@ -184,3 +184,23 @@ test('inspectBranch reads a real worktree: dirty, untracked, ahead count', () =>
   assert.strictEqual(s.porcelain, '');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('inspectBranch ignores the handoff file itself, even alone in an untracked directory (bw-zsxb)', () => {
+  const { execFileSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { inspectBranch } = require('./handoff.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hf-'));
+  const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-b', 'main');
+  fs.writeFileSync(path.join(dir, 'a'), '1');
+  git('add', '.'); git('commit', '-m', 'base');
+  fs.mkdirSync(path.join(dir, '.beads'));
+  const own = path.join(dir, '.beads', 'handoff-x.json');
+  fs.writeFileSync(own, '{}');
+  assert.strictEqual(inspectBranch(dir, 'main', own).porcelain, '');
+  fs.writeFileSync(path.join(dir, '.beads', 'other.txt'), 'x');
+  assert.match(inspectBranch(dir, 'main', own).porcelain, /other\.txt/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

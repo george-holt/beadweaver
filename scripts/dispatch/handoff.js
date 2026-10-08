@@ -130,14 +130,26 @@ function branchErrors(outcome, state) {
   return errs;
 }
 
-/** Reads git state in `cwd`: `git status --porcelain` and commits ahead of `base`. */
-function inspectBranch(cwd, base) {
+/**
+ * Reads git state in `cwd`: `git status --porcelain` and commits ahead of `base`. `ignoreFile`, if
+ * given, is the handoff JSON being submitted: a session may write it inside the worktree, and it
+ * must not make its own `done` look dirty (bw-zsxb). Untracked files are listed one by one so a
+ * lone file in a new directory can be told from its neighbours.
+ */
+function inspectBranch(cwd, base, ignoreFile) {
   const git = (...a) => {
     const r = spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`git ${a[0]} failed: ${r.stderr || r.error}`);
     return r.stdout;
   };
-  return { porcelain: git('status', '--porcelain'), ahead: Number(git('rev-list', '--count', `${base}..HEAD`).trim()) };
+  let porcelain = git('status', '--porcelain', '--untracked-files=all');
+  if (ignoreFile) {
+    const own = path.resolve(fs.realpathSync(ignoreFile));
+    const top = fs.realpathSync(cwd);
+    porcelain = porcelain.split(/\r?\n/).filter((l) => l.trim() !== '' &&
+      path.resolve(top, l.slice(3).replace(/^"|"$/g, '')) !== own).map((l) => `${l}\n`).join('');
+  }
+  return { porcelain, ahead: Number(git('rev-list', '--count', `${base}..HEAD`).trim()) };
 }
 
 /** `bd update` arguments setting one metadata key per present handoff key. */
@@ -198,7 +210,7 @@ function main(argv) {
   if (handoff.outcome === 'done') {
     let berrs;
     try {
-      berrs = branchErrors('done', inspectBranch(process.cwd(), 'main'));
+      berrs = branchErrors('done', inspectBranch(process.cwd(), 'main', src === '-' ? undefined : src));
     } catch (e) {
       berrs = [`cannot inspect the branch: ${e.message}`];
     }

@@ -49,7 +49,7 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    one commit beyond `main`. `handoff.js` refuses a `done` handoff otherwise (run it from the
    worktree). `blocked` and `needs-input` are not checked.
 3. **Write the handoff** — for *every* outcome, including `blocked` and `needs-input`. Write a
-   JSON file in your scratchpad, then:
+   JSON file in your scratchpad (or anywhere; `handoff.js` ignores the handoff file itself when judging the worktree clean), then:
 
    ```
    node $1 $0 <file.json>
