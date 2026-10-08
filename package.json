@@ -756,6 +756,7 @@
     "compile:demo": "tsc -p tsconfig.demo.json",
     "demo:lite-v0": "npm run compile && npm run compile:tests && node scripts/demo/run-lite-v0.js",
     "demo:ask": "npm run compile && npm run compile:tests && node scripts/demo/run-ask-demo.js",
+    "demo:unattended": "npm run compile && npm run compile:tests && node scripts/demo/run-unattended-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",
     "check:clean-install": "node scripts/clean-install/run.js",
     "survival:snapshot": "node scripts/survival/snapshot.js snapshot",
