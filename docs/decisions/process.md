@@ -930,8 +930,8 @@ change is right.
 (`sleeper.js` as `sessionCommand`; `snapshot.js` with `survival:snapshot` / `survival:diff`; diff
 logic unit-tested) and the procedure plus results table in
 [lite-v0.md](../design/lite-v0.md#do-background-sessions-survive-a-reload-bw-pnct). The
-real-window result is a human step and is **not recorded yet**; until it is, neither consumer
-changes.
+real-window result was recorded on 2026-10-08 (VS Code 1.140.0, two background runs in bw-demo, rows in
+that table): **survives, verify never fires**, for both reload and full quit.
 
 **What each result means** (rows 1-3 of the outcome table in lite-v0.md):
 - *Process dies:* bw-rzuv.1 must treat `dispatch-running` with no live process after activation as
@@ -940,8 +940,14 @@ changes.
   start time, or time out; `adopt()` for terminals does not cover background sessions.
 - *Survives, verify fires:* no reconciler work for this event.
 
-Not changed here: `adopt()` (bw-gjbv, held) and the reconciler (bw-rzuv.1). Follow-up beads for
-the recorded result are filed when the human fills the table.
+**Recorded result and consequences (2026-10-08).** Row 2 applies. Only the outer `cmd.exe` the extension
+tracks dies with the extension host; the shim and the real process below it keep running, finish, and
+write the handoff that nobody verifies. Consequences: bw-rzuv.1 verifies a `dispatch-running` bead with a
+handoff and no `verify` on activation (its R1 rule, now confirmed as the common case, not an edge), and
+matches a still-running session by its command line (`--session-id`), never by parent pid or the tracked
+pid; the process is also not "live" by SessionRegistry after a reload, so the model's session-lost is
+correct and `adopt()` (bw-avdy) stays conservative. Follow-ups already filed: bw-rzuv.1, bw-avdy; both
+carry a note pointing here. bw-demo `demo-bye` and `demo-lang` are left stuck on purpose as specimens.
 
 ## Kit guards run from the main checkout; edits to the kit need a confirmation (2026-10-08, bw-rcxh.3)
 

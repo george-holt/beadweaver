@@ -123,8 +123,18 @@ procedure, with a sleeper that takes no tokens but goes through the same spawn p
 
 | VS Code version | Date | Event (reload / quit / terminal) | Process survived (Y/N) | Same pid (Y/N) | Verify fired (Y/N) | Label after |
 |---|---|---|---|---|---|---|
-| _pending_ | | reload | | | | |
-| _pending_ | | quit | | | | |
-| _pending_ | | terminal, reload | | | | |
+| 1.140.0 | 2026-10-08 | reload (background sleeper, bw-demo demo-bye) | Y: the real sleeper (leaf node pid 75540) and the Volta shim above it survived; only the tracked outer `cmd.exe` (62632) died | Y | N | `dispatch-running`, `handoff`/`outcome` written, no `verify`; Sessions view: session-lost |
+| 1.140.0 | 2026-10-08 | quit (full File > Exit, reopened from an external terminal; demo-lang) | Y: same shape, leaf pid 25452 survived, tracked `cmd.exe` (91812) died | Y | N | `dispatch-running`, `handoff`/`outcome` written, no `verify`; Sessions view: session-lost |
+| 1.140.0 | 2026-10-07 | terminal, reload (user observation, no snapshot) | pane came back, pid not compared | ? | n/a | not measured; the caveat above stands |
+
+**What the two background rows mean (2026-10-08, bw-pnct).** On this machine `node` on PATH is the
+Volta shim, so a sling spawns `cmd.exe` (the pid the extension tracks) -> shim `node` -> `cmd.exe /C` ->
+the real `node`; a real `claude -p` has the same shape wherever `claude` is a shim. Reload and quit both
+kill only the tracked outer `cmd.exe` (a child of the extension host) and leave the rest running: the
+session finishes, writes its handoff, and nothing verifies it. The second row of the outcome table
+above applies: the reconciler (bw-rzuv.1) must verify a `dispatch-running` bead that has a handoff and
+no `verify` on activation, and must match a still-running session by its command line (`--session-id`,
+or the sleeper's bead id), never by parent pid, because the tracked pid is gone before the session is.
+The two beads were left in that state on purpose as live specimens (bw-demo `demo-bye`, `demo-lang`).
 
 Decision consequences of each outcome: [decisions/process.md](../decisions/process.md#background-session-survival-test-what-each-result-means-2026-10-08-bw-pnct).
