@@ -85,6 +85,11 @@ function setup() {
   runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'dh'], { cwd: sandbox });
 }
 
+function setKitConfig(config) {
+  fs.mkdirSync(path.join(sandbox, '.claude', 'kit'), { recursive: true });
+  fs.writeFileSync(path.join(sandbox, '.claude', 'kit', 'config.json'), JSON.stringify(config));
+}
+
 function teardown() {
   try {
     git(['-C', sandbox, 'worktree', 'prune']);
@@ -112,21 +117,20 @@ function teardown() {
 }
 
 function main() {
-  record('wantsHumanLabel: absent or on adds; off values do not; dispatch-* label blocks it', () => {
+  record('wantsHumanLabel: only dispatchHumanLabel === true adds; dispatch-* label blocks it', () => {
     const none = { labels: ['x'] };
-    assert.strictEqual(wantsHumanLabel(none, ''), true);
-    assert.strictEqual(wantsHumanLabel(none, undefined), true);
-    assert.strictEqual(wantsHumanLabel(none, 'on'), true);
-    for (const off of ['off', 'OFF', 'false', '0', 'no', ' off ']) assert.strictEqual(wantsHumanLabel(none, off), false, off);
-    assert.strictEqual(wantsHumanLabel({}, ''), true);
+    assert.strictEqual(wantsHumanLabel(none, true), true);
+    for (const off of [false, undefined, null, 'true', 1]) assert.strictEqual(wantsHumanLabel(none, off), false, String(off));
+    assert.strictEqual(wantsHumanLabel({}, true), true);
     for (const l of ['dispatch-running', 'dispatch-needs-input', 'dispatch-failed', 'dispatch-needs-merge', HUMAN_LABEL]) {
-      assert.strictEqual(wantsHumanLabel({ labels: [l] }, ''), false, l);
+      assert.strictEqual(wantsHumanLabel({ labels: [l] }, true), false, l);
     }
   });
 
   setup();
   try {
-    record('1. claim with the config key absent adds dispatch-human', () => {
+    record('1. claim with dispatchHumanLabel true adds dispatch-human', () => {
+      setKitConfig({ dispatchHumanLabel: true });
       const id = createBead('absent');
       const r = claim(id, `s${++counter}`);
       assert.strictEqual(r.code, 0, r.out);
@@ -181,16 +185,23 @@ function main() {
       assert.deepStrictEqual(showBead(id).labels.sort(), ['dispatch-running']);
     });
 
-    record('5. claim with the config key off does not add the label', () => {
-      runBd(['config', 'set', 'dispatch.human_label', 'off'], { cwd: sandbox });
+    record('5. claim with dispatchHumanLabel false does not add the label', () => {
+      setKitConfig({ dispatchHumanLabel: false });
       const id = createBead('off');
       const r = claim(id, `s${++counter}`);
       assert.strictEqual(r.code, 0, r.out);
       assert.ok(!(showBead(id).labels || []).includes('dispatch-human'), JSON.stringify(showBead(id).labels));
     });
 
-    record('6. claim with the config key on adds the label', () => {
-      runBd(['config', 'set', 'dispatch.human_label', 'on'], { cwd: sandbox });
+    record('5b. claim with no kit config does not add the label (opt-in)', () => {
+      fs.rmSync(path.join(sandbox, '.claude', 'kit', 'config.json'), { force: true });
+      const id = createBead('noconfig');
+      assert.strictEqual(claim(id, `s${++counter}`).code, 0);
+      assert.ok(!(showBead(id).labels || []).includes('dispatch-human'), JSON.stringify(showBead(id).labels));
+    });
+
+    record('6. claim with dispatchHumanLabel true adds the label', () => {
+      setKitConfig({ dispatchHumanLabel: true });
       const id = createBead('on');
       assert.strictEqual(claim(id, `s${++counter}`).code, 0);
       assert.ok(showBead(id).labels.includes('dispatch-human'));

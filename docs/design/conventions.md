@@ -104,9 +104,9 @@ dispatcher cannot see. So the global claim script (`~/.claude/hooks/bd-claim.js`
 `dispatch-human` on claim and the release script (`bd-session-release.js`) removes it. Closing a bead
 does not remove it; the label is harmless on a closed bead.
 
-- **Config key** `dispatch.human_label` (`bd config set dispatch.human_label off`), per workspace:
-  `off`, `false`, `no` or `0` (any case) turns the labelling off; an absent key or any other value
-  means on. Release removes the label whatever the key says.
+- **Config key** `dispatchHumanLabel` in `.claude/kit/config.json` (bw-dtmc; replaces the bd config key
+  `dispatch.human_label`), per repo: only `true` turns the labelling on; absent or `false` means off
+  (opt-in, like `idFormat`). Release removes the label whatever the key says.
 - **A bead that already carries any `dispatch-*` label is left alone** on claim, so a dispatched bead
   (whose launched session runs `/bead`) never carries two. Release removes only `dispatch-human`.
 - **The merge gate does not treat `dispatch-human` alone as dispatched** — see

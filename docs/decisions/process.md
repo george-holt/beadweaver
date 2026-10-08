@@ -738,7 +738,11 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
   installs its own kit like any other repo. Each kit repo's `CLAUDE.md` imports `@.claude/kit/POLICY.md`.
 - **Per-repo config** `.claude/kit/config.json`: `idFormat` (bead-id policy; absent means no id guard) and
   `dispatchHumanLabel` (a manual claim adds `dispatch-human`). They replace the `bw` format hard-coded in
-  `bd-create-guard.js` and the bd config key `dispatch.human_label` (bw-dtmc).
+  `bd-create-guard.js` and the bd config key `dispatch.human_label` (bw-dtmc). Built in bw-dtmc
+  (`kit/hooks/lib/kit-config.js`, found by walking up from the hook's cwd). Both keys are **opt-in**: absent means off,
+  so a repo that installs the kit gets no id guard and no `dispatch-human` label until it asks. That changes
+  `dispatch-human` from default-on (the old bd key) to default-off; repos that want it (beadweaver, bw-demo) set
+  `"dispatchHumanLabel": true` in their config at the bw-rcxh.4 switchover.
 - **Targets**: beadweaver, bw-demo, jastudy, machineTranslate-workspace, switched in one step so no hook fires
   twice (global and project) or not at all (bw-rcxh.4). jastudy already has its own `.claude/commands/` `bead.md`,
   `plan-epic.md` and `ready-beads.md` (`ls ~/source/jastudy/.claude/commands`), which the install there must not

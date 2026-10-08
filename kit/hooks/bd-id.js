@@ -9,6 +9,7 @@
  */
 
 const { runBd } = require('./lib/bd-common');
+const { readKitConfig } = require('./lib/kit-config');
 const { generateId } = require('./lib/bead-id');
 
 // `bd show <id>` exits non-zero when the id does not exist.
@@ -22,6 +23,10 @@ function exists(id) {
 }
 
 try {
+  const { idFormat } = readKitConfig(process.cwd());
+  if (idFormat !== 'bw') {
+    throw new Error('bd-id: no id format configured; set "idFormat": "bw" in .claude/kit/config.json');
+  }
   process.stdout.write(`${generateId({ exists })}\n`);
 } catch (e) {
   process.stderr.write(`${e.message}\n`);

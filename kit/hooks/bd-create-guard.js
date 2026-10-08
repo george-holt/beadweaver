@@ -2,28 +2,20 @@
 'use strict';
 
 /*
- * PreToolUse guard (matcher: Bash|PowerShell): in a workspace whose bd
- * issue_prefix is 'bw', denies `bd create` unless it carries an --id
+ * PreToolUse guard (matcher: Bash|PowerShell): where .claude/kit/config.json
+ * sets idFormat 'bw' (lib/kit-config.js, bw-dtmc), denies `bd create` unless it carries an --id
  * conformant with lib/bead-id.js (bw- + 4 letters excluding o/l/i), and denies
  * the creation paths that mint ids themselves and take no --id (bd q,
  * bd create --file/--graph, bd mol pour). A --parent create with no --id is
  * allowed: bd assigns the integer child id (bw-abcd.1) itself, and rejects
  * --id together with --parent. Other prefixes and non-bd workspaces are never
- * touched -- this hook is global. Pattern-based, like bd-claim-guard.js: a
+ * touched. Pattern-based, like bd-claim-guard.js: a
  * false positive fails safe with a pointer to the generator. See bw-7z1.
  */
 
-const { readStdinJson, runBd } = require('./lib/bd-common');
+const { readStdinJson } = require('./lib/bd-common');
+const { readKitConfig } = require('./lib/kit-config');
 const { isValidId, parseCreate, parseUncontrolledCreators } = require('./lib/bead-id');
-
-function workspacePrefix(cwd) {
-  try {
-    const r = runBd(['config', 'get', 'issue_prefix'], cwd ? { cwd } : {});
-    return String(r.out || '').trim();
-  } catch {
-    return '';
-  }
-}
 
 function violation(command) {
   for (const { id, parent } of parseCreate(command)) {
@@ -44,7 +36,7 @@ function main() {
   const command = input.tool_input && input.tool_input.command;
   const reason = violation(command);
   if (!reason) return;
-  if (workspacePrefix(input.cwd) !== 'bw') return; // only enforce where ids are bw-*
+  if (readKitConfig(input.cwd).idFormat !== 'bw') return; // only enforce where the repo asks for bw- ids
 
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {

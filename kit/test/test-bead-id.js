@@ -71,12 +71,19 @@ function sandbox(prefix) {
   runBd(['init', '--prefix', prefix, '--non-interactive'], { cwd: dir });
   return dir;
 }
-const BW = sandbox('bw');
+function withConfig(dir, config) {
+  fs.mkdirSync(path.join(dir, '.claude', 'kit'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.claude', 'kit', 'config.json'), JSON.stringify(config));
+  return dir;
+}
+// bw-dtmc: enforcement is keyed on .claude/kit/config.json idFormat, not on the bd issue_prefix.
+const BW = withConfig(sandbox('bw'), { idFormat: 'bw' });
 const OTHER = sandbox('zz');
+const BW_NOCONFIG = sandbox('bw'); // prefix bw, but no kit config: not enforced
 const NOWS = fs.mkdtempSync(path.join(os.tmpdir(), 'beadid-none-'));
 // Best-effort: on Windows a bd/dolt process can still hold the dir (EBUSY).
 process.on('exit', () => {
-  for (const d of [BW, OTHER, NOWS]) {
+  for (const d of [BW, OTHER, BW_NOCONFIG, NOWS]) {
     try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3 }); } catch { /* leave in tmp */ }
   }
 });
@@ -129,10 +136,25 @@ test('guard allows --id given as a shell expansion (cannot be checked statically
   assert.ok(denied(runGuard('bd create --title=x --id bw-ab1d')));
 });
 
-test('guard enforces only in a bw- workspace (allows other prefixes and no workspace)', () => {
+test('guard enforces only where .claude/kit/config.json sets idFormat bw (bw-dtmc)', () => {
+  assert.ok(!denied(runGuard('bd create --title=x', BW_NOCONFIG)));
+  assert.ok(!denied(runGuard('bd q "quick"', BW_NOCONFIG)));
+  const sub = path.join(BW, 'sub');
+  fs.mkdirSync(sub, { recursive: true });
+  assert.ok(denied(runGuard('bd create --title=x', sub)), 'config found by walking up from a subdirectory');
+  const bad = withConfig(fs.mkdtempSync(path.join(os.tmpdir(), 'beadid-badcfg-')), {});
+  fs.writeFileSync(path.join(bad, '.claude', 'kit', 'config.json'), '{not json');
+  assert.ok(!denied(runGuard('bd create --title=x', bad)), 'unreadable config means not enforced');
+  fs.rmSync(bad, { recursive: true, force: true });
   assert.ok(!denied(runGuard('bd create --title=x', OTHER)));
   assert.ok(!denied(runGuard('bd q "quick"', OTHER)));
   assert.ok(!denied(runGuard('bd create --title=x', NOWS)));
+});
+
+test('bd-id.js with no idFormat configured fails with a pointer to the config', () => {
+  const r = spawnSync('node', [path.join(HOOKS_DIR, 'bd-id.js')], { cwd: BW_NOCONFIG, encoding: 'utf8' });
+  assert.notStrictEqual(r.status, 0);
+  assert.match(r.stderr, /idFormat/);
 });
 
 test('bd-id.js CLI prints a conformant id that bd then accepts, and a child gets integer id', () => {
