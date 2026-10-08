@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { criteriaOf, validateHandoff, metadataArgs } = require('./handoff.js');
 
-const AC = '1. rejects malformed handoff\n2. rejects missing ac_evidence entry';
+const ATTEMPT = { command: 'npm test', exit: 1, output_tail: '1 failing' };
+const AC ='1. rejects malformed handoff\n2. rejects missing ac_evidence entry';
 
 function good(over = {}) {
   return {
@@ -67,9 +68,22 @@ test('ac_evidence entries: duplicate, out of range, empty evidence are rejected'
 });
 
 test('done with a not-met criterion is rejected; blocked may record it', () => {
-  const ev = [good().ac_evidence[0], { criterion: 2, met: false, evidence: 'could not do it: X' }];
+  const ev = [good().ac_evidence[0], { criterion: 2, met: false, evidence: 'could not do it: X', attempt: ATTEMPT }];
   assert.ok(validateHandoff(good({ ac_evidence: ev }), AC).some((e) => /not met/.test(e)));
   assert.deepStrictEqual(validateHandoff(good({ outcome: 'blocked', ac_evidence: ev }), AC), []);
+});
+
+test('a met:false entry needs attempt {command, exit, output_tail}; a met:true entry may omit it (bw-cemq AC2)', () => {
+  const unmet = (extra) => good({ outcome: 'blocked', ac_evidence: [good().ac_evidence[0], { criterion: 2, met: false, evidence: 'x', ...extra }] });
+  const errs = (h) => validateHandoff(h, AC);
+  assert.ok(errs(unmet({})).some((e) => /attempt/.test(e)), 'no attempt');
+  assert.ok(errs(unmet({ attempt: { command: '', exit: 1, output_tail: 'x' } })).some((e) => /attempt\.command/.test(e)));
+  assert.ok(errs(unmet({ attempt: { command: 'npm test', exit: '1', output_tail: 'x' } })).some((e) => /attempt\.exit/.test(e)));
+  assert.ok(errs(unmet({ attempt: { command: 'npm test', exit: 1 } })).some((e) => /attempt\.output_tail/.test(e)));
+  assert.ok(errs(unmet({ attempt: { command: 'npm test', exit: 1, output_tail: 'x', extra: 1 } })).some((e) => /extra/.test(e)));
+  assert.deepStrictEqual(errs(unmet({ attempt: ATTEMPT })), []);
+  assert.deepStrictEqual(errs(unmet({ attempt: { command: 'npm test', exit: 0, output_tail: '' } })), [], 'exit 0 and empty output are an attempt');
+  assert.deepStrictEqual(errs(good()), [], 'met:true needs no attempt');
 });
 
 test('a bead with no acceptance criteria cannot be handed off', () => {
@@ -110,7 +124,7 @@ if (a[0] === 'show') { console.log(JSON.stringify([{ acceptance_criteria: 'one',
 else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const [k, ...v] = a[i + 1].split('='); if (k !== process.env.DROP) st.metadata[k] = v.join('='); } fs.writeFileSync(f, JSON.stringify(st)); }
 `);
     const hf = path.join(dir, 'h.json');
-    fs.writeFileSync(hf, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e' }] }));
+    fs.writeFileSync(hf, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: ATTEMPT }] }));
     const run = (env) => spawnSync(process.execPath, [path.join(__dirname, 'handoff.js'), 'bw-x', hf], { encoding: 'utf8', env: { ...process.env, BW_HANDOFF_BD: fakeBd, ...env } });
     const ok = run({});
     assert.strictEqual(ok.status, 0, ok.stderr);

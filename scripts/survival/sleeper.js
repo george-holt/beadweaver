@@ -29,7 +29,7 @@ function writeHandoff(id) {
       summary: 'Survival sleeper: slept and exited; no work was done.',
       handoff: 'scripts/survival/sleeper.js stood in for a session (bw-pnct). The handoff proves the process outlived any window reload.',
       tests_touched: [],
-      ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: false, evidence: 'survival sleeper: no work' })),
+      ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: false, evidence: 'survival sleeper: no work', attempt: { command: 'sleep', exit: 0, output_tail: '' } })),
     }),
   );
   try {

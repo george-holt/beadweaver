@@ -20,7 +20,8 @@
  * path to /bw-dispatch as its second argument (bw-rdcs.16). CONTRACT is the version the shipped
  * .claude/commands/bw-dispatch.md names in its `bw-handoff-contract` marker; a test keeps them equal.
  * handoff_at (ISO UTC) is written with the handoff keys and is not in CONTRACT: the script adds it itself, the
- * session's JSON and the command file are unchanged, so CONTRACT stays 2 (bw-rzuv.2).
+ * session's JSON and the command file are unchanged, so that did not move CONTRACT (bw-rzuv.2). CONTRACT 3 (bw-cemq):
+ * a `met: false` ac_evidence entry must carry attempt {command, exit, output_tail}.
  * BW_HANDOFF_BD, when set, is a JS file run with node in place of `bd` (tests only).
  */
 
@@ -28,7 +29,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CONTRACT = 2;
+const CONTRACT = 3;
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 const HANDOFF_AT = 'handoff_at';
 const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence'];
@@ -42,6 +43,18 @@ function criteriaOf(text) {
 }
 
 const isText = (v) => typeof v === 'string' && v.trim().length > 0;
+
+/** An unmet criterion carries the run it cost: `attempt: {command, exit, output_tail}` (bw-cemq). */
+function attemptErrors(a, at) {
+  if (a === null || typeof a !== 'object' || Array.isArray(a)) {
+    return [`${at}: a criterion that is not met needs attempt {command, exit, output_tail}: the command you ran to try to meet or check it`];
+  }
+  const errs = Object.keys(a).filter((k) => !['command', 'exit', 'output_tail'].includes(k)).map((k) => `${at}.attempt: unknown key "${k}"`);
+  if (!isText(a.command)) errs.push(`${at}.attempt.command must be a non-empty string`);
+  if (!Number.isInteger(a.exit)) errs.push(`${at}.attempt.exit must be an integer exit code`);
+  if (typeof a.output_tail !== 'string') errs.push(`${at}.attempt.output_tail must be a string (may be empty)`);
+  return errs;
+}
 
 /** Returns a list of problems; empty means the handoff is acceptable. */
 function validateHandoff(h, acceptanceCriteria) {
@@ -92,6 +105,7 @@ function validateHandoff(h, acceptanceCriteria) {
     if (!isText(e.evidence)) {
       errs.push(`${at}: evidence must be non-empty (the test or command and its result, or why not met)`);
     }
+    if (e.met === false) errs.push(...attemptErrors(e.attempt, at));
     if (e.met === false && h.outcome === 'done') {
       errs.push(`${at}: criterion ${e.criterion} is not met, so outcome cannot be done`);
     }

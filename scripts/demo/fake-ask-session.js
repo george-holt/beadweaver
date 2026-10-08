@@ -118,7 +118,7 @@ async function main(argv) {
       handoff: `Scripted session: hands off needs-input as the denial told it to, naming the refused command (${refused}) instead of retrying it.`,
       question: `May the session run \`${refused}\`? It was denied in VS Code and the work cannot continue without it.`,
       tests_touched: [],
-      ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: false, evidence: `not started: Bash ${refused} was denied` })),
+      ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: false, evidence: `not started: Bash ${refused} was denied`, attempt: { command: refused, exit: 1, output_tail: 'denied by the permission layer' } })),
     });
     say(`${id}: handed off needs-input (worktree ${wt})`);
   } else {

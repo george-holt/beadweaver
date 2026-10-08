@@ -97,7 +97,7 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
       // fake bd is invoked as: node fake-bd.js <bd args...>; the store path rides in BW_FAKE_STORE
       fs.writeFileSync(fakeBd, fs.readFileSync(fakeBd, 'utf8').split('process.argv[3]').join('process.env.BW_FAKE_STORE'));
       const json = path.join(root, 'h.json');
-      fs.writeFileSync(json, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e' }] }));
+      fs.writeFileSync(json, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: { command: 'npm test', exit: 1, output_tail: 'x' } }] }));
       assert.ok(!fs.existsSync(path.join(root, 'scripts')));
       const r = spawnSync(process.execPath, [path.join(repo, 'scripts', 'dispatch', 'handoff.js'), 'bw-x', json], {
         cwd: root,

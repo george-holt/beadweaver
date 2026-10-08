@@ -3,7 +3,7 @@ description: Work one dispatched bead to a handoff, in human merge mode (never m
 argument-hint: <bead-id> [handoff-script-path]
 ---
 
-<!-- bw-handoff-contract: 2 -->
+<!-- bw-handoff-contract: 3 -->
 You were launched by the Beadweaver dispatcher to work bead **$0** and only that bead. Your arguments are `<bead-id> <handoff-script>`: `$0` is the
 bead id and `$1`, when present, is the absolute path of the handoff script shipped with the extension.
 Contract: `docs/design/conventions.md` (handoff metadata, verify, merge mode `human`). The
@@ -15,10 +15,24 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   the merge and closes the bead. Do not run `bd close`, `bd-merge.js`, `git push`, or `git merge`.
 - These prohibitions are also enforced, not only asked: the launcher starts you with launch-scoped
   permission rules (`src/dispatch/permissions.ts`: `git push`, `git merge`, `bd close` denied,
-  edits only inside this worktree, everything unlisted refused). If a tool call is
-  refused by the permission layer, do not look for a way around it: stop and hand off `needs-input` whose
-  `question` names the refused action (the exact command or file) and why you needed it. For a refused
-  command, say that adding it to the `beadweaver.lite.allowedCommands` setting would allow it.
+  edits only inside this worktree). Anything not listed below **asks the human** through Beadweaver
+  (Needs You): it waits for a person, so avoid it. If a tool call is refused by the permission layer (denied, or declined by the human), do not look for a way
+  around it: stop and hand off `needs-input` whose `question` names the refused action (the exact
+  command or file) and why you needed it. For a refused command, say that adding it to the
+  `beadweaver.lite.allowedCommands` setting would allow it.
+- **Runs without asking:** the tools Read, Glob, Grep, `Edit` and `Write` (inside this worktree);
+  `git status|diff|log|show|branch|rev-parse|add|commit`; `bd show|list|ready`; `npm ...`;
+  `node --test <file>`; `node scripts/dispatch/handoff.js`.
+  **Asks:** `npx`, `cat`/`sed`/`head`/`tail`/`grep` and other shell reads, `sed -i`, `python`,
+  heredocs and `>` redirects, `cd`, `time`, and any piped or chained command (each segment is checked).
+  So: read with Read/Grep/Glob, write with Edit/Write (never shell writes or `/tmp` scripts), run one
+  test file as `node --test <file>`, type-check with `npm run compile`.
+- **Run commands one at a time**: no `;`, `&&` or `|` (not even `| tail`), no `time ( ... )`, and no
+  `cd` into your own worktree: the current directory already is the worktree.
+- **Validation you can run from this session** (they are `npm`, so they do not ask): `npm test`
+  (compile, then the extension-host suite in a downloaded VS Code), `npm run demo:capture` and
+  `npm run demo:verify-graph` (extest drives a real VS Code instance). A headless dispatched session
+  ran `npm test` on 2026-10-08 (1045 passing). Run them rather than reporting them unverifiable.
 - Treat the bead's description as claims to check against the code, not facts. If a premise is
   contradicted, stop and hand off `blocked` with the contradiction quoted.
 
@@ -50,6 +64,9 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    `needs-input`. `criterion` is the 1-based number of the acceptance criterion (non-blank lines
    of the criteria field; a one-paragraph field is criterion 1) and **every** criterion needs one
    entry: the test, or the command and its result. `done` requires every entry `met: true`; use
-   `blocked` with `met: false` and the reason otherwise. If the script rejects the handoff
+   `blocked` with `met: false` and the reason otherwise. A `met: false` entry must also carry
+   `"attempt": {"command": "...", "exit": N, "output_tail": "..."}`: the last command you ran
+   to try to meet or check it, its exit code and the tail of its output (empty string if none). "Cannot verify" without
+   having run something is not accepted; the script rejects it. If the script rejects the handoff
    nothing was written — fix the JSON and rerun until it prints "read back".
 4. Stop. If a Stop hook says this session still owns the bead, that is the dispatcher's ownership: do not release it. Report the outcome in one or two lines; the bead is the record.

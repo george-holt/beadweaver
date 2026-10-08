@@ -179,7 +179,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   into the workspace (*Install Commands*), so it can be stale: both it and the script carry a contract version
   (`bw-handoff-contract: N` marker, `CONTRACT = N`), kept equal by a test, and a differing installed copy is
   already offered for overwrite. Command arguments are numbered from `$0` in Claude Code (`/cmd a b`: `$0`=a, `$1`=b),
-  so the command file reads the bead id as `$0` and the script path as `$1` (contract 2, bw-awzr). `{handoff}` is substituted in `beadweaver.lite.sessionCommand`.
+  so the command file reads the bead id as `$0` and the script path as `$1` (contract 2, bw-awzr; contract 3 adds `attempt` on unmet criteria and the pre-allowed/asking command lists, bw-cemq). `{handoff}` is substituted in `beadweaver.lite.sessionCommand`.
 - **Sling record** (bw-zywh.3): after the session starts, the launch writes metadata `dispatch_sling`
   and reads it back. A refused launch, or one whose session failed to start, writes none. Format:
   `<UTC ISO time>[/r<rank>][/<name>:<number>...]`, e.g. `2026-10-05T12:00:00.000Z/r2/priority:1/age_days:3.5`.
@@ -236,7 +236,10 @@ Written to the bead by the session's last step, for every outcome:
 `/bw-dispatch` command, `.claude/commands/bw-dispatch.md`). It validates, writes nothing unless the whole
 handoff is valid, then reads the keys back. Stored as `bd` metadata strings; `tests_touched` and
 `ac_evidence` are JSON arrays: `tests_touched` = `[{"test","reason"}]` (reason required),
-`ac_evidence` = `[{"criterion": N, "met": true|false, "evidence": "..."}]`. Criteria are the
+`ac_evidence` = `[{"criterion": N, "met": true|false, "evidence": "...", "attempt": {...}}]`, where
+`attempt` = `{"command": "...", "exit": N, "output_tail": "..."}` is **required when `met` is `false`**
+(the run that was tried; `handoff.js` rejects "cannot verify" with nothing run, bw-cemq) and optional
+otherwise. Criteria are the
 non-blank lines of the bead's acceptance criteria (list markers stripped; a one-paragraph field is
 one criterion) and `criterion` is the 1-based line number; every criterion needs exactly one entry,
 and `outcome: done` requires all `met: true`. A bead with no acceptance criteria cannot be handed off.

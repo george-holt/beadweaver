@@ -1031,3 +1031,19 @@ single-threaded pattern that cost most of 2026-10-08 (bw-avqu, bw-jhqc, bw-jkfq)
 harness scenario, or says `accepted residual: <why>`. The backlog was triaged in bw-yvkc: settled-by-use checks
 accepted, risky ones moved to bw-qjzn as unattended harness scenarios. Not enforced by a hook: the close guard reads
 only branch reachability, and parsing free text for "not verified" would enforce wording, not ownership.
+
+## Handoff contract 3: say what the session can run, and make "cannot verify" cost a run (2026-10-08, bw-cemq)
+
+Dispatched sessions kept asking the human for things the launch rules already allow (shell reads, `sed -i`, heredocs,
+`npx tsc`, chained or piped commands, `cd <worktree> &&`) and reporting UI validation as unverifiable although
+`npm test`, `npm run demo:capture` and `npm run demo:verify-graph` run from a headless session (`npm` is in
+`DEFAULT_COMMANDS`, `src/dispatch/permissions.ts`). `.claude/commands/bw-dispatch.md` now lists what runs without asking
+and what asks, replaces the stale "everything unlisted refused" (unlisted commands ask the human), and states
+one-command-at-a-time / no `cd` / no `time`. `handoff.js` rejects a `met: false` `ac_evidence` entry without
+`attempt: {command, exit, output_tail}`, so reporting a criterion unverifiable costs a run. `CONTRACT` 2 -> 3 (marker and
+constant, kept equal by `handoffShipping.test.ts`) so installed copies are offered for overwrite.
+
+Not adopted: the bead's fourth note ("a post-merge human check is not a blocker; report `done` with that criterion
+unmet"). `validateHandoff` rejects `done` with any `met: false` entry (`handoff.js`, "so outcome cannot be done") and
+verify fails a bead with an unmet criterion, so the advice would make sessions' handoffs fail. Needs a design decision
+(a `human` criterion kind?); filed as its own bead.
