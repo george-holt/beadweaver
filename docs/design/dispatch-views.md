@@ -266,8 +266,9 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
   Two columns (bw-pqcq): the epic list (232 px) and the centre, which takes the rest; below about 1100 px the epic
   list is a dropdown above the centre. There is no inspector column (rev 4 had one, on the right, up to 1400 px):
   in the Beads list the selected row expands in place with why it is or is not ready and its verbs; on the graph
-  the selected card gets a popover with the same why and no buttons, its verbs being on the card's context menu
-  ([decision](../decisions/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq)).
+  the selected card gets Peek, with no buttons, its verbs being on the card's context menu
+  ([decision](../decisions/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq);
+  Peek replaced that popover in bw-vczt.7).
   The canvas itself is always laid out at 1024 px and Fit shrinks it into a narrower pane.
 - **Colour is never the only signal.** Every state or category also carries a non-colour channel visible
   without hover: a word, an icon, a shape or border style, a pattern, or position. Tooltips do not count; motion
@@ -328,17 +329,35 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Clear spotlight appears while active. In the Beads list, or in a single-epic view, an epic row click still focuses the
   epic as before (the arrow opens it on its own). Epic rows show the counts line: bell-dot need you, sync system + queued,
   person yours, N ready (`EpicRow.needYou/systemQueue/yours/ready`).
-- **Not yet** (own beads): context menu groups, hovered-card shortcuts and Peek (bw-vczt.7), Breathe motion (bw-vczt.8).
+- **Peek (bw-vczt.7)** replaces bw-pqcq's popover: 340 px (`raised`, 1 px `bd2`, radius 10, deep shadow) on the
+  selected card, opened by a click (which selects), Space, a double-click or *Peek* in the menu; closed by Space, Esc, the
+  close button or a click outside. It shows the state icon and word with Act now / Glance / Ignore, the title (15/600),
+  `bw-id · Epic · P2`, the reason, the session line, *Waiting on* and *Unblocks* columns, and "Space or Esc closes ·
+  Enter opens the bead"; no verb buttons. Placed by the README rule (`peekPlacement`, `src/views/dispatchPeek.ts`):
+  x = card.x + 216 when card.x < 560, else card.x - 348; y = card.y - 8; clamped. Drawn at 340 viewport px with the edge
+  facing the card through the camera (`peekOnScreen`), so it stays beside the card at any zoom
+  ([decision](../decisions/product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7)).
+- **Keys on the hovered card (bw-vczt.7)**, else the focused one (roving tabindex as before): **S** slings a ready bead,
+  **Space** toggles Peek, **Enter** selects and opens the bead, **Esc** closes Peek. Ignored while focus is in an input
+  and with Ctrl, Alt or Meta held (`cardKeyAction`, unit-tested). No hover-expand.
+- **Not yet** (own bead): Breathe motion (bw-vczt.8).
 - **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); Fit and the camera reach the
   rest. "Every open bead appears exactly once" (unit test) is the rule.
 
 ### Context menus on beads
 
-Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (list, graph tiles, planner,
-slot and held strips) or the bead panel's header opens VS Code's native menu: Open Bead and
-Copy ID always; Sling for eligible beads; Attach for a live session (or a failed/yours bead, as the bead
-column's named fix); Relaunch, Open Diff and Hand Back for held beads in the matching state; Approve for
-a draft. The items are scoped by the `webviewId` context key (the bare view type or view id of the
+Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (list, graph cards, Peek, planner)
+or the bead panel's header opens VS Code's native menu in the rev-4 README's four groups (bw-vczt.7, `BEAD_MENU` in
+`src/views/beadContext.ts`; package.json follows its order, tested):
+
+1. **State verbs**: the bead's state's verbs from `VERB_TABLE` (Sling; Merge, Merge..., Open Diff, Send Back...; Hand Back
+   to System; Relaunch; Input Needed...; Take Over; Connect...; Set Aside...), plus View output (in session, session lost,
+   retrying) and Approve (draft). The state's primary verb, the inspector's first button, comes first.
+2. **Peek** and **Open Bead**.
+3. **Spotlight Epic** and **Spotlight State** (the card's legend group); both open the Dispatch graph.
+4. **Copy Bead ID**, and **Copy Session ID** when the bead records a session (`beadSession` in its context).
+
+Right-clicking a graph card also selects it. Not yet offered: Plan (bw-uhtd), Open handoff and Open terminal (bw-gdyv). The items are scoped by the `webviewId` context key (the bare view type or view id of the
 webview that was right-clicked) together with the row's `webviewSection` and `beadState`. Mechanism, state table and refusals: [decision](../decisions/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp).
 New bead elements in the not-yet-built views adopt the same attribute (`beadContext.ts`).
 

@@ -226,6 +226,20 @@ export interface BeadColumn {
   reason: string;
   unblockPath: Array<{ group: UnblockGroup; beads: Array<{ id: string; title: string; state: DispatchState; fix?: string }> }>;
   actions: PanelAction[];
+  /** rev-4 §3 Peek: the attention level, the session it records, and its two neighbour columns. */
+  attention: Attention;
+  session?: string;
+  /** Its unmet blockers. */
+  waitingOn: PeekRef[];
+  /** What it opens, then what it advances. */
+  unblocks: PeekRef[];
+}
+
+/** A neighbour named in Peek; `state` is unset for an id the model does not hold as a work item. */
+export interface PeekRef {
+  id: string;
+  title: string;
+  state?: DispatchState;
 }
 
 /** One row of the planner's candidate table. */
@@ -291,7 +305,22 @@ export interface DispatchView {
  * Host → page. The full view model each time (docs/design/dispatch-views.md §10): the page derives nothing.
  * `showGraph` is a one-shot nudge (the Planning panel's "open Dispatch on the graph"), not part of the model.
  */
-export type HostMessage = { type: 'model'; view: DispatchView } | { type: 'message'; text: string } | { type: 'showGraph' };
+/**
+ * `showGraph`, `peek` and `spotlight` are one-shot nudges, not part of the model: the Planning panel's "open on the
+ * graph", and Peek / Spotlight chosen from a bead's context menu (bw-vczt.7).
+ */
+export type HostMessage =
+  | { type: 'model'; view: DispatchView }
+  | { type: 'message'; text: string }
+  | { type: 'showGraph' }
+  | { type: 'peek'; id: string }
+  | ({ type: 'spotlight' } & SpotlightRequest);
+
+/** A context-menu spotlight: the bead's epic, or its state group (legend chip). */
+export interface SpotlightRequest {
+  epic?: string;
+  group?: Group;
+}
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -443,7 +472,16 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     reason: reasonOf(item, rankOf.get(item.id)),
     unblockPath: unblockPath(item, items),
     actions: actionsOf(item),
+    attention: item.attention,
+    ...(item.session !== undefined ? { session: item.session } : {}),
+    waitingOn: item.unmet.map((id) => peekRef(id, items)),
+    unblocks: [...item.opens, ...item.advances].map((id) => peekRef(id, items)),
   };
+}
+
+function peekRef(id: string, items: ReadonlyMap<string, DispatchItem>): PeekRef {
+  const i = items.get(id);
+  return i ? { id, title: i.title, state: i.state } : { id, title: id };
 }
 
 function reasonOf(i: DispatchItem, rank: number | undefined): string {
@@ -558,7 +596,7 @@ function insertBefore(actions: PanelAction[], kind: ActionKind, toInsert: PanelA
 const VIEW_OUTPUT: PanelAction = { kind: 'viewOutput', label: 'View output' };
 
 /** The action that names the fix (§4.1 for held beads; the failing gate or first blocker for the rest). */
-function actionsOf(i: DispatchItem): PanelAction[] {
+export function actionsOf(i: DispatchItem): PanelAction[] {
   switch (i.state) {
     case 'in-session':
     case 'session-lost':

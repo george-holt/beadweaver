@@ -478,3 +478,18 @@ suite('why (bw-vczt.2): the question or the verify failure, for needs-input and 
     assert.strictEqual(item(m, 'bw-other').why, undefined);
   });
 });
+
+suite('session (bw-vczt.7): the session id a bead records, for Copy session ID and the Peek session line', () => {
+  const derive = (metadata: Record<string, unknown>) =>
+    item(deriveDispatch({ issues: [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'], metadata })], liveSessions: new Set(), now: NOW }, PREFS), 'bw-s');
+
+  test('the dispatched session (dispatch_session) first, else a manual /bead session (claude_session_id)', () => {
+    assert.strictEqual(derive({ dispatch_session: ' 5e551011-a ', claude_session_id: 'c-1' }).session, '5e551011-a');
+    assert.strictEqual(derive({ claude_session_id: 'c-1' }).session, 'c-1');
+  });
+
+  test('none, not an empty string, when neither is recorded or both are blank', () => {
+    assert.ok(!('session' in derive({})));
+    assert.ok(!('session' in derive({ dispatch_session: '  ', claude_session_id: '' })));
+  });
+});

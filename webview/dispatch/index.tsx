@@ -4,7 +4,7 @@ import type { Group } from '../../src/dispatch/model/dispatch';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
-import { BeadGraph } from './graph';
+import { BeadGraph, type PeekRequest } from './graph';
 import { Planner } from './planner';
 import { installZoom, keepZoom } from '../../src/views/zoom';
 import './dispatch.css';
@@ -15,8 +15,8 @@ const vscode = acquireVsCodeApi();
 installZoom(vscode, window, document);
 
 type Centre = 'list' | 'graph';
-/** `showGraph` is handled as a nudge, never stored as the page's message. */
-type RenderMessage = Exclude<HostMessage, { type: 'showGraph' }>;
+/** `showGraph`, `peek` and `spotlight` are handled as nudges, never stored as the page's message. */
+type RenderMessage = Extract<HostMessage, { type: 'model' | 'message' }>;
 
 function App() {
   const [message, setMessage] = useState<RenderMessage | undefined>();
@@ -31,16 +31,31 @@ function App() {
   const [pinned, setPinned] = useState<Group | undefined>();
   const [hover, setHover] = useState<Group | undefined>();
   const [epicSpot, setEpicSpot] = useState<string | undefined>();
+  const [peekRequest, setPeekRequest] = useState<PeekRequest | undefined>();
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => {
-      // The Planning panel's "open Dispatch on the graph": a one-shot nudge, not part of the model.
-      if (e.data.type === 'showGraph') {
+      const m = e.data;
+      // One-shot nudges, not part of the model: the Planning panel's "open Dispatch on the graph", and the
+      // context menu's Peek and Spotlight (bw-vczt.7), which all act on the graph.
+      if (m.type === 'showGraph' || m.type === 'peek' || m.type === 'spotlight') {
         choose('graph');
         setTab('dispatch');
+        if (m.type === 'peek') {
+          setPeekRequest((r) => ({ id: m.id, n: (r?.n ?? 0) + 1 }));
+        } else if (m.type === 'spotlight') {
+          if (m.group !== undefined) {
+            setPinned(m.group);
+          }
+          if (m.epic !== undefined) {
+            // An epic spotlight is for the all-epics graph: leave a single-epic focus first.
+            setEpicSpot(m.epic);
+            vscode.postMessage({ type: 'focusEpic', id: undefined });
+          }
+        }
         return;
       }
-      setMessage(e.data);
+      setMessage(m);
     };
     window.addEventListener('message', onMessage);
     vscode.postMessage({ type: 'ready' });
@@ -125,7 +140,16 @@ function App() {
             </button>
           </div>
           {centre === 'graph' ? (
-            <BeadGraph lanes={view.lanes} selected={view.selected} epics={view.epics} spotlight={{ epic: spotEpic, group: spotGroup }} onSelect={select} />
+            <BeadGraph
+              lanes={view.lanes}
+              selected={view.selected}
+              epics={view.epics}
+              spotlight={{ epic: spotEpic, group: spotGroup }}
+              onSelect={select}
+              onSling={(id) => vscode.postMessage({ type: 'sling', id })}
+              onOpen={(id) => vscode.postMessage({ type: 'openDetails', id })}
+              peekRequest={peekRequest}
+            />
           ) : (
             <BeadList
               beads={view.beads}

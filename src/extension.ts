@@ -710,6 +710,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         (await vscode.window.showInformationMessage(`Queue ${id} for the merge queue? It is re-checked on current main, squash-merged, pushed and closed.`, { modal: true }, 'Merge')) === 'Merge',
       openOutput: (id, session, cwd) => sessionOutputs.open(id, transcriptPath(claudeConfigDir(), cwd, session)),
       copy: (text) => vscode.env.clipboard.writeText(text),
+      peek: (id) => openDispatch().peek(id),
+      spotlight: (request) => openDispatch().spotlight(request),
     }),
     sessionOutputs,
     ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions }),

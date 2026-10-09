@@ -8,8 +8,9 @@ import type {
   EpicFilter,
   EpicLink,
   EpicRow,
+  PeekRef,
 } from '../../src/views/dispatchPanelModel';
-import type { Group } from '../../src/dispatch/model/dispatch';
+import type { Attention, Group } from '../../src/dispatch/model/dispatch';
 import { contextProps } from '../../src/views/beadContext';
 import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
 
@@ -386,6 +387,69 @@ export function BeadWhy({ column, epics, onSelect }: { column: BeadColumn; epics
       <p class="meta">
         Opens {column.opens.length} · Advances {column.advances.length} · Reach {column.unblockCount}
       </p>
+    </>
+  );
+}
+
+/** rev-4 §1 attention levels, as Peek's state line names them. */
+const ATTENTION_WORD: Record<Attention, string> = { act: 'Act now', glance: 'Glance', ignore: 'Ignore' };
+
+function PeekColumn({ title, refs, onSelect }: { title: string; refs: PeekRef[]; onSelect: Select }) {
+  return (
+    <section class="peek-col" aria-label={title}>
+      <h2>
+        {title} · {refs.length}
+      </h2>
+      {refs.length === 0 ? (
+        <p class="meta">Nothing</p>
+      ) : (
+        <ul>
+          {refs.map((r) => (
+            <li key={r.id}>
+              <button class="link" title={r.title} {...contextProps(r.id, r.state)} onClick={() => onSelect(r.id)}>
+                {r.id}
+              </button>{' '}
+              {r.state && <span class="meta">{STATE_LABEL[r.state]}</span>} <span class="ref-title">{r.title}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Peek (rev-4 §3, bw-vczt.7): the selected card's state line and attention level, title, id · epic · priority, the
+ * reason, the session it records, what it waits on and what it unblocks, and the keys. No verb buttons: the card's
+ * context menu has them (bw-pqcq, kept by the human on 2026-10-09). `icon` and `word` are the card's own.
+ */
+export function Peek({ column, epics, icon, word, onClose, onSelect }: { column: BeadColumn; epics: EpicRow[]; icon: string; word: string; onClose: () => void; onSelect: Select }) {
+  const epic = epics.find((e) => e.id === column.epicId);
+  return (
+    <>
+      <p class="peek-state">
+        <span class={`codicon codicon-${icon}`} aria-hidden="true" /> <b>{word}</b> <span class="meta">· {ATTENTION_WORD[column.attention]}</span>
+        <button type="button" class="close" aria-label="Close" title="Close (Space or Escape)" onClick={onClose}>
+          <span class="codicon codicon-close" aria-hidden="true" />
+        </button>
+      </p>
+      <h3 class="peek-title">{column.title}</h3>
+      <p class="meta">
+        {column.id}
+        {epic ? ` · ${epic.title}` : ''} · P{column.priority}
+      </p>
+      <p class="reason">{column.reason}</p>
+      {column.session !== undefined && (
+        <p class="meta peek-session">
+          <span class="codicon codicon-terminal" aria-hidden="true" /> Session {column.session.slice(0, 8)}
+          {column.state === 'in-session' ? ' · live' : ''}
+        </p>
+      )}
+      <div class="peek-cols">
+        <PeekColumn title="Waiting on" refs={column.waitingOn} onSelect={onSelect} />
+        <PeekColumn title="Unblocks" refs={column.unblocks} onSelect={onSelect} />
+      </div>
+      <p class="meta peek-hint">Space or Esc closes · Enter opens the bead</p>
     </>
   );
 }

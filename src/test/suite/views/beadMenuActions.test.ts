@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue, IssueBackend } from '../../../backend/types';
-import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff, staleReason } from '../../../views/beadMenuActions';
+import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
 
 const bead = (id: string, labels: string[], metadata?: Record<string, unknown>): Issue => ({
   id, title: `Title ${id}`, status: 'open', priority: 1, issueType: 'task', dependencies: [], labels, metadata,
@@ -98,5 +98,35 @@ suite('gitBranchDiff', () => {
     assert.strictEqual(await read('--output=x'), undefined);
     assert.strictEqual(await read('a b'), undefined);
     assert.strictEqual(await read(''), undefined);
+  });
+});
+
+suite('the context menu\'s Spotlight epic, Spotlight state and Copy session ID read the current model (bw-vczt.7)', () => {
+  const model = {
+    epics: [{ id: 'bw-ep' }],
+    items: [
+      { id: 'bw-a', epicId: 'bw-ep', group: 'ready' as const, session: 's-1' },
+      { id: 'bw-b', group: 'you' as const },
+    ],
+  };
+
+  test('Spotlight epic: the bead\'s epic; an epic itself (a lane head); refused for a bead with no epic or one not on the board', () => {
+    assert.deepStrictEqual(spotlightFor(model, 'bw-a', 'epic'), { ok: true, request: { epic: 'bw-ep' } });
+    assert.deepStrictEqual(spotlightFor(model, 'bw-ep', 'epic'), { ok: true, request: { epic: 'bw-ep' } });
+    assert.deepStrictEqual(spotlightFor(model, 'bw-b', 'epic'), { ok: false, message: 'bw-b has no epic to spotlight' });
+    assert.deepStrictEqual(spotlightFor(model, 'bw-x', 'epic'), { ok: false, message: 'bw-x is not on the dispatch board' });
+    assert.deepStrictEqual(spotlightFor(undefined, 'bw-a', 'epic'), { ok: false, message: 'Beadweaver is still reading the beads; try again in a moment.' });
+  });
+
+  test('Spotlight state: the bead\'s legend group; refused for an epic or a bead not on the board', () => {
+    assert.deepStrictEqual(spotlightFor(model, 'bw-a', 'state'), { ok: true, request: { group: 'ready' } });
+    assert.deepStrictEqual(spotlightFor(model, 'bw-b', 'state'), { ok: true, request: { group: 'you' } });
+    assert.deepStrictEqual(spotlightFor(model, 'bw-ep', 'state'), { ok: false, message: 'bw-ep is not on the dispatch board' });
+  });
+
+  test('Copy session ID: the session the bead records now, refused when it records none', () => {
+    assert.deepStrictEqual(sessionFor(model, 'bw-a'), { ok: true, session: 's-1' });
+    assert.deepStrictEqual(sessionFor(model, 'bw-b'), { ok: false, message: 'bw-b records no session' });
+    assert.deepStrictEqual(sessionFor(model, 'bw-x'), { ok: false, message: 'bw-x records no session' });
   });
 });

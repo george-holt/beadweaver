@@ -1421,3 +1421,49 @@ Revisit if Peek (bw-vczt.7) lands and the popover duplicates it, or if users wan
 - **Backward edges are out of scope** (README is silent): none exist in the converted scenario fixture; they can only arise
   from Needs planning cards, which sit in any column. Follow-up bead recorded.
 - Routes are computed in a `useMemo` over `lanes` and `showDone`, not per pan/zoom frame.
+
+## Peek replaces the graph popover; the bead menu in four groups; S, Space, Enter and Esc on the hovered card (2026-10-09, bw-vczt.7)
+
+**Peek replaces bw-pqcq's popover (human, 2026-10-09).** The rev-4 README's Peek is a second popover beside a card with
+nearly the content bw-pqcq's selection popover already had, plus verb buttons. Options shown: Peek replaces the popover
+without verb buttons; the same with verb buttons (reversing bw-pqcq's "buttons not needed"); keep both. **Chosen: replace,
+no verb buttons.** One popover, opened by a click on a card (which selects it), Space, a double-click or *Peek* in the
+context menu; closed by Space, Esc, its close button or a click outside (on empty canvas, or anywhere outside the graph).
+A selection made elsewhere (a tree, the list) no longer opens it, and a right-click selects without opening it: the
+native menu would otherwise open on top of a fresh Peek. The right-click select listens to the right-button
+`pointerdown`, not the menu event, so bw-jxcp's "no page listens for the menu" holds (its source-text test is unchanged). Content per the README: state icon and word, attention level
+(Act now / Glance / Ignore) and close; title (15/600); `bw-id · Epic · P2`; the reason; the session line (`Session` and
+the first 8 characters of the id, `· live` when in session); *Waiting on* (its unmet blockers) and *Unblocks* (what it
+opens, then what it advances), each with state and title; the hint. `BeadWhy` stays in the Beads list's expanded row.
+`popoverAt` and its tests are removed.
+
+- **Placement.** `peekPlacement` (`src/views/dispatchPeek.ts`, pure, unit-tested) is the README rule in canvas px:
+  x = card.x + 216 when card.x < 560, else card.x - 348; y = card.y - 8; clamped. `peekOnScreen` draws it at 340
+  viewport px, sending only the edge that faces the card through the camera, so it stays beside its card and legible at
+  any zoom (bw-pqcq's reason for viewport placement). The page clamps to the larger of the laid-out canvas and what the
+  viewport shows past it: the layout is 1024 px wide, and clamping a Next-column card's Peek (x 740 to 1080) to 1024
+  would push it back over its own card.
+- **Menu groups.** `BEAD_MENU` carries a `group`: `1_state` (state verbs), `2_peek` (Peek, Open bead), `3_spotlight`
+  (Spotlight epic, Spotlight state), `4_copy` (Copy bead ID, Copy session ID). package.json's `webview/context` entries
+  are in `BEAD_MENU` order as `group@n` (tested). Before, Open and Copy came first and the `2_act@n` numbers put Take over
+  ahead of Input needed... and Hand back to system, so the primary verb did not lead; now each state's first verb is the
+  inspector's first button (tested per state).
+- **"The epic's verb table" is `VERB_TABLE` as built (human).** The epic's contract also lists Plan (bw-uhtd), Open
+  handoff and Open terminal (bw-gdyv), which have no commands; bw-jnxr and bw-eekp have since changed what a live session
+  offers. The per-state test pins `VERB_TABLE` plus the bespoke View output and Approve.
+- **Copy session ID.** `DispatchItem.session` is the bead's `dispatch_session`, else `claude_session_id` (a manual
+  `/bead` session), unset when neither. A card, Peek and the selected column put `beadSession: true` in their
+  `data-vscode-context` only then, and the menu entry's `when` tests it. The command re-reads the session from the model.
+- **Peek and Spotlight from the menu** work from any Beadweaver webview: the command selects the bead (Peek) or reads
+  its epic or legend group from the model now (`spotlightFor`, `src/views/beadMenuActions.ts`), opens the Dispatch
+  panel and posts a one-shot `peek` / `spotlight` nudge, queued until the page is ready (`DispatchPanel.peek/spotlight`).
+  An epic spotlight leaves a single-epic focus first, since spotlighting an epic is for the all-epics graph. None of the
+  three check staleness: they change nothing.
+- **Keys** (`cardKeyAction`, pure, unit-tested) act on the hovered card, else the focused one: S slings a ready bead,
+  Space toggles Peek (selecting the card first), Enter selects and opens the bead's tab, Esc closes Peek (or, with
+  nothing open, blurs the card, as before). All are inert while focus is in an input, select or contenteditable, and with
+  Ctrl, Alt or Meta held, so Ctrl+S stays Save; Space and Enter on another focused button (Fit, a link or the close
+  button in Peek) belong to that button. S posts a `sling` message: the host runs Sling only for a bead its last posted
+  model shows ready, passing `beadState: 'ready'` so the command's staleness check applies.
+- **Not checked unattended:** the native menu's look and order in a real window, and that Space on a focused card does
+  not also click it. Both belong to the epic's demo, bw-vczt.9.

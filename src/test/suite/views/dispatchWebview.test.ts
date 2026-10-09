@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import { cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../../views/dispatchPeek';
 
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -106,4 +107,105 @@ suite('the codicon font ships with the webviews', () => {
       assert.ok(/font-src \$\{web\.cspSource\}/.test(src), 'font-src allows the webview resource origin');
     });
   }
+});
+
+suite('the Dispatch graph: keys on the hovered or focused card (bw-vczt.7, rev-4 §3)', () => {
+  const ready = { state: 'ready' };
+  const none = { inInput: false, mods: false };
+
+  test('S slings a ready bead, and nothing else', () => {
+    assert.strictEqual(cardKeyAction('s', { ...none, card: ready }), 'sling');
+    assert.strictEqual(cardKeyAction('S', { ...none, card: ready }), 'sling');
+    for (const state of ['in-session', 'blocked', 'gated', 'draft', 'awaiting-merge', 'done']) {
+      assert.strictEqual(cardKeyAction('s', { ...none, card: { state } }), undefined, state);
+    }
+    assert.strictEqual(cardKeyAction('s', none), undefined, 'no card under the pointer or focused');
+  });
+
+  test('Space toggles Peek on the card; with no card it only closes an open Peek', () => {
+    assert.strictEqual(cardKeyAction(' ', { ...none, card: ready }), 'togglePeek');
+    assert.strictEqual(cardKeyAction(' ', none), undefined);
+    assert.strictEqual(cardKeyAction(' ', { ...none, peekOpen: true }), 'close');
+  });
+
+  test('Enter opens the bead; Esc closes', () => {
+    assert.strictEqual(cardKeyAction('Enter', { ...none, card: ready }), 'open');
+    assert.strictEqual(cardKeyAction('Enter', none), undefined);
+    assert.strictEqual(cardKeyAction('Escape', { ...none, card: ready }), 'close');
+    assert.strictEqual(cardKeyAction('Escape', none), 'close');
+  });
+
+  test('all four are inert while focus is in an input, or with a modifier held (Ctrl+S stays Save)', () => {
+    for (const key of ['s', ' ', 'Enter', 'Escape']) {
+      assert.strictEqual(cardKeyAction(key, { inInput: true, mods: false, card: ready, peekOpen: true }), undefined, `${key} in an input`);
+      assert.strictEqual(cardKeyAction(key, { inInput: false, mods: true, card: ready, peekOpen: true }), undefined, `${key} with a modifier`);
+    }
+  });
+
+  test('an input is a text field, a textarea, a select, a checkbox or anything contenteditable; a card button is not', () => {
+    for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) {
+      assert.ok(isInput({ tagName, isContentEditable: false }), tagName);
+    }
+    assert.ok(isInput({ tagName: 'DIV', isContentEditable: true }));
+    assert.ok(!isInput({ tagName: 'BUTTON', isContentEditable: false }));
+    assert.ok(!isInput(null));
+  });
+});
+
+suite('the Dispatch graph: Peek opens and closes (bw-vczt.7, rev-4 §3)', () => {
+  test('Space toggles it: opens on the card, closes when it is that card, moves when it is another', () => {
+    assert.strictEqual(nextPeek(undefined, { type: 'space', id: 'a' }), 'a');
+    assert.strictEqual(nextPeek('a', { type: 'space', id: 'a' }), undefined);
+    assert.strictEqual(nextPeek('a', { type: 'space', id: 'b' }), 'b');
+  });
+
+  test('a click (select), a double-click and Peek in the menu open it', () => {
+    for (const type of ['select', 'doubleClick', 'menu'] as const) {
+      assert.strictEqual(nextPeek(undefined, { type, id: 'a' }), 'a', type);
+      assert.strictEqual(nextPeek('b', { type, id: 'a' }), 'a', type);
+      assert.strictEqual(nextPeek('a', { type, id: 'a' }), 'a', `${type} never closes it`);
+    }
+  });
+
+  test('Esc, the close button and a click outside close it', () => {
+    for (const type of ['escape', 'closeButton', 'outsideClick'] as const) {
+      assert.strictEqual(nextPeek('a', { type }), undefined, type);
+      assert.strictEqual(nextPeek(undefined, { type }), undefined, type);
+    }
+  });
+});
+
+suite('the Dispatch graph: where Peek goes (bw-vczt.7, rev-4 §3)', () => {
+  const canvas = { w: 2000, h: 1200 };
+
+  test('beside the card: x = card.x + 216 when card.x < 560, else card.x - 348; y = card.y - 8', () => {
+    assert.deepStrictEqual(peekPlacement({ x: 100, y: 300 }, canvas, 200), { side: 'right', x: 316, y: 292 });
+    assert.deepStrictEqual(peekPlacement({ x: 559, y: 300 }, canvas, 200), { side: 'right', x: 775, y: 292 });
+    assert.deepStrictEqual(peekPlacement({ x: 560, y: 300 }, canvas, 200), { side: 'left', x: 212, y: 292 });
+    assert.deepStrictEqual(peekPlacement({ x: 1400, y: 300 }, canvas, 200), { side: 'left', x: 1052, y: 292 });
+  });
+
+  test('clamped to the canvas on every edge', () => {
+    assert.strictEqual(peekPlacement({ x: 100, y: 4 }, canvas, 200).y, 0, 'top');
+    assert.strictEqual(peekPlacement({ x: 100, y: 1100 }, canvas, 200).y, 1000, 'bottom: canvas.h - peek height');
+    assert.strictEqual(peekPlacement({ x: 100, y: 300 }, { w: 500, h: 1200 }, 200).x, 160, 'right: canvas.w - 340');
+    assert.strictEqual(peekPlacement({ x: 600, y: 300 }, canvas, 200).x, 252);
+    assert.strictEqual(peekPlacement({ x: 560, y: 300 }, { w: 300, h: 1200 }, 200).x, 0, 'left: never negative');
+  });
+
+  test('on screen it keeps its 340 px and stays beside the card at any zoom: the edge facing the card goes through the camera', () => {
+    const cam = { x: 10, y: 20, scale: 0.5 };
+    const view = { w: 1600, h: 900 };
+    // Right of a card at canvas x 100: its left edge is canvas 316, so screen 10 + 316 * 0.5.
+    assert.deepStrictEqual(peekOnScreen(cam, peekPlacement({ x: 100, y: 300 }, canvas, 200), 200, view), { x: 168, y: 166 });
+    // Left of a card at canvas x 1400: its right edge is canvas 1052 + 340, so screen 10 + 1392 * 0.5 - 340.
+    assert.deepStrictEqual(peekOnScreen(cam, peekPlacement({ x: 1400, y: 300 }, canvas, 200), 200, view), { x: 366, y: 166 });
+    // At scale 1 with no pan it is the canvas rule itself.
+    assert.deepStrictEqual(peekOnScreen({ x: 0, y: 0, scale: 1 }, { side: 'left', x: 1052, y: 292 }, 200, view), { x: 1052, y: 292 });
+  });
+
+  test('on screen it is clamped inside the viewport', () => {
+    assert.deepStrictEqual(peekOnScreen({ x: -500, y: -500, scale: 1 }, { side: 'right', x: 316, y: 292 }, 200, { w: 1600, h: 900 }), { x: 0, y: 0 });
+    assert.deepStrictEqual(peekOnScreen({ x: 1200, y: 900, scale: 1 }, { side: 'right', x: 316, y: 292 }, 200, { w: 1600, h: 900 }), { x: 1260, y: 700 });
+  });
 });

@@ -1,7 +1,9 @@
 import { execFile } from 'child_process';
 import { IssueBackend } from '../backend/types';
 import { LABEL_DRAFT, LABEL_NEEDS_MERGE } from '../dispatch/conventions';
+import type { Group } from '../dispatch/model/dispatch';
 import { approveDraft } from './draftsApprove';
+import type { SpotlightRequest } from './dispatchPanelModel';
 
 /** `git diff main...<branch>` as text. A branch name that could be read as an option is refused. */
 export function gitBranchDiff(cwd: string): (branch: string) => Promise<string | undefined> {
@@ -53,4 +55,43 @@ export async function diffIfAwaitingMerge(
   }
   const diff = await readDiff(branch);
   return diff === undefined ? { ok: false, message: `Could not read the diff of ${branch} against main` } : { ok: true, branch, diff };
+}
+
+/** What Spotlight epic / Spotlight state and Copy session ID need of the current model. */
+export interface MenuModel {
+  epics: ReadonlyArray<{ id: string }>;
+  items: ReadonlyArray<{ id: string; epicId?: string; group: Group; session?: string }>;
+}
+
+const READING = 'Beadweaver is still reading the beads; try again in a moment.';
+
+/** The spotlight a bead's context menu asks for, from the model now: its epic (an epic's own lane head: itself), or its legend group. */
+export function spotlightFor(
+  model: MenuModel | undefined,
+  id: string,
+  kind: 'epic' | 'state',
+): { ok: true; request: SpotlightRequest } | { ok: false; message: string } {
+  if (!model) {
+    return { ok: false, message: READING };
+  }
+  if (kind === 'epic' && model.epics.some((e) => e.id === id)) {
+    return { ok: true, request: { epic: id } };
+  }
+  const item = model.items.find((i) => i.id === id);
+  if (!item) {
+    return { ok: false, message: `${id} is not on the dispatch board` };
+  }
+  if (kind === 'state') {
+    return { ok: true, request: { group: item.group } };
+  }
+  return item.epicId !== undefined ? { ok: true, request: { epic: item.epicId } } : { ok: false, message: `${id} has no epic to spotlight` };
+}
+
+/** The session id to copy: the one the bead records in the model now. */
+export function sessionFor(model: MenuModel | undefined, id: string): { ok: true; session: string } | { ok: false; message: string } {
+  if (!model) {
+    return { ok: false, message: READING };
+  }
+  const session = model.items.find((i) => i.id === id)?.session;
+  return session !== undefined ? { ok: true, session } : { ok: false, message: `${id} records no session` };
 }

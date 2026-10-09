@@ -326,3 +326,42 @@ suite('DispatchPanel: epic reorder (bw-1wr.8)', () => {
     assert.strictEqual(resets(), 1);
   });
 });
+
+suite('DispatchPanel: Peek and Spotlight from the context menu, S on a card (bw-vczt.7)', () => {
+  teardown(settle);
+
+  test('peek and spotlight are posted to a ready page right away', async () => {
+    const { panel } = await opened();
+    panel.peek('bw-r1');
+    assert.deepStrictEqual(panel.posted, { type: 'peek', id: 'bw-r1' });
+    panel.spotlight({ epic: 'bw-e1' });
+    assert.deepStrictEqual(panel.posted, { type: 'spotlight', epic: 'bw-e1' });
+    panel.spotlight({ group: 'ready' });
+    assert.deepStrictEqual(panel.posted, { type: 'spotlight', group: 'ready' });
+  });
+
+  test('asked before the page is ready, they are posted after the model, in order, not lost', async () => {
+    const h = harness();
+    await h.store.refresh();
+    const panel = DispatchPanel.show(h.deps);
+    const sent: unknown[] = [];
+    const post = panel.panel.webview.postMessage.bind(panel.panel.webview);
+    panel.panel.webview.postMessage = (m: unknown) => (sent.push(m), post(m));
+    panel.spotlight({ group: 'you' });
+    panel.peek('bw-r1');
+    assert.deepStrictEqual(sent, [], 'nothing reaches a page that is not listening yet');
+    await panel.handleMessage({ type: 'ready' });
+    assert.deepStrictEqual(sent.map((m) => (m as { type: string }).type), ['model', 'spotlight', 'peek']);
+  });
+
+  test("S: the page's sling runs Sling on the bead with the state it was drawn in, only for a bead the last model showed ready", async () => {
+    const { panel, executed } = await opened();
+    await panel.handleMessage({ type: 'sling', id: 'bw-r1' });
+    assert.deepStrictEqual(executed, [{ command: 'beadweaver.launchBead', args: [{ id: 'bw-r1', beadState: 'ready' }] }]);
+    executed.length = 0;
+    for (const id of ['bw-run', 'bw-gate', 'bw-nope']) {
+      await panel.handleMessage({ type: 'sling', id });
+    }
+    assert.deepStrictEqual(executed, []);
+  });
+});

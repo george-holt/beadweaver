@@ -2,7 +2,8 @@ import * as vscode from 'vscode';
 import { DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
-import { staleReason } from './beadMenuActions';
+import { sessionFor, spotlightFor, staleReason } from './beadMenuActions';
+import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
 import { mergeAfterReview } from './mergeReview';
 import { BeadNode, CandidateKind, commandCandidates } from './dispatchTreeModel';
@@ -28,8 +29,12 @@ export interface CommandDeps {
   confirmMerge(id: string): Promise<boolean>;
   /** Open the read-only output view of a session's transcript (`viewOutputBead`). */
   openOutput(id: string, session: string, cwd: string): Promise<void>;
-  /** Put `text` on the clipboard (`copyBeadId`). */
+  /** Put `text` on the clipboard (`copyBeadId`, `copySessionId`). */
   copy(text: string): Thenable<void>;
+  /** Open the Dispatch graph with Peek on `id`, which is already selected (`peekBead`). */
+  peek(id: string): void;
+  /** Open the Dispatch graph with this spotlight (`spotlightEpic`, `spotlightState`). */
+  spotlight(request: SpotlightRequest): void;
 }
 
 /**
@@ -319,6 +324,49 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         await deps.copy(id);
         void vscode.window.setStatusBarMessage(`Copied ${id}`, 3000);
       }
+    }),
+    // Peek, Spotlight and Copy session ID change nothing, so a menu drawn in an older state still applies: no stale check.
+    reg('peekBead', async (arg?: BeadArg) => {
+      const id = idOf(arg) ?? (await pick(undefined, 'show', 'Peek at which bead?'));
+      if (id) {
+        store.select(id);
+        deps.peek(id);
+      }
+    }),
+    reg('spotlightEpic', async (arg?: BeadArg) => {
+      const id = idOf(arg) ?? (await pickEpic(undefined, 'Spotlight which epic?'));
+      if (id) {
+        const r = spotlightFor(store.model, id, 'epic');
+        if (r.ok) {
+          deps.spotlight(r.request);
+        } else {
+          void vscode.window.showInformationMessage(r.message);
+        }
+      }
+    }),
+    reg('spotlightState', async (arg?: BeadArg) => {
+      const id = idOf(arg) ?? (await pick(undefined, 'show', "Spotlight which bead's state?"));
+      if (id) {
+        const r = spotlightFor(store.model, id, 'state');
+        if (r.ok) {
+          deps.spotlight(r.request);
+        } else {
+          void vscode.window.showInformationMessage(r.message);
+        }
+      }
+    }),
+    reg('copySessionId', async (arg?: BeadArg) => {
+      const id = idOf(arg) ?? (await pick(undefined, 'show', 'Copy the session id of which bead?'));
+      if (!id) {
+        return;
+      }
+      const r = sessionFor(store.model, id);
+      if (!r.ok) {
+        void vscode.window.showWarningMessage(r.message);
+        return;
+      }
+      await deps.copy(r.session);
+      void vscode.window.setStatusBarMessage(`Copied the session id of ${id}`, 3000);
     }),
     reg('diffBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'diff', 'Open the diff of which bead?');

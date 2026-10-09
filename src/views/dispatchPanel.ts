@@ -2,7 +2,7 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { isEpicPermutation } from '../dispatch/model/epicReorder';
 import { DispatchStore } from '../dispatch/store';
-import { ActionKind, DispatchView, HostMessage, buildDispatchView } from './dispatchPanelModel';
+import { ActionKind, DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
 import { messageFor } from './issuesTree';
 
@@ -46,7 +46,8 @@ export class DispatchPanel {
   /** What the page was last sent: messages from the page are checked against this, never trusted. */
   posted: HostMessage | undefined;
   private ready = false;
-  private pendingGraph = false;
+  /** Nudges asked for before the page was listening, sent in order once it is (after the model). */
+  private pending: HostMessage[] = [];
   private readonly subscription: { dispose(): void };
 
   /** `graph`: switch the page to the bead graph once it is ready (the Planning panel's "open Dispatch on the graph"). */
@@ -61,10 +62,24 @@ export class DispatchPanel {
 
   /** Nudge the page to the bead graph: right away if it is ready, else once it says so. */
   requestGraph(): void {
+    this.nudge({ type: 'showGraph' });
+  }
+
+  /** Open Peek on `id` in the graph (the context menu's Peek). The caller selects it first: Peek shows the selection. */
+  peek(id: string): void {
+    this.nudge({ type: 'peek', id });
+  }
+
+  /** Spotlight an epic or a state group in the graph (the context menu's Spotlight epic / state). */
+  spotlight(request: SpotlightRequest): void {
+    this.nudge({ type: 'spotlight', ...request });
+  }
+
+  private nudge(message: HostMessage): void {
     if (this.ready) {
-      this.send({ type: 'showGraph' });
+      this.send(message);
     } else {
-      this.pendingGraph = true;
+      this.pending.push(message);
     }
   }
 
@@ -125,9 +140,8 @@ export class DispatchPanel {
     if (m.type === 'ready') {
       this.ready = true;
       this.post();
-      if (this.pendingGraph) {
-        this.pendingGraph = false;
-        this.send({ type: 'showGraph' });
+      for (const message of this.pending.splice(0)) {
+        this.send(message);
       }
       return;
     }
@@ -165,6 +179,11 @@ export class DispatchPanel {
         this.deps.store.focusEpic(epicId);
       }
       await this.select(m.id);
+    } else if (m.type === 'sling') {
+      // S on a hovered card (bw-vczt.7), which need not be the selection: only a bead the page was shown as ready.
+      if (view.beads.find((b) => b.id === m.id)?.state === 'ready') {
+        await this.deps.execute('beadweaver.launchBead', { id: m.id, beadState: 'ready' });
+      }
     } else if (m.type === 'openDetails') {
       await this.deps.execute(COMMAND.openDetails.command, m.id);
     } else if (m.type === 'action' && typeof m.kind === 'string') {

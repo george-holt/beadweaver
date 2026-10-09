@@ -4,7 +4,8 @@ import type { Camera, GraphDirection, LaneCard, LanesView } from '../../src/view
 import type { BeadColumn, EpicRow } from '../../src/views/dispatchPanelModel';
 import { routeEdge } from '../../src/views/dispatchEdges';
 import { type Spotlight, type Target, bandLit, edgeLit, laneLit, lit } from '../../src/views/dispatchSpotlight';
-import { BeadWhy } from './components';
+import { type PeekEvent, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../src/views/dispatchPeek';
+import { Peek } from './components';
 import {
   COLUMN_HEADER_Y,
   IDLE_CAMERA,
@@ -15,15 +16,18 @@ import {
   laneInputs,
   layoutLanes,
   neighborTile,
-  popoverAt,
   scrollTileIntoView,
 } from '../../src/views/dispatchGraphModel';
 
 type Select = (id: string) => void;
 
+/** The context menu's Peek (bw-vczt.7): `n` changes on every request, so asking twice for one bead still opens it. */
+export interface PeekRequest {
+  id: string;
+  n: number;
+}
+
 const ZOOM_STEP = 0.0015;
-/** The popover's width (matches `.bead-pop` in dispatch.css); its height is measured once drawn. */
-const POPOVER_W = 300;
 
 /** rev-4 §2 column headers: a name, then what it means. */
 const COLUMNS = [
@@ -45,6 +49,9 @@ function Card({
   c,
   at,
   onSelect,
+  onPeek,
+  onRightClick,
+  onHover,
   tabIndex,
   onKeyDown,
   cardRef,
@@ -54,6 +61,12 @@ function Card({
   c: LaneCard;
   at: { x: number; y: number };
   onSelect: Select;
+  /** Double-click opens Peek. */
+  onPeek: Select;
+  /** Right-click selects the card, on the right-button press: the native menu's own event (bw-jxcp) stays untouched. */
+  onRightClick: Select;
+  /** The card under the pointer, for the S / Space / Enter / Esc keys; undefined when it leaves. */
+  onHover: (id: string | undefined) => void;
   tabIndex: number;
   onKeyDown: (e: KeyboardEvent) => void;
   cardRef: (el: HTMLButtonElement | null) => void;
@@ -84,9 +97,16 @@ function Card({
       aria-pressed={c.selected}
       tabIndex={tabIndex}
       ref={cardRef}
-      {...contextProps(c.id, c.done ? undefined : (c.state as string))}
+      data-id={c.id}
+      {...contextProps(c.id, c.done ? undefined : (c.state as string), c.session)}
       onClick={() => onSelect(c.id)}
+      onDblClick={() => onPeek(c.id)}
+      onPointerDown={(e) => e.button === 2 && onRightClick(c.id)}
+      onPointerEnter={() => onHover(c.id)}
+      onPointerLeave={() => onHover(undefined)}
       onKeyDown={onKeyDown}
+      // Space is handled on keydown (Peek); keep the button from also clicking on keyup.
+      onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
     >
       <span class="line1">
         <span class={`codicon codicon-${c.icon}`} aria-hidden="true" />
@@ -104,16 +124,20 @@ function Card({
  * tabindex: arrow keys move which one has it (`neighborTile`, pure geometry on the layout), Enter/Space
  * select (native `<button>` behaviour), Escape blurs back to the page.
  *
- * The selected card gets a popover beside it (bw-pqcq) saying why it is, or is not, ready (`BeadWhy`), with no
- * buttons: its verbs are on the card's context menu. It is placed in viewport px (`popoverAt`), so it stays
- * readable at any zoom and follows the card as the canvas pans. Escape, its close button or a click on empty
- * canvas dismisses it; clicking the card again brings it back.
+ * Peek (rev-4 §3, bw-vczt.7) replaces bw-pqcq's popover (human, 2026-10-09): one popover on the selected card,
+ * opened by a click (which selects), Space, a double-click or Peek in the context menu, and closed by Space, Esc, its
+ * close button or a click outside. No verb buttons: the card's context menu has them. It is placed by the README
+ * rule (`peekPlacement`) and drawn at 340 viewport px (`peekOnScreen`), so it stays readable at any zoom. The keys
+ * (`cardKeyAction`) act on the hovered card, else the focused one, and never while focus is in an input.
  */
 function Canvas({
   lanes,
   selected: column,
   epics,
   onSelect: select,
+  onSling,
+  onOpen,
+  peekRequest,
   spotlight,
   showDone,
   showCritical,
@@ -122,6 +146,11 @@ function Canvas({
   selected?: BeadColumn;
   epics: EpicRow[];
   onSelect: Select;
+  /** S on a ready card. */
+  onSling: Select;
+  /** Enter: open the bead's tab. */
+  onOpen: Select;
+  peekRequest?: PeekRequest;
   spotlight: Spotlight;
   showDone: boolean;
   showCritical: boolean;
@@ -132,9 +161,23 @@ function Canvas({
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [popH, setPopH] = useState(200);
-  const [dismissed, setDismissed] = useState<string | undefined>(undefined);
+  const [peek, setPeek] = useState<string | undefined>(undefined);
+  const [hovered, setHovered] = useState<string | undefined>(undefined);
+  const peekEvent = (ev: PeekEvent) => setPeek((open) => nextPeek(open, ev));
+  // A click selects and opens Peek; Peek shows once the host has posted that bead as the selection.
   const onSelect = (id: string) => {
-    setDismissed(undefined);
+    peekEvent({ type: 'select', id });
+    select(id);
+  };
+  const onPeek = (id: string) => {
+    peekEvent({ type: 'doubleClick', id });
+    select(id);
+  };
+  // Right-click selects without opening Peek; an open Peek on another card would be left behind, so it closes.
+  const onRightClick = (id: string) => {
+    if (peek !== id) {
+      peekEvent({ type: 'outsideClick' });
+    }
     select(id);
   };
   const cardRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -197,8 +240,11 @@ function Canvas({
     }
   }, [focusedId]);
 
-  const popAnchor = selected !== undefined && column?.id === selected && dismissed !== selected ? layout.cards.get(selected) : undefined;
-  const pop = popAnchor ? popoverAt(cam, popAnchor, { w: POPOVER_W, h: popH }, size.w, size.h) : undefined;
+  const peekAnchor = peek !== undefined && column?.id === peek ? layout.cards.get(peek) : undefined;
+  // "The canvas" Peek is clamped to: the laid-out surface, or as much of it as the viewport shows past it, so a card
+  // in the Next column (x 524, Peek to x 1080) is not pushed back over itself by the 1024 px layout width.
+  const canvasArea = { w: Math.max(layout.width, (size.w - cam.x) / cam.scale), h: Math.max(layout.height, (size.h - cam.y) / cam.scale) };
+  const pop = peekAnchor ? peekOnScreen(cam, peekPlacement(peekAnchor, canvasArea, popH / cam.scale), popH, size) : undefined;
 
   useLayoutEffect(() => {
     const h = popRef.current?.offsetHeight;
@@ -207,16 +253,28 @@ function Canvas({
     }
   });
 
-  const dismiss = () => {
-    setDismissed(selected);
-    if (selected !== undefined) {
-      cardRefs.current.get(selected)?.focus();
+  /** Close Peek and give focus back to its card. */
+  const closePeek = (ev: PeekEvent) => {
+    const id = peek;
+    peekEvent(ev);
+    if (id !== undefined) {
+      cardRefs.current.get(id)?.focus();
     }
   };
 
+  useEffect(() => {
+    if (peekRequest) {
+      peekEvent({ type: 'menu', id: peekRequest.id });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peekRequest?.n]);
+
+  // The document-level handlers read the latest render through this ref rather than re-binding on every one.
+  const latest = useRef({ hovered, peek, cards: new Map<string, LaneCard>(), selected, closePeek, onSling, onOpen, select });
+
   const fit = () => size.w > 0 && size.h > 0 && setCam(fitCamera(layout, size.w, size.h));
 
-  const inPopover = (e: Event) => (e.target as HTMLElement).closest('.bead-pop') !== null;
+  const inPopover = (e: Event) => (e.target as HTMLElement).closest('.peek') !== null;
 
   const onWheel = (e: WheelEvent) => {
     const el = viewportRef.current;
@@ -252,10 +310,10 @@ function Canvas({
   const endDrag = () => {
     drag.current = null;
   };
-  // A click on empty canvas (a press that did not pan) dismisses the popover.
+  // A click on empty canvas (a press that did not pan) closes Peek.
   const onPointerUp = () => {
-    if (drag.current && !drag.current.moved && pop) {
-      setDismissed(selected);
+    if (drag.current && !drag.current.moved) {
+      peekEvent({ type: 'outsideClick' });
     }
     endDrag();
   };
@@ -273,21 +331,68 @@ function Canvas({
     if (dir) {
       e.preventDefault();
       moveFocus(id, dir);
-    } else if (e.key === 'Escape' && !pop) {
-      // With a popover open, Escape bubbles to the toolbar and dismisses it instead.
-      (e.target as HTMLElement).blur();
-    }
-  };
-  // Escape anywhere in the graph (a card, Fit, the popover) dismisses the popover first.
-  const onToolbarKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && pop) {
-      e.stopPropagation();
-      dismiss();
     }
   };
 
+  latest.current = { hovered, peek, cards, selected, closePeek, onSling, onOpen, select };
+  useEffect(() => {
+    // S, Space, Enter and Esc on the hovered card, else the focused one (rev-4 §3).
+    const onKey = (e: KeyboardEvent) => {
+      const now = latest.current;
+      const active = document.activeElement as HTMLElement | null;
+      const focusedCard = active?.closest<HTMLElement>('.card') ?? null;
+      const id = now.hovered ?? focusedCard?.dataset.id;
+      const card = id !== undefined ? now.cards.get(id) : undefined;
+      // Space and Enter on another focused control (Fit, a link in Peek, its close button) are that control's.
+      const onControl = active !== null && focusedCard === null && /^(BUTTON|A)$/.test(active.tagName) && (e.key === ' ' || e.key === 'Enter');
+      const action = cardKeyAction(e.key, {
+        inInput: isInput(active) || onControl,
+        mods: e.ctrlKey || e.metaKey || e.altKey,
+        card: card && { state: card.done ? 'closed' : card.state },
+        peekOpen: now.peek !== undefined,
+      });
+      if (action === undefined || (id === undefined && action !== 'close')) {
+        return;
+      }
+      if (action === 'close') {
+        if (now.peek !== undefined) {
+          e.preventDefault();
+          now.closePeek({ type: 'escape' });
+        } else if (e.key === 'Escape') {
+          // Nothing to close: Escape leaves the canvas, as before.
+          focusedCard?.blur();
+        }
+        return;
+      }
+      e.preventDefault();
+      if (action === 'sling') {
+        now.onSling(id!);
+      } else if (action === 'togglePeek') {
+        if (now.selected !== id) {
+          now.select(id!);
+        }
+        setPeek((open) => nextPeek(open, { type: 'space', id: id! }));
+      } else {
+        now.select(id!);
+        now.onOpen(id!);
+      }
+    };
+    // A press anywhere outside the graph closes Peek; inside it, the canvas and the cards decide.
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest?.('.tree-toolbar')) {
+        setPeek((open) => nextPeek(open, { type: 'outsideClick' }));
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+    };
+  }, []);
+
   return (
-    <div class="tree-toolbar" onKeyDown={onToolbarKeyDown}>
+    <div class="tree-toolbar">
       <button type="button" class="secondary fit" onClick={fit} aria-label="Fit the graph to the view">
         Fit
       </button>
@@ -356,6 +461,9 @@ function Canvas({
                 c={c}
                 at={layout.cards.get(c.id)!}
                 onSelect={onSelect}
+                onPeek={onPeek}
+                onRightClick={onRightClick}
+                onHover={setHovered}
                 showCritical={showCritical}
                 dim={!lit(spotlight, targets.get(c.id)!)}
                 tabIndex={effectiveFocus === c.id ? 0 : -1}
@@ -371,19 +479,16 @@ function Canvas({
             ))}
           </div>
         )}
-        {pop && column && (
+        {pop && column && cards.has(column.id) && (
           <div
-            class={`bead-pop side-${pop.side}`}
+            class="peek"
             ref={popRef}
             role="dialog"
-            aria-label={`Why ${column.id} is ${column.stateLabel.toLowerCase()}`}
+            aria-label={`Peek: ${column.id}, ${column.stateLabel.toLowerCase()}`}
             style={{ left: `${pop.x}px`, top: `${pop.y}px` }}
-            {...contextProps(column.id, column.state)}
+            {...contextProps(column.id, column.state, column.session)}
           >
-            <button type="button" class="close" aria-label="Close" title="Close (Escape)" onClick={dismiss}>
-              <span class="codicon codicon-close" aria-hidden="true" />
-            </button>
-            <BeadWhy column={column} epics={epics} onSelect={onSelect} />
+            <Peek column={column} epics={epics} icon={cards.get(column.id)!.icon} word={cards.get(column.id)!.word} onClose={() => closePeek({ type: 'closeButton' })} onSelect={onSelect} />
           </div>
         )}
       </div>
@@ -402,7 +507,25 @@ function firstCard(cards: ReadonlyMap<string, { x: number; y: number }>): string
   return best?.[0];
 }
 
-export function BeadGraph({ lanes, selected, epics, spotlight, onSelect }: { lanes: LanesView; selected?: BeadColumn; epics: EpicRow[]; spotlight: Spotlight; onSelect: Select }) {
+export function BeadGraph({
+  lanes,
+  selected,
+  epics,
+  spotlight,
+  onSelect,
+  onSling,
+  onOpen,
+  peekRequest,
+}: {
+  lanes: LanesView;
+  selected?: BeadColumn;
+  epics: EpicRow[];
+  spotlight: Spotlight;
+  onSelect: Select;
+  onSling: Select;
+  onOpen: Select;
+  peekRequest?: PeekRequest;
+}) {
   const [showCritical, setShowCritical] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const hasClosed = lanes.lanes.some((l) => l.doneCards.length > 0);
@@ -422,7 +545,7 @@ export function BeadGraph({ lanes, selected, epics, spotlight, onSelect }: { lan
           </label>
         )}
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} spotlight={spotlight} showDone={showDone} showCritical={showCritical} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} spotlight={spotlight} showDone={showDone} showCritical={showCritical} />}
     </main>
   );
 }

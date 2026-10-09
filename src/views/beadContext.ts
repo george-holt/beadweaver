@@ -13,28 +13,38 @@ export interface BeadContext {
   id: string;
   /** The dispatch state when the row was drawn; empty for a bead the dispatcher does not track (closed, or not read yet). */
   beadState: string;
+  /** Present only when the bead records a session: Copy session ID's `when` clause tests it. */
+  beadSession?: true;
   /** Hide the editor-style Cut/Copy/Paste items: a bead row has no text to edit. */
   preventDefaultContextMenuItems: true;
 }
 
-export function beadContext(id: string, state: string | undefined): BeadContext {
-  return { webviewSection: 'bead', id, beadState: state ?? '', preventDefaultContextMenuItems: true };
+/** `session`: the session id the bead records, if any (a blank one counts as none). */
+export function beadContext(id: string, state: string | undefined, session?: string): BeadContext {
+  const c: BeadContext = { webviewSection: 'bead', id, beadState: state ?? '', preventDefaultContextMenuItems: true };
+  return session?.trim() ? { ...c, beadSession: true } : c;
 }
 
 /** The attribute as a props object, for the Preact page to spread onto a bead's element. */
-export function contextProps(id: string, state: string | undefined): { 'data-vscode-context': string } {
-  return { 'data-vscode-context': JSON.stringify(beadContext(id, state)) };
+export function contextProps(id: string, state: string | undefined, session?: string): { 'data-vscode-context': string } {
+  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session)) };
 }
 
 /** The attribute for server-rendered pages. */
-export function contextAttr(id: string, state: string | undefined): string {
-  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state)))}"`;
+export function contextAttr(id: string, state: string | undefined, session?: string): string {
+  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session)))}"`;
 }
+
+/** The README's four menu groups (rev-4 §3), in order; the names are package.json's `webview/context` groups. */
+export type MenuGroup = '1_state' | '2_peek' | '3_spotlight' | '4_copy';
 
 export interface BeadMenuItem {
   command: string;
+  group: MenuGroup;
   /** Shown only in these states; absent: every bead. */
   states?: readonly DispatchState[];
+  /** Shown only when the bead records a session (`beadSession`). */
+  session?: true;
 }
 
 export interface VerbSpec {
@@ -77,24 +87,34 @@ export const VERB_TABLE: readonly VerbSpec[] = [
 /** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Connect, in both this menu and the inspector. */
 const CONNECT_INDEX = VERB_TABLE.findIndex((v) => v.kind === 'connect');
 
+const stateVerb = (v: VerbSpec): BeadMenuItem => ({ command: v.command, group: '1_state', states: v.states });
+
 /**
- * The menu. `VERB_TABLE`'s lifecycle verbs, plus the always-offered `openBead`/`copyBeadId` and two
- * bespoke, state-gated items deliberately not shared with the inspector (see `VERB_TABLE`):
- * `approveDraft` (this menu approves at once; the inspector's draft button opens Drafts) and
- * `viewOutputBead` (bw-eekp: also offered on `retrying` here, which the inspector's primary-button
- * list omits). The Needs-you and Sessions tree menus in package.json, and its `webview/context`
- * `when` clauses, must list the same states (tested).
+ * The menu, in the README's four groups (rev-4 §3, bw-vczt.7) and in display order: package.json's
+ * `webview/context` entries follow it (tested). 1, state verbs: `VERB_TABLE`'s lifecycle verbs, in its order so
+ * each state's primary (the inspector's first button) comes first, plus two bespoke, state-gated items
+ * deliberately not shared with the inspector (see `VERB_TABLE`): `approveDraft` (this menu approves at once; the
+ * inspector's draft button opens Drafts) and `viewOutputBead` (bw-eekp: also offered on `retrying` here, which
+ * the inspector's primary-button list omits). 2, Peek and Open bead; 3, Spotlight epic and state; 4, Copy bead ID,
+ * and Copy session ID when the bead records a session. The Needs-you and Sessions tree menus in package.json, and
+ * its `webview/context` `when` clauses, must list the same states (tested).
  */
 export const BEAD_MENU: readonly BeadMenuItem[] = [
-  { command: 'beadweaver.openBead' },
-  { command: 'beadweaver.copyBeadId' },
-  ...VERB_TABLE.slice(0, CONNECT_INDEX).map((v): BeadMenuItem => ({ command: v.command, states: v.states })),
-  { command: 'beadweaver.viewOutputBead', states: ['in-session', 'session-lost', 'retrying'] },
-  ...VERB_TABLE.slice(CONNECT_INDEX).map((v): BeadMenuItem => ({ command: v.command, states: v.states })),
-  { command: 'beadweaver.approveDraft', states: ['draft'] },
+  ...VERB_TABLE.slice(0, CONNECT_INDEX).map(stateVerb),
+  { command: 'beadweaver.viewOutputBead', group: '1_state', states: ['in-session', 'session-lost', 'retrying'] },
+  ...VERB_TABLE.slice(CONNECT_INDEX).map(stateVerb),
+  { command: 'beadweaver.approveDraft', group: '1_state', states: ['draft'] },
+  { command: 'beadweaver.peekBead', group: '2_peek' },
+  { command: 'beadweaver.openBead', group: '2_peek' },
+  { command: 'beadweaver.spotlightEpic', group: '3_spotlight' },
+  { command: 'beadweaver.spotlightState', group: '3_spotlight' },
+  { command: 'beadweaver.copyBeadId', group: '4_copy' },
+  { command: 'beadweaver.copySessionId', group: '4_copy', session: true },
 ];
 
-/** The items offered a bead in `state` (undefined: untracked). */
-export function menuFor(state: string | undefined): BeadMenuItem[] {
-  return BEAD_MENU.filter((m) => m.states === undefined || (state !== undefined && (m.states as readonly string[]).includes(state)));
+/** The items offered a bead in `state` (undefined: untracked), with or without a recorded session. */
+export function menuFor(state: string | undefined, session = false): BeadMenuItem[] {
+  return BEAD_MENU.filter(
+    (m) => (m.states === undefined || (state !== undefined && (m.states as readonly string[]).includes(state))) && (m.session !== true || session),
+  );
 }

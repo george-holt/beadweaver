@@ -458,21 +458,22 @@ ul {
   border-bottom-right-radius: 0;
 }
 
-.bead-pop {
+.peek {
+  /* rev-4 §3 Peek (bw-vczt.7): 340 px, raised, 1 px bd2, a deep shadow; placed beside its card by graph.tsx. */
   position: absolute;
   z-index: 3;
-  width: 300px;
+  width: 340px;
   cursor: default;
   max-height: 70%;
   overflow: auto;
-  padding: 10px 12px;
+  padding: 14px 16px;
   border: 1px solid var(--bd2);
   border-radius: var(--r-popover);
   background: var(--raised);
-  box-shadow: 0 4px 14px var(--vscode-widget-shadow);
+  box-shadow: 0 12px 32px var(--vscode-widget-shadow);
 }
 
-.bead-pop .close {
+.peek .close {
   float: right;
   padding: 0 4px;
   border: 0;
@@ -480,8 +481,53 @@ ul {
   color: var(--muted);
 }
 
-.bead-pop .close:hover {
+.peek .close:hover {
   color: var(--fg);
+}
+
+.peek-state {
+  margin: 0 0 6px;
+}
+
+.peek-title {
+  margin: 0 0 4px;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
+}
+
+.peek-session .codicon {
+  vertical-align: text-bottom;
+}
+
+.peek-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.peek-col h2 {
+  margin: 0 0 2px;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--muted);
+}
+
+.peek-col ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peek-col li {
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.peek-hint {
+  margin: 8px 0 0;
 }
 
 .detail-meta {

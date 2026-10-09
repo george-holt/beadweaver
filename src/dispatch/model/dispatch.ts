@@ -21,7 +21,9 @@ import {
   LABEL_RETRYING,
   LABEL_RUNNING,
   LABEL_VERIFYING,
+  META_DISPATCH_SESSION,
   META_MERGED_UNVERIFIED,
+  META_SESSION_ID,
   META_VERIFY,
 } from '../conventions';
 import { computeFixPreview, computeGraph } from './graph';
@@ -75,6 +77,16 @@ export type DispatchState = (typeof STATES)[number];
 const HELD: ReadonlySet<DispatchState> = new Set([
   'in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging',
 ]);
+function sessionOf(metadata: Issue['metadata']): string | undefined {
+  for (const key of [META_DISPATCH_SESSION, META_SESSION_ID]) {
+    const v = String(metadata?.[key] ?? '').trim();
+    if (v !== '') {
+      return v;
+    }
+  }
+  return undefined;
+}
+
 /** The §4.1 "hatched" states: held, but not in a live session. Stale applies to these. */
 const HATCHED: ReadonlySet<DispatchState> = new Set(['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours']);
 
@@ -188,6 +200,8 @@ export interface DispatchItem {
   why?: string;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session`. */
   working: boolean;
+  /** The session id it records: the dispatched session (`dispatch_session`), else a manual `/bead` one (`claude_session_id`). Unset when neither. */
+  session?: string;
   /** The bead carries more than one `dispatch-*` label (a convention violation): all of them, sorted. The state shown is still one, deterministically. Unset otherwise. */
   labelConflict?: string[];
   /** Counts against the cap: carries `dispatch-running`, with or without a live session. */
@@ -346,6 +360,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const mergedUnverified = hasMergedUnverified(i);
     const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified });
     const why = whyOf(state, i.metadata);
+    const session = sessionOf(i.metadata);
     return {
       id: i.id,
       title: i.title,
@@ -360,6 +375,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       depth: g.depth,
       ...(why !== undefined ? { why } : {}),
       working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
+      ...(session !== undefined ? { session } : {}),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),
       stale,

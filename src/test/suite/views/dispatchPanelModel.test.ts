@@ -417,3 +417,29 @@ suite('needsAttention: v2 states (bw-dafz)', () => {
     }
   });
 });
+
+suite('buildDispatchView: what Peek shows for the selected bead (bw-vczt.7, rev-4 §3)', () => {
+  test('its attention level and the session it records', () => {
+    const issues = [...syntheticIssues(), bead('bw-ses', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: '5e551011-x' } })];
+    const m = deriveDispatch({ issues, liveSessions: new Set(['bw-ses']), now: NOW }, PREFS);
+    const c = buildDispatchView(m, 'bw-ses').selected!;
+    assert.strictEqual(c.attention, m.items.find((i) => i.id === 'bw-ses')!.attention);
+    assert.strictEqual(c.session, '5e551011-x');
+    assert.ok(!('session' in buildDispatchView(m, 'bw-r1').selected!), 'a bead with no session has none');
+  });
+
+  test('Waiting on: its unmet blockers; Unblocks: what it opens, then what it advances; each with title and state', () => {
+    const m = model();
+    const waiter = m.items.find((i) => i.state === 'waiting' && i.unmet.length > 0)!;
+    const w = buildDispatchView(m, waiter.id).selected!;
+    assert.deepStrictEqual(w.waitingOn.map((r) => r.id), waiter.unmet);
+    for (const r of w.waitingOn) {
+      const it = m.items.find((i) => i.id === r.id)!;
+      assert.deepStrictEqual(r, { id: it.id, title: it.title, state: it.state });
+    }
+    const opener = m.items.find((i) => i.opens.length > 0)!;
+    const o = buildDispatchView(m, opener.id).selected!;
+    assert.deepStrictEqual(o.unblocks.map((r) => r.id), [...opener.opens, ...opener.advances]);
+    assert.ok(o.unblocks.every((r) => r.title !== '' && r.state !== undefined));
+  });
+});

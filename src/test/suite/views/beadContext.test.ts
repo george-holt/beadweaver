@@ -4,7 +4,8 @@ import * as path from 'path';
 import { STATES } from '../../../dispatch/model/dispatch';
 import { BEAD_MENU, VERB_TABLE, beadContext, contextAttr, menuFor } from '../../../views/beadContext';
 import { idOf } from '../../../views/dispatchCommands';
-import { verbsOf } from '../../../views/dispatchPanelModel';
+import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
+import type { DispatchItem } from '../../../dispatch/model/dispatch';
 
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -55,26 +56,72 @@ suite('BEAD_MENU and the inspector agree (bw-vczt.2): both derive from VERB_TABL
 suite('menuFor: which items a bead in each state is offered', () => {
   const offered = (state?: string) => menuFor(state).map((m) => m.command.replace('beadweaver.', ''));
 
-  test('every bead is offered Open Bead and Copy ID', () => {
+  /** The groups every bead gets after its state verbs (bw-vczt.7), less Copy session ID, which needs a session. */
+  const ALWAYS = ['peekBead', 'openBead', 'spotlightEpic', 'spotlightState', 'copyBeadId'];
+
+  test('every bead is offered Peek, Open Bead, both Spotlights and Copy ID, after its state verbs', () => {
     for (const s of [...STATES, undefined]) {
-      assert.deepStrictEqual(offered(s).slice(0, 2), ['openBead', 'copyBeadId'], String(s));
+      assert.deepStrictEqual(offered(s).slice(-ALWAYS.length), ALWAYS, String(s));
     }
   });
 
-  test('state items appear only for their state', () => {
-    assert.deepStrictEqual(offered('ready'), ['openBead', 'copyBeadId', 'launchBead']);
-    assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'viewOutputBead']);
-    assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead']);
+  test('state items appear only for their state, primary first', () => {
+    const verbs = (s?: string) => offered(s).slice(0, -ALWAYS.length);
+    assert.deepStrictEqual(verbs('ready'), ['launchBead']);
+    assert.deepStrictEqual(verbs('in-session'), ['viewOutputBead']);
+    assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead']);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Input needed… resumes the session itself.
-    assert.deepStrictEqual(offered('needs-input'), ['openBead', 'copyBeadId', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(offered('failed'), ['openBead', 'copyBeadId', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(offered('yours'), ['openBead', 'copyBeadId', 'handBackToSystemBead', 'takeOverBead', 'setAsideBead']);
-    assert.deepStrictEqual(offered('retrying'), ['openBead', 'copyBeadId', 'viewOutputBead', 'connectBead']);
-    assert.deepStrictEqual(offered('draft'), ['openBead', 'copyBeadId', 'approveDraft']);
+    assert.deepStrictEqual(verbs('needs-input'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(verbs('failed'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(verbs('yours'), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead']);
+    assert.deepStrictEqual(verbs('retrying'), ['viewOutputBead', 'connectBead']);
+    assert.deepStrictEqual(verbs('draft'), ['approveDraft']);
     for (const s of ['waiting', 'gated', 'deferred', 'outside', undefined]) {
-      assert.deepStrictEqual(offered(s), ['openBead', 'copyBeadId'], String(s));
+      assert.deepStrictEqual(verbs(s), [], String(s));
     }
+  });
+});
+
+suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3)", () => {
+  const inGroup = (g: string) => BEAD_MENU.filter((m) => m.group === g).map((m) => m.command);
+  const BESPOKE: Record<string, string[]> = { 'in-session': ['beadweaver.viewOutputBead'], 'session-lost': ['beadweaver.viewOutputBead'], retrying: ['beadweaver.viewOutputBead'], draft: ['beadweaver.approveDraft'] };
+  const KIND_TO_COMMAND = new Map<string, string>([...VERB_TABLE.map((v) => [v.kind, v.command] as const), ['viewOutput', 'beadweaver.viewOutputBead']]);
+  /** The inspector's buttons for a bead in `state` (its first is primary), as menu commands. */
+  const inspector = (state: string): string[] =>
+    actionsOf({ state, gates: [], gateLabels: [], unmet: [] } as unknown as DispatchItem).flatMap((a) => (KIND_TO_COMMAND.has(a.kind) ? [KIND_TO_COMMAND.get(a.kind)!] : []));
+
+  test('state verbs, then Peek and Open bead, then Spotlight epic and state, then Copy bead ID and Copy session ID', () => {
+    const groups = BEAD_MENU.map((m) => m.group);
+    assert.deepStrictEqual([...new Set(groups)], ['1_state', '2_peek', '3_spotlight', '4_copy']);
+    assert.deepStrictEqual(groups, [...groups].sort(), 'each group is contiguous, in order');
+    assert.ok(BEAD_MENU.filter((m) => m.group === '1_state').every((m) => m.states !== undefined), 'the state group is only state verbs');
+    assert.deepStrictEqual(inGroup('2_peek'), ['beadweaver.peekBead', 'beadweaver.openBead']);
+    assert.deepStrictEqual(inGroup('3_spotlight'), ['beadweaver.spotlightEpic', 'beadweaver.spotlightState']);
+    assert.deepStrictEqual(inGroup('4_copy'), ['beadweaver.copyBeadId', 'beadweaver.copySessionId']);
+  });
+
+  test('for every state in the verb table: exactly its verbs (plus the bespoke View output and Approve), first verb primary', () => {
+    for (const state of STATES) {
+      const offered = menuFor(state, true).filter((m) => m.group === '1_state').map((m) => m.command);
+      const expected = [...VERB_TABLE.filter((v) => (v.states as readonly string[]).includes(state)).map((v) => v.command), ...(BESPOKE[state] ?? [])];
+      assert.deepStrictEqual([...offered].sort(), expected.sort(), state);
+      const primary = inspector(state).filter((c) => offered.includes(c))[0];
+      if (primary !== undefined) {
+        assert.strictEqual(offered[0], primary, `${state}: the inspector's primary verb leads the menu`);
+      }
+    }
+  });
+
+  test('Copy session ID appears only when the bead has a session', () => {
+    for (const state of [...STATES, undefined]) {
+      assert.ok(menuFor(state, true).some((m) => m.command === 'beadweaver.copySessionId'), `${state} with a session`);
+      assert.ok(!menuFor(state, false).some((m) => m.command === 'beadweaver.copySessionId'), `${state} without one`);
+      assert.ok(!menuFor(state).some((m) => m.command === 'beadweaver.copySessionId'), `${state}, session unknown`);
+    }
+    assert.strictEqual(beadContext('bw-abcd', 'in-session', '5e551011-aaaa').beadSession, true);
+    assert.ok(!('beadSession' in beadContext('bw-abcd', 'in-session', undefined)), 'no key at all without a session');
+    assert.ok(!('beadSession' in beadContext('bw-abcd', 'in-session', '  ')), 'a blank session is none');
   });
 });
 
@@ -91,9 +138,11 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
   // bw-wnss: VS Code's did-context-menu handler overlays exactly one webview key, `webviewId`, set to
   // the bare viewType of a panel or the view id of a sidebar view. There is no `webview` key, and the
   // mainThreadWebview- prefix exists only on the panel's editor input view type, not here.
-  test('every clause tests only webviewId, webviewSection and beadState', () => {
+  test('every clause tests only webviewId, webviewSection, beadState and beadSession', () => {
     for (const e of entries) {
       const keys = [...e.when.matchAll(/([A-Za-z_.]+)\s*(?:==|!=|=~)/g)].map((m) => m[1]);
+      const bare = e.when.replace(/\/[^/]*\//g, '').replace(/'[^']*'/g, '').split(/&&|\|\|/).map((t) => t.trim()).filter((t) => /^!?[A-Za-z_.]+$/.test(t));
+      assert.deepStrictEqual(bare.filter((k) => k.replace('!', '') !== 'beadSession'), [], `${e.command}: ${e.when}`);
       assert.deepStrictEqual(keys.filter((k) => !['webviewId', 'webviewSection', 'beadState'].includes(k)), [], `${e.command}: ${e.when}`);
       assert.ok(keys.includes('webviewId'), `${e.command}: no webviewId clause in ${e.when}`);
     }
@@ -120,6 +169,25 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
         assert.ok(clause, `${item.command} needs a beadState clause: ${when}`);
         assert.deepStrictEqual(clause![1].split('|').sort(), [...item.states].sort(), item.command);
       }
+    }
+  });
+
+  test('entries are in BEAD_MENU order, each in its README group (VS Code sorts by group, then by @order)', () => {
+    const name = (e: { group?: string }) => (e.group ?? '').split('@')[0];
+    const order = (e: { group?: string }) => Number((e.group ?? '').split('@')[1]);
+    const sorted = [...entries].sort((a, b) => (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : order(a) - order(b)));
+    assert.deepStrictEqual(sorted.map((e) => e.command), BEAD_MENU.map((m) => m.command));
+    for (const item of BEAD_MENU) {
+      const e = entries.find((x) => x.command === item.command)!;
+      assert.strictEqual(name(e), item.group, item.command);
+      assert.ok(Number.isFinite(order(e)), `${item.command}: ${e.group} has no @order`);
+    }
+  });
+
+  test('Copy session ID tests beadSession; no other entry does', () => {
+    for (const item of BEAD_MENU) {
+      const when = entries.find((e) => e.command === item.command)!.when;
+      assert.strictEqual(/&& beadSession\b/.test(when), item.session === true, `${item.command}: ${when}`);
     }
   });
 
