@@ -23,6 +23,7 @@ import {
   LABEL_VERIFYING,
   META_DISPATCH_SESSION,
   META_MERGED_UNVERIFIED,
+  META_SESSION_LOG,
   META_SESSION_ID,
   META_VERIFY,
 } from '../conventions';
@@ -200,6 +201,8 @@ export interface DispatchItem {
   why?: string;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session`. */
   working: boolean;
+  /** Where the dispatcher saved the output of the bead's last background session (`dispatch_session_log`, bw-rdcs.18); unset when none was saved. */
+  sessionLog?: string;
   /** The session id it records: the dispatched session (`dispatch_session`), else a manual `/bead` one (`claude_session_id`). Unset when neither. */
   session?: string;
   /** The bead carries more than one `dispatch-*` label (a convention violation): all of them, sorted. The state shown is still one, deterministically. Unset otherwise. */
@@ -361,6 +364,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified });
     const why = whyOf(state, i.metadata);
     const session = sessionOf(i.metadata);
+    const log = i.metadata?.[META_SESSION_LOG];
+    const sessionLog = typeof log === 'string' && log.trim() !== '' ? log.trim() : undefined;
     return {
       id: i.id,
       title: i.title,
@@ -376,6 +381,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(why !== undefined ? { why } : {}),
       working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
       ...(session !== undefined ? { session } : {}),
+      ...(sessionLog !== undefined ? { sessionLog } : {}),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),
       stale,

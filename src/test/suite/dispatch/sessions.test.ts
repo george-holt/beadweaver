@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import * as path from 'path';
 import { ProcessRunner, SessionRegistry, TerminalWindow, beadIdOfTerminalName } from '../../../dispatch/sessions';
 
 class FakeTerminal {
@@ -169,9 +170,9 @@ suite('SessionRegistry', () => {
 
 /** A background-process port whose processes exit when the test says so. */
 class FakeRunner implements ProcessRunner {
-  readonly spawned: { command: string; cwd: string; exit: () => void }[] = [];
-  spawn(command: string, cwd: string, onExit: () => void) {
-    this.spawned.push({ command, cwd, exit: onExit });
+  readonly spawned: { command: string; cwd: string; log?: string; exit: (code?: number) => void }[] = [];
+  spawn(command: string, cwd: string, onExit: (code?: number) => void, log?: string) {
+    this.spawned.push({ command, cwd, log, exit: onExit });
   }
 }
 
@@ -192,6 +193,30 @@ suite('SessionRegistry background processes (bw-rdcs.2)', () => {
     assert.deepStrictEqual(runner.spawned.map((p) => [p.command, p.cwd]), [['claude -p x', '/wt/bw-a']]);
     assert.strictEqual(r.isLive('bw-a'), true);
     assert.deepStrictEqual(r.liveSessions(), ['bw-a']);
+  });
+
+  test('a registry with a log directory has the process save its output to <dir>/<bead>.log, and the end carries the exit status and that log (bw-rdcs.18)', () => {
+    const runner = new FakeRunner();
+    const r = new SessionRegistry(new FakeWindow(), () => '/repo', runner, undefined, '/store/sessions');
+    const exits: unknown[] = [];
+    r.onSessionEnded((id, exit) => exits.push([id, exit]));
+    r.startProcess('bw-a', 'c', '/wt');
+    assert.strictEqual(runner.spawned[0].log, path.join('/store/sessions', 'bw-a.log'));
+    runner.spawned[0].exit(2);
+    assert.deepStrictEqual(exits, [['bw-a', { code: 2, log: path.join('/store/sessions', 'bw-a.log') }]]);
+  });
+
+  test('without a log directory the end carries no log, and a terminal end carries no exit at all', () => {
+    const { runner, w, r } = makeBg();
+    const exits: unknown[] = [];
+    r.onSessionEnded((id, exit) => exits.push([id, exit]));
+    r.startProcess('bw-a', 'c', '/wt');
+    assert.strictEqual(runner.spawned[0].log, undefined);
+    runner.spawned[0].exit(0);
+    r.open('bw-b', 'claude', '/wt');
+    w.close(w.terminals[0]);
+    assert.deepStrictEqual(exits[0], ['bw-a', { code: 0, log: undefined }]);
+    assert.deepStrictEqual(exits[1], ['bw-b', undefined]);
   });
 
   test('process exit reports the session ended once, with no shell integration or closed terminal (AC3)', () => {

@@ -207,6 +207,11 @@
         "icon": "$(output)"
       },
       {
+        "command": "beadweaver.viewSessionLog",
+        "title": "Beadweaver: View Session Log",
+        "icon": "$(output)"
+      },
+      {
         "command": "beadweaver.showBead",
         "title": "Beadweaver: Show Bead…",
         "icon": "$(search)"
@@ -440,6 +445,10 @@
     ],
     "menus": {
       "commandPalette": [
+        {
+          "command": "beadweaver.viewSessionLog",
+          "when": "false"
+        },
         {
           "command": "beadweaver.answerAsk",
           "when": "false"
@@ -780,6 +789,11 @@
           "command": "beadweaver.viewOutputBead",
           "when": "(view == beadweaver.sessions && viewItem =~ /^session.(in-session|session-lost|retrying)$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|stalled)$/)",
           "group": "2_act@6.5"
+        },
+        {
+          "command": "beadweaver.viewSessionLog",
+          "when": "view == beadweaver.needsYou && viewItem == needsyou.failed",
+          "group": "2_act@6.7"
         },
         {
           "command": "beadweaver.connectBead",

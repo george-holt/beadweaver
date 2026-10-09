@@ -43,7 +43,7 @@ export interface GroupNode {
   id: string;
   needsYouKind: NeedsYouKind;
   label: string;
-  children: BeadNode[];
+  children: NeedsYouChild[];
   icon: string;
   color?: string;
 }
@@ -125,17 +125,26 @@ export function needsYouNodes(model: DispatchModel, asks: readonly PendingAsk[] 
   return nodes;
 }
 
-function childNode(entry: NeedsYouEntry, item: DispatchItem): BeadNode {
+/** A Needs-you bead row. `sessionLog` is the saved output of its last background session, when there is one (bw-rdcs.18). */
+export interface NeedsYouChild extends BeadNode {
+  sessionLog?: string;
+}
+
+function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
   const p = PRESENTATION[entry.kind];
   const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : '';
   return {
     id: item.id,
     label: `${item.id} ${item.title}`,
     description: `P${item.priority}${note}`,
-    tooltip: `${item.id}: ${item.title}\n${p.hint}`,
+    // A failed bead says what is known: why (the verify reason, which names the exit status when there was no handoff) and where the output is.
+    tooltip: `${item.id}: ${item.title}\n${p.hint}${entry.kind === 'failed' && item.why !== undefined ? `\n${item.why}` : ''}${
+      entry.kind === 'failed' && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
+    }`,
     contextValue: `needsyou.${entry.kind}`,
     icon: p.icon,
     color: p.color,
+    ...(item.sessionLog !== undefined ? { sessionLog: item.sessionLog } : {}),
   };
 }
 

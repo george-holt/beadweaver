@@ -21,6 +21,27 @@ suite('shellProcessRunner (bw-rdcs.2)', () => {
     assert.strictEqual(n, 2);
   });
 
+  // bw-rdcs.18: a headless session's output is otherwise discarded, which made a failed session undiagnosable.
+  test('saves stdout and stderr to the log file and reports the exit status', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-run-'));
+    const log = path.join(dir, 'logs', 'bw-a.log');
+    const code = await new Promise<number | undefined>((resolve) =>
+      shellProcessRunner.spawn('node -e "console.log(1+1); console.error(7); process.exit(3)"', dir, resolve, log),
+    );
+    assert.strictEqual(code, 3);
+    const text = fs.readFileSync(log, 'utf8');
+    assert.match(text, /^2/m);
+    assert.match(text, /^7/m);
+  });
+
+  test('a command that cannot start reports no status but still leaves a log', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-run-'));
+    const log = path.join(dir, 'x.log');
+    const code = await new Promise<number | undefined>((resolve) => shellProcessRunner.spawn('definitely-not-a-command-bw', dir, resolve, log));
+    assert.notStrictEqual(code, 0);
+    assert.ok(fs.existsSync(log));
+  });
+
   // bw-hkcn: claude finds a project's uncommitted .claude/commands only when the cwd's drive letter is upper-case.
   test('upperDriveLetter upper-cases a leading drive letter and leaves other paths alone', () => {
     assert.strictEqual(upperDriveLetter('c:/Users/x/wt'), 'C:/Users/x/wt');

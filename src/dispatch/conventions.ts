@@ -83,6 +83,14 @@ export const META_DISPATCH_SESSION = 'dispatch_session';
  */
 export const META_DISPATCH_STARTED_AT = 'dispatch_started_at';
 
+/**
+ * metadata keys the dispatcher writes when a background session's process exits (bw-rdcs.18): the exit status, and the
+ * file the session's stdout/stderr was saved to. Rewritten at every session end; unset when that end had no process
+ * (a relaunched terminal). They explain a missing handoff, so verify and Needs You read them.
+ */
+export const META_EXIT_CODE = 'dispatch_exit_code';
+export const META_SESSION_LOG = 'dispatch_session_log';
+
 /** metadata key holding when `handoff.js` wrote the handoff (ISO UTC; bw-rzuv.2). Written by the script, never by the session. */
 export const META_HANDOFF_AT = 'handoff_at';
 

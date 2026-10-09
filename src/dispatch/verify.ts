@@ -11,6 +11,8 @@ import {
   LABEL_FAILED,
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
+  META_EXIT_CODE,
+  META_SESSION_LOG,
   META_VERIFY,
 } from './conventions';
 
@@ -109,10 +111,23 @@ interface Handoff {
 
 type ReadHandoff = { ok: true; handoff: Handoff } | { ok: false; detail: string };
 
+/**
+ * Why there is no handoff. With the exit the dispatcher recorded for the session (bw-rdcs.18) it says what is known: the
+ * exit status, that nothing was written, and where the session's output was saved.
+ */
+function missingHandoff(meta: Record<string, unknown>): string {
+  const code = text(meta[META_EXIT_CODE]);
+  if (code === '') {
+    return 'no handoff: metadata `outcome` is missing';
+  }
+  const log = text(meta[META_SESSION_LOG]);
+  return `no handoff written: the session exited with status ${code} without writing one${log === '' ? '' : `; its output is in ${log}`}`;
+}
+
 function readHandoff(meta: Record<string, unknown>): ReadHandoff {
   const outcome = text(meta.outcome);
   if (outcome === '') {
-    return { ok: false, detail: 'no handoff: metadata `outcome` is missing' };
+    return { ok: false, detail: missingHandoff(meta) };
   }
   if (!OUTCOMES.includes(outcome)) {
     return { ok: false, detail: `outcome "${outcome}" is not one of ${OUTCOMES.join(', ')}` };

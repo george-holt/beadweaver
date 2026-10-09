@@ -115,6 +115,17 @@ suite('verifyBead', () => {
     }
   });
 
+  test('handoff: a missing outcome after a recorded session exit names the exit status, that no handoff was written, and the log (bw-rdcs.18)', async () => {
+    const meta = { outcome: undefined, dispatch_exit_code: '1', dispatch_session_log: 'C:/store/sessions/bw-x.log' };
+    const r = await verifyBead('bw-x', fakeBackend(bead(meta)), fakeWorkspace(), CMDS);
+    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.match(r.reason ?? '', /no handoff written/);
+    assert.match(r.reason ?? '', /exited with status 1/);
+    assert.match(r.reason ?? '', /C:\/store\/sessions\/bw-x\.log/);
+    const bare = await verifyBead('bw-x', fakeBackend(bead({ outcome: undefined })), fakeWorkspace(), CMDS);
+    assert.match(bare.reason ?? '', /no handoff: metadata `outcome` is missing/, 'without an exit record the old wording stays');
+  });
+
   test('handoff outcome needs-input: dispatch-needs-input, question carried, nothing rerun', async () => {
     const issue = bead({ outcome: 'needs-input', question: 'Which glob syntax?' });
     const ran: string[] = [];

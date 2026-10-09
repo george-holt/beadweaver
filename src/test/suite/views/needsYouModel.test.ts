@@ -176,3 +176,33 @@ suite('Asking group (bw-qjxw.2)', () => {
     assert.match(statusBarState(m, 2).text, new RegExp(`· ${m.needsYou.length + 2} need you \\(2 asking\\)$`));
   });
 });
+
+suite('needsYouNodes failed session (bw-rdcs.18)', () => {
+  const failedBead = (meta: Record<string, string>) =>
+    bead('bw-f', {
+      status: 'in_progress',
+      labels: ['dispatch-failed'],
+      metadata: { verify: JSON.stringify({ reason: 'handoff: no handoff written: the session exited with status 1 without writing one' }), ...meta },
+    });
+  const failedChild = (meta: Record<string, string>) => {
+    const m = deriveDispatch({ issues: [failedBead(meta)], liveSessions: new Set(), now: NOW }, PREFS);
+    const g = needsYouNodes(m).find((n) => n.kind === 'group' && n.needsYouKind === 'failed');
+    return g?.kind === 'group' ? g.children[0] : undefined;
+  };
+
+  test('a failed bead carries the path of its saved session log, and its tooltip names why and where to read it', () => {
+    const c = failedChild({ dispatch_session_log: 'C:/store/sessions/bw-f.log' });
+    assert.ok(c, 'a failed group exists');
+    assert.strictEqual(c.sessionLog, 'C:/store/sessions/bw-f.log');
+    assert.match(c.tooltip, /exited with status 1/);
+    assert.match(c.tooltip, /C:\/store\/sessions\/bw-f\.log/);
+    assert.match(c.contextValue, /^needsyou\.failed/);
+  });
+
+  test('a failed bead with no saved log carries none', () => {
+    const c = failedChild({});
+    assert.ok(c);
+    assert.strictEqual(c.sessionLog, undefined);
+    assert.match(c.tooltip, /exited with status 1/, 'the reason is shown even with no log');
+  });
+});

@@ -5,6 +5,14 @@
  * No `vscode` import — the window is a port (TerminalWindow), implemented in extension.ts.
  */
 
+import * as path from 'path';
+
+/** How a background session's process ended (bw-rdcs.18): its exit status and the file its output was saved to. Absent for a terminal end. */
+export interface SessionExit {
+  code?: number;
+  log?: string;
+}
+
 export interface SessionTerminal {
   readonly name: string;
   show(): void;
@@ -32,9 +40,12 @@ export interface TerminalWindow<T extends SessionTerminal = SessionTerminal> {
   onDidEndCommand(cb: (t: T) => void): Unsubscribe;
 }
 
-/** Runs a session as a background process with no terminal; `onExit` fires once, whatever the exit code. */
+/**
+ * Runs a session as a background process with no terminal; `onExit` fires once, whatever the exit code, with the status
+ * (undefined when the process never started or was killed by a signal). With `logFile` its stdout and stderr are saved there (bw-rdcs.18).
+ */
 export interface ProcessRunner {
-  spawn(command: string, cwd: string, onExit: () => void): void;
+  spawn(command: string, cwd: string, onExit: (code?: number) => void, logFile?: string): void;
 }
 
 const PREFIX = 'bead ';
@@ -55,7 +66,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
   private starts = 0;
   /** Beads whose current session has been reported ended, so command-end then close fires once. */
   private readonly ended = new Set<string>();
-  private readonly endedListeners: Array<(beadId: string) => void> = [];
+  private readonly endedListeners: Array<(beadId: string, exit?: SessionExit) => void> = [];
   private readonly changeListeners: Array<() => void> = [];
   private readonly subscriptions: Unsubscribe[];
 
@@ -65,6 +76,8 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     private readonly cwd: () => string | undefined,
     private readonly runner?: ProcessRunner,
     private readonly pids?: PidStore,
+    /** Where background sessions save their output, one `<bead>.log` each (bw-rdcs.18); absent: output is discarded. */
+    private readonly logDir?: string,
   ) {
     this.subscriptions = [
       window.onDidClose((t) => this.forget(t)),
@@ -73,7 +86,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
   }
 
   /** Fires once per session, when its command finishes or its terminal closes. */
-  onSessionEnded(cb: (beadId: string) => void): void {
+  onSessionEnded(cb: (beadId: string, exit?: SessionExit) => void): void {
     this.endedListeners.push(cb);
   }
 
@@ -138,11 +151,17 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     const token = ++this.starts;
     this.processes.set(beadId, token);
     this.ended.delete(beadId);
-    this.runner.spawn(command, cwd, () => {
-      if (this.processes.get(beadId) === token) {
-        this.end(beadId);
-      }
-    });
+    const log = this.logDir === undefined ? undefined : path.join(this.logDir, `${beadId}.log`);
+    this.runner.spawn(
+      command,
+      cwd,
+      (code) => {
+        if (this.processes.get(beadId) === token) {
+          this.end(beadId, { code, log });
+        }
+      },
+      log,
+    );
     this.changed();
   }
 
@@ -183,10 +202,10 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     }
   }
 
-  private end(beadId: string): void {
+  private end(beadId: string, exit?: SessionExit): void {
     if (!this.ended.has(beadId)) {
       this.ended.add(beadId);
-      this.endedListeners.forEach((cb) => cb(beadId));
+      this.endedListeners.forEach((cb) => cb(beadId, exit));
       this.changed();
     }
   }

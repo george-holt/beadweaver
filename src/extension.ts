@@ -26,7 +26,8 @@ import { AskPrompter, AskUi } from './views/askPrompt';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
-import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
+import { SessionExit, SessionRegistry, TerminalWindow } from './dispatch/sessions';
+import { META_EXIT_CODE, META_SESSION_LOG } from './dispatch/conventions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
@@ -251,7 +252,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       source.requestRefresh();
     }
   };
-  const endSession = (id: string): Promise<void> =>
+  /** `ended` is given when a session's own end triggers this (its exit, or undefined for a terminal end, is recorded first, bw-rdcs.18); a manual verify passes none and leaves the record alone. */
+  const endSession = (id: string, ended?: { exit?: SessionExit }): Promise<void> =>
     endGuard
       .run(id, async () => {
         const backend = getRealBackend();
@@ -260,9 +262,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           return;
         }
         const workspaces = gitBeadWorkspaces(root);
-        const { pushError } = await finishSession(id, { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: verifySession });
-        if (pushError) {
-          void vscode.window.showWarningMessage(pushError);
+        const recordExit = async (i: string, exit: SessionExit | undefined) => {
+          const code = exit?.code === undefined ? undefined : String(exit.code);
+          for (const [key, value] of [[META_EXIT_CODE, code], [META_SESSION_LOG, exit?.log]] as const) {
+            await (value === undefined ? backend.unsetMetadata(i, key) : backend.setMetadata(i, key, value));
+          }
+        };
+        const { pushError, recordError } = await finishSession(
+          id,
+          { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: verifySession, ...(ended ? { recordExit } : {}) },
+          ended?.exit,
+        );
+        for (const problem of [pushError, recordError]) {
+          if (problem) {
+            void vscode.window.showWarningMessage(problem);
+          }
         }
       })
       .then(() => undefined);
@@ -338,6 +352,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   context.subscriptions.push(
+    // bw-rdcs.18: a failed session's saved output, from its Needs You row (the row carries the path); nothing is guessed from the id.
+    vscode.commands.registerCommand('beadweaver.viewSessionLog', async (node?: { id?: string; sessionLog?: string }) => {
+      const log = node?.sessionLog;
+      if (!log || !fs.existsSync(log)) {
+        void vscode.window.showInformationMessage(`No saved session output${node?.id ? ` for ${node.id}` : ''}${log ? ` (${log} is gone)` : ''}.`);
+        return;
+      }
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(log)), { preview: true });
+    }),
     vscode.commands.registerCommand('beadweaver.answerAsk', withAsk((ask) => asker.respond(ask))),
     vscode.commands.registerCommand('beadweaver.denyAsk', withAsk((ask) => asker.deny(ask))),
   );
@@ -361,15 +384,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     get: (id: string) => context.workspaceState.get<number>(`beadweaver.shellPid.${id}`),
     set: (id: string, pid: number | undefined) => void context.workspaceState.update(`beadweaver.shellPid.${id}`, pid),
   };
-  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellProcessRunner, shellPids);
+  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellProcessRunner, shellPids, path.join(context.globalStorageUri.fsPath, 'sessions'));
   // A session ended (its process exited, or a relaunched terminal's command finished or closed): push its branch, then verify.
-  terminals.onSessionEnded((id) => {
+  terminals.onSessionEnded((id, exit) => {
     // Its asks die with it; a verify retry or a resume writes a new config and listens again.
     for (const s of broker.listening().filter((l) => l.beadId === id)) {
       fs.rmSync(askConfigOf(s.sessionId), { force: true });
     }
     broker.close(id);
-    void endSession(id);
+    void endSession(id, { exit });
   });
   // After a window reload the sessions are still running: listen again for every running bead's session, and keep in step.
   const reconcileAsks = () => void source.get().then((issues) => broker.reconcile(liveAskSessions(issues)), () => undefined);

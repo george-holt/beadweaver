@@ -38,6 +38,23 @@ suite('finishSession (bw-rdcs.2)', () => {
     assert.deepStrictEqual(calls, ['push bead/bw-a /wt', 'verify']);
   });
 
+  test('the exit status and log are recorded on the bead before verify reads them; a terminal end clears them (bw-rdcs.18)', async () => {
+    const { calls, deps } = make({});
+    const recorded: unknown[] = [];
+    const withRecord = { ...deps, recordExit: async (id: string, exit: unknown) => { recorded.push([id, exit]); calls.push('record'); } };
+    await finishSession('bw-a', withRecord, { code: 1, log: '/s/bw-a.log' });
+    await finishSession('bw-a', withRecord, undefined);
+    assert.deepStrictEqual(recorded, [['bw-a', { code: 1, log: '/s/bw-a.log' }], ['bw-a', undefined]]);
+    assert.deepStrictEqual(calls, ['record', 'verify', 'record', 'verify']);
+  });
+
+  test('a recordExit that fails is reported and verify still runs', async () => {
+    const { calls, deps } = make({});
+    const r = await finishSession('bw-a', { ...deps, recordExit: async () => { throw new Error('bd down'); } }, { code: 1 });
+    assert.match(r.recordError ?? '', /bd down/);
+    assert.deepStrictEqual(calls, ['verify']);
+  });
+
   test('a bead with no recorded branch is not pushed, but verify still runs', async () => {
     const { calls, deps } = make({});
     assert.deepStrictEqual(await finishSession('bw-a', deps), {});

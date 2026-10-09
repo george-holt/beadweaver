@@ -1153,3 +1153,25 @@ Cost: concurrent runs queue rather than run in parallel (a live check is about 1
 
 Revisit if queueing becomes the bottleneck (several sessions waiting on live checks): then per-run copies, each
 taken under this lock.
+
+## A background session's output is saved to a per-bead log, and its exit status is recorded (2026-10-09, bw-rdcs.18, epic bw-qygp)
+
+A session that ended without a handoff showed only "no handoff: metadata `outcome` is missing"; the cause (a bash-style
+command under cmd.exe, a handoff run from the wrong directory) was visible only in output the process runner threw away
+(`stdio: 'ignore'`, bw-rdcs.2). **Decision: keep the output, do not discard it.**
+
+- **Where:** the extension's global storage, `sessions/<bead>.log` (`SessionRegistry`'s `logDir`), not the worktrees
+  directory. A file beside the worktrees would sit among the directories the claim hooks' sweep (`retireWorkspaces`)
+  walks, and global storage survives the worktree being retired. Appended, with a one-line start header, so a retry or a
+  resume adds to the same file. Not a per-run file: one place to look per bead.
+- **What is recorded on the bead:** `dispatch_exit_code` and `dispatch_session_log`, rewritten at every session end
+  (cleared when a terminal session ends, which has no process status), before push and verify run, so verify can use them.
+- **What the user sees:** verify's reason for a missing `outcome` becomes "no handoff written: the session exited with status N
+  without writing one; its output is in <path>" (the old wording stays when no exit was recorded). The Needs You *Failed*
+  row's tooltip shows that reason and the log path, and its context menu offers *View Session Log*.
+- **Not done (accepted):** no size cap or rotation (a headless `claude -p` session writes little to stdout; revisit if a log
+  is ever seen to grow large); no log for terminal (relaunch) sessions, which have their own visible terminal; a killed
+  process has no status, so the reason says "exited with status" only when there is a number.
+
+Costs one file per dispatched bead in global storage, never cleaned up. Observed by: a failed bead whose Needs You tooltip
+names a status and a readable log.
