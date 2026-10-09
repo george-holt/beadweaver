@@ -773,7 +773,7 @@
     "survival:snapshot": "node scripts/survival/snapshot.js snapshot",
     "survival:diff": "node scripts/survival/snapshot.js diff",
     "demo:capture": "npm run compile && npm run compile:demo && extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource %USERPROFILE%\\source\\bw-demo",
-    "demo:verify-graph": "npm run compile && npm run compile:demo && extest setup-and-run out/demo/verify-bead-graph.js --storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource %USERPROFILE%\\source\\bw-demo",
+    "demo:verify-graph": "npm run compile && npm run compile:demo && extest setup-and-run out/demo/verify-bead-graph.js --storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --code_settings scripts/demo/code-settings.json --open_resource %USERPROFILE%\\source\\bw-demo",
     "spike:reload": "npm run compile && npm run compile:tests && node scripts/spike/run-reload-spike.js"
   },
   "dependencies": {

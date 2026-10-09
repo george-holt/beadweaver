@@ -416,15 +416,15 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   session hatched, free ones dashed), the held strip (held beads that use no slot), the headline and the
   gated breakdown (no criteria · gate label).
 - **Body:** epics (rank number and a thin orange, purple or neutral stripe; never state colour), the beads
-  grouped Eligible (ranked), In flight, Gated, Blocked, Draft and deferred, and the bead column: priority
-  with inheritance, state chip, id/type/epic, the gate strip (deps, label, criteria), the reason, the
-  unblock path (Start now, In flight, Gated, Also blocked), and the action that names the fix, then Open
-  details, which opens the bead tab. Fixes by state: In session → View output (no Attach or Connect…: the session is a background process, bw-jnxr); Session lost →
+  grouped Eligible (ranked), In flight, Gated, Blocked, Draft and deferred. The selected row expands in place
+  (bw-pqcq; the graph shows the same as a popover beside the card, without the buttons): type/epic, priority
+  with inheritance, the gate strip (deps, label, criteria), the reason, the unblock path (Start now, In
+  flight, Gated, Also blocked), and the action that names the fix, then Open details, which opens the bead tab. Fixes by state: In session → View output (no Attach or Connect…: the session is a background process, bw-jnxr); Session lost →
   Relaunch, View output, Connect…, Set aside…; Needs input → Answer questions…, Take over, Connect…, Set aside…; Failed → Open handoff, Answer
   questions…, Take over, Connect…, Set aside…; Awaiting merge → Merge, Merge…, Open diff, Send back…, Take over, Connect…, Set aside…; Yours → Hand back to system, Open terminal, Set aside…; eligible → Sling now; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
-- **Width:** three columns above 1200 px, two at 1200 px or less (the epic list becomes a dropdown), one at
-  800 px or less.
+- **Width:** two columns (epic list, centre); one below about 1100 px, where the epic list becomes a dropdown
+  (bw-pqcq; see [dispatch-views.md §5](dispatch-views.md#5-design-level-adjustments-for-vs-code)).
 - **Trust:** the host acts on a bead id only if it is in the model it last posted, and on an action only if
   the selected bead's column offered it. Selection is `DispatchStore.selectedBeadId`, so the trees and the
   panel select each other's beads. See the

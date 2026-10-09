@@ -39,14 +39,14 @@ suite('the Dispatch page: colours come only from --vscode-* variables', () => {
 });
 
 suite('the Dispatch page: layout breakpoints', () => {
-  test('three columns by default, two below about 1400 px (the inspector drops), one below about 1100 px (the epic list is a dropdown)', () => {
+  test('two columns (epic list, centre taking the rest), one below about 1100 px (the epic list is a dropdown); no inspector column (bw-pqcq)', () => {
     const text = css();
     // Tracks at the top level: `minmax(0, 1fr)` is one track, whatever is inside its parentheses.
-    const columns = (re: RegExp) => re.exec(text)?.[1].replace(/\([^)]*\)/g, 'x').trim().split(/\s+/).length;
-    assert.strictEqual(columns(/\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/), 3);
-    assert.strictEqual(columns(/@media\s*\(max-width:\s*1400px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/), 2);
-    assert.strictEqual(columns(/@media\s*\(max-width:\s*1100px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/), 1);
-    assert.match(text, /@media\s*\(max-width:\s*1400px\)[\s\S]*?\.column\s*\{\s*display:\s*none/, 'the inspector is hidden below 1400px');
+    const tracks = (re: RegExp) => re.exec(text)?.[1].replace(/\([^)]*\)/g, 'x').trim().split(/\s+/);
+    assert.match(text, /\.cols\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*232px minmax\(0, 1fr\);/, 'the centre takes all the remaining width');
+    assert.strictEqual(tracks(/@media\s*\(max-width:\s*1100px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/)?.length, 1);
+    assert.doesNotMatch(text, /@media\s*\(max-width:\s*1400px\)/, 'no breakpoint drops an inspector any more');
+    assert.doesNotMatch(text, /(^|\})\s*\.column\s*\{/, 'no inspector column rule');
     assert.match(text, /@media\s*\(max-width:\s*1100px\)[\s\S]*?\.epic-select\s*\{\s*display:\s*block/, 'the dropdown shows below 1100px');
   });
 });

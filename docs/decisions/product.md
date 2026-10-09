@@ -1382,3 +1382,29 @@ In-session bead is now *View output*.
 Consequence, not handled here: a session opened in a terminal by *Relaunch* of a session-lost bead
 is also In session and loses *Attach* (its terminal is visible in VS Code). Offering Attach only when
 a terminal is registered needs the terminal set carried into the model; tracked as bw-srhs.
+
+## The inspector column is gone: the list expands the selected row, the graph shows a popover without buttons (2026-10-09, bw-pqcq)
+
+The rev-4 cockpit had three columns, `232px minmax(0, 1024px) minmax(0, 1fr)` (webview/dispatch/dispatch.css,
+before this bead): the centre stopped at 1024 px and the inspector took every pixel left, so on a wide window it
+was ~1300 px across with three gate pills stretched to fill it (`.gate { flex: 1 }`). Below 1400 px it was hidden.
+
+Options shown to the human (2026-10-09): cap the inspector's width; compact its content; a slide-in drawer over
+the centre; expand the selected row in place; drop it and rely on Peek. **Chosen (human): expand in place.** For
+the graph, which has no rows, the human chose a popover beside the selected card and said the buttons are not
+needed there: the card's `webview/context` menu already offers the same verbs per state (`VERB_TABLE`,
+src/views/beadContext.ts, plus `approveDraft` and `openBead`). The two inspector-only buttons lose nothing:
+"Resolve: label" / "Write acceptance criteria" open details (= *Open Bead*), and "Open <blocker>" selects the
+blocker, which the canvas already draws as the unblock path.
+
+- **Grid:** `232px minmax(0, 1fr)`; the centre takes the freed width. The 1400 px breakpoint is gone; 1100 px
+  (epic list becomes a dropdown) stays.
+- **List:** the selected row gets `aria-expanded`, and `BeadWhy` (type, epic, raised priority, gates, reason,
+  unblock path, Opens/Advances/Reach) plus the verbs and *Open details* sit directly under it, scrolled into view.
+  The row already shows title, id, priority and state, so the detail does not repeat them.
+- **Graph:** `BeadWhy` in a 300 px popover, placed in viewport px by `popoverAt` (src/views/dispatchGraphModel.ts):
+  right of the card, else left, else the roomier side, clamped inside the viewport, so it stays legible at any zoom.
+  Escape anywhere in the graph, its close button or a click on empty canvas dismisses it; clicking the card brings
+  it back. With a popover open, the first Escape closes it and the second blurs the card (was: Escape blurs).
+
+Revisit if Peek (bw-vczt.7) lands and the popover duplicates it, or if users want verbs in the popover after all.

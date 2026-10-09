@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'preact/hooks';
 import type {
   ActionKind,
   BeadColumn,
@@ -192,19 +193,28 @@ const GROUPS: Array<{ title: string; of: (b: BeadRow) => boolean }> = [
   { title: 'Draft and deferred', of: (b) => b.state === 'draft' || b.state === 'deferred' },
 ];
 
+/** The selected bead's detail under its row (bw-pqcq): why it is or is not ready, then its verbs. */
 export function BeadList({
   beads,
   epics,
   focusEpicId,
-  selectedId,
+  selected,
   onSelect,
+  onAction,
+  onOpenDetails,
 }: {
   beads: BeadRow[];
   epics: EpicRow[];
   focusEpicId?: string;
-  selectedId?: string;
+  selected?: BeadColumn;
   onSelect: Select;
+  onAction: (kind: ActionKind, id: string) => void;
+  onOpenDetails: Select;
 }) {
+  const selectedId = selected?.id;
+  const detailRef = useRef<HTMLDivElement>(null);
+  // An expanded row low on the page would open its detail off-screen: bring it into view.
+  useEffect(() => detailRef.current?.scrollIntoView({ block: 'nearest' }), [selectedId]);
   const stripeOf = new Map(epics.map((e) => [e.id, e]));
   const shown = beads.filter((b) => focusEpicId === undefined || b.epicId === focusEpicId);
   return (
@@ -219,9 +229,17 @@ export function BeadList({
             <ul>
               {rows.map((b) => {
                 const epic = b.epicId ? stripeOf.get(b.epicId) : undefined;
+                const open = b.id === selectedId;
                 return (
                   <li key={b.id}>
-                    <button class={`row state-${b.state}${epic ? ` stripe-${epic.stripe}` : ''}`} aria-pressed={b.id === selectedId} {...contextProps(b.id, b.state)} onClick={() => onSelect(b.id)}>
+                    <button
+                      class={`row state-${b.state}${epic ? ` stripe-${epic.stripe}` : ''}`}
+                      aria-pressed={open}
+                      aria-expanded={open}
+                      aria-controls={open ? `detail-${b.id}` : undefined}
+                      {...contextProps(b.id, b.state)}
+                      onClick={() => onSelect(b.id)}
+                    >
                       <span class="rank">{b.rank !== undefined ? `#${b.rank}` : epic ? epic.rank : ''}</span>
                       <span class="grow">
                         <span class="title">{b.title}</span>
@@ -234,6 +252,21 @@ export function BeadList({
                         {b.stale ? ' · stale' : ''}
                       </span>
                     </button>
+                    {open && selected && (
+                      <div class={`bead-detail${epic ? ` stripe-${epic.stripe}` : ''}`} id={`detail-${b.id}`} ref={detailRef} role="region" aria-label={`Bead ${b.id}`} {...contextProps(b.id, b.state)}>
+                        <BeadWhy column={selected} epics={epics} onSelect={onSelect} />
+                        <div class="actions">
+                          {selected.actions.map((a, n) => (
+                            <button key={a.kind + n} class={n === 0 ? 'primary' : 'secondary'} onClick={() => onAction(a.kind, selected.id)}>
+                              {a.label}
+                            </button>
+                          ))}
+                          <button class="secondary" onClick={() => onOpenDetails(selected.id)}>
+                            Open details
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -246,44 +279,21 @@ export function BeadList({
   );
 }
 
-export function BeadColumnView({
-  column,
-  epics,
-  onSelect,
-  onAction,
-  onOpenDetails,
-}: {
-  column?: BeadColumn;
-  epics: EpicRow[];
-  onSelect: Select;
-  onAction: (kind: ActionKind, id: string) => void;
-  onOpenDetails: Select;
-}) {
-  if (!column) {
-    return (
-      <aside class="column">
-        <p class="note">Select a bead to see why it is, or is not, ready to start.</p>
-      </aside>
-    );
-  }
+/**
+ * Why the selected bead is, or is not, ready to start (bw-pqcq; the body of the former inspector column): its
+ * type, epic and any raised priority, its gates, the reason, its unblock path and what it opens. The row or card it
+ * belongs to already shows its title, id and state. No verbs: the list adds them; the graph leaves them to the
+ * card's context menu.
+ */
+export function BeadWhy({ column, epics, onSelect }: { column: BeadColumn; epics: EpicRow[]; onSelect: Select }) {
   const epic = epics.find((e) => e.id === column.epicId);
   return (
-    <aside class="column" aria-label={`Bead ${column.id}`}>
-      <div class="column-head" {...contextProps(column.id, column.state)}>
-        <span class="priority">
-          P{column.effectivePriority}
-          {column.effectivePriority < column.priority ? ` ↑ via ${column.priorityFrom} (own P${column.priority})` : ''}
-        </span>
-        <span class={`chip state-${column.state}`}>
-          {column.stateLabel}
-          {column.stale ? ' · stale' : ''}
-        </span>
-      </div>
-      <p class="meta">
-        {column.id} · {column.issueType}
+    <>
+      <p class="meta detail-meta">
+        {column.issueType}
         {epic ? ` · epic ${epic.rank} ${epic.title}` : ''}
+        {column.effectivePriority < column.priority ? ` · P${column.effectivePriority} ↑ via ${column.priorityFrom} (own P${column.priority})` : ''}
       </p>
-      <h1>{column.title}</h1>
       {column.gates.length > 0 && (
         <div class="gates" aria-label="Gates">
           {column.gates.map((g) => (
@@ -313,17 +323,7 @@ export function BeadColumnView({
       <p class="meta">
         Opens {column.opens.length} · Advances {column.advances.length} · Reach {column.unblockCount}
       </p>
-      <div class="actions">
-        {column.actions.map((a, n) => (
-          <button key={a.kind + n} class={n === 0 ? 'primary' : 'secondary'} onClick={() => onAction(a.kind, column.id)}>
-            {a.label}
-          </button>
-        ))}
-        <button class="secondary" onClick={() => onOpenDetails(column.id)}>
-          Open details
-        </button>
-      </div>
-    </aside>
+    </>
   );
 }
 

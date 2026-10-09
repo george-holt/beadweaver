@@ -230,7 +230,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 | Queue panel (tab) | Queue tree + slot-planner candidate table | **retired** (bw-bhmc.4: the Queue tree shipped) |
 | Graph panel (tab): all open beads, layered; conflicts between *any* two open beads | per-epic skill tree; conflicts only against *held* beads | **retired** (bw-bhmc.8: the bead graph shipped). Keep the "two ready beads overlap" hint as a slot-planner status ("shares a file with X") |
 | Attention inbox (tab) | Needs-you tree + badge + Answer Question… | **retired** (bw-aujf: every category it showed, stalled and merged-unverified included, is now in `model.needsYou`). Keep the answer flow (InputBox from the tree, the same `answerQuestion`) |
-| Bead panel (tab): handoff, verify, footprint vs changed files | right column of Dispatch | both. The column is the dispatch summary, and "Open details" opens the existing tab |
+| Bead panel (tab): handoff, verify, footprint vs changed files | the selected row's expansion (list) or card popover (graph) in Dispatch | both. The expansion is the dispatch summary, and "Open details" opens the existing tab |
 | Drafts panel (tab) | — | keep. Its count goes into Needs you |
 
 ### 4.11 The Asking group (bw-qjxw.2)
@@ -263,9 +263,16 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 ## 5. Design-level adjustments for VS Code
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
-  Rev 4 (bw-vczt.4): three columns by default (epic list 232 px, canvas up to 1024 px, inspector); below about
-  1400 px the inspector drops (Peek is meant to cover it, bw-vczt.7); below about 1100 px the epic list is a
-  dropdown above the canvas. The canvas itself is always laid out at 1024 px and Fit shrinks it into a narrower pane.
+  Two columns (bw-pqcq): the epic list (232 px) and the centre, which takes the rest; below about 1100 px the epic
+  list is a dropdown above the centre. There is no inspector column (rev 4 had one, on the right, up to 1400 px):
+  in the Beads list the selected row expands in place with why it is or is not ready and its verbs; on the graph
+  the selected card gets a popover with the same why and no buttons, its verbs being on the card's context menu
+  ([decision](../decisions/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq)).
+  The canvas itself is always laid out at 1024 px and Fit shrinks it into a narrower pane.
+- **Colour is never the only signal.** Every state or category also carries a non-colour channel visible
+  without hover: a word, an icon, a shape or border style, a pattern, or position. Tooltips do not count; motion
+  may add emphasis but never carries meaning alone (it is off under `prefers-reduced-motion`); text never sits
+  on a pattern. Check red/green neighbours especially (eligible beside gated; a gate pill's ✓ / ✕).
 - **Epic identity colours.** "Six `--vscode-charts-*` colours, never red or green" leaves blue,
   yellow, orange and purple. Blue already means *in session*, and yellow means *unblock path,
   stale, idle*. So epic identity collides with state. **Proposal:** epics are identified by rank
@@ -278,7 +285,7 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 ### The graph canvas (rev 4, bw-vczt.4)
 
 Supersedes the per-epic tier graph (bw-bhmc.8) and the capstone box (bw-hshj, retired with it: the lane header carries
-the epic name, id, priority and counts; the description stays in the inspector). All geometry is one pure function,
+the epic name, id, priority and counts). All geometry is one pure function,
 `layoutLanes` (`src/views/dispatchGraphModel.ts`), pinned by unit tests against the README table; the page draws what
 `buildLanesView` returns and derives nothing.
 
@@ -318,7 +325,7 @@ the epic name, id, priority and counts; the description stays in the inspector).
 ### Context menus on beads
 
 Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (list, graph tiles, planner,
-slot and held strips, bead column) or the bead panel's header opens VS Code's native menu: Open Bead and
+slot and held strips) or the bead panel's header opens VS Code's native menu: Open Bead and
 Copy ID always; Sling for eligible beads; Attach for a live session (or a failed/yours bead, as the bead
 column's named fix); Relaunch, Open Diff and Hand Back for held beads in the matching state; Approve for
 a draft. The items are scoped by the `webviewId` context key (the bare view type or view id of the
@@ -498,7 +505,8 @@ Dispatch panel's "Open diff" action now runs `beadweaver.diffBead` directly inst
 ([decision](../decisions/product.md#fold-stalled-and-merged-unverified-into-needs-you-retire-the-inbox-tab-2026-10-06-bw-aujf)).
 **Built (bw-bhmc.7):** the *Dispatch panel* shell, `beadweaver.openDispatch`: the dispatch bar, slot and
 held strips, headline, gated breakdown, the epic picker, a state-grouped bead list and the bead column
-(gate strip, reason, unblock-path groups, the action that names the fix, Open details), in Preact with
+(gate strip, reason, unblock-path groups, the action that names the fix, Open details; since bw-pqcq the
+selected row's expansion in the list and a card popover on the graph, not a column), in Preact with
 its own esbuild entry ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
 [decision](../decisions/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7)).
 **Built (bw-vczt.4):** the rev-4 lane canvas and ledger row replace the tier graph, dispatch bar, slot strip and held strip below ([the graph canvas](#the-graph-canvas-rev-4-bw-vczt4)). **Built (bw-bhmc.8, superseded for the graph by bw-vczt.4):** the *bead graph* (skill tree) in the panel's centre column with the selected bead's unblock
@@ -522,7 +530,7 @@ REACH — always its *direct* waiters — whose only unmet blocker is this bead,
 **ADVANCES** (the rest of REACH whose `wait` would actually drop once this bead is gone, but that stay blocked
 because another open blocker still dominates). It simulates the close by re-running `computeGraph` with the
 bead marked closed, so a dependent dominated by a *different*, still-open blocker lands in neither set. The
-bead column shows its own OPENS/ADVANCES/REACH counts; each in-flight blocker in its unblock path names its own
+selected bead's detail (row expansion or card popover) shows its own OPENS/ADVANCES/REACH counts; each in-flight blocker in its unblock path names its own
 fix action with the count it would free, e.g. "Open diff, frees 3" (`src/views/dispatchPanelModel.ts`'s
 `fixLabel`).
 **Built (bw-1wr.8):** the epic picker's up/down buttons, drag and drop and Reset to suggested. Epic order is still

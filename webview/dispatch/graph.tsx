@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
 import type { Camera, GraphDirection, LaneCard, LanesView } from '../../src/views/dispatchGraphModel';
+import type { BeadColumn, EpicRow } from '../../src/views/dispatchPanelModel';
+import { BeadWhy } from './components';
 import {
   CARD_H,
   CARD_W,
@@ -13,12 +15,15 @@ import {
   laneInputs,
   layoutLanes,
   neighborTile,
+  popoverAt,
   scrollTileIntoView,
 } from '../../src/views/dispatchGraphModel';
 
 type Select = (id: string) => void;
 
 const ZOOM_STEP = 0.0015;
+/** The popover's width (matches `.bead-pop` in dispatch.css); its height is measured once drawn. */
+const POPOVER_W = 300;
 
 /** rev-4 §2 column headers: a name, then what it means. */
 const COLUMNS = [
@@ -94,12 +99,38 @@ function Card({
  * lane. Pan/zoom viewport (wheel zooms at the pointer, drag pans, Fit resets). Cards are a roving
  * tabindex: arrow keys move which one has it (`neighborTile`, pure geometry on the layout), Enter/Space
  * select (native `<button>` behaviour), Escape blurs back to the page.
+ *
+ * The selected card gets a popover beside it (bw-pqcq) saying why it is, or is not, ready (`BeadWhy`), with no
+ * buttons: its verbs are on the card's context menu. It is placed in viewport px (`popoverAt`), so it stays
+ * readable at any zoom and follows the card as the canvas pans. Escape, its close button or a click on empty
+ * canvas dismisses it; clicking the card again brings it back.
  */
-function Canvas({ lanes, onSelect, showDone, showCritical }: { lanes: LanesView; onSelect: Select; showDone: boolean; showCritical: boolean }) {
+function Canvas({
+  lanes,
+  selected: column,
+  epics,
+  onSelect: select,
+  showDone,
+  showCritical,
+}: {
+  lanes: LanesView;
+  selected?: BeadColumn;
+  epics: EpicRow[];
+  onSelect: Select;
+  showDone: boolean;
+  showCritical: boolean;
+}) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [cam, setCam] = useState<Camera>(IDLE_CAMERA);
-  const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const [popH, setPopH] = useState(200);
+  const [dismissed, setDismissed] = useState<string | undefined>(undefined);
+  const onSelect = (id: string) => {
+    setDismissed(undefined);
+    select(id);
+  };
   const cardRefs = useRef(new Map<string, HTMLButtonElement>());
   const [focusedId, setFocusedId] = useState<string | undefined>(undefined);
 
@@ -145,11 +176,30 @@ function Canvas({ lanes, onSelect, showDone, showCritical }: { lanes: LanesView;
     }
   }, [focusedId]);
 
+  const popAnchor = selected !== undefined && column?.id === selected && dismissed !== selected ? layout.cards.get(selected) : undefined;
+  const pop = popAnchor ? popoverAt(cam, popAnchor, { w: POPOVER_W, h: popH }, size.w, size.h) : undefined;
+
+  useLayoutEffect(() => {
+    const h = popRef.current?.offsetHeight;
+    if (h !== undefined && h > 0 && h !== popH) {
+      setPopH(h);
+    }
+  });
+
+  const dismiss = () => {
+    setDismissed(selected);
+    if (selected !== undefined) {
+      cardRefs.current.get(selected)?.focus();
+    }
+  };
+
   const fit = () => size.w > 0 && size.h > 0 && setCam(fitCamera(layout, size.w, size.h));
+
+  const inPopover = (e: Event) => (e.target as HTMLElement).closest('.bead-pop') !== null;
 
   const onWheel = (e: WheelEvent) => {
     const el = viewportRef.current;
-    if (!el) {
+    if (!el || inPopover(e)) {
       return;
     }
     e.preventDefault();
@@ -164,10 +214,10 @@ function Canvas({ lanes, onSelect, showDone, showCritical }: { lanes: LanesView;
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    if ((e.target as HTMLElement).closest('.card')) {
+    if ((e.target as HTMLElement).closest('.card') || inPopover(e)) {
       return;
     }
-    drag.current = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
+    drag.current = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false };
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
   };
   const onPointerMove = (e: PointerEvent) => {
@@ -175,10 +225,18 @@ function Canvas({ lanes, onSelect, showDone, showCritical }: { lanes: LanesView;
       return;
     }
     const { x, y, cx, cy } = drag.current;
+    drag.current.moved ||= Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 3;
     setCam((c) => ({ ...c, x: cx + (e.clientX - x), y: cy + (e.clientY - y) }));
   };
   const endDrag = () => {
     drag.current = null;
+  };
+  // A click on empty canvas (a press that did not pan) dismisses the popover.
+  const onPointerUp = () => {
+    if (drag.current && !drag.current.moved && pop) {
+      setDismissed(selected);
+    }
+    endDrag();
   };
 
   const moveFocus = (id: string, dir: GraphDirection) => {
@@ -194,13 +252,21 @@ function Canvas({ lanes, onSelect, showDone, showCritical }: { lanes: LanesView;
     if (dir) {
       e.preventDefault();
       moveFocus(id, dir);
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && !pop) {
+      // With a popover open, Escape bubbles to the toolbar and dismisses it instead.
       (e.target as HTMLElement).blur();
+    }
+  };
+  // Escape anywhere in the graph (a card, Fit, the popover) dismisses the popover first.
+  const onToolbarKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && pop) {
+      e.stopPropagation();
+      dismiss();
     }
   };
 
   return (
-    <div class="tree-toolbar">
+    <div class="tree-toolbar" onKeyDown={onToolbarKeyDown}>
       <button type="button" class="secondary fit" onClick={fit} aria-label="Fit the graph to the view">
         Fit
       </button>
@@ -210,7 +276,7 @@ function Canvas({ lanes, onSelect, showDone, showCritical }: { lanes: LanesView;
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
+        onPointerUp={onPointerUp}
         onPointerLeave={endDrag}
       >
         {size.w > 0 && (
@@ -283,6 +349,21 @@ function Canvas({ lanes, onSelect, showDone, showCritical }: { lanes: LanesView;
             ))}
           </div>
         )}
+        {pop && column && (
+          <div
+            class={`bead-pop side-${pop.side}`}
+            ref={popRef}
+            role="dialog"
+            aria-label={`Why ${column.id} is ${column.stateLabel.toLowerCase()}`}
+            style={{ left: `${pop.x}px`, top: `${pop.y}px` }}
+            {...contextProps(column.id, column.state)}
+          >
+            <button type="button" class="close" aria-label="Close" title="Close (Escape)" onClick={dismiss}>
+              <span class="codicon codicon-close" aria-hidden="true" />
+            </button>
+            <BeadWhy column={column} epics={epics} onSelect={onSelect} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -299,7 +380,7 @@ function firstCard(cards: ReadonlyMap<string, { x: number; y: number }>): string
   return best?.[0];
 }
 
-export function BeadGraph({ lanes, onSelect }: { lanes: LanesView; onSelect: Select }) {
+export function BeadGraph({ lanes, selected, epics, onSelect }: { lanes: LanesView; selected?: BeadColumn; epics: EpicRow[]; onSelect: Select }) {
   const [showCritical, setShowCritical] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const hasClosed = lanes.lanes.some((l) => l.doneCards.length > 0);
@@ -319,7 +400,7 @@ export function BeadGraph({ lanes, onSelect }: { lanes: LanesView; onSelect: Sel
           </label>
         )}
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} onSelect={onSelect} showDone={showDone} showCritical={showCritical} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} showDone={showDone} showCritical={showCritical} />}
     </main>
   );
 }

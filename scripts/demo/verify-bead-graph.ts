@@ -14,7 +14,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { VSBrowser, Workbench, WebView, WebElement, By, Key, InputBox } from 'vscode-extension-tester';
-import { until } from 'selenium-webdriver';
+import { Origin, until } from 'selenium-webdriver';
 
 const SCREENSHOTS_DIR = path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
 const SETTLE = 1500;
@@ -88,12 +88,17 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await view.switchToFrame(20_000);
     // The page posts "Reading beads..." until the first model arrives (bd shells out), so wait
     // rather than assume a fixed settle time is enough. Switch the centre column to the graph.
-    const graphToggle = await driver().wait(
-      until.elementLocated(By.xpath(".//div[@class='views']//button[normalize-space(text())='Graph']")),
-      30_000,
-    );
-    await graphToggle.click();
-    await driver().wait(until.elementLocated(By.css('.card')), 20_000);
+    try {
+      const graphToggle = await driver().wait(
+        until.elementLocated(By.xpath(".//div[@class='views']//button[normalize-space(text())='Graph']")),
+        30_000,
+      );
+      await graphToggle.click();
+      await driver().wait(until.elementLocated(By.css('.card')), 20_000);
+    } catch (err) {
+      await screenshot('setup-failure');
+      throw err;
+    }
     await sleep(SETTLE);
   });
 
@@ -226,7 +231,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await sleep(SETTLE);
   });
 
-  test('keyboard: arrow keys move the roving tabindex, Enter selects, Escape blurs', async function () {
+  test('keyboard: arrow keys move the roving tabindex, Enter selects; Escape closes the popover, then blurs', async function () {
     const cards = await view.findWebElements(By.css('.card'));
     assert.ok(cards.length > 1, 'need at least two cards to prove arrow-key movement');
     await cards[0].click(); // focuses and selects the first card
@@ -245,6 +250,10 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const cls = await (await active()).getAttribute('class');
     assert.ok(cls?.includes('card'), `focus landed on "${cls}", not a card`);
     await screenshot('06-keyboard-focus');
+    // Selecting the first card opened its popover (bw-pqcq): the first Escape closes that, the second blurs.
+    await driver().actions().sendKeys(Key.ESCAPE).perform();
+    await sleep(SETTLE);
+    assert.strictEqual((await view.findWebElements(By.css('.bead-pop'))).length, 0, 'the first Escape closes the popover');
     await driver().actions().sendKeys(Key.ESCAPE).perform();
     await sleep(SETTLE);
     const blurredTag = await (await active()).getTagName();
@@ -269,13 +278,18 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(zoomed.width > fitted.width + 5, `the wheel zoomed in (${fitted.width} -> ${zoomed.width})`);
     await screenshot('07-zoomed');
 
-    // Pan: drag an empty spot; the surface moves.
+    // Pan: drag an empty spot (bottom-left of the viewport); the surface moves. The press is placed relative to the
+    // viewport element, not by absolute coordinates: those did not land inside the nested webview frame once the
+    // viewport moved left with the inspector column gone (bw-pqcq).
     const before = await surfaceRect();
+    const press = { x: Math.round(vRect.x + 8), y: Math.round(vRect.y + vRect.height - 8) };
+    const under = await driver().executeScript<string>('const e = document.elementFromPoint(arguments[0], arguments[1]); return e ? e.className : "";', press.x, press.y);
+    assert.strictEqual(under, 'tree-viewport', 'the drag starts on empty canvas');
     await driver()
       .actions()
-      .move({ x: Math.round(vRect.x + vRect.width - 8), y: Math.round(vRect.y + vRect.height - 8) })
+      .move({ origin: viewport, x: Math.round(-vRect.width / 2 + 8), y: Math.round(vRect.height / 2 - 8) })
       .press()
-      .move({ x: Math.round(vRect.x + vRect.width - 88), y: Math.round(vRect.y + vRect.height - 68) })
+      .move({ origin: Origin.POINTER, x: 80, y: -60 })
       .release()
       .perform();
     await sleep(SETTLE);
@@ -300,6 +314,85 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await sleep(SETTLE);
     const selected = await view.findWebElement(By.css('.card.selected'));
     assert.ok(within(await rectOf(selected), await rectOf(viewport)), 'the selected card is fully inside the viewport after selection');
+  });
+
+  test('no inspector column: two grid columns, the centre takes the width the inspector had (bw-pqcq)', async function () {
+    const cols = await view.findWebElement(By.css('.cols'));
+    const tracks = await cols.getCssValue('grid-template-columns');
+    assert.strictEqual(tracks.trim().split(/\s+/).length, 2, `two tracks, got "${tracks}"`);
+    assert.strictEqual((await view.findWebElements(By.css('aside.column'))).length, 0, 'no inspector aside');
+    const c = await rectOf(cols);
+    const centre = await rectOf(await view.findWebElement(By.css('.centre')));
+    assert.ok(Math.abs(centre.x + centre.width - (c.x + c.width)) <= RECT_TOLERANCE, `the centre reaches the right edge (${centre.x + centre.width} vs ${c.x + c.width})`);
+  });
+
+  test('graph: the selected card gets a popover beside it with the why and no action buttons; Escape dismisses, clicking the card brings it back (bw-pqcq)', async function () {
+    const fit = await view.findWebElement(By.css('.tree-toolbar .fit'));
+    await fit.click();
+    await sleep(SETTLE);
+    const pick = (await view.findWebElements(By.css('.card.state-draft')))[0] ?? (await view.findWebElements(By.css('.card.grp-plan')))[0];
+    assert.ok(pick, 'the complex seed has a draft or gated card');
+    await driver().executeScript('arguments[0].click()', pick);
+    await sleep(SETTLE);
+    const pop = await driver().wait(until.elementLocated(By.css('.bead-pop')), 10_000);
+    await screenshot('pqcq-01-graph-popover');
+    const card = await rectOf(await view.findWebElement(By.css('.card.selected')));
+    const box = await rectOf(pop);
+    const vp = await rectOf(await view.findWebElement(By.css('.tree-viewport')));
+    assert.ok(within(box, vp), 'the popover is inside the viewport');
+    const overlaps = box.x < card.x + card.width && card.x < box.x + box.width && box.y < card.y + card.height && card.y < box.y + box.height;
+    assert.ok(!overlaps, `the popover sits beside the card, not over it (card ${JSON.stringify(card)}, popover ${JSON.stringify(box)})`);
+    assert.ok((await pop.findElements(By.css('.gate'))).length > 0, 'the popover shows the gates');
+    assert.ok((await pop.findElement(By.css('.reason')).getText()).length > 0, 'and the reason');
+    assert.strictEqual((await pop.findElements(By.css('.actions'))).length, 0, 'no action buttons: they are on the context menu');
+    const buttons = await pop.findElements(By.css('button:not(.close):not(.link)'));
+    assert.strictEqual(buttons.length, 0, 'the only buttons are close and unblock-path links');
+
+    // Escape from anywhere in the graph, not only the card: focus Fit, which a script click on the card leaves focused.
+    await driver().executeScript('arguments[0].focus()', fit);
+    await driver().actions().sendKeys(Key.ESCAPE).perform();
+    await sleep(SETTLE);
+    assert.strictEqual((await view.findWebElements(By.css('.bead-pop'))).length, 0, 'Escape dismisses the popover');
+    await driver().executeScript('arguments[0].click()', await view.findWebElement(By.css('.card.selected')));
+    await sleep(SETTLE);
+    assert.strictEqual((await view.findWebElements(By.css('.bead-pop'))).length, 1, 'clicking the card brings it back');
+    await (await view.findWebElement(By.css('.bead-pop .close'))).click();
+    await sleep(SETTLE);
+    assert.strictEqual((await view.findWebElements(By.css('.bead-pop'))).length, 0, 'the close button dismisses it');
+  });
+
+  test('beads list: the selected row expands in place with the why and its verbs; selecting another row moves it (bw-pqcq)', async function () {
+    await (await view.findWebElement(By.xpath(".//div[@class='views']//button[normalize-space(text())='Beads']"))).click();
+    await sleep(SETTLE);
+    const rows = await view.findWebElements(By.css('main.beads button.row'));
+    assert.ok(rows.length > 2, `rows: ${rows.length}`);
+    const draft = (await view.findWebElements(By.css('main.beads button.row.state-draft')))[0] ?? rows[1];
+    await draft.click();
+    await sleep(SETTLE);
+    let details = await view.findWebElements(By.css('.bead-detail'));
+    assert.strictEqual(details.length, 1, 'one expanded row');
+    const expanded = await view.findWebElement(By.css('button.row[aria-expanded="true"]'));
+    const detailId = await details[0].getAttribute('id');
+    assert.strictEqual(await expanded.getAttribute('aria-controls'), detailId, 'the row controls its detail');
+    const sibling = await driver().executeScript<string>('return arguments[0].nextElementSibling && arguments[0].nextElementSibling.id;', expanded);
+    assert.strictEqual(sibling, detailId, 'the detail sits directly under its row');
+    assert.ok((await details[0].findElements(By.css('.gate'))).length > 0, 'it shows the gates');
+    assert.ok((await details[0].findElements(By.css('.actions button'))).length >= 1, 'and the verbs, with Open details');
+    const r = await rectOf(details[0]);
+    const row = await rectOf(expanded);
+    assert.ok(Math.abs(r.width - row.width) <= 8, `the detail is the row's width (${r.width} vs ${row.width}), not a column of its own`);
+    const innerHeight = await driver().executeScript<number>('return window.innerHeight;');
+    assert.ok(r.y + r.height <= innerHeight + RECT_TOLERANCE, `the expanded detail is scrolled into view (bottom ${r.y + r.height}, window ${innerHeight})`);
+    await screenshot('pqcq-02-list-expanded');
+
+    const other = (await view.findWebElements(By.css('main.beads button.row[aria-expanded="false"]')))[0];
+    await other.click();
+    await sleep(SETTLE);
+    details = await view.findWebElements(By.css('.bead-detail'));
+    assert.strictEqual(details.length, 1, 'still one expanded row');
+    assert.strictEqual(await other.getAttribute('aria-expanded'), 'true', 'the newly selected row is the expanded one');
+    await (await view.findWebElement(By.xpath(".//div[@class='views']//button[normalize-space(text())='Graph']"))).click();
+    await sleep(SETTLE);
   });
 
   test('epic list reorder controls: up/down at the ends are disabled, a move is accepted without error, Reset to suggested is wired', async function () {

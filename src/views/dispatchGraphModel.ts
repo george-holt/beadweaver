@@ -204,6 +204,25 @@ export function scrollTileIntoView(cam: Camera, cards: ReadonlyMap<string, Place
 
 /** Left edge of the Ready, In flight, Next and Later columns (rev-4 §2 "Canvas geometry"). */
 export const LANE_COLUMN_X = [16, 238, 524, 810] as const;
+/** Space between the selected card and its popover, in viewport px. */
+export const POPOVER_GAP = 8;
+
+/**
+ * Where the selected card's popover goes, in viewport px (bw-pqcq): beside the card's screen rectangle under `cam`,
+ * top-aligned with it. Right of the card when it fits in a `vw` x `vh` viewport, else left; when neither fits, the
+ * roomier side. Always clamped inside the viewport, so a popover never hides off-screen. `pop` is its size.
+ */
+export function popoverAt(cam: Camera, card: { x: number; y: number }, pop: { w: number; h: number }, vw: number, vh: number): { x: number; y: number; side: 'left' | 'right' } {
+  const left = card.x * cam.scale + cam.x;
+  const top = card.y * cam.scale + cam.y;
+  const rightX = left + CARD_W * cam.scale + POPOVER_GAP;
+  const leftX = left - POPOVER_GAP - pop.w;
+  const side = rightX + pop.w <= vw ? 'right' : leftX >= 0 ? 'left' : vw - rightX >= left ? 'right' : 'left';
+  const x = Math.max(0, Math.min(side === 'right' ? rightX : leftX, vw - pop.w));
+  const y = Math.max(0, Math.min(top, vh - pop.h));
+  return { x, y, side };
+}
+
 export const CARD_W = 208;
 export const CARD_H = 52;
 /** Card height plus the 8px gap. */

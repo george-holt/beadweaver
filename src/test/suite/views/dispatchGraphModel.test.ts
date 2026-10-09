@@ -15,6 +15,8 @@ import {
   laneInputs,
   layoutLanes,
   neighborTile,
+  popoverAt,
+  POPOVER_GAP,
   scrollTileIntoView,
 } from '../../../views/dispatchGraphModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
@@ -213,6 +215,37 @@ suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => 
     const cam = fitCamera(l, 20000, 20000);
     assert.deepStrictEqual(scrollTileIntoView(cam, l.cards, 'bw-h000', 20000, 20000), cam);
     assert.deepStrictEqual(scrollTileIntoView(cam, l.cards, 'bw-missing', 20000, 20000), cam);
+  });
+});
+
+suite('popoverAt: the selected card\'s popover sits beside it in viewport px (bw-pqcq)', () => {
+  const pop = { w: 300, h: 200 };
+
+  test('to the right of the card, top-aligned with it, when there is room', () => {
+    assert.deepStrictEqual(popoverAt(IDLE_CAMERA, { x: 16, y: 80 }, pop, 1200, 800), { x: 16 + CARD_W + POPOVER_GAP, y: 80, side: 'right' });
+  });
+
+  test('flips to the left of the card when the right side would overflow the viewport', () => {
+    assert.deepStrictEqual(popoverAt(IDLE_CAMERA, { x: 810, y: 80 }, pop, 1100, 800), { x: 810 - POPOVER_GAP - pop.w, y: 80, side: 'left' });
+  });
+
+  test('follows the camera: a panned, zoomed card is placed by its screen rectangle', () => {
+    const cam = { scale: 0.5, x: 40, y: -100 };
+    const at = popoverAt(cam, { x: 238, y: 400 }, pop, 1200, 800);
+    assert.deepStrictEqual(at, { x: 40 + 238 * 0.5 + CARD_W * 0.5 + POPOVER_GAP, y: -100 + 400 * 0.5, side: 'right' });
+  });
+
+  test('stays inside the viewport vertically: pushed up near the bottom, down when the card is above the top', () => {
+    assert.strictEqual(popoverAt(IDLE_CAMERA, { x: 16, y: 700 }, pop, 1200, 800).y, 800 - pop.h);
+    assert.strictEqual(popoverAt({ scale: 1, x: 0, y: -50 }, { x: 16, y: 20 }, pop, 1200, 800).y, 0);
+  });
+
+  test('a viewport too narrow for either side keeps it inside horizontally, on the roomier side', () => {
+    const at = popoverAt(IDLE_CAMERA, { x: 238, y: 80 }, pop, 500, 800);
+    assert.strictEqual(at.side, 'left');
+    assert.ok(at.x >= 0 && at.x + pop.w <= 500, `x ${at.x}`);
+    const tiny = popoverAt(IDLE_CAMERA, { x: 0, y: 0 }, pop, 200, 800);
+    assert.strictEqual(tiny.x, 0);
   });
 });
 

@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
-import { BeadColumnView, BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
+import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
 import { BeadGraph } from './graph';
 import { Planner } from './planner';
 import { installZoom, keepZoom } from '../../src/views/zoom';
@@ -101,18 +101,19 @@ function App() {
             </button>
           </div>
           {centre === 'graph' ? (
-            <BeadGraph lanes={view.lanes} onSelect={select} />
+            <BeadGraph lanes={view.lanes} selected={view.selected} epics={view.epics} onSelect={select} />
           ) : (
-            <BeadList beads={view.beads} epics={view.epics} focusEpicId={focusEpicId} selectedId={view.selected?.id} onSelect={select} />
+            <BeadList
+              beads={view.beads}
+              epics={view.epics}
+              focusEpicId={focusEpicId}
+              selected={view.selected}
+              onSelect={select}
+              onAction={(kind, id) => vscode.postMessage({ type: 'action', kind, id })}
+              onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
+            />
           )}
         </div>
-        <BeadColumnView
-          column={view.selected}
-          epics={view.epics}
-          onSelect={select}
-          onAction={(kind, id) => vscode.postMessage({ type: 'action', kind, id })}
-          onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
-        />
       </div>
       <Planner view={view} selectedId={view.selected?.id} onPick={pick} onSling={(ids) => vscode.postMessage({ type: 'slingBatch', ids })} />
       </>
