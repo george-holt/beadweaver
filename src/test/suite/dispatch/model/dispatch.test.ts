@@ -493,3 +493,65 @@ suite('session (bw-vczt.7): the session id a bead records, for Copy session ID a
     assert.ok(!('session' in derive({ dispatch_session: '  ', claude_session_id: '' })));
   });
 });
+
+suite('deriveDispatch: reconcile offers and label conflicts in needsYou (bw-rzuv.3)', () => {
+  const kinds = (m: DispatchModel) => m.needsYou.map((n) => `${n.kind}:${n.id}`);
+
+  test('a session-lost bead the reconciler offers is "ended without a handoff" instead of "session lost"; one it does not offer stays session-lost', () => {
+    const issues = [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const offered = deriveDispatch(snap({ issues, reconcileOffers: new Set(['bw-s']) }), PREFS);
+    assert.deepStrictEqual(kinds(offered), ['ended-no-handoff:bw-s']);
+    assert.strictEqual(item(offered, 'bw-s').state, 'session-lost');
+    assert.strictEqual(item(offered, 'bw-s').endedNoHandoff, true);
+    const plain = deriveDispatch(snap({ issues }), PREFS);
+    assert.deepStrictEqual(kinds(plain), ['session-lost:bw-s']);
+    assert.strictEqual(item(plain, 'bw-s').endedNoHandoff, false);
+  });
+
+  test('a dead dispatch-retrying bead, invisible until now, is offered; a live one never is, whatever the offer set says', () => {
+    const issues = [bead('bw-r', { status: 'in_progress', labels: ['dispatch-retrying'] })];
+    assert.deepStrictEqual(kinds(deriveDispatch(snap({ issues }), PREFS)), []);
+    const dead = deriveDispatch(snap({ issues, reconcileOffers: new Set(['bw-r']) }), PREFS);
+    assert.deepStrictEqual(kinds(dead), ['ended-no-handoff:bw-r']);
+    assert.strictEqual(item(dead, 'bw-r').state, 'retrying');
+    const live = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-r']), reconcileOffers: new Set(['bw-r']) }), PREFS);
+    assert.deepStrictEqual(kinds(live), []);
+    assert.strictEqual(item(live, 'bw-r').endedNoHandoff, false);
+  });
+
+  test('a stale offer for a live or in-grace bead, or a bead no longer running, shows nothing', () => {
+    const fresh = new Date(NOW - 5_000).toISOString();
+    const issues = [
+      bead('bw-live', { status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-grace', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_started_at: fresh } }),
+      bead('bw-gone', { status: 'in_progress', labels: ['dispatch-needs-merge'] }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-live']), reconcileOffers: new Set(['bw-live', 'bw-grace', 'bw-gone']) }), PREFS);
+    assert.deepStrictEqual(kinds(m), ['awaiting-merge:bw-gone']);
+    for (const id of ['bw-live', 'bw-grace', 'bw-gone']) {
+      assert.strictEqual(item(m, id).endedNoHandoff, false, id);
+    }
+  });
+
+  test('the entry sits right after session-lost in Needs You order', () => {
+    const issues = [
+      bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-b', { status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-c', { status: 'in_progress', labels: ['dispatch-failed'] }),
+    ];
+    const m = deriveDispatch(snap({ issues, reconcileOffers: new Set(['bw-a']) }), PREFS);
+    assert.deepStrictEqual(kinds(m), ['session-lost:bw-b', 'ended-no-handoff:bw-a', 'failed:bw-c']);
+  });
+
+  test('a bead with more than one dispatch-* label is a label-conflict entry, alongside its own state entry', () => {
+    const issues = [bead('bw-x', { status: 'in_progress', labels: ['dispatch-failed', 'dispatch-needs-merge'] })];
+    const m = deriveDispatch(snap({ issues }), PREFS);
+    assert.deepStrictEqual(item(m, 'bw-x').labelConflict, ['dispatch-failed', 'dispatch-needs-merge']);
+    assert.ok(kinds(m).includes('label-conflict:bw-x'), kinds(m).join());
+  });
+
+  test('a bead with one dispatch-* label has no label-conflict entry', () => {
+    const issues = [bead('bw-y', { status: 'in_progress', labels: ['dispatch-failed'] })];
+    assert.ok(!kinds(deriveDispatch(snap({ issues }), PREFS)).some((k) => k.startsWith('label-conflict')));
+  });
+});

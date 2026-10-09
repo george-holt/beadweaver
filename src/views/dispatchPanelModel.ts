@@ -7,7 +7,7 @@
  */
 
 import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group } from '../dispatch/model/dispatch';
-import { VERB_TABLE } from './beadContext';
+import { VERB_TABLE, verbOffered } from './beadContext';
 import { LanesView, buildLanesView } from './dispatchGraphModel';
 
 /**
@@ -187,7 +187,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
+export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -568,6 +568,7 @@ const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'attach' | 'viewOutput' |
   sendBack: 'Send back…',
   handBackToSystem: 'Hand back to system',
   relaunch: 'Relaunch',
+  verifyNow: 'Verify now',
   answer: 'Input needed…',
   connect: 'Connect…',
   setAside: 'Set aside…',
@@ -579,8 +580,8 @@ function attachLabel(state: DispatchState): string {
 }
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'>): PanelAction[] {
-  return VERB_TABLE.filter((v) => v.states.includes(i.state)).map((v) => ({
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean }): PanelAction[] {
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff)).map((v) => ({
     kind: v.kind,
     label: v.kind === 'attach' ? attachLabel(i.state) : PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));
@@ -608,9 +609,11 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
       return verbsOf(i);
     case 'failed':
       return [{ kind: 'openDetails', label: 'Open handoff' }, ...verbsOf(i)];
+    case 'retrying':
+      // Nothing to do while its resumed session runs; a dead one that wrote no handoff is offered its verbs (bw-rzuv.3).
+      return i.endedNoHandoff ? verbsOf(i) : [];
     case 'outside':
     case 'queued':
-    case 'retrying':
     case 'verifying':
     case 'merging':
     case 'cleanup-pending':

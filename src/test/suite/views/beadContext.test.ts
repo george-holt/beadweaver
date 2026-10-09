@@ -49,7 +49,7 @@ suite('BEAD_MENU and the inspector agree (bw-vczt.2): both derive from VERB_TABL
   test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the draft-only approveDraft and the bespoke viewOutputBead (bw-eekp)', () => {
     const bespoke = ['beadweaver.approveDraft', 'beadweaver.viewOutputBead'];
     const stateGated = BEAD_MENU.filter((m) => m.states !== undefined && !bespoke.includes(m.command));
-    assert.deepStrictEqual(stateGated.map((m) => m.command).sort(), VERB_TABLE.map((v) => v.command).sort());
+    assert.deepStrictEqual(stateGated.map((m) => m.command).sort(), VERB_TABLE.filter((v) => v.states.length > 0).map((v) => v.command).sort());
   });
 });
 
@@ -349,5 +349,55 @@ suite('package.json: Take over, Hand back to system and Set aside… in the tree
     assert.ok(!offeredOn('beadweaver.setAsideBead', 'beadweaver.needsYou', 'needsyou.gate-label'));
     const everywhere = JSON.stringify(manifest.contributes);
     assert.ok(!everywhere.includes('handBackBead'), 'the old Hand Back command is gone from the manifest');
+  });
+});
+
+suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
+  const kindsOf = (item: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean }) => verbsOf(item).map((a) => a.kind);
+
+  test('a session-lost bead the reconciler offers gets Verify now first, then Relaunch, Connect and Set aside; one it does not offer gets no Verify now', () => {
+    assert.deepStrictEqual(kindsOf({ state: 'session-lost', endedNoHandoff: true }), ['verifyNow', 'relaunch', 'connect', 'setAside']);
+    assert.deepStrictEqual(kindsOf({ state: 'session-lost' }), ['relaunch', 'connect', 'setAside']);
+  });
+
+  test('a dead retrying bead gets Verify now, Connect and Set aside but never Relaunch; a retrying bead not offered keeps only Connect', () => {
+    assert.deepStrictEqual(kindsOf({ state: 'retrying', endedNoHandoff: true }), ['verifyNow', 'connect', 'setAside']);
+    assert.deepStrictEqual(kindsOf({ state: 'retrying' }), ['connect']);
+  });
+
+  test('the verb comes from the one table: Verify now is a VERB_TABLE row, and the webview menu (state-keyed, no ended key) does not list it', () => {
+    assert.ok(VERB_TABLE.some((v) => v.kind === 'verifyNow' && v.command === 'beadweaver.verifyNowBead'));
+    assert.ok(!BEAD_MENU.some((m) => m.command === 'beadweaver.verifyNowBead'));
+    assert.ok(!menuFor('retrying').some((m) => m.command === 'beadweaver.setAsideBead'), 'Set aside on a retrying bead is only for an ended one');
+  });
+
+  const item = (over: Partial<DispatchItem>): DispatchItem => ({ id: 'bw-a', title: 't', state: 'retrying', endedNoHandoff: true, gates: [], unmet: [], gateLabels: [], opens: [], ...over }) as unknown as DispatchItem;
+
+  test('the inspector shows the ended verbs for a dead retrying bead, and nothing for a retrying bead that is not ended', () => {
+    assert.deepStrictEqual(actionsOf(item({})).map((a) => a.label), ['Verify now', 'Connect…', 'Set aside…']);
+    assert.deepStrictEqual(actionsOf(item({ endedNoHandoff: false })), []);
+  });
+
+  const entries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
+  const holds = (when: string, view: string, viewItem: string): boolean => {
+    const expr = when
+      .replace(/viewItem (==|!=) ([\w.-]+)/g, (_m, op: string, v: string) => String((op === '==') === (viewItem === v)))
+      .replace(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => String(new RegExp(re).test(viewItem)))
+      .replace(/\bview == ([\w.]+)/g, (_m, v: string) => String(v === view));
+    return Function(`return (${expr})`)() as boolean;
+  };
+  const on = (command: string, viewItem: string) => entries.filter((e) => e.command === command).some((e) => holds(e.when, 'beadweaver.needsYou', viewItem));
+
+  test('package.json: the Needs You rows offer the verbs, Relaunch only on a running one', () => {
+    for (const row of ['needsyou.ended-no-handoff', 'needsyou.ended-no-handoff-retrying']) {
+      assert.ok(on('beadweaver.verifyNowBead', row), `verify ${row}`);
+      assert.ok(on('beadweaver.connectBead', row), `connect ${row}`);
+      assert.ok(on('beadweaver.setAsideBead', row), `set aside ${row}`);
+    }
+    assert.ok(on('beadweaver.relaunchBead', 'needsyou.ended-no-handoff'));
+    assert.ok(!on('beadweaver.relaunchBead', 'needsyou.ended-no-handoff-retrying'));
+    assert.ok(!on('beadweaver.verifyNowBead', 'needsyou.session-lost'));
+    assert.ok(on('beadweaver.openBead', 'needsyou.label-conflict'), 'Open details');
+    assert.ok(manifest.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.verifyNowBead'));
   });
 });

@@ -438,7 +438,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
   });
   stallMonitor.start();
-  const store = new DispatchStore(source, terminals, prefs, Date.now, claudeSessions, () => new Set(stallMonitor.stalled()));
+  // The reconciler is built after the store (it needs the store's change events); the store reads its offers through this.
+  let reconcilerOffers: () => ReadonlySet<string> = () => new Set();
+  const store = new DispatchStore(
+    source,
+    terminals,
+    prefs,
+    Date.now,
+    claudeSessions,
+    () => new Set(stallMonitor.stalled()),
+    undefined,
+    () => reconcilerOffers(),
+  );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Bring a bead's labels and status in line with its durable facts when an event was missed (docs/design/conventions.md#reconcile-lite).
   // Started after adopt() and the first claudeSessions.refresh(): the first pass is the first sighting, so nothing acts within the grace of activation.
@@ -459,7 +470,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     log: (line) => output.info(line),
     now: () => Date.now(),
     graceMs: reconcileGraceMs,
+    // The offer set moved (a bead ended without a handoff, or stopped being offered): re-derive so Needs You shows it.
+    onOffersChanged: () => void store.refresh(),
   });
+  reconcilerOffers = () => new Set(reconciler.offers().keys());
   context.subscriptions.push(store.onDidChange(() => void reconciler.check()), { dispose: () => reconciler.stop() });
   reconciler.start(CHECK_EVERY_MS);
   void reconciler.check();

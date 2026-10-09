@@ -60,6 +60,7 @@ const NOTHING: Record<CandidateKind, string> = {
   sling: 'No eligible beads to sling.',
   attach: 'No bead has a session to attach to or a decision waiting to take over.',
   relaunch: 'No bead is session-lost.',
+  verifyNow: 'No bead has ended without a handoff.',
   handBackToSystem: 'No bead is taken over.',
   setAside: 'No bead is waiting on you to set aside.',
   answer: 'No bead is waiting on an answer or has a failed verify.',
@@ -211,6 +212,15 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         await run('Not relaunched:', id, async () => {
           const r = await actions.relaunch(id);
           return r.launched ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('verifyNowBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'verifyNow', 'Verify which bead?');
+      if (id) {
+        await run('Not verified:', id, async () => {
+          const r = await actions.verifyNow(id);
+          return r.verified ? { ok: true } : { ok: false, message: r.message };
         });
       }
     }),

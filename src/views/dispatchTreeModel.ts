@@ -145,7 +145,7 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show';
+export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show';
 
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
 export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
@@ -162,6 +162,8 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
   const stateOf = new Map(model.items.map((i) => [i.id, i.state]));
   const withState = (...states: DispatchState[]): BeadNode[] => sessions.filter((n) => states.includes(stateOf.get(n.id)!));
   const plain = (i: DispatchItem): BeadNode => ({ id: i.id, label: `${i.id} ${i.title}`, description: i.state, tooltip: tooltip(i), contextValue: 'bead' });
+  // A dead retrying bead the reconciler offered is not a Sessions-tree node, but Connect and Set aside apply to it (bw-rzuv.3).
+  const endedRetrying = (): BeadNode[] => model.items.filter((i) => i.endedNoHandoff && i.state === 'retrying').map(plain);
   switch (kind) {
     case 'sling':
       return queueNodes(model);
@@ -169,13 +171,16 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       return withState('needs-input', 'failed', 'awaiting-merge');
     case 'relaunch':
       return withState('session-lost');
+    case 'verifyNow':
+      // The reconciler's offer (bw-rzuv.3): ended without a handoff. A dead retrying bead is not a session node, so these come from the items.
+      return model.items.filter((i) => i.endedNoHandoff).map(plain);
     case 'answer':
       return withState('needs-input', 'failed');
     case 'sendBack':
     case 'merge':
       return withState('awaiting-merge');
     case 'connect':
-      return withState(...CONNECT_STATES);
+      return [...withState(...CONNECT_STATES), ...endedRetrying()];
     case 'viewOutput':
       return withState(...VIEW_OUTPUT_STATES);
     case 'diff':
@@ -185,7 +190,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'handBackToSystem':
       return withState('yours');
     case 'setAside':
-      return withState(...SET_ASIDE_STATES);
+      return [...withState(...SET_ASIDE_STATES), ...endedRetrying()];
     case 'show': {
       const queue = queueNodes(model);
       const shown = new Set([...queue, ...sessions].map((n) => n.id));

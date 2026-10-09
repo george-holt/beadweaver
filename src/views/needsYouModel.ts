@@ -12,6 +12,7 @@ import { BeadNode, Icon } from './dispatchTreeModel';
 
 export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'session-lost',
+  'ended-no-handoff',
   'stalled',
   'failed',
   'needs-input',
@@ -20,10 +21,12 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'cleanup-pending',
   'stale',
   'gate-label',
+  'label-conflict',
 ];
 
 const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
   'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: relaunch or set it aside', icon: 'debug-disconnect', color: 'charts.yellow' },
+  'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or relaunch, connect, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
   failed: { label: 'Failed', hint: 'Verify failed or the session failed: answer questions to resume its session, or connect', icon: 'error', color: 'errorForeground' },
   'needs-input': { label: 'Needs input', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },
@@ -32,10 +35,11 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there: remove it', icon: 'trash', color: 'charts.yellow' },
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'gate-label': { label: 'Gated', hint: 'Carries a gate label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
+  'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: open it and remove the wrong one', icon: 'warning', color: 'charts.orange' },
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work. */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'failed', 'needs-input', 'awaiting-merge'];
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'ended-no-handoff', 'failed', 'needs-input', 'awaiting-merge'];
 
 export interface GroupNode {
   kind: 'group';
@@ -132,16 +136,19 @@ export interface NeedsYouChild extends BeadNode {
 
 function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
   const p = PRESENTATION[entry.kind];
-  const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : '';
+  const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : entry.kind === 'label-conflict' ? ` · ${(item.labelConflict ?? []).join(', ')}` : '';
+  // Relaunch is for a running bead only, so a dead retrying one gets its own row kind in package.json's menus.
+  const contextValue = entry.kind === 'ended-no-handoff' && item.state === 'retrying' ? 'needsyou.ended-no-handoff-retrying' : `needsyou.${entry.kind}`;
   return {
     id: item.id,
     label: `${item.id} ${item.title}`,
     description: `P${item.priority}${note}`,
     // A failed bead says what is known: why (the verify reason, which names the exit status when there was no handoff) and where the output is.
-    tooltip: `${item.id}: ${item.title}\n${p.hint}${entry.kind === 'failed' && item.why !== undefined ? `\n${item.why}` : ''}${
+    tooltip: `${item.id}: ${item.title}\n${p.hint}${entry.kind === 'label-conflict' ? `
+Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${entry.kind === 'failed' && item.why !== undefined ? `\n${item.why}` : ''}${
       entry.kind === 'failed' && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
     }`,
-    contextValue: `needsyou.${entry.kind}`,
+    contextValue,
     icon: p.icon,
     color: p.color,
     ...(item.sessionLog !== undefined ? { sessionLog: item.sessionLog } : {}),

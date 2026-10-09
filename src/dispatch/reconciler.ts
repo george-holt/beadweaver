@@ -8,7 +8,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_RUNNING } from './conventions';
+import { LABEL_RETRYING, LABEL_RUNNING } from './conventions';
 import { Proposal, reconcileBead } from './reconcile';
 
 /**
@@ -53,6 +53,8 @@ export interface ReconcilerPorts {
   log(line: string): void;
   now(): number;
   graceMs(): number;
+  /** Called when the set of offered beads changes (`offers()`), so the cockpit re-derives (bw-rzuv.3). */
+  onOffersChanged?(): void;
 }
 
 export interface ReconcilerTimers {
@@ -85,6 +87,7 @@ export class Reconciler {
   private readonly notLiveSince = new Map<string, number>();
   private readonly lastProposal = new Map<string, string>();
   private readonly backoff = new Map<string, Backoff>();
+  private offered = new Map<string, string>();
 
   constructor(
     private readonly ports: ReconcilerPorts,
@@ -102,6 +105,11 @@ export class Reconciler {
       this.timers.clearInterval(this.pollHandle);
       this.pollHandle = undefined;
     }
+  }
+
+  /** The beads the reconciler found a reason to offer a human but will not apply: id to reason. A fresh copy. */
+  offers(): ReadonlyMap<string, string> {
+    return new Map(this.offered);
   }
 
   /** Runs a pass, or queues one trailing pass behind the one running. Resolves when the pass (and its trailing one) is done. */
@@ -154,7 +162,8 @@ export class Reconciler {
 
     // First sighting of every running bead as not live is recorded before anything is evaluated, so activation counts as one.
     for (const i of issues) {
-      if (i.status !== 'closed' && (i.labels ?? []).includes(LABEL_RUNNING) && !live.has(i.id)) {
+      const held = (i.labels ?? []).includes(LABEL_RUNNING) || (i.labels ?? []).includes(LABEL_RETRYING);
+      if (i.status !== 'closed' && held && !live.has(i.id)) {
         if (!this.notLiveSince.has(i.id)) {
           this.notLiveSince.set(i.id, now);
         }
@@ -163,12 +172,25 @@ export class Reconciler {
       }
     }
 
+    const offers = new Map<string, string>();
     for (const issue of issues) {
       const proposal = this.propose(issue, live, now);
       this.report(issue.id, proposal);
+      if (proposal.mode === 'offer') {
+        offers.set(issue.id, proposal.reason);
+      }
       if (proposal.mode === 'auto') {
         await this.apply(issue, proposal, issues);
       }
+    }
+    this.setOffers(offers);
+  }
+
+  private setOffers(next: Map<string, string>): void {
+    const same = next.size === this.offered.size && [...next.keys()].every((id) => this.offered.has(id));
+    this.offered = next;
+    if (!same) {
+      this.ports.onOffersChanged?.();
     }
   }
 

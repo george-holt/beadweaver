@@ -37,9 +37,21 @@ suite('reconcileBead R1 verify-lost-session', () => {
     });
   }
 
+  test('a dispatch-retrying bead past grace with no fresh handoff is offered too (bw-rzuv.3)', () => {
+    const p = reconcileBead(bead(['dispatch-retrying'], { metadata: { git_worktree_path: 'C:/wt' } }), facts());
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-lost-session', mode: 'offer' });
+  });
+
+  test('live, in-flight and in-grace beads are not offered (bw-rzuv.3)', () => {
+    const b = bead(['dispatch-running'], { metadata: { git_worktree_path: 'C:/wt' } });
+    assert.strictEqual(reconcileBead(b, facts({ live: true })).mode, 'skip');
+    assert.strictEqual(reconcileBead(b, facts({ verifyInFlight: true })).mode, 'skip');
+    assert.strictEqual(reconcileBead(b, facts({ notLiveSinceMs: NOW - 1 })).mode, 'skip');
+  });
+
   test('an unknown outcome is not a handoff', () => {
     const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'banana', git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'skip');
+    assert.strictEqual(p.mode, 'offer');
     assert.strictEqual(p.reason, 'session ended without a fresh handoff');
   });
 
@@ -73,13 +85,13 @@ suite('reconcileBead R1 verify-lost-session', () => {
 
   test('no outcome: skip, no handoff', () => {
     const p = reconcileBead(bead(['dispatch-running'], { metadata: { git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'skip');
+    assert.strictEqual(p.mode, 'offer');
     assert.strictEqual(p.reason, 'session ended without a fresh handoff');
   });
 
   test('has a verify record and no start stamp (legacy): skip', () => {
     const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify: '{"passed":true}', git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'skip');
+    assert.strictEqual(p.mode, 'offer');
     assert.strictEqual(p.reason, 'session ended without a fresh handoff');
   });
 
@@ -92,13 +104,13 @@ suite('reconcileBead R1 verify-lost-session', () => {
   test('no start stamp, handoff_at before verify.at (bw-rzuv.6): skip', () => {
     const verify = JSON.stringify({ passed: false, at: '2026-10-08T20:22:03Z' });
     const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify, handoff_at: '2026-10-08T18:45:09Z', git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'skip');
+    assert.strictEqual(p.mode, 'offer');
     assert.strictEqual(p.reason, 'session ended without a fresh handoff');
   });
 
-  test('no start stamp, verify record without a parseable at (bw-rzuv.6): skip', () => {
+  test('no start stamp, verify record without a parseable at (bw-rzuv.6): offered, not applied', () => {
     const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify: 'not json', handoff_at: '2026-10-08T20:22:03Z', git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'skip');
+    assert.strictEqual(p.mode, 'offer');
   });
 
   test('no worktree recorded: skip', () => {
@@ -124,7 +136,7 @@ suite('reconcileBead R1 freshness stamps (bw-rzuv.2)', () => {
   const T0 = '2026-10-08T10:00:00.000Z';
   const T1 = '2026-10-08T10:05:00.000Z';
   const meta = (over: Record<string, string>) => ({ outcome: 'done', verify: '{"passed":false}', git_worktree_path: 'C:/wt', ...over });
-  const STALE = { mode: 'skip', reason: 'session ended without a fresh handoff' };
+  const STALE = { mode: 'offer', reason: 'session ended without a fresh handoff' };
 
   for (const label of ['dispatch-running', 'dispatch-retrying']) {
     test(`${label}: handoff_at after dispatch_started_at: auto, even with a verify record`, () => {

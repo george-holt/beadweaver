@@ -108,7 +108,8 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     // existed) it is fresh when the bead was never verified, or when it was written at or after the last verify.
     const fresh = started === '' ? handoffFollowsVerify(meta) : isAtOrAfter(text(meta[META_HANDOFF_AT]), started);
     if (!OUTCOMES.includes(text(meta.outcome)) || !fresh) {
-      return skip(kind, 'session ended without a fresh handoff');
+      // Weak evidence that the session ended: shown to the human (Needs You), never applied alone (bw-rzuv.3).
+      return { kind, mode: 'offer', reason: 'session ended without a fresh handoff' };
     }
     if (text(meta.git_worktree_path) === '') {
       return skip(kind, 'no git_worktree_path: nothing to verify in');

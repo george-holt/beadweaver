@@ -1551,3 +1551,27 @@ talks to `127.0.0.1:8372` straight from Windows; no `.wslconfig` change was need
 
 Revisit if: a Gas City upgrade changes reconciler release timing or `stop` semantics, WSL networking moves off
 localhost forwarding, or the product wants abandoned beads reopened unrouted rather than closed.
+
+## The reconciler's weak-evidence case is an offer in Needs You, not an auto-verify (2026-10-09, bw-rzuv.3)
+
+**Context.** R1 auto-verifies a lost session only on strong evidence (a fresh handoff). With no fresh handoff the bead is
+merely not live, and a background `claude -p` started by an earlier extension host may still be running unseen
+(whether `claude -p` writes `~/.claude/sessions` files is unverified; every file seen on 2026-10-07 was `interactive`).
+Auto-verifying it would start a retry that resumes one session id twice. Until now that case was only logged, a dead
+`dispatch-retrying` bead was invisible, and `labelConflict` was computed but not shown.
+
+**Chosen.** The case is `mode: 'offer'` (`reconcile.ts`). The runner keeps the offered ids and tells the store when
+they change; the store passes them to the model as snapshot data (`reconcileOffers`), so `deriveDispatch` stays pure.
+Needs You gets `ended-no-handoff` (replacing *Session lost* for that bead; new for a dead retrying one) and
+`label-conflict`. *Verify now* is a `VERB_TABLE` row offered only to an ended bead (`endedStates`), runs the same
+in-flight-guarded `endSession` as every other session end, and refuses a bead the model does not currently offer. Set
+aside is allowed for a dead retrying bead (the model flag lifts the `system-owned` refusal for `dispatch-retrying` only).
+`ended-no-handoff` joined `notifyOn`'s default so the move from *Session lost* does not silence a default notification.
+
+**Alternatives.** Auto-verify after a longer grace (rejected: the double-resume hazard has no safe timeout). A new
+`DispatchState` for "ended" (rejected: ten exhaustive per-state tables for one flag). Adding Verify now to the
+webview context menu (not done: that menu is keyed on state alone, and `retrying` is also a live state; the inspector,
+Needs You and the palette have it).
+
+Revisit if: `claude -p` is shown to write session files (the reconciler could then treat not-live as strong), or a
+dead retrying bead needs Relaunch.

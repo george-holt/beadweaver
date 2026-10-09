@@ -544,6 +544,12 @@ The Inbox tab is retired: `beadweaver.openInbox`, `InboxPanel`, `inboxModel.ts` 
 Needs-you tree's existing generic row actions (Open Bead, Hand Back, Copy Bead ID) cover both new kinds, and the
 Dispatch panel's "Open diff" action now runs `beadweaver.diffBead` directly instead of opening the Inbox tab
 ([decision](../decisions/product.md#fold-stalled-and-merged-unverified-into-needs-you-retire-the-inbox-tab-2026-10-06-bw-aujf)).
+**Built (bw-rzuv.3):** two `NeedsYouKind`s from the reconciler and the label check. *Ended without a handoff* (`ended-no-handoff`):
+a `dispatch-running` or `dispatch-retrying` bead the reconciler offers ([Reconcile](conventions.md#reconcile-lite-bw-rzuv1)),
+shown in place of *Session lost* (and new for a dead retrying bead); `DispatchItem.endedNoHandoff`; verbs Verify now, Relaunch (running only), Connect…,
+Set aside…, as `VERB_TABLE` rows (`endedStates`), so the inspector and the Needs You tree menus (`needsyou.ended-no-handoff`, `…-retrying`)
+come from one table. The webview context menu is keyed on state alone and lists only a verb's `states`, so it does not offer Verify now.
+*Label conflict* (`label-conflict`): any bead with more than one `dispatch-*` label (`DispatchItem.labelConflict`), with Open Bead.
 **Built (bw-bhmc.7):** the *Dispatch panel* shell, `beadweaver.openDispatch`: the dispatch bar, slot and
 held strips, headline, gated breakdown, the epic picker, a state-grouped bead list and the bead column
 (gate strip, reason, unblock-path groups, the action that names the fix, Open details; since bw-pqcq the

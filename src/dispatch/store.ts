@@ -65,6 +65,8 @@ export class DispatchStore {
       const h = setTimeout(fn, ms);
       return { dispose: () => clearTimeout(h) };
     },
+    /** The Reconciler's current offers, read fresh at each refresh (bw-rzuv.3). Absent means none. */
+    private readonly reconcileOffers: () => ReadonlySet<string> = () => new Set(),
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -94,7 +96,7 @@ export class DispatchStore {
       const issues = await this.source.get();
       const files = attributeSessions(this.claude?.sessions() ?? [], issues);
       const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
-      const snapshot = { issues, liveSessions, workingSessions: files.working, stalledIds: this.stalledIds(), now: this.now() };
+      const snapshot = { issues, liveSessions, workingSessions: files.working, stalledIds: this.stalledIds(), reconcileOffers: this.reconcileOffers(), now: this.now() };
       model = deriveDispatch(snapshot, this.prefs());
       planning = derivePlanning(snapshot, model);
       graceLeft = Math.min(...issues.map((i) => startGraceLeftMs(i, liveSessions, snapshot.now)).filter((ms) => ms > 0));

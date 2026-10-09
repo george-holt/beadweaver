@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import { BackendError, Issue } from '../../../backend/types';
+import { InFlightGuard } from '../../../dispatch/reconciler';
 import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
@@ -580,4 +581,72 @@ suite('DispatchActions', () => {
     assert.strictEqual(await neither.actions.question('bw-x'), undefined);
   });
 
+});
+
+suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
+  const ENDED = { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/w/bw-e', dispatch_started_at: '2026-10-07T00:00:00Z' } };
+
+  function rig(issue: Issue, offered = true, verify?: (id: string) => Promise<void>) {
+    const backend = new FakeBackend(issue);
+    const verified: string[] = [];
+    let refreshes = 0;
+    const m = deriveDispatch({ issues: [issue], liveSessions: new Set(), reconcileOffers: offered ? new Set([issue.id]) : new Set(), now: NOW }, PREFS);
+    const actions = new DispatchActions({
+      launcher: new FakeLauncher(),
+      backend,
+      ui: { chooseSetAside: async () => ({ kind: 'later' }) },
+      model: () => m,
+      refresh: () => void refreshes++,
+      epicBaseline: () => new Map(),
+      verify: verify ?? (async (id) => void verified.push(id)),
+    });
+    return { actions, backend, verified, refreshes: () => refreshes };
+  }
+
+  test('runs the session-end path (deps.verify) for a bead the model offers, then refreshes; writes nothing itself', async () => {
+    const { actions, backend, verified, refreshes } = rig(bead('bw-e', ENDED));
+    assert.deepStrictEqual(await actions.verifyNow('bw-e'), { verified: true });
+    assert.deepStrictEqual([verified, backend.writes], [['bw-e'], []]);
+    assert.ok(refreshes() >= 1);
+  });
+
+  test('a dead dispatch-retrying bead is verified the same way', async () => {
+    const { actions, verified } = rig(bead('bw-e', { ...ENDED, labels: ['dispatch-retrying'] }));
+    assert.deepStrictEqual(await actions.verifyNow('bw-e'), { verified: true });
+    assert.deepStrictEqual(verified, ['bw-e']);
+  });
+
+  test('refuses a bead the reconciler does not offer (live, in grace, or already moved on), and one that is no longer running', async () => {
+    const notOffered = rig(bead('bw-e', ENDED), false);
+    const r1 = await notOffered.actions.verifyNow('bw-e');
+    assert.deepStrictEqual([r1.verified, 'reason' in r1 ? r1.reason : ''], [false, 'not-offered']);
+    const moved = rig(bead('bw-e', { ...ENDED, labels: ['dispatch-needs-merge'] }));
+    const r2 = await moved.actions.verifyNow('bw-e');
+    assert.deepStrictEqual([r2.verified, 'reason' in r2 ? r2.reason : ''], [false, 'not-running']);
+    assert.deepStrictEqual([notOffered.verified, moved.verified], [[], []]);
+  });
+
+  test('Set aside… is allowed for a dead retrying bead the reconciler offers, and still refused for a retrying one it does not', async () => {
+    const dead = rig(bead('bw-e', { ...ENDED, labels: ['dispatch-retrying'] }));
+    assert.deepStrictEqual(await dead.actions.setAside('bw-e'), { setAside: true, kind: 'later' });
+    assert.ok(dead.backend.writes.includes('remove dispatch-retrying'), dead.backend.writes.join());
+    const live = rig(bead('bw-e', { ...ENDED, labels: ['dispatch-retrying'] }), false);
+    const r = await live.actions.setAside('bw-e');
+    assert.deepStrictEqual([r.setAside, 'reason' in r ? r.reason : ''], [false, 'system-owned']);
+    assert.deepStrictEqual(live.backend.writes, []);
+  });
+
+  test('goes through the shared in-flight guard: two clicks at once verify once', async () => {
+    const guard = new InFlightGuard(() => {});
+    let release!: () => void;
+    const started: string[] = [];
+    const slow = (id: string) => guard.run(id, () => new Promise<void>((r) => { started.push(id); release = r; })).then(() => undefined);
+    const { actions } = rig(bead('bw-e', ENDED), true, slow);
+    const first = actions.verifyNow('bw-e');
+    const second = actions.verifyNow('bw-e');
+    await new Promise((r) => setImmediate(r));
+    release();
+    await Promise.all([first, second]);
+    assert.deepStrictEqual(started, ['bw-e']);
+  });
 });

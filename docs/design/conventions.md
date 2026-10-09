@@ -398,7 +398,7 @@ is verified, and retried, only when the bead is next seen by a running extension
 
 ## Reconcile (lite) (bw-rzuv.1)
 
-*(Built: R1 and R2 below, with the freshness stamps (bw-rzuv.2). Not built: the offers, bw-rzuv.3 to .5.)*
+*(Built: R1 and R2 below, with the freshness stamps (bw-rzuv.2) and the first offer, bw-rzuv.3. Not built: the remaining offers, bw-rzuv.4 and .5.)*
 
 A bead's state is the durable facts about it (status, labels, metadata) plus whether a session is alive. Events
 move it on (a session exits, verify finishes), and an event is missed whenever the host is not there: a window
@@ -411,7 +411,8 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 |---|---|---|---|
 | R1 `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not closed; no live session; no session end in flight; not live for at least the grace; `outcome` is `done`, `blocked` or `needs-input`; the handoff is fresh: `handoff_at` >= `dispatch_started_at` (or, for a bead with no `dispatch_started_at`, no `verify` key, or `handoff_at` >= the `verify` record's `at`; an unparseable record is stale); `git_worktree_path` set | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` | auto |
 | R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `verifying`, `needs-input`, `failed`, `needs-merge`, `merging`, `queued`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
-| (anything else) | e.g. running or retrying, not live, no handoff or a stale one (written before the session started) | none; the reason is logged (`session ended without a fresh handoff`, which bw-rzuv.3 turns into an offer; `within grace`, `live session`, `verify in flight`) | skip |
+| R1 offer `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not live past the grace, no session end in flight, and no fresh handoff (no `outcome`, or one written before the session started) | none applied; Needs You shows **Ended without a handoff** (below) | **offer** |
+| (anything else) | `within grace`, `live session`, `verify in flight`, `no git_worktree_path`, `dispatch-human`, `dispatch-merging` | none; the reason is logged | skip |
 
 `dispatch-human` is the human's: no rule touches a bead carrying it (an open bead with only `dispatch-human` is
 skipped, `dispatch-human is the human's`), and `dispatch-merging` never gets R1.
@@ -423,6 +424,18 @@ skipped, `dispatch-human is the human's`), and `dispatch-merging` never gets R1.
   `show` and re-evaluates. It runs one pass at a time with one trailing pass (as the merge watcher does).
 - **One session end per bead.** A single in-flight guard wraps the session-end path, so the terminal exit, *Hand
   back to system* and the reconciler cannot run two verifies for one bead; the second is dropped and logged.
+- **Offers (bw-rzuv.3).** Weak evidence (merely not live) is never applied alone: a background `claude -p` from an
+  earlier extension host may still be running unseen (whether `claude -p` writes `~/.claude/sessions` files is
+  unverified), and verifying it would resume the same session twice. The runner keeps the set of offered bead ids
+  (`Reconciler.offers()`), tracks `dispatch-retrying` beads for the grace the same as running ones, and calls
+  `onOffersChanged` when the set changes. The `DispatchStore` reads it fresh at each refresh and passes it to the model as
+  `DispatchSnapshot.reconcileOffers`, so the model stays pure; a stale offer for a bead that went live is ignored.
+  Needs You then shows **Ended without a handoff** (`ended-no-handoff`) in place of *Session lost* for that bead, and for a
+  dead `dispatch-retrying` bead, which had no entry before. Its verbs, from the one `VERB_TABLE`: **Verify now** (the
+  in-flight-guarded session-end path: verify records `failed` with the no-handoff reason, and the normal one retry resumes
+  the session, so the bead is never left silent), **Relaunch** (running only), **Connect…**, **Set aside…** (allowed for a
+  dead retrying bead, which is otherwise the system's). A bead carrying more than one `dispatch-*` label (`labelConflict`)
+  is a **Label conflict** entry with *Open Bead*. Both kinds are in `notifyOn`'s enum; `ended-no-handoff` is in its default.
 - **Backoff.** An apply that leaves the bead `dispatch-running`, or throws, backs off per bead: 1 minute,
   doubling, to 30 minutes; any change to the bead's status, labels or metadata resets it.
 - **Observability.** The *Beadweaver* output channel logs a bead's proposal when its (kind, mode, reason)

@@ -263,4 +263,58 @@ suite('Reconciler', () => {
     assert.strictEqual(first.length, 1, logs.join(String.fromCharCode(10)));
     assert.match(first[0], /2 beads/);
   });
+
+  suite('offers (bw-rzuv.3)', () => {
+    const noHandoff = (over: Partial<Issue> = {}) => running({ metadata: { git_worktree_path: 'C:/wt/bw-a' }, ...over });
+
+    test('a running bead with no fresh handoff is offered once past grace, not applied, and not before', async () => {
+      const { rec, t, calls } = rig([noHandoff()]);
+      await rec.check();
+      assert.deepStrictEqual([...rec.offers()], [], 'within grace of the first sighting');
+      t.now += GRACE;
+      await rec.check();
+      assert.deepStrictEqual([...rec.offers().keys()], ['bw-a']);
+      assert.deepStrictEqual(calls, [], 'an offer is never applied');
+    });
+
+    test('a dispatch-retrying bead is tracked the same way: a dead retry is offered past grace', async () => {
+      const { rec, t } = rig([noHandoff({ labels: ['dispatch-retrying'] })]);
+      await rec.check();
+      t.now += GRACE;
+      await rec.check();
+      assert.deepStrictEqual([...rec.offers().keys()], ['bw-a']);
+    });
+
+    test('a live bead is not offered, and an offer goes away when the bead goes live or is verified', async () => {
+      const live = new Set<string>();
+      const { rec, t, beads } = rig([noHandoff()]);
+      (rec as unknown as { ports: ReconcilerPorts }).ports.live = () => live;
+      await rec.check();
+      t.now += GRACE;
+      await rec.check();
+      assert.strictEqual(rec.offers().size, 1);
+      live.add('bw-a');
+      await rec.check();
+      assert.strictEqual(rec.offers().size, 0, 'live');
+      live.delete('bw-a');
+      await rec.check();
+      t.now += GRACE;
+      await rec.check();
+      assert.strictEqual(rec.offers().size, 1);
+      beads[0].labels = ['dispatch-failed'];
+      await rec.check();
+      assert.strictEqual(rec.offers().size, 0, 'no longer running');
+    });
+
+    test('onOffersChanged fires when the set changes, and only then', async () => {
+      const changes: string[][] = [];
+      const { rec, t } = rig([noHandoff()]);
+      (rec as unknown as { ports: ReconcilerPorts }).ports.onOffersChanged = () => changes.push([...rec.offers().keys()]);
+      await rec.check();
+      t.now += GRACE;
+      await rec.check();
+      await rec.check();
+      assert.deepStrictEqual(changes, [['bw-a']]);
+    });
+  });
 });

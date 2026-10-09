@@ -79,6 +79,7 @@ export type HandBackResult =
   | { handedBack: true }
   | { handedBack: false; reason: 'not-taken-over' | 'not-dispatched' | 'no-worktree'; message: string };
 export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready'; message: string };
+export type VerifyNowResult = { verified: true } | { verified: false; reason: 'not-running' | 'not-offered'; message: string };
 export type SetAsideResult =
   | { setAside: true; kind: 'later' | 'never' }
   | { setAside: false; reason: 'not-held' | 'system-owned' | 'session-live' | 'reason-required' | 'cancelled'; message: string };
@@ -212,6 +213,29 @@ export class DispatchActions {
     return this.deps.launcher.outputTarget(id);
   }
 
+  /**
+   * Verify now (bw-rzuv.3): the guarded session-end path (`deps.verify`, the in-flight-guarded endSession) for a bead the reconciler
+   * offered, i.e. `dispatch-running`/`dispatch-retrying`, not live past grace, with no fresh handoff. Verify records `failed` ("no handoff")
+   * and the normal one retry resumes the session; a bead with a fresh handoff is verified. Re-reads the bead; refuses what the model
+   * does not offer (it went live, or moved on). Writes nothing itself.
+   */
+  async verifyNow(id: string): Promise<VerifyNowResult> {
+    const before = await this.deps.backend.show(id);
+    const labels = before.labels ?? [];
+    if (!labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING)) {
+      return { verified: false, reason: 'not-running', message: `${id} is not dispatch-running or dispatch-retrying any more, so there is nothing to verify` };
+    }
+    if (this.deps.model()?.items.find((i) => i.id === id)?.endedNoHandoff !== true) {
+      return { verified: false, reason: 'not-offered', message: `${id} is not offered: it has a live session, is still starting, or the reconciler has not yet found it ended` };
+    }
+    try {
+      await this.deps.verify(id);
+    } finally {
+      this.deps.refresh();
+    }
+    return { verified: true };
+  }
+
   /** Connect…: a terminal in the bead's session; changes no label or status. */
   connect(id: string): Promise<ConnectResult> {
     return this.deps.launcher.connect(id);
@@ -261,7 +285,9 @@ export class DispatchActions {
     if (labels.length === 0) {
       return { setAside: false, reason: 'not-held', message: `${id} carries no dispatch-* label` };
     }
-    if (labels.some((l) => SYSTEM_OWNED.includes(l))) {
+    // A retrying bead whose session is gone and wrote no handoff is offered to the human, so it is theirs to set aside (bw-rzuv.3).
+    const ended = this.deps.model()?.items.find((i) => i.id === id)?.endedNoHandoff === true;
+    if (labels.some((l) => SYSTEM_OWNED.includes(l) && !(ended && l === LABEL_RETRYING))) {
       return { setAside: false, reason: 'system-owned', message: `${id} is still the system's (${labels.join(', ')}); set it aside once it waits on you` };
     }
     if (labels.includes(LABEL_RUNNING) && this.deps.model()?.items.find((i) => i.id === id)?.state === 'in-session') {

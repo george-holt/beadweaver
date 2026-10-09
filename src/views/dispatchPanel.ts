@@ -26,6 +26,7 @@ const COMMAND: Record<Exclude<ActionKind, 'select'>, { command: string; withId: 
   sling: { command: 'beadweaver.launchBead', withId: true },
   attach: { command: 'beadweaver.takeOverBead', withId: true },
   relaunch: { command: 'beadweaver.relaunchBead', withId: true },
+  verifyNow: { command: 'beadweaver.verifyNowBead', withId: true },
   handBackToSystem: { command: 'beadweaver.handBackToSystemBead', withId: true },
   setAside: { command: 'beadweaver.setAsideBead', withId: true },
   answer: { command: 'beadweaver.answerQuestion', withId: true },

@@ -52,6 +52,12 @@ export interface VerbSpec {
   kind: ActionKind;
   /** The states this verb is offered in (the epic's "Verb contract per state", bw-vczt). */
   states: readonly DispatchState[];
+  /**
+   * States in which it is offered only to a bead the reconciler flagged `endedNoHandoff` (bw-rzuv.3): the session is gone and wrote no
+   * fresh handoff. The inspector and the Needs You rows know the flag; the webview context menu is keyed on state alone, so it lists
+   * only `states` (a verb with no `states` is not in it).
+   */
+  endedStates?: readonly DispatchState[];
 }
 
 /**
@@ -77,15 +83,23 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.diffBead', kind: 'openDiff', states: ['awaiting-merge'] },
   { command: 'beadweaver.sendBackBead', kind: 'sendBack', states: ['awaiting-merge'] },
   { command: 'beadweaver.handBackToSystemBead', kind: 'handBackToSystem', states: ['yours'] },
+  { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: [], endedStates: ['session-lost', 'retrying'] },
   { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
   { command: 'beadweaver.answerQuestion', kind: 'answer', states: ['needs-input', 'failed'] },
   { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['needs-input', 'failed', 'awaiting-merge', 'yours'] },
   { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
-  { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
+  { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'], endedStates: ['retrying'] },
 ];
 
+/** The rows of `VERB_TABLE` the state-keyed webview menu can show. */
+const MENU_VERBS = VERB_TABLE.filter((v) => v.states.length > 0);
+
+/** Whether `verb` is offered for a bead in `state`; `ended` is the reconciler's `endedNoHandoff` flag for it. */
+export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false): boolean =>
+  verb.states.includes(state) || (ended && (verb.endedStates?.includes(state) ?? false));
+
 /** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Connect, in both this menu and the inspector. */
-const CONNECT_INDEX = VERB_TABLE.findIndex((v) => v.kind === 'connect');
+const CONNECT_INDEX = MENU_VERBS.findIndex((v) => v.kind === 'connect');
 
 const stateVerb = (v: VerbSpec): BeadMenuItem => ({ command: v.command, group: '1_state', states: v.states });
 
@@ -100,9 +114,9 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({ command: v.command, group: '
  * its `webview/context` `when` clauses, must list the same states (tested).
  */
 export const BEAD_MENU: readonly BeadMenuItem[] = [
-  ...VERB_TABLE.slice(0, CONNECT_INDEX).map(stateVerb),
+  ...MENU_VERBS.slice(0, CONNECT_INDEX).map(stateVerb),
   { command: 'beadweaver.viewOutputBead', group: '1_state', states: ['in-session', 'session-lost', 'retrying'] },
-  ...VERB_TABLE.slice(CONNECT_INDEX).map(stateVerb),
+  ...MENU_VERBS.slice(CONNECT_INDEX).map(stateVerb),
   { command: 'beadweaver.approveDraft', group: '1_state', states: ['draft'] },
   { command: 'beadweaver.peekBead', group: '2_peek' },
   { command: 'beadweaver.openBead', group: '2_peek' },

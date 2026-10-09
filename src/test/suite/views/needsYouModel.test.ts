@@ -102,7 +102,7 @@ suite('newNeedsYou / parseNotifyOn', () => {
 
   test('parseNotifyOn keeps known kinds, defaults on a bad value', () => {
     assert.deepStrictEqual([...parseNotifyOn(['failed', 'bogus', 7])], ['failed']);
-    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'failed', 'needs-input', 'session-lost']);
+    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'ended-no-handoff', 'failed', 'needs-input', 'session-lost']);
     assert.deepStrictEqual([...parseNotifyOn([])], []);
   });
 });
@@ -204,5 +204,42 @@ suite('needsYouNodes failed session (bw-rdcs.18)', () => {
     assert.ok(c);
     assert.strictEqual(c.sessionLog, undefined);
     assert.match(c.tooltip, /exited with status 1/, 'the reason is shown even with no log');
+  });
+});
+
+suite('needsYouNodes: the reconcile offer and label conflicts (bw-rzuv.3)', () => {
+  const m = () =>
+    deriveDispatch(
+      {
+        issues: [
+          bead('bw-end', { status: 'in_progress', labels: ['dispatch-running'] }),
+          bead('bw-dead', { status: 'in_progress', labels: ['dispatch-retrying'] }),
+          bead('bw-both', { status: 'in_progress', labels: ['dispatch-failed', 'dispatch-needs-merge'] }),
+        ],
+        liveSessions: new Set(),
+        reconcileOffers: new Set(['bw-end', 'bw-dead']),
+        now: NOW,
+      },
+      PREFS,
+    );
+
+  test('"Ended without a handoff" lists both beads, a running one and a retrying one; the retrying row has its own contextValue so Relaunch is not offered', () => {
+    const g = needsYouNodes(m()).find((n) => n.kind === 'group' && n.needsYouKind === 'ended-no-handoff');
+    assert.ok(g && g.kind === 'group');
+    assert.match(g.label, /^Ended without a handoff \(2\)$/);
+    assert.deepStrictEqual(g.children.map((c) => [c.id, c.contextValue]), [['bw-dead', 'needsyou.ended-no-handoff-retrying'], ['bw-end', 'needsyou.ended-no-handoff']]);
+  });
+
+  test('a label conflict is its own group, naming the labels', () => {
+    const g = needsYouNodes(m()).find((n) => n.kind === 'group' && n.needsYouKind === 'label-conflict');
+    assert.ok(g && g.kind === 'group');
+    assert.deepStrictEqual(g.children.map((c) => [c.id, c.contextValue]), [['bw-both', 'needsyou.label-conflict']]);
+    assert.match(g.children[0].tooltip, /dispatch-failed, dispatch-needs-merge/);
+  });
+
+  test('both kinds count in the badge', () => {
+    const model = m();
+    assert.strictEqual(needsYouBadge(model), model.needsYou.length);
+    assert.ok(model.needsYou.some((e) => e.kind === 'ended-no-handoff') && model.needsYou.some((e) => e.kind === 'label-conflict'));
   });
 });

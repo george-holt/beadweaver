@@ -209,3 +209,17 @@ suite('DispatchStore', () => {
     assert.ok(!store.model!.items.some((i) => i.id === 'bw-gone'));
   });
 });
+
+suite('DispatchStore: reconcile offers (bw-rzuv.3)', () => {
+  test('the offer set is read fresh at each refresh and reaches the model as data', async () => {
+    const source = new FakeSource();
+    source.issues = [bead('bw-e', { status: 'in_progress', labels: ['dispatch-running'] })];
+    let offers = new Set<string>();
+    const store = new DispatchStore(source, new FakeSessions(), () => PREFS, () => NOW, undefined, undefined, undefined, () => offers);
+    await store.refresh();
+    assert.deepStrictEqual(store.model!.needsYou.map((n) => n.kind), ['session-lost']);
+    offers = new Set(['bw-e']);
+    await store.refresh();
+    assert.deepStrictEqual(store.model!.needsYou.map((n) => n.kind), ['ended-no-handoff']);
+  });
+});

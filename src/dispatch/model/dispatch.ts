@@ -51,6 +51,11 @@ export interface DispatchSnapshot {
   workingSessions?: ReadonlySet<string>;
   /** The StallMonitor's answer: `dispatch-running` beads with no worktree change or bead update within the stall window. Absent means none. */
   stalledIds?: ReadonlySet<string>;
+  /**
+   * The reconciler's offers (bw-rzuv.3): `dispatch-running`/`dispatch-retrying` beads that are not live past grace with no fresh handoff.
+   * Passed in as data so the model stays pure; a stale offer (the bead went live, or moved on) is ignored. Absent means none.
+   */
+  reconcileOffers?: ReadonlySet<string>;
   now: number;
 }
 
@@ -145,8 +150,8 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
  * state (rev-4 §1: "Stale `yours` moves out of Yours and into Needs you, so it is counted once";
  * `running+stalled` and `merged-unverified` are Act-now the same way).
  */
-function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: boolean; mergedUnverified: boolean }): { attention: Attention; group: Group } {
-  if (i.mergedUnverified || (i.state === 'in-session' && i.stalled) || (i.state === 'yours' && i.stale)) {
+function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: boolean; mergedUnverified: boolean; endedNoHandoff: boolean }): { attention: Attention; group: Group } {
+  if (i.mergedUnverified || i.endedNoHandoff || (i.state === 'in-session' && i.stalled) || (i.state === 'yours' && i.stale)) {
     return { attention: 'act', group: 'you' };
   }
   return ATTENTION_GROUP[i.state];
@@ -211,6 +216,8 @@ export interface DispatchItem {
   session?: string;
   /** The bead carries more than one `dispatch-*` label (a convention violation): all of them, sorted. The state shown is still one, deterministically. Unset otherwise. */
   labelConflict?: string[];
+  /** Offered by the reconciler: `session-lost` or `retrying`, no live session, no fresh handoff (bw-rzuv.3). Verify now, Connect and Set aside apply. */
+  endedNoHandoff: boolean;
   /** Counts against the cap: carries `dispatch-running`, with or without a live session. */
   usesSlot: boolean;
   /** Held and hatched and untouched for `staleAfterDays`. */
@@ -265,7 +272,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'stale' | 'gate-label';
+export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
 
 export interface NeedsYouEntry {
   id: string;
@@ -311,6 +318,7 @@ const WORK_TYPES: ReadonlySet<string> = new Set(['task', 'bug', 'feature', 'chor
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'session-lost',
+  'ended-no-handoff',
   'stalled',
   'failed',
   'needs-input',
@@ -319,6 +327,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'cleanup-pending',
   'stale',
   'gate-label',
+  'label-conflict',
 ];
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -365,7 +374,9 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const stale = HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS;
     const stalled = state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false);
     const mergedUnverified = hasMergedUnverified(i);
-    const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified });
+    const endedNoHandoff =
+      (state === 'session-lost' || (state === 'retrying' && !snapshot.liveSessions.has(i.id))) && (snapshot.reconcileOffers?.has(i.id) ?? false);
+    const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff });
     const why = whyOf(state, i.metadata);
     const session = sessionOf(i.metadata);
     const log = i.metadata?.[META_SESSION_LOG];
@@ -387,6 +398,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(session !== undefined ? { session } : {}),
       ...(sessionLog !== undefined ? { sessionLog } : {}),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
+      endedNoHandoff,
       usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),
       stale,
       stalled,
@@ -603,6 +615,8 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
     // Merged, unverified takes priority: whatever label state the bead is otherwise in, the merge is the thing to act on.
     if (i.mergedUnverified) {
       out.push({ id: i.id, kind: 'merged-unverified' });
+    } else if (i.endedNoHandoff) {
+      out.push({ id: i.id, kind: 'ended-no-handoff' });
     } else if (i.state === 'session-lost' || i.state === 'failed' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'cleanup-pending') {
       out.push({ id: i.id, kind: i.state });
     } else if (i.state === 'in-session' && i.stalled) {
@@ -611,6 +625,10 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       out.push({ id: i.id, kind: 'stale' });
     } else if (!HELD.has(i.state) && i.state !== 'draft' && i.gateLabels.length > 0) {
       out.push({ id: i.id, kind: 'gate-label' });
+    }
+    // A convention violation, shown beside whatever the bead's own state says (the state shown is one, deterministically).
+    if (i.labelConflict !== undefined) {
+      out.push({ id: i.id, kind: 'label-conflict' });
     }
   }
   const priority = new Map(items.map((i) => [i.id, i.priority]));

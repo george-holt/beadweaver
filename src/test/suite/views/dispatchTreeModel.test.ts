@@ -192,3 +192,28 @@ suite('epicBeadNodes', () => {
     assert.deepStrictEqual(epicBeadNodes(model(), 'bw-nope'), []);
   });
 });
+
+suite('commandCandidates: the reconcile offer (bw-rzuv.3)', () => {
+  const offered = () => {
+    const issues = [
+      ...syntheticIssues(),
+      bead('bw-end', { status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-dead', { status: 'in_progress', labels: ['dispatch-retrying'] }),
+    ];
+    return deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, reconcileOffers: new Set(['bw-end', 'bw-dead']), now: NOW }, PREFS);
+  };
+
+  test('verifyNow offers exactly the beads that ended without a handoff, running or retrying', () => {
+    assert.deepStrictEqual(commandCandidates(offered(), 'verifyNow').map((n) => n.id), ['bw-dead', 'bw-end']);
+    assert.deepStrictEqual(commandCandidates(model(), 'verifyNow'), []);
+  });
+
+  test('set aside also offers a dead retrying bead, and connect already does; relaunch never does', () => {
+    const ids = (kind: Parameters<typeof commandCandidates>[1]) => commandCandidates(offered(), kind).map((n) => n.id);
+    assert.ok(ids('setAside').includes('bw-dead'));
+    assert.ok(ids('connect').includes('bw-dead'));
+    assert.ok(!ids('relaunch').includes('bw-dead'));
+    assert.ok(ids('relaunch').includes('bw-end'));
+    assert.ok(!commandCandidates(model(), 'setAside').some((n) => n.id === 'bw-dead'));
+  });
+});
