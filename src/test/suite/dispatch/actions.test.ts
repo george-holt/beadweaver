@@ -70,6 +70,10 @@ class FakeBackend implements ActionsBackend {
       this.issue.labels = (this.issue.labels ?? []).filter((l) => l !== label);
     }
   }
+  async setMetadata(_id: string, key: string, value: string) {
+    this.writes.push(`meta ${key}`);
+    this.issue.metadata = { ...this.issue.metadata, [key]: value };
+  }
   async unsetMetadata(_id: string, key: string) {
     this.writes.push(`unset ${key}`);
     if (this.ignore !== 'metadata') {
@@ -149,6 +153,9 @@ class MultiFakeBackend implements ActionsBackend {
     throw new Error('not used by these tests');
   }
   setStatus(): Promise<void> {
+    throw new Error('not used by these tests');
+  }
+  setMetadata(): Promise<void> {
     throw new Error('not used by these tests');
   }
   unsetMetadata(): Promise<void> {
@@ -403,6 +410,30 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(await actions.merge('bw-m'), { queued: true });
     assert.deepStrictEqual(backend.writes, ['add dispatch-merging', 'remove dispatch-needs-merge']);
     assert.ok(refreshes() >= 1);
+  });
+
+  test('Merge on a bead with [review] criteria records review_approval {criteria, by, at} before dispatch-merging and reads it back (bw-puwb.1)', async () => {
+    const { backend, actions } = make(bead('bw-m', { ...READY, acceptanceCriteria: '1. it works\n2. [review] looks right\n3. [review] reads well' }));
+    assert.deepStrictEqual(await actions.merge('bw-m'), { queued: true });
+    assert.deepStrictEqual(backend.writes, ['meta review_approval', 'add dispatch-merging', 'remove dispatch-needs-merge']);
+    const rec = JSON.parse(String(backend.issue.metadata?.review_approval));
+    assert.deepStrictEqual(rec.criteria, [2, 3]);
+    assert.ok(typeof rec.by === 'string' && rec.by !== '');
+    assert.ok(!Number.isNaN(Date.parse(rec.at)));
+  });
+
+  test('Merge on a bead without [review] criteria writes no review_approval (bw-puwb.1)', async () => {
+    const { backend, actions } = make(bead('bw-m', { ...READY, acceptanceCriteria: '1. it works' }));
+    await actions.merge('bw-m');
+    assert.ok(!backend.writes.includes('meta review_approval'));
+    assert.strictEqual(backend.issue.metadata?.review_approval, undefined);
+  });
+
+  test('a review_approval write that does not show on read-back stops Merge before dispatch-merging (bw-puwb.1)', async () => {
+    const { backend, actions } = make(bead('bw-m', { ...READY, acceptanceCriteria: '1. [review] x' }));
+    backend.setMetadata = async () => void backend.writes.push('meta review_approval');
+    await assert.rejects(actions.merge('bw-m'), /review_approval/);
+    assert.ok(!backend.writes.includes('add dispatch-merging'));
   });
 
   test('Merge refuses a bead that is not Ready to merge (re-read at the click), an already queued one included; no write', async () => {

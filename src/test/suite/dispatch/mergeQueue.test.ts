@@ -150,6 +150,32 @@ suite('MergeQueue (scratch repo + local bare origin)', function () {
     assert.ok(!fs.existsSync(wt), 'worktree removed');
   });
 
+  test('a [review] criterion not in review_approval is stuck naming it, main unchanged; a covering approval squashes and closes (bw-puwb.1)', async () => {
+    const wt = makeBead('bw-r', 'r.txt');
+    const before = git(repo, 'rev-parse', 'main');
+    const criteria = '1. it works\n2. [review] looks right\n3. [review] reads well';
+    const reviewed = (dir: string) => ({
+      ...bead('bw-r', dir).metadata,
+      ac_evidence: JSON.stringify([1, 2, 3].map((n) => ({ criterion: n, met: true, evidence: 'ran it', ...(n > 1 ? { review: 'see r.txt' } : {}) }))),
+    });
+    const unapproved = memoryBackend([bead('bw-r', wt, { acceptanceCriteria: criteria, metadata: reviewed(wt) })]);
+    const partial = memoryBackend([bead('bw-r', wt, { acceptanceCriteria: criteria, metadata: { ...reviewed(wt), review_approval: JSON.stringify({ criteria: [2], by: 'g', at: '2026-10-09T10:00:00.000Z' }) } })]);
+    for (const backend of [unapproved, partial]) {
+      const out = await queueFor(backend).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'stuck');
+      const b = backend.all.get('bw-r') as Issue;
+      assert.deepStrictEqual(b.labels, ['dispatch-failed']);
+      assert.match(String(b.metadata?.failure_reason), /\[review\].*\b3\b/);
+      assert.strictEqual(git(repo, 'rev-parse', 'main'), before);
+      assert.strictEqual(git(origin, 'rev-parse', 'main'), before);
+    }
+    const approved = memoryBackend([bead('bw-r', wt, { acceptanceCriteria: criteria, metadata: { ...reviewed(wt), review_approval: JSON.stringify({ criteria: [2, 3], by: 'g', at: '2026-10-09T10:00:00.000Z' }) } })]);
+    const out = await queueFor(approved).process([...approved.all.values()]);
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.strictEqual((approved.all.get('bw-r') as Issue).status, 'closed');
+    assert.notStrictEqual(git(repo, 'rev-parse', 'main'), before);
+  });
+
   const failing = ['node -e "process.exit(1)"'];
 
   test('a failing check leaves main and the branch untouched and the bead stuck with the reason', async () => {

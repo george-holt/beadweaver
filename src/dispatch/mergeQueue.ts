@@ -8,8 +8,8 @@
  */
 
 import { Issue, IssueBackend } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_VERIFY } from './conventions';
-import { checkBead, VerifyWorkspace } from './verify';
+import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, META_VERIFY, unapprovedReviewCriteria } from './conventions';
+import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
 
 export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'close'>;
 
@@ -105,6 +105,12 @@ export class MergeQueue {
     const landed = text(meta[META_MERGED_COMMIT]);
     if (landed !== '' && (await git.isOnMain(landed))) {
       return this.finish(issue, landed);
+    }
+
+    // Merge approves the [review] criteria (bw-puwb.1); a bead queued without that approval never reaches the squash.
+    const unapproved = unapprovedReviewCriteria(reviewCriteriaOf(issue.acceptanceCriteria), meta[META_REVIEW_APPROVAL]);
+    if (unapproved.length > 0) {
+      return this.stuck(issue, `${id} has [review] criteria not approved at Merge (no ${META_REVIEW_APPROVAL} for criterion ${unapproved.join(', ')}); nothing was merged`);
     }
 
     const ws = this.deps.workspaceFor(issue);

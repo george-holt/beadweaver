@@ -16,7 +16,7 @@
  * denial blocks legitimate work with no way round it, and a false allow is today's behaviour.
  */
 
-const { bd } = require('./handoff.js');
+const { bd, reviewCriteriaOf } = require('./handoff.js');
 
 const HUMAN = 'dispatch-human';
 const BEAD_ID = /^[A-Za-z][A-Za-z0-9_]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -41,6 +41,28 @@ function targetIds(command) {
   return [...new Set(ids)];
 }
 
+/** Criterion numbers a `review_approval` value (JSON string or object) approves; none when absent or unreadable. */
+function approvedCriteria(raw) {
+  let v = raw;
+  if (typeof v === 'string') {
+    try { v = JSON.parse(v); } catch { return []; }
+  }
+  return v && Array.isArray(v.criteria) ? v.criteria.filter(Number.isInteger) : [];
+}
+
+/** A dispatched bead whose verify passed still needs its [review] criteria approved at Merge (bw-puwb.1). */
+function reviewDecision(bead) {
+  const approved = new Set(approvedCriteria((bead.metadata || {}).review_approval));
+  const missing = reviewCriteriaOf(bead.acceptance_criteria).filter((n) => !approved.has(n));
+  if (missing.length === 0) return { allow: true };
+  return {
+    allow: false,
+    reason: `${bead.id} is a dispatched bead with [review] criteria not approved at Merge (criterion ${missing.join(', ')}). ` +
+      'Only the human approves them, by pressing Merge... in the Beadweaver cockpit, which records review_approval ' +
+      '(docs/design/conventions.md#merge-verbs-bw-rdcs10). Do not merge or close it around that.',
+  };
+}
+
 /** `{allow: true}` or `{allow: false, reason}` for one bead as `bd show --json` returns it. */
 function decide(bead) {
   const labels = bead.labels || [];
@@ -50,7 +72,7 @@ function decide(bead) {
   if (typeof v === 'string') {
     try { v = JSON.parse(v); } catch { v = undefined; }
   }
-  if (v && v.passed === true) return { allow: true };
+  if (v && v.passed === true) return reviewDecision(bead);
   const why = v ? `verify did not pass${v.reason ? `: ${v.reason}` : ''}` : 'there is no verify result';
   return {
     allow: false,

@@ -468,6 +468,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     removeLabel: (id, label) => requireRealBackend().removeLabel(id, label),
     defer: (id, until) => requireRealBackend().defer(id, until),
     close: (id, reason) => requireRealBackend().close(id, reason),
+    setMetadata: (id, key, value) => requireRealBackend().setMetadata(id, key, value),
     unsetMetadata: (id, key) => requireRealBackend().unsetMetadata(id, key),
     setPriority: (id, priority) => requireRealBackend().setPriority(id, priority),
     appendNotes: (id, text) => requireRealBackend().appendNotes(id, text),

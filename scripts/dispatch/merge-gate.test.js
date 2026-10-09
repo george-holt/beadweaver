@@ -73,3 +73,26 @@ test('hookOutput is a PreToolUse deny envelope', () => {
   assert.strictEqual(o.hookSpecificOutput.permissionDecision, 'deny');
   assert.strictEqual(o.hookSpecificOutput.permissionDecisionReason, 'why');
 });
+
+// [review] criteria are approved at Merge (bw-puwb.1): review_approval must cover them.
+const REVIEWED = { id: 'bw-abcd', labels: ['dispatch-needs-merge'], acceptance_criteria: '1. it works\n2. [review] looks right\n3. [review] reads well' };
+const approval = (criteria) => JSON.stringify({ criteria, by: 'george', at: '2026-10-09T10:00:00.000Z' });
+
+test('denies close and merge of a dispatched bead whose [review] criteria are unapproved, naming them', () => {
+  for (const metadata of [{ verify: passed }, { verify: passed, review_approval: approval([2]) }, { verify: passed, review_approval: 'garbage' }]) {
+    const d = decide({ ...REVIEWED, metadata });
+    assert.strictEqual(d.allow, false, JSON.stringify(metadata));
+    assert.match(d.reason, /\[review\]/);
+    assert.match(d.reason, /3/);
+  }
+});
+
+test('allows once review_approval covers every [review] criterion (string or parsed object)', () => {
+  assert.strictEqual(decide({ ...REVIEWED, metadata: { verify: passed, review_approval: approval([2, 3]) } }).allow, true);
+  assert.strictEqual(decide({ ...REVIEWED, metadata: { verify: passed, review_approval: JSON.parse(approval([3, 2, 1])) } }).allow, true);
+});
+
+test('a dispatched bead with no [review] criteria needs no review_approval; a never-dispatched one is not gated', () => {
+  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-needs-merge'], acceptance_criteria: '1. a\n2. b', metadata: { verify: passed } }).allow, true);
+  assert.strictEqual(decide({ id: 'bw-abcd', labels: [], acceptance_criteria: '1. [review] x', metadata: {} }).allow, true);
+});

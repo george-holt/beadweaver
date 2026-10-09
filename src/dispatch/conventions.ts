@@ -98,6 +98,33 @@ export const META_MERGED_COMMIT = 'merged_commit';
  */
 export const META_MERGED_UNVERIFIED = 'merged_unverified';
 
+/**
+ * metadata key holding the human's approval of the bead's [review] criteria, recorded by Merge (bw-puwb.1): a JSON
+ * string `{"criteria":[N...],"by":"...","at":"<iso>"}`. The merge queue and the merge gate refuse a bead whose
+ * [review] criteria are not all listed. Absent on a bead with no [review] criteria.
+ */
+export const META_REVIEW_APPROVAL = 'review_approval';
+
+/** The criterion numbers a `review_approval` value approves; [] for absent or unreadable text (nothing is approved). */
+export function approvedReviewCriteria(raw: unknown): number[] {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return [];
+    }
+  }
+  const list = (v as { criteria?: unknown } | null)?.criteria;
+  return Array.isArray(list) ? list.filter((n): n is number => Number.isInteger(n)) : [];
+}
+
+/** The [review] criteria (by number) that `review_approval` does not cover. */
+export function unapprovedReviewCriteria(required: readonly number[], raw: unknown): number[] {
+  const approved = new Set(approvedReviewCriteria(raw));
+  return required.filter((n) => !approved.has(n));
+}
+
 /** metadata key holding the sling record: when a launch happened, and its rank and score breakdown. */
 export const META_SLING = 'dispatch_sling';
 

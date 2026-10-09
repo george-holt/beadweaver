@@ -5,6 +5,7 @@
  * `vscode` import: confirmation and the note prompt are a port.
  */
 
+import * as os from 'os';
 import { BackendError, IssueBackend } from '../backend/types';
 import { answerQuestion, recordHumanNote } from '../views/inboxAnswer';
 import {
@@ -21,11 +22,14 @@ import {
   LABEL_VERIFYING,
   META_DISPATCH_SESSION,
   META_FAILURE_REASON,
+  META_REVIEW_APPROVAL,
+  unapprovedReviewCriteria,
   META_SESSION_ID,
   META_SLING,
   META_VERIFY,
 } from './conventions';
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from './launcher';
+import { reviewCriteriaOf } from './verify';
 import { DispatchModel } from './model/dispatch';
 import { computeEpicReorder } from './model/epicReorder';
 
@@ -41,7 +45,7 @@ export interface ActionsLauncher {
 /** Fresh reads: the read-back after a write must not come from a cached snapshot. */
 export type ActionsBackend = Pick<
   IssueBackend,
-  'show' | 'addLabel' | 'removeLabel' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus' | 'defer' | 'close'
+  'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus' | 'defer' | 'close'
 >;
 
 /** What the human decided in Set aside…: `later` (optionally until a date: ISO `YYYY-MM-DD` or `+Nd`) or `never` wanted, with a reason. */
@@ -60,6 +64,8 @@ export interface ActionsDeps {
   model: () => DispatchModel | undefined;
   /** Verify a `dispatch-running` bead (the same path as a session's end, with its retry): Hand back to system calls it. */
   verify: (id: string) => Promise<void>;
+  /** Who approves at Merge, recorded as `review_approval.by`; defaults to the OS user. */
+  reviewer?: () => string;
   /** Called after a write, so the views re-read. */
   refresh: () => void;
   /** Each epic's priority as first observed this session: Reset to suggested undoes picker moves back to this. */
@@ -180,6 +186,16 @@ export class DispatchActions {
     const before = await backend.show(id);
     if (!(before.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
       return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so it was not queued` };
+    }
+    // Merge doubles as approval of the [review] criteria (bw-puwb.1): record it first, so a queued bead is never unapproved.
+    const review = reviewCriteriaOf(before.acceptanceCriteria);
+    if (review.length > 0) {
+      const by = this.deps.reviewer?.() ?? os.userInfo().username;
+      await backend.setMetadata(id, META_REVIEW_APPROVAL, JSON.stringify({ criteria: review, by, at: new Date().toISOString() }));
+      const stored = (await backend.show(id)).metadata?.[META_REVIEW_APPROVAL];
+      if (unapprovedReviewCriteria(review, stored).length > 0) {
+        throw new BackendError('bad-output', `${id} has no ${META_REVIEW_APPROVAL} covering its [review] criteria when read back after Merge, so it was not queued`);
+      }
     }
     await backend.addLabel(id, LABEL_MERGING);
     await backend.removeLabel(id, LABEL_NEEDS_MERGE);

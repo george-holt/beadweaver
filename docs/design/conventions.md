@@ -361,6 +361,11 @@ shows capacity only and carries no bead entities), offered in **Ready to merge**
 | *Merge* (`mergeBead`) | At once: `DispatchActions.merge` re-reads the bead, requires `dispatch-needs-merge`, adds `dispatch-merging`, then removes `dispatch-needs-merge` (never unlabelled), reads back. The [merge queue](#merge-queue-bw-rdcs6) does the rest. |
 | *Merge…* (`mergeReviewBead`) | First opens a review document (`buildMergeReview`, [src/views/mergeReview.ts](../../src/views/mergeReview.ts)) built from a fresh read: the handoff `summary`, each acceptance criterion with its `ac_evidence` entry (or "No evidence"), the `verify` result, and `git diff main...<git_branch>`. A modal confirm follows; only "Merge" queues, anything else changes nothing. A bead with `[review]` criteria ([bw-puwb](../decisions/process.md)) gets an **Awaiting your review** section first, ahead of the other criteria: each `[review]` criterion with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation then reads "Merging approves N [review] criteria" (`mergeConfirmText`). The modal also offers **Send back...** (the decline): it asks for a note and calls `DispatchActions.sendBack`, so the session resumes with the reviewer's note; dismissing the modal changes nothing. A bead without `[review]` criteria sees none of this. |
 
+**Merge approves the `[review]` criteria (bw-puwb.1).** Both verbs go through `DispatchActions.merge`. For a bead with `[review]` criteria
+it writes metadata `review_approval` (a JSON string `{"criteria":[N...],"by":"<user>","at":"<iso>"}`, the numbers of its `[review]`
+criteria) **before** adding `dispatch-merging`, reads it back, and throws without queueing if it is not there. A bead with none writes nothing.
+The key is the human's alone: the merge queue and the merge gate require it ([Merge queue](#merge-queue-bw-rdcs6), [Merge mode](#merge-mode)).
+
 The queue picks up `dispatch-merging` (not `dispatch-queued`, which is "waiting for a session slot"). Both verbs refuse a bead
 that is no longer Ready to merge when clicked, so a stale menu cannot queue a bead that was sent back or already queued.
 
@@ -587,6 +592,9 @@ manual `/bead` claim (`dispatch-human`, no sling record) can close its own bead,
 bead still cannot until *Hand back to system* has run verify on it. It gates the mechanism, not the `auto` setting: a human merging by hand is
 unaffected, and a bead never dispatched is not gated. It fails open when the bead cannot be read.
 
+The gate also denies both commands for a dispatched bead whose `[review]` criteria are not all in its `review_approval`
+metadata ([Merge verbs](#merge-verbs-bw-rdcs10), bw-puwb.1), even after verify passed, so an agent cannot land around the human's approval.
+
 All three modes use the same labels; switching changes behaviour, not data.
 
 ### Merge queue (bw-rdcs.6)
@@ -596,6 +604,9 @@ The only thing that lands work on `main` ([bw-dafz](../decisions/product.md#lite
 `dispatch-merging` (the human pressed Merge: [Merge verbs](#merge-verbs-bw-rdcs10)), oldest `updated_at` first, **one at a time**
 (a pass never overlaps another; a change during a pass queues one trailing pass). For each:
 
+0. **`[review]` approval.** A bead whose `[review]` criteria are not all listed in `review_approval` (the Merge verbs record it)
+   goes straight to `dispatch-failed` (Stuck) with a `failure_reason` naming the unapproved criteria; nothing is squashed. This
+   covers a bead labelled `dispatch-merging` by any other route.
 1. **Re-check against current main, always.** The refinery check ([Verify](#verify): `checkBead`, the same four
    checks in a fresh checkout rebased on current `main`) runs again whatever verify said before. A rebase conflict
    or any failing check stops here.
