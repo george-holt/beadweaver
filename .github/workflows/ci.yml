@@ -12,8 +12,9 @@ jobs:
       - run: npm ci
       - run: xvfb-run -a npm run test:coverage
       # The script and kit tiers need only node, git and bd (some build throwaway bd repos), not VS Code (bw-ezrv).
+      # @beads/bd's postinstall skips the binary download when CI is set, so unset it for this one step.
       - name: Install bd
-        run: npm install -g @beads/bd
+        run: env -u CI npm install -g @beads/bd
       - name: Git identity for tests that commit
         run: |
           git config --global user.email ci@example.invalid
