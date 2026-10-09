@@ -61,6 +61,13 @@ function writeHandoff(id, handoff, cwd) {
   }
 }
 
+/** `--linger <seconds>`: how long the session stays alive before it hands off (a demo needs it visibly in flight). */
+function lingerSeconds(argv) {
+  const at = argv.indexOf('--linger');
+  const n = at >= 0 ? Number(argv[at + 1]) : 0;
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 function main(argv) {
   const id = argv[0];
   if (!id) throw new Error('usage: fake-session.js <bead-id> [--ask <id>[,<id>...]]');
@@ -73,6 +80,11 @@ function main(argv) {
   const bead = show(id);
   const { wt } = ensureWorktree(root, id);
   const answered = /answer/i.test(bead.notes || '');
+  const linger = lingerSeconds(argv);
+  if (linger > 0) {
+    console.log(`[scripted session] ${id}: working for ${linger}s`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, linger * 1000);
+  }
 
   if (ask.includes(id) && !answered) {
     writeHandoff(id, {
@@ -121,4 +133,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { main, repoRoot, show, ensureWorktree, writeHandoff };
+module.exports = { lingerSeconds, main, repoRoot, show, ensureWorktree, writeHandoff };

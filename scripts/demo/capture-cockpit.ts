@@ -8,7 +8,9 @@
  * Each step matches a section in docs/demos/dispatch-cockpit/walkthrough.md.
  */
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
+import { execSync } from 'child_process';
 import { VSBrowser, Workbench, ActivityBar, Key, WebView, By, InputBox } from 'vscode-extension-tester';
 
 const SCREENSHOTS_DIR = path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
@@ -24,6 +26,27 @@ async function screenshot(name: string): Promise<void> {
   const img = await browser.driver.takeScreenshot();
   fs.writeFileSync(path.join(SCREENSHOTS_DIR, `${name}.png`), Buffer.from(img, 'base64'));
   console.log(`  Captured: ${name}.png`);
+}
+
+const DEMO_PATH = path.join(os.homedir(), 'source', 'bw-demo');
+
+/** Ids of the beads `bd list` returns for a label, read from bw-demo. */
+function idsWithLabel(label: string, all = false): string[] {
+  const out = execSync(`bd list --label=${label}${all ? ' --all' : ''} --json --limit 0`, { cwd: DEMO_PATH, encoding: 'utf8' });
+  return (JSON.parse(out) as Array<{ id: string; status?: string }>).map((b) => b.id);
+}
+
+function beadStatus(id: string): string {
+  const v = JSON.parse(execSync(`bd show ${id} --json`, { cwd: DEMO_PATH, encoding: 'utf8' }));
+  return (Array.isArray(v) ? v[0] : v).status;
+}
+
+async function waitFor(what: string, ok: () => boolean, timeoutMs: number): Promise<void> {
+  const until = Date.now() + timeoutMs;
+  while (!ok()) {
+    if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
+    await sleep(3000);
+  }
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -156,5 +179,49 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await runCommand(workbench, 'Beadweaver: Toggle Ranking Mode');
     await sleep(SETTLE);
     await screenshot('08-epics-after-toggle');
+  });
+
+  // ── Steps 5 and 6, live: sling the planner's batch with the scripted session, then merge one ──
+  // Last, because it changes the store (two beads leave the queue). The scripted session
+  // (scripts/demo/fake-session.js) stands in for claude, so no quota is spent.
+  test('09-sling-batch-two-in-session', async function () {
+    this.timeout(180_000);
+    await runCommand(workbench, 'Beadweaver: Open Dispatch');
+    await sleep(LONG_SETTLE);
+    const view = new WebView();
+    await view.switchToFrame(20_000);
+    const sling = await view.findWebElement(By.css('section.planner .actions button.primary'));
+    await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', sling);
+    await sling.click();
+    await view.switchBack();
+    await waitFor('two dispatch-running beads', () => idsWithLabel('dispatch-running').length === 2, 60_000);
+    await sleep(LONG_SETTLE);
+    await screenshot('05-two-sessions-in-flight');
+  });
+
+  test('10-merge-auto-closes', async function () {
+    this.timeout(420_000);
+    // The scripted sessions hand off done, verify runs, and both beads wait on a human merge.
+    await waitFor('both slung beads awaiting merge', () => {
+      const m = idsWithLabel('dispatch-needs-merge');
+      return m.includes('demo-cli2') && m.includes('demo-doc1');
+    }, 360_000);
+    await sleep(LONG_SETTLE);
+    const view = new WebView();
+    await view.switchToFrame(20_000);
+    const cell = await view.findWebElement(By.css('.strip .cell.hatch[title*="demo-cli2"]'));
+    await cell.click();
+    await sleep(SETTLE);
+    await view.switchBack();
+    await screenshot('06-slung-bead-ready-to-merge');
+    await view.switchToFrame(20_000);
+    const merge = await view.findWebElement(By.xpath("//button[normalize-space()='Merge']"));
+    await merge.click();
+    await view.switchBack();
+    await sleep(SETTLE);
+    await screenshot('06-merge-clicked');
+    await waitFor('demo-cli2 to close', () => beadStatus('demo-cli2') === 'closed', 60_000);
+    await sleep(LONG_SETTLE);
+    await screenshot('06-merged-and-closed');
   });
 });
