@@ -108,6 +108,20 @@ suite('splitSegments / sessionPrefixes (bw-avqu)', () => {
   });
 });
 
+suite('heredoc bodies are not commands (bw-qygp.3)', () => {
+  test('a heredoc body yields no segments, for every delimiter form', () => {
+    assert.deepStrictEqual(splitSegments('cat <<EOF\nconst a = 1;\nEOF'), ['cat <<EOF']);
+    assert.deepStrictEqual(splitSegments("cat <<'EOF'\nconst a = 1; x | y\nEOF"), ["cat <<'EOF'"]);
+    assert.deepStrictEqual(splitSegments('cat <<-EOF\n\tconst a = 1;\n\tEOF'), ['cat <<-EOF']);
+    assert.deepStrictEqual(splitSegments('python - <<PYEOF\nimport os\nprint(1)\nPYEOF'), ['python - <<PYEOF']);
+  });
+
+  test('a command after the terminator is still split normally', () => {
+    assert.deepStrictEqual(splitSegments('cat <<EOF\nconst a = 1;\nEOF\nnpx tsc -p . && echo hi'), ['cat <<EOF', 'npx tsc -p .', 'echo hi']);
+    assert.deepStrictEqual(sessionPrefixes('python - <<PYEOF\nconst x\nPYEOF\nnode a.js'), ['python -', 'node']);
+  });
+});
+
 suite('subshells and time (bw-phxb.1)', () => {
   test('a leading time is dropped and ( ... ) is unwrapped, so the real commands are offered', () => {
     assert.deepStrictEqual(sessionPrefixes('cd x && time (npx tsc -p . | tail -3)'), ['npx tsc -p', 'tail -3']);

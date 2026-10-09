@@ -75,12 +75,35 @@ export function defaultPrefix(command: string): string {
   return keep.join(' ');
 }
 
+/** The command without heredoc bodies and terminators (`<<EOF`, `<<'EOF'`, `<<-EOF`): the body is data, not commands (bw-qygp.3). */
+function stripHeredocBodies(command: string): string {
+  const out: string[] = [];
+  let delimiter: string | undefined;
+  let tabs = false;
+  for (const line of command.split('\n')) {
+    if (delimiter !== undefined) {
+      if ((tabs ? line.replace(/^\t+/, '') : line).replace(/\r$/, '') === delimiter) {
+        delimiter = undefined;
+      }
+      continue;
+    }
+    out.push(line);
+    const m = /(?<!<)<<(-?)[ \t]*(['"]?)(\w+)\2/.exec(line);
+    if (m) {
+      tabs = m[1] === '-';
+      delimiter = m[3];
+    }
+  }
+  return out.join('\n');
+}
+
 /**
  * The command's segments: Claude Code matches each part joined by `&&`, `||`, `;` or `|` against the rules on its
  * own (bw-avqu), so a rule has to be per segment. Operators inside single or double quotes do not split; `2>&1` is
  * not `&&`. A leading `time` is dropped and `( ... )` is unwrapped (bw-phxb.1); `$( ... )` stays in its segment.
  */
 export function splitSegments(command: string): string[] {
+  command = stripHeredocBodies(command);
   const out: string[] = [];
   let cur = '';
   let quote = '';
