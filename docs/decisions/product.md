@@ -1575,3 +1575,31 @@ Needs You and the palette have it).
 
 Revisit if: `claude -p` is shown to write session files (the reconciler could then treat not-live as strong), or a
 dead retrying bead needs Relaunch.
+
+## System-owned dead ends are reconciled: cleanup retried, the queue re-run each tick (2026-10-09, bw-rzuv.4)
+
+**Context.** `dispatch-cleanup-pending` was only ever added (`mergeQueue.finish`), never removed, and had no verb:
+Needs You listed it forever. A `dispatch-merging` bead whose pass threw kept its label and was retried only when the
+snapshot hash changed or at activation, because the 60 s poll fires only on a changed hash and the merge-watch poll does
+not call the queue.
+
+**Chosen.** Rule R3 `retry-cleanup` (auto) in `reconcile.ts`, facts gathered by the runner for cleanup-pending beads
+only. It calls `MergeQueue.retryCleanup`, which runs the same private `cleanup` as `finish` (one implementation), then
+drops the label. Skipped, with the reason logged once, when the worktree is dirty (`removeWorktree` is `--force`; new
+`QueueGit.worktreeDirty` is `git status --porcelain --untracked-files=all`, and an unreadable status counts as dirty), when
+`merged_commit` is missing or not on `main`, and while a queue pass runs (checked by the rule and again in
+`retryCleanup`). The reconciler tick also calls `MergeQueue.process` when any `dispatch-merging` bead exists; the queue's
+serialisation and `merged_commit` recovery make that safe. Outcomes log once per change; the queue's `Merge queue:` popup
+is deduplicated per message in `extension.ts`.
+
+**Alternatives.** A panel action for cleanup-pending (rejected: nothing for the human to decide; a dirty worktree is the
+one case needing them and it is logged). Making the 60 s poll fire on an unchanged hash (rejected: touches every view
+for one consumer).
+
+**Residual (unverified).** Inferred from `mergeQueue.ts` `one()`: a host that dies after `git.land` but before
+`merged_commit` is written makes the next pass re-run the check and `land` the branch again. What `git.land` does with an
+already squash-merged branch (it returns "adds nothing" only if the squash is empty) was not checked, and this change
+makes such a retry more likely (every tick instead of at a snapshot change). A permanently failing pass also now retries
+every 60 s, logged only when the message changes.
+
+Revisit if: the double-land is shown to produce a second commit, or a retry loop on one bead costs real time.
