@@ -31,8 +31,9 @@ migrated. Everything below was observed by running it, except where marked *(not
 - Gas Town: `gt install` with bd 1.0.4 worked (`--dolt-port 3308`); a bead was created
   (prefix `hq`). `gt up`, the mayor and `gt rig add` were *(not run)*. Note gastown#4789
   says `gt rig add` births a dirty database.
-- **No bead was landed through an agent.** The one trial (`gc sling` of a trivial task to the
-  mayor) stayed open for about 160 seconds with no output file. Cause not investigated.
+- The first Gas City trial (`gc sling` to the mayor) stalled because the mayor does not pull
+  work; a bead did land through a **worker agent** later (see "Landing a bead"). Gas Town has not
+  landed one.
 
 **3. Side by side?** Yes. City and town ran together with separate Dolt servers (city on an
 ephemeral port, town on 3308) and no conflict. City: `bd dolt show --json` reports
@@ -59,10 +60,51 @@ bw-jwcu question 1 for that case). Supervisor API listens on 127.0.0.1:8372.
   command line then showed `--model claude-haiku-4-5-20251001 --effort low`. Permissions are
   still bypassed (`--dangerously-skip-permissions`), so keep scratch cities away from real data.
 
+## Landing a bead (second session, same day)
+
+All WSL commands ran with cwd `~/gas-exp` (see "Incident" below).
+
+**Gas City: landed.** Why the first sling stalled: `gc sling` to the **mayor** only routes the
+bead (`gc.routed_to: mayor`); the mayor is a conversational coordinator that sits at a prompt
+("What's the first task?") and does not pull work. A worker agent is needed:
+`gc agent add --name worker`, a short `prompt.template.md` (claim with
+`gc hook --claim --drain-ack --json`, do the task, `gc bd close`), then `gc sling worker <id>`.
+Result: bead `ci-4sy` was claimed, `hello.txt` ("landed") was written in the worker's own git
+worktree (`.gc/worktrees/worker-1/`), and the bead closed with a reason, about 40 s after the
+sling, on `claude-haiku-4-5` at low effort. Gotchas: `gc sling` refuses a **cross-store route**
+(a bead filed in a rig store cannot go to a city-scoped agent): file it in the city store;
+rig-scoped agents are defined in pack config, not by `gc agent add`.
+
+**Gas Town: not landed.** With bd 1.0.4 and a capped default agent
+(`gt config agent set cheap-claude "claude --model haiku --effort low --dangerously-skip-permissions"`
+then `gt config default-agent cheap-claude`):
+- `gt install` and `gt rig add proj2 file:///...` worked. 
+- **Prefix mismatch:** the rig config and the town's `routes.jsonl` say prefix `pr`, but the
+  rig's own bd database used `proj2`. Beads created in the rig (`proj2-aqx`) were not routable
+  and `gt sling` said "not a valid bead". `bd config set issue_prefix` is refused; `bd
+  rename-prefix pr-` inside the rig fixed it.
+- `gt sling pr-aqx proj2 --merge=local` then reported "Created polecat: rust ... session start
+  deferred. Warning: daemon is not running", failed to nudge the witness (no tmux pane), and
+  created a convoy; it stopped on an error whose text I did not capture.
+- `gt daemon start` immediately started four LLM agents unprompted (deacon, boot, mayor,
+  refinery; all on the capped model), but `gt polecat list proj2` showed **no polecats** and
+  the bead stayed open for 100 s with no `hello.txt`. I ran `gt down` (stops everything cleanly,
+  including Dolt) rather than keep spending quota. Cause of the missing polecat not found.
+
+## Incident (for anyone repeating this)
+
+Running `claude -p` in WSL with the bw-nfjx worktree as cwd fired the project's SessionStart hook
+(`bd prime`) under a WSL-native bd 1.3.1. That started a Dolt server and a local `dolt/` store inside
+the worktree's own `.beads`, after which `bd` in the worktree failed with "legacy Dolt server
+workspace detected" while the shared store (and other sessions) were fine. Fixed by stopping that
+server and moving the six untracked artifacts (`dolt/`, `dolt-server.*`) out. **Always `cd` to
+`~/gas-exp` (or use `wsl --cd ~`) before any WSL tool.** Also: the scratch town must not use port
+3308, which this repo's Windows Dolt already holds (used 3399 the second time).
+
 ## Not tested
 
-Landing a bead through an agent in either system; `gt up`, mayor, rigs; local models in WSL;
-Gas City on Windows (unsupported upstream); anything using this repo's store.
+Gas Town landing a bead via a polecat; local models in WSL; Gas City on Windows (unsupported
+upstream); `gt up` as a whole; anything using this repo's store.
 
 ## Recommendation
 
@@ -73,7 +115,9 @@ Gas City on Windows (unsupported upstream); anything using this repo's store.
 - **Decide the bd story before building Gas Town support (bw-vshv).** The bd split is the
   real constraint: Gas Town 1.2.1 needs about bd 1.0.x, Gas City tests 1.3.1, and Beadweaver
   docs baseline 1.2.2 / installed 1.3.1.
-- **Next experiment:** with a capped provider (haiku, low effort, one pool) land one trivial
-  bead through stock Gas City, then repeat for Gas Town with bd 1.0.4.
+- **bw-gesb's gate is met in miniature:** one bead landed through stock Gas City in WSL, so plan
+  bw-gesb with real knowledge (worker agent needed, cross-store routing, capped provider).
+- **Next experiment:** find why Gas Town spawned no polecat (start with `gt up` as a whole and
+  `gt polecat list`, and the sling error I did not capture), still with bd 1.0.4 and the capped agent.
 - **Clean up** the scratch environment when done: `gascity-supervisor` systemd user unit,
   town1 Dolt server, `~/gas-exp`.
