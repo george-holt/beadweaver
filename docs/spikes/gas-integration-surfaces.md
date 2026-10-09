@@ -4,8 +4,8 @@ Read-only research from upstream source. **Nothing was run**: `gc` and `gt` are 
 here (`which gc gt` finds neither), Gas City has no native-Windows install path
 (its install table lists macOS and Linux only,
 `docs/getting-started/installation.md:24-34`), and WSL has only stopped distros. Every
-"X does Y" below is from reading code at the cited commit, not from running it. Live
-verification waits for the WSL migration (bw-gesb).
+"X does Y" below is from reading code at the cited commit, not from running it. Section 1's routes were
+later called live (section 5, bw-rgyq); the rest of the document is still source-reading only.
 
 Sources (shallow clones, 2026-10-08):
 
@@ -117,18 +117,73 @@ a pack-aware agent naming layer. These are two backends, not one with two settin
 
 ## 4. Open and not checked
 
-- Supervisor port, endpoints and soft-cancel were read, never called. Behaviour under real load,
-  the exact JSON of `pending`/`respond`, and whether `stop` leaves a bead `in_progress` are UNVERIFIED.
+- Section 1's session routes are now verified live (section 5). Still unverified: behaviour under
+  real load; a non-empty `pending` payload and a successful `respond` (the scratch worker never asked
+  for permission, because it runs with permissions bypassed).
 - `gt` JSON shapes were not captured; only flag existence.
-- Not checked: Gas City `GET .../pending` payload; `runs/{id}/cancel` semantics; whether a
+- Not checked: `runs/{id}/cancel` semantics; whether a
   Gastown-pack city can be distinguished from a plain city by API (pack metadata is under
   `/v0/city/{cityName}/packs`, not read).
 - Gas City's `bd` coupling: it links beads as a Go library as well as shelling to `bd`
   (`deps.env:41-45`, "go.mod's library pin and the bd on PATH be the same beads"), so a bd
   upgrade on a city is a coordinated change.
 
+## 5. Live verification (bw-rgyq, 2026-10-09)
+
+Fresh scratch city from `scripts/gas/setup-city.sh` (gc 1.5.0, bd 1.3.1; city name `city`, supervisor
+`127.0.0.1:8372`, haiku/low), one bead `ci-ebm` slung to `worker` with a task that sleeps for minutes, so a
+session had work to interrupt. Calls were made with `curl -H 'X-GC-Request: bw'`, first from WSL and then
+from Windows. The city was torn down with `teardown-city.sh --rm` afterwards. `<S>` is the worker session id.
+
+| Route | Request | Live response |
+| --- | --- | --- |
+| `GET /v0/city/city/sessions` | none | 200 `{"items":[{"id":"ci-wisp-n4h","state":"active","running":true,"activity":"in-turn","active_bead":"ci-ebm","template":"worker",...}],"total":2}` (`active_bead` appears once the worker claimed). |
+| `POST .../session/<S>/messages` | `{"message":"Status check..."}` | 202 `{"status":"accepted","request_id":"req-14bb...","event_cursor":"85"}` |
+| `POST .../session/<S>/submit` | `{"message":"...","intent":"follow_up"}` | 202 same shape (`event_cursor` 96). The text reaches the transcript as a user turn. |
+| `GET .../session/<S>/pending` | none | 200 `{"supported":true}` when nothing is pending (no `interaction` key). |
+| `POST .../session/<S>/respond` | `{"action":"approve"}` | **409** `{"type":"urn:gascity:error:session-conflict","status":409,"detail":"no_pending: session has no pending interaction","code":"session-conflict"}`. Body `{"text":"yes"}`: **422** `validation-failed`, "expected required property action to be present". So `action` is required. The success path is not exercised (see section 4). |
+| `POST .../session/<S>/stop` | none | 200 `{"status":"ok","id":"<S>"}` |
+| `POST .../session/<S>/kill` | none | 200 `{"status":"ok","id":"<S>"}` |
+| `POST .../session/<S>/close` | none | 200 `{"status":"ok"}` (no id) |
+| any POST without `X-GC-Request` | | 403 `{"title":"Forbidden","status":403,"detail":"csrf: X-GC-Request header required on mutation endpoints"}` |
+
+What each does to the bead (observed with `gc bd show ci-ebm --json` and `gc session list`, polled every ~10 s):
+
+- **stop** (twice, once idle and once in-turn): session stays `active` and `running`, the bead stays
+  `in_progress` with the same assignee. Soft cancel does not touch the bead. (Whether the in-flight turn
+  was actually interrupted was not isolated: the session showed `activity: in-turn` again within seconds.)
+- **kill**: two runs diverged. (1) Session `ci-wisp-n4h`: `asleep`/`runtime-missing` for about 50 s, then
+  `creating`, then `active` again as the **same session id**, bead `in_progress` throughout with the same assignee. The restarted
+  worker's transcript resumed the task ("I'll execute the task: run `sleep 240`..."). (2) Session
+  `ci-wisp-i20`, killed seconds after it started: it stayed `asleep`/`runtime-missing`, the bead went to `open`/unassigned,
+  and about 40 s later a **new** session (`ci-wisp-e3g`, `worker-2`) claimed it and the bead became `in_progress` again. Either
+  way **the reconciler re-picks the work**; kill is a restart, not a cancel.
+- **close session** (bead `in_progress`, session alive): the session vanished at once; the bead stayed
+  `in_progress` assigned to the dead session for about 20-30 s, then went `open`/unassigned, and a new worker session started
+  and claimed it. The bead's metadata (`gc.routed_to: worker`) is what keeps it dispatchable.
+- **Cancel dispatch, what works**: close the *bead*. `gc bd close ci-ebm --reason ...` on an `in_progress` bead
+  assigned to a live session is refused (`assignee is "ci-wisp-e3g", actor is "george"; reclaim or use --force`). After the
+  close-session step released the bead to `open`, `gc bd update --set-metadata gc.work_outcome=abandoned` then `gc bd close`
+  succeeded (without the outcome it only warns: "missing gc.work_outcome (want one of shipped|no-op|blocked|abandoned)").
+  A pool worker still spawned about 12 s later (demand lag), found no work, went `draining`, then `asleep`, then
+  gone within about 45 s; the bead stayed `closed`.
+- **Proposed semantics** for Beadweaver "cancel dispatch" on a Gas City bead: (1) `stop` for "interrupt, keep the
+  work"; (2) for "abandon the work": `close` the session, then set `gc.work_outcome=abandoned` and close the bead
+  (the cockpit should expect an empty worker to spawn and drain once). `kill` must never be offered as cancel. A product
+  decision on whether abandoned beads close or reopen unrouted is left to the cockpit design; the API supports both.
+
+Windows side (same supervisor, `curl.exe` and node `fetch`, no `.wslconfig` change; this machine's WSL was
+already forwarding): `curl.exe http://127.0.0.1:8372/v0/cities` returned 200
+`{"items":[{"name":"city","path":"/home/george/gas-rgyq-1/city","running":true}],"total":1}`. From PowerShell,
+`GET .../pending` 200 `{"supported":true}`; `POST .../messages` 202 `req-bb09...`; `POST .../submit` 202; `POST .../respond` 409
+`no_pending`; `POST .../stop` 200; `POST .../kill` 200; POST without the header 403; node
+`fetch(url,{method:'POST',headers:{'X-GC-Request':'bw',...}})` to `.../messages` 202. Responses are byte-for-byte the
+shapes above. So the cockpit can use `127.0.0.1:8372` directly from Windows (WSL2 localhost forwarding, default
+mode); no `.wslconfig` was edited or needed. Caveat: localhost forwarding depends on the WSL networking mode (NAT default), which
+was not changed or varied here.
+
 ## Follow-ups
 
 - **bw-vshv**: decide the Gas Town backend target (standalone `gt` vs Gastown pack). Needs a human call; gates bw-n4c's scope.
-- **bw-rgyq**: live-verify the section 1 routes once Gas City runs in WSL (blocked on bw-gesb).
+- **bw-rgyq**: done, section 5.
 - **bw-qntb**: re-baseline the docs and version-sensitive checks from bd 1.2.2 to the installed 1.3.1.
