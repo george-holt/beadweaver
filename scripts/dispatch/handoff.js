@@ -22,7 +22,9 @@
  * handoff_at (ISO UTC) is written with the handoff keys and is not in CONTRACT: the script adds it itself, the
  * session's JSON and the command file are unchanged, so that did not move CONTRACT (bw-rzuv.2). CONTRACT 3 (bw-cemq):
  * a `met: false` ac_evidence entry must carry attempt {command, exit, output_tail}. CONTRACT 4 (bw-phxb.9): a met
- * entry for a criterion whose text names a command in backticks must carry check {command, exit}.
+ * entry for a criterion whose text names a command in backticks must carry check {command, exit}. CONTRACT 5 (bw-svkc): a
+ * criterion whose text starts with [review] (declared by the bead's author) is judged by a human at Merge; its entry carries
+ * review (what to judge and where the evidence is on the branch) and done is accepted with it; review on any other criterion is refused.
  * BW_HANDOFF_BD, when set, is a JS file run with node in place of `bd` (tests only).
  */
 
@@ -30,7 +32,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CONTRACT = 4;
+const CONTRACT = 5;
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 const HANDOFF_AT = 'handoff_at';
 const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence'];
@@ -41,6 +43,13 @@ function criteriaOf(text) {
     .split(/\r?\n/)
     .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
     .filter((l) => l.length > 0);
+}
+
+const REVIEW_MARKER = /^\[review\]/i;
+
+/** 1-based numbers of the criteria whose text, after the number or list marker, starts with [review]. */
+function reviewCriteriaOf(text) {
+  return criteriaOf(text).flatMap((c, i) => (REVIEW_MARKER.test(c) ? [i + 1] : []));
 }
 
 const isText = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -99,6 +108,7 @@ function validateHandoff(h, acceptanceCriteria) {
   }
 
   const criteria = criteriaOf(acceptanceCriteria);
+  const reviewNumbers = reviewCriteriaOf(acceptanceCriteria);
   if (criteria.length === 0) {
     errs.push('the bead has no acceptance criteria to give evidence for');
   }
@@ -118,6 +128,14 @@ function validateHandoff(h, acceptanceCriteria) {
     if (typeof e.met !== 'boolean') errs.push(`${at}: met must be true or false`);
     if (!isText(e.evidence)) {
       errs.push(`${at}: evidence must be non-empty (the test or command and its result, or why not met)`);
+    }
+    const isReview = reviewNumbers.includes(e.criterion);
+    if (isReview && e.met !== false && !isText(e.review)) {
+      errs.push(`${at}: criterion ${e.criterion} is a [review] criterion, so the entry needs review: what the human should judge and where the evidence is on the branch`);
+    } else if (!isReview && e.review !== undefined) {
+      errs.push(`${at}: criterion ${e.criterion} is not a [review] criterion, so the entry may not carry review`);
+    } else if (e.review !== undefined && !isText(e.review)) {
+      errs.push(`${at}: review must be a non-empty string when present`);
     }
     if (e.met === false) errs.push(...attemptErrors(e.attempt, at));
     else if (namesCommand(criteria[e.criterion - 1])) errs.push(...checkErrors(e.check, at));
@@ -247,4 +265,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { CONTRACT, branchErrors, inspectBranch, criteriaOf, validateHandoff, metadataArgs, bd };
+module.exports = { CONTRACT, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs, bd };

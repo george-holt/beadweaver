@@ -231,7 +231,7 @@ Written to the bead by the session's last step, for every outcome:
 | `question` | required when `needs-input` |
 | `tests_touched` | existing tests changed, skipped or removed, each with a reason |
 | `handoff` | what was tried, where it got stuck, what's next |
-| `ac_evidence` | one entry per acceptance criterion: the test, or the command and its exit code (a `check` field when the criterion names a command), that shows it met — or `not met` with why |
+| `ac_evidence` | one entry per acceptance criterion: the test, or the command and its exit code (a `check` field when the criterion names a command), that shows it met — or `not met` with why. A `[review]` criterion's entry also carries `review` (contract 5) |
 | `handoff_at` | ISO UTC time `handoff.js` wrote the handoff. Stamped by the script (the session's JSON may not carry it) and covered by its read-back; the reconciler compares it with `dispatch_started_at`. `CONTRACT` stays 2: the script adds the key itself, so the session's input and `bw-dispatch.md` are unchanged ([decision](../decisions/process.md#handoff-freshness-stamps-2026-10-08-bw-rzuv2)) |
 
 **Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local
@@ -243,10 +243,12 @@ handoff is valid, then reads the keys back. Stored as `bd` metadata strings; `te
 (the run that was tried; `handoff.js` rejects "cannot verify" with nothing run, bw-cemq) and optional
 otherwise. `check` = `{"command": "...", "exit": N}` is **required on a `met: true` entry whose criterion
 text names a command in backticks** (contract 4, bw-phxb.9): the exit code lives in a field a check can read,
-not in free prose. Criteria are the
+not in free prose. A criterion whose text, after its number or list marker, starts with `[review]` is judged by a human at Merge
+(contract 5, bw-svkc): the **bead's author** declares it, never the session. Its entry carries `"review": "..."` (what to judge and where
+the evidence is on the branch), `done` is accepted with it, and `review` on any other criterion is rejected. Criteria are the
 non-blank lines of the bead's acceptance criteria (list markers stripped; a one-paragraph field is
 one criterion) and `criterion` is the 1-based line number; every criterion needs exactly one entry,
-and `outcome: done` requires all `met: true`. A bead with no acceptance criteria cannot be handed off.
+and `outcome: done` requires all `met: true` (a `[review]` entry is `met: true` with `review`: the scripted part is met, the judgement is the human's). A bead with no acceptance criteria cannot be handed off.
 
 **A `done` claim is the branch alone** (as `gt done`): run from the bead's worktree, `handoff.js`
 refuses `outcome: done` while `git status --porcelain` is non-empty (naming the files) or the
@@ -259,7 +261,9 @@ branch has no commits beyond its merge base with `main`. `blocked` and `needs-in
 `dispatch-needs-merge` — in either backend or merge mode — until verify passes:
 
 1. **Handoff** present and well-formed; `outcome` is `done`.
-2. **Acceptance criteria:** `ac_evidence` has an entry for every criterion, none `not met`.
+2. **Acceptance criteria:** `ac_evidence` has an entry for every criterion, none `not met`. A `[review]` criterion's entry must carry `review`; verify passes, names those criteria in the
+   acceptance detail (`awaiting review: N`) and records `awaiting_review: [N...]` in the `verify` JSON. Merge doubles as the
+   approval ([decision](../decisions/process.md#handoff-contract-5-a-review-criterion-is-judged-by-a-human-at-merge-2026-10-09-bw-svkc-epic-bw-puwb)).
 3. **Rerun:** the project's configured build and test commands, run by the dispatcher (not the
    session) in a temporary checkout of the branch rebased on current `main` (see
    "Refinery checkout" below), never in the session's worktree; pass/fail counts recorded on the

@@ -1107,3 +1107,25 @@ a day (a reload mid-verify never reaches `dispose`), and `dispose` removes the d
 day left by a dead host stays until it ages.
 
 **Tests:** `kit/test/test-close-cleanup.js` 9-12, `kit/test/test-sweep-litter.js`, `verifyWorkspace.test.ts` (stale checkouts).
+
+## Handoff contract 5: a `[review]` criterion is judged by a human at Merge (2026-10-09, bw-svkc, epic bw-puwb)
+
+Found on bw-cemq (its fourth finding, then bw-zfsz and bw-pnct): a session whose last criterion only a human can judge
+reported `blocked`, which skips verify and lands finished work in Needs You as Failed, because `handoff.js` rejects
+`done` with any `met: false` and verify fails an unmet criterion. bw-cemq did not adopt "report done with that
+criterion unmet" for that reason.
+
+Decision (user, 2026-10-09): the marker is `[review]`, a criterion whose text starts with it after the number or list
+marker. It replaces the planning commands' `attended:` label (renamed by bw-puwb.3). It is **declared by the bead's
+author in the criteria text, never by the session**, so a session cannot exempt a criterion from verification by
+calling it `[review]`. For such a criterion the session hands off `done` and its `ac_evidence` entry carries
+`review`: what to judge and where the evidence is on the branch. `handoff.js` accepts `done` when every non-[review]
+criterion is `met: true` and every [review] entry has non-empty `review` (a `check` is still required when the text
+names a backticked command; `met: false` still rules out `done`; `review` on a non-[review] criterion is rejected).
+Verify passes such a bead, names the criteria in the acceptance detail and records `awaiting_review: [N...]` in the
+`verify` JSON. **Merge doubles as approval**: the human confirming Merge approves the [review] criteria (recorded and
+enforced by bw-puwb.1/.2, not by this bead). A check only possible after release does not belong on a dispatched bead;
+it goes on the epic, which already needs a human yes to close. `CONTRACT` 4 -> 5 (constant and marker, kept equal by
+`handoffShipping.test.ts`) so installed copies of the command are offered for overwrite.
+
+**Tests:** `scripts/dispatch/handoff.test.js` ([review] cases), `verify.test.ts` ("[review] criterion").

@@ -223,3 +223,44 @@ test('inspectBranch ignores the handoff file itself, even alone in an untracked 
   assert.match(inspectBranch(dir, 'main', own).porcelain, /other\.txt/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// [review] criteria (bw-svkc): the bead's author marks a criterion a human judges at Merge.
+const { reviewCriteriaOf } = require('./handoff.js');
+const RAC = '1. rejects malformed handoff\n2. [review] the screenshot shows the badge';
+const rgood = (extra = {}, over = {}) => good({
+  ac_evidence: [good().ac_evidence[0], { criterion: 2, met: true, evidence: 'ran the demo', review: 'judge docs/x/badge.png', ...extra }],
+  ...over,
+});
+
+test('reviewCriteriaOf lists the 1-based numbers whose text starts with [review] after the marker', () => {
+  assert.deepStrictEqual(reviewCriteriaOf(RAC), [2]);
+  assert.deepStrictEqual(reviewCriteriaOf('- [review] a\n* b\n3) [review]c\n[review] d'), [1, 3, 4]);
+  assert.deepStrictEqual(reviewCriteriaOf('a [review] b'), [], 'only at the start');
+  assert.deepStrictEqual(reviewCriteriaOf(undefined), []);
+});
+
+test('done is accepted when non-[review] criteria are met and the [review] entry carries review (bw-svkc AC1)', () => {
+  assert.deepStrictEqual(validateHandoff(rgood(), RAC), []);
+});
+
+test('a [review] entry without non-empty review is rejected', () => {
+  assert.ok(validateHandoff(rgood({ review: undefined }), RAC).some((e) => /review/.test(e) && /ac_evidence\[1\]/.test(e)));
+  assert.ok(validateHandoff(rgood({ review: '  ' }), RAC).some((e) => /review/.test(e)));
+});
+
+test('review on a non-[review] criterion is rejected', () => {
+  const h = good({ ac_evidence: [{ ...good().ac_evidence[0], review: 'look' }, good().ac_evidence[1]] });
+  assert.ok(validateHandoff(h, AC).some((e) => /ac_evidence\[0\]/.test(e) && /not a \[review\] criterion/.test(e)));
+});
+
+test('met:false still rules out done, for a [review] criterion too', () => {
+  const h = rgood({ met: false, attempt: ATTEMPT });
+  assert.ok(validateHandoff(h, RAC).some((e) => /not met/.test(e)));
+  assert.deepStrictEqual(validateHandoff({ ...h, outcome: 'blocked' }, RAC), []);
+});
+
+test('a [review] criterion naming a command still needs check on its met entry', () => {
+  const ac = '1. a\n2. [review] `npm run demo` output looks right';
+  assert.ok(validateHandoff(rgood(), ac).some((e) => /check/.test(e)));
+  assert.deepStrictEqual(validateHandoff(rgood({ check: { command: 'npm run demo', exit: 0 } }), ac), []);
+});

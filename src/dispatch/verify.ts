@@ -64,6 +64,8 @@ export interface VerifyResult {
   label: typeof LABEL_NEEDS_MERGE | typeof LABEL_FAILED | typeof LABEL_NEEDS_INPUT;
   reason?: string;
   checks: CheckResult[];
+  /** 1-based numbers of the [review] criteria a human still judges at Merge (bw-svkc); absent when there are none. */
+  awaiting_review?: number[];
 }
 
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
@@ -74,6 +76,11 @@ function criteriaOf(text: string | undefined): string[] {
     .split(/\r?\n/)
     .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
     .filter((l) => l.length > 0);
+}
+
+/** Numbers of the [review] criteria: text after the number or list marker starts with [review]. Same rule as handoff.js reviewCriteriaOf. */
+function reviewCriteriaOf(text: string | undefined): number[] {
+  return criteriaOf(text).flatMap((c, i) => (/^\[review\]/i.test(c) ? [i + 1] : []));
 }
 
 /** bd metadata values are strings; accept an already-decoded value too. */
@@ -97,7 +104,7 @@ interface Handoff {
   question: string;
   summary: string;
   touched: { test: string; reason: string }[];
-  evidence: { criterion: number; met: boolean; evidence: string }[];
+  evidence: { criterion: number; met: boolean; evidence: string; review: string }[];
 }
 
 type ReadHandoff = { ok: true; handoff: Handoff } | { ok: false; detail: string };
@@ -125,7 +132,7 @@ function readHandoff(meta: Record<string, unknown>): ReadHandoff {
       question: text(meta.question),
       summary: text(meta.summary),
       touched: touched.value.map((t) => ({ test: text(t?.test), reason: text(t?.reason) })),
-      evidence: evidence.value.map((e) => ({ criterion: Number(e?.criterion), met: e?.met === true, evidence: text(e?.evidence) })),
+      evidence: evidence.value.map((e) => ({ criterion: Number(e?.criterion), met: e?.met === true, evidence: text(e?.evidence), review: text(e?.review) })),
     },
   };
 }
@@ -136,16 +143,25 @@ function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
     return { name: 'acceptance', ok: false, detail: 'the bead has no acceptance criteria to give evidence for' };
   }
   const problems: string[] = [];
+  const review = reviewCriteriaOf(issue.acceptanceCriteria);
   criteria.forEach((c, i) => {
     const mine = h.evidence.filter((e) => e.criterion === i + 1);
     if (mine.length === 0) {
       problems.push(`criterion ${i + 1} has no ac_evidence entry (${c})`);
     } else if (mine.some((e) => !e.met)) {
       problems.push(`criterion ${i + 1} not met: ${mine.find((e) => !e.met)?.evidence ?? ''}`);
+    } else if (review.includes(i + 1) && mine.some((e) => e.review === '')) {
+      problems.push(`criterion ${i + 1} is a [review] criterion and its entry has no review (what to judge and where the evidence is)`);
+    } else if (!review.includes(i + 1) && mine.some((e) => e.review !== '')) {
+      problems.push(`criterion ${i + 1} is not a [review] criterion but its entry carries review`);
     }
   });
   return problems.length === 0
-    ? { name: 'acceptance', ok: true, detail: `${criteria.length} criteria, all with evidence` }
+    ? {
+        name: 'acceptance',
+        ok: true,
+        detail: `${criteria.length} criteria, all with evidence${review.length > 0 ? `; awaiting review: ${review.join(', ')}` : ''}`,
+      }
     : { name: 'acceptance', ok: false, detail: problems.join('; ') };
 }
 
@@ -281,10 +297,11 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     } finally {
       await ws.dispose?.();
     }
+    const awaiting = reviewCriteriaOf(issue.acceptanceCriteria);
     const failed = checks.filter((c) => !c.ok);
     result =
       failed.length === 0
-        ? { passed: true, label: LABEL_NEEDS_MERGE, checks }
+        ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}) }
         : { passed: false, label: LABEL_FAILED, reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '), checks };
   }
   return result;

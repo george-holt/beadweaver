@@ -136,6 +136,30 @@ suite('verifyBead', () => {
     assert.match(check(r, 'acceptance').detail, /criterion 2.*not met/);
   });
 
+  test('[review] criterion (bw-svkc): a review entry passes, its detail names the criterion, the recorded JSON has awaiting_review; one without review fails', async () => {
+    const ac = 'A fixture per check\n[review] the screenshot shows the badge';
+    const withReview = [GOOD_EVIDENCE[0], { criterion: 2, met: true, evidence: 'ran the demo', review: 'judge docs/x/badge.png' }];
+    const issue = bead({ ac_evidence: JSON.stringify(withReview) }, { acceptanceCriteria: ac });
+    const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace(), CMDS);
+    assert.strictEqual(r.passed, true);
+    assert.strictEqual(r.label, 'dispatch-needs-merge');
+    assert.match(check(r, 'acceptance').detail, /awaiting review: 2/);
+    assert.deepStrictEqual(r.awaiting_review, [2]);
+    assert.deepStrictEqual(JSON.parse(issue.metadata?.verify as string).awaiting_review, [2]);
+
+    const none = await verifyBead('bw-x', fakeBackend(bead({}, { acceptanceCriteria: 'A fixture per check\nResults recorded and read back' })), fakeWorkspace(), CMDS);
+    assert.strictEqual(none.awaiting_review, undefined);
+
+    const bare = [GOOD_EVIDENCE[0], { criterion: 2, met: true, evidence: 'ran the demo' }];
+    const f = await verifyBead('bw-x', fakeBackend(bead({ ac_evidence: JSON.stringify(bare) }, { acceptanceCriteria: ac })), fakeWorkspace(), CMDS);
+    assert.strictEqual(f.label, 'dispatch-failed');
+    assert.match(check(f, 'acceptance').detail, /criterion 2.*review/);
+
+    const extra = [{ ...GOOD_EVIDENCE[0], review: 'x' }, ...withReview.slice(1)];
+    const g = await verifyBead('bw-x', fakeBackend(bead({ ac_evidence: JSON.stringify(extra) }, { acceptanceCriteria: ac })), fakeWorkspace(), CMDS);
+    assert.strictEqual(g.label, 'dispatch-failed');
+  });
+
   test('rerun: claimed green but the dispatcher rerun fails -> dispatch-failed, with the failing command and counts', async () => {
     const issue = bead({ summary: 'all tests pass' });
     const runs = { 'npm test': { exitCode: 1, output: '  41 passing (2s)\n  3 failing\n' } };
