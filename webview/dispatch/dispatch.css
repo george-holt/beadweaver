@@ -164,23 +164,6 @@ ul {
   background: color-mix(in srgb, var(--in-session) 18%, transparent);
 }
 
-/* A session mid-turn pulses; one waiting at a prompt stays solid. Static when motion is reduced. */
-@keyframes working-pulse {
-  50% {
-    background: color-mix(in srgb, var(--in-session) 40%, transparent);
-  }
-}
-
-.slot.working {
-  animation: working-pulse 1.6s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .slot.working {
-    animation: none;
-  }
-}
-
 .slot.idle {
   border: 2px dashed var(--idle);
   color: var(--muted);
@@ -1005,6 +988,46 @@ main.graph {
 .card .codicon {
   flex: none;
   font-size: 14px;
+}
+
+/* rev-4 §4 Breathe: one flat tint under the card text, 5s per breath, every card in the same phase (BREATHE_DELAY). */
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.motion {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+  pointer-events: none;
+  animation: breathe 5s ease-in-out infinite;
+}
+
+.card > .line1,
+.card > .ctitle {
+  position: relative;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion {
+    background: color-mix(in srgb, var(--blue) 6%, transparent);
+    opacity: 1;
+    animation: none;
+  }
+
+  .codicon.spin {
+    animation: none;
+  }
 }
 
 .card.attn-act,

@@ -312,6 +312,29 @@ export function cardLook(i: Pick<DispatchItem, 'state' | 'stale' | 'stalled' | '
   }
 }
 
+/**
+ * rev-4 §4: the Breathe layer marks agent activity, meaning anything spending tokens: a running or retrying bead whose
+ * session is mid-turn, the verify step, the merge step. Never queued, quiet, stalled, waiting or any act-now state.
+ */
+export function breathes(i: Pick<DispatchItem, 'state' | 'stalled' | 'working'>): boolean {
+  switch (i.state) {
+    case 'in-session':
+      return i.working && !i.stalled;
+    case 'retrying':
+      return i.working;
+    case 'verifying':
+    case 'merging':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** The sync and refresh icons spin only while the card breathes (rev-4 §4); the beaker and merge icons never do. */
+export function cardSpins(i: Pick<DispatchItem, 'state' | 'stalled' | 'working'>): boolean {
+  return (i.state === 'in-session' || i.state === 'retrying') && breathes(i);
+}
+
 export interface LaneCard {
   id: string;
   title: string;
@@ -320,6 +343,10 @@ export interface LaneCard {
   group: Group | 'done';
   icon: string;
   word: string;
+  /** The card carries the Breathe motion layer (rev-4 §4). */
+  breathing: boolean;
+  /** Its icon spins; only ever while the card breathes. */
+  spinning: boolean;
   /** The card is a closed work item (a Show-done card). */
   done: boolean;
   onPath: boolean;
@@ -390,6 +417,8 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     attention: i.attention,
     group: i.group,
     ...cardLook(i),
+    breathing: breathes(i),
+    spinning: cardSpins(i),
     done: false,
     onPath: onPath.has(i.id),
     onDownstream: onDownstream.has(i.id),
@@ -472,6 +501,8 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
           group: 'done',
           icon: 'check',
           word: 'Done',
+          breathing: false,
+          spinning: false,
           done: true,
           onPath: false,
           onDownstream: false,

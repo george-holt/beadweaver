@@ -37,6 +37,10 @@ const COLUMNS = [
   { name: 'Later', sub: '2+ steps' },
 ];
 
+/** rev-4 §4: every breathing card shares one phase, so the delay is -(epoch % period), taken once when the page loads. */
+const BREATHE_PERIOD_MS = 5000;
+const BREATHE_DELAY = `${-(Date.now() % BREATHE_PERIOD_MS)}ms`;
+
 /** State, id, title, in that order (the ARIA label and the tooltip). */
 function cardTitle(c: LaneCard): string {
   return `${c.word}, ${c.id}, ${c.title}`;
@@ -108,8 +112,9 @@ function Card({
       // Space is handled on keydown (Peek); keep the button from also clicking on keyup.
       onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
     >
+      {c.breathing && <span class="motion" style={{ animationDelay: BREATHE_DELAY }} aria-hidden="true" />}
       <span class="line1">
-        <span class={`codicon codicon-${c.icon}`} aria-hidden="true" />
+        <span class={`codicon codicon-${c.icon}${c.spinning ? ' spin codicon-modifier-spin' : ''}`} aria-hidden="true" />
         <span class="word">{c.word}</span>
         <span class="cid">{shortId(c.id)}</span>
       </span>

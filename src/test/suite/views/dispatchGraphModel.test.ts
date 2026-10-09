@@ -1,6 +1,8 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import { Issue } from '../../../backend/types';
-import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { DispatchPrefs, STATES, deriveDispatch } from '../../../dispatch/model/dispatch';
 import {
   CARD_H,
   CARD_STEP,
@@ -10,7 +12,9 @@ import {
   LaneInput,
   LanesView,
   MIN_SCALE,
+  breathes,
   buildLanesView,
+  cardSpins,
   fitCamera,
   laneInputs,
   layoutLanes,
@@ -326,5 +330,63 @@ suite('buildLanesView: a card carries its session for the context menu (bw-vczt.
     const v = buildLanesView(derive([...syntheticIssues(), bead('bw-ses', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 's-1' } })]), {});
     assert.strictEqual(cardsOf(v).find((c) => c.id === 'bw-ses')!.session, 's-1');
     assert.ok(!('session' in cardsOf(v).find((c) => c.id === 'bw-r1')!));
+  });
+});
+
+// bw-vczt.8, rev-4 §4: Breathe motion for agent-active states, static under prefers-reduced-motion.
+suite('breathes: which cards carry the Breathe layer', () => {
+  const WORKING = [false, true];
+  test('exactly running+working, retrying+working, verifying and merging', () => {
+    const got = STATES.flatMap((state) => WORKING.filter((working) => breathes({ state, stalled: false, working })).map((working) => `${state}${working ? '+working' : ''}`));
+    assert.deepStrictEqual(got.sort(), ['in-session+working', 'merging', 'merging+working', 'retrying+working', 'verifying', 'verifying+working'].sort());
+  });
+
+  test('a stalled running bead never breathes, even if working', () => {
+    assert.strictEqual(breathes({ state: 'in-session', stalled: true, working: true }), false);
+  });
+
+  test('only the sync and refresh icons spin, and only while the card breathes', () => {
+    assert.deepStrictEqual(cardSpins({ state: 'in-session', stalled: false, working: true }), true);
+    assert.deepStrictEqual(cardSpins({ state: 'retrying', stalled: false, working: true }), true);
+    assert.deepStrictEqual(cardSpins({ state: 'in-session', stalled: false, working: false }), false);
+    assert.deepStrictEqual(cardSpins({ state: 'verifying', stalled: false, working: false }), false);
+    assert.deepStrictEqual(cardSpins({ state: 'merging', stalled: false, working: false }), false);
+  });
+
+  test('buildLanesView marks the breathing card and not a queued or idle running one', () => {
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, workingSessions: new Set(['bw-run']), now: NOW }, PREFS);
+    const cards = cardsOf(buildLanesView(m, {}));
+    const run = cards.find((c) => c.id === 'bw-run');
+    assert.ok(run, 'bw-run is on the canvas');
+    assert.strictEqual(run.breathing, true);
+    assert.strictEqual(run.spinning, true);
+    assert.deepStrictEqual(cards.filter((c) => c.breathing).map((c) => c.state).sort(), ['in-session']);
+  });
+});
+
+suite('dispatch.css: the motion layer', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '../../../../webview/dispatch/dispatch.css'), 'utf8');
+  const block = (re: RegExp) => css.match(re)?.[0] ?? '';
+
+  test('the layer is a flat blue tint on a 5s ease-in-out infinite breath, under the text', () => {
+    const layer = block(/\.motion\s*\{[^}]*\}/);
+    for (const decl of ['position: absolute', 'inset: 0', 'border-radius: inherit', 'pointer-events: none', 'z-index: 0', 'color-mix(in srgb, var(--blue) 10%, transparent)', '5s ease-in-out infinite']) {
+      assert.ok(layer.includes(decl), `.motion has ${decl}`);
+    }
+    assert.match(css, /@keyframes breathe\s*\{[\s\S]*?opacity: 0\.2[\s\S]*?50%[\s\S]*?opacity: 1/);
+    assert.match(css, /\.card > \.line1,[^{]*\{[^}]*z-index: 1/);
+  });
+
+  test('under prefers-reduced-motion the layer is static at 6% and the spin stops', () => {
+    const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/g)].map((m) => m[0]).join('\n');
+    assert.ok(reduced.includes('.motion'), 'reduce block styles .motion');
+    assert.ok(reduced.includes('animation: none'), 'animation stops');
+    assert.ok(reduced.includes('color-mix(in srgb, var(--blue) 6%, transparent)'), '6% static tint');
+    assert.ok(reduced.includes('opacity: 1'), 'full opacity, so the tint is exactly 6%');
+    assert.ok(reduced.includes('.spin'), 'spin class is neutralised');
+  });
+
+  test('the old working-pulse keyframe is gone', () => {
+    assert.ok(!css.includes('working-pulse'));
   });
 });

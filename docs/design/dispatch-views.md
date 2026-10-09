@@ -340,7 +340,13 @@ the epic name, id, priority and counts). All geometry is one pure function,
 - **Keys on the hovered card (bw-vczt.7)**, else the focused one (roving tabindex as before): **S** slings a ready bead,
   **Space** toggles Peek, **Enter** selects and opens the bead, **Esc** closes Peek. Ignored while focus is in an input
   and with Ctrl, Alt or Meta held (`cardKeyAction`, unit-tested). No hover-expand.
-- **Not yet** (own bead): Breathe motion (bw-vczt.8).
+- **Breathe (rev-4 §4, bw-vczt.8).** A card whose agent is spending tokens carries a `.motion` layer (inset 0, flat blue 10%
+  tint, opacity 0.2 → 1 → 0.2, 5s ease-in-out) under its text; every card shares one phase (`animation-delay` =
+  −(epoch % 5s), taken once at page load). `breathes()` decides: running+working (not stalled), retrying+working, verifying,
+  merging; never queued, quiet, stalled, waiting or act-now. The sync and refresh icons also spin, only then (`cardSpins`).
+  Under `prefers-reduced-motion` the layer is a static 6% tint, nothing spins, and the word remains. The slot cell no longer
+  pulses. `retrying+working` is wired but the model sets `working` for `in-session` only (`dispatch.ts`), so it is inert until
+  a retrying bead's session activity is read. Planning (rev-4's fifth state) does not exist in the model yet.
 - **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); Fit and the camera reach the
   rest. "Every open bead appears exactly once" (unit test) is the rule.
 

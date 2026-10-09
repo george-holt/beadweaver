@@ -1467,3 +1467,15 @@ opens, then what it advances), each with state and title; the hint. `BeadWhy` st
   model shows ready, passing `beadState: 'ready'` so the command's staleness check applies.
 - **Not checked unattended:** the native menu's look and order in a real window, and that Space on a focused card does
   not also click it. Both belong to the epic's demo, bw-vczt.9.
+
+## Breathe: a per-card layer decided by a pure predicate; the slot-cell pulse is removed (2026-10-09, bw-vczt.8)
+
+- `breathes` / `cardSpins` (`src/views/dispatchGraphModel.ts`) decide which cards move, as pure functions over
+  `state`, `stalled` and `working`; `LaneCard` carries `breathing` and `spinning`, so the webview holds no rule. The
+  set is unit-tested over every `STATES` value.
+- The shared phase is a module-level `-(Date.now() % 5000)ms` delay in `graph.tsx`, which is once per page load; cards that
+  mount later still align because the delay is relative to the epoch, not to mount time.
+- The `.slot.working` pulse is deleted: the planner's slot cells never set that class (`planner.tsx`), so it was dead CSS.
+- `retrying+working` is in the predicate per the bead but cannot be true yet: `working` is derived for `in-session` only
+  (`dispatch.ts`, existing test "a bead that is not in-session is never working" pins it). Left alone; widening it is its own change.
+- Not checked unattended: the light/dark recording the bead asks for; it belongs to the epic's demo, bw-vczt.9.
