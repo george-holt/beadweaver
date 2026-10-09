@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execSync } from 'child_process';
-import { VSBrowser, Workbench, ActivityBar, Key, WebView, By, InputBox } from 'vscode-extension-tester';
+import { VSBrowser, Workbench, ActivityBar, Key, WebView, By, InputBox, NotificationType } from 'vscode-extension-tester';
 
 const SCREENSHOTS_DIR = path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
 const SETTLE = 2500;  // ms to let the UI settle after a command
@@ -34,6 +34,12 @@ const DEMO_PATH = path.join(os.homedir(), 'source', 'bw-demo');
 function idsWithLabel(label: string, all = false): string[] {
   const out = execSync(`bd list --label=${label}${all ? ' --all' : ''} --json --limit 0`, { cwd: DEMO_PATH, encoding: 'utf8' });
   return (JSON.parse(out) as Array<{ id: string; status?: string }>).map((b) => b.id);
+}
+
+/** Ids `bd ready` lists (what the launcher accepts), read from bw-demo. */
+function readyIds(): Set<string> {
+  const out = execSync('bd ready --json --exclude-type=epic,decision --limit 0', { cwd: DEMO_PATH, encoding: 'utf8' });
+  return new Set((JSON.parse(out) as Array<{ id: string }>).map((b) => b.id));
 }
 
 function beadStatus(id: string): string {
@@ -66,6 +72,9 @@ async function openBeadweaverSidebar(): Promise<void> {
     await sleep(SETTLE);
   }
 }
+
+/** The two beads step 9 slings, for step 10 to wait on. */
+let slung: string[] = [];
 
 suite('Dispatch Cockpit Demo Capture', function () {
   this.timeout(120_000);
@@ -190,12 +199,56 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await sleep(LONG_SETTLE);
     const view = new WebView();
     await view.switchToFrame(20_000);
+    // The planner's default batch can hold a bead the launcher refuses as not ready (bw-mmvr), so make the batch two beads
+    // `bd ready` lists: remove the ones it does not, then add ready ones until there are two.
+    const ready = readyIds();
+    const rows = async () => {
+      const found = await view.findWebElements(By.css('section.planner table.candidates tbody tr'));
+      return Promise.all(
+        found.map(async (tr) => ({
+          id: (await (await tr.findElement(By.css('button.link'))).getText()).trim(),
+          button: await tr.findElement(By.css('td:last-child button')),
+          chosen: ((await tr.getAttribute('class')) ?? '').includes('chosen'),
+        })),
+      );
+    };
+    for (const r of await rows()) {
+      if (r.chosen && !ready.has(r.id)) {
+        await r.button.click();
+        await sleep(500);
+      }
+    }
+    for (;;) {
+      const now = await rows();
+      const next = now.find((r) => !r.chosen && ready.has(r.id));
+      if (now.filter((r) => r.chosen).length >= 2 || !next) {
+        break;
+      }
+      await next.button.click();
+      await sleep(500);
+    }
+    slung = (await rows()).filter((r) => r.chosen).map((r) => r.id);
     const sling = await view.findWebElement(By.css('section.planner .actions button.primary'));
     await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', sling);
     await sling.click();
     await view.switchBack();
-    await waitFor('two dispatch-running beads', () => idsWithLabel('dispatch-running').length === 2, 60_000);
+    try {
+      await waitFor('two dispatch-running beads', () => idsWithLabel('dispatch-running').length === 2, 60_000);
+    } catch (err) {
+      // Say what the UI told the user and where each bead stands, so a failed run explains itself.
+      await workbench.openNotificationsCenter();
+      await sleep(SETTLE);
+      await screenshot('debug-09-notifications');
+      for (const n of await (await workbench.openNotificationsCenter()).getNotifications(NotificationType.Any)) {
+        console.log(`  notification: ${await n.getMessage()}`);
+      }
+      for (const id of slung.length > 0 ? slung : ['demo-cli2']) {
+        console.log(`  ${id}: ${execSync(`bd show ${id} --json`, { cwd: DEMO_PATH, encoding: 'utf8' }).slice(0, 700)}`);
+      }
+      throw err;
+    }
     await sleep(LONG_SETTLE);
+    await runCommand(workbench, 'Notifications: Clear All Notifications');
     await screenshot('05-two-sessions-in-flight');
   });
 
@@ -204,23 +257,23 @@ suite('Dispatch Cockpit Demo Capture', function () {
     // The scripted sessions hand off done, verify runs, and both beads wait on a human merge.
     await waitFor('both slung beads awaiting merge', () => {
       const m = idsWithLabel('dispatch-needs-merge');
-      return m.includes('demo-cli2') && m.includes('demo-doc1');
+      return slung.length === 2 && slung.every((id) => m.includes(id));
     }, 360_000);
     await sleep(LONG_SETTLE);
     const view = new WebView();
     await view.switchToFrame(20_000);
-    const cell = await view.findWebElement(By.css('.strip .cell.hatch[title*="demo-cli2"]'));
+    const cell = await view.findWebElement(By.css(`.strip .cell.hatch[title*="${slung[0]}"]`));
     await cell.click();
     await sleep(SETTLE);
     await view.switchBack();
+    await runCommand(workbench, 'Notifications: Clear All Notifications');
     await screenshot('06-slung-bead-ready-to-merge');
     await view.switchToFrame(20_000);
     const merge = await view.findWebElement(By.xpath("//button[normalize-space()='Merge']"));
     await merge.click();
     await view.switchBack();
     await sleep(SETTLE);
-    await screenshot('06-merge-clicked');
-    await waitFor('demo-cli2 to close', () => beadStatus('demo-cli2') === 'closed', 60_000);
+    await waitFor(`${slung[0]} to close`, () => beadStatus(slung[0]) === 'closed', 60_000);
     await sleep(LONG_SETTLE);
     await screenshot('06-merged-and-closed');
   });

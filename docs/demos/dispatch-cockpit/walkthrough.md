@@ -60,28 +60,38 @@ leverage blockers first.
 
 ---
 
-## Step 5 — Plan a batch for the free slots
+## Step 5 — Plan a batch, sling two beads, and see both running
 
 ![Slot planner: a batch of two, held beads, ranked candidates, Sling 2](screenshots/05-slot-planner-batch.png)
 
+![Two sessions in flight: the planner shows both slots in session and 0 free of 2](screenshots/05-two-sessions-in-flight.png)
+
 **What you can do:** the Dispatch panel's Slot planner (bottom of the page) shows "2 free of 2"
-(the capture sets `beadweaver.lite.maxSessions` to 2), the two top-ranked beads as the batch
-(`demo-cli2`, `demo-doc1`), the held beads hatched below, and the ranked candidates with
-Add/Remove. **Sling 2** starts both in parallel, one session each. The capture stops before
-slinging because that launches live Claude sessions; see the lite-v0 and unattended demos for a
-dispatched session running.
+(the capture sets `beadweaver.lite.maxSessions` to 2), the two top-ranked beads as the batch,
+the held beads hatched below, and the ranked candidates with Add/Remove. **Sling 2** starts both
+in parallel, one background session each. Afterwards the planner reads "0 free of 2" with both
+beads shown in session, and the sidebar status bar counts 2/2 sessions.
+
+The sessions in this recording are the scripted stand-in (`scripts/demo/fake-session.js`), not
+Claude: no quota is spent and the run is repeatable. They work for 90 seconds, commit one file in
+the bead's worktree and file a handoff, as a real session would.
 
 ---
 
-## Step 6 — A bead is ready to merge
+## Step 6 — A bead is ready to merge; you merge it; it closes
 
 ![Needs you tree: Ready to merge entry](screenshots/06-needs-you-awaiting-merge.png)
 
 ![Dispatch panel: the awaiting-merge bead with Merge, Open diff and Send back](screenshots/06-awaiting-merge-detail.png)
 
-**What you can do:** when a session finishes and verifies, its bead (`demo-play2`) appears under
-Needs you as "Ready to merge" and in the Dispatch panel as "Awaiting merge", with Merge, Merge…,
-Open diff and Send back… right there. Merging it closes the bead (the merge watcher confirms it).
+![A slung bead, finished and verified, waiting for a merge](screenshots/06-slung-bead-ready-to-merge.png)
+
+![After Merge: the merge toast "merged to main in <sha>" and the bead leaves the held list](screenshots/06-merged-and-closed.png)
+
+**What you can do:** when a session finishes and verifies, its bead appears under Needs you as
+"Ready to merge" and in the Dispatch panel as "Awaiting merge", with Merge, Merge…, Open diff and
+Send back… right there. Click **Merge**: the branch is merged into `main` and the bead closes
+(the capture checks the bead's status in the store, not only the screen).
 
 ---
 
