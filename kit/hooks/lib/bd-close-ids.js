@@ -21,10 +21,19 @@ const BD_SEGMENT = /\bbd(?:\.exe|\.cmd)?\b([^\r\n;&|]*)/gi;
 const BEAD_ID = /^[A-Za-z][A-Za-z0-9_]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /* Flags that consume the following token, which must not be read as an id. */
-const FLAGS_WITH_VALUE = new Set(['-C', '-p', '--reason', '--db', '--project']);
+const FLAGS_WITH_VALUE = new Set(['-C', '-p', '-r', '--reason', '--db', '--project']);
 
 function stripQuotes(token) {
   return token.replace(/^["']|["']$/g, '');
+}
+
+/*
+ * Whitespace split that keeps a quoted run (single or double) inside one
+ * token, so `--reason="see bw-abcd present"` is one flag token instead of a
+ * flag followed by words that could look like bead ids (bw-ewts).
+ */
+function tokenize(text) {
+  return text.match(/(?:[^\s"']+|"[^"]*"?|'[^']*'?)+/g) || [];
 }
 
 /*
@@ -39,7 +48,7 @@ function parseCloseIds(command) {
   BD_SEGMENT.lastIndex = 0;
   let match;
   while ((match = BD_SEGMENT.exec(command)) !== null) {
-    const tokens = match[1].trim().split(/\s+/).filter(Boolean);
+    const tokens = tokenize(match[1]);
     if (tokens[0] !== 'close') continue;
 
     for (let i = 1; i < tokens.length; i++) {

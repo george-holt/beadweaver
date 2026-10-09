@@ -337,6 +337,19 @@ function main() {
       assert.strictEqual(bead.close_reason, 'first close reason', 'bd close on a closed Bead must not overwrite close_reason');
     });
 
+    // bw-ewts: ids named inside a quoted --reason are prose, not close targets.
+    record('16b. closing an open Bead with a --reason naming a closed Bead is allowed', () => {
+      const closedB = createBead(sandbox, 'Already-closed cited bead', 'decision');
+      runBd(['close', closedB, '--reason=first'], { cwd: sandbox });
+      const openA = createBead(sandbox, 'Open decision', 'decision');
+
+      assertAllowed(runGuard(`bd close ${openA} --reason="see ${closedB} present in the tree"`, sandbox), 'double-quoted reason');
+      assertAllowed(runGuard(`bd close ${openA} --reason='see ${closedB} present'`, sandbox), 'single-quoted reason');
+      assertAllowed(runGuard(`bd close ${openA} --reason "see ${closedB} present"`, sandbox), 'space-separated reason');
+      assertAllowed(runGuard(`bd close ${openA} -r "see ${closedB} present"`, sandbox), 'short flag');
+      assertDenied(runGuard(`bd close ${closedB} --reason="see ${openA}"`, sandbox)); // real target still denied
+    });
+
     // bw-rdcs.7: a squash merge never makes the branch tip an ancestor, so a
     // recorded merge commit (generic `merged_commit` metadata) must count.
     function squashMergeToMaster(id) {
