@@ -11,14 +11,15 @@ const LINGER_SECONDS = 90;
 
 function buildCaptureSettings(root) {
   const fake = path.join(root, 'scripts', 'demo', 'fake-session.js').replaceAll(path.sep, '/');
+  const log = path.join(root, '.demo-vscode').replaceAll(path.sep, '/');
   return {
     'window.newWindowDimensions': 'maximized',
     'window.restoreWindows': 'none',
-    'beadweaver.lite.sessionCommand': `node "${fake}" {id} --linger ${LINGER_SECONDS}; exit`,
+    // spawn(command, { shell: true }) in src/dispatch/processRunner.ts: cmd.exe on Windows, so plain redirection, no `;` or cmdlets.
+    'beadweaver.lite.sessionCommand': `node "${fake}" {id} --linger ${LINGER_SECONDS} >> "${log}/session-{id}.log" 2>&1`,
     'beadweaver.lite.verifyCommands': ['python -m pytest -q'],
     'beadweaver.lite.maxSessions': 2,
-    'terminal.integrated.defaultProfile.windows': 'PowerShell',
-  };
+      };
 }
 
 if (require.main === module) {
