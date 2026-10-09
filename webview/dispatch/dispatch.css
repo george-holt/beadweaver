@@ -732,6 +732,15 @@ ul {
 .graph-head .capstone {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The epic description is clamped to two lines; the full text is the box's title (hover) and the inspector. */
+.capstone-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .show-done {

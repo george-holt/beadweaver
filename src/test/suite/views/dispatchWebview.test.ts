@@ -105,3 +105,26 @@ suite('the codicon font ships with the webviews', () => {
     });
   }
 });
+
+suite('the Dispatch page: the graph capstone box keeps its text inside its outline (bw-hshj)', () => {
+  const rule = (selector: string) => {
+    const m = css().match(new RegExp(String.raw`(?:^|\n)${selector.replace(/[.]/g, '\\.')}\s*\{([^}]*)\}`));
+    return m?.[1] ?? '';
+  };
+
+  test('long unbroken tokens (footprint globs, ids) wrap inside the box', () => {
+    assert.match(rule('.graph-head .capstone'), /overflow-wrap:\s*anywhere/);
+  });
+
+  test('the epic description is clamped to a few lines, not rendered in full', () => {
+    const r = rule('.capstone-text');
+    assert.match(r, /-webkit-line-clamp:\s*\d/);
+    assert.match(r, /overflow:\s*hidden/);
+  });
+
+  test('graph.tsx puts the description in the clamped element; the full text stays on the title attribute', () => {
+    const tsx = fs.readFileSync(path.join(PAGE, 'graph.tsx'), 'utf8');
+    assert.match(tsx, /class="meta capstone-text"/);
+    assert.match(tsx, /title=\{graph\.epic\.capstone\}/);
+  });
+});

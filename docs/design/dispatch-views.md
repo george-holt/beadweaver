@@ -273,6 +273,15 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
   it (`● IN SESSION`, `ELIGIBLE · #3`).
 - **Fonts.** Map to `--vscode-font-family` / `--vscode-editor-font-family`, as the handoff says.
 
+### The graph capstone box (bw-hshj)
+
+The box above the Graph tab (epic title, id, first description line, Critical path toggle) is sized by content, not by a
+fixed fraction of the view: it is a flex child of `.graph-head` (`flex: 1; min-width: 0`), so it is never wider than the
+centre pane. The epic description is **clamped to two lines** (`.capstone-text`, `-webkit-line-clamp: 2`) and the box sets
+`overflow-wrap: anywhere`, so long unbroken tokens (footprint globs, ids) wrap inside the border at any pane width. The
+full text is the box's `title` (hover) and is in the inspector's details. Tests: `dispatchWebview.test.ts`.
+Not yet done: before/after screenshots in bw-demo.
+
 ### Context menus on beads
 
 Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (list, graph tiles, planner,

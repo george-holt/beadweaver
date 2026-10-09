@@ -327,7 +327,7 @@ export function BeadGraph({ graph, onSelect }: { graph: GraphView; onSelect: Sel
         {graph.epic ? (
           <div class="capstone" title={graph.epic.capstone} {...contextProps(graph.epic.id, undefined)}>
             <b>{graph.epic.title}</b> <span class="meta">{graph.epic.id}</span>
-            {graph.epic.capstone ? <span class="meta"> {graph.epic.capstone}</span> : null}
+            {graph.epic.capstone ? <span class="meta capstone-text">{graph.epic.capstone}</span> : null}
             {graph.criticalPath.length > 0 && (
               <button class="secondary critical-toggle" aria-pressed={showCritical} onClick={() => setShowCritical(!showCritical)}>
                 Critical path
