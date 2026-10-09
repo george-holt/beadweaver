@@ -20,7 +20,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | Ready-work view (`bd ready`) | `bw-1vx.4` | 1vx.2 |
 | Issue detail panel | `bw-1vx.5` | 1vx.2 |
 | Create / update / close issues *(built)* | `bw-1vx.6` | 1vx.2 |
-| Demo of the user-visible result (epic rule) | `bw-1vx.7` | 1vx.3–1vx.6 |
+| Demo of the user-visible result (epic rule) *(built: [docs/demos/beads-ui](../demos/beads-ui/walkthrough.md), `npm run demo:beads-ui`)* | `bw-1vx.7` | 1vx.3–1vx.6 |
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.
