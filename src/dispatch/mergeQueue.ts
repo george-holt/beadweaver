@@ -19,6 +19,8 @@ export interface QueueGit {
   /** Squash `branch` onto main with `message`, push main, and move local main; on `ok: false` main is untouched everywhere. */
   land(branch: string, message: string): Promise<LandResult>;
   isOnMain(commit: string): Promise<boolean>;
+  /** The checkout at `dir` has uncommitted or untracked changes (removeWorktree would discard them); false when `dir` is gone. */
+  worktreeDirty(dir: string): Promise<boolean>;
   removeWorktree(dir: string): Promise<void>;
   /** Delete the branch locally and on origin; absent branches are fine. */
   removeBranch(branch: string): Promise<void>;
@@ -73,6 +75,58 @@ export class MergeQueue {
     })();
     this.running = run;
     return run;
+  }
+
+  /** True while a pass is running (or queued behind one). */
+  busy(): boolean {
+    return this.running !== undefined;
+  }
+
+  /** What the reconciler needs to decide a cleanup retry for a closed `dispatch-cleanup-pending` bead (bw-rzuv.4). */
+  async cleanupFacts(issue: Issue): Promise<{ mergedOnMain: boolean; worktreeDirty: boolean }> {
+    const { git } = this.deps;
+    const commit = text(issue.metadata?.[META_MERGED_COMMIT]);
+    const dir = text(issue.metadata?.git_worktree_path);
+    return {
+      mergedOnMain: commit !== '' && (await git.isOnMain(commit)),
+      worktreeDirty: dir !== '' && (await git.worktreeDirty(dir)),
+    };
+  }
+
+  /**
+   * Finish a cleanup an earlier pass could not: remove the worktree and branch (the same `cleanup` the pass
+   * uses), then drop `dispatch-cleanup-pending`. Throws, leaving the label, when a pass is running, the commit
+   * is not on main, the worktree has changes (removal is `--force`), or the removal fails again.
+   */
+  async retryCleanup(id: string): Promise<void> {
+    if (this.busy()) {
+      throw new Error(`${id}: the merge queue is running a pass; cleanup retried later`);
+    }
+    const { backend } = this.deps;
+    const issue = await backend.show(id);
+    if (issue.status !== 'closed' || !(issue.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
+      return;
+    }
+    const facts = await this.cleanupFacts(issue);
+    if (!facts.mergedOnMain) {
+      throw new Error(`${id}: merged_commit is missing or not on main; nothing removed`);
+    }
+    if (facts.worktreeDirty) {
+      throw new Error(`${id}: its worktree has uncommitted or untracked changes; nothing removed`);
+    }
+    await this.cleanup(issue);
+    await backend.removeLabel(id, LABEL_CLEANUP_PENDING);
+  }
+
+  /** Remove the bead's worktree and branch. The one implementation, shared by `finish` and `retryCleanup`. */
+  private async cleanup(issue: Issue): Promise<void> {
+    const { git } = this.deps;
+    const dir = text(issue.metadata?.git_worktree_path);
+    const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
+    if (dir !== '') {
+      await git.removeWorktree(dir);
+    }
+    await git.removeBranch(branch);
   }
 
   private async pass(issues: readonly Issue[]): Promise<QueueOutcome[]> {
@@ -137,20 +191,15 @@ export class MergeQueue {
 
   /** The commit is on main and recorded: close, then clean up. Cleanup failure only labels the closed bead. */
   private async finish(issue: Issue, commit: string): Promise<QueueOutcome> {
-    const { backend, git } = this.deps;
+    const { backend } = this.deps;
     const id = issue.id;
     if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
       await backend.setMetadata(id, META_MERGED_COMMIT, commit);
     }
     await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);
     await backend.removeLabel(id, LABEL_MERGING);
-    const dir = text(issue.metadata?.git_worktree_path);
-    const branch = text(issue.metadata?.git_branch) || `bead/${id}`;
     try {
-      if (dir !== '') {
-        await git.removeWorktree(dir);
-      }
-      await git.removeBranch(branch);
+      await this.cleanup(issue);
     } catch (e) {
       await backend.addLabel(id, LABEL_CLEANUP_PENDING);
       return { kind: 'cleanup-pending', id, commit, message: e instanceof Error ? e.message : String(e) };

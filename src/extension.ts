@@ -453,7 +453,30 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Bring a bead's labels and status in line with its durable facts when an event was missed (docs/design/conventions.md#reconcile-lite).
   // Started after adopt() and the first claudeSessions.refresh(): the first pass is the first sighting, so nothing acts within the grace of activation.
+  // The merge queue is built later (it needs the bead backend helpers below); the reconciler reaches it through this.
+  let reconcileQueue: MergeQueue | undefined;
+  const queuePort = (): MergeQueue => {
+    if (!reconcileQueue) {
+      throw new Error('the merge queue is not ready');
+    }
+    return reconcileQueue;
+  };
   const reconciler = new Reconciler({
+    queue: {
+      busy: () => reconcileQueue?.busy() ?? true,
+      process: async (issues) => {
+        const outcomes = await queuePort().process(issues);
+        if (outcomes.length > 0) {
+          source.requestRefresh();
+        }
+        return outcomes;
+      },
+      cleanupFacts: (issue) => queuePort().cleanupFacts(issue),
+      retryCleanup: async (id) => {
+        await queuePort().retryCleanup(id);
+        source.requestRefresh();
+      },
+    },
     list: () => source.get(),
     show: async (id) => {
       const backend = getRealBackend();
@@ -534,6 +557,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     (m) => void vscode.window.showWarningMessage(m),
   );
   // The merge queue (bw-rdcs.6): the only thing that lands work on main. Resolved per call like the watcher's git.
+  const reportedQueueErrors = new Set<string>();
   const mergeQueue = new MergeQueue({
     backend: {
       show: (id) => requireRealBackend().show(id),
@@ -545,6 +569,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     git: {
       land: (branch, message) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').land(branch, message),
       isOnMain: (commit) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').isOnMain(commit),
+      worktreeDirty: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').worktreeDirty(dir),
       removeWorktree: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeWorktree(dir),
       removeBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
     },
@@ -555,8 +580,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     get commands() {
       return verifyCommands();
     },
-    report: (m) => void vscode.window.showInformationMessage(m),
+    // The reconciler re-runs a failed pass every tick (bw-rzuv.4): tell the human about a failure once, not every minute.
+    report: (m) => {
+      if (m.startsWith('Merge queue:')) {
+        if (reportedQueueErrors.has(m)) {
+          return;
+        }
+        reportedQueueErrors.add(m);
+      }
+      void vscode.window.showInformationMessage(m);
+    },
   });
+  reconcileQueue = mergeQueue;
   const checkMerges = async () => {
     try {
       const issues = await source.get();

@@ -134,6 +134,14 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
       return (await run(repo, ['merge-base', '--is-ancestor', commit, mainRef])).code === 0;
     },
 
+    async worktreeDirty(dir) {
+      if (!(await fs.stat(dir).then(() => true, () => false))) {
+        return false;
+      }
+      const status = await run(dir, ['status', '--porcelain', '--untracked-files=all']);
+      return status.code !== 0 || status.stdout !== ''; // unreadable counts as dirty: removal is --force
+    },
+
     async removeWorktree(dir) {
       if (await fs.stat(dir).then(() => true, () => false)) {
         await must(repo, ['worktree', 'remove', '--force', dir]);

@@ -6,6 +6,7 @@
 
 import { Issue } from '../backend/types';
 import {
+  LABEL_CLEANUP_PENDING,
   LABEL_FAILED,
   LABEL_HUMAN,
   LABEL_MERGING,
@@ -17,10 +18,11 @@ import {
   LABEL_VERIFYING,
   META_DISPATCH_STARTED_AT,
   META_HANDOFF_AT,
+  META_MERGED_COMMIT,
   META_VERIFY,
 } from './conventions';
 
-export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'none';
+export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'none';
 
 export interface Proposal {
   kind: ReconcileKind;
@@ -38,6 +40,12 @@ export interface ReconcileFacts {
   notLiveSinceMs?: number;
   now: number;
   graceMs: number;
+  /** Cleanup-pending beads only (bw-rzuv.4): the bead's merged_commit is on main. Undefined when not gathered. */
+  mergedOnMain?: boolean;
+  /** Cleanup-pending beads only: its worktree has uncommitted or untracked changes. Undefined when not gathered. */
+  worktreeDirty?: boolean;
+  /** A merge-queue pass is running now. */
+  queueBusy?: boolean;
 }
 
 /** A handoff's `outcome` values (verify.ts OUTCOMES). */
@@ -75,10 +83,34 @@ function handoffFollowsVerify(meta: Record<string, unknown>): boolean {
 
 const skip = (kind: ReconcileKind, reason: string): Proposal => ({ kind, mode: 'skip', reason });
 
+/**
+ * R3: a merged bead whose worktree/branch removal failed. The queue's own cleanup is retried once the commit
+ * is on main, the queue is idle and the worktree holds nothing uncommitted (removal is `git worktree remove --force`).
+ */
+function retryCleanup(issue: Issue, facts: ReconcileFacts): Proposal {
+  const kind = 'retry-cleanup';
+  if (text(issue.metadata?.[META_MERGED_COMMIT]) === '') {
+    return skip(kind, 'no merged_commit recorded: nothing proves the work is on main');
+  }
+  if (facts.queueBusy) {
+    return skip(kind, 'a merge-queue pass is running');
+  }
+  if (facts.mergedOnMain === undefined || facts.worktreeDirty === undefined) {
+    return skip(kind, 'git facts not gathered');
+  }
+  if (!facts.mergedOnMain) {
+    return skip(kind, 'merged_commit is not on main');
+  }
+  if (facts.worktreeDirty) {
+    return skip(kind, 'worktree has uncommitted or untracked changes; removing it would discard them');
+  }
+  return { kind, mode: 'auto', reason: 'merged to main, worktree clean: retry the queue cleanup' };
+}
+
 export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   const labels = issue.labels ?? [];
   if (issue.status === 'closed') {
-    return skip('none', 'closed');
+    return labels.includes(LABEL_CLEANUP_PENDING) ? retryCleanup(issue, facts) : skip('none', 'closed');
   }
   if (labels.includes(LABEL_HUMAN)) {
     return skip('none', "dispatch-human is the human's");

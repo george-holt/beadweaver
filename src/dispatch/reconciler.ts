@@ -8,7 +8,8 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_RETRYING, LABEL_RUNNING } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
+import { QueueOutcome } from './mergeQueue';
 import { Proposal, reconcileBead } from './reconcile';
 
 /**
@@ -40,7 +41,17 @@ export class InFlightGuard {
   }
 }
 
+/** The merge queue as the reconciler sees it (bw-rzuv.4); `MergeQueue` satisfies it. */
+export interface ReconcileQueue {
+  busy(): boolean;
+  process(issues: readonly Issue[]): Promise<QueueOutcome[]>;
+  cleanupFacts(issue: Issue): Promise<{ mergedOnMain: boolean; worktreeDirty: boolean }>;
+  retryCleanup(id: string): Promise<void>;
+}
+
 export interface ReconcilerPorts {
+  /** Absent: the system-owned dead ends are not reconciled. */
+  queue?: ReconcileQueue;
   list(): Promise<readonly Issue[]>;
   show(id: string): Promise<Issue>;
   /** The ids with a live session now (terminals plus Claude Code's session files). */
@@ -88,6 +99,7 @@ export class Reconciler {
   private readonly lastProposal = new Map<string, string>();
   private readonly backoff = new Map<string, Backoff>();
   private offered = new Map<string, string>();
+  private readonly lastOutcome = new Map<string, string>();
 
   constructor(
     private readonly ports: ReconcilerPorts,
@@ -149,8 +161,10 @@ export class Reconciler {
       this.passed = true;
       this.ports.log(`reconcile: first pass over ${issues.length} beads`);
     }
+    issues = await this.runQueue(issues);
     const now = this.ports.now();
     const live = this.ports.live(issues);
+    const cleanup = await this.cleanupFactsFor(issues);
     const present = new Set(issues.map((i) => i.id));
     for (const map of [this.notLiveSince, this.lastProposal, this.backoff] as Map<string, unknown>[]) {
       for (const id of [...map.keys()]) {
@@ -174,7 +188,7 @@ export class Reconciler {
 
     const offers = new Map<string, string>();
     for (const issue of issues) {
-      const proposal = this.propose(issue, live, now);
+      const proposal = this.propose(issue, live, now, cleanup.get(issue.id));
       this.report(issue.id, proposal);
       if (proposal.mode === 'offer') {
         offers.set(issue.id, proposal.reason);
@@ -186,6 +200,65 @@ export class Reconciler {
     this.setOffers(offers);
   }
 
+  /**
+   * Hand the snapshot to the merge queue when a bead is `dispatch-merging` (bw-rzuv.4): a pass that threw keeps the
+   * label and nothing else retries it between snapshot changes. The queue serialises itself and recovers from
+   * `merged_commit`. Each outcome is logged once per change. Returns the snapshot to evaluate (re-read if the queue acted).
+   */
+  private async runQueue(issues: readonly Issue[]): Promise<readonly Issue[]> {
+    const queue = this.ports.queue;
+    if (!queue || !issues.some((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING))) {
+      this.lastOutcome.clear();
+      return issues;
+    }
+    let outcomes: QueueOutcome[];
+    try {
+      outcomes = await queue.process(issues);
+    } catch (err) {
+      this.ports.log(`reconcile: merge queue pass failed: ${err instanceof Error ? err.message : String(err)}`);
+      return issues;
+    }
+    const seen = new Map<string, string>();
+    for (const o of outcomes) {
+      const key = JSON.stringify(o);
+      seen.set(o.id, key);
+      if (this.lastOutcome.get(o.id) !== key) {
+        this.ports.log(`${o.id}: merge queue: ${o.kind}${'message' in o ? ` - ${o.message}` : 'reason' in o ? ` - ${o.reason}` : ''}`);
+      }
+    }
+    this.lastOutcome.clear();
+    for (const [id, key] of seen) {
+      this.lastOutcome.set(id, key);
+    }
+    if (outcomes.length === 0) {
+      return issues;
+    }
+    try {
+      return await this.ports.list();
+    } catch {
+      return issues;
+    }
+  }
+
+  /** Git facts for each closed `dispatch-cleanup-pending` bead; a bead whose facts cannot be read is left out (the rule skips it). */
+  private async cleanupFactsFor(issues: readonly Issue[]): Promise<Map<string, { mergedOnMain: boolean; worktreeDirty: boolean }>> {
+    const out = new Map<string, { mergedOnMain: boolean; worktreeDirty: boolean }>();
+    const queue = this.ports.queue;
+    if (!queue) {
+      return out;
+    }
+    for (const i of issues) {
+      if (i.status === 'closed' && (i.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
+        try {
+          out.set(i.id, await queue.cleanupFacts(i));
+        } catch (err) {
+          this.ports.log(`${i.id}: could not read cleanup facts: ${(err as Error).message}`);
+        }
+      }
+    }
+    return out;
+  }
+
   private setOffers(next: Map<string, string>): void {
     const same = next.size === this.offered.size && [...next.keys()].every((id) => this.offered.has(id));
     this.offered = next;
@@ -194,8 +267,11 @@ export class Reconciler {
     }
   }
 
-  private propose(issue: Issue, live: ReadonlySet<string>, now: number): Proposal {
+  private propose(issue: Issue, live: ReadonlySet<string>, now: number, cleanup?: { mergedOnMain: boolean; worktreeDirty: boolean }): Proposal {
     return reconcileBead(issue, {
+      mergedOnMain: cleanup?.mergedOnMain,
+      worktreeDirty: cleanup?.worktreeDirty,
+      queueBusy: this.ports.queue?.busy() ?? false,
       live: live.has(issue.id),
       verifyInFlight: this.ports.isInFlight(issue.id),
       notLiveSinceMs: this.notLiveSince.get(issue.id),
@@ -238,7 +314,8 @@ export class Reconciler {
       this.fail(seen, `could not re-read: ${(err as Error).message}`);
       return;
     }
-    const again = this.propose(fresh, this.ports.live(issues.map((i) => (i.id === id ? fresh : i))), this.ports.now());
+    const freshCleanup = (await this.cleanupFactsFor([fresh])).get(id);
+    const again = this.propose(fresh, this.ports.live(issues.map((i) => (i.id === id ? fresh : i))), this.ports.now(), freshCleanup);
     if (again.mode !== 'auto' || again.kind !== proposal.kind) {
       this.ports.log(`${id}: ${proposal.kind} not applied: on re-read it is ${again.kind} | ${again.mode} | ${again.reason}`);
       return;
@@ -253,6 +330,8 @@ export class Reconciler {
           this.fail(after, 'the session end left it dispatch-running (verify did not run or did not finish)');
           return;
         }
+      } else if (proposal.kind === 'retry-cleanup') {
+        await this.ports.queue?.retryCleanup(id);
       } else {
         await this.ports.setStatus(id, 'in_progress');
       }

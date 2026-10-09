@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { InFlightGuard, Reconciler, ReconcilerPorts } from '../../../dispatch/reconciler';
+import { QueueOutcome } from '../../../dispatch/mergeQueue';
+import { InFlightGuard, Reconciler, ReconcilerPorts, ReconcileQueue } from '../../../dispatch/reconciler';
 
 const GRACE = 120_000;
 const MIN = 60_000;
@@ -315,6 +316,103 @@ suite('Reconciler', () => {
       await rec.check();
       await rec.check();
       assert.deepStrictEqual(changes, [['bw-a']]);
+    });
+  });
+
+  suite('system-owned dead ends (bw-rzuv.4)', () => {
+    const pending = (over: Partial<Issue> = {}): Issue =>
+      running({ id: 'bw-c', status: 'closed', labels: ['dispatch-cleanup-pending'], metadata: { merged_commit: 'abc', git_worktree_path: 'C:/wt/bw-c' }, ...over });
+    const merging = (): Issue => running({ id: 'bw-m', labels: ['dispatch-merging'] });
+
+    function withQueue(beads: Issue[], q: Partial<ReconcileQueue> = {}) {
+      const r = rig(beads);
+      const qcalls: string[] = [];
+      const queue: ReconcileQueue = {
+        busy: () => false,
+        process: async (issues) => {
+          qcalls.push(`process ${issues.map((i) => i.id).join(',')}`);
+          return [];
+        },
+        cleanupFacts: async () => ({ mergedOnMain: true, worktreeDirty: false }),
+        retryCleanup: async (id) => {
+          qcalls.push(`cleanup ${id}`);
+          const b = beads.find((x) => x.id === id) as Issue;
+          b.labels = (b.labels ?? []).filter((l) => l !== 'dispatch-cleanup-pending');
+        },
+        ...q,
+      };
+      (r.rec as unknown as { ports: ReconcilerPorts }).ports.queue = queue;
+      return { ...r, qcalls };
+    }
+
+    test('a cleanup-pending bead merged on main has its cleanup retried and the label dropped', async () => {
+      const { rec, beads, qcalls, calls } = withQueue([pending()]);
+      await rec.check();
+      assert.deepStrictEqual(qcalls, ['cleanup bw-c']);
+      assert.deepStrictEqual(beads[0].labels, []);
+      assert.ok(calls.some((c) => c.startsWith('note bw-c') && c.includes('retry-cleanup')));
+      await rec.check();
+      assert.deepStrictEqual(qcalls, ['cleanup bw-c'], 'idempotent: nothing more once the label is gone');
+    });
+
+    test('a dirty worktree is skipped and the reason logged once', async () => {
+      const { rec, qcalls, logs } = withQueue([pending()], { cleanupFacts: async () => ({ mergedOnMain: true, worktreeDirty: true }) });
+      await rec.check();
+      await rec.check();
+      assert.deepStrictEqual(qcalls, []);
+      assert.strictEqual(logs.filter((l) => /bw-c.*retry-cleanup.*skip.*uncommitted or untracked/.test(l)).length, 1);
+    });
+
+    test('nothing runs while a merge-queue pass is running', async () => {
+      const { rec, qcalls } = withQueue([pending(), merging()], { busy: () => true });
+      await rec.check();
+      assert.deepStrictEqual(qcalls.filter((c) => c.startsWith('cleanup')), []);
+    });
+
+    test('a failed cleanup retry backs off and the label stays', async () => {
+      const { rec, beads, logs } = withQueue([pending()], {
+        retryCleanup: async () => {
+          throw new Error('branch is locked');
+        },
+      });
+      await rec.check();
+      assert.deepStrictEqual(beads[0].labels, ['dispatch-cleanup-pending']);
+      assert.match(logs.join('\n'), /bw-c: apply failed.*branch is locked/);
+    });
+
+    test('a dispatch-merging bead is handed to the queue on every check, with no snapshot change', async () => {
+      const { rec, qcalls } = withQueue([merging()]);
+      await rec.check();
+      await rec.check();
+      assert.deepStrictEqual(qcalls, ['process bw-m', 'process bw-m']);
+    });
+
+    test('the queue is not called when no bead is dispatch-merging', async () => {
+      const { rec, qcalls } = withQueue([running()]);
+      await rec.check();
+      assert.deepStrictEqual(qcalls, []);
+    });
+
+    test('each queue outcome is logged once per change', async () => {
+      const out: QueueOutcome[] = [{ kind: 'error', id: 'bw-m', message: 'bd exploded' }];
+      const { rec, logs } = withQueue([merging()], { process: async () => out });
+      await rec.check();
+      await rec.check();
+      assert.strictEqual(logs.filter((l) => l.includes('bw-m') && l.includes('bd exploded')).length, 1);
+      out[0] = { kind: 'error', id: 'bw-m', message: 'something else' };
+      await rec.check();
+      assert.strictEqual(logs.filter((l) => l.includes('something else')).length, 1);
+    });
+
+    test('a throwing queue pass is logged and does not stop the reconcile pass', async () => {
+      const { rec, logs, qcalls } = withQueue([merging(), pending()], {
+        process: async () => {
+          throw new Error('queue broke');
+        },
+      });
+      await rec.check();
+      assert.match(logs.join('\n'), /queue broke/);
+      assert.deepStrictEqual(qcalls, ['cleanup bw-c']);
     });
   });
 });

@@ -218,3 +218,42 @@ suite('reconcileBead R2status-matches-label', () => {
     assert.strictEqual(p.kind, 'none');
   });
 });
+
+suite('reconcileBead R3 retry-cleanup (bw-rzuv.4)', () => {
+  const closed = (over: Partial<Issue> = {}) =>
+    bead(['dispatch-cleanup-pending'], { status: 'closed', metadata: { merged_commit: 'abc123', git_worktree_path: 'C:/wt/bw-a', git_branch: 'bead/bw-a' }, ...over });
+  const ready = { mergedOnMain: true, worktreeDirty: false, queueBusy: false };
+
+  test('closed, cleanup-pending, merged_commit on main, clean, queue idle: auto', () => {
+    const p = reconcileBead(closed(), facts(ready));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'retry-cleanup', mode: 'auto' });
+  });
+
+  test('a dirty worktree is skipped, and the reason says why', () => {
+    const p = reconcileBead(closed(), facts({ ...ready, worktreeDirty: true }));
+    assert.strictEqual(p.kind, 'retry-cleanup');
+    assert.strictEqual(p.mode, 'skip');
+    assert.match(p.reason, /uncommitted or untracked/);
+  });
+
+  test('never while a merge-queue pass is running', () => {
+    const p = reconcileBead(closed(), facts({ ...ready, queueBusy: true }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'retry-cleanup', mode: 'skip' });
+    assert.match(p.reason, /merge-queue pass is running/);
+  });
+
+  test('merged_commit missing or not on main: skip', () => {
+    assert.strictEqual(reconcileBead(closed({ metadata: {} }), facts(ready)).mode, 'skip');
+    const p = reconcileBead(closed(), facts({ ...ready, mergedOnMain: false }));
+    assert.strictEqual(p.mode, 'skip');
+    assert.match(p.reason, /not on main/);
+  });
+
+  test('facts not gathered (undefined): skip, never auto', () => {
+    assert.strictEqual(reconcileBead(closed(), facts()).mode, 'skip');
+  });
+
+  test('a closed bead without the label: nothing', () => {
+    assert.strictEqual(reconcileBead(closed({ labels: [] }), facts(ready)).kind, 'none');
+  });
+});

@@ -312,4 +312,62 @@ suite('MergeQueue (scratch repo + local bare origin)', function () {
     const out = await queueFor(backend).process([...backend.all.values()]);
     assert.deepStrictEqual(out, []);
   });
+
+  suite('retryCleanup (bw-rzuv.4)', () => {
+    /** A bead merged by the queue whose cleanup failed once: closed, cleanup-pending, merged_commit on main. */
+    async function pendingBead(id: string) {
+      const wt = makeBead(id, `${id}.txt`);
+      const backend = memoryBackend([bead(id, wt)]);
+      const real = gitQueueGit(repo);
+      let fail = true;
+      const q = new MergeQueue({
+        backend,
+        git: { ...real, removeWorktree: async (d) => (fail ? Promise.reject(new Error('locked')) : real.removeWorktree(d)) },
+        workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+        commands: PASS,
+      });
+      const out = await q.process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'cleanup-pending');
+      fail = false;
+      return { q, backend, wt, id };
+    }
+
+    test('removes the worktree and branch through the queue cleanup and drops the label', async () => {
+      const { q, backend, wt, id } = await pendingBead('bw-p');
+      await q.retryCleanup(id);
+      assert.strictEqual(fs.existsSync(wt), false);
+      assert.strictEqual(git(repo, 'branch', '--list', `bead/${id}`), '');
+      assert.deepStrictEqual((backend.all.get(id) as Issue).labels, []);
+    });
+
+    test('cleanupFacts: merged and clean, then dirty after an untracked file appears', async () => {
+      const { q, backend, wt, id } = await pendingBead('bw-d');
+      const issue = backend.all.get(id) as Issue;
+      assert.deepStrictEqual(await q.cleanupFacts(issue), { mergedOnMain: true, worktreeDirty: false });
+      fs.writeFileSync(path.join(wt, 'scratch.txt'), 'x');
+      assert.deepStrictEqual(await q.cleanupFacts(issue), { mergedOnMain: true, worktreeDirty: true });
+    });
+
+    test('refuses a dirty worktree and leaves the label', async () => {
+      const { q, backend, wt, id } = await pendingBead('bw-e');
+      fs.writeFileSync(path.join(wt, 'scratch.txt'), 'x');
+      await assert.rejects(q.retryCleanup(id), /uncommitted or untracked/);
+      assert.ok(fs.existsSync(wt));
+      assert.deepStrictEqual((backend.all.get(id) as Issue).labels, ['dispatch-cleanup-pending']);
+    });
+
+    test('refuses while a pass is running', async () => {
+      const { q, id } = await pendingBead('bw-f');
+      (q as unknown as { running: Promise<unknown> }).running = new Promise(() => undefined);
+      assert.strictEqual(q.busy(), true);
+      await assert.rejects(q.retryCleanup(id), /merge queue/);
+    });
+
+    test('a worktree that is already gone still cleans up and drops the label', async () => {
+      const { q, backend, wt, id } = await pendingBead('bw-g');
+      git(repo, 'worktree', 'remove', '--force', wt);
+      await q.retryCleanup(id);
+      assert.deepStrictEqual((backend.all.get(id) as Issue).labels, []);
+    });
+  });
 });

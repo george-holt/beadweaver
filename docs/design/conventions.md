@@ -35,7 +35,7 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 | Awaiting merge | in_progress | `dispatch-needs-merge` | yes | no | the human merges (→ merging) or *Send back…* with new instructions (resumes the session → running; verify runs again on exit) |
 | Merging | in_progress | `dispatch-merging` | yes | no | the merge queue squash-merges it, or fails it back to the session (→ retrying, then failed) |
 | Human-owned | in_progress | `dispatch-human` | yes | no | human finishes, or *Hand back to system* (→ running, verify runs on the worktree) or *Set aside…* |
-| Merged, cleanup pending | closed | `dispatch-cleanup-pending` | no | no | the worktree and branch are removed, then the label is dropped |
+| Merged, cleanup pending | closed | `dispatch-cleanup-pending` | no | no | the reconciler's R3 retries the queue's cleanup (worktree, then branch) once `merged_commit` is on `main`, the queue is idle and the worktree is clean, then drops the label ([Reconcile](#reconcile-lite-bw-rzuv1)) |
 | Merged | closed | — | released | no | terminal |
 | Won't do | closed | — | released | no | terminal: *Set aside…* "never really wanted this", reason in the close reason |
 
@@ -398,7 +398,7 @@ is verified, and retried, only when the bead is next seen by a running extension
 
 ## Reconcile (lite) (bw-rzuv.1)
 
-*(Built: R1 and R2 below, with the freshness stamps (bw-rzuv.2) and the first offer, bw-rzuv.3. Not built: the remaining offers, bw-rzuv.4 and .5.)*
+*(Built: R1 and R2 below, with the freshness stamps (bw-rzuv.2), the first offer, bw-rzuv.3, and the system-owned dead ends, bw-rzuv.4. Not built: the remaining offers, bw-rzuv.5.)*
 
 A bead's state is the durable facts about it (status, labels, metadata) plus whether a session is alive. Events
 move it on (a session exits, verify finishes), and an event is missed whenever the host is not there: a window
@@ -412,6 +412,8 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 | R1 `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not closed; no live session; no session end in flight; not live for at least the grace; `outcome` is `done`, `blocked` or `needs-input`; the handoff is fresh: `handoff_at` >= `dispatch_started_at` (or, for a bead with no `dispatch_started_at`, no `verify` key, or `handoff_at` >= the `verify` record's `at`; an unparseable record is stale); `git_worktree_path` set | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` | auto |
 | R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `verifying`, `needs-input`, `failed`, `needs-merge`, `merging`, `queued`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
 | R1 offer `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not live past the grace, no session end in flight, and no fresh handoff (no `outcome`, or one written before the session started) | none applied; Needs You shows **Ended without a handoff** (below) | **offer** |
+| R3 `retry-cleanup` | closed, `dispatch-cleanup-pending`, `merged_commit` set and on `main` (`QueueGit.isOnMain`), no merge-queue pass running, worktree has no uncommitted or untracked files | `MergeQueue.retryCleanup`: the queue's own `cleanup` (`removeWorktree`, `removeBranch`), then the label is dropped | auto |
+| R3 skip `retry-cleanup` | as R3 but a pass is running, `merged_commit` missing or not on `main`, or the worktree is dirty (`removeWorktree` is `--force`, so it would discard the files) | none; the reason is logged once | skip |
 | (anything else) | `within grace`, `live session`, `verify in flight`, `no git_worktree_path`, `dispatch-human`, `dispatch-merging` | none; the reason is logged | skip |
 
 `dispatch-human` is the human's: no rule touches a bead carrying it (an open bead with only `dispatch-human` is
@@ -436,6 +438,12 @@ skipped, `dispatch-human is the human's`), and `dispatch-merging` never gets R1.
   the session, so the bead is never left silent), **Relaunch** (running only), **Connect…**, **Set aside…** (allowed for a
   dead retrying bead, which is otherwise the system's). A bead carrying more than one `dispatch-*` label (`labelConflict`)
   is a **Label conflict** entry with *Open Bead*. Both kinds are in `notifyOn`'s enum; `ended-no-handoff` is in its default.
+- **The merge queue is driven from the tick (bw-rzuv.4).** A `dispatch-merging` bead whose pass threw (`error`
+  outcome) keeps its label, and the snapshot only changes when the bead data does, so the 60 s tick calls
+  `MergeQueue.process(snapshot)` whenever any non-closed bead is `dispatch-merging`. The queue serialises itself
+  (one pass, one trailing) and recovers from `merged_commit` (it never squashes a recorded, landed commit twice), so
+  the extra call is safe. Each outcome is logged once per change; the extension shows a `Merge queue:` failure popup
+  once per distinct message, not once a minute. Cleanup facts are read only for cleanup-pending beads.
 - **Backoff.** An apply that leaves the bead `dispatch-running`, or throws, backs off per bead: 1 minute,
   doubling, to 30 minutes; any change to the bead's status, labels or metadata resets it.
 - **Observability.** The *Beadweaver* output channel logs a bead's proposal when its (kind, mode, reason)
