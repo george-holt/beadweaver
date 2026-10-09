@@ -1,11 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
 import type { Camera, GraphDirection, LaneCard, LanesView } from '../../src/views/dispatchGraphModel';
 import type { BeadColumn, EpicRow } from '../../src/views/dispatchPanelModel';
+import { routeEdge } from '../../src/views/dispatchEdges';
 import { BeadWhy } from './components';
 import {
-  CARD_H,
-  CARD_W,
   COLUMN_HEADER_Y,
   IDLE_CAMERA,
   LANE_COLUMN_X,
@@ -145,6 +144,17 @@ function Canvas({
   }, []);
 
   const layout = layoutLanes(laneInputs(lanes, showDone));
+  // Routing samples every hop against every card, so it runs when the graph or the layout changes, not on each pan/zoom frame.
+  const routes = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof routeEdge>>();
+    for (const e of lanes.edges) {
+      if (layout.cards.has(e.from) && layout.cards.has(e.to)) {
+        m.set(`${e.from}>${e.to}`, routeEdge(e.from, e.to, layout.cards));
+      }
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lanes, showDone]);
   const cards = new Map<string, LaneCard>();
   for (const l of lanes.lanes) {
     [...l.columns.flat(), ...l.plan, ...(showDone ? l.doneCards : [])].forEach((c) => cards.set(c.id, c));
@@ -317,15 +327,11 @@ function Canvas({
                 if (!from || !to || (!showDone && (cards.get(e.from)?.done || cards.get(e.to)?.done))) {
                   return [];
                 }
-                const sx = from.x + CARD_W;
-                const sy = from.y + CARD_H / 2;
-                const tx = to.x;
-                const ty = to.y + CARD_H / 2;
-                const dx = Math.max(8, (tx - sx) * 0.5);
+                const route = routes.get(`${e.from}>${e.to}`)!;
                 const cls = `edge${e.cross ? ' cross' : ''}${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${showCritical && e.onCriticalPath ? ' critical' : ''}`;
                 return [
-                  <path key={`${e.from}>${e.to}`} class={cls} d={`M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`} />,
-                  <circle key={`${e.from}>${e.to}.dot`} class={`dot${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}`} cx={tx} cy={ty} r={3} />,
+                  <path key={`${e.from}>${e.to}`} class={cls} d={route.d} />,
+                  <circle key={`${e.from}>${e.to}.dot`} class={`dot${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}`} cx={route.end.x} cy={route.end.y} r={3} />,
                 ];
               })}
             </svg>

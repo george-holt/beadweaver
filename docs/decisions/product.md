@@ -1408,3 +1408,16 @@ blocker, which the canvas already draws as the unblock path.
   it back. With a popover open, the first Escape closes it and the second blurs the card (was: Escape blurs).
 
 Revisit if Peek (bw-vczt.7) lands and the popover duplicates it, or if users want verbs in the popover after all.
+
+## Edge routing: a pure router in src/views, a steep S for the 14 px gutter (2026-10-09, bw-vczt.5)
+
+- **The router lives in `src/views/dispatchEdges.ts`, not `webview/dispatch/edges.ts`** as the bead's footprint said: the
+  tests compile under `tsconfig.json` with `rootDir: src`, which cannot import from `webview/`. The webview already imports
+  `src/views/dispatchGraphModel.ts`, so the router sits beside it; it is pure (no DOM).
+- **The README rule alone cannot guarantee "never crosses a card".** The Ready to In flight gutter is 14 px (224 to 238); with
+  the 4 px margin only 6 px is free, and a standard cubic dropping several rows is still off the target's mid-height inside it
+  (test found `r0>n0 inside f0`). `routeEdge` samples each hop against every card and replaces a clipping cubic with a steep S
+  confined to the middle 6 px of the gutter. Unclipped hops are exactly the README cubic.
+- **Backward edges are out of scope** (README is silent): none exist in the converted scenario fixture; they can only arise
+  from Needs planning cards, which sit in any column. Follow-up bead recorded.
+- Routes are computed in a `useMemo` over `lanes` and `showDone`, not per pan/zoom frame.

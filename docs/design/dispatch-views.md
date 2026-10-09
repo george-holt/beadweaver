@@ -313,12 +313,16 @@ the epic name, id, priority and counts). All geometry is one pure function,
   strip's slot boxes are the same count. The sidebar strip keeps its mini bar.
 - **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
-- **Edges** are a plain horizontal-tangent cubic from the blocker's right edge to the dependent's left, ending in a 3 px
-  dot; they may cross cards until bw-vczt.5 routes them. The selection path and downstream still colour edges and cards
+- **Edges** (bw-vczt.5, `routeEdge` in `src/views/dispatchEdges.ts`, pure) run from the blocker's right edge, mid-height, to
+  the dependent's left edge, mid-height, ending in a 3 px dot, and never cross a card (4 px margin). Adjacent columns are one
+  horizontal-tangent cubic; each skipped column gets a free y (current y, else the nearest card top-4 / bottom+4) and a flat
+  run between cx-6 and cx+CW+6. Where the 14 px Ready/In flight gutter is too narrow for the standard cubic to finish its
+  vertical travel clear of the next column's margin, the hop becomes a steep S in the middle 6 px of the gutter. Edges that run
+  backwards (dependent in an earlier column than its blocker, possible only via Needs planning cards) are not routed
+  and may still cross cards. The selection path and downstream still colour edges and cards
   (yellow / purple, as before); bw-zbrq decides what happens to those hues.
 - **Not yet** (own beads): spotlight and epic list counts (bw-vczt.6; until then clicking an epic row still opens it on its
-  own, as before), context menu groups, hovered-card shortcuts and Peek (bw-vczt.7), Breathe motion (bw-vczt.8), edge
-  routing (bw-vczt.5).
+  own, as before), context menu groups, hovered-card shortcuts and Peek (bw-vczt.7), Breathe motion (bw-vczt.8).
 - **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); Fit and the camera reach the
   rest. "Every open bead appears exactly once" (unit test) is the rule.
 
