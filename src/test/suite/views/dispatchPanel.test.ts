@@ -137,6 +137,7 @@ suite('DispatchPanel', () => {
     await run('bw-merge', 'mergeReview');
     await run('bw-merge', 'sendBack');
     await run('bw-lost', 'connect');
+    await run('bw-run', 'viewOutput');
     await run('bw-merge', 'openDiff');
     await run('bw-noac', 'openDetails');
     await run('bw-draft', 'openDrafts');
@@ -150,6 +151,7 @@ suite('DispatchPanel', () => {
       { command: 'beadweaver.mergeReviewBead', args: ['bw-merge'] },
       { command: 'beadweaver.sendBackBead', args: ['bw-merge'] },
       { command: 'beadweaver.connectBead', args: ['bw-lost'] },
+      { command: 'beadweaver.viewOutputBead', args: ['bw-run'] },
       { command: 'beadweaver.diffBead', args: ['bw-merge'] },
       { command: 'beadweaver.openBead', args: ['bw-noac'] },
       { command: 'beadweaver.openDrafts', args: [] },

@@ -112,6 +112,8 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('sendBack'), ['bw-merge']);
     assert.deepStrictEqual(ids('merge'), ['bw-merge']);
     assert.deepStrictEqual(ids('connect'), ['bw-run', 'bw-lost', 'bw-input', 'bw-fail', 'bw-merge']);
+    // bw-eekp: View output is for the sessions that are running or were lost; the others have a handoff to read instead
+    assert.deepStrictEqual(ids('viewOutput'), ['bw-run', 'bw-lost']);
   });
 
   test('diff offers only beads awaiting merge; approve only drafts', () => {

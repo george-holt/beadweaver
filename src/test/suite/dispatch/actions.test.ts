@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { BackendError, Issue } from '../../../backend/types';
 import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
-import { ConnectResult, LaunchResult, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
+import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
 
@@ -25,6 +25,10 @@ class FakeLauncher {
   async resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult> {
     this.calls.push(`resume ${id} ${kind} ${text}`);
     return this.resumeResult;
+  }
+  async outputTarget(id: string): Promise<OutputTarget> {
+    this.calls.push(`outputTarget ${id}`);
+    return { ok: true, session: 's', cwd: '/wt' };
   }
   async connect(id: string): Promise<ConnectResult> {
     this.calls.push(`connect ${id}`);

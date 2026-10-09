@@ -693,6 +693,35 @@ suite('Launcher.connect (bw-rdcs.8)', () => {
     }
   });
 
+  test('bw-eekp AC3: refuses while a live session is attributed to the bead, names View output, and opens nothing; connects once the session has ended', async () => {
+    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { ...meta } })]);
+    const terminals = new FakeTerminals();
+    terminals.live.add('bw-a');
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
+    const refused = await launcher.connect('bw-a');
+    assert.ok(!refused.connected && refused.reason === 'session-live' && /View output/.test(refused.message), JSON.stringify(refused));
+    assert.deepStrictEqual(terminals.connected, []);
+    terminals.live.delete('bw-a');
+    assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
+    assert.strictEqual(terminals.connected.length, 1);
+  });
+
+  test('bw-eekp AC2: View output names the session and worktree to read, starts no process, opens no terminal, writes nothing', async () => {
+    for (const live of [true, false]) {
+      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { ...meta } })]);
+      const terminals = new FakeTerminals();
+      if (live) {
+        terminals.live.add('bw-a');
+      }
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
+      assert.deepStrictEqual(await launcher.outputTarget('bw-a'), { ok: true, session: SID, cwd: '/wt/bw-a' });
+      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.started, terminals.opened, terminals.connected], [[], [], [], [], []]);
+    }
+    const none = new Launcher(new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt' } })]), new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces());
+    const r = await none.outputTarget('bw-a');
+    assert.ok(!r.ok && r.reason === 'no-session', JSON.stringify(r));
+  });
+
   test('refuses a closed bead, a missing or malformed session id, and a missing worktree, opening nothing', async () => {
     const cases: [Partial<Issue>, string][] = [
       [{ status: 'closed', metadata: { ...meta } }, 'not-connectable'],

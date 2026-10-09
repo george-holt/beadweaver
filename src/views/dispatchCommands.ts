@@ -26,6 +26,8 @@ export interface CommandDeps {
   showReview(text: string): Promise<void>;
   /** The explicit yes before Merge… queues `id`. */
   confirmMerge(id: string): Promise<boolean>;
+  /** Open the read-only output view of a session's transcript (`viewOutputBead`). */
+  openOutput(id: string, session: string, cwd: string): Promise<void>;
   /** Put `text` on the clipboard (`copyBeadId`). */
   copy(text: string): Thenable<void>;
 }
@@ -59,6 +61,7 @@ const NOTHING: Record<CandidateKind, string> = {
   sendBack: 'No bead is ready to merge.',
   merge: 'No bead is ready to merge.',
   connect: 'No bead has a session to connect to.',
+  viewOutput: 'No bead has a session whose output can be viewed.',
   diff: 'No bead is awaiting merge.',
   approve: 'No drafts to approve.',
   show: 'No beads.',
@@ -294,6 +297,19 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         await run('Not connected:', id, async () => {
           const r = await actions.connect(id);
           return r.connected ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('viewOutputBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'viewOutput', 'View the output of which session?');
+      if (id) {
+        await run('No output to view:', id, async () => {
+          const t = await actions.outputTarget(id);
+          if (!t.ok) {
+            return { ok: false, message: t.message };
+          }
+          await deps.openOutput(id, t.session, t.cwd);
+          return { ok: true };
         });
       }
     }),

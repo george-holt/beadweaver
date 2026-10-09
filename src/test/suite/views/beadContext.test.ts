@@ -43,14 +43,14 @@ suite('menuFor: which items a bead in each state is offered', () => {
 
   test('state items appear only for their state', () => {
     assert.deepStrictEqual(offered('ready'), ['openBead', 'copyBeadId', 'launchBead']);
-    assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'takeOverBead', 'connectBead']);
-    assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'takeOverBead', 'viewOutputBead', 'connectBead']);
+    assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead']);
     assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'mergeBead', 'mergeReviewBead', 'takeOverBead', 'diffBead', 'sendBackBead', 'connectBead', 'setAsideBead']);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Answer questions… resumes the session itself.
     assert.deepStrictEqual(offered('needs-input'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'setAsideBead']);
     assert.deepStrictEqual(offered('failed'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'setAsideBead']);
     assert.deepStrictEqual(offered('yours'), ['openBead', 'copyBeadId', 'takeOverBead', 'handBackToSystemBead', 'setAsideBead']);
-    assert.deepStrictEqual(offered('retrying'), ['openBead', 'copyBeadId', 'connectBead']);
+    assert.deepStrictEqual(offered('retrying'), ['openBead', 'copyBeadId', 'viewOutputBead', 'connectBead']);
     assert.deepStrictEqual(offered('draft'), ['openBead', 'copyBeadId', 'approveDraft']);
     for (const s of ['waiting', 'gated', 'deferred', 'outside', undefined]) {
       assert.deepStrictEqual(offered(s), ['openBead', 'copyBeadId'], String(s));
@@ -204,6 +204,14 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
     }
     assert.ok(offeredOn('beadweaver.connectBead', 'beadweaver.needsYou', 'needsyou.needs-input'));
     assert.ok(!offeredOn('beadweaver.connectBead', 'beadweaver.sessions', 'session.outside'));
+  });
+
+  test('View output (bw-eekp) is on in-session and session-lost rows of Sessions and Needs You, never on a row with nothing to watch', () => {
+    for (const [view, item] of [['beadweaver.sessions', 'session.in-session'], ['beadweaver.sessions', 'session.session-lost'], ['beadweaver.sessions', 'session.retrying'], ['beadweaver.needsYou', 'needsyou.session-lost']]) {
+      assert.ok(offeredOn('beadweaver.viewOutputBead', view, item), `${view} ${item}`);
+    }
+    assert.ok(!offeredOn('beadweaver.viewOutputBead', 'beadweaver.sessions', 'session.awaiting-merge'));
+    assert.ok(!offeredOn('beadweaver.viewOutputBead', 'beadweaver.sessions', 'session.outside'));
   });
 
   test('Relaunch is only for a session-lost row now: an answered bead is resumed by Answer questions…', () => {

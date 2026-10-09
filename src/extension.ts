@@ -20,6 +20,8 @@ import { retryFailedVerify } from './dispatch/retry';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
 import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
+import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
+import { transcriptPath } from './views/sessionOutput';
 import { AskPrompter, AskUi } from './views/askPrompt';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
@@ -445,7 +447,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     takeover: (id) => requireLauncher().takeover(id),
     resume: (id, kind, text) => requireLauncher().resume(id, kind, text),
     connect: (id) => requireLauncher().connect(id),
+    outputTarget: (id) => requireLauncher().outputTarget(id),
   };
+  const sessionOutputs = new SessionOutputViews();
   // Fresh reads and writes, resolved per call: the workspace folder can change after activation.
   const requireRealBackend = () => {
     const b = getRealBackend();
@@ -700,8 +704,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       },
       confirmMerge: async (id) =>
         (await vscode.window.showInformationMessage(`Queue ${id} for the merge queue? It is re-checked on current main, squash-merged, pushed and closed.`, { modal: true }, 'Merge')) === 'Merge',
+      openOutput: (id, session, cwd) => sessionOutputs.open(id, transcriptPath(claudeConfigDir(), cwd, session)),
       copy: (text) => vscode.env.clipboard.writeText(text),
     }),
+    sessionOutputs,
     ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions }),
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(rebind),

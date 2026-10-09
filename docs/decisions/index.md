@@ -63,3 +63,4 @@ line here whenever you add an entry. The standing reference is
 - [Kit guards run from the main checkout; edits to the kit need a confirmation (2026-10-08, bw-rcxh.3)](process.md#kit-guards-run-from-the-main-checkout-edits-to-the-kit-need-a-confirmation-2026-10-08-bw-rcxh3)
 - [The Asking group: a closed notification is not a refusal; a session rule is confirmed, not guessed (2026-10-08, bw-qjxw.2)](process.md#the-asking-group-a-closed-notification-is-not-a-refusal-a-session-rule-is-confirmed-not-guessed-2026-10-08-bw-qjxw2)
 - [Dispatched sessions may run `npm`, `node --test` and the project's `allowedCommands` (2026-10-07, bw-urfw)](process.md#dispatched-sessions-may-run-npm-node---test-and-the-projects-allowedcommands-2026-10-07-bw-urfw)
+- [View output replaces Connect for a live session (2026-10-09, bw-eekp)](process.md#view-output-replaces-connect-for-a-live-session-2026-10-09-bw-eekp)

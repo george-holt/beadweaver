@@ -72,8 +72,8 @@ grammar:
 
 | label | live terminal | proposed state (tile label) | uses a slot | in Needs you | named fix (bead panel action) |
 |---|---|---|---|---|---|
-| `dispatch-running` | yes | **In session** (solid blue) | yes | no | Attach (= take over, §4.6) |
-| `dispatch-running` | no | **Session lost** (blue hatch, attention border) | yes (label is the cap counter) | yes | Relaunch · Hand back |
+| `dispatch-running` | yes | **In session** (solid blue) | yes | no | Attach (= take over, §4.6) · View output (read-only transcript tail; Connect is refused while the session is live, bw-eekp) |
+| `dispatch-running` | no | **Session lost** (blue hatch, attention border) | yes (label is the cap counter) | yes | Relaunch · View output · Hand back |
 | `dispatch-needs-input` | — | **Needs input** (hatch, attention border) | no | yes | Answer |
 | `dispatch-failed` | — | **Failed** (hatch, attention border) | no | yes | Open handoff · Take over · Hand back |
 | `dispatch-needs-merge` | — | **Awaiting merge** (hatch, attention border) | no | yes | Open diff |

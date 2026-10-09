@@ -182,6 +182,11 @@
         "icon": "$(terminal)"
       },
       {
+        "command": "beadweaver.viewOutputBead",
+        "title": "Beadweaver: View Session Output…",
+        "icon": "$(output)"
+      },
+      {
         "command": "beadweaver.showBead",
         "title": "Beadweaver: Show Bead…",
         "icon": "$(search)"
@@ -555,6 +560,11 @@
           "group": "2_act@6"
         },
         {
+          "command": "beadweaver.viewOutputBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|retrying)$/",
+          "group": "2_act@6.5"
+        },
+        {
           "command": "beadweaver.connectBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|needs-input|failed|awaiting-merge|retrying)$/",
           "group": "2_act@7"
@@ -720,6 +730,11 @@
           "command": "beadweaver.sendBackBead",
           "when": "(view == beadweaver.sessions && viewItem == session.awaiting-merge) || (view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge)",
           "group": "2_act@6"
+        },
+        {
+          "command": "beadweaver.viewOutputBead",
+          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(in-session|session-lost|retrying)$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|stalled)$/)",
+          "group": "2_act@6.5"
         },
         {
           "command": "beadweaver.connectBead",

@@ -173,7 +173,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'connect' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
+export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -494,11 +494,12 @@ function actionsOf(i: DispatchItem): PanelAction[] {
   const setAside: PanelAction = { kind: 'setAside', label: 'Set aside…' };
   const takeOver: PanelAction = { kind: 'attach', label: 'Take over' };
   const connect: PanelAction = { kind: 'connect', label: 'Connect…' };
+  const viewOutput: PanelAction = { kind: 'viewOutput', label: 'View output' };
   switch (i.state) {
     case 'in-session':
-      return [{ kind: 'attach', label: 'Attach to session' }, connect];
+      return [{ kind: 'attach', label: 'Attach to session' }, viewOutput, connect];
     case 'session-lost':
-      return [{ kind: 'relaunch', label: 'Relaunch' }, connect, setAside];
+      return [{ kind: 'relaunch', label: 'Relaunch' }, viewOutput, connect, setAside];
     case 'needs-input':
       return [{ kind: 'answer', label: 'Answer questions…' }, takeOver, connect, setAside];
     case 'failed':

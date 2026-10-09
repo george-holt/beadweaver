@@ -33,6 +33,7 @@ const COMMAND: Record<Exclude<ActionKind, 'select'>, { command: string; withId: 
   merge: { command: 'beadweaver.mergeBead', withId: true },
   mergeReview: { command: 'beadweaver.mergeReviewBead', withId: true },
   connect: { command: 'beadweaver.connectBead', withId: true },
+  viewOutput: { command: 'beadweaver.viewOutputBead', withId: true },
   openDiff: { command: 'beadweaver.diffBead', withId: true },
   openDetails: { command: 'beadweaver.openBead', withId: true },
   openDrafts: { command: 'beadweaver.openDrafts', withId: false },

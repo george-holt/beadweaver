@@ -126,8 +126,8 @@ suite('buildDispatchView: bead column', () => {
   });
 
   test('the action that names the fix, for each §4.1 state', () => {
-    assert.deepStrictEqual(kinds('bw-run'), ['attach', 'connect']);
-    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'connect', 'setAside']);
+    assert.deepStrictEqual(kinds('bw-run'), ['attach', 'viewOutput', 'connect']);
+    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'viewOutput', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-input'), ['answer', 'attach', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'answer', 'attach', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-merge'), ['merge', 'mergeReview', 'openDiff', 'sendBack', 'attach', 'connect', 'setAside']);

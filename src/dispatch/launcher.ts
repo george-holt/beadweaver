@@ -77,7 +77,8 @@ export type RelaunchResult = { launched: true } | { launched: false; reason: Rel
 export type ResumeKind = 'answer' | 'sendBack';
 export type ResumeRefusal = 'not-resumable' | 'empty-text' | 'custom-command' | 'session-live' | 'no-session' | 'no-worktree' | 'cap';
 export type ResumeResult = { resumed: true } | { resumed: false; reason: ResumeRefusal; message: string };
-export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'no-session' | 'no-worktree'; message: string };
+export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'session-live' | 'no-session' | 'no-worktree'; message: string };
+export type OutputTarget = { ok: true; session: string; cwd: string } | { ok: false; reason: 'not-viewable' | 'no-session' | 'no-worktree'; message: string };
 export type TakeoverResult = { tookOver: true } | { tookOver: false; reason: TakeoverRefusal; message: string };
 
 /** The id goes into a shell command line, so it must be inert (and not read as a flag). */
@@ -145,11 +146,29 @@ export class Launcher {
     if (issue.status === 'closed') {
       return { connected: false, reason: 'not-connectable', message: `${id} is closed` };
     }
+    if (this.terminals.isLive(id)) {
+      // bw-eekp: a second `claude --resume` on a running session interleaves two conversations in one transcript.
+      return { connected: false, reason: 'session-live', message: `${id} has a live session: Connect would start a second process on its transcript. Use View output to watch it` };
+    }
     if (!found.ok) {
       return { connected: false, reason: found.reason, message: found.message };
     }
     this.terminals.connect(id, `claude --resume ${found.session}`, found.cwd);
     return { connected: true };
+  }
+
+  /**
+   * View output (bw-eekp): which transcript to read for the bead's recorded session. Read-only: starts no process, opens no
+   * terminal, writes nothing, and (unlike Connect) is fine while the session is live.
+   */
+  async outputTarget(id: string): Promise<OutputTarget> {
+    safeId(id);
+    const issue = await this.backend.show(id);
+    const found = resumable(issue);
+    if (issue.status === 'closed') {
+      return { ok: false, reason: 'not-viewable', message: `${id} is closed` };
+    }
+    return found.ok ? { ok: true, session: found.session, cwd: found.cwd } : { ok: false, reason: found.reason, message: found.message };
   }
 
   async takeover(id: string): Promise<TakeoverResult> {

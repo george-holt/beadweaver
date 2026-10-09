@@ -1,0 +1,72 @@
+import * as assert from 'assert';
+import { renderTranscript, transcriptPath } from '../../../views/sessionOutput';
+
+// Local-time constructors, so the expected HH:MM:SS is the same in any timezone.
+const at = (h: number, m: number, s = 0) => new Date(2026, 9, 9, h, m, s);
+const stamp = (d: Date) => d.toISOString();
+
+const assistant = (d: Date, block: object) => ({ type: 'assistant', timestamp: stamp(d), message: { role: 'assistant', content: [block] } });
+const user = (d: Date, content: unknown) => ({ type: 'user', timestamp: stamp(d), message: { role: 'user', content } });
+const toolUse = (d: Date, id: string, name: string, input: object) => assistant(d, { type: 'tool_use', id, name, input });
+const toolResult = (d: Date, id: string, content: string, isError = false) =>
+  user(d, [{ type: 'tool_result', tool_use_id: id, content, ...(isError ? { is_error: true } : {}) }]);
+const jsonl = (...rows: object[]) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+
+suite('renderTranscript (bw-eekp AC1)', () => {
+  test('a tool_use with its tool_result is one line: time, tool, command, short result', () => {
+    const text = jsonl(toolUse(at(10, 0, 5), 't1', 'Bash', { command: 'npm test' }), toolResult(at(10, 0, 9), 't1', 'ok\n12 passing\nmore'));
+    assert.deepStrictEqual(renderTranscript(text, at(10, 0, 10)), ['10:00:05  Bash  npm test  → ok']);
+  });
+
+  test('a tool_use with no tool_result yet says "waiting on <tool>"', () => {
+    const text = jsonl(toolUse(at(10, 0, 5), 't1', 'Read', { file_path: 'src/a.ts' }));
+    assert.deepStrictEqual(renderTranscript(text, at(10, 0, 6)), ['10:00:05  Read  src/a.ts  → waiting on Read']);
+  });
+
+  test('an erroring tool_result is marked as an error', () => {
+    const text = jsonl(toolUse(at(10, 0, 5), 't1', 'Edit', { file_path: 'x.ts' }), toolResult(at(10, 0, 6), 't1', 'denied by hook', true));
+    assert.deepStrictEqual(renderTranscript(text, at(10, 0, 7)), ['10:00:05  Edit  x.ts  → error: denied by hook']);
+  });
+
+  test('assistant text is a line, thinking and bookkeeping records are skipped', () => {
+    const text = jsonl(
+      { type: 'queue-operation', operation: 'enqueue', timestamp: stamp(at(9, 59)) },
+      assistant(at(10, 0, 1), { type: 'thinking', thinking: '' }),
+      assistant(at(10, 0, 2), { type: 'text', text: 'Checking the premise.\nSecond line.' }),
+      { type: 'attachment', timestamp: stamp(at(10, 0, 3)), attachment: {} },
+    );
+    assert.deepStrictEqual(renderTranscript(text, at(10, 0, 4)), ['10:00:02  Checking the premise.']);
+  });
+
+  test('a quiet period beyond the threshold ends with "no activity for N min"; within it, nothing is added', () => {
+    const text = jsonl(toolUse(at(10, 0, 0), 't1', 'Bash', { command: 'ls' }), toolResult(at(10, 0, 1), 't1', 'a'));
+    assert.deepStrictEqual(renderTranscript(text, at(10, 4, 59), 5), ['10:00:00  Bash  ls  → a']);
+    assert.deepStrictEqual(renderTranscript(text, at(10, 7, 30), 5), ['10:00:00  Bash  ls  → a', 'no activity for 7 min']);
+  });
+
+  test('a pending tool and a quiet period show both', () => {
+    const text = jsonl(toolUse(at(10, 0, 0), 't1', 'Bash', { command: 'npm test' }));
+    assert.deepStrictEqual(renderTranscript(text, at(10, 6, 0), 5), ['10:00:00  Bash  npm test  → waiting on Bash', 'no activity for 6 min']);
+  });
+
+  test('a half-written last line and an empty file render without throwing', () => {
+    const good = JSON.stringify(assistant(at(10, 0, 2), { type: 'text', text: 'hi' }));
+    assert.deepStrictEqual(renderTranscript(good + '\n{"type":"assis', at(10, 0, 3)), ['10:00:02  hi']);
+    assert.deepStrictEqual(renderTranscript('', at(10, 0, 3)), []);
+  });
+
+  test('long commands and results are cut to one short line', () => {
+    const text = jsonl(toolUse(at(10, 0, 0), 't1', 'Bash', { command: 'x'.repeat(500) }), toolResult(at(10, 0, 1), 't1', 'y'.repeat(500)));
+    const [line] = renderTranscript(text, at(10, 0, 2));
+    assert.ok(line.length < 400 && line.includes('…'), line);
+  });
+});
+
+suite('transcriptPath (bw-eekp)', () => {
+  test('encodes the worktree path the way Claude Code names its project directories', () => {
+    assert.strictEqual(
+      transcriptPath('C:/Users/G/.claude', 'C:/Users/G/source/beadweaver/.beads/worktrees/bw-vczt.2', 'abc-123').replace(/\\/g, '/'),
+      'C:/Users/G/.claude/projects/C--Users-G-source-beadweaver--beads-worktrees-bw-vczt-2/abc-123.jsonl',
+    );
+  });
+});

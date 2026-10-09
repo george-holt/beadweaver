@@ -145,13 +145,16 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'connect' | 'diff' | 'approve' | 'show';
+export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show';
 
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
 export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
 
 /** The states whose bead has a recorded session a human can connect to (bw-rdcs.8). */
 export const CONNECT_STATES: readonly DispatchState[] = ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'];
+
+/** The states with a session whose output can be read: running, lost, or being retried (bw-eekp). */
+export const VIEW_OUTPUT_STATES: readonly DispatchState[] = ['in-session', 'session-lost', 'retrying'];
 
 /** The ranked QuickPick behind each command: only the beads the command can act on, best first. */
 export function commandCandidates(model: DispatchModel, kind: CandidateKind): BeadNode[] {
@@ -173,6 +176,8 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       return withState('awaiting-merge');
     case 'connect':
       return withState(...CONNECT_STATES);
+    case 'viewOutput':
+      return withState(...VIEW_OUTPUT_STATES);
     case 'diff':
       return withState('awaiting-merge');
     case 'approve':

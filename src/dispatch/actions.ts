@@ -24,7 +24,7 @@ import {
   META_SLING,
   META_VERIFY,
 } from './conventions';
-import { ConnectResult, LaunchResult, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from './launcher';
+import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from './launcher';
 import { DispatchModel } from './model/dispatch';
 import { computeEpicReorder } from './model/epicReorder';
 
@@ -34,6 +34,7 @@ export interface ActionsLauncher {
   takeover(id: string): Promise<TakeoverResult>;
   resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult>;
   connect(id: string): Promise<ConnectResult>;
+  outputTarget(id: string): Promise<OutputTarget>;
 }
 
 /** Fresh reads: the read-back after a write must not come from a cached snapshot. */
@@ -187,6 +188,11 @@ export class DispatchActions {
       throw new BackendError('bad-output', `${id} is not queued for merge when read back after Merge`);
     }
     return { queued: true };
+  }
+
+  /** View output: the transcript to read for the bead's session; changes nothing. */
+  outputTarget(id: string): Promise<OutputTarget> {
+    return this.deps.launcher.outputTarget(id);
   }
 
   /** Connect…: a terminal in the bead's session; changes no label or status. */

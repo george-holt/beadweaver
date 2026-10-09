@@ -1058,3 +1058,17 @@ absolute), not by reading a command path; the bw-demo copy's own project hooks f
 `PermissionBroker` and `AskPrompter` are hosted in the runner (compiled `out/`), so S1/S2 exercise the shipped grant logic rather than a
 re-implementation. (4) Scenarios use `--model haiku` with prompts that name exact commands; a model that deviates shows as a mismatch
 (exit 1), not a silent pass. Not adopted: running the unattended check in CI (needs a signed-in `claude`).
+
+## View output replaces Connect for a live session (2026-10-09, bw-eekp)
+
+Connect on a running background session opened `claude --resume <id>` beside the live `claude -p --session-id <id>`; the resumed
+process showed the transcript as of its start and then waited, and typing into it would write a second conversation into the same
+transcript (bw-vkwn). Decisions: (1) **View output** (`viewOutputBead`) is a read-only virtual document rendered from the transcript
+Claude Code already writes (`src/views/sessionOutput.ts`, a pure renderer; `sessionOutputView.ts`, the follower: it polls the file
+every second and re-renders every 30 s so "no activity" keeps counting). No stdout capture and no process. (2) `Launcher.connect`
+refuses while `SessionTerminals.isLive` holds for the bead, naming View output; it works again once the session has ended. Liveness is
+the extension host's own tracking, so a session started before a window reload is not seen as live until reconciled (existing
+`isLive` behaviour, unchanged here). (3) The config dir is `CLAUDE_CONFIG_DIR` else `~/.claude` until the bw-ddda resolver lands.
+(4) The project directory name is the worktree path with every non-alphanumeric character as `-` (observed on disk: `bw-vczt.2` is
+`bw-vczt-2`). Supersedes the "offer Connect" part of bw-jnxr AC1. Not adopted: attaching a terminal to the live process (no such thing
+for a `-p` session); a stdout tail (bw-rdcs.18 covers sessions that die before writing a transcript).
