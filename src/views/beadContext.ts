@@ -69,8 +69,8 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.handBackToSystemBead', kind: 'handBackToSystem', states: ['yours'] },
   { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
   { command: 'beadweaver.answerQuestion', kind: 'answer', states: ['needs-input', 'failed'] },
-  { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['in-session', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
-  { command: 'beadweaver.connectBead', kind: 'connect', states: ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
+  { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['needs-input', 'failed', 'awaiting-merge', 'yours'] },
+  { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
   { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
 ];
 

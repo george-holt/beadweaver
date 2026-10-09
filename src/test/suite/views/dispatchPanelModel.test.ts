@@ -162,7 +162,7 @@ suite('buildDispatchView: bead column', () => {
   });
 
   test('the action that names the fix, for each §4.1 state', () => {
-    assert.deepStrictEqual(kinds('bw-run'), ['attach', 'viewOutput', 'connect']);
+    assert.deepStrictEqual(kinds('bw-run'), ['viewOutput']);
     assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'viewOutput', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-input'), ['answer', 'attach', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'answer', 'attach', 'connect', 'setAside']);
@@ -173,7 +173,7 @@ suite('buildDispatchView: bead column', () => {
 
   test('labels name the fix', () => {
     const label = (id: string) => column(id).actions[0]?.label;
-    assert.strictEqual(label('bw-run'), 'Attach to session');
+    assert.strictEqual(label('bw-run'), 'View output');
     assert.strictEqual(label('bw-lost'), 'Relaunch');
     assert.strictEqual(label('bw-input'), 'Input needed…');
     assert.strictEqual(label('bw-fail'), 'Open handoff');

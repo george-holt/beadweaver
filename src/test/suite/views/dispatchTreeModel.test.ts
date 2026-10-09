@@ -102,8 +102,8 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('sling'), model().queue);
   });
 
-  test('take over offers a live session and the beads waiting on the human (question, stuck, ready to merge); relaunch only session-lost ones (an answered bead is resumed by Input needed…, bw-rdcs.8)', () => {
-    assert.deepStrictEqual(ids('attach'), ['bw-run', 'bw-input', 'bw-fail', 'bw-merge']);
+  test('take over offers the beads (never a live background session, which has no terminal: bw-jnxr) waiting on the human (question, stuck, ready to merge); relaunch only session-lost ones (an answered bead is resumed by Input needed…, bw-rdcs.8)', () => {
+    assert.deepStrictEqual(ids('attach'), ['bw-input', 'bw-fail', 'bw-merge']);
     assert.deepStrictEqual(ids('relaunch'), ['bw-lost']);
   });
 
@@ -111,7 +111,7 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('answer'), ['bw-input', 'bw-fail']);
     assert.deepStrictEqual(ids('sendBack'), ['bw-merge']);
     assert.deepStrictEqual(ids('merge'), ['bw-merge']);
-    assert.deepStrictEqual(ids('connect'), ['bw-run', 'bw-lost', 'bw-input', 'bw-fail', 'bw-merge']);
+    assert.deepStrictEqual(ids('connect'), ['bw-lost', 'bw-input', 'bw-fail', 'bw-merge']);
     // bw-eekp: View output is for the sessions that are running or were lost; the others have a handoff to read instead
     assert.deepStrictEqual(ids('viewOutput'), ['bw-run', 'bw-lost']);
   });

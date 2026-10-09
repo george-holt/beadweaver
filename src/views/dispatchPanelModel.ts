@@ -528,7 +528,7 @@ const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'attach' | 'viewOutput' |
 
 /** `attach` (`beadweaver.takeOverBead`) means something different depending on who already has the bead. */
 function attachLabel(state: DispatchState): string {
-  return state === 'in-session' ? 'Attach to session' : state === 'yours' ? 'Open terminal' : 'Take over';
+  return state === 'yours' ? 'Open terminal' : 'Take over';
 }
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */

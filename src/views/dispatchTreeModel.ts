@@ -150,8 +150,8 @@ export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'handBackToSystem'
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
 export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
 
-/** The states whose bead has a recorded session a human can connect to (bw-rdcs.8). */
-export const CONNECT_STATES: readonly DispatchState[] = ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'];
+/** The states whose bead has an ended session a human can connect to (bw-rdcs.8); never in-session, where Connect refuses a live one (bw-eekp, bw-jnxr). */
+export const CONNECT_STATES: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'];
 
 /** The states with a session whose output can be read: running, lost, or being retried (bw-eekp). */
 export const VIEW_OUTPUT_STATES: readonly DispatchState[] = ['in-session', 'session-lost', 'retrying'];
@@ -166,7 +166,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'sling':
       return queueNodes(model);
     case 'attach':
-      return withState('in-session', 'needs-input', 'failed', 'awaiting-merge');
+      return withState('needs-input', 'failed', 'awaiting-merge');
     case 'relaunch':
       return withState('session-lost');
     case 'answer':

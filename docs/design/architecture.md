@@ -419,7 +419,7 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   grouped Eligible (ranked), In flight, Gated, Blocked, Draft and deferred, and the bead column: priority
   with inheritance, state chip, id/type/epic, the gate strip (deps, label, criteria), the reason, the
   unblock path (Start now, In flight, Gated, Also blocked), and the action that names the fix, then Open
-  details, which opens the bead tab. Fixes by state: In session → Attach to session, View output, Connect…; Session lost →
+  details, which opens the bead tab. Fixes by state: In session → View output (no Attach or Connect…: the session is a background process, bw-jnxr); Session lost →
   Relaunch, View output, Connect…, Set aside…; Needs input → Answer questions…, Take over, Connect…, Set aside…; Failed → Open handoff, Answer
   questions…, Take over, Connect…, Set aside…; Awaiting merge → Merge, Merge…, Open diff, Send back…, Take over, Connect…, Set aside…; Yours → Hand back to system, Open terminal, Set aside…; eligible → Sling now; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.

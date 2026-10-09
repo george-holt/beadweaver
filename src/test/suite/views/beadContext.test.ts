@@ -63,7 +63,7 @@ suite('menuFor: which items a bead in each state is offered', () => {
 
   test('state items appear only for their state', () => {
     assert.deepStrictEqual(offered('ready'), ['openBead', 'copyBeadId', 'launchBead']);
-    assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'takeOverBead', 'viewOutputBead', 'connectBead']);
+    assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'viewOutputBead']);
     assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead']);
     assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead']);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Input needed… resumes the session itself.
@@ -219,10 +219,14 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
   });
 
   test('Connect… is on the rows that have a session to connect to, in both trees', () => {
-    for (const state of ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge']) {
+    for (const state of ['session-lost', 'needs-input', 'failed', 'awaiting-merge']) {
       assert.ok(offeredOn('beadweaver.connectBead', 'beadweaver.sessions', `session.${state}`), state);
     }
     assert.ok(offeredOn('beadweaver.connectBead', 'beadweaver.needsYou', 'needsyou.needs-input'));
+    // bw-jnxr: a live background session has no terminal to attach to and Connect refuses it; View output is its verb.
+    for (const command of ['beadweaver.takeOverBead', 'beadweaver.connectBead']) {
+      assert.ok(!offeredOn(command, 'beadweaver.sessions', 'session.in-session'), command);
+    }
     assert.ok(!offeredOn('beadweaver.connectBead', 'beadweaver.sessions', 'session.outside'));
   });
 

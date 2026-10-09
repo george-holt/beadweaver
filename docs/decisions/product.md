@@ -1367,3 +1367,18 @@ Built per the rev-4 design handoff (README §2). Choices the README leaves open 
 - **Removed model fields:** `DispatchView.headline`, `heldLine` and `gatedBreakdown`, and the tier graph
   (`buildGraphView`, `layoutGraph`). Kept, because the planner, host and sidebar strip still read them: `bar`, `slots`, `held`.
 - **Sling…** in the ledger scrolls to the slot planner; it does not sling by itself.
+
+## In-session rows offer neither Attach nor Connect… (2026-10-09, bw-jnxr)
+
+The launcher runs a dispatched session as a background process with no terminal (`startProcess`,
+src/dispatch/launcher.ts), so *Attach to session* on an In-session bead could only refuse ("no
+session terminal is open") or, after a reload adopted a terminal named `bead <id>`, flip
+`dispatch-running` to `dispatch-human` on a session the user did not mean to take over. *Connect…*
+refuses a live session (bw-eekp). Decided by the human 2026-10-08: In session offers neither;
+*View output* (read-only) is its verb. Removed `in-session` from the `takeOverBead` and `connectBead`
+rows of `VERB_TABLE`, the tree candidates, `package.json` menus; the inspector's first button for an
+In-session bead is now *View output*.
+
+Consequence, not handled here: a session opened in a terminal by *Relaunch* of a session-lost bead
+is also In session and loses *Attach* (its terminal is visible in VS Code). Offering Attach only when
+a terminal is registered needs the terminal set carried into the model; tracked as bw-srhs.
