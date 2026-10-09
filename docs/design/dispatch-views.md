@@ -263,8 +263,9 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 ## 5. Design-level adjustments for VS Code
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
-  Below about 1200 px, collapse to two columns (picker becomes a dropdown, bead panel stays).
-  Below about 800 px, use one column.
+  Rev 4 (bw-vczt.4): three columns by default (epic list 232 px, canvas up to 1024 px, inspector); below about
+  1400 px the inspector drops (Peek is meant to cover it, bw-vczt.7); below about 1100 px the epic list is a
+  dropdown above the canvas. The canvas itself is always laid out at 1024 px and Fit shrinks it into a narrower pane.
 - **Epic identity colours.** "Six `--vscode-charts-*` colours, never red or green" leaves blue,
   yellow, orange and purple. Blue already means *in session*, and yellow means *unblock path,
   stale, idle*. So epic identity collides with state. **Proposal:** epics are identified by rank
@@ -274,14 +275,45 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
   it (`● IN SESSION`, `ELIGIBLE · #3`).
 - **Fonts.** Map to `--vscode-font-family` / `--vscode-editor-font-family`, as the handoff says.
 
-### The graph capstone box (bw-hshj)
+### The graph canvas (rev 4, bw-vczt.4)
 
-The box above the Graph tab (epic title, id, first description line, Critical path toggle) is sized by content, not by a
-fixed fraction of the view: it is a flex child of `.graph-head` (`flex: 1; min-width: 0`), so it is never wider than the
-centre pane. The epic description is **clamped to two lines** (`.capstone-text`, `-webkit-line-clamp: 2`) and the box sets
-`overflow-wrap: anywhere`, so long unbroken tokens (footprint globs, ids) wrap inside the border at any pane width. The
-full text is the box's `title` (hover) and is in the inspector's details. Tests: `dispatchWebview.test.ts`.
-Not yet done: before/after screenshots in bw-demo.
+Supersedes the per-epic tier graph (bw-bhmc.8) and the capstone box (bw-hshj, retired with it: the lane header carries
+the epic name, id, priority and counts; the description stays in the inspector). All geometry is one pure function,
+`layoutLanes` (`src/views/dispatchGraphModel.ts`), pinned by unit tests against the README table; the page draws what
+`buildLanesView` returns and derives nothing.
+
+- **Canvas.** All epics at once: one lane per epic in epic order, then **No epic**. The epic row's arrow button opens one
+  lane on its own (`focusEpic`), the arrow again (or "All epics") returns. The canvas is 1024 px wide, `--canvas`
+  background, in a pan/zoom viewport (wheel zooms at the pointer, drag pans, **Fit**). Fit scales to the canvas *width* (never past 1x, floor 0.3): the all-epics canvas is thousands of px tall, and fitting its height would shrink it to a speck, so it is read by panning.
+- **Columns by depth**, left edge x **16 / 238 / 524 / 810**: Ready (group `ready`), In flight (groups `you`,
+  `system`, `queue`, `yours`), Next (blocked, `depth` ≤ 1), Later (blocked, `depth` ≥ 2; a deferred bead waits on
+  nothing, so it is Later too). Headers at y 12. Within a column: Ready by queue rank; In flight by attention
+  (act first), priority, then group; Next and Later by the smallest row of their blockers (fewer crossings).
+- **Lane.** Starts at y 40 with a 1 px top border; header at +10 (epic name, then `bw-id · P1 · N open · N done · N
+  deferred`); cards start at lane y + 40. Card **208 × 52**, step **60**. A lane is one row tall at least.
+- **Needs planning band.** Gated and draft beads (group `plan`), column-aligned under the lane: 6 below the columns, x 10,
+  width 1002, dashed `--bd2`, radius 9; header `checklist` + count; cards sit in the same four column x's from band y +
+  32, wrapping every four. Lane height = band bottom + 16, or columns bottom + 8 with no band.
+- **Card.** Line 1: codicon (state), sentence-case state word (600), id without `bw-` (muted); line 2: title. Weight from the
+  model's `attention`: act = tinted red fill, 2 px red border, shadow; glance = surface fill, 1 px hue border (dashed for
+  queued, dotted grey for outside); ignore = transparent, hairline `--bd2`, muted title (dashed for draft and gated).
+  Hue and icon follow the group; the state word is always present. The state words carry no durations yet (the model
+  has no session start time on `DispatchItem`), so "Working", not "Working 23m".
+- **Ledger row** (replaces the dispatch bar, slot strip and held strip at the top of the panel): seven legend chips
+  (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), each drawn at its attention level with the
+  model's group count (`DispatchView.chips`), a **Sessions n/limit** count chip (`DispatchView.sessions`), Go to Bead…
+  and **Sling…** (scrolls to the slot planner; slinging itself still goes through the planner's batch). The sidebar
+  strip's slot boxes are the same count. The sidebar strip keeps its mini bar.
+- **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
+  arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
+- **Edges** are a plain horizontal-tangent cubic from the blocker's right edge to the dependent's left, ending in a 3 px
+  dot; they may cross cards until bw-vczt.5 routes them. The selection path and downstream still colour edges and cards
+  (yellow / purple, as before); bw-zbrq decides what happens to those hues.
+- **Not yet** (own beads): spotlight and epic list counts (bw-vczt.6; until then clicking an epic row still opens it on its
+  own, as before), context menu groups, hovered-card shortcuts and Peek (bw-vczt.7), Breathe motion (bw-vczt.8), edge
+  routing (bw-vczt.5).
+- **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); Fit and the camera reach the
+  rest. "Every open bead appears exactly once" (unit test) is the rule.
 
 ### Context menus on beads
 
@@ -469,7 +501,7 @@ held strips, headline, gated breakdown, the epic picker, a state-grouped bead li
 (gate strip, reason, unblock-path groups, the action that names the fix, Open details), in Preact with
 its own esbuild entry ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
 [decision](../decisions/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7)).
-**Built (bw-bhmc.8):** the *bead graph* (skill tree) in the panel's centre column with the selected bead's unblock
+**Built (bw-vczt.4):** the rev-4 lane canvas and ledger row replace the tier graph, dispatch bar, slot strip and held strip below ([the graph canvas](#the-graph-canvas-rev-4-bw-vczt4)). **Built (bw-bhmc.8, superseded for the graph by bw-vczt.4):** the *bead graph* (skill tree) in the panel's centre column with the selected bead's unblock
 path, the No-epic group by type and paged; the standalone Graph tab and `beadweaver.openGraph` are retired
 ([architecture.md](architecture.md#bead-graph-bw-bhmc8),
 [decision](../decisions/product.md#bead-graph-tiers-from-the-model-no-epic-paged-the-graph-tab-retired-2026-10-06-bw-bhmc8)).

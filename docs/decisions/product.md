@@ -1349,3 +1349,21 @@ if those show the same symptom the fix belongs there too. Why `claude` cares abo
   during a read still always schedules a trailing read, and a real change still flows through the debounce path.
 - **Evidence.** Red test: 167 reads in 5 s idle; after the fix the same test passes (<= 3 reads), and a real change
   after the quiet period refreshes within 2 s.
+
+## Graph v4 canvas: lanes and columns from the model, ledger chips, capstone box retired (2026-10-09, bw-vczt.4)
+
+Built per the rev-4 design handoff (README §2). Choices the README leaves open or that this bead made:
+
+- **Layout is one pure function.** `layoutLanes` returns every card position and lane/band rectangle from per-lane id lists;
+  the README's geometry table is its unit test. `buildLanesView` decides lane order, column and in-column order from the
+  model's `group`, `attention` and `depth` (bw-vczt.2). The webview derives nothing.
+- **Deferred beads go in Later**, not Next: they wait on nothing, so "blocked by 1 step" would be false.
+- **Show done** appends closed beads to the end of In flight; the prototype has no done cards, so this is ours.
+- **The capstone box is retired** (and bw-hshj's two-line clamp with it): the lane header carries name, id, priority and
+  counts; the epic description remains in the inspector. The inspector is hidden below 1400 px per the README, before Peek
+  (bw-vczt.7) exists, so between those beads a pane under 1400 px has no inspector (the context menu still works).
+- **Row click still focuses the epic** until spotlight (bw-vczt.6) takes the row click; the arrow button does the same
+  today. No-epic paging is removed: every open bead is drawn once.
+- **Removed model fields:** `DispatchView.headline`, `heldLine` and `gatedBreakdown`, and the tier graph
+  (`buildGraphView`, `layoutGraph`). Kept, because the planner, host and sidebar strip still read them: `bar`, `slots`, `held`.
+- **Sling…** in the ledger scrolls to the slot planner; it does not sling by itself.

@@ -164,13 +164,13 @@ export const IDLE_CAMERA: Camera = { scale: 1, x: 0, y: 0 };
 export const MIN_SCALE = 0.3;
 export const MAX_SCALE = 2.5;
 
-/** Fit a `size` canvas inside a `vw` x `vh` viewport: shrink to fit (never enlarge past 1x), top-left aligned with a small margin. */
+/** Fit a `size` canvas to a `vw` x `vh` viewport's width: shrink to fit (never enlarge past 1x), centred with a small margin. A canvas taller than the viewport is read by panning; shrinking it to fit its height would make it a speck. */
 export function fitCamera(size: { width: number; height: number }, vw: number, vh: number): Camera {
   if (size.width <= 0 || size.height <= 0 || vw <= 0 || vh <= 0) {
     return IDLE_CAMERA;
   }
   const margin = 16;
-  const scale = Math.max(MIN_SCALE, Math.min(1, (vw - margin) / size.width, (vh - margin) / size.height));
+  const scale = Math.max(MIN_SCALE, Math.min(1, (vw - margin) / size.width));
   const x = Math.max(margin / 2, (vw - size.width * scale) / 2);
   return { scale, x, y: margin / 2 };
 }

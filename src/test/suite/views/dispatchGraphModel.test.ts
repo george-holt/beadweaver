@@ -181,21 +181,17 @@ suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => 
     ]);
   const layout = () => layoutLanes(laneInputs(buildLanesView(huge(), {}), false));
 
-  test('Fit shrinks a 120-bead lane to fit a modest viewport, never enlarges past 1x', () => {
+  test('Fit fits the canvas width and never enlarges past 1x: a tall canvas is read by panning, not shrunk to a speck', () => {
     const l = layout();
-    assert.ok(l.height > 2500, 'the fixture is tall enough that a 2500px viewport cannot show it at 1x');
-    const cam = fitCamera(l, 700, 2500);
-    assert.ok(cam.scale > 0 && cam.scale <= 1);
-    assert.ok(l.width * cam.scale <= 700 + 1e-6);
-    assert.ok(l.height * cam.scale <= 2500 + 1e-6);
+    assert.ok(l.height > 2500, 'the fixture is far taller than the viewport');
+    const cam = fitCamera(l, 700, 900);
+    assert.ok(Math.abs(l.width * cam.scale - (700 - 16)) < 1e-6, 'scaled to the viewport width less the margin');
+    assert.ok(l.height * cam.scale > 900, 'and still overflows vertically');
     assert.strictEqual(fitCamera(l, l.width * 4, l.height * 4).scale, 1, 'Fit never zooms in past 1x just because there is room');
   });
 
-  test('Fit never shrinks below the legibility floor: the rest is reached by panning', () => {
-    const l = layout();
-    const cam = fitCamera(l, 700, 500);
-    assert.strictEqual(cam.scale, MIN_SCALE);
-    assert.ok(l.height * cam.scale > 500);
+  test('Fit never shrinks below the legibility floor, even in a very narrow viewport', () => {
+    assert.strictEqual(fitCamera(layout(), 200, 500).scale, MIN_SCALE);
   });
 
   test('Fit on nothing (zero-sized canvas or viewport) is the idle camera', () => {
