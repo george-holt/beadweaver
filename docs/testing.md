@@ -227,3 +227,25 @@ hosts the real permission broker and ask prompter in-process, answers asks from 
 mismatch. Scenarios S0-S3 are in `scripts/clean-install/scenarios.js`; add the deferred real-run checks of other beads there.
 Re-run it on a Claude Code upgrade. It needs `claude` signed in, uses `--model haiku` (a few cents) and leaves `bw-demo`
 untouched. `--control-no-isolation` must fail. Unit tests: `node --test scripts/clean-install/lib.test.js scripts/clean-install/scenarios.test.js`.
+
+## Gas City: a scratch city in WSL (`scripts/gas/`)
+
+Reproducible version of the bw-nfjx manual setup ([spikes/gas-install-findings.md](spikes/gas-install-findings.md); bw-gesb.2).
+Each script is run from Windows with `wsl --cd ~` (never a cwd under `/mnt/c`: WSL tools there fire this repo's `bd prime`
+hook and start a stray Dolt in its `.beads`); `MSYS_NO_PATHCONV=1` is needed from Git Bash. `<repo>` is a checkout path as WSL
+sees it (`~/source/beadweaver`, or a bead worktree under it):
+
+```
+wsl --cd ~ -- bash <repo>/scripts/gas/setup-city.sh ~/gas-ci-1      # ~20 s; pinned gc/bd/dolt/jq in ~/gas-ci-1/bin, city in ~/gas-ci-1/city
+wsl --cd ~ -- bash <repo>/scripts/gas/land-hello.sh ~/gas-ci-1      # files a bead, slings it to `worker`, waits for close (~1 min, haiku/low)
+wsl --cd ~ -- bash <repo>/scripts/gas/teardown-city.sh ~/gas-ci-1 [--rm]   # gc stop, kills the city's Dolt/bd proxy/pollers; --rm deletes the dir
+wsl --cd ~ -- bash <repo>/scripts/gas/test-guards.sh                # the four safety-rail refusals (offline, exit 2 each)
+```
+
+To keep a city for other work, run only `setup-city.sh`; use its tools with
+`PATH=~/gas-ci-1/bin:~/.local/bin:$PATH gc --city ~/gas-ci-1/city ...`, and `teardown-city.sh` when done. Target must be a fresh
+path. Safety rails (exit 2, before anything is installed): cwd or target under `/mnt`, port 3308 (this repo's Windows Dolt),
+`~/gas-exp` (the spike's city, shared with bw-qygp.1). Caveats: the city is registered with the machine's one
+`gascity-supervisor` systemd user unit (the script never reinstalls or edits the unit; it runs whichever `gc` installed it, here
+`~/gas-exp/bin/gc`, so do not delete that); the provider is capped to haiku/low in `city.toml` but agents still run with
+permissions bypassed, so keep these cities away from real data; the worker's `hello.txt` lands in `<city>/.gc/worktrees/worker-1/`.
