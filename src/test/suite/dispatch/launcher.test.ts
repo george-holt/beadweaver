@@ -761,6 +761,30 @@ suite('dispatch_started_at stamp (bw-rzuv.2 AC1)', () => {
     return { backend, terminals, launcher };
   };
 
+  test('sling and resume stamp before the dispatch-running label, so the start grace is never keyless (bw-aakp)', async () => {
+    const seen: string[] = [];
+    const probe = (backend: FakeBackend) => {
+      const add = backend.addLabel.bind(backend);
+      backend.addLabel = async (id, label) => {
+        if (label === 'dispatch-running') {
+          seen.push(String(stamp(backend.beads[0])));
+        }
+        return add(id, label);
+      };
+    };
+    const a = mk([bead('bw-a')]);
+    probe(a.backend);
+    await a.launcher.launch('bw-a');
+    const b = mk([held(['dispatch-needs-input'])]);
+    probe(b.backend);
+    const old = String(stamp(b.backend.beads[0]));
+    await b.launcher.resume('bw-a', 'answer', 'yes');
+    assert.strictEqual(seen.length, 2);
+    assert.match(seen[0], ISO, 'sling');
+    assert.notStrictEqual(seen[1], old, 'resume: the new stamp was already written');
+    assert.match(seen[1], ISO, 'resume');
+  });
+
   test('launch writes an ISO UTC stamp before the session starts', async () => {
     const { backend, terminals, launcher } = mk([bead('bw-a')]);
     const order: string[] = [];

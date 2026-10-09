@@ -1,0 +1,82 @@
+import * as assert from 'assert';
+import { Issue } from '../../../backend/types';
+import { DispatchPrefs, SESSION_START_GRACE_MS } from '../../../dispatch/model/dispatch';
+import { DispatchStore } from '../../../dispatch/store';
+import { registerDispatchStatus } from '../../../views/dispatchStatus';
+import { bead, NOW } from '../dispatch/model/fixture';
+
+// bw-aakp: a sling labels the bead dispatch-running before the session is registered; that gap is not "session lost".
+const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 };
+const tick = () => new Promise((r) => setImmediate(r));
+
+function running(startedAtMs: number | undefined): Issue {
+  return bead('bw-s', {
+    status: 'in_progress',
+    labels: ['dispatch-running'],
+    metadata: startedAtMs === undefined ? {} : { dispatch_started_at: new Date(startedAtMs).toISOString() },
+  });
+}
+
+function setup() {
+  const state = { issues: [running(NOW - 1000)] as Issue[], live: [] as string[], now: NOW };
+  const listeners: Array<() => void> = [];
+  const timers: Array<{ fn: () => void; ms: number }> = [];
+  const store = new DispatchStore(
+    { get: async () => state.issues, onDidChange: (cb) => (listeners.push(cb), { dispose: () => undefined }) },
+    { liveSessions: () => state.live, onDidChange: (cb) => listeners.push(cb) },
+    () => PREFS,
+    () => state.now,
+    undefined,
+    undefined,
+    (fn, ms) => {
+      timers.push({ fn, ms });
+      return { dispose: () => undefined };
+    },
+  );
+  const notes: string[] = [];
+  const reg = registerDispatchStatus({ store, setBadge: () => undefined, notifyOn: () => undefined, notify: (m) => void notes.push(m) });
+  const fire = async () => {
+    listeners.forEach((l) => l());
+    await tick();
+  };
+  return { state, store, notes, timers, fire, dispose: () => (reg.dispose(), store.dispose()) };
+}
+
+suite('dispatch status: sling gap (bw-aakp)', () => {
+  test('dispatch-running before its session registers is no session-lost entry and no notification; registering keeps it quiet', async () => {
+    const t = setup();
+    await t.store.refresh();
+    assert.deepStrictEqual(t.store.model!.needsYou.map((n) => n.kind), []);
+    assert.deepStrictEqual(t.notes, []);
+    t.state.live = ['bw-s'];
+    await t.fire();
+    assert.strictEqual(t.store.model!.items.find((i) => i.id === 'bw-s')?.state, 'in-session');
+    assert.deepStrictEqual(t.notes, []);
+    t.dispose();
+  });
+
+  test('a store timer re-derives when the grace expires, and a session that never registered then surfaces as session-lost', async () => {
+    const t = setup();
+    await t.store.refresh();
+    assert.strictEqual(t.timers.length, 1, 'one refresh scheduled for the end of the window');
+    assert.ok(t.timers[0].ms > 0 && t.timers[0].ms <= SESSION_START_GRACE_MS);
+    t.state.now = NOW + SESSION_START_GRACE_MS + 1;
+    t.timers[0].fn();
+    await tick();
+    assert.deepStrictEqual(t.store.model!.needsYou.map((n) => n.kind), ['session-lost']);
+    assert.strictEqual(t.notes.length, 1);
+    assert.match(t.notes[0], /session lost/);
+    t.dispose();
+  });
+
+  test('a bead lost long ago, or with no start stamp, is session-lost at once', async () => {
+    for (const started of [NOW - SESSION_START_GRACE_MS - 1, undefined]) {
+      const t = setup();
+      t.state.issues = [running(started)];
+      await t.store.refresh();
+      assert.deepStrictEqual(t.store.model!.needsYou.map((n) => n.kind), ['session-lost']);
+      assert.strictEqual(t.timers.length, 0);
+      t.dispose();
+    }
+  });
+});

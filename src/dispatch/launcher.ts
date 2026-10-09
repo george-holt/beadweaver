@@ -222,6 +222,8 @@ export class Launcher {
       await this.backend.setMetadata(id, key, value);
     };
     try {
+      // Stamped before the label: the model's start grace keys on it, so the label never shows without it (bw-aakp).
+      await meta(META_DISPATCH_STARTED_AT, new Date().toISOString());
       await this.backend.addLabel(id, LABEL_RUNNING);
       done.label = true;
       // The dispatcher owns the bead from sling (bw-dafz): in_progress, its workspace and the session id it chose.
@@ -232,7 +234,6 @@ export class Launcher {
       await meta(META_DISPATCH_SESSION, sessionId);
       // A fresh sling is a fresh retry budget (bw-rdcs.5).
       await meta(META_RETRY_COUNT, '0');
-      await meta(META_DISPATCH_STARTED_AT, new Date().toISOString());
       this.terminals.startProcess(id, this.commandFor(id, sessionId), workspace.path);
     } catch (err) {
       const problems = await this.rollBack(id, target, workspace, done);
@@ -371,9 +372,9 @@ export class Launcher {
     }
     const prompt = promptFor(kind, from, said);
     // Add before removing: the bead is never briefly without a dispatch label.
+    await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString()); // before the label (bw-aakp)
     await this.backend.addLabel(id, LABEL_RUNNING);
     await this.backend.removeLabel(id, from);
-    await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
     try {
       this.terminals.startProcess(id, `claude -p ${this.permissionFlags(id, found.session)} --resume ${found.session} "${prompt}"`, found.cwd);
     } catch (err) {

@@ -22,6 +22,7 @@ import {
   LABEL_RUNNING,
   LABEL_VERIFYING,
   META_DISPATCH_SESSION,
+  META_DISPATCH_STARTED_AT,
   META_MERGED_UNVERIFIED,
   META_SESSION_LOG,
   META_SESSION_ID,
@@ -52,6 +53,9 @@ export interface DispatchSnapshot {
   stalledIds?: ReadonlySet<string>;
   now: number;
 }
+
+/** How long after dispatch_started_at a dispatch-running bead with no registered session still counts as starting (bw-aakp). */
+export const SESSION_START_GRACE_MS = 30_000;
 
 export const STATES = [
   'in-session',
@@ -340,7 +344,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   // Pass 1: the held states need no graph. The graph's wait/tier rule needs to know what is held.
   const heldState = new Map<string, DispatchState>();
   for (const i of open) {
-    const s = heldStateOf(i, snapshot.liveSessions);
+    const s = heldStateOf(i, snapshot.liveSessions, snapshot.now);
     if (s) {
       heldState.set(i.id, s);
     }
@@ -472,8 +476,25 @@ function labelConflictOf(i: Issue): string[] | undefined {
   return found.length > 1 ? [...found].sort() : undefined;
 }
 
+/**
+ * Milliseconds of start grace left for a `dispatch-running` bead with no registered session: positive only while
+ * `dispatch_started_at` (written before the label) is within SESSION_START_GRACE_MS of `now`. No stamp, an
+ * unparseable one or a future one gives none, so a bead lost long ago is session-lost at once.
+ */
+export function startGraceLeftMs(i: Issue, live: ReadonlySet<string>, now: number): number {
+  if (live.has(i.id) || !(i.labels ?? []).includes(LABEL_RUNNING) || i.status === 'closed') {
+    return 0;
+  }
+  const raw = i.metadata?.[META_DISPATCH_STARTED_AT];
+  const started = typeof raw === 'string' ? Date.parse(raw) : NaN;
+  if (Number.isNaN(started) || started > now + SESSION_START_GRACE_MS) {
+    return 0;
+  }
+  return Math.max(0, started + SESSION_START_GRACE_MS - now);
+}
+
 /** The held state a bead is in, or undefined if it is not held. A `dispatch-*` label decides; else in_progress alone is "outside". */
-function heldStateOf(i: Issue, live: ReadonlySet<string>): DispatchState | undefined {
+function heldStateOf(i: Issue, live: ReadonlySet<string>, now: number): DispatchState | undefined {
   if (i.status === 'closed') {
     return undefined;
   }
@@ -484,7 +505,8 @@ function heldStateOf(i: Issue, live: ReadonlySet<string>): DispatchState | undef
     return 'verifying';
   }
   if (labels.includes(LABEL_RUNNING)) {
-    return live.has(i.id) ? 'in-session' : 'session-lost';
+    // The launcher labels the bead before the session is registered: inside the grace it is starting, not lost (bw-aakp).
+    return live.has(i.id) || startGraceLeftMs(i, live, now) > 0 ? 'in-session' : 'session-lost';
   }
   const label = Object.keys(LABEL_STATE).find((l) => labels.includes(l));
   if (label) {

@@ -8,7 +8,7 @@
 import { Issue } from '../backend/types';
 import { PlanningModel, derivePlanning } from '../views/planningModel';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
-import { DispatchModel, DispatchPrefs, deriveDispatch } from './model/dispatch';
+import { DispatchModel, DispatchPrefs, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 
 export interface Unsubscribe {
   dispose(): void;
@@ -49,6 +49,7 @@ export class DispatchStore {
   private readonly subscription: Unsubscribe;
   private seq = 0;
   private disposed = false;
+  private graceTimer: Unsubscribe | undefined;
 
   /** @param prefs read at each derivation, so a settings change applies on the next refresh */
   constructor(
@@ -60,6 +61,10 @@ export class DispatchStore {
     private readonly claude?: StoreClaudeSessions,
     /** The StallMonitor's current answer, read fresh at each refresh. Absent means none stalled. */
     private readonly stalledIds: () => ReadonlySet<string> = () => new Set(),
+    private readonly schedule: (fn: () => void, ms: number) => Unsubscribe = (fn, ms) => {
+      const h = setTimeout(fn, ms);
+      return { dispose: () => clearTimeout(h) };
+    },
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -84,6 +89,7 @@ export class DispatchStore {
     let model: DispatchModel | undefined;
     let planning: PlanningModel | undefined;
     let error: unknown;
+    let graceLeft = Infinity;
     try {
       const issues = await this.source.get();
       const files = attributeSessions(this.claude?.sessions() ?? [], issues);
@@ -91,6 +97,7 @@ export class DispatchStore {
       const snapshot = { issues, liveSessions, workingSessions: files.working, stalledIds: this.stalledIds(), now: this.now() };
       model = deriveDispatch(snapshot, this.prefs());
       planning = derivePlanning(snapshot, model);
+      graceLeft = Math.min(...issues.map((i) => startGraceLeftMs(i, liveSessions, snapshot.now)).filter((ms) => ms > 0));
     } catch (err) {
       error = err;
     }
@@ -100,6 +107,9 @@ export class DispatchStore {
     this.model = model;
     this.planning = planning;
     this.error = error;
+    // A bead inside its start grace shows in-session; re-derive when the window ends so a lost session surfaces (bw-aakp).
+    this.graceTimer?.dispose();
+    this.graceTimer = Number.isFinite(graceLeft) ? this.schedule(() => void this.refresh(), graceLeft + 1) : undefined;
     if (model) {
       for (const e of model.epics) {
         if (!this.epicBaseline.has(e.id)) {
@@ -130,6 +140,7 @@ export class DispatchStore {
 
   dispose(): void {
     this.disposed = true;
+    this.graceTimer?.dispose();
     this.subscription.dispose();
     this.listeners.length = 0;
   }

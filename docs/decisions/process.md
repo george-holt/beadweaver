@@ -1175,3 +1175,18 @@ command under cmd.exe, a handoff run from the wrong directory) was visible only 
 
 Costs one file per dispatched bead in global storage, never cleaned up. Observed by: a failed bead whose Needs You tooltip
 names a status and a readable log.
+
+## Start grace for a just-slung session (2026-10-09, bw-aakp)
+
+A sling adds `dispatch-running` before the session is registered (several `bd` writes, then `startProcess`),
+and the store refreshes on each write, so for those moments the model read "running label, no live session"
+as session-lost and Needs You raised an info toast while the Sessions tree already showed the bead running
+(seen in the bw-qjxw.3 and bw-hahj runs). Decision: `heldStateOf` (src/dispatch/model/dispatch.ts) treats a
+`dispatch-running` bead with no live session as in-session for `SESSION_START_GRACE_MS` (30 s) after its
+`dispatch_started_at`; launch and resume now write that stamp *before* the label (a relaunch already has a
+label and an old stamp, so a lost bead is still lost at once). `DispatchStore` schedules one refresh for when
+the earliest window ends, so a session that really never registered still surfaces as session-lost, 30 s
+late. A bead with no, unparseable or future-dated stamp gets no grace. Considered and rejected: suppressing the
+notification only (the Needs You entry and badge would still flicker) and registering before labelling
+(the label is the durable claim; rollback relies on it being written first).
+Tests: src/test/suite/views/dispatchStatus.test.ts, launcher.test.ts (stamp-before-label).
