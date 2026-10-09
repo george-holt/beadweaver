@@ -34,6 +34,7 @@ line here whenever you add an entry. The standing reference is
 - [Dispatch slot and held tiles: one needs-attention split, not per-state marks (2026-10-06, bw-fnjd)](product.md#dispatch-slot-and-held-tiles-one-needs-attention-split-not-per-state-marks-2026-10-06-bw-fnjd)
 - [Session cap default raised to 30 (2026-10-05, bw-dfub)](product.md#session-cap-default-raised-to-30-2026-10-05-bw-dfub)
 - [Create / update / close issues: a --graph plan file for create, warn-and-confirm for a live session (2026-10-06, bw-1vx.6)](product.md#create--update--close-issues-a---graph-plan-file-for-create-warn-and-confirm-for-a-live-session-2026-10-06-bw-1vx6)
+- [Phase 2 is a working Gas City setup; moving development to WSL is decided later, on evidence (2026-10-09, bw-gesb.1)](product.md#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)
 
 ## Process, tooling and workflow (process.md)
 

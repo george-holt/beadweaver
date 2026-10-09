@@ -45,6 +45,11 @@ underneath. —
 narrowed by
 [product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 
+**Rollout phase 2 is a working Gas City setup, not a migration of development to WSL.** The
+v2 row "Migrate to WSL 2" is narrowed: a Linux runtime is needed, relocating development is not;
+where development runs is decided later, on evidence. —
+[product.md](decisions/product.md#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)
+
 **Dispatch conventions run as project-local hooks; global `~/.claude` hooks
 are untouched.** The extension depends on bead data only, never on which hooks
 wrote it. The pack lives in this repo. —

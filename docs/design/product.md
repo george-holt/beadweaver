@@ -60,7 +60,7 @@ is gated on evidence before the next starts.
 | # | phase | gate |
 |---|---|---|
 | 1 | **Lite v0 on Windows** — [lite-v0.md](lite-v0.md) | a week of parallel beads launched from the cockpit, no collisions |
-| 2 | Migrate to WSL 2 (tracked in this repo, after Lite v0) | one bead landed through stock Gas City |
+| 2 | **A working Gas City setup** in WSL: a reproducible scratch city, live supervisor responses including from Windows; migrating development to WSL 2 is conditional, decided on evidence ([decision](../decisions/product.md#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)) | one bead landed through stock Gas City |
 | 3 | Stock Gas City by hand | five beads landed; attach, peek, reset are comfortable |
 | 4 | Pack v1 and the Gas City backend | a week of parallel work, no collisions, no change to bead data |
 | 5 | Resource pools (`pool:local-model`) | no GPU contention |

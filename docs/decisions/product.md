@@ -1493,3 +1493,34 @@ opens, then what it advances), each with state and title; the hint. `BeadWhy` st
   and a new entry `webview/planner/index.tsx` renders them, importing `dispatch.css` for the shared card styles.
 - Not done: the planner's page-local batch edit is not kept across a reload (it was not before).
 
+
+## Phase 2 is a working Gas City setup; moving development to WSL is decided later, on evidence (2026-10-09, bw-gesb.1)
+
+Narrows a row of the governing spec ([technical-design-v2.md](../design/source/technical-design-v2.md),
+"v1 scope and rollout", row 2): "**Migrate to WSL 2.** Follow the migration plan through its Gas
+City bring-up phase. Gate: one bead landed through stock Gas City." Reshaped by the user on
+2026-10-09 (epic bw-gesb).
+
+**The earlier rationale, read.** The design says "Gas City needs Linux, so this design depends on
+the move to WSL 2" (technical-design-v2.md:16), and fixes the placement: "WSL 2 with Ubuntu, repos
+under `~/src`, VS Code attached through its WSL extension" (:88), with the extension host inside
+WSL (:385). The row therefore treated migrating development as the way to get a working Gas City,
+ahead of any experiment.
+
+**Answer.** The premise (Gas City needs Linux) holds; the inference (so development must move first)
+does not. The bw-nfjx spike ([gas-install-findings.md](../spikes/gas-install-findings.md),
+Recommendation) found "Stock Gas City and Gas Town both install and start in WSL without moving
+development there", that "bw-gesb (WSL migration) is not a prerequisite for experiments", and that
+the original gate was "met in miniature: one bead landed through stock Gas City in WSL". A Linux
+runtime is needed; relocating the repos and editor is not, for that purpose.
+
+**Chosen.** Rollout row 2 becomes a working Gas City setup in WSL: a reproducible scratch city,
+live supervisor responses including from Windows (where the cockpit runs, bw-rgyq), and one bead
+landed. Whether development itself moves to WSL becomes a separate decision, taken from bw-qygp.1
+question 6 (can a city work on a repo on the Windows filesystem) and recorded by a child of
+bw-gesb. The gate is unchanged. The design source is not edited; this entry and the
+[product.md](../design/product.md#rollout) row carry the change.
+
+Revisit if: the Windows-filesystem question shows a city cannot work on a Windows repo
+acceptably (then the migration returns as a real step), or the cockpit needs its extension host
+inside WSL (:385).
