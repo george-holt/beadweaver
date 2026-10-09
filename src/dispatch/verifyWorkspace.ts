@@ -298,14 +298,18 @@ export async function verifyFinishedSession(
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
   const from = labels.includes(LABEL_RUNNING) ? LABEL_RUNNING : labels.includes(LABEL_RETRYING) ? LABEL_RETRYING : undefined;
-  if (from === undefined) {
+  // Already verifying: an earlier verify was cut off (the host closed or crashed mid-run, bw-rzuv.5). Verify is repeatable
+  // (it reads the handoff and the committed branch) and its own swap replaces dispatch-verifying with the outcome.
+  if (from === undefined && !labels.includes(LABEL_VERIFYING)) {
     return undefined;
   }
   const ws = workspaceFor(issue);
   if (!ws) {
     throw new Error(`${id} records no git_worktree_path, so there is no worktree to verify in`);
   }
-  await backend.addLabel(id, LABEL_VERIFYING);
-  await backend.removeLabel(id, from);
+  if (from !== undefined) {
+    await backend.addLabel(id, LABEL_VERIFYING);
+    await backend.removeLabel(id, from);
+  }
   return verifyBead(id, backend, ws, { commands });
 }

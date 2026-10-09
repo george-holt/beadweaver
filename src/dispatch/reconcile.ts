@@ -22,7 +22,7 @@ import {
   META_VERIFY,
 } from './conventions';
 
-export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'none';
+export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'resume-verify' | 'none';
 
 export interface Proposal {
   kind: ReconcileKind;
@@ -36,7 +36,7 @@ export interface ReconcileFacts {
   live: boolean;
   /** A session-end / verify for this bead is already running in this window. */
   verifyInFlight: boolean;
-  /** When the bead was first seen not live (this window); undefined if not yet seen. */
+  /** When the bead was first seen in its held state (running or retrying: not live; verifying: at all) in this window; undefined if not yet seen. */
   notLiveSinceMs?: number;
   now: number;
   graceMs: number;
@@ -120,6 +120,25 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   const owned = OWNED_LABELS.find((l) => labels.includes(l));
   if (issue.status === 'open' && owned !== undefined) {
     return { kind: 'status-matches-label', mode: 'auto', reason: `open but carries ${owned}: held states are in_progress` };
+  }
+
+  // R4: dispatch-verifying means a verify was started; the host that started it may have died in the minutes it takes.
+  // (running/retrying beside it is R1's: verifyFinishedSession finishes that swap.)
+  if (labels.includes(LABEL_VERIFYING) && !labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING) && !labels.includes(LABEL_MERGING)) {
+    const kind = 'resume-verify';
+    if (facts.verifyInFlight) {
+      return skip(kind, 'verify in flight');
+    }
+    if (facts.live) {
+      return skip(kind, 'live session');
+    }
+    if (facts.notLiveSinceMs === undefined || facts.now - facts.notLiveSinceMs < facts.graceMs) {
+      return skip(kind, 'within grace');
+    }
+    if (text(issue.metadata?.git_worktree_path) === '') {
+      return skip(kind, 'no git_worktree_path: nothing to verify in');
+    }
+    return { kind, mode: 'auto', reason: 'dispatch-verifying with no verify in flight in this window: the host that started it is gone' };
   }
 
   // R1: a running or retrying bead whose session is gone, with a handoff that session wrote and nobody verified.

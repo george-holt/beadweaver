@@ -257,3 +257,35 @@ suite('reconcileBead R3 retry-cleanup (bw-rzuv.4)', () => {
     assert.strictEqual(reconcileBead(closed({ labels: [] }), facts(ready)).kind, 'none');
   });
 });
+
+suite('reconcileBead R4 resume-verify (bw-rzuv.5)', () => {
+  const verifying = (over: Partial<Issue> = {}) => bead(['dispatch-verifying'], over);
+
+  test('dispatch-verifying, nothing in flight, held for the grace: auto', () => {
+    const p = reconcileBead(verifying(), facts());
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'resume-verify', mode: 'auto' });
+  });
+
+  test('a verify in flight in this host is skipped, and the reason says so', () => {
+    const p = reconcileBead(verifying(), facts({ verifyInFlight: true }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'resume-verify', mode: 'skip' });
+    assert.match(p.reason, /verify in flight/);
+  });
+
+  test('within the grace, or never seen: skip', () => {
+    assert.match(reconcileBead(verifying(), facts({ notLiveSinceMs: NOW - GRACE + 1 })).reason, /within grace/);
+    assert.strictEqual(reconcileBead(verifying(), facts({ notLiveSinceMs: undefined })).mode, 'skip');
+  });
+
+  test('a live session, or no worktree to verify in: skip', () => {
+    assert.strictEqual(reconcileBead(verifying(), facts({ live: true })).mode, 'skip');
+    const p = reconcileBead(verifying({ metadata: { outcome: 'done' } }), facts());
+    assert.strictEqual(p.mode, 'skip');
+    assert.match(p.reason, /no git_worktree_path/);
+  });
+
+  test('dispatch-merging or dispatch-human beside it: not R4', () => {
+    assert.notStrictEqual(reconcileBead(verifying({ labels: ['dispatch-verifying', 'dispatch-merging'] }), facts()).kind, 'resume-verify');
+    assert.strictEqual(reconcileBead(verifying({ labels: ['dispatch-verifying', 'dispatch-human'] }), facts()).kind, 'none');
+  });
+});

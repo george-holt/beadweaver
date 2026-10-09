@@ -315,6 +315,13 @@ suite('verifyFinishedSession', () => {
     assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
   });
 
+  test('bw-rzuv.5: a bead already dispatch-verifying (the host died mid-verify) is verified again and the label swapped for the result', async () => {
+    const issue = bead(['dispatch-verifying'], { outcome: 'blocked', summary: 'stuck' });
+    const r = await verifyFinishedSession('bw-x', backendOf(issue), () => ws, ['npm test']);
+    assert.strictEqual(r?.label, 'dispatch-failed');
+    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+  });
+
   test('bw-vczt.2: dispatch-verifying is added before dispatch-running is removed, then swapped for the result label; never zero dispatch-* labels, exactly one after each swap settles', async () => {
     const issue = bead(['dispatch-running'], { outcome: 'blocked', summary: 'stuck' });
     const backend = backendOf(issue);

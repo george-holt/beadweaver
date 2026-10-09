@@ -8,7 +8,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
 import { QueueOutcome } from './mergeQueue';
 import { Proposal, reconcileBead } from './reconcile';
 
@@ -174,10 +174,12 @@ export class Reconciler {
       }
     }
 
-    // First sighting of every running bead as not live is recorded before anything is evaluated, so activation counts as one.
+    // First sighting of every running bead as not live (and every verifying bead, live or not: a verify is not a session)
+    // is recorded before anything is evaluated, so activation counts as one.
     for (const i of issues) {
-      const held = (i.labels ?? []).includes(LABEL_RUNNING) || (i.labels ?? []).includes(LABEL_RETRYING);
-      if (i.status !== 'closed' && held && !live.has(i.id)) {
+      const labels = i.labels ?? [];
+      const held = labels.includes(LABEL_RUNNING) || labels.includes(LABEL_RETRYING);
+      if (i.status !== 'closed' && ((held && !live.has(i.id)) || labels.includes(LABEL_VERIFYING))) {
         if (!this.notLiveSince.has(i.id)) {
           this.notLiveSince.set(i.id, now);
         }
@@ -323,11 +325,12 @@ export class Reconciler {
 
     this.ports.log(`${id}: applying ${proposal.kind}`);
     try {
-      if (proposal.kind === 'verify-lost-session') {
+      if (proposal.kind === 'verify-lost-session' || proposal.kind === 'resume-verify') {
         await this.ports.endSession(id);
         const after = await this.ports.show(id);
-        if ((after.labels ?? []).includes(LABEL_RUNNING)) {
-          this.fail(after, 'the session end left it dispatch-running (verify did not run or did not finish)');
+        const stuck = [LABEL_RUNNING, LABEL_VERIFYING].find((l) => (after.labels ?? []).includes(l));
+        if (stuck) {
+          this.fail(after, `the session end left it ${stuck} (verify did not run or did not finish)`);
           return;
         }
       } else if (proposal.kind === 'retry-cleanup') {

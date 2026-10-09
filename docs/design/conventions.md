@@ -398,7 +398,7 @@ is verified, and retried, only when the bead is next seen by a running extension
 
 ## Reconcile (lite) (bw-rzuv.1)
 
-*(Built: R1 and R2 below, with the freshness stamps (bw-rzuv.2), the first offer, bw-rzuv.3, and the system-owned dead ends, bw-rzuv.4. Not built: the remaining offers, bw-rzuv.5.)*
+*(Built: R1 and R2 below, with the freshness stamps (bw-rzuv.2), the first offer, bw-rzuv.3, the system-owned dead ends, bw-rzuv.4, and R4, a verify cut off mid-run, bw-rzuv.5.)*
 
 A bead's state is the durable facts about it (status, labels, metadata) plus whether a session is alive. Events
 move it on (a session exits, verify finishes), and an event is missed whenever the host is not there: a window
@@ -413,6 +413,8 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 | R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `verifying`, `needs-input`, `failed`, `needs-merge`, `merging`, `queued`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
 | R1 offer `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not live past the grace, no session end in flight, and no fresh handoff (no `outcome`, or one written before the session started) | none applied; Needs You shows **Ended without a handoff** (below) | **offer** |
 | R3 `retry-cleanup` | closed, `dispatch-cleanup-pending`, `merged_commit` set and on `main` (`QueueGit.isOnMain`), no merge-queue pass running, worktree has no uncommitted or untracked files | `MergeQueue.retryCleanup`: the queue's own `cleanup` (`removeWorktree`, `removeBranch`), then the label is dropped | auto |
+| R4 `resume-verify` | `dispatch-verifying` alone (no running/retrying/merging beside it), not closed; no session end in flight in this window; no live session; first seen verifying by this window at least the grace ago; `git_worktree_path` set | the session-end path runs again (push, then `verifyFinishedSession`, which for an already-verifying bead skips the label add/remove and re-runs verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed`. Verify is repeatable: it reads the handoff and the committed branch and re-reads labels before writing. An apply that leaves `dispatch-verifying` backs off like R1 | auto |
+| R4 skip `resume-verify` | as R4 but `verify in flight`, `live session`, `within grace` or `no git_worktree_path` | none; the reason is logged | skip |
 | R3 skip `retry-cleanup` | as R3 but a pass is running, `merged_commit` missing or not on `main`, or the worktree is dirty (`removeWorktree` is `--force`, so it would discard the files) | none; the reason is logged once | skip |
 | (anything else) | `within grace`, `live session`, `verify in flight`, `no git_worktree_path`, `dispatch-human`, `dispatch-merging` | none; the reason is logged | skip |
 

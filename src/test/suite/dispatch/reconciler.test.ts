@@ -416,3 +416,44 @@ suite('Reconciler', () => {
     });
   });
 });
+
+suite('Reconciler R4 resume-verify (bw-rzuv.5)', () => {
+  const verifying = () => running({ labels: ['dispatch-verifying'] });
+
+  test('a verifying bead is verified again once it has been held for the grace, even with a live-looking history; once', async () => {
+    const { rec, t, calls } = rig([verifying()], { onEnd: (_id, beads) => void (beads[0].labels = ['dispatch-needs-merge']) });
+    await rec.check();
+    t.now += GRACE - 1;
+    await rec.check();
+    assert.deepStrictEqual(calls, []);
+    t.now += 1;
+    await rec.check();
+    assert.strictEqual(calls[0], 'end bw-a');
+    assert.match(calls[1], /^note bw-a Reconciler .*resume-verify/);
+    await rec.check();
+    assert.strictEqual((calls as string[]).filter((c) => c.startsWith('end')).length, 1);
+  });
+
+  test('a verify in flight is skipped with the reason logged', async () => {
+    const { rec, t, calls, logs, guard } = rig([verifying()]);
+    await rec.check();
+    t.now += GRACE;
+    let release!: () => void;
+    const held = guard.run('bw-a', () => new Promise<void>((r) => (release = r)));
+    await rec.check();
+    release();
+    await held;
+    assert.deepStrictEqual(calls, []);
+    assert.match(logs.join('\n'), /bw-a: resume-verify \| skip \| verify in flight/);
+  });
+
+  test('an apply that leaves it dispatch-verifying counts as a failure and backs off', async () => {
+    const { rec, t, calls, logs } = rig([verifying()]);
+    await rec.check();
+    t.now += GRACE;
+    await rec.check();
+    assert.match(logs.join('\n'), /apply failed .*dispatch-verifying/);
+    await rec.check();
+    assert.strictEqual(calls.filter((c) => c.startsWith('end')).length, 1);
+  });
+});

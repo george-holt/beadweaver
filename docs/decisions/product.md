@@ -1603,3 +1603,25 @@ makes such a retry more likely (every tick instead of at a snapshot change). A p
 every 60 s, logged only when the message changes.
 
 Revisit if: the double-land is shown to produce a second commit, or a retry loop on one bead costs real time.
+
+## A verify cut off mid-run is resumed by the reconciler (2026-10-09, bw-rzuv.5)
+
+**Context.** `verifyFinishedSession` adds `dispatch-verifying` before removing running/retrying, and the checks take
+minutes. A host that reloads or crashes in that window left the bead `dispatch-verifying` with nothing to finish it, and
+`verifyFinishedSession` itself returned undefined for it (it required running/retrying), so even *Hand back to system* did nothing.
+
+**Chosen.** Rule R4 `resume-verify` (auto) in `reconcile.ts`: `dispatch-verifying` alone, no verify in flight in this window
+(the shared `InFlightGuard`), no live session, first seen verifying by this window at least the grace ago (the runner's
+`notLiveSince` map now also records verifying beads, live or not; activation counts as the first sighting), and
+`git_worktree_path` set. It runs the same `endSession` path, and `verifyFinishedSession` now accepts an already-verifying
+bead: it skips the label add/remove and calls `verifyBead`, whose own swap replaces `dispatch-verifying` with the outcome.
+An apply that leaves `dispatch-verifying` (or running) backs off like R1.
+
+**Alternatives.** A second guarded entry point beside `verifyFinishedSession` (rejected: one path). Running verify without
+the grace (rejected: it would race a verify started by another window's still-living host).
+
+**Residual (unverified, needs a live window).** Another VS Code window on the same store with a verify genuinely in
+flight is invisible to this host's in-flight set; the grace narrows but cannot close that. Verify is repeatable, so the
+worst case is a duplicate run whose label swap is last-writer-wins.
+
+**Tests:** `reconcile.test.ts` (R4 suite), `reconciler.test.ts` (R4 runner suite), `verifyWorkspace.test.ts` (resumed verify).
