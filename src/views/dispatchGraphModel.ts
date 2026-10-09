@@ -502,3 +502,69 @@ export function scrollTileIntoView(cam: Camera, layout: GraphLayout, id: string,
   }
   return { ...cam, x, y };
 }
+
+// ---- rev-4 §2 canvas: one lane per epic, four depth columns, a Needs planning band ----
+
+/** Left edge of the Ready, In flight, Next and Later columns (rev-4 §2 "Canvas geometry"). */
+export const LANE_COLUMN_X = [16, 238, 524, 810] as const;
+export const CARD_W = 208;
+export const CARD_H = 52;
+/** Card height plus the 8px gap. */
+export const CARD_STEP = 60;
+export const CANVAS_W = 1024;
+export const COLUMN_HEADER_Y = 12;
+const LANE_TOP = 40;
+const LANE_CARDS_OFFSET = 40;
+const BAND_X = 10;
+const BAND_W = 1002;
+const BAND_GAP = 6;
+const BAND_HEAD = 32;
+const BAND_FOOT = 4;
+const BAND_BOTTOM = 16;
+const NO_BAND_BOTTOM = 8;
+
+/** One lane's cards by column (Ready, In flight, Next, Later), already in order, and its band cards. */
+export interface LaneInput {
+  id: string;
+  columns: [string[], string[], string[], string[]];
+  plan: string[];
+}
+
+export interface PlacedLane {
+  id: string;
+  y: number;
+  height: number;
+  /** The band's rectangle in canvas coordinates; unset when the lane has no planning cards. */
+  band?: { x: number; y: number; width: number; height: number };
+}
+
+export interface LanesLayout {
+  width: number;
+  height: number;
+  lanes: PlacedLane[];
+  cards: Map<string, PlacedTile>;
+}
+
+/** Stack `lanes` top to bottom from y 40, per the rev-4 geometry table. */
+export function layoutLanes(lanes: readonly LaneInput[]): LanesLayout {
+  const cards = new Map<string, PlacedTile>();
+  const placed: PlacedLane[] = [];
+  let y = LANE_TOP;
+  for (const lane of lanes) {
+    const y0 = y + LANE_CARDS_OFFSET;
+    lane.columns.forEach((ids, col) => ids.forEach((id, n) => cards.set(id, { x: LANE_COLUMN_X[col], y: y0 + n * CARD_STEP })));
+    const columnsH = Math.max(1, ...lane.columns.map((c) => c.length)) * CARD_STEP;
+    let band: PlacedLane['band'];
+    let bottom = y0 + columnsH + NO_BAND_BOTTOM;
+    if (lane.plan.length > 0) {
+      const bandY = y0 + columnsH + BAND_GAP;
+      lane.plan.forEach((id, n) => cards.set(id, { x: LANE_COLUMN_X[n % 4], y: bandY + BAND_HEAD + Math.floor(n / 4) * CARD_STEP }));
+      const height = BAND_HEAD + Math.ceil(lane.plan.length / 4) * CARD_STEP + BAND_FOOT;
+      band = { x: BAND_X, y: bandY, width: BAND_W, height };
+      bottom = bandY + height + BAND_BOTTOM;
+    }
+    placed.push({ id: lane.id, y, height: bottom - y, band });
+    y = bottom;
+  }
+  return { width: CANVAS_W, height: y, lanes: placed, cards };
+}
