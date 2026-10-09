@@ -3,6 +3,7 @@ import { contextProps } from '../../src/views/beadContext';
 import type { Camera, GraphDirection, LaneCard, LanesView } from '../../src/views/dispatchGraphModel';
 import type { BeadColumn, EpicRow } from '../../src/views/dispatchPanelModel';
 import { routeEdge } from '../../src/views/dispatchEdges';
+import { type Spotlight, type Target, bandLit, edgeLit, laneLit, lit } from '../../src/views/dispatchSpotlight';
 import { BeadWhy } from './components';
 import {
   COLUMN_HEADER_Y,
@@ -48,6 +49,7 @@ function Card({
   onKeyDown,
   cardRef,
   showCritical,
+  dim,
 }: {
   c: LaneCard;
   at: { x: number; y: number };
@@ -56,6 +58,8 @@ function Card({
   onKeyDown: (e: KeyboardEvent) => void;
   cardRef: (el: HTMLButtonElement | null) => void;
   showCritical: boolean;
+  /** Outside the spotlight: drawn at opacity .25, never moved. */
+  dim: boolean;
 }) {
   const title = cardTitle(c);
   const cls = [
@@ -67,6 +71,7 @@ function Card({
     c.onDownstream ? 'on-downstream' : '',
     showCritical && c.onCriticalPath ? 'critical' : '',
     c.selected ? 'selected' : '',
+    dim ? 'dim' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -109,6 +114,7 @@ function Canvas({
   selected: column,
   epics,
   onSelect: select,
+  spotlight,
   showDone,
   showCritical,
 }: {
@@ -116,6 +122,7 @@ function Canvas({
   selected?: BeadColumn;
   epics: EpicRow[];
   onSelect: Select;
+  spotlight: Spotlight;
   showDone: boolean;
   showCritical: boolean;
 }) {
@@ -156,8 +163,12 @@ function Canvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lanes, showDone]);
   const cards = new Map<string, LaneCard>();
+  const targets = new Map<string, Target>();
   for (const l of lanes.lanes) {
-    [...l.columns.flat(), ...l.plan, ...(showDone ? l.doneCards : [])].forEach((c) => cards.set(c.id, c));
+    [...l.columns.flat(), ...l.plan, ...(showDone ? l.doneCards : [])].forEach((c) => {
+      cards.set(c.id, c);
+      targets.set(c.id, { laneId: l.id, group: c.group });
+    });
   }
   const selected = [...cards.values()].find((c) => c.selected)?.id;
   // Falls back to the first card when nothing has roving focus yet, or the focused id no longer exists.
@@ -300,7 +311,7 @@ function Canvas({
               const lane = lanes.lanes.find((l) => l.id === pl.id)!;
               const meta = [lane.ident, `${lane.open} open`, lane.done > 0 ? `${lane.done} done` : '', lane.deferred > 0 ? `${lane.deferred} deferred` : ''].filter(Boolean).join(' · ');
               return (
-                <section key={pl.id} class="lane" style={{ top: `${pl.y}px`, height: `${pl.height}px` }} aria-label={lane.title}>
+                <section key={pl.id} class={`lane${laneLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ top: `${pl.y}px`, height: `${pl.height}px` }} aria-label={lane.title}>
                   {lane.epicId !== undefined ? (
                     <h3 class="lane-head" {...contextProps(lane.epicId, undefined)}>
                       <b>{lane.title}</b> <span>{meta}</span>
@@ -311,7 +322,7 @@ function Canvas({
                     </h3>
                   )}
                   {pl.band && (
-                    <div class="band" style={{ left: `${pl.band.x}px`, top: `${pl.band.y - pl.y}px`, width: `${pl.band.width}px`, height: `${pl.band.height}px` }}>
+                    <div class={`band${bandLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ left: `${pl.band.x}px`, top: `${pl.band.y - pl.y}px`, width: `${pl.band.width}px`, height: `${pl.band.height}px` }}>
                       <span class="band-head">
                         <span class="codicon codicon-checklist" aria-hidden="true" /> <b>Needs planning</b> <span>{lane.plan.length}</span>
                       </span>
@@ -321,19 +332,23 @@ function Canvas({
               );
             })}
             <svg class="edges" width={layout.width} height={layout.height} aria-hidden="true">
-              {lanes.edges.flatMap((e) => {
-                const from = layout.cards.get(e.from);
-                const to = layout.cards.get(e.to);
-                if (!from || !to || (!showDone && (cards.get(e.from)?.done || cards.get(e.to)?.done))) {
-                  return [];
-                }
-                const route = routes.get(`${e.from}>${e.to}`)!;
-                const cls = `edge${e.cross ? ' cross' : ''}${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${showCritical && e.onCriticalPath ? ' critical' : ''}`;
-                return [
-                  <path key={`${e.from}>${e.to}`} class={cls} d={route.d} />,
-                  <circle key={`${e.from}>${e.to}.dot`} class={`dot${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}`} cx={route.end.x} cy={route.end.y} r={3} />,
-                ];
-              })}
+              {/* Two passes: the selection path (transitive blockers and dependents) is drawn after, so on top of, the default edges. */}
+              {[false, true].flatMap((onTop) =>
+                lanes.edges.flatMap((e) => {
+                  const from = layout.cards.get(e.from);
+                  const to = layout.cards.get(e.to);
+                  if (!from || !to || (!showDone && (cards.get(e.from)?.done || cards.get(e.to)?.done)) || (e.onPath || e.onDownstream) !== onTop) {
+                    return [];
+                  }
+                  const route = routes.get(`${e.from}>${e.to}`)!;
+                  const dim = !edgeLit(spotlight, targets.get(e.from)!, targets.get(e.to)!) ? ' dim' : '';
+                  const cls = `edge${e.cross ? ' cross' : ''}${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${showCritical && e.onCriticalPath ? ' critical' : ''}${dim}`;
+                  return [
+                    <path key={`${e.from}>${e.to}`} class={cls} d={route.d} />,
+                    <circle key={`${e.from}>${e.to}.dot`} class={`dot${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${dim}`} cx={route.end.x} cy={route.end.y} r={3} />,
+                  ];
+                }),
+              )}
             </svg>
             {[...cards.values()].map((c) => (
               <Card
@@ -342,6 +357,7 @@ function Canvas({
                 at={layout.cards.get(c.id)!}
                 onSelect={onSelect}
                 showCritical={showCritical}
+                dim={!lit(spotlight, targets.get(c.id)!)}
                 tabIndex={effectiveFocus === c.id ? 0 : -1}
                 onKeyDown={keyHandlerFor(c.id)}
                 cardRef={(el) => {
@@ -386,7 +402,7 @@ function firstCard(cards: ReadonlyMap<string, { x: number; y: number }>): string
   return best?.[0];
 }
 
-export function BeadGraph({ lanes, selected, epics, onSelect }: { lanes: LanesView; selected?: BeadColumn; epics: EpicRow[]; onSelect: Select }) {
+export function BeadGraph({ lanes, selected, epics, spotlight, onSelect }: { lanes: LanesView; selected?: BeadColumn; epics: EpicRow[]; spotlight: Spotlight; onSelect: Select }) {
   const [showCritical, setShowCritical] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const hasClosed = lanes.lanes.some((l) => l.doneCards.length > 0);
@@ -406,7 +422,7 @@ export function BeadGraph({ lanes, selected, epics, onSelect }: { lanes: LanesVi
           </label>
         )}
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} showDone={showDone} showCritical={showCritical} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} spotlight={spotlight} showDone={showDone} showCritical={showCritical} />}
     </main>
   );
 }

@@ -836,13 +836,9 @@ main.graph {
   stroke-dasharray: 5 4;
 }
 
-.edge.on-path {
-  stroke: var(--yellow);
-  stroke-width: 2;
-}
-
+.edge.on-path,
 .edge.on-downstream {
-  stroke: var(--downstream);
+  stroke: var(--fg);
   stroke-width: 2;
 }
 
@@ -855,12 +851,9 @@ main.graph {
   fill: var(--edge);
 }
 
-.dot.on-path {
-  fill: var(--yellow);
-}
-
+.dot.on-path,
 .dot.on-downstream {
-  fill: var(--downstream);
+  fill: var(--fg);
 }
 
 /* Attention weight (rev-4 §1), shared by cards and legend chips. Hue says whose move it is, never alone:
@@ -1005,10 +998,28 @@ main.graph {
   outline-offset: 2px;
 }
 
+/* Spotlight (rev-4 §2): what is outside it drops to .25 (edges .2) and never moves. */
+
+.card.dim,
+.lane.dim,
+.band.dim {
+  opacity: 0.25;
+}
+
+.edge.dim,
+.dot.dim {
+  opacity: 0.2;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .card,
-  .edge {
-    transition: opacity 150ms;
+  .lane,
+  .band,
+  .edge,
+  .dot,
+  .legend-chip,
+  .epic-row {
+    transition: opacity 0.2s;
   }
 }
 
@@ -1035,6 +1046,61 @@ main.graph {
   padding: 0 11px;
   border-radius: var(--r-chip);
   font-size: var(--fs-body);
+}
+
+.legend-chip {
+  cursor: pointer;
+}
+
+.legend-chip.dimmed {
+  opacity: 0.45;
+}
+
+.legend-chip.pinned {
+  outline: 2px solid var(--button);
+  outline-offset: 2px;
+}
+
+.clear-spotlight {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+}
+
+.epic-row.dimmed {
+  opacity: 0.55;
+}
+
+.epic[aria-pressed='true'] {
+  border-color: var(--button);
+  background: color-mix(in srgb, var(--button) 10%, var(--vscode-editor-background));
+}
+
+.counts {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 0.85em;
+}
+
+.counts > span {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.counts .codicon {
+  font-size: 12px;
+}
+
+.count-need .codicon {
+  color: var(--red);
+}
+
+.count-system .codicon {
+  color: var(--blue);
 }
 
 .legend-chip b {
@@ -1084,4 +1150,8 @@ main.graph {
 
 .epic-open:hover {
   background: var(--vscode-list-hoverBackground);
+}
+
+.legend-chip.count-chip {
+  cursor: default;
 }

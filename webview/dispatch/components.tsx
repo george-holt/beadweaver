@@ -9,6 +9,7 @@ import type {
   EpicLink,
   EpicRow,
 } from '../../src/views/dispatchPanelModel';
+import type { Group } from '../../src/dispatch/model/dispatch';
 import { contextProps } from '../../src/views/beadContext';
 import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
 
@@ -33,24 +34,54 @@ export function LedgerRow({
   chips,
   sessions,
   canSling,
+  pinned,
+  shown,
+  epicPinned,
+  onPin,
+  onHover,
+  onClear,
   onSling,
   onGoTo,
 }: {
   chips: DispatchView['chips'];
   sessions: DispatchView['sessions'];
   canSling: boolean;
+  /** The pinned state group, and the group currently shown (a hovered chip overrides the pinned one). */
+  pinned?: Group;
+  shown?: Group;
+  /** An epic is spotlighted, so Clear spotlight applies even with no chip pinned. */
+  epicPinned: boolean;
+  onPin: (group: Group) => void;
+  onHover: (group: Group | undefined) => void;
+  onClear: () => void;
   onSling: () => void;
   onGoTo: () => void;
 }) {
   return (
     <div class="ledger" role="group" aria-label="Dispatch ledger">
       {chips.map((c) => (
-        <span key={c.group} class={`legend-chip attn-${c.attention} grp-${c.group}`} title={`${c.count} ${c.label.toLowerCase()}`}>
+        <button
+          type="button"
+          key={c.group}
+          class={`legend-chip attn-${c.attention} grp-${c.group}${pinned === c.group ? ' pinned' : ''}${shown !== undefined && shown !== c.group ? ' dimmed' : ''}`}
+          aria-pressed={pinned === c.group}
+          title={`${c.count} ${c.label.toLowerCase()}: ${pinned === c.group ? 'click to unpin' : 'click to spotlight'}`}
+          onClick={() => onPin(c.group)}
+          onMouseEnter={() => onHover(c.group)}
+          onMouseLeave={() => onHover(undefined)}
+          onFocus={() => onHover(c.group)}
+          onBlur={() => onHover(undefined)}
+        >
           <span class={`codicon codicon-${CHIP_ICON[c.group]}`} aria-hidden="true" />
           <b>{c.count}</b>
           <span>{c.label}</span>
-        </span>
+        </button>
       ))}
+      {(pinned !== undefined || epicPinned) && (
+        <button type="button" class="clear-spotlight secondary" onClick={onClear}>
+          <span class="codicon codicon-close" aria-hidden="true" /> Clear spotlight
+        </button>
+      )}
       <span class="spacer" />
       <span class="legend-chip count-chip" title={`${sessions.used} of ${sessions.limit} sessions in use`}>
         <span class="codicon codicon-server-process" aria-hidden="true" />
@@ -79,13 +110,20 @@ export function LedgerRow({
 export function EpicPicker({
   epics,
   focusEpicId,
+  spotlightEpic,
+  spotlighting,
   onFocus,
+  onSpotlight,
   onReorder,
   onReset,
 }: {
   epics: EpicRow[];
   focusEpicId?: string;
+  /** The spotlighted epic; a row click pins it while `spotlighting` (the graph in the all-epics view), else focuses it. */
+  spotlightEpic?: string;
+  spotlighting: boolean;
   onFocus: (id: string | undefined) => void;
+  onSpotlight: (id: string | undefined) => void;
   onReorder: (id: string, order: string[]) => void;
   onReset: () => void;
 }) {
@@ -136,14 +174,21 @@ export function EpicPicker({
       </div>
       <ul class="epic-list">
         <li>
-          <button class="epic" aria-pressed={focusEpicId === undefined} onClick={() => onFocus(undefined)}>
+          <button
+            class="epic"
+            aria-pressed={focusEpicId === undefined && spotlightEpic === undefined}
+            onClick={() => {
+              onSpotlight(undefined);
+              onFocus(undefined);
+            }}
+          >
             <span class="rank">∗</span> All epics
           </button>
         </li>
         {epics.map((e, n) => (
           <li
             key={e.id}
-            class="epic-row"
+            class={`epic-row${spotlightEpic !== undefined && spotlightEpic !== e.id ? ' dimmed' : ''}`}
             draggable
             onDragStart={(ev) => ev.dataTransfer?.setData('text/plain', e.id)}
             onDragOver={(ev) => ev.preventDefault()}
@@ -157,16 +202,34 @@ export function EpicPicker({
                 ▼
               </button>
             </div>
-            <button class={`epic stripe-${e.stripe}`} aria-pressed={e.id === focusEpicId} {...contextProps(e.id, undefined)} onClick={() => onFocus(e.id)}>
+            <button
+              class={`epic stripe-${e.stripe}`}
+              aria-pressed={spotlighting && focusEpicId === undefined ? e.id === spotlightEpic : e.id === focusEpicId}
+              {...contextProps(e.id, undefined)}
+              onClick={() => (spotlighting && focusEpicId === undefined ? onSpotlight(e.id === spotlightEpic ? undefined : e.id) : onFocus(e.id))}
+            >
               <span class="rank">{e.rank}</span>
               <span class="grow">
                 <span class="title">
                   <span class="id">{e.id}</span> {e.title}
                 </span>
                 <span class="counts">
-                  {e.inSession > 0 ? `● ${e.inSession} · ` : ''}
-                  {e.held > 0 ? `◌ ${e.held} · ` : ''}
-                  {e.eligible} eligible · {e.open} open · {e.done} done
+                  <span class="count-need" title={`${e.needYou} need you`}>
+                    <span class="codicon codicon-bell-dot" aria-hidden="true" />
+                    {e.needYou}
+                    <span class="sr-only"> need you</span>
+                  </span>
+                  <span class="count-system" title={`${e.systemQueue} system working or queued`}>
+                    <span class="codicon codicon-sync" aria-hidden="true" />
+                    {e.systemQueue}
+                    <span class="sr-only"> system working or queued</span>
+                  </span>
+                  <span class="count-yours" title={`${e.yours} yours`}>
+                    <span class="codicon codicon-person" aria-hidden="true" />
+                    {e.yours}
+                    <span class="sr-only"> yours</span>
+                  </span>
+                  <span class="count-ready">{e.ready} ready</span>
                 </span>
               </span>
             </button>

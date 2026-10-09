@@ -1,6 +1,8 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import type { Group } from '../../src/dispatch/model/dispatch';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
+import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
 import { BeadGraph } from './graph';
 import { Planner } from './planner';
@@ -25,6 +27,10 @@ function App() {
   };
   const [tab, setTab] = useState<'dispatch' | 'map'>('dispatch');
   const [filter, setFilter] = useState<EpicFilter>('all');
+  // The spotlight (rev-4 §2) is page state: a pinned chip, the chip under the pointer, a pinned epic row.
+  const [pinned, setPinned] = useState<Group | undefined>();
+  const [hover, setHover] = useState<Group | undefined>();
+  const [epicSpot, setEpicSpot] = useState<string | undefined>();
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => {
@@ -60,6 +66,15 @@ function App() {
   }
   const { view } = message;
   const { focusEpicId } = view;
+  // Spotlighting an epic is for the all-epics graph; a single-epic view has nothing to pick between.
+  const spotlighting = centre === 'graph';
+  const spotEpic = focusEpicId === undefined && spotlighting && view.epics.some((e) => e.id === epicSpot) ? epicSpot : undefined;
+  const spotGroup = shownGroup(pinned, hover);
+  const clearSpotlight = () => {
+    setPinned(undefined);
+    setHover(undefined);
+    setEpicSpot(undefined);
+  };
   return (
     <div class="dispatch">
       <header class="top">
@@ -67,6 +82,12 @@ function App() {
           chips={view.chips}
           sessions={view.sessions}
           canSling={view.planner.candidates.length > 0}
+          pinned={pinned}
+          shown={spotGroup}
+          epicPinned={spotEpic !== undefined}
+          onPin={(g) => setPinned(togglePin(pinned, g))}
+          onHover={setHover}
+          onClear={clearSpotlight}
           onSling={() => document.querySelector('.planner')?.scrollIntoView({ block: 'start' })}
           onGoTo={() => vscode.postMessage({ type: 'showBead' })}
         />
@@ -87,7 +108,10 @@ function App() {
         <EpicPicker
           epics={view.epics}
           focusEpicId={focusEpicId}
+          spotlightEpic={spotEpic}
+          spotlighting={spotlighting}
           onFocus={focus}
+          onSpotlight={setEpicSpot}
           onReorder={(id, order) => vscode.postMessage({ type: 'reorderEpics', id, order })}
           onReset={() => vscode.postMessage({ type: 'resetEpicOrder' })}
         />
@@ -101,7 +125,7 @@ function App() {
             </button>
           </div>
           {centre === 'graph' ? (
-            <BeadGraph lanes={view.lanes} selected={view.selected} epics={view.epics} onSelect={select} />
+            <BeadGraph lanes={view.lanes} selected={view.selected} epics={view.epics} spotlight={{ epic: spotEpic, group: spotGroup }} onSelect={select} />
           ) : (
             <BeadList
               beads={view.beads}

@@ -319,10 +319,16 @@ the epic name, id, priority and counts). All geometry is one pure function,
   run between cx-6 and cx+CW+6. Where the 14 px Ready/In flight gutter is too narrow for the standard cubic to finish its
   vertical travel clear of the next column's margin, the hop becomes a steep S in the middle 6 px of the gutter. Edges that run
   backwards (dependent in an earlier column than its blocker, possible only via Needs planning cards) are not routed
-  and may still cross cards. The selection path and downstream still colour edges and cards
-  (yellow / purple, as before); bw-zbrq decides what happens to those hues.
-- **Not yet** (own beads): spotlight and epic list counts (bw-vczt.6; until then clicking an epic row still opens it on its
-  own, as before), context menu groups, hovered-card shortcuts and Peek (bw-vczt.7), Breathe motion (bw-vczt.8).
+  and may still cross cards. The selection path (transitive blockers and dependents) is drawn in the foreground colour
+  at 2px, after (on top of) the default edges; the card glows keep their yellow / purple (bw-zbrq decides those hues).
+- **Spotlight (bw-vczt.6).** Clicking a legend chip pins its state group (again to unpin), hovering previews it over the
+  pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
+  (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never
+  moves; the Needs planning band dims unless the state is plan or empty and its epic matches; other chips drop to .45 and
+  Clear spotlight appears while active. In the Beads list, or in a single-epic view, an epic row click still focuses the
+  epic as before (the arrow opens it on its own). Epic rows show the counts line: bell-dot need you, sync system + queued,
+  person yours, N ready (`EpicRow.needYou/systemQueue/yours/ready`).
+- **Not yet** (own beads): context menu groups, hovered-card shortcuts and Peek (bw-vczt.7), Breathe motion (bw-vczt.8).
 - **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); Fit and the camera reach the
   rest. "Every open bead appears exactly once" (unit test) is the rule.
 

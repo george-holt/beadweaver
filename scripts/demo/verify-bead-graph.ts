@@ -316,6 +316,93 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(within(await rectOf(selected), await rectOf(viewport)), 'the selected card is fully inside the viewport after selection');
   });
 
+  test('spotlight: a chip pins and unpins, hover previews, an epic row combines with it; nothing moves; the selection path is drawn on top (bw-vczt.6)', async function () {
+    const dimCount = async (): Promise<number> => (await view.findWebElements(By.css('.card.dim'))).length;
+    const positions = async (): Promise<string[]> =>
+      driver().executeScript<string[]>('return [...document.querySelectorAll(".card")].map((c) => c.getAttribute("aria-label") + "@" + c.style.left + "," + c.style.top)');
+    const chip = (group: string) => view.findWebElement(By.css(`.ledger button.legend-chip.grp-${group}`));
+    const clearButtons = async () => view.findWebElements(By.css('.ledger .clear-spotlight'));
+    const before = await positions();
+    assert.strictEqual(await dimCount(), 0, 'nothing is dimmed with no spotlight');
+    assert.strictEqual((await clearButtons()).length, 0, 'Clear spotlight is hidden while no spotlight is active');
+
+    // Click a chip: pinned, everything that is not in that group goes to .25, the others chips to .45.
+    await (await chip('ready')).click();
+    await driver().actions().move({ origin: await view.findWebElement(By.css('.ledger .spacer')) }).perform();
+    await sleep(SETTLE);
+    await screenshot('vczt6-01-spotlight-ready');
+    assert.strictEqual(await (await chip('ready')).getAttribute('aria-pressed'), 'true');
+    const total = (await view.findWebElements(By.css('.card'))).length;
+    const lit = (await view.findWebElements(By.css('.card.grp-ready:not(.dim)'))).length;
+    assert.ok(lit > 0, 'Ready cards stay lit');
+    assert.strictEqual(await dimCount(), total - lit, 'every card outside the Ready group is dimmed');
+    assert.strictEqual((await view.findWebElements(By.css('.card.grp-ready.dim'))).length, 0);
+    const dimmed = await view.findWebElement(By.css('.card.dim'));
+    assert.ok(Math.abs(Number(await dimmed.getCssValue('opacity')) - 0.25) < 0.02, 'dimmed cards are at opacity .25');
+    assert.ok(Math.abs(Number(await (await chip('you')).getCssValue('opacity')) - 0.45) < 0.02, 'other chips are at .45 while one is spotlighted');
+    assert.strictEqual((await clearButtons()).length, 1, 'Clear spotlight appears while a spotlight is active');
+    assert.deepStrictEqual(await positions(), before, 'no card moves under the spotlight');
+    const dimEdges = await view.findWebElements(By.css('path.edge.dim'));
+    assert.ok(dimEdges.length > 0, 'an edge with an end outside the spotlight drops back');
+    assert.ok(Math.abs(Number(await dimEdges[0].getCssValue('opacity')) - 0.2) < 0.02, 'to opacity .2');
+    assert.ok((await view.findWebElements(By.css('.band.dim'))).length > 0, 'the Needs planning band dims unless the state is plan or empty');
+
+    // Hover another chip: it overrides the pinned state while hovered, and the pin returns afterwards.
+    await driver().actions().move({ origin: await chip('you') }).perform();
+    await sleep(SETTLE);
+    assert.strictEqual((await view.findWebElements(By.css('.card.grp-you:not(.dim)'))).length > 0 && (await view.findWebElements(By.css('.card.grp-ready:not(.dim)'))).length === 0, true, 'hover previews Needs you over the pinned Ready');
+    await driver().actions().move({ origin: await view.findWebElement(By.css('.ledger .spacer')) }).perform();
+    await sleep(SETTLE);
+    assert.strictEqual(await dimCount(), total - lit, 'the pinned spotlight is back when the hover ends');
+
+    // An epic row combines with the state (AND).
+    await (await view.findWebElement(By.xpath(`.//ul[@class='epic-list']//button[contains(@class,'epic ') and contains(., '${EPIC_ID}')]`))).click();
+    await sleep(SETTLE);
+    await screenshot('vczt6-02-spotlight-epic-and-ready');
+    const both = (await view.findWebElements(By.css('.card:not(.dim)'))).length;
+    assert.ok(both < lit, `epic AND state lights fewer cards (${both}) than the state alone (${lit})`);
+    assert.ok((await view.findWebElements(By.css('section.lane.dim'))).length > 0, 'the other epics lanes dim');
+    assert.ok((await view.findWebElements(By.css('.epic-row.dimmed'))).length > 0, 'the other epic rows are at .55');
+    assert.deepStrictEqual(await positions(), before, 'still no card moves');
+
+    // Clear spotlight removes both; unpinning by clicking the chip again also works.
+    await (await clearButtons())[0].click();
+    await driver().actions().move({ origin: await view.findWebElement(By.css('.ledger .spacer')) }).perform();
+    await sleep(SETTLE);
+    assert.strictEqual(await dimCount(), 0);
+    assert.strictEqual((await view.findWebElements(By.css('.epic-row.dimmed, section.lane.dim, .band.dim'))).length, 0);
+    await (await chip('ready')).click();
+    await (await chip('ready')).click();
+    await driver().actions().move({ origin: await view.findWebElement(By.css('.ledger .spacer')) }).perform();
+    await sleep(SETTLE);
+    assert.strictEqual(await dimCount(), 0, 'a second click unpins');
+
+    // Epic rows carry the counts line: bell-dot, sync, person, then "N ready".
+    const counts = await view.findWebElement(By.css('ul.epic-list .epic-row .counts'));
+    for (const icon of ['bell-dot', 'sync', 'person']) {
+      assert.strictEqual((await counts.findElements(By.css(`.codicon-${icon}`))).length, 1, `the counts line has the ${icon} count`);
+    }
+    assert.ok(/\d+\s*ready/.test(await counts.getText()), `and "N ready", got "${await counts.getText()}"`);
+
+    // The selection path is drawn over the default edges, in the foreground colour at 2px.
+    const blocked = await view.findWebElement(By.css('.card.grp-blocked'));
+    await driver().executeScript('arguments[0].click()', blocked);
+    await sleep(SETTLE);
+    await screenshot('vczt6-03-selection-path');
+    const order = await driver().executeScript<{ path: number; lastDefault: number; firstPath: number; width: string }>(`
+      const es = [...document.querySelectorAll('path.edge')];
+      const isPath = (e) => e.classList.contains('on-path') || e.classList.contains('on-downstream');
+      const idx = es.map((e, n) => (isPath(e) ? n : -1)).filter((n) => n >= 0);
+      const plain = es.map((e, n) => (isPath(e) ? -1 : n)).filter((n) => n >= 0);
+      return { path: idx.length, firstPath: idx[0] ?? -1, lastDefault: plain.length ? plain[plain.length - 1] : -1, width: idx.length ? getComputedStyle(es[idx[0]]).strokeWidth : '' };
+    `);
+    assert.ok(order.path > 0, 'a blocked card has blockers, so its selection path has edges');
+    assert.ok(order.firstPath > order.lastDefault, 'the selection path edges come after every default edge in the SVG, so they paint on top');
+    assert.strictEqual(order.width, '2px');
+    const pathColour = await driver().executeScript<string>("return getComputedStyle(document.querySelector('path.edge.on-path, path.edge.on-downstream')).stroke");
+    console.log('  selection path edges:', order.path, 'stroke', pathColour);
+  });
+
   test('no inspector column: two grid columns, the centre takes the width the inspector had (bw-pqcq)', async function () {
     const cols = await view.findWebElement(By.css('.cols'));
     const tracks = await cols.getCssValue('grid-template-columns');

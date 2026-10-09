@@ -124,6 +124,11 @@ export interface EpicRow {
   eligible: number;
   open: number;
   done: number;
+  /** rev-4 §2 epic-row counts line, by legend group: needs you, system working + queued, yours, ready. */
+  needYou: number;
+  systemQueue: number;
+  yours: number;
+  ready: number;
 }
 
 /** The handoff's epic map filters (§9): every epic, those with a held bead, those with an eligible bead. */
@@ -335,6 +340,10 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
         eligible: e.eligible,
         open: e.open,
         done: e.done,
+        needYou: mine.filter((i) => i.group === 'you').length,
+        systemQueue: mine.filter((i) => i.group === 'system' || i.group === 'queue').length,
+        yours: mine.filter((i) => i.group === 'yours').length,
+        ready: mine.filter((i) => i.group === 'ready').length,
       };
     },
   );
