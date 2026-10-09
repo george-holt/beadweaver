@@ -1072,3 +1072,15 @@ the extension host's own tracking, so a session started before a window reload i
 (4) The project directory name is the worktree path with every non-alphanumeric character as `-` (observed on disk: `bw-vczt.2` is
 `bw-vczt-2`). Supersedes the "offer Connect" part of bw-jnxr AC1. Not adopted: attaching a terminal to the live process (no such thing
 for a `-p` session); a stdout tail (bw-rdcs.18 covers sessions that die before writing a transcript).
+
+## adopt() is pid-aware: a reload keeps the session, a quit does not (2026-10-08, bw-avdy)
+
+Reverses the bw-gjbv choice that `adopt()` reports every adopted `bead <id>` terminal as ended. Measured in a normal VS Code 1.141.0
+window with a probe extension and a sleeper (results table in [lite-v0.md](../design/lite-v0.md#session-persistence-across-reload-bw-bhmc3)):
+after *Reload Window* the terminal's shell pid and its running process are unchanged; after a full quit the terminal returns with a
+new shell pid and the process is dead. The bw-gjbv test-electron result (neither survives) came from a fresh-profile harness and does
+not describe a normal window. Decision: `open()` records the terminal's `processId` in workspaceState (`beadweaver.shellPid.<id>`);
+`adopt()` (now async) keeps a terminal live iff its pid equals the recorded one, otherwise registers it ended (still focusable).
+Known gap: a surviving shell whose `claude` exited while no window listened reads as live (no command-end event is seen); the
+reconciler bw-rzuv.1 owns that. The probe used a sleeper, not a real `claude`. Not adopted: reverting to always-live (wrong after a
+quit); keeping always-ended (wrong after a reload, the user's observed case).

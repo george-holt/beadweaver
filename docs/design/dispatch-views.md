@@ -158,8 +158,9 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 - **Registry survives reload.** `VsCodeTerminals` only knows terminals it opened in this window.
   After a window reload (persistent terminal sessions), the live `bead ‹id›` terminals should be
   re-associated by name on activation. Otherwise every live session reads as "session lost".
-  *Unverified:* whether VS Code persistent sessions keep the `claude` process across a reload on
-  Windows. That needs a short spike (procedure and status:
+  *Measured (bw-avdy, with a sleeper standing in for `claude`):* a reload keeps the terminal's shell
+  and process; a full quit leaves a fresh shell and a dead process. `adopt()` reads a terminal as live
+  only if its shell pid is the one recorded at launch (procedure and results:
   [lite-v0.md](lite-v0.md#session-persistence-across-reload-bw-bhmc3); registry built, bw-bhmc.3).
 - **Liveness and activity (built, bw-bxru).** Claude Code writes `~/.claude/sessions/<pid>.json` per
   running session (`pid`, `sessionId`, `cwd`, `status`). The cockpit polls it

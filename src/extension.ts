@@ -355,7 +355,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   if (startupProblems.length > 0) {
     warnWithInstall(`Beadweaver commands may not run as shipped: ${startupProblems.join('; ')}`, startupProblems);
   }
-  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellProcessRunner);
+  const shellPids = {
+    get: (id: string) => context.workspaceState.get<number>(`beadweaver.shellPid.${id}`),
+    set: (id: string, pid: number | undefined) => void context.workspaceState.update(`beadweaver.shellPid.${id}`, pid),
+  };
+  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellProcessRunner, shellPids);
   // A session ended (its process exited, or a relaunched terminal's command finished or closed): push its branch, then verify.
   terminals.onSessionEnded((id) => {
     // Its asks die with it; a verify retry or a resume writes a new config and listens again.
@@ -370,7 +374,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push(source.onDidChange(reconcileAsks));
   reconcileAsks();
   // After a window reload, `bead <id>` terminals persist; re-associate them (docs/design/lite-v0.md#session-persistence-across-reload-bw-bhmc3).
-  terminals.adopt();
+  void terminals.adopt();
   // One Launcher per workspace folder: its queue is what serializes launches.
   let shared: Launcher | undefined;
   const sharedLauncher = () => {

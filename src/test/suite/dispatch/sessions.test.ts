@@ -4,7 +4,10 @@ import { ProcessRunner, SessionRegistry, TerminalWindow, beadIdOfTerminalName } 
 class FakeTerminal {
   shown = 0;
   sent: string[] = [];
-  constructor(readonly name: string, readonly cwd?: string) {}
+  processId: PromiseLike<number | undefined>;
+  constructor(readonly name: string, readonly cwd?: string, pid?: number) {
+    this.processId = Promise.resolve(pid);
+  }
   show() {
     this.shown++;
   }
@@ -21,8 +24,9 @@ class FakeWindow implements TerminalWindow<FakeTerminal> {
   constructor(existing: FakeTerminal[] = []) {
     this.terminals = [...existing];
   }
+  nextPid: number | undefined;
   create(o: { name: string; cwd?: string }) {
-    const t = new FakeTerminal(o.name, o.cwd);
+    const t = new FakeTerminal(o.name, o.cwd, this.nextPid);
     this.terminals.push(t);
     return t;
   }
@@ -43,10 +47,16 @@ class FakeWindow implements TerminalWindow<FakeTerminal> {
   }
 }
 
-function make(w: FakeWindow) {
+/** The shell pids recorded at open(), as workspaceState keeps them across a reload. */
+function pidStore(initial: Record<string, number> = {}) {
+  const m = new Map(Object.entries(initial));
+  return { m, get: (id: string) => m.get(id), set: (id: string, pid: number | undefined) => void (pid === undefined ? m.delete(id) : m.set(id, pid)) };
+}
+
+function make(w: FakeWindow, pids = pidStore()) {
   const ended: string[] = [];
   let changes = 0;
-  const r = new SessionRegistry(w, () => '/repo');
+  const r = new SessionRegistry(w, () => '/repo', undefined, pids);
   r.onSessionEnded((id) => ended.push(id));
   r.onDidChange(() => changes++);
   return { r, ended, changes: () => changes };
@@ -80,11 +90,11 @@ suite('SessionRegistry', () => {
     assert.strictEqual(w.terminals[0].cwd, '/repo/.beads/worktrees/bw-a');
   });
 
-  test('adopt registers existing "bead <id>" terminals only, but never as live (bw-gjbv: claude does not survive a reload)', () => {
-    const keep = new FakeTerminal('bead bw-x');
+  test('adopt registers existing "bead <id>" terminals only; one with an unrecorded pid is ended (bw-avdy: a quit revives a fresh shell)', async () => {
+    const keep = new FakeTerminal('bead bw-x', undefined, 11);
     const w = new FakeWindow([keep, new FakeTerminal('bash'), new FakeTerminal('bead '), new FakeTerminal('bead bw-x extra')]);
     const { r, ended, changes } = make(w);
-    r.adopt();
+    assert.deepStrictEqual(await r.adopt(), ['bw-x']);
     assert.deepStrictEqual(r.liveSessions(), []);
     assert.strictEqual(r.isLive('bw-x'), false);
     assert.deepStrictEqual(ended, ['bw-x']);
@@ -92,6 +102,24 @@ suite('SessionRegistry', () => {
     assert.strictEqual(r.focus('bw-x'), true);
     assert.strictEqual(keep.shown, 1);
     assert.strictEqual(r.focus('bw-none'), false);
+  });
+
+  test('adopt keeps a terminal live when its shell pid is the one recorded at open (bw-avdy: reload keeps the same process)', async () => {
+    const w = new FakeWindow([new FakeTerminal('bead bw-x', undefined, 11), new FakeTerminal('bead bw-y', undefined, 99)]);
+    const { r, ended } = make(w, pidStore({ 'bw-x': 11, 'bw-y': 12 }));
+    await r.adopt();
+    assert.deepStrictEqual(r.liveSessions(), ['bw-x']);
+    assert.deepStrictEqual(ended, ['bw-y'], 'a different pid is a revived shell, not the session');
+  });
+
+  test('open records the terminal shell pid so a later adopt can recognise it', async () => {
+    const pids = pidStore();
+    const w = new FakeWindow();
+    const { r } = make(w, pids);
+    w.nextPid = 7;
+    r.open('bw-a', 'c');
+    await w.terminals[0].processId;
+    assert.strictEqual(pids.get('bw-a'), 7);
   });
 
   test('closing a terminal ends the session once and updates the list', () => {
@@ -116,11 +144,12 @@ suite('SessionRegistry', () => {
     assert.strictEqual(r.focus('bw-a'), true);
   });
 
-  test('closing an adopted terminal reports session-ended', () => {
-    const t = new FakeTerminal('bead bw-x');
+  test('closing an adopted terminal reports session-ended', async () => {
+    const t = new FakeTerminal('bead bw-x', undefined, 5);
     const w = new FakeWindow([t]);
-    const { r, ended } = make(w);
-    r.adopt();
+    const { r, ended } = make(w, pidStore({ 'bw-x': 5 }));
+    await r.adopt();
+    assert.deepStrictEqual(r.liveSessions(), ['bw-x']);
     w.close(t);
     assert.deepStrictEqual(ended, ['bw-x']);
     assert.deepStrictEqual(r.liveSessions(), []);
@@ -211,10 +240,10 @@ suite('SessionRegistry.connect (bw-rdcs.8)', () => {
     assert.deepStrictEqual(ended, [], 'closing a connected terminal ends no session, so triggers no verify');
   });
 
-  test('a connect does not disturb a live background session of the same bead, and is not adopted after a reload', () => {
+  test('a connect does not disturb a live background session of the same bead, and is not adopted after a reload', async () => {
     const w = new FakeWindow();
     const { r } = make(w);
     r.connect('bw-a', 'c', '/wt');
-    assert.deepStrictEqual(r.adopt(), []);
+    assert.deepStrictEqual(await r.adopt(), []);
   });
 });

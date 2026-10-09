@@ -9,6 +9,14 @@ export interface SessionTerminal {
   readonly name: string;
   show(): void;
   sendText(text: string): void;
+  /** The shell's pid; undefined until it starts (or for a terminal with no process). */
+  readonly processId?: PromiseLike<number | undefined>;
+}
+
+/** Shell pids recorded at `open`, kept across a window reload (workspaceState) so `adopt` can tell a surviving shell from a revived one. */
+export interface PidStore {
+  get(beadId: string): number | undefined;
+  set(beadId: string, pid: number | undefined): void;
 }
 
 export interface Unsubscribe {
@@ -56,6 +64,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     private readonly window: TerminalWindow<T>,
     private readonly cwd: () => string | undefined,
     private readonly runner?: ProcessRunner,
+    private readonly pids?: PidStore,
   ) {
     this.subscriptions = [
       window.onDidClose((t) => this.forget(t)),
@@ -75,21 +84,27 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
 
   /**
    * Register `bead <id>` terminals already in the window (after a reload); returns the ids
-   * registered. Never live: the bw-gjbv spike confirmed a terminal's shell process does not
-   * survive `Developer: Reload Window` or a full quit on Windows, so whatever claude was running
-   * in an adopted terminal is already gone -- adopt() only lets it be focused and reports it as
-   * ended, rather than presenting stale scrollback as a live session.
+   * registered. bw-avdy measured in a normal (non-test-harness) window: after Developer: Reload
+   * Window the terminal keeps its shell pid and its process, after a full quit it comes back with a
+   * fresh shell and the process is gone. So a terminal is live only if its shell pid is the one
+   * recorded at `open`; anything else is reported ended (still focusable). A surviving shell does
+   * not prove claude is still its child -- an exit while the window was reloading is not seen.
    */
-  adopt(): string[] {
+  async adopt(): Promise<string[]> {
     const adopted: string[] = [];
+    const stale: string[] = [];
     for (const t of this.window.terminals) {
       const id = beadIdOfTerminalName(t.name);
       if (id !== undefined && ![...this.byBead.values()].includes(t)) {
         this.byBead.set(id, t);
         adopted.push(id);
+        const pid = await t.processId;
+        if (pid === undefined || pid !== this.pids?.get(id)) {
+          stale.push(id);
+        }
       }
     }
-    adopted.forEach((id) => this.end(id));
+    stale.forEach((id) => this.end(id));
     return adopted;
   }
 
@@ -98,6 +113,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     const terminal = this.window.create({ name: `${PREFIX}${beadId}`, cwd: cwd ?? this.cwd() });
     this.byBead.set(beadId, terminal);
     this.ended.delete(beadId);
+    void terminal.processId?.then((pid) => this.pids?.set(beadId, pid));
     terminal.show();
     terminal.sendText(command);
     this.changed();

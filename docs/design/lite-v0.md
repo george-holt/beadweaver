@@ -43,11 +43,12 @@ its status — check `bd show` before relying on it.
 ## Session persistence across reload (bw-bhmc.3)
 
 **What is built.** On activation `adopt()` registers every terminal in the window named exactly
-`bead <id>` as a live session (tested with a fake window:
-[sessions.test.ts](../../src/test/suite/dispatch/sessions.test.ts)). It cannot tell a terminal
-whose `claude` is still running from one VS Code revived with a fresh shell, and it cannot see
-that a command finished while no window was listening, so an adopted session reads as live until
-its terminal closes.
+`bead <id>`, and reports it live only if its shell pid equals the one `open()` recorded in
+workspaceState (bw-avdy; tested with a fake window:
+[sessions.test.ts](../../src/test/suite/dispatch/sessions.test.ts)). A revived terminal has a new
+shell pid, so it is registered (focusable) but ended. It still cannot see that a command finished
+while no window was listening, so a surviving shell whose `claude` exited in that gap reads as live
+until its terminal closes.
 
 **Spike: does `claude` survive a window reload on Windows? — ANSWERED in a test instance: no; CONTRADICTED in a real window (bw-gjbv,
 2026-10-06/07, VS Code 1.140.0).** A human at a real window turned out not to be the only way to
@@ -69,16 +70,20 @@ Result (`npm run spike:reload`, driver: [scripts/spike/run-reload-spike.js](../.
 Both scenarios ran with `terminal.integrated.enablePersistentSessions` at its default (true), but in a
 **fresh profile in a test-electron instance**, which is not a normal window.
 
-**Caveat (2026-10-07, user, real window):** after *Developer: Reload Window* and after a full quit,
-the terminal pane repopulates quickly and Claude Code panes come back, slower to resume. So the
-result above does not describe a normal window. What is still unknown is whether that is the *same*
-`claude` process or a restarted/resumed one; the real-window test is bw-pnct. Until it reports,
-**treat a terminal found after a reload as not provably live.** `adopt()` therefore registers it
-(so it can be focused) but reports it as ended rather than live, so a revived shell is never shown
-as "In session"
+**Measured in a normal window (2026-10-08, bw-avdy), superseding the test-electron result above.**
+A throwaway probe extension in a normal VS Code 1.141.0 window (not test-electron; fresh
+user-data-dir, default `enablePersistentSessions`) opened a terminal named `bead bw-probe` running a
+no-token `node` sleeper that logs its own pid, then triggered the reload and the quit from a trigger
+file. Reload: the terminal's shell pid (66252) and the sleeper (78788, a single `start` line) were
+both unchanged and alive, and the terminal was in `window.terminals` at activation. Full quit +
+reopen: both pids were dead, and the terminal came back as `bead bw-probe` with a **new shell pid**
+(101544) and no new sleeper start (the command is not re-run). So a reload keeps the same session; a
+quit leaves only a revived shell. `adopt()` therefore compares the terminal's shell pid with the one
+recorded at `open()`
 ([src/dispatch/sessions.ts](../../src/dispatch/sessions.ts), tested in
-[sessions.test.ts](../../src/test/suite/dispatch/sessions.test.ts)). If bw-pnct finds the process
-survives, revisit this together with the reconciler (bw-rzuv.1).
+[sessions.test.ts](../../src/test/suite/dispatch/sessions.test.ts)). Limit: the process was a sleeper,
+not a real `claude`; the 2026-10-07 user observation of Claude Code panes returning is consistent
+with this but was not pid-compared.
 
 ## Do background sessions survive a reload? (bw-pnct)
 
@@ -125,7 +130,8 @@ procedure, with a sleeper that takes no tokens but goes through the same spawn p
 |---|---|---|---|---|---|---|
 | 1.140.0 | 2026-10-08 | reload (background sleeper, bw-demo demo-bye) | Y: the real sleeper (leaf node pid 75540) and the Volta shim above it survived; only the tracked outer `cmd.exe` (62632) died | Y | N | `dispatch-running`, `handoff`/`outcome` written, no `verify`; Sessions view: session-lost |
 | 1.140.0 | 2026-10-08 | quit (full File > Exit, reopened from an external terminal; demo-lang) | Y: same shape, leaf pid 25452 survived, tracked `cmd.exe` (91812) died | Y | N | `dispatch-running`, `handoff`/`outcome` written, no `verify`; Sessions view: session-lost |
-| 1.140.0 | 2026-10-07 | terminal, reload (user observation, no snapshot) | pane came back, pid not compared | ? | n/a | not measured; the caveat above stands |
+| 1.141.0 | 2026-10-08 | terminal, reload (probe extension, normal window, sleeper in `bead bw-probe`) | Y: shell 66252 and sleeper 78788 alive after reload | Y | n/a | `adopt()` now live iff recorded pid matches (bw-avdy) |
+| 1.141.0 | 2026-10-08 | terminal, quit + reopen (same run) | N: shell and sleeper both dead; terminal revived with new shell 101544 | N | n/a | `adopt()` ends it (bw-avdy) |
 
 **What the two background rows mean (2026-10-08, bw-pnct).** On this machine `node` on PATH is the
 Volta shim, so a sling spawns `cmd.exe` (the pid the extension tracks) -> shim `node` -> `cmd.exe /C` ->
