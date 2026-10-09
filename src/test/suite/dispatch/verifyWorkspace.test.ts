@@ -154,6 +154,41 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.ok(fs.existsSync(path.join(dir, 'dirty.ts')), 'session worktree was touched');
   });
 
+  test('preparing removes temporary checkouts a dead host left behind, but not recent ones or other directories', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-tmp-'));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-outside-'));
+    try {
+      fs.writeFileSync(path.join(outside, 'keep.txt'), 'must survive');
+      const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const stale = path.join(tmpRoot, 'bw-verify-stale');
+      fs.mkdirSync(stale);
+      fs.writeFileSync(path.join(stale, 'f.txt'), 'x');
+      fs.symlinkSync(outside, path.join(stale, 'node_modules'), 'junction');
+      fs.utimesSync(stale, old, old);
+      const emptyOld = path.join(tmpRoot, 'bw-verify-empty');
+      fs.mkdirSync(emptyOld);
+      fs.utimesSync(emptyOld, old, old);
+      const fresh = path.join(tmpRoot, 'bw-verify-fresh');
+      fs.mkdirSync(fresh);
+      const other = path.join(tmpRoot, 'unrelated-old');
+      fs.mkdirSync(other);
+      fs.utimesSync(other, old, old);
+
+      const ws = gitVerifyWorkspace(dir, { tmpDir: tmpRoot });
+      await ws.prepare!();
+      await ws.dispose!();
+
+      assert.ok(!fs.existsSync(stale), 'stale checkout survived');
+      assert.ok(!fs.existsSync(emptyOld), 'empty stale checkout survived');
+      assert.ok(fs.existsSync(path.join(outside, 'keep.txt')), 'the junction was followed');
+      assert.ok(fs.existsSync(fresh), 'a recent checkout (maybe another window verifying) was removed');
+      assert.ok(fs.existsSync(other), 'an unrelated directory was removed');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   test('a rebase conflict is reported with the conflicting files, and the checkout is left disposable', async () => {
     git('checkout', '-q', 'main');
     write('shared.ts', 'main change\n');

@@ -32,14 +32,22 @@ function main() {
   }
 
   for (const r of result.retired) {
-    process.stdout.write(
-      `${execute ? 'RETIRED' : 'WOULD RETIRE'}: ${r.beadId} (${r.branch}) -- ` +
-        `ancestor of ${result.baseRef} (git -C ${result.repoRoot} merge-base --is-ancestor ${r.branch} ` +
-        `${result.baseRef}), worktree clean, not the current worktree.\n`
-    );
+    const what =
+      r.kind === 'directory'
+        ? 'unregistered directory'
+        : r.kind === 'branch'
+          ? 'merged branch'
+          : r.kind === 'metadata'
+            ? 'stale git_* record'
+            : 'worktree';
+    const why =
+      r.kind === 'metadata'
+        ? 'closed bead whose workspace is gone'
+        : `ancestor of ${result.baseRef} (git -C ${result.repoRoot} merge-base --is-ancestor ${r.branch} ${result.baseRef})`;
+    process.stdout.write(`${execute ? 'RETIRED' : 'WOULD RETIRE'}: ${r.beadId} (${r.branch}) -- ${what}; ${why}.\n`);
   }
   for (const s of result.skipped) {
-    process.stdout.write(`SKIPPED: ${s.beadId} (${s.branch}) -- ${s.reason}\n`);
+    process.stdout.write(`${s.failed ? 'FAILED' : 'SKIPPED'}: ${s.beadId} (${s.branch}) -- ${s.reason}\n`);
   }
   process.stdout.write(
     `\n${result.retired.length} ${execute ? 'retired' : 'eligible'}, ${result.skipped.length} skipped.\n`

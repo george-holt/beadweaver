@@ -24,6 +24,38 @@ export interface GitVerifyOptions {
   mainRef?: string;
   /** Per-command limit for `run`; a command over it is killed and fails. Default 10 minutes. */
   timeoutMs?: number;
+  /** Where temporary checkouts live. Default `os.tmpdir()`. */
+  tmpDir?: string;
+}
+
+/** A `bw-verify-*` checkout older than this was left by a host that died mid-verify (bw-wcph). */
+const STALE_CHECKOUT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Removes `bw-verify-*` directories in `tmpDir` untouched for a day: a reload or crash mid-verify never reaches
+ * `dispose`. Best effort and per entry; links are unlinked, never followed (bw-ncrj), and git's record is pruned.
+ */
+async function removeStaleCheckouts(tmpDir: string, worktree: string): Promise<void> {
+  let names: string[];
+  try {
+    names = (await fs.readdir(tmpDir)).filter((n) => n.startsWith('bw-verify-'));
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const dir = path.join(tmpDir, name);
+    try {
+      const st = await fs.stat(dir);
+      if (!st.isDirectory() || Date.now() - st.mtimeMs < STALE_CHECKOUT_MS) {
+        continue;
+      }
+      await fs.rmdir(path.join(dir, 'node_modules')).catch(() => undefined); // a junction; fails harmlessly on a real directory
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // locked or vanished: the next verify tries again
+    }
+  }
+  await exec('git', ['worktree', 'prune'], worktree).catch(() => undefined);
 }
 
 interface Exec {
@@ -143,13 +175,15 @@ type Prepared = { ok: true } | { ok: false; conflicts: string[] };
 export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions = {}): VerifyWorkspace {
   const mainRef = options.mainRef ?? 'main';
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const tmpDir = options.tmpDir ?? os.tmpdir();
   let checkout: string | undefined;
   let linked = false;
   let prepared: Promise<Prepared> | undefined;
 
   async function make(): Promise<Prepared> {
     const head = (await git(worktree, ['rev-parse', 'HEAD'])).trim();
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-verify-'));
+    await removeStaleCheckouts(tmpDir, worktree);
+    const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-verify-'));
     checkout = dir; // set before anything can fail so dispose always sees it
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
     // The fresh checkout has no dependencies (bw-udye). In order: link the bead worktree's node_modules,
@@ -204,9 +238,13 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
         // unlink only the junction: removing it recursively could delete the real node_modules
         await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => {}));
       }
-      await exec('git', ['worktree', 'remove', '--force', dir], worktree);
-      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-      await exec('git', ['worktree', 'prune'], worktree);
+      try {
+        await exec('git', ['worktree', 'remove', '--force', dir], worktree);
+      } finally {
+        // whatever git did (or could not), the directory goes and git's record of it is pruned
+        await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        await exec('git', ['worktree', 'prune'], worktree).catch(() => undefined);
+      }
     },
 
     async changedFiles() {

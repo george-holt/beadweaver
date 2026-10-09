@@ -1084,3 +1084,26 @@ not describe a normal window. Decision: `open()` records the terminal's `process
 Known gap: a surviving shell whose `claude` exited while no window listened reads as live (no command-end event is seen); the
 reconciler bw-rzuv.1 owns that. The probe used a sleeper, not a real `claude`. Not adopted: reverting to always-live (wrong after a
 quit); keeping always-ended (wrong after a reload, the user's observed case).
+
+## Close hygiene: closed beads drop dispatch state, the sweep clears litter and says what it could not (2026-10-09, bw-wcph)
+
+**Found (survey 2026-10-08):** closed beads kept `dispatch-needs-merge` / `dispatch-human` labels and `git_*` workspace
+metadata, so label- and metadata-keyed views counted ghosts; `.beads/worktrees` held directories git no longer registered
+(a Windows removal that died half way), merged `bead/*` branches were never deleted, and `retireWorkspaces` ran only on claim
+and reported nothing when a removal failed.
+
+**Decision:** (1) `bd-close-cleanup.js` removes every `dispatch-*` label except `dispatch-cleanup-pending` from a bead whose
+close landed, whether or not it carried a session tag. (2) `retireWorkspaces` clears a bead's `git_*` keys when it retires
+its workspace, but only if every recorded workspace is this repo's (`clearWorkspaceMetadata`). (3) After the registered pass it
+runs `sweepLitter`: unregistered directories (empty ones always; others only for a closed bead whose branch, if any, is merged;
+links unlinked first), merged branches of closed beads checked out nowhere, and stale `git_*` records of closed beads whose
+worktree and branch are gone. These ignore `claude_session_id`: nothing live stands in an unregistered directory, and a closed
+bead's stale tag would otherwise keep the litter forever. (4) A removal that git or the OS refused is `failed: true` in the
+sweep result with the git error; `bd-claim.js` prints those (routine skips stay quiet) and `bd-retire-workspaces.js` prints
+`FAILED:`. The next claim's sweep is the retry. (5) `gitVerifyWorkspace.prepare` removes `bw-verify-*` temp checkouts older than
+a day (a reload mid-verify never reaches `dispose`), and `dispose` removes the directory even if `git worktree remove` throws.
+
+**Not done:** stray non-directory files under `.beads/worktrees` are left to the one-off pass; a verify checkout younger than a
+day left by a dead host stays until it ages.
+
+**Tests:** `kit/test/test-close-cleanup.js` 9-12, `kit/test/test-sweep-litter.js`, `verifyWorkspace.test.ts` (stale checkouts).
