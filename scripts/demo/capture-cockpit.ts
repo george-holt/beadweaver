@@ -9,7 +9,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { VSBrowser, Workbench, ActivityBar, Key } from 'vscode-extension-tester';
+import { VSBrowser, Workbench, ActivityBar, Key, WebView, By, InputBox } from 'vscode-extension-tester';
 
 const SCREENSHOTS_DIR = path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
 const SETTLE = 2500;  // ms to let the UI settle after a command
@@ -71,14 +71,25 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await screenshot('02-queue-top-bead');
   });
 
-  // ── Step 3: Needs-you inbox – needs-input bead with answer button ──────────
+  // ── Step 3: Needs-you tree, then the Input Needed prompt with an answer typed ──
   test('03-needs-you-answer', async function () {
     await openBeadweaverSidebar();
-    // eng4 has dispatch-needs-input from the complex seed
-    await screenshot('03-needs-you-tree');
-    // Open the inbox panel for the detailed view
-    await runCommand(workbench, 'Beadweaver: Open Attention Inbox');
-    await screenshot('03-inbox-panel');
+    // eng4 has dispatch-needs-input from the complex seed; the sidebar behind the prompt shows its Needs you entry.
+    // Start the answer flow; type the answer but cancel, so the shared demo store is not written.
+    await workbench.executeCommand('Beadweaver: Input Needed…');
+    await sleep(SETTLE);
+    const input = await InputBox.create();
+    const pick = await input.getQuickPicks();
+    if (pick.length > 0) {
+      await input.selectQuickPick(0);
+      await sleep(SETTLE);
+    }
+    const answer = await InputBox.create();
+    await answer.setText('Use the ceremonial form only for the Japanese locale.');
+    await sleep(SETTLE);
+    await screenshot('03-answer-prompt');
+    await answer.cancel();
+    await sleep(500);
   });
 
   // ── Step 4: Bead graph and unblock path ───────────────────────────────────
@@ -91,25 +102,34 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await sleep(500);
   });
 
-  // ── Step 5: Slot planner – batch sling ───────────────────────────────────
+  // ── Step 5: Slot planner: the batch the planner would sling (demo settings cap sessions at 2) ──
   test('05-slot-planner', async function () {
-    await openBeadweaverSidebar();
-    // Open the dispatch panel which hosts the slot planner
     await runCommand(workbench, 'Beadweaver: Open Dispatch');
     await sleep(LONG_SETTLE);
-    await screenshot('05-dispatch-panel-queue');
+    const view = new WebView();
+    await view.switchToFrame(20_000);
+    const planner = await view.findWebElement(By.css('section.planner'));
+    await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"start"})', planner);
+    await sleep(SETTLE);
+    await view.switchBack();
+    await screenshot('05-slot-planner-batch');
     await workbench.executeCommand('workbench.action.closeActiveEditor');
     await sleep(500);
   });
 
-  // ── Step 6: Sessions tree – running and awaiting-merge states ────────────
-  test('06-sessions-running-and-verify', async function () {
+  // ── Step 6: an awaiting-merge bead in Needs you, then its detail in the Dispatch panel ──
+  test('06-awaiting-merge', async function () {
     await openBeadweaverSidebar();
-    // The sidebar Sessions tree shows demo-play1 (running) and demo-play2 (needs-merge)
-    await screenshot('06-sessions-tree');
-    // Open inbox to show the awaiting-merge item
-    await runCommand(workbench, 'Beadweaver: Open Attention Inbox');
-    await screenshot('06-inbox-awaiting-merge');
+    await screenshot('06-needs-you-awaiting-merge');
+    await runCommand(workbench, 'Beadweaver: Open Dispatch');
+    await sleep(LONG_SETTLE);
+    const view = new WebView();
+    await view.switchToFrame(20_000);
+    const held = await view.findWebElement(By.css('.strip .cell.hatch[title*="demo-play2"]'));
+    await held.click();
+    await sleep(SETTLE);
+    await view.switchBack();
+    await screenshot('06-awaiting-merge-detail');
     await workbench.executeCommand('workbench.action.closeActiveEditor');
     await sleep(500);
   });
@@ -130,7 +150,6 @@ suite('Dispatch Cockpit Demo Capture', function () {
   // ── Step 8: Epics view – priority bands, then re-rank ─────────────────────
   test('08-epics-priority-rerank', async function () {
     await openBeadweaverSidebar();
-    await screenshot('08-epics-before-repriority');
     // Use Set Epic Priority command: switch to priority-first ranking mode to show re-rank
     await runCommand(workbench, 'Beadweaver: Toggle Ranking Mode');
     await sleep(LONG_SETTLE);

@@ -40,14 +40,12 @@ no `bd update --claim`, no terminal management.
 
 ## Step 3 — Resolve a needs-you item: answer a session's question
 
-![Needs-you tree with answer button; inbox panel](screenshots/03-needs-you-tree.png)
+![Input Needed prompt with an answer typed; Needs you tree behind it](screenshots/03-answer-prompt.png)
 
-![Inbox panel with question and answer field](screenshots/03-inbox-panel.png)
-
-**What you can do:** when a dispatched session files a `needs-input` handoff, the bead
-moves from Sessions into the Needs-you tree and the inbox panel shows its question. Type your
-answer and click Send; the session is relaunched with your answer injected. No manual bead
-metadata editing.
+**What you can do:** a bead whose session filed a `needs-input` handoff (`demo-eng4`) appears
+under Needs you, and the badge and status bar count it ("4 need you"). Run Input Needed…, pick the
+bead and type your answer; the prompt shows what the session asked. The answer is written to the
+bead and read back. (The capture cancels the prompt so the demo store is not changed.)
 
 ---
 
@@ -62,47 +60,46 @@ leverage blockers first.
 
 ---
 
-## Step 5 — Plan a batch and sling two beads in parallel
+## Step 5 — Plan a batch for the free slots
 
-![Dispatch panel queue with slot planner](screenshots/05-dispatch-panel-queue.png)
+![Slot planner: a batch of two, held beads, ranked candidates, Sling 2](screenshots/05-slot-planner-batch.png)
 
-**What you can do:** the Dispatch panel's queue tab shows how many slots are free versus
-occupied. Select two or more eligible beads and click Sling Batch to dispatch them in parallel.
-The cap (configurable, default 2) prevents overloading the machine; the planner only offers
-slots that are actually free.
+**What you can do:** the Dispatch panel's Slot planner (bottom of the page) shows "2 free of 2"
+(the capture sets `beadweaver.lite.maxSessions` to 2), the two top-ranked beads as the batch
+(`demo-cli2`, `demo-doc1`), the held beads hatched below, and the ranked candidates with
+Add/Remove. **Sling 2** starts both in parallel, one session each. The capture stops before
+slinging because that launches live Claude sessions; see the lite-v0 and unattended demos for a
+dispatched session running.
 
 ---
 
-## Step 6 — A bead verifies, you merge it, it auto-closes
+## Step 6 — A bead is ready to merge
 
-![Sessions tree: running and awaiting-merge states](screenshots/06-sessions-tree.png)
+![Needs you tree: Ready to merge entry](screenshots/06-needs-you-awaiting-merge.png)
 
-![Inbox: awaiting-merge item with diff link](screenshots/06-inbox-awaiting-merge.png)
+![Dispatch panel: the awaiting-merge bead with Merge, Open diff and Send back](screenshots/06-awaiting-merge-detail.png)
 
-**What you can do:** when a session files a `done` handoff, the bead transitions to
-`awaiting-merge` (the "dispatch-needs-merge" label). It surfaces in the Needs-you tree with a
-diff link so you can review and merge. Once you merge the branch into main, the merge watcher
-detects it within seconds and auto-closes the bead — no `bd close` needed.
+**What you can do:** when a session finishes and verifies, its bead (`demo-play2`) appears under
+Needs you as "Ready to merge" and in the Dispatch panel as "Awaiting merge", with Merge, Merge…,
+Open diff and Send back… right there. Merging it closes the bead (the merge watcher confirms it).
 
 ---
 
 ## Step 7 — A gated or ineligible bead is refused, with its reason shown
 
-![Queue tree: gated and refused beads with reasons](screenshots/07-queue-gated-refused.png)
+![Needs you tree: Gated (2) and the beads without acceptance criteria](screenshots/07-queue-gated-refused.png)
 
-![Dispatch panel: refused bead detail with gate name](screenshots/07-dispatch-panel-refused.png)
+![Dispatch panel: gated and draft beads held with their state](screenshots/07-dispatch-panel-refused.png)
 
 **What you can do:** a bead with the `draft` label, a configured gate label
 (`needs-design`, `needs-decision`), or no acceptance criteria is ineligible and cannot be
-slunged. Instead of silently skipping it, the queue shows it in a held section with the gate
-name (`draft`, `label`, or `criteria`) so you know exactly what to fix before it can run.
-Approve a draft with one click from the Drafts panel; clear a gate label inline.
+slung. Instead of silently skipping it, Needs you lists it under Gated (and counts the beads
+without criteria), and the Dispatch panel shows it in its Gated / Draft sections, so you know
+exactly what to fix before it can run. Approve a draft from the Drafts panel.
 
 ---
 
 ## Step 8 — Change an epic's priority and watch the queue re-rank
-
-![Epics tree before re-priority](screenshots/08-epics-before-repriority.png)
 
 ![Queue after toggle to priority-first ranking](screenshots/08-queue-after-rerank.png)
 

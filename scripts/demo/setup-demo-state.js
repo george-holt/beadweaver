@@ -46,7 +46,6 @@ execFileSync(process.execPath, [
 //    cli4 already has draft from the complex seed.
 //    cli6/doc5 already have no acceptance criteria from the complex seed.
 const labels = [
-  { id: 'demo-play1', label: 'dispatch-running' },
   { id: 'demo-play2', label: 'dispatch-needs-merge' },
 ];
 
