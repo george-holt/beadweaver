@@ -1338,3 +1338,14 @@ if those show the same symptom the fix belongs there too. Why `claude` cares abo
   slot cell (outside this bead's footprint, but the minimal fix to actually close the bug): retrying reuses the
   `in-session` look instead of `hatch` (it has a live, resumed process), and a session-lost slot cell gets the
   same `attention` class the held strip already used (`needsAttention`, reused rather than duplicated).
+
+### SnapshotSource read loop drains when idle (2026-10-09, bw-qrwj)
+
+- **Problem.** The `confirmedNothing` guard only covered events outside a read; in a repo without `export.auto`, a
+  `bd list`'s own `.beads` touch landed during the next read, set `trailing`, and the loop never ended (about one
+  spawn per 0.7 s; bw-rzuv.1 left it).
+- **Decision.** A trailing pass requested only by file events (no explicit `refresh()`) is a confirming read. If that
+  read finds nothing new, events that arrived during it are its own footprint and are dropped. An explicit `refresh()`
+  during a read still always schedules a trailing read, and a real change still flows through the debounce path.
+- **Evidence.** Red test: 167 reads in 5 s idle; after the fix the same test passes (<= 3 reads), and a real change
+  after the quiet period refreshes within 2 s.

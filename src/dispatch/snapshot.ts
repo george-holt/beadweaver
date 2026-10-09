@@ -37,6 +37,8 @@ export class SnapshotSource implements vscode.Disposable {
   private ready: { version: number; promise: Promise<Issue[]> } | undefined;
   private inflight: Promise<void> | undefined;
   private trailing = false;
+  /** Every request that set `trailing` for the next pass was a file event (no explicit refresh()): that pass is a confirming read. */
+  private trailingByEvent = false;
   private quietUntil = 0;
   /** The next read was scheduled by an event that landed inside a quiet window (set when scheduled, consumed by the read). */
   private confirmingNext = false;
@@ -114,13 +116,22 @@ export class SnapshotSource implements vscode.Disposable {
   refresh(): Promise<void> {
     if (this.inflight) {
       this.trailing = true;
+      this.trailingByEvent = false;
       return this.inflight;
     }
     const run = (async () => {
       try {
         do {
+          if (this.trailing && this.trailingByEvent) {
+            this.confirmingNext = true;
+          }
           this.trailing = false;
+          this.trailingByEvent = false;
           await this.readOnce();
+          // Events during a confirming read that found nothing new are its own footprint (bw-qrwj).
+          if (this.confirmedNothing && this.trailingByEvent) {
+            this.trailing = false;
+          }
         } while (this.trailing && !this.disposed);
       } finally {
         this.inflight = undefined;
@@ -152,6 +163,9 @@ export class SnapshotSource implements vscode.Disposable {
    */
   requestRefresh(): void {
     if (this.inflight) {
+      if (!this.trailing) {
+        this.trailingByEvent = true;
+      }
       this.trailing = true;
       return;
     }

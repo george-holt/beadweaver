@@ -209,6 +209,34 @@ suite('SnapshotSource', () => {
     assert.strictEqual(reader.listCalls, 2, 'no third read: the confirming read changed nothing');
   });
 
+  test('file events during a read caused only by that read do not schedule another read (bw-qrwj)', async function () {
+    this.timeout(15000);
+    const reader = new FakeReader([issue('a')]);
+    reader.delayMs = 20;
+    let touching = true;
+    const list = reader.list.bind(reader);
+    reader.list = async () => {
+      if (touching) {
+        source!.requestRefresh(); // bd's own read touching .beads, landing while the read is in flight
+      }
+      return list();
+    };
+    source = new SnapshotSource(() => reader, TIMING);
+    await source.get();
+    await sleep(5000); // idle: nothing changes
+    touching = false;
+    assert.ok(reader.listCalls <= 3, `idle window read ${reader.listCalls} times (the loop reads about once per ${TIMING.quietMs / 1000}s)`);
+
+    // A real change after the quiet period still refreshes within 2 s.
+    const seen = new Promise<void>((resolve) => source!.onDidChange(() => resolve()));
+    reader.issues = [issue('a'), issue('b')];
+    const before = Date.now();
+    source.requestRefresh();
+    await Promise.race([seen, sleep(2000)]);
+    assert.ok(Date.now() - before < 2000, 'a real change refreshed the views within 2000 ms');
+    assert.strictEqual((await source.get()).length, 2);
+  });
+
   test('an event during a read causes exactly one trailing read', async () => {
     const reader = new FakeReader([issue('a')]);
     reader.delayMs = 40;

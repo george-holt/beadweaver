@@ -186,7 +186,8 @@ answered from the snapshot, so the views still depend only on the backend interf
   during a read becomes the one trailing read; one inside the 1.5 s quiet window after a read (probably
   that read's own footprint, as with a spawned bd) becomes one confirming read when the window ends. A
   confirming read that finds nothing new does not schedule another, which is what stops a spawned read
-  from re-triggering itself.
+  from re-triggering itself. A trailing read caused only by file events is such a confirming read too, so
+  events during a confirming read that found nothing new (its own footprint) end the loop (bw-qrwj).
 - **Not on the snapshot:** launch, takeover and verify read and write through a fresh `BdBackend`,
   because they act on the result. `bd list` hides closed beads, so `show` of a bead the snapshot
   lacks falls back to `bd show`.
