@@ -233,6 +233,14 @@ ul {
   padding: 16px 0 20px;
 }
 
+/* The centre column stretches to the row height (the taller of it and the picker); the graph canvas fills what the toggle leaves (bw-msjk) */
+.centre {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+}
+
 .epic-select {
   display: none;
   width: 100%;
@@ -674,6 +682,12 @@ ul {
   background: var(--critical);
 }
 
+main.graph {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
 .graph-head {
   display: flex;
   align-items: center;
@@ -692,6 +706,9 @@ ul {
 
 .tree-toolbar {
   position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .tree-toolbar .fit {
@@ -703,7 +720,7 @@ ul {
 
 .tree-viewport {
   position: relative;
-  height: 70vh;
+  flex: 1;
   min-height: 320px;
   overflow: hidden;
   border: 1px solid var(--bd);

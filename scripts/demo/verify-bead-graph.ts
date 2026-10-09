@@ -125,6 +125,15 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.strictEqual(new Set(ids).size, ids.length, 'no bead is drawn twice');
   });
 
+  test('the canvas bottom aligns with the epic list bottom, so no gap above the rule (bw-msjk)', async function () {
+    const vp = await rectOf(await view.findWebElement(By.css('.tree-viewport')));
+    const ls = await rectOf(await view.findWebElement(By.css('ul.epic-list')));
+    console.log('  viewport', JSON.stringify(vp), 'epic list', JSON.stringify(ls));
+    await screenshot('msjk-aligned');
+    const gap = vp.y + vp.height - (ls.y + ls.height);
+    assert.ok(Math.abs(gap) <= RECT_TOLERANCE + 6, `canvas bottom is ${gap}px from the epic list bottom`);
+  });
+
   test('geometry: cards are 208x52 at the README column x; lanes in epic order, then No epic', async function () {
     const surface = await surfaceRect();
     const s = surface.width / 1024;
