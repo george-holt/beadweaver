@@ -1,7 +1,6 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { StripHostMessage } from '../../src/views/dispatchStripModel';
-import { STATE_LABEL, STATE_MEANING } from '../../src/views/dispatchPanelModel';
 import './strip.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
@@ -40,14 +39,12 @@ function App() {
           <div key={s.cls} class={`seg ${s.cls}`} style={{ flexGrow: s.n }} title={`${s.n} ${s.label}`} />
         ))}
       </div>
-      <div class="slots" aria-label="Session slots">
-        {slots.cells.map((c, n) => (
-          <span
-            key={c.id ?? `free-${n}`}
-            class={`slot ${!c.id ? 'idle' : c.state === 'in-session' ? 'in-session' : 'hatch'}`}
-            title={c.id ? `${c.id}: ${c.title} — ${STATE_LABEL[c.state!]}: ${STATE_MEANING[c.state!]}` : 'Idle slot: no session running'}
-          />
-        ))}
+      <div class="sessions" title={`${slots.used} of ${slots.cap} sessions in use`}>
+        <span class="codicon codicon-server-process" aria-hidden="true" />
+        <span>Sessions</span>
+        <b>
+          {slots.used}/{slots.cap}
+        </b>
       </div>
       <p class="text">{text}</p>
       <div class="buttons">

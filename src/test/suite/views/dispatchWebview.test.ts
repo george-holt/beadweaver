@@ -39,13 +39,15 @@ suite('the Dispatch page: colours come only from --vscode-* variables', () => {
 });
 
 suite('the Dispatch page: layout breakpoints', () => {
-  test('three columns by default, two below about 1200 px, one below about 800 px', () => {
+  test('three columns by default, two below about 1400 px (the inspector drops), one below about 1100 px (the epic list is a dropdown)', () => {
     const text = css();
     // Tracks at the top level: `minmax(0, 1fr)` is one track, whatever is inside its parentheses.
     const columns = (re: RegExp) => re.exec(text)?.[1].replace(/\([^)]*\)/g, 'x').trim().split(/\s+/).length;
     assert.strictEqual(columns(/\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/), 3);
-    assert.strictEqual(columns(/@media\s*\(max-width:\s*1200px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/), 2);
-    assert.strictEqual(columns(/@media\s*\(max-width:\s*800px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/), 1);
+    assert.strictEqual(columns(/@media\s*\(max-width:\s*1400px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/), 2);
+    assert.strictEqual(columns(/@media\s*\(max-width:\s*1100px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/), 1);
+    assert.match(text, /@media\s*\(max-width:\s*1400px\)[\s\S]*?\.column\s*\{\s*display:\s*none/, 'the inspector is hidden below 1400px');
+    assert.match(text, /@media\s*\(max-width:\s*1100px\)[\s\S]*?\.epic-select\s*\{\s*display:\s*block/, 'the dropdown shows below 1100px');
   });
 });
 
@@ -104,27 +106,4 @@ suite('the codicon font ships with the webviews', () => {
       assert.ok(/font-src \$\{web\.cspSource\}/.test(src), 'font-src allows the webview resource origin');
     });
   }
-});
-
-suite('the Dispatch page: the graph capstone box keeps its text inside its outline (bw-hshj)', () => {
-  const rule = (selector: string) => {
-    const m = css().match(new RegExp(String.raw`(?:^|\n)${selector.replace(/[.]/g, '\\.')}\s*\{([^}]*)\}`));
-    return m?.[1] ?? '';
-  };
-
-  test('long unbroken tokens (footprint globs, ids) wrap inside the box', () => {
-    assert.match(rule('.graph-head .capstone'), /overflow-wrap:\s*anywhere/);
-  });
-
-  test('the epic description is clamped to a few lines, not rendered in full', () => {
-    const r = rule('.capstone-text');
-    assert.match(r, /-webkit-line-clamp:\s*\d/);
-    assert.match(r, /overflow:\s*hidden/);
-  });
-
-  test('graph.tsx puts the description in the clamped element; the full text stays on the title attribute', () => {
-    const tsx = fs.readFileSync(path.join(PAGE, 'graph.tsx'), 'utf8');
-    assert.match(tsx, /class="meta capstone-text"/);
-    assert.match(tsx, /title=\{graph\.epic\.capstone\}/);
-  });
 });

@@ -100,32 +100,17 @@ body {
   background: color-mix(in srgb, var(--blocked) 40%, transparent);
 }
 
-.slots {
+.sessions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
+  align-items: center;
+  gap: 6px;
   margin-top: 6px;
+  color: var(--muted);
 }
 
-.slot {
-  width: 14px;
-  height: 10px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-}
-
-.slot.in-session {
-  border-color: var(--in-session);
-  background: var(--in-session);
-}
-
-.slot.hatch {
-  border: 1px dashed var(--in-session);
-  background: var(--hatch);
-}
-
-.slot.idle {
-  border: 1px dashed var(--idle);
+.sessions b {
+  color: var(--vscode-foreground);
+  font-weight: 600;
 }
 
 .buttons {

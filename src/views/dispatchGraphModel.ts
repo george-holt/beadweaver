@@ -331,6 +331,8 @@ export interface LaneCard {
 export interface Lane {
   /** The epic id, or {@link NO_EPIC_LANE}. */
   id: string;
+  /** Set for an epic's lane, unset for No epic: the id its context menu acts on. */
+  epicId?: string;
   title: string;
   /** `bw-id · P1` for an epic; empty for No epic. */
   ident: string;
@@ -450,6 +452,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     }
     lanes.push({
       id: laneId,
+      epicId: epic?.id,
       title: epic?.title ?? 'No epic',
       ident: epic ? `${epic.id} · P${epic.priority}` : '',
       open: own.length,

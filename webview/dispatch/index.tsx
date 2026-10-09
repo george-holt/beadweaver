@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
-import { Bar, BeadColumnView, BeadList, EpicMap, EpicPicker, HeldStrip, SlotStrip } from './components';
+import { BeadColumnView, BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
 import { BeadGraph } from './graph';
 import { Planner } from './planner';
 import { installZoom, keepZoom } from '../../src/views/zoom';
@@ -63,18 +63,13 @@ function App() {
   return (
     <div class="dispatch">
       <header class="top">
-        <div class="top-row">
-          <Bar bar={view.bar} />
-          <button class="go-to-bead" onClick={() => vscode.postMessage({ type: 'showBead' })} title="Go to Bead…">
-            Go to Bead…
-          </button>
-        </div>
-        <SlotStrip slots={view.slots} selectedId={view.selected?.id} onSelect={select} />
-        <HeldStrip held={view.held} selectedId={view.selected?.id} onSelect={select} />
-        <p class="headline">{view.headline}</p>
-        <p class="subline">
-          {view.heldLine} · gated: {view.gatedBreakdown.criteria} no criteria · {view.gatedBreakdown.label} gate label
-        </p>
+        <LedgerRow
+          chips={view.chips}
+          sessions={view.sessions}
+          canSling={view.planner.candidates.length > 0}
+          onSling={() => document.querySelector('.planner')?.scrollIntoView({ block: 'start' })}
+          onGoTo={() => vscode.postMessage({ type: 'showBead' })}
+        />
       </header>
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'dispatch'} onClick={() => setTab('dispatch')}>
@@ -106,7 +101,7 @@ function App() {
             </button>
           </div>
           {centre === 'graph' ? (
-            <BeadGraph graph={view.graph} onSelect={select} />
+            <BeadGraph lanes={view.lanes} onSelect={select} />
           ) : (
             <BeadList beads={view.beads} epics={view.epics} focusEpicId={focusEpicId} selectedId={view.selected?.id} onSelect={select} />
           )}

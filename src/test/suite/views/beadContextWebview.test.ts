@@ -16,11 +16,11 @@ suite('contextProps: the attribute the Preact Dispatch page spreads onto a bead 
 
 suite('the Dispatch page: every place a bead is drawn carries its context menu attribute', () => {
   // One per element that stands for a bead: a click selects it, so a right-click offers the menu.
-  test('components.tsx: slot cell, held cell, bead row, unblock-path link, bead column header, epic list row, epic map card', () => {
-    assert.strictEqual(uses(source('components.tsx')), 7);
+  test('components.tsx: bead row, unblock-path link, bead column header, epic list row, epic map card', () => {
+    assert.strictEqual(uses(source('components.tsx')), 5);
   });
 
-  test('graph.tsx: the tile (shared by the epic graph and the no-epic list) and the epic capstone', () => {
+  test('graph.tsx: the card and the epic lane header (No epic has none)', () => {
     assert.strictEqual(uses(source('graph.tsx')), 2);
   });
 

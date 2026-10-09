@@ -1,6 +1,5 @@
 import type {
   ActionKind,
-  BarView,
   BeadColumn,
   BeadRow,
   DispatchView,
@@ -8,86 +7,63 @@ import type {
   EpicFilter,
   EpicLink,
   EpicRow,
-  HeldCell,
 } from '../../src/views/dispatchPanelModel';
 import { contextProps } from '../../src/views/beadContext';
-import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards, needsAttention } from '../../src/views/dispatchPanelModel';
+import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
 
 type Select = (id: string) => void;
 
-/** The five handoff segments, sized by count; state is carried by the word as well as the colour. */
-export function Bar({ bar }: { bar: BarView }) {
-  const segments = [
-    { cls: 'b-in-session', label: 'in session', n: bar.inSession },
-    { cls: 'b-held', label: 'held, no session', n: bar.heldNoSession },
-    { cls: 'b-eligible', label: 'eligible', n: bar.eligible },
-    { cls: 'b-gated', label: 'gated', n: bar.gated },
-    { cls: 'b-blocked-1', label: 'blocked 1', n: bar.blocked1 },
-    { cls: 'b-blocked-2', label: 'blocked 2+', n: bar.blocked2plus },
-  ];
-  return (
-    <div class="bar-wrap">
-      <div class="bar" role="img" aria-label={segments.map((s) => `${s.n} ${s.label}`).join(', ')}>
-        {segments.filter((s) => s.n > 0).map((s) => (
-          <div key={s.cls} class={`seg ${s.cls}`} style={{ flexGrow: s.n }} title={`${s.n} ${s.label}`} />
-        ))}
-      </div>
-      <ul class="legend">
-        {segments.map((s) => (
-          <li key={s.cls}>
-            <span class={`swatch ${s.cls}`} />
-            <b>{s.n}</b> {s.label}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+/** The icon each legend chip leads with (rev-4 §1 hue and icon channels). */
+const CHIP_ICON: Record<DispatchView['chips'][number]['group'], string> = {
+  you: 'bell-dot',
+  system: 'sync',
+  queue: 'clock',
+  yours: 'person',
+  ready: 'circle-large-outline',
+  blocked: 'circle-slash',
+  plan: 'checklist',
+};
 
-export function SlotStrip({ slots, selectedId, onSelect }: { slots: DispatchView['slots']; selectedId?: string; onSelect: Select }) {
+/**
+ * The ledger row (rev-4 §2): seven legend chips drawn at their attention level with counts, the
+ * Sessions n/limit count, and the Sling... button. Replaces the dispatch bar, slot strip and held strip.
+ */
+export function LedgerRow({
+  chips,
+  sessions,
+  canSling,
+  onSling,
+  onGoTo,
+}: {
+  chips: DispatchView['chips'];
+  sessions: DispatchView['sessions'];
+  canSling: boolean;
+  onSling: () => void;
+  onGoTo: () => void;
+}) {
   return (
-    <div class="strip slots" aria-label="Session slots">
-      {slots.cells.map((c, n) =>
-        c.id ? (
-          <button
-            key={c.id}
-            class={`cell slot ${c.state === 'in-session' || c.state === 'retrying' ? 'in-session' : 'hatch'}${needsAttention(c.state!, false) ? ' attention' : ''}${c.working ? ' working' : ''}`}
-            aria-pressed={c.id === selectedId}
-            title={`${c.id}: ${c.title} — ${STATE_LABEL[c.state!]}: ${STATE_MEANING[c.state!]}${c.working ? ' (working)' : ''}`}
-            {...contextProps(c.id, c.state)}
-            onClick={() => onSelect(c.id!)}
-          >
-            {c.state === 'in-session' || c.state === 'retrying' ? '● ' : '◌ '}
-            {c.id}
-          </button>
-        ) : (
-          <div key={`free-${n}`} class="cell slot idle">
-            idle
-          </div>
-        ),
-      )}
-    </div>
-  );
-}
-
-export function HeldStrip({ held, selectedId, onSelect }: { held: HeldCell[]; selectedId?: string; onSelect: Select }) {
-  if (held.length === 0) {
-    return null;
-  }
-  return (
-    <div class="strip held" aria-label="Held beads">
-      {held.map((h) => (
-        <button
-          key={h.id}
-          class={`cell hatch${h.attention ? ' attention' : ''}${h.stale ? ' stale' : ''}`}
-          aria-pressed={h.id === selectedId}
-          title={`${h.id}: ${h.title} — ${STATE_LABEL[h.state]}: ${STATE_MEANING[h.state]}${h.stale ? ' (stale)' : ''}`}
-          {...contextProps(h.id, h.state)}
-          onClick={() => onSelect(h.id)}
-        >
-          ◌ {h.id}
-        </button>
+    <div class="ledger" role="group" aria-label="Dispatch ledger">
+      {chips.map((c) => (
+        <span key={c.group} class={`legend-chip attn-${c.attention} grp-${c.group}`} title={`${c.count} ${c.label.toLowerCase()}`}>
+          <span class={`codicon codicon-${CHIP_ICON[c.group]}`} aria-hidden="true" />
+          <b>{c.count}</b>
+          <span>{c.label}</span>
+        </span>
       ))}
+      <span class="spacer" />
+      <span class="legend-chip count-chip" title={`${sessions.used} of ${sessions.limit} sessions in use`}>
+        <span class="codicon codicon-server-process" aria-hidden="true" />
+        <span>Sessions</span>
+        <b>
+          {sessions.used}/{sessions.limit}
+        </b>
+      </span>
+      <button class="go-to-bead secondary" onClick={onGoTo} title="Go to Bead…">
+        Go to Bead…
+      </button>
+      <button class="sling" disabled={!canSling} onClick={onSling}>
+        Sling…
+      </button>
     </div>
   );
 }
@@ -192,6 +168,14 @@ export function EpicPicker({
                   {e.eligible} eligible · {e.open} open · {e.done} done
                 </span>
               </span>
+            </button>
+            <button
+              class="epic-open"
+              aria-label={e.id === focusEpicId ? `Back to all epics from ${e.id}` : `Open ${e.id} on its own`}
+              title={e.id === focusEpicId ? 'All epics' : 'Open this epic on its own'}
+              onClick={() => onFocus(e.id === focusEpicId ? undefined : e.id)}
+            >
+              <span class={`codicon codicon-arrow-${e.id === focusEpicId ? 'left' : 'right'}`} aria-hidden="true" />
             </button>
           </li>
         ))}

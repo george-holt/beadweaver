@@ -91,7 +91,6 @@ ul {
 
 .note,
 .meta,
-.subline,
 .count {
   color: var(--muted);
 }
@@ -142,22 +141,6 @@ ul {
 
 .b-blocked-2 {
   background: color-mix(in srgb, var(--blocked) 40%, transparent);
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 6px;
-  color: var(--muted);
-}
-
-.swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 4px;
-  border-radius: 2px;
 }
 
 /* Slot and held strips */
@@ -227,13 +210,6 @@ ul {
   outline-offset: 1px;
 }
 
-.top-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .go-to-bead {
   flex: none;
   padding: 4px 10px;
@@ -247,22 +223,14 @@ ul {
   background: var(--vscode-button-secondaryHoverBackground);
 }
 
-.headline {
-  margin: 12px 0 2px;
-  font-weight: 600;
-}
-
-.subline {
-  margin: 0 0 14px;
-}
-
-/* Three columns; two below about 1200 px (the picker becomes a dropdown); one below about 800 px */
+/* Three columns; two below about 1400 px (the inspector drops: Peek covers it); one below about 1100 px (the picker becomes a dropdown) */
 
 .cols {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 340px;
+  grid-template-columns: 232px minmax(0, 1024px) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+  padding: 16px 0 20px;
 }
 
 .epic-select {
@@ -274,36 +242,28 @@ ul {
   border: 1px solid var(--vscode-dropdown-border);
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1400px) {
   .cols {
-    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-columns: 232px minmax(0, 1fr);
   }
 
-  .epics {
-    grid-column: 1 / -1;
+  .column {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .epic-list {
+  .epic-list,
+  .epic-list-head {
     display: none;
   }
 
   .epic-select {
     display: block;
-  }
-}
-
-@media (max-width: 800px) {
-  .cols {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* The selected bead's column comes right after the epic dropdown, not after a long list. */
-  .epics {
-    order: -2;
-  }
-
-  .column {
-    order: -1;
   }
 }
 
@@ -702,17 +662,9 @@ ul {
   color: var(--vscode-list-activeSelectionForeground);
 }
 
-/* Bead graph: 132 x 84 tiles in tiers, blockers below what they block */
-
-.capstone {
-  margin-bottom: 10px;
-  padding: 4px 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
+/* Bead graph canvas (rev-4 §2): a lane per epic, four depth columns, a Needs planning band */
 
 .critical-toggle {
-  margin-left: 8px;
   padding: 2px 10px;
   border-radius: 10px;
 }
@@ -724,23 +676,10 @@ ul {
 
 .graph-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.graph-head .capstone {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* The epic description is clamped to two lines; the full text is the box's title (hover) and the inspector. */
-.capstone-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+  margin-bottom: 8px;
 }
 
 .show-done {
@@ -759,16 +698,17 @@ ul {
   position: absolute;
   top: 8px;
   right: 8px;
-  z-index: 1;
+  z-index: 2;
 }
 
 .tree-viewport {
   position: relative;
-  height: 60vh;
+  height: 70vh;
   min-height: 320px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: var(--canvas);
   touch-action: none;
   cursor: grab;
 }
@@ -777,11 +717,69 @@ ul {
   cursor: grabbing;
 }
 
-.tree {
+.canvas-surface {
   position: absolute;
   top: 0;
   left: 0;
   transform-origin: 0 0;
+}
+
+.col-head {
+  position: absolute;
+  margin: 0;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.col-head b,
+.lane-head b,
+.band-head b {
+  font-weight: var(--fw-semibold);
+}
+
+.col-head span,
+.lane-head span,
+.band-head > span:last-child {
+  color: var(--mut);
+}
+
+.lane {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--bd);
+}
+
+.lane-head {
+  position: absolute;
+  top: 10px;
+  left: 16px;
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.lane-head span {
+  margin-left: 6px;
+  font-size: var(--fs-meta);
+}
+
+.band {
+  position: absolute;
+  border: 1px dashed var(--bd2);
+  border-radius: var(--r-band);
+}
+
+.band-head {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-meta);
 }
 
 .edges {
@@ -793,8 +791,8 @@ ul {
 
 .edge {
   fill: none;
-  stroke: var(--blocked);
-  stroke-width: 1.5;
+  stroke: var(--edge);
+  stroke-width: 1.25;
 }
 
 .edge.cross {
@@ -802,189 +800,251 @@ ul {
 }
 
 .edge.on-path {
-  stroke: var(--idle);
-  stroke-width: 2.5;
+  stroke: var(--yellow);
+  stroke-width: 2;
 }
 
 .edge.on-downstream {
   stroke: var(--downstream);
-  stroke-width: 2.5;
+  stroke-width: 2;
 }
 
 .edge.critical {
   stroke: var(--critical);
-  stroke-width: 4;
+  stroke-width: 3;
 }
 
-.tier-label {
-  position: absolute;
-  left: 0;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8em;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.dot {
+  fill: var(--edge);
 }
 
-.no-epic .tier-label {
-  position: static;
-  margin: 8px 0 6px;
+.dot.on-path {
+  fill: var(--yellow);
 }
 
-.flat {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
+.dot.on-downstream {
+  fill: var(--downstream);
 }
 
-.more {
-  margin-top: 8px;
+/* Attention weight (rev-4 §1), shared by cards and legend chips. Hue says whose move it is, never alone:
+   the icon and the state word are always on the card. */
+
+.attn-act {
+  border: 2px solid var(--red);
+  background: color-mix(in srgb, var(--red) 7%, var(--raised));
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--vscode-widget-shadow) 40%, transparent),
+    0 6px 16px color-mix(in srgb, var(--vscode-widget-shadow) 60%, transparent);
 }
 
-.gtile {
+.vscode-dark .attn-act,
+.vscode-high-contrast .attn-act {
+  background: color-mix(in srgb, var(--red) 14%, var(--raised));
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--vscode-widget-shadow) 90%, transparent),
+    0 8px 22px var(--vscode-widget-shadow);
+}
+
+.attn-glance {
+  border: 1px solid var(--hue, var(--mut));
+  background: var(--surface);
+}
+
+.attn-ignore {
+  border: 1px solid var(--bd2);
+  background: transparent;
+  color: var(--mut);
+}
+
+.grp-system,
+.grp-queue {
+  --hue: var(--blue);
+}
+
+.grp-yours {
+  --hue: var(--mut);
+}
+
+.grp-queue.attn-glance,
+.card.state-draft,
+.card.state-gated {
+  border-style: dashed;
+}
+
+.card.state-outside {
+  --hue: var(--grey);
+  border-style: dotted;
+}
+
+.card.state-closed {
+  opacity: 0.75;
+}
+
+.card {
   position: absolute;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
-  width: 132px;
-  height: 84px;
-  padding: 6px 8px;
-  border: 1px solid var(--blocked);
-  border-style: dashed;
-  border-radius: 10px;
-  background: var(--vscode-editor-background);
+  width: 208px;
+  height: 52px;
+  padding: 0 10px;
+  border-radius: var(--r-card);
   overflow: hidden;
+  text-align: left;
 }
 
-.flat .gtile {
-  position: relative;
+.card .line1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-meta);
+  line-height: 16px;
 }
 
-.gtile .gtitle {
-  display: -webkit-box;
+.card .word {
   flex: 1;
-  min-height: 0;
+  min-width: 0;
   overflow: hidden;
-  font-size: 0.9em;
-  line-height: 1.25;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-
-/* The chip overlays the top-left corner: give the title room so its first line never sits under it. */
-.gtile.has-chip .gtitle {
-  margin-top: 16px;
-  -webkit-line-clamp: 2;
-}
-
-.gtile .gid {
-  color: var(--muted);
-  font-size: 0.75em;
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.card .cid {
+  flex: none;
+  margin-left: auto;
+  color: var(--mut);
+}
+
+.card .ctitle {
   overflow: hidden;
+  font-size: var(--fs-body);
+  line-height: 18px;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.gtile .chip {
-  position: absolute;
-  top: 4px;
-  left: 6px;
-  max-width: calc(100% - 28px);
-  padding: 0 5px;
-  background: var(--vscode-editor-background);
-  font-size: 0.65em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.card .codicon {
+  flex: none;
+  font-size: 14px;
 }
 
-.gtile.state-ready {
-  border: 2px solid var(--eligible);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--eligible) 20%, transparent);
+.card.attn-act,
+.card.attn-glance {
+  color: var(--fg);
 }
 
-.gtile.state-gated {
-  border: 2px solid var(--gated);
+.grp-you .codicon {
+  color: var(--red);
 }
 
-.gtile.state-in-session {
-  border: 2px solid var(--in-session);
-  background: color-mix(in srgb, var(--in-session) 14%, var(--vscode-editor-background));
+.grp-system .codicon,
+.grp-queue .codicon {
+  color: var(--blue);
 }
 
-.gtile.state-session-lost,
-.gtile.state-needs-input,
-.gtile.state-failed,
-.gtile.state-awaiting-merge,
-.gtile.state-yours,
-.gtile.state-outside {
-  border: 2px dashed var(--in-session);
+.grp-ready .codicon {
+  color: var(--green);
 }
 
-.gtile.stale {
-  border-color: var(--idle);
+.card.on-path {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yellow) 35%, transparent);
 }
 
-.gtile.outside {
-  border: 2px dashed var(--muted);
-  opacity: 0.85;
+.card.on-downstream {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--downstream) 35%, transparent);
 }
 
-.gtile.on-path {
-  border: 2px solid var(--idle);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--idle) 25%, transparent);
-}
-
-.gtile.on-downstream {
-  border: 2px solid var(--downstream);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--downstream) 25%, transparent);
-}
-
-.gtile.critical {
+.card.critical {
   outline: 2px solid var(--critical);
   outline-offset: 2px;
 }
 
-.gtile.selected {
-  outline: 2px solid var(--vscode-focusBorder);
+.card.selected,
+.card:focus-visible {
+  outline: 2px solid var(--button);
   outline-offset: 2px;
-}
-
-.gtile:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder);
-  outline-offset: 2px;
-}
-
-.gtile .badge {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--blocked);
-  color: var(--vscode-editor-background);
-  font-size: 0.75em;
-  font-weight: 700;
-  text-align: center;
-}
-
-.gtile.done {
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  border-style: solid;
-  border-color: var(--line);
-}
-
-.gtile.state-closed {
-  border: 1px solid var(--line);
-  opacity: 0.75;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .gtile,
+  .card,
   .edge {
     transition: opacity 150ms;
   }
+}
+
+/* Ledger row (rev-4 §2): legend chips drawn at their attention level, the Sessions count, Sling... */
+
+.ledger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--bd);
+}
+
+.ledger .spacer {
+  flex: 1;
+}
+
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--r-chip);
+  font-size: var(--fs-body);
+}
+
+.legend-chip b {
+  font-weight: var(--fw-semibold);
+}
+
+.legend-chip .codicon {
+  font-size: 14px;
+}
+
+.legend-chip.attn-act {
+  color: var(--fg);
+}
+
+.legend-chip.count-chip {
+  border: 1px solid var(--bd2);
+  background: transparent;
+  color: var(--fg);
+}
+
+.ledger .sling {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: var(--r-button);
+  color: var(--vscode-button-foreground);
+  background: var(--button);
+}
+
+.ledger .sling:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.epic-open {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-button);
+  background: transparent;
+}
+
+.epic-open:hover {
+  background: var(--vscode-list-hoverBackground);
 }
