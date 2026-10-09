@@ -4,7 +4,7 @@
 /*
  * The clean-install check (bw-qjzn; docs/design/clean-install.md section 1).
  *
- *   node scripts/clean-install/run.js [--demo <bw-demo>] [--scenarios S0,S1] [--model haiku] [--out <dir>] [--no-compile] [--keep]
+ *   node scripts/clean-install/run.js [--demo <path-to-bw-demo>; default: a fresh isolated workspace] [--scenarios S0,S1] [--model haiku] [--out <dir>] [--no-compile] [--keep]
  *                                     [--control-no-isolation]
  *
  * For each scenario (scenarios.js) it starts a real `claude -p --output-format stream-json --include-hook-events` with the
@@ -25,6 +25,7 @@ const { parseEvents, toolCalls, wereParallel, initOf, diffRuns } = require('./li
 const { SCENARIOS } = require('./scenarios');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { acquire, lockPath } = require('../demo-lock.js');
+const { createDemoWorkspace } = require('../demo-workspace.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const fwd = (p) => p.replace(/\\/g, '/');
@@ -32,7 +33,7 @@ const BEAD = 'demo-shout';
 const TIMEOUT_MS = 240000;
 
 function parseArgs(argv) {
-  const a = { demo: path.join(os.homedir(), 'source', 'bw-demo'), scenarios: SCENARIOS.map((s) => s.id), model: 'haiku', out: undefined, compile: true, keep: false, control: false };
+  const a = { demo: undefined, scenarios: SCENARIOS.map((s) => s.id), model: 'haiku', out: undefined, compile: true, keep: false, control: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--demo') a.demo = path.resolve(argv[++i]);
@@ -208,6 +209,13 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (!args.demo) {
+    // No --demo: a fresh isolated workspace (bw-evtx), not ~/source/bw-demo. The scenarios run in a bead worktree on bead/demo-shout.
+    const fresh = createDemoWorkspace();
+    args.demo = fresh.path;
+    if (!args.keep) process.on('exit', fresh.cleanup);
+    try { sh('git', ['rev-parse', '--verify', '-q', `bead/${BEAD}`], fresh.path); } catch { sh('git', ['branch', `bead/${BEAD}`], fresh.path); }
+  }
   assertNoSessionCommandOverride(args.demo); // before compiling or launching anything
   args.out = args.out ?? fs.mkdtempSync(path.join(os.tmpdir(), 'bw-clean-install-'));
   fs.mkdirSync(args.out, { recursive: true });

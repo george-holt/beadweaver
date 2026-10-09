@@ -16,7 +16,7 @@ import * as vscode from 'vscode';
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const PORT = Number(process.env.BW_DEMO_DEBUG_PORT ?? '0');
-const LOG = path.join(os.tmpdir(), 'bw-ask-live-session.log');
+const LOG = process.env.BW_ASK_LIVE_LOG ?? path.join(os.tmpdir(), 'bw-ask-live-session.log'); // per run under scripts/demo/run-ask-demo.js (bw-evtx)
 const BEAD = 'demo-shout';
 
 interface Step {

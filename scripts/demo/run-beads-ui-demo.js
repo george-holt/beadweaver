@@ -14,14 +14,12 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
-const { acquire } = require('../demo-lock.js');
+const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DEBUG_PORT = 9343;
 
 function findFfmpeg() {
   const links = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
@@ -30,15 +28,16 @@ function findFfmpeg() {
 
 async function main() {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
-  const demo = path.resolve(process.argv[2] ?? path.join(os.homedir(), 'source', 'bw-demo'));
-  // Held for the whole run, released on exit: no other session reseeds or drives bw-demo meanwhile (bw-vhyy).
-  acquire(demo, 'demo:beads-ui');
-  const out = path.join(ROOT, 'docs', 'demos', 'beads-ui');
+  const args = parseRunArgs(process.argv.slice(2));
+  // A fresh isolated workspace, port and profile per run (bw-evtx); an explicit path targets that one, under its lock.
+  const run = await createDemoRun({ demo: args.demo, keep: args.keep, label: 'demo:beads-ui' });
+  const demo = run.demo;
+  const out = args.out ?? path.join(ROOT, 'docs', 'demos', 'beads-ui');
 
-  execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' });
+  if (args.demo) execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' }); // a fresh workspace is already seeded
   assertNoSessionCommandOverride(demo);
 
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-beads-ui-'));
+  const profile = run.profile;
   fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
   fs.writeFileSync(
     path.join(profile, 'User', 'settings.json'),
@@ -63,13 +62,13 @@ async function main() {
     await runTests({
       extensionDevelopmentPath: ROOT,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
-      launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${DEBUG_PORT}`, '--disable-workspace-trust'],
-      extensionTestsEnv: { BW_DEMO_SCRIPT: 'beadsUi.demo.js', BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_DEMO_DEBUG_PORT: String(DEBUG_PORT) },
+      launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],
+      extensionTestsEnv: { BW_DEMO_SCRIPT: 'beadsUi.demo.js', BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_DEMO_DEBUG_PORT: String(run.port) },
     });
   } catch (err) {
     failed = err;
   } finally {
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    run.cleanup();
   }
 
   const frames = path.join(out, 'frames');

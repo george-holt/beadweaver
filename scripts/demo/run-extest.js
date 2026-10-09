@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * Runs an extest (ExTester) demo script against an isolated bw-demo (bw-evtx).
+ *
+ *   node scripts/demo/run-extest.js --label <name> --script <out/demo/x.js> --settings <code-settings.json>
+ *        [--scenario basic|complex] [--stage] [path-to-bw-demo] [--keep]
+ *
+ * Without a path, builds a fresh workspace (scripts/demo-workspace.js) and gives the run its own extest storage, so
+ * two runs never share a workspace, profile or VS Code user-data directory. With a path, that workspace is targeted
+ * under its bw-vhyy lock. --stage reseeds the complex scenario and stages dispatch labels (setup-demo-state.js).
+ *
+ * The VS Code download is large, so it is fetched once into a shared template (<tmp>/bw-extest-template, built beside
+ * it and renamed into place, so two first runs cannot corrupt it) and copied into each run's storage.
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
+// Resolved from node_modules/.bin, so it works whether or not npm put that on PATH (the npm scripts do; a direct node call does not).
+const EXTEST = `"${path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'extest.cmd' : 'extest')}"`;
+
+function extest(args) {
+  // A shell so the npm .cmd shim runs on Windows; every argument here is a path or flag with no shell metacharacters.
+  const r = spawnSync([EXTEST, ...args.map((a) => (/[\s&|<>^%]/.test(a) ? `"${a}"` : a))].join(' '), { stdio: 'inherit', shell: true, cwd: ROOT });
+  if (r.status !== 0) throw new Error(`extest ${args[0]} exited ${r.status}`);
+}
+
+function ensureTemplate() {
+  if (fs.existsSync(TEMPLATE)) return;
+  const building = `${TEMPLATE}-${process.pid}`;
+  try {
+    extest(['get-vscode', '--storage', building]);
+    extest(['get-chromedriver', '--storage', building]);
+    try {
+      fs.renameSync(building, TEMPLATE);
+    } catch {
+      /* another run finished first: use theirs */
+    }
+  } finally {
+    fs.rmSync(building, { recursive: true, force: true });
+  }
+}
+
+function main() {
+  delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
+  const argv = process.argv.slice(2);
+  const take = (name) => {
+    const i = argv.indexOf(name);
+    return i < 0 ? undefined : argv.splice(i, 2)[1];
+  };
+  const label = take('--label');
+  const script = take('--script');
+  let settings = take('--settings');
+  const capture = argv.includes('--capture'); // the demo:capture settings (capture-settings.js), logging into this run's own directory
+  if (capture) {
+    argv.splice(argv.indexOf('--capture'), 1);
+    settings = settings ?? 'capture';
+  }
+  const scenario = take('--scenario') ?? 'basic';
+  const stage = argv.includes('--stage');
+  if (stage) argv.splice(argv.indexOf('--stage'), 1);
+  if (!label || !script || !settings) throw new Error('usage: run-extest.js --label <name> --script <file> --settings <file> [--scenario S] [--stage] [path] [--keep]');
+  const args = parseRunArgs(argv);
+
+  return createDemoRun({ demo: args.demo, keep: args.keep, scenario, label }).then((run) => {
+    try {
+      if (stage) {
+        const r = spawnSync(process.execPath, [path.join(__dirname, 'setup-demo-state.js'), run.demo], { stdio: 'inherit' });
+        if (r.status !== 0) throw new Error('setup-demo-state.js failed');
+      }
+      ensureTemplate();
+      fs.rmSync(run.storage, { recursive: true, force: true });
+      fs.cpSync(TEMPLATE, run.storage, { recursive: true });
+      if (capture) {
+        const logDir = path.join(path.dirname(run.storage), 'session-logs');
+        fs.mkdirSync(logDir, { recursive: true });
+        settings = path.join(path.dirname(run.storage), 'capture-settings.json');
+        fs.writeFileSync(settings, JSON.stringify(require('./capture-settings.js').buildCaptureSettings(ROOT, logDir), null, 2));
+      }
+      console.log(`${label}: workspace ${run.demo}, storage ${run.storage}`);
+      extest([
+        'setup-and-run', script,
+        '--storage', run.storage,
+        '--mocha_config', 'scripts/demo/.mocharc.js',
+        '--code_settings', settings,
+        '--open_resource', run.demo,
+      ]);
+    } finally {
+      run.cleanup();
+    }
+  });
+}
+
+main().catch((err) => {
+  console.error(`${err.message}`);
+  process.exit(1);
+});

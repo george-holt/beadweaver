@@ -15,26 +15,25 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
-const { acquire } = require('../demo-lock.js');
+const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DEBUG_PORT = 9339;
 
 async function main() {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
-  const demo = path.resolve(process.argv[2] ?? path.join(os.homedir(), 'source', 'bw-demo'));
-  // Held for the whole run, released on exit: no other session reseeds or drives bw-demo meanwhile (bw-vhyy).
-  acquire(demo, 'demo:lite-v0');
-  const out = path.join(ROOT, 'docs', 'demos', 'lite-v0');
+  const args = parseRunArgs(process.argv.slice(2));
+  // A fresh isolated workspace, port and profile per run (bw-evtx); an explicit path targets that one, under its lock.
+  const run = await createDemoRun({ demo: args.demo, keep: args.keep, label: 'demo:lite-v0' });
+  const demo = run.demo;
+  const out = args.out ?? path.join(ROOT, 'docs', 'demos', 'lite-v0');
 
-  execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' });
+  if (args.demo) execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' }); // a fresh workspace is already seeded
   assertNoSessionCommandOverride(demo); // the reseed removes one; this refuses if it could not
 
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-lite-v0-'));
+  const profile = run.profile;
   const fake = path.join(ROOT, 'scripts', 'demo', 'fake-session.js').replace(/\\/g, '/');
   fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
   fs.writeFileSync(
@@ -63,11 +62,11 @@ async function main() {
     await runTests({
       extensionDevelopmentPath: ROOT,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
-      launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${DEBUG_PORT}`, '--disable-workspace-trust'],
-      extensionTestsEnv: { BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_DEMO_DEBUG_PORT: String(DEBUG_PORT) },
+      launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],
+      extensionTestsEnv: { BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_DEMO_DEBUG_PORT: String(run.port) },
     });
   } finally {
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    run.cleanup();
   }
   console.log(`Lite v0 demo written to ${path.relative(ROOT, out)}`);
 }

@@ -127,20 +127,19 @@ test('a child of the holder (the env names this demo) passes straight through wi
   }
 });
 
-test('every runner that reseeds or drives bw-demo holds the lock for its whole run', () => {
+test('every runner that reseeds or drives a workspace takes the lock when given an explicit path (bw-vhyy, bw-evtx)', () => {
   const read = (rel) => fs.readFileSync(path.join(__dirname, rel), 'utf8');
-  // Node runners: they take the lock before they reseed (their seed-bw-demo.js child then passes through).
-  for (const rel of ['demo/run-beads-ui-demo.js', 'demo/run-lite-v0.js', 'demo/run-unattended-demo.js', 'demo/run-ask-demo.js', 'demo/setup-demo-state.js', 'clean-install/run.js']) {
+  // Node runners go through createDemoRun, which locks an explicit path and builds a private workspace otherwise.
+  for (const rel of ['demo/run-beads-ui-demo.js', 'demo/run-lite-v0.js', 'demo/run-unattended-demo.js', 'demo/run-ask-demo.js', 'demo/run-extest.js']) {
+    assert.match(read(rel), /require\(['"]\.\.\/demo-workspace(\.js)?['"]\)/, `${rel} uses demo-workspace`);
+    assert.match(read(rel), /\bcreateDemoRun\(/, `${rel} builds its run with createDemoRun`);
+  }
+  assert.match(read('demo-workspace.js'), /\bacquire\(workspace,/, 'createDemoRun locks an explicit workspace');
+  // Scripts that reseed a named path directly still take the lock themselves.
+  for (const rel of ['demo/setup-demo-state.js', 'clean-install/run.js']) {
     const src = read(rel);
     assert.match(src, /require\(['"]\.\.\/demo-lock(\.js)?['"]\)/, `${rel} loads the lock`);
     assert.match(src, /\bacquire\(/, `${rel} takes it`);
-  }
-  // npm scripts that open bw-demo in a test VS Code: wrapped in `demo-lock.js run`.
-  const scripts = JSON.parse(read('../package.json')).scripts;
-  const opening = Object.entries(scripts).filter(([, cmd]) => /--open_resource\s+\S*bw-demo/.test(cmd));
-  assert.ok(opening.length >= 2, `found ${opening.map(([k]) => k)}`);
-  for (const [name, cmd] of opening) {
-    assert.match(cmd, /node scripts\/demo-lock\.js run (--label \S+ )?-- extest /, `${name} runs extest under the lock`);
   }
 });
 

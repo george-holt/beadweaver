@@ -1,0 +1,132 @@
+'use strict';
+// Run: node --test scripts/demo-workspace.test.js
+// createDemoWorkspace (bw-evtx): a fresh, seeded, isolated bw-demo per run, so demo runs can go in parallel.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { createDemoWorkspace, freePort } = require('./demo-workspace.js');
+const { BD, SEEDS } = require('./seed-bw-demo.js');
+
+const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8' });
+const titles = (dir) => JSON.parse(sh(dir, BD, ['list', '--all', '--json', '--limit', '0'])).map((b) => b.title).sort();
+
+test('createDemoWorkspace builds a fresh seeded workspace named bw-demo, and cleanup removes it', () => {
+  const ws = createDemoWorkspace();
+  try {
+    assert.strictEqual(path.basename(ws.path), 'bw-demo'); // window titles and screenshots still say bw-demo
+    assert.notStrictEqual(path.resolve(ws.path), path.resolve(require('node:os').homedir(), 'source', 'bw-demo'));
+    for (const f of ['greet.py', 'test_greet.py', 'README.md', 'CLAUDE.md']) assert.ok(fs.existsSync(path.join(ws.path, f)), f);
+    assert.deepStrictEqual(titles(ws.path), SEEDS.map((s) => s.title).sort());
+    assert.strictEqual(sh(ws.path, 'git', ['rev-parse', 'seed-baseline']), sh(ws.path, 'git', ['rev-parse', 'HEAD']));
+    assert.strictEqual(sh(ws.path, 'git', ['status', '--porcelain']).trim(), '');
+  } finally {
+    ws.cleanup();
+  }
+  assert.ok(!fs.existsSync(ws.root), 'the run directory is removed');
+});
+
+test('createDemoWorkspace is unique per call and honours the scenario', () => {
+  const a = createDemoWorkspace();
+  const b = createDemoWorkspace({ scenario: 'complex' });
+  try {
+    assert.notStrictEqual(a.path, b.path);
+    assert.notStrictEqual(a.runId, b.runId);
+    assert.strictEqual(titles(a.path).length, SEEDS.length);
+    assert.ok(titles(b.path).length > 20, 'complex seed has many beads');
+    // Isolated: writing to one does not show in the other.
+    sh(a.path, BD, ['cre' + 'ate', 'only-in-a', '-t', 'task', '--silent']);
+    assert.ok(!titles(b.path).includes('only-in-a'));
+  } finally {
+    a.cleanup();
+    b.cleanup();
+  }
+});
+
+test('freePort returns distinct ports for concurrent callers', async () => {
+  const ports = await Promise.all([freePort(), freePort(), freePort()]);
+  assert.strictEqual(new Set(ports).size, 3);
+});
+
+const { createDemoRun, parseRunArgs } = require('./demo-workspace.js');
+const os = require('node:os');
+const SHARED = path.join(os.homedir(), 'source', 'bw-demo');
+
+test('createDemoRun without a path gives each run its own workspace, port, profile and extest storage, and removes them', async () => {
+  const a = await createDemoRun({ label: 'test a' });
+  const b = await createDemoRun({ label: 'test b' });
+  try {
+    for (const k of ['demo', 'port', 'profile', 'storage']) assert.notStrictEqual(a[k], b[k], `${k} is not shared`);
+    for (const r of [a, b]) {
+      assert.notStrictEqual(path.resolve(r.demo), path.resolve(SHARED));
+      assert.ok(fs.existsSync(r.profile) && fs.existsSync(r.storage));
+    }
+  } finally {
+    a.cleanup();
+    b.cleanup();
+  }
+  for (const r of [a, b]) for (const p of [r.demo, r.profile, r.storage]) assert.ok(!fs.existsSync(p), `${p} removed`);
+});
+
+test('createDemoRun --keep leaves the workspace, and an explicit path is targeted (not created or removed)', async () => {
+  const kept = await createDemoRun({ keep: true, label: 'test keep' });
+  kept.cleanup();
+  try {
+    assert.ok(fs.existsSync(kept.demo), 'kept workspace survives cleanup');
+  } finally {
+    fs.rmSync(path.dirname(kept.demo), { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+    fs.rmSync(path.dirname(kept.profile), { recursive: true, force: true });
+  }
+  const ws = createDemoWorkspace();
+  try {
+    const explicit = await createDemoRun({ demo: ws.path, label: 'test explicit' });
+    assert.strictEqual(explicit.demo, path.resolve(ws.path));
+    explicit.cleanup();
+    assert.ok(fs.existsSync(ws.path), 'an explicit workspace is left in place');
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test('parseRunArgs: no path means a fresh workspace; a path, --keep and --out are read', () => {
+  assert.deepStrictEqual(parseRunArgs([]), { demo: undefined, keep: false, out: undefined });
+  const a = parseRunArgs(['X:/demo', '--keep', '--out', 'o']);
+  assert.strictEqual(a.demo, 'X:/demo');
+  assert.strictEqual(a.keep, true);
+  assert.strictEqual(a.out, path.resolve('o'));
+  assert.throws(() => parseRunArgs(['--bogus']), /unexpected argument/);
+});
+
+test('no automated runner or npm script defaults to ~/source/bw-demo, or to a fixed debug port', () => {
+  const read = (rel) => fs.readFileSync(path.join(__dirname, rel), 'utf8');
+  for (const rel of ['demo/run-lite-v0.js', 'demo/run-ask-demo.js', 'demo/run-beads-ui-demo.js', 'demo/run-unattended-demo.js', 'demo/run-extest.js', 'clean-install/run.js']) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /homedir\(\)\s*,\s*'source'\s*,\s*'bw-demo'/, `${rel} does not default to the shared workspace`);
+    assert.doesNotMatch(src, /\bDEBUG_PORT\s*=\s*\d+/, `${rel} has no fixed debug port`);
+    execFileSync(process.execPath, ['--check', path.join(__dirname, rel)]); // a bad edit to a runner fails here, not mid-demo
+  }
+  const scripts = JSON.parse(read('../package.json')).scripts;
+  for (const [name, cmd] of Object.entries(scripts)) {
+    // demo:capture is the one exception: it fails in a fresh workspace (bw-evtx follow-up), so it still targets the shared one.
+    if (name !== 'demo:capture') assert.doesNotMatch(cmd, /bw-demo/, `npm script ${name} names bw-demo`);
+    assert.doesNotMatch(cmd, /--storage \.demo-vscode/, `npm script ${name} shares an extest storage`);
+  }
+});
+
+test('extest settings disable workspace trust: a fresh workspace and storage have no trust record to lean on', () => {
+  const { buildCaptureSettings } = require('./demo/capture-settings.js');
+  const all = { 'demo/code-settings.json': JSON.parse(fs.readFileSync(path.join(__dirname, 'demo/code-settings.json'), 'utf8')), 'capture settings': buildCaptureSettings(path.join(__dirname, '..'), os.tmpdir()) };
+  for (const [name, settings] of Object.entries(all)) assert.strictEqual(settings['security.workspace.trust.enabled'], false, name);
+});
+
+test('a fresh workspace runs no git hooks, like the shared bw-demo (the store initialiser wires core.hooksPath, and every commit and merge of a demo paid for it)', () => {
+  const ws = createDemoWorkspace();
+  try {
+    let hooksPath = '';
+    try { hooksPath = sh(ws.path, 'git', ['config', '--local', '--get', 'core.hooksPath']).trim(); } catch { /* unset: exits 1 */ }
+    assert.strictEqual(hooksPath, '');
+  } finally {
+    ws.cleanup();
+  }
+});

@@ -1,4 +1,5 @@
 {
   "window.newWindowDimensions": "maximized",
-  "window.restoreWindows": "none"
+  "window.restoreWindows": "none",
+  "security.workspace.trust.enabled": false
 }

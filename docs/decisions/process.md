@@ -1132,6 +1132,8 @@ it goes on the epic, which already needs a human yes to close. `CONTRACT` 4 -> 5
 
 ## bw-demo is serialised by a lock, not copied per run (2026-10-09, bw-vhyy)
 
+> **Superseded by [bw-evtx](#demo-runs-get-isolated-workspaces-the-bw-demo-lock-now-guards-only-the-shared-one-2026-10-09-bw-evtx) for automated runs:** they no longer use the shared workspace. The lock stays, for the shared one.
+
 Concurrent sessions share `~/source/bw-demo`, and every demo runner reseeds it (`scripts/seed-bw-demo.js`, which deletes
 every bead). During bw-pqcq's live check, bw-1vx.7's new `demo:beads-ui` (merged e648a02) reseeded it with the basic
 seed (`scripts/demo/run-beads-ui-demo.js:35`) and created an issue through the UI (`src/test/demo/beadsUi.demo.ts:217`),
@@ -1190,3 +1192,42 @@ late. A bead with no, unparseable or future-dated stamp gets no grace. Considere
 notification only (the Needs You entry and badge would still flicker) and registering before labelling
 (the label is the durable claim; rollback relies on it being written first).
 Tests: src/test/suite/views/dispatchStatus.test.ts, launcher.test.ts (stamp-before-label).
+
+## Demo runs get isolated workspaces; the bw-demo lock now guards only the shared one (2026-10-09, bw-evtx)
+
+**Reverses** the choice in bw-vhyy above ("the lock, not a copy per run"). The user's goal (2026-10-09): several sets of
+tests use a bw-demo workspace in parallel, each isolated. The lock only queued runs; a live check waits behind demos.
+
+Parallel runs collided in three places: the workspace (every runner and both extest scripts named `~/source/bw-demo`),
+fixed debug ports (lite-v0 9339, ask 9341, and beads-ui and unattended both 9343), and VS Code state (the extest scripts
+shared `--storage .demo-vscode`).
+
+**Chosen: build a fresh workspace per run** (`scripts/demo-workspace.js`). The bw-vhyy objection to a copy was that one
+taken while another session reseeds has the same race. A workspace built from a fixture committed in this repo
+(`scripts/demo/fixture/`, the `seed-baseline` tree minus `.beads/`) is never a copy of anything that changes, so the
+race does not arise. It runs the steps of `makeRepo` in `seed-bw-demo.test.js` (git init, fixture, baseline commit,
+demo-prefixed beads store, tag `seed-baseline`, `seed()`), under `<tmp>/bw-demo-<run-id>/bw-demo` so window titles and
+screenshots still say bw-demo.
+
+- `createDemoRun()` is the single place a run gets its workspace, a free debug port, profile and extest storage, and its
+  cleanup (`--keep` leaves them). An explicit path still targets that workspace, under the bw-vhyy lock.
+- The extest scripts go through `scripts/demo/run-extest.js`. VS Code is downloaded once into a shared template
+  (`<tmp>/bw-extest-template`, built beside it and renamed into place) and copied into each run's storage, so
+  isolating the storage does not cost a download per run.
+- Output directories (`docs/demos/<name>/`) are shared by two copies of the same runner, so runners take `--out <dir>`.
+- The ask-live session log, which was a fixed file in the temp directory, is per run (`BW_ASK_LIVE_LOG`).
+- `clean-install/run.js` defaults to a fresh workspace; `--demo` still copies a named one.
+- **Exception: `demo:capture` still targets `~/source/bw-demo`.** In a fresh workspace it gives 8 passing and 2 failing (the
+  slung sessions run and reach needs-merge, but the spec never sees two running beads); on the shared one it gives 10
+  passing. Ruled out: bd's git hooks (a fresh workspace now unsets `core.hooksPath`), the missing `.beads/worktrees/` exclude
+  (now added), bd speed, the session itself. Left to bw-esdj rather than ship a default that fails.
+- A fresh workspace unsets `core.hooksPath` after the store is created, as `~/source/bw-demo` has no git hooks.
+- Cleanup is best effort: on a failed run VS Code can still hold files, and a run whose temp dir cannot be removed leaves
+  it behind (seen once after a failed capture). Scratch directories are named `bw-evtx-run-*`; `bw-run-*` is another test's.
+
+**Cost.** About 15 seconds per workspace, dominated by the beads store init; the bead leaves the open question of
+building one baseline per session and copying it (nothing else writes the copy) stays open until many parallel runs make it matter.
+The fixture is a second copy of the bw-demo baseline: it does not follow edits made to `~/source/bw-demo` by hand.
+
+**Tests:** `scripts/demo-workspace.test.js` (fresh, seeded, unique per call, cleanup, no runner defaults to the shared
+workspace or a fixed port), `scripts/demo-lock.test.js`.

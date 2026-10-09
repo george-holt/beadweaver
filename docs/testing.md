@@ -62,23 +62,56 @@ It refuses any directory that is not a beads workspace with prefix `demo`, and n
 remote. Close editors/terminals with a bead worktree open first (Windows will not delete a
 directory in use). Test: `node --test scripts/seed-bw-demo.test.js` (builds a throwaway repo).
 
-### One run at a time: the bw-demo lock
+### Parallel runs: a fresh workspace per run (bw-evtx)
 
-Concurrent sessions share this one workspace, so a reseed by one session used to silently replace what another
-was checking (bw-vhyy). `scripts/demo-lock.js` serialises them: a lock file at `bw-demo/.git/bw-demo.lock`
-names its holder (pid, label, start time).
+Automated runs do **not** use `~/source/bw-demo`, with one exception (`demo:capture`, below). Each builds its own (`scripts/demo-workspace.js`,
+`createDemoWorkspace({ scenario })`): `<tmp>/bw-demo-<run-id>/bw-demo` (the folder is still named `bw-demo`, so
+window titles and screenshots say so), made by `git init`, the baseline files in
+[scripts/demo/fixture/](../scripts/demo/fixture/) (the 11 non-`.beads` files of the `seed-baseline` tree), a
+demo-prefixed beads store, the `seed-baseline` tag, then `seed()`. Nothing is copied from a shared workspace. Building
+one takes about 15 seconds (the beads store init dominates).
 
-- **Who takes it.** `seed-bw-demo.js` (for the reseed). The runners hold it for their whole run:
-  `demo:beads-ui`, `demo:lite-v0`, `demo:unattended`, `demo:ask`, `setup-demo-state.js`. The extest scripts
-  `demo:capture` and `demo:verify-graph` hold it through `node scripts/demo-lock.js run -- extest ...`.
-  `clean-install/run.js` holds it only while it copies the workspace.
+`createDemoRun()` gives a run everything it must not share: that workspace, a free debug port (never a fixed one),
+a VS Code profile and an extest storage directory. All are removed on exit unless `--keep`, which leaves them and
+prints the workspace path.
+
+| Entry point | Scenario |
+|---|---|
+| `npm run demo:lite-v0`, `demo:ask`, `demo:beads-ui`, `demo:unattended` | basic |
+| `npm run demo:verify-graph` | complex |
+| `npm run demo:capture` | **the shared `~/source/bw-demo`** (complex plus the dispatch labels of `setup-demo-state.js`), under the lock below: it fails in a fresh workspace for a reason not yet found (bw-esdj) |
+| `npm run check:clean-install` | basic (its copies are taken from the fresh workspace) |
+
+```bash
+node scripts/demo/run-lite-v0.js [path-to-bw-demo] [--keep] [--out <dir>]
+```
+
+- **A path** targets that workspace instead (e.g. `~/source/bw-demo`, for manual use). It is reseeded as before and
+  held under the lock below.
+- **`--out <dir>`** writes the demo's screenshots and walkthrough there instead of `docs/demos/<name>/`. Two copies
+  of the same runner write to the same `docs/demos/<name>/` by default, so give each its own `--out` when running
+  them together.
+- The VS Code that `extest` drives is downloaded once into `<tmp>/bw-extest-template` and copied into each run's
+  storage (`scripts/demo/run-extest.js`).
+- `@vscode/test-electron` caches its download in `.vscode-test/`; the first run in a checkout downloads it, so do
+  not start several first runs at once.
+
+Test: `node --test scripts/demo-workspace.test.js`.
+
+### The shared workspace: the bw-demo lock
+
+`~/source/bw-demo` is for manual use. Concurrent sessions that do share it can reseed it under each other (bw-vhyy),
+so `scripts/demo-lock.js` serialises them: a lock file at `bw-demo/.git/bw-demo.lock` names its holder (pid, label,
+start time).
+
+- **Who takes it.** `seed-bw-demo.js` (for the reseed), and any runner given an explicit path
+  (`createDemoRun({ demo })`). `setup-demo-state.js` always; `clean-install/run.js` with `--demo`, while it copies.
 - **When it is taken.** A second run waits, printing `... is in use by <label> (pid N, since T); waiting...`, for up
   to `BW_DEMO_LOCK_WAIT_MS` (default 20 minutes), then fails naming the holder. A lock whose process has exited
   is stale and is taken over. A runner's own children (its `seed-bw-demo.js` call, the VS Code it drives) inherit
   `BW_DEMO_LOCK` and pass straight through.
-- **Not covered.** Anything that does not go through these entry points: running `extest` directly rather than
-  through the npm script, `scripts/dev-host.js`, and a human using `bw-demo` by hand. To hold the workspace for
-  ad-hoc work, wrap the command: `node scripts/demo-lock.js run --label "<what>" -- <command>`.
+- **Not covered.** Running `extest` directly, `scripts/dev-host.js`, and a human using `bw-demo` by hand. To hold
+  the workspace for ad-hoc work, wrap the command: `node scripts/demo-lock.js run --label "<what>" -- <command>`.
 
 Test: `node --test scripts/demo-lock.test.js`.
 

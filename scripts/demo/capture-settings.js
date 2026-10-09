@@ -9,12 +9,14 @@ const path = require('node:path');
 
 const LINGER_SECONDS = 90;
 
-function buildCaptureSettings(root) {
+// logDir: where the scripted sessions' logs go (a per-run directory under run-extest.js, bw-evtx).
+function buildCaptureSettings(root, logDir = path.join(root, '.demo-vscode')) {
   const fake = path.join(root, 'scripts', 'demo', 'fake-session.js').replaceAll(path.sep, '/');
-  const log = path.join(root, '.demo-vscode').replaceAll(path.sep, '/');
+  const log = logDir.replaceAll(path.sep, '/');
   return {
     'window.newWindowDimensions': 'maximized',
     'window.restoreWindows': 'none',
+    'security.workspace.trust.enabled': false,
     // spawn(command, { shell: true }) in src/dispatch/processRunner.ts: cmd.exe on Windows, so plain redirection, no `;` or cmdlets.
     'beadweaver.lite.sessionCommand': `node "${fake}" {id} --linger ${LINGER_SECONDS} >> "${log}/session-{id}.log" 2>&1`,
     'beadweaver.lite.verifyCommands': ['python -m pytest -q'],

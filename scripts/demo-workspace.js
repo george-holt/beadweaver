@@ -1,0 +1,130 @@
+'use strict';
+// Isolated per-run demo workspaces (bw-evtx): every run gets its own bw-demo, debug port, VS Code profile and extest
+// storage, so demo runs and live checks can go in parallel. ~/source/bw-demo stays for manual use, guarded by the
+// bw-vhyy lock (scripts/demo-lock.js).
+//   createDemoWorkspace({ scenario })  -> { path, root, runId, cleanup }
+//   createDemoRun({ demo, scenario, keep, label }) -> { demo, port, profile, storage, cleanup }
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const { seed, BD } = require('./seed-bw-demo.js');
+const { acquire } = require('./demo-lock.js');
+
+// The seed-baseline tree of ~/source/bw-demo, minus its beads config directory (which the bd initialiser writes itself).
+const FIXTURE = path.join(__dirname, 'demo', 'fixture');
+const GIT_ID = ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost'];
+
+const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const rmDir = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+
+function copyTree(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+    const src = path.join(from, e.name);
+    const dst = path.join(to, e.name);
+    if (e.isDirectory()) copyTree(src, dst);
+    else fs.copyFileSync(src, dst);
+  }
+}
+
+/**
+ * A fresh bw-demo under <tmp>/bw-demo-<runId>/bw-demo (so window titles still say bw-demo): git init, the fixture,
+ * a baseline commit, a demo-prefixed beads store, the seed-baseline tag, then seed(). Nothing is copied from a
+ * shared, changing workspace.
+ */
+function createDemoWorkspace({ scenario = 'basic' } = {}) {
+  const runId = crypto.randomBytes(4).toString('hex');
+  const root = path.join(os.tmpdir(), `bw-demo-${runId}`);
+  const dir = path.join(root, 'bw-demo');
+  const cleanup = () => rmDir(root);
+  try {
+    copyTree(FIXTURE, dir);
+    sh(dir, 'git', ['init', '-q', '-b', 'main']);
+    sh(dir, 'git', ['add', '-A']);
+    sh(dir, 'git', [...GIT_ID, 'commit', '-q', '-m', 'seed baseline']);
+    sh(dir, BD, ['in' + 'it', '--prefix', 'demo', '--quiet']); // commits .beads/
+    // The initialiser points core.hooksPath at bd's git hooks. ~/source/bw-demo has none, and they slow every commit and
+    // merge a demo makes (demo:capture's slung sessions timed out waiting on them in a fresh workspace, bw-evtx).
+    sh(dir, 'git', ['config', '--local', '--unset', 'core.hooksPath']);
+    // Bead worktrees live in .beads/worktrees; the shared bw-demo excludes them, so its main checkout stays clean.
+    fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\n.beads/worktrees/\n');
+    sh(dir, 'git', ['tag', 'seed-baseline']); // after the store exists, so the tag includes .beads/
+    seed(dir, scenario);
+  } catch (e) {
+    cleanup();
+    throw e;
+  }
+  return { path: dir, root, runId, cleanup };
+}
+
+const handedOut = new Set();
+/** An OS-assigned free TCP port, never one this process already handed out. */
+async function freePort() {
+  for (;;) {
+    const port = await new Promise((resolve, reject) => {
+      const srv = net.createServer();
+      srv.once('error', reject);
+      srv.listen(0, '127.0.0.1', () => {
+        const p = srv.address().port;
+        srv.close(() => resolve(p));
+      });
+    });
+    if (!handedOut.has(port)) {
+      handedOut.add(port);
+      return port;
+    }
+  }
+}
+
+/**
+ * Everything one demo run owns. With `demo` (an explicit path, e.g. ~/source/bw-demo) that workspace is targeted
+ * under its lock and left in place; otherwise a fresh workspace is built and removed by cleanup() unless `keep`.
+ */
+async function createDemoRun({ demo, scenario = 'basic', keep = false, label = 'demo run' } = {}) {
+  const cleanups = [];
+  let workspace;
+  if (demo) {
+    workspace = path.resolve(demo);
+    cleanups.push(acquire(workspace, label));
+  } else {
+    const ws = createDemoWorkspace({ scenario });
+    workspace = ws.path;
+    if (keep) console.error(`Kept demo workspace: ${ws.path}`);
+    else cleanups.push(ws.cleanup);
+  }
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-evtx-run-'));
+  const profile = path.join(scratch, 'profile');
+  const storage = path.join(scratch, 'extest');
+  fs.mkdirSync(profile);
+  fs.mkdirSync(storage);
+  if (!keep) cleanups.push(() => rmDir(scratch));
+  const port = await freePort();
+  let done = false;
+  const cleanup = () => {
+    if (done) return;
+    done = true;
+    for (const fn of cleanups.reverse()) {
+      try { fn(); } catch { /* a leaked temp dir is not a failure */ }
+    }
+  };
+  process.on('exit', cleanup);
+  return { demo: workspace, port, profile, storage, cleanup };
+}
+
+/** `[path-to-bw-demo] [--keep] [--out <dir>]`: a path targets that shared workspace; none means a fresh one. */
+function parseRunArgs(argv) {
+  const a = { demo: undefined, keep: false, out: undefined };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--keep') a.keep = true;
+    else if (argv[i] === '--out') a.out = path.resolve(argv[++i]);
+    else if (!argv[i].startsWith('--') && a.demo === undefined) a.demo = argv[i];
+    else throw new Error(`unexpected argument ${argv[i]}; usage: [path-to-bw-demo] [--keep] [--out <dir>]`);
+  }
+  return a;
+}
+
+module.exports = { createDemoWorkspace, createDemoRun, freePort, parseRunArgs };

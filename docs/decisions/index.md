@@ -72,3 +72,4 @@ line here whenever you add an entry. The standing reference is
 - [bw-demo is serialised by a lock, not copied per run (2026-10-09, bw-vhyy)](process.md#bw-demo-is-serialised-by-a-lock-not-copied-per-run-2026-10-09-bw-vhyy)
 - [A background session's output is saved to a per-bead log, and its exit status is recorded (2026-10-09, bw-rdcs.18)](process.md#a-background-sessions-output-is-saved-to-a-per-bead-log-and-its-exit-status-is-recorded-2026-10-09-bw-rdcs18-epic-bw-qygp)
 - [Slot planner in its own webview panel, reusing the Dispatch store and view model (2026-10-09, bw-ywxu)](product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)
+- [Demo runs get isolated workspaces; the bw-demo lock now guards only the shared one (2026-10-09, bw-evtx)](process.md#demo-runs-get-isolated-workspaces-the-bw-demo-lock-now-guards-only-the-shared-one-2026-10-09-bw-evtx)

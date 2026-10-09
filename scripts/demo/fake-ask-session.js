@@ -26,9 +26,12 @@ const readline = require('node:readline');
 const { criteriaOf } = require('../dispatch/handoff');
 const { repoRoot, show, ensureWorktree, writeHandoff } = require('./fake-session');
 
+// Where the transcript goes: --log <file> (a per-run path, passed as an argument so it works in any shell), else the shared default.
+let logFile = require('node:path').join(require('node:os').tmpdir(), 'bw-ask-live-session.log');
+
 const say = (s) => {
   console.log(`[scripted session] ${s}`);
-  fs.appendFileSync(require('node:path').join(require('node:os').tmpdir(), 'bw-ask-live-session.log'), `[scripted session] ${s}
+  fs.appendFileSync(logFile, `[scripted session] ${s}
 `);
 };
 
@@ -63,6 +66,8 @@ function startServer(cfg) {
 const covered = (rules, toolName, command) => rules.some((r) => r.toolName === toolName && command.startsWith(r.ruleContent.replace(/:\*$/, '')));
 
 async function main(argv) {
+  const li = argv.indexOf('--log');
+  if (li >= 0) logFile = argv.splice(li, 2)[1];
   const id = argv[0];
   if (!id) throw new Error('usage: fake-ask-session.js <bead-id> <permission flags>');
   const root = repoRoot(process.cwd());

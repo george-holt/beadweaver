@@ -1,0 +1,9 @@
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+
+# Python cruft (greet.py demo app)
+__pycache__/
+.pytest_cache/
