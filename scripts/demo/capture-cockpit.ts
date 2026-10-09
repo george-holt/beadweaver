@@ -55,6 +55,11 @@ async function waitFor(what: string, ok: () => boolean, timeoutMs: number): Prom
   }
 }
 
+/** The Dispatch panel's list row for a bead (its `.meta` line carries the id); clicking it expands the bead's detail. */
+function rowOf(id: string): ReturnType<typeof By.xpath> {
+  return By.xpath(`//button[contains(@class,'row')][.//span[@class='meta'][contains(., '${id}')]]`);
+}
+
 async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -155,7 +160,7 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await sleep(LONG_SETTLE);
     const view = new WebView();
     await view.switchToFrame(20_000);
-    const held = await view.findWebElement(By.css('.strip .cell.hatch[title*="demo-play2"]'));
+    const held = await view.findWebElement(rowOf('demo-play2'));
     await held.click();
     await sleep(SETTLE);
     await view.switchBack();
@@ -172,6 +177,14 @@ suite('Dispatch Cockpit Demo Capture', function () {
     // Open the dispatch panel's queue tab for the detailed gate reason display
     await runCommand(workbench, 'Beadweaver: Open Dispatch');
     await sleep(LONG_SETTLE);
+    // Select a gated bead (demo-doc5 has no acceptance criteria) so its detail names the reason it cannot be slung.
+    const view = new WebView();
+    await view.switchToFrame(20_000);
+    const gated = await view.findWebElement(rowOf('demo-doc5'));
+    await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', gated);
+    await gated.click();
+    await sleep(SETTLE);
+    await view.switchBack();
     await screenshot('07-dispatch-panel-refused');
     await workbench.executeCommand('workbench.action.closeActiveEditor');
     await sleep(500);
@@ -195,7 +208,7 @@ suite('Dispatch Cockpit Demo Capture', function () {
   // (scripts/demo/fake-session.js) stands in for claude, so no quota is spent.
   test('09-sling-batch-two-in-session', async function () {
     this.timeout(180_000);
-    await runCommand(workbench, 'Beadweaver: Open Dispatch');
+    await runCommand(workbench, 'Beadweaver: Open Slot Planner');
     await sleep(LONG_SETTLE);
     const view = new WebView();
     await view.switchToFrame(20_000);
@@ -250,6 +263,8 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await sleep(LONG_SETTLE);
     await runCommand(workbench, 'Notifications: Clear All Notifications');
     await screenshot('05-two-sessions-in-flight');
+    await workbench.executeCommand('workbench.action.closeActiveEditor');
+    await sleep(500);
   });
 
   test('10-merge-auto-closes', async function () {
@@ -260,9 +275,12 @@ suite('Dispatch Cockpit Demo Capture', function () {
       return slung.length === 2 && slung.every((id) => m.includes(id));
     }, 360_000);
     await sleep(LONG_SETTLE);
+    await runCommand(workbench, 'Beadweaver: Open Dispatch');
+    await sleep(LONG_SETTLE);
     const view = new WebView();
     await view.switchToFrame(20_000);
-    const cell = await view.findWebElement(By.css(`.strip .cell.hatch[title*="${slung[0]}"]`));
+    const cell = await view.findWebElement(rowOf(slung[0]));
+    await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', cell);
     await cell.click();
     await sleep(SETTLE);
     await view.switchBack();
