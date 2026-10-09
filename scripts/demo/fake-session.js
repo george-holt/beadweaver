@@ -94,7 +94,7 @@ function main(argv) {
       question: `Which languages should ${id} support, and should the choice be a flag or an environment variable?`,
       tests_touched: [],
       ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: false, evidence: 'not started: waiting on an answer', attempt: { command: '(scripted session)', exit: 0, output_tail: '' } })),
-    });
+    }, wt);
     console.log(`[scripted session] ${id}: asked a question (needs-input)`);
     return;
   }
