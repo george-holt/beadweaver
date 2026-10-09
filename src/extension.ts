@@ -43,6 +43,7 @@ import { DraftsPanel } from './views/draftsPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
 import { DispatchPanel } from './views/dispatchPanel';
+import { PlannerPanel } from './views/plannerPanel';
 import { PlanningPanel } from './views/planningPanel';
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
@@ -132,6 +133,7 @@ export interface BeadweaverApi {
   dispatchStore: DispatchStore;
   openDispatch(): DispatchPanel;
   openPlanning(): PlanningPanel;
+  openPlanner(): PlannerPanel;
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
@@ -615,6 +617,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       reorderEpic: (id, order) => actions.reorderEpic(id, order),
       resetEpicOrder: () => actions.resetEpicOrder(),
     });
+  const openPlanner = () =>
+    PlannerPanel.show({
+      store,
+      extensionUri: context.extensionUri,
+      execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+      reveal,
+    });
   const openPlanning = () =>
     PlanningPanel.show({
       store,
@@ -750,6 +759,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
     vscode.commands.registerCommand('beadweaver.openPlanning', openPlanning),
+    vscode.commands.registerCommand('beadweaver.openPlanner', openPlanner),
     // The Planning panel's "clicking an epic opens Dispatch on the graph" (bw-1wr.2); never in the command palette.
     vscode.commands.registerCommand('beadweaver.showDispatchGraph', () =>
       DispatchPanel.show(
@@ -820,7 +830,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openDrafts, openDispatch, openPlanning, stallMonitor, dispatchStore: store };
+  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openDrafts, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store };
 }
 
 export function deactivate(): void {}

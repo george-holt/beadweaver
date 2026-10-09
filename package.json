@@ -231,6 +231,11 @@
         "icon": "$(layout)"
       },
       {
+        "command": "beadweaver.openPlanner",
+        "title": "Beadweaver: Open Slot Planner",
+        "icon": "$(layers)"
+      },
+      {
         "command": "beadweaver.openPlanning",
         "title": "Beadweaver: Open Planning",
         "icon": "$(graph-line)"
@@ -536,6 +541,11 @@
           "command": "beadweaver.openPlanning",
           "when": "view =~ /^beadweaver\\./",
           "group": "views@4"
+        },
+        {
+          "command": "beadweaver.openPlanner",
+          "when": "view =~ /^beadweaver\\./",
+          "group": "views@5"
         }
       ],
       "webview/context": [

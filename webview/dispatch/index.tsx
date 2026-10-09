@@ -5,7 +5,6 @@ import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
 import { BeadGraph, type PeekRequest } from './graph';
-import { Planner } from './planner';
 import { installZoom, keepZoom } from '../../src/views/zoom';
 import './dispatch.css';
 
@@ -71,7 +70,6 @@ function App() {
     choose('graph');
     setTab('dispatch');
   };
-  const pick = (id: string) => vscode.postMessage({ type: 'planSelect', id });
 
   if (!message) {
     return <p class="note">Reading beads…</p>;
@@ -103,7 +101,7 @@ function App() {
           onPin={(g) => setPinned(togglePin(pinned, g))}
           onHover={setHover}
           onClear={clearSpotlight}
-          onSling={() => document.querySelector('.planner')?.scrollIntoView({ block: 'start' })}
+          onSling={() => vscode.postMessage({ type: 'openPlanner' })}
           onGoTo={() => vscode.postMessage({ type: 'showBead' })}
         />
       </header>
@@ -163,7 +161,6 @@ function App() {
           )}
         </div>
       </div>
-      <Planner view={view} selectedId={view.selected?.id} onPick={pick} onSling={(ids) => vscode.postMessage({ type: 'slingBatch', ids })} />
       </>
       )}
     </div>

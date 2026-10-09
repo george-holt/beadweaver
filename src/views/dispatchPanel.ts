@@ -153,8 +153,10 @@ export class DispatchPanel {
       }
       return;
     }
-    if (m.type === 'slingBatch') {
-      return this.slingBatch(view, (m as { ids?: unknown }).ids);
+    if (m.type === 'openPlanner') {
+      // The ledger's Sling…: the batch is built and slung in the slot planner's own view.
+      await this.deps.execute('beadweaver.openPlanner');
+      return;
     }
     if (m.type === 'showBead') {
       await this.deps.execute('beadweaver.showBead');
@@ -172,13 +174,6 @@ export class DispatchPanel {
     }
     if (m.type === 'select') {
       await this.select(m.id);
-    } else if (m.type === 'planSelect') {
-      // A planner slot or card: select the bead and move the cockpit's focus to its epic, when it has one.
-      const epicId = view.beads.find((b) => b.id === m.id)?.epicId;
-      if (epicId !== undefined) {
-        this.deps.store.focusEpic(epicId);
-      }
-      await this.select(m.id);
     } else if (m.type === 'sling') {
       // S on a hovered card (bw-vczt.7), which need not be the selection: only a bead the page was shown as ready.
       if (view.beads.find((b) => b.id === m.id)?.state === 'ready') {
@@ -189,18 +184,6 @@ export class DispatchPanel {
     } else if (m.type === 'action' && typeof m.kind === 'string') {
       await this.act(view, m.id, m.kind);
     }
-  }
-
-  /** Sling N: only ids the planner offered (its candidates), each once, and no more than there are free slots. Reporting is the command's. */
-  private async slingBatch(view: DispatchView | undefined, ids: unknown): Promise<void> {
-    if (!view || !Array.isArray(ids) || ids.length === 0 || ids.length > view.slots.free) {
-      return;
-    }
-    const offered = new Set(view.planner.candidates.map((c) => c.id));
-    if (!ids.every((id): id is string => typeof id === 'string' && offered.has(id)) || new Set(ids).size !== ids.length) {
-      return;
-    }
-    await this.deps.execute('beadweaver.slingBatch', ids);
   }
 
   /** Up/down, drag and the command (bw-1wr.8) all reach here: the host accepts the move only if `order` is a

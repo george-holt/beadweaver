@@ -17,9 +17,9 @@ const extension = {
   logLevel: 'info',
 };
 
-/** The Dispatch panel's, the sidebar strip's and the Planning panel's pages (browser, Preact): dist/webview/{dispatch,strip,planning}.js, plus the .css each imports. */
+/** The Dispatch panel's, the sidebar strip's, the Planning panel's and the slot planner's pages (browser, Preact): dist/webview/{dispatch,strip,planning,planner}.js, plus the .css each imports. */
 const dispatchWebview = {
-  entryPoints: { dispatch: 'webview/dispatch/index.tsx', strip: 'webview/dispatch/strip.tsx', planning: 'webview/planning/index.tsx' },
+  entryPoints: { dispatch: 'webview/dispatch/index.tsx', strip: 'webview/dispatch/strip.tsx', planning: 'webview/planning/index.tsx', planner: 'webview/planner/index.tsx' },
   bundle: true,
   outdir: 'dist/webview',
   format: 'iife',

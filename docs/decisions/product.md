@@ -1479,3 +1479,17 @@ opens, then what it advances), each with state and title; the hint. `BeadWhy` st
 - `retrying+working` is in the predicate per the bead but cannot be true yet: `working` is derived for `in-session` only
   (`dispatch.ts`, existing test "a bead that is not in-session is never working" pins it). Left alone; widening it is its own change.
 - Not checked unattended: the light/dark recording the bead asks for; it belongs to the epic's demo, bw-vczt.9.
+
+## Slot planner in its own webview panel, reusing the Dispatch store and view model (2026-10-09, bw-ywxu)
+
+- **Kind of view: a separate editor-tab webview panel** (`PlannerPanel`, `beadweaver.openPlanner`), the same kind as Dispatch,
+  Planning and Drafts. A sidebar tree/webview was rejected: the planner is a wide table plus card strips, and the Views tree
+  (Slot Planner item) and the overflow menu (`views@5`) already give it a sidebar entry point.
+- **Model: reuses `buildDispatchView`**, not a new one. The planner needs `planner`, `slots`, `held`, `epics` and `selected`,
+  all already on `DispatchView`; a second model would duplicate them and could disagree with the ledger's slot count.
+  Both panels subscribe to the one `DispatchStore`.
+- Moved, not copied: `slingBatch` (with its candidate/free-slot validation) and `planSelect` now live only in `PlannerPanel`;
+  `DispatchPanel` handles `openPlanner` instead and ignores the two. `planner.tsx`/`planner.css` stay in `webview/dispatch/`
+  and a new entry `webview/planner/index.tsx` renders them, importing `dispatch.css` for the shared card styles.
+- Not done: the planner's page-local batch edit is not kept across a reload (it was not before).
+

@@ -102,15 +102,13 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await sleep(500);
   });
 
-  // ── Step 5: Slot planner: the batch the planner would sling (demo settings cap sessions at 2) ──
+  // ── Step 5: Slot planner (its own view, bw-ywxu): the batch the planner would sling (demo settings cap sessions at 2) ──
   test('05-slot-planner', async function () {
-    await runCommand(workbench, 'Beadweaver: Open Dispatch');
+    await runCommand(workbench, 'Beadweaver: Open Slot Planner');
     await sleep(LONG_SETTLE);
     const view = new WebView();
     await view.switchToFrame(20_000);
-    const planner = await view.findWebElement(By.css('section.planner'));
-    await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"start"})', planner);
-    await sleep(SETTLE);
+    await view.findWebElement(By.css('section.planner'));
     await view.switchBack();
     await screenshot('05-slot-planner-batch');
     await workbench.executeCommand('workbench.action.closeActiveEditor');

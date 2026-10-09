@@ -310,7 +310,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
 - **Ledger row** (replaces the dispatch bar, slot strip and held strip at the top of the panel): seven legend chips
   (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), each drawn at its attention level with the
   model's group count (`DispatchView.chips`), a **Sessions n/limit** count chip (`DispatchView.sessions`), Go to Bead…
-  and **Sling…** (scrolls to the slot planner; slinging itself still goes through the planner's batch). The sidebar
+  and **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip keeps its mini bar.
 - **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
@@ -553,9 +553,10 @@ with a mini dispatch bar (done, in session, held, eligible, gated, blocked), cou
 line, cross-epic "needs" / "unblocks" and an All / In flight / Has eligible filter. Clicking a card focuses that epic
 and shows it in the bead graph
 ([decision](../decisions/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10)).
-The slot planner (bw-bhmc.9) is built in the panel: slot, batch and held cards, the top-18 candidate table with
+The slot planner (bw-bhmc.9) is built, in its own editor-tab view since bw-ywxu (**Beadweaver: Open Slot Planner**, `beadweaver.openPlanner`; the Dispatch ledger's Sling… opens it): slot, batch and held cards, the top-18 candidate table with
 Add/Remove, and Sling N through `DispatchActions.slingBatch` with per-bead reporting
-([architecture.md](architecture.md#dispatch-panel-bw-bhmc7)).
+([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
+[decision](../decisions/product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)).
 *(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
 The sidebar strip (under the Views tree), the first-run walkthrough and `repository.path` are built (bw-bhmc.11)
 ([architecture.md](architecture.md#sidebar-strip-first-run-walkthrough-and-repositorypath-bw-bhmc11)).

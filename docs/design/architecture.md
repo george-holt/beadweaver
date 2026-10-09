@@ -288,7 +288,7 @@ is shown as a problem line rather than thrown.
 ## Views tree and entry points (bw-bjxn)
 
 Built: a *Views* tree at the top of the Beadweaver container ([viewsTree.ts](../../src/views/viewsTree.ts)),
-one item per panel (Dispatch, Planning, Drafts, Issues List), each with a codicon and
+one item per panel (Dispatch, Slot Planner, Planning, Drafts, Issues List), each with a codicon and
 its `beadweaver.open*` command. The same commands are in the overflow (`...`) menu of every
 Beadweaver view: one `view/title` entry each with `when: view =~ /^beadweaver\./`, group `views@N`
 (outside `navigation`), so a view added later inherits them.
@@ -435,7 +435,10 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   focuses the epic and shows it in the Graph.
 - **Centre:** a **Beads | Graph** toggle (page-local, kept with `getState`/`setState`). Graph is the bead graph
   below.
-- **Slot planner (bw-bhmc.9):** `webview/dispatch/planner.tsx` under the columns. `view.planner` carries the
+- **Slot planner (bw-bhmc.9, own view since bw-ywxu):** `webview/dispatch/planner.tsx`, rendered by its own page
+  (`webview/planner/index.tsx`, bundle `planner.js`) in `PlannerPanel` (`src/views/plannerPanel.ts`), an editor tab opened by
+  `beadweaver.openPlanner`; it shares the `DispatchStore` and `buildDispatchView` with the Dispatch panel, which no longer
+  renders it and whose ledger Sling… posts `openPlanner`. `view.planner` carries the
   top 18 of the queue (or the whole suggested batch if longer) and the batch, which is `model.batch`: the top
   of the queue, one per free slot. The page keeps only the user's edit; `editBatch` (`dispatchPanelModel.ts`,
   pure) derives the shown batch from the view, in rank order and capped at the free slots, dropping beads
