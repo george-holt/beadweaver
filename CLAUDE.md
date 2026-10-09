@@ -132,8 +132,11 @@ Record architectural decisions in `docs/decisions/`, and update the spec page in
 Ids are `bw-` + 4 lowercase letters from a–z minus `o`, `l`, `i` (no digits), e.g. `bw-kdnq`;
 children are the parent id + `.` + an integer (`bw-kdnq.1`), which bd assigns itself for
 `bd create --parent`. Create a bead with
-`bd create --id "$(node .claude/kit/hooks/bd-id.js)" ...` (source: `kit/hooks/bd-id.js`); the kit's guard
-(`kit/hooks/bd-create-guard.js`, active where `.claude/kit/config.json` sets `"idFormat": "bw"`) denies
+`bd create --id "$(node ~/.claude/hooks/bd-id.js)" ...`. The guard that runs today is the global
+`~/.claude/hooks/bd-create-guard.js` (active where `bd config get issue_prefix` is `bw`); its denial names the
+same generator. The in-repo kit (source `kit/hooks/`, installed at `.claude/kit/hooks/`, gated by `"idFormat": "bw"`
+in `.claude/kit/config.json`) replaces both at the bw-rcxh.4 switchover, which moves this command to
+`node .claude/kit/hooks/bd-id.js`; until then `.claude/kit/` holds only `config.json`. The guard denies
 `bd create` without a conformant `--id`, and also `bd q`, `bd create --file/--graph` and `bd mol pour`, which mint ids without
 accepting `--id`. Older ids (`bw-7z1`, `bw-1vx`) are grandfathered.
 
