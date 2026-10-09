@@ -72,6 +72,26 @@ suite('buildDispatchView: slot strip, held strip, headline', () => {
     assert.strictEqual(held.find((h) => h.id === 'bw-fail')!.stale, true);
   });
 
+  test('bw-dkrz folded in: queued, verifying, merging and cleanup-pending are each counted (held, no slot), and in the strip; retrying holds a slot instead', () => {
+    const issues = [
+      ...syntheticIssues(),
+      bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'] }),
+      bead('bw-vf', { status: 'in_progress', labels: ['dispatch-verifying'] }),
+      bead('bw-mg', { status: 'in_progress', labels: ['dispatch-merging'] }),
+      bead('bw-rt', { status: 'in_progress', labels: ['dispatch-retrying'] }),
+      bead('bw-cl', { status: 'closed', labels: ['dispatch-cleanup-pending'] }),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const { bar, held, slots } = buildDispatchView(m, undefined);
+    assert.strictEqual(bar.heldNoSession, m.ledger.byState['session-lost'] + m.ledger.byState['needs-input'] + m.ledger.byState.failed + m.ledger.byState['awaiting-merge'] + m.ledger.byState.yours + m.ledger.byState.queued + m.ledger.byState.verifying + m.ledger.byState.merging + m.ledger.byState['cleanup-pending']);
+    const heldIds = new Set(held.map((h) => h.id));
+    for (const id of ['bw-q', 'bw-vf', 'bw-mg', 'bw-cl']) {
+      assert.ok(heldIds.has(id), `${id} missing from the held strip`);
+    }
+    assert.ok(!heldIds.has('bw-rt'), 'retrying holds a slot, so it is not in the held strip');
+    assert.ok(slots.cells.some((c) => c.id === 'bw-rt'), 'retrying is in the slot strip instead');
+  });
+
   test('a held cell flags attention: session-lost, needs-input, failed, awaiting-merge and stale `yours`, not outside or fresh `yours`', () => {
     const { held } = buildDispatchView(model(), undefined);
     const attention = new Map(held.map((h) => [h.id, h.attention]));
@@ -139,7 +159,7 @@ suite('buildDispatchView: bead column', () => {
     const label = (id: string) => column(id).actions[0]?.label;
     assert.strictEqual(label('bw-run'), 'Attach to session');
     assert.strictEqual(label('bw-lost'), 'Relaunch');
-    assert.strictEqual(label('bw-input'), 'Answer questions…');
+    assert.strictEqual(label('bw-input'), 'Input needed…');
     assert.strictEqual(label('bw-fail'), 'Open handoff');
     assert.strictEqual(label('bw-merge'), 'Merge');
     assert.strictEqual(label('bw-yours'), 'Hand back to system');

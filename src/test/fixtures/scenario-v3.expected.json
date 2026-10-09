@@ -1,0 +1,312 @@
+{
+  "bw-acct": {
+    "state": "epic",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.1": {
+    "state": "closed",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.2": {
+    "state": "closed",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.3": {
+    "state": "running",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.4": {
+    "state": "retrying",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.5": {
+    "state": "needs-input",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.6": {
+    "state": "awaiting-merge",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.7": {
+    "state": "queued",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.8": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.9": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.10": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.11": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.12": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.13": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-acct.14": {
+    "state": "gated",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep": {
+    "state": "epic",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.1": {
+    "state": "closed",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.2": {
+    "state": "running",
+    "stalled": true,
+    "stale": false
+  },
+  "bw-rep.3": {
+    "state": "failed",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.4": {
+    "state": "merging",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.5": {
+    "state": "session-lost",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.6": {
+    "state": "yours",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.7": {
+    "state": "queued",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.8": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.9": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.10": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.11": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.12": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.13": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.14": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.15": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.16": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.17": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.18": {
+    "state": "gated",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.19": {
+    "state": "gated",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-rep.20": {
+    "state": "cleanup-pending",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch": {
+    "state": "epic",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.1": {
+    "state": "yours",
+    "stalled": false,
+    "stale": true
+  },
+  "bw-srch.2": {
+    "state": "outside",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.3": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.4": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.5": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.6": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.7": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.8": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.9": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.10": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.11": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.12": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.13": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.14": {
+    "state": "gated",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.15": {
+    "state": "gated",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.16": {
+    "state": "gated",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.17": {
+    "state": "draft",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-srch.18": {
+    "state": "deferred",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-misc.1": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-misc.2": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-misc.3": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-misc.4": {
+    "state": "ready",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-misc.5": {
+    "state": "gated",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-misc.6": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  },
+  "bw-misc.7": {
+    "state": "waiting",
+    "stalled": false,
+    "stale": false
+  }
+}

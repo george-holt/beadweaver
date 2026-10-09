@@ -13,7 +13,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
-import { LABEL_RETRYING, LABEL_RUNNING } from './conventions';
+import { LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -244,6 +244,12 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
  * a takeover (`dispatch-human`) or an already-verified bead is not the dispatcher's to relabel.
  * Returns undefined when it did nothing. Throws, leaving the labels untouched, when the bead
  * records no worktree (`git_worktree_path`) to verify in.
+ *
+ * Before the checks run, `dispatch-verifying` is added and the running/retrying label removed (add
+ * before remove, so the bead is never outside a held state; rev-4 §1, bw-vczt.2): the model shows
+ * this as Verifying (beaker) while the refinery checkout runs. `verifyBead`'s own swap — it adds the
+ * result label and removes every *other* `dispatch-*` label it finds — then generically replaces
+ * `dispatch-verifying` with the outcome label; it needs no change to do that.
  */
 export async function verifyFinishedSession(
   id: string,
@@ -253,12 +259,15 @@ export async function verifyFinishedSession(
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
-  if (!labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING)) {
+  const from = labels.includes(LABEL_RUNNING) ? LABEL_RUNNING : labels.includes(LABEL_RETRYING) ? LABEL_RETRYING : undefined;
+  if (from === undefined) {
     return undefined;
   }
   const ws = workspaceFor(issue);
   if (!ws) {
     throw new Error(`${id} records no git_worktree_path, so there is no worktree to verify in`);
   }
+  await backend.addLabel(id, LABEL_VERIFYING);
+  await backend.removeLabel(id, from);
   return verifyBead(id, backend, ws, { commands });
 }

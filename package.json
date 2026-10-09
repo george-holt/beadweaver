@@ -148,7 +148,7 @@
       },
       {
         "command": "beadweaver.answerQuestion",
-        "title": "Beadweaver: Answer Questions…",
+        "title": "Beadweaver: Input Needed…",
         "icon": "$(comment-discussion)"
       },
       {

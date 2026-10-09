@@ -64,3 +64,4 @@ line here whenever you add an entry. The standing reference is
 - [The Asking group: a closed notification is not a refusal; a session rule is confirmed, not guessed (2026-10-08, bw-qjxw.2)](process.md#the-asking-group-a-closed-notification-is-not-a-refusal-a-session-rule-is-confirmed-not-guessed-2026-10-08-bw-qjxw2)
 - [Dispatched sessions may run `npm`, `node --test` and the project's `allowedCommands` (2026-10-07, bw-urfw)](process.md#dispatched-sessions-may-run-npm-node---test-and-the-projects-allowedcommands-2026-10-07-bw-urfw)
 - [View output replaces Connect for a live session (2026-10-09, bw-eekp)](process.md#view-output-replaces-connect-for-a-live-session-2026-10-09-bw-eekp)
+- [Dispatch model: attention, group, depth, dispatch-verifying, one verb table (2026-10-09, bw-vczt.2)](product.md#dispatch-model-attention-group-depth-dispatch-verifying-one-verb-table-2026-10-09-bw-vczt2)

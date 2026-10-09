@@ -1,6 +1,19 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import { Issue } from '../../../../backend/types';
 import { DispatchItem, DispatchModel, DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../../dispatch/model/dispatch';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from './fixture';
+
+// Compiled to out/test/suite/dispatch/model; the fixture stays under src/ (tsc copies no JSON).
+const FIXTURES = path.resolve(__dirname, '../../../../../src/test/fixtures');
+const scenarioIssues = (): Issue[] => JSON.parse(fs.readFileSync(path.join(FIXTURES, 'scenario-v3.issues.json'), 'utf8'));
+interface ScenarioExpected {
+  state: string;
+  stalled: boolean;
+  stale: boolean;
+}
+const scenarioExpected = (): Record<string, ScenarioExpected> => JSON.parse(fs.readFileSync(path.join(FIXTURES, 'scenario-v3.expected.json'), 'utf8'));
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 4, gateLabels: ['needs-design', 'needs-decision'], staleAfterDays: 5 };
 const snap = (over: Partial<DispatchSnapshot> = {}): DispatchSnapshot => ({
@@ -155,7 +168,7 @@ suite('deriveDispatch', () => {
   test('ledger: counts per state, slots, free slots, needs-you and missing criteria', () => {
     assert.deepStrictEqual(model.ledger.byState, {
       'in-session': 1, 'session-lost': 1, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
-      queued: 0, retrying: 0, merging: 0, 'cleanup-pending': 0,
+      queued: 0, retrying: 0, verifying: 0, merging: 0, 'cleanup-pending': 0,
       draft: 1, deferred: 1, waiting: 3, gated: 2, ready: 7,
     });
     assert.deepStrictEqual(
@@ -267,6 +280,7 @@ suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
     bead('bw-e1', { issueType: 'epic' }),
     held('bw-q', 'dispatch-queued'),
     held('bw-rt', 'dispatch-retrying'),
+    held('bw-vf', 'dispatch-verifying', { parent: undefined }),
     held('bw-mg', 'dispatch-merging'),
     held('bw-run', 'dispatch-running'),
     bead('bw-cl', { status: 'closed', labels: ['dispatch-cleanup-pending'], parent: 'bw-e1' }),
@@ -277,7 +291,7 @@ suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
   test('each new label gives its state; no label on a closed bead gives none', () => {
     const states = Object.fromEntries(m.items.map((i) => [i.id, i.state]));
     assert.deepStrictEqual(states, {
-      'bw-q': 'queued', 'bw-rt': 'retrying', 'bw-mg': 'merging', 'bw-run': 'in-session', 'bw-cl': 'cleanup-pending',
+      'bw-q': 'queued', 'bw-rt': 'retrying', 'bw-vf': 'verifying', 'bw-mg': 'merging', 'bw-run': 'in-session', 'bw-cl': 'cleanup-pending',
     });
   });
 
@@ -323,5 +337,144 @@ suite('a bead with two dispatch-* labels (bw-rdcs.17)', () => {
 
   test('a bead with one dispatch-* label is not flagged', () => {
     assert.strictEqual(item(two, 'bw-one').labelConflict, undefined);
+  });
+});
+
+suite('attention, group and depth (rev-4 §1-2, bw-vczt.2): pinned on the dispatch-views-rev4 scenario', () => {
+  // "Now" = 2026-10-06T15:00 (README.md §Files); a 3-day stale window makes srch.1's 5-day-old takeover stale,
+  // matching the scenario's own `stale: true` tag, without needing one.
+  const SCENARIO_PREFS: DispatchPrefs = { rankMode: 'epic', cap: 30, gateLabels: ['needs-design', 'needs-decision'], staleAfterDays: 3 };
+  const expected = scenarioExpected();
+  const m = deriveDispatch(
+    {
+      issues: scenarioIssues(),
+      liveSessions: new Set(['bw-acct.3', 'bw-rep.2']),
+      workingSessions: new Set(['bw-acct.3']),
+      stalledIds: new Set(['bw-rep.2']),
+      now: Date.parse('2026-10-06T15:00:00Z'),
+    },
+    SCENARIO_PREFS,
+  );
+  const byId = new Map(m.items.map((i) => [i.id, i]));
+
+  /** The scenario's own vocabulary (rev-3 brief) differs from `DispatchState` in exactly one name: a live session is "running" there, "in-session" here. */
+  const SCENARIO_STATE: Record<string, string> = { running: 'in-session' };
+
+  test("the model derives the same state the handoff scenario's own `state` field names, for every work item", () => {
+    for (const [id, exp] of Object.entries(expected)) {
+      if (exp.state === 'epic' || exp.state === 'closed') {
+        continue; // not dispatch work items; §4's `open` filter excludes them the same way
+      }
+      const found = byId.get(id);
+      assert.ok(found, `${id} missing from the model`);
+      assert.strictEqual(found!.state, SCENARIO_STATE[exp.state] ?? exp.state, id);
+    }
+  });
+
+  /** One representative bead per state the scenario carries, plus the stale/stalled overrides and both gate kinds. */
+  const EXPECTED_ATTENTION_GROUP: Record<string, { attention: string; group: string }> = {
+    'bw-acct.3': { attention: 'glance', group: 'system' }, // running, quiet
+    'bw-acct.4': { attention: 'glance', group: 'system' }, // retrying
+    'bw-acct.5': { attention: 'act', group: 'you' }, // needs-input
+    'bw-acct.6': { attention: 'act', group: 'you' }, // awaiting-merge
+    'bw-acct.7': { attention: 'glance', group: 'queue' }, // queued
+    'bw-acct.8': { attention: 'ignore', group: 'ready' },
+    'bw-acct.11': { attention: 'ignore', group: 'blocked' }, // waiting
+    'bw-acct.14': { attention: 'ignore', group: 'plan' }, // gated: no criteria
+    'bw-rep.2': { attention: 'act', group: 'you' }, // running + stalled -> override
+    'bw-rep.3': { attention: 'act', group: 'you' }, // failed
+    'bw-rep.4': { attention: 'glance', group: 'system' }, // merging
+    'bw-rep.5': { attention: 'act', group: 'you' }, // session-lost
+    'bw-rep.6': { attention: 'glance', group: 'yours' }, // yours, not stale
+    'bw-rep.18': { attention: 'ignore', group: 'plan' }, // gated: label
+    'bw-rep.20': { attention: 'act', group: 'you' }, // cleanup-pending
+    'bw-srch.1': { attention: 'act', group: 'you' }, // yours + stale -> override
+    'bw-srch.2': { attention: 'glance', group: 'yours' }, // outside
+    'bw-srch.17': { attention: 'ignore', group: 'plan' }, // draft
+    'bw-srch.18': { attention: 'ignore', group: 'blocked' }, // deferred
+  };
+
+  for (const [id, exp] of Object.entries(EXPECTED_ATTENTION_GROUP)) {
+    test(`${id} (${expected[id].state}): attention "${exp.attention}", group "${exp.group}"`, () => {
+      const found = byId.get(id)!;
+      assert.deepStrictEqual({ attention: found.attention, group: found.group }, exp);
+    });
+  }
+
+  test('every item has one of the three attentions and one of the seven groups; a state maps to exactly one group, except `in-session` and `yours` (the stalled/stale overrides split them)', () => {
+    const ATTENTIONS = ['act', 'glance', 'ignore'];
+    const GROUPS = ['you', 'system', 'queue', 'yours', 'ready', 'blocked', 'plan'];
+    const groupsByState = new Map<string, Set<string>>();
+    for (const i of m.items) {
+      assert.ok(ATTENTIONS.includes(i.attention), `${i.id}: attention "${i.attention}"`);
+      assert.ok(GROUPS.includes(i.group), `${i.id}: group "${i.group}"`);
+      (groupsByState.get(i.state) ?? groupsByState.set(i.state, new Set()).get(i.state)!).add(i.group);
+    }
+    for (const [state, groups] of groupsByState) {
+      if (state === 'in-session' || state === 'yours') {
+        continue;
+      }
+      assert.strictEqual(groups.size, 1, `${state}: ${[...groups].join(', ')}`);
+    }
+  });
+
+  test('depth: 0 for ready or in flight, 1 when every blocker is depth 0, 2 ("later") otherwise', () => {
+    const depth = (id: string) => byId.get(id)!.depth;
+    for (const id of ['bw-acct.8', 'bw-acct.3', 'bw-acct.6', 'bw-rep.20', 'bw-srch.17', 'bw-acct.14', 'bw-srch.18']) {
+      assert.strictEqual(depth(id), 0, id);
+    }
+    for (const id of ['bw-acct.11', 'bw-acct.12', 'bw-rep.13', 'bw-rep.14', 'bw-rep.15', 'bw-rep.17', 'bw-srch.10', 'bw-srch.11', 'bw-misc.6', 'bw-misc.7']) {
+      assert.strictEqual(depth(id), 1, id);
+    }
+    for (const id of ['bw-acct.13', 'bw-rep.16', 'bw-srch.12', 'bw-srch.13']) {
+      assert.strictEqual(depth(id), 2, id);
+    }
+  });
+});
+
+suite('verifying and merged-unverified (bw-vczt.2): not in the rev-4 scenario (predates it), so a small synthetic bead each', () => {
+  test('dispatch-verifying is held, glance/system, holds no slot', () => {
+    const issues = [bead('bw-vf', { status: 'in_progress', labels: ['dispatch-verifying'] })];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    const vf = item(m, 'bw-vf');
+    assert.strictEqual(vf.state, 'verifying');
+    assert.deepStrictEqual({ attention: vf.attention, group: vf.group }, { attention: 'glance', group: 'system' });
+    assert.strictEqual(vf.usesSlot, false);
+  });
+
+  test('a merged-unverified bead is act/you regardless of its own held state', () => {
+    const issues = [bead('bw-mu', { status: 'in_progress', labels: ['dispatch-human'], metadata: { merged_unverified: 'abc' } })];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    const mu = item(m, 'bw-mu');
+    assert.strictEqual(mu.state, 'yours');
+    assert.deepStrictEqual({ attention: mu.attention, group: mu.group }, { attention: 'act', group: 'you' });
+  });
+});
+
+suite('why (bw-vczt.2): the question or the verify failure, for needs-input and failed, from the verify metadata record', () => {
+  const verifyRecord = (reason: string) => JSON.stringify({ passed: false, label: 'dispatch-needs-input', reason, checks: [], at: '2026-10-09T00:00:00Z' });
+
+  test('needs-input: the handoff question, read from the verify record', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { verify: verifyRecord('handoff: session asked: "Which port?"') } })];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-q').why, 'handoff: session asked: "Which port?"');
+  });
+
+  test('failed: the verify failure, read the same way', () => {
+    const issues = [bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: verifyRecord('acceptance: criterion 1 not met: nope') } })];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-f').why, 'acceptance: criterion 1 not met: nope');
+  });
+
+  test('no verify record, an unparseable one, or any other state: why is unset', () => {
+    const issues = [
+      bead('bw-none', { status: 'in_progress', labels: ['dispatch-needs-input'] }),
+      bead('bw-bad', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: 'not json' } }),
+      bead('bw-other', { status: 'in_progress', labels: ['dispatch-needs-merge'], metadata: { verify: verifyRecord('irrelevant here') } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-none').why, undefined);
+    assert.strictEqual(item(m, 'bw-bad').why, undefined);
+    assert.strictEqual(item(m, 'bw-other').why, undefined);
   });
 });

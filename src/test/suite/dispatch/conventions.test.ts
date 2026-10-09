@@ -39,6 +39,7 @@ suite('dispatch conventions', () => {
         'dispatch-queued',
         'dispatch-retrying',
         'dispatch-running',
+        'dispatch-verifying',
       ],
     );
     assert.deepStrictEqual(

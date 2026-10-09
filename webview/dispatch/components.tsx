@@ -11,7 +11,7 @@ import type {
   HeldCell,
 } from '../../src/views/dispatchPanelModel';
 import { contextProps } from '../../src/views/beadContext';
-import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
+import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards, needsAttention } from '../../src/views/dispatchPanelModel';
 
 type Select = (id: string) => void;
 
@@ -51,13 +51,13 @@ export function SlotStrip({ slots, selectedId, onSelect }: { slots: DispatchView
         c.id ? (
           <button
             key={c.id}
-            class={`cell slot ${c.state === 'in-session' ? 'in-session' : 'hatch'}${c.working ? ' working' : ''}`}
+            class={`cell slot ${c.state === 'in-session' || c.state === 'retrying' ? 'in-session' : 'hatch'}${needsAttention(c.state!, false) ? ' attention' : ''}${c.working ? ' working' : ''}`}
             aria-pressed={c.id === selectedId}
             title={`${c.id}: ${c.title} — ${STATE_LABEL[c.state!]}: ${STATE_MEANING[c.state!]}${c.working ? ' (working)' : ''}`}
             {...contextProps(c.id, c.state)}
             onClick={() => onSelect(c.id!)}
           >
-            {c.state === 'in-session' ? '● ' : '◌ '}
+            {c.state === 'in-session' || c.state === 'retrying' ? '● ' : '◌ '}
             {c.id}
           </button>
         ) : (

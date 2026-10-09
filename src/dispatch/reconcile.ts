@@ -14,6 +14,7 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  LABEL_VERIFYING,
   META_DISPATCH_STARTED_AT,
   META_HANDOFF_AT,
   META_VERIFY,
@@ -43,7 +44,7 @@ export interface ReconcileFacts {
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 
 /** The dispatcher-owned labels whose state is `in_progress` (conventions.md Lifecycle). `dispatch-human` is the human's. */
-const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_NEEDS_INPUT, LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_QUEUED];
+const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_NEEDS_INPUT, LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_QUEUED];
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : v === undefined || v === null ? '' : String(v).trim());
 

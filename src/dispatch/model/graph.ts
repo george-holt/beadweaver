@@ -26,6 +26,14 @@ export interface GraphMetrics {
   effectivePriority: number;
   /** Set when effectivePriority is more urgent than the bead's own: the waiting bead it comes from. */
   priorityFrom?: string;
+  /**
+   * The graph-v4 column depth (rev-4 §2): 0 for a held bead or one with no unmet blocker (Ready or
+   * In flight); 1 when every unmet blocker is depth 0 (Next); 2 otherwise (Later, uncapped beyond
+   * that — the UI has no column past "2+"). `depth(b) = 1 + max(depth(blocker))` over open blockers,
+   * memoized; a cycle or a chain past 20 steps is guarded by returning 2 (Later) rather than recursing
+   * forever.
+   */
+  depth: number;
 }
 
 /**
@@ -89,6 +97,33 @@ export function computeGraph(issues: readonly Issue[], isHeld: (id: string) => b
     return wait;
   };
 
+  const DEPTH_GUARD = 20;
+  const depths = new Map<string, number>();
+  const depthVisiting = new Set<string>();
+  const depthOf = (id: string, chain = 0): number => {
+    const known = depths.get(id);
+    if (known !== undefined) {
+      return known;
+    }
+    const mine = unmet.get(id) ?? [];
+    if (isHeld(id) || mine.length === 0) {
+      depths.set(id, 0);
+      return 0;
+    }
+    if (chain >= DEPTH_GUARD || depthVisiting.has(id)) {
+      return 2; // a cycle or a pathological chain: treat as Later, uncached (not necessarily the true value).
+    }
+    depthVisiting.add(id);
+    let d = 0;
+    for (const dep of mine) {
+      d = Math.max(d, depthOf(dep, chain + 1));
+    }
+    depthVisiting.delete(id);
+    const result = Math.min(2, d + 1);
+    depths.set(id, result);
+    return result;
+  };
+
   const out = new Map<string, GraphMetrics>();
   for (const b of open.values()) {
     const unblocks = reach(b.id, waiters);
@@ -111,6 +146,7 @@ export function computeGraph(issues: readonly Issue[], isHeld: (id: string) => b
       unblockCount: unblocks.length,
       effectivePriority,
       priorityFrom,
+      depth: depthOf(b.id),
     });
   }
   return out;

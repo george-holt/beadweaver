@@ -2,8 +2,9 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { STATES } from '../../../dispatch/model/dispatch';
-import { BEAD_MENU, beadContext, contextAttr, menuFor } from '../../../views/beadContext';
+import { BEAD_MENU, VERB_TABLE, beadContext, contextAttr, menuFor } from '../../../views/beadContext';
 import { idOf } from '../../../views/dispatchCommands';
+import { verbsOf } from '../../../views/dispatchPanelModel';
 
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -32,6 +33,25 @@ suite('beadContext: the data-vscode-context a bead row carries', () => {
   });
 });
 
+suite('BEAD_MENU and the inspector agree (bw-vczt.2): both derive from VERB_TABLE', () => {
+  const KIND_TO_COMMAND = new Map(VERB_TABLE.map((v) => [v.kind, v.command] as const));
+  const verbCommands = new Set(VERB_TABLE.map((v) => v.command));
+
+  test('every state offers exactly the same set of lifecycle commands in the menu and the inspector', () => {
+    for (const state of STATES) {
+      const menuSide = new Set(menuFor(state).map((m) => m.command).filter((c) => verbCommands.has(c)));
+      const inspectorSide = new Set(verbsOf({ state }).map((a) => KIND_TO_COMMAND.get(a.kind)!));
+      assert.deepStrictEqual(inspectorSide, menuSide, state);
+    }
+  });
+
+  test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the draft-only approveDraft and the bespoke viewOutputBead (bw-eekp)', () => {
+    const bespoke = ['beadweaver.approveDraft', 'beadweaver.viewOutputBead'];
+    const stateGated = BEAD_MENU.filter((m) => m.states !== undefined && !bespoke.includes(m.command));
+    assert.deepStrictEqual(stateGated.map((m) => m.command).sort(), VERB_TABLE.map((v) => v.command).sort());
+  });
+});
+
 suite('menuFor: which items a bead in each state is offered', () => {
   const offered = (state?: string) => menuFor(state).map((m) => m.command.replace('beadweaver.', ''));
 
@@ -45,11 +65,11 @@ suite('menuFor: which items a bead in each state is offered', () => {
     assert.deepStrictEqual(offered('ready'), ['openBead', 'copyBeadId', 'launchBead']);
     assert.deepStrictEqual(offered('in-session'), ['openBead', 'copyBeadId', 'takeOverBead', 'viewOutputBead', 'connectBead']);
     assert.deepStrictEqual(offered('session-lost'), ['openBead', 'copyBeadId', 'relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'mergeBead', 'mergeReviewBead', 'takeOverBead', 'diffBead', 'sendBackBead', 'connectBead', 'setAsideBead']);
-    // bw-rdcs.8: an answered bead no longer offers Relaunch; Answer questions… resumes the session itself.
-    assert.deepStrictEqual(offered('needs-input'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(offered('failed'), ['openBead', 'copyBeadId', 'takeOverBead', 'answerQuestion', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(offered('yours'), ['openBead', 'copyBeadId', 'takeOverBead', 'handBackToSystemBead', 'setAsideBead']);
+    assert.deepStrictEqual(offered('awaiting-merge'), ['openBead', 'copyBeadId', 'mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead']);
+    // bw-rdcs.8: an answered bead no longer offers Relaunch; Input needed… resumes the session itself.
+    assert.deepStrictEqual(offered('needs-input'), ['openBead', 'copyBeadId', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(offered('failed'), ['openBead', 'copyBeadId', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(offered('yours'), ['openBead', 'copyBeadId', 'handBackToSystemBead', 'takeOverBead', 'setAsideBead']);
     assert.deepStrictEqual(offered('retrying'), ['openBead', 'copyBeadId', 'viewOutputBead', 'connectBead']);
     assert.deepStrictEqual(offered('draft'), ['openBead', 'copyBeadId', 'approveDraft']);
     for (const s of ['waiting', 'gated', 'deferred', 'outside', undefined]) {
@@ -175,7 +195,7 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
   };
   const offeredOn = (command: string, view: string, viewItem: string): boolean => entries.filter((e) => e.command === command).some((e) => holds(e.when, view, viewItem));
 
-  test('Answer questions… is on needs-input and failed rows of Sessions and Needs You', () => {
+  test('Input needed… is on needs-input and failed rows of Sessions and Needs You', () => {
     for (const [view, item] of [['beadweaver.sessions', 'session.needs-input'], ['beadweaver.sessions', 'session.failed'], ['beadweaver.needsYou', 'needsyou.needs-input'], ['beadweaver.needsYou', 'needsyou.failed']]) {
       assert.ok(offeredOn('beadweaver.answerQuestion', view, item), `${view} ${item}`);
     }
@@ -214,7 +234,7 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
     assert.ok(!offeredOn('beadweaver.viewOutputBead', 'beadweaver.sessions', 'session.outside'));
   });
 
-  test('Relaunch is only for a session-lost row now: an answered bead is resumed by Answer questions…', () => {
+  test('Relaunch is only for a session-lost row now: an answered bead is resumed by Input needed…', () => {
     assert.ok(offeredOn('beadweaver.relaunchBead', 'beadweaver.sessions', 'session.session-lost'));
     assert.ok(offeredOn('beadweaver.relaunchBead', 'beadweaver.needsYou', 'needsyou.session-lost'));
     assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.sessions', 'session.needs-input'));

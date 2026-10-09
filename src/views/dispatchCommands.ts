@@ -240,12 +240,12 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       }
       const asked = await actions.question(id).catch(() => undefined);
       if (!asked) {
-        void vscode.window.showWarningMessage(`Answer questions ${id}: it is not waiting on an answer or a failed verify`);
+        void vscode.window.showWarningMessage(`Input needed ${id}: it is not waiting on an answer or a failed verify`);
         return;
       }
       const shown = asked.text === '' ? '(the session left no text)' : asked.text.length > 600 ? `${asked.text.slice(0, 600)}…` : asked.text;
       const text = await vscode.window.showInputBox({
-        title: `Answer questions: ${id}`,
+        title: `Input needed: ${id}`,
         prompt: `${asked.kind === 'question' ? 'The session asks' : 'Verify failed'}: ${shown}`,
         placeHolder: 'Your answer resumes the same session',
         ignoreFocusOut: true,

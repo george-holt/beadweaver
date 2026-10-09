@@ -1302,3 +1302,39 @@ if those show the same symptom the fix belongs there too. Why `claude` cares abo
   opens (a failed write or read-back throws and starts nothing), and passes `--session-id`. It stays interactive.
 - **Rejected for now.** Moving relaunch to `-p` like the other verbs (bw-rdcs.8 is the planned move off interactive); that
   is also where an ask config for relaunch belongs, so asks still do not reach the toast from a relaunch.
+
+## Dispatch model: attention, group, depth, dispatch-verifying, one verb table (2026-10-09, bw-vczt.2)
+
+- **`attention`/`group`/`depth` on `DispatchItem`** (rev-4 §1-2): a `Record<DispatchState, {attention, group}>`
+  table in `src/dispatch/model/dispatch.ts`, with the three overrides (`merged-unverified`, `in-session`+stalled,
+  `yours`+stale) all resolving to act/you, matching the handoff's "stale yours moves out of Yours and into Needs
+  you, so it is counted once." `depth` is `GraphMetrics.depth` (`src/dispatch/model/graph.ts`): 0 for a held bead
+  or one with no unmet blocker, else `1 + max(depth(blocker))` capped at 2, with a 20-step cycle guard (same number
+  the handoff names for the graph's own routing). Pinned against a converted copy of the handoff's own 62-bead
+  scenario (`src/test/fixtures/scenario-v3.*.json`, made once by `scripts/dev/convert-scenario-v3.js`).
+- **Two states have no rev-4 table entry; judgment calls, not the handoff's.** `outside` (glance/yours: a human
+  already has the bead by hand, same as `yours`) and `deferred` (ignore/blocked: parked, same as a blocked bead).
+  Revisit if a later rev-4 child's fidelity pass disagrees.
+- **`dispatch-verifying`** (new label): `verifyFinishedSession` (`src/dispatch/verifyWorkspace.ts`) adds it and
+  removes `dispatch-running`/`dispatch-retrying` before the refinery checks run (add before remove); `verifyBead`'s
+  existing generic swap (add the result label, remove every other `dispatch-*` label) needed no change to retire it.
+  Added to `SYSTEM_OWNED` (`src/dispatch/actions.ts`, guards *Set aside…*) and `OWNED_LABELS`
+  (`src/dispatch/reconcile.ts`, R2's status check) — both outside this bead's stated footprint, but a one-line,
+  low-risk addition to an existing list; leaving them out would have meant a verifying bead could be set aside
+  mid-check, or fail R2 while `in_progress`.
+- **One verb table.** `VERB_TABLE` (`src/views/beadContext.ts`) is the single source for `BEAD_MENU` and the
+  inspector's lifecycle buttons (`verbsOf` in `src/views/dispatchPanelModel.ts`); its declaration order is the
+  inspector's button order (first button primary, per the handoff), which does not match `BEAD_MENU`'s old,
+  unprincipled order — `BEAD_MENU`'s order changed to match (tests updated). Not shared: `beadweaver.approveDraft`
+  (the menu approves at once; the inspector's draft button deliberately opens Drafts for the bulk-review flow) and
+  the always-on `openBead`/`copyBeadId`.
+- **Answer questions… renamed Input needed…**, offered on Needs input and Failed (unchanged); it already showed
+  the session's question or the verify failure (`DispatchActions.question`, predates this bead). *Send back…*
+  was already awaiting-merge-only in the code (the handoff's §3 table listing it on Failed too was superseded by
+  the epic's own decision log, which this bead's description already carried forward).
+- **bw-dkrz folded in and closed.** `HATCHED`/`HELD` (`src/views/dispatchPanelModel.ts`) gained `queued`,
+  `verifying`, `merging`, `cleanup-pending`, so every v2 state now lands in exactly one bar segment or the held
+  strip. `dispatchGraphModel.ts`'s caption no longer marks Queued with the live-session dot. `components.tsx`'s
+  slot cell (outside this bead's footprint, but the minimal fix to actually close the bug): retrying reuses the
+  `in-session` look instead of `hatch` (it has a live, resumed process), and a session-lost slot cell gets the
+  same `attention` class the held strip already used (`needsAttention`, reused rather than duplicated).

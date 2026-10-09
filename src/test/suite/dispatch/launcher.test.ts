@@ -331,7 +331,7 @@ suite('Launcher.launch', () => {
     assert.deepStrictEqual(terminals.started, []);
   });
 
-  test('only dispatch-running counts towards the cap, and the cap is read at each launch', async () => {
+  test('only dispatch-running counts towards the cap (not dispatch-human), and the cap is read at each launch', async () => {
     const human = bead('bw-h', { status: 'in_progress', labels: ['dispatch-human'] });
     let max = 1;
     const launcher = new Launcher(new FakeBackend([human, bead('bw-a'), bead('bw-b')]), new FakeTerminals(), () => max, () => [], () => undefined, new FakeWorkspaces());
@@ -339,6 +339,12 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(await launcher.launch('bw-b')), 'cap');
     max = 2;
     assert.deepStrictEqual(await launcher.launch('bw-b'), { launched: true });
+  });
+
+  test('dispatch-retrying also counts towards the cap, matching the model\'s usesSlot (bw-vczt.2)', async () => {
+    const retrying = bead('bw-rt', { status: 'in_progress', labels: ['dispatch-retrying'] });
+    const { launcher } = setup([retrying, bead('bw-a')], 1);
+    assert.strictEqual(reason(await launcher.launch('bw-a')), 'cap');
   });
 
   test('two concurrent launches over the cap: exactly one wins', async () => {
@@ -518,7 +524,7 @@ suite('Launcher.relaunch', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('an answered (needs-input) bead is no longer relaunched: Answer questions… resumes its own session (bw-rdcs.8)', async () => {
+  test('an answered (needs-input) bead is no longer relaunched: Input needed… resumes its own session (bw-rdcs.8)', async () => {
     const { backend, terminals, launcher } = setup([lost(['dispatch-needs-input'])]);
     assert.strictEqual(reason(await launcher.relaunch('bw-a')), 'not-relaunchable');
     assert.deepStrictEqual([backend.writes, terminals.opened], [[], []]);
@@ -639,6 +645,10 @@ suite('Launcher.resume (bw-rdcs.8)', () => {
     const running = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-running'] });
     const over = setupWith([running('bw-r1'), running('bw-r2'), held(['dispatch-needs-input'])], 2);
     assert.strictEqual(reason(await over.launcher.resume('bw-a', 'answer', 'x')), 'cap');
+    // bw-vczt.2: dispatch-retrying counts against the cap too, matching the model's usesSlot.
+    const retrying = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-retrying'] });
+    const overRetrying = setupWith([retrying('bw-r1'), retrying('bw-r2'), held(['dispatch-needs-input'])], 2);
+    assert.strictEqual(reason(await overRetrying.launcher.resume('bw-a', 'answer', 'x')), 'cap');
     assert.deepStrictEqual(over.backend.writes, []);
   });
 

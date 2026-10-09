@@ -21,6 +21,7 @@ import {
   LABEL_HUMAN,
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
+  LABEL_RETRYING,
   LABEL_RUNNING,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
@@ -129,7 +130,7 @@ export class Launcher {
   }
 
   /**
-   * Answer questions… / Send back… (bw-rdcs.8): resume the bead's own recorded session, in the background,
+   * Input needed… / Send back… (bw-rdcs.8): resume the bead's own recorded session, in the background,
    * with the human's text. The bead returns to `dispatch-running`, so verify runs again when the session exits.
    * The text is reduced to an inert character set (the same rule as a retry) before it goes into the command line.
    */
@@ -207,7 +208,7 @@ export class Launcher {
       return refuse('ineligible', `${id} is not eligible: ${ineligible[0].reasons.map((r) => r.message).join('; ')}`);
     }
     const max = this.maxSessions();
-    const running = held.filter((b) => b.labels?.includes(LABEL_RUNNING)).length;
+    const running = held.filter((b) => usesSlot(b)).length;
     if (running >= max) {
       return refuse('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
     }
@@ -296,7 +297,7 @@ export class Launcher {
     }
     const issue = await this.backend.show(id);
     if (issue.status === 'closed' || !(issue.labels ?? []).includes(LABEL_RUNNING)) {
-      return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Answer questions, Send back, Take over or Set aside)`);
+      return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Input needed, Send back, Take over or Set aside)`);
     }
     if (this.terminals.isLive(id)) {
       return refuseRelaunch('session-live', `${id} still has a live session`);
@@ -364,7 +365,7 @@ export class Launcher {
       return refuseResume('session-live', `${id} still has a live session`);
     }
     const max = this.maxSessions();
-    const running = all.filter((b) => isHeld(b) && b.labels?.includes(LABEL_RUNNING)).length;
+    const running = all.filter((b) => isHeld(b) && usesSlot(b)).length;
     if (running >= max) {
       return refuseResume('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
     }
@@ -428,6 +429,11 @@ const TAKEOVER_WAITING: readonly string[] = [LABEL_NEEDS_INPUT, LABEL_FAILED, LA
 
 function isHeld(b: Issue): boolean {
   return b.status !== 'closed' && (b.labels ?? []).some(isDispatchLabel);
+}
+
+/** Counts against `maxSessions` (matching the model's `usesSlot`, src/dispatch/model/dispatch.ts): only a bead with a live or resumed session does — `dispatch-running` or `dispatch-retrying`. */
+function usesSlot(b: Issue): boolean {
+  return (b.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING);
 }
 
 function refuse(reason: LaunchRefusal, message: string): LaunchResult {

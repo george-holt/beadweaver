@@ -18,6 +18,7 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  LABEL_VERIFYING,
   META_DISPATCH_SESSION,
   META_FAILURE_REASON,
   META_SESSION_ID,
@@ -80,7 +81,7 @@ export type SetAsideResult =
 export const DEFER_UNTIL = /^(\d{4}-\d{2}-\d{2}|\+\d+[dhw])?$/;
 
 /** Held states the system still works on: only the human's states can be set aside. */
-const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_MERGING, LABEL_CLEANUP_PENDING];
+const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING, LABEL_CLEANUP_PENDING];
 
 export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string };
 
@@ -128,7 +129,7 @@ export class DispatchActions {
     return this.deps.launcher.relaunch(id);
   }
 
-  /** What Answer questions… shows (bw-rdcs.8): the session's question for a bead waiting on one, the verify failure for a failed bead; undefined for any other. */
+  /** What Input needed… shows (bw-rdcs.8): the session's question for a bead waiting on one, the verify failure for a failed bead; undefined for any other. */
   async question(id: string): Promise<{ kind: 'question' | 'verify'; text: string } | undefined> {
     const issue = await this.deps.backend.show(id);
     const labels = issue.labels ?? [];
@@ -149,7 +150,7 @@ export class DispatchActions {
     return undefined;
   }
 
-  /** Answer questions…: resume the bead's own session with the answer, then record the answer in its notes. */
+  /** Input needed…: resume the bead's own session with the answer, then record the answer in its notes. */
   async answer(id: string, text: string): Promise<ResumeResult> {
     const r = await this.deps.launcher.resume(id, 'answer', text.trim());
     if (r.resumed) {

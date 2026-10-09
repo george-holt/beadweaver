@@ -280,6 +280,50 @@ suite('verifyFinishedSession', () => {
     assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
   });
 
+  test('bw-vczt.2: dispatch-verifying is added before dispatch-running is removed, then swapped for the result label; never zero dispatch-* labels, exactly one after each swap settles', async () => {
+    const issue = bead(['dispatch-running'], { outcome: 'blocked', summary: 'stuck' });
+    const backend = backendOf(issue);
+    const steps: string[] = [];
+    const dispatchLabelCount = () => (issue.labels ?? []).filter((x) => x.startsWith('dispatch-')).length;
+    const recording: VerifyBackend = {
+      ...backend,
+      async addLabel(id, l) {
+        await backend.addLabel(id, l);
+        steps.push(`+${l}`);
+      },
+      async removeLabel(id, l) {
+        assert.ok(dispatchLabelCount() >= 2, `removed ${l} while carrying fewer than 2 dispatch-* labels: ${issue.labels}`);
+        await backend.removeLabel(id, l);
+        steps.push(`-${l}`);
+        assert.strictEqual(dispatchLabelCount(), 1, `after -${l}: ${issue.labels}`);
+      },
+    };
+    const r = await verifyFinishedSession('bw-x', recording, () => ws, ['npm test']);
+    assert.strictEqual(r?.label, 'dispatch-failed');
+    assert.deepStrictEqual(steps, ['+dispatch-verifying', '-dispatch-running', '+dispatch-failed', '-dispatch-verifying']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+  });
+
+  test('bw-vczt.2: the same swap from dispatch-retrying', async () => {
+    const issue = bead(['dispatch-retrying'], { outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]' });
+    const steps: string[] = [];
+    const backend = backendOf(issue);
+    const recording: VerifyBackend = {
+      ...backend,
+      async addLabel(id, l) {
+        await backend.addLabel(id, l);
+        steps.push(`+${l}`);
+      },
+      async removeLabel(id, l) {
+        await backend.removeLabel(id, l);
+        steps.push(`-${l}`);
+      },
+    };
+    const r = await verifyFinishedSession('bw-x', recording, () => passingWs, ['npm test']);
+    assert.strictEqual(r?.label, 'dispatch-needs-merge');
+    assert.deepStrictEqual(steps, ['+dispatch-verifying', '-dispatch-retrying', '+dispatch-needs-merge', '-dispatch-verifying']);
+  });
+
   for (const label of ['dispatch-human', 'dispatch-needs-merge', 'dispatch-failed', 'dispatch-needs-input']) {
     test(`not dispatch-running (${label}): left alone`, async () => {
       const issue = bead([label], { outcome: 'done' });

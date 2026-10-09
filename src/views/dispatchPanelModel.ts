@@ -7,10 +7,17 @@
  */
 
 import { DispatchItem, DispatchModel, DispatchState, GateName } from '../dispatch/model/dispatch';
+import { VERB_TABLE } from './beadContext';
 import { GraphView, buildGraphView } from './dispatchGraphModel';
 
-/** The held states with no live session: the handoff's "in flight, no session" (§4.1). */
-const HATCHED: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
+/**
+ * The held states with no live session: the handoff's "in flight, no session" (§4.1). Also the
+ * states the slot/bar accounting omitted before bw-dkrz was folded into bw-vczt.2 — queued,
+ * merging and cleanup-pending have no session either (only `dispatch-running`/`dispatch-retrying`
+ * hold a slot), and verifying is the refinery checkout's checks running after the session that
+ * made the branch has already exited.
+ */
+const HATCHED: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'cleanup-pending'];
 const HELD: readonly DispatchState[] = ['in-session', ...HATCHED, 'outside'];
 
 /** The tile label for every state (§4.1 for the held ones). */
@@ -24,6 +31,7 @@ export const STATE_LABEL: Record<DispatchState, string> = {
   outside: 'In progress outside the dispatcher',
   queued: 'Queued',
   retrying: 'Retrying',
+  verifying: 'Verifying',
   merging: 'Merging',
   'cleanup-pending': 'Cleanup pending',
   draft: 'Draft',
@@ -44,6 +52,7 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   outside: 'in progress, but not started by the dispatcher',
   queued: 'slung, waiting for a session slot',
   retrying: 'a check failed; the failure went back to its session',
+  verifying: 'the session has ended; its checks are running before it can merge',
   merging: 'in the merge queue',
   'cleanup-pending': 'merged, but its worktree or branch is still there — needs you',
   draft: 'a draft, not queued until approved',
@@ -429,9 +438,9 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
     case 'session-lost':
       return 'Marked running, but its terminal is gone';
     case 'needs-input':
-      return 'The session stopped to ask a question';
+      return i.why ?? 'The session stopped to ask a question';
     case 'failed':
-      return 'The session ended without finishing; see its handoff';
+      return i.why ?? 'The session ended without finishing; see its handoff';
     case 'awaiting-merge':
       return 'Finished and verified; its branch is waiting for a merge';
     case 'yours':
@@ -442,6 +451,8 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return 'Slung: waiting for a session slot';
     case 'retrying':
       return 'A check failed: the failure was sent back to its session';
+    case 'verifying':
+      return 'The session has ended; its checks are running before it can merge';
     case 'merging':
       return 'In the merge queue';
     case 'cleanup-pending':
@@ -489,33 +500,62 @@ function fixLabel(b: DispatchItem): string | undefined {
   return primary ? `${primary.label}, frees ${b.opens.length}` : undefined;
 }
 
+/** `VERB_TABLE`'s kind, per state, to the inspector's own wording; `attach`'s varies by state (`attachLabel`). */
+const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'attach' | 'viewOutput' | 'openDetails' | 'openDrafts' | 'select'>, string> = {
+  sling: 'Sling now',
+  merge: 'Merge',
+  mergeReview: 'Merge…',
+  openDiff: 'Open diff',
+  sendBack: 'Send back…',
+  handBackToSystem: 'Hand back to system',
+  relaunch: 'Relaunch',
+  answer: 'Input needed…',
+  connect: 'Connect…',
+  setAside: 'Set aside…',
+};
+
+/** `attach` (`beadweaver.takeOverBead`) means something different depending on who already has the bead. */
+function attachLabel(state: DispatchState): string {
+  return state === 'in-session' ? 'Attach to session' : state === 'yours' ? 'Open terminal' : 'Take over';
+}
+
+/** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
+export function verbsOf(i: Pick<DispatchItem, 'state'>): PanelAction[] {
+  return VERB_TABLE.filter((v) => v.states.includes(i.state)).map((v) => ({
+    kind: v.kind,
+    label: v.kind === 'attach' ? attachLabel(i.state) : PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
+  }));
+}
+
+/** Splices `toInsert` right before the first entry of `kind` (or at the end, were it ever absent). */
+function insertBefore(actions: PanelAction[], kind: ActionKind, toInsert: PanelAction): PanelAction[] {
+  const at = actions.findIndex((a) => a.kind === kind);
+  return at === -1 ? [...actions, toInsert] : [...actions.slice(0, at), toInsert, ...actions.slice(at)];
+}
+
+/** View output (bw-eekp): a read-only transcript, ahead of Connect, for a session you cannot currently attach to. */
+const VIEW_OUTPUT: PanelAction = { kind: 'viewOutput', label: 'View output' };
+
 /** The action that names the fix (§4.1 for held beads; the failing gate or first blocker for the rest). */
 function actionsOf(i: DispatchItem): PanelAction[] {
-  const setAside: PanelAction = { kind: 'setAside', label: 'Set aside…' };
-  const takeOver: PanelAction = { kind: 'attach', label: 'Take over' };
-  const connect: PanelAction = { kind: 'connect', label: 'Connect…' };
-  const viewOutput: PanelAction = { kind: 'viewOutput', label: 'View output' };
   switch (i.state) {
     case 'in-session':
-      return [{ kind: 'attach', label: 'Attach to session' }, viewOutput, connect];
     case 'session-lost':
-      return [{ kind: 'relaunch', label: 'Relaunch' }, viewOutput, connect, setAside];
+      return insertBefore(verbsOf(i), 'connect', VIEW_OUTPUT);
     case 'needs-input':
-      return [{ kind: 'answer', label: 'Answer questions…' }, takeOver, connect, setAside];
-    case 'failed':
-      return [{ kind: 'openDetails', label: 'Open handoff' }, { kind: 'answer', label: 'Answer questions…' }, takeOver, connect, setAside];
     case 'awaiting-merge':
-      return [{ kind: 'merge', label: 'Merge' }, { kind: 'mergeReview', label: 'Merge…' }, { kind: 'openDiff', label: 'Open diff' }, { kind: 'sendBack', label: 'Send back…' }, takeOver, connect, setAside];
     case 'yours':
-      return [{ kind: 'handBackToSystem', label: 'Hand back to system' }, { kind: 'attach', label: 'Open terminal' }, setAside];
+    case 'ready':
+      return verbsOf(i);
+    case 'failed':
+      return [{ kind: 'openDetails', label: 'Open handoff' }, ...verbsOf(i)];
     case 'outside':
     case 'queued':
     case 'retrying':
+    case 'verifying':
     case 'merging':
     case 'cleanup-pending':
       return [];
-    case 'ready':
-      return [{ kind: 'sling', label: 'Sling now' }];
     case 'gated': {
       const criteria = i.gates.find((g) => g.gate === 'criteria' && !g.ok);
       const label = i.gates.find((g) => g.gate === 'label' && !g.ok);

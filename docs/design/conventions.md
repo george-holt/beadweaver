@@ -27,10 +27,11 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 | Eligible | open | — | no | yes | dispatcher launches it |
 | Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes or the human reopens it |
 | Queued | in_progress | `dispatch-queued` | yes | no | a session slot frees and the session starts |
-| Running | in_progress | `dispatch-running` | yes | no | session finishes, stalls, times out, or is cancelled; verify runs under this label; a missed exit is caught by [Reconcile](#reconcile-lite-bw-rzuv1) |
-| Retrying | in_progress | `dispatch-retrying` | yes | no | the failure was sent back to the same session; it passes (awaiting merge) or fails again (failed) |
-| Needs input | in_progress | `dispatch-needs-input` | yes | no | human *Answer questions…* (resumes the session → running) or takes over |
-| Failed (stuck) | in_progress | `dispatch-failed` | yes | no | human *Answer questions…* (resumes the session with guidance → running), rewrites the bead and clears the label, or takes over |
+| Running | in_progress | `dispatch-running` | yes | no | session finishes, stalls, times out, or is cancelled, moving to Verifying; a missed exit is caught by [Reconcile](#reconcile-lite-bw-rzuv1) |
+| Retrying | in_progress | `dispatch-retrying` | yes | no | the resumed session finishes, moving to Verifying (then awaiting merge, or failed again) |
+| Verifying | in_progress | `dispatch-verifying` | yes | no | the four verify checks finish; the label swaps to `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` ([Verify](#verify)) |
+| Needs input | in_progress | `dispatch-needs-input` | yes | no | human *Input needed…* (resumes the session → running) or takes over |
+| Failed (stuck) | in_progress | `dispatch-failed` | yes | no | human *Input needed…* (resumes the session with guidance → running), rewrites the bead and clears the label, or takes over |
 | Awaiting merge | in_progress | `dispatch-needs-merge` | yes | no | the human merges (→ merging) or *Send back…* with new instructions (resumes the session → running; verify runs again on exit) |
 | Merging | in_progress | `dispatch-merging` | yes | no | the merge queue squash-merges it, or fails it back to the session (→ retrying, then failed) |
 | Human-owned | in_progress | `dispatch-human` | yes | no | human finishes, or *Hand back to system* (→ running, verify runs on the worktree) or *Set aside…* |
@@ -55,7 +56,7 @@ only when it is stuck or a decision is theirs
   `dispatch-*` label; retry clears any stray one with `dispatch-failed`. If a bead still carries two, the model
   shows one state (deterministic) and flags it as `labelConflict` (bw-rdcs.17).
 - **Needs You** lists the beads waiting on the human: needs input, failed, awaiting merge, session lost,
-  cleanup pending, stale, gate label. Queued, running, retrying and merging are the system's and never appear.
+  cleanup pending, stale, gate label. Queued, running, retrying, verifying and merging are the system's and never appear.
 - **Metadata keys:** `dispatch_session` — the id the launcher chose for the dispatched session
   (`claude --session-id`); nothing clears it before close, because resume needs it. It is deliberately not
   `claude_session_id`, the global hooks' ownership tag (claim stamps it, release clears it, the stop guard
@@ -66,7 +67,7 @@ only when it is stuck or a decision is theirs
 
 **Relaunch (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
 bead that is `dispatch-running` with no live terminal; any other held bead is refused (an answered bead
-is resumed by *Answer questions…*, [Resume and connect](#resume-and-connect-bw-rdcs8)).
+is resumed by *Input needed…*, [Resume and connect](#resume-and-connect-bw-rdcs8)).
 
 *Relaunch* stays interactive (no `-p`), but it is not anonymous: it generates a fresh session id, writes it to
 `dispatch_session` (read back) before the terminal opens, and runs `claude --session-id <id> "/bw-dispatch <id>"`.
@@ -83,9 +84,9 @@ labels and reopened the bead, so a bead the human did not want could be slung ag
 
 | Verb | From | What it does |
 |---|---|---|
-| *Take over* (`takeOverBead`) | Needs input, Failed, Awaiting merge (no terminal needed: the session has ended); Running with a live terminal (focuses it) | Adds `dispatch-human`, removes the other `dispatch-*` label. Refused for Queued, Retrying, Merging and Cleanup pending: the system still has the bead. *Connect…* never changes ownership. |
+| *Take over* (`takeOverBead`) | Needs input, Failed, Awaiting merge (no terminal needed: the session has ended); Running with a live terminal (focuses it) | Adds `dispatch-human`, removes the other `dispatch-*` label. Refused for Queued, Retrying, Verifying, Merging and Cleanup pending: the system still has the bead. *Connect…* never changes ownership. |
 | *Hand back to system* (`handBackToSystemBead`) | Human-owned, with a sling record or `dispatch_session` and a `git_worktree_path` | Adds `dispatch-running`, removes `dispatch-human`, pushes the branch and runs verify on the current worktree (the same path as a session's end, including the verify retry): the bead becomes Awaiting merge, or Failed after its retry. Acts at once, no prompt. A manual `/bead` claim (no sling record) is refused. |
-| *Set aside…* (`setAsideBead`) | Session lost, Needs input, Failed, Awaiting merge, Human-owned (not a live session, not Queued/Retrying/Merging) | The human **must choose**: *Later* runs `bd defer` (status `deferred`, optionally `--until` an ISO date or `+Nd`/`+Nh`/`+Nw`; without a date it is the indefinite icebox) or *Never wanted* runs `bd close` with reason `Won't do: <the human's reason>` (a reason is required). Both remove the `dispatch-*` label and `failure_reason`/`claude_session_id`, append a note and read the bead back. The bead is **never left `open`**, so nothing returns to the queue to be slung again. |
+| *Set aside…* (`setAsideBead`) | Session lost, Needs input, Failed, Awaiting merge, Human-owned (not a live session, not Queued/Retrying/Verifying/Merging) | The human **must choose**: *Later* runs `bd defer` (status `deferred`, optionally `--until` an ISO date or `+Nd`/`+Nh`/`+Nw`; without a date it is the indefinite icebox) or *Never wanted* runs `bd close` with reason `Won't do: <the human's reason>` (a reason is required). Both remove the `dispatch-*` label and `failure_reason`/`claude_session_id`, append a note and read the bead back. The bead is **never left `open`**, so nothing returns to the queue to be slung again. |
 
 **Branch and worktree on Set aside.** Nothing is deleted: the bead's branch and worktree may hold unmerged work. *Later* keeps
 both for when the bead is slung again; *Never wanted* leaves them in place, unmerged, and the bead's note names them so the
@@ -150,8 +151,9 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
 
 - **Launch** (`beadweaver.launchBead`), in this order: re-read `bd ready` and `bd list`; refuse
   `not-ready` if the bead is not in `bd ready`; run `checkEligibility` on the bead
-  (refuse `ineligible`, naming every reason); refuse `cap` if the beads labelled `dispatch-running`
-  number `beadweaver.lite.maxSessions` (default 30) or more. Then the **dispatcher owns the bead from
+  (refuse `ineligible`, naming every reason); refuse `cap` if the beads labelled `dispatch-running` or
+  `dispatch-retrying` (the two that hold a session slot, matching the model's `usesSlot`) number
+  `beadweaver.lite.maxSessions` (default 30) or more. Then the **dispatcher owns the bead from
   sling** (bw-rdcs.2; the session never claims or releases): create `bead/<id>` and the worktree
   `.beads/worktrees/<id>` (the global hooks' names, cut from `master` else `main`; reused if they
   exist); write `dispatch-running`; set status `in_progress`; record metadata `git_branch`,
@@ -166,7 +168,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   ended — no shell integration or closed terminal is involved. The extension then **pushes the bead
   branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a failed push is
   shown as a warning and does not skip verify) and then runs [verify](#verify). The branch is pushed
-  after every session exit. The launch, a retry, *Answer questions…* and *Send back…* run in the background; only *Relaunch* of a session-lost bead and *Connect…* open a terminal.
+  after every session exit. The launch, a retry, *Input needed…* and *Send back…* run in the background; only *Relaunch* of a session-lost bead and *Connect…* open a terminal.
 - **The handoff script travels with the extension, not the repo (bw-rdcs.16; supersedes bw-mgcq).** A worktree of
   any repo other than Beadweaver has no `scripts/dispatch/handoff.js`, so the launch resolves the script inside the
   running extension (`<extension>/scripts/dispatch/handoff.js`, packaged by the `!scripts/dispatch/handoff.js` line
@@ -203,7 +205,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
 - **Takeover** (`beadweaver.takeOverBead`): needs a dispatch-* label. A bead waiting on the human (needs input,
   failed, awaiting merge) needs no terminal; a `dispatch-running` bead needs a live session terminal (the extension
   only knows terminals it opened this window) and focuses it. Adds `dispatch-human`, then removes the other
-  `dispatch-*` labels; Queued, Retrying, Merging and Cleanup-pending beads are refused. Only `dispatch-running`
+  `dispatch-*` labels; Queued, Retrying, Verifying, Merging and Cleanup-pending beads are refused. Only `dispatch-running`
   counts towards the cap, so a taken-over bead frees its slot. The way back is *Hand back to system*
   ([Ownership verbs](#ownership-verbs-take-over-hand-back-to-system-and-set-aside-bw-rdcs9)).
 
@@ -318,6 +320,11 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   `ok`, `detail`, and for rerun the per-command exit code and counts). The new label is added
   before the old `dispatch-*` label is removed, so the bead is never outside a held state, and the
   bead is re-read: a result or label set that did not stick throws.
+- **Verifying (bw-vczt.2).** Before the checks run, `verifyFinishedSession` adds `dispatch-verifying`
+  and removes `dispatch-running`/`dispatch-retrying` (add before remove); the model shows this as
+  Verifying (beaker). `verifyBead`'s own swap then removes it along with every other stray
+  `dispatch-*` label when it adds the outcome label — the same generic step as always, needing no
+  special case for the new label.
 
 ### Resume and connect (bw-rdcs.8)
 
@@ -326,12 +333,12 @@ dispatch bar, Needs You; each is offered in the states below, enforced by `BEAD_
 
 | Verb | Offered in | What it does |
 |---|---|---|
-| *Answer questions…* (`answerQuestion`) | Needs input, Failed | Shows the session's `question` (or the verify failure), takes the answer, resumes the recorded session with it; the bead goes to `dispatch-running`. The answer is appended to the notes (read back). |
+| *Input needed…* (`answerQuestion`) | Needs input, Failed | Shows the session's `question` (or the verify failure), takes the answer, resumes the recorded session with it; the bead goes to `dispatch-running`. The answer is appended to the notes (read back). |
 | *Send back…* (`sendBackBead`) | Awaiting merge | Takes new instructions and resumes the session with them; the bead goes `dispatch-needs-merge` → `dispatch-running`, so verify runs again when the session exits. Instructions are noted too. |
 | *View output* (`viewOutputBead`) | In session, Session lost, Retrying (needs a `dispatch_session`) | Opens a read-only virtual document of the session transcript `<claude config dir>/projects/<worktree path, non-alphanumerics as `-`>/<dispatch_session>.jsonl`, one line per event (time, tool, its command or file, a short result, assistant text). It follows the file while the session runs, shows `waiting on <tool>` for a tool call with no result yet and `no activity for N min` after 5 quiet minutes. Starts no process and opens no terminal; changes nothing (bw-eekp). |
 | *Connect…* (`connectBead`) | In session, Session lost, Needs input, Failed, Awaiting merge, Retrying | Opens `claude --resume <dispatch_session>` in a visible terminal in the worktree. Changes **no** label or status and is not a session: closing that terminal triggers no push or verify. **Refused while a live session is attributed to the bead** (a second process on the same transcript interleaves two conversations); the refusal names *View output*. Available once the session has ended (bw-eekp). |
 
-*Answer questions…* and *Send back…* are `Launcher.resume`, which uses the retry mechanism ([Retry](#retry-bw-rdcs5)): background `claude -p
+*Input needed…* and *Send back…* are `Launcher.resume`, which uses the retry mechanism ([Retry](#retry-bw-rdcs5)): background `claude -p
 <permission flags> --resume <dispatch_session> "<prompt>"` in `git_worktree_path`, running label added before the old one is removed
 (restored if the process cannot start). The user's text reaches the command line only through the same `inert` character filter as a retry
 (letters, digits and ` .,:;_/()=+@#-`; quotes, `$`, backticks, pipes, redirects and newlines are dropped; at most 1500 characters), with the
@@ -394,7 +401,7 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 | rule | durable facts | next state | mode |
 |---|---|---|---|
 | R1 `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not closed; no live session; no session end in flight; not live for at least the grace; `outcome` is `done`, `blocked` or `needs-input`; the handoff is fresh: `handoff_at` >= `dispatch_started_at` (or, for a bead with no `dispatch_started_at`, no `verify` key, or `handoff_at` >= the `verify` record's `at`; an unparseable record is stale); `git_worktree_path` set | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` | auto |
-| R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `needs-input`, `failed`, `needs-merge`, `merging`, `queued`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
+| R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `verifying`, `needs-input`, `failed`, `needs-merge`, `merging`, `queued`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
 | (anything else) | e.g. running or retrying, not live, no handoff or a stale one (written before the session started) | none; the reason is logged (`session ended without a fresh handoff`, which bw-rzuv.3 turns into an offer; `within grace`, `live session`, `verify in flight`) | skip |
 
 `dispatch-human` is the human's: no rule touches a bead carrying it (an open bead with only `dispatch-human` is
@@ -455,7 +462,7 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   non-variadic, so they also close the variadic `--disallowedTools` list before `--session-id`/`--resume` and the prompt.
   The `{permissions}` placeholder of `sessionCommand` carries them too.
 - `beadweaver.lite.sessionCommand` receives the flags only where it contains `{permissions}`.
-- Answer questions… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)), as
+- Input needed… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)), as
   does a verify retry; the interactive *Connect…* terminal carries none (a human is attached there). An interactive
   *Relaunch* gets the rules without an ask config, so it asks in its own terminal.
 

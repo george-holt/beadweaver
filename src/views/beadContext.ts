@@ -1,4 +1,5 @@
 import type { DispatchState } from '../dispatch/model/dispatch';
+import type { ActionKind } from './dispatchPanelModel';
 import { esc } from './html';
 
 /**
@@ -36,26 +37,60 @@ export interface BeadMenuItem {
   states?: readonly DispatchState[];
 }
 
+export interface VerbSpec {
+  command: string;
+  kind: ActionKind;
+  /** The states this verb is offered in (the epic's "Verb contract per state", bw-vczt). */
+  states: readonly DispatchState[];
+}
+
 /**
- * The menu, in order. States follow the bead panel's named-fix actions (`actionsOf` in dispatchPanelModel.ts) and the
- * Needs-you and Sessions tree menus in package.json, so a bead is offered here what it is offered there.
- * package.json's `webview/context` `when` clauses must list the same states (tested).
+ * The lifecycle verbs shared by this menu and the inspector's buttons (`actionsOf` in
+ * dispatchPanelModel.ts), one source for which states offer which verb (tested equal, by state —
+ * not by order: the menu groups by habit, the inspector puts the primary verb first, and those two
+ * orders differ by design, matching this table's declaration order).
+ *
+ * Not here, because the two surfaces genuinely differ on purpose: `beadweaver.approveDraft` (this
+ * menu approves at once; the inspector's draft button opens Drafts for the bulk-review flow),
+ * `beadweaver.viewOutputBead` (bw-eekp: also offered on `retrying` in this menu, which the
+ * inspector's primary-button list leaves out) and `beadweaver.openBead`/`copyBeadId` (always
+ * offered, not state-gated, so they are not "a verb per state"). A state with no entry at all here
+ * (queued, verifying, merging, cleanup pending, outside, gated, waiting, draft) offers no shared
+ * lifecycle verb, matching the handoff's menu table; the inspector still gives most of those a
+ * bespoke, non-shared informational button (open details, select a blocker, …), and `retrying`'s
+ * own asymmetry (Connect in this menu, nothing in the inspector) predates this table.
+ */
+export const VERB_TABLE: readonly VerbSpec[] = [
+  { command: 'beadweaver.launchBead', kind: 'sling', states: ['ready'] },
+  { command: 'beadweaver.mergeBead', kind: 'merge', states: ['awaiting-merge'] },
+  { command: 'beadweaver.mergeReviewBead', kind: 'mergeReview', states: ['awaiting-merge'] },
+  { command: 'beadweaver.diffBead', kind: 'openDiff', states: ['awaiting-merge'] },
+  { command: 'beadweaver.sendBackBead', kind: 'sendBack', states: ['awaiting-merge'] },
+  { command: 'beadweaver.handBackToSystemBead', kind: 'handBackToSystem', states: ['yours'] },
+  { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
+  { command: 'beadweaver.answerQuestion', kind: 'answer', states: ['needs-input', 'failed'] },
+  { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['in-session', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
+  { command: 'beadweaver.connectBead', kind: 'connect', states: ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
+  { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
+];
+
+/** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Connect, in both this menu and the inspector. */
+const CONNECT_INDEX = VERB_TABLE.findIndex((v) => v.kind === 'connect');
+
+/**
+ * The menu. `VERB_TABLE`'s lifecycle verbs, plus the always-offered `openBead`/`copyBeadId` and two
+ * bespoke, state-gated items deliberately not shared with the inspector (see `VERB_TABLE`):
+ * `approveDraft` (this menu approves at once; the inspector's draft button opens Drafts) and
+ * `viewOutputBead` (bw-eekp: also offered on `retrying` here, which the inspector's primary-button
+ * list omits). The Needs-you and Sessions tree menus in package.json, and its `webview/context`
+ * `when` clauses, must list the same states (tested).
  */
 export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.openBead' },
   { command: 'beadweaver.copyBeadId' },
-  { command: 'beadweaver.launchBead', states: ['ready'] },
-  { command: 'beadweaver.mergeBead', states: ['awaiting-merge'] },
-  { command: 'beadweaver.mergeReviewBead', states: ['awaiting-merge'] },
-  { command: 'beadweaver.takeOverBead', states: ['in-session', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
-  { command: 'beadweaver.relaunchBead', states: ['session-lost'] },
-  { command: 'beadweaver.answerQuestion', states: ['needs-input', 'failed'] },
-  { command: 'beadweaver.diffBead', states: ['awaiting-merge'] },
-  { command: 'beadweaver.sendBackBead', states: ['awaiting-merge'] },
+  ...VERB_TABLE.slice(0, CONNECT_INDEX).map((v): BeadMenuItem => ({ command: v.command, states: v.states })),
   { command: 'beadweaver.viewOutputBead', states: ['in-session', 'session-lost', 'retrying'] },
-  { command: 'beadweaver.connectBead', states: ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
-  { command: 'beadweaver.handBackToSystemBead', states: ['yours'] },
-  { command: 'beadweaver.setAsideBead', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'] },
+  ...VERB_TABLE.slice(CONNECT_INDEX).map((v): BeadMenuItem => ({ command: v.command, states: v.states })),
   { command: 'beadweaver.approveDraft', states: ['draft'] },
 ];
 

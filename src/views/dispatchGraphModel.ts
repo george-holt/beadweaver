@@ -206,9 +206,11 @@ function captionOf(i: DispatchItem): string {
     case 'outside':
       return '◌ NOT DISPATCHED';
     case 'queued':
-      return '● QUEUED';
+      return '◌ QUEUED';
     case 'retrying':
       return '● RETRYING';
+    case 'verifying':
+      return '● VERIFYING';
     case 'merging':
       return '● MERGING';
     case 'cleanup-pending':

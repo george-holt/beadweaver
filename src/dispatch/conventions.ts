@@ -11,6 +11,8 @@ export const PLAN_DRAFT_COMMAND = 'bw-plan-epic-draft';
 export const LABEL_DRAFT = 'draft';
 
 export const LABEL_RUNNING = 'dispatch-running';
+/** The refinery checkout's verify checks are running, after the session that produced the branch has exited (rev-4 §4; bw-vczt.2). */
+export const LABEL_VERIFYING = 'dispatch-verifying';
 export const LABEL_NEEDS_INPUT = 'dispatch-needs-input';
 export const LABEL_FAILED = 'dispatch-failed';
 export const LABEL_NEEDS_MERGE = 'dispatch-needs-merge';
@@ -26,6 +28,7 @@ export const LABEL_CLEANUP_PENDING = 'dispatch-cleanup-pending';
 
 export const DISPATCH_LABELS = [
   LABEL_RUNNING,
+  LABEL_VERIFYING,
   LABEL_NEEDS_INPUT,
   LABEL_FAILED,
   LABEL_NEEDS_MERGE,

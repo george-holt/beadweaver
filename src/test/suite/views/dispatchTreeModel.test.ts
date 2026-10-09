@@ -102,7 +102,7 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('sling'), model().queue);
   });
 
-  test('take over offers a live session and the beads waiting on the human (question, stuck, ready to merge); relaunch only session-lost ones (an answered bead is resumed by Answer questions…, bw-rdcs.8)', () => {
+  test('take over offers a live session and the beads waiting on the human (question, stuck, ready to merge); relaunch only session-lost ones (an answered bead is resumed by Input needed…, bw-rdcs.8)', () => {
     assert.deepStrictEqual(ids('attach'), ['bw-run', 'bw-input', 'bw-fail', 'bw-merge']);
     assert.deepStrictEqual(ids('relaunch'), ['bw-lost']);
   });

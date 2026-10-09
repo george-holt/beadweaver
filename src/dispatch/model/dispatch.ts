@@ -20,7 +20,9 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  LABEL_VERIFYING,
   META_MERGED_UNVERIFIED,
+  META_VERIFY,
 } from '../conventions';
 import { computeFixPreview, computeGraph } from './graph';
 
@@ -58,6 +60,7 @@ export const STATES = [
   'outside',
   'queued',
   'retrying',
+  'verifying',
   'merging',
   'cleanup-pending',
   'draft',
@@ -69,11 +72,14 @@ export const STATES = [
 export type DispatchState = (typeof STATES)[number];
 
 /** Held: someone or something owns the bead's work. */
-const HELD: ReadonlySet<DispatchState> = new Set(['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'merging']);
+const HELD: ReadonlySet<DispatchState> = new Set([
+  'in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging',
+]);
 /** The §4.1 "hatched" states: held, but not in a live session. Stale applies to these. */
 const HATCHED: ReadonlySet<DispatchState> = new Set(['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours']);
 
 const LABEL_STATE: Record<string, DispatchState> = {
+  [LABEL_VERIFYING]: 'verifying',
   [LABEL_NEEDS_INPUT]: 'needs-input',
   [LABEL_FAILED]: 'failed',
   [LABEL_NEEDS_MERGE]: 'awaiting-merge',
@@ -82,6 +88,71 @@ const LABEL_STATE: Record<string, DispatchState> = {
   [LABEL_RETRYING]: 'retrying',
   [LABEL_MERGING]: 'merging',
 };
+
+/** rev-4 §1: how much attention a card needs. */
+export type Attention = 'act' | 'glance' | 'ignore';
+/** rev-4 §2 ledger row: the legend chip (and graph lane) a state belongs to. */
+export type Group = 'you' | 'system' | 'queue' | 'yours' | 'ready' | 'blocked' | 'plan';
+
+/**
+ * The base attention/group per state (rev-4 §1 "Attention levels" and the ledger row's legend
+ * chips), before the stale/stalled/merged-unverified overrides `attentionGroupOf` applies. A
+ * `Record` over `DispatchState` so a new state fails the build here, not silently.
+ *
+ * Two states have no rev-4 table entry and so are a judgement call, documented where made:
+ * `outside` (a human already has it by hand, same as `yours`) and `deferred` (parked, same as a
+ * blocked bead).
+ */
+const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Group }> = {
+  'in-session': { attention: 'glance', group: 'system' },
+  'session-lost': { attention: 'act', group: 'you' },
+  'needs-input': { attention: 'act', group: 'you' },
+  failed: { attention: 'act', group: 'you' },
+  'awaiting-merge': { attention: 'act', group: 'you' },
+  yours: { attention: 'glance', group: 'yours' },
+  outside: { attention: 'glance', group: 'yours' },
+  queued: { attention: 'glance', group: 'queue' },
+  retrying: { attention: 'glance', group: 'system' },
+  verifying: { attention: 'glance', group: 'system' },
+  merging: { attention: 'glance', group: 'system' },
+  'cleanup-pending': { attention: 'act', group: 'you' },
+  draft: { attention: 'ignore', group: 'plan' },
+  deferred: { attention: 'ignore', group: 'blocked' },
+  waiting: { attention: 'ignore', group: 'blocked' },
+  gated: { attention: 'ignore', group: 'plan' },
+  ready: { attention: 'ignore', group: 'ready' },
+};
+
+/**
+ * `ATTENTION_GROUP`, with the three overrides that move a bead into Needs you regardless of its
+ * state (rev-4 §1: "Stale `yours` moves out of Yours and into Needs you, so it is counted once";
+ * `running+stalled` and `merged-unverified` are Act-now the same way).
+ */
+function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: boolean; mergedUnverified: boolean }): { attention: Attention; group: Group } {
+  if (i.mergedUnverified || (i.state === 'in-session' && i.stalled) || (i.state === 'yours' && i.stale)) {
+    return { attention: 'act', group: 'you' };
+  }
+  return ATTENTION_GROUP[i.state];
+}
+
+/** The `reason`/metadata `verify` text to show for a needs-input or failed bead (rev-4 §2 inspector "why"): the
+ * session's question, or the verify failure, already computed and stored by `verifyBead`. Undefined for any other
+ * state, or when the bead has no (or an unparseable) verify record. */
+function whyOf(state: DispatchState, metadata: Record<string, unknown> | undefined): string | undefined {
+  if (state !== 'needs-input' && state !== 'failed') {
+    return undefined;
+  }
+  const raw = metadata?.[META_VERIFY];
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    return undefined;
+  }
+  try {
+    const reason = (JSON.parse(raw) as { reason?: unknown }).reason;
+    return typeof reason === 'string' && reason.trim() !== '' ? reason.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export type GateName = 'deps' | 'label' | 'criteria';
 
@@ -103,6 +174,18 @@ export interface DispatchItem {
   priorityFrom?: string;
   epicId?: string;
   state: DispatchState;
+  /** rev-4 §1 "Attention levels": act now, glance, or ignore. */
+  attention: Attention;
+  /** rev-4 §2 ledger row: the legend chip this bead's card belongs to. */
+  group: Group;
+  /**
+   * rev-4 §2 "Columns by depth": 0 (Ready or In flight), 1 (Next: every blocker is depth 0) or 2
+   * (Later, 2+). From `GraphMetrics.depth`; 0 for a held bead, since the graph has no blockers to
+   * measure for one.
+   */
+  depth: number;
+  /** The session's question (needs-input) or the verify failure (failed), from the `verify` metadata record; unset otherwise, or with no usable record. */
+  why?: string;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session`. */
   working: boolean;
   /** The bead carries more than one `dispatch-*` label (a convention violation): all of them, sorted. The state shown is still one, deterministically. Unset otherwise. */
@@ -251,13 +334,18 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   const items: DispatchItem[] = open.map((i) => {
     // The graph covers open beads only: a closed bead (cleanup pending) has no dependents to free.
     const closed = i.status === 'closed';
-    const g = graph.get(i.id) ?? { unmet: [], wait: 0, tier: 0, blockerCount: 0, unblocks: [], unblockCount: 0, effectivePriority: i.priority };
+    const g = graph.get(i.id) ?? { unmet: [], wait: 0, tier: 0, blockerCount: 0, unblocks: [], unblockCount: 0, effectivePriority: i.priority, depth: 0 };
     const preview = closed ? { opens: [], advances: [] } : computeFixPreview(issues, (id) => heldState.has(id), i.id);
     const gates = heldState.has(i.id) || i.status === 'closed' ? [] : gatesOf(i, g.unmet, prefs.gateLabels);
     const failed = gates.find((x) => !x.ok);
     const state = heldState.get(i.id) ?? (i.status === 'closed' ? 'cleanup-pending' : openStateOf(i, gates, g.unmet.length > 0));
     const created = i.createdAt ? Date.parse(i.createdAt) : NaN;
     const touched = Date.parse(i.updatedAt ?? i.createdAt ?? '');
+    const stale = HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS;
+    const stalled = state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false);
+    const mergedUnverified = hasMergedUnverified(i);
+    const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified });
+    const why = whyOf(state, i.metadata);
     return {
       id: i.id,
       title: i.title,
@@ -267,12 +355,16 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       priorityFrom: g.priorityFrom,
       epicId: epicOf(i),
       state,
+      attention,
+      group,
+      depth: g.depth,
+      ...(why !== undefined ? { why } : {}),
       working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),
-      stale: HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS,
-      stalled: state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false),
-      mergedUnverified: hasMergedUnverified(i),
+      stale,
+      stalled,
+      mergedUnverified,
       gates,
       firstFailedGate: failed?.gate,
       gateLabels: (i.labels ?? []).filter((l) => prefs.gateLabels.includes(l)),
@@ -364,6 +456,11 @@ function heldStateOf(i: Issue, live: ReadonlySet<string>): DispatchState | undef
     return undefined;
   }
   const labels = i.labels ?? [];
+  // Checked before LABEL_RUNNING/LABEL_RETRYING: verifyFinishedSession adds dispatch-verifying before removing
+  // either, so the two can briefly coexist, and verifying is what should show.
+  if (labels.includes(LABEL_VERIFYING)) {
+    return 'verifying';
+  }
   if (labels.includes(LABEL_RUNNING)) {
     return live.has(i.id) ? 'in-session' : 'session-lost';
   }

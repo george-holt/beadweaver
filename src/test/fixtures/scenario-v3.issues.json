@@ -1,0 +1,842 @@
+[
+  {
+    "id": "bw-acct",
+    "title": "Accounts and sign-in",
+    "status": "open",
+    "priority": 1,
+    "issueType": "epic",
+    "createdAt": "2026-09-27T15:00:00Z",
+    "updatedAt": "2026-10-06T14:00:00Z",
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.1",
+    "title": "Password hashing with argon2",
+    "status": "closed",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.2",
+    "title": "Sign-up form validation",
+    "status": "closed",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.3",
+    "title": "Email verification links",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-running"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.4",
+    "title": "Rate-limit failed sign-ins",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-retrying"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.5",
+    "title": "Session timeout policy",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-needs-input"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.6",
+    "title": "Remember-me cookie",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-needs-merge"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.7",
+    "title": "Account deletion flow",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-queued"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.8",
+    "title": "Two-factor setup screen",
+    "status": "open",
+    "priority": 1,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.9",
+    "title": "Audit log for sign-ins",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.10",
+    "title": "Lockout notification email",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-acct.11",
+    "title": "Resend verification email",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-acct.3",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-acct.12",
+    "title": "Idle-session warning banner",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-acct.5",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-acct.13",
+    "title": "Sign-in settings page",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-acct.11",
+        "type": "blocks"
+      },
+      {
+        "dependsOnId": "bw-acct.6",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-acct.14",
+    "title": "SSO with SAML",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-acct",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep",
+    "title": "Reporting exports",
+    "status": "open",
+    "priority": 2,
+    "issueType": "epic",
+    "createdAt": "2026-09-27T15:00:00Z",
+    "updatedAt": "2026-10-06T14:00:00Z",
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.1",
+    "title": "CSV writer",
+    "status": "closed",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.2",
+    "title": "Excel export",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-running"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.3",
+    "title": "Scheduled report emails",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-failed"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.4",
+    "title": "Column picker for exports",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-merging"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.5",
+    "title": "PDF export",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-running"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.6",
+    "title": "Export file naming",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-human"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.7",
+    "title": "Export progress indicator",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-queued"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.8",
+    "title": "Date-range filter",
+    "status": "open",
+    "priority": 1,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.9",
+    "title": "Export history list",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.10",
+    "title": "Timezone handling in exports",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.11",
+    "title": "Large export streaming",
+    "status": "open",
+    "priority": 3,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.12",
+    "title": "Export permissions check",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.13",
+    "title": "Report email unsubscribe",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-rep.3",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-rep.14",
+    "title": "Saved column presets",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-rep.4",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-rep.15",
+    "title": "Download link expiry",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-rep.6",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-rep.16",
+    "title": "Unsubscribe audit trail",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-rep.13",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-rep.17",
+    "title": "Export format chooser",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-rep.2",
+        "type": "blocks"
+      },
+      {
+        "dependsOnId": "bw-rep.5",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-rep.18",
+    "title": "Branded report templates",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "needs-design"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.19",
+    "title": "Export to Google Sheets",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "dependencies": []
+  },
+  {
+    "id": "bw-rep.20",
+    "title": "JSON export",
+    "status": "closed",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-rep",
+    "labels": [
+      "dispatch-cleanup-pending"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch",
+    "title": "Search",
+    "status": "open",
+    "priority": 2,
+    "issueType": "epic",
+    "createdAt": "2026-09-27T15:00:00Z",
+    "updatedAt": "2026-10-06T14:00:00Z",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.1",
+    "title": "Search index schema",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-01T15:00:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "dispatch-human"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.2",
+    "title": "Tokenizer for CJK text",
+    "status": "in_progress",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.3",
+    "title": "Search box component",
+    "status": "open",
+    "priority": 1,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.4",
+    "title": "Result highlighting",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.5",
+    "title": "Search keyboard shortcuts",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.6",
+    "title": "Recent searches",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.7",
+    "title": "Empty-result suggestions",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.8",
+    "title": "Search analytics events",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.9",
+    "title": "Search result pagination",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.10",
+    "title": "Reindex on schema change",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-srch.1",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-srch.11",
+    "title": "Language detection",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-srch.2",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-srch.12",
+    "title": "Incremental indexing",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-srch.10",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-srch.13",
+    "title": "Per-language ranking",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-srch.11",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-srch.14",
+    "title": "Search filters sidebar",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "needs-design"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.15",
+    "title": "Fuzzy matching",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.16",
+    "title": "Synonyms",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.17",
+    "title": "Voice search",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": []
+  },
+  {
+    "id": "bw-srch.18",
+    "title": "Search in attachments",
+    "status": "deferred",
+    "priority": 2,
+    "issueType": "task",
+    "parent": "bw-srch",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-misc.1",
+    "title": "Upgrade the test runner",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-misc.2",
+    "title": "Fix flaky clock test",
+    "status": "open",
+    "priority": 1,
+    "issueType": "task",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-misc.3",
+    "title": "Lint rule for unused exports",
+    "status": "open",
+    "priority": 3,
+    "issueType": "task",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-misc.4",
+    "title": "README quick start",
+    "status": "open",
+    "priority": 3,
+    "issueType": "task",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": []
+  },
+  {
+    "id": "bw-misc.5",
+    "title": "Telemetry opt-in",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "dependencies": []
+  },
+  {
+    "id": "bw-misc.6",
+    "title": "Remove old test runner config",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-misc.1",
+        "type": "blocks"
+      }
+    ]
+  },
+  {
+    "id": "bw-misc.7",
+    "title": "Deleted-account data purge job",
+    "status": "open",
+    "priority": 2,
+    "issueType": "task",
+    "createdAt": "2026-09-30T15:00:00Z",
+    "updatedAt": "2026-10-06T13:30:00Z",
+    "acceptanceCriteria": "Acceptance criteria for the scenario fixture.",
+    "dependencies": [
+      {
+        "dependsOnId": "bw-acct.7",
+        "type": "blocks"
+      }
+    ]
+  }
+]
