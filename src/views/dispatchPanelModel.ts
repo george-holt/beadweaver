@@ -6,9 +6,9 @@
  * can import its types.
  */
 
-import { DispatchItem, DispatchModel, DispatchState, GateName } from '../dispatch/model/dispatch';
+import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group } from '../dispatch/model/dispatch';
 import { VERB_TABLE } from './beadContext';
-import { GraphView, buildGraphView } from './dispatchGraphModel';
+import { LanesView, buildLanesView } from './dispatchGraphModel';
 
 /**
  * The held states with no live session: the handoff's "in flight, no session" (§4.1). Also the
@@ -243,20 +243,39 @@ export interface PlannerView {
 
 export const CANDIDATE_LIMIT = 18;
 
+/** A legend chip (rev-4 §2 ledger row): a group, its count, and the attention level it is drawn at. */
+export interface LedgerChip {
+  group: Group;
+  label: string;
+  count: number;
+  attention: Attention;
+}
+
+const CHIPS: ReadonlyArray<{ group: Group; label: string; attention: Attention }> = [
+  { group: 'you', label: 'Needs you', attention: 'act' },
+  { group: 'system', label: 'System working', attention: 'glance' },
+  { group: 'queue', label: 'Queued', attention: 'glance' },
+  { group: 'yours', label: 'Yours', attention: 'glance' },
+  { group: 'ready', label: 'Ready', attention: 'ignore' },
+  { group: 'blocked', label: 'Blocked', attention: 'ignore' },
+  { group: 'plan', label: 'Needs planning', attention: 'ignore' },
+];
+
 export interface DispatchView {
   bar: BarView;
   slots: { cap: number; used: number; free: number; cells: SlotCell[] };
   held: HeldCell[];
-  headline: string;
-  heldLine: string;
-  gatedBreakdown: { criteria: number; label: number };
+  /** rev-4 §2 ledger row: the seven legend chips, each drawn at its attention level. */
+  chips: LedgerChip[];
+  /** The Sessions n/limit count chip (and the sidebar strip's count). */
+  sessions: { used: number; limit: number };
   epics: EpicRow[];
   epicMap: EpicCard[];
   /** The epic the cockpit is focused on (the store's `focusEpicId`), if it is still an open epic. */
   focusEpicId?: string;
   beads: BeadRow[];
-  /** The bead graph for the focused epic (or the No-epic scope), with the selected bead's unblock path. */
-  graph: GraphView;
+  /** The canvas: a lane per epic then No epic, or the focused epic alone, with the selected bead's unblock path. */
+  lanes: LanesView;
   planner: PlannerView;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
   ids: string[];
@@ -334,20 +353,13 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     },
     slots: { cap: ledger.cap, used: ledger.slotsUsed, free: idle, cells },
     held,
-    headline: `${idle} of ${ledger.cap} session slots idle · ${ledger.byState.ready} eligible beads not started`,
-    heldLine:
-      heldNoSession === 0
-        ? 'No held beads without a session'
-        : `${heldNoSession} held with no session${stale > 0 ? ` · ${stale} stale` : ''}`,
-    gatedBreakdown: {
-      criteria: model.items.filter((i) => i.state === 'gated' && i.gates.some((g) => g.gate === 'criteria' && !g.ok)).length,
-      label: model.items.filter((i) => i.state === 'gated' && i.gates.some((g) => g.gate === 'label' && !g.ok)).length,
-    },
+    chips: CHIPS.map((c) => ({ ...c, count: model.items.filter((i) => i.group === c.group).length })),
+    sessions: { used: ledger.slotsUsed, limit: ledger.cap },
     epics,
     epicMap: epicCards(model, epics),
     focusEpicId: focus,
     beads,
-    graph: buildGraphView(model, focus, selectedId),
+    lanes: buildLanesView(model, { scopeEpicId: focus, selectedId }),
     planner: {
       candidates: model.queue.slice(0, Math.max(CANDIDATE_LIMIT, model.batch.length)).map((id, n): Candidate => {
         const i = items.get(id)!;

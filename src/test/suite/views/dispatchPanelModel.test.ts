@@ -47,7 +47,7 @@ suite('buildDispatchView: dispatch bar', () => {
   });
 });
 
-suite('buildDispatchView: slot strip, held strip, headline', () => {
+suite('buildDispatchView: slot strip, held strip, legend chips', () => {
   test('the slot strip has `cap` cells, filled by the beads that use a slot (a lost session still does)', () => {
     const m = model();
     const { slots } = buildDispatchView(m, undefined);
@@ -102,16 +102,32 @@ suite('buildDispatchView: slot strip, held strip, headline', () => {
     assert.strictEqual(attention.get('bw-out'), false, 'in progress outside the dispatcher is an expected, quiet wait');
   });
 
-  test('the headline names idle slots and eligible beads from the ledger', () => {
+  test('the seven legend chips count the model groups in README order and add up to every open bead', () => {
     const m = model();
-    const v = buildDispatchView(m, undefined);
-    assert.strictEqual(v.headline, `1 of 3 session slots idle · ${m.ledger.byState.ready} eligible beads not started`);
-    assert.match(v.heldLine, /no session/);
+    const { chips } = buildDispatchView(m, undefined);
+    assert.deepStrictEqual(chips.map((c) => c.group), ['you', 'system', 'queue', 'yours', 'ready', 'blocked', 'plan']);
+    assert.deepStrictEqual(chips.map((c) => c.label), ['Needs you', 'System working', 'Queued', 'Yours', 'Ready', 'Blocked', 'Needs planning']);
+    for (const c of chips) {
+      assert.strictEqual(c.count, m.items.filter((i) => i.group === c.group).length, c.group);
+    }
+    assert.strictEqual(chips.reduce((n, c) => n + c.count, 0), m.items.length);
   });
 
-  test('the gated breakdown counts the beads failing each gate', () => {
-    const { gatedBreakdown } = buildDispatchView(model(), undefined);
-    assert.deepStrictEqual(gatedBreakdown, { criteria: 1, label: 1 });
+  test('a queued bead counts under Queued, not under Ready', () => {
+    const m = deriveDispatch({ issues: [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'] })], liveSessions: new Set<string>(), now: NOW }, PREFS);
+    const by = Object.fromEntries(buildDispatchView(m, undefined).chips.map((c) => [c.group, c.count]));
+    assert.strictEqual(by.queue, 1);
+    assert.strictEqual(by.ready, 0);
+  });
+
+  test('each chip is drawn at its attention level: Needs you act, the system and yours glance, the rest ignore', () => {
+    const levels = Object.fromEntries(buildDispatchView(model(), undefined).chips.map((c) => [c.group, c.attention]));
+    assert.deepStrictEqual(levels, { you: 'act', system: 'glance', queue: 'glance', yours: 'glance', ready: 'ignore', blocked: 'ignore', plan: 'ignore' });
+  });
+
+  test('the sessions count is slots used over the cap', () => {
+    const m = model();
+    assert.deepStrictEqual(buildDispatchView(m, undefined).sessions, { used: m.ledger.slotsUsed, limit: 3 });
   });
 });
 
@@ -226,24 +242,23 @@ suite('buildDispatchView: epic focus', () => {
   });
 });
 
-suite('buildDispatchView: graph', () => {
-  test('carries the graph for the focused epic and the selected bead', () => {
+suite('buildDispatchView: lanes', () => {
+  test('the canvas is every epic by default, with the selected unblock path', () => {
     const m = model();
-    const v = buildDispatchView(m, 'bw-xblk', 'bw-e2');
-    assert.strictEqual(v.graph.epic?.id, 'bw-e2');
-    assert.deepStrictEqual(v.graph.path, ['bw-r2']);
+    const v = buildDispatchView(m, 'bw-xblk', undefined);
+    assert.deepStrictEqual(v.lanes.lanes.map((l) => l.id).slice(0, -1), m.epics.map((e) => e.id));
+    assert.deepStrictEqual(v.lanes.path, ['bw-r2']);
   });
 
-  test('with no epic in focus it is the No-epic scope', () => {
-    const v = buildDispatchView(model(), undefined, undefined);
-    assert.strictEqual(v.graph.epic, undefined);
-    assert.ok(v.graph.groups.length > 0);
+  test('a focused epic is the single-epic view: one lane', () => {
+    const v = buildDispatchView(model(), undefined, 'bw-e2');
+    assert.deepStrictEqual(v.lanes.lanes.map((l) => l.id), ['bw-e2']);
   });
 
-  test('a focus that is not an open epic falls back to the No-epic scope', () => {
+  test('a focus that is not an open epic falls back to every epic', () => {
     const v = buildDispatchView(model(), undefined, 'bw-nope');
     assert.strictEqual(v.focusEpicId, undefined);
-    assert.strictEqual(v.graph.epic, undefined);
+    assert.ok(v.lanes.lanes.length > 1);
   });
 });
 
