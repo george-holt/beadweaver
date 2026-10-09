@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
+const { acquire } = require('../demo-lock.js');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -26,6 +27,8 @@ const DEBUG_PORT = 9339;
 async function main() {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
   const demo = path.resolve(process.argv[2] ?? path.join(os.homedir(), 'source', 'bw-demo'));
+  // Held for the whole run, released on exit: no other session reseeds or drives bw-demo meanwhile (bw-vhyy).
+  acquire(demo, 'demo:lite-v0');
   const out = path.join(ROOT, 'docs', 'demos', 'lite-v0');
 
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' });

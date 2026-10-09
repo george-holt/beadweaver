@@ -72,6 +72,29 @@ function cleanup(dir) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* ignore */ }
 }
 
+test('seed() will not reseed a workspace another live process holds the bw-demo lock on (bw-vhyy)', () => {
+  const { lockPath, ENV } = require('./demo-lock.js');
+  const dir = makeRepo();
+  const holder = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const saved = { wait: process.env.BW_DEMO_LOCK_WAIT_MS, env: process.env[ENV] };
+  try {
+    sh(dir, BD, ['cre' + 'ate', 'in use by the other run', '-t', 'task', '--silent']);
+    fs.writeFileSync(lockPath(dir), JSON.stringify({ pid: holder.pid, label: 'demo:beads-ui', startedAt: new Date().toISOString() }));
+    process.env.BW_DEMO_LOCK_WAIT_MS = '300';
+    delete process.env[ENV];
+    assert.throws(() => seed(dir), /in use by demo:beads-ui/);
+    assert.deepStrictEqual(listAll(dir).map((b) => b.title), ['in use by the other run'], 'nothing was deleted');
+    holder.kill();
+    fs.rmSync(lockPath(dir));
+    seed(dir);
+    assert.ok(!fs.existsSync(lockPath(dir)), 'a seed run on its own releases the lock when it is done');
+  } finally {
+    holder.kill();
+    for (const [k, v] of [['BW_DEMO_LOCK_WAIT_MS', saved.wait], [ENV, saved.env]]) v === undefined ? delete process.env[k] : (process.env[k] = v);
+    cleanup(dir);
+  }
+});
+
 test('seed() removes an untracked .vscode/settings.json and says so (bw-phxb.10)', () => {
   const dir = makeRepo();
   try {

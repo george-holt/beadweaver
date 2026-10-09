@@ -12,6 +12,8 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const bwDemoPath = process.argv[2] ?? path.join(os.homedir(), 'source', 'bw-demo');
+// Held while this script seeds and stages, released on exit: no other session reseeds bw-demo meanwhile (bw-vhyy).
+require('../demo-lock.js').acquire(bwDemoPath, 'setup-demo-state');
 
 // Reuse the bd binary resolution from the seed script.
 function bdBinary() {

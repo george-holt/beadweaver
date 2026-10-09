@@ -47,6 +47,26 @@ It refuses any directory that is not a beads workspace with prefix `demo`, and n
 remote. Close editors/terminals with a bead worktree open first (Windows will not delete a
 directory in use). Test: `node --test scripts/seed-bw-demo.test.js` (builds a throwaway repo).
 
+### One run at a time: the bw-demo lock
+
+Concurrent sessions share this one workspace, so a reseed by one session used to silently replace what another
+was checking (bw-vhyy). `scripts/demo-lock.js` serialises them: a lock file at `bw-demo/.git/bw-demo.lock`
+names its holder (pid, label, start time).
+
+- **Who takes it.** `seed-bw-demo.js` (for the reseed). The runners hold it for their whole run:
+  `demo:beads-ui`, `demo:lite-v0`, `demo:unattended`, `demo:ask`, `setup-demo-state.js`. The extest scripts
+  `demo:capture` and `demo:verify-graph` hold it through `node scripts/demo-lock.js run -- extest ...`.
+  `clean-install/run.js` holds it only while it copies the workspace.
+- **When it is taken.** A second run waits, printing `... is in use by <label> (pid N, since T); waiting...`, for up
+  to `BW_DEMO_LOCK_WAIT_MS` (default 20 minutes), then fails naming the holder. A lock whose process has exited
+  is stale and is taken over. A runner's own children (its `seed-bw-demo.js` call, the VS Code it drives) inherit
+  `BW_DEMO_LOCK` and pass straight through.
+- **Not covered.** Anything that does not go through these entry points: running `extest` directly rather than
+  through the npm script, `scripts/dev-host.js`, and a human using `bw-demo` by hand. To hold the workspace for
+  ad-hoc work, wrap the command: `node scripts/demo-lock.js run --label "<what>" -- <command>`.
+
+Test: `node --test scripts/demo-lock.test.js`.
+
 ## The complex seed (`--scenario complex`)
 
 For the graph, epic, queue, drafts and dispatch views: 100 beads (11 epics) around the greet app,

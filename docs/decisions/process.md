@@ -1129,3 +1129,27 @@ it goes on the epic, which already needs a human yes to close. `CONTRACT` 4 -> 5
 `handoffShipping.test.ts`) so installed copies of the command are offered for overwrite.
 
 **Tests:** `scripts/dispatch/handoff.test.js` ([review] cases), `verify.test.ts` ("[review] criterion").
+
+## bw-demo is serialised by a lock, not copied per run (2026-10-09, bw-vhyy)
+
+Concurrent sessions share `~/source/bw-demo`, and every demo runner reseeds it (`scripts/seed-bw-demo.js`, which deletes
+every bead). During bw-pqcq's live check, bw-1vx.7's new `demo:beads-ui` (merged e648a02) reseeded it with the basic
+seed (`scripts/demo/run-beads-ui-demo.js:35`) and created an issue through the UI (`src/test/demo/beadsUi.demo.ts:217`),
+so the check saw 4 beads instead of 100 and failed for reasons unrelated to its change. Nothing guarded against it.
+
+Options: a lock every runner takes; or a per-run copy of bw-demo (as `scripts/clean-install/run.js`'s `copyDemo`
+already does). **Chosen: the lock** (`scripts/demo-lock.js`). Every runner, demo and the cockpit screenshots are
+written against `~/source/bw-demo` by name, and a copy taken while another session is mid-reseed has the same race.
+Cost: concurrent runs queue rather than run in parallel (a live check is about 1 to 2 minutes, a demo a few).
+
+- The lock is a file in `bw-demo/.git` (git ignores it; `git reset --hard` leaves it) created with an exclusive
+  create, naming pid, label and start time. A holder whose pid is gone is stale and is taken over; a live one is
+  waited for up to `BW_DEMO_LOCK_WAIT_MS` (20 min) and then named in the failure.
+- The holder exports `BW_DEMO_LOCK=<path>`, so its own children (the runner's seed call) pass through instead of
+  deadlocking on their parent. The lock is released on process exit, so an async runner needs no explicit release.
+- `node scripts/demo-lock.js run -- <command>` wraps the extest npm scripts, which have no Node entry point of their own.
+- Not covered: direct `extest` calls, `scripts/dev-host.js`, manual use. A source check in `demo-lock.test.js` keeps
+  each runner and each npm script that opens bw-demo under the lock.
+
+Revisit if queueing becomes the bottleneck (several sessions waiting on live checks): then per-run copies, each
+taken under this lock.

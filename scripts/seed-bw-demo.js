@@ -11,6 +11,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const { complexScenario } = require('./seed-bw-demo-complex.js');
+const { acquire } = require('./demo-lock.js');
 
 const BASELINE_TAG = 'seed-baseline';
 
@@ -151,15 +152,22 @@ function seedComplex(target) {
 
 const SCENARIOS = { basic: seedBasic, complex: seedComplex };
 
+// Waits for, or refuses, a workspace another process holds the bw-demo lock on (bw-vhyy); a runner that already
+// holds it (and so exported BW_DEMO_LOCK) passes straight through.
 function seed(target, scenario = 'basic') {
   if (!SCENARIOS[scenario]) throw new Error(`unknown scenario ${scenario}; expected one of ${Object.keys(SCENARIOS).join(', ')}`);
   assertDemoWorkspace(target);
-  const existing = JSON.parse(bd(target, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
-  if (existing.length) bd(target, 'delete', ...existing, '--cascade', '--force');
-  resetCode(target);
-  const removed = removeUntrackedSettings(target);
-  SCENARIOS[scenario](target);
-  return { removed };
+  const release = acquire(target, `seed-bw-demo --scenario ${scenario}`);
+  try {
+    const existing = JSON.parse(bd(target, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
+    if (existing.length) bd(target, 'delete', ...existing, '--cascade', '--force');
+    resetCode(target);
+    const removed = removeUntrackedSettings(target);
+    SCENARIOS[scenario](target);
+    return { removed };
+  } finally {
+    release();
+  }
 }
 
 module.exports = { seed, SEEDS, BD };

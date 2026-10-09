@@ -67,3 +67,4 @@ line here whenever you add an entry. The standing reference is
 - [Dispatch model: attention, group, depth, dispatch-verifying, one verb table (2026-10-09, bw-vczt.2)](product.md#dispatch-model-attention-group-depth-dispatch-verifying-one-verb-table-2026-10-09-bw-vczt2)
 - [The inspector column is gone: the list expands the selected row, the graph shows a popover without buttons (2026-10-09, bw-pqcq)](product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq)
 - [Peek replaces the graph popover; the bead menu in four groups; S, Space, Enter and Esc on the hovered card (2026-10-09, bw-vczt.7)](product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7)
+- [bw-demo is serialised by a lock, not copied per run (2026-10-09, bw-vhyy)](process.md#bw-demo-is-serialised-by-a-lock-not-copied-per-run-2026-10-09-bw-vhyy)
