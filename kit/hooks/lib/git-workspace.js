@@ -13,7 +13,7 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { issuesWithMetadataKey, showBead } = require('./bd-common');
+const { issuesWithMetadataKey, showBead, runBd } = require('./bd-common');
 
 class WorkspaceConflictError extends Error {}
 
@@ -430,6 +430,26 @@ function unlinkLinksUnder(dir) {
   return unlinked;
 }
 
+const WORKSPACE_METADATA_KEYS = ['git_repo_root', 'git_worktree_path', 'git_branch', 'git_workspaces'];
+
+/*
+ * Drop a retired bead's workspace record (bw-wcph): once the worktree and
+ * branch are gone, git_* metadata only makes views count a ghost. Only when
+ * every recorded workspace belongs to `repoRoot` -- a bead that also touched
+ * another repo keeps its record until that repo's own sweep retires it.
+ * Returns true if anything was cleared.
+ */
+function clearWorkspaceMetadata(bead, repoRoot, cwd) {
+  const entries = parseWorkspaceEntries(bead);
+  const target = normalizePath(repoRoot);
+  if (entries.some((e) => e.repoRoot && normalizePath(e.repoRoot) !== target)) return false;
+  const meta = bead.metadata || {};
+  const keys = WORKSPACE_METADATA_KEYS.filter((k) => meta[k] !== undefined);
+  if (keys.length === 0) return false;
+  runBd(['update', bead.id, ...keys.flatMap((k) => ['--unset-metadata', k]), '-C', cwd]);
+  return true;
+}
+
 /* `git worktree remove`, after unlinking links so removal cannot delete through them. */
 function removeWorktree(repoRoot, worktreePath) {
   if (fs.existsSync(worktreePath)) unlinkLinksUnder(worktreePath);
@@ -557,6 +577,11 @@ function retireWorkspaces(cwd, { execute = false } = {}) {
       removeWorktree(repoRoot, wt.path);
       git(['-C', repoRoot, 'branch', '-D', wt.branch]);
       retired.push({ ...entry, ancestorOf: baseRef, action: 'retired' });
+      try {
+        clearWorkspaceMetadata(bead, repoRoot, cwd);
+      } catch (e) {
+        skipped.push({ ...entry, reason: `retired, but clearing git_* metadata failed: ${e.message}` });
+      }
     } catch (e) {
       skipped.push({ ...entry, reason: `retirement failed: ${e.message}` });
     }
@@ -592,6 +617,7 @@ module.exports = {
   isWorktreeClean,
   isPathInside,
   retireWorkspaces,
+  clearWorkspaceMetadata,
   removeWorktree,
   unlinkLinksUnder,
 };

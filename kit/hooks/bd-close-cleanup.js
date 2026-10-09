@@ -45,6 +45,8 @@ const { readStdinJson, runBd, showBead, resolveWorkspace } = require('./lib/bd-c
 const { parseCloseIds } = require('./lib/bd-close-ids');
 const guardCache = require('./lib/guard-cache');
 
+const CLEANUP_PENDING_LABEL = 'dispatch-cleanup-pending';
+
 function main() {
   const input = readStdinJson();
   if (input.tool_name !== 'Bash' && input.tool_name !== 'PowerShell') return;
@@ -66,6 +68,20 @@ function main() {
       continue; // unknown/unreadable Bead -- the close didn't land, or isn't ours to touch
     }
     if (bead.status !== 'closed') continue; // close was denied/failed -- tag must survive
+
+    // bw-wcph: a closed bead holds no dispatch state, so label- and
+    // metadata-keyed views must stop counting it. dispatch-cleanup-pending is
+    // the one exception (merged, workspace not yet removed -- it means
+    // something about the closed bead). Best effort, like the tag below.
+    const stale = (bead.labels || []).filter((l) => l.startsWith('dispatch-') && l !== CLEANUP_PENDING_LABEL);
+    if (stale.length > 0) {
+      try {
+        runBd(['update', id, ...stale.flatMap((l) => ['--remove-label', l]), '-C', cwd]);
+      } catch {
+        // the sweep's ghost pass is the backstop
+      }
+    }
+
     if (!bead.metadata || !bead.metadata.claude_session_id) continue; // already clear
 
     try {
