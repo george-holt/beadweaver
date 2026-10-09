@@ -819,6 +819,7 @@
     "demo:ask": "npm run compile && npm run compile:tests && node scripts/demo/run-ask-demo.js",
     "demo:unattended": "npm run compile && npm run compile:tests && node scripts/demo/run-unattended-demo.js",
     "demo:beads-ui": "npm run compile && npm run compile:tests && node scripts/demo/run-beads-ui-demo.js",
+    "demo:review": "npm run compile && npm run compile:tests && node scripts/demo/run-review-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",
     "check:clean-install": "node scripts/clean-install/run.js",
     "survival:snapshot": "node scripts/survival/snapshot.js snapshot",

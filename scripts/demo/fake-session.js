@@ -20,7 +20,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { bd, criteriaOf } = require('../dispatch/handoff');
+const { bd, criteriaOf, reviewCriteriaOf } = require('../dispatch/handoff');
 
 function git(cwd, ...args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -50,11 +50,11 @@ function ensureWorktree(root, id) {
   return { wt, branch };
 }
 
-function writeHandoff(id, handoff) {
+function writeHandoff(id, handoff, cwd) {
   const file = path.join(os.tmpdir(), `fake-session-${id}-${process.pid}.json`);
   fs.writeFileSync(file, JSON.stringify(handoff, null, 2));
   try {
-    const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'dispatch', 'handoff.js'), id, file], { encoding: 'utf8', stdio: 'inherit' });
+    const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'dispatch', 'handoff.js'), id, file], { encoding: 'utf8', stdio: 'inherit', cwd });
     if (r.status !== 0) throw new Error(`handoff.js rejected the handoff for ${id}`);
   } finally {
     fs.rmSync(file, { force: true });
@@ -92,7 +92,9 @@ function main(argv) {
   fs.writeFileSync(
     path.join(wt, rel),
     `# ${id}\n\nWritten by scripts/demo/fake-session.js, the scripted stand-in for a Claude session in the Lite v0 demo.\n` +
-      `No real implementation of "${bead.title}" was attempted.\n`,
+      `No real implementation of "${bead.title}" was attempted.\n` +
+      // a resumed session (scripts/demo/fake-claude.js, Send back...) changes the file, so there is something to commit
+      (process.env.BW_FAKE_REVISION ? `\nRevised after the reviewer's note:\n${process.env.BW_FAKE_REVISION}\n` : ''),
   );
   git(wt, 'add', rel);
   git(wt, '-c', 'user.name=Scripted session', '-c', 'user.email=scripted@example.invalid', 'commit', '-q', '-m', `Scripted session output for ${id}`);
@@ -101,8 +103,12 @@ function main(argv) {
     summary: `Scripted session committed ${rel.replace(/\\/g, '/')}${answered ? ' after the answer in the notes' : ''}.`,
     handoff: 'Scripted session: no real work; the dispatcher verifies the handoff, reruns the configured tests and waits for a human merge.',
     tests_touched: [],
-    ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: true, evidence: 'scripted demo session (no real evidence)' })),
-  });
+    ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => {
+      const entry = { criterion: i + 1, met: true, evidence: 'scripted demo session (no real evidence)' };
+      // a [review] criterion is judged by a human at Merge: point at the committed file to judge (bw-puwb.4)
+      return reviewCriteriaOf(bead.acceptance_criteria).includes(i + 1) ? { ...entry, review: `${rel.replace(/\\/g, '/')}: read it and judge whether it satisfies the criterion` } : entry;
+    }),
+  }, wt); // handoff.js inspects the branch of its cwd: the bead's worktree, not the main checkout
   console.log(`[scripted session] ${id}: done`);
 }
 
