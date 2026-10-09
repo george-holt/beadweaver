@@ -802,6 +802,7 @@
     "pretest": "npm run compile && npm run compile:tests",
     "test": "node ./out/test/runTest.js",
     "test:kit": "node kit/test/run-all.js",
+    "test:scripts": "node scripts/run-script-tests.js",
     "test:coverage": "npm run pretest && c8 node ./out/test/runTest.js",
     "compile:demo": "tsc -p tsconfig.demo.json",
     "demo:lite-v0": "npm run compile && npm run compile:tests && node scripts/demo/run-lite-v0.js",

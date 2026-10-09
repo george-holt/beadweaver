@@ -11,6 +11,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: xvfb-run -a npm run test:coverage
+      # The script and kit tiers need only node, git and bd (some build throwaway bd repos), not VS Code (bw-ezrv).
+      - name: Install bd
+        run: npm install -g @beads/bd
+      - name: Git identity for tests that commit
+        run: |
+          git config --global user.email ci@example.invalid
+          git config --global user.name CI
+          git config --global init.defaultBranch main
+      - run: bd version
+      - run: npm run test:scripts
+      - run: npm run test:kit
       - uses: actions/upload-artifact@v4
         if: always()
         with:

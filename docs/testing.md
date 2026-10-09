@@ -1,3 +1,16 @@
+# Testing
+
+## Test tiers
+
+| Tier | Command | Runs in CI | Needs |
+|---|---|---|---|
+| Extension-host suite | `npm test` / `npm run test:coverage` | yes (under xvfb) | VS Code (downloaded) |
+| Script tests, `scripts/**/*.test.js` (13 files) | `npm run test:scripts` | yes | node, git, bd |
+| Kit tests, `kit/test/test-*.js` (21 files) | `npm run test:kit` | yes | node, git, bd |
+
+No test is excluded from CI. CI installs bd from npm (`@beads/bd`, see [ci.yml](../.github/workflows/ci.yml));
+kit tests exercise the in-repo `kit/hooks`, not `~/.claude` (bw-ezrv).
+
 # Manual test workspace
 
 Beadweaver needs a real folder with real beads to point the cockpit at while developing —
