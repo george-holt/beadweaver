@@ -1,0 +1,546 @@
+[
+  {
+    "id": "demo-bug1",
+    "title": "Crash on an empty name",
+    "description": "Crash on an empty name. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Crash on an empty name is done",
+    "status": "open",
+    "priority": 0,
+    "issue_type": "bug",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-bug1",
+        "depends_on_id": "demo-eng2",
+        "type": "caused-by",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-bug1",
+        "depends_on_id": "demo-eng3",
+        "type": "discovered-from",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-play1",
+    "title": "Add a wave() greeting",
+    "description": "wave(name) returns a waving greeting.\n\nCreate wave.py and test_wave.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. wave(\"Ada\") == \"*waves* Hello, Ada!\"\n2. wave(\"\") raises ValueError\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play1",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play3",
+    "title": "Add a ROT13 cipher",
+    "description": "rot13(text) rotates letters by 13 places, leaving everything else alone.\n\nCreate rot13.py and test_rot13.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. rot13(\"Hello\") == \"Uryyb\"\n2. rot13(rot13(s)) == s for any string\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play3",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play9",
+    "title": "Count the words in a text",
+    "description": "count_words(text) returns a dict of lower-cased word -\u003e count.\n\nCreate wordcount.py and test_wordcount.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. count_words(\"a b a\") == {\"a\": 2, \"b\": 1}\n2. punctuation is not part of a word\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play9",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-cli4",
+    "title": "Colour output",
+    "description": "Colour output. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Colour output is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-cli4",
+        "depends_on_id": "demo-cli1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-cli4",
+        "depends_on_id": "demo-cli",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-cli"
+  },
+  {
+    "id": "demo-idea1",
+    "title": "Voice greetings (text-to-speech)",
+    "description": "Could greet speak its greeting? Needs a design: engine, platforms, cost.",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "spike",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "needs-design"
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-idea2",
+    "title": "Where should greeting history live: a file or sqlite?",
+    "description": "Remembering past greetings needs a storage decision first.",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "feature",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "needs-decision"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-idea2",
+        "depends_on_id": "demo-dec1",
+        "type": "related",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-obs1",
+    "title": "Structured logging",
+    "description": "Structured logging. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Structured logging is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-obs1",
+        "depends_on_id": "demo-obs",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 2,
+    "comment_count": 0,
+    "parent": "demo-obs"
+  },
+  {
+    "id": "demo-obs6",
+    "title": "Greeting regression suite",
+    "description": "Greeting regression suite. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Greeting regression suite is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-obs6",
+        "depends_on_id": "demo-obs",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-obs6",
+        "depends_on_id": "demo-eng5",
+        "type": "validates",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-obs"
+  },
+  {
+    "id": "demo-play13",
+    "title": "Add a mascot to the greeting",
+    "description": "mascot() returns a greeting mascot. Which mascot (and its name) is the owner's call and is NOT specified here: a session should ask rather than invent one.\n\nCreate mascot.py and test_mascot.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. the owner has chosen the mascot\n2. mascot() returns it\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play13",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play14",
+    "title": "Tidy the comments in greet.py",
+    "description": "Comments in greet.py could be clearer. (Ready, but flagged: no acceptance criteria.)",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play14",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play4",
+    "title": "Translate text to Pig Latin",
+    "description": "pig_latin(text) translates each word.\n\nCreate pig_latin.py and test_pig_latin.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. pig_latin(\"hello world\") == \"ellohay orldway\"\n2. a word starting with a vowel gets \"way\" appended\n3. punctuation stays at the end of its word\n4. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play4",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play6",
+    "title": "Add FizzBuzz",
+    "description": "fizzbuzz(n) returns the list for 1..n.\n\nCreate fizz.py and test_fizz.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. fizzbuzz(15)[-1] == \"FizzBuzz\"\n2. fizzbuzz(5) == [\"1\", \"2\", \"Fizz\", \"4\", \"Buzz\"]\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play6",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play8",
+    "title": "Detect palindromes",
+    "description": "is_palindrome(text) ignores case, spaces and punctuation.\n\nCreate palindrome.py and test_palindrome.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. is_palindrome(\"A man, a plan, a canal: Panama\") is True\n2. is_palindrome(\"beads\") is False\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play8",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-plug1",
+    "title": "Design the plugin API",
+    "description": "Design the plugin API. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Design the plugin API is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-plug1",
+        "depends_on_id": "demo-plugin",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-plugin"
+  },
+  {
+    "id": "demo-spike2",
+    "title": "Rewrite the greeting cache around an LRU",
+    "description": "Rewrite the greeting cache around an LRU. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Rewrite the greeting cache around an LRU is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "spike",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-spike2",
+        "depends_on_id": "demo-eng6",
+        "type": "supersedes",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-trace1",
+    "title": "Propagate trace ids",
+    "description": "Propagate trace ids. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Propagate trace ids is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-trace1",
+        "depends_on_id": "demo-trace",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-trace"
+  },
+  {
+    "id": "demo-trace1a",
+    "title": "Trace id in the greeting header",
+    "description": "Trace id in the greeting header. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Trace id in the greeting header is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-trace1a",
+        "depends_on_id": "demo-trace1",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-trace1"
+  },
+  {
+    "id": "demo-trace1b",
+    "title": "Trace id in log lines",
+    "description": "Trace id in log lines. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Trace id in log lines is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-trace1b",
+        "depends_on_id": "demo-trace1",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-trace1"
+  },
+  {
+    "id": "demo-play5",
+    "title": "Convert numbers to Roman numerals",
+    "description": "to_roman(n) for 1..3999.\n\nCreate roman.py and test_roman.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. to_roman(1994) == \"MCMXCIV\"\n2. to_roman(4) == \"IV\"\n3. 0 and 4000 raise ValueError\n4. `python -m pytest` passes",
+    "status": "open",
+    "priority": 3,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play5",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play7",
+    "title": "Build acronyms from phrases",
+    "description": "acronym(phrase) upper-cases the first letter of each word.\n\nCreate acronym.py and test_acronym.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. acronym(\"Portable Network Graphics\") == \"PNG\"\n2. hyphens split words: acronym(\"Self-contained\") == \"SC\"\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 3,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play7",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  }
+]

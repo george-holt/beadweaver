@@ -1,0 +1,3169 @@
+[
+  {
+    "id": "demo-bug1",
+    "title": "Crash on an empty name",
+    "description": "Crash on an empty name. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Crash on an empty name is done",
+    "status": "open",
+    "priority": 0,
+    "issue_type": "bug",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-bug1",
+        "depends_on_id": "demo-eng2",
+        "type": "caused-by",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-bug1",
+        "depends_on_id": "demo-eng3",
+        "type": "discovered-from",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-a11y",
+    "title": "Accessibility",
+    "description": "Make greet usable with a screen reader and without colour: audit output, add plain-text mode, document it. No children yet; plan this epic.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-cli",
+    "title": "CLI polish",
+    "description": "CLI polish. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-doc",
+    "title": "Documentation",
+    "description": "Documentation. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-doc",
+        "depends_on_id": "demo-eng",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-eng",
+    "title": "Greeting engine",
+    "description": "Greeting engine. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependency_count": 0,
+    "dependent_count": 2,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-i18n",
+    "title": "Localisation",
+    "description": "Localisation. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-i18n",
+        "depends_on_id": "demo-eng",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-obs",
+    "title": "Observability",
+    "description": "Observability. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-obs",
+        "depends_on_id": "demo-rel",
+        "type": "tracks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-play",
+    "title": "Greeting toys (ready to sling)",
+    "description": "Small, independent additions to the greet app. Each bead creates one new module and its test file, runs under pytest, and can be dispatched at once; the word-count beads form a chain that unblocks as each merges.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-play1",
+    "title": "Add a wave() greeting",
+    "description": "wave(name) returns a waving greeting.\n\nCreate wave.py and test_wave.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. wave(\"Ada\") == \"*waves* Hello, Ada!\"\n2. wave(\"\") raises ValueError\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play1",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play3",
+    "title": "Add a ROT13 cipher",
+    "description": "rot13(text) rotates letters by 13 places, leaving everything else alone.\n\nCreate rot13.py and test_rot13.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. rot13(\"Hello\") == \"Uryyb\"\n2. rot13(rot13(s)) == s for any string\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play3",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play9",
+    "title": "Count the words in a text",
+    "description": "count_words(text) returns a dict of lower-cased word -\u003e count.\n\nCreate wordcount.py and test_wordcount.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. count_words(\"a b a\") == {\"a\": 2, \"b\": 1}\n2. punctuation is not part of a word\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play9",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-plugin",
+    "title": "Plugin system",
+    "description": "Let third parties extend greet with plugins. Drafted by a planning session; approve in the Drafts view to release it to the dispatcher.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-rel",
+    "title": "Release ladder",
+    "description": "Release ladder. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel",
+        "depends_on_id": "demo-doc",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel",
+        "depends_on_id": "demo-i18n",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel",
+        "depends_on_id": "demo-cli",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 3,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-telem",
+    "title": "Opt-in usage telemetry",
+    "description": "Anonymous, opt-in counters for which flags are used. Needs a privacy review before any code. No children yet; plan this epic.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-trace",
+    "title": "Request tracing",
+    "description": "Request tracing. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-trace",
+        "depends_on_id": "demo-obs",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-obs"
+  },
+  {
+    "id": "demo-bug2",
+    "title": "Greeting cache returns a stale entry",
+    "description": "Greeting cache returns a stale entry. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Greeting cache returns a stale entry is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "bug",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-bug2",
+        "depends_on_id": "demo-eng6",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-bug2",
+        "depends_on_id": "demo-eng5",
+        "type": "discovered-from",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-bug2",
+        "depends_on_id": "demo-eng4",
+        "type": "caused-by",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-bug3",
+    "title": "Greeting crashes on a blank name",
+    "description": "Greeting crashes on a blank name. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Greeting crashes on a blank name is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "bug",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-bug3",
+        "depends_on_id": "demo-bug1",
+        "type": "duplicates",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-cli1",
+    "title": "Argument parser rewrite",
+    "description": "Argument parser rewrite. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Argument parser rewrite is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-cli1",
+        "depends_on_id": "demo-cli",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 3,
+    "comment_count": 0,
+    "parent": "demo-cli"
+  },
+  {
+    "id": "demo-cli2",
+    "title": "The --shout flag",
+    "description": "The --shout flag. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. The --shout flag is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:19:52Z",
+    "started_at": "2026-10-09T22:17:23Z",
+    "closed_at": "2026-10-09T22:19:52Z",
+    "close_reason": "Merged to main in 92eb329987f5003ea6019f55268e0af619d34929 by the merge queue.",
+    "metadata": {
+      "verify": "{\"passed\":true,\"label\":\"dispatch-needs-merge\",\"checks\":[{\"name\":\"handoff\",\"ok\":true,\"detail\":\"outcome done: Scripted session committed scripted/demo-cli2.md.\"},{\"name\":\"acceptance\",\"ok\":true,\"detail\":\"1 criteria, all with evidence\"},{\"name\":\"rebase\",\"ok\":true,\"detail\":\"rebased onto current main without conflicts\"},{\"name\":\"rerun\",\"ok\":true,\"detail\":\"`python -m pytest -q` exit 0 (2 passing)\",\"runs\":[{\"command\":\"python -m pytest -q\",\"exitCode\":0,\"passing\":2}]},{\"name\":\"test-integrity\",\"ok\":true,\"detail\":\"no deleted tests, no new skip/only markers, every tests_touched entry has a reason\"}],\"at\":\"2026-10-09T22:19:09.697Z\"}",
+      "handoff": "Scripted session: no real work; the dispatcher verifies the handoff, reruns the configured tests and waits for a human merge.",
+      "outcome": "done",
+      "summary": "Scripted session committed scripted/demo-cli2.md.",
+      "git_branch": "bead/demo-cli2",
+      "handoff_at": "2026-10-09T22:19:02.880Z",
+      "ac_evidence": "[{\"criterion\":1,\"met\":true,\"evidence\":\"scripted demo session (no real evidence)\"}]",
+      "merged_commit": "92eb329987f5003ea6019f55268e0af619d34929",
+      "tests_touched": "[]",
+      "dispatch_sling": "2026-10-09T22:17:29.606Z/r1",
+      "dispatch_session": "6d0e9be5-f246-4726-ad95-4da08d66c34f",
+      "git_worktree_path": "~/source/bw-demo/.beads/worktrees/demo-cli2",
+      "dispatch_started_at": "2026-10-09T22:17:28.749Z",
+      "dispatch_retry_count": "0"
+    },
+    "dependencies": [
+      {
+        "issue_id": "demo-cli2",
+        "depends_on_id": "demo-cli1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-cli2",
+        "depends_on_id": "demo-cli",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-cli"
+  },
+  {
+    "id": "demo-cli3",
+    "title": "The --lang flag",
+    "description": "The --lang flag. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. The --lang flag is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-cli3",
+        "depends_on_id": "demo-cli",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-cli3",
+        "depends_on_id": "demo-i18n1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-cli3",
+        "depends_on_id": "demo-cli1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-cli"
+  },
+  {
+    "id": "demo-cli4",
+    "title": "Colour output",
+    "description": "Colour output. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Colour output is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-cli4",
+        "depends_on_id": "demo-cli1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-cli4",
+        "depends_on_id": "demo-cli",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-cli"
+  },
+  {
+    "id": "demo-cli5",
+    "title": "Shell completions",
+    "description": "Shell completions. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Shell completions is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-cli5",
+        "depends_on_id": "demo-cli3",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-cli5",
+        "depends_on_id": "demo-cli",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-cli5",
+        "depends_on_id": "demo-cli2",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-cli"
+  },
+  {
+    "id": "demo-cli6",
+    "title": "Interactive mode",
+    "description": "Interactive mode. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "status": "deferred",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-cli6",
+        "depends_on_id": "demo-cli",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-cli6",
+        "depends_on_id": "demo-cli5",
+        "type": "until",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-cli"
+  },
+  {
+    "id": "demo-dec1",
+    "title": "Choose the plugin API shape",
+    "description": "Decide between entry-point plugins and a hook registry before plug1 is approved.",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "decision",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-dec1",
+        "depends_on_id": "demo-plug1",
+        "type": "related",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-doc1",
+    "title": "API reference",
+    "description": "API reference. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. API reference is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-doc1",
+        "depends_on_id": "demo-eng1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-doc1",
+        "depends_on_id": "demo-doc",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-doc1",
+        "depends_on_id": "demo-obs1",
+        "type": "relates-to",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-doc"
+  },
+  {
+    "id": "demo-doc2",
+    "title": "Localisation guide",
+    "description": "Localisation guide. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Localisation guide is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-doc2",
+        "depends_on_id": "demo-doc",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-doc2",
+        "depends_on_id": "demo-i18n3",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-doc"
+  },
+  {
+    "id": "demo-doc3",
+    "title": "CLI man page",
+    "description": "CLI man page. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. CLI man page is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-doc3",
+        "depends_on_id": "demo-doc",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-doc3",
+        "depends_on_id": "demo-cli5",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-doc"
+  },
+  {
+    "id": "demo-doc4",
+    "title": "Migration guide",
+    "description": "Migration guide. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Migration guide is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-doc4",
+        "depends_on_id": "demo-doc",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-doc4",
+        "depends_on_id": "demo-eng8",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-doc"
+  },
+  {
+    "id": "demo-doc5",
+    "title": "Contributor guide",
+    "description": "Contributor guide. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-doc5",
+        "depends_on_id": "demo-doc",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-doc"
+  },
+  {
+    "id": "demo-doc6",
+    "title": "Build the docs site",
+    "description": "Build the docs site. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Build the docs site is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-doc6",
+        "depends_on_id": "demo-doc4",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-doc6",
+        "depends_on_id": "demo-doc1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-doc6",
+        "depends_on_id": "demo-doc2",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-doc6",
+        "depends_on_id": "demo-doc3",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-doc6",
+        "depends_on_id": "demo-doc",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 4,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-doc"
+  },
+  {
+    "id": "demo-eng1",
+    "title": "Define the greeting data model",
+    "description": "Define the greeting data model. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Define the greeting data model is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-eng1",
+        "depends_on_id": "demo-eng",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 4,
+    "comment_count": 0,
+    "parent": "demo-eng"
+  },
+  {
+    "id": "demo-eng2",
+    "title": "Template renderer",
+    "description": "Template renderer. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Template renderer is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-eng2",
+        "depends_on_id": "demo-eng",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-eng2",
+        "depends_on_id": "demo-eng1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-eng"
+  },
+  {
+    "id": "demo-eng3",
+    "title": "Name normalisation",
+    "description": "Name normalisation. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Name normalisation is done",
+    "status": "in_progress",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-eng3",
+        "depends_on_id": "demo-eng1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-eng3",
+        "depends_on_id": "demo-eng",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-eng"
+  },
+  {
+    "id": "demo-eng4",
+    "title": "Honorific rules",
+    "description": "Honorific rules. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Honorific rules is done",
+    "notes": "Reconciler 2026-10-09T22:15:41.095Z: status-matches-label - open but carries dispatch-needs-input: held states are in_progress",
+    "status": "in_progress",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:42Z",
+    "started_at": "2026-10-09T22:15:41Z",
+    "labels": [
+      "dispatch-needs-input"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-eng4",
+        "depends_on_id": "demo-eng1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-eng4",
+        "depends_on_id": "demo-eng",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 2,
+    "comment_count": 0,
+    "parent": "demo-eng"
+  },
+  {
+    "id": "demo-eng5",
+    "title": "Time-of-day greetings",
+    "description": "Time-of-day greetings. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Time-of-day greetings is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-eng5",
+        "depends_on_id": "demo-eng3",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-eng5",
+        "depends_on_id": "demo-eng4",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-eng5",
+        "depends_on_id": "demo-eng",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 2,
+    "comment_count": 0,
+    "parent": "demo-eng"
+  },
+  {
+    "id": "demo-eng6",
+    "title": "Greeting cache",
+    "description": "Greeting cache. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Greeting cache is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-eng6",
+        "depends_on_id": "demo-eng5",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-eng6",
+        "depends_on_id": "demo-eng",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 2,
+    "comment_count": 0,
+    "parent": "demo-eng"
+  },
+  {
+    "id": "demo-eng7",
+    "title": "Profile greeting benchmarks",
+    "description": "Profile greeting benchmarks. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Profile greeting benchmarks is done",
+    "status": "in_progress",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:19:22Z",
+    "started_at": "2026-10-09T22:17:36Z",
+    "metadata": {
+      "verify": "{\"passed\":true,\"label\":\"dispatch-needs-merge\",\"checks\":[{\"name\":\"handoff\",\"ok\":true,\"detail\":\"outcome done: Scripted session committed scripted/demo-eng7.md.\"},{\"name\":\"acceptance\",\"ok\":true,\"detail\":\"1 criteria, all with evidence\"},{\"name\":\"rebase\",\"ok\":true,\"detail\":\"rebased onto current main without conflicts\"},{\"name\":\"rerun\",\"ok\":true,\"detail\":\"`python -m pytest -q` exit 0 (2 passing)\",\"runs\":[{\"command\":\"python -m pytest -q\",\"exitCode\":0,\"passing\":2}]},{\"name\":\"test-integrity\",\"ok\":true,\"detail\":\"no deleted tests, no new skip/only markers, every tests_touched entry has a reason\"}],\"at\":\"2026-10-09T22:19:22.018Z\"}",
+      "handoff": "Scripted session: no real work; the dispatcher verifies the handoff, reruns the configured tests and waits for a human merge.",
+      "outcome": "done",
+      "summary": "Scripted session committed scripted/demo-eng7.md.",
+      "git_branch": "bead/demo-eng7",
+      "handoff_at": "2026-10-09T22:19:14.434Z",
+      "ac_evidence": "[{\"criterion\":1,\"met\":true,\"evidence\":\"scripted demo session (no real evidence)\"}]",
+      "tests_touched": "[]",
+      "dispatch_sling": "2026-10-09T22:17:41.202Z/r2",
+      "dispatch_session": "48db39bb-9d71-4e09-933d-acf035db2b34",
+      "git_worktree_path": "~/source/bw-demo/.beads/worktrees/demo-eng7",
+      "dispatch_started_at": "2026-10-09T22:17:40.343Z",
+      "dispatch_retry_count": "0"
+    },
+    "labels": [
+      "dispatch-needs-merge"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-eng7",
+        "depends_on_id": "demo-eng",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-eng"
+  },
+  {
+    "id": "demo-eng8",
+    "title": "Remove the legacy greet() shim",
+    "description": "Remove the legacy greet() shim. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Remove the legacy greet() shim is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-eng8",
+        "depends_on_id": "demo-eng",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-eng8",
+        "depends_on_id": "demo-eng6",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-eng"
+  },
+  {
+    "id": "demo-i18n1",
+    "title": "Message catalog format",
+    "description": "Message catalog format. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Message catalog format is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-i18n1",
+        "depends_on_id": "demo-i18n",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n1",
+        "depends_on_id": "demo-eng2",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 2,
+    "comment_count": 0,
+    "parent": "demo-i18n"
+  },
+  {
+    "id": "demo-i18n2",
+    "title": "Locale detection",
+    "description": "Locale detection. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Locale detection is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-i18n2",
+        "depends_on_id": "demo-i18n",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n2",
+        "depends_on_id": "demo-i18n1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 3,
+    "comment_count": 0,
+    "parent": "demo-i18n"
+  },
+  {
+    "id": "demo-i18n3",
+    "title": "Plural and gender forms",
+    "description": "Plural and gender forms. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Plural and gender forms is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-i18n3",
+        "depends_on_id": "demo-eng4",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n3",
+        "depends_on_id": "demo-i18n2",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n3",
+        "depends_on_id": "demo-i18n",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 2,
+    "comment_count": 0,
+    "parent": "demo-i18n"
+  },
+  {
+    "id": "demo-i18n4",
+    "title": "Right-to-left rendering",
+    "description": "Right-to-left rendering. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Right-to-left rendering is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-i18n4",
+        "depends_on_id": "demo-i18n",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n4",
+        "depends_on_id": "demo-i18n2",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-i18n"
+  },
+  {
+    "id": "demo-i18n5",
+    "title": "Translation review workflow",
+    "description": "Translation review workflow. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Translation review workflow is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-i18n5",
+        "depends_on_id": "demo-i18n3",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n5",
+        "depends_on_id": "demo-i18n",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-i18n"
+  },
+  {
+    "id": "demo-i18n6",
+    "title": "Locale fallback chain",
+    "description": "Locale fallback chain. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Locale fallback chain is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-i18n6",
+        "depends_on_id": "demo-eng5",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n6",
+        "depends_on_id": "demo-i18n",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n6",
+        "depends_on_id": "demo-i18n2",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-i18n"
+  },
+  {
+    "id": "demo-i18n7",
+    "title": "Ship the locale packs",
+    "description": "Ship the locale packs. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Ship the locale packs is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-i18n7",
+        "depends_on_id": "demo-i18n",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n7",
+        "depends_on_id": "demo-i18n4",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n7",
+        "depends_on_id": "demo-obs4",
+        "type": "waits-for",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n7",
+        "depends_on_id": "demo-i18n6",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-i18n7",
+        "depends_on_id": "demo-i18n5",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 3,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-i18n"
+  },
+  {
+    "id": "demo-idea1",
+    "title": "Voice greetings (text-to-speech)",
+    "description": "Could greet speak its greeting? Needs a design: engine, platforms, cost.",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "spike",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "needs-design"
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-idea2",
+    "title": "Where should greeting history live: a file or sqlite?",
+    "description": "Remembering past greetings needs a storage decision first.",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "feature",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "needs-decision"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-idea2",
+        "depends_on_id": "demo-dec1",
+        "type": "related",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-obs1",
+    "title": "Structured logging",
+    "description": "Structured logging. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Structured logging is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-obs1",
+        "depends_on_id": "demo-obs",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 2,
+    "comment_count": 0,
+    "parent": "demo-obs"
+  },
+  {
+    "id": "demo-obs2",
+    "title": "Greeting metrics",
+    "description": "Greeting metrics. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Greeting metrics is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-obs2",
+        "depends_on_id": "demo-obs1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-obs2",
+        "depends_on_id": "demo-obs",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-obs"
+  },
+  {
+    "id": "demo-obs3",
+    "title": "Trace greeting latency",
+    "description": "Trace greeting latency. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Trace greeting latency is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-obs3",
+        "depends_on_id": "demo-eng7",
+        "type": "related",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-obs3",
+        "depends_on_id": "demo-obs",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-obs3",
+        "depends_on_id": "demo-obs1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-obs"
+  },
+  {
+    "id": "demo-obs4",
+    "title": "Dashboard",
+    "description": "Dashboard. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Dashboard is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-obs4",
+        "depends_on_id": "demo-obs3",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-obs4",
+        "depends_on_id": "demo-obs",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-obs4",
+        "depends_on_id": "demo-obs2",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-obs"
+  },
+  {
+    "id": "demo-obs5",
+    "title": "Alert thresholds",
+    "description": "Alert thresholds. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Alert thresholds is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-obs5",
+        "depends_on_id": "demo-obs4",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-obs5",
+        "depends_on_id": "demo-obs",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-obs"
+  },
+  {
+    "id": "demo-obs6",
+    "title": "Greeting regression suite",
+    "description": "Greeting regression suite. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Greeting regression suite is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-obs6",
+        "depends_on_id": "demo-obs",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-obs6",
+        "depends_on_id": "demo-eng5",
+        "type": "validates",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-obs"
+  },
+  {
+    "id": "demo-play10",
+    "title": "Rank the most frequent words",
+    "description": "top_words(text, n) returns the n most frequent (word, count) pairs, highest first, ties alphabetical. Uses count_words from wordcount.py, which must already exist.\n\nCreate wordfreq.py and test_wordfreq.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. top_words(\"a b a c\", 1) == [(\"a\", 2)]\n2. ties are broken alphabetically\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play10",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-play10",
+        "depends_on_id": "demo-play9",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play11",
+    "title": "Format a word-frequency report",
+    "description": "format_report(text, n) renders top_words as lines of \"word  count\". Uses wordfreq.py.\n\nCreate report.py and test_report.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. the first line is the most frequent word\n2. columns are aligned\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play11",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-play11",
+        "depends_on_id": "demo-play10",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play12",
+    "title": "Add a word-count command line",
+    "description": "wc_cli.py is a CLI: `python wc_cli.py FILE [N]` prints format_report for the file. Uses report.py.\n\nCreate wc_cli.py and test_wc_cli.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. `python wc_cli.py FILE` prints the report\n2. a missing file exits non-zero with a message\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play12",
+        "depends_on_id": "demo-play11",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-play12",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play13",
+    "title": "Add a mascot to the greeting",
+    "description": "mascot() returns a greeting mascot. Which mascot (and its name) is the owner's call and is NOT specified here: a session should ask rather than invent one.\n\nCreate mascot.py and test_mascot.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. the owner has chosen the mascot\n2. mascot() returns it\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play13",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play14",
+    "title": "Tidy the comments in greet.py",
+    "description": "Comments in greet.py could be clearer. (Ready, but flagged: no acceptance criteria.)",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play14",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play2",
+    "title": "Translate text to Morse code",
+    "description": "to_morse(text) converts letters and digits to Morse.\n\nCreate morse.py and test_morse.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. to_morse(\"SOS\") == \"... --- ...\"\n2. words are separated by \" / \"\n3. unknown characters raise ValueError\n4. `python -m pytest` passes",
+    "notes": "Reconciler 2026-10-09T22:15:44.712Z: status-matches-label - open but carries dispatch-needs-merge: held states are in_progress",
+    "status": "in_progress",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:45Z",
+    "started_at": "2026-10-09T22:15:44Z",
+    "labels": [
+      "dispatch-needs-merge"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-play2",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play4",
+    "title": "Translate text to Pig Latin",
+    "description": "pig_latin(text) translates each word.\n\nCreate pig_latin.py and test_pig_latin.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. pig_latin(\"hello world\") == \"ellohay orldway\"\n2. a word starting with a vowel gets \"way\" appended\n3. punctuation stays at the end of its word\n4. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play4",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play6",
+    "title": "Add FizzBuzz",
+    "description": "fizzbuzz(n) returns the list for 1..n.\n\nCreate fizz.py and test_fizz.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. fizzbuzz(15)[-1] == \"FizzBuzz\"\n2. fizzbuzz(5) == [\"1\", \"2\", \"Fizz\", \"4\", \"Buzz\"]\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play6",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play8",
+    "title": "Detect palindromes",
+    "description": "is_palindrome(text) ignores case, spaces and punctuation.\n\nCreate palindrome.py and test_palindrome.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. is_palindrome(\"A man, a plan, a canal: Panama\") is True\n2. is_palindrome(\"beads\") is False\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play8",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-plug1",
+    "title": "Design the plugin API",
+    "description": "Design the plugin API. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Design the plugin API is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-plug1",
+        "depends_on_id": "demo-plugin",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-plugin"
+  },
+  {
+    "id": "demo-plug2",
+    "title": "Plugin loader",
+    "description": "Plugin loader. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Plugin loader is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-plug2",
+        "depends_on_id": "demo-plugin",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-plug2",
+        "depends_on_id": "demo-plug1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 2,
+    "comment_count": 0,
+    "parent": "demo-plugin"
+  },
+  {
+    "id": "demo-plug3",
+    "title": "Plugin sandboxing",
+    "description": "Plugin sandboxing. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Plugin sandboxing is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-plug3",
+        "depends_on_id": "demo-plug2",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-plug3",
+        "depends_on_id": "demo-plugin",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 2,
+    "comment_count": 0,
+    "parent": "demo-plugin"
+  },
+  {
+    "id": "demo-plug4",
+    "title": "Sample plugin",
+    "description": "Sample plugin. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Sample plugin is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-plug4",
+        "depends_on_id": "demo-plug2",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-plug4",
+        "depends_on_id": "demo-plugin",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-plugin"
+  },
+  {
+    "id": "demo-plug5",
+    "title": "Plugin author guide",
+    "description": "Plugin author guide. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Plugin author guide is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-plug5",
+        "depends_on_id": "demo-plugin",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-plug5",
+        "depends_on_id": "demo-plug3",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-plug5",
+        "depends_on_id": "demo-plug4",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-plugin"
+  },
+  {
+    "id": "demo-plug6",
+    "title": "Plugin registry",
+    "description": "Plugin registry. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Plugin registry is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "labels": [
+      "draft"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-plug6",
+        "depends_on_id": "demo-plugin",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-plug6",
+        "depends_on_id": "demo-plug3",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-plugin"
+  },
+  {
+    "id": "demo-rel01",
+    "title": "Freeze the feature branch",
+    "description": "Freeze the feature branch. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Freeze the feature branch is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel01",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel02",
+    "title": "Bump the version",
+    "description": "Bump the version. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Bump the version is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel02",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel02",
+        "depends_on_id": "demo-rel01",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel03",
+    "title": "Update the changelog",
+    "description": "Update the changelog. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Update the changelog is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel03",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel03",
+        "depends_on_id": "demo-rel02",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel04",
+    "title": "Run unit tests",
+    "description": "Run unit tests. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Run unit tests is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel04",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel04",
+        "depends_on_id": "demo-rel03",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel05",
+    "title": "Run integration tests",
+    "description": "Run integration tests. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Run integration tests is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel05",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel05",
+        "depends_on_id": "demo-rel04",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel06",
+    "title": "Lint and type-check",
+    "description": "Lint and type-check. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Lint and type-check is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel06",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel06",
+        "depends_on_id": "demo-rel05",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel07",
+    "title": "Build the sdist",
+    "description": "Build the sdist. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Build the sdist is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel07",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel07",
+        "depends_on_id": "demo-rel06",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel08",
+    "title": "Build the wheel",
+    "description": "Build the wheel. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Build the wheel is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel08",
+        "depends_on_id": "demo-rel07",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel08",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel09",
+    "title": "Smoke-test the wheel",
+    "description": "Smoke-test the wheel. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Smoke-test the wheel is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel09",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel09",
+        "depends_on_id": "demo-rel08",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel10",
+    "title": "Sign the artifacts",
+    "description": "Sign the artifacts. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Sign the artifacts is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel10",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel10",
+        "depends_on_id": "demo-rel09",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel11",
+    "title": "Generate the SBOM",
+    "description": "Generate the SBOM. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Generate the SBOM is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel11",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel11",
+        "depends_on_id": "demo-rel10",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel12",
+    "title": "Verify the locale packs",
+    "description": "Verify the locale packs. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Verify the locale packs is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel12",
+        "depends_on_id": "demo-i18n7",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel12",
+        "depends_on_id": "demo-rel11",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel12",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel13",
+    "title": "Build the docs",
+    "description": "Build the docs. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Build the docs is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel13",
+        "depends_on_id": "demo-rel12",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel13",
+        "depends_on_id": "demo-doc6",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel13",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel14",
+    "title": "Stage to the test index",
+    "description": "Stage to the test index. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Stage to the test index is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel14",
+        "depends_on_id": "demo-rel13",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel14",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel15",
+    "title": "Install from the test index",
+    "description": "Install from the test index. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Install from the test index is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel15",
+        "depends_on_id": "demo-rel14",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel15",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel16",
+    "title": "Run the platform matrix",
+    "description": "Run the platform matrix. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Run the platform matrix is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel16",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel16",
+        "depends_on_id": "demo-rel15",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel17",
+    "title": "Security scan",
+    "description": "Security scan. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Security scan is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel17",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel17",
+        "depends_on_id": "demo-rel16",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel18",
+    "title": "Performance regression check",
+    "description": "Performance regression check. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Performance regression check is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel18",
+        "depends_on_id": "demo-eng7",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel18",
+        "depends_on_id": "demo-rel17",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel18",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 2,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel19",
+    "title": "Write the release notes",
+    "description": "Write the release notes. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Write the release notes is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel19",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel19",
+        "depends_on_id": "demo-rel18",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel20",
+    "title": "Tag the release",
+    "description": "Tag the release. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Tag the release is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel20",
+        "depends_on_id": "demo-rel19",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel20",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel21",
+    "title": "Publish to the index",
+    "description": "Publish to the index. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Publish to the index is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel21",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel21",
+        "depends_on_id": "demo-rel20",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel22",
+    "title": "Verify the published install",
+    "description": "Verify the published install. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Verify the published install is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel22",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel22",
+        "depends_on_id": "demo-rel21",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel22",
+        "depends_on_id": "demo-eng7",
+        "type": "conditional-blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel23",
+    "title": "Announce the release",
+    "description": "Announce the release. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Announce the release is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel23",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel23",
+        "depends_on_id": "demo-rel22",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-rel24",
+    "title": "Post-release retro",
+    "description": "Post-release retro. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Post-release retro is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-rel24",
+        "depends_on_id": "demo-rel",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-rel24",
+        "depends_on_id": "demo-rel23",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-rel"
+  },
+  {
+    "id": "demo-spike1",
+    "title": "Evaluate the ICU message format",
+    "description": "Evaluate the ICU message format. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Evaluate the ICU message format is done",
+    "status": "closed",
+    "priority": 2,
+    "issue_type": "spike",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "closed_at": "2026-10-09T22:15:21Z",
+    "close_reason": "Seeded as already done",
+    "dependencies": [
+      {
+        "issue_id": "demo-spike1",
+        "depends_on_id": "demo-i18n1",
+        "type": "related",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-spike2",
+    "title": "Rewrite the greeting cache around an LRU",
+    "description": "Rewrite the greeting cache around an LRU. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Rewrite the greeting cache around an LRU is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "spike",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-spike2",
+        "depends_on_id": "demo-eng6",
+        "type": "supersedes",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-trace1",
+    "title": "Propagate trace ids",
+    "description": "Propagate trace ids. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Propagate trace ids is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-trace1",
+        "depends_on_id": "demo-trace",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "demo-trace"
+  },
+  {
+    "id": "demo-trace1a",
+    "title": "Trace id in the greeting header",
+    "description": "Trace id in the greeting header. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Trace id in the greeting header is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-trace1a",
+        "depends_on_id": "demo-trace1",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-trace1"
+  },
+  {
+    "id": "demo-trace1b",
+    "title": "Trace id in log lines",
+    "description": "Trace id in log lines. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Trace id in log lines is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-trace1b",
+        "depends_on_id": "demo-trace1",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-trace1"
+  },
+  {
+    "id": "demo-trace2",
+    "title": "Sample and export traces",
+    "description": "Sample and export traces. Fixture bead from the bw-demo \"complex\" seed (docs/testing.md); there is nothing to implement.",
+    "acceptance_criteria": "1. Sample and export traces is done",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-trace2",
+        "depends_on_id": "demo-trace1",
+        "type": "blocks",
+        "created_at": "2026-10-09T22:15:21Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-trace2",
+        "depends_on_id": "demo-trace",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-trace"
+  },
+  {
+    "id": "demo-play5",
+    "title": "Convert numbers to Roman numerals",
+    "description": "to_roman(n) for 1..3999.\n\nCreate roman.py and test_roman.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. to_roman(1994) == \"MCMXCIV\"\n2. to_roman(4) == \"IV\"\n3. 0 and 4000 raise ValueError\n4. `python -m pytest` passes",
+    "status": "open",
+    "priority": 3,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play5",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  },
+  {
+    "id": "demo-play7",
+    "title": "Build acronyms from phrases",
+    "description": "acronym(phrase) upper-cases the first letter of each word.\n\nCreate acronym.py and test_acronym.py (pytest, like test_greet.py). Touch no other file.",
+    "acceptance_criteria": "1. acronym(\"Portable Network Graphics\") == \"PNG\"\n2. hyphens split words: acronym(\"Self-contained\") == \"SC\"\n3. `python -m pytest` passes",
+    "status": "open",
+    "priority": 3,
+    "issue_type": "task",
+    "created_at": "2026-10-09T22:15:20Z",
+    "updated_at": "2026-10-09T22:15:20Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-play7",
+        "depends_on_id": "demo-play",
+        "type": "parent-child",
+        "created_at": "2026-10-09T22:15:20Z",
+        "created_by": "fixture",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-play"
+  }
+]

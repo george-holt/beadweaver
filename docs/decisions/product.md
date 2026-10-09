@@ -1524,3 +1524,13 @@ bw-gesb. The gate is unchanged. The design source is not edited; this entry and 
 Revisit if: the Windows-filesystem question shows a city cannot work on a Windows repo
 acceptably (then the migration returns as a real step), or the cockpit needs its extension host
 inside WSL (:385).
+
+## Model readiness inherits the parent's blockers (2026-10-09, bw-mmvr)
+
+Verified on bd 1.3.1 against the complex bw-demo seed: `bd ready` omits a bead whose open
+parent has an open `blocks` blocker (demo-doc1 under demo-doc, which waits on demo-eng), while the
+model gated it deps-ok, so the planner offered a bead the launcher then refused. Decision:
+`computeGraph` takes effective blockers as own open `blocks` blockers plus the open parent's,
+transitively (cycle-guarded); the bd-ready pin gained the `bd-ready-complex` fixture. The
+launcher's `bd ready` re-read stays the authority ([dispatch-views.md §4.3](../design/dispatch-views.md)).
+Revisit if: a later bd stops excluding children of blocked parents (the pin fails).

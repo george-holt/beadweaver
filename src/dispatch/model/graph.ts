@@ -11,7 +11,7 @@ import { Issue } from '../../backend/types';
 export const BLOCKS = 'blocks';
 
 export interface GraphMetrics {
-  /** Open beads this one has a `blocks` dependency on, in dependency order. */
+  /** Open beads this one has a `blocks` dependency on, in dependency order, then those its open parent waits on (bd ready omits a child of a blocked parent). */
   unmet: string[];
   /** 0 with nothing unmet; else the max over unmet blockers of (1 if held, else their wait + 1). */
   wait: number;
@@ -50,15 +50,39 @@ export function computeGraph(issues: readonly Issue[], isHeld: (id: string) => b
     }
   }
 
-  const unmet = new Map<string, string[]>();
-  const waiters = new Map<string, string[]>();
-  for (const b of open.values()) {
+  // bd ready also omits a child of a blocked parent (bw-mmvr): a bead's effective blockers are its
+  // own open `blocks` blockers plus its open parent's, transitively. A parent cycle adds nothing.
+  const ownBlockers = (b: Issue): string[] => {
     const mine: string[] = [];
     for (const d of b.dependencies) {
       if (d.type === BLOCKS && open.has(d.dependsOnId) && !mine.includes(d.dependsOnId)) {
         mine.push(d.dependsOnId);
-        (waiters.get(d.dependsOnId) ?? waiters.set(d.dependsOnId, []).get(d.dependsOnId)!).push(b.id);
       }
+    }
+    return mine;
+  };
+  const parentOf = (b: Issue): string | undefined => b.parent ?? b.dependencies.find((d) => d.type === 'parent-child')?.dependsOnId;
+  const effective = (b: Issue, seen: Set<string>): string[] => {
+    const mine = ownBlockers(b);
+    const pid = parentOf(b);
+    const parent = pid !== undefined ? open.get(pid) : undefined;
+    if (parent && !seen.has(parent.id)) {
+      seen.add(parent.id);
+      for (const id of effective(parent, seen)) {
+        if (!mine.includes(id) && id !== b.id) {
+          mine.push(id);
+        }
+      }
+    }
+    return mine;
+  };
+
+  const unmet = new Map<string, string[]>();
+  const waiters = new Map<string, string[]>();
+  for (const b of open.values()) {
+    const mine = effective(b, new Set([b.id]));
+    for (const id of mine) {
+      (waiters.get(id) ?? waiters.set(id, []).get(id)!).push(b.id);
     }
     unmet.set(b.id, mine);
   }

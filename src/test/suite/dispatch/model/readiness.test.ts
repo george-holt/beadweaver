@@ -43,3 +43,30 @@ suite('readiness vs bd ready (§4.3)', () => {
     assert.ok(readyIds.has('fx-hhhh') && readyIds.has('fx-jjjj'), 'bd ready does not apply the criteria or draft gates');
   });
 });
+
+suite('readiness vs bd ready: children of a blocked epic (§4.3, bw-mmvr)', () => {
+  const COMPLEX = path.resolve(__dirname, '../../../../../src/test/fixtures/bd-ready-complex');
+  function capturedComplex(): BdBackend {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ready-'));
+    fs.mkdirSync(path.join(root, '.beads'));
+    return new BdBackend(root, async (args) => ({ stdout: fs.readFileSync(path.join(COMPLEX, args[0] === 'ready' ? 'ready.json' : 'list.json'), 'utf8') }));
+  }
+
+  test('a child of an epic that is blocked is not deps-ok, as bd ready says', async () => {
+    const backend = capturedComplex();
+    const [issues, ready] = [await backend.list(), await backend.ready()];
+    assert.ok(!ready.some((i) => i.id === 'demo-doc1'), 'premise: bd ready omits demo-doc1');
+    const model = deriveDispatch({ issues, liveSessions: new Set(), now: Date.parse('2026-10-10T00:00:00Z') }, PREFS);
+    const item = model.items.find((i) => i.id === 'demo-doc1')!;
+    assert.strictEqual(item.gates.find((g) => g.gate === 'deps')?.ok, false);
+  });
+
+  test('every bead the model calls ready is in bd ready', async () => {
+    const backend = capturedComplex();
+    const [issues, ready] = [await backend.list(), await backend.ready()];
+    const model = deriveDispatch({ issues, liveSessions: new Set(), now: Date.parse('2026-10-10T00:00:00Z') }, PREFS);
+    const readyIds = new Set(ready.map((i) => i.id));
+    const offered = model.items.filter((i) => i.state === 'ready' && !['epic', 'decision'].includes(issues.find((b) => b.id === i.id)?.issueType ?? '')).map((i) => i.id);
+    assert.deepStrictEqual(offered.filter((id) => !readyIds.has(id)), []);
+  });
+});

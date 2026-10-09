@@ -121,6 +121,12 @@ about is refused at sling, with bd's reason, and never launched. A unit test pin
 readiness rule against `bd ready` output captured on a fixture store, so drift shows up as a
 failing test rather than as silent disagreement.
 
+**Built (bw-mmvr):** `bd ready` also omits a child whose open parent is blocked (a `blocks` edge on
+an open bead), so `computeGraph` (`src/dispatch/model/graph.ts`) counts a bead's effective blockers
+as its own open `blocks` blockers plus its open parent's, transitively (parent via `parent` or a
+`parent-child` edge; cycle-guarded). The pin gained a second fixture, `src/test/fixtures/bd-ready-complex/`
+(bd 1.3.1, complex bw-demo seed), asserting every model-ready bead is in `bd ready`.
+
 ### 4.4 Gates
 
 | gate | handoff | built | proposal |
