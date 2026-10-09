@@ -4,7 +4,7 @@
 /*
  * The "[review] criteria are judged at Merge" demo (bw-puwb.4).
  *
- *   npm run demo:review       (compiles first; bw-demo defaults to ~/source/bw-demo)
+ *   npm run demo:review       (compiles first; a fresh isolated bw-demo by default; a path argument targets that one, --keep keeps the fresh one, --out <dir> sets the output)
  *   node scripts/demo/run-review-demo.js [path-to-bw-demo]
  *
  * Resets bw-demo (scripts/seed-bw-demo.js: DESTROYS its beads, bead branches and worktrees), adds two beads whose
@@ -20,11 +20,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
-const { acquire } = require('../demo-lock.js');
+const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { BD } = require('../seed-bw-demo');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const DEBUG_PORT = 9347;
 
 function findFfmpeg() {
   const links = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
@@ -77,12 +76,13 @@ function addReviewBeads(demo) {
 
 async function main() {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
-  const demo = path.resolve(process.argv[2] ?? path.join(os.homedir(), 'source', 'bw-demo'));
-  // Held for the whole run, released on exit: no other session reseeds or drives bw-demo meanwhile (bw-vhyy).
-  acquire(demo, 'demo:review');
-  const out = path.join(ROOT, 'docs', 'demos', 'review-at-merge');
+  const args = parseRunArgs(process.argv.slice(2));
+  // A fresh isolated workspace, port and profile per run (bw-evtx); an explicit path targets that one, under its lock.
+  const run = await createDemoRun({ demo: args.demo, keep: args.keep, label: 'demo:review' });
+  const demo = run.demo;
+  const out = args.out ?? path.join(ROOT, 'docs', 'demos', 'review-at-merge');
 
-  execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' });
+  if (args.demo) execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' }); // a fresh workspace is already seeded
   assertNoSessionCommandOverride(demo);
   // The merge queue pushes main when the workspace has an origin; another session's test setup may have left one. This demo is local.
   try {
@@ -93,7 +93,7 @@ async function main() {
   commitDispatchCommand(demo);
   addReviewBeads(demo);
 
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-review-'));
+  const profile = run.profile;
   fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
   fs.writeFileSync(
     path.join(profile, 'User', 'settings.json'),
@@ -125,13 +125,13 @@ async function main() {
     await runTests({
       extensionDevelopmentPath: ROOT,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
-      launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${DEBUG_PORT}`, '--disable-workspace-trust'],
-      extensionTestsEnv: { BW_DEMO_SCRIPT: 'reviewAtMerge.demo.js', BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_DEMO_DEBUG_PORT: String(DEBUG_PORT) },
+      launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],
+      extensionTestsEnv: { BW_DEMO_SCRIPT: 'reviewAtMerge.demo.js', BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_DEMO_DEBUG_PORT: String(run.port) },
     });
   } catch (err) {
     failed = err;
   } finally {
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    run.cleanup();
     fs.rmSync(shim, { recursive: true, force: true, maxRetries: 5 });
   }
 

@@ -77,7 +77,7 @@ prints the workspace path.
 
 | Entry point | Scenario |
 |---|---|
-| `npm run demo:lite-v0`, `demo:ask`, `demo:beads-ui`, `demo:unattended` | basic |
+| `npm run demo:lite-v0`, `demo:ask`, `demo:beads-ui`, `demo:unattended`, `demo:review` | basic |
 | `npm run demo:verify-graph` | complex |
 | `npm run demo:capture` | **the shared `~/source/bw-demo`** (complex plus the dispatch labels of `setup-demo-state.js`), under the lock below: it fails in a fresh workspace for a reason not yet found (bw-esdj) |
 | `npm run check:clean-install` | basic (its copies are taken from the fresh workspace) |

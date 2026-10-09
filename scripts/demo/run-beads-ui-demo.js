@@ -4,7 +4,7 @@
 /*
  * The "Beads issues managed from VS Code" demo (bw-1vx.7).
  *
- *   npm run demo:beads-ui       (compiles first; bw-demo defaults to ~/source/bw-demo)
+ *   npm run demo:beads-ui       (compiles first; a fresh isolated bw-demo by default; a path argument targets that one, --keep keeps the fresh one, --out <dir> sets the output)
  *   node scripts/demo/run-beads-ui-demo.js [path-to-bw-demo]
  *
  * Resets bw-demo (scripts/seed-bw-demo.js: DESTROYS its beads, bead branches and worktrees), opens it in a downloaded

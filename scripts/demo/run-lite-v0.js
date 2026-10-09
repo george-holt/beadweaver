@@ -4,7 +4,7 @@
 /*
  * The unattended Lite v0 demo: one command, no human input.
  *
- *   npm run demo:lite-v0            (compiles first; bw-demo defaults to ~/source/bw-demo)
+ *   npm run demo:lite-v0            (compiles first; a fresh isolated bw-demo by default; a path argument targets that one, --keep keeps the fresh one, --out <dir> sets the output)
  *   node scripts/demo/run-lite-v0.js [path-to-bw-demo]
  *
  * Resets bw-demo (scripts/seed-bw-demo.js: DESTROYS its beads, bead branches and worktrees), then

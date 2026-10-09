@@ -5,7 +5,7 @@
  * The unattended-verification demo (bw-phxb.5): three beads slung at once, real Claude Code sessions, none needs
  * the human to validate.
  *
- *   npm run demo:unattended            (compiles first; bw-demo defaults to ~/source/bw-demo)
+ *   npm run demo:unattended            (compiles first; a fresh isolated bw-demo by default; a path argument targets that one, --keep keeps the fresh one, --out <dir> sets the output)
  *   node scripts/demo/run-unattended-demo.js [path-to-bw-demo]
  *
  * Resets bw-demo (scripts/seed-bw-demo.js: DESTROYS its beads, bead branches and worktrees), commits a UI-test

@@ -4,7 +4,7 @@
 /*
  * The unattended ask-live demo (bw-qjxw.3): a dispatched session asks the human in VS Code.
  *
- *   npm run demo:ask            (compiles first; bw-demo defaults to ~/source/bw-demo)
+ *   npm run demo:ask            (compiles first; a fresh isolated bw-demo by default; a path argument targets that one, --keep keeps the fresh one, --out <dir> sets the output)
  *   node scripts/demo/run-ask-demo.js [path-to-bw-demo]
  *
  * Resets bw-demo (scripts/seed-bw-demo.js: DESTROYS its beads, bead branches and worktrees), then opens it in a
