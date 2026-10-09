@@ -15,6 +15,9 @@ import {
   CARD_W,
   LANE_COLUMN_X,
   LaneInput,
+  LanesView,
+  buildLanesView,
+  laneInputs,
   layoutGraph,
   layoutLanes,
   neighborTile,
@@ -482,5 +485,66 @@ suite('layoutLanes: rev-4 §2 canvas geometry', () => {
     const l = layoutLanes([lane('a', [[], [], [], []]), lane('b', [['x'], ['y'], [], []], ['z'])]);
     assert.strictEqual(l.lanes[0].height, 80 + 60 + 8 - 40);
     assert.deepStrictEqual([...l.cards.keys()].sort(), ['x', 'y', 'z']);
+  });
+});
+
+suite('buildLanesView: rev-4 §2 lanes and columns', () => {
+  const colIds = (l: LanesView['lanes'][number]) => l.columns.map((c) => c.map((x) => x.id));
+  const withGate = () =>
+    derive([
+      bead('bw-e', { issueType: 'epic', title: 'E' }),
+      bead('bw-a', { parent: 'bw-e' }),
+      bead('bw-b', { parent: 'bw-e', dependencies: blocks('bw-a') }),
+      bead('bw-c', { parent: 'bw-e', dependencies: blocks('bw-b') }),
+      bead('bw-run', { parent: 'bw-e', status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-gate', { parent: 'bw-e', labels: ['needs-design'] }),
+      bead('bw-lone'),
+    ]);
+
+  test('beads land in Ready, In flight, Next, Later by group and depth; gated beads go to the Needs planning band', () => {
+    const v = buildLanesView(withGate(), {});
+    const e = v.lanes.find((l) => l.id === 'bw-e')!;
+    assert.deepStrictEqual(colIds(e), [['bw-a'], ['bw-run'], ['bw-b'], ['bw-c']]);
+    assert.deepStrictEqual(e.plan.map((c) => c.id), ['bw-gate']);
+  });
+
+  test('lanes run in epic order, then No epic last; a scope shows just its one lane', () => {
+    const m = withGate();
+    assert.deepStrictEqual(buildLanesView(m, {}).lanes.map((l) => l.id), ['bw-e', 'none']);
+    assert.deepStrictEqual(buildLanesView(m, { scopeEpicId: 'bw-e' }).lanes.map((l) => l.id), ['bw-e']);
+    assert.deepStrictEqual(buildLanesView(m, { scopeEpicId: 'none' }).lanes.map((l) => l.id), ['none']);
+  });
+
+  test('every open bead appears on the canvas exactly once, in the shipped fixture too', () => {
+    for (const m of [withGate(), model()]) {
+      const v = buildLanesView(m, {});
+      const seen = v.lanes.flatMap((l) => [...l.columns.flat(), ...l.plan]).map((c) => c.id);
+      assert.deepStrictEqual([...seen].sort(), m.items.map((i) => i.id).sort());
+    }
+  });
+
+  test('a card carries the model attention and group, its state word and a codicon', () => {
+    const m = withGate();
+    const v = buildLanesView(m, {});
+    const a = v.lanes[0].columns[0][0];
+    assert.strictEqual(a.attention, 'ignore');
+    assert.strictEqual(a.group, 'ready');
+    assert.strictEqual(a.word, 'Ready');
+    assert.strictEqual(a.icon, 'circle-large-outline');
+    assert.strictEqual(v.lanes[0].columns[2][0].word, 'Blocked by 1');
+  });
+
+  test('edges join a blocker to the bead waiting on it; selecting marks the path', () => {
+    const v = buildLanesView(withGate(), { selectedId: 'bw-c' });
+    assert.deepStrictEqual(v.edges.map((e) => `${e.from}>${e.to}`), ['bw-a>bw-b', 'bw-b>bw-c']);
+    assert.ok(v.edges.every((e) => e.onPath));
+    assert.deepStrictEqual(v.path, ['bw-a', 'bw-b']);
+  });
+
+  test('laneInputs adds a lane\'s done cards to the end of In flight only when Show done is on', () => {
+    const m = derive([bead('bw-e', { issueType: 'epic', title: 'E' }), bead('bw-a', { parent: 'bw-e' }), bead('bw-d', { parent: 'bw-e', status: 'closed' })]);
+    const v = buildLanesView(m, {});
+    assert.deepStrictEqual(laneInputs(v, false)[0].columns[1], []);
+    assert.deepStrictEqual(laneInputs(v, true)[0].columns[1], ['bw-d']);
   });
 });

@@ -5,7 +5,7 @@
  * derives nothing, and the layout takes the measured width as an argument.
  */
 
-import { ClosedItem, DispatchItem, DispatchModel, DispatchState } from '../dispatch/model/dispatch';
+import { Attention, ClosedItem, DispatchItem, DispatchModel, DispatchState, Group } from '../dispatch/model/dispatch';
 
 export const TILE_W = 132;
 export const TILE_H = 84;
@@ -567,4 +567,234 @@ export function layoutLanes(lanes: readonly LaneInput[]): LanesLayout {
     y = bottom;
   }
   return { width: CANVAS_W, height: y, lanes: placed, cards };
+}
+
+/** The lane for beads that belong to no epic. */
+export const NO_EPIC_LANE = 'none';
+
+/** The codicon and sentence-case word a card leads with (rev-4 §1 "State → icon + word"), minus the durations the model does not carry. */
+export function cardLook(i: Pick<DispatchItem, 'state' | 'stale' | 'stalled' | 'working' | 'mergedUnverified' | 'unmet' | 'firstFailedGate' | 'gateLabels'>): { icon: string; word: string } {
+  if (i.mergedUnverified) {
+    return { icon: 'warning', word: 'Merged, unverified' };
+  }
+  switch (i.state) {
+    case 'draft':
+      return { icon: 'edit', word: 'Draft · approve' };
+    case 'gated':
+      return { icon: 'lock', word: i.firstFailedGate === 'label' ? (i.gateLabels[0] ?? 'gate label').replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'No criteria' };
+    case 'ready':
+      return { icon: 'circle-large-outline', word: 'Ready' };
+    case 'waiting':
+      return { icon: 'circle-slash', word: `Blocked by ${i.unmet.length}` };
+    case 'deferred':
+      return { icon: 'circle-slash', word: 'Deferred' };
+    case 'queued':
+      return { icon: 'clock', word: 'Queued' };
+    case 'in-session':
+      return i.stalled ? { icon: 'watch', word: 'Silent' } : i.working ? { icon: 'sync', word: 'Working' } : { icon: 'sync', word: 'Running' };
+    case 'retrying':
+      return { icon: 'refresh', word: 'Retry' };
+    case 'verifying':
+      return { icon: 'beaker', word: 'Verifying' };
+    case 'merging':
+      return { icon: 'git-merge', word: 'Merging' };
+    case 'session-lost':
+      return { icon: 'debug-disconnect', word: 'Session lost' };
+    case 'needs-input':
+      return { icon: 'question', word: 'Question' };
+    case 'failed':
+      return { icon: 'error', word: 'Stuck' };
+    case 'awaiting-merge':
+      return { icon: 'git-pull-request', word: 'Ready to merge' };
+    case 'cleanup-pending':
+      return { icon: 'trash', word: 'Cleanup' };
+    case 'yours':
+      return { icon: 'person', word: i.stale ? 'Stale' : 'Yours' };
+    case 'outside':
+      return { icon: 'link-external', word: 'Outside' };
+  }
+}
+
+export interface LaneCard {
+  id: string;
+  title: string;
+  state: GraphTileState;
+  attention: Attention;
+  group: Group | 'done';
+  icon: string;
+  word: string;
+  /** The card is a closed work item (a Show-done card). */
+  done: boolean;
+  onPath: boolean;
+  onDownstream: boolean;
+  onCriticalPath: boolean;
+  selected: boolean;
+}
+
+export interface Lane {
+  /** The epic id, or {@link NO_EPIC_LANE}. */
+  id: string;
+  title: string;
+  /** `bw-id · P1` for an epic; empty for No epic. */
+  ident: string;
+  open: number;
+  done: number;
+  deferred: number;
+  /** Ready, In flight, Next, Later. */
+  columns: [LaneCard[], LaneCard[], LaneCard[], LaneCard[]];
+  /** Needs planning: gated and draft beads. */
+  plan: LaneCard[];
+  /** The lane's closed work items, shown only with Show done. */
+  doneCards: LaneCard[];
+}
+
+export interface LanesView {
+  lanes: Lane[];
+  edges: GraphEdge[];
+  path: string[];
+  downstream: string[];
+  criticalPath: string[];
+}
+
+const FLIGHT_GROUPS: readonly Group[] = ['you', 'system', 'queue', 'yours'];
+const ATTENTION_ORDER: Record<Attention, number> = { act: 0, glance: 1, ignore: 2 };
+
+/**
+ * rev-4 §2 for the whole store: one lane per epic in epic order, then No epic. `scopeEpicId` narrows
+ * it to one lane (the single-epic view). Done cards ride along on each lane; the page decides whether
+ * to show them. Edges are drawn only between beads both on the canvas.
+ */
+export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: string; selectedId?: string }): LanesView {
+  const { scopeEpicId, selectedId } = opts;
+  const items = new Map(model.items.map((i) => [i.id, i]));
+  const rankOf = new Map(model.queue.map((id, n) => [id, n]));
+  const epicIds = new Set(model.epics.map((e) => e.id));
+  const laneOf = (epicId: string | undefined): string => (epicId !== undefined && epicIds.has(epicId) ? epicId : NO_EPIC_LANE);
+  const path = pathOf(selectedId, items);
+  const onPath = new Set(path);
+  const downstream = downstreamOf(selectedId, items);
+  const onDownstream = new Set(downstream);
+
+  const laneIds = [...model.epics.map((e) => e.id), NO_EPIC_LANE].filter((id) => scopeEpicId === undefined || id === scopeEpicId);
+  const rowOf = new Map<string, number>();
+  const edgesAll: GraphEdge[] = [];
+  const critical = new Set<string>();
+  const criticalEdges = new Set<string>();
+  const lanes: Lane[] = [];
+
+  const card = (i: DispatchItem): LaneCard => ({
+    id: i.id,
+    title: i.title,
+    state: i.state,
+    attention: i.attention,
+    group: i.group,
+    ...cardLook(i),
+    done: false,
+    onPath: onPath.has(i.id),
+    onDownstream: onDownstream.has(i.id),
+    onCriticalPath: false,
+    selected: i.id === selectedId,
+  });
+
+  for (const laneId of laneIds) {
+    const own = model.items.filter((i) => laneOf(i.epicId) === laneId);
+    const closed = model.closedItems.filter((c) => laneOf(c.epicId) === laneId).sort(byId);
+    const epic = model.epics.find((e) => e.id === laneId);
+    if (laneId === NO_EPIC_LANE && own.length === 0 && closed.length === 0 && laneIds.length > 1) {
+      continue;
+    }
+    const byUrgency = (a: DispatchItem, b: DispatchItem): number => a.priority - b.priority || byId(a, b);
+    const ready = own.filter((i) => i.group === 'ready').sort((a, b) => (rankOf.get(a.id) ?? Infinity) - (rankOf.get(b.id) ?? Infinity) || byUrgency(a, b));
+    const flight = own
+      .filter((i) => FLIGHT_GROUPS.includes(i.group as Group))
+      .sort((a, b) => ATTENTION_ORDER[a.attention] - ATTENTION_ORDER[b.attention] || byUrgency(a, b) || FLIGHT_GROUPS.indexOf(a.group as Group) - FLIGHT_GROUPS.indexOf(b.group as Group));
+    ready.forEach((i, n) => rowOf.set(i.id, n));
+    flight.forEach((i, n) => rowOf.set(i.id, n));
+    const blocked = own.filter((i) => i.group === 'blocked');
+    // A deferred bead waits on nothing, so it is Later, not Next.
+    const isNext = (i: DispatchItem): boolean => i.state !== 'deferred' && i.depth <= 1;
+    const bary = (i: DispatchItem): number => Math.min(...i.unmet.map((u) => rowOf.get(u) ?? Infinity), Infinity);
+    const next = blocked.filter(isNext).sort((a, b) => bary(a) - bary(b) || byUrgency(a, b));
+    next.forEach((i, n) => rowOf.set(i.id, n));
+    const later = blocked.filter((i) => !isNext(i)).sort((a, b) => bary(a) - bary(b) || byUrgency(a, b));
+    later.forEach((i, n) => rowOf.set(i.id, n));
+    const plan = own.filter((i) => i.group === 'plan').sort((a, b) => ATTENTION_ORDER[a.attention] - ATTENTION_ORDER[b.attention] || byUrgency(a, b));
+
+    const ids = new Set(own.map((i) => i.id));
+    const laneEdges: GraphEdge[] = [];
+    for (const i of [...own].sort(byId)) {
+      for (const from of [...i.unmet].sort()) {
+        if (items.has(from) && (scopeEpicId === undefined || ids.has(from))) {
+          laneEdges.push({
+            from,
+            to: i.id,
+            cross: laneOf(items.get(from)!.epicId) !== laneId,
+            onPath: onPath.has(from) && (onPath.has(i.id) || i.id === selectedId),
+            onDownstream: (from === selectedId || onDownstream.has(from)) && onDownstream.has(i.id),
+            onCriticalPath: false,
+          });
+        }
+      }
+    }
+    edgesAll.push(...laneEdges);
+    // The critical path is per lane: the longest chain among edges whose two ends are both in it.
+    const inLane = laneEdges.filter((e) => ids.has(e.from));
+    const chain = longestChain(inLane, [...ids]);
+    chain.forEach((id) => critical.add(id));
+    chain.slice(0, -1).forEach((id, n) => criticalEdges.add(`${id}>${chain[n + 1]}`));
+
+    const closedIds = new Set(closed.map((c) => c.id));
+    for (const c of closed) {
+      for (const from of c.blocks) {
+        if (closedIds.has(from)) {
+          edgesAll.push({ from, to: c.id, cross: false, onPath: false, onDownstream: false, onCriticalPath: false });
+        }
+      }
+    }
+    lanes.push({
+      id: laneId,
+      title: epic?.title ?? 'No epic',
+      ident: epic ? `${epic.id} · P${epic.priority}` : '',
+      open: own.length,
+      done: epic ? epic.done : closed.length,
+      deferred: own.filter((i) => i.state === 'deferred').length,
+      columns: [ready.map(card), flight.map(card), next.map(card), later.map(card)],
+      plan: plan.map(card),
+      doneCards: closed.map(
+        (c): LaneCard => ({
+          id: c.id,
+          title: c.title,
+          state: 'closed',
+          attention: 'ignore',
+          group: 'done',
+          icon: 'check',
+          word: 'Done',
+          done: true,
+          onPath: false,
+          onDownstream: false,
+          onCriticalPath: false,
+          selected: c.id === selectedId,
+        }),
+      ),
+    });
+  }
+
+  for (const lane of lanes) {
+    for (const c of [...lane.columns.flat(), ...lane.plan]) {
+      c.onCriticalPath = critical.has(c.id);
+    }
+  }
+  for (const e of edgesAll) {
+    e.onCriticalPath = criticalEdges.has(`${e.from}>${e.to}`);
+  }
+  edgesAll.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
+  return { lanes, edges: edgesAll, path, downstream, criticalPath: [...critical].sort() };
+}
+
+/** The layout input for `view`: with Show done on, each lane's closed beads are appended to its In flight column. */
+export function laneInputs(view: LanesView, showDone: boolean): LaneInput[] {
+  return view.lanes.map((l) => {
+    const [ready, flight, next, later] = l.columns.map((c) => c.map((x) => x.id));
+    return { id: l.id, columns: [ready, showDone ? [...flight, ...l.doneCards.map((d) => d.id)] : flight, next, later], plan: l.plan.map((x) => x.id) };
+  });
 }
