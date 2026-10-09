@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { buildMergeReview, mergeAfterReview, reviewIfAwaitingMerge } from '../../../views/mergeReview';
+import { buildMergeReview, mergeAfterReview, mergeConfirmText, reviewIfAwaitingMerge } from '../../../views/mergeReview';
 
 const issue = (over: Partial<Issue> = {}): Issue => ({
   id: 'bw-m',
@@ -51,33 +51,95 @@ suite('buildMergeReview: what Merge… shows before anything is queued (bw-rdcs.
 });
 
 suite('mergeAfterReview: queues only on an explicit confirm', () => {
-  const run = async (confirmed: boolean, ok = true) => {
+  const run = async (choice: 'merge' | 'sendBack' | undefined, ok = true, note: string | null = 'fix the badge', reviewCount = 1) => {
     const calls: string[] = [];
     const r = await mergeAfterReview('bw-m', {
-      review: async () => (ok ? { ok: true as const, text: 'T' } : { ok: false as const, message: 'not awaiting merge' }),
+      review: async () => (ok ? { ok: true as const, text: 'T', reviewCount } : { ok: false as const, message: 'not awaiting merge' }),
       show: async (t) => void calls.push(`show ${t}`),
-      confirm: async () => (calls.push('confirm'), confirmed),
+      confirm: async (_id, n) => (calls.push(`confirm ${n}`), choice),
+      askNote: async () => (calls.push('askNote'), note ?? undefined),
+      sendBack: async (_id, t) => (calls.push(`sendBack ${t}`), { resumed: true as const }),
       merge: async () => (calls.push('merge'), { queued: true as const }),
     });
     return { calls, r };
   };
 
-  test('review shown, then confirm, then merge', async () => {
-    const { calls, r } = await run(true);
-    assert.deepStrictEqual(calls, ['show T', 'confirm', 'merge']);
+  test('review shown, then confirm (told the [review] count), then merge', async () => {
+    const { calls, r } = await run('merge');
+    assert.deepStrictEqual(calls, ['show T', 'confirm 1', 'merge']);
     assert.deepStrictEqual(r, { ok: true });
   });
 
-  test('declining queues nothing', async () => {
-    const { calls, r } = await run(false);
-    assert.deepStrictEqual(calls, ['show T', 'confirm']);
+  test('declining offers Send back: the note entered reaches sendBack, nothing is queued', async () => {
+    const { calls, r } = await run('sendBack');
+    assert.deepStrictEqual(calls, ['show T', 'confirm 1', 'askNote', 'sendBack fix the badge']);
+    assert.deepStrictEqual(r, { ok: true });
+  });
+
+  test('declining Send back (no note) changes nothing', async () => {
+    const { calls, r } = await run('sendBack', true, null);
+    assert.deepStrictEqual(calls, ['show T', 'confirm 1', 'askNote']);
+    assert.deepStrictEqual(r, { ok: false, message: 'Not merged: you did not confirm' });
+  });
+
+  test('dismissing queues and sends back nothing', async () => {
+    const { calls, r } = await run(undefined);
+    assert.deepStrictEqual(calls, ['show T', 'confirm 1']);
     assert.deepStrictEqual(r, { ok: false, message: 'Not merged: you did not confirm' });
   });
 
   test('a bead that cannot be reviewed shows nothing, asks nothing and queues nothing', async () => {
-    const { calls, r } = await run(true, false);
+    const { calls, r } = await run('merge', false);
     assert.deepStrictEqual(calls, []);
     assert.deepStrictEqual(r, { ok: false, message: 'not awaiting merge' });
+  });
+});
+
+suite('mergeConfirmText: the Merge... confirmation names the [review] count', () => {
+  test('names the count when there are [review] criteria; unchanged without', () => {
+    assert.match(mergeConfirmText('bw-m', 2), /Merging approves 2 \[review\] criteria/);
+    assert.match(mergeConfirmText('bw-m', 1), /Merging approves 1 \[review\] criterion/);
+    assert.strictEqual(
+      mergeConfirmText('bw-m', 0),
+      'Queue bw-m for the merge queue? It is re-checked on current main, squash-merged, pushed and closed.',
+    );
+  });
+});
+
+suite('buildMergeReview: Awaiting your review (bw-puwb.2)', () => {
+  const rev = (over: Partial<Issue> = {}) =>
+    issue({
+      acceptanceCriteria: '1. It adds the thing.\n2. [review] The badge looks right.\n3. [review] The copy reads well.',
+      metadata: {
+        summary: 's',
+        ac_evidence: JSON.stringify([
+          { criterion: 1, met: true, evidence: 'src/thing.ts:3' },
+          { criterion: 2, met: true, evidence: 'screenshot taken', review: 'docs/shot.png: judge the badge colour' },
+          { criterion: 3, met: true, evidence: 'copy written', review: 'steps in docs/copy.md' },
+        ]),
+        git_branch: 'bead/bw-m',
+      },
+      ...over,
+    });
+
+  test('starts its criteria output with Awaiting your review listing each [review] criterion and its review text', () => {
+    const t = buildMergeReview(rev(), 'D');
+    const at = t.indexOf('Awaiting your review');
+    assert.ok(at >= 0 && at < t.indexOf('Acceptance criteria and evidence'));
+    const section = t.slice(at, t.indexOf('Acceptance criteria and evidence'));
+    assert.match(section, /2\. \[review\] The badge looks right\.\n\s+Review: docs\/shot\.png: judge the badge colour/);
+    assert.match(section, /3\. \[review\] The copy reads well\.\n\s+Review: steps in docs\/copy\.md/);
+    assert.ok(!section.includes('It adds the thing'));
+    assert.match(t, /1\. It adds the thing\.\n\s+met: src\/thing\.ts:3/);
+  });
+
+  test('a [review] criterion with no review pointer says so', () => {
+    const t = buildMergeReview(rev({ metadata: { summary: 's' } }), 'D');
+    assert.match(t, /Awaiting your review[\s\S]*2\. \[review\][\s\S]*No review pointer recorded/);
+  });
+
+  test('a bead without [review] criteria has no such section', () => {
+    assert.ok(!buildMergeReview(issue(), 'D').includes('Awaiting your review'));
   });
 });
 

@@ -49,7 +49,7 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { selectRepository } from './views/selectRepository';
 import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
-import { reviewIfAwaitingMerge } from './views/mergeReview';
+import { mergeConfirmText, reviewIfAwaitingMerge } from './views/mergeReview';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { idOf, registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
@@ -706,8 +706,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       showReview: async (text) => {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'markdown', content: text }), { preview: false });
       },
-      confirmMerge: async (id) =>
-        (await vscode.window.showInformationMessage(`Queue ${id} for the merge queue? It is re-checked on current main, squash-merged, pushed and closed.`, { modal: true }, 'Merge')) === 'Merge',
+      confirmMerge: async (id, reviewCount) => {
+        const pick = await vscode.window.showInformationMessage(mergeConfirmText(id, reviewCount), { modal: true }, 'Merge', 'Send back...');
+        return pick === 'Merge' ? 'merge' : pick === 'Send back...' ? 'sendBack' : undefined;
+      },
       openOutput: (id, session, cwd) => sessionOutputs.open(id, transcriptPath(claudeConfigDir(), cwd, session)),
       copy: (text) => vscode.env.clipboard.writeText(text),
       peek: (id) => openDispatch().peek(id),

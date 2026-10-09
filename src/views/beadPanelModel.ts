@@ -5,6 +5,8 @@ export interface AcEvidence {
   criterion: number;
   met: boolean;
   evidence: string;
+  /** [review] criteria only (bw-svkc): what the human should judge and where the evidence is on the branch. */
+  review?: string;
 }
 
 export interface TestTouched {

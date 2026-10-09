@@ -37,6 +37,12 @@ suite('readHandoff', () => {
     assert.deepStrictEqual(h.acEvidence, [{ criterion: 2, met: false, evidence: 'x' }]);
   });
 
+  test('the review field of an ac_evidence entry is kept (bw-puwb.2)', () => {
+    const h = readHandoff(issue({ metadata: { outcome: 'done', ac_evidence: [{ criterion: 2, met: true, evidence: 'x', review: 'see shot.png' }] } }))!;
+    assert.strictEqual(h.acEvidence[0].review, 'see shot.png');
+    assert.deepStrictEqual(h.problems, []);
+  });
+
   test('malformed JSON or entries are reported as problems, never thrown', () => {
     const h = readHandoff(issue({ metadata: { outcome: 'done', ac_evidence: '{not json', tests_touched: '[1]' } }))!;
     assert.deepStrictEqual(h.acEvidence, []);

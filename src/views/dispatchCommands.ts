@@ -22,11 +22,11 @@ export interface CommandDeps {
   /** Show the diff of the branch `id` records now, if a fresh read still shows it awaiting merge (`diffBead`). */
   openDiff(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /** A fresh read of `id` and its diff as the Merge… review text; not ok when it is no longer awaiting merge (`mergeReviewBead`). */
-  reviewMerge(id: string): Promise<{ ok: true; text: string } | { ok: false; message: string }>;
+  reviewMerge(id: string): Promise<{ ok: true; text: string; reviewCount: number } | { ok: false; message: string }>;
   /** Open the review text for reading. */
   showReview(text: string): Promise<void>;
-  /** The explicit yes before Merge… queues `id`. */
-  confirmMerge(id: string): Promise<boolean>;
+  /** The confirmation before Merge… queues `id` (names the [review] count); 'sendBack' when declined to Send back..., undefined when dismissed. */
+  confirmMerge(id: string, reviewCount: number): Promise<'merge' | 'sendBack' | undefined>;
   /** Open the read-only output view of a session's transcript (`viewOutputBead`). */
   openOutput(id: string, session: string, cwd: string): Promise<void>;
   /** Put `text` on the clipboard (`copyBeadId`, `copySessionId`). */
@@ -292,7 +292,21 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       const id = await pick(arg, 'merge', 'Review and merge which bead?');
       if (id) {
         await run('Not merged:', id, () =>
-          mergeAfterReview(id, { review: deps.reviewMerge, show: deps.showReview, confirm: deps.confirmMerge, merge: (b) => actions.merge(b) }),
+          mergeAfterReview(id, {
+            review: deps.reviewMerge,
+            show: deps.showReview,
+            confirm: deps.confirmMerge,
+            askNote: (b) =>
+              Promise.resolve(
+                vscode.window.showInputBox({
+                  title: `Send back: ${b}`,
+                  prompt: 'What should the session change? It resumes in the same worktree and is verified again when it exits.',
+                  ignoreFocusOut: true,
+                }),
+              ),
+            sendBack: (b, t) => actions.sendBack(b, t),
+            merge: (b) => actions.merge(b),
+          }),
         );
       }
     }),

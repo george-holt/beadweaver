@@ -6,6 +6,8 @@
 
 import { Issue, IssueBackend } from '../backend/types';
 import { MergeResult } from '../dispatch/actions';
+import { ResumeResult } from '../dispatch/launcher';
+import { reviewCriteriaOf } from '../dispatch/verify';
 import { LABEL_NEEDS_MERGE, META_VERIFY } from '../dispatch/conventions';
 import { readHandoff } from './beadPanelModel';
 
@@ -35,11 +37,23 @@ export function buildMergeReview(issue: Issue, diff: string | undefined): string
 
   out.push('Handoff summary', handoff?.summary ?? 'No handoff summary recorded.', '');
 
-  out.push('Acceptance criteria and evidence');
   const criteria = text(issue.acceptanceCriteria)
     .split(/\r?\n/)
     .filter((l) => /^\s*\d+[.)]\s/.test(l));
   const evidence = handoff?.acEvidence ?? [];
+
+  const reviewNumbers = reviewCriteriaOf(issue.acceptanceCriteria);
+  if (reviewNumbers.length > 0) {
+    out.push('Awaiting your review (Merge approves these)');
+    for (const n of reviewNumbers) {
+      const line = criteria.find((l) => Number(/^\s*(\d+)/.exec(l)![1]) === n) ?? `${n}. (criterion text not found)`;
+      const r = evidence.find((x) => x.criterion === n)?.review;
+      out.push(line.trim(), r ? `   Review: ${r}` : '   No review pointer recorded for this criterion.');
+    }
+    out.push('');
+  }
+
+  out.push('Acceptance criteria and evidence');
   if (evidence.length === 0 && criteria.length === 0) {
     out.push('No evidence recorded.');
   }
@@ -73,10 +87,13 @@ export function buildMergeReview(issue: Issue, diff: string | undefined): string
 
 export interface MergeReviewDeps {
   /** A fresh read of the bead and its diff; not ok when it is no longer awaiting merge. */
-  review(id: string): Promise<{ ok: true; text: string } | { ok: false; message: string }>;
+  review(id: string): Promise<{ ok: true; text: string; reviewCount: number } | { ok: false; message: string }>;
   show(text: string): Promise<void>;
-  /** The explicit yes; false when declined or dismissed. */
-  confirm(id: string): Promise<boolean>;
+  /** The confirmation, which names `reviewCount` [review] criteria Merge approves. 'merge' is the explicit yes, 'sendBack' the decline that offers Send back..., undefined a dismissal. */
+  confirm(id: string, reviewCount: number): Promise<'merge' | 'sendBack' | undefined>;
+  /** The note for Send back...; undefined when dismissed. */
+  askNote(id: string): Promise<string | undefined>;
+  sendBack(id: string, text: string): Promise<ResumeResult>;
   merge(id: string): Promise<MergeResult>;
 }
 
@@ -87,7 +104,15 @@ export async function mergeAfterReview(id: string, deps: MergeReviewDeps): Promi
     return r;
   }
   await deps.show(r.text);
-  if (!(await deps.confirm(id))) {
+  const choice = await deps.confirm(id, r.reviewCount);
+  if (choice === 'sendBack') {
+    const note = await deps.askNote(id);
+    if (note !== undefined && note.trim() !== '') {
+      const s = await deps.sendBack(id, note);
+      return s.resumed ? { ok: true } : { ok: false, message: s.message };
+    }
+  }
+  if (choice !== 'merge') {
     return { ok: false, message: 'Not merged: you did not confirm' };
   }
   const m = await deps.merge(id);
@@ -99,11 +124,17 @@ export async function reviewIfAwaitingMerge(
   backend: Pick<IssueBackend, 'show'>,
   id: string,
   readDiff: (branch: string) => Promise<string | undefined>,
-): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
+): Promise<{ ok: true; text: string; reviewCount: number } | { ok: false; message: string }> {
   const issue = await backend.show(id);
   if (!(issue.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
     return { ok: false, message: `${id} is not awaiting merge` };
   }
   const branch = text(issue.metadata?.git_branch);
-  return { ok: true, text: buildMergeReview(issue, branch === '' ? undefined : await readDiff(branch)) };
+  return { ok: true, text: buildMergeReview(issue, branch === '' ? undefined : await readDiff(branch)), reviewCount: reviewCriteriaOf(issue.acceptanceCriteria).length };
+}
+
+/** The Merge... confirmation text; a bead with [review] criteria is told that Merge approves them (bw-puwb.2). */
+export function mergeConfirmText(id: string, reviewCount: number): string {
+  const base = `Queue ${id} for the merge queue? It is re-checked on current main, squash-merged, pushed and closed.`;
+  return reviewCount > 0 ? `Merging approves ${reviewCount} [review] criteri${reviewCount === 1 ? 'on' : 'a'}. ${base}` : base;
 }

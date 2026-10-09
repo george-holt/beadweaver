@@ -79,7 +79,7 @@ function criteriaOf(text: string | undefined): string[] {
 }
 
 /** Numbers of the [review] criteria: text after the number or list marker starts with [review]. Same rule as handoff.js reviewCriteriaOf. */
-function reviewCriteriaOf(text: string | undefined): number[] {
+export function reviewCriteriaOf(text: string | undefined): number[] {
   return criteriaOf(text).flatMap((c, i) => (/^\[review\]/i.test(c) ? [i + 1] : []));
 }
 
