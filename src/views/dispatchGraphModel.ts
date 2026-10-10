@@ -199,6 +199,15 @@ export function scrollTileIntoView(cam: Camera, cards: ReadonlyMap<string, Place
   return { ...cam, x, y };
 }
 
+/**
+ * The card a Show Bead… request (bw-twjg) should scroll into view now: the requested one, once per request (`n`
+ * counts them; `handled` is the last one acted on), and only once it is laid out, which after an epic switch is a
+ * render later. Selection alone cannot do this: re-showing the bead already selected changes no selection.
+ */
+export function revealDue(request: { id: string; n: number } | undefined, handled: number, cards: ReadonlyMap<string, unknown>): string | undefined {
+  return request && request.n !== handled && cards.has(request.id) ? request.id : undefined;
+}
+
 
 // ---- rev-4 §2 canvas: one lane per epic, four depth columns, a Needs planning band ----
 

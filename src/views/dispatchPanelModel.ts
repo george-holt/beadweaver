@@ -306,15 +306,17 @@ export interface DispatchView {
  * `showGraph` is a one-shot nudge (the Planning panel's "open Dispatch on the graph"), not part of the model.
  */
 /**
- * `showGraph`, `peek` and `spotlight` are one-shot nudges, not part of the model: the Planning panel's "open on the
- * graph", and Peek / Spotlight chosen from a bead's context menu (bw-vczt.7).
+ * `showGraph`, `peek`, `spotlight` and `reveal` are one-shot nudges, not part of the model: the Planning panel's "open on
+ * the graph", Peek / Spotlight chosen from a bead's context menu (bw-vczt.7), and Show Bead… scrolling to the bead's
+ * card (bw-twjg).
  */
 export type HostMessage =
   | { type: 'model'; view: DispatchView }
   | { type: 'message'; text: string }
   | { type: 'showGraph' }
   | { type: 'peek'; id: string }
-  | ({ type: 'spotlight' } & SpotlightRequest);
+  | ({ type: 'spotlight' } & SpotlightRequest)
+  | { type: 'reveal'; id: string };
 
 /** A context-menu spotlight: the bead's epic, or its state group (legend chip). */
 export interface SpotlightRequest {

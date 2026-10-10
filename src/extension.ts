@@ -755,7 +755,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     ...registerDispatchCommands({
       store,
       actions,
-      openBead: (id) => void openBead(id),
+      showOnGraph: (id) => openDispatch().reveal(id),
       reveal,
       revealEpic,
       refresh,

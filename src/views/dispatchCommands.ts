@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
-import { sessionFor, spotlightFor, staleReason } from './beadMenuActions';
+import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
 import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
 import { mergeAfterReview } from './mergeReview';
@@ -11,7 +11,8 @@ import { BeadNode, CandidateKind, commandCandidates } from './dispatchTreeModel'
 export interface CommandDeps {
   store: DispatchStore;
   actions: DispatchActions;
-  openBead(id: string): void;
+  /** Open the Dispatch graph scrolled to `id`'s card, which is already selected (`showBead`); Peek stays closed. */
+  showOnGraph(id: string): void;
   /** Select `id` in whichever tree shows it; false when neither does. */
   reveal(id: string): Promise<boolean>;
   /** Expand and select `id` in the Epics tree; false when it does not show it. */
@@ -52,6 +53,21 @@ export const idOf = (arg: BeadArg): string | undefined => {
   const id = a?.id ?? a?.issue?.id;
   return typeof id === 'string' ? id : undefined;
 };
+
+/**
+ * Show Bead… (bw-twjg): select the bead, focus the graph on an epic that draws its card, reveal it in its tree and
+ * show it on the graph. Not the bead's record: its verbs are on the card.
+ */
+export async function showBeadOnGraph(
+  deps: { store: Pick<DispatchStore, 'model' | 'focusEpicId' | 'select' | 'focusEpic'> } & Pick<CommandDeps, 'reveal' | 'showOnGraph'>,
+  id: string,
+): Promise<void> {
+  const { store } = deps;
+  store.focusEpic(graphFocusFor(store.model, store.focusEpicId, id));
+  store.select(id);
+  await deps.reveal(id);
+  deps.showOnGraph(id);
+}
 
 /** The setting Toggle Ranking Mode flips. */
 const RANK_KEY = 'ranking.epicMode';
@@ -407,9 +423,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('showBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'show', 'Show which bead?');
       if (id) {
-        store.select(id);
-        await deps.reveal(id);
-        deps.openBead(id);
+        await showBeadOnGraph(deps, id);
       }
     }),
     reg('setEpicPriority', async (arg?: BeadArg) => {

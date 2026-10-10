@@ -16,6 +16,7 @@ import {
   laneInputs,
   layoutLanes,
   neighborTile,
+  revealDue,
   scrollTileIntoView,
 } from '../../src/views/dispatchGraphModel';
 
@@ -25,6 +26,13 @@ type Select = (id: string) => void;
 export interface PeekRequest {
   id: string;
   n: number;
+}
+
+/** A Show Bead… request (`n` counts them) and the last one acted on; the page owns both so a re-mounted graph does not replay it. */
+export interface Reveal {
+  request?: PeekRequest;
+  handled: number;
+  done(n: number): void;
 }
 
 const ZOOM_STEP = 0.0015;
@@ -143,6 +151,7 @@ function Canvas({
   onSling,
   onOpen,
   peekRequest,
+  reveal,
   spotlight,
   showDone,
   showCritical,
@@ -156,6 +165,7 @@ function Canvas({
   /** Enter: open the bead's tab. */
   onOpen: Select;
   peekRequest?: PeekRequest;
+  reveal: Reveal;
   spotlight: Spotlight;
   showDone: boolean;
   showCritical: boolean;
@@ -273,6 +283,17 @@ function Canvas({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [peekRequest?.n]);
+
+  // Show Bead… (bw-twjg): scroll to and focus the requested card once per request, as soon as it is laid out.
+  useEffect(() => {
+    const id = revealDue(reveal.request, reveal.handled, layout.cards);
+    if (id !== undefined && size.w > 0 && size.h > 0) {
+      reveal.done(reveal.request!.n);
+      setCam((c) => scrollTileIntoView(c, layout.cards, id, size.w, size.h));
+      setFocusedId(id);
+      cardRefs.current.get(id)?.focus();
+    }
+  });
 
   // The document-level handlers read the latest render through this ref rather than re-binding on every one.
   const latest = useRef({ hovered, peek, cards: new Map<string, LaneCard>(), selected, closePeek, onSling, onOpen, select });
@@ -521,6 +542,7 @@ export function BeadGraph({
   onSling,
   onOpen,
   peekRequest,
+  reveal,
 }: {
   lanes: LanesView;
   selected?: BeadColumn;
@@ -530,6 +552,7 @@ export function BeadGraph({
   onSling: Select;
   onOpen: Select;
   peekRequest?: PeekRequest;
+  reveal: Reveal;
 }) {
   const [showCritical, setShowCritical] = useState(false);
   const [showDone, setShowDone] = useState(false);
@@ -550,7 +573,7 @@ export function BeadGraph({
           </label>
         )}
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} spotlight={spotlight} showDone={showDone} showCritical={showCritical} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} />}
     </main>
   );
 }

@@ -868,6 +868,7 @@
     "check:window": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js all",
     "demo:capture": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture --script out/demo/capture-cockpit.js --capture --stage",
     "demo:verify-graph": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-graph --script out/demo/verify-bead-graph.js --settings scripts/demo/code-settings.json --scenario complex",
+    "demo:verify-show-bead": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-show-bead --script out/demo/verify-show-bead.js --settings scripts/demo/code-settings.json --scenario complex",
     "spike:reload": "npm run compile && npm run compile:tests && node scripts/spike/run-reload-spike.js"
   },
   "dependencies": {

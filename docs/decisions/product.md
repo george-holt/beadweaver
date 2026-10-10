@@ -1681,3 +1681,23 @@ overriding the provider command; retry limit for an exited session; whether `ver
 
 Revisit if: Gas City supports native Windows; the human wants a closed-window owner; or stock Gas City gains a gate and
 an escalation view.
+
+## Show Bead… lands on the bead's card in the Dispatch graph, not its record (2026-10-10, bw-twjg)
+
+**Context.** Show Bead… (`beadweaver.showBead`) selected the bead, revealed it in its tree and opened its record
+(`BeadPanel`). The record has no verbs: its page never posts to the host because everything on it is bead-store data
+(`beadPanelHtml.ts`), and its header's context menu was the only, undiscoverable, way to act. The human: "I really want
+the search to navigate to the bead on the graph, instead of opening the bead as a document" (2026-10-10).
+
+**Chosen.** Show Bead… selects the bead, reveals it in its tree and opens Dispatch on the graph with its card scrolled
+into view and focused (`showBeadOnGraph`, `DispatchPanel.reveal`). Peek stays closed (human, 2026-10-10): the selected
+card and its context menu carry the verbs, Space opens Peek, Enter opens the record. A graph focused on another epic moves
+to the bead's epic, or to every epic for a bead in the No epic lane (`graphFocusFor`), else the card is not drawn. The
+page gets a one-shot, counted `reveal` nudge (`revealDue`) because selection alone does not re-scroll to a bead already
+selected after the human panned away; the counter lives in the page root so a re-mounted graph does not replay it.
+
+**Alternatives.** A second QuickPick step listing the bead's verbs (not chosen: the human preferred the graph, where the
+verbs and the bead's neighbours are both visible). Verbs in the record's editor title bar (not built; still possible,
+independent of this). Opening Peek on arrival (declined by the human for now).
+
+Revisit if: the human wants Peek opened on arrival, or the record gains verbs of its own.

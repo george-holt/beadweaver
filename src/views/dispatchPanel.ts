@@ -76,6 +76,11 @@ export class DispatchPanel {
     this.nudge({ type: 'spotlight', ...request });
   }
 
+  /** Scroll the graph to `id`'s card, which is already selected (Show Bead…, bw-twjg); Peek stays closed. */
+  reveal(id: string): void {
+    this.nudge({ type: 'reveal', id });
+  }
+
   private nudge(message: HostMessage): void {
     if (this.ready) {
       this.send(message);

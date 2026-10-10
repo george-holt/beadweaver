@@ -348,6 +348,12 @@ the epic name, id, priority and counts). All geometry is one pure function,
 - **Keys on the hovered card (bw-vczt.7)**, else the focused one (roving tabindex as before): **S** slings a ready bead,
   **Space** toggles Peek, **Enter** selects and opens the bead, **Esc** closes Peek. Ignored while focus is in an input
   and with Ctrl, Alt or Meta held (`cardKeyAction`, unit-tested). No hover-expand.
+- **Show Bead… lands on the graph (bw-twjg).** The search (palette, Ctrl+Alt+B, the views' toolbar button) selects the
+  bead, reveals it in its tree and opens Dispatch on the graph with its card scrolled into view and focused; it no longer
+  opens the bead's record, and Peek stays closed (human, 2026-10-10). The verbs are the card's: its context menu, S,
+  Enter for the record. A graph focused on another epic moves to the bead's own epic, or to every epic for a No epic bead,
+  so the card is drawn (`graphFocusFor`). The page is sent a one-shot `reveal` nudge, counted so that re-showing the
+  bead already selected still scrolls to it, and acted on once the card is laid out (`revealDue`).
 - **Breathe (rev-4 §4, bw-vczt.8).** A card whose agent is spending tokens carries a `.motion` layer (inset 0, flat blue 10%
   tint, opacity 0.2 → 1 → 0.2, 5s ease-in-out) under its text; every card shares one phase (`animation-delay` =
   −(epoch % 5s), taken once at page load). `breathes()` decides: running+working (not stalled), retrying+working, verifying,

@@ -322,6 +322,23 @@ suite('DispatchPanel: Peek and Spotlight from the context menu, S on a card (bw-
     assert.deepStrictEqual(sent.map((m) => (m as { type: string }).type), ['model', 'spotlight', 'peek']);
   });
 
+  test('reveal (Show Bead…, bw-twjg) is posted to a ready page right away, and after the model to one not ready yet', async () => {
+    const { panel } = await opened();
+    panel.reveal('bw-r1');
+    assert.deepStrictEqual(panel.posted, { type: 'reveal', id: 'bw-r1' });
+    await settle();
+    const h = harness();
+    await h.store.refresh();
+    const fresh = DispatchPanel.show(h.deps);
+    const sent: unknown[] = [];
+    const post = fresh.panel.webview.postMessage.bind(fresh.panel.webview);
+    fresh.panel.webview.postMessage = (m: unknown) => (sent.push(m), post(m));
+    fresh.reveal('bw-r2');
+    assert.deepStrictEqual(sent, []);
+    await fresh.handleMessage({ type: 'ready' });
+    assert.deepStrictEqual(sent.map((m) => (m as { type: string }).type), ['model', 'reveal']);
+  });
+
   test("S: the page's sling runs Sling on the bead with the state it was drawn in, only for a bead the last model showed ready", async () => {
     const { panel, executed } = await opened();
     await panel.handleMessage({ type: 'sling', id: 'bw-r1' });

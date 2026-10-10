@@ -31,16 +31,21 @@ function App() {
   const [hover, setHover] = useState<Group | undefined>();
   const [epicSpot, setEpicSpot] = useState<string | undefined>();
   const [peekRequest, setPeekRequest] = useState<PeekRequest | undefined>();
+  // Show Bead… (bw-twjg): the request and the last one the graph acted on, kept here so re-opening the graph does not replay it.
+  const [revealRequest, setRevealRequest] = useState<PeekRequest | undefined>();
+  const [revealHandled, setRevealHandled] = useState(0);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => {
       const m = e.data;
       // One-shot nudges, not part of the model: the Planning panel's "open Dispatch on the graph", and the
-      // context menu's Peek and Spotlight (bw-vczt.7), which all act on the graph.
-      if (m.type === 'showGraph' || m.type === 'peek' || m.type === 'spotlight') {
+      // context menu's Peek and Spotlight (bw-vczt.7), and Show Bead… (bw-twjg), which all act on the graph.
+      if (m.type === 'showGraph' || m.type === 'peek' || m.type === 'spotlight' || m.type === 'reveal') {
         choose('graph');
         setTab('dispatch');
-        if (m.type === 'peek') {
+        if (m.type === 'reveal') {
+          setRevealRequest((r) => ({ id: m.id, n: (r?.n ?? 0) + 1 }));
+        } else if (m.type === 'peek') {
           setPeekRequest((r) => ({ id: m.id, n: (r?.n ?? 0) + 1 }));
         } else if (m.type === 'spotlight') {
           if (m.group !== undefined) {
@@ -147,6 +152,7 @@ function App() {
               onSling={(id) => vscode.postMessage({ type: 'sling', id })}
               onOpen={(id) => vscode.postMessage({ type: 'openDetails', id })}
               peekRequest={peekRequest}
+              reveal={{ request: revealRequest, handled: revealHandled, done: setRevealHandled }}
             />
           ) : (
             <BeadList

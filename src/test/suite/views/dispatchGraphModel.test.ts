@@ -19,6 +19,7 @@ import {
   laneInputs,
   layoutLanes,
   neighborTile,
+  revealDue,
   scrollTileIntoView,
 } from '../../../views/dispatchGraphModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
@@ -388,5 +389,26 @@ suite('dispatch.css: the motion layer', () => {
 
   test('the old working-pulse keyframe is gone', () => {
     assert.ok(!css.includes('working-pulse'));
+  });
+});
+
+suite('revealDue: Show Bead… scrolls its card into view once per request (bw-twjg)', () => {
+  const cards = new Map([['bw-a', {}]]);
+
+  test('no request: nothing to scroll to', () => {
+    assert.strictEqual(revealDue(undefined, 0, cards), undefined);
+  });
+
+  test('a new request for a drawn card scrolls to it, even if that card is already selected', () => {
+    assert.strictEqual(revealDue({ id: 'bw-a', n: 1 }, 0, cards), 'bw-a');
+  });
+
+  test('a request already handled does not scroll again (panning away stays put)', () => {
+    assert.strictEqual(revealDue({ id: 'bw-a', n: 1 }, 1, cards), undefined);
+  });
+
+  test('a card not laid out yet (its epic is still being drawn) waits, then scrolls once it is', () => {
+    assert.strictEqual(revealDue({ id: 'bw-b', n: 2 }, 1, cards), undefined);
+    assert.strictEqual(revealDue({ id: 'bw-b', n: 2 }, 1, new Map([['bw-b', {}]])), 'bw-b');
   });
 });
