@@ -10,13 +10,13 @@ enforces it yet) or **UNVERIFIED**.
 
 - Development stays on Windows; the city runs in WSL with **its own** stores
   ([decision](../decisions/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)).
-  The user's store is a Windows Dolt on `127.0.0.1:3308`, prefix `bw`.
+  The user's store is a Windows Dolt on `127.0.0.1:3308`, prefix `bw` (`.beads/dolt-server.port` = 3308, gas-lifecycle.md:165 and the mirrored-networking read of `bw-gesb*` beads there).
 - A city store is one Dolt database per scope. Observed in the scratch city (`wsl --cd '~'`, read-only `cat`):
   `~/gas-exp/city1/.beads/metadata.json` has `"dolt_mode": "proxied-server"`, `"dolt_database": "hq"`;
   `~/gas-exp/proj1/.beads/metadata.json` (a rig of that city) has `"dolt_database": "pr"`.
 - Routing is a file of prefix to **directory**, not to a server. Observed: `city1/.beads/routes.jsonl` =
   `{"prefix":"ci","path":"."}` and `{"prefix":"pr","path":"../proj1"}`; `proj1/.beads/routes.jsonl` mirrors it.
-  So a route can only reach a store that has a `.beads` workspace directory visible to the city.
+  Inference (**design**, not tested): a route can only reach a store that has a `.beads` workspace directory visible to the city.
 - `gc sling` refuses a cross-store route: "a bead filed in a rig store cannot go to a city-scoped agent; file it in the
   city store" ([gas-install-findings.md:74-75](../spikes/gas-install-findings.md)). A user-store bead can therefore never be
   the thing a city worker is slung.
@@ -41,7 +41,7 @@ Why not the alternatives. *Mirror* (keep fields in sync): two writers on the sam
 merge and the dispatch views read. *Share one store*: rejected by the gesb.3 decision. *Reference only* (no `C`): impossible,
 sling refuses it. The cockpit, graph and Needs You show only `U` ids; `C` ids appear in a bead's detail as "city work order".
 
-**Prefixes.** Nothing needs a mapping. `bw` never appears in any city `routes.jsonl`; city prefixes (`ci`, `hq`, a rig's) only
+**Prefixes.** Nothing needs a mapping. `bw` appears in no `routes.jsonl` observed (the three files under `~/gas-exp`; other cities unchecked); city prefixes (`ci`, `hq`, a rig's) only
 have to differ from `bw` so a human cannot confuse the two id spaces (bw-gwze/bw-qscg already treat a shared prefix on one
 shared server as a collision hazard, [architecture.md](architecture.md#the-bd-adapter)). Whether `routes.jsonl` can route to a Windows-hosted
 store is **bw-jwcu's question and is still open** (bw-jwcu `status: open`, `bd show bw-jwcu --json`, 2026-10-10): this design does not need the
@@ -94,7 +94,7 @@ Where the gate sits. `scripts/dispatch/merge-gate.js` is a Claude `PreToolUse` h
 that treats a bead as dispatched if it has a `dispatch_sling` record or a `dispatch-*` label other than `dispatch-human`
 (merge-gate.js:5-12). Consequences:
 - On `U` it keeps working unchanged (the bridge sets the labels and a `dispatch_sling` record when it slings).
-- On `C` it does nothing, and should not: `C` has neither, and the worker's `gc bd close` runs in WSL, where Windows
+- On `C` it does nothing, and should not: `C` has neither (by construction: the bridge never sets a `dispatch_sling` record or `dispatch-*` label on it), and the worker's `gc bd close` runs in WSL, where Windows
   `~/.claude` hooks may not reach (bw-jwcu notes, "UNVERIFIED"). So **the city cannot close `U` and nothing in the city can
   bypass verify**: `U` has no path to `Merged` except through Beadweaver's verify and merge.
 - Verify runs on Windows against a git branch (verify makes a detached worktree at the branch `HEAD`, conventions.md:288-291).
@@ -130,7 +130,7 @@ What the Gas City backend must add (**design**; none exists):
 
 1. **A second, read-mostly store, not a second profile of the same kind.** A `CityStore` reached through the supervisor
    (HTTP on `127.0.0.1:8372`, reachable from Windows, gas-integration-surfaces.md section 5) and `wsl.exe --cd <city> -e gc bd ... --json`
-   for bead reads. The per-city Dolt port is ephemeral and the store is `proxied-server`, so the cockpit does not connect to
+   for bead reads. The per-city Dolt port is ephemeral (the city1 Dolt was on 35575 and a scratch one on 37xxx, gas-lifecycle.md:202) and the observed city1/proj1 stores are `proxied-server`, so the cockpit does not connect to
    the city Dolt directly. Latency of the `wsl.exe` path: **not measured**.
 2. **Join at the model, not in the views.** The dispatch model takes `U` beads plus `C` beads (those with `bw_origin`) and
    exposes city facts as fields on the `U` row (session id, activity, claimed-at, outcome). Views keep seeing `bw-` ids only.
