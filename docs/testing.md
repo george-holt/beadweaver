@@ -79,6 +79,7 @@ prints the workspace path.
 |---|---|
 | `npm run demo:lite-v0`, `demo:ask`, `demo:beads-ui`, `demo:unattended`, `demo:review` | basic |
 | `npm run demo:verify-graph` | complex |
+| `npm run demo:reliability` | basic, plus one bead per failure case it creates (bw-qygp.2); ~20 minutes, writes `docs/demos/dispatcher-reliability/` (walkthrough, a screenshot per case, `recording.mp4` at window resolution). Headless dispatch with the scripted `claude` (`scripts/demo/fake-claude.js`, per-bead behaviour from `BW_FAKE_*`), the window's own `TEMP` |
 
 `demo:capture` and `demo:verify-graph` run `extest` through `scripts/demo/run-extest.js`, which hands the specs the workspace
 (`BW_DEMO_PATH`) and, with `--out <dir>`, the screenshot directory (`BW_DEMO_OUT`). A spec has no default workspace: `capture-cockpit.ts`

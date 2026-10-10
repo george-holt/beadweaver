@@ -93,6 +93,12 @@ function main(argv) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, linger * 1000);
   }
 
+  if (argv.includes('--no-handoff')) {
+    // A session that dies or gives up: the worktree exists, nothing was committed, no handoff was written (reliability demo).
+    console.log(`[scripted session] ${id}: ended without writing a handoff`);
+    return;
+  }
+
   if (ask.includes(id) && !answered) {
     writeHandoff(id, {
       outcome: 'needs-input',

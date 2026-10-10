@@ -2,33 +2,59 @@
 'use strict';
 
 /*
- * A scripted stand-in for the `claude` executable, for the [review] demo (scripts/demo/run-review-demo.js), which
- * puts a claude.cmd running this first on PATH. Unlike beadweaver.lite.sessionCommand, a stand-in `claude` leaves the
- * extension on its real launch and resume paths (a custom sessionCommand cannot be resumed, so Send back... would be
- * refused). Two shapes of command line reach it:
+ * A scripted stand-in for the `claude` executable, for the [review] demo (scripts/demo/run-review-demo.js) and the
+ * dispatcher-reliability demo (run-reliability-demo.js), which put a claude.cmd running this first on PATH. Unlike
+ * beadweaver.lite.sessionCommand, a stand-in `claude` leaves the extension on its real launch and resume paths (a custom
+ * sessionCommand cannot be resumed, so Send back... and the failed-verify retry would be refused). Two shapes of command
+ * line reach it:
  *
  *   claude -p <flags> --session-id <uuid> "/bw-dispatch <id> [handoff path]"   a launch: do what fake-session.js does
- *   claude -p <flags> --resume <uuid> "<prompt>"                               Send back...: revise and hand off again
+ *   claude -p <flags> --resume <uuid> "<prompt>"                               Send back... / retry: revise and hand off again
  *
  * It writes nothing real: the file it commits says it came from the scripted session.
  */
 
-const path = require('node:path');
 const { main } = require('./fake-session');
 
-const args = process.argv.slice(2);
-const prompt = args[args.length - 1] ?? '';
-try {
-  if (args.includes('--resume')) {
-    // run in the bead's worktree (.beads/worktrees/<id>), so its name is the bead id
-    process.env.BW_FAKE_REVISION = prompt;
-    main([path.basename(process.cwd())]);
+const list = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+
+/**
+ * What a command line asks the scripted session to do, from the arguments, the environment and the working directory:
+ * { argv for fake-session's main, revision for a resume }. Per-bead knobs in the environment (reliability demo, bw-qygp.2):
+ *   BW_FAKE_LINGERS=id:seconds,...      how long a launch stays alive before it hands off
+ *   BW_FAKE_RESUME_LINGER=seconds       how long a resume stays alive before it hands off
+ *   BW_FAKE_NOHANDOFF_LAUNCH=id,...     the launch ends without a handoff (a resume hands off)
+ *   BW_FAKE_NOHANDOFF_ALWAYS=id,...     the launch and every resume end without a handoff
+ */
+function plan(args, env, cwd) {
+  const prompt = args[args.length - 1] ?? '';
+  const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const resume = args.includes('--resume');
+  let id;
+  if (resume) {
+    id = cwd.split(/[\\/]/).filter(Boolean).pop(); // run in the bead's worktree (.beads/worktrees/<id>), so its name is the bead id
   } else {
-    const m = /^\/bw-dispatch\s+(\S+)/.exec(prompt);
-    if (!m) throw new Error(`fake claude: cannot tell which bead from: ${prompt}`);
-    main([m[1]]);
+    id = /^\/bw-dispatch\s+(\S+)/.exec(prompt)?.[1];
+    if (!id) throw new Error(`fake claude: cannot tell which bead from: ${prompt}`);
   }
-} catch (err) {
-  console.error(`[fake claude] ${err.message}`);
-  process.exitCode = 1;
+  const session = flag('--session-id') ?? flag('--resume');
+  const argv = [id, ...(session ? ['--session-id', session] : [])];
+  const linger = Number(Object.fromEntries(list(env.BW_FAKE_LINGERS).map((p) => p.split(':')))[id]);
+  const stay = resume ? Number(env.BW_FAKE_RESUME_LINGER) : linger;
+  if (stay > 0) argv.push('--linger', String(stay));
+  if (list(env.BW_FAKE_NOHANDOFF_ALWAYS).includes(id) || (!resume && list(env.BW_FAKE_NOHANDOFF_LAUNCH).includes(id))) argv.push('--no-handoff');
+  return { argv, ...(resume ? { revision: prompt } : {}) };
 }
+
+if (require.main === module) {
+  try {
+    const p = plan(process.argv.slice(2), process.env, process.cwd());
+    if (p.revision !== undefined) process.env.BW_FAKE_REVISION = p.revision;
+    main(p.argv);
+  } catch (err) {
+    console.error(`[fake claude] ${err.message}`);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { plan };
