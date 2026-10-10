@@ -1,0 +1,222 @@
+# Spike: can Gas City own the dispatch lifecycle that Lite keeps losing? (bw-qygp.1)
+
+Run 2026-10-09 in the scratch city `~/gas-exp/city1` (gc 1.5.0, bd 1.3.1, dolt 2.4.2, Claude Code 2.1.296, provider
+capped at haiku/low in `city.toml`), WSL 2 Ubuntu 24.04. Every WSL command ran with cwd under `~/gas-exp`
+(see the bd prime incident in [gas-install-findings.md](gas-install-findings.md)). Builds on that note and on
+[gas-integration-surfaces.md](gas-integration-surfaces.md) section 5. Everything below was observed by running it
+unless marked **UNVERIFIED**. Estimated spend for the whole spike: `gc costs` TOTAL 102 invocations, est. USD 0.6991
+(list-price estimate, not a charge).
+
+## Short answer
+
+Gas City's controller does own **session** lifecycle: a killed or exited agent is released and re-picked by a new
+session within about 10-25 s, with no one watching. It does **not** own **bead** lifecycle to a terminal state the way
+Beadweaver means it: stock Gas City has no verify-before-close gate, closed a bead before its work reached the
+remote, lost one of two concurrent edits to the same line without flagging it, landed work while a configured check
+failed, and sent every problem to a `human` mailbox that nothing in Beadweaver reads. So adopting it would replace
+the half of the Lite reconciler that restarts sessions, not the half that decides what a bead's state should be.
+Gas City is also unavailable on native Windows, which is the first release.
+
+## Evidence by question
+
+### 1. Host loss mid-session (overlaps bw-rgyq, which recorded kill semantics)
+
+Bead `ci-4o7`: "create q1.txt with `one`, `sleep 150`, append `two`, close", slung to `worker`
+(`gc sling worker ci-4o7` -> `Slung ci-4o7 -> worker`).
+
+Agent process killed (`pkill -9 -x claude` at 17:46:04; not `gc session kill`), polled every 10 s:
+
+```
+t+10s  ci-4o7 in_progress assignee ci-wisp-usi   session ci-wisp-usi  asleep
+t+20s  ci-4o7 open        assignee null          session ci-wisp-4d49 creating (new id)
+t+30s  ci-4o7 in_progress assignee ci-wisp-4d49  session ci-wisp-4d49 active
+```
+
+The bead went back to the pool and a new session claimed it; it closed with `Completed: created q1.txt with 'one',
+ran sleep 150, appended 'two' to q1.txt`. Two things to know: the new session's WORKDIR was the city root
+(`/home/george/gas-exp/city1`), not the first session's `.gc/worktrees/worker-1`, so the work was redone from the start
+in a different directory (`city1/q1.txt` = `one`,`two`; the orphan `.gc/worktrees/worker-1/q1.txt` = `one`), and
+`gc.claimed_at` metadata kept the first claim's timestamp (`2026-10-10T00:44:10Z`) after the reassignment.
+
+Whole-host loss (`wsl --shutdown`): **not run.** The auto-mode permission classifier denied it ("Interfere With
+Workloads"), and I did not try variants such as killing the supervisor or the tmux server. **UNVERIFIED** by running.
+What the unit and host say, read-only:
+
+```
+~/.local/share/systemd/user/gascity-supervisor.service: Restart=always  RestartSec=5s  KillMode=process
+   Environment=GC_SUPERVISOR_PRESERVE_SESSIONS_ON_SIGNAL="1"
+   comment: "The reconciler re-adopts tmux on start."
+loginctl show-user: Linger=yes      /etc/wsl.conf: [boot] systemd=true
+```
+
+So a supervisor that dies restarts itself, and with linger plus systemd the user manager should start at WSL boot
+without a login. Incidental support that a restarted controller re-derives work from bead state: at the first
+`gc start` of this spike (the city had been stopped for 5 h) a mayor session came up on its own, because an old open bead
+`ci-75c` carried `gc.routed_to: mayor`; I closed it. Whether in-flight work survives a real `wsl --shutdown` is for
+the human to confirm (one command, then `gc session list` and `gc bd show <id>`).
+
+Compare Lite (bw-gjbv, bw-pnct): Lite's background `claude -p` sessions **survive** a window reload and a full quit
+(only the outer `cmd.exe` the extension tracks dies), finish, and write the handoff that nobody verifies
+([docs/decisions/process.md](../decisions/process.md), "Background-session survival test", 2026-10-08, bw-pnct).
+What is lost in Lite is the verify step, not the session. That is why R1 and R4 in `src/dispatch/reconcile.ts` exist.
+Gas City's session-restart property addresses a different failure than the one Lite has.
+
+### 2. Session ends without closing the bead
+
+Bead `ci-6pc` (write `q2.txt`, then "do NOT close this bead ... end your turn and exit"):
+
+- The agent wrote the file and stopped at its prompt. 7 minutes after the sling: session `ci-wisp-zlca` `active`,
+  `LAST ACTIVE 7m ago`, bead `in_progress` assigned to it. `gc session peek` showed the idle prompt after
+  "Task complete ... I'm not closing the bead". `gc events` showed only order/cache-reconcile lines; `gc doctor` reported
+  "105 passed, 5 warnings, 2 failed" (`packv2-import-state`, `beads-role`; unrelated). **Nothing noticed or flagged it**.
+- Clean exit (`pkill -TERM -x claude` at 18:02:12): at t+10 s bead `open`/unassigned and a new session `ci-wisp-9f50`
+  with `REASON reset-pending`; at t+20 s it was `in_progress` under the new session. So an exit without close is
+  treated as "work not done" and silently re-run. I stopped it after one cycle; whether there is a retry cap is
+  **UNVERIFIED**.
+
+Lite shows this case as a Needs You entry ("ended without a handoff", rzuv.3). Gas City has no equivalent display: an
+idle-but-alive session looks healthy forever, a dead one is retried.
+
+### 3. Verify then merge
+
+Stock core pack: the `mol-polecat-commit` formula (`internal/bootstrap/packs/core/formulas/mol-polecat-commit.toml`,
+fetched into `~/.gc/cache/repos/1eeb66.../`) says "Tests fail | Fix them. Do not proceed with failures", but that is
+instruction text to the agent, run by the agent. `mol-do-work.toml:5` says "no worktree isolation, no refinery
+handoff". The gastown pack's `mol-refinery-patrol.toml` has a rebase, `run-tests` and reject-to-pool path (also prose a
+refinery agent executes; the stock `run_tests` var defaults to `"true"`). I did not install the gastown pack.
+
+Live: bead `pr-5a0` ("append a gamma line") slung to rig agent `proj1/claude` with
+`gc sling proj1/claude pr-5a0 --on mol-polecat-commit --var base_branch=master --var test_command='sh -c "echo FAILING-CHECK; exit 1"'`.
+Result after about 5.5 min: the agent filed bug `pr-9xp` ("Pre-existing failure: FAILING-CHECK — test command fails on
+master"), mailed `human` "NOTICE: master has failing pre-flights ... Proceeding with pr-5a0", pushed commit
+`67d8dd4 feat: Append gamma line to shared.txt (pr-5a0)` to origin master and closed the bead (notes: "Committed directly
+to master"). **A failing configured check did not stop a landing, and there was no retry**: the gate is the agent's
+judgement. The deterministic equivalent in this repo is `scripts/dispatch/merge-gate.js` (denies `bd close` and
+`bd-merge.js` without `verify.passed`); nothing in stock Gas City plays that role, so the pack/ would have to supply it
+(a controller-side check, since an agent-side hook is bypassable by the agent).
+
+Also observed: the session sat on a permission prompt in `--dangerously-skip-permissions` mode ("Dangerous rm
+operation on possibly-empty variable path ... Claude Code will automatically deny this request in 1:49, to avoid
+blocking progress on an unattended session"), so unattended sessions can still stall on prompts.
+
+### 4. Two beads touching the same file
+
+Rig `proj1` (git repo in WSL) with a local bare origin `~/gas-exp/origin-q.git`. Beads `pr-koc` ("first line ->
+`line-A: changed by alpha`") and `pr-7ix` (same line -> `... beta`) both slung to `proj1/claude` with
+`--on mol-polecat-commit` within a few seconds; the pool started two sessions (`claude-1`, `claude-2`) in about 12-20 s.
+
+```
+18:05:38  pr-koc CLOSED   pr-7ix open     origin head 6755087 (no work from either yet)
+18:07:06  origin fdcdb68 "feat: update shared line A (pr-7ix)"
+18:08:12  origin dc545ae "fix: Update line A in shared.txt (pr-koc)"; ea1d448 "chore: capture remaining work (pr-koc)"
+final     origin shared.txt = "line-A: changed by alpha"; dc545ae diff: -line-A: changed by beta / +line-A: changed by alpha
+```
+
+- `pr-koc` was **closed about 2.5 minutes before its commit reached origin** (first poll already CLOSED).
+- The second writer overwrote the first writer's line; both beads ended closed (`pr-7ix` last). No conflict was shown
+  in any bead. The only trace is `human` mail: `HELP: Push conflict after 3 retries / Issue: pr-7ix. Cannot push to
+  master.` and `BLOCKED: Molecule workflow blocked on pr-a30 ... Should I proceed with closing the remaining steps ...?`
+  (both to `human`, read with `gc mail read`). That is the "stuck, ask for help" path, but its destination is a
+  Gas City mailbox, not the Needs You view.
+- The merge path is whatever the formula says (`git push origin HEAD:<base>` with three fetch/rebase retries); there is
+  no queue, no footprint check and no order across beads.
+
+### 5. Cost and safety
+
+- **Spend caps.** Per-agent `max_active_sessions` (`gc config show`: `dog` max 2, control-dispatcher 1; `gc status`:
+  `worker scaled (min=0, max=1)`). The core pool agent `proj1/claude` showed no explicit cap; two ran at once and the
+  names climbed to `claude-4` as sessions came and went. `gc costs` reports per-run usage and an estimate
+  ("Estimates are list-price decision-support, not authoritative charges") but is reporting only. A city-wide
+  spend or session ceiling: **UNVERIFIED** (the binary mentions `max_total ... default=10` with no context I could
+  tie to sessions).
+- **Permissions.** The launched line is
+  `claude --dangerously-skip-permissions --effort low --model claude-haiku-4-5-20251001 --settings .../city1/.gc/settings.json --session-id ... [city1] bd.dog-1 ...`
+  (`ps`, 17:42:28). The provider option `permission_mode` exists but accepts only `unrestricted` and `plan`:
+  `gc config show` with each value in `[providers.claude] option_defaults` gave `unrestricted invalid=0`,
+  `plan invalid=0`, and `default`/`acceptEdits`/`auto`/`bypassPermissions`/`manual` -> "value ... is not a valid
+  choice". So there is no supported "ask the human" mode for a Gas City agent; Beadweaver's permission broker
+  (bw-napf, bw-qjxw) would not apply. Overriding the provider command line to drop the flag: **UNVERIFIED**.
+- **What starts by itself.** `gc start` (mayor removed from `pack.toml`) started the Dolt maintenance agent
+  `bd.dog-1` as a real `claude` session about 30 s later with no bead slung, plus the non-LLM
+  `core.control-dispatcher`. The supervisor is a persistent systemd user unit (`gascity-supervisor`, enabled).
+  `gc stop` also **unregistered** the city (`Unregistered city 'city1'`); re-running needs `gc start` again.
+
+### 6. Windows filesystem
+
+`mount`: `C:\ on /mnt/c type 9p (rw,noatime,aname=drvfs;...)`. A scratch git repo on the Windows filesystem
+(`.../scratchpad/winrig`, outside this repo) was added as a rig: `gc rig add /mnt/c/... --name winrig` ->
+warning "... is on a different filesystem from the city (/home/george/gas-exp/city1); gc cannot verify it survives a
+restart of this machine or container", then `Rig added.` with prefix `wi`, "Initialized beads database", and
+`gc doctor` green for `rig:winrig:*` (git, beads "bd-owned proxied store", dolt not required). A bead `wi-nf7`
+slung to `winrig/claude` (`--no-formula`) was claimed within about 30 s and closed within about 45 s (polled every 15 s); `win.txt` appeared in the Windows repo.
+Costs: bd warned `.beads has permissions 0777 (recommended: 0700)` on every call, and the rig add modified the repo
+(`M .beads/config.yaml`, `M .gitignore`, `?? .claude/`, `?? .gc/`, commit `bd init: initialize beads issue tracking`).
+So a city **can** work on a repo on `/mnt/c`, with its **own** rig store created there.
+
+**Not tested: this repo's shared bd store.** That store is a Windows Dolt server on port 3308; a WSL `bd` or `gc`
+pointed at this tree is exactly the bd prime incident (gas-install-findings.md "Incident": a stray Dolt in `.beads`,
+"legacy Dolt server workspace detected"). I did not touch it (store-topology guard, and the incident). The bd version
+split (Gas City 1.3.1 tested; Windows 1.3.1) is not an obstacle for Gas City alone. For bw-gesb.3: a rig on `/mnt/c`
+works without moving development; whether it can share the existing store is **UNVERIFIED** and is the open input.
+
+Cleanup: `gc rig remove winrig` -> `Removed rig 'winrig'`.
+
+### 7. Smallest out-of-process owner for Lite on Windows
+
+The Lite reconciler is already nearly host-independent. In `src/dispatch/` only `beadsWatch.ts` and `snapshot.ts`
+import `vscode` (`grep -n "from 'vscode'" src/dispatch/*.ts`); `reconcile.ts` is pure; `reconciler.ts` takes every
+effect as a port (`ReconcilerPorts`); its `live()` port can use Claude Code's own session files plus the process table
+(`claudeSessions.ts`, "No `vscode` import: the directory and the process table are a port"). The sessions themselves
+already survive the host (bw-pnct). What the extension host still provides is the clock (60 s tick, `extension.ts`) and
+the ports.
+
+Smallest owner that gives Lite the same property (survives reload and quit, re-derives state from durable facts):
+a detached Node process, "owner", that runs the existing `Reconciler` with Node ports (bd via the same adapter,
+`live()` from session files), single-instance by a lock file next to the bead store, logging to a file, started by the
+extension on activation if the lock is free and optionally at login by a Windows scheduled task. It would own only what
+rules R1, R3, R4 and the merge-queue pass already do automatically (verify a finished session, resume a cut-off verify,
+retry cleanup, merge). It would not replace Needs You, which is a view over the same bead labels and metadata. Cost
+estimate (judgement, not measured): the ports for `store`/`live`/`endSession` and a process entry point, plus making
+`verifyBead` and the merge queue run without a `vscode` terminal; `actions.ts` and `store.ts` import view code
+(`../views/inboxAnswer`, `../views/planningModel`), so those are not part of the owner. **UNVERIFIED**: whether
+`verify.ts`/`mergeQueue.ts` have any other host dependency; the grep above only shows imports.
+
+## Recommendation
+
+Combination, stated as a recommendation, not a decision (this is the human's call; see Open questions):
+
+1. **Do not adopt Gas City as the lifecycle owner for Lite.** It is unavailable on native Windows (first release,
+   gas-install-findings.md; upstream installation table), and the part of its lifecycle that works (restart and
+   re-pick of a dead session) is not the part Lite loses (the verify step after a session ends with the window closed).
+2. **Keep the in-host reconciler, bw-rzuv.3-.5 unchanged.** Their rules read bead labels and metadata (`dispatch-*`
+   labels, `dispatch_started_at`, `handoff_at`, `verify`, `merged_commit`), which are backend-neutral. Q2-Q4 show the
+   things they decide (ended without a handoff, verify gate, escalation to a human) do not exist in stock Gas City.
+3. **For the Gas backend, treat Gas City as the session runner and keep Beadweaver as the bead-lifecycle owner**:
+   Gas City restarts and re-picks sessions; Beadweaver's verify gate, merge queue and Needs You rules stay the arbiter
+   of terminal state. Do not rely on the stock polecat/refinery formulas for correctness (Q3, Q4). The gate must be
+   controller-side (pack/ or Beadweaver) to be deterministic.
+4. **Build a small out-of-process owner for Lite only if the human wants progress while VS Code is closed**, as a
+   separate bead after this decision (Q7 design); filed as bw-pswy. Until then, accept that with the window closed, finished sessions
+   wait for the next activation to be verified (current behaviour, bounded by R1/R4).
+
+What would change this: a shown need for hands-off progress with VS Code closed (then item 4 moves up); Gas City
+support for native Windows (then the Gas backend could be Lite's backend); a stock Gas City gate or escalation view
+that closes Q3/Q4.
+
+## Open questions for the human
+
+- Does Lite's first release need verify and merge to progress with VS Code closed? (Decides whether the Q7 owner is
+  built now.) This is the expensive-to-reverse choice because it decides whether the verify/merge gate stays tied to a
+  window.
+- Run the one command I could not: `wsl --shutdown` with a bead in flight in `~/gas-exp/city1`, then `gc start` and
+  look at `gc bd show <id>`. I started this question but the classifier denied it.
+- bw-gesb.3: is a rig on `/mnt/c` with its own store enough, or must a Gas City backend read this repo's shared store?
+  The latter is untested and risky (Incident).
+
+## State left behind
+
+`gc stop` run; `gc status`: `Controller: stopped`, `0/4 agents running`; `pgrep -x claude | wc -l` = 0. Still present,
+untracked, as the epic authorizes: `~/gas-exp/city1` (city.toml restored; `pack.toml` no longer has the always-on
+mayor), `~/gas-exp/proj1` and `~/gas-exp/origin-q.git` (scratch rig and its bare remote), the systemd user unit
+`gascity-supervisor` (running, no city registered). Clean-up when done: those three paths plus
+`systemctl --user disable --now gascity-supervisor`.

@@ -1629,3 +1629,55 @@ flight is invisible to this host's in-flight set; the grace narrows but cannot c
 worst case is a duplicate run whose label swap is last-writer-wins.
 
 **Tests:** `reconcile.test.ts` (R4 suite), `reconciler.test.ts` (R4 runner suite), `verifyWorkspace.test.ts` (resumed verify).
+
+## Who owns the dispatch lifecycle: keep the Lite reconciler, Gas City runs sessions only (PROPOSED, 2026-10-09, bw-qygp.1)
+
+**Status: proposed, for the human to decide.** Recorded by the spike bw-qygp.1; nothing is built or changed by this entry.
+
+**Context.** Lite keeps losing lifecycle transitions because each step after sling hangs off an in-memory event in the
+VS Code host (bw-rzuv). Gas City's controller restarts killed sessions, so the question was whether Gas City (or a small
+daemon) should own the lifecycle instead of the Lite reconciler built in bw-rzuv.1-.5. Evidence and commands are in
+[gas-lifecycle.md](../spikes/gas-lifecycle.md).
+
+**Findings that decide it.**
+- Gas City re-picks a killed or exited session within about 10-25 s (kill -9: asleep at 10 s, bead reopened and re-claimed
+  by 30 s; SIGTERM exit: re-claimed by 20 s). That is the session half of the lifecycle.
+- It does not own the bead half: an agent that stops without closing is invisible (idle session `active` for 7 min, no
+  event, no flag); a failing configured check did not stop a landing (`pr-5a0`, commit `67d8dd4`); two concurrent edits
+  of one line ended with one silently overwritten and both beads closed, one of them 2.5 min before its commit reached
+  origin; every problem went to a `human` mailbox. No stock verify-before-close gate exists (the in-repo equivalent is
+  `scripts/dispatch/merge-gate.js`).
+- No supported ask-the-human permission mode: `permission_mode` accepts only `unrestricted` and `plan`.
+- Gas City is unsupported on native Windows, the first release. A rig on `/mnt/c` works (`wi-nf7` landed); this repo's
+  shared store was not tried (bd prime incident).
+- Lite's real gap is narrower than "sessions die": background sessions survive reload and quit (bw-pnct), and what is
+  lost is the verify step while no window is open. R1 and R4 repair it on the next activation.
+
+**Proposed.**
+1. Do not adopt Gas City as lifecycle owner for Lite.
+2. Keep the in-host reconciler. bw-rzuv.3, .4 and .5 are unaffected: their rules read backend-neutral bead labels and
+   metadata, and the cases they handle (ended without a handoff, verify gate, escalation) do not exist in stock Gas City.
+3. For the Gas backend (bw-hs8), use Gas City as the session runner (restart, re-pick) and keep Beadweaver's verify gate,
+   merge queue and Needs You rules as the arbiter of terminal state; the gate must be controller-side.
+4. A small out-of-process owner for Lite (a detached Node process running the existing `Reconciler` with Node ports, one
+   instance per store by lock file) is the smallest way to make verify and merge progress with VS Code closed. Build it
+   only if the human wants that; filed as bw-pswy (gated on this decision).
+
+**Effect on other beads.** bw-rzuv.3-.5: none (already built). bw-dafz ("the system runs the work, the human handles
+exceptions", background `claude -p`): the model stands; this entry answers who "the system" is, namely the Beadweaver
+reconciler (in the host now, optionally out of process), not Gas City's mailbox. bw-gesb.3: Q6 shows a rig on the Windows
+filesystem works with its own store, so Gas City alone does not force moving development; sharing this repo's store is
+unverified. bw-qygp.2 (demo) and the epic's other children: none.
+
+**Alternatives.** Gas City as owner for all backends (rejected: Windows, and the missing gates). A daemon that replaces the
+host reconciler entirely (rejected for now: no shown need yet for progress with the window closed). Doing nothing about the
+closed-window gap (acceptable until the human says otherwise).
+
+**Open question for the human.** Does Lite's first release need verify and merge to progress with VS Code closed? Also
+unrun: `wsl --shutdown` with a bead in flight (denied by the auto-mode classifier in the spike session).
+
+**Unverified.** Whole-host loss; a cap on city-wide sessions or spend; dropping `--dangerously-skip-permissions` by
+overriding the provider command; retry limit for an exited session; whether `verify.ts`/`mergeQueue.ts` run without `vscode`.
+
+Revisit if: Gas City supports native Windows; the human wants a closed-window owner; or stock Gas City gains a gate and
+an escalation view.
