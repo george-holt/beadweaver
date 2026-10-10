@@ -157,7 +157,30 @@ So a city **can** work on a repo on `/mnt/c`, with its **own** rig store created
 pointed at this tree is exactly the bd prime incident (gas-install-findings.md "Incident": a stray Dolt in `.beads`,
 "legacy Dolt server workspace detected"). I did not touch it (store-topology guard, and the incident). The bd version
 split (Gas City 1.3.1 tested; Windows 1.3.1) is not an obstacle for Gas City alone. For bw-gesb.3: a rig on `/mnt/c`
-works without moving development; whether it can share the existing store is **UNVERIFIED** and is the open input.
+works without moving development.
+
+**Sharing this repo's store from WSL: NOT reachable as configured (bw-gesb.6, 2026-10-10, phase 1 only; phase 2 not run).**
+Observed with every WSL command run via `wsl --cd '~'` (cwd `/home/george`; in PowerShell an unquoted `~` expands to
+`~`, which is not in the repo but is not the intended cwd either):
+- Windows side: `.beads/dolt-server.port` = `3308`; `Get-NetTCPConnection -State Listen` shows `127.0.0.1:3308` owned by
+  PID 78540, `dolt.exe sql-server --config ~\.beads\shared-server\dolt-server-config.yaml`, whose
+  `listener:` is `host: 127.0.0.1` / `port: 3308`. (A second dolt, PID 97568, listens on `127.0.0.1:62393`.)
+- WSL networking: `wslinfo --networking-mode` -> `nat` (no `.wslconfig`; WSL 2.6.1.0, default gateway `172.19.112.1`).
+  In NAT mode WSL's `127.0.0.1` is the VM's own loopback, not Windows'.
+- `(echo > /dev/tcp/127.0.0.1/3308)` from WSL -> `Connection refused`. `(echo > /dev/tcp/172.19.112.1/3308)` (the Windows
+  host as seen from WSL) hung with no answer until killed (filtered or not listening; either way no route to a server bound
+  to 127.0.0.1 only).
+- So no `bd list`/`show` was attempted: nothing to point it at. Reaching the store would need either mirrored networking
+  (`.wslconfig` `networkingMode=mirrored`, a machine-wide change that restarts the WSL VM and so the `gascity-supervisor`
+  city) or rebinding the Dolt server to a non-loopback address (store configuration; denied by the store-topology guard and
+  also an exposure of an unauthenticated store to the LAN). Neither was done. No throwaway bead was filed.
+- After: repo `git status` unchanged from before (`?? .beads/metadata.json.bak`, `?? console.log(x.id`, two
+  `docs/design_handoff*` dirs); `.beads/` file timestamps unchanged; Windows dolt PIDs unchanged; the only WSL
+  dolt/bd processes are the pre-existing `~/gas-exp/city1` ones.
+
+For bw-gesb.3: a Gas City backend in WSL cannot read this repo's shared store today; the city needs its own rig store, or the
+host-to-WSL path (mirrored networking) is a separate decision with a machine-wide blast radius. Untested: whether bd/gc
+accept an external server at all once reachable (needs phase 2).
 
 Cleanup: `gc rig remove winrig` -> `Removed rig 'winrig'`.
 
