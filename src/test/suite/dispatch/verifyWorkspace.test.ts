@@ -189,6 +189,35 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     }
   });
 
+  test('a stale checkout whose removal never returns (locked directory) is skipped after a bound and reported; prepare still completes (bw-wdcn)', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-tmp-'));
+    try {
+      const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const locked = path.join(tmpRoot, 'bw-verify-locked');
+      fs.mkdirSync(locked);
+      fs.utimesSync(locked, old, old);
+      const reports: string[] = [];
+      const ws = gitVerifyWorkspace(dir, {
+        tmpDir: tmpRoot,
+        staleRemovalTimeoutMs: 200,
+        removeDir: () => new Promise<void>(() => undefined), // a removal stuck on a lock
+        onStaleCheckoutSkipped: (d) => reports.push(d),
+      });
+      const started = Date.now();
+      const prepared = await Promise.race([
+        ws.prepare!(),
+        new Promise<'hung'>((r) => setTimeout(() => r('hung'), 5000)),
+      ]);
+      assert.notStrictEqual(prepared, 'hung', 'prepare hung on the locked stale directory');
+      assert.deepStrictEqual(prepared, { ok: true });
+      assert.ok(Date.now() - started < 5000);
+      assert.deepStrictEqual(reports, [locked]);
+      await ws.dispose!();
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
   test('a rebase conflict is reported with the conflicting files, and the checkout is left disposable', async () => {
     git('checkout', '-q', 'main');
     write('shared.ts', 'main change\n');

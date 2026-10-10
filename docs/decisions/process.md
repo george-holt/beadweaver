@@ -1404,3 +1404,17 @@ text was wrong and now says which mode does. Planner sessions (bw-uhtd) stay hea
 
 **Not tested here.** A real VS Code terminal running a real `claude` from this launch path; the tests use a fake terminal
 port and the real `dispatchPermissionFlags`. That end-to-end run is the epic's demo bead (bw-zfkb.6).
+
+## Stale-checkout sweep is time-bounded (2026-10-10, bw-wdcn)
+
+`removeStaleCheckouts` (src/dispatch/verifyWorkspace.ts) ran before every verify and awaited an unbounded recursive
+`fs.rm`; one stale, locked `bw-verify-*` directory in the shared tmpdir stalled verify forever. Each entry (stat +
+removal) is now raced against a 5 s bound, the sweep stops at the first entry that exceeds it (a stuck filesystem
+entry likely stalls the next too), reports it through `onStaleCheckoutSkipped`, and verify proceeds; the git
+`worktree prune` is bounded the same way. A first version bounded at 30 s and stopped nothing: the real locked
+directory then cost 30 s per verify and tripped the suite's 30 s test timeout, hence 5 s and stop-at-first.
+
+**Alternatives.** Skip dirs by a lock probe (not portable; a rename probe can itself hang). Unbounded background sweep
+(leaves orphan promises and still races the checkout).
+
+Revisit if: leftovers accumulate because a locked directory shadows later ones (the stop-at-first choice).

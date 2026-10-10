@@ -26,6 +26,36 @@ export interface GitVerifyOptions {
   timeoutMs?: number;
   /** Where temporary checkouts live. Default `os.tmpdir()`. */
   tmpDir?: string;
+  /** Longest a single stale checkout may take to remove before it is skipped (a locked directory). Default 5 s; the sweep stops at the first skipped entry. */
+  staleRemovalTimeoutMs?: number;
+  /** Removes one stale checkout directory. Default: recursive `fs.rm`. Injectable so a stuck removal can be simulated. */
+  removeDir?: (dir: string) => Promise<void>;
+  /** Called with each stale checkout that was skipped because removing it failed or timed out (bw-wdcn). */
+  onStaleCheckoutSkipped?: (dir: string) => void;
+}
+
+const DEFAULT_STALE_REMOVAL_TIMEOUT_MS = 5 * 1000;
+
+async function defaultRemoveDir(dir: string): Promise<void> {
+  await fs.rmdir(path.join(dir, 'node_modules')).catch(() => undefined); // a junction; fails harmlessly on a real directory
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+
+/** Resolves `true` if `work` finished in time, `false` on timeout; a rejection counts as not finished. */
+function finishesWithin(work: Promise<void>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    work.then(
+      () => {
+        clearTimeout(timer);
+        resolve(true);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(false);
+      },
+    );
+  });
 }
 
 /** A `bw-verify-*` checkout older than this was left by a host that died mid-verify (bw-wcph). */
@@ -35,7 +65,13 @@ const STALE_CHECKOUT_MS = 24 * 60 * 60 * 1000;
  * Removes `bw-verify-*` directories in `tmpDir` untouched for a day: a reload or crash mid-verify never reaches
  * `dispose`. Best effort and per entry; links are unlinked, never followed (bw-ncrj), and git's record is pruned.
  */
-async function removeStaleCheckouts(tmpDir: string, worktree: string): Promise<void> {
+async function removeStaleCheckouts(
+  tmpDir: string,
+  worktree: string,
+  opts: Pick<GitVerifyOptions, 'staleRemovalTimeoutMs' | 'removeDir' | 'onStaleCheckoutSkipped'> = {},
+): Promise<void> {
+  const removeDir = opts.removeDir ?? defaultRemoveDir;
+  const timeoutMs = opts.staleRemovalTimeoutMs ?? DEFAULT_STALE_REMOVAL_TIMEOUT_MS;
   let names: string[];
   try {
     names = (await fs.readdir(tmpDir)).filter((n) => n.startsWith('bw-verify-'));
@@ -44,18 +80,22 @@ async function removeStaleCheckouts(tmpDir: string, worktree: string): Promise<v
   }
   for (const name of names) {
     const dir = path.join(tmpDir, name);
-    try {
-      const st = await fs.stat(dir);
-      if (!st.isDirectory() || Date.now() - st.mtimeMs < STALE_CHECKOUT_MS) {
-        continue;
-      }
-      await fs.rmdir(path.join(dir, 'node_modules')).catch(() => undefined); // a junction; fails harmlessly on a real directory
-      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    } catch {
-      // locked or vanished: the next verify tries again
+    // A locked directory can stall stat or removal indefinitely (bw-wdcn): bound the whole entry, skip, report, move on.
+    const finished = await finishesWithin(
+      (async () => {
+        const st = await fs.stat(dir);
+        if (st.isDirectory() && Date.now() - st.mtimeMs >= STALE_CHECKOUT_MS) {
+          await removeDir(dir);
+        }
+      })(),
+      timeoutMs,
+    );
+    if (!finished) {
+      opts.onStaleCheckoutSkipped?.(dir);
+      break; // a stuck filesystem entry likely stalls the rest too: one bound per verify, not one per directory
     }
   }
-  await exec('git', ['worktree', 'prune'], worktree).catch(() => undefined);
+  await finishesWithin(exec('git', ['worktree', 'prune'], worktree).then(() => undefined), timeoutMs);
 }
 
 interface Exec {
@@ -182,7 +222,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
 
   async function make(): Promise<Prepared> {
     const head = (await git(worktree, ['rev-parse', 'HEAD'])).trim();
-    await removeStaleCheckouts(tmpDir, worktree);
+    await removeStaleCheckouts(tmpDir, worktree, options);
     const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-verify-'));
     checkout = dir; // set before anything can fail so dispose always sees it
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
