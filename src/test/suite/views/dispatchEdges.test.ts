@@ -138,4 +138,17 @@ suite('routeEdge: rev-4 §2 Edges', () => {
     assert.ok(edges.length > 200, `edges ${edges.length}`);
     assert.deepStrictEqual(checkAll(cards, edges), []);
   });
+
+  test('a backward edge (dependent in an earlier column than its blocker, via Needs planning) clears every card', () => {
+    const cards = layoutLanes([{ id: 'a', columns: [ids('r', 3), ids('f', 3), ids('n', 3), ids('l', 3)], plan: ids('p', 10) }]).cards;
+    // Band cards cycle column n%4 regardless of row: p6 is column 2 row 1; p0 is column 0 row 0 — p6 blocking
+    // p0 is a dependent two columns earlier than its blocker, with p1-p5 occupying the columns between.
+    assert.ok(cards.get('p6')!.x > cards.get('p0')!.x, 'fixture must actually be backward');
+    const edges = [
+      { from: 'p6', to: 'p0' },
+      { from: 'p9', to: 'p2' },
+      { from: 'p5', to: 'p1' },
+    ];
+    assert.deepStrictEqual(checkAll(cards, edges), []);
+  });
 });

@@ -73,6 +73,30 @@ function hits(s: Seg, rects: readonly Rect[], own: ReadonlySet<string>): boolean
   return false;
 }
 
+/**
+ * A backward edge (the dependent's left-edge x behind the blocker's right-edge x — only possible via Needs
+ * planning cards, whose column cycles `n % 4` independent of row, rev-4 §2 is silent on this case): loop above
+ * or below every card between the two columns, in the gutters flanking `start` and `end`'s own columns, rather
+ * than cut through them. The side (above/below) is whichever needs less vertical travel from `start`.
+ */
+function backward(start: Pt, end: Pt, rects: readonly Rect[], own: ReadonlySet<string>): Seg[] {
+  const lo = end.x - EDGE_MARGIN - RUN_PAD;
+  const hi = start.x + EDGE_MARGIN + RUN_PAD;
+  const relevant = rects.filter((r) => !own.has(r.id) && r.x + CARD_W > lo && r.x < hi);
+  const top = Math.min(start.y, end.y, ...relevant.map((r) => r.y)) - EDGE_MARGIN - RUN_PAD;
+  const bottom = Math.max(start.y, end.y, ...relevant.map((r) => r.y + CARD_H)) + EDGE_MARGIN + RUN_PAD;
+  const clearY = Math.abs(top - start.y) <= Math.abs(bottom - start.y) ? top : bottom;
+  const exit = { x: start.x + RUN_PAD, y: start.y };
+  const enter = { x: end.x - RUN_PAD, y: end.y };
+  return [
+    flatRun(start, exit),
+    flatRun(exit, { x: exit.x, y: clearY }),
+    flatRun({ x: exit.x, y: clearY }, { x: enter.x, y: clearY }),
+    flatRun({ x: enter.x, y: clearY }, enter),
+    flatRun(enter, end),
+  ];
+}
+
 /** A hop between two points: the standard cubic, or the steep S when the cubic would clip a card. */
 function hop(a: Pt, b: Pt, rects: readonly Rect[], own: ReadonlySet<string>): Seg[] {
   const c = cubic(a, b);
@@ -98,7 +122,8 @@ function pathData(segs: readonly Seg[]): string {
  * edge mid-height to the dependent's left edge mid-height. Adjacent columns are one horizontal-tangent cubic. For
  * each column skipped, a free y is picked (the current y if clear, else the nearest card top-4 / bottom+4 outside
  * every card in that column) and the edge runs flat across it between cx-6 and cx+CW+6. Vertical travel therefore
- * happens only in the gutters between columns, which hold no cards. Pure: no DOM.
+ * happens only in the gutters between columns, which hold no cards. A backward edge (dependent left of its
+ * blocker, only possible via Needs planning cards) loops instead, via {@link backward}. Pure: no DOM.
  */
 export function routeEdge(fromId: string, toId: string, cards: ReadonlyMap<string, PlacedTile>): Route {
   const from = cards.get(fromId)!;
@@ -107,6 +132,11 @@ export function routeEdge(fromId: string, toId: string, cards: ReadonlyMap<strin
   const own = new Set([fromId, toId]);
   const start = { x: from.x + CARD_W, y: from.y + CARD_H / 2 };
   const end = { x: to.x, y: to.y + CARD_H / 2 };
+
+  if (end.x < start.x) {
+    const segments = backward(start, end, rects, own);
+    return { segments, d: pathData(segments), end };
+  }
 
   const free = (colX: number, y: number): boolean => !rects.some((r) => r.x === colX && y > r.y - EDGE_MARGIN && y < r.y + CARD_H + EDGE_MARGIN);
 

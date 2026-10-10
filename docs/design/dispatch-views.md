@@ -325,8 +325,10 @@ the epic name, id, priority and counts). All geometry is one pure function,
   horizontal-tangent cubic; each skipped column gets a free y (current y, else the nearest card top-4 / bottom+4) and a flat
   run between cx-6 and cx+CW+6. Where the 14 px Ready/In flight gutter is too narrow for the standard cubic to finish its
   vertical travel clear of the next column's margin, the hop becomes a steep S in the middle 6 px of the gutter. Edges that run
-  backwards (dependent in an earlier column than its blocker, possible only via Needs planning cards) are not routed
-  and may still cross cards. The selection path (transitive blockers and dependents) is drawn in the foreground colour
+  backwards (dependent in an earlier column than its blocker, possible only via Needs planning cards, whose column cycles
+  `n % 4` independent of row; bw-vczt.10) loop instead: out through the gutter flanking the blocker's column, flat across at
+  a y clear of every card between the two columns (above or below, whichever is the shorter detour from the blocker), then
+  down through the gutter flanking the dependent's column. The selection path (transitive blockers and dependents) is drawn in the foreground colour
   at 2px, after (on top of) the default edges; the card glows keep their yellow / purple (bw-zbrq decides those hues).
 - **Spotlight (bw-vczt.6).** Clicking a legend chip pins its state group (again to unpin), hovering previews it over the
   pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
