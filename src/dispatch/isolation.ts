@@ -17,5 +17,5 @@ export function isolationFlags(settingsFile: string): string {
   if (/["\s=]/.test(settingsFile)) {
     throw new Error(`The isolation settings path is not usable on a command line: ${settingsFile}`);
   }
-  return `--setting-sources project,local --settings "${settingsFile}"`;
+  return `--setting-sources "project,local" --settings "${settingsFile}"`;
 }

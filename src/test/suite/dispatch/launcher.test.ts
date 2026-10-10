@@ -233,7 +233,7 @@ suite('Launcher.launch', () => {
       assert.match(command, /"Bash\(git push:\*\)"/);
       assert.match(command, /"PowerShell\(git push:\*\)"/);
       assert.match(command, /--disallowedTools/);
-      assert.match(command, /--setting-sources project,local --settings "C:\/store\/isolation\.json"/);
+      assert.match(command, /--setting-sources "project,local" --settings "C:\/store\/isolation\.json"/);
       assert.doesNotMatch(command, /--permission-prompt-tool|--mcp-config/);
       assert.doesNotMatch(command, /\bclaude -p\b/);
     });
