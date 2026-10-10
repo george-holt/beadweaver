@@ -202,6 +202,11 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     return [...new Set([...this.byBead.keys(), ...this.processes.keys()])].filter((id) => !this.ended.has(id));
   }
 
+  /** Ids whose session has a registered terminal that has not ended: the beads Attach can focus (bw-zfkb.5). */
+  terminalSessions(): string[] {
+    return [...this.byBead.keys()].filter((id) => !this.ended.has(id));
+  }
+
   isLive(beadId: string): boolean {
     return (this.byBead.has(beadId) || this.processes.has(beadId)) && !this.ended.has(beadId);
   }

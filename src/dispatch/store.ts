@@ -23,6 +23,8 @@ export interface StoreSource {
 /** The live `bead ‹id›` terminals (`SessionRegistry` satisfies it). */
 export interface StoreSessions {
   liveSessions(): string[];
+  /** Beads with a live registered terminal; absent: none. */
+  terminalSessions?(): string[];
   onDidChange(cb: () => void): void;
 }
 
@@ -96,7 +98,7 @@ export class DispatchStore {
       const issues = await this.source.get();
       const files = attributeSessions(this.claude?.sessions() ?? [], issues);
       const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
-      const snapshot = { issues, liveSessions, workingSessions: files.working, stalledIds: this.stalledIds(), reconcileOffers: this.reconcileOffers(), now: this.now() };
+      const snapshot = { issues, liveSessions, workingSessions: files.working, terminalSessions: new Set(this.sessions.terminalSessions?.() ?? []), stalledIds: this.stalledIds(), reconcileOffers: this.reconcileOffers(), now: this.now() };
       model = deriveDispatch(snapshot, this.prefs());
       planning = derivePlanning(snapshot, model);
       graceLeft = Math.min(...issues.map((i) => startGraceLeftMs(i, liveSessions, snapshot.now)).filter((ms) => ms > 0));

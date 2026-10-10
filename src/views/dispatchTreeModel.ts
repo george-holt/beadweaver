@@ -69,7 +69,7 @@ export function sessionNodes(model: DispatchModel): BeadNode[] {
         label: `${i.id} ${i.title}`,
         description: `${p.label}${i.stale ? ' · stale' : ''}`,
         tooltip: tooltip(i),
-        contextValue: `session.${i.state}`,
+        contextValue: i.terminal ? `session.${i.state}-terminal` : `session.${i.state}`,
         icon: p.icon,
         color: p.color,
       };
@@ -168,7 +168,10 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'sling':
       return queueNodes(model);
     case 'attach':
-      return withState('needs-input', 'failed', 'awaiting-merge');
+      return sessions.filter((n) => {
+        const state = stateOf.get(n.id);
+        return state === 'needs-input' || state === 'failed' || state === 'awaiting-merge' || (state === 'in-session' && model.items.find((i) => i.id === n.id)?.terminal === true);
+      });
     case 'relaunch':
       return withState('session-lost');
     case 'verifyNow':

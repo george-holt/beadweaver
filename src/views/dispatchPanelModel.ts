@@ -184,6 +184,8 @@ export interface BeadRow {
   /** 1-based position in the queue; set only for an eligible bead. */
   rank?: number;
   stale: boolean;
+  /** In session with a registered session terminal: its context menu offers Attach (bw-zfkb.5). Set only when true. */
+  terminal?: true;
 }
 
 /** What the bead column can ask the host to do. */
@@ -229,6 +231,8 @@ export interface BeadColumn {
   /** rev-4 §3 Peek: the attention level, the session it records, and its two neighbour columns. */
   attention: Attention;
   session?: string;
+  /** In session with a registered session terminal (bw-zfkb.5). Set only when true. */
+  terminal?: true;
   /** Its unmet blockers. */
   waitingOn: PeekRef[];
   /** What it opens, then what it advances. */
@@ -355,6 +359,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       epicId: i.epicId,
       rank: rankOf.get(i.id),
       stale: i.stale,
+      ...(i.terminal ? { terminal: true as const } : {}),
     }),
   );
 
@@ -476,6 +481,7 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     actions: actionsOf(item),
     attention: item.attention,
     ...(item.session !== undefined ? { session: item.session } : {}),
+    ...(item.terminal ? { terminal: true as const } : {}),
     waitingOn: item.unmet.map((id) => peekRef(id, items)),
     unblocks: [...item.opens, ...item.advances].map((id) => peekRef(id, items)),
   };
@@ -578,12 +584,12 @@ const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'attach' | 'viewOutput' |
 
 /** `attach` (`beadweaver.takeOverBead`) means something different depending on who already has the bead. */
 function attachLabel(state: DispatchState): string {
-  return state === 'yours' ? 'Open terminal' : 'Take over';
+  return state === 'yours' ? 'Open terminal' : state === 'in-session' ? 'Attach' : 'Take over';
 }
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean }): PanelAction[] {
-  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff)).map((v) => ({
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean }): PanelAction[] {
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal)).map((v) => ({
     kind: v.kind,
     label: v.kind === 'attach' ? attachLabel(i.state) : PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));

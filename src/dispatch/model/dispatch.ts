@@ -49,6 +49,8 @@ export interface DispatchSnapshot {
   liveSessions: ReadonlySet<string>;
   /** Ids whose live session is mid-turn (Claude Code's `busy`); a subset of what is live. Absent means unknown, so none. */
   workingSessions?: ReadonlySet<string>;
+  /** Ids with a registered `bead ‹id›` terminal that has not ended (bw-zfkb.5): Attach is offered only to these. Absent means none. */
+  terminalSessions?: ReadonlySet<string>;
   /** The StallMonitor's answer: `dispatch-running` beads with no worktree change or bead update within the stall window. Absent means none. */
   stalledIds?: ReadonlySet<string>;
   /**
@@ -210,6 +212,8 @@ export interface DispatchItem {
   why?: string;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session`. */
   working: boolean;
+  /** In session with a registered session terminal, so Attach (take over) has something to focus (bw-zfkb.5). Only ever true for `in-session`. */
+  terminal: boolean;
   /** Where the dispatcher saved the output of the bead's last background session (`dispatch_session_log`, bw-rdcs.18); unset when none was saved. */
   sessionLog?: string;
   /** The session id it records: the dispatched session (`dispatch_session`), else a manual `/bead` one (`claude_session_id`). Unset when neither. */
@@ -394,6 +398,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       group,
       depth: g.depth,
       ...(why !== undefined ? { why } : {}),
+      terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
       working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
       ...(session !== undefined ? { session } : {}),
       ...(sessionLog !== undefined ? { sessionLog } : {}),

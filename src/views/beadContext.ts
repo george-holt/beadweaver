@@ -15,19 +15,21 @@ export interface BeadContext {
   beadState: string;
   /** Present only when the bead records a session: Copy session ID's `when` clause tests it. */
   beadSession?: true;
+  /** Present only when the bead has a registered session terminal (bw-zfkb.5): Attach on an In-session bead tests it. */
+  beadTerminal?: true;
   /** Hide the editor-style Cut/Copy/Paste items: a bead row has no text to edit. */
   preventDefaultContextMenuItems: true;
 }
 
 /** `session`: the session id the bead records, if any (a blank one counts as none). */
-export function beadContext(id: string, state: string | undefined, session?: string): BeadContext {
+export function beadContext(id: string, state: string | undefined, session?: string, terminal = false): BeadContext {
   const c: BeadContext = { webviewSection: 'bead', id, beadState: state ?? '', preventDefaultContextMenuItems: true };
-  return session?.trim() ? { ...c, beadSession: true } : c;
+  return { ...c, ...(session?.trim() ? { beadSession: true as const } : {}), ...(terminal ? { beadTerminal: true as const } : {}) };
 }
 
 /** The attribute as a props object, for the Preact page to spread onto a bead's element. */
-export function contextProps(id: string, state: string | undefined, session?: string): { 'data-vscode-context': string } {
-  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session)) };
+export function contextProps(id: string, state: string | undefined, session?: string, terminal = false): { 'data-vscode-context': string } {
+  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal)) };
 }
 
 /** The attribute for server-rendered pages. */
@@ -43,6 +45,8 @@ export interface BeadMenuItem {
   group: MenuGroup;
   /** Shown only in these states; absent: every bead. */
   states?: readonly DispatchState[];
+  /** Also shown in these states, but only for a bead with a registered session terminal (`beadTerminal`). */
+  terminalStates?: readonly DispatchState[];
   /** Shown only when the bead records a session (`beadSession`). */
   session?: true;
 }
@@ -58,6 +62,8 @@ export interface VerbSpec {
    * only `states` (a verb with no `states` is not in it).
    */
   endedStates?: readonly DispatchState[];
+  /** States in which it is offered only to a bead with a registered session terminal (bw-zfkb.5): Attach on an In-session bead. */
+  terminalStates?: readonly DispatchState[];
 }
 
 /**
@@ -86,7 +92,7 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: [], endedStates: ['session-lost', 'retrying'] },
   { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
   { command: 'beadweaver.answerQuestion', kind: 'answer', states: ['needs-input', 'failed'] },
-  { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['needs-input', 'failed', 'awaiting-merge', 'yours'] },
+  { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['needs-input', 'failed', 'awaiting-merge', 'yours'], terminalStates: ['in-session'] },
   { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
   { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'], endedStates: ['retrying'] },
 ];
@@ -94,14 +100,14 @@ export const VERB_TABLE: readonly VerbSpec[] = [
 /** The rows of `VERB_TABLE` the state-keyed webview menu can show. */
 const MENU_VERBS = VERB_TABLE.filter((v) => v.states.length > 0);
 
-/** Whether `verb` is offered for a bead in `state`; `ended` is the reconciler's `endedNoHandoff` flag for it. */
-export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false): boolean =>
-  verb.states.includes(state) || (ended && (verb.endedStates?.includes(state) ?? false));
+/** Whether `verb` is offered for a bead in `state`; `ended` is the reconciler's `endedNoHandoff` flag for it, `terminal` whether it has a registered session terminal. */
+export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false): boolean =>
+  verb.states.includes(state) || (ended && (verb.endedStates?.includes(state) ?? false)) || (terminal && (verb.terminalStates?.includes(state) ?? false));
 
 /** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Connect, in both this menu and the inspector. */
 const CONNECT_INDEX = MENU_VERBS.findIndex((v) => v.kind === 'connect');
 
-const stateVerb = (v: VerbSpec): BeadMenuItem => ({ command: v.command, group: '1_state', states: v.states });
+const stateVerb = (v: VerbSpec): BeadMenuItem => ({ command: v.command, group: '1_state', states: v.states, ...(v.terminalStates ? { terminalStates: v.terminalStates } : {}) });
 
 /**
  * The menu, in the README's four groups (rev-4 §3, bw-vczt.7) and in display order: package.json's
@@ -127,8 +133,10 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
 ];
 
 /** The items offered a bead in `state` (undefined: untracked), with or without a recorded session. */
-export function menuFor(state: string | undefined, session = false): BeadMenuItem[] {
+export function menuFor(state: string | undefined, session = false, terminal = false): BeadMenuItem[] {
   return BEAD_MENU.filter(
-    (m) => (m.states === undefined || (state !== undefined && (m.states as readonly string[]).includes(state))) && (m.session !== true || session),
+    (m) =>
+      (m.states === undefined || (state !== undefined && ((m.states as readonly string[]).includes(state) || (terminal && ((m.terminalStates ?? []) as readonly string[]).includes(state))))) &&
+      (m.session !== true || session),
   );
 }

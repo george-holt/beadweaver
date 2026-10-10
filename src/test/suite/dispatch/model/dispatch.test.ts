@@ -238,6 +238,19 @@ suite('deriveDispatch: working sessions', () => {
   });
 });
 
+suite('deriveDispatch: Attach needs a registered session terminal (bw-zfkb.5)', () => {
+  test('an in-session bead has a terminal only when its id is in terminalSessions', () => {
+    assert.strictEqual(item(deriveDispatch(snap({}), PREFS), 'bw-run').terminal, false);
+    assert.strictEqual(item(deriveDispatch(snap({ terminalSessions: new Set(['bw-run']) }), PREFS), 'bw-run').terminal, true);
+  });
+
+  test('a bead that is not in-session never has a terminal, even if its id is listed', () => {
+    const m = deriveDispatch(snap({ terminalSessions: new Set(['bw-lost', 'bw-r1']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-lost').terminal, false);
+    assert.strictEqual(item(m, 'bw-r1').terminal, false);
+  });
+});
+
 suite('deriveDispatch: stalled and merged-unverified in needsYou', () => {
   test('a live dispatch-running bead flagged by stalledIds is stalled and needs you', () => {
     const issues = [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] })];

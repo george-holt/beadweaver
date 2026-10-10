@@ -11,6 +11,9 @@ const DEFAULT_TEST_TIMEOUT_MS = 30000;
 
 export async function run(): Promise<void> {
   const mocha = new Mocha({ ui: 'tdd', color: true, timeout: DEFAULT_TEST_TIMEOUT_MS });
+  if (process.env.BW_TEST_GREP) {
+    mocha.grep(process.env.BW_TEST_GREP); // a targeted run: BW_TEST_GREP='takeOverBead|Attach' npm test
+  }
   const testsRoot = __dirname;
   for (const file of fs.readdirSync(testsRoot, { recursive: true }) as string[]) {
     if (file.endsWith('.test.js')) {

@@ -5,6 +5,8 @@ import { STATES } from '../../../dispatch/model/dispatch';
 import { BEAD_MENU, VERB_TABLE, beadContext, contextAttr, menuFor } from '../../../views/beadContext';
 import { idOf } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
+import { sessionNodes } from '../../../views/dispatchTreeModel';
+import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import type { DispatchItem } from '../../../dispatch/model/dispatch';
 
 /** The repo root, from `out/test/suite/views/`. */
@@ -141,8 +143,8 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
   test('every clause tests only webviewId, webviewSection, beadState and beadSession', () => {
     for (const e of entries) {
       const keys = [...e.when.matchAll(/([A-Za-z_.]+)\s*(?:==|!=|=~)/g)].map((m) => m[1]);
-      const bare = e.when.replace(/\/[^/]*\//g, '').replace(/'[^']*'/g, '').split(/&&|\|\|/).map((t) => t.trim()).filter((t) => /^!?[A-Za-z_.]+$/.test(t));
-      assert.deepStrictEqual(bare.filter((k) => k.replace('!', '') !== 'beadSession'), [], `${e.command}: ${e.when}`);
+      const bare = e.when.replace(/\/[^/]*\//g, '').replace(/'[^']*'/g, '').split(/&&|\|\|/).map((t) => t.replace(/[()]/g, '').trim()).filter((t) => /^!?[A-Za-z_.]+$/.test(t));
+      assert.deepStrictEqual(bare.map((k) => k.replace(/[()]/g, '')).filter((k) => !['beadSession', 'beadTerminal'].includes(k.replace('!', ''))), [], `${e.command}: ${e.when}`);
       assert.deepStrictEqual(keys.filter((k) => !['webviewId', 'webviewSection', 'beadState'].includes(k)), [], `${e.command}: ${e.when}`);
       assert.ok(keys.includes('webviewId'), `${e.command}: no webviewId clause in ${e.when}`);
     }
@@ -399,5 +401,64 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
     assert.ok(!on('beadweaver.verifyNowBead', 'needsyou.session-lost'));
     assert.ok(on('beadweaver.openBead', 'needsyou.label-conflict'), 'Open details');
     assert.ok(manifest.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.verifyNowBead'));
+  });
+});
+
+suite('Take over and Attach for an In-session bead with a session terminal (bw-zfkb.5, absorbs bw-srhs)', () => {
+  const kindsOf = (terminal?: boolean) => verbsOf({ state: 'in-session', ...(terminal === undefined ? {} : { terminal }) }).map((a) => a.kind);
+  const item = (terminal: boolean): DispatchItem => ({ id: 'bw-a', title: 't', state: 'in-session', terminal, dependencies: [], gates: [], unmet: [], gateLabels: [], opens: [] }) as unknown as DispatchItem;
+
+  test('Attach (takeOverBead) is a verb of an In-session bead only when a terminal is registered', () => {
+    assert.deepStrictEqual(kindsOf(true), ['attach']);
+    assert.deepStrictEqual(kindsOf(false), []);
+    assert.deepStrictEqual(kindsOf(), []);
+  });
+
+  test('the inspector labels it Attach and keeps View output; a background session offers View output alone', () => {
+    assert.deepStrictEqual(actionsOf(item(true)).map((a) => a.label), ['Attach', 'View output']);
+    assert.deepStrictEqual(actionsOf(item(false)).map((a) => a.label), ['View output']);
+  });
+
+  test('the webview menu offers takeOverBead on an In-session bead only with beadTerminal', () => {
+    assert.ok(menuFor('in-session', false, true).some((m) => m.command === 'beadweaver.takeOverBead'));
+    assert.ok(!menuFor('in-session', false, false).some((m) => m.command === 'beadweaver.takeOverBead'));
+    assert.ok(!menuFor('in-session').some((m) => m.command === 'beadweaver.takeOverBead'));
+    assert.ok(!menuFor('ready', false, true).some((m) => m.command === 'beadweaver.takeOverBead'), 'a terminal does not widen other states');
+    assert.strictEqual(beadContext('bw-a', 'in-session', undefined, true).beadTerminal, true);
+    assert.ok(!('beadTerminal' in beadContext('bw-a', 'in-session', undefined, false)), 'no key without a terminal');
+  });
+
+  test('package.json webview/context: takeOverBead when-clause holds for in-session only with beadTerminal', () => {
+    const entries: { command: string; when: string }[] = manifest.contributes.menus['webview/context'] ?? [];
+    const when = entries.find((e) => e.command === 'beadweaver.takeOverBead')!.when;
+    const holds = (beadState: string, beadTerminal: boolean): boolean => {
+      const expr = when.replace(/(\w+) =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, key: string, re: string) => `new RegExp(${JSON.stringify(re)}).test(${key})`);
+      return Function('webviewId', 'webviewSection', 'beadState', 'beadTerminal', `return (${expr})`)('beadweaver.dispatch', 'bead', beadState, beadTerminal) as boolean;
+    };
+    assert.ok(holds('in-session', true));
+    assert.ok(!holds('in-session', false));
+    assert.ok(holds('needs-input', false));
+    assert.ok(!holds('ready', true));
+  });
+
+  test('the Sessions tree row of a bead with a terminal is session.in-session-terminal; the package.json menus offer it Take over and View output but not Set aside', () => {
+    const base = { issues: [{ id: 'bw-t', title: 't', status: 'in_progress', priority: 2, issueType: 'task', labels: ['dispatch-running'], dependencies: [] }], now: Date.now() } as never;
+    const nodes = (terminalSessions: string[]) => sessionNodes(deriveDispatch({ ...(base as object), liveSessions: new Set(['bw-t']), terminalSessions: new Set(terminalSessions) } as never, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 }));
+    assert.strictEqual(nodes(['bw-t'])[0].contextValue, 'session.in-session-terminal');
+    assert.strictEqual(nodes([])[0].contextValue, 'session.in-session');
+    const entries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
+    const holds = (when: string, viewItem: string): boolean => {
+      const expr = when
+        .replace(/viewItem (==|!=) ([\w.-]+)/g, (_m, op: string, v: string) => String((op === '==') === (viewItem === v)))
+        .replace(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => String(new RegExp(re).test(viewItem)))
+        .replace(/\bview == ([\w.]+)/g, (_m, v: string) => String(v === 'beadweaver.sessions'));
+      return Function(`return (${expr})`)() as boolean;
+    };
+    const on = (command: string, viewItem: string) => entries.filter((e) => e.command === command).some((e) => holds(e.when, viewItem));
+    assert.ok(on('beadweaver.takeOverBead', 'session.in-session-terminal'));
+    assert.ok(!on('beadweaver.takeOverBead', 'session.in-session'));
+    assert.ok(on('beadweaver.viewOutputBead', 'session.in-session-terminal'));
+    assert.ok(!on('beadweaver.setAsideBead', 'session.in-session-terminal'));
+    assert.ok(!on('beadweaver.connectBead', 'session.in-session-terminal'));
   });
 });

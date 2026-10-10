@@ -114,7 +114,7 @@ function Card({
       tabIndex={tabIndex}
       ref={cardRef}
       data-id={c.id}
-      {...contextProps(c.id, c.done ? undefined : (c.state as string), c.session)}
+      {...contextProps(c.id, c.done ? undefined : (c.state as string), c.session, c.terminal === true)}
       onClick={() => onSelect(c.id)}
       onDblClick={() => onPeek(c.id)}
       onPointerDown={(e) => e.button === 2 && onRightClick(c.id)}
@@ -608,7 +608,7 @@ function Canvas({
             role="dialog"
             aria-label={`Peek: ${column.id}, ${column.stateLabel.toLowerCase()}`}
             style={{ left: `${pop.x}px`, top: `${pop.y}px` }}
-            {...contextProps(column.id, column.state, column.session)}
+            {...contextProps(column.id, column.state, column.session, column.terminal === true)}
           >
             <Peek column={column} epics={epics} icon={cards.get(column.id)!.icon} word={cards.get(column.id)!.word} onClose={() => closePeek({ type: 'closeButton' })} onSelect={onSelect} />
           </div>

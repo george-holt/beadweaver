@@ -1383,6 +1383,21 @@ Consequence, not handled here: a session opened in a terminal by *Relaunch* of a
 is also In session and loses *Attach* (its terminal is visible in VS Code). Offering Attach only when
 a terminal is registered needs the terminal set carried into the model; tracked as bw-srhs.
 
+## In-session Take over and Attach return, but only with a registered session terminal (2026-10-10, bw-zfkb.5)
+
+**Reverses** the bw-jnxr decision above ("In session offers neither Attach nor Connect…"). Its premise, that a
+dispatched session is a background process with no terminal, no longer holds by default: since bw-zfkb.2 the
+default `beadweaver.lite.sessionMode` is `terminal`, and the launcher registers a `bead <id>` terminal
+(`SessionRegistry.byBead`). *Take over* (`takeOverBead`) is therefore offered for In session, labelled *Attach* in the
+inspector, when and only when a terminal is registered: `SessionRegistry.terminalSessions()` →
+`DispatchSnapshot.terminalSessions` → `DispatchItem.terminal` (true only for `in-session`). It focuses the terminal and
+adds `dispatch-human` (`Launcher.doTakeover` already required `focus` to succeed for a running bead). A
+`background`-mode In-session bead has no terminal, so it is still offered *View output* alone. *Connect…* stays
+absent from In session (it refuses a live session, bw-eekp). The state-keyed surfaces gained a terminal-aware variant:
+`VERB_TABLE.terminalStates`, the webview context key `beadTerminal`, and the Sessions-tree `contextValue`
+`session.in-session-terminal`. Not covered: the Needs You rows (a stalled In-session bead still lists View output only).
+Closes bw-srhs, whose Relaunch-opens-a-terminal case is the same condition.
+
 ## The inspector column is gone: the list expands the selected row, the graph shows a popover without buttons (2026-10-09, bw-pqcq)
 
 The rev-4 cockpit had three columns, `232px minmax(0, 1024px) minmax(0, 1fr)` (webview/dispatch/dispatch.css,

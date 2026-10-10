@@ -397,6 +397,8 @@ export interface LaneCard {
   selected: boolean;
   /** The session the bead records (bw-vczt.7): its context menu offers Copy session ID. */
   session?: string;
+  /** In session with a registered session terminal (bw-zfkb.5): its context menu offers Attach. Set only when true. */
+  terminal?: true;
 }
 
 export interface Lane {
@@ -467,6 +469,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     onCriticalPath: false,
     selected: i.id === selectedId,
     ...(i.session !== undefined ? { session: i.session } : {}),
+    ...(i.terminal ? { terminal: true as const } : {}),
   });
 
   for (const laneId of laneIds) {
