@@ -2,9 +2,11 @@
 # Build a fresh, token-capped Gas City in WSL under <target-dir> (bw-gesb.2).
 #   wsl --cd ~ -- bash /mnt/c/<repo>/scripts/gas/setup-city.sh ~/gas-ci-1 [--dolt-port N]
 # Layout: <target>/bin (pinned gc, bd, dolt, jq), <target>/city (the city).
-# Side effects beyond <target>: dolt GLOBAL author identity if unset; the shared
-# systemd user unit gascity-supervisor registers the city. Spends no model quota
-# by itself (cap: haiku, effort low); land-hello.sh spends a little.
+# Side effects beyond <target>: dolt GLOBAL author identity if unset. The city gets its OWN
+# supervisor (GC_HOME=<target>/gc-home, own loopback port) so nothing depends on the machine's
+# gascity-supervisor unit or ~/gas-exp's gc (bw-ddnm); the unit is neither read nor touched.
+# Spends no model quota by itself (cap: haiku, effort low); land-hello.sh spends a little.
+# Prerequisites of a clean WSL: docs/testing.md "Gas City: clean-machine prerequisites".
 # Exit 2 = a safety rail refused (nothing installed); other non-zero = a step failed.
 set -euo pipefail
 
@@ -60,6 +62,13 @@ chmod +x "$BIN/jq"
 unpack gc.tgz gc; unpack bd.tgz bd; unpack dolt.tgz dolt
 cd "$TARGET"; rm -rf "$DL"
 
+# --- this city's own supervisor: isolated GC_HOME + its own port, never the machine's 8372 ---
+export GC_HOME=$TARGET/gc-home
+mkdir -p "$GC_HOME"
+SPORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+printf '[supervisor]\nport = %s\n' "$SPORT" > "$GC_HOME/supervisor.toml"
+printf 'export GC_HOME=%q\nexport PATH=%q\n' "$GC_HOME" "$BIN:$HOME/.local/bin:$PATH" > "$TARGET/env.sh"
+
 echo "setup-city: gc $(gc version 2>&1 | head -1); $(bd version 2>&1 | head -1); $(dolt version 2>&1 | head -1); $(jq --version)"
 
 # gc start is blocked without a dolt author identity
@@ -112,4 +121,4 @@ directory. Do not touch anything outside it.
 Close the bead with `gc bd close <id> --reason "<what you did>"`, then exit.
 MD
 gc start "$CITY" 2>&1 | tail -5
-echo "setup-city: city ready at $CITY (bin: $BIN). Tools: PATH=$BIN:\$HOME/.local/bin:\$PATH"
+echo "setup-city: city ready at $CITY (own supervisor on 127.0.0.1:$SPORT). Use its tools with: . $TARGET/env.sh"

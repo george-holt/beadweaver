@@ -1343,3 +1343,28 @@ tested that headless), the human's dialog is declined by the script so what happ
 unattended terminal that hits a dialog waits for the human indefinitely, which is the point of a visible terminal.
 `claude` also warns at startup `Write(./**) is not matched by file permission checks ... Use Edit(./**)`: the launcher's
 allow list carries a `Write` rule claude ignores (separate bead).
+
+## Scratch cities run their own supervisor, not the machine's `gascity-supervisor` unit (2026-10-10, bw-ddnm)
+
+**Decision.** `scripts/gas/setup-city.sh` gives every scratch city its own supervisor: `GC_HOME=<target>/gc-home`, a
+`supervisor.toml` with `[supervisor] port = <free loopback port>`, and the city's pinned `gc` (`<target>/bin/gc`). `gc start`
+then installs a per-`GC_HOME` systemd user unit (`gascity-supervisor-gc-home-<hash>.service`, `ExecStart=<target>/bin/gc
+supervisor run`) and registers the city in `<target>/gc-home/cities.toml`. `teardown-city.sh` runs `gc stop` (unregisters) and
+`gc supervisor uninstall` (stops and removes that unit). Anyone using the city afterwards sources `<target>/env.sh`
+(`GC_HOME` + PATH). The machine unit `gascity-supervisor` (`ExecStart=~/gas-exp/bin/gc supervisor run`, `GC_HOME=~/.gc`,
+port 8372) is never read, started or edited; `~/gas-exp` is untouched.
+
+**Why not the alternative** (keep the shared unit and have setup-city check it): that leaves every scripted city coupled to
+a spike's binary and a unit nobody on a clean machine has, and the check would fail on exactly the machines the scripts are
+for. Evidence the isolated path works: gc 1.5.0 states "Keep HOME unchanged and use GC_HOME for isolated runs" and ships
+the isolated-unit path; two supervisors coexisted (machine one on 8372, scratch one on its own port; `ss -ltnp` showed both
+`gc` listeners) and the machine `~/.gc/cities.toml` stayed `cities = []` throughout. The supervisor port must be explicit:
+gc warns that an unset port binds an ephemeral one, and a second supervisor on 8372 exits 3 ("duplicate supervisor").
+The port is picked by binding `127.0.0.1:0` and releasing it (a small race, accepted for a scratch tool). Ports are one
+namespace under mirrored networking (docs/testing.md), so the supervisor port is ephemeral like the city's Dolt.
+
+**Clean-machine prerequisites** are now checked by `setup-city.sh` before anything is downloaded (exit 2): `curl tar
+sha256sum python3 tmux git`, a working systemd user manager (`[boot] systemd=true`), and `~/.local/bin/claude`; linger off
+is a warning (the unit then stops with the last WSL session). Claude login is documented, not checked. Residual: a unit
+left by a city that was never torn down survives until `teardown-city.sh` or `gc supervisor uninstall` with that `GC_HOME`;
+cities built before this change have no `gc-home` and `teardown-city.sh` skips the uninstall for them.

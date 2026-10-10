@@ -8,7 +8,7 @@ TARGET=$(realpath -m -- "${1:?usage: land-hello.sh <target-dir> [timeout]}") TIM
 CITY=$TARGET/city
 [ -d "$CITY/.gc" ] || { echo "land-hello: no city at $CITY" >&2; exit 2; }
 PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -v '^/mnt/' | paste -sd:)
-export PATH="$TARGET/bin:$HOME/.local/bin:$PATH"
+export PATH="$TARGET/bin:$HOME/.local/bin:$PATH" GC_HOME="$TARGET/gc-home"
 cd "$CITY"
 
 OUT=$(gc bd create "Write hello.txt" -d "Create a file named hello.txt in your current directory containing exactly the word: landed" --json)

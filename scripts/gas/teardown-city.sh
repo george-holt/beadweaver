@@ -9,9 +9,10 @@ case "$TARGET" in "$HOME/gas-exp"|"$HOME/gas-exp"/*) echo "teardown-city: REFUSE
 CITY=$TARGET/city
 [ -d "$CITY/.gc" ] || { echo "teardown-city: no city at $CITY" >&2; exit 2; }
 PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -v '^/mnt/' | paste -sd:)
-export PATH="$TARGET/bin:$HOME/.local/bin:$PATH"
+export PATH="$TARGET/bin:$HOME/.local/bin:$PATH" GC_HOME="$TARGET/gc-home"
 rc=0
 gc stop "$CITY" || rc=$?   # keep going on failure (e.g. a half-built city): still stop its Dolt
+[ ! -d "$GC_HOME" ] || gc supervisor uninstall || true   # stops + removes this city's own gascity-supervisor-gc-home-* unit (GC_HOME above); the machine unit is not involved
 gc status "$CITY" 2>&1 | grep -E 'agents running' || true
 # gc stop does not reliably stop the city's bd-owned Dolt, and a bd read (even gc status) restarts it.
 # Orphans survive gc stop: the bd db-proxy that respawns Dolt, and `gc nudge poll` pollers. Kill every
