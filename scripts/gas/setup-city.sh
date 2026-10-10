@@ -9,9 +9,11 @@
 set -euo pipefail
 
 GC_V=1.5.0 BD_V=1.3.1 DOLT_V=2.4.2 JQ_V=1.7.1
+# Pins checked against upstream 2026-10-09 (bw-gesb.5): gc/bd/jq against the release checksum lists, dolt against the
+# sha256 digest GitHub publishes for the release asset (API assets[].digest); all four matched.
 GC_SHA=0ff5cfc3f1cb2e4260d3d93fcce7a4e40bb5675b74eb9de185156757d4f7fa9c   # gascity_1.5.0_checksums.txt
 BD_SHA=3219443a9734b89b93fb16ee8d65844759fa1b3cd3cf139c606b7353cfb0715c   # beads v1.3.1 checksums.txt
-DOLT_SHA=5d95a271149dc6ea97f47157af7ba9a0df5e8d4e9bbac4d79c169f2faa3cfb9e # no upstream list; hash of the tarball bw-nfjx used
+DOLT_SHA=5d95a271149dc6ea97f47157af7ba9a0df5e8d4e9bbac4d79c169f2faa3cfb9e # GitHub release-asset digest, v2.4.2 (dolt publishes no checksum file)
 JQ_SHA=5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5   # jq-1.7.1 sha256sum.txt
 
 refuse() { echo "setup-city: REFUSED: $*" >&2; exit 2; }

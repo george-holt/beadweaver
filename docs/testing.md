@@ -278,7 +278,7 @@ wsl --cd ~ -- bash <repo>/scripts/gas/test-guards.sh                # the four s
 To keep a city for other work, run only `setup-city.sh`; use its tools with
 `PATH=~/gas-ci-1/bin:~/.local/bin:$PATH gc --city ~/gas-ci-1/city ...`, and `teardown-city.sh` when done. Target must be a fresh
 path. Safety rails (exit 2, before anything is installed): cwd or target under `/mnt`, port 3308 (this repo's Windows Dolt),
-`~/gas-exp` (the spike's city, shared with bw-qygp.1). Caveats: the city is registered with the machine's one
+`~/gas-exp` (the spike's city, shared with bw-qygp.1). `--dolt-port` exists only to be refused: 3308 hits the port rail, any other value exits 2 as unsupported (the city's Dolt takes an ephemeral port). Download pins were checked against upstream on 2026-10-09 (bw-gesb.5): gc 1.5.0, bd 1.3.1 and jq 1.7.1 against their release checksum lists, dolt 2.4.2 against the sha256 digest GitHub publishes for the release asset (dolt ships no checksum file; a GitHub-side digest guards against corruption or a changed asset, not a compromised release). `.gitattributes` (`*.sh text eol=lf`, added by bw-gesb.2 outside its stated footprint) keeps these scripts LF in Windows checkouts so WSL bash can run them. Caveats: the city is registered with the machine's one
 `gascity-supervisor` systemd user unit (the script never reinstalls or edits the unit; it runs whichever `gc` installed it, here
 `~/gas-exp/bin/gc`, so do not delete that); the provider is capped to haiku/low in `city.toml` but agents still run with
 permissions bypassed, so keep these cities away from real data; the worker's `hello.txt` lands in `<city>/.gc/worktrees/worker-1/`.
