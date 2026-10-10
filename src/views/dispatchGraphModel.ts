@@ -164,15 +164,48 @@ export const IDLE_CAMERA: Camera = { scale: 1, x: 0, y: 0 };
 export const MIN_SCALE = 0.3;
 export const MAX_SCALE = 2.5;
 
-/** Fit a `size` canvas to a `vw` x `vh` viewport's width: shrink to fit (never enlarge past 1x), centred with a small margin. A canvas taller than the viewport is read by panning; shrinking it to fit its height would make it a speck. */
+/** The margin around the canvas inside the scrolling viewport (half of it on each side). */
+const MARGIN = 16;
+
+/**
+ * Fit a `size` canvas to a `vw` x `vh` viewport's width: shrink to fit (never enlarge past 1x), centred with a small
+ * margin. A canvas taller than the viewport is read by scrolling (bw-gptn); shrinking it to fit its height would make
+ * it a speck. The camera is in scroll-content coordinates: `onScreen` subtracts the scroll offset.
+ */
 export function fitCamera(size: { width: number; height: number }, vw: number, vh: number): Camera {
   if (size.width <= 0 || size.height <= 0 || vw <= 0 || vh <= 0) {
     return IDLE_CAMERA;
   }
-  const margin = 16;
-  const scale = Math.max(MIN_SCALE, Math.min(1, (vw - margin) / size.width));
-  const x = Math.max(margin / 2, (vw - size.width * scale) / 2);
-  return { scale, x, y: margin / 2 };
+  return placeCanvas(size, Math.max(MIN_SCALE, Math.min(1, (vw - MARGIN) / size.width)), vw);
+}
+
+/** A scroll container's offset, as `scrollLeft` / `scrollTop`. */
+export interface Scroll {
+  left: number;
+  top: number;
+}
+
+/** Where a canvas drawn at `scale` sits in the scrolling content of a `vw`-wide viewport: centred while it is narrower, else at the margin. */
+export function placeCanvas(size: { width: number; height: number }, scale: number, vw: number): Camera {
+  return { scale, x: Math.max(MARGIN / 2, (vw - size.width * scale) / 2), y: MARGIN / 2 };
+}
+
+/** The scrolling content's size: the whole scaled canvas plus its margins, so the last lane can always be scrolled to. */
+export function scrollContent(size: { width: number; height: number }, cam: Camera): { width: number; height: number } {
+  return { width: cam.x + size.width * cam.scale + MARGIN / 2, height: cam.y + size.height * cam.scale + MARGIN / 2 };
+}
+
+/** The camera on screen (viewport pixels): the content camera less the scroll offset. */
+export function onScreen(cam: Camera, scroll: Scroll): Camera {
+  return { scale: cam.scale, x: cam.x - scroll.left, y: cam.y - scroll.top };
+}
+
+/** Ctrl+wheel: rescale to `next`, re-placed in the content, with the scroll that keeps the canvas point under the pointer (`px`, `py`, viewport pixels) under it. */
+export function zoomAt(size: { width: number; height: number }, cam: Camera, scroll: Scroll, vw: number, px: number, py: number, next: number): { cam: Camera; scroll: Scroll } {
+  const gx = (scroll.left + px - cam.x) / cam.scale;
+  const gy = (scroll.top + py - cam.y) / cam.scale;
+  const placed = placeCanvas(size, next, vw);
+  return { cam: placed, scroll: { left: placed.x + gx * next - px, top: placed.y + gy * next - py } };
 }
 
 /** Nudge `cam` by the least amount that brings card `id` fully into a `vw` x `vh` viewport; unchanged if it is already visible or unplaced. */

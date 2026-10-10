@@ -71,6 +71,39 @@ body {
   font-size: var(--vscode-font-size);
 }
 
+/* bw-gptn: the Dispatch page is the pane's height. The ledger and tabs stay put; .page-scroll scrolls what is under
+   them. Scoped with :has because the planner page loads this stylesheet too. */
+html:has(.dispatch),
+html:has(.dispatch) body,
+html:has(.dispatch) #root {
+  height: 100%;
+}
+
+html:has(.dispatch) body {
+  box-sizing: border-box;
+}
+
+.dispatch {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.dispatch > header.top,
+.dispatch > .tabs {
+  flex: none;
+}
+
+.page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* A scrollbar appearing must not narrow the graph and refit it. */
+  scrollbar-gutter: stable;
+  /* Scrolled-to rows and cards land below the frozen Beads / Graph toggle; the graph sets its taller header's height inline. */
+  scroll-padding-top: 3em;
+}
+
 button {
   font: inherit;
   color: inherit;
@@ -447,7 +480,8 @@ ul {
   z-index: 3;
   width: 340px;
   cursor: default;
-  max-height: 70%;
+  /* The frame is as tall as the graph (bw-gptn), so cap Peek by the window too. */
+  max-height: min(70%, 70vh);
   overflow: auto;
   padding: 14px 16px;
   border: 1px solid var(--bd2);
@@ -706,6 +740,16 @@ ul {
   margin-bottom: 10px;
 }
 
+/* Above the bead list, the toggle stays at the top of the pane too (bw-gptn); padding, not margin, so nothing shows through. */
+.centre > .views {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  margin-bottom: 0;
+  padding-bottom: 10px;
+  background: var(--vscode-editor-background);
+}
+
 .views button {
   padding: 2px 12px;
   border: 1px solid var(--line);
@@ -760,14 +804,26 @@ main.graph {
   flex-direction: column;
 }
 
-.tree-toolbar .fit {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 2;
+.graph-head .fit {
+  margin-left: auto;
 }
 
-.tree-viewport {
+/* bw-gptn: the toggle and the graph's own header stay at the top of the pane while the graph scrolls under them. */
+.graph-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding-bottom: 8px;
+  background: var(--vscode-editor-background);
+}
+
+.graph-sticky .graph-head {
+  margin-bottom: 0;
+}
+
+/* Holds the graph box and, over it, Peek (placed in the box's pixels, so it must not scroll sideways with it). Grows
+   with the box; fills the row when the epic list is taller (bw-msjk). */
+.tree-frame {
   position: relative;
   flex: 1;
   min-height: 320px;
@@ -775,8 +831,19 @@ main.graph {
   border: 1px solid var(--bd);
   border-radius: 10px;
   background: var(--canvas);
+}
+
+/* bw-gptn: as tall as the whole scaled graph, so the pane scrolls it; scrolls itself only sideways, zoomed in. */
+.tree-viewport {
+  overflow-x: auto;
+  overflow-y: hidden;
   touch-action: none;
   cursor: grab;
+}
+
+.canvas-scroll {
+  position: relative;
+  overflow: hidden;
 }
 
 .tree-viewport:active {

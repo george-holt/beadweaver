@@ -298,7 +298,15 @@ the epic name, id, priority and counts). All geometry is one pure function,
 
 - **Canvas.** All epics at once: one lane per epic in epic order, then **No epic**. The epic row's arrow button opens one
   lane on its own (`focusEpic`), the arrow again (or "All epics") returns. The canvas is 1024 px wide, `--canvas`
-  background, in a pan/zoom viewport (wheel zooms at the pointer, drag pans, **Fit**). Fit scales to the canvas *width* (never past 1x, floor 0.3): the all-epics canvas is thousands of px tall, and fitting its height would shrink it to a speck, so it is read by panning.
+  background, in a box **as tall as the whole scaled graph** (bw-gptn). The page under the ledger and tabs scrolls
+  (`.page-scroll`): the **wheel scrolls** it natively, with a scrollbar, to the end of the graph, while the ledger row,
+  the tabs and the graph header (Beads / Graph, Critical path, Show done, **Fit**) stay frozen at the top of the pane.
+  **Ctrl+wheel zooms** the graph at the pointer (0.3-2.5x; a trackpad pinch arrives as one, and the event stops there,
+  so the page-wide Ctrl+wheel zoom does not also fire); zoomed past the width, the box scrolls sideways. Drag pans,
+  **Fit** returns to fit-width at the top. Fit scales to the canvas *width* (never past 1x, floor 0.3): the all-epics
+  canvas is thousands of px tall, and fitting its height would shrink it to a speck (`fitCamera`, `scrollContent`,
+  `zoomAt` in `src/views/dispatchGraphModel.ts`). The box fills the row when the epic list is taller (bw-msjk). Peek is
+  placed in the box's pixels, outside its sideways scroll, through `onScreen(cam, { left: scrollLeft, top: 0 })`.
 - **Columns by depth**, left edge x **16 / 238 / 524 / 810**: Ready (group `ready`), In flight (groups `you`,
   `system`, `queue`, `yours`), Next (blocked, `depth` ≤ 1), Later (blocked, `depth` ≥ 2; a deferred bead waits on
   nothing, so it is Later too). Headers at y 12. Within a column: Ready by queue rank; In flight by attention
@@ -361,7 +369,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Under `prefers-reduced-motion` the layer is a static 6% tint, nothing spins, and the word remains. The slot cell no longer
   pulses. `retrying+working` is wired but the model sets `working` for `in-session` only (`dispatch.ts`), so it is inert until
   a retrying bead's session activity is read. Planning (rev-4's fifth state) does not exist in the model yet.
-- **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); Fit and the camera reach the
+- **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); scrolling reaches the
   rest. "Every open bead appears exactly once" (unit test) is the rule.
 
 ### Context menus on beads

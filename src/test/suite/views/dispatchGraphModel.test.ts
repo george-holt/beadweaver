@@ -18,6 +18,10 @@ import {
   fitCamera,
   laneInputs,
   layoutLanes,
+  onScreen,
+  placeCanvas,
+  scrollContent,
+  zoomAt,
   neighborTile,
   revealDue,
   scrollTileIntoView,
@@ -218,6 +222,41 @@ suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => 
     const cam = fitCamera(l, 20000, 20000);
     assert.deepStrictEqual(scrollTileIntoView(cam, l.cards, 'bw-h000', 20000, 20000), cam);
     assert.deepStrictEqual(scrollTileIntoView(cam, l.cards, 'bw-missing', 20000, 20000), cam);
+  });
+});
+
+suite('scrolling canvas (bw-gptn): the wheel scrolls to the end of the graph, Ctrl+wheel zooms', () => {
+  const size = { width: 1024, height: 3000 };
+
+  test('the scrolling content is the whole scaled canvas plus its margins, so its last row can be scrolled to', () => {
+    const cam = fitCamera(size, 700, 500);
+    const content = scrollContent(size, cam);
+    assert.ok(Math.abs(content.width - 700) < 1e-6, 'at Fit there is nothing to scroll sideways');
+    assert.ok(Math.abs(content.height - (cam.y + size.height * cam.scale + cam.y)) < 1e-6, 'the full height, a margin above and below');
+  });
+
+  test('a canvas narrower than the viewport is centred; a wider one starts at the margin and scrolls sideways', () => {
+    assert.strictEqual(placeCanvas(size, 0.5, 700).x, (700 - 512) / 2);
+    const wide = placeCanvas(size, 2, 700);
+    assert.strictEqual(wide.x, 8);
+    assert.strictEqual(scrollContent(size, wide).width, 8 + 2048 + 8);
+    assert.deepStrictEqual(fitCamera(size, 700, 500), placeCanvas(size, (700 - 16) / 1024, 700), 'Fit is the width-fitting scale, placed');
+  });
+
+  test('on screen, the camera is the content camera less the scroll offset', () => {
+    assert.deepStrictEqual(onScreen({ scale: 0.5, x: 20, y: 8 }, { left: 5, top: 300 }), { scale: 0.5, x: 15, y: -292 });
+  });
+
+  test('zooming keeps the canvas point under the pointer under it', () => {
+    const cam = fitCamera(size, 700, 500);
+    const scroll = { left: 0, top: 900 };
+    const at = { x: 300, y: 200 };
+    const before = onScreen(cam, scroll);
+    const g = { x: (at.x - before.x) / before.scale, y: (at.y - before.y) / before.scale };
+    const z = zoomAt(size, cam, scroll, 700, at.x, at.y, 1.5);
+    assert.strictEqual(z.cam.scale, 1.5);
+    const after = onScreen(z.cam, z.scroll);
+    assert.ok(Math.abs(g.x * after.scale + after.x - at.x) < 1e-6 && Math.abs(g.y * after.scale + after.y - at.y) < 1e-6);
   });
 });
 

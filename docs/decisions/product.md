@@ -1850,3 +1850,32 @@ Windows verify can see them; `handoff.js` against the city store; `wsl.exe gc bd
 
 **Revisit if** bw-jwcu shows routing bridges cleanly (a shared store may then be simpler), the lifecycle entry is rejected, or the
 rig-add spike shows the work cannot reach a branch Windows can verify.
+
+## The Dispatch graph is as tall as its content: the wheel scrolls the pane to its end under a frozen header, Ctrl+wheel zooms (2026-10-10, bw-gptn)
+
+**Context.** The graph sat in a fixed-height, `overflow: hidden` viewport where a plain wheel zoomed the camera and
+only a drag on empty canvas panned (`webview/dispatch/graph.tsx` `onWheel`, before this bead). The spec had chosen that
+on purpose: fit the width, read the tall canvas "by panning". In practice the human could not scroll down to the end of
+the graph: "moving the mousewheel zooms, instead of scrolling down" (2026-10-10). They asked for the graph to fit the
+width by default and extend vertically to fit all its content, with zoom kept but as the lower priority. Offered a box
+that fills the pane and scrolls inside, a box as tall as the whole graph, or no change, they chose the full-height box,
+"but the toolbar is frozen to the top of the pane, so that it never scrolls out of view" (2026-10-10).
+
+**Chosen.** The graph box is as tall as the whole scaled canvas plus an 8 px margin (`scrollContent`). The Dispatch page
+is the pane's height: the ledger row and tabs stay put and `.page-scroll` scrolls what is under them, with the graph's
+header (Beads / Graph, Critical path, Show done, Fit) sticky at its top. Fit is unchanged (width, never past 1x, floor
+0.3) and also returns to the top. A plain wheel or trackpad scroll is left to the browser. Ctrl+wheel (and a trackpad
+pinch, which arrives as one) zooms the graph at the pointer (`zoomAt`: re-place the canvas, then scroll the pane and,
+zoomed past the width, the box sideways so the point under the pointer stays put). The event stops at the graph, so the
+page-wide Ctrl+wheel zoom (`zoom.ts`) does not also fire while the pointer is over the graph. Drag-to-pan stays and moves
+the same two scroll positions. Selecting or revealing a card scrolls the least that puts it below the frozen header;
+the pane's `scroll-padding-top` is the header's height so keyboard focus does the same. The Beads list's toggle is
+frozen too, and switching between the list and the graph starts at the top.
+
+**Alternatives.** A box that fills the pane and scrolls inside (built first, and replaced on the human's choice: it
+left the header in place but used only the box's height, half the pane in the test window). Keep the transform camera
+and make the plain wheel pan it (no scrollbar, no native trackpad momentum, no visible end to scroll to). Drop graph
+zoom and rely on the page zoom (that also scales the ledger, the list and the toolbar).
+
+Revisit if: Ctrl+wheel page zoom over the graph is missed, the epic list should stay in view while the graph scrolls,
+or a minimap/overview is wanted instead of zoom.

@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { By, EditorView, InputBox, VSBrowser, WebElement, WebView, Workbench } from 'vscode-extension-tester';
-import { Origin, until } from 'selenium-webdriver';
+import { until } from 'selenium-webdriver';
 
 const SCREENSHOTS_DIR = path.join(process.env.BW_DEMO_OUT ?? path.join(os.tmpdir(), 'bw-show-bead'), 'screenshots');
 const SETTLE = 1500;
@@ -33,6 +33,16 @@ async function screenshot(name: string): Promise<void> {
 /** On-screen box; Selenium's getRect ignores the canvas's CSS transform. */
 async function rectOf(el: WebElement): Promise<Rect> {
   return driver().executeScript<Rect>('const b = arguments[0].getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height };', el);
+}
+
+/** What of the graph is on screen: the graph box, inside the pane's scroll area, below the frozen graph header (bw-gptn). */
+async function visibleRect(): Promise<Rect> {
+  return driver().executeScript<Rect>(`
+    const v = document.querySelector('.tree-viewport').getBoundingClientRect();
+    const s = document.querySelector('.page-scroll').getBoundingClientRect();
+    const top = Math.max(v.top, s.top, document.querySelector('.graph-sticky').getBoundingClientRect().bottom);
+    const left = Math.max(v.left, s.left), right = Math.min(v.right, s.right), bottom = Math.min(v.bottom, s.bottom);
+    return { x: left, y: top, width: right - left, height: bottom - top };`);
 }
 
 function within(a: Rect, b: Rect): boolean {
@@ -109,7 +119,7 @@ suite('Show Bead… lands on the bead in the Dispatch graph (bw-twjg)', function
     assert.strictEqual((await view.findWebElements(By.css('main.graph'))).length, 1, 'the graph is showing');
     const selected = await view.findWebElement(By.css('.card.selected'));
     assert.strictEqual(await selected.getAttribute('data-id'), target, 'the searched bead is the selected card');
-    assert.ok(within(await rectOf(selected), await rectOf(await view.findWebElement(By.css('.tree-viewport')))), 'its card is inside the viewport');
+    assert.ok(within(await rectOf(selected), await visibleRect()), 'its card is on screen');
     assert.strictEqual(await driver().executeScript<string | undefined>('return document.activeElement && document.activeElement.dataset.id'), target, 'its card has focus');
     assert.strictEqual((await view.findWebElements(By.css('.peek'))).length, 0, 'Peek stays closed');
     const drawn = await driver().executeScript<string[]>(
@@ -124,37 +134,37 @@ suite('Show Bead… lands on the bead in the Dispatch graph (bw-twjg)', function
     await view.switchToFrame(20_000);
   });
 
-  test('panned away, showing the already-selected bead again scrolls back to it', async function () {
+  test('zoomed in and scrolled away, showing the already-selected bead again scrolls back to it', async function () {
     const viewport = await view.findWebElement(By.css('.tree-viewport'));
-    const vRect = await rectOf(viewport);
     const card = await view.findWebElement(By.css(`.card[data-id="${target}"]`));
-    // Drag from an empty spot low in the viewport, upwards by more than the card's bottom edge sits below the viewport top.
-    const start = await driver().executeScript<{ x: number; y: number } | null>(
-      `const v = arguments[0].getBoundingClientRect();
-       for (let y = v.bottom - 6; y > v.top + v.height / 2; y -= 12)
-         for (let x = v.left + 6; x < v.right - 6; x += 12)
-           if (document.elementFromPoint(x, y) === arguments[0]) return { x, y };
-       return null;`,
+    // The pane scrolls only as far as the graph reaches (bw-gptn), and one epic's lane may fit on screen whole: zoom in
+    // at the top-left of what is on screen (Ctrl+wheel) so there is room to leave, then scroll the graph box sideways and
+    // the pane up or down, each to the end farther from the card.
+    const shown = await visibleRect();
+    await driver().executeScript(
+      `for (let n = 0; n < 4; n++) arguments[0].dispatchEvent(new WheelEvent('wheel', { deltaY: -400, ctrlKey: true, clientX: arguments[1], clientY: arguments[2], bubbles: true, cancelable: true }));`,
       viewport,
+      shown.x + 4,
+      shown.y + 4,
     );
-    assert.ok(start, 'an empty spot of canvas to drag from');
-    const c = await rectOf(card);
-    await driver()
-      .actions()
-      .move({ origin: viewport, x: Math.round(start!.x - (vRect.x + vRect.width / 2)), y: Math.round(start!.y - (vRect.y + vRect.height / 2)) })
-      .press()
-      .move({ origin: Origin.POINTER, x: 0, y: -Math.round(c.y + c.height - vRect.y + 20) })
-      .release()
-      .perform();
     await sleep(SETTLE);
-    assert.ok(!within(await rectOf(card), await rectOf(viewport)), 'the pan moved the card out of view');
+    await driver().executeScript(
+      `const vp = arguments[0], card = arguments[1], pane = document.querySelector('.page-scroll');
+       const c = card.getBoundingClientRect(), v = vp.getBoundingClientRect(), p = pane.getBoundingClientRect();
+       vp.scrollLeft = c.left + c.width / 2 - v.left + vp.scrollLeft < vp.scrollWidth / 2 ? vp.scrollWidth : 0;
+       pane.scrollTop = c.top + c.height / 2 - p.top + pane.scrollTop < pane.scrollHeight / 2 ? pane.scrollHeight : 0;`,
+      viewport,
+      card,
+    );
+    await sleep(SETTLE);
+    assert.ok(!within(await rectOf(card), await visibleRect()), 'zooming in and scrolling away moved the card off screen');
     await screenshot('03-panned-away');
 
     await showBead(target);
     await screenshot('04-back');
     const again = await view.findWebElement(By.css(`.card[data-id="${target}"]`));
     assert.strictEqual(await again.getAttribute('aria-pressed'), 'true', 'still the selection');
-    assert.ok(within(await rectOf(again), await rectOf(await view.findWebElement(By.css('.tree-viewport')))), 'scrolled back into the viewport');
+    assert.ok(within(await rectOf(again), await visibleRect()), 'scrolled back on screen');
     assert.strictEqual((await view.findWebElements(By.css('.peek'))).length, 0, 'Peek stays closed');
   });
 });

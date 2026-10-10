@@ -42,6 +42,7 @@ line here whenever you add an entry. The standing reference is
 - [Development stays on Windows; the Gas City city lives in WSL with its own stores (2026-10-10, bw-gesb.3)](product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)
 - [Gas Town backend target: the Gastown pack on Gas City first; a standalone-gt adapter is deferred (2026-10-10, bw-vshv)](product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)
 - [Gas City bridge: the user bead stays canonical, the city bead is a work order (2026-10-10, bw-puhq)](product.md#gas-city-bridge-the-user-bead-stays-canonical-the-city-bead-is-a-work-order-2026-10-10-bw-puhq)
+- [The Dispatch graph is as tall as its content: the wheel scrolls the pane to its end under a frozen header, Ctrl+wheel zooms (2026-10-10, bw-gptn)](product.md#the-dispatch-graph-is-as-tall-as-its-content-the-wheel-scrolls-the-pane-to-its-end-under-a-frozen-header-ctrlwheel-zooms-2026-10-10-bw-gptn)
 
 ## Process, tooling and workflow (process.md)
 

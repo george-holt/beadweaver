@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
 import type { Camera, GraphDirection, LaneCard, LanesView } from '../../src/views/dispatchGraphModel';
@@ -16,8 +17,11 @@ import {
   laneInputs,
   layoutLanes,
   neighborTile,
+  onScreen,
   revealDue,
+  scrollContent,
   scrollTileIntoView,
+  zoomAt,
 } from '../../src/views/dispatchGraphModel';
 
 type Select = (id: string) => void;
@@ -133,7 +137,8 @@ function Card({
 
 /**
  * The all-epic canvas (rev-4 §2): a lane per epic, four depth columns, a Needs planning band under each
- * lane. Pan/zoom viewport (wheel zooms at the pointer, drag pans, Fit resets). Cards are a roving
+ * lane. A scrolling viewport fitted to the width (bw-gptn): the wheel scrolls, Ctrl+wheel zooms at the pointer, drag
+ * pans, Fit resets. Cards are a roving
  * tabindex: arrow keys move which one has it (`neighborTile`, pure geometry on the layout), Enter/Space
  * select (native `<button>` behaviour), Escape blurs back to the page.
  *
@@ -155,6 +160,7 @@ function Canvas({
   spotlight,
   showDone,
   showCritical,
+  fits,
 }: {
   lanes: LanesView;
   selected?: BeadColumn;
@@ -169,11 +175,22 @@ function Canvas({
   spotlight: Spotlight;
   showDone: boolean;
   showCritical: boolean;
+  /** Fit presses so far: each change fits. */
+  fits: number;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  // bw-gptn: `cam` places the canvas in a box as tall as the whole scaled graph. The page's scrolling pane scrolls it
+  // vertically (a plain wheel, natively); the box itself scrolls only sideways, when zoomed in past the width, and
+  // `scrollLeft` mirrors that for Peek.
   const [cam, setCam] = useState<Camera>(IDLE_CAMERA);
-  const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
+  const [scrollLeft, setScrollLeft] = useState(0);
+  // Scrolls to apply once the box has been resized for a new `cam` (Ctrl+wheel, Fit), and a card to bring on screen
+  // then; the latest camera, for wheel events that arrive before the render.
+  const pendingScroll = useRef<{ left?: number; top?: number; card?: string } | null>(null);
+  const camNow = useRef(cam);
+  camNow.current = cam;
+  const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [popH, setPopH] = useState(200);
   const [peek, setPeek] = useState<string | undefined>(undefined);
@@ -233,17 +250,80 @@ function Canvas({
   const effectiveFocus = focusedId !== undefined && cards.has(focusedId) ? focusedId : layout.lanes.length > 0 ? firstCard(layout.cards) : undefined;
   const scope = lanes.lanes.length === 1 ? lanes.lanes[0].id : '';
 
-  // Fit whenever the scope, the content size or the viewport changes; a selection always stays visible.
+  const [, rerender] = useState(0);
+  /** The page's scrolling pane: it scrolls the graph box vertically. */
+  const pane = () => viewportRef.current?.closest<HTMLElement>('.page-scroll') ?? null;
+  const placeCam = (c: Camera) => {
+    camNow.current = c;
+    setCam(c);
+  };
+  /** Scroll after the next render, once the box is sized for the camera: scrolling earlier would be clamped. */
+  const scrollLater = (s: { left?: number; top?: number; card?: string }) => {
+    pendingScroll.current = { ...pendingScroll.current, ...s };
+    rerender((n) => n + 1);
+  };
+  /** Bring card `id` fully on screen after the next render, scrolling the least. */
+  const scrollToCard = (id: string) => scrollLater({ card: id });
+
+  // A card focused by the arrow keys is scrolled on screen natively: keep it out from under the frozen header.
+  useLayoutEffect(() => {
+    const p = pane();
+    const head = viewportRef.current?.closest('main.graph')?.querySelector<HTMLElement>('.graph-sticky');
+    if (p && head) {
+      p.style.scrollPaddingTop = `${head.offsetHeight}px`;
+    }
+  });
   useEffect(() => {
-    if (size.w > 0 && size.h > 0) {
-      setCam(fitCamera(layout, size.w, size.h));
+    const p = pane();
+    return () => p?.style.removeProperty('scroll-padding-top');
+  }, []);
+
+  useLayoutEffect(() => {
+    const vp = viewportRef.current;
+    const p = pane();
+    const todo = pendingScroll.current;
+    if (!todo || !vp || !p) {
+      return;
+    }
+    pendingScroll.current = null;
+    if (todo.left !== undefined) {
+      vp.scrollLeft = todo.left;
+    }
+    if (todo.top !== undefined) {
+      p.scrollTop = todo.top;
+    }
+    if (todo.card !== undefined) {
+      // On screen: the box's width, and the pane's height below the frozen header.
+      const pr = p.getBoundingClientRect();
+      const top = pr.top + (vp.closest('main.graph')?.querySelector<HTMLElement>('.graph-sticky')?.offsetHeight ?? 0);
+      const onScreenNow = { scale: cam.scale, x: cam.x - vp.scrollLeft, y: vp.getBoundingClientRect().top - top + cam.y };
+      const moved = scrollTileIntoView(onScreenNow, layout.cards, todo.card, vp.clientWidth, pr.top + p.clientHeight - top);
+      vp.scrollLeft -= moved.x - onScreenNow.x;
+      p.scrollTop -= moved.y - onScreenNow.y;
+    }
+  });
+
+  // Fit the width whenever the scope, the content size or the box's width changes, or Fit is pressed. A selection
+  // always stays visible.
+  useEffect(() => {
+    if (size.w > 0) {
+      placeCam(fitCamera(layout, size.w, window.innerHeight));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, layout.height, size.w, size.h, showDone]);
+  }, [scope, layout.height, size.w, showDone]);
+
+  // A new scope, and Fit, start at the top-left.
+  useEffect(() => {
+    if (fits > 0 && size.w > 0) {
+      placeCam(fitCamera(layout, size.w, window.innerHeight));
+    }
+    scrollLater({ left: 0, top: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope, fits]);
 
   useEffect(() => {
-    if (selected && size.w > 0 && size.h > 0) {
-      setCam((c) => scrollTileIntoView(c, layout.cards, selected, size.w, size.h));
+    if (selected && size.w > 0) {
+      scrollToCard(selected);
       setFocusedId(selected);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,8 +338,12 @@ function Canvas({
   const peekAnchor = peek !== undefined && column?.id === peek ? layout.cards.get(peek) : undefined;
   // "The canvas" Peek is clamped to: the laid-out surface, or as much of it as the viewport shows past it, so a card
   // in the Next column (x 524, Peek to x 1080) is not pushed back over itself by the 1024 px layout width.
-  const canvasArea = { w: Math.max(layout.width, (size.w - cam.x) / cam.scale), h: Math.max(layout.height, (size.h - cam.y) / cam.scale) };
-  const pop = peekAnchor ? peekOnScreen(cam, peekPlacement(peekAnchor, canvasArea, popH / cam.scale), popH, size) : undefined;
+  // Peek is placed in the box's own pixels: the whole graph is in it, so only the sideways scroll moves the camera.
+  const content = scrollContent(layout, cam);
+  const screen = onScreen(cam, { left: scrollLeft, top: 0 });
+  const box = { w: size.w, h: content.height };
+  const canvasArea = { w: Math.max(layout.width, (box.w - screen.x) / cam.scale), h: Math.max(layout.height, (box.h - screen.y) / cam.scale) };
+  const pop = peekAnchor ? peekOnScreen(screen, peekPlacement(peekAnchor, canvasArea, popH / cam.scale), popH, box) : undefined;
 
   useLayoutEffect(() => {
     const h = popRef.current?.offsetHeight;
@@ -287,9 +371,9 @@ function Canvas({
   // Show Bead… (bw-twjg): scroll to and focus the requested card once per request, as soon as it is laid out.
   useEffect(() => {
     const id = revealDue(reveal.request, reveal.handled, layout.cards);
-    if (id !== undefined && size.w > 0 && size.h > 0) {
+    if (id !== undefined && size.w > 0) {
       reveal.done(reveal.request!.n);
-      setCam((c) => scrollTileIntoView(c, layout.cards, id, size.w, size.h));
+      scrollToCard(id);
       setFocusedId(id);
       cardRefs.current.get(id)?.focus();
     }
@@ -298,40 +382,49 @@ function Canvas({
   // The document-level handlers read the latest render through this ref rather than re-binding on every one.
   const latest = useRef({ hovered, peek, cards: new Map<string, LaneCard>(), selected, closePeek, onSling, onOpen, select });
 
-  const fit = () => size.w > 0 && size.h > 0 && setCam(fitCamera(layout, size.w, size.h));
-
-  const inPopover = (e: Event) => (e.target as HTMLElement).closest('.peek') !== null;
-
+  // A plain wheel is left to the browser: it scrolls the pane. Ctrl+wheel (and a trackpad pinch, which arrives as one)
+  // zooms the graph at the pointer, and stops there so the page-wide Ctrl+wheel zoom (zoom.ts) does not also fire.
   const onWheel = (e: WheelEvent) => {
-    const el = viewportRef.current;
-    if (!el || inPopover(e)) {
+    const vp = viewportRef.current;
+    const p = pane();
+    if (!vp || !p || !(e.ctrlKey || e.metaKey)) {
       return;
     }
     e.preventDefault();
-    const rect = el.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-    setCam((c) => {
-      const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, c.scale * (1 - e.deltaY * ZOOM_STEP)));
-      const ratio = next / c.scale;
-      return { scale: next, x: px - (px - c.x) * ratio, y: py - (py - c.y) * ratio };
-    });
+    e.stopPropagation();
+    // Scrolls still pending from a wheel event this frame have not moved the box yet: measure as if they had.
+    const left = pendingScroll.current?.left ?? vp.scrollLeft;
+    const top = pendingScroll.current?.top ?? p.scrollTop;
+    const rect = vp.getBoundingClientRect();
+    const boxTop = rect.top - (top - p.scrollTop);
+    const c = camNow.current;
+    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, c.scale * (1 - e.deltaY * ZOOM_STEP)));
+    // The box does not scroll vertically (top 0): the vertical shift zoomAt asks for is the pane's to make.
+    const z = zoomAt(layout, c, { left, top: 0 }, size.w, e.clientX - rect.left, e.clientY - boxTop, next);
+    placeCam(z.cam);
+    scrollLater({ left: z.scroll.left, top: top + z.scroll.top });
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    if ((e.target as HTMLElement).closest('.card') || inPopover(e)) {
+    const vp = viewportRef.current;
+    const p = pane();
+    // A press on a card, or on the box's own scrollbar, is not a pan.
+    if (!vp || !p || (e.target as HTMLElement).closest('.card') || (e.target === vp && e.offsetY >= vp.clientHeight)) {
       return;
     }
-    drag.current = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false };
+    drag.current = { x: e.clientX, y: e.clientY, left: vp.scrollLeft, top: p.scrollTop, moved: false };
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
   };
   const onPointerMove = (e: PointerEvent) => {
-    if (!drag.current) {
+    const vp = viewportRef.current;
+    const p = pane();
+    if (!drag.current || !vp || !p) {
       return;
     }
-    const { x, y, cx, cy } = drag.current;
+    const { x, y, left, top } = drag.current;
     drag.current.moved ||= Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 3;
-    setCam((c) => ({ ...c, x: cx + (e.clientX - x), y: cy + (e.clientY - y) }));
+    vp.scrollLeft = left - (e.clientX - x);
+    p.scrollTop = top - (e.clientY - y);
   };
   const endDrag = () => {
     drag.current = null;
@@ -419,92 +512,95 @@ function Canvas({
 
   return (
     <div class="tree-toolbar">
-      <button type="button" class="secondary fit" onClick={fit} aria-label="Fit the graph to the view">
-        Fit
-      </button>
-      <div
-        class="tree-viewport"
-        ref={viewportRef}
-        onWheel={onWheel}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerLeave={endDrag}
-      >
-        {size.w > 0 && (
-          <div class="canvas-surface" style={{ width: `${layout.width}px`, height: `${layout.height}px`, transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }}>
-            {COLUMNS.map((col, n) => (
-              <h3 key={col.name} class="col-head" style={{ left: `${LANE_COLUMN_X[n]}px`, top: `${COLUMN_HEADER_Y}px` }}>
-                <b>{col.name}</b> <span>{col.sub}</span>
-              </h3>
-            ))}
-            {layout.lanes.map((pl) => {
-              const lane = lanes.lanes.find((l) => l.id === pl.id)!;
-              const meta = [lane.ident, `${lane.open} open`, lane.done > 0 ? `${lane.done} done` : '', lane.deferred > 0 ? `${lane.deferred} deferred` : ''].filter(Boolean).join(' · ');
-              return (
-                <section key={pl.id} class={`lane${laneLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ top: `${pl.y}px`, height: `${pl.height}px` }} aria-label={lane.title}>
-                  {lane.epicId !== undefined ? (
-                    <h3 class="lane-head" {...contextProps(lane.epicId, undefined)}>
-                      <b>{lane.title}</b> <span>{meta}</span>
-                    </h3>
-                  ) : (
-                    <h3 class="lane-head">
-                      <b>{lane.title}</b> <span>{meta}</span>
-                    </h3>
+      <div class="tree-frame">
+        <div
+          class="tree-viewport"
+          ref={viewportRef}
+          onWheel={onWheel}
+          onScroll={(e) => setScrollLeft((e.target as HTMLElement).scrollLeft)}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerLeave={endDrag}
+        >
+          {size.w > 0 && (
+            <div class="canvas-scroll" style={{ width: `${content.width}px`, height: `${content.height}px` }}>
+              <div class="canvas-surface" style={{ width: `${layout.width}px`, height: `${layout.height}px`, transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }}>
+                {COLUMNS.map((col, n) => (
+                  <h3 key={col.name} class="col-head" style={{ left: `${LANE_COLUMN_X[n]}px`, top: `${COLUMN_HEADER_Y}px` }}>
+                    <b>{col.name}</b> <span>{col.sub}</span>
+                  </h3>
+                ))}
+                {layout.lanes.map((pl) => {
+                  const lane = lanes.lanes.find((l) => l.id === pl.id)!;
+                  const meta = [lane.ident, `${lane.open} open`, lane.done > 0 ? `${lane.done} done` : '', lane.deferred > 0 ? `${lane.deferred} deferred` : ''].filter(Boolean).join(' · ');
+                  return (
+                    <section key={pl.id} class={`lane${laneLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ top: `${pl.y}px`, height: `${pl.height}px` }} aria-label={lane.title}>
+                      {lane.epicId !== undefined ? (
+                        <h3 class="lane-head" {...contextProps(lane.epicId, undefined)}>
+                          <b>{lane.title}</b> <span>{meta}</span>
+                        </h3>
+                      ) : (
+                        <h3 class="lane-head">
+                          <b>{lane.title}</b> <span>{meta}</span>
+                        </h3>
+                      )}
+                      {pl.band && (
+                        <div class={`band${bandLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ left: `${pl.band.x}px`, top: `${pl.band.y - pl.y}px`, width: `${pl.band.width}px`, height: `${pl.band.height}px` }}>
+                          <span class="band-head">
+                            <span class="codicon codicon-checklist" aria-hidden="true" /> <b>Needs planning</b> <span>{lane.plan.length}</span>
+                          </span>
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+                <svg class="edges" width={layout.width} height={layout.height} aria-hidden="true">
+                  {/* Two passes: the selection path (transitive blockers and dependents) is drawn after, so on top of, the default edges. */}
+                  {[false, true].flatMap((onTop) =>
+                    lanes.edges.flatMap((e) => {
+                      const from = layout.cards.get(e.from);
+                      const to = layout.cards.get(e.to);
+                      if (!from || !to || (!showDone && (cards.get(e.from)?.done || cards.get(e.to)?.done)) || (e.onPath || e.onDownstream) !== onTop) {
+                        return [];
+                      }
+                      const route = routes.get(`${e.from}>${e.to}`)!;
+                      const dim = !edgeLit(spotlight, targets.get(e.from)!, targets.get(e.to)!) ? ' dim' : '';
+                      const cls = `edge${e.cross ? ' cross' : ''}${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${showCritical && e.onCriticalPath ? ' critical' : ''}${dim}`;
+                      return [
+                        <path key={`${e.from}>${e.to}`} class={cls} d={route.d} />,
+                        <circle key={`${e.from}>${e.to}.dot`} class={`dot${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${dim}`} cx={route.end.x} cy={route.end.y} r={3} />,
+                      ];
+                    }),
                   )}
-                  {pl.band && (
-                    <div class={`band${bandLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ left: `${pl.band.x}px`, top: `${pl.band.y - pl.y}px`, width: `${pl.band.width}px`, height: `${pl.band.height}px` }}>
-                      <span class="band-head">
-                        <span class="codicon codicon-checklist" aria-hidden="true" /> <b>Needs planning</b> <span>{lane.plan.length}</span>
-                      </span>
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-            <svg class="edges" width={layout.width} height={layout.height} aria-hidden="true">
-              {/* Two passes: the selection path (transitive blockers and dependents) is drawn after, so on top of, the default edges. */}
-              {[false, true].flatMap((onTop) =>
-                lanes.edges.flatMap((e) => {
-                  const from = layout.cards.get(e.from);
-                  const to = layout.cards.get(e.to);
-                  if (!from || !to || (!showDone && (cards.get(e.from)?.done || cards.get(e.to)?.done)) || (e.onPath || e.onDownstream) !== onTop) {
-                    return [];
-                  }
-                  const route = routes.get(`${e.from}>${e.to}`)!;
-                  const dim = !edgeLit(spotlight, targets.get(e.from)!, targets.get(e.to)!) ? ' dim' : '';
-                  const cls = `edge${e.cross ? ' cross' : ''}${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${showCritical && e.onCriticalPath ? ' critical' : ''}${dim}`;
-                  return [
-                    <path key={`${e.from}>${e.to}`} class={cls} d={route.d} />,
-                    <circle key={`${e.from}>${e.to}.dot`} class={`dot${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${dim}`} cx={route.end.x} cy={route.end.y} r={3} />,
-                  ];
-                }),
-              )}
-            </svg>
-            {[...cards.values()].map((c) => (
-              <Card
-                key={c.id}
-                c={c}
-                at={layout.cards.get(c.id)!}
-                onSelect={onSelect}
-                onPeek={onPeek}
-                onRightClick={onRightClick}
-                onHover={setHovered}
-                showCritical={showCritical}
-                dim={!lit(spotlight, targets.get(c.id)!)}
-                tabIndex={effectiveFocus === c.id ? 0 : -1}
-                onKeyDown={keyHandlerFor(c.id)}
-                cardRef={(el) => {
-                  if (el) {
-                    cardRefs.current.set(c.id, el);
-                  } else {
-                    cardRefs.current.delete(c.id);
-                  }
-                }}
-              />
-            ))}
-          </div>
-        )}
+                </svg>
+                {[...cards.values()].map((c) => (
+                  <Card
+                    key={c.id}
+                    c={c}
+                    at={layout.cards.get(c.id)!}
+                    onSelect={onSelect}
+                    onPeek={onPeek}
+                    onRightClick={onRightClick}
+                    onHover={setHovered}
+                    showCritical={showCritical}
+                    dim={!lit(spotlight, targets.get(c.id)!)}
+                    tabIndex={effectiveFocus === c.id ? 0 : -1}
+                    onKeyDown={keyHandlerFor(c.id)}
+                    cardRef={(el) => {
+                      if (el) {
+                        cardRefs.current.set(c.id, el);
+                      } else {
+                        cardRefs.current.delete(c.id);
+                      }
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        {/* Outside the scrolling viewport: Peek is placed in viewport pixels and follows its card through `screen`. */}
         {pop && column && cards.has(column.id) && (
           <div
             class="peek"
@@ -534,6 +630,7 @@ function firstCard(cards: ReadonlyMap<string, { x: number; y: number }>): string
 }
 
 export function BeadGraph({
+  lead,
   lanes,
   selected,
   epics,
@@ -544,6 +641,8 @@ export function BeadGraph({
   peekRequest,
   reveal,
 }: {
+  /** The Beads / Graph toggle, drawn first in the frozen header. */
+  lead?: ComponentChildren;
   lanes: LanesView;
   selected?: BeadColumn;
   epics: EpicRow[];
@@ -556,24 +655,35 @@ export function BeadGraph({
 }) {
   const [showCritical, setShowCritical] = useState(false);
   const [showDone, setShowDone] = useState(false);
+  // Fit is in the header, the camera in the canvas: each press counts up and the canvas fits on the change.
+  const [fits, setFits] = useState(0);
   const hasClosed = lanes.lanes.some((l) => l.doneCards.length > 0);
   const empty = lanes.lanes.every((l) => l.columns.every((c) => c.length === 0) && l.plan.length === 0 && (!showDone || l.doneCards.length === 0));
   return (
     <main class="graph" aria-label="Bead graph">
-      <div class="graph-head">
-        {lanes.criticalPath.length > 0 && (
-          <button class="secondary critical-toggle" aria-pressed={showCritical} onClick={() => setShowCritical(!showCritical)}>
-            Critical path
-          </button>
-        )}
-        {hasClosed && (
-          <label class="show-done">
-            <input type="checkbox" checked={showDone} onChange={(e) => setShowDone((e.target as HTMLInputElement).checked)} />
-            Show done
-          </label>
-        )}
+      {/* Frozen at the top of the scrolling pane while the graph scrolls under it (bw-gptn). */}
+      <div class="graph-sticky">
+        {lead}
+        <div class="graph-head">
+          {lanes.criticalPath.length > 0 && (
+            <button class="secondary critical-toggle" aria-pressed={showCritical} onClick={() => setShowCritical(!showCritical)}>
+              Critical path
+            </button>
+          )}
+          {hasClosed && (
+            <label class="show-done">
+              <input type="checkbox" checked={showDone} onChange={(e) => setShowDone((e.target as HTMLInputElement).checked)} />
+              Show done
+            </label>
+          )}
+          {!empty && (
+            <button type="button" class="secondary fit" onClick={() => setFits((n) => n + 1)} aria-label="Fit the graph to the view">
+              Fit
+            </button>
+          )}
+        </div>
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} />}
     </main>
   );
 }

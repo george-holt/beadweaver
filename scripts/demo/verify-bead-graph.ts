@@ -70,6 +70,40 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
   const surfaceRect = async (): Promise<Rect> => rectOf(await view.findWebElement(By.css('.canvas-surface')));
   /** Screen scale of the canvas surface: its on-screen width over its 1024 CSS px. */
   const scaleNow = async (): Promise<number> => (await surfaceRect()).width / 1024;
+  /** What of the graph is on screen: the graph box, inside the pane's scroll area, below the frozen graph header (bw-gptn). */
+  const visibleRect = async (): Promise<Rect> =>
+    driver().executeScript<Rect>(`
+      const v = document.querySelector('.tree-viewport').getBoundingClientRect();
+      const s = document.querySelector('.page-scroll').getBoundingClientRect();
+      const top = Math.max(v.top, s.top, document.querySelector('.graph-sticky').getBoundingClientRect().bottom);
+      const left = Math.max(v.left, s.left), right = Math.min(v.right, s.right), bottom = Math.min(v.bottom, s.bottom);
+      return { x: left, y: top, width: right - left, height: bottom - top };`);
+  /**
+   * An empty spot of on-screen canvas, low and to the left, as an offset from the graph box's in-view centre: a
+   * WebDriver move with an element origin starts there (the box is taller than the window).
+   */
+  const emptySpot = async (): Promise<{ dx: number; dy: number } | null> =>
+    driver().executeScript<{ dx: number; dy: number } | null>(`
+      const vp = document.querySelector('.tree-viewport'), v = vp.getBoundingClientRect();
+      const s = document.querySelector('.page-scroll').getBoundingClientRect();
+      const top = Math.max(v.top, s.top, document.querySelector('.graph-sticky').getBoundingClientRect().bottom);
+      const left = Math.max(v.left, s.left), right = Math.min(v.right, s.right) - 12, bottom = Math.min(v.bottom, s.bottom);
+      const cx = (Math.max(v.left, 0) + Math.min(v.right, innerWidth)) / 2, cy = (Math.max(v.top, 0) + Math.min(v.bottom, innerHeight)) / 2;
+      for (let y = bottom - 8; y > top + 8; y -= 12)
+        for (let x = left + 4; x < right; x += 12) {
+          const e = document.elementFromPoint(x, y);
+          if (e && vp.contains(e) && !e.closest('.card, .lane-head, .band')) return { dx: Math.round(x - cx), dy: Math.round(y - cy) };
+        }
+      return null;`);
+  /** A scripted Ctrl+wheel up at a client point: the graph's own handler zooms on it, trusted or not. */
+  const ctrlWheel = async (el: WebElement, x: number, y: number): Promise<void> => {
+    await driver().executeScript(
+      'arguments[0].dispatchEvent(new WheelEvent("wheel", { deltaY: -400, ctrlKey: true, clientX: arguments[1], clientY: arguments[2], bubbles: true, cancelable: true }));',
+      el,
+      x,
+      y,
+    );
+  };
   const laneIds = async (): Promise<string[]> => {
     const lanes = await view.findWebElements(By.css('section.lane'));
     return Promise.all(lanes.map(async (l) => (await l.getAttribute('aria-label')) ?? ''));
@@ -130,13 +164,13 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.strictEqual(new Set(ids).size, ids.length, 'no bead is drawn twice');
   });
 
-  test('the canvas bottom aligns with the epic list bottom, so no gap above the rule (bw-msjk)', async function () {
+  test('the canvas reaches at least the epic list bottom, so no gap above the rule (bw-msjk); it grows past it with the graph (bw-gptn)', async function () {
     const vp = await rectOf(await view.findWebElement(By.css('.tree-viewport')));
     const ls = await rectOf(await view.findWebElement(By.css('ul.epic-list')));
     console.log('  viewport', JSON.stringify(vp), 'epic list', JSON.stringify(ls));
     await screenshot('msjk-aligned');
     const gap = vp.y + vp.height - (ls.y + ls.height);
-    assert.ok(Math.abs(gap) <= RECT_TOLERANCE + 6, `canvas bottom is ${gap}px from the epic list bottom`);
+    assert.ok(gap >= -(RECT_TOLERANCE + 6), `canvas bottom is ${gap}px from the epic list bottom`);
   });
 
   test('geometry: cards are 208x52 at the README column x; lanes in epic order, then No epic', async function () {
@@ -262,34 +296,76 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.strictEqual(blurredTag.toLowerCase(), 'body', 'Escape should blur the card back to the page');
   });
 
-  test('pan, zoom and Fit: dragging pans, the wheel zooms, Fit brings the canvas back inside the viewport', async function () {
+  test('the graph box is as tall as the whole graph; the plain wheel scrolls the pane (never zooms) to its end under a frozen header; Ctrl+wheel zooms the graph, not the page (bw-gptn)', async function () {
     const viewport = await view.findWebElement(By.css('.tree-viewport'));
-    const fit = await view.findWebElement(By.css('.tree-toolbar .fit'));
+    const pane = await view.findWebElement(By.css('.page-scroll'));
+    await (await view.findWebElement(By.css('.graph-head .fit'))).click();
+    await sleep(SETTLE);
+    const fitted = await surfaceRect();
+    const box = await rectOf(viewport);
+    assert.ok(box.height >= fitted.height + 8, `the box holds the whole scaled graph and its margin (${box.height} vs ${fitted.height})`);
+    assert.ok(await driver().executeScript<boolean>('return arguments[0].scrollHeight <= arguments[0].clientHeight + 1', viewport), 'nothing scrolls inside the box');
+    const scrollTop = () => driver().executeScript<number>('return arguments[0].scrollTop', pane);
+    assert.strictEqual(await scrollTop(), 0, 'Fit starts at the top');
+    const headerY = async () => Promise.all(['header.top', '.tabs'].map(async (s) => (await rectOf(await view.findWebElement(By.css(s)))).y));
+    const headerBefore = await headerY();
+
+    // A real (trusted) wheel turn: only that can scroll natively; a scripted WheelEvent never does. selenium-webdriver
+    // has had wheel actions since 4.2, but @types/selenium-webdriver does not declare them.
+    type Wheel = { scroll(x: number, y: number, dx: number, dy: number, origin: WebElement): { perform(): Promise<void> } };
+    await (driver().actions() as unknown as Wheel).scroll(0, 0, 0, 400, viewport).perform();
+    await sleep(SETTLE);
+    assert.ok((await scrollTop()) > 0, 'the wheel scrolled the pane down');
+    assert.ok(Math.abs((await surfaceRect()).width - fitted.width) < 1, 'and did not zoom');
+
+    // The end of the graph is reachable: scrolled all the way down, the last lane's bottom is on screen.
+    await driver().executeScript('arguments[0].scrollTop = arguments[0].scrollHeight', pane);
+    await sleep(SETTLE);
+    const lanes = await view.findWebElements(By.css('section.lane'));
+    const last = await rectOf(lanes[lanes.length - 1]);
+    const shown = await visibleRect();
+    const end = last.y + last.height;
+    assert.ok(end <= shown.y + shown.height + RECT_TOLERANCE && end > shown.y, `the last lane ends on screen (${end} in ${shown.y}..${shown.y + shown.height})`);
+    // Frozen: the ledger and tabs never moved, and the graph header (Fit, Critical path, Show done) is at the pane's top.
+    assert.deepStrictEqual(await headerY(), headerBefore, 'the ledger row and tabs stay put');
+    const head = await rectOf(await view.findWebElement(By.css('.graph-sticky')));
+    const p = await rectOf(pane);
+    assert.ok(Math.abs(head.y - p.y) <= RECT_TOLERANCE, `the graph header is pinned to the top of the pane (${head.y} vs ${p.y})`);
+    assert.ok(await (await view.findWebElement(By.css('.graph-head .fit'))).isDisplayed(), 'with Fit on it');
+    await screenshot('gptn-scrolled-to-end');
+
+    // Ctrl+wheel zooms the graph at the pointer, and the page-wide Ctrl+wheel zoom does not also fire.
+    await ctrlWheel(viewport, shown.x + shown.width / 2, shown.y + shown.height / 2);
+    await sleep(SETTLE);
+    assert.ok((await surfaceRect()).width > fitted.width + 5, 'Ctrl+wheel zoomed the graph in');
+    assert.strictEqual(await driver().executeScript<string>('return document.documentElement.style.zoom'), '', 'the page itself did not zoom');
+  });
+
+  test('pan, zoom and Fit: dragging pans, Ctrl+wheel zooms, Fit brings the canvas back inside the viewport', async function () {
+    const viewport = await view.findWebElement(By.css('.tree-viewport'));
+    const fit = await view.findWebElement(By.css('.graph-head .fit'));
     await fit.click();
     await sleep(SETTLE);
     const fitted = await surfaceRect();
-    const vRect = await rectOf(viewport);
 
-    // Zoom: scroll the wheel up over the viewport; the scale grows.
-    await driver().executeScript(
-      'const r = arguments[0].getBoundingClientRect(); arguments[0].dispatchEvent(new WheelEvent("wheel", { deltaY: -400, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));',
-      viewport,
-    );
+    // Zoom: Ctrl+wheel up over the middle of what is on screen; the scale grows.
+    const shown = await visibleRect();
+    await ctrlWheel(viewport, shown.x + shown.width / 2, shown.y + shown.height / 2);
     await sleep(SETTLE);
     const zoomed = await surfaceRect();
-    assert.ok(zoomed.width > fitted.width + 5, `the wheel zoomed in (${fitted.width} -> ${zoomed.width})`);
+    assert.ok(zoomed.width > fitted.width + 5, `Ctrl+wheel zoomed in (${fitted.width} -> ${zoomed.width})`);
     await screenshot('07-zoomed');
 
-    // Pan: drag an empty spot (bottom-left of the viewport); the surface moves. The press is placed relative to the
-    // viewport element, not by absolute coordinates: those did not land inside the nested webview frame once the
-    // viewport moved left with the inspector column gone (bw-pqcq).
+    // Pan: drag an empty spot low on screen; the surface moves. The press is placed relative to the viewport element,
+    // not by absolute coordinates: those did not land inside the nested webview frame once the viewport moved left with
+    // the inspector column gone (bw-pqcq). Zoomed at the centre, the canvas is scrolled sideways, so the spot may be a
+    // lane's background: still not a card.
     const before = await surfaceRect();
-    const press = { x: Math.round(vRect.x + 8), y: Math.round(vRect.y + vRect.height - 8) };
-    const under = await driver().executeScript<string>('const e = document.elementFromPoint(arguments[0], arguments[1]); return e ? e.className : "";', press.x, press.y);
-    assert.strictEqual(under, 'tree-viewport', 'the drag starts on empty canvas');
+    const spot = await emptySpot();
+    assert.ok(spot, 'an empty spot of canvas on screen to drag from');
     await driver()
       .actions()
-      .move({ origin: viewport, x: Math.round(-vRect.width / 2 + 8), y: Math.round(vRect.height / 2 - 8) })
+      .move({ origin: viewport, x: spot!.dx, y: spot!.dy })
       .press()
       .move({ origin: Origin.POINTER, x: 80, y: -60 })
       .release()
@@ -315,7 +391,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await driver().executeScript('arguments[0].click()', cards[cards.length - 1]);
     await sleep(SETTLE);
     const selected = await view.findWebElement(By.css('.card.selected'));
-    assert.ok(within(await rectOf(selected), await rectOf(viewport)), 'the selected card is fully inside the viewport after selection');
+    assert.ok(within(await rectOf(selected), await visibleRect()), 'the selected card is fully on screen after selection');
   });
 
   test('spotlight: a chip pins and unpins, hover previews, an epic row combines with it; nothing moves; the selection path is drawn on top (bw-vczt.6)', async function () {
@@ -416,7 +492,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
   });
 
   test('graph: the selected card gets a popover beside it with the why and no action buttons; Escape dismisses, clicking the card brings it back (bw-pqcq)', async function () {
-    const fit = await view.findWebElement(By.css('.tree-toolbar .fit'));
+    const fit = await view.findWebElement(By.css('.graph-head .fit'));
     await fit.click();
     await sleep(SETTLE);
     const pick = (await view.findWebElements(By.css('.card.state-draft')))[0] ?? (await view.findWebElements(By.css('.card.grp-plan')))[0];
@@ -456,6 +532,10 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const rows = await view.findWebElements(By.css('main.beads button.row'));
     assert.ok(rows.length > 2, `rows: ${rows.length}`);
     const draft = (await view.findWebElements(By.css('main.beads button.row.state-draft')))[0] ?? rows[1];
+    // The list may have scrolled its selection into view, leaving this row half under the frozen toggle (bw-gptn), where
+    // WebDriver would still aim at its centre: centre it in the pane first, as a person would scroll to it.
+    await driver().executeScript("arguments[0].scrollIntoView({ block: 'center' })", draft);
+    await sleep(SETTLE);
     await draft.click();
     await sleep(SETTLE);
     let details = await view.findWebElements(By.css('.bead-detail'));
@@ -475,6 +555,8 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await screenshot('pqcq-02-list-expanded');
 
     const other = (await view.findWebElements(By.css('main.beads button.row[aria-expanded="false"]')))[0];
+    await driver().executeScript("arguments[0].scrollIntoView({ block: 'center' })", other);
+    await sleep(SETTLE);
     await other.click();
     await sleep(SETTLE);
     details = await view.findWebElements(By.css('.bead-detail'));

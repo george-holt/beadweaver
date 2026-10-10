@@ -21,6 +21,10 @@ function App() {
   const [message, setMessage] = useState<RenderMessage | undefined>();
   const [centre, setCentre] = useState<Centre>(() => ((vscode.getState() as { centre?: Centre } | undefined)?.centre === 'graph' ? 'graph' : 'list'));
   const choose = (next: Centre) => {
+    // The other view starts at its top, not wherever the pane was scrolled in this one (bw-gptn).
+    if (next !== centre) {
+      document.querySelector('.page-scroll')?.scrollTo(0, 0);
+    }
     setCentre(next);
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), centre: next }));
   };
@@ -93,6 +97,17 @@ function App() {
     setHover(undefined);
     setEpicSpot(undefined);
   };
+  // The graph puts this in its frozen header (bw-gptn); the list puts it above itself.
+  const views = (
+    <div class="views" role="group" aria-label="Centre view">
+      <button aria-pressed={centre === 'list'} onClick={() => choose('list')}>
+        Beads
+      </button>
+      <button aria-pressed={centre === 'graph'} onClick={() => choose('graph')}>
+        Graph
+      </button>
+    </div>
+  );
   return (
     <div class="dispatch">
       <header class="top">
@@ -118,6 +133,8 @@ function App() {
           Epic map
         </button>
       </div>
+      {/* bw-gptn: the ledger and tabs stay at the top of the pane; everything below them scrolls here. */}
+      <div class="page-scroll">
       {tab === 'map' ? (
         <EpicMap cards={view.epicMap} filter={filter} onFilter={setFilter} onOpen={openEpic} />
       ) : (
@@ -134,16 +151,9 @@ function App() {
           onReset={() => vscode.postMessage({ type: 'resetEpicOrder' })}
         />
         <div class="centre">
-          <div class="views" role="group" aria-label="Centre view">
-            <button aria-pressed={centre === 'list'} onClick={() => choose('list')}>
-              Beads
-            </button>
-            <button aria-pressed={centre === 'graph'} onClick={() => choose('graph')}>
-              Graph
-            </button>
-          </div>
           {centre === 'graph' ? (
             <BeadGraph
+              lead={views}
               lanes={view.lanes}
               selected={view.selected}
               epics={view.epics}
@@ -155,6 +165,8 @@ function App() {
               reveal={{ request: revealRequest, handled: revealHandled, done: setRevealHandled }}
             />
           ) : (
+            <>
+            {views}
             <BeadList
               beads={view.beads}
               epics={view.epics}
@@ -164,11 +176,13 @@ function App() {
               onAction={(kind, id) => vscode.postMessage({ type: 'action', kind, id })}
               onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
             />
+            </>
           )}
         </div>
       </div>
       </>
       )}
+      </div>
     </div>
   );
 }
