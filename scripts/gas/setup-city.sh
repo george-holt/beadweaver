@@ -39,6 +39,12 @@ case "$TARGET" in "$HOME/gas-exp"|"$HOME/gas-exp"/*) refuse "~/gas-exp is the sh
 [ -z "$PORT" ] || refuse "--dolt-port $PORT unsupported: the city's Dolt takes an ephemeral port (only 3308 is refused)"
 [ ! -e "$TARGET/city" ] || refuse "$TARGET/city already exists; tear it down and pick a new target"
 
+# clean-machine prerequisites (bw-ddnm): fail clearly, before anything is downloaded
+for c in curl tar sha256sum python3 tmux git; do command -v "$c" >/dev/null || refuse "prerequisite '$c' not installed in WSL"; done
+systemctl --user show-environment >/dev/null 2>&1 || refuse "no systemd user manager: set [boot] systemd=true in /etc/wsl.conf, then wsl --shutdown (the city's own supervisor runs as a systemd user unit)"
+[ -x "$HOME/.local/bin/claude" ] || refuse "claude not at ~/.local/bin/claude: install Claude Code natively in WSL and log in (claude auth status)"
+[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = yes ] || echo "setup-city: warning: linger is off for $USER; the supervisor unit stops when your last WSL session ends (loginctl enable-linger $USER)" >&2
+
 BIN=$TARGET/bin CITY=$TARGET/city DL=$TARGET/dl
 mkdir -p "$BIN" "$DL"
 # WSL inherits the Windows PATH; drop it so no Windows bd/claude shim is found. Native claude is in ~/.local/bin.
