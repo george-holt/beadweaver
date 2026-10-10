@@ -17,6 +17,8 @@ export interface SessionTerminal {
   readonly name: string;
   show(): void;
   sendText(text: string): void;
+  /** Close the terminal (its process with it). */
+  dispose(): void;
   /** The shell's pid; undefined until it starts (or for a terminal with no process). */
   readonly processId?: PromiseLike<number | undefined>;
 }
@@ -64,6 +66,8 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
   /** Beads with a background session (bw-rdcs.2), by start token: an exit from a superseded process is ignored. */
   private readonly processes = new Map<string, number>();
   private starts = 0;
+  /** How long after `/exit` a handed-off terminal is left to wind down before it is disposed (bw-zfkb.3). */
+  closeGraceMs = 5000;
   /** Beads whose current session has been reported ended, so command-end then close fires once. */
   private readonly ended = new Set<string>();
   private readonly endedListeners: Array<(beadId: string, exit?: SessionExit) => void> = [];
@@ -163,6 +167,28 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
       log,
     );
     this.changed();
+  }
+
+  /**
+   * An interactive claude stays at its prompt after the handoff, so nothing exits (bw-zfkb.3): the handoff record is the
+   * end. Called with the bead's `handoff_at` and `dispatch_started_at`; when the handoff is at or after the launch stamp
+   * and the bead has a live terminal session, reports it ended (once), sends `/exit`, and disposes the terminal after
+   * `closeGraceMs`. A missing or older `handoff_at` (an earlier attempt's) or a missing stamp does nothing. Returns whether it ended the session.
+   */
+  handoffWritten(beadId: string, handoffAt: string | undefined, startedAt: string | undefined): boolean {
+    const terminal = this.byBead.get(beadId);
+    if (terminal === undefined || this.ended.has(beadId) || handoffAt === undefined || startedAt === undefined) {
+      return false;
+    }
+    const h = Date.parse(handoffAt);
+    const s = Date.parse(startedAt);
+    if (Number.isNaN(h) || Number.isNaN(s) || h < s) {
+      return false;
+    }
+    this.end(beadId);
+    terminal.sendText('/exit');
+    setTimeout(() => terminal.dispose(), this.closeGraceMs);
+    return true;
   }
 
   focus(beadId: string): boolean {

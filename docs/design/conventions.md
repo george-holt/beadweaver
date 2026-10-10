@@ -307,6 +307,12 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   integration, a session that exits into an open shell prompt is not seen until the terminal is
   closed, and sessions are only watched while VS Code is open. Closing a terminal on a live
   session verifies a handoff-less bead as `dispatch-failed`.
+  **Interactive terminal sessions end on the handoff (bw-zfkb.3):** an interactive `claude` stays at its prompt
+  after `/bw-dispatch` finishes, so no exit or command-end marks the end. When a `bead <id>` terminal session is live and
+  the bead's `handoff_at` is at or after its `dispatch_started_at`, the registry reports it ended (once), sends `/exit`,
+  and disposes the terminal after a 5 s grace (`SessionRegistry.handoffWritten`, driven from the snapshot change in
+  extension.ts); the end then runs push and verify as above. A `handoff_at` older than the launch stamp (an earlier
+  attempt) or a missing stamp does nothing; command-end and terminal-closed endings stay.
 
 - Order: the handoff check first. `outcome: needs-input` with a `question` sets
   `dispatch-needs-input` (the question is the reason); any other non-`done` outcome, or a handoff

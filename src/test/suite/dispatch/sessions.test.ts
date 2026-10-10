@@ -15,6 +15,10 @@ class FakeTerminal {
   sendText(t: string) {
     this.sent.push(t);
   }
+  disposed = 0;
+  dispose() {
+    this.disposed++;
+  }
 }
 
 /** A window that already holds `existing` terminals, as after a reload. */
@@ -270,5 +274,55 @@ suite('SessionRegistry.connect (bw-rdcs.8)', () => {
     const { r } = make(w);
     r.connect('bw-a', 'c', '/wt');
     assert.deepStrictEqual(await r.adopt(), []);
+  });
+});
+
+suite('SessionRegistry handoff end (bw-zfkb.3)', () => {
+  const T0 = '2026-10-10T10:00:00.000Z';
+  const LATER = '2026-10-10T10:05:00.000Z';
+  const EARLIER = '2026-10-10T09:00:00.000Z';
+
+  test('a handoff_at newer than the launch stamp ends a live terminal session once and requests the terminal close', async () => {
+    const w = new FakeWindow();
+    const { r, ended } = make(w);
+    r.closeGraceMs = 0;
+    r.open('bw-a', 'claude x');
+    assert.strictEqual(r.handoffWritten('bw-a', LATER, T0), true);
+    assert.strictEqual(r.handoffWritten('bw-a', LATER, T0), false);
+    assert.deepStrictEqual(ended, ['bw-a']);
+    assert.strictEqual(r.isLive('bw-a'), false);
+    assert.deepStrictEqual(w.terminals[0].sent, ['claude x', '/exit']);
+    await new Promise((res) => setTimeout(res, 20));
+    assert.strictEqual(w.terminals[0].disposed, 1);
+    w.close(w.terminals[0]);
+    assert.deepStrictEqual(ended, ['bw-a']);
+  });
+
+  test('a stale handoff_at from an earlier attempt does not end the session', () => {
+    const w = new FakeWindow();
+    const { r, ended } = make(w);
+    r.open('bw-a', 'claude x');
+    assert.strictEqual(r.handoffWritten('bw-a', EARLIER, T0), false);
+    assert.strictEqual(r.handoffWritten('bw-a', undefined, T0), false);
+    assert.strictEqual(r.handoffWritten('bw-a', LATER, undefined), false);
+    assert.deepStrictEqual(ended, []);
+    assert.strictEqual(r.isLive('bw-a'), true);
+    assert.deepStrictEqual(w.terminals[0].sent, ['claude x']);
+  });
+
+  test('a bead with no terminal session (background process, unknown bead) is not touched', () => {
+    const { r, ended } = make(new FakeWindow());
+    assert.strictEqual(r.handoffWritten('bw-none', LATER, T0), false);
+    assert.deepStrictEqual(ended, []);
+  });
+
+  test('a terminal closed by the user still ends the session once', () => {
+    const w = new FakeWindow();
+    const { r, ended } = make(w);
+    r.open('bw-a', 'claude x');
+    w.close(w.terminals[0]);
+    assert.deepStrictEqual(ended, ['bw-a']);
+    assert.strictEqual(r.handoffWritten('bw-a', LATER, T0), false);
+    assert.deepStrictEqual(ended, ['bw-a']);
   });
 });

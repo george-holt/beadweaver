@@ -27,7 +27,7 @@ import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
 import { SessionExit, SessionRegistry, TerminalWindow } from './dispatch/sessions';
-import { META_EXIT_CODE, META_SESSION_LOG } from './dispatch/conventions';
+import { META_DISPATCH_STARTED_AT, META_EXIT_CODE, META_HANDOFF_AT, META_SESSION_LOG } from './dispatch/conventions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
@@ -394,6 +394,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     broker.close(id);
     void endSession(id, { exit });
   });
+  // An interactive terminal session does not exit when it finishes: its handoff record is the end (bw-zfkb.3).
+  const endHandedOffTerminals = () =>
+    void source.get().then(
+      (issues) => {
+        for (const i of issues) {
+          if (terminals.isLive(i.id)) {
+            const m = i.metadata ?? {};
+            const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+            terminals.handoffWritten(i.id, str(m[META_HANDOFF_AT]), str(m[META_DISPATCH_STARTED_AT]));
+          }
+        }
+      },
+      () => undefined,
+    );
+  context.subscriptions.push(source.onDidChange(endHandedOffTerminals));
   // After a window reload the sessions are still running: listen again for every running bead's session, and keep in step.
   const reconcileAsks = () => void source.get().then((issues) => broker.reconcile(liveAskSessions(issues)), () => undefined);
   context.subscriptions.push(source.onDidChange(reconcileAsks));
