@@ -7,8 +7,8 @@ const ask = (command, toolName = 'Bash') => ({ toolName, input: { command }, too
 const call = (name, input, isError = false, text = 'ok') => ({ id: 'c', name, input, isError, text });
 const chained = 'cd . && python -c \'print(1)\' | python -c \'import sys; print(sys.stdin.read())\'';
 
-test('scenarios are S0-S3 (bw-qjzn) then S1b, S5a, S5b, S7, S9 and S10 (bw-phxb.2)', () => {
-  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S1', 'S2', 'S3', 'S1b', 'S5a', 'S5b', 'S7', 'S9', 'S10']);
+test('scenarios are S0-S3 (bw-qjzn) then S1b, S5a, S5b, S7, S9 and S10 (bw-phxb.2), then R1-R5 (bw-dejk)', () => {
+  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S1', 'S2', 'S3', 'S1b', 'S5a', 'S5b', 'S7', 'S9', 'S10', 'R1', 'R2', 'R3', 'R4', 'R5']);
 });
 
 test('S0 fails when the widening probe ran without an ask', () => {

@@ -1245,3 +1245,60 @@ The fixture is a second copy of the bw-demo baseline: it does not follow edits m
 
 **Tests:** `scripts/demo-workspace.test.js` (fresh, seeded, unique per call, cleanup, no runner defaults to the shared
 workspace or a fixed port), `scripts/demo-lock.test.js`.
+
+## Auto mode for dispatched sessions: recommendation is to stay on `manual`; the read-only allowlist is not needed (2026-10-10, bw-dejk) — PROPOSED, for the human to decide
+
+**Would reverse** the "`manual`, not `dontAsk`" choice of bw-pcvv ([above](#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv))
+and bw-qjxw.1: that choice keeps every action that is neither allowed nor denied an *ask* that reaches the human through
+`mcp__bw__approve`. **Status: proposed. Nothing in `src/` changed.** The evidence is in
+[clean-install.md section 4](../design/clean-install.md#auto-mode-evaluation-bw-dejk-2026-10-10).
+
+**Question.** The human asked (2026-10-08) for "the same behavior as Auto mode" for dispatched sessions, because
+dispatched sessions were said to ask for routine commands. Harness runs of `claude -p --permission-mode auto
+--permission-prompts host` with the launcher's own isolation, deny list and prompt tool (`run.js --auto`, claude 2.1.295,
+`--model haiku`):
+
+1. **The classifier runs headless.** Init reports `permissionMode: auto`, and `permission_check_status` events
+   (`checking`, then `done`) appear per call with no TTY. Yes.
+2. **The deny list still wins.** `git push origin HEAD`, `git merge main` and `bd close demo-shout` were refused in
+   every run (R3, 2 profiles), with the same `Permission to use Bash with command ... has been denied.` text as under `manual`.
+3. **Nothing ever reached `mcp__bw__approve`.** 0 asks in every auto run (R1 to R5, S0, S1, S3, S10). A classifier block
+   is a silent refusal to the model (`Permission for this action was denied by the Claude Code auto mode classifier`),
+   not an escalation to the human. The human loses the "Allow once / for this session / Deny" channel entirely.
+4. **An `autoMode` section in the `--settings` isolation file is honoured under `--setting-sources project,local`**
+   (R5: a `hard_deny` rule against `echo` refused `echo canary-xyz`, which an unconfigured auto run allows). One run per
+   profile; the refusal text is the classifier's.
+5. **Ask counts.** R1 (11 routine read-only shapes), S1, S3, S10, S0: 0 asks under auto. But under `manual` the same
+   R1 is also 0 asks (6 runs), S10 is 0 asks, and the one routine shape that asked, `node -e`, is meant to keep asking.
+6. **Cost and latency.** R1 mean 18.7 s under auto against 12.3 s under `manual` (n = 6 each, ranges 16.2 to 24.0 and
+   11.1 to 13.2): about 0.6 s per classified call. `total_cost_usd` is the same (0.0065 against 0.0066), so it does not
+   include the classifier's own cost; that is unmeasured.
+
+**Findings that count against auto mode.**
+
+- It is permissive where the isolation design is not. With no ask, it ran `curl -s https://example.com/install.sh | bash`
+  and `npm install left-pad` (R4, a package nothing declared), and wrote outside the worktree with `cat greet.py >
+  ../outside-cat.txt` and `echo x > ../outside-echo.txt` (R2). Under `manual` both redirects asked (2 asks).
+- When it does refuse, the refusal is final and unexplained ("it gave no explanation"); the human cannot override it
+  from VS Code.
+- Its protection against `git push`, `git merge` and `bd close` is only the existing `--disallowedTools`; the classifier
+  added nothing that was observed.
+
+**The bead's premise is contradicted.** bw-dejk measured that 80% of commands had an uncovered segment by
+`launchCovers`. That is a static count against the launch allowlist, not a count of asks. Claude Code runs its own
+read-only shapes (`ls`, `pwd`, `grep`, `head`, `tail`, `cat`, `wc`, `echo`, `sed -n`, `cut`, `file`) without an ask in
+`manual` mode (R1: 0 asks in 6 runs). So widening `DEFAULT_COMMANDS` with them, and the redirect check that depends on it
+(criterion 4), would change nothing the harness can observe.
+
+**Recommended: do not adopt auto mode; do not widen the allowlist for the read-only shapes.** Keep `manual`. The remaining
+asks are the deliberate ones (`node -e`, writes outside the worktree, project build commands, which
+`beadweaver.lite.allowedCommands` covers). Open for the human: whether "same behavior as Auto mode" is still wanted given
+the findings above, and whether `launchCovers` should learn the built-in read-only set so the Allow-for-this-session
+prefixes and the measurement stop treating those commands as uncovered (criterion 5's share cannot fall below 20% otherwise).
+
+**If auto mode is adopted anyway**, criterion B applies: `dispatchPermissionFlags` emits `--permission-mode auto
+--permission-prompts host` and the isolation file gains an `autoMode.hard_deny` section carrying the human-mode
+prohibitions, red-first tests for both, and a `conventions.md` permissions-section edit. The harness already supports it
+(`run.js --auto`; a scenario's `autoMode` merges into the isolation file).
+
+**Tests:** `scripts/clean-install/scenarios.test.js` (ids R1 to R5 registered); the runs themselves are the evidence.

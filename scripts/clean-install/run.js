@@ -5,7 +5,7 @@
  * The clean-install check (bw-qjzn; docs/design/clean-install.md section 1).
  *
  *   node scripts/clean-install/run.js [--demo <path-to-bw-demo>; default: a fresh isolated workspace] [--scenarios S0,S1] [--model haiku] [--out <dir>] [--no-compile] [--keep]
- *                                     [--control-no-isolation]
+ *                                     [--control-no-isolation] [--auto]
  *
  * For each scenario (scenarios.js) it starts a real `claude -p --output-format stream-json --include-hook-events` with the
  * launcher's own flags (dispatchPermissionFlags + the generated isolation settings), in a fresh temp copy of bw-demo, twice:
@@ -33,7 +33,7 @@ const BEAD = 'demo-shout';
 const TIMEOUT_MS = 240000;
 
 function parseArgs(argv) {
-  const a = { demo: undefined, scenarios: SCENARIOS.map((s) => s.id), model: 'haiku', out: undefined, compile: true, keep: false, control: false };
+  const a = { demo: undefined, scenarios: SCENARIOS.map((s) => s.id), model: 'haiku', out: undefined, compile: true, keep: false, control: false, auto: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--demo') a.demo = path.resolve(argv[++i]);
@@ -43,6 +43,7 @@ function parseArgs(argv) {
     else if (k === '--no-compile') a.compile = false;
     else if (k === '--keep') a.keep = true;
     else if (k === '--control-no-isolation') a.control = true;
+    else if (k === '--auto') a.auto = true;
     else throw new Error(`unknown argument ${k}`);
   }
   return a;
@@ -161,9 +162,13 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   const isolationFile = fwd(path.join(dir, 'isolation.json'));
   const pipe = askPipe(sessionId, process.platform, os.tmpdir());
   fs.writeFileSync(askFile, askConfigJson(fwd(path.join(ROOT, 'scripts', 'dispatch', 'permission-server.js')), pipe, 5000));
-  fs.writeFileSync(isolationFile, isolationSettingsJson(os.homedir()));
+  // bw-dejk: a scenario may carry an autoMode section for the isolation file (only meaningful with --auto)
+  fs.writeFileSync(isolationFile, scenario.autoMode && args.auto ? JSON.stringify({ ...JSON.parse(isolationSettingsJson(os.homedir())), autoMode: scenario.autoMode }, null, 2) : isolationSettingsJson(os.homedir()));
   const isolate = !(args.control && profile.name === 'polluted');
-  const flags = dispatchPermissionFlags([], fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), askFile, [], isolate ? isolationFile : undefined);
+  let flags = dispatchPermissionFlags([], fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), askFile, [], isolate ? isolationFile : undefined);
+
+  // bw-dejk: auto mode instead of manual; the classifier decides, anything it escalates goes to mcp__bw__approve
+  if (args.auto) flags = flags.replace('--permission-mode manual', '--permission-mode auto --permission-prompts host');
 
   const asks = [];
   const seen = new Set();
