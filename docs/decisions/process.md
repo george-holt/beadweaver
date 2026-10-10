@@ -1217,10 +1217,24 @@ screenshots still say bw-demo.
 - Output directories (`docs/demos/<name>/`) are shared by two copies of the same runner, so runners take `--out <dir>`.
 - The ask-live session log, which was a fixed file in the temp directory, is per run (`BW_ASK_LIVE_LOG`).
 - `clean-install/run.js` defaults to a fresh workspace; `--demo` still copies a named one.
-- **Exception: `demo:capture` still targets `~/source/bw-demo`.** In a fresh workspace it gives 8 passing and 2 failing (the
-  slung sessions run and reach needs-merge, but the spec never sees two running beads); on the shared one it gives 10
-  passing. Ruled out: bd's git hooks (a fresh workspace now unsets `core.hooksPath`), the missing `.beads/worktrees/` exclude
-  (now added), bd speed, the session itself. Left to bw-esdj rather than ship a default that fails.
+- `demo:capture` and `demo:verify-graph` pass the specs their workspace and output directory in `BW_DEMO_PATH` / `BW_DEMO_OUT`.
+  `capture-cockpit.ts` had `~/source/bw-demo` hardcoded for its `bd` queries, which is why capture failed in a fresh workspace
+  (VS Code opened the fresh folder, the spec counted labels in the shared one) and why it also read the shared workspace.
+- `scripts/demo/run-extest.js` gives each extest run its own extension package (`--package_options` packagePath) and its own
+  `--extensions_dir`. Without them every run packaged to one `<repo>/beadweaver-<version>.vsix` and installed into one shared
+  extensions directory, so concurrent runs failed with "Please restart VS Code before reinstalling Beadweaver".
+- `ensureVSCode()` (`scripts/demo-workspace.js`) downloads the test VS Code under a lock; two first runs in a fresh checkout
+  unzipped into one `.vscode-test/` and failed with EBUSY.
+- Four demo faults found while re-running the demos, all independent of isolation and fixed here because they hid it:
+  `scripts/demo/fake-session.js` did not supply `check {command, exit}` for criteria naming a backticked command (handoff
+  contract 4, bw-phxb.9), so every such session was rejected; the ask demo used `npm install left-pad` as its command to deny,
+  but `npm` is allowlisted by default (`src/dispatch/permissions.ts:41`, bw-urfw), so it was never asked (now `pip install`);
+  the lite-v0 and ask session commands ended in `; exit`, which `cmd.exe` (sessions are spawned with `shell: true`) passes as
+  arguments; `capture-cockpit.ts` hardcoded `~/source/bw-demo` for its `bd` queries.
+- Not fixed here: lite-v0 steps 4 and 5 ("answer and relaunch") cannot work with a scripted session, because `doResume` refuses a
+  custom `sessionCommand` (`src/dispatch/launcher.ts:352`) and `relaunch` only takes session-lost beads (`launcher.ts:300`);
+  that needs a product decision (bw-tvpv). `verify-graph` has two failing assertions where Peek stays open after Escape
+  (bw-qsmk).
 - A fresh workspace unsets `core.hooksPath` after the store is created, as `~/source/bw-demo` has no git hooks.
 - Cleanup is best effort: on a failed run VS Code can still hold files, and a run whose temp dir cannot be removed leaves
   it behind (seen once after a failed capture). Scratch directories are named `bw-evtx-run-*`; `bw-run-*` is another test's.

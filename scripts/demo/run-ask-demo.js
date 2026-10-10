@@ -17,7 +17,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
-const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
+const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -41,8 +41,8 @@ async function main() {
     path.join(profile, 'User', 'settings.json'),
     JSON.stringify(
       {
-        // `; exit` closes the terminal when the script ends: the session-ended signal verify runs on.
-        'beadweaver.lite.sessionCommand': `node "${fake}" {id} {permissions} --log "${askLog}"; exit`,
+        // Sessions are background processes under cmd.exe (processRunner shell:true), so no `; exit`: the process ending is the session-ended signal verify runs on.
+        'beadweaver.lite.sessionCommand': `node "${fake}" {id} {permissions} --log "${askLog}"`,
         'beadweaver.lite.verifyCommands': ['python -m pytest -q'],
         'beadweaver.lite.maxSessions': 2,
         'terminal.integrated.defaultProfile.windows': 'PowerShell',
@@ -61,6 +61,7 @@ async function main() {
   const { runTests } = require('@vscode/test-electron');
   try {
     await runTests({
+      vscodeExecutablePath: await ensureVSCode(),
       extensionDevelopmentPath: ROOT,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
       launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],

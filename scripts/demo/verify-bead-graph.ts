@@ -16,7 +16,7 @@ import * as path from 'path';
 import { VSBrowser, Workbench, WebView, WebElement, By, Key, InputBox } from 'vscode-extension-tester';
 import { Origin, until } from 'selenium-webdriver';
 
-const SCREENSHOTS_DIR = path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
+const SCREENSHOTS_DIR = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'screenshots') : path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
 const SETTLE = 1500;
 const LONG_SETTLE = 4000;
 /** The complex seed's 24-bead chain epic, 6 of them closed: good coverage for Show-done's closed-closed edges. */
@@ -253,7 +253,8 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     // Selecting the first card opened its popover (bw-pqcq): the first Escape closes that, the second blurs.
     await driver().actions().sendKeys(Key.ESCAPE).perform();
     await sleep(SETTLE);
-    assert.strictEqual((await view.findWebElements(By.css('.bead-pop'))).length, 0, 'the first Escape closes the popover');
+    { const n1 = (await view.findWebElements(By.css('div.peek[role="dialog"]'))).length; await sleep(1500); const n2 = (await view.findWebElements(By.css('div.peek[role="dialog"]'))).length; const a = await (await driver().switchTo().activeElement()).getAttribute('class'); console.log(`DBG peek after Escape: ${n1} then ${n2}; active=${a}`); }
+    assert.strictEqual((await view.findWebElements(By.css('div.peek[role="dialog"]'))).length, 0, 'the first Escape closes the popover');
     await driver().actions().sendKeys(Key.ESCAPE).perform();
     await sleep(SETTLE);
     const blurredTag = await (await active()).getTagName();
@@ -421,7 +422,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(pick, 'the complex seed has a draft or gated card');
     await driver().executeScript('arguments[0].click()', pick);
     await sleep(SETTLE);
-    const pop = await driver().wait(until.elementLocated(By.css('.bead-pop')), 10_000);
+    const pop = await driver().wait(until.elementLocated(By.css('div.peek[role="dialog"]')), 10_000);
     await screenshot('pqcq-01-graph-popover');
     const card = await rectOf(await view.findWebElement(By.css('.card.selected')));
     const box = await rectOf(pop);
@@ -429,7 +430,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(within(box, vp), 'the popover is inside the viewport');
     const overlaps = box.x < card.x + card.width && card.x < box.x + box.width && box.y < card.y + card.height && card.y < box.y + box.height;
     assert.ok(!overlaps, `the popover sits beside the card, not over it (card ${JSON.stringify(card)}, popover ${JSON.stringify(box)})`);
-    assert.ok((await pop.findElements(By.css('.gate'))).length > 0, 'the popover shows the gates');
+    assert.ok((await pop.findElements(By.css('.peek-col'))).length > 0, 'Peek shows its blocked-by and unblocks columns');
     assert.ok((await pop.findElement(By.css('.reason')).getText()).length > 0, 'and the reason');
     assert.strictEqual((await pop.findElements(By.css('.actions'))).length, 0, 'no action buttons: they are on the context menu');
     const buttons = await pop.findElements(By.css('button:not(.close):not(.link)'));
@@ -439,13 +440,13 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await driver().executeScript('arguments[0].focus()', fit);
     await driver().actions().sendKeys(Key.ESCAPE).perform();
     await sleep(SETTLE);
-    assert.strictEqual((await view.findWebElements(By.css('.bead-pop'))).length, 0, 'Escape dismisses the popover');
+    assert.strictEqual((await view.findWebElements(By.css('div.peek[role="dialog"]'))).length, 0, 'Escape dismisses Peek');
     await driver().executeScript('arguments[0].click()', await view.findWebElement(By.css('.card.selected')));
     await sleep(SETTLE);
-    assert.strictEqual((await view.findWebElements(By.css('.bead-pop'))).length, 1, 'clicking the card brings it back');
-    await (await view.findWebElement(By.css('.bead-pop .close'))).click();
+    assert.strictEqual((await view.findWebElements(By.css('div.peek[role="dialog"]'))).length, 1, 'clicking the card brings it back');
+    await (await view.findWebElement(By.css('.peek .close'))).click();
     await sleep(SETTLE);
-    assert.strictEqual((await view.findWebElements(By.css('.bead-pop'))).length, 0, 'the close button dismisses it');
+    assert.strictEqual((await view.findWebElements(By.css('div.peek[role="dialog"]'))).length, 0, 'the close button dismisses it');
   });
 
   test('beads list: the selected row expands in place with the why and its verbs; selecting another row moves it (bw-pqcq)', async function () {

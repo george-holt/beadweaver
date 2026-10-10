@@ -26,9 +26,9 @@ const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
 // Resolved from node_modules/.bin, so it works whether or not npm put that on PATH (the npm scripts do; a direct node call does not).
 const EXTEST = `"${path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'extest.cmd' : 'extest')}"`;
 
-function extest(args) {
+function extest(args, env = process.env) {
   // A shell so the npm .cmd shim runs on Windows; every argument here is a path or flag with no shell metacharacters.
-  const r = spawnSync([EXTEST, ...args.map((a) => (/[\s&|<>^%]/.test(a) ? `"${a}"` : a))].join(' '), { stdio: 'inherit', shell: true, cwd: ROOT });
+  const r = spawnSync([EXTEST, ...args.map((a) => (/[\s&|<>^%"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))].join(' '), { stdio: 'inherit', shell: true, cwd: ROOT, env });
   if (r.status !== 0) throw new Error(`extest ${args[0]} exited ${r.status}`);
 }
 
@@ -98,7 +98,9 @@ function main() {
         '--mocha_config', 'scripts/demo/.mocharc.js',
         '--code_settings', settings,
         '--open_resource', run.demo,
-      ]);
+        // extest packages the extension to <repo>/beadweaver-<version>.vsix by default: one shared file that concurrent runs overwrite mid-install.
+        '--package_options', JSON.stringify({ packagePath: path.join(path.dirname(run.storage), 'beadweaver.vsix').replace(/\\/g, '/') }),
+      ], { ...process.env, BW_DEMO_PATH: run.demo, ...(args.out ? { BW_DEMO_OUT: args.out } : {}) });
     } finally {
       run.cleanup();
     }

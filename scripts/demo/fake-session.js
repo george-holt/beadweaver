@@ -122,8 +122,13 @@ function main(argv) {
     summary: `Scripted session committed ${rel.replace(/\\/g, '/')}${answered ? ' after the answer in the notes' : ''}.`,
     handoff: 'Scripted session: no real work; the dispatcher verifies the handoff, reruns the configured tests and waits for a human merge.',
     tests_touched: [],
-    ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => {
+    ac_evidence: criteriaOf(bead.acceptance_criteria).map((criterion, i) => {
       const entry = { criterion: i + 1, met: true, evidence: 'scripted demo session (no real evidence)' };
+      // A criterion naming a backticked command must carry check {command, exit} (handoff contract 4, bw-phxb.9); this one is scripted, not run.
+      const named = /`([^`]+)`/.exec(criterion);
+      if (named) {
+        entry.check = { command: named[1], exit: 0 };
+      }
       // a [review] criterion is judged by a human at Merge: point at the committed file to judge (bw-puwb.4)
       return reviewCriteriaOf(bead.acceptance_criteria).includes(i + 1) ? { ...entry, review: `${rel.replace(/\\/g, '/')}: read it and judge whether it satisfies the criterion` } : entry;
     }),

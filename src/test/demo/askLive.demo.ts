@@ -199,14 +199,14 @@ suite('Ask-live demo', function () {
   });
 
   test('4. a denied ask: the bead lands in needs-input naming the command', async () => {
-    await waitForButton('npm install left-pad', 'Deny');
-    await click('npm install left-pad', 'Deny');
+    await waitForButton('pip install left-pad', 'Deny');
+    await click('pip install left-pad', 'Deny');
     await until('dispatch-needs-input', () => (show().labels ?? []).includes('dispatch-needs-input'), 180_000);
     await vscode.commands.executeCommand('beadweaver.needsYou.focus');
     await step(
       'A denied ask: the bead lands in needs-input, naming the command',
       '04-denied-needs-input',
-      'The user denied `npm install left-pad`. The denial tells the session not to retry it and to hand off `needs-input` naming it; the session ends, verify reads the handoff, and the bead moves to Needs You as `dispatch-needs-input`.',
+      'The user denied `pip install left-pad`. The denial tells the session not to retry it and to hand off `needs-input` naming it; the session ends, verify reads the handoff, and the bead moves to Needs You as `dispatch-needs-input`.',
     );
   });
 

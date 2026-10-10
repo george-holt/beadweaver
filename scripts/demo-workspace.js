@@ -127,4 +127,46 @@ function parseRunArgs(argv) {
   return a;
 }
 
-module.exports = { createDemoWorkspace, createDemoRun, freePort, parseRunArgs };
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+
+/** Runs `fn` while holding the exclusive lock file `file` (a live holder is waited for, a dead one's lock is taken over). */
+async function withExclusive(file, fn, { pollMs = 1000, waitMs = 20 * 60 * 1000 } = {}) {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      fs.writeFileSync(file, JSON.stringify({ pid: process.pid }), { flag: 'wx' });
+      break;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+    let holder;
+    try { holder = JSON.parse(fs.readFileSync(file, 'utf8')).pid; } catch { /* half-written: look again */ }
+    if (holder !== undefined && !alive(holder)) fs.rmSync(file, { force: true });
+    else if (Date.now() > deadline) throw new Error(`${file} is held by pid ${holder}; gave up waiting`);
+    else await new Promise((r) => setTimeout(r, pollMs));
+  }
+  try {
+    return await fn();
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+}
+
+/**
+ * The VS Code the extension-host demos run in, downloaded once. @vscode/test-electron keeps one download in .vscode-test,
+ * so several first runs in a checkout all unzipped into it at once (EBUSY, bw-evtx); the download goes under a lock and
+ * a run that finds it present just uses it.
+ */
+function ensureVSCode() {
+  const { downloadAndUnzipVSCode } = require('@vscode/test-electron');
+  return withExclusive(path.join(os.tmpdir(), 'bw-evtx-vscode-download.lock'), () => downloadAndUnzipVSCode());
+}
+
+module.exports = { createDemoWorkspace, createDemoRun, freePort, parseRunArgs, withExclusive, ensureVSCode };

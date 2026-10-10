@@ -13,7 +13,7 @@ import * as path from 'path';
 import { execSync } from 'child_process';
 import { VSBrowser, Workbench, ActivityBar, Key, WebView, By, InputBox, NotificationType } from 'vscode-extension-tester';
 
-const SCREENSHOTS_DIR = path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
+const SCREENSHOTS_DIR = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'screenshots') : path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
 const SETTLE = 2500;  // ms to let the UI settle after a command
 const LONG_SETTLE = 4000;
 
@@ -28,7 +28,8 @@ async function screenshot(name: string): Promise<void> {
   console.log(`  Captured: ${name}.png`);
 }
 
-const DEMO_PATH = path.join(os.homedir(), 'source', 'bw-demo');
+// The workspace this run opened: scripts/demo/run-extest.js sets BW_DEMO_PATH. There is no default, so a spec can never query the shared bw-demo by accident (bw-evtx).
+const DEMO_PATH = process.env.BW_DEMO_PATH ?? '';
 
 /** Ids of the beads `bd list` returns for a label, read from bw-demo. */
 function idsWithLabel(label: string, all = false): string[] {

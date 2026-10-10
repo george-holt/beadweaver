@@ -20,7 +20,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
-const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
+const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
 const { execFileSync } = require('node:child_process');
 const { decodePng, encodeGif } = require('./gif');
 const { BD } = require('../seed-bw-demo');
@@ -95,6 +95,7 @@ async function main() {
   let failed = null;
   try {
     await runTests({
+      vscodeExecutablePath: await ensureVSCode(),
       extensionDevelopmentPath: ROOT,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
       launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],

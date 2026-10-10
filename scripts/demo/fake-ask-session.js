@@ -112,7 +112,7 @@ async function main(argv) {
     ],
   });
   if (q.behavior === 'allow') say(`the human answered: ${JSON.stringify(q.updatedInput.answers)}`);
-  const refused = 'npm install left-pad';
+  const refused = 'pip install left-pad';
   const d = await attempt('Bash', { command: refused });
   server.child.kill();
 

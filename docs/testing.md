@@ -64,7 +64,7 @@ directory in use). Test: `node --test scripts/seed-bw-demo.test.js` (builds a th
 
 ### Parallel runs: a fresh workspace per run (bw-evtx)
 
-Automated runs do **not** use `~/source/bw-demo`, with one exception (`demo:capture`, below). Each builds its own (`scripts/demo-workspace.js`,
+Automated runs do **not** use `~/source/bw-demo`. Each builds its own (`scripts/demo-workspace.js`,
 `createDemoWorkspace({ scenario })`): `<tmp>/bw-demo-<run-id>/bw-demo` (the folder is still named `bw-demo`, so
 window titles and screenshots say so), made by `git init`, the baseline files in
 [scripts/demo/fixture/](../scripts/demo/fixture/) (the 11 non-`.beads` files of the `seed-baseline` tree), a
@@ -79,7 +79,11 @@ prints the workspace path.
 |---|---|
 | `npm run demo:lite-v0`, `demo:ask`, `demo:beads-ui`, `demo:unattended`, `demo:review` | basic |
 | `npm run demo:verify-graph` | complex |
-| `npm run demo:capture` | **the shared `~/source/bw-demo`** (complex plus the dispatch labels of `setup-demo-state.js`), under the lock below: it fails in a fresh workspace for a reason not yet found (bw-esdj) |
+
+`demo:capture` and `demo:verify-graph` run `extest` through `scripts/demo/run-extest.js`, which hands the specs the workspace
+(`BW_DEMO_PATH`) and, with `--out <dir>`, the screenshot directory (`BW_DEMO_OUT`). A spec has no default workspace: `capture-cockpit.ts`
+used to hardcode `~/source/bw-demo` for its `bd` queries, so a run in a fresh workspace counted labels in the shared one.
+| `npm run demo:capture` | complex, plus the dispatch labels of `setup-demo-state.js` |
 | `npm run check:clean-install` | basic (its copies are taken from the fresh workspace) |
 
 ```bash

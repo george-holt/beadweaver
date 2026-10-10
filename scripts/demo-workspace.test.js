@@ -108,8 +108,7 @@ test('no automated runner or npm script defaults to ~/source/bw-demo, or to a fi
   }
   const scripts = JSON.parse(read('../package.json')).scripts;
   for (const [name, cmd] of Object.entries(scripts)) {
-    // demo:capture is the one exception: it fails in a fresh workspace (bw-evtx follow-up), so it still targets the shared one.
-    if (name !== 'demo:capture') assert.doesNotMatch(cmd, /bw-demo/, `npm script ${name} names bw-demo`);
+    assert.doesNotMatch(cmd, /bw-demo/, `npm script ${name} names bw-demo`);
     assert.doesNotMatch(cmd, /--storage \.demo-vscode/, `npm script ${name} shares an extest storage`);
   }
 });
@@ -118,6 +117,26 @@ test('extest settings disable workspace trust: a fresh workspace and storage hav
   const { buildCaptureSettings } = require('./demo/capture-settings.js');
   const all = { 'demo/code-settings.json': JSON.parse(fs.readFileSync(path.join(__dirname, 'demo/code-settings.json'), 'utf8')), 'capture settings': buildCaptureSettings(path.join(__dirname, '..'), os.tmpdir()) };
   for (const [name, settings] of Object.entries(all)) assert.strictEqual(settings['security.workspace.trust.enabled'], false, name);
+});
+
+test('withExclusive runs critical sections one at a time and takes over a stale lock (concurrent first runs raced one VS Code download)', async () => {
+  const { withExclusive } = require('./demo-workspace.js');
+  const lock = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-evtx-locktest-')), 'x.lock');
+  let inside = 0;
+  let overlap = false;
+  const job = () => withExclusive(lock, async () => {
+    inside++;
+    if (inside > 1) overlap = true;
+    await new Promise((r) => setTimeout(r, 60));
+    inside--;
+  }, { pollMs: 10 });
+  await Promise.all([job(), job(), job()]);
+  assert.strictEqual(overlap, false);
+  assert.ok(!fs.existsSync(lock), 'released');
+  fs.writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345 })); // no such process
+  await withExclusive(lock, async () => {}, { pollMs: 10 });
+  assert.ok(!fs.existsSync(lock), 'a stale lock is taken over and released');
+  fs.rmSync(path.dirname(lock), { recursive: true, force: true });
 });
 
 test('a fresh workspace runs no git hooks, like the shared bw-demo (the store initialiser wires core.hooksPath, and every commit and merge of a demo paid for it)', () => {

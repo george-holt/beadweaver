@@ -861,12 +861,12 @@
     "check:clean-install": "node scripts/clean-install/run.js",
     "survival:snapshot": "node scripts/survival/snapshot.js snapshot",
     "survival:diff": "node scripts/survival/snapshot.js diff",
-    "demo:capture": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture --script out/demo/capture-cockpit.js --capture --stage %USERPROFILE%\\source\\bw-demo",
     "check:window:reconciler": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js 2",
     "check:window:survival": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js 4",
     "check:window:session-end": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js 6",
     "check:window:relaunch": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js 7",
     "check:window": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js all",
+    "demo:capture": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture --script out/demo/capture-cockpit.js --capture --stage",
     "demo:verify-graph": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-graph --script out/demo/verify-bead-graph.js --settings scripts/demo/code-settings.json --scenario complex",
     "spike:reload": "npm run compile && npm run compile:tests && node scripts/spike/run-reload-spike.js"
   },
