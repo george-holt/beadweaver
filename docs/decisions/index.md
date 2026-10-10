@@ -41,6 +41,7 @@ line here whenever you add an entry. The standing reference is
 - [WSL networking is mirrored (2026-10-10, bw-gesb.7)](product.md#wsl-networking-is-mirrored-2026-10-10-bw-gesb7)
 - [Development stays on Windows; the Gas City city lives in WSL with its own stores (2026-10-10, bw-gesb.3)](product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)
 - [Gas Town backend target: the Gastown pack on Gas City first; a standalone-gt adapter is deferred (2026-10-10, bw-vshv)](product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)
+- [Gas City bridge: the user bead stays canonical, the city bead is a work order (2026-10-10, bw-puhq)](product.md#gas-city-bridge-the-user-bead-stays-canonical-the-city-bead-is-a-work-order-2026-10-10-bw-puhq)
 
 ## Process, tooling and workflow (process.md)
 

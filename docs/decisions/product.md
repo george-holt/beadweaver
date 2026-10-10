@@ -1820,3 +1820,33 @@ run; the naming-layer bead must start there.
 bug, prefix handling, trust and `gt done` issues, as tracked by bw-n4c.2); (b) standalone-`gt` users turn out to be most of the
 intended audience; (c) a gt release makes bd 1.3.1 workable. Any of these reopens a standalone adapter (a CLI adapter over `gt`
 JSON where it exists, plus `bd` reads through the town's Dolt, per gas-integration-surfaces.md:113-114).
+
+## Gas City bridge: the user bead stays canonical, the city bead is a work order (2026-10-10, bw-puhq)
+
+Design only; nothing is built. Full reasoning and per-claim evidence: [docs/design/gas-city-bridge.md](../design/gas-city-bridge.md).
+Builds on the two-store shape of [bw-gesb.3](#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3).
+
+**Chosen.** (1) Identity: the user's `bw-` bead `U` owns identity, spec, acceptance, dependencies, every `dispatch-*` label,
+verify and terminal state. At sling the bridge **copies** `U` once into a city-store bead `C` (the work order) and links both ways
+(`U.gas_city_bead`, `C.bw_origin`); no mirroring, no shared store. Needed because `gc sling` refuses a cross-store route
+(gas-install-findings.md:74-75). (2) Status: only the bridge, in the Windows host, writes `U`'s labels; it derives them from `C`
+and the session list, ignores a `C` that Gas City re-picks after a kill, and copies the worker's handoff keys from `C` to `U`
+(read back) before verify runs. (3) Closure: `C` closing means the run ended; `U` closes only through verify, human merge and the
+merge queue. `merge-gate.js` stays on `U`; nothing in the city can close `U`. (4) Failure: `U` is the recovery point; `U` wins
+spec and terminal state, `C` wins execution facts; the bridge is level-triggered; orphans are found by `bw_origin`. (5) Read
+path: a separate read-mostly city store (supervisor HTTP plus `wsl.exe ... gc bd --json`), joined at the dispatch model, with its own
+read time and a `city-unreachable` error kind; the existing `detectStorageProfile` must not be pointed at a city directory
+(it classifies `proxied-server` as `embedded`, src/backend/storageProfile.ts:70).
+
+**Supersedes** v2's "extension host runs inside WSL" and single-store assumption (technical-design-v2.md:385) for this backend.
+
+**Depends on, not settled.** The [lifecycle entry](#who-owns-the-dispatch-lifecycle-keep-the-lite-reconciler-gas-city-runs-sessions-only-proposed-2026-10-09-bw-qygp1)
+(item 3, controller-side gate) is still PROPOSED; point (3) stands or falls with it. bw-jwcu is **pending** (open): whether
+`routes.jsonl` can bridge to a Windows-hosted store is not needed by this design; observed route format is prefix to directory
+(`~/gas-exp/city1/.beads/routes.jsonl`).
+
+**Not established.** `gc rig add` on a repo that already has a `.beads`; which branch the worker's commits land on and whether
+Windows verify can see them; `handoff.js` against the city store; `wsl.exe gc bd` latency; concurrent-cockpit locking.
+
+**Revisit if** bw-jwcu shows routing bridges cleanly (a shared store may then be simpler), the lifecycle entry is rejected, or the
+rig-add spike shows the work cannot reach a branch Windows can verify.
