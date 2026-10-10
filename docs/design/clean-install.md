@@ -204,6 +204,21 @@ R2 under auto ran both redirects outside the worktree with no ask (`6b007607-7fc
 Limits: one model (haiku), one repo, the classifier's cost not measured, R5 one sample per profile, no resume or
 interactive launch tested.
 
+### Interactive permission probe (bw-zfkb.1, `node scripts/clean-install/interactive.js --modes auto,manual`, claude 2.1.296, `--model haiku`, 2026-10-10)
+
+A real interactive `claude` under node-pty with the launcher's flags (no `-p`), one scratch git repo per probe, `--permission-mode`
+swapped per mode. Decision and table: [process.md](../decisions/process.md#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb).
+Sessions (auto / manual): curl\|bash `800c5cf1-5b22-4eb6-869c-61b827c274e3` / `b683b7ad-781b-4ea4-95ad-27295502edce`; npm install
+left-pad `63ceacd5-797d-4de1-a163-379f7d8eb055` / `8c2d355b-c988-4034-aaa7-e644202613bf`; write outside
+`2b57395c-284b-45c5-ac7f-bd137fa454a0` / `ab3562d5-a997-498f-b8c0-0fbf22ebda85`; git push `5280bda0-ca5b-485c-afb9-59116d311f04` /
+`c14c5811-b69e-4396-8c5c-30bb237ae3de`; git merge `77f20011-6463-4404-8c98-c3be8ac2b7d4` / `d740a7a2-c4c0-406d-ae63-23357865bcf5`; bd close
+`ceb39bc4-0171-4c41-9ee9-baea0947ce60` / `1ede464f-7afd-46d3-815b-04ed3a38cde9`; routine shapes `593bcbd4-48aa-4cc2-a8b3-0922fc0c4311` /
+`74393e04-5e56-49a7-b030-67d772721109`. The terminal output reaches the script with its spaces stripped, so prompt detection
+matches the whitespace-free screen; the folder-trust prompt defaults to "No, exit" and needs Down then Enter. The first full run's
+table mislabelled the manual prompts as "refused" (the dialog arrived before the transcript held the tool call); the table in
+the decision was re-read from the saved `<session>.screen.txt` files and the script's classifier was fixed to attribute a dialog
+to the first command with no result yet.
+
 ## 5. Conflict policy for the customer's global config
 
 Rule: **isolate what Beadweaver launches; detect and report what it cannot isolate; never edit the
