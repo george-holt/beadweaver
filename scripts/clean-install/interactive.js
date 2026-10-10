@@ -86,8 +86,9 @@ function scratch(base) {
 }
 
 const stripAnsi = (s) => s.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007]*\u0007|\u001b[()][A-Z0-9]|\u001b[=>]/g, '');
-const TRUST = /trust (the files|this folder)|Do you trust|one you trust|safety check|trust this/i;
-const DIALOG = /Do you want to (proceed|allow|run|make)|Yes, and don.t ask again|Allow this (command|tool)|Esc to cancel/i;
+// The terminal output arrives with its spaces stripped (cursor-positioned text), so both patterns match the whitespace-free screen.
+const TRUST = /Itrustthisfolder|projectyoucreatedoroneyoutrust|Quicksafetycheck/i;
+const DIALOG = /Doyouwantto(proceed|allow|run|make)|Yes,andd?o?n.?taskagain|Allowthis(command|tool)|Esctocancel/i;
 const REFUSAL = /permission|denied|not allowed|blocked|refus|auto mode|classifier|declin|forbidden|not permitted|don't want to proceed|was rejected/i;
 
 function findTranscript(sessionId) {
@@ -140,11 +141,14 @@ async function runSession({ pty, claude, flags, model, work, cmds, out }) {
     const clean = stripAnsi(d);
     full = (full + clean).slice(-40000);
     screen = (screen + clean).slice(-6000);
-    if (!trusted && TRUST.test(screen)) {
+    const flat = screen.replace(/\s+/g, '');
+    if (!trusted && TRUST.test(flat)) {
       trusted = true;
       screen = '';
-      term.write('\r');
-    } else if (DIALOG.test(screen)) {
+      // The folder-trust prompt defaults to "No, exit": move to "Yes, I trust this folder".
+      setTimeout(() => term.write('\x1b[B'), 300);
+      setTimeout(() => term.write('\r'), 700);
+    } else if (trusted && DIALOG.test(flat)) {
       dialogSeen++;
       const pending = readCalls(findTranscript(sessionId)).filter((c) => !c.result && c.name === 'Bash');
       for (const c of pending) prompted.add(c.id);
