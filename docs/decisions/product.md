@@ -1535,12 +1535,12 @@ transitively (cycle-guarded); the bd-ready pin gained the `bd-ready-complex` fix
 launcher's `bd ready` re-read stays the authority ([dispatch-views.md §4.3](../design/dispatch-views.md)).
 Revisit if: a later bd stops excluding children of blocked parents (the pin fails).
 
-## Gas City cancel: stop interrupts, abandoning means closing the session and the bead; the cockpit calls the supervisor directly from Windows (2026-10-09, bw-rgyq)
+## Gas City cancel: stop is the soft cancel (that it interrupts a running turn is not established), abandoning means closing the session and the bead; the cockpit calls the supervisor directly from Windows (2026-10-09, bw-rgyq)
 
 **Context.** bw-7hi read the cancel/nudge routes from source; bw-rgyq called them against a live
 scratch city (evidence in [gas-integration-surfaces.md](../spikes/gas-integration-surfaces.md#5-live-verification-bw-rgyq-2026-10-09)).
 
-**Chosen.** For a Gas City bead: "interrupt" is `POST .../stop` (session and bead untouched). "Cancel
+**Chosen.** For a Gas City bead: the soft cancel is `POST .../stop` (session and bead untouched; whether it interrupts an in-flight turn is not established, see open items). "Cancel
 dispatch / abandon" is `POST .../close` on the session, then `gc.work_outcome=abandoned` and closing the
 bead; closing the session alone, or `kill`, only causes the reconciler to re-dispatch the still-routed bead
 (`gc.routed_to`), to the same or a new session. The cockpit never offers `kill` as a cancel. The Gas City backend
