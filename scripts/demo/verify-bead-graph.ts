@@ -232,6 +232,8 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
   });
 
   test('keyboard: arrow keys move the roving tabindex, Enter selects; Escape closes the popover, then blurs', async function () {
+    // The driver's input state can carry a held Ctrl from the setup phase; the page rightly ignores Ctrl+Escape as a chord, so release first.
+    await driver().actions().clear();
     const cards = await view.findWebElements(By.css('.card'));
     assert.ok(cards.length > 1, 'need at least two cards to prove arrow-key movement');
     await cards[0].click(); // focuses and selects the first card
@@ -253,7 +255,6 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     // Selecting the first card opened its popover (bw-pqcq): the first Escape closes that, the second blurs.
     await driver().actions().sendKeys(Key.ESCAPE).perform();
     await sleep(SETTLE);
-    { const n1 = (await view.findWebElements(By.css('div.peek[role="dialog"]'))).length; await sleep(1500); const n2 = (await view.findWebElements(By.css('div.peek[role="dialog"]'))).length; const a = await (await driver().switchTo().activeElement()).getAttribute('class'); console.log(`DBG peek after Escape: ${n1} then ${n2}; active=${a}`); }
     assert.strictEqual((await view.findWebElements(By.css('div.peek[role="dialog"]'))).length, 0, 'the first Escape closes the popover');
     await driver().actions().sendKeys(Key.ESCAPE).perform();
     await sleep(SETTLE);
