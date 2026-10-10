@@ -188,7 +188,14 @@ async function main() {
     ...require(path.join(ROOT, 'out', 'dispatch', 'isolation.js')),
   };
   const version = spawnSync('claude', ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' }).stdout.trim();
-  const claude = process.platform === 'win32' ? spawnSync('where', ['claude.exe'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0].trim() || 'claude' : 'claude';
+  // node-pty needs a real executable: on Windows the npm shim is claude.cmd, whose target is bin/claude.exe beside it.
+  let claude = 'claude';
+  if (process.platform === 'win32') {
+    const shim = spawnSync('where', ['claude.cmd'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0].trim();
+    const exe = shim && path.join(path.dirname(shim), 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+    if (!exe || !fs.existsSync(exe)) throw new Error(`cannot find claude.exe next to ${shim || 'claude.cmd'}`);
+    claude = exe;
+  }
   const out = args.out || fs.mkdtempSync(path.join(os.tmpdir(), 'bw-interactive-'));
   fs.mkdirSync(out, { recursive: true });
   const isolation = fwd(path.join(out, 'isolation.json'));
