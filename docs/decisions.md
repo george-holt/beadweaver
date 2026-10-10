@@ -50,6 +50,9 @@ v2 row "Migrate to WSL 2" is narrowed: a Linux runtime is needed, relocating dev
 where development runs is decided later, on evidence. —
 [product.md](decisions/product.md#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)
 
+**WSL networking is mirrored** (2026-10-10): `%USERPROFILE%\.wslconfig` sets `networkingMode=mirrored`, so WSL reaches the shared Dolt at 127.0.0.1:3308 and Windows reaches the WSL supervisor at 127.0.0.1:8372. —
+[product.md](decisions/product.md#wsl-networking-is-mirrored-2026-10-10-bw-gesb7)
+
 **Development stays on Windows; the Gas City city lives in WSL with its own stores** (user decision 2026-10-10): answers
 the deferred question above; the cockpit reads across both stores via the Gas City backend, bridge design is bw-puhq. —
 [product.md](decisions/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)
