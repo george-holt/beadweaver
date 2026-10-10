@@ -1546,7 +1546,11 @@ bead; closing the session alone, or `kill`, only causes the reconciler to re-dis
 (`gc.routed_to`), to the same or a new session. The cockpit never offers `kill` as a cancel. The Gas City backend
 talks to `127.0.0.1:8372` straight from Windows; no `.wslconfig` change was needed on this machine.
 
-**Alternatives.** Treat kill as cancel (rejected: observed re-pick both times). Shell `gc` for everything
+**Evidence strength.** `stop`, the `kill` restart and `close` session are observed on one city over two runs (bw-rgyq 2026-10-09 and the bw-gesb.4 re-run 2026-10-10; kill three times, close twice). The abandon recipe (set `gc.work_outcome=abandoned`, close the bead) was observed in one run. Windows reachability matched the WSL status codes and bodies apart from ids and cursors; kill and close from Windows were not re-captured in full.
+
+**Open items (not established).** (1) Real load: one worker, haiku/low, a few beads. (2) A successful `respond`: only the 409 no-pending and 422 error paths were seen; no session with a real pending interaction. (3) Whether `stop` interrupts an in-flight turn: not isolated (run 1 in-turn resumed within seconds, run 2 idle). (4) The kill divergence: two runs restarted the same session with the bead untouched, one released the bead and started a new session; the cause is unknown, so "kill never cancels" holds but "kill always yields the same outcome" does not. (5) Why an empty worker spawns after the bead is closed (earlier called demand lag; cause not established). (6) Other WSL networking modes.
+
+**Alternatives.** Treat kill as cancel (rejected: in all three kill runs the work was resumed or re-dispatched, though by different routes). Shell `gc` for everything
 (rejected: no CLI soft cancel, bw-7hi).
 
 Revisit if: a Gas City upgrade changes reconciler release timing or `stop` semantics, WSL networking moves off
