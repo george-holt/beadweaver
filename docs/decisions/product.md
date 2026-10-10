@@ -1701,3 +1701,23 @@ verbs and the bead's neighbours are both visible). Verbs in the record's editor 
 independent of this). Opening Peek on arrival (declined by the human for now).
 
 Revisit if: the human wants Peek opened on arrival, or the record gains verbs of its own.
+
+## WSL networking is mirrored (2026-10-10, bw-gesb.7)
+
+**Context.** bw-gesb.6 found WSL in NAT mode could not reach this repo's shared Dolt (`127.0.0.1:3308`, Windows loopback only).
+The human decided on 2026-10-10 to change the networking mode rather than rebind Dolt.
+
+**Chosen.** `%USERPROFILE%\.wslconfig` is `[wsl2]` / `networkingMode=mirrored` (nothing else). Loopback is now shared between
+Windows and WSL: WSL reaches Windows' `127.0.0.1:3308` (verified by a read-only SQL query), Windows reaches the WSL
+supervisor at `127.0.0.1:8372`. Consequences: a fixed port is one namespace, so a listener on either side blocks the same port
+on the other (keep scratch cities on ephemeral ports; `setup-city.sh` refuses 3308); the unauthenticated shared Dolt is still
+bound to loopback only, so it is not exposed to the LAN; `wsl --shutdown` was needed once and stops the supervisor and other
+user units until WSL restarts. Evidence, and the unverified half (writes through `bd`/`gc` to the shared store: no workspace
+can be created without a guarded `.beads/metadata.json` write), are in docs/spikes/gas-lifecycle.md section 6.
+
+**Rollback.** Delete `%USERPROFILE%\.wslconfig`, run `wsl --shutdown`.
+
+**Alternatives.** Rebinding Dolt to a non-loopback address (store configuration; exposes an unauthenticated store; rejected).
+
+Revisit if: mirrored mode breaks VPN or Docker networking on this machine, or bw-gesb.3 decides development stays on Windows and
+WSL needs no store access.

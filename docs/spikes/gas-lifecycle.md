@@ -182,6 +182,34 @@ For bw-gesb.3: a Gas City backend in WSL cannot read this repo's shared store to
 host-to-WSL path (mirrored networking) is a separate decision with a machine-wide blast radius. Untested: whether bd/gc
 accept an external server at all once reachable (needs phase 2).
 
+**Update, bw-gesb.7 (2026-10-10): WSL is now mirrored; the shared store is reachable from WSL.** The human chose to change the
+networking mode. Pre-flight (all via `wsl --cd '~'`): `wsl -l -v` Ubuntu Running v2 (docker-desktop Stopped); `wslinfo
+--networking-mode` `nat`; `%USERPROFILE%\.wslconfig` absent; WSL processes: `gc supervisor run` (PID 212075), city1's
+`dolt sql-server` + `bd db-proxy-child`, `openclaw-gateway` (user unit; log last written at its own start, no established
+connections), two idle bash shells, no claude/tmux; `gc session list` in city1: only the `mayor` session, `asleep`
+(`city-stop`); `~/.gc/cities.toml` = `cities = []` (city1 already unregistered). Nothing was doing live work, so the shutdown
+went ahead. Written: `.wslconfig` = `[wsl2]` / `networkingMode=mirrored`, then `wsl --shutdown`. After: `wslinfo
+--networking-mode` -> `mirrored`; `gascity-supervisor` and `openclaw-gateway` `active` (both enabled, linger on); supervisor
+new PID 294; `~/gas-exp/city1` intact, and its Dolt (port 35575) and bd proxy came back by themselves; `cities.toml`
+unchanged (`cities = []`, as before).
+- WSL -> Windows: `exec 3<>/dev/tcp/127.0.0.1/3308` from WSL succeeds. `dolt --host 127.0.0.1 --port 3308 --no-tls -u root -p ""
+  sql -q "show databases; select id,status from beadweaver.issues where id like 'bw-gesb%'"` lists `beadweaver`, `beads_global`,
+  `srv3`, `srv4` and `bw-gesb`..`bw-gesb.7` with their live statuses (read-only, cwd `/home/george`).
+- Windows -> WSL: `curl.exe http://127.0.0.1:8372/v0/cities` -> `{"items":[],"total":0}`; with a scratch city from
+  `scripts/gas/setup-city.sh ~/gas-mir-1` up it returned `{"items":[{"name":"city","path":"/home/george/gas-mir-1/city","running":true}],"total":1}`,
+  and back to `total:0` after `teardown-city.sh --rm`. (This already worked under NAT through WSL's localhost forwarding.)
+- Port collisions: none. Windows holds only `127.0.0.1:3308` (PID 78540) of the ports in play; the supervisor is `127.0.0.1:8372`;
+  the scratch city's Dolt/bd take ephemeral ports (37xxx) and city1's Dolt 35575. In mirrored mode a Windows listener on a port
+  WSL wants, or the reverse, is a bind conflict, so avoid fixed ports there (setup-city.sh already refuses 3308).
+- **Phase 2 (one throwaway bead in the live store) NOT run.** Stock `bd` needs a `.beads/metadata.json` workspace to know
+  which server and database to use (`bd --readonly --db beadweaver list` in an empty dir: `Error: no beads database found`;
+  `BEADS_DOLT_SERVER_HOST/PORT` env alone does not make a workspace). Creating one for a scratch dir writes a
+  `.beads/metadata.json`, which the store-topology guard denies ("shell write to .beads store"); the alternatives are
+  `gc rig add --adopt` of this repo's `.beads` or `BEADS_DIR` at `/mnt/c/...`, both the bd prime incident path. I did not
+  request the guard's confirmation. So whether `bd`/`gc` can *write* through to the shared store remains UNVERIFIED; reads work.
+- Rollback: delete `%USERPROFILE%\.wslconfig` (it held only the mirrored line), then `wsl --shutdown`; WSL returns to NAT and
+  the shared Dolt is unreachable from WSL again. The shutdown stops the `gascity-supervisor` and `openclaw-gateway` units, which restart on the next WSL start.
+
 Cleanup: `gc rig remove winrig` -> `Removed rig 'winrig'`.
 
 ### 7. Smallest out-of-process owner for Lite on Windows

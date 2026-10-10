@@ -286,3 +286,8 @@ path. Safety rails (exit 2, before anything is installed): cwd or target under `
 `gascity-supervisor` systemd user unit (the script never reinstalls or edits the unit; it runs whichever `gc` installed it, here
 `~/gas-exp/bin/gc`, so do not delete that); the provider is capped to haiku/low in `city.toml` but agents still run with
 permissions bypassed, so keep these cities away from real data; the worker's `hello.txt` lands in `<city>/.gc/worktrees/worker-1/`.
+
+Networking (bw-gesb.7, 2026-10-10): WSL runs in **mirrored** mode (`%USERPROFILE%\.wslconfig` = `[wsl2]` + `networkingMode=mirrored`),
+so WSL's `127.0.0.1` is Windows' loopback: WSL can reach the shared Dolt on `127.0.0.1:3308` and Windows reaches the supervisor at
+`http://127.0.0.1:8372/v0/cities`. Ports are one namespace; keep scratch cities on ephemeral ports. Writing through `bd`/`gc` to the
+shared store is untested (spikes/gas-lifecycle.md section 6). Rollback: delete `.wslconfig`, then `wsl --shutdown`.
