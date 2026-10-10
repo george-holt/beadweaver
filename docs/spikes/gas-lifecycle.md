@@ -231,6 +231,32 @@ Human's yes covered one scratch workspace and the store-guard confirmation for t
 
 Cleanup: `gc rig remove winrig` -> `Removed rig 'winrig'`.
 
+**Update, bw-gesb.9 (2026-10-10): gc external-store mode WORKS against a disposable Dolt; the live store was not touched.**
+Setup, all via `wsl --cd '~'`: `scripts/gas/setup-city.sh ~/gas-ex9` (to get the pinned gc 1.5.0 / bd 1.3.1 / dolt 2.4.2 binaries; the city it
+builds was then stopped by `teardown-city.sh`, which unregistered it), then a separate disposable Dolt in WSL home on its own port: in
+`~/gas-ex9/extdolt`, the dolt `init` command, `dolt sql -q "create database gcprobe"`, then `dolt sql-server --host 127.0.0.1 --port 33991`
+(not 3308, not 8372, no city port; `ss -ltnp` showed `127.0.0.1:33991` owned by that dolt; `show databases` -> `extdolt, gcprobe, information_schema, mysql`).
+- `gc init --template gascity --default-provider claude --skip-provider-readiness --yes --no-start --beads-target external --beads-transport direct
+  --dolt-host 127.0.0.1 --dolt-port 33991 --dolt-database gcprobe ~/gas-ex9/city2` succeeded. `gcprobe` had no tables before; after it `show tables` listed the
+  full bd schema (issues, wisps, labels, dependencies, custom_types, ready_issues, ...; about 30 tables), so **init writes into the target DB**.
+  `city2/.beads/metadata.json` = `{"database":"dolt","backend":"dolt","dolt_mode":"server","dolt_server_host":"127.0.0.1","dolt_server_port":33991,"dolt_database":"gcprobe","project_id":"<uuid>"}`
+  (bd resolved `project_id` itself, as `gc init --help` says). `city2/.beads/dolt` stayed empty and no other Dolt was started: `pgrep -a dolt` showed only
+  city1's `~/gas-exp` dolt (589) and the disposable one (11512).
+- Config sync, as bw-gesb.8 predicted: after `gc start`, `select * from custom_types` in `gcprobe` listed the gc types (agent, convergence, convoy, event, gate,
+  merge-request, message, molecule, rig, role, session, spec, startup-health-episode, step). That write is why pointing gc at the live store is unsafe.
+- Same cap as setup-city.sh (`option_defaults = { model = "haiku", effort = "low" }`, no always-on mayor, a `worker` agent with the same prompt). `gc start`
+  registered `city2` with the shared supervisor (pid 294): "City started under supervisor." `gc bd create ... --json` filed `ci-cpt` (visible in `gcprobe.issues`
+  by dolt SQL); `gc sling worker ci-cpt` -> "Slung ci-cpt -> worker" (auto-convoy ci-mbx). Polled every 10 s: `open, open, open, in_progress (t=34s), closed (t=44s)`.
+  `gcprobe.issues`: `ci-cpt | closed | ci-wisp-myi | Created hello.txt containing the word hello`; `~/gas-ex9/city2/.gc/worktrees/worker-1/hello.txt` = `hello`.
+  So init, start, create, sling, worker claim and close all ran with an external Dolt that gc and bd did not start. `gc costs`: "No usage facts recorded yet".
+- Caveats: `gc status` right after start printed `bead cache unavailable` and `partial status` for the agents (work still flowed); the `gc supervisor install` warning
+  about the `~/gas-exp/bin/gc` unit (as in any setup-city.sh run); bd warned about `git config beads.role`. Not tested: `--dolt-user`/password, one Dolt shared by two
+  cities, the real shared store (by design: init/sync writes the DB and workers would pull real ready beads). The user's decision (decisions/product.md, "Development stays
+  on Windows; the Gas City city lives in WSL with its own stores") stands; this only answers whether gc CAN use an external Dolt: yes.
+- Cleanup: `gc stop ~/gas-ex9/city2` ("City stopped", city unregistered, `~/.gc/cities.toml` = `cities = []`); the process with cwd in city2 killed; disposable dolt (pid 11512)
+  killed; `rm -rf ~/gas-ex9`. After: `pgrep -a dolt` = only 589 (city1), `ss -ltn | grep -c 33991` = 0, `pgrep -c claude` = 0. `~/gas-exp` contents, the live store (127.0.0.1:3308)
+  and this repo's `.beads` were never addressed by any command of this bead; Windows `bd list --all --limit 0 --json` piped to `grep -c '"id"'` afterwards: 338 (read only; a rough count, not compared with a before-count).
+
 ### 7. Smallest out-of-process owner for Lite on Windows
 
 The Lite reconciler is already nearly host-independent. In `src/dispatch/` only `beadsWatch.ts` and `snapshot.ts`
