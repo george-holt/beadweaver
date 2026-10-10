@@ -68,6 +68,12 @@ function lingerSeconds(argv) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/** The line a harness reads from the session's log: its pid (to see whether it outlives a window) and the session id it was given. */
+function sessionFacts(argv, pid) {
+  const at = argv.indexOf('--session-id');
+  return `[scripted session] ${argv[0]}: pid ${pid}, session ${at >= 0 && argv[at + 1] ? argv[at + 1] : '(none)'}`;
+}
+
 function main(argv) {
   const id = argv[0];
   if (!id) throw new Error('usage: fake-session.js <bead-id> [--ask <id>[,<id>...]]');
@@ -75,6 +81,7 @@ function main(argv) {
   const ask = at >= 0 && argv[at + 1] ? argv[at + 1].split(',') : [];
 
   console.log(`[scripted session] ${id}: standing in for claude "/bw-dispatch ${id}"`);
+  console.log(sessionFacts(argv, process.pid));
   const root = repoRoot(process.cwd());
   process.chdir(root);
   const bead = show(id);
@@ -133,4 +140,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { lingerSeconds, main, repoRoot, show, ensureWorktree, writeHandoff };
+module.exports = { lingerSeconds, sessionFacts, main, repoRoot, show, ensureWorktree, writeHandoff };

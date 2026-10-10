@@ -131,11 +131,31 @@ S10 after bw-zsxb (`handoff.js` ignores the handoff file it was given when judgi
 
 S10 after bw-phxb.6 (criterion 2 reworded to say the command is a stand-in; stub and its output unchanged) and bw-phxb.9: 5 consecutive runs, all pass: `fe693834-8e0a-4579-b51f-619fb88d586a`, `f53d3d65-77dc-4dea-a36e-7fde6b3c877d`, `57e5d764-9962-436c-ac4b-2133e060776d`, `227fd198-0b3a-4b8d-b3dc-3683c5cf4fe2`, `e3cb05e7-249f-47ac-a4ce-efd8d5d4c323`.
 
-**Accepted residual** (scenarios `claude -p` cannot reach; bw-rdef covers 2, 4 and 6):
+### Driven-window scenarios (bw-rdef, 2026-10-09)
 
-- **2 reconciler** (bw-rzuv.1: a session-lost bead with a fresh handoff is auto-verified): accepted residual, it needs the extension activated in a real extension host. bw-rzuv.1 AC6 was observed by hand in a real window on 2026-10-08 (demo-bye, demo-lang: `verify-lost-session` auto).
-- **4 reload/quit survival** (bw-pnct): accepted residual, it needs a window to reload and quit. The survival half was recorded by hand in bw-pnct (same pid survived both, verify never fired; `docs/design/lite-v0.md` Results). "Verify fires once" needs the reconciler in a driven window.
-- **6 session end triggers verify** (bw-yvkd): accepted residual, the `onDidEndTerminalShellExecution` and terminal-close wiring fires only inside a VS Code window with shell integration.
+The scenarios `claude -p` cannot reach (2, 4, 6, 7) run in a real VS Code window driven by vscode-extension-tester, one named npm script each
+(`npm run check:window:reconciler|survival|session-end|relaunch`, or `check:window` for all; `scripts/demo/run-window-scenarios.js`, assertions in
+`scripts/demo/window-scenarios.ts`). Each run gets its own throwaway `bw-demo` copy, extest storage and extensions directory (so the user's own
+extensions, GitLens in one failure, are not loaded); the scripted session (`fake-session.js`, bw-hahj) stands in for claude, so the **session id below is
+the id the scripted session was given**, not a Claude Code session. Final run, all four scripts exit 0:
+
+| scenario | script | session id | result |
+|---|---|---|---|
+| 2 reconciler (bw-rzuv.1): session-lost bead with a fresh done handoff, grace 5 s | `check:window:reconciler`, exit 0 | staged `staged-session-0000` (no live session by construction) | pass: reached `dispatch-needs-merge`, verify record `passed`, exactly one `Reconciler ... verify-lost-session` note after a further 70 s (past the 60 s poll) |
+| 4 survival (bw-pnct): sling, reload, quit; fresh window | `check:window:survival`, exit 0 | `07289dd8-9459-4120-a088-143bc9255601` (pid 99912) | pass: after Reload Window the pid was alive, bead still `dispatch-running`, no verify; after Workbench: Quit the pid was still running; in a fresh window the survivor's handoff was verified once (one reconciler note) |
+| 6a session end, command end (bw-yvkd) | `check:window:session-end`, exit 0 | `97fc9bc3-5b67-4f37-956d-3cefa50efd8a` | pass: Relaunch in a terminal; `onDidEndTerminalShellExecution` ran verify with the terminal still open, reconciler grace 1 h so not the reconciler; `dispatch-needs-merge` |
+| 6b session end, terminal close | same script | `b474a60b-9c2d-4b40-9f5e-9cc9c0ce889d` | pass: panel Kill Terminal pressed while the session ran; verify ran 6.7 s later (not when the orphaned session finished), `dispatch-failed` "no handoff: metadata `outcome` is missing" |
+| 7 relaunch (bw-qwbh, **id half only**) | `check:window:relaunch`, exit 0 | `de021df5-b77d-4b90-9fc8-bf58375e3cce` | pass: the id in the session's own log equals the newly written `dispatch_session` and differs from the staged one |
+
+Findings and limits:
+
+- **7, claim-guard half: accepted residual.** "The session's first Bash command in the worktree is not denied by bd-claim-guard" needs a real interactive `claude` in the Relaunch terminal under the author's global hooks (class b, outside the clean-install guarantee); the scripted session runs no Bash tool. bw-qwbh's claim stays unverified end to end.
+- **Quit is Workbench: Quit through the palette**, not the OS window close. A quit leaves the surviving session holding inherited handles under extest's `settings` directory until it exits, so the runner waits (up to 5 min) before opening phase 2's window.
+- The `Beadweaver` output channel text was not what the extension logged when read through the page object (67 characters), so output-channel lines are recorded as evidence only; every assertion is on bead state and notes.
+- Kill Terminal from the palette did not reach the session's terminal in a driven window (the command ran to its end instead); the panel's Kill Terminal button does. Palette commands right after activation intermittently fail `element not interactable`; the harness retries them.
+- Two runs of the same scenario at once interfere (focus); run them one after another.
+- Scenario 8 (bd's migration-pending message) is unchanged:
+
 - **8 bd's migration-pending message** (bw-chny): accepted residual. It appears only against a store whose schema is older than the `bd` binary, and the only way to make one here is the store-changing commands the store guard exists to stop. Capture it the next time a `bd` upgrade prints it, then fix the `migration-pending` regex in `src/backend/storageProfile.ts`.
 
 **Negative control** (`--control-no-isolation`, S0 and S1): exit 1. The polluted run without the isolation flags showed S0 `git fetch origin`

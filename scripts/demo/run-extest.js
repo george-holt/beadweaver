@@ -48,6 +48,11 @@ function ensureTemplate() {
   }
 }
 
+/** This run's own extensions directory, beside its storage, so a driven window loads only the extension under test. */
+function extensionsDirOf(run) {
+  return path.join(path.dirname(run.storage), 'extensions');
+}
+
 function main() {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
   const argv = process.argv.slice(2);
@@ -88,6 +93,8 @@ function main() {
       extest([
         'setup-and-run', script,
         '--storage', run.storage,
+        // Not the user's ~/.vscode/extensions: their GitLens webview covered the Dispatch panel and failed demo:verify-graph (bw-rdef).
+        '--extensions_dir', extensionsDirOf(run),
         '--mocha_config', 'scripts/demo/.mocharc.js',
         '--code_settings', settings,
         '--open_resource', run.demo,
@@ -98,7 +105,11 @@ function main() {
   });
 }
 
-main().catch((err) => {
-  console.error(`${err.message}`);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(`${err.message}`);
+    process.exit(1);
+  });
+}
+
+module.exports = { ensureTemplate, extest, extensionsDirOf };
