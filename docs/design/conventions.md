@@ -170,14 +170,14 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   - `background`: a **background process, no terminal and no window**: `claude -p <permission flags> --session-id <uuid> "/bw-dispatch <id>"`
     in the worktree (`claude --help`: `-p, --print` "Print response and exit", `--session-id <uuid>`
     "Use a specific session ID"), with the headless ask channel. Kept for rollback and for planner sessions.
-  Resume, retry and verify-retry still run in the background until bw-zfkb.4. If anything after the label write throws, the label is removed and
+  Resume (*Input needed…*, *Send back…*), retry and verify-retry follow the same setting (bw-zfkb.4): in `terminal` mode they open the bead's session terminal running `claude <permission flags> --resume <dispatch_session> "<prompt>"` (no `-p`, flags asked for without a session id) in `git_worktree_path`; in `background` mode they run `claude -p … --resume …` as before. The one-live-session guard (bw-eekp) refuses either while a session is live. If anything after the label write throws, the label is removed and
   the status set back to `open`. `beadweaver.lite.sessionCommand` still replaces the whole command
   (`{id}` and `{session}` substituted; `{permissions}` for the [permission flags](#permissions-bw-napf)) and runs the same way, in the terminal or as a background process by `sessionMode`.
 - **When the process exits** (any exit code, or failing to start), the registry reports the session
   ended — no shell integration or closed terminal is involved. The extension then **pushes the bead
   branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a failed push is
   shown as a warning and does not skip verify) and then runs [verify](#verify). The branch is pushed
-  after every session exit. The launch, a retry, *Input needed…* and *Send back…* run in the background; only *Relaunch* of a session-lost bead and *Connect…* open a terminal.
+  after every session exit. In `background` mode the launch, a retry, *Input needed…* and *Send back…* run in the background; in `terminal` mode (the default) they open the bead's terminal. Outside a session, *Relaunch* of a session-lost bead and *Connect…* open a terminal.
 - **The handoff script travels with the extension, not the repo (bw-rdcs.16; supersedes bw-mgcq).** A worktree of
   any repo other than Beadweaver has no `scripts/dispatch/handoff.js`, so the launch resolves the script inside the
   running extension (`<extension>/scripts/dispatch/handoff.js`, packaged by the `!scripts/dispatch/handoff.js` line
@@ -360,7 +360,7 @@ dispatch bar, Needs You; each is offered in the states below, enforced by `BEAD_
 | *View output* (`viewOutputBead`) | In session, Session lost, Retrying (needs a `dispatch_session`) | Opens a read-only virtual document of the session transcript `<claude config dir>/projects/<worktree path, non-alphanumerics as `-`>/<dispatch_session>.jsonl`, one line per event (time, tool, its command or file, a short result, assistant text). It follows the file while the session runs, shows `waiting on <tool>` for a tool call with no result yet and `no activity for N min` after 5 quiet minutes. Starts no process and opens no terminal; changes nothing (bw-eekp). |
 | *Connect…* (`connectBead`) | Session lost, Needs input, Failed, Awaiting merge, Retrying | Opens `claude --resume <dispatch_session>` in a visible terminal in the worktree. Changes **no** label or status and is not a session: closing that terminal triggers no push or verify. **Refused while a live session is attributed to the bead** (a second process on the same transcript interleaves two conversations); the refusal names *View output*. Available once the session has ended (bw-eekp), so In session never carries it (bw-jnxr). |
 
-*Input needed…* and *Send back…* are `Launcher.resume`, which uses the retry mechanism ([Retry](#retry-bw-rdcs5)): background `claude -p
+*Input needed…* and *Send back…* are `Launcher.resume`, which uses the retry mechanism ([Retry](#retry-bw-rdcs5)): in `terminal` mode (the default, bw-zfkb.4) the bead's terminal running `claude <permission flags> --resume <dispatch_session> "<prompt>"`, in `background` mode `claude -p
 <permission flags> --resume <dispatch_session> "<prompt>"` in `git_worktree_path`, running label added before the old one is removed
 (restored if the process cannot start). The user's text reaches the command line only through the same `inert` character filter as a retry
 (letters, digits and ` .,:;_/()=+@#-`; quotes, `$`, backticks, pipes, redirects and newlines are dropped; at most 1500 characters), with the
@@ -401,7 +401,7 @@ A failed verify is stuck, but the system first sends the failure back to the ses
    is Stuck, and Needs You lists it.
 2. **Resume.** The count is incremented and recorded (`dispatch_retry_count`), the bead goes `dispatch-failed` ->
    `dispatch-retrying` (added before removed), then the registry starts, in the bead's worktree,
-   `claude -p --resume <dispatch_session> "<failure details>"` (`claude --help`: `-p, --print`, `-r, --resume [value]` "Resume a
+   `claude -p --resume <dispatch_session> "<failure details>"` (in `terminal` mode, bw-zfkb.4: `claude <permission flags> --resume <dispatch_session> "<failure details>"` in the bead's terminal; `claude --help`: `-p, --print`, `-r, --resume [value]` "Resume a
    conversation by session ID"). The details are the `verify` record's `reason`, reduced to a plain character set and 1500
    characters, because the command line goes through a shell. If the process cannot start the bead is put back to
    `dispatch-failed` and the count restored.

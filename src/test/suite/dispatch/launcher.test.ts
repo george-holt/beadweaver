@@ -640,6 +640,53 @@ suite('Launcher.relaunch', () => {
 
 const SID = '11111111-2222-4333-8444-555555555555';
 
+suite('Launcher.resume in terminal mode (bw-zfkb.4)', () => {
+  const held = (labels: string[]) =>
+    bead('bw-a', { status: 'in_progress', labels, metadata: { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a', [META_VERIFY]: JSON.stringify({ reason: 'rerun failed' }) } });
+  const setupTerminal = (beads: Issue[]) => {
+    const backend = new FakeBackend(beads);
+    const terminals = new FakeTerminals();
+    const flags = (id: string, session?: string) => `--PERMS:${id}:${session}`;
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', flags, () => undefined, async () => undefined, () => 'terminal');
+    return { backend, terminals, launcher };
+  };
+
+  test('an answer opens the bead\'s terminal with an interactive --resume command, not a background process', async () => {
+    const { backend, terminals, launcher } = setupTerminal([held(['dispatch-needs-input'])]);
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'Use port 8080'), { resumed: true });
+    assert.deepStrictEqual(terminals.started, []);
+    assert.strictEqual(terminals.opened.length, 1);
+    assert.strictEqual(terminals.opened[0].cwd, '/wt/bw-a');
+    assert.ok(terminals.opened[0].command.startsWith(`claude --PERMS:bw-a:undefined --resume ${SID} "`), terminals.opened[0].command);
+    assert.ok(terminals.opened[0].command.includes('Use port 8080'));
+    assert.doesNotMatch(terminals.opened[0].command, /\bclaude -p\b/);
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'remove bw-a dispatch-needs-input']);
+  });
+
+  test('send back opens the terminal the same way', async () => {
+    const { terminals, launcher } = setupTerminal([held(['dispatch-needs-merge'])]);
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'sendBack', 'Also handle the empty list'), { resumed: true });
+    assert.deepStrictEqual(terminals.started, []);
+    assert.ok(terminals.opened[0].command.startsWith(`claude --PERMS:bw-a:undefined --resume ${SID} "`), terminals.opened[0].command);
+    assert.ok(terminals.opened[0].command.includes('Also handle the empty list'));
+    assert.doesNotMatch(terminals.opened[0].command, /\bclaude -p\b/);
+  });
+
+  test('a live session is still refused, with nothing opened or written', async () => {
+    const { backend, terminals, launcher } = setupTerminal([held(['dispatch-needs-input'])]);
+    terminals.live.add('bw-a');
+    assert.strictEqual(reason(await launcher.resume('bw-a', 'answer', 'x')), 'session-live');
+    assert.deepStrictEqual([backend.writes, terminals.opened, terminals.started], [[], [], []]);
+  });
+
+  test('a terminal that cannot open restores the labels like a process that cannot start', async () => {
+    const { backend, terminals, launcher } = setupTerminal([held(['dispatch-needs-input'])]);
+    terminals.failOpen = true;
+    await assert.rejects(launcher.resume('bw-a', 'answer', 'x'), /no shell/);
+    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-needs-input']);
+  });
+});
+
 suite('Launcher.resume (bw-rdcs.8)', () => {
   const held = (labels: string[], over: Partial<Issue> = {}) =>
     bead('bw-a', { status: 'in_progress', labels, metadata: { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a', [META_VERIFY]: JSON.stringify({ reason: 'rerun failed' }) }, ...over });

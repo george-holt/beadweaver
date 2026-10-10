@@ -394,7 +394,12 @@ export class Launcher {
     await this.backend.addLabel(id, LABEL_RUNNING);
     await this.backend.removeLabel(id, from);
     try {
-      this.terminals.startProcess(id, `claude -p ${this.permissionFlags(id, found.session)} --resume ${found.session} "${prompt}"`, found.cwd);
+      if (this.sessionMode() === 'terminal') {
+        // bw-zfkb.4: the interactive equivalent, flags asked for without a session id like a terminal launch (it asks in its own terminal).
+        this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session} "${prompt}"`, found.cwd);
+      } else {
+        this.terminals.startProcess(id, `claude -p ${this.permissionFlags(id, found.session)} --resume ${found.session} "${prompt}"`, found.cwd);
+      }
     } catch (err) {
       await this.backend.addLabel(id, from);
       await this.backend.removeLabel(id, LABEL_RUNNING);

@@ -1,6 +1,7 @@
 /** Retry a failed verify in the same session (docs/design/conventions.md#retry-bw-rdcs5). No `vscode` import. */
 
 import { IssueBackend } from '../backend/types';
+import type { SessionMode } from './preferences';
 import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, noSessionMessage, META_VERIFY } from './conventions';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
@@ -12,7 +13,11 @@ export interface RetryDeps {
   /** `beadweaver.lite.verifyRetries`, read at each decision. */
   retries(): number;
   /** The launch-scoped permission flags of the bead's session: a resumed session keeps the prohibitions of its first launch, and asks the same way (bw-qjxw.1). */
-  permissionFlags(beadId: string, sessionId: string): string;
+  permissionFlags(beadId: string, sessionId?: string): string;
+  /** `beadweaver.lite.sessionMode`, read at each retry (bw-zfkb.4); absent means `background`. */
+  sessionMode?(): SessionMode;
+  /** Open the bead's session terminal running `command` in `cwd` (the registry's `open`); used in `terminal` mode. May throw. */
+  openTerminal?(beadId: string, command: string, cwd: string): void;
 }
 
 export type RetryRefusal = 'not-failed' | 'handoff-blocked' | 'handoff-needs-input' | 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed';
@@ -80,7 +85,12 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
     await deps.backend.removeLabel(id, stray);
   }
   try {
-    deps.startProcess(id, `claude -p ${deps.permissionFlags(id, session)} --resume ${session} "${prompt}"`, cwd);
+    if (deps.sessionMode?.() === 'terminal' && deps.openTerminal) {
+      // bw-zfkb.4: the interactive equivalent, flags asked for without a session id like a terminal launch.
+      deps.openTerminal(id, `claude ${deps.permissionFlags(id)} --resume ${session} "${prompt}"`, cwd);
+    } else {
+      deps.startProcess(id, `claude -p ${deps.permissionFlags(id, session)} --resume ${session} "${prompt}"`, cwd);
+    }
   } catch (err) {
     await deps.backend.addLabel(id, LABEL_FAILED);
     await deps.backend.removeLabel(id, LABEL_RETRYING);

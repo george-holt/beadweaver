@@ -55,6 +55,50 @@ function setup(issue: Issue, retries = 1) {
   return { issue, log, started, deps };
 }
 
+suite('retryFailedVerify in terminal mode (bw-zfkb.4)', () => {
+  const withTerminal = () => {
+    const { deps, started, issue } = setup(failedBead());
+    const opened: { id: string; command: string; cwd: string }[] = [];
+    const terminalDeps = {
+      ...deps,
+      permissionFlags: (id: string, session?: string) => `--PERMS:${id}:${session}`,
+      sessionMode: () => 'terminal' as const,
+      openTerminal: (id: string, command: string, cwd: string) => void opened.push({ id, command, cwd }),
+    };
+    return { terminalDeps, opened, started, issue };
+  };
+
+  test('opens the bead\'s terminal with an interactive --resume command and starts no background process', async () => {
+    const { terminalDeps, opened, started } = withTerminal();
+    const r = await retryFailedVerify('bw-a', terminalDeps);
+    assert.deepStrictEqual(r, { retried: true, attempt: 1 });
+    assert.deepStrictEqual(started, []);
+    assert.strictEqual(opened.length, 1);
+    assert.strictEqual(opened[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS:bw-a:undefined --resume ${SESSION} "Verification of this bead failed`));
+    assert.doesNotMatch(opened[0].command, /\bclaude -p\b/);
+  });
+
+  test('background mode is unchanged even when a terminal opener is supplied', async () => {
+    const { terminalDeps, opened, started } = withTerminal();
+    await retryFailedVerify('bw-a', { ...terminalDeps, sessionMode: () => 'background' as const });
+    assert.deepStrictEqual(opened, []);
+    assert.match(started[0].command, new RegExp(`^claude -p --PERMS:bw-a:${SESSION} --resume ${SESSION} "`));
+  });
+
+  test('a terminal that cannot open puts the bead back like a process that cannot start', async () => {
+    const { terminalDeps, issue } = withTerminal();
+    const r = await retryFailedVerify('bw-a', {
+      ...terminalDeps,
+      openTerminal: () => {
+        throw new Error('no shell');
+      },
+    });
+    assert.strictEqual(r.retried, false);
+    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+  });
+});
+
 suite('retryFailedVerify (bw-rdcs.5)', () => {
   test('the retry asks for the flags of the bead\'s recorded session (bw-qjxw.1)', async () => {
     const { deps, started } = setup(failedBead());

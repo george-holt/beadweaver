@@ -238,6 +238,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           : await retryFailedVerify(id, {
               backend,
               startProcess: (i, command, cwd) => terminals.startProcess(i, command, cwd),
+              openTerminal: (i, command, cwd) => terminals.open(i, command, cwd),
+              sessionMode: () => sessionMode(read),
               retries: () => (sessionCommandOverride(read) === undefined ? verifyRetries(read) : 0),
               permissionFlags: sessionPermissionFlags,
             });
