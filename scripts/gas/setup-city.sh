@@ -6,7 +6,7 @@
 # supervisor (GC_HOME=<target>/gc-home, own loopback port) so nothing depends on the machine's
 # gascity-supervisor unit or ~/gas-exp's gc (bw-ddnm); the unit is neither read nor touched.
 # Spends no model quota by itself (cap: haiku, effort low); land-hello.sh spends a little.
-# Prerequisites of a clean WSL: docs/testing.md "Gas City: clean-machine prerequisites".
+# Prerequisites of a clean WSL: docs/testing.md, Gas City section, paragraph "Clean-machine prerequisites".
 # Exit 2 = a safety rail refused (nothing installed); other non-zero = a step failed.
 set -euo pipefail
 
