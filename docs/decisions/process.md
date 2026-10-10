@@ -1368,3 +1368,39 @@ sha256sum python3 tmux git`, a working systemd user manager (`[boot] systemd=tru
 is a warning (the unit then stops with the last WSL session). Claude login is documented, not checked. Residual: a unit
 left by a city that was never torn down survives until `teardown-city.sh` or `gc supervisor uninstall` with that `GC_HOME`;
 cities built before this change have no `gc-home` and `teardown-city.sh` skips the uninstall for them.
+
+## Dispatched sessions launch in a visible terminal by default; `beadweaver.lite.sessionMode` keeps the headless path (2026-10-10, bw-zfkb.2, epic bw-zfkb)
+
+**Reverses, for the default (`terminal`) mode:**
+- **bw-rdcs.2** ([Dispatcher-owned launch: background `claude -p`](product.md#dispatcher-owned-launch-background-claude--p-ownership-stamped-by-the-launcher-2026-10-07-bw-rdcs2)):
+  "runs `claude -p --session-id <uuid> "/bw-dispatch <id>"` as a hidden child process". A launch now opens a visible
+  terminal named `bead <id>` running the interactive `claude` (`Launcher.doLaunch` calls `terminals.open`, not `startProcess`).
+  Everything else of bw-rdcs.2 stands: the dispatcher creates the branch and worktree, sets `in_progress`, records
+  `git_branch`, `git_worktree_path` and `dispatch_session`, and passes `--session-id`.
+- **bw-pcvv** ([ask the human through a permission-prompt MCP tool](#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv)):
+  a terminal session gets **no** `--mcp-config`, `--strict-mcp-config` or `--permission-prompt-tool`, because an interactive
+  `claude` asks in its own terminal. `--permission-mode manual`, the deny list with PowerShell twins and the allow list from
+  bw-pcvv stay, and so does the isolation (`--setting-sources project,local --settings`).
+
+**Why.** bw-dejk's headless evaluation and the human's decision of 2026-10-10: manual asks too much headless, headless
+auto is permissive and never escalates a refusal. The spike bw-zfkb.1 measured an interactive `claude` under `manual`:
+routine read-only commands run with no dialog, `curl|bash` and a write outside the worktree raise a dialog in the
+terminal, and `git push`, `git merge` and `bd close` are refused
+([the interactive-auto entry above](#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb)).
+
+**What changed in code.** New setting `beadweaver.lite.sessionMode` (`terminal` default, `background`; any other value reads as
+`terminal`), read at each launch (`sessionMode()` in preferences.ts, passed to `Launcher` as its last constructor argument).
+In `terminal` mode the launch command is `claude <flags> --session-id <uuid> "/bw-dispatch <id> <handoff path>"` with the
+flags asked for **without a session id**, which `sessionPermissionFlags` already treats as "no ask config" (extension.ts); a
+custom `sessionCommand` is opened in the terminal the same way; and a session-lost *Relaunch* in terminal mode now carries the
+same flags (before this bead it passed `--session-id` only). In `background` mode nothing changed: `claude -p`, the ask
+channel, the exit-triggered end.
+
+**Left as it was, on purpose.** Resume (*Input needed…*, *Send back…*), verify retry and their `claude -p ... --resume` stay
+background until bw-zfkb.4; the session's end in a terminal (an interactive `claude` does not exit on its own) is bw-zfkb.3,
+already merged; *Take over* / *Attach* for a live terminal are bw-zfkb.5. A background-mode *Relaunch* still passes
+`--session-id` only, with none of the rules, although conventions.md said an interactive relaunch "gets the rules": that
+text was wrong and now says which mode does. Planner sessions (bw-uhtd) stay headless.
+
+**Not tested here.** A real VS Code terminal running a real `claude` from this launch path; the tests use a fake terminal
+port and the real `dispatchPermissionFlags`. That end-to-end run is the epic's demo bead (bw-zfkb.6).

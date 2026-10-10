@@ -31,6 +31,7 @@ import {
   SlingRecord,
 } from './conventions';
 import { checkEligibility } from './eligibility';
+import type { SessionMode } from './preferences';
 import { inert, SESSION_ID } from './retry';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'unsetMetadata' | 'setStatus'>;
@@ -116,6 +117,12 @@ export class Launcher {
     private readonly handoffScript: () => string | undefined = () => undefined,
     /** Store preflight (bw-chny): rejects with a BackendError when bd's effective store differs from the declared one or cannot be opened. */
     private readonly storeCheck: () => Promise<void> = async () => undefined,
+    /**
+     * `beadweaver.lite.sessionMode`, read at each launch (bw-zfkb.2): `terminal` opens the bead's session in a visible interactive
+     * terminal, `background` runs the headless `claude -p` process. The default here is `background` (what every caller before
+     * bw-zfkb.2 got); the extension passes the setting, whose own default is `terminal`.
+     */
+    private readonly sessionMode: () => SessionMode = () => 'background',
   ) {}
 
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
@@ -234,7 +241,12 @@ export class Launcher {
       await meta(META_DISPATCH_SESSION, sessionId);
       // A fresh sling is a fresh retry budget (bw-rdcs.5).
       await meta(META_RETRY_COUNT, '0');
-      this.terminals.startProcess(id, this.commandFor(id, sessionId), workspace.path);
+      const command = this.commandFor(id, sessionId);
+      if (this.sessionMode() === 'terminal') {
+        this.terminals.open(id, command, workspace.path);
+      } else {
+        this.terminals.startProcess(id, command, workspace.path);
+      }
     } catch (err) {
       const problems = await this.rollBack(id, target, workspace, done);
       if (problems.length > 0 && err instanceof Error) {
@@ -317,14 +329,20 @@ export class Launcher {
   }
 
   /**
-   * The session command line: the override with `{id}` (and `{session}`, `{permissions}`) substituted, else a
-   * background `claude -p` running /bw-dispatch under the chosen session id. Both are already safe.
-   * A relaunch (interactive, no `-p`) passes `--session-id` only.
+   * The session command line: the override with `{id}` (and `{session}`, `{permissions}`) substituted, else `claude` running
+   * /bw-dispatch under the chosen session id. Both are already safe. In terminal mode (bw-zfkb.2) it is interactive (no `-p`) and
+   * carries the permission flags, asked for without a session id: an interactive session asks in its own terminal, so it gets no
+   * ask config and no prompt tool. In background mode a relaunch (interactive, no `-p`) passes `--session-id` only; a launch is `claude -p`.
    */
   private commandFor(id: string, sessionId?: string, interactive = false): string {
+    const terminal = this.sessionMode() === 'terminal';
+    const flagSession = terminal ? undefined : sessionId;
     const override = this.sessionCommand();
     if (override !== undefined) {
-      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags(id, sessionId)).split('{handoff}').join(this.handoffPath() ?? '');
+      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags(id, flagSession)).split('{handoff}').join(this.handoffPath() ?? '');
+    }
+    if (terminal && sessionId !== undefined) {
+      return `claude ${this.permissionFlags(id)} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
     }
     return sessionId === undefined
       ? `claude "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`

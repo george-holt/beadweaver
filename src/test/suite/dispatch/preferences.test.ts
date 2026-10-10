@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { askTimeoutSeconds, readPreferences, sessionCommandOverride, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
+import { askTimeoutSeconds, readPreferences, sessionCommandOverride, sessionMode, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -96,5 +96,19 @@ suite('askTimeoutSeconds (bw-qjxw.1)', () => {
   test('a configured value is used; 0 denies as soon as VS Code is unreachable', () => {
     assert.strictEqual(askTimeoutSeconds(from({ 'lite.askTimeoutSeconds': 600 })), 600);
     assert.strictEqual(askTimeoutSeconds(from({ 'lite.askTimeoutSeconds': 0 })), 0);
+  });
+});
+
+suite('sessionMode (bw-zfkb.2)', () => {
+  test('terminal is the default: unset, blank or any unknown value', () => {
+    assert.strictEqual(sessionMode(from({})), 'terminal');
+    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': '' })), 'terminal');
+    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'headless' })), 'terminal');
+    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 7 })), 'terminal');
+  });
+
+  test('background is honoured, and terminal explicitly', () => {
+    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'background' })), 'background');
+    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'terminal' })), 'terminal');
   });
 });

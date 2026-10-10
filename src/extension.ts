@@ -15,7 +15,7 @@ import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { Launcher } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { finishSession } from './dispatch/sessionExit';
-import { askTimeoutSeconds, readPreferences, sessionCommandOverride, verifyRetries } from './dispatch/preferences';
+import { askTimeoutSeconds, readPreferences, sessionCommandOverride, sessionMode, verifyRetries } from './dispatch/preferences';
 import { retryFailedVerify } from './dispatch/retry';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
@@ -431,7 +431,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (root) {
         await checkStore(detectStorageProfile(root), execBd);
       }
-    }) : undefined);
+    }, () => sessionMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key))) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

@@ -158,12 +158,21 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   `.beads/worktrees/<id>` (the global hooks' names, cut from `master` else `main`; reused if they
   exist); write `dispatch-running`; set status `in_progress`; record metadata `git_branch`,
   `git_worktree_path` and `dispatch_session` (the id the launcher chose and passes as
-  `claude --session-id`; nothing in this path clears it); then start the session as a **background
-  process, no terminal and no window**: `claude -p <permission flags> --session-id <uuid> "/bw-dispatch <id>"` in the
-  worktree (`claude --help`: `-p, --print` "Print response and exit", `--session-id <uuid>`
-  "Use a specific session ID"). If anything after the label write throws, the label is removed and
+  `claude --session-id`; nothing in this path clears it); then start the session, by **`beadweaver.lite.sessionMode`**
+  (read at each launch; bw-zfkb.2, [decision](../decisions/process.md#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb)):
+  - `terminal` (the default): a **visible interactive terminal** named `bead <id>` in the worktree running
+    `claude <permission flags> --session-id <uuid> "/bw-dispatch <id> <handoff path>"` (no `-p`). The flags are the
+    launcher's usual set asked for **without a session id**: `--permission-mode manual`, the deny list with PowerShell twins,
+    the isolation settings, and **no ask config or prompt tool**: a risky command is a dialog in that terminal, a routine one
+    runs ([measured in the spike](clean-install.md)). The session does not exit when `/bw-dispatch` finishes; its end is the handoff
+    record ([Verify](#verify), bw-zfkb.3). This reverses bw-rdcs.2's no-terminal rule and bw-pcvv's headless ask design for
+    dispatched sessions.
+  - `background`: a **background process, no terminal and no window**: `claude -p <permission flags> --session-id <uuid> "/bw-dispatch <id>"`
+    in the worktree (`claude --help`: `-p, --print` "Print response and exit", `--session-id <uuid>`
+    "Use a specific session ID"), with the headless ask channel. Kept for rollback and for planner sessions.
+  Resume, retry and verify-retry still run in the background until bw-zfkb.4. If anything after the label write throws, the label is removed and
   the status set back to `open`. `beadweaver.lite.sessionCommand` still replaces the whole command
-  (`{id}` and `{session}` substituted; `{permissions}` for the [permission flags](#permissions-bw-napf)) and runs the same way, as a background process.
+  (`{id}` and `{session}` substituted; `{permissions}` for the [permission flags](#permissions-bw-napf)) and runs the same way, in the terminal or as a background process by `sessionMode`.
 - **When the process exits** (any exit code, or failing to start), the registry reports the session
   ended — no shell integration or closed terminal is involved. The extension then **pushes the bead
   branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a failed push is
@@ -502,7 +511,8 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
 - `beadweaver.lite.sessionCommand` receives the flags only where it contains `{permissions}`.
 - Input needed… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)), as
   does a verify retry; the interactive *Connect…* terminal carries none (a human is attached there). An interactive
-  *Relaunch* gets the rules without an ask config, so it asks in its own terminal.
+  *Relaunch* in `terminal` mode gets the rules without an ask config, so it asks in its own terminal (in `background`
+  mode a relaunch passes `--session-id` only, with no rules: bw-zfkb.2 did not change that).
 
 ### Asking the human (bw-qjxw.1)
 

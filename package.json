@@ -312,6 +312,19 @@
           "minimum": 0,
           "description": "How long a dispatched session waits for VS Code when it asks to run something outside its allowlist and no VS Code window is there to answer (a reload, a quit). After this, the ask is denied and the session hands off needs-input. A window that is open waits for your answer however long it takes."
         },
+        "beadweaver.lite.sessionMode": {
+          "type": "string",
+          "enum": [
+            "terminal",
+            "background"
+          ],
+          "default": "terminal",
+          "enumDescriptions": [
+            "A dispatched bead runs in a visible interactive terminal named \"bead <id>\" in manual permission mode: routine commands run, risky ones ask you in that terminal.",
+            "A dispatched bead runs as a headless claude -p process with no terminal (the earlier behaviour); its questions go through the ask prompt."
+          ],
+          "description": "Where a dispatched bead's Claude session runs. Read at each launch."
+        },
         "beadweaver.lite.sessionCommand": {
           "type": "string",
           "default": "",

@@ -199,6 +199,97 @@ suite('Launcher.launch', () => {
     assert.strictEqual(terminals.started[0].command, 'claude -p --PERMS:bw-a:sid --session-id sid "/bw-dispatch bw-a"');
   });
 
+  suite('terminal session mode (bw-zfkb.2)', () => {
+    const SID = '00000000-0000-4000-8000-000000000009';
+    const make = (mode: 'terminal' | 'background' | undefined, flags: (id: string, session?: string) => string, command: () => string | undefined = () => undefined) => {
+      const terminals = new FakeTerminals();
+      const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], command, new FakeWorkspaces(), () => SID, flags, () => '/ext/handoff.js', async () => undefined, mode === undefined ? undefined : () => mode);
+      return { terminals, launcher };
+    };
+    const flagsOf = (id: string, session?: string) => `--PERMS:${id}:${session}`;
+
+    test('terminal mode opens the bead terminal with an interactive claude (no -p) and starts no background process', async () => {
+      const { terminals, launcher } = make('terminal', flagsOf);
+      await launcher.launch('bw-a');
+      assert.deepStrictEqual(terminals.started, []);
+      assert.deepStrictEqual(terminals.opened, [
+        { id: 'bw-a', command: `claude --PERMS:bw-a:undefined --session-id ${SID} "/bw-dispatch bw-a /ext/handoff.js"`, cwd: 'C:/repo/.beads/worktrees/bw-a' },
+      ]);
+    });
+
+    test('terminal mode asks for the flags without a session id, so no ask config or prompt tool is set up', async () => {
+      const seen: Array<string | undefined> = [];
+      const { launcher } = make('terminal', (_id, session) => (seen.push(session), '--P'));
+      await launcher.launch('bw-a');
+      assert.deepStrictEqual(seen, [undefined]);
+    });
+
+    test('terminal mode with the real flags carries the deny list with PowerShell twins and the isolation settings', async () => {
+      const real = () => dispatchPermissionFlags([], undefined, undefined, [], 'C:/store/isolation.json');
+      const { terminals, launcher } = make('terminal', real);
+      await launcher.launch('bw-a');
+      const command = terminals.opened[0].command;
+      assert.match(command, /--permission-mode manual/);
+      assert.match(command, /"Bash\(git push:\*\)"/);
+      assert.match(command, /"PowerShell\(git push:\*\)"/);
+      assert.match(command, /--disallowedTools/);
+      assert.match(command, /--setting-sources project,local --settings "C:\/store\/isolation\.json"/);
+      assert.doesNotMatch(command, /--permission-prompt-tool|--mcp-config/);
+      assert.doesNotMatch(command, /\bclaude -p\b/);
+    });
+
+    test('background mode is unchanged: startProcess with claude -p and the session-scoped flags, no terminal', async () => {
+      const { terminals, launcher } = make('background', flagsOf);
+      await launcher.launch('bw-a');
+      assert.deepStrictEqual(terminals.opened, []);
+      assert.strictEqual(terminals.started[0].command, `claude -p --PERMS:bw-a:${SID} --session-id ${SID} "/bw-dispatch bw-a /ext/handoff.js"`);
+    });
+
+    test('with no mode given the launcher stays on the background path', async () => {
+      const { terminals, launcher } = make(undefined, flagsOf);
+      await launcher.launch('bw-a');
+      assert.strictEqual(terminals.opened.length, 0);
+      assert.strictEqual(terminals.started.length, 1);
+    });
+
+    test('terminal mode records the same bead state as background (session id, worktree, running label)', async () => {
+      const backend = new FakeBackend([bead('bw-a')]);
+      const terminals = new FakeTerminals();
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => SID, flagsOf, () => undefined, async () => undefined, () => 'terminal');
+      await launcher.launch('bw-a');
+      const issue = await backend.show('bw-a');
+      assert.ok((issue.labels ?? []).includes('dispatch-running'));
+      assert.strictEqual(issue.metadata?.[META_DISPATCH_SESSION], SID);
+      assert.strictEqual(issue.metadata?.git_worktree_path, 'C:/repo/.beads/worktrees/bw-a');
+    });
+
+    test('a terminal that cannot open rolls the launch back like a process that cannot start', async () => {
+      const backend = new FakeBackend([bead('bw-a')]);
+      const terminals = new FakeTerminals();
+      terminals.failOpen = true;
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => SID, flagsOf, () => undefined, async () => undefined, () => 'terminal');
+      await assert.rejects(launcher.launch('bw-a'), /no shell/);
+      const issue = await backend.show('bw-a');
+      assert.ok(!(issue.labels ?? []).includes('dispatch-running'));
+      assert.strictEqual(issue.status, 'open');
+    });
+
+    test('a custom sessionCommand is opened in the terminal too, with session-less {permissions}', async () => {
+      const { terminals, launcher } = make('terminal', flagsOf, () => 'mycl {permissions} {id}');
+      await launcher.launch('bw-a');
+      assert.deepStrictEqual(terminals.started, []);
+      assert.strictEqual(terminals.opened[0].command, 'mycl --PERMS:bw-a:undefined bw-a');
+    });
+
+    test('a session-lost relaunch in terminal mode carries the same flags', async () => {
+      const lost = bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt' } });
+      const terminals = new FakeTerminals();
+      const launcher = new Launcher(new FakeBackend([lost]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => SID, flagsOf, () => undefined, async () => undefined, () => 'terminal');
+      await launcher.relaunch('bw-a');
+      assert.strictEqual(terminals.opened[0].command, `claude --PERMS:bw-a:undefined --session-id ${SID} "/bw-dispatch bw-a"`);
+    });
+  });
+
   test('a custom command\'s {permissions} gets the per-session flags too (bw-qjxw.1)', async () => {
     const terminals = new FakeTerminals();
     const flags = (id: string, session?: string) => `--PERMS:${id}:${session}`;
