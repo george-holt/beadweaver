@@ -38,6 +38,7 @@ line here whenever you add an entry. The standing reference is
 - [Gas City cancel: stop is the soft cancel (that it interrupts a running turn is not established), abandoning means closing the session and the bead; the cockpit calls the supervisor directly from Windows (2026-10-09, bw-rgyq)](product.md#gas-city-cancel-stop-is-the-soft-cancel-that-it-interrupts-a-running-turn-is-not-established-abandoning-means-closing-the-session-and-the-bead-the-cockpit-calls-the-supervisor-directly-from-windows-2026-10-09-bw-rgyq)
 - [Who owns the dispatch lifecycle: keep the Lite reconciler, Gas City runs sessions only (PROPOSED, 2026-10-09, bw-qygp.1)](product.md#who-owns-the-dispatch-lifecycle-keep-the-lite-reconciler-gas-city-runs-sessions-only-proposed-2026-10-09-bw-qygp1)
 - [Show Bead… lands on the bead's card in the Dispatch graph, not its record (2026-10-10, bw-twjg)](product.md#show-bead-lands-on-the-beads-card-in-the-dispatch-graph-not-its-record-2026-10-10-bw-twjg)
+- [Development stays on Windows; the Gas City city lives in WSL with its own stores (2026-10-10, bw-gesb.3)](product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)
 
 ## Process, tooling and workflow (process.md)
 

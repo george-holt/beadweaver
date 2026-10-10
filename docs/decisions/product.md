@@ -1721,3 +1721,57 @@ can be created without a guarded `.beads/metadata.json` write), are in docs/spik
 
 Revisit if: mirrored mode breaks VPN or Docker networking on this machine, or bw-gesb.3 decides development stays on Windows and
 WSL needs no store access.
+
+## Development stays on Windows; the Gas City city lives in WSL with its own stores (2026-10-10, bw-gesb.3)
+
+Decided by the user on 2026-10-10 in the session that worked bw-gesb.3 (option A of three). Closes the question bw-gesb.1 deferred
+([entry](#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)):
+"Whether development itself moves to WSL becomes a separate decision, taken from bw-qygp.1 question 6".
+
+**Chosen.** Development (repo, editor, this repo's Dolt store, `~/.claude` hooks, the demo and test harness) stays on Windows. The Gas
+City city runs in WSL with its **own** stores, which is Gas City's normal multi-store shape (per-city Dolt server, a city database
+plus one per rig, prefix routing; docs/spikes/gas-integration-surfaces.md:110-111 names the topology as bw-jwcu's question and it is
+untested here, see below). The Beadweaver cockpit, on Windows, reads across both the user's store and the city's stores through the
+Gas City backend (bw-hs8). A rig on `/mnt/c` is allowed and has its own store. No migration epic is created.
+
+**Evidence, from bw-qygp.1 question 6 and its follow-ups (all in docs/spikes/gas-lifecycle.md).**
+- A city can work on a repo on the Windows filesystem with that rig's own store. Observed (:146-152): the mount is `9p`
+  (:146); `gc rig add /mnt/c/...` printed a different-filesystem warning, then `Rig added.` with prefix `wi`; bead `wi-nf7` slung to
+  `winrig/claude` was claimed within about 30 s and closed within about 45 s and `win.txt` appeared in the Windows repo. Costs seen
+  (:152-153): a bd `.beads has permissions 0777` warning on every call, and the rig add modified the repo (`M .beads/config.yaml`,
+  `M .gitignore`, `?? .claude/`, `?? .gc/`, a beads-initialisation commit). Conclusion at :159-160: "a rig on `/mnt/c`
+  works without moving development".
+- Mirrored networking is in place (bw-gesb.7; :185-203): `wslinfo --networking-mode` -> `mirrored`; WSL reaches the Windows Dolt at
+  `127.0.0.1:3308` (read-only SQL listed `bw-gesb*`); Windows reaches the WSL supervisor (`curl.exe http://127.0.0.1:8372/v0/cities`).
+  Decision entry: [WSL networking is mirrored](#wsl-networking-is-mirrored-2026-10-10-bw-gesb7).
+- WSL `bd` read **and wrote** this repo's shared store (bw-gesb.8; :213-225): `bd --readonly list` from a WSL scratch workspace returned
+  334 beads (= Windows); WSL filed throwaway `bw-emkz`, Windows saw it open then closed.
+- `gc` against the shared store is **UNVERIFIED**: not run (:227-230), follow-up bw-gesb.9 (open, P4). Only `gc init --help` was read,
+  which lists `--beads-target external` and `--dolt-host/--dolt-port/--dolt-database`.
+- Cross-store sling is refused: docs/spikes/gas-install-findings.md:74-75, "`gc sling` refuses a **cross-store route** (a bead filed in a
+  rig store cannot go to a city-scoped agent)". This is why the two-store shape needs a bridge design (bw-puhq), not a hope.
+- Gas Town is not evidence for either option: it was not landed (gas-install-findings.md:78) and its Dolt topology is bw-jwcu's
+  (gas-integration-surfaces.md:110-111).
+
+**Why not B (city uses this repo's live shared store).** It can be reached and bd can write it, but gc working against it is unverified
+(bw-gesb.9); it would couple the live store to whatever a Gas City worker claims (the spike's own concern: "a city worker pulls ready
+work from its store, so a haiku worker could claim real beads of other sessions", gas-lifecycle.md:227-230); it runs against the grain
+of Gas City's own per-city store model; and it is the path of the bd prime incident (gas-install-findings.md, "Incident": a WSL bd with
+cwd in the repo started a stray Dolt in `.beads`). **Why not C (move development into WSL).** The spike showed it is not required (above);
+it is costly and hard to reverse and would need a migration epic (repo, Dolt store, `~/.claude` hooks, demo and test harness) and gives
+up Windows-first Lite v0.
+
+**Consequences.** (1) The cockpit must bridge two stores: ids, status and closure between the user's `bw-` beads and the city's beads.
+Not designed; filed as bw-puhq, which bw-hs8 now depends on, related to bw-jwcu (the topology and prefix-routing facts it builds on).
+(2) Dispatch to a city worker goes through a city-store bead, never a user-store bead (the sling refusal). (3) The
+mirrored-networking setting stays useful (cockpit-to-supervisor, WSL-to-Dolt reads) but sharing the live store is no longer a goal.
+(4) The [rollout row 2](../design/product.md#rollout) text ("migrating development to WSL 2 is conditional") now has its answer; updated there.
+
+**Not measured.** Performance of a `/mnt/c` (9p) rig: no timing of builds, git or bd on it was taken (a search of both spike docs for
+slow/latency/perf/benchmark finds nothing); the one landing took about 45 s end to end and says nothing about large repos. Whole-host
+loss and `wsl --shutdown` with a bead in flight (bw-qygp.1 open question). Gas Town routing to a Windows-hosted store (bw-jwcu).
+
+**What would change this decision.** Any of: bw-jwcu shows Gas Town/City routing cannot bridge to a Windows-hosted store, or bw-puhq
+finds the two-store bridge unworkable; bw-gesb.9 passes and there is a concrete reason to want one store; `/mnt/c` rig slowness is
+measured and is a problem; a dependency turns out to be WSL-only (a tool the cockpit or the dispatch path needs that does not run on
+Windows); Gas City drops support for rigs on `/mnt/c`. Moving development would then need its own migration epic.

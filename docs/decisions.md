@@ -50,6 +50,10 @@ v2 row "Migrate to WSL 2" is narrowed: a Linux runtime is needed, relocating dev
 where development runs is decided later, on evidence. —
 [product.md](decisions/product.md#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)
 
+**Development stays on Windows; the Gas City city lives in WSL with its own stores** (user decision 2026-10-10): answers
+the deferred question above; the cockpit reads across both stores via the Gas City backend, bridge design is bw-puhq. —
+[product.md](decisions/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)
+
 **Dispatch conventions run as project-local hooks; global `~/.claude` hooks
 are untouched.** The extension depends on bead data only, never on which hooks
 wrote it. The pack lives in this repo. —
