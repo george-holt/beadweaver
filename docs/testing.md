@@ -289,5 +289,4 @@ permissions bypassed, so keep these cities away from real data; the worker's `he
 
 Networking (bw-gesb.7, 2026-10-10): WSL runs in **mirrored** mode (`%USERPROFILE%\.wslconfig` = `[wsl2]` + `networkingMode=mirrored`),
 so WSL's `127.0.0.1` is Windows' loopback: WSL can reach the shared Dolt on `127.0.0.1:3308` and Windows reaches the supervisor at
-`http://127.0.0.1:8372/v0/cities`. Ports are one namespace; keep scratch cities on ephemeral ports. Writing through `bd`/`gc` to the
-shared store is untested (spikes/gas-lifecycle.md section 6). Rollback: delete `.wslconfig`, then `wsl --shutdown`.
+`http://127.0.0.1:8372/v0/cities`. Ports are one namespace; keep scratch cities on ephemeral ports. WSL `bd` can read and write the shared store through a scratch workspace in WSL home whose `.beads/metadata.json` names `dolt_database` `beadweaver` and host/port `127.0.0.1:3308` (bw-gesb.8: one throwaway bead filed from WSL, seen and closed from Windows); that metadata write needs the store-guard confirmation. `gc` against the shared store is untested and risky (spikes/gas-lifecycle.md section 6). Rollback: delete `.wslconfig`, then `wsl --shutdown`.

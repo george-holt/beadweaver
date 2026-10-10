@@ -210,6 +210,25 @@ unchanged (`cities = []`, as before).
 - Rollback: delete `%USERPROFILE%\.wslconfig` (it held only the mirrored line), then `wsl --shutdown`; WSL returns to NAT and
   the shared Dolt is unreachable from WSL again. The shutdown stops the `gascity-supervisor` and `openclaw-gateway` units, which restart on the next WSL start.
 
+**Update, bw-gesb.8 (2026-10-10): phase 2 run. WSL `bd` can write the shared store; `gc` against it was NOT exercised.**
+Human's yes covered one scratch workspace and the store-guard confirmation for that one `metadata.json` write.
+- bd, observed: scratch dir `/home/george/gas-store-scratch` (WSL home, cwd never under `/mnt/c`) with only
+  `.beads/metadata.json` = `{"database":"dolt","backend":"dolt","dolt_mode":"server","dolt_database":"beadweaver","dolt_server_host":"127.0.0.1","dolt_server_port":3308}`
+  (the live file's fields minus `project_id`, plus host/port; bd needed no project_id and warned only that `dolt_server_port` in
+  metadata is deprecated in favour of `.beads/dolt-server.port`, and about 0755 perms). Guard label: "shell write to .beads store",
+  confirmed once. `bd --readonly list --all --limit 0 --json` from WSL returned 334 beads, the same count as Windows `bd list`. `bd create --id bw-emkz ... --label throwaway-gas-store-test` from WSL
+  succeeded; Windows `bd show bw-emkz` showed it open with the label; `bd close` from WSL; Windows `bd show bw-emkz --json` -> `"status": "closed"`.
+  WSL bd 1.3.1 (the `~/gas-exp/bin/bd` binary, same version as Windows). No Dolt/bd process was started by it: WSL processes before and after were only city1's
+  `dolt sql-server` (589) and `bd db-proxy-child` (540); Windows dolt PIDs 78540 and 97568 unchanged.
+- Diff of `bd list --all --json` before/after: 334 -> 335; only `bw-emkz` is new; one other bead changed, `bw-qsmk` (`open` -> `in_progress`,
+  `updated_at` 01:22Z -> 18:03:12Z), which is a different session claiming it during the window (it is not referenced by anything done here). Repo `git status` unchanged;
+  repo `.beads/` `metadata.json`, `dolt-server.port`, config untouched; only the passive exports (`issues.jsonl`, `export-state.json`, `last-touched`) updated, as any bd write does.
+  Scratch dir removed (`ls` -> No such file or directory).
+- gc, NOT run, with the reason: `gc init --help` (gc 1.5.0) shows an external mode, `--beads-target external --beads-transport direct --dolt-host --dolt-port --dolt-database`
+  (or `GC_DOLT_HOST/PORT/DATABASE`), so gc *can be configured* to use an external Dolt. Actually doing it against the live store was judged unsafe and out of the yes's scope: `gc rig add --adopt`/init run a config sync that registers
+  `types.custom` into the target DB (a write to the live store beyond one bead), and a city worker pulls ready work from its store, so a haiku worker could claim real beads of other sessions. Whether gc works
+  against an external store is therefore UNVERIFIED in practice; a safe test needs a disposable Dolt database, not the live one (follow-up bead).
+
 Cleanup: `gc rig remove winrig` -> `Removed rig 'winrig'`.
 
 ### 7. Smallest out-of-process owner for Lite on Windows
