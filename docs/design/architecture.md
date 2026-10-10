@@ -26,9 +26,9 @@ VS Code cockpit  (views, commands, webviews)
 
 Both backends read and write the same bead conventions ([conventions.md](conventions.md)). The
 extension picks Gas City when a city's supervisor is reachable, else lite, with a setting to
-force either *(not built)*. A **Gas Town** backend *(not built, `bw-n4c`)* sits beside them and
-must be turn-key for existing Gas Town users; it may reuse the Gas City backend internally, since
-Gas Town runs as a pack on Gas City, but exposes no Gas City particulars. The interface today ([src/backend/types.ts](../../src/backend/types.ts)) is read-only
+force either *(not built)*. A **Gas Town** backend *(not built, `bw-n4c`)* sits beside them: first the Gastown pack on Gas City (the
+Gas City backend plus a pack-aware agent-naming layer, turn-key for pack users); a standalone-`gt` CLI adapter is
+deferred ([decision](../decisions/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)). The interface today ([src/backend/types.ts](../../src/backend/types.ts)) is read-only
 (`list`, `show`, `ready`); Lite v0 extends it with label/metadata writes and session control,
 from evidence as each feature lands.
 

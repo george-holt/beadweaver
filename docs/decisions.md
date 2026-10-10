@@ -57,6 +57,10 @@ where development runs is decided later, on evidence. —
 the deferred question above; the cockpit reads across both stores via the Gas City backend, bridge design is bw-puhq. —
 [product.md](decisions/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)
 
+**Gas Town backend: the Gastown pack on Gas City first; a standalone-`gt` adapter is deferred** (user decision 2026-10-10): narrows
+bw-wurv's "turn-key for existing Gas Town users" to pack users until revisit triggers fire. —
+[product.md](decisions/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)
+
 **Dispatch conventions run as project-local hooks; global `~/.claude` hooks
 are untouched.** The extension depends on bead data only, never on which hooks
 wrote it. The pack lives in this repo. —

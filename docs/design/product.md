@@ -15,10 +15,12 @@ conventions ([conventions.md](conventions.md)), plus a turn-key Gas Town backend
   Code closes.
 - **Gas City** — in WSL 2; Gas City's controller runs agent sessions (polecats) and the pack
   adds what Gas City lacks.
-- **Gas Town** — for people already running Gas Town: **turn-key**, with no Gas City particulars
-  to learn or configure. Its own backend and epic (`bw-n4c`), even though Gas Town now runs as a
-  pack on Gas City and may share implementation with the Gas City backend underneath
-  ([decision](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
+- **Gas Town** — its own backend and epic (`bw-n4c`). First target: the Gastown pack on Gas City,
+  reusing the Gas City backend plus a pack-aware agent-naming layer, turn-key for pack users. A
+  standalone-`gt` adapter (people running `gt` without Gas City) is deferred, so those users are not
+  served yet
+  ([decision](../decisions/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv); earlier turn-key wording:
+  [bw-wurv](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
 
 The extension uses Gas City when a city's supervisor is reachable and lite otherwise, with a
 setting to force either *(not built)*.

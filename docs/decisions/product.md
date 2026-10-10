@@ -1775,3 +1775,48 @@ loss and `wsl --shutdown` with a bead in flight (bw-qygp.1 open question). Gas T
 finds the two-store bridge unworkable; bw-gesb.9 passes and there is a concrete reason to want one store; `/mnt/c` rig slowness is
 measured and is a problem; a dependency turns out to be WSL-only (a tool the cockpit or the dispatch path needs that does not run on
 Windows); Gas City drops support for rigs on `/mnt/c`. Moving development would then need its own migration epic.
+
+## Gas Town backend target: the Gastown pack on Gas City first; a standalone-`gt` adapter is deferred (2026-10-10, bw-vshv)
+
+**Decision (user, 2026-10-10, bw-vshv).** *Pack first.* Beadweaver supports the **Gastown pack on Gas City** first: the Gas City
+backend (bw-hs8) plus a pack-aware agent-naming layer, on the verified supervisor API. A **standalone `gt` CLI adapter is deferred**
+until there is evidence of demand and until bw-n4c.2's upstream reports and shim decisions land. **Rejected for now:**
+*standalone-first* and *both at once*. This narrows the "turn-key for people already running Gas Town" wording of
+[bw-wurv point 5](#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv) (`:116-121`, "someone already running Gas Town
+should not have to know or configure any Gas City particulars"): **until the standalone adapter exists, standalone-`gt` users are not
+served**, and the user acknowledged that departure. Which installs are supported: (1) Gastown pack on Gas City, yes, first; (2)
+standalone `gt` (gastownhall/gastown, own CLI, tmux roles, no supervisor), not yet.
+
+**Why (evidence).**
+- The two installs are different things. Standalone `gt` has "no supervisor and no OpenAPI"
+  (docs/spikes/gas-integration-surfaces.md:89); the pack is "the same roles re-expressed as Gas City configuration" whose users "already
+  have the supervisor API of section 1" (:85-87). Spike conclusion: "These are two backends, not one with two settings" (:116).
+  The pack route is "the Gas City backend with a pack-aware agent naming layer" (:115-116).
+- The pack route reuses what is being built and verified: the supervisor routes are "verified live" (:120); a standalone adapter
+  would be a new CLI-parsing backend that "cannot share the Gas City HTTP client" (:114-115), and `gt` JSON shapes were never
+  captured (:123, "only flag existence").
+- Standalone is not turn-key today. bw-ftff landed one bead with gt 1.2.1 + bd 1.0.4 only after workarounds: a `bd` shim that unsets
+  `BEADS_DOLT_DATA_DIR` for `mol` commands (docs/spikes/gas-install-findings.md:158; the causation rests on a loop that
+  was "live output only"), accepting claude's folder-trust dialog by key presses (:173-178), and `.repo.git/info/exclude` entries so
+  `gt done` succeeds (:180-183); plus a bd prefix rename, "a required step after every `gt rig add`" (:195-196). The spike's own
+  verdict: "workable for a landing but not turn-key" (:222).
+- Standalone is stuck on bd 1.0.4: `gt install` fails with bd 1.3.1 and 1.2.2, tracked upstream as gastown#4789
+  (gas-install-findings.md:17-19), while Gas City tests 1.3.1 (:16).
+- Upstream signals a successor: "Gas Town is being succeeded by Gas City" (gas-integration-surfaces.md:81-82, citing gastown
+  `docs/agent-provider-integration.md:541`); last gastown commit in the clone 2026-07-23 (:82-83).
+
+**Consequences.** (1) bw-n4c's scope is amended (see its description): pack first; standalone adapter deferred with the triggers
+below. (2) The pack route inherits bw-hs8's dependencies (bw-puhq cross-store bridge, bw-gesb). (3) The pack-aware agent-naming layer
+is filed as its own bead under bw-n4c rather than folded into bw-hs8, since it is Gastown-pack-specific. (4) bw-n4c.2
+(upstream issues and shim/pre-trust decisions) stays open but now serves the deferred standalone adapter. (5) The docs/design pages
+that said Gas Town "must be turn-key for existing Gas Town users" now say so only for the pack until the adapter exists.
+
+**Not established.** Nobody has run the Gastown pack on a Gas City in this project: the install spikes covered standalone `gt` and
+stock Gas City only. Whether a Gastown-pack city is distinguishable from a plain city by API is "not read"
+(gas-integration-surfaces.md:125-126). So "pack first" rests on the supervisor API being verified for stock Gas City, not on a pack
+run; the naming-layer bead must start there.
+
+**What would change this decision (revisit triggers).** Any of: (a) upstream fixes land (gastown#4789, the `mol bond` data-dir
+bug, prefix handling, trust and `gt done` issues, as tracked by bw-n4c.2); (b) standalone-`gt` users turn out to be most of the
+intended audience; (c) a gt release makes bd 1.3.1 workable. Any of these reopens a standalone adapter (a CLI adapter over `gt`
+JSON where it exists, plus `bd` reads through the town's Dolt, per gas-integration-surfaces.md:113-114).
