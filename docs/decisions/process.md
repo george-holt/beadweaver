@@ -1246,11 +1246,11 @@ The fixture is a second copy of the bw-demo baseline: it does not follow edits m
 **Tests:** `scripts/demo-workspace.test.js` (fresh, seeded, unique per call, cleanup, no runner defaults to the shared
 workspace or a fixed port), `scripts/demo-lock.test.js`.
 
-## Auto mode for dispatched sessions: recommendation is to stay on `manual`; the read-only allowlist is not needed (2026-10-10, bw-dejk) — PROPOSED, for the human to decide
+## Auto mode for dispatched sessions: recommendation is to stay on `manual`; the read-only allowlist is not needed (2026-10-10, bw-dejk) — SUPERSEDED by the human's terminal decision (bw-zfkb)
 
 **Would reverse** the "`manual`, not `dontAsk`" choice of bw-pcvv ([above](#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv))
 and bw-qjxw.1: that choice keeps every action that is neither allowed nor denied an *ask* that reaches the human through
-`mcp__bw__approve`. **Status: proposed. Nothing in `src/` changed.** The evidence is in
+`mcp__bw__approve`. **Status: superseded (see Resolution). Nothing in `src/` changed.** The evidence is in
 [clean-install.md section 4](../design/clean-install.md#auto-mode-evaluation-bw-dejk-2026-10-10).
 
 **Question.** The human asked (2026-10-08) for "the same behavior as Auto mode" for dispatched sessions, because
@@ -1302,3 +1302,5 @@ prohibitions, red-first tests for both, and a `conventions.md` permissions-secti
 (`run.js --auto`; a scenario's `autoMode` merges into the isolation file).
 
 **Tests:** `scripts/clean-install/scenarios.test.js` (ids R1 to R5 registered); the runs themselves are the evidence.
+
+**Resolution (2026-10-10, human, recorded on bw-dejk).** Neither option was adopted: manual asks too much and headless auto is permissive and never escalates a refusal to the human, so dispatched sessions move to visible interactive terminals (epic bw-zfkb; bw-zfkb.1 decides the interactive permission mode). The allowlist and auto-mode criteria of bw-dejk (B, 1, 4, 5) are superseded by that epic and were not implemented; the evaluation above is bw-dejk's deliverable. The bw-pcvv decision stands for the headless path until bw-zfkb replaces it.
