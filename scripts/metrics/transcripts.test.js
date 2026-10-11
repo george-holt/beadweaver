@@ -123,3 +123,17 @@ test('unparseable lines are skipped, not fatal', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('permission stalls: prompt and rejection results count, hook denials do not, and are counted apart', () => {
+  const [w] = readSession(fx('stalls.jsonl'));
+  assert.equal(w.beadId, 'bw-eeee');
+  assert.equal(w.permissionStalls, 2); // "requested permissions ... haven't granted" and "user doesn't want to take this action"
+  assert.equal(w.hookDenials, 1); // the hook denial whose reason mentions "Permission to use" is a denial only
+  assert.equal(readSession(fx('edge.jsonl'))[0].permissionStalls, 1); // toolDenialKind "user" without the stock wording
+  assert.equal(readSession(fx('single.jsonl'))[0].permissionStalls, 0);
+});
+
+test('preTurns: human turns since the previous window closed (or session start), excluding the opening /bead', () => {
+  assert.equal(readSession(fx('stalls.jsonl'))[0].preTurns, 2);
+  assert.deepEqual(readSession(fx('two.jsonl')).map((x) => x.preTurns), [0, 1]); // the typed turn between the release and the second claim
+});

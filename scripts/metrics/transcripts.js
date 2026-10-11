@@ -28,6 +28,19 @@ const ID = '([A-Za-z][A-Za-z0-9]*-[a-z0-9]+(?:\\.\\d+)*)';
 const OPENERS = ['bd-claim', 'bd-start'];
 const CLOSERS = ['bd-session-release', 'bd-submit', 'bd-merge', 'bd-abandon'];
 const SLASH = ['bead', 'bw-dispatch'];
+// A tool result the user or the permission layer stopped (not a hook denial): the session waits on a human.
+const STALL_TEXT = /requested permissions|haven't granted it yet|user doesn't want to take this action|Permission to use/;
+
+function isHookDenial(b) {
+  const t = typeof b.content === 'string' ? b.content : textOf(b.content);
+  return /^PreToolUse:\S+ hook error/.test(t);
+}
+
+function isPermissionStall(e, b) {
+  if (!b.is_error || isHookDenial(b)) return false;
+  const t = typeof b.content === 'string' ? b.content : textOf(b.content);
+  return e.toolDenialKind === 'user' || STALL_TEXT.test(t);
+}
 
 function blocks(content) {
   return Array.isArray(content) ? content : [];
@@ -102,11 +115,15 @@ function readSession(file) {
   const open = []; // stack: events go to the most recently opened window
   const seenMsg = new Map(); // message id -> window that already counted it
   const snapshots = []; // {idx, total}
+  const humanIdx = []; // entries that were human turns and opened nothing
+  let mark = -1; // last window open or close: turns after it and before the next open are that window's pre-turns
   let firstUsageIdx = Infinity;
 
   const openWindow = (beadId, openedBy, idx, ts) => {
     if (open.some((w) => w.beadId === beadId)) return;
-    const w = { sessionId, beadId, openedBy, closedBy: 'session-end', _start: idx, _end: idx, _firstTs: ts, _lastTs: ts, humanTurns: 0, hookDenials: 0, tokens: {} };
+    const w = { sessionId, beadId, openedBy, closedBy: 'session-end', _start: idx, _end: idx, _firstTs: ts, _lastTs: ts, humanTurns: 0, preTurns: 0, hookDenials: 0, permissionStalls: 0, tokens: {} };
+    w.preTurns = open.length ? 0 : humanIdx.filter((i) => i > mark).length;
+    mark = idx;
     windows.push(w);
     open.push(w);
   };
@@ -117,6 +134,7 @@ function readSession(file) {
     w.closedBy = by;
     w._end = idx;
     w._lastTs = ts;
+    mark = idx;
   };
 
   entries.forEach((e, idx) => {
@@ -138,9 +156,11 @@ function readSession(file) {
         openWindow(inv.beadId, inv.skill, idx, ts);
         return;
       }
+      if (isHumanTurn(e)) humanIdx.push(idx);
       if (cur && isHumanTurn(e)) cur.humanTurns++;
       if (cur) {
         for (const b of blocks(e.message && e.message.content)) {
+          if (b && b.type === 'tool_result' && isPermissionStall(e, b)) cur.permissionStalls++;
           if (b && b.type === 'tool_result' && b.is_error && typeof b.content === 'string' && /^PreToolUse:\S+ hook error/.test(b.content)) cur.hookDenials++;
           else if (b && b.type === 'tool_result' && b.is_error && Array.isArray(b.content)) {
             const t = textOf(b.content);
@@ -205,7 +225,9 @@ function readSession(file) {
     endTs: Number.isNaN(w._lastTs) ? null : new Date(w._lastTs).toISOString(),
     wallMs: Number.isNaN(w._firstTs) || Number.isNaN(w._lastTs) ? null : w._lastTs - w._firstTs,
     humanTurns: w.humanTurns,
+    preTurns: w.preTurns,
     hookDenials: w.hookDenials,
+    permissionStalls: w.permissionStalls,
     tokens: w.tokens,
     costUSD: w.costUSD,
     costBasis: w.costBasis,
@@ -221,10 +243,12 @@ function readFiles(files) {
 function byBead(windows) {
   const m = new Map();
   for (const w of windows) {
-    const b = m.get(w.beadId) || { beadId: w.beadId, windows: 0, humanTurns: 0, hookDenials: 0, wallMs: 0, costUSD: 0, approximate: false };
+    const b = m.get(w.beadId) || { beadId: w.beadId, windows: 0, humanTurns: 0, preTurns: 0, hookDenials: 0, permissionStalls: 0, wallMs: 0, costUSD: 0, approximate: false };
     b.windows++;
     b.humanTurns += w.humanTurns;
+    b.preTurns += w.preTurns;
     b.hookDenials += w.hookDenials;
+    b.permissionStalls += w.permissionStalls;
     b.wallMs += w.wallMs || 0;
     b.costUSD += w.costUSD || 0;
     if (w.costBasis !== 'exact') b.approximate = true;

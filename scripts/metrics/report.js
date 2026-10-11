@@ -20,6 +20,15 @@
  * Hours: from the sling event (dispatched) or started_at to the first state:needs-merge event, and to
  * closed_at; medians. A column with nothing to compute from prints "no data"; a "~" after a cost marks
  * an approximate transcript split.
+ *
+ * bw-vayz.7 additions. Attempts (per landed bead) = 1 + dispatch_retry_count + the larger of releases and
+ * extra claim sessions (windows - 1); dispatched averages over all landed beads, manual over those with
+ * windows. Reset causes: failure_reason metadata of landed dispatched beads bucketed rebase / push / rerun
+ * / other (the text is never printed). Stalls = tool results the user or permission layer stopped
+ * (permission prompt, user rejection; not hook denials), from transcripts, per bead with windows.
+ * Manual touches = human turns inside the window plus those since the previous window closed (or session
+ * start) before the claim. Zero-turn = share of windows with no human turn in or before them. Besides the
+ * weekly table, "by path" sums all weeks and "dispatched beads" lists every dispatched bead by id.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -30,7 +39,18 @@ const { readFiles } = require('./transcripts.js');
 const EVENT_PREFIX = 'bw-event ';
 const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state']);
 const NO_DATA = 'no data';
-const COLUMNS = ['week', 'path', 'landed', 'touches/bead', 'unprompted', 'stuck', 'releases', 'land rate', 'verify fails', 'h to ready', 'h to closed', 'denials/bead', 'cost/bead'];
+const COLUMNS = ['week', 'path', 'landed', 'touches/bead', 'unprompted', 'stuck', 'releases', 'attempts/bead', 'land rate', 'verify fails', 'h to ready', 'h to closed', 'denials/bead', 'stalls/bead', 'zero-turn', 'cost/bead'];
+const PATH_COLUMNS = ['path', 'landed', 'attempts/bead', 'stalls/bead', 'denials/bead', 'zero-turn', 'touches/bead', 'reset causes'];
+const BEAD_COLUMNS = ['bead', 'landed', 'attempts', 'retries', 'releases', 'stalls', 'denials', 'human turns'];
+
+/** Bucket of a failure_reason (free text, never printed): what kind of reset it records. */
+function causeOf(reason) {
+  const t = String(reason || '').toLowerCase();
+  if (t.includes('rebase')) return 'rebase';
+  if (t.includes('push')) return 'push';
+  if (/re-?run|verif|test/.test(t)) return 'rerun';
+  return 'other';
+}
 
 /** The event a comment carries, or undefined (same rules as parseEvent in src/dispatch/events.ts). */
 function parseEvent(text) {
@@ -79,7 +99,17 @@ function analyse(bead, comments, wins) {
   const ready = events.find((e) => e.kind === 'state' && e.to === 'needs-merge');
   const when = landed ? bead.closed_at : (sling && sling.at) || bead.started_at || bead.created_at;
   const costed = wins.filter((w) => typeof w.costUSD === 'number');
+  const releases = wins.filter((w) => w.closedBy === 'bd-session-release').length;
+  const retries = Number(meta.dispatch_retry_count) || 0;
   return {
+    id: bead.id,
+    retries,
+    attempts: 1 + retries + Math.max(releases, wins.length - 1, 0),
+    cause: meta.failure_reason ? causeOf(meta.failure_reason) : null,
+    stalls: sum(wins.map((w) => w.permissionStalls || 0)),
+    preTurns: sum(wins.map((w) => w.preTurns || 0)),
+    windows: wins.length,
+    zeroWindows: wins.filter((w) => w.humanTurns + (w.preTurns || 0) === 0).length,
     dispatched,
     landed,
     week: when ? isoWeek(when) : null,
@@ -87,7 +117,7 @@ function analyse(bead, comments, wins) {
     hasWins: wins.length > 0,
     humanTurns: sum(wins.map((w) => w.humanTurns)),
     denials: sum(wins.map((w) => w.hookDenials)),
-    releases: wins.filter((w) => w.closedBy === 'bd-session-release').length,
+    releases,
     cost: costed.length ? sum(costed.map((w) => w.costUSD)) : null,
     approx: costed.some((w) => w.costBasis !== 'exact'),
     hToReady: ready && !Number.isNaN(start) ? (ms(ready.at) - start) / 3600000 : null,
@@ -105,7 +135,7 @@ function summarise(week, pathName, items) {
   const unprompted = verbs.filter((e) => e.prompted === false).length;
 
   let touches = null;
-  if (!disp) touches = withWins.length ? sum(withWins.map((i) => i.humanTurns)) / withWins.length : null;
+  if (!disp) touches = withWins.length ? sum(withWins.map((i) => i.humanTurns + i.preTurns)) / withWins.length : null;
   else if (hasEvents) touches = (verbs.length + sum(withWins.map((i) => i.humanTurns))) / landed.length;
 
   const fails = {};
@@ -113,6 +143,12 @@ function summarise(week, pathName, items) {
   const failText = Object.keys(fails).sort().map((n) => `${n}:${fails[n]}`).join(' ');
   const costed = withWins.filter((i) => i.cost !== null);
   const cost = mean(costed.map((i) => i.cost));
+  // attempts: dispatched beads carry retry metadata whether or not a transcript exists; manual ones only have windows
+  const attempts = mean((disp ? landed : withWins).map((i) => i.attempts));
+  const windowCount = sum(withWins.map((i) => i.windows));
+  const causes = {};
+  for (const i of landed) if (i.cause) causes[i.cause] = (causes[i.cause] || 0) + 1;
+  const causeText = Object.keys(causes).sort().map((c) => `${c}:${causes[c]}`).join(' ');
 
   return {
     week,
@@ -122,11 +158,15 @@ function summarise(week, pathName, items) {
     unprompted: disp && hasEvents ? String(unprompted) : NO_DATA,
     stuck: disp && hasEvents ? String(unprompted + evs.filter((e) => e.kind === 'reconcile').length) : NO_DATA,
     releases: withWins.length ? String(sum(landed.map((i) => i.releases))) : NO_DATA,
+    'attempts/bead': fixed(attempts, 1),
     'land rate': disp ? `${Math.round((100 * landed.length) / items.length)}%` : NO_DATA,
     'verify fails': disp && evs.some((e) => e.kind === 'verify') ? failText || 'none' : NO_DATA,
     'h to ready': fixed(median(landed.map((i) => i.hToReady).filter((n) => n !== null)), 1),
     'h to closed': fixed(median(landed.map((i) => i.hToClosed).filter((n) => n !== null)), 1),
     'denials/bead': fixed(mean(withWins.map((i) => i.denials)), 1),
+    'stalls/bead': fixed(mean(withWins.map((i) => i.stalls)), 1),
+    'zero-turn': windowCount ? `${Math.round((100 * sum(withWins.map((i) => i.zeroWindows))) / windowCount)}%` : NO_DATA,
+    'reset causes': disp ? causeText || 'none' : NO_DATA,
     'cost/bead': cost === null ? NO_DATA : cost.toFixed(2) + (costed.some((i) => i.approx) ? '~' : ''),
   };
 }
@@ -144,8 +184,29 @@ function report({ beads, comments = {}, windows = [] }) {
   }
   const rows = [...groups.keys()].sort().map((k) => summarise(...k.split('\t'), groups.get(k)));
   if (!rows.length) return 'no beads\n';
-  const width = COLUMNS.map((c) => Math.max(c.length, ...rows.map((r) => r[c].length)));
-  const line = (get) => COLUMNS.map((c, i) => get(c).padEnd(width[i])).join('  ').trimEnd();
+
+  const byPath = ['manual', 'dispatched']
+    .map((p) => [p, [...groups.entries()].filter(([k]) => k.endsWith('\t' + p)).flatMap(([, v]) => v)])
+    .filter(([, items]) => items.length)
+    .map(([p, items]) => summarise('all', p, items));
+  const perBead = [...groups.values()]
+    .flat()
+    .filter((a) => a.dispatched)
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((a) => ({ bead: a.id, landed: a.landed ? 'yes' : 'no', attempts: String(a.attempts), retries: String(a.retries), releases: String(a.releases), stalls: String(a.stalls), denials: String(a.denials), 'human turns': String(a.humanTurns) }));
+
+  return [
+    render(COLUMNS, rows),
+    'by path, all weeks',
+    render(PATH_COLUMNS, byPath),
+    'dispatched beads',
+    render(BEAD_COLUMNS, perBead),
+  ].join('\n');
+}
+
+function render(columns, rows) {
+  const width = columns.map((c) => Math.max(c.length, ...rows.map((r) => r[c].length)));
+  const line = (get) => columns.map((c, i) => get(c).padEnd(width[i])).join('  ').trimEnd();
   return [line((c) => c), ...rows.map((r) => line((c) => r[c]))].join('\n') + '\n';
 }
 

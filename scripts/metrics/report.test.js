@@ -7,7 +7,7 @@ const { readFiles } = require('./transcripts.js');
 const { report, parseEvent, isoWeek } = require('./report.js');
 
 const fx = (n) => path.join(__dirname, 'fixtures', n);
-const windows = () => readFiles(['single', 'two', 'resume1', 'resume2'].map((n) => fx(n + '.jsonl')));
+const windows = () => readFiles(['single', 'two', 'resume1', 'resume2', 'stalls'].map((n) => fx(n + '.jsonl')));
 
 const ev = (o) => 'bw-event ' + JSON.stringify({ v: 1, ...o });
 const bead = (id, extra) => ({ id, title: 'SECRET-TITLE', description: 'SECRET-DESC', status: 'closed', metadata: {}, comment_count: 0, ...extra });
@@ -16,7 +16,8 @@ const store = () => ({
   beads: [
     bead('bw-aaaa', { started_at: '2026-10-01T09:00:00Z', closed_at: '2026-10-01T10:00:00Z' }),
     bead('bw-dddd', { started_at: '2026-10-01T08:00:00Z', closed_at: '2026-10-01T11:00:00Z' }),
-    bead('bw-bbbb', { started_at: '2026-10-01T10:00:00Z', closed_at: '2026-10-02T12:00:00Z', metadata: { dispatch_sling: '{}' }, comment_count: 7 }),
+    bead('bw-bbbb', { started_at: '2026-10-01T10:00:00Z', closed_at: '2026-10-02T12:00:00Z', metadata: { dispatch_sling: '{}', dispatch_retry_count: '2' }, comment_count: 7 }),
+    bead('bw-eeee', { started_at: '2026-10-12T09:00:00Z', closed_at: '2026-10-12T10:00:00Z', metadata: { dispatch_session: 's', dispatch_retry_count: '0', failure_reason: 'rebase onto main failed' } }),
     bead('bw-cccc', { status: 'in_progress', started_at: '2026-10-01T10:00:00Z', closed_at: undefined, metadata: { dispatch_session: 's' }, comment_count: 1 }),
   ],
   comments: {
@@ -65,6 +66,7 @@ test('both paths side by side, one row each per ISO week', () => {
     {
       week: '2026-W40', path: 'manual', landed: '2', 'touches/bead': '2.0', unprompted: 'no data', stuck: 'no data', releases: '1', 'land rate': 'no data',
       'verify fails': 'no data', 'h to ready': 'no data', 'h to closed': '2.0', 'denials/bead': '1.0', 'cost/bead': '1.40',
+      'attempts/bead': '1.5', 'stalls/bead': '0.0', 'zero-turn': '0%',
     },
   );
   assert.deepEqual(
@@ -72,6 +74,7 @@ test('both paths side by side, one row each per ISO week', () => {
     {
       week: '2026-W40', path: 'dispatched', landed: '1', 'touches/bead': '4.0', unprompted: '1', stuck: '2', releases: '1', 'land rate': '50%',
       'verify fails': 'tests:1', 'h to ready': '2.0', 'h to closed': '26.0', 'denials/bead': '1.0', 'cost/bead': '2.00',
+      'attempts/bead': '4.0', 'stalls/bead': '0.0', 'zero-turn': '0%',
     },
   );
 });
@@ -100,4 +103,57 @@ test('a bead with no transcript window has no cost, not zero', () => {
   assert.equal(m['cost/bead'], 'no data');
   assert.equal(m['denials/bead'], 'no data');
   assert.equal(m['touches/bead'], 'no data');
+});
+
+const section = (text, head) => {
+  const lines = text.split(/\r?\n/);
+  const i = lines.findIndex((l) => l.trim().startsWith(head));
+  const cells = (l) => l.trim().split(/\s{2,}/);
+  const names = cells(lines[i]);
+  const rows = [];
+  for (let j = i + 1; j < lines.length && lines[j].trim(); j++) rows.push(Object.fromEntries(cells(lines[j]).map((c, k) => [names[k], c])));
+  return rows;
+};
+const w42 = (out) => table(out).find((r) => r.week === '2026-W42');
+
+test('attempts per landed bead: 1 + dispatch_retry_count + the larger of releases and extra claim sessions', () => {
+  const out = report({ ...store(), windows: windows() });
+  assert.equal(row(out, 'manual')['attempts/bead'], '1.5'); // aaaa 1; dddd 2 (released once, resumed in a second session)
+  assert.equal(row(out, 'dispatched')['attempts/bead'], '4.0'); // bbbb: 1 + 2 retries + 1 release
+  assert.equal(w42(out)['attempts/bead'], '1.0'); // eeee: no retries, no release
+});
+
+test('permission stalls per bead and the zero-turn share of windows', () => {
+  const out = report({ ...store(), windows: windows() });
+  assert.equal(w42(out)['stalls/bead'], '2.0'); // eeee: a permission prompt and a user rejection; its hook denial is not a stall
+  assert.equal(row(out, 'manual')['stalls/bead'], '0.0');
+  assert.equal(row(out, 'manual')['zero-turn'], '0%'); // aaaa and dddd windows all carry human turns
+  assert.equal(w42(out)['zero-turn'], '0%'); // eeee has two pre-turns and no in-window turn: not zero
+});
+
+test('manual touches include the human turns before the claim, since the previous close', () => {
+  const out = report({ beads: [bead('bw-eeee', { started_at: '2026-10-02T09:00:00Z', closed_at: '2026-10-02T10:00:00Z' })], comments: {}, windows: windows() });
+  assert.equal(row(out, 'manual')['touches/bead'], '2.0'); // 0 in the window + 2 before the /bead
+});
+
+test('by-path summary and per-bead dispatched table, keyed by bead', () => {
+  const out = report({ ...store(), windows: windows() });
+  const paths = section(out, 'path  ');
+  const disp = paths.find((r) => r.path === 'dispatched');
+  assert.equal(disp.landed, '2');
+  assert.equal(disp['attempts/bead'], '2.5');
+  assert.equal(disp['stalls/bead'], '1.0'); // bbbb 0, eeee 2
+  assert.equal(disp['reset causes'], 'rebase:1');
+  assert.equal(paths.find((r) => r.path === 'manual').landed, '2');
+  const beads = section(out, 'bead  ');
+  assert.deepEqual(beads.map((r) => r.bead), ['bw-bbbb', 'bw-cccc', 'bw-eeee']);
+  assert.deepEqual({ ...beads[0] }, { bead: 'bw-bbbb', landed: 'yes', attempts: '4', retries: '2', releases: '1', stalls: '0', denials: '1', 'human turns': '2' });
+  assert.equal(beads[1].landed, 'no');
+});
+
+test('reset causes bucket failure_reason into rebase, push, rerun, other and never print the text', () => {
+  const mk = (id, reason) => bead(id, { started_at: '2026-10-03T09:00:00Z', closed_at: '2026-10-03T10:00:00Z', metadata: { dispatch_sling: '{}', failure_reason: reason } });
+  const out = report({ beads: [mk('bw-ffff', 'SECRET git push rejected'), mk('bw-gggg', 'SECRET rebase conflict'), mk('bw-hhhh', 'SECRET gibberish'), mk('bw-jjjj', 'SECRET verify rerun needed')], comments: {}, windows: [] });
+  assert.equal(section(out, 'path  ').find((r) => r.path === 'dispatched')['reset causes'], 'other:1 push:1 rebase:1 rerun:1');
+  assert.ok(!/SECRET/.test(out));
 });
