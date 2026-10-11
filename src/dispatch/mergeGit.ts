@@ -38,6 +38,8 @@ function run(cwd: string, args: string[]): Promise<GitResult> {
   });
 }
 
+const exists = (p: string): Promise<boolean> => fs.stat(p).then(() => true, () => false);
+
 /** @param cwd any directory in the repository (the main checkout or a bead worktree) */
 export function gitMergeGit(cwd: string, mainRef = 'main'): MergeGit {
   const isAncestor = async (a: string, b: string) => (await run(cwd, ['merge-base', '--is-ancestor', a, b])).code === 0;
@@ -134,8 +136,11 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
       return (await run(repo, ['merge-base', '--is-ancestor', commit, mainRef])).code === 0;
     },
 
+    // A folder without its own `.git` link is not a worktree but what a failed removal left behind (git
+    // dropped the worktree, a locked file kept the rest, bw-ezvg). git run there would walk up to the main
+    // checkout, so it is neither dirty nor removable by git: it is deleted as plain files.
     async worktreeDirty(dir) {
-      if (!(await fs.stat(dir).then(() => true, () => false))) {
+      if (!(await exists(path.join(dir, '.git')))) {
         return false;
       }
       const status = await run(dir, ['status', '--porcelain', '--untracked-files=all']);
@@ -143,8 +148,11 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
     },
 
     async removeWorktree(dir) {
-      if (await fs.stat(dir).then(() => true, () => false)) {
+      if (await exists(path.join(dir, '.git'))) {
         await must(repo, ['worktree', 'remove', '--force', dir]);
+      }
+      if (await exists(dir)) {
+        await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       }
       await run(repo, ['worktree', 'prune']);
     },

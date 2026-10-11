@@ -369,5 +369,21 @@ suite('MergeQueue (scratch repo + local bare origin)', function () {
       await q.retryCleanup(id);
       assert.deepStrictEqual((backend.all.get(id) as Issue).labels, []);
     });
+
+    test('an orphaned folder (git forgot the worktree, a lock kept the files) reads clean in a dirty main checkout and is removed (bw-ezvg)', async () => {
+      const { q, backend, wt, id } = await pendingBead('bw-h');
+      // what a locked file leaves behind on Windows: the .git link gone, the worktree pruned, the rest still on disk
+      fs.rmSync(path.join(wt, '.git'));
+      git(repo, 'worktree', 'prune');
+      fs.writeFileSync(path.join(repo, 'stray.txt'), 'untracked in the main checkout');
+      assert.ok(fs.existsSync(path.join(wt, `${id}.txt`)));
+
+      assert.deepStrictEqual(await q.cleanupFacts(backend.all.get(id) as Issue), { mergedOnMain: true, worktreeDirty: false });
+      await q.retryCleanup(id);
+      assert.strictEqual(fs.existsSync(wt), false);
+      assert.strictEqual(git(repo, 'branch', '--list', `bead/${id}`), '');
+      assert.deepStrictEqual((backend.all.get(id) as Issue).labels, []);
+      assert.ok(fs.existsSync(path.join(repo, 'stray.txt')), 'the main checkout is untouched');
+    });
   });
 });

@@ -1964,3 +1964,24 @@ to maintain for a comparison that is now decided).
 Revisit if: a colour-vision-deficiency or contrast complaint is raised about the orange/purple hues specifically
 (the yellow on-path glow and the red/green/blue state hues are a separate, settled question, not part of this
 decision).
+
+## A worktree folder without its own `.git` is a leftover: clean, and deleted as plain files (2026-10-11, bw-ezvg)
+
+**Context.** On Windows a locked file (seen: `.vscode-test\...\node_modules.asar`) makes the queue's
+`git worktree remove --force` drop the worktree from git while the folder stays on disk without its `.git` link.
+R3 (bw-rzuv.4) then never finished: `QueueGit.worktreeDirty` ran `git status` in that folder, git walked up to the
+main checkout, whose untracked files read as dirty, so R3 skipped for good; and `removeWorktree` would have failed
+anyway with "is not a working tree". Six merged beads sat with `dispatch-cleanup-pending` on 2026-10-11 and were
+cleaned by hand.
+
+**Chosen.** In `mergeGit.ts`, `worktreeDirty` and `removeWorktree` treat `<dir>/.git` as the test of "this folder is a
+worktree". Without it, the folder is not dirty and `removeWorktree` deletes it with `fs.rm` (5 retries); with it,
+behaviour is unchanged. A lock that outlasts the retries makes `retryCleanup` throw, the label stays, and a later
+tick finishes once the lock is gone.
+
+**Alternatives.** Compare `git rev-parse --show-toplevel` with the folder (rejected: Windows path case and slash
+normalisation for no extra safety). Retry the folder delete inside the first cleanup longer (rejected: does not fix a
+lock held for minutes, which is what was seen).
+
+**Residual.** A leftover folder can hold edits nothing can see once git has forgotten it; they are deleted. The bead
+was merged and its worktree already removed with `--force`, so this discards nothing the earlier step had not.
