@@ -247,7 +247,9 @@ again focuses it.
 It pulls from the shared `SnapshotSource` and re-renders on its `onDidChange`, so it shares the
 refresh button, the `.beads` watcher and the own-read quiet window (reading `bd` directly would
 re-trigger the watcher in a loop). No row
-click action yet; clicking an Issues *tree* item opens the bead panel (below).
+click action yet; clicking an Issues *tree* item selects it but does not open the bead panel
+(below) — that stays an explicit `beadweaver.openBead`, from the item's context menu or the
+Dispatch inspector's Open bead button (bw-cuzr).
 
 Session-Manager-style features (bw-1vx.9), modelled on Claude Code's Session Manager list:
 
@@ -268,8 +270,10 @@ User-defined groups are `bw-1vx.10`.
 
 ## Bead panel (bw-1vx.5)
 
-Clicking an issue in the Issues tree runs `beadweaver.openBead <id>` (hidden from the palette; it
-needs an id). [src/views/beadPanel.ts](../../src/views/beadPanel.ts) opens one editor tab per bead
+`beadweaver.openBead <id>` (hidden from the palette; it needs an id) opens it — from an item's
+context menu in the Issues tree and the Dispatch trees (Queue, Sessions, Epics, Needs you), or
+from the Dispatch panel's inspector; a plain click only selects (bw-cuzr).
+[src/views/beadPanel.ts](../../src/views/beadPanel.ts) opens one editor tab per bead
 (a second open focuses it), reads it with `backend.show(id)` and re-reads on the provider's
 `onDidChangeTreeData`. [src/views/beadPanelHtml.ts](../../src/views/beadPanelHtml.ts) renders a
 page (CSP `default-src 'none'`, every value through `esc`; its one nonce-tagged script is the Ctrl+wheel zoom and posts nothing to the host): status line, dispatch

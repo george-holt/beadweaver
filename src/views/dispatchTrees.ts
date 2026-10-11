@@ -42,7 +42,6 @@ export class DispatchTreeProvider implements vscode.TreeDataProvider<TreeNode>, 
     if (node.icon) {
       item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
     }
-    item.command = { command: 'beadweaver.openBead', title: 'Open Bead', arguments: [node.id] };
     return item;
   }
 
@@ -126,7 +125,6 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     if (node.icon) {
       item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
     }
-    item.command = { command: 'beadweaver.openBead', title: 'Open Bead', arguments: [node.id] };
     return item;
   }
 
@@ -211,9 +209,9 @@ export class NeedsYouTreeProvider implements vscode.TreeDataProvider<NeedsYouTre
     item.tooltip = node.tooltip;
     item.contextValue = node.contextValue;
     item.iconPath = new vscode.ThemeIcon(node.icon ?? 'circle-outline', node.color ? new vscode.ThemeColor(node.color) : undefined);
-    item.command = 'ask' in node
-      ? { command: 'beadweaver.answerAsk', title: 'Answer', arguments: [node.ask.beadId, node.ask.toolUseId] }
-      : { command: 'beadweaver.openBead', title: 'Open Bead', arguments: [node.id] };
+    if ('ask' in node) {
+      item.command = { command: 'beadweaver.answerAsk', title: 'Answer', arguments: [node.ask.beadId, node.ask.toolUseId] };
+    }
     return item;
   }
 

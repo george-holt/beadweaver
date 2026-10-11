@@ -84,7 +84,6 @@ export class IssuesTreeProvider implements vscode.TreeDataProvider<IssueNode> {
         item.tooltip = `${issue.id}: ${issue.title}\n${issue.status} · P${issue.priority} · ${issue.issueType}`;
         // Distinguishes closed from open for package.json's `when` clauses (e.g. hiding Close Issue on a closed issue).
         item.contextValue = issue.status === 'closed' ? 'issue.closed' : 'issue.open';
-        item.command = { command: 'beadweaver.openBead', title: 'Open Bead', arguments: [issue.id] };
         return item;
       }
       case 'message':

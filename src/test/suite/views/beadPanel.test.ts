@@ -74,10 +74,9 @@ suite('BeadPanel', () => {
 });
 
 suite('issue tree click', () => {
-  test('an issue item opens the bead panel for its id', () => {
+  test('an issue item has no default click command; opening is explicit (context menu / inspector)', () => {
     const p = new IssuesTreeProvider(new SnapshotSource(() => undefined));
     const item = p.getTreeItem({ kind: 'issue', issue: issue('bw-3') });
-    assert.deepStrictEqual(item.command?.arguments, ['bw-3']);
-    assert.strictEqual(item.command?.command, 'beadweaver.openBead');
+    assert.strictEqual(item.command, undefined);
   });
 });
