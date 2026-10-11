@@ -601,6 +601,14 @@ The slot planner (bw-bhmc.9) is built, in its own editor-tab view since bw-ywxu 
 Add/Remove, and Sling N through `DispatchActions.slingBatch` with per-bead reporting
 ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
 [decision](../decisions/product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)).
+**Built (bw-fuzw): Sling Epic…** (`beadweaver.slingEpic`, an inline action on an epic in the Epics view and in the
+command palette) slings every open child of the epic that is work (not an epic or decision) and not already
+dispatched, from a fresh `bd list`, blockers first (`epicSlingIds`, `src/dispatch/epicSling.ts`); a child whose
+blockers are open is queued behind them ([wait reason `blocked`](conventions.md#wait-queue-bw-hjrn3)) and the wait
+queue starts it once they close, so the stack runs wave by wave with no further sling. Each bead still stops at Ready
+to merge for the human's Merge, which is what closes it and frees the next wave. It is Gas Town's convoy stage +
+launch with the Deacon's feed folded into the wait queue; there is no auto-merge. The queued bead's reason reads
+"Slung: waiting for its blockers to close".
 *(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
 The sidebar strip (under the Views tree), the first-run walkthrough and `repository.path` are built (bw-bhmc.11)
 ([architecture.md](architecture.md#sidebar-strip-first-run-walkthrough-and-repositorypath-bw-bhmc11)).

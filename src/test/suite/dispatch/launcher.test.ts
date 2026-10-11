@@ -32,8 +32,10 @@ class FakeBackend implements LauncherBackend {
     await new Promise((r) => setImmediate(r));
     return JSON.parse(JSON.stringify(v));
   }
+  /** Like `bd ready`: open, and no `blocks` dep on a bead that is not closed. */
   ready() {
-    return this.tick(this.beads.filter((b) => b.status === 'open'));
+    const blocked = (b: Issue) => b.dependencies.some((d) => d.type === 'blocks' && this.beads.some((x) => x.id === d.dependsOnId && x.status !== 'closed'));
+    return this.tick(this.beads.filter((b) => b.status === 'open' && !blocked(b)));
   }
   list() {
     return this.tick(this.beads);
@@ -410,6 +412,42 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(await launcher.launch('bw-zzz')), 'not-ready');
     assert.deepStrictEqual(backend.writes, []);
     assert.deepStrictEqual(terminals.started, []);
+  });
+
+  suite('a blocked bead is queued behind its blockers (bw-fuzw)', () => {
+    const blockedOn = (...ids: string[]) => ids.map((dependsOnId) => ({ dependsOnId, type: 'blocks' }));
+
+    test('queues it as dispatch-queued, in_progress, wait reason blocked, with a sling record; no workspace or session', async () => {
+      const { backend, terminals, workspaces, launcher } = setup([bead('bw-x'), bead('bw-a', { dependencies: blockedOn('bw-x') })]);
+      const result = await launcher.launch('bw-a', { rank: 4 });
+      assert.deepStrictEqual(result, { launched: true, queued: true });
+      const b = backend.beads.find((x) => x.id === 'bw-a')!;
+      assert.strictEqual(b.status, 'in_progress');
+      assert.deepStrictEqual(b.labels, ['dispatch-queued']);
+      assert.strictEqual(b.metadata?.dispatch_wait_reason, 'blocked');
+      assert.strictEqual(decodeSling(b.metadata?.[META_SLING] as string)?.rank, 4);
+      assert.deepStrictEqual(workspaces.ensured, []);
+      assert.deepStrictEqual(terminals.started, []);
+    });
+
+    test('blocked wins over the cap: the reason recorded is blocked, not sessions', async () => {
+      const running = bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] });
+      const { backend, launcher } = setup([running, bead('bw-x'), bead('bw-a', { dependencies: blockedOn('bw-x') })], 1);
+      assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true, queued: true });
+      assert.strictEqual(backend.beads.find((x) => x.id === 'bw-a')!.metadata?.dispatch_wait_reason, 'blocked');
+    });
+
+    test('a blocked bead that is also ineligible is refused as ineligible, writing nothing', async () => {
+      const { backend, launcher } = setup([bead('bw-x'), bead('bw-a', { acceptanceCriteria: '', dependencies: blockedOn('bw-x') })]);
+      assert.strictEqual(reason(await launcher.launch('bw-a')), 'ineligible');
+      assert.deepStrictEqual(backend.writes, []);
+    });
+
+    test('a blocked bead already carrying a dispatch label is refused, not queued twice', async () => {
+      const { backend, launcher } = setup([bead('bw-x'), bead('bw-a', { labels: ['dispatch-queued'], dependencies: blockedOn('bw-x') })]);
+      assert.strictEqual((await launcher.launch('bw-a')).launched, false);
+      assert.deepStrictEqual(backend.writes, []);
+    });
   });
 
   test('queues, rather than refusing, when running sessions are at the cap (bw-hjrn.3)', async () => {
@@ -935,6 +973,26 @@ suite('Launcher.startQueued (bw-hjrn.3)', () => {
     assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: false, reason: 'cap', message: '1 of 1 sessions already running (beadweaver.lite.maxSessions)' });
     assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-a')!.labels, ['dispatch-queued']);
     assert.deepStrictEqual(terminals.started, []);
+  });
+
+  test('refuses while a blocking dep is still open, writing nothing (bw-fuzw)', async () => {
+    const { backend, terminals, launcher } = setup([bead('bw-x'), queued('bw-a', { dependencies: [{ dependsOnId: 'bw-x', type: 'blocks' }] })]);
+    const r = await launcher.startQueued('bw-a');
+    assert.deepStrictEqual(r, { started: false, reason: 'blocked', message: 'bw-a is still blocked by bw-x' });
+    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(terminals.started, []);
+  });
+
+  test('starts a formerly blocked bead once its blockers are closed (bw-fuzw)', async () => {
+    const { launcher } = setup([bead('bw-x', { status: 'closed' }), queued('bw-a', { dependencies: [{ dependsOnId: 'bw-x', type: 'blocks' }], metadata: { dispatch_wait_reason: 'blocked' } })]);
+    assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: true });
+  });
+
+  test('an unblocked bead left waiting by the cap has its wait reason moved from blocked to sessions (bw-fuzw)', async () => {
+    const running = bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] });
+    const { backend, launcher } = setup([running, queued('bw-a', { metadata: { dispatch_wait_reason: 'blocked' } })], 1);
+    assert.strictEqual((await launcher.startQueued('bw-a')).started, false);
+    assert.strictEqual(backend.beads.find((b) => b.id === 'bw-a')!.metadata?.dispatch_wait_reason, 'sessions');
   });
 
   test('a failed start rolls back to dispatch-queued, not to open, and rejects', async () => {

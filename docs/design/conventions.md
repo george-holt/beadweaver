@@ -66,7 +66,7 @@ only when it is stuck or a decision is theirs
   blocks a session whose id equals it): a dispatched session never carries that tag, so manual `/bead`
   sessions and the Agent badge keep working unchanged. `dispatch_started_at` — ISO UTC time the dispatcher last started a session on the bead, written by launch, relaunch, resume and retry before the session starts (and, for launch and resume, before the `dispatch-running` label: the model's start grace keys on it) (rolled back with a failed sling or start); R1 compares it with `handoff_at`. `dispatch_retry_count` — failed-check retries already spent (budget `beadweaver.lite.verifyRetries`, default 1;
   a session that reports itself blocked or asks a question is not retried; set to `0` by every sling). `dispatch_wait_reason` —
-  why a `dispatch-queued` bead is still waiting ([Wait queue](#wait-queue-bw-hjrn3)): `sessions` today (the session cap); stale
+  why a `dispatch-queued` bead is still waiting ([Wait queue](#wait-queue-bw-hjrn3)): `sessions` (the session cap) or `blocked` (slung behind open blockers, bw-fuzw); stale
   once the bead leaves `dispatch-queued`, so readers key off the label, not this metadata's absence. `dispatch_exit_code` and `dispatch_session_log` — the exit status of the bead's last background session process and the file its stdout/stderr was saved to (extension storage, `sessions/<bead>.log`); written at every session end before push and verify, cleared by a terminal end; verify's "no handoff written" reason and the Needs You *Failed* row (tooltip, *View Session Log*) read them ([decision](../decisions/process.md#a-background-sessions-output-is-saved-to-a-per-bead-log-and-its-exit-status-is-recorded-2026-10-09-bw-rdcs18-epic-bw-qygp)). `merged_commit` — the squash commit the merge queue
   put on `main`; "is merged" checks accept it as well as branch reachability.
 
@@ -226,7 +226,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   A rollback step that fails is named in the thrown error.
 - **Race guard:** launches run one at a time per extension host, and the re-read happens inside
   that queue immediately before the label write, so a second launch sees the first's label (held
-  state, cap count) — refused (not ready, ineligible) or queued (cap). Limit: two VS Code windows
+  state, cap count) — refused (not ready, ineligible) or queued (cap, or open blockers: bw-fuzw). Limit: two VS Code windows
   on one repo can still race between read and write; `bd` has no compare-and-set on labels.
 - **Takeover** (`beadweaver.takeOverBead`): needs a dispatch-* label. A bead waiting on the human (needs input,
   failed, ready to merge) needs no terminal; a `dispatch-running` bead needs a live session terminal (the extension
@@ -240,9 +240,9 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
 Built: `WaitQueue` in `src/dispatch/waitQueue.ts` (wired in `src/extension.ts`, called from the same snapshot-change
 hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
 
-- **Queuing a sling** writes, in order: metadata `dispatch_wait_reason` (`sessions` today — the only constraint this
-  bead enforces; a pool or a budget window is later work, same metadata key, values `pool:<name>`, `window:<resetISO>`,
-  `week:<resetISO>`), the `dispatch-queued` label, status `in_progress`, then [the sling record](#launch-and-takeover)
+- **Queuing a sling** writes, in order: metadata `dispatch_wait_reason` (`sessions` for the cap, `blocked` for a bead
+  slung behind open blockers — see below; a pool or a budget window is later work, same metadata key, values
+  `pool:<name>`, `window:<resetISO>`, `week:<resetISO>`), the `dispatch-queued` label, status `in_progress`, then [the sling record](#launch-and-takeover)
   as usual. The reason is stamped before the label for the same reason as `dispatch_started_at` before
   `dispatch-running` (bw-aakp): the label never shows with no reason to give. No workspace or session exists yet.
 - **Starting it**: on every snapshot change (the same hook that drives the merge queue), the wait queue reads the
@@ -257,6 +257,16 @@ hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
   slot to a sling made directly) or a throw leaves the bead queued and is reported, not fatal to the pass; like the
   merge queue, a call made while a pass is already running queues one trailing pass over the newest snapshot rather
   than overlapping it.
+- **Slung behind its blockers (bw-fuzw)**: a sling of an open, otherwise-eligible bead that is not ready only because
+  of open blocking deps (`blocks`, `conditional-blocks`, `waits-for`; never `parent-child`) is queued with reason
+  `blocked` instead of refused `not-ready`; blocked wins over the cap. A bead that is not open, unknown, already
+  carries a `dispatch-*` label, or is ineligible is still refused. The wait queue skips a still-blocked queued bead —
+  no launcher call, no report (it would repeat on every snapshot) — so an unblocked bead behind it takes the slot;
+  `startQueued` re-checks and refuses `blocked` while any blocker is open. A blocker missing from the list counts as
+  closed. Once unblocked, a bead still waiting on the cap has its reason rewritten to `sessions`. Nothing distinguishes
+  a blocker that will close on its own from one that never will (an open decision, a bead outside the stack): the bead
+  just waits, and joins Needs You past `waitAlertMinutes` like any queued bead. Sling epic
+  ([dispatch-views](dispatch-views.md)) is the batch form: this is what lets one sling run a whole stack.
 - **Holds no slot**: only `dispatch-running` and `dispatch-retrying` do, so a queued bead never counts against
   `beadweaver.lite.maxSessions`.
 - **Needs You, past a wait**: `beadweaver.dispatch.waitAlertMinutes` (default 120) is how long a bead may sit

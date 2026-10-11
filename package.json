@@ -167,6 +167,11 @@
         "icon": "$(target)"
       },
       {
+        "command": "beadweaver.slingEpic",
+        "title": "Beadweaver: Sling Epic…",
+        "icon": "$(run-all)"
+      },
+      {
         "command": "beadweaver.toggleRankingMode",
         "title": "Beadweaver: Toggle Ranking Mode",
         "icon": "$(list-ordered)"
@@ -701,6 +706,11 @@
           "command": "beadweaver.focusEpic",
           "when": "view == beadweaver.epics && viewItem == epic",
           "group": "inline@2"
+        },
+        {
+          "command": "beadweaver.slingEpic",
+          "when": "view == beadweaver.epics && viewItem == epic",
+          "group": "inline@3"
         },
         {
           "command": "beadweaver.setAsideBead",

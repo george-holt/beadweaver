@@ -124,6 +124,30 @@ suite('WaitQueue (bw-hjrn.3)', () => {
     assert.ok(!queue.busy());
   });
 
+  test('a still-blocked queued bead is skipped without calling the launcher or reporting it; an unblocked one behind it gets the slot (bw-fuzw)', async () => {
+    const blocker = bead('bw-x', { status: 'open', labels: [] });
+    const blocked = queued('bw-a', '2026-01-01T00:00:00Z', { dependencies: [{ dependsOnId: 'bw-x', type: 'blocks' }] });
+    const beads = [blocker, blocked, queued('bw-b', '2026-01-02T00:00:00Z')];
+    const launcher = new FakeLauncher(beads);
+    const reports: string[] = [];
+    const queue = new WaitQueue({ launcher, maxSessions: () => 1, report: (m) => reports.push(m) });
+    const outcomes = await queue.process(beads);
+    assert.deepStrictEqual(outcomes, [{ kind: 'started', id: 'bw-b' }]);
+    assert.deepStrictEqual(launcher.started, ['bw-b']);
+    assert.ok(!reports.some((r) => r.includes('bw-a')), `no report for the blocked bead: ${reports.join(' | ')}`);
+  });
+
+  test('a queued bead whose blocker has closed, or dropped out of the list, is started (bw-fuzw)', async () => {
+    const beads = [
+      bead('bw-x', { status: 'closed', labels: [] }),
+      queued('bw-a', '2026-01-01T00:00:00Z', { dependencies: [{ dependsOnId: 'bw-x', type: 'blocks' }] }),
+      queued('bw-b', '2026-01-02T00:00:00Z', { dependencies: [{ dependsOnId: 'bw-gone', type: 'blocks' }] }),
+    ];
+    const launcher = new FakeLauncher(beads);
+    const queue = new WaitQueue({ launcher, maxSessions: () => 2 });
+    assert.deepStrictEqual(await queue.process(beads), [{ kind: 'started', id: 'bw-a' }, { kind: 'started', id: 'bw-b' }]);
+  });
+
   test('closed beads are never started even if mislabelled', async () => {
     const beads = [queued('bw-a', '2026-01-01T00:00:00Z', { status: 'closed' })];
     const launcher = new FakeLauncher(beads);

@@ -218,6 +218,33 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         deps.refresh();
       }
     }),
+    reg('slingEpic', async (arg?: BeadArg) => {
+      const epicId = await pickEpic(arg, 'Sling which epic? Every open child is queued; each starts as its blockers close');
+      if (!epicId) {
+        return;
+      }
+      try {
+        const results = await actions.slingEpic(epicId);
+        if (results.length === 0) {
+          void vscode.window.showInformationMessage(`${epicId}: no open child to sling`);
+          return;
+        }
+        for (const r of results) {
+          if (!r.launched) {
+            void vscode.window.showWarningMessage(`Not slung ${r.id}: ${r.message}`);
+          } else if (r.recordError) {
+            void vscode.window.showWarningMessage(`Slung ${r.id}, but ${r.recordError}`);
+          }
+        }
+        const slung = results.filter((r) => r.launched);
+        const queued = slung.filter((r) => 'queued' in r && r.queued).length;
+        void vscode.window.showInformationMessage(
+          `${epicId}: slung ${slung.length} of ${results.length} (${slung.length - queued} started, ${queued} queued behind blockers or the session cap)`,
+        );
+      } finally {
+        deps.refresh();
+      }
+    }),
     reg('launchBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'sling', 'Sling which bead? (ranked)');
       if (id) {

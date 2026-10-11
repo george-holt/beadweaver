@@ -272,6 +272,39 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(launcher.calls, []);
   });
 
+  test('slingEpic slings the epic\'s open children from a fresh list, blockers first (bw-fuzw)', async () => {
+    const launcher = new FakeLauncher();
+    const children = [
+      bead('bw-e.2', { parent: 'bw-e', status: 'open', dependencies: [{ dependsOnId: 'bw-e.1', type: 'blocks' }] }),
+      bead('bw-e.1', { parent: 'bw-e', status: 'open' }),
+      bead('bw-e.3', { parent: 'bw-e', status: 'closed' }),
+    ];
+    let listed = 0;
+    const actions = new DispatchActions({
+      launcher,
+      backend: new FakeBackend(bead('x')),
+      ui: { chooseSetAside: async () => undefined },
+      model: () => undefined,
+      verify: async () => {},
+      refresh: () => {},
+      epicBaseline: () => new Map(),
+      listIssues: async () => {
+        listed++;
+        return children;
+      },
+    });
+    const results = await actions.slingEpic('bw-e');
+    assert.strictEqual(listed, 1);
+    assert.deepStrictEqual(launcher.calls, ['launch bw-e.1', 'launch bw-e.2']);
+    assert.deepStrictEqual(results, [{ id: 'bw-e.1', launched: true }, { id: 'bw-e.2', launched: true }]);
+  });
+
+  test('slingEpic without a way to list beads slings nothing (bw-fuzw)', async () => {
+    const { launcher, actions } = make();
+    assert.deepStrictEqual(await actions.slingEpic('bw-e'), []);
+    assert.deepStrictEqual(launcher.calls, []);
+  });
+
   test('slingNext on an empty queue launches nothing and says so', async () => {
     const launcher = new FakeLauncher();
     const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);

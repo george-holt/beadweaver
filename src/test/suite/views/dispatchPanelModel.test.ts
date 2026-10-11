@@ -234,6 +234,12 @@ suite('buildDispatchView: bead column', () => {
     assert.strictEqual(inFlight.beads[0].fix, 'Merge, frees 1');
   });
 
+  test('a queued bead slung behind its blockers says so (bw-fuzw)', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'blocked' } })];
+    const m = deriveDispatch({ issues, liveSessions: new Set<string>(), now: NOW }, PREFS);
+    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Slung: waiting for its blockers to close');
+  });
+
   test('the reason says why the bead is not simply startable', () => {
     assert.match(column('bw-noac').reason, /acceptance/i);
     assert.match(column('bw-xblk').reason, /bw-r2/);

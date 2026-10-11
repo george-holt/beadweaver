@@ -582,7 +582,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     setStatus: (id, status) => requireRealBackend().setStatus(id, status),
   });
   const refresh = () => void source.refresh();
-  const actions = new DispatchActions({ launcher, backend: freshBackend(), ui: vscodeActionsUi, model: () => store.model, verify: endSession, events, refresh, epicBaseline: () => store.epicBaselineMap() });
+  const actions = new DispatchActions({
+    launcher,
+    backend: freshBackend(),
+    ui: vscodeActionsUi,
+    model: () => store.model,
+    verify: endSession,
+    events,
+    refresh,
+    epicBaseline: () => store.epicBaselineMap(),
+    // Sling epic (bw-fuzw) reads the epic's children and their blockers fresh, not from the last snapshot.
+    listIssues: () => requireRealBackend().list(),
+  });
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {
     create: (input: CreateIssueInput) => requireRealBackend().create(input),

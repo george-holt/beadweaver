@@ -138,14 +138,16 @@ export const META_SLING = 'dispatch_sling';
 
 /**
  * metadata key holding why a `dispatch-queued` bead (bw-hjrn.3) is still waiting: `sessions` (the
- * session cap, `beadweaver.lite.maxSessions`) today; later `pool:<name>` (bw-hjrn.4), `window:<resetISO>`
- * and `week:<resetISO>` (budget, bw-hjrn.1/.2). Stale once the bead leaves `dispatch-queued`; readers key off
- * the label, not the metadata's absence.
+ * session cap, `beadweaver.lite.maxSessions`) or `blocked` (slung while its blockers are open, bw-fuzw);
+ * later `pool:<name>` (bw-hjrn.4), `window:<resetISO>` and `week:<resetISO>` (budget, bw-hjrn.1/.2). Stale
+ * once the bead leaves `dispatch-queued`; readers key off the label, not the metadata's absence.
  */
 export const META_DISPATCH_WAIT_REASON = 'dispatch_wait_reason';
 
-/** The only wait reason this bead writes: the session cap. Pool and budget reasons are later work. */
+/** Waiting for a session slot (the cap). */
 export const WAIT_REASON_SESSIONS = 'sessions';
+/** Slung while blocking deps were open (bw-fuzw): the wait queue starts it once they close. */
+export const WAIT_REASON_BLOCKED = 'blocked';
 
 /**
  * The refusal for a bead with no usable `dispatch_session`. A bead with a sling record but no session was slung before

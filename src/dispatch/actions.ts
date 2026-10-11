@@ -6,7 +6,7 @@
  */
 
 import * as os from 'os';
-import { BackendError, IssueBackend } from '../backend/types';
+import { BackendError, Issue, IssueBackend } from '../backend/types';
 import { answerQuestion, recordHumanNote } from '../views/inboxAnswer';
 import {
   isDispatchLabel,
@@ -33,6 +33,7 @@ import { reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel } from './model/dispatch';
 import { computeEpicReorder } from './model/epicReorder';
+import { epicSlingIds } from './epicSling';
 
 export interface ActionsLauncher {
   launch(id: string, context?: SlingContext): Promise<LaunchResult>;
@@ -73,6 +74,8 @@ export interface ActionsDeps {
   events?: { record(id: string, event: BeadEvent): Promise<void> };
   /** Each epic's priority as first observed this session: Reset to suggested undoes picker moves back to this. */
   epicBaseline: () => ReadonlyMap<string, number>;
+  /** A fresh `bd list` for Sling epic (bw-fuzw); absent, Sling epic slings nothing. */
+  listIssues?: () => Promise<Issue[]>;
 }
 
 export type SlingResult = LaunchResult | { launched: false; reason: 'none-eligible'; message: string };
@@ -129,6 +132,18 @@ export class DispatchActions {
       }
     }
     return results;
+  }
+
+  /**
+   * Sling epic (bw-fuzw): sling every open child of the epic, blockers first (epicSling.ts), from a fresh list.
+   * A blocked child is queued behind its blockers rather than refused, so the wait queue starts the whole stack
+   * wave by wave; the human still merges each bead. Without `listIssues` there is nothing to read, so nothing is slung.
+   */
+  async slingEpic(epicId: string): Promise<BatchSlingResult[]> {
+    if (!this.deps.listIssues) {
+      return [];
+    }
+    return this.slingBatch(epicSlingIds(await this.deps.listIssues(), epicId));
   }
 
   /** Launch the #1 bead of the queue. */

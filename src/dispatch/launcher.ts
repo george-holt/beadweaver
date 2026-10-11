@@ -31,9 +31,11 @@ import {
   META_RETRY_COUNT,
   META_SLING,
   SlingRecord,
+  WAIT_REASON_BLOCKED,
   WAIT_REASON_SESSIONS,
 } from './conventions';
 import { checkEligibility } from './eligibility';
+import { openBlockers } from './epicSling';
 import type { EventSink } from './events';
 import type { SessionMode } from './preferences';
 import { inert, SESSION_ID } from './retry';
@@ -80,7 +82,7 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
  * left no slot: the bead is `dispatch-queued`, not started, and the wait queue starts it once a slot frees (bw-hjrn.3). */
 export type LaunchResult = { launched: true; recordError?: string; queued?: boolean } | { launched: false; reason: LaunchRefusal; message: string };
 /** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3). */
-export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap'; message: string };
+export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked'; message: string };
 /** A relaunch writes no sling record: the bead keeps the one from its first launch. */
 export type RelaunchResult = { launched: true } | { launched: false; reason: RelaunchRefusal; message: string };
 export type ResumeKind = 'answer' | 'sendBack';
@@ -223,6 +225,15 @@ export class Launcher {
 
     const target = ready.find((b) => b.id === id);
     if (!target) {
+      // bw-fuzw: an open bead held back only by its blockers is queued behind them; the wait queue starts it once they close.
+      const waiting = all.find((b) => b.id === id);
+      if (waiting && waiting.status === 'open' && !(waiting.labels ?? []).some(isDispatchLabel) && openBlockers(waiting, all).length > 0) {
+        const { ineligible } = checkEligibility([waiting]);
+        if (ineligible.length > 0) {
+          return refuse('ineligible', `${id} is not eligible: ${ineligible[0].reasons.map((r) => r.message).join('; ')}`);
+        }
+        return this.enqueue(id, waiting, context, WAIT_REASON_BLOCKED);
+      }
       return refuse('not-ready', `${id} is not ready (not open, blocked, or unknown)`);
     }
     const { ineligible } = checkEligibility([target]);
@@ -232,7 +243,7 @@ export class Launcher {
     const max = this.maxSessions();
     const running = held.filter((b) => usesSlot(b)).length;
     if (running >= max) {
-      return this.enqueue(id, target, context);
+      return this.enqueue(id, target, context, WAIT_REASON_SESSIONS);
     }
 
     const workspace = await this.workspaces.ensure(id);
@@ -273,11 +284,12 @@ export class Launcher {
   }
 
   /**
-   * A sling that passed every check but the cap (bw-hjrn.3): no workspace or session yet, just the queue's own
-   * state — `dispatch-queued`, in_progress, `dispatch_wait_reason` — plus the sling record, same as a real launch.
-   * The wait queue (waitQueue.ts) starts it, via `startQueued`, once a slot frees.
+   * A sling that passed every check but the cap (bw-hjrn.3), or that is held back only by open blockers (bw-fuzw):
+   * no workspace or session yet, just the queue's own state — `dispatch-queued`, in_progress, `dispatch_wait_reason`
+   * (`sessions` or `blocked`) — plus the sling record, same as a real launch. The wait queue (waitQueue.ts) starts it,
+   * via `startQueued`, once its blockers are closed and a slot is free.
    */
-  private async enqueue(id: string, before: Issue, context: SlingContext): Promise<LaunchResult> {
+  private async enqueue(id: string, before: Issue, context: SlingContext, waitReason: string): Promise<LaunchResult> {
     const done = { label: false, status: false, keys: [] as string[] };
     const meta = async (key: string, value: string) => {
       done.keys.push(key);
@@ -285,7 +297,7 @@ export class Launcher {
     };
     try {
       // Stamped before the label, same reasoning as the running label (bw-aakp): never shown queued without a reason.
-      await meta(META_DISPATCH_WAIT_REASON, WAIT_REASON_SESSIONS);
+      await meta(META_DISPATCH_WAIT_REASON, waitReason);
       await this.backend.addLabel(id, LABEL_QUEUED);
       done.label = true;
       await this.backend.setStatus(id, 'in_progress');
@@ -306,10 +318,18 @@ export class Launcher {
     if (before.status === 'closed' || !(before.labels ?? []).includes(LABEL_QUEUED)) {
       return { started: false, reason: 'not-queued', message: `${id} is not ${LABEL_QUEUED} any more` };
     }
+    const blockers = openBlockers(before, all);
+    if (blockers.length > 0) {
+      return { started: false, reason: 'blocked', message: `${id} is still blocked by ${blockers.join(', ')}` };
+    }
     const held = all.filter(isHeld);
     const max = this.maxSessions();
     const running = held.filter((b) => usesSlot(b)).length;
     if (running >= max) {
+      // Unblocked now, so what it waits for is a slot: say so (bw-fuzw).
+      if (before.metadata?.[META_DISPATCH_WAIT_REASON] === WAIT_REASON_BLOCKED) {
+        await this.backend.setMetadata(id, META_DISPATCH_WAIT_REASON, WAIT_REASON_SESSIONS);
+      }
       return { started: false, reason: 'cap', message: `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)` };
     }
     const workspace = await this.workspaces.ensure(id);

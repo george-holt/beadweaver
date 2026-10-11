@@ -11,6 +11,7 @@
 
 import { Issue } from '../backend/types';
 import { checkEligibility } from './eligibility';
+import { openBlockers } from './epicSling';
 import { decodeSling, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_SLING } from './conventions';
 import { StartQueuedResult } from './launcher';
 
@@ -92,6 +93,11 @@ export class WaitQueue {
     for (const issue of queued) {
       if (running >= max) {
         break;
+      }
+      // bw-fuzw: slung behind open blockers. Not started, not reported (it would repeat on every snapshot), and it
+      // takes no slot, so an unblocked bead behind it starts instead.
+      if (openBlockers(issue, issues).length > 0) {
+        continue;
       }
       // Strip the bead's own dispatch-queued label before checking: `checkEligibility` flags any dispatch-* label,
       // which every queued bead carries by definition, and that is not what "re-check eligibility" means here.

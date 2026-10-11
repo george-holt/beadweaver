@@ -1,0 +1,78 @@
+import * as assert from 'assert';
+import { Issue } from '../../../backend/types';
+import { epicSlingIds, openBlockers } from '../../../dispatch/epicSling';
+
+function bead(id: string, over: Partial<Issue> = {}): Issue {
+  return { id, title: id, status: 'open', priority: 2, issueType: 'task', acceptanceCriteria: 'It works.', labels: [], dependencies: [], ...over };
+}
+const blocks = (...ids: string[]) => ids.map((dependsOnId) => ({ dependsOnId, type: 'blocks' }));
+
+suite('openBlockers (bw-fuzw)', () => {
+  test('lists the open targets of blocks, conditional-blocks and waits-for deps', () => {
+    const all = [bead('bw-x'), bead('bw-y'), bead('bw-z')];
+    const a = bead('bw-a', {
+      dependencies: [
+        { dependsOnId: 'bw-x', type: 'blocks' },
+        { dependsOnId: 'bw-y', type: 'conditional-blocks' },
+        { dependsOnId: 'bw-z', type: 'waits-for' },
+      ],
+    });
+    assert.deepStrictEqual(openBlockers(a, all), ['bw-x', 'bw-y', 'bw-z']);
+  });
+
+  test('parent-child and related deps never block', () => {
+    const all = [bead('bw-epic', { issueType: 'epic' }), bead('bw-r')];
+    const a = bead('bw-a', { dependencies: [{ dependsOnId: 'bw-epic', type: 'parent-child' }, { dependsOnId: 'bw-r', type: 'related' }] });
+    assert.deepStrictEqual(openBlockers(a, all), []);
+  });
+
+  test('a closed blocker, or one absent from the list (bd list omits closed beads), does not block', () => {
+    const all = [bead('bw-x', { status: 'closed' })];
+    assert.deepStrictEqual(openBlockers(bead('bw-a', { dependencies: blocks('bw-x', 'bw-gone') }), all), []);
+  });
+
+  test('an in-progress or deferred blocker still blocks', () => {
+    const all = [bead('bw-x', { status: 'in_progress' }), bead('bw-y', { status: 'deferred' })];
+    assert.deepStrictEqual(openBlockers(bead('bw-a', { dependencies: blocks('bw-x', 'bw-y') }), all), ['bw-x', 'bw-y']);
+  });
+});
+
+suite('epicSlingIds (bw-fuzw)', () => {
+  test('every open child of the epic, blockers before the beads they block', () => {
+    const all = [
+      bead('bw-e', { issueType: 'epic' }),
+      bead('bw-e.3', { parent: 'bw-e', dependencies: blocks('bw-e.2') }),
+      bead('bw-e.2', { parent: 'bw-e', dependencies: blocks('bw-e.1') }),
+      bead('bw-e.1', { parent: 'bw-e' }),
+    ];
+    assert.deepStrictEqual(epicSlingIds(all, 'bw-e'), ['bw-e.1', 'bw-e.2', 'bw-e.3']);
+  });
+
+  test('within a wave, more urgent priority first, then id', () => {
+    const all = [bead('bw-e.b', { parent: 'bw-e', priority: 2 }), bead('bw-e.c', { parent: 'bw-e', priority: 1 }), bead('bw-e.a', { parent: 'bw-e', priority: 2 })];
+    assert.deepStrictEqual(epicSlingIds(all, 'bw-e'), ['bw-e.c', 'bw-e.a', 'bw-e.b']);
+  });
+
+  test('skips other epics\' beads, closed and in-progress children, nested epics and decisions, and already-dispatched children', () => {
+    const all = [
+      bead('bw-e.1', { parent: 'bw-e' }),
+      bead('bw-f.1', { parent: 'bw-f' }),
+      bead('bw-e.2', { parent: 'bw-e', status: 'closed' }),
+      bead('bw-e.3', { parent: 'bw-e', status: 'in_progress' }),
+      bead('bw-e.4', { parent: 'bw-e', issueType: 'epic' }),
+      bead('bw-e.5', { parent: 'bw-e', issueType: 'decision' }),
+      bead('bw-e.6', { parent: 'bw-e', labels: ['dispatch-queued'] }),
+    ];
+    assert.deepStrictEqual(epicSlingIds(all, 'bw-e'), ['bw-e.1']);
+  });
+
+  test('a blocker outside the slung set does not stop ordering the rest', () => {
+    const all = [bead('bw-out'), bead('bw-e.1', { parent: 'bw-e', dependencies: blocks('bw-out') }), bead('bw-e.2', { parent: 'bw-e', dependencies: blocks('bw-e.1') })];
+    assert.deepStrictEqual(epicSlingIds(all, 'bw-e'), ['bw-e.1', 'bw-e.2']);
+  });
+
+  test('a dependency cycle inside the epic still returns every child once', () => {
+    const all = [bead('bw-e.1', { parent: 'bw-e', dependencies: blocks('bw-e.2') }), bead('bw-e.2', { parent: 'bw-e', dependencies: blocks('bw-e.1') })];
+    assert.deepStrictEqual([...epicSlingIds(all, 'bw-e')].sort(), ['bw-e.1', 'bw-e.2']);
+  });
+});
