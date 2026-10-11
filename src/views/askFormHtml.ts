@@ -1,5 +1,5 @@
 import { PendingAsk } from '../dispatch/permissionBroker';
-import { AskQuestion } from './askPrompt';
+import { AskQuestion, PermissionOffer } from './askPrompt';
 import { esc, ZOOM_SOURCE } from './html';
 
 const STYLE = `
@@ -95,5 +95,84 @@ ${questions.map(renderQuestion).join('\n')}
 <button type="submit">Submit answer</button>
 </form>
 <script nonce="${esc(nonce)}">${SCRIPT}</script>
+</body></html>`;
+}
+
+
+/**
+ * Webview glue for a permission ask (bw-wubr): posts one `submit` with the chosen label and the prefix fields' values.
+ * The prefix fields are enabled only while "Allow for this session" is chosen; the extension re-checks them (`prefixError`).
+ */
+const PERMISSION_SCRIPT = `
+  const vscode = acquireVsCodeApi();
+  ${ZOOM_SOURCE}
+  const error = document.getElementById('error');
+  const prefixes = [...document.querySelectorAll('input[data-prefix]')];
+  const sync = () => {
+    const chosen = document.querySelector('input[name=choice]:checked');
+    const on = !!chosen && chosen.value === 'Allow for this session';
+    for (const p of prefixes) { p.disabled = !on; }
+    const box = document.getElementById('prefixes');
+    if (box) { box.classList.toggle('off', !on); }
+  };
+  for (const r of document.querySelectorAll('input[name=choice]')) { r.addEventListener('change', sync); }
+  sync();
+  document.getElementById('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    error.textContent = '';
+    const chosen = document.querySelector('input[name=choice]:checked');
+    vscode.postMessage({ type: 'submit', choice: chosen ? chosen.value : undefined, prefixes: prefixes.map((p) => p.value) });
+  });
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'error') {
+      error.textContent = String(e.data.message);
+    }
+  });
+`;
+
+const CHOICE_HELP: Record<string, string> = {
+  'Allow once': 'Run this call. The session asks again next time.',
+  'Allow for this session': 'Run it, and let the session run commands starting with the prefixes below without asking, until it ends.',
+  Deny: 'Refuse. The session is told not to retry and hands off needs-input naming it.',
+};
+
+/**
+ * The answer form for one permission ask (bw-wubr): the whole command (or file, or input) unshortened, one radio per choice
+ * (the preselected one checked) and, for a shell, one editable field per session prefix. All session text is escaped.
+ */
+export function renderPermissionForm(ask: PendingAsk, offer: PermissionOffer, nonce: string): string {
+  const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';`;
+  const { command, file_path: file } = ask.input;
+  const what = typeof command === 'string' ? command : typeof file === 'string' ? file : JSON.stringify(ask.input, null, 2);
+  const choices = offer.choices
+    .map(
+      (c) =>
+        `<label class="option"><input type="radio" name="choice" value="${esc(c)}"${c === offer.preselect ? ' checked' : ''}> ${esc(c)}` +
+        `${CHOICE_HELP[c] ? `<span class="desc">${esc(CHOICE_HELP[c])}</span>` : ''}</label>`,
+    )
+    .join('');
+  const prefixes =
+    offer.prefixes.length === 0
+      ? ''
+      : `<fieldset id="prefixes"><legend>Session prefixes</legend>
+<div class="muted">One rule per command in the line. Each must be the start of a command; clear a field to leave it out.</div>
+${offer.prefixes.map((p, i) => `<div class="other"><input type="text" data-prefix="${i}" value="${esc(p)}" aria-label="Session prefix ${i + 1}"><span class="muted">…</span></div>`).join('')}
+</fieldset>`;
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<title>${esc(ask.beadId)} asks</title>
+<style>${STYLE} #prefixes.off { opacity: 0.5; } body > pre { margin-left: 0; white-space: pre-wrap; overflow-wrap: anywhere; }</style></head>
+<body>
+<h1>${esc(ask.beadId)} wants to run ${esc(ask.toolName)}</h1>
+<p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the ask stays under Needs You.</p>
+<pre>${esc(what)}</pre>
+<form id="form">
+<fieldset><legend>Answer</legend>${choices}</fieldset>
+${prefixes}
+<div id="error" role="alert"></div>
+<button type="submit">Send answer</button>
+</form>
+<script nonce="${esc(nonce)}">${PERMISSION_SCRIPT}</script>
 </body></html>`;
 }

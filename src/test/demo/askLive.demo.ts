@@ -131,17 +131,22 @@ async function inForm<T>(expression: string): Promise<T> {
   for (const t of list.filter((x) => x.type !== 'page' && /vscode-webview/.test(x.url))) {
     const WS = (globalThis as unknown as { WebSocket: new (url: string) => any }).WebSocket;
     const ws = new WS(t.webSocketDebuggerUrl);
-    const r = await new Promise<any>((resolve, reject) => {
-      ws.onerror = () => reject(new Error('DevTools socket failed'));
+    // A closed tab's target can linger in the list with a dead socket: skip it rather than fail.
+    const r = await new Promise<any>((resolve) => {
+      ws.onerror = () => resolve(undefined);
       ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: wrapped, returnByValue: true } }));
       ws.onmessage = (e: { data: string }) => {
         const m = JSON.parse(e.data);
         if (m.id === 1) {
-          m.error ? reject(new Error(m.error.message)) : resolve(m.result);
+          resolve(m.error ? undefined : m.result);
         }
       };
     });
-    ws.close();
+    try {
+      ws.close();
+    } catch {
+      // already closed
+    }
     const v = r?.result?.value;
     if (v && !v.none) {
       return v.value as T;
@@ -203,14 +208,16 @@ suite('Ask-live demo', function () {
   test('2. a second ask: Allow for this session, then the same command is not asked', async () => {
     await waitForButton('python -m pip list', 'Allow for this session');
     await click('python -m pip list', 'Allow for this session');
-    await until('the prefix box', () => quickInputShown('input'));
-    const prefix = await inPage<string>(`document.querySelector('.quick-input-widget input').value`);
+    await until('the permission form', async () => (await inForm<number>(`document.querySelectorAll('input[data-prefix]').length`)) > 0);
+    const prefix = await inForm<string>(`document.querySelector('input[data-prefix]').value`);
+    const chosen = await inForm<string>(`document.querySelector('input[name=choice]:checked').value`);
+    assert.strictEqual(chosen, 'Allow for this session');
     await step(
-      'A second ask: Allow for this session',
-      '02-allow-for-session-prefix',
-      `"Allow for this session" asks which commands the rule should cover. The prefix is prefilled from the command (here \`${prefix}\`); the user accepts it. The session then runs the same command a second time **without asking**: the rule lives for the rest of the session only.`,
+      'A second ask: Allow for this session, in the permission form',
+      '02-allow-for-session-form',
+      `"Allow for this session" opens an editor tab with the whole command, the three choices (this one already checked) and the session prefix to edit, prefilled from the command (here \`${prefix}\`) (bw-wubr). The user sends it as is. The session then runs the same command a second time **without asking**: the rule lives for the rest of the session only.`,
     );
-    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+    await inForm(`(() => { const b = document.querySelector('button[type=submit]'); setTimeout(() => b.click(), 50); return true; })()`);
   });
 
   test('3. the session asks two questions: answered together in one form (bw-kahf)', async () => {
@@ -228,7 +235,7 @@ suite('Ask-live demo', function () {
       '03-question-form',
       `The session's \`AskUserQuestion\` arrives as a question, not a permission. "Answer…" opens an editor tab with **every question at once**: a radio group for the single-select, checkboxes for the multi-select, each option with its description and preview, and an *Other* field per question. The user has picked "Uppercase with an exclamation mark" and "CLI test".\n\nNotification: _${message}_`,
     );
-    await inForm(`(() => { document.querySelector('button[type=submit]').click(); return true; })()`);
+    await inForm(`(() => { const b = document.querySelector('button[type=submit]'); setTimeout(() => b.click(), 50); return true; })()`);
     await until('the answer reaching the session', () => /the human answered: .*Uppercase with an exclamation mark.*CLI test/.test(fs.readFileSync(LOG, 'utf8').replace(/\0/g, '')));
   });
 
@@ -242,6 +249,30 @@ suite('Ask-live demo', function () {
       '04-denied-needs-input',
       'The user denied `pip install left-pad`. The denial tells the session not to retry it and to hand off `needs-input` naming it; the session ends, verify reads the handoff, and the bead moves to Needs You as `dispatch-needs-input`.',
     );
+  });
+
+  test('5. Input needed: the whole question in an editor tab with a multi-line answer (bw-wubr)', async () => {
+    void vscode.commands.executeCommand('beadweaver.answerQuestion', BEAD);
+    await until('the Input needed tab', async () => (await inForm<number>(`document.querySelectorAll('textarea#answer').length`)) === 1);
+    const shown = await inForm<string>(`document.querySelector('.body').textContent`);
+    assert.match(shown, /May the session run `pip install left-pad`\?/);
+    await inForm(`(() => { const t = document.querySelector('textarea#answer'); t.value = 'Yes, install it.\\nPin it to the latest 1.x.'; return true; })()`);
+    await step(
+      'Input needed: the question in full, answered in an editor tab',
+      '05-input-needed-form',
+      "*Input needed…* opens an editor tab with the session's whole question (an input box prompt used to cut it at 600 characters) and a multi-line answer box (bw-wubr). Sending resumes the bead's own session. **Not shown here:** this demo's session is a script set through `beadweaver.lite.sessionCommand`, and a custom session command cannot be resumed, so the send ends in the launcher's refusal rather than a resumed session.",
+    );
+    // The click is deferred in the page: the tab closes on a valid send, and an evaluate still running in it would never return.
+    await inForm(`(() => { const b = document.querySelector('button[type=submit]'); setTimeout(() => b.click(), 50); return true; })()`);
+    await until('the tab to close', async () => {
+      try {
+        return (await inForm<number>(`document.querySelectorAll('textarea#answer').length`)) === 0;
+      } catch {
+        return true; // no form left in any webview
+      }
+    });
+    // The send reached actions.answer: with a custom session command the launcher refuses to resume, and says so.
+    await until('the resume refusal', () => inPage<boolean>(`[...document.querySelectorAll('.notification-list-item-message')].some((m) => m.textContent.includes('cannot be resumed'))`), 30_000);
   });
 
   suiteTeardown(() => {

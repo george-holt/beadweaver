@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { AskDecision, PendingAsk } from '../../../dispatch/permissionBroker';
-import { AskPrompter, AskQuestion, AskUi, answersFrom, askSubject, defaultPrefix, parseQuestions, sessionAllow, sessionPrefixes, splitSegments } from '../../../views/askPrompt';
+import { AskPrompter, AskQuestion, AskUi, PermissionAnswer, PermissionOffer, answersFrom, askSubject, defaultPrefix, parseQuestions, prefixError, sessionAllow, sessionPrefixes, splitSegments } from '../../../views/askPrompt';
 
 // bw-qjxw.2: what a pending ask offers the human and what the session receives back. No VS Code host: the UI is a fake.
 
@@ -30,9 +30,8 @@ class FakeUi implements AskUi {
   shown: string[] = [];
   infos: string[] = [];
   warnPicks: Array<string | undefined> = [];
-  oneLabels: Array<string | undefined> = [];
   forms: Array<Record<string, string> | undefined> = [];
-  inputs: Array<string | undefined> = [];
+  perms: Array<PermissionAnswer | undefined> = [];
   async warn(message: string, ...buttons: string[]): Promise<string | undefined> {
     this.shown.push(`warn:${message}|${buttons.join(',')}`);
     return this.warnPicks.shift();
@@ -40,18 +39,13 @@ class FakeUi implements AskUi {
   info(message: string): void {
     this.infos.push(message);
   }
-  async pickOne(placeHolder: string, labels: string[]): Promise<string | undefined> {
-    this.shown.push(`one:${placeHolder}|${labels.join(',')}`);
-    return this.oneLabels.shift();
-  }
   async questionForm(ask: PendingAsk, questions: AskQuestion[]): Promise<Record<string, string> | undefined> {
     this.shown.push(`form:${ask.toolUseId}|${questions.map((q) => q.question).join(',')}`);
     return this.forms.shift();
   }
-  async input(prompt: string, value: string, validate: (v: string) => string | undefined): Promise<string | undefined> {
-    this.shown.push(`input:${prompt}|${value}`);
-    const v = this.inputs.shift();
-    return v === undefined ? undefined : (validate(v) ? undefined : v);
+  async permissionForm(ask: PendingAsk, offer: PermissionOffer): Promise<PermissionAnswer | undefined> {
+    this.shown.push(`perm:${String(ask.input.command ?? ask.input.file_path)}|${offer.choices.join(',')}|${offer.prefixes.join(';')}|${offer.preselect ?? ''}`);
+    return this.perms.shift();
   }
 }
 
@@ -141,7 +135,7 @@ suite('AskPrompter: pending sibling asks (bw-phxb.1)', () => {
     const uncovered = bash('npx tsc -p . | rm x', 't3');
     const other: PendingAsk = { ...bash('npx tsc -p .', 't4'), sessionId: 'other' };
     ui.warnPicks = ['Allow for this session'];
-    ui.inputs = ['npx tsc -p ; tail -3'];
+    ui.perms = [{ choice: 'Allow for this session', prefixes: ['npx tsc -p', 'tail -3'] }];
     prompter.sync([first, covered, uncovered, other]);
     await new Promise((r) => setTimeout(r, 20));
     assert.deepStrictEqual(
@@ -154,12 +148,21 @@ suite('AskPrompter: pending sibling asks (bw-phxb.1)', () => {
   test('an ask arriving after the grant and covered by it raises no toast', async () => {
     const { broker, ui, prompter } = setup();
     ui.warnPicks = ['Allow for this session'];
-    ui.inputs = ['npx tsc -p'];
+    ui.perms = [{ choice: 'Allow for this session', prefixes: ['npx tsc -p'] }];
     await prompter.raise(bash('npx tsc -p .', 't1'));
     const shown = ui.shown.length;
     prompter.sync([bash('npx tsc -p . | tail', 't9'), bash('npx tsc -p x', 't8')]);
     assert.strictEqual(ui.shown.length, shown + 1);
     assert.deepStrictEqual(broker.sent.map((s) => s.toolUseId), ['t1', 't8']);
+  });
+});
+
+suite('prefixError (bw-wubr)', () => {
+  test('each prefix must start a segment of the command, or the command itself; at least one', () => {
+    assert.strictEqual(prefixError('cd /w && npx tsc -p . | tail -3', ['npx tsc -p', 'tail -3']), undefined);
+    assert.strictEqual(prefixError('node t.js', ['node t.js']), undefined);
+    assert.strictEqual(prefixError('node t.js', []), 'The prefix cannot be empty.');
+    assert.strictEqual(prefixError('npx tsc | tail -3', ['npx tsc', 'rm']), 'Each prefix must be the start of a command in the line.');
   });
 });
 
@@ -237,41 +240,30 @@ suite('AskPrompter: permission asks', () => {
     assert.match(ui.shown[0], /^warn:.*bw-a.*node t\.js.*\|Allow once,Allow for this session,Deny$/);
   });
 
-  test('Allow for this session shows the prefix for editing before granting it', async () => {
+  test('Allow for this session opens the form (bw-wubr), session preselected and the prefix prefilled, before granting it', async () => {
     const { broker, ui, prompter } = setup();
     ui.warnPicks = ['Allow for this session'];
-    ui.inputs = ['node --test'];
+    ui.perms = [{ choice: 'Allow for this session', prefixes: ['node --test'] }];
     await prompter.raise(bash('node --test t.js'));
-    assert.match(ui.shown[1], /^input:.*\|node --test$/);
+    assert.strictEqual(ui.shown[1], 'perm:node --test t.js|Allow once,Allow for this session,Deny|node --test|Allow for this session');
     assert.deepStrictEqual(broker.sent[0].decision, sessionAllow(bash('node --test t.js'), 'node --test'));
   });
 
-  test('a chained command shows every uncovered prefix, ";"-separated, and grants one rule each', async () => {
+  test('a chained command prefills every uncovered prefix, one field each, and grants one rule each', async () => {
     const { broker, ui, prompter } = setup();
     ui.warnPicks = ['Allow for this session'];
-    ui.inputs = ['npx tsc -p ; tail -3'];
+    ui.perms = [{ choice: 'Allow for this session', prefixes: ['npx tsc -p', ' tail -3 ', ''] }];
     await prompter.raise(bash('cd /w && npx tsc -p . | tail -3'));
-    assert.match(ui.shown[1], /^input:.*\|npx tsc -p ; tail -3$/);
+    assert.match(ui.shown[1], /\|npx tsc -p;tail -3\|/);
     assert.deepStrictEqual(broker.sent[0].decision, sessionAllow(bash('cd /w && npx tsc -p . | tail -3'), ['npx tsc -p', 'tail -3']));
   });
 
-  test('a prefix that is not the start of any segment is refused when several are listed', async () => {
+  test('prefixes the form returns are re-checked: one that starts no segment, or none at all, sends nothing', async () => {
     const { broker, ui, prompter } = setup();
-    ui.warnPicks = ['Allow for this session'];
-    ui.inputs = ['npx tsc ; rm'];
-    await prompter.raise(bash('npx tsc | tail -3'));
-    assert.deepStrictEqual(broker.sent, []);
-  });
-
-  test('a prefix that is not a prefix of the command, or is empty, is refused by the input and nothing is sent', async () => {
-    const { broker, ui, prompter } = setup();
-    ui.warnPicks = ['Allow for this session'];
-    ui.inputs = ['rm'];
-    await prompter.raise(bash('node t.js'));
-    assert.deepStrictEqual(broker.sent, []);
-    ui.warnPicks = ['Allow for this session'];
-    ui.inputs = [' '];
-    await prompter.raise(bash('node t.js'));
+    for (const prefixes of [['npx tsc', 'rm'], ['rm'], [' '], []]) {
+      ui.perms = [{ choice: 'Allow for this session', prefixes }];
+      await prompter.respond(bash('npx tsc | tail -3'));
+    }
     assert.deepStrictEqual(broker.sent, []);
   });
 
@@ -308,12 +300,27 @@ suite('AskPrompter: permission asks', () => {
     assert.match(ui.infos[0], /bw-a.*no longer waiting.*nothing was sent/);
   });
 
-  test('respond (from the Needs You entry) offers the same choices in a pick list', async () => {
+  test('respond (from the Needs You entry) opens the form with the same choices, nothing preselected', async () => {
     const { broker, ui, prompter } = setup();
-    ui.oneLabels = ['Allow once'];
+    ui.perms = [{ choice: 'Allow once' }];
     await prompter.respond(bash('node t.js'));
-    assert.match(ui.shown[0], /^one:.*\|Allow once,Allow for this session,Deny$/);
-    assert.strictEqual(broker.sent[0].decision.behavior, 'allow');
+    assert.strictEqual(ui.shown[0], 'perm:node t.js|Allow once,Allow for this session,Deny|node|');
+    assert.deepStrictEqual(broker.sent[0].decision, { behavior: 'allow', updatedInput: { command: 'node t.js' } });
+  });
+
+  test('Deny in the form denies; closing the form sends nothing', async () => {
+    const { broker, ui, prompter } = setup();
+    ui.perms = [undefined, { choice: 'Deny' }];
+    await prompter.respond(bash('node t.js'));
+    assert.strictEqual(broker.sent.length, 0);
+    await prompter.respond(bash('node t.js'));
+    assert.strictEqual(broker.sent[0].decision.behavior, 'deny');
+  });
+
+  test('a tool that is not a shell gets no session choice and no prefixes in the form', async () => {
+    const { ui, prompter } = setup();
+    await prompter.respond({ ...bash('x'), toolName: 'Edit', input: { file_path: 'a.ts' } });
+    assert.strictEqual(ui.shown[0], 'perm:a.ts|Allow once,Deny||');
   });
 
   test('deny (from the entry menu) refuses without a prompt', async () => {

@@ -24,9 +24,9 @@ Labels: `dispatch-running`
 
 Handoff metadata:
 
-- `dispatch_sling`: 2026-10-11T15:24:29.220Z
-- `dispatch_session`: 9cbdee2c-71a6-4410-b089-40128e88dc14
-- `dispatch_started_at`: 2026-10-11T15:24:25.338Z
+- `dispatch_sling`: 2026-10-11T15:47:37.512Z
+- `dispatch_session`: 635563e6-23d6-4fda-ad92-41f9ed4116cd
+- `dispatch_started_at`: 2026-10-11T15:47:32.000Z
 - `dispatch_retry_count`: 0
 
 **What the session has printed so far:**
@@ -35,11 +35,11 @@ Handoff metadata:
 [scripted session] Bash: python greet.py World  -> asking
 ```
 
-## 2. A second ask: Allow for this session
+## 2. A second ask: Allow for this session, in the permission form
 
-![A second ask: Allow for this session](screenshots/02-allow-for-session-prefix.png)
+![A second ask: Allow for this session, in the permission form](screenshots/02-allow-for-session-form.png)
 
-"Allow for this session" asks which commands the rule should cover. The prefix is prefilled from the command (here `python -m pip`); the user accepts it. The session then runs the same command a second time **without asking**: the rule lives for the rest of the session only.
+"Allow for this session" opens an editor tab with the whole command, the three choices (this one already checked) and the session prefix to edit, prefilled from the command (here `python -m pip`) (bw-wubr). The user sends it as is. The session then runs the same command a second time **without asking**: the rule lives for the rest of the session only.
 
 **Bead state (`bd show demo-shout`)**
 
@@ -47,9 +47,9 @@ Labels: `dispatch-running`
 
 Handoff metadata:
 
-- `dispatch_sling`: 2026-10-11T15:24:29.220Z
-- `dispatch_session`: 9cbdee2c-71a6-4410-b089-40128e88dc14
-- `dispatch_started_at`: 2026-10-11T15:24:25.338Z
+- `dispatch_sling`: 2026-10-11T15:47:37.512Z
+- `dispatch_session`: 635563e6-23d6-4fda-ad92-41f9ed4116cd
+- `dispatch_started_at`: 2026-10-11T15:47:32.000Z
 - `dispatch_retry_count`: 0
 
 **What the session has printed so far:**
@@ -74,9 +74,9 @@ Labels: `dispatch-running`
 
 Handoff metadata:
 
-- `dispatch_sling`: 2026-10-11T15:24:29.220Z
-- `dispatch_session`: 9cbdee2c-71a6-4410-b089-40128e88dc14
-- `dispatch_started_at`: 2026-10-11T15:24:25.338Z
+- `dispatch_sling`: 2026-10-11T15:47:37.512Z
+- `dispatch_session`: 635563e6-23d6-4fda-ad92-41f9ed4116cd
+- `dispatch_started_at`: 2026-10-11T15:47:32.000Z
 - `dispatch_retry_count`: 0
 
 **What the session has printed so far:**
@@ -108,12 +108,12 @@ Handoff metadata:
 - `question`: May the session run `pip install left-pad`? It was denied in VS Code and the work cannot continue without it.
 - `ac_evidence`: [{"criterion":1,"met":false,"evidence":"not started: Bash pip install left-pad was denied","attempt":{"command":"pip install left-pad","exit":1,"output_tail":"denied by the permission layer"}},{"criterion":2,"met":false,"evidence":"not started: Bash pip install left-pad was denied","attempt":{"command":"pip install left-pad","exit":1,"output_tail":"denied by the permission layer"}},{"criterion":3,"met":false,"evidence":"not started: Bash pip install left-pad was denied","attempt":{"command":"pip install left-pad","exit":1,"output_tail":"denied by the permission layer"}}]
 - `tests_touched`: []
-- `dispatch_sling`: 2026-10-11T15:24:29.220Z
-- `dispatch_session`: 9cbdee2c-71a6-4410-b089-40128e88dc14
+- `dispatch_sling`: 2026-10-11T15:47:37.512Z
+- `dispatch_session`: 635563e6-23d6-4fda-ad92-41f9ed4116cd
 - `dispatch_exit_code`: 0
-- `dispatch_started_at`: 2026-10-11T15:24:25.338Z
+- `dispatch_started_at`: 2026-10-11T15:47:32.000Z
 - `dispatch_retry_count`: 0
-- `dispatch_session_log`: ~\AppData\Local\Temp\bw-evtx-run-8Q99MY\profile\User\globalStorage\george-holt.beadweaver\sessions\demo-shout.log
+- `dispatch_session_log`: ~\AppData\Local\Temp\bw-evtx-run-RZEaKc\profile\User\globalStorage\george-holt.beadweaver\sessions\demo-shout.log
 
 **What the session has printed so far:**
 
@@ -128,5 +128,46 @@ Handoff metadata:
 [scripted session] the human answered: {"How should --shout write the greeting?":"Uppercase with an exclamation mark","Which tests should cover --shout?":"CLI test"}
 [scripted session] Bash: pip install left-pad  -> asking
 [scripted session] denied: The Beadweaver user denied Bash: pip install left-pad. Do not retry it; hand off needs-input naming it if you cannot continue without it.
-[scripted session] demo-shout: handed off needs-input (worktree ~/AppData/Local/Temp/bw-demo-5a1376a2/bw-demo/.beads/worktrees/demo-shout)
+[scripted session] demo-shout: handed off needs-input (worktree ~/AppData/Local/Temp/bw-demo-310614b2/bw-demo/.beads/worktrees/demo-shout)
+```
+
+## 5. Input needed: the question in full, answered in an editor tab
+
+![Input needed: the question in full, answered in an editor tab](screenshots/05-input-needed-form.png)
+
+*Input needed…* opens an editor tab with the session's whole question (an input box prompt used to cut it at 600 characters) and a multi-line answer box (bw-wubr). Sending resumes the bead's own session. **Not shown here:** this demo's session is a script set through `beadweaver.lite.sessionCommand`, and a custom session command cannot be resumed, so the send ends in the launcher's refusal rather than a resumed session.
+
+**Bead state (`bd show demo-shout`)**
+
+Labels: `dispatch-needs-input`
+
+Handoff metadata:
+
+- `handoff`: Scripted session: hands off needs-input as the denial told it to, naming the refused command (pip install left-pad) instead of retrying it.
+- `outcome`: needs-input
+- `summary`: Stopped before building: the user denied Bash: pip install left-pad.
+- `question`: May the session run `pip install left-pad`? It was denied in VS Code and the work cannot continue without it.
+- `ac_evidence`: [{"criterion":1,"met":false,"evidence":"not started: Bash pip install left-pad was denied","attempt":{"command":"pip install left-pad","exit":1,"output_tail":"denied by the permission layer"}},{"criterion":2,"met":false,"evidence":"not started: Bash pip install left-pad was denied","attempt":{"command":"pip install left-pad","exit":1,"output_tail":"denied by the permission layer"}},{"criterion":3,"met":false,"evidence":"not started: Bash pip install left-pad was denied","attempt":{"command":"pip install left-pad","exit":1,"output_tail":"denied by the permission layer"}}]
+- `tests_touched`: []
+- `dispatch_sling`: 2026-10-11T15:47:37.512Z
+- `dispatch_session`: 635563e6-23d6-4fda-ad92-41f9ed4116cd
+- `dispatch_exit_code`: 0
+- `dispatch_started_at`: 2026-10-11T15:47:32.000Z
+- `dispatch_retry_count`: 0
+- `dispatch_session_log`: ~\AppData\Local\Temp\bw-evtx-run-RZEaKc\profile\User\globalStorage\george-holt.beadweaver\sessions\demo-shout.log
+
+**What the session has printed so far:**
+
+```
+[scripted session] Bash: python greet.py World  -> asking
+[scripted session] allowed; would run it now
+[scripted session] Bash: python -m pip list  -> asking
+[scripted session] allowed (session rule: python -m pip:*); would run it now
+[scripted session] Bash: python -m pip list  -> allowed by the session rule, not asked
+[scripted session] AskUserQuestion: {"questions":[{"question":"How should --shout write the greeting?","header":"Shout style","multiSelect":false,"options":[{"label":"Uppercase only","description":"Keeps the punctuation the caller gave.","preview":"$ python greet.py --shout World\nHELLO, WORLD"},{"label":"Uppercase with an exclamation mark","description":"Adds one \"!\" at the end.","preview":"$ python greet.py --shout World\nHELLO, WORLD!"}]},{"question":"Which tests should cover --shout?","header":"Tests","multiSelect":true,"options":[{"label":"Unit test of greet()","description":"test_greet.py, no subprocess."},{"label":"CLI test","description":"Runs greet.py as a subprocess."}]}]}  -> asking
+[scripted session] allowed; would run it now
+[scripted session] the human answered: {"How should --shout write the greeting?":"Uppercase with an exclamation mark","Which tests should cover --shout?":"CLI test"}
+[scripted session] Bash: pip install left-pad  -> asking
+[scripted session] denied: The Beadweaver user denied Bash: pip install left-pad. Do not retry it; hand off needs-input naming it if you cannot continue without it.
+[scripted session] demo-shout: handed off needs-input (worktree ~/AppData/Local/Temp/bw-demo-310614b2/bw-demo/.beads/worktrees/demo-shout)
 ```

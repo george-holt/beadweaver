@@ -235,7 +235,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 | Issues list (tab) | — | keep (bd-ui, not dispatch) |
 | Queue panel (tab) | Queue tree + slot-planner candidate table | **retired** (bw-bhmc.4: the Queue tree shipped) |
 | Graph panel (tab): all open beads, layered; conflicts between *any* two open beads | per-epic skill tree; conflicts only against *held* beads | **retired** (bw-bhmc.8: the bead graph shipped). Keep the "two ready beads overlap" hint as a slot-planner status ("shares a file with X") |
-| Attention inbox (tab) | Needs-you tree + badge + Answer Question… | **retired** (bw-aujf: every category it showed, stalled and merged-unverified included, is now in `model.needsYou`). Keep the answer flow (InputBox from the tree, the same `answerQuestion`) |
+| Attention inbox (tab) | Needs-you tree + badge + Answer Question… | **retired** (bw-aujf: every category it showed, stalled and merged-unverified included, is now in `model.needsYou`). Keep the answer flow (from the tree, the same `answerQuestion`; an editor tab since bw-wubr) |
 | Bead panel (tab): handoff, verify, footprint vs changed files | the selected row's expansion (list) or card popover (graph) in Dispatch | both. The expansion is the dispatch summary, and "Open details" opens the existing tab |
 | Drafts panel (tab) | — | keep. Its count goes into Needs you |
 
@@ -253,11 +253,17 @@ above every other group, because a live session is blocked on it:
 - **Notification:** still raised once per ask as the attention signal, with the same choices. It cannot be withdrawn, so it
   may outlive the ask: an answer to it then sends nothing and shows "<id>: the session is no longer waiting for that answer;
   nothing was sent." **Closing it, or Notifications: Clear All, answers nothing**; the entry remains.
-- **Prompt wording:** *Allow once* · *Allow for this session* · *Deny*. The last two shell options never grant silently: after
-  *Allow for this session* an input box shows "Allow <tool> commands starting with this, for this session only. Claude Code
-  will not ask again for them." with the prefix prefilled (the command's leading words, at most three, stopping at the first
-  path, quote or file name). The text must be the start of the command; Escape grants nothing. Tools other than Bash and
-  PowerShell offer only *Allow once* and *Deny*. An `AskUserQuestion` ask's notification offers *Answer…* and *Deny*.
+- **Prompt wording:** *Allow once* · *Allow for this session* · *Deny*. Tools other than Bash and PowerShell offer only
+  *Allow once* and *Deny*. An `AskUserQuestion` ask's notification offers *Answer…* and *Deny*.
+- **Permission form (bw-wubr):** *Allow for this session* on the notification, or the entry, opens an editor tab "<bead id>
+  asks" headed "<bead id> wants to run <tool>" with the whole command (or file, or input) unshortened and wrapped, one radio
+  per choice with a line on what it does (from the notification, *Allow for this session* is already checked; from the
+  entry nothing is), and for Bash/PowerShell one editable field per session prefix, prefilled per command segment
+  (`sessionPrefixes`: the leading words, at most three, stopping at the first path, quote or file name) and enabled only
+  while *Allow for this session* is chosen. A cleared field is left out. *Send answer* is checked by the extension
+  (`prefixError`: at least one prefix, each the start of a command in the line), and the prompter checks again before it
+  grants; a refusal shows above the button and sends nothing. Never a silent grant; **closing the tab answers nothing**.
+  *Allow once* and *Deny* on the notification still answer directly.
 - **Question form (bw-kahf):** only a background session (`beadweaver.lite.sessionMode: background`) asks through the
   broker; a terminal session, the default since bw-zfkb.2, asks in its own terminal and never reaches this group. *Answer…* on that notification, or the entry, opens an editor tab "<bead id> asks" with every
   question of the ask at once: the `header` as a chip, a radio group for a single-select and checkboxes for a `multiSelect`,
@@ -266,13 +272,12 @@ above every other group, because a live session is blocked on it:
   (`answersFrom`): every question needs an answer, a single-select takes one, a label must be one of its options; a refusal
   is shown above the button and nothing is sent. A valid submit sends the answers and closes the tab. **Closing the tab answers
   nothing**; the entry remains. Opening the same ask again reveals its tab. The tab closes by itself when the ask stops
-  pending (answered or denied elsewhere, session gone). Permission asks still use the notification buttons and a pick list
-  until bw-wubr.
+  pending (answered or denied elsewhere, session gone). Permission asks use the same kind of tab (above).
 - **Counts:** the Needs You badge and the status bar count pending asks with the other needs-you entries; the status bar names
   them in words: `$(pulse) 1/3 · 0 held · 2 need you (1 asking)`.
 
 Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the choices and the decisions sent),
-`askFormPanel.ts`/`askFormHtml.ts` (the question form),
+`askFormPanel.ts`/`askFormHtml.ts` (the question and permission forms),
 `dispatchTrees.ts` (the tree), `dispatchStatus.ts` (badge, status bar).
 
 ## 5. Design-level adjustments for VS Code
@@ -559,7 +564,7 @@ the commands (Sling Next, Sling Bead…, Attach, Relaunch, Hand Back, Show Bead�
 Set Epic Priority…, Focus Epic… and Toggle Ranking Mode
 ([decision](../decisions/product.md#epics-tree-bands-the-description-symbols-focus-and-the-rank-toggle-2026-10-06-bw-bhmc6)).
 **Built (bw-bhmc.5):** the Needs-you tree (`needsYouModel.ts`, `NeedsYouTreeProvider`), the badge on it, the status bar
-item and notifications (`dispatchStatus.ts`), `Answer Question…` (InputBox → `answerQuestion`) and
+item and notifications (`dispatchStatus.ts`), `Answer Question…` (an InputBox then; an editor tab since bw-wubr → `answerQuestion`) and
 `beadweaver.notifications.notifyOn`. The tree shows exactly `model.needsYou` plus a no-criteria summary; *stalled*
 and *merged, criteria not confirmed* stayed in the Inbox tab at first, which bw-aujf folded into the model (next
 paragraph).

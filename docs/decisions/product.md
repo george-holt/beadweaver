@@ -2042,3 +2042,23 @@ window's Claude list (plausible, but a different design, and the `/open` URI can
 
 **Revisit if** Claude Code's session list includes worktree sessions (`includeWorktrees` true) or its open command takes a
 cwd, or a user asks for the new-window variant.
+
+## Permission asks and Input needed answers move into editor tabs too; no dispatched-session answer uses a quick pick or input box (2026-10-11, bw-wubr)
+
+**Context.** After bw-kahf moved a session's questions into a form, two answer paths still used the quick-pick bar: a
+permission ask from its Needs You entry (a pick list, then an input box for the `;`-separated session prefixes) and
+*Input needed…* (an input box whose prompt cut the question at 600 characters).
+
+**Chosen.**
+- A permission ask uses the same tab as a question (`AskFormPanel.showPermission`, page `renderPermissionForm`): the whole
+  command, one radio per choice, and one editable field per session prefix instead of one `;`-separated string. The
+  notification's *Allow once* and *Deny* still answer directly; its *Allow for this session* opens the form with that
+  choice checked, so a session grant is still never silent. The prefix rule moved to a pure `prefixError`, checked by the
+  panel (refusal shown on the page) and again by the prompter before it grants.
+- *Input needed…* and *Send back…* use a text-answer tab (`textAnswerPanel.ts`): the full text, a multi-line answer, a
+  blank answer refused. Send back was not required by the bead; it shares the component and had the same input box.
+- Remaining `showQuickPick`/`showInputBox` calls in `dispatchCommands.ts` and `extension.ts` are not answers to a session
+  (palette bead/epic pickers, priority band, Set aside, the Dolt password).
+
+**Revisit if** users want to answer from the notification without opening a tab (a session grant there would need its
+prefixes shown somewhere first).

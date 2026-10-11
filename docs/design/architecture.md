@@ -336,7 +336,7 @@ stalled and merged-unverified were the last two still missing from it (`needsYou
 `answerQuestion` (`inboxAnswer.ts`) stays: it appends the human's answer to the bead's **notes**
 through `IssueBackend.appendNotes` (`bd note <id> --stdin --json`; text on stdin, and `bd note`
 emits a bare JSON object, unlike `bd update`'s array) and reads the bead back to confirm, now only
-reached through `beadweaver.answerQuestion` (an InputBox) on a Needs-you tree row. `gitBranchDiff`
+reached through `beadweaver.answerQuestion` (an editor tab since bw-wubr, `textAnswerPanel.ts`) on a Needs-you tree row. `gitBranchDiff`
 moved to `beadMenuActions.ts`, used by `beadweaver.diffBead` (which the Dispatch panel's "Open
 diff" action now runs directly, with the bead's id, instead of opening the retired tab). Keys are
 in [conventions.md](conventions.md#inbox-inputs). Since bw-rdcs.8 `DispatchActions.answer` resumes the session first

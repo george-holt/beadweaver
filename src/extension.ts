@@ -337,10 +337,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const askUi: AskUi = {
     warn: (message, ...buttons) => vscode.window.showWarningMessage(message, ...buttons),
     info: (message) => void vscode.window.showInformationMessage(message),
-    pickOne: async (placeHolder, labels) => (await vscode.window.showQuickPick(labels, { placeHolder, ignoreFocusOut: true }))?.toString(),
     // bw-kahf: every question of an AskUserQuestion ask in one editor tab, not a quick pick per question.
     questionForm: (ask, questions) => AskFormPanel.show(ask, questions),
-    input: (prompt, value, validate) => vscode.window.showInputBox({ prompt, value, ignoreFocusOut: true, validateInput: validate }),
+    // bw-wubr: a permission ask's choices and session prefixes in the same tab, not a pick list and an input box.
+    permissionForm: (ask, offer) => AskFormPanel.showPermission(ask, offer),
   };
   const asker = new AskPrompter(broker, askUi);
   const unsubscribeAsks = broker.onDidChange(() => {

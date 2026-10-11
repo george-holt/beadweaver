@@ -13,11 +13,23 @@ import { launchCovers } from '../dispatch/permissions';
 export interface AskUi {
   warn(message: string, ...buttons: string[]): PromiseLike<string | undefined>;
   info(message: string): void;
-  pickOne(placeHolder: string, labels: string[]): PromiseLike<string | undefined>;
   /** All the questions of one ask at once (bw-kahf); the answers keyed by question text, or undefined when closed unanswered. */
   questionForm(ask: PendingAsk, questions: AskQuestion[]): PromiseLike<Record<string, string> | undefined>;
-  /** `validate` returns an error message, or undefined when the text is acceptable. */
-  input(prompt: string, value: string, validate: (value: string) => string | undefined): PromiseLike<string | undefined>;
+  /** A permission ask's choices, with editable session prefixes for a shell (bw-wubr); undefined when closed unanswered. */
+  permissionForm(ask: PendingAsk, offer: PermissionOffer): PromiseLike<PermissionAnswer | undefined>;
+}
+
+/** What the permission form offers: the choice labels, the prefilled session prefixes (shell only), the choice to check first. */
+export interface PermissionOffer {
+  choices: string[];
+  prefixes: string[];
+  preselect?: string;
+}
+
+/** The choice made in the permission form, and for a session grant the prefixes as edited. */
+export interface PermissionAnswer {
+  choice: string;
+  prefixes?: string[];
 }
 
 export interface AskAnswerer {
@@ -25,7 +37,7 @@ export interface AskAnswerer {
 }
 
 const ALLOW_ONCE = 'Allow once';
-const ALLOW_SESSION = 'Allow for this session';
+export const ALLOW_SESSION = 'Allow for this session';
 const DENY = 'Deny';
 const ANSWER = 'Answer…';
 const SHELL_TOOLS: readonly string[] = ['Bash', 'PowerShell'];
@@ -188,6 +200,17 @@ export function sessionPrefixes(command: string, covered: (segment: string) => b
   return prefixes.length > 0 ? prefixes : [defaultPrefix(command)];
 }
 
+/** Why these session prefixes cannot be granted for `command`, or undefined: each must start one of its segments (or the line). */
+export function prefixError(command: string, prefixes: readonly string[]): string | undefined {
+  const line = command.trim();
+  const segments = splitSegments(line);
+  const ps = prefixes.map((p) => p.trim()).filter((p) => p !== '');
+  if (ps.length === 0) {
+    return 'The prefix cannot be empty.';
+  }
+  return ps.every((p) => segments.some((s) => s.startsWith(p)) || line.startsWith(p)) ? undefined : 'Each prefix must be the start of a command in the line.';
+}
+
 /** Allow, and have Claude Code hold a prefix rule for each prefix for the rest of the session (spike bw-pcvv E8). */
 export function sessionAllow(ask: PendingAsk, prefix: string | string[]): AskDecision {
   const rules = (Array.isArray(prefix) ? prefix : [prefix]).map((p) => ({ toolName: ask.toolName, ruleContent: `${p}:*` }));
@@ -255,17 +278,14 @@ export class AskPrompter {
     }
   }
 
-  /** From the Needs You entry: the same choices in a pick list, or the questions in one form. Cancelling answers nothing. */
+  /** From the Needs You entry: the same choices in the permission form (bw-wubr), or the questions in one form. Closing answers nothing. */
   async respond(ask: PendingAsk): Promise<void> {
     const questions = isQuestion(ask) ? parseQuestions(ask.input) : undefined;
     if (questions) {
       await this.askQuestions(ask, questions);
       return;
     }
-    const pick = await this.ui.pickOne(`${ask.beadId} wants to run ${ask.toolName}: ${askSubject(ask)}`, this.actions(ask));
-    if (pick !== undefined) {
-      await this.act(ask, pick);
-    }
+    await this.permissionForm(ask);
   }
 
   async deny(ask: PendingAsk): Promise<void> {
@@ -282,29 +302,33 @@ export class AskPrompter {
     } else if (pick === ALLOW_ONCE) {
       this.send(ask, { behavior: 'allow', updatedInput: ask.input });
     } else if (pick === ALLOW_SESSION) {
-      const command = String(ask.input.command ?? '').trim();
-      const segments = splitSegments(command);
-      const parse = (v: string): string[] => v.split(';').map((p) => p.trim()).filter((p) => p !== '');
-      const typed = await this.ui.input(
-        `Allow ${ask.toolName} commands starting with these (one per command in the line, separated by ;), for this session only. Claude Code will not ask again for them.`,
-        sessionPrefixes(command).join(' ; '),
-        (v) =>
-          parse(v).length === 0
-            ? 'The prefix cannot be empty.'
-            : parse(v).every((p) => segments.some((s) => s.startsWith(p)) || command.startsWith(p))
-              ? undefined
-              : 'Each prefix must be the start of a command in the line.',
-      );
-      if (typed !== undefined) {
-        const prefixes = parse(typed);
-        this.send(ask, sessionAllow(ask, prefixes));
-        const key = `${ask.sessionId}:${ask.toolName}`;
-        this.granted.set(key, new Set([...(this.granted.get(key) ?? []), ...prefixes]));
-        for (const other of this.pending) {
-          if (keyOf(other) !== keyOf(ask)) {
-            this.allowIfGranted(other);
-          }
-        }
+      await this.permissionForm(ask, ALLOW_SESSION);
+    }
+  }
+
+  /** The permission form (bw-wubr): its choice is acted on; session prefixes are re-checked, and refused ones send nothing. */
+  private async permissionForm(ask: PendingAsk, preselect?: string): Promise<void> {
+    const choices = this.actions(ask);
+    const command = String(ask.input.command ?? '').trim();
+    const offer: PermissionOffer = { choices, prefixes: choices.includes(ALLOW_SESSION) ? sessionPrefixes(command) : [], ...(preselect ? { preselect } : {}) };
+    const answer = await this.ui.permissionForm(ask, offer);
+    if (answer === undefined || !choices.includes(answer.choice)) {
+      return;
+    }
+    if (answer.choice !== ALLOW_SESSION) {
+      await this.act(ask, answer.choice);
+      return;
+    }
+    const prefixes = (answer.prefixes ?? []).map((p) => p.trim()).filter((p) => p !== '');
+    if (prefixError(command, prefixes) !== undefined) {
+      return;
+    }
+    this.send(ask, sessionAllow(ask, prefixes));
+    const key = `${ask.sessionId}:${ask.toolName}`;
+    this.granted.set(key, new Set([...(this.granted.get(key) ?? []), ...prefixes]));
+    for (const other of this.pending) {
+      if (keyOf(other) !== keyOf(ask)) {
+        this.allowIfGranted(other);
       }
     }
   }

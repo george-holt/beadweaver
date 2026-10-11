@@ -6,6 +6,7 @@ import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenu
 import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
 import { mergeAfterReview } from './mergeReview';
+import { inputNeededRequest, TextAnswerPanel, TextRequest } from './textAnswerPanel';
 import { BeadNode, CandidateKind, commandCandidates } from './dispatchTreeModel';
 
 export interface CommandDeps {
@@ -96,6 +97,14 @@ const NOTHING: Record<CandidateKind, string> = {
  * over the model's ranked candidates, so every one works with no webview open. Writes go through
  * `DispatchActions`; this file only asks, and reports what came back.
  */
+/** Send back… (bw-wubr): the same editor tab as Input needed…, asking what the session should change. */
+const sendBackRequest = (id: string): TextRequest => ({
+  title: `Send back: ${id}`,
+  label: 'What should the session change?',
+  body: 'Describe the change. The session resumes in the same worktree and is verified again when it exits.',
+  hint: 'Your instructions resume the same session.',
+});
+
 export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[] {
   const { store, actions } = deps;
 
@@ -276,13 +285,8 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         void vscode.window.showWarningMessage(`Input needed ${id}: it is not waiting on an answer or a failed verify`);
         return;
       }
-      const shown = asked.text === '' ? '(the session left no text)' : asked.text.length > 600 ? `${asked.text.slice(0, 600)}…` : asked.text;
-      const text = await vscode.window.showInputBox({
-        title: `Input needed: ${id}`,
-        prompt: `${asked.kind === 'question' ? 'The session asks' : 'Verify failed'}: ${shown}`,
-        placeHolder: 'Your answer resumes the same session',
-        ignoreFocusOut: true,
-      });
+      // bw-wubr: the whole question in an editor tab with a multi-line answer, not an input box prompt cut at 600 characters.
+      const text = await TextAnswerPanel.show(inputNeededRequest(id, asked));
       if (text !== undefined) {
         await run('Not resumed:', id, async () => {
           const r = await actions.answer(id, text);
@@ -295,11 +299,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       if (!id) {
         return;
       }
-      const text = await vscode.window.showInputBox({
-        title: `Send back: ${id}`,
-        prompt: 'What should the session change? It resumes in the same worktree and is verified again when it exits.',
-        ignoreFocusOut: true,
-      });
+      const text = await TextAnswerPanel.show(sendBackRequest(id));
       if (text !== undefined) {
         await run('Not sent back:', id, async () => {
           const r = await actions.sendBack(id, text);
@@ -324,14 +324,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
             review: deps.reviewMerge,
             show: (b) => Promise.resolve(deps.openBead(b)),
             confirm: deps.confirmMerge,
-            askNote: (b) =>
-              Promise.resolve(
-                vscode.window.showInputBox({
-                  title: `Send back: ${b}`,
-                  prompt: 'What should the session change? It resumes in the same worktree and is verified again when it exits.',
-                  ignoreFocusOut: true,
-                }),
-              ),
+            askNote: (b) => TextAnswerPanel.show(sendBackRequest(b)),
             sendBack: (b, t) => actions.sendBack(b, t),
             merge: (b) => actions.merge(b),
           }),

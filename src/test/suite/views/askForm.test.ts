@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { ASK_FORM_VIEW_TYPE, AskFormPanel } from '../../../views/askFormPanel';
-import { renderAskForm } from '../../../views/askFormHtml';
+import { renderAskForm, renderPermissionForm } from '../../../views/askFormHtml';
 import { AskQuestion, parseQuestions } from '../../../views/askPrompt';
 
 // bw-kahf: a dispatched session's AskUserQuestion answered in one webview form instead of a quick pick per question.
@@ -115,5 +115,88 @@ suite('AskFormPanel (bw-kahf)', () => {
     assert.strictEqual(await gone, undefined);
     assert.strictEqual(AskFormPanel.of(ask('toolu_gone')), undefined);
     assert.ok(AskFormPanel.of(ask('toolu_kept')));
+  });
+});
+
+// bw-wubr: a permission ask answered in the same kind of tab, instead of a pick list and a prefix input box.
+const bashAsk = (command: string, toolUseId = 'toolu_p'): PendingAsk => ({ beadId: 'bw-p', sessionId: 's', toolUseId, toolName: 'Bash', input: { command } });
+const SHELL_CHOICES = ['Allow once', 'Allow for this session', 'Deny'];
+
+suite('renderPermissionForm (bw-wubr)', () => {
+  const long = `node -e "${'x'.repeat(300)}" && echo <done>`;
+  const html = renderPermissionForm(bashAsk(long), { choices: SHELL_CHOICES, prefixes: ['node -e', 'echo <done>'], preselect: 'Allow for this session' }, 'N0NCE');
+
+  test('the whole command, escaped and not shortened, with the tool and the bead', () => {
+    assert.ok(html.includes('x'.repeat(300)));
+    assert.ok(html.includes('echo &lt;done&gt;'));
+    assert.ok(html.includes('bw-p'));
+    assert.ok(html.includes('Bash'));
+  });
+
+  test('one radio per choice, the preselected one checked; one prefix field per prefix', () => {
+    for (const c of SHELL_CHOICES) {
+      assert.ok(html.includes(`<input type="radio" name="choice" value="${c}"`), c);
+    }
+    assert.match(html, /value="Allow for this session" checked/);
+    assert.strictEqual((html.match(/data-prefix="/g) ?? []).length, 2);
+    assert.ok(html.includes('value="echo &lt;done&gt;"'));
+  });
+
+  test('a tool that is not a shell gets no prefix fields; nothing preselected checks nothing', () => {
+    const edit = renderPermissionForm({ ...bashAsk('x'), toolName: 'Edit', input: { file_path: 'src/a.ts' } }, { choices: ['Allow once', 'Deny'], prefixes: [] }, 'N0NCE');
+    assert.ok(edit.includes('src/a.ts'));
+    assert.ok(!edit.includes('data-prefix="'));
+    assert.ok(!edit.includes(' checked'));
+  });
+
+  test('one nonce-tagged script that posts submit', () => {
+    assert.strictEqual((html.match(/<script/g) ?? []).length, 1);
+    assert.match(html, /script-src 'nonce-N0NCE'/);
+    assert.match(html, /type: 'submit'/);
+  });
+});
+
+suite('AskFormPanel.showPermission (bw-wubr)', () => {
+  teardown(() => AskFormPanel.disposeAll());
+  const offer = { choices: SHELL_CHOICES, prefixes: ['npx tsc -p', 'tail -3'] };
+  const command = 'cd /w && npx tsc -p . | tail -3';
+
+  test('Allow once resolves with the choice alone and closes the tab', async () => {
+    const answered = AskFormPanel.showPermission(bashAsk(command), offer);
+    await AskFormPanel.of(bashAsk(command))!.handleMessage({ type: 'submit', choice: 'Allow once', prefixes: ['ignored'] });
+    assert.deepStrictEqual(await answered, { choice: 'Allow once' });
+    assert.strictEqual(AskFormPanel.of(bashAsk(command)), undefined);
+  });
+
+  test('Allow for this session resolves with the trimmed, non-blank prefixes', async () => {
+    const answered = AskFormPanel.showPermission(bashAsk(command), offer);
+    await AskFormPanel.of(bashAsk(command))!.handleMessage({ type: 'submit', choice: 'Allow for this session', prefixes: [' npx tsc -p ', '', 'tail -3'] });
+    assert.deepStrictEqual(await answered, { choice: 'Allow for this session', prefixes: ['npx tsc -p', 'tail -3'] });
+  });
+
+  test('refused back to the page: no choice, a choice not offered', async () => {
+    void AskFormPanel.showPermission(bashAsk(command), { choices: ['Allow once', 'Deny'], prefixes: [] });
+    const p = AskFormPanel.of(bashAsk(command))!;
+    const posted: unknown[] = [];
+    p.post = (m) => void posted.push(m);
+    await p.handleMessage({ type: 'submit' });
+    await p.handleMessage({ type: 'submit', choice: 'Allow for this session', prefixes: ['npx tsc -p'] });
+    assert.deepStrictEqual(posted, [
+      { type: 'error', message: 'Choose Allow once or Deny.' },
+      { type: 'error', message: 'Choose Allow once or Deny.' },
+    ]);
+    assert.ok(AskFormPanel.of(bashAsk(command)));
+  });
+
+  test('refused back to the page: a prefix that starts no command in the line', async () => {
+    let settled = false;
+    void AskFormPanel.showPermission(bashAsk(command), offer).then(() => (settled = true));
+    const p = AskFormPanel.of(bashAsk(command))!;
+    const posted: unknown[] = [];
+    p.post = (m) => void posted.push(m);
+    await p.handleMessage({ type: 'submit', choice: 'Allow for this session', prefixes: ['rm'] });
+    await sleep(10);
+    assert.deepStrictEqual(posted, [{ type: 'error', message: 'Each prefix must be the start of a command in the line.' }]);
+    assert.strictEqual(settled, false);
   });
 });
