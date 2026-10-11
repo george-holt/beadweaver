@@ -5,6 +5,8 @@
  * directory (so a bead worktree, which carries its own checkout of the file, reads its own copy).
  *   idFormat            'bw' enforces the bw- bead-id policy (bd-create-guard.js, bd-id.js); absent = no id guard.
  *   dispatchHumanLabel  true makes a manual claim add dispatch-human (lib/dispatch-label.js); absent = off.
+ *   decisions           {log, archive[], maxEntries} -- decision-record settings (bw-tvqe.2); see decisionsConfig.
+ *   components          [{name, spec, paths[]}] -- design page per source area; see componentsConfig.
  * A missing, unreadable or non-object file is {} -- the kit enforces nothing it was not told to.
  */
 
@@ -29,4 +31,37 @@ function readKitConfig(startDir) {
   }
 }
 
-module.exports = { readKitConfig };
+const DEFAULT_DECISIONS = { log: 'docs/decisions.md', archive: [], maxEntries: 40 };
+
+const isStringList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string' && x);
+
+/** decisions.log (default docs/decisions.md), decisions.archive (globs, default []), decisions.maxEntries (default 40). Throws naming the bad key. */
+function decisionsConfig(config) {
+  const d = (config || {}).decisions;
+  if (d === undefined) return { ...DEFAULT_DECISIONS, archive: [] };
+  if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('kit config: decisions must be an object');
+  const log = d.log === undefined ? DEFAULT_DECISIONS.log : d.log;
+  const archive = d.archive === undefined ? [] : d.archive;
+  const maxEntries = d.maxEntries === undefined ? DEFAULT_DECISIONS.maxEntries : d.maxEntries;
+  if (typeof log !== 'string' || !log) throw new Error('kit config: decisions.log must be a non-empty string');
+  if (!isStringList(archive)) throw new Error('kit config: decisions.archive must be a list of glob strings');
+  if (!Number.isInteger(maxEntries) || maxEntries < 1) throw new Error('kit config: decisions.maxEntries must be a positive integer');
+  return { log, archive, maxEntries };
+}
+
+/** components: [{name, spec, paths[]}] (default []). Throws naming the offending key, e.g. components[1].spec. */
+function componentsConfig(config) {
+  const c = (config || {}).components;
+  if (c === undefined) return [];
+  if (!Array.isArray(c)) throw new Error('kit config: components must be a list');
+  return c.map((e, i) => {
+    const at = `components[${i}]`;
+    if (!e || typeof e !== 'object' || Array.isArray(e)) throw new Error(`kit config: ${at} must be an object`);
+    if (typeof e.name !== 'string' || !e.name) throw new Error(`kit config: ${at}.name must be a non-empty string`);
+    if (typeof e.spec !== 'string' || !e.spec) throw new Error(`kit config: ${at}.spec must be a non-empty string`);
+    if (!isStringList(e.paths)) throw new Error(`kit config: ${at}.paths must be a list of glob strings`);
+    return { name: e.name, spec: e.spec, paths: e.paths };
+  });
+}
+
+module.exports = { readKitConfig, decisionsConfig, componentsConfig };

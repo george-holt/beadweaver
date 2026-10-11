@@ -1,7 +1,7 @@
 ---
 description: Start work on one bead with the standing verification requirements attached
 argument-hint: [bead-id]
-allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime:*), Bash(node .claude/kit/hooks/bd-start.js:*), Bash(node .claude/kit/hooks/bd-claim.js:*), Bash(node .claude/kit/hooks/bd-session-release.js:*), Bash(node .claude/kit/hooks/bd-abandon.js:*), Read, Grep, Glob
+allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime:*), Bash(node .claude/kit/hooks/bd-start.js:*), Bash(node .claude/kit/hooks/bd-claim.js:*), Bash(node .claude/kit/hooks/bd-session-release.js:*), Bash(node .claude/kit/hooks/bd-abandon.js:*), Bash(node .claude/kit/scripts/decision-context.js:*), Bash(git diff --name-only:*), Read, Grep, Glob
 ---
 
 Work on one bead, and only that bead, for the rest of this session. If an
@@ -54,6 +54,11 @@ Do not reimplement it by hand.
    sessions moving the integration branch underneath this one. If a premise
    asserts behaviour, go find the thing that produces it before believing the
    bead, the docstring, or the design doc.
+   **Load only the decision context the bead touches.** Run
+   `node .claude/kit/scripts/decision-context.js <files the bead names>` and read exactly what it
+   prints: the decision log and the design page of each component those files belong to (the
+   kit config's `components` map). Do not read the whole decision history. Before closing, run it
+   again on `git diff --name-only main...` (the bead's actual files) and read any page it adds.
 2. **If a premise is contradicted, stop.** Do not implement around it, and do
    not reinterpret the bead so the premise becomes true. Report the
    contradiction with the contradicting line quoted, and ask what to do.
