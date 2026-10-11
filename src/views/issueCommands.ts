@@ -169,6 +169,17 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       }
       reportWriteResult(issue.id, await actions.close(issue, reason));
     }),
+    reg('undeferIssue', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Undefer which issue?', (i) => i.status === 'deferred');
+      if (!issue) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.undefer(issue));
+    }),
   ];
 }
 

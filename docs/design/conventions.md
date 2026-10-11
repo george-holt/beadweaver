@@ -25,7 +25,7 @@ exception is `dispatch-human`, which a manual `/bead` claim also sets
 |---|---|---|---|---|---|
 | Draft | open | `draft` | no | no | human removes the label |
 | Eligible | open | — | no | yes | dispatcher launches it |
-| Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes or the human reopens it |
+| Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes (bd wakes it on its own) or the human runs *Undefer* (the plain Issues view; `bd undefer`) |
 | Queued | in_progress | `dispatch-queued` | yes | no | [the wait queue](#wait-queue-bw-hjrn3) starts it once a session slot frees (unless it joined Needs You first, past `beadweaver.dispatch.waitAlertMinutes`) |
 | Running | in_progress | `dispatch-running` | yes | no | session finishes, stalls, times out, or is cancelled, moving to Verifying; a missed exit is caught by [Reconcile](#reconcile-lite-bw-rzuv1) |
 | Retrying | in_progress | `dispatch-retrying` | yes | no | the resumed session finishes, moving to Verifying (then awaiting merge, or failed again) |
@@ -97,6 +97,14 @@ labels and reopened the bead, so a bead the human did not want could be slung ag
 both for when the bead is slung again; *Never wanted* leaves them in place, unmerged, and the bead's note names them so the
 human can delete them by hand (the merged-and-clean sweep only retires merged workspaces, so it will not touch them).
 `dispatch_session` is kept, because resume needs it.
+
+**Undefer (bw-mjxz).** A deferred bead carries no `dispatch-*` label, so it has left the dispatch surfaces entirely for
+the plain Issues view, grouped under its `deferred` status group. *Undefer* (`undeferIssue`, offered only on a `deferred`
+issue; `BdBackend.undefer` → `bd undefer`, status back to `open`, read back) is its way out, alongside bd's own
+`--until` wake. It writes nothing else: *Set aside…*'s `later` path already stripped the dispatch label and
+`failure_reason`/`claude_session_id` on the way in, and never touched `git_branch`/`git_worktree_path`, so the next
+*Sling* finds the kept branch and worktree through the same `ensure()` check it always uses (existence on disk, not
+status or metadata) and reuses them.
 
 Invariants:
 

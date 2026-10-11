@@ -8,7 +8,7 @@ import { CreateIssueInput, Issue, IssueBackend } from '../backend/types';
 import { messageFor } from './issuesTree';
 import { claudeSessionOf } from './issuesListModel';
 
-export type IssueActionsBackend = Pick<IssueBackend, 'create' | 'setStatus' | 'setPriority' | 'close'>;
+export type IssueActionsBackend = Pick<IssueBackend, 'create' | 'setStatus' | 'setPriority' | 'close' | 'undefer'>;
 
 export interface IssueActionsUi {
   /** Resolves true only on an explicit yes. */
@@ -85,6 +85,14 @@ export class IssueActions {
 
   close(issue: Issue, reason: string): Promise<WriteResult> {
     return this.write(issue, `Close ${issue.id}`, () => this.deps.backend.close(issue.id, reason));
+  }
+
+  /** Undefer: only a `deferred` bead qualifies — it is the icebox exit the Set aside… prompt promises. */
+  undefer(issue: Issue): Promise<WriteResult> {
+    if (issue.status !== 'deferred') {
+      return Promise.resolve({ ok: false, reason: 'error', message: `${issue.id} is not deferred (status: ${issue.status})` });
+    }
+    return this.write(issue, `Undefer ${issue.id}`, () => this.deps.backend.undefer(issue.id));
   }
 
   /**

@@ -33,6 +33,7 @@ class FakeBackend implements IssueBackend {
   async unsetMetadata(): Promise<void> {}
   async setStatus(): Promise<void> {}
   async defer(): Promise<void> {}
+  async undefer(): Promise<void> {}
   async setPriority(): Promise<void> {}
   async appendNotes(): Promise<void> {}
   async close(): Promise<void> {}

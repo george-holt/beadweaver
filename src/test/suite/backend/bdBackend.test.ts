@@ -343,6 +343,14 @@ suite('BdBackend', () => {
       }
     });
 
+    test('undefer runs bd undefer and checks the open status read back', async () => {
+      const r = recorder(issueResult({ status: 'open' }));
+      await new BdBackend(workspace(), r.run).undefer('bw-1');
+      assert.deepStrictEqual(r.calls[0].args, ['undefer', 'bw-1', '--json']);
+      await assert.rejects(new BdBackend(workspace(), recorder(issueResult({ status: 'deferred' })).run).undefer('bw-1'), (e: BackendError) => e.kind === 'bad-output');
+      await assert.rejects(new BdBackend(workspace(), recorder('[]').run).undefer('bw-1'), (e: BackendError) => e.kind === 'command-failed');
+    });
+
     test('setPriority runs bd update --priority and checks the priority read back', async () => {
       const r = recorder(issueResult({ priority: 1 }));
       await new BdBackend(workspace(), r.run).setPriority('bw-1', 1);

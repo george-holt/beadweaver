@@ -284,6 +284,11 @@
         "command": "beadweaver.closeIssue",
         "title": "Beadweaver: Close Issue…",
         "icon": "$(check)"
+      },
+      {
+        "command": "beadweaver.undeferIssue",
+        "title": "Beadweaver: Undefer Issue",
+        "icon": "$(history)"
       }
     ],
     "configuration": {
@@ -755,6 +760,11 @@
         {
           "command": "beadweaver.closeIssue",
           "when": "view == beadweaver.issues && viewItem == issue.open",
+          "group": "2_act@3"
+        },
+        {
+          "command": "beadweaver.undeferIssue",
+          "when": "view == beadweaver.issues && viewItem == issue.deferred",
           "group": "2_act@3"
         },
         {

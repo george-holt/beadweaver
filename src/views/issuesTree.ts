@@ -82,8 +82,8 @@ export class IssuesTreeProvider implements vscode.TreeDataProvider<IssueNode> {
         const item = new vscode.TreeItem(`${issue.id} ${issue.title}`, vscode.TreeItemCollapsibleState.None);
         item.description = [`P${issue.priority}`, issue.issueType, issue.assignee].filter(Boolean).join(' · ');
         item.tooltip = `${issue.id}: ${issue.title}\n${issue.status} · P${issue.priority} · ${issue.issueType}`;
-        // Distinguishes closed from open for package.json's `when` clauses (e.g. hiding Close Issue on a closed issue).
-        item.contextValue = issue.status === 'closed' ? 'issue.closed' : 'issue.open';
+        // Distinguishes status for package.json's `when` clauses (e.g. hiding Close Issue on a closed issue, offering Undefer only on a deferred one).
+        item.contextValue = issue.status === 'closed' ? 'issue.closed' : issue.status === 'deferred' ? 'issue.deferred' : 'issue.open';
         return item;
       }
       case 'message':

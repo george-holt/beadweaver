@@ -182,6 +182,13 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'defer', (r) => r.status === 'deferred');
   }
 
+  /** `bd undefer`: brings a deferred bead back to open (icebox exit). */
+  async undefer(id: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    const result = await this.write(['undefer', id, '--json']);
+    this.expect(result, 'undefer', (r) => r.status === 'open');
+  }
+
   async setPriority(id: string, priority: number): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     if (!Number.isInteger(priority) || priority < 0 || priority > 4) {

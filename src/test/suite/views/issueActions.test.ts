@@ -35,6 +35,12 @@ class FakeBackend implements IssueActionsBackend {
       throw this.fail.error;
     }
   }
+  async undefer(id: string): Promise<void> {
+    this.calls.push(`undefer ${id}`);
+    if (this.fail?.op === 'undefer') {
+      throw this.fail.error;
+    }
+  }
 }
 
 function make() {
@@ -124,6 +130,29 @@ suite('IssueActions', () => {
     backend.fail = { op: 'setStatus', error: new BackendError('command-failed', 'invalid status') };
     const r = await actions.setStatus(issue('bw-1'), 'bogus');
     assert.ok(!r.ok && r.reason === 'error' && r.message.includes('invalid status'));
+  });
+
+  test('undefer writes through the backend and refreshes for a deferred issue', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.undefer(issue('bw-1', { status: 'deferred' }));
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['undefer bw-1']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('undefer refuses an issue that is not deferred, without writing', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.undefer(issue('bw-1', { status: 'open' }));
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('not deferred'));
+    assert.deepStrictEqual(backend.calls, []);
+    assert.strictEqual(refreshes(), 0);
+  });
+
+  test('undefer surfaces the backend error message', async () => {
+    const { backend, actions } = make();
+    backend.fail = { op: 'undefer', error: new BackendError('command-failed', 'boom') };
+    const r = await actions.undefer(issue('bw-1', { status: 'deferred' }));
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('boom'));
   });
 });
 

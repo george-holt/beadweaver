@@ -12,7 +12,7 @@ function issue(id: string, over: Partial<Issue> = {}): Issue {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const backendOf = (show: (id: string) => Promise<Issue>): IssueBackend => ({
   list: async () => [], show, ready: async () => [], create: async () => { throw new Error('unused'); },
-  addLabel: async () => {}, removeLabel: async () => {}, setMetadata: async () => {}, unsetMetadata: async () => {}, setStatus: async () => {}, defer: async () => {}, setPriority: async () => {}, appendNotes: async () => {}, close: async () => {},
+  addLabel: async () => {}, removeLabel: async () => {}, setMetadata: async () => {}, unsetMetadata: async () => {}, setStatus: async () => {}, defer: async () => {}, undefer: async () => {}, setPriority: async () => {}, appendNotes: async () => {}, close: async () => {},
 });
 const tabs = () =>
   vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(BEAD_PANEL_VIEW_TYPE));

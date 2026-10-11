@@ -48,6 +48,8 @@ export interface IssueBackend {
   setStatus(id: string, status: string): Promise<void>;
   /** `bd defer`: status `deferred`, with `until` (an ISO date or `+Nd`; no spaces) a snooze that bd wakes on its own, without it the indefinite icebox. */
   defer(id: string, until?: string): Promise<void>;
+  /** `bd undefer`: brings a deferred bead back to open; resolves only once bd's echo carries `status: open`. */
+  undefer(id: string): Promise<void>;
   /** Sets the bead's bd priority (0 most urgent to 4); resolves only once bd's echo carries it. */
   setPriority(id: string, priority: number): Promise<void>;
   /** Appends free text to the bead's notes; the text travels on stdin, so any characters are safe. */
