@@ -1480,3 +1480,27 @@ where the camera ended up.
 **Cost accepted:** no human-approval channel in terminal sessions; the classifier is the only gate beyond the deny list. An `autoMode.hard_deny` section in the isolation file (honoured under `--setting-sources project,local`, bw-dejk R5) is the lever if that proves too loose; not added here.
 
 **Tests:** permissions.test.ts "bw-tcpd" (red: tsc rejected the sixth argument; green: `npm test` 1293 passing).
+
+## The switchover's cross-repo and `~/.claude` parts are split into their own beads, each worked where it applies (2026-10-11, bw-rcxh.4)
+
+**Context.** bw-rcxh.4 was dispatched headless to a worktree confined to the beadweaver repo
+(`src/dispatch/permissions.ts`: edits allowed only under the launch directory; no reach into a
+sibling repo's working tree or into `~/.claude`). Its original scope was four things: (1) install
+the kit in bw-demo, jastudy and machineTranslate-workspace, (2) remove it from `~/.claude`, (3)
+point beadweaver's own docs at the in-repo kit, and AC7 required the user's explicit yes for each
+commit in another repo. Parts (1) and (2), and AC7, cannot be done from a worktree-confined,
+non-interactive session: there is no other repo to write into and no way to get a live yes
+mid-task. Part (3) has no such obstacle — it is beadweaver's own docs, already committed
+(5cccd54, e2c250b) before this was noticed.
+
+**Chosen.** Split (1) and (2) into their own beads, each sized to one repo so a session dispatched
+*in* that repo (or the user, interactively) can do it and get the yes it needs on the spot:
+bw-rcxh.5 (bw-demo), bw-rcxh.6 (jastudy, which also needs a decision on its existing
+`.claude/commands/{bead,plan-epic,ready-beads,outcome}.md`), bw-rcxh.7 (machineTranslate-workspace),
+bw-rcxh.8 (remove from `~/.claude`, blocked on .5-.7 so the global copy never disappears out from
+under a repo that still depends on it). bw-rcxh.4 itself is narrowed to part (3) only, which it
+already satisfies.
+
+**Revisit if** a future switchover-shaped bead is dispatched the same way (headless, worktree-
+confined) with a footprint that reaches outside its own repo — split it the same way rather than
+attempting the out-of-reach parts.

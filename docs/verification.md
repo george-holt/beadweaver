@@ -153,10 +153,10 @@ reporting it.
 
 | discipline | mechanism | state |
 |---|---|---|
-| one open bead per session; no silent stop | global `bd-stop-guard.js`, `bd-claim-guard.js` | enforced |
-| edits only in the bead's own worktree | global `bd-claim-guard.js` | enforced |
-| close only after merge to `main`, with a clean worktree | global `bd-close-guard.js` | enforced |
-| release only with a written checkpoint | global `bd-session-release.js` refuses missing fields | enforced |
+| one open bead per session; no silent stop | kit `bd-stop-guard.js`, `bd-claim-guard.js` (`.claude/kit/hooks/`, project hooks) | enforced |
+| edits only in the bead's own worktree | kit `bd-claim-guard.js` | enforced |
+| close only after merge to `main`, with a clean worktree | kit `bd-close-guard.js` | enforced |
+| release only with a written checkpoint | kit `bd-session-release.js` refuses missing fields | enforced |
 | citation requirement stated at bead start | `/bead <id>` shows the bead and restates §1, §2, §4 and the trigger classes | enforced when the command is used; a session that starts a bead by hand gets nothing |
 | reachability citation before closing a capability bead | §2, "X is built" | prose only; residual |
 | a "not verified" line names its carrier or says accepted residual | §2, "X was not verified" | prose only; residual |

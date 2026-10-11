@@ -59,7 +59,7 @@ only when it is stuck or a decision is theirs
   cleanup pending, stale, gate label. Queued, running, retrying, verifying and merging are the system's and never appear.
 - **Metadata keys:** `dispatch_session` — the id the launcher chose for the dispatched session
   (`claude --session-id`); nothing clears it before close, because resume needs it. It is deliberately not
-  `claude_session_id`, the global hooks' ownership tag (claim stamps it, release clears it, the stop guard
+  `claude_session_id`, the kit hooks' ownership tag (claim stamps it, release clears it, the stop guard
   blocks a session whose id equals it): a dispatched session never carries that tag, so manual `/bead`
   sessions and the Agent badge keep working unchanged. `dispatch_started_at` — ISO UTC time the dispatcher last started a session on the bead, written by launch, relaunch, resume and retry before the session starts (and, for launch and resume, before the `dispatch-running` label: the model's start grace keys on it) (rolled back with a failed sling or start); R1 compares it with `handoff_at`. `dispatch_retry_count` — failed-check retries already spent (budget `beadweaver.lite.verifyRetries`, default 1;
   a session that reports itself blocked or asks a question is not retried; set to `0` by every sling). `dispatch_exit_code` and `dispatch_session_log` — the exit status of the bead's last background session process and the file its stdout/stderr was saved to (extension storage, `sessions/<bead>.log`); written at every session end before push and verify, cleared by a terminal end; verify's "no handoff written" reason and the Needs You *Failed* row (tooltip, *View Session Log*) read them ([decision](../decisions/process.md#a-background-sessions-output-is-saved-to-a-per-bead-log-and-its-exit-status-is-recorded-2026-10-09-bw-rdcs18-epic-bw-qygp)). `merged_commit` — the squash commit the merge queue
@@ -107,7 +107,7 @@ Invariants:
 ## dispatch-human on manual claims (bw-zywh.4)
 
 A bead claimed by an ordinary `/bead` session is `in_progress` with no `dispatch-*` label, which the
-dispatcher cannot see. So the global claim script (`~/.claude/hooks/bd-claim.js`) adds
+dispatcher cannot see. So the kit's claim script (`.claude/kit/hooks/bd-claim.js`, installed per repo; on when `.claude/kit/config.json` sets `dispatchHumanLabel`) adds
 `dispatch-human` on claim and the release script (`bd-session-release.js`) removes it. Closing a bead
 does not remove it; the label is harmless on a closed bead.
 
@@ -155,7 +155,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   `dispatch-retrying` (the two that hold a session slot, matching the model's `usesSlot`) number
   `beadweaver.lite.maxSessions` (default 30) or more. Then the **dispatcher owns the bead from
   sling** (bw-rdcs.2; the session never claims or releases): create `bead/<id>` and the worktree
-  `.beads/worktrees/<id>` (the global hooks' names, cut from `master` else `main`; reused if they
+  `.beads/worktrees/<id>` (the kit hooks' names, cut from `master` else `main`; reused if they
   exist); write `dispatch-running`; set status `in_progress`; record metadata `git_branch`,
   `git_worktree_path` and `dispatch_session` (the id the launcher chose and passes as
   `claude --session-id`; nothing in this path clears it); then start the session, by **`beadweaver.lite.sessionMode`**
@@ -618,7 +618,7 @@ the launch denies `git push`, `git merge` and `bd close` unconditionally
   [Lifecycle](#lifecycle). This answers v2's open question "is auto-closing acceptable?":
   yes, behind that condition (user, 2026-10-03).
 - **`auto`**. The bead is merged and closed without the human, but only after the same
-  [verify](#verify) passes — enforced by a project-local hook, since the global close guard only
+  [verify](#verify) passes — enforced by a project-local hook, since the kit's close guard only
   checks that the branch is merged. (Today `/bead` in this repo merges and closes on the
   session's own judgment; dispatched beads do not.) Later, v2's narrow automated refinery (green, no
   test changes) decides per bead.
@@ -677,23 +677,22 @@ branch) is still detected by reachability and, unless the bead was `dispatch-nee
 
 ## Hooks and the existing claim conventions
 
-The author's global Claude Code hooks (`~/.claude/hooks/`) already stamp and enforce their own
+The bead-workflow kit (`kit/` in this repo, installed per repo into `.claude/kit/` by `scripts/kit/install.js`; formerly the author's global `~/.claude/hooks/`, bw-rcxh) stamps and enforces its own
 state: status `in_progress` plus `metadata.claude_session_id` on claim, `git_workspaces` /
 `git_branch` for the bead's worktree, a stop guard, a merged-before-close guard, and automatic
-worktree cleanup. They serve other projects too and are not changed *for* Beadweaver, with one
-exception: bw-zywh.4 made the claim and release scripts add and remove `dispatch-human`
-([above](#dispatch-human-on-manual-claims-bw-zywh4)), which is on by default and switchable per
-workspace.
+worktree cleanup. They serve other repos too. The claim and release scripts add and remove `dispatch-human`
+([above](#dispatch-human-on-manual-claims-bw-zywh4)) when the repo's kit config sets
+`dispatchHumanLabel`; **the kit's claim script adds it, not the extension** (product.md agrees).
 
 - Dispatch behaviour is implemented as **project-local** hooks and scripts in this repo, wired
   through the project `.claude/settings.json`.
-- Claude Code merges global and project hooks: local hooks add, they cannot switch globals off.
-  Known interaction: the global stop guard blocks a session that still owns an open bead, which
+- Kit hooks and Beadweaver's dispatch hooks are both project hooks in `.claude/settings.json`; they add
+  to each other. Known interaction: the kit's stop guard blocks a session that still owns an open bead, which
   a `human`-mode session at needs-merge does. Planned answer: the session hands off with
   `bd-session-release.js`, which releases ownership and records done / remaining /
-  verification. The global close guard (merged before close) agrees with v2.
-- Any further conflict gets a narrow opt-out in the global hook keyed on project config, as its
+  verification. The kit's close guard (merged before close) agrees with v2.
+- Any further conflict gets a narrow opt-out in the kit hook keyed on `.claude/kit/config.json`, as its
   own bead.
 - **The extension reads bead data only** — labels and metadata — and never assumes which hooks
   wrote them. The existing Agent badge (`claude_session_id`, see
-  [architecture.md](architecture.md)) is the one place it reads a global-hook key today.
+  [architecture.md](architecture.md)) is the one place it reads a kit-hook key today.

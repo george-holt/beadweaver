@@ -10,7 +10,7 @@ const failed = JSON.stringify({ passed: false, label: 'dispatch-failed', reason:
 test('targetIds finds beads in bd close and bd-merge.js commands', () => {
   assert.deepStrictEqual(targetIds('bd close bw-abcd --reason="ok"'), ['bw-abcd']);
   assert.deepStrictEqual(targetIds('bd close bw-abcd bw-efgh'), ['bw-abcd', 'bw-efgh']);
-  assert.deepStrictEqual(targetIds('node ~/.claude/hooks/bd-merge.js bw-abcd'), ['bw-abcd']);
+  assert.deepStrictEqual(targetIds('node .claude/kit/hooks/bd-merge.js bw-abcd'), ['bw-abcd']);
   assert.deepStrictEqual(targetIds('bd show bw-abcd'), []);
   assert.deepStrictEqual(targetIds('git commit -m "bd close bw-abcd"'), []);
 });

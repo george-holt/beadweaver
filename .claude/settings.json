@@ -6,9 +6,49 @@
           {
             "command": "node \"$CLAUDE_PROJECT_DIR/scripts/dispatch/merge-gate.js\"",
             "type": "command"
+          },
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-close-guard",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-create-guard",
+            "timeout": 10
           }
         ],
         "matcher": "Bash|PowerShell"
+      },
+      {
+        "matcher": "Bash|PowerShell|Monitor|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-claim-guard",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-repo-guard",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-store-guard",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -17,9 +57,43 @@
           {
             "command": "bd prime --hook-json",
             "type": "command"
+          },
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-session-recover",
+            "timeout": 15
           }
         ],
         "matcher": ""
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-close-cleanup",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-stop-guard",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-dolt-autopush",
+            "timeout": 15
+          }
+        ]
       }
     ]
   }

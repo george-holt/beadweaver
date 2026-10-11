@@ -1,0 +1,246 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * Session-aware claim: claims a Bead AND stamps session ownership in one bd
+ * call; refuses if this session already owns a different open Bead
+ * (one-Bead-per-worker); refuses if another session already actively owns
+ * this Bead (unless --force); refuses outright for an outcome Bead (human-
+ * owned -- see .claude/kit/POLICY.md, "Outcomes and epics").
+ *
+ * The claim write itself -- set status in_progress, stamp
+ * claude_session_id -- is the cheap, unconditional part: a single metadata
+ * write. The Git workspace (a dedicated branch + worktree per
+ * implementation Bead, see lib/git-workspace.js) is a separate, more
+ * expensive step and by default is NOT created here. It is either:
+ *   - created lazily and transparently by bd-claim-guard.js, the first time
+ *     an Edit/Write lands inside the Bead's repo; or
+ *   - created eagerly right now, by passing --with-workspace.
+ * Splitting these apart (machineTranslate-0pdg.6) means claiming before
+ * checking a Bead's premises -- so the store is honest about who is working
+ * what -- no longer costs a worktree teardown on every abandoned claim; only
+ * a claim that survives to a real edit pays for one.
+ *
+ * If a workspace for this Bead already exists on disk (an earlier lazy
+ * trigger, an earlier --with-workspace call, or a previous session), claim
+ * always reuses it rather than creating a duplicate -- but refuses (unless
+ * --force) if that existing worktree has uncommitted changes: an unowned
+ * Bead with a dirty worktree means someone is mid-work regardless of what
+ * the store says.
+ *
+ * This is the only sanctioned way to claim tracked work -- a PreToolUse
+ * hook (bd-claim-guard.js) rejects a raw `bd ... --claim` that doesn't also
+ * set claude_session_id inline.
+ *
+ * Usage: node bd-claim.js <bead-id> [--force] [--with-workspace]
+ */
+
+const { execFileSync } = require('child_process');
+const { resolveWorkspace, runBd, ownedIssues, showBead } = require('./lib/bd-common');
+const guardCache = require('./lib/guard-cache');
+const { HUMAN_LABEL, wantsHumanLabel, readHumanLabelConfig } = require('./lib/dispatch-label');
+const {
+  isImplementationType,
+  locateWorkspace,
+  createWorkspace,
+  retireWorkspaces,
+  isWorktreeClean,
+  WorkspaceConflictError,
+} = require('./lib/git-workspace');
+
+function fail(msg) {
+  process.stderr.write(msg + '\n');
+  process.exit(1);
+}
+
+function dirtyStatus(worktreePath) {
+  try {
+    return execFileSync('git', ['-C', worktreePath, 'status', '--porcelain'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  } catch (e) {
+    return `(could not read status: ${e.message})`;
+  }
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const force = args.includes('--force');
+  const withWorkspace = args.includes('--with-workspace');
+  const beadId = args.find((a) => !a.startsWith('-'));
+  if (!beadId) {
+    fail('Usage: node bd-claim.js <bead-id> [--force] [--with-workspace]');
+  }
+
+  const sessionId = process.env.CLAUDE_CODE_SESSION_ID || '';
+  if (!sessionId) {
+    fail(
+      'CLAUDE_CODE_SESSION_ID is not set -- cannot establish session ownership. ' +
+        'This should only happen outside a Claude Code session.'
+    );
+  }
+
+  const cwd = process.cwd();
+  const resolved = resolveWorkspace(cwd);
+  if (resolved.status !== 'workspace') {
+    fail(`No Beads workspace found at ${cwd} (bd where: ${resolved.status}) -- nothing to claim here.`);
+  }
+
+  // Retire already-closed-and-merged bead workspaces before creating a new
+  // one -- the only automatic trigger for this (see
+  // lib/git-workspace.js's retireWorkspaces and machineTranslate-evkv).
+  // Never fatal: a sweep failure must not block claiming the bead the user
+  // actually asked for.
+  let sweepMsg = '';
+  try {
+    const sweep = retireWorkspaces(cwd, { execute: true });
+    if (sweep.retired.length > 0) {
+      const list = sweep.retired.map((r) => `${r.beadId} (${r.branch})`).join(', ');
+      sweepMsg = `\nRetired ${sweep.retired.length} finished workspace(s): ${list}.`;
+    }
+  } catch (e) {
+    sweepMsg = `\nWorkspace retirement sweep failed non-fatally: ${e.message}`;
+  }
+
+  let bead;
+  try {
+    bead = showBead(beadId, cwd);
+  } catch (e) {
+    fail(`Could not look up ${beadId}: ${e.message}`);
+  }
+
+  if (bead.status === 'closed') {
+    fail(`Bead ${beadId} is closed -- nothing to claim.`);
+  }
+
+  if (bead.issue_type === 'outcome') {
+    fail(
+      `Bead ${beadId} is an outcome -- outcomes are human-owned (.claude/kit/POLICY.md, "Outcomes and ` +
+        'epics") and agents must never claim, edit, or close one. If this id was meant to name an ' +
+        'epic or implementation Bead, check it; if you actually want to change this outcome, that ' +
+        'goes through /outcome, run by a human.'
+    );
+  }
+
+  const existingSession = bead.metadata && bead.metadata.claude_session_id;
+  if (existingSession && existingSession !== sessionId && !force) {
+    fail(
+      `Bead ${beadId} is already claimed by another active session (${existingSession}). ` +
+        'If that session is dead, pass --force to take it over, or have it release properly ' +
+        '(bd-session-release.js) first.'
+    );
+  }
+
+  let owned;
+  try {
+    owned = ownedIssues(sessionId, cwd);
+  } catch (e) {
+    fail(`Could not check current ownership before claiming: ${e.message}`);
+  }
+  if (owned.length > 1) {
+    const ids = owned.map((i) => i.id).join(', ');
+    fail(
+      `Ownership invariant already violated: this session owns ${owned.length} open Beads ` +
+        `(${ids}). Reconcile that first (release or close the extras) before claiming another.`
+    );
+  }
+  if (owned.length === 1 && owned[0].id !== beadId) {
+    fail(
+      `This session already owns ${owned[0].id} ("${owned[0].title}", status: ${owned[0].status}). ` +
+        'One Bead per worker: release it (bd-session-release.js) or close it before claiming a new one.'
+    );
+  }
+
+  const metadataArgs = ['--set-metadata', `claude_session_id=${sessionId}`];
+  let workspaceMsg = '';
+
+  if (isImplementationType(bead.issue_type)) {
+    let loc;
+    try {
+      loc = locateWorkspace(bead.id, cwd);
+    } catch (e) {
+      if (e instanceof WorkspaceConflictError) {
+        fail(`Workspace conflict for ${bead.id}: ${e.message}`);
+      }
+      fail(`Could not check for an existing Git workspace for ${bead.id}: ${e.message}`);
+    }
+
+    if (loc.exists) {
+      // A workspace already exists (earlier lazy trigger, an earlier
+      // --with-workspace call, or a previous session) -- always reuse it,
+      // never create a second one, but refuse if it's carrying unowned WIP.
+      let clean;
+      try {
+        clean = isWorktreeClean(loc.worktreePath);
+      } catch (e) {
+        fail(`Could not check whether ${loc.worktreePath} is clean: ${e.message}`);
+      }
+      if (!clean && !force) {
+        fail(
+          `Bead ${bead.id}'s worktree already exists at ${loc.worktreePath} and has uncommitted ` +
+            'changes -- refusing to claim over unowned work-in-progress. If you know this WIP is ' +
+            'yours or safe to take over, pass --force.\n\n' +
+            dirtyStatus(loc.worktreePath)
+        );
+      }
+      metadataArgs.push(
+        '--set-metadata',
+        `git_worktree_path=${loc.worktreePath}`,
+        '--set-metadata',
+        `git_branch=${loc.branch}`
+      );
+      workspaceMsg = `\nWorkspace (already existed, reused): ${loc.worktreePath} (branch ${loc.branch}).`;
+    } else if (withWorkspace) {
+      let created;
+      try {
+        created = createWorkspace(loc);
+      } catch (e) {
+        fail(`Could not set up a Git workspace for ${bead.id}: ${e.message}`);
+      }
+      metadataArgs.push(
+        '--set-metadata',
+        `git_worktree_path=${created.worktreePath}`,
+        '--set-metadata',
+        `git_branch=${created.branch}`
+      );
+      workspaceMsg =
+        `\nWorkspace (${created.action}): ${created.worktreePath} (branch ${created.branch}). ` +
+        'Do all implementation work there, not in the main checkout.';
+    } else {
+      // Lazy default: no worktree/branch yet. Record the repo root so
+      // bd-claim-guard.js can create the workspace transparently the moment
+      // an edit lands inside it, without needing to look anything up itself.
+      metadataArgs.push('--set-metadata', `git_repo_root=${loc.repoRoot}`);
+      workspaceMsg =
+        `\nWorkspace not created yet -- it will be created automatically (at ${loc.worktreePath}, ` +
+        `branch ${loc.branch}) the first time you edit a file inside ${loc.repoRoot}, or run ` +
+        `\`node .claude/kit/hooks/bd-claim.js ${bead.id} --with-workspace\` to create it immediately.`;
+    }
+  }
+
+  // Make a manual claim visible to a dispatcher (bw-zywh.4); see lib/dispatch-label.js.
+  const labelArgs = wantsHumanLabel(bead, readHumanLabelConfig(cwd)) ? ['--add-label', HUMAN_LABEL] : [];
+
+  try {
+    runBd(['update', beadId, '--claim', ...metadataArgs, ...labelArgs, '-C', cwd]);
+  } catch (e) {
+    fail(
+      `bd update --claim failed after workspace setup: ${e.message}\n` +
+        'The workspace (if one was created) was left in place -- rerun this command to retry; ' +
+        'it will reconcile rather than duplicate it.'
+    );
+  }
+
+  // This write just changed claude_session_id and/or git_worktree_path --
+  // bd-claim-guard.js's per-workspace cache (machineTranslate-0pdg.11) must
+  // not keep answering from data computed before this claim.
+  guardCache.bumpInvalidation(resolved.workspaceDir);
+
+  process.stdout.write(
+    `Claimed ${beadId} and stamped session ownership (claude_session_id=${sessionId}).${workspaceMsg}${sweepMsg}\n`
+  );
+}
+
+main();

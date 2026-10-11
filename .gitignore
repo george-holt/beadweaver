@@ -24,3 +24,4 @@ out/demo/
 # Beads / Dolt files (added by bd init)
 *.gate.lock*
 .demo-vscode-settings.json
+.claude/kit/hooks/state/

@@ -1,0 +1,152 @@
+---
+description: Plan one epic — its footprint and conflict set, its children and their ordering — checking duplicates and cross-epic shape before anything is created
+argument-hint: [short description of the epic]
+allowed-tools: Bash(bd create:*), Bash(bd show:*), Bash(bd list:*), Bash(bd dep add:*), Bash(bd dep list:*), Bash(bd children:*), Bash(bd find-duplicates:*), Bash(bd search:*), Bash(bd types:*), Read, Grep, Glob
+---
+
+Plan one epic. **Nothing is created until the whole plan has been shown and
+confirmed** — this command gathers, checks and proposes, then asks once.
+
+Execution is **trunk-based**: bead worktrees branch from the integration
+branch (`master`, else `main`) and merge back to it one at a time. There are
+no epic feature branches, so an epic is a reporting and scheduling grouping —
+nothing here creates a branch.
+
+If the project documents its own planning rules (a contention or footprint
+file, an epic convention in CLAUDE.md or docs/), read them first; where they
+are stricter than this command, they win.
+
+## Current state
+
+!`echo "--- open epics ---"; bd list --type epic --json 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{for(const e of JSON.parse(d||'[]'))console.log(e.id+'  '+e.title)}catch(e){console.log('(could not list epics)')}})"`
+
+## Step 1 — Footprint and conflict set
+
+Ask which files and directories the epic will touch. Be concrete — module
+paths, not areas.
+
+Compare that footprint against the other open epics above (their
+descriptions and their children's recorded footprints). Report the new
+epic's conflict set: for each overlap, name the file and the epic.
+
+**Overlap does not block creation.** It is scheduling information, not a
+correctness problem — two overlapping epics simply should not run at the
+same time. State it plainly so the human sees the throughput cost, and move
+on.
+
+**Never express contention as a `blocks` edge** — see step 3.
+
+Caveat to state where relevant: an epic or bead showing an empty conflict
+set may be **unspecified** rather than clear, if it names no files.
+
+## Step 2 — Paths git cannot see
+
+Footprints derived from tracked files **cannot see** untracked or
+out-of-repo state — local config, generated data, anything gitignored.
+Concurrent edits to those produce **no git conflict and a real semantic
+one**.
+
+So ask outright: **does this epic write any untracked or out-of-repo file?**
+Record the answer in the epic's description under an `Untracked paths:`
+line, even when the answer is none — a recorded "none" is checkable later,
+an omission is not.
+
+## Step 3 — Children, ordering and intra-epic overlap
+
+Propose the child beads. For each: title, one-paragraph description, **its
+own file footprint**, and acceptance criteria.
+
+Then two checks, both reported:
+
+**1. Ordering — `blocks` edges for correctness constraints only.**
+
+```bash
+bd dep add <later-bead> <earlier-bead> --type blocks
+```
+
+A `blocks` edge means *B cannot be correctly built or measured until A
+lands*. A preference, a priority, or "it would be easier afterwards" is not
+that.
+
+> **Refuse an edge whose justification is "these touch the same file", and
+> say why.** Same-file is a merge-time scheduling fact, not a correctness
+> dependency. Encoding it as `blocks` makes workable beads unclaimable and
+> makes `bd ready` lie about what is startable.
+
+The bar is high: most prose that reads like ordering ("do X, then Y") turns
+out to be preference, not a real dependency.
+
+**2. Intra-epic overlap.** List every pair of children sharing a file. These
+conflict at merge even when correctly ordered. Report them as a dispatch
+note — they are handled by one-bead-at-a-time merging, **not** by adding
+edges. Where two children are genuinely the same work, propose merging the
+beads instead; where they are changes running in opposite directions (one
+adding, one removing), keep them separate.
+
+## Step 4 — The demo artifact
+
+**The last child is a bead producing a user-point-of-view demo of the
+user-visible change** — a script, screenshots, a short recording, or a
+walkthrough showing what a user can now do that they could not before. A
+test is not a demo; a metric is not a demo. It is blocked by the children
+whose work it demonstrates.
+
+**Exemption:** an epic with no user-visible change (internal tooling). When
+exempt, **record the exemption on the epic** in its description:
+
+```
+Demo-artifact rule: EXEMPT -- <reason>.
+```
+
+so a human closing the epic later sees why no demo bead exists rather than
+assuming one was forgotten.
+
+## Step 5 — Cross-epic dependencies: ask about shape first
+
+If the plan needs this epic to depend on a bead in another epic, do not just
+add the edge. Ask:
+
+> This needs `<other-epic>`'s `<bead>`. Before adding a cross-epic edge:
+> does that prerequisite actually belong in a different epic from where it
+> sits — or would a small foundation epic holding it, running first and
+> blocking both, be the better shape?
+
+Add the edge only if the human declines both, and record their one-sentence
+reason in the epic's description. Check whether a proposed edge is a real
+dependency or an artifact of where beads happened to be filed.
+
+## Step 6 — Duplicate check before creating anything
+
+**Before creating the epic or any child**, check each proposed title against
+existing beads:
+
+```bash
+bd find-duplicates 2>/dev/null | head -40
+bd search "<key words from the title>"
+```
+
+**Warn, never hard-block.** Print the likely matches with ids and titles, and
+ask for an explicit go-ahead. Do not refuse the create — similarity scoring
+false-positives, and a guard that cries wolf gets worked around.
+
+## Step 7 — Show the plan, confirm, create
+
+Show in one block: the footprint, conflict set and untracked paths; every
+child with footprint and acceptance criteria; every proposed `blocks` edge
+with its correctness justification; the demo bead or the recorded exemption;
+duplicate-check results. Ask once.
+
+Only then create — epic, then children, then edges:
+
+```bash
+bd create --type epic --title "<name>" --description "<...>"
+bd create --type task --parent <epic-id> --title "..." --description "..." --acceptance "..."
+#   ... one per child, demo bead last ...
+bd dep add <later> <earlier> --type blocks
+```
+
+Read back (`bd children <epic-id>`, `bd dep list <id>` for each edge) and
+report the ids.
+
+Closing the epic itself is not part of this command: agents close child
+beads, but whether an epic closes is the human's call.

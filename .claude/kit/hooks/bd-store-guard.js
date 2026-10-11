@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * PreToolUse guard (matcher: Bash|PowerShell|Edit|Write): agents cannot change
+ * the bead store's topology without a human yes (bw-qtch). The store is one
+ * resource shared by every concurrent session; on 2026-10-06 one unreviewed
+ * `dolt.shared-server: true` split writes across two Dolt stores under seven
+ * dispatched sessions (bw-akka), and the repair then ran bd doctor --fix, bd
+ * dolt stop, bd migrate --force and bd dolt push ungated.
+ *
+ * Same shape as bd-repo-guard.js: a PreToolUse hook can only allow or deny,
+ * so "ask" is a deny whose reason tells the agent to get the human's yes and,
+ * only then, run bd-store-guard-confirm.js "<label>". That allows exactly that
+ * action for this session. See lib/store-guard.js for what is covered and
+ * what is deliberately not (read-only bd commands, `bd dolt push` before any
+ * migration in the session). Known limit: a shell write to a store config file
+ * (sed -i, echo >) is not caught, only the Edit/Write tools are.
+ *
+ * See .claude/kit/POLICY.md, "Store-topology guard".
+ */
+
+const { readStdinJson, getSessionId } = require('./lib/bd-common');
+const { classifyCommand, classifyEditPath } = require('./lib/store-guard');
+const { isConfirmed, hasMigrated } = require('./lib/store-guard-state');
+
+function deny(reason) {
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: reason,
+      },
+    })
+  );
+  process.exit(0);
+}
+
+function main() {
+  const input = readStdinJson();
+  const tool = input.tool_name;
+  const toolInput = input.tool_input || {};
+  const sessionId = getSessionId(input);
+
+  let hits = [];
+  if (tool === 'Bash' || tool === 'PowerShell') hits = classifyCommand(toolInput.command);
+  else if (tool === 'Edit' || tool === 'Write') {
+    const hit = classifyEditPath(toolInput.file_path);
+    if (hit) hits = [hit];
+  }
+
+  for (const hit of hits) {
+    if (hit.afterMigrate && !hasMigrated(sessionId)) continue;
+    if (isConfirmed(sessionId, hit.label)) continue;
+    deny(
+      `Denied, nothing ran: ${hit.what}. The bead store is shared by every concurrent session, so a ` +
+        "change to its topology needs the human's explicit yes first (.claude/kit/POLICY.md, " +
+        '"Store-topology guard"); this is not something to route around. Ask the user whether to ' +
+        `allow "${hit.label}". If they say yes, run: node .claude/kit/hooks/bd-store-guard-confirm.js "${hit.label}" ` +
+        '-- then retry. That covers this one action for the rest of this session only.'
+    );
+  }
+  process.exit(0);
+}
+
+main();

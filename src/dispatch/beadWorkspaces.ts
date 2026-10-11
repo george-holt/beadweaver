@@ -1,7 +1,7 @@
 /**
  * Real git adapter for the launcher's `BeadWorkspaces` port: the bead's own branch and worktree,
  * created by the dispatcher (bw-rdcs.2) with the same deterministic names the global claim hooks
- * use (`~/.claude/hooks/lib/git-workspace.js`): branch `bead/<id>`, worktree
+ * use (`.claude/kit/hooks/lib/git-workspace.js`): branch `bead/<id>`, worktree
  * `<repo>/.beads/worktrees/<id>`, cut from `master` if the repo has one, else `main`.
  * No `vscode` import.
  */

@@ -61,15 +61,14 @@ the deferred question above; the cockpit reads across both stores via the Gas Ci
 bw-wurv's "turn-key for existing Gas Town users" to pack users until revisit triggers fire. —
 [product.md](decisions/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)
 
-**Dispatch conventions run as project-local hooks; global `~/.claude` hooks
-are untouched.** The extension depends on bead data only, never on which hooks
+**Dispatch conventions run as project-local hooks; the author's `~/.claude` hooks moved into the per-repo kit (bw-rcxh).** The extension depends on bead data only, never on which hooks
 wrote it. The pack lives in this repo. —
 [product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 
 ## Process
 
 **Each protection has one owning namespace.** Topology is declared in the repo, never in global
-bd config; agent-scope guards are global Claude hooks; dispatch conventions are project; preflights
+bd config; agent-scope guards are the kit's project hooks (`.claude/kit/`, bw-rcxh); dispatch conventions are project; preflights
 are the extension; detectors ask bd for the effective value. —
 [process.md](decisions/process.md#placement-rule-which-namespace-owns-which-protection-2026-10-07-bw-akka)
 

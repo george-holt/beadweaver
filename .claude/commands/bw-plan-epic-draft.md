@@ -1,7 +1,7 @@
 ---
 description: Plan one epic like /plan-epic, but every bead it creates carries the `draft` label until a human approves it in the Beadweaver Drafts view
 argument-hint: [short description of the epic]
-allowed-tools: Bash(bd create:*), Bash(node ~/.claude/hooks/bd-id.js:*), Bash(bd show:*), Bash(bd list:*), Bash(bd dep add:*), Bash(bd dep list:*), Bash(bd children:*), Bash(bd find-duplicates:*), Bash(bd search:*), Bash(bd types:*), Read, Grep, Glob
+allowed-tools: Bash(bd create:*), Bash(node .claude/kit/hooks/bd-id.js:*), Bash(bd show:*), Bash(bd list:*), Bash(bd dep add:*), Bash(bd dep list:*), Bash(bd children:*), Bash(bd find-duplicates:*), Bash(bd search:*), Bash(bd types:*), Read, Grep, Glob
 ---
 
 Project variant of the global `/plan-epic` (same steps, kept in step with it by hand). The one
@@ -168,8 +168,8 @@ Only then create — epic, then children, then edges:
 
 ```bash
 # ids: this project denies `bd create` without a conformant --id
-bd create --id "$(node ~/.claude/hooks/bd-id.js)" --labels draft --type epic --title "<name>" --description "<...>"
-bd create --id "$(node ~/.claude/hooks/bd-id.js)" --labels draft --type task --parent <epic-id> --title "..." --description "..." --acceptance "..."
+bd create --id "$(node .claude/kit/hooks/bd-id.js)" --labels draft --type epic --title "<name>" --description "<...>"
+bd create --id "$(node .claude/kit/hooks/bd-id.js)" --labels draft --type task --parent <epic-id> --title "..." --description "..." --acceptance "..."
 #   ... one per child, demo bead last — every one with --labels draft ...
 bd dep add <later> <earlier> --type blocks
 ```

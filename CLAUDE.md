@@ -50,7 +50,7 @@ closing out their own work, without stopping to ask first.
 ### Merging a bead branch
 
 ```bash
-node ~/.claude/hooks/bd-merge.js <bead-id>
+node .claude/kit/hooks/bd-merge.js <bead-id>
 ```
 
 Run it with cwd where `bd` queries work (this repo or the bead's worktree). It rebases the
@@ -78,7 +78,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 4. **Handle git/sync under the active profile**:
    ```bash
    # Autonomous-local (default): merge (rebase, then --ff-only) and push main.
-   node ~/.claude/hooks/bd-merge.js <bead-id>
+   node .claude/kit/hooks/bd-merge.js <bead-id>
    git push
    git status
 
@@ -110,17 +110,17 @@ Question them when they stop making sense, but read the rationale before reversi
 
 ## Working a bead
 
-Start a bead with `/bead <id>` (a global command in `~/.claude/commands/`) rather than by hand:
+Start a bead with `/bead <id>` (a command from the in-repo kit, `.claude/commands/bead.md`) rather than by hand:
 it claims the bead, shows it, and restates the standing requirements from
 [docs/verification.md](docs/verification.md) — cite `path:line` for factual claims, read back
 every write, treat the bead's description as claims to check against the code, and stop rather
 than implement around a contradicted premise. `/clear` first if unrelated context is loaded.
 
-Bead ownership is enforced by global hooks (see `~/.claude/CLAUDE.md`): claim with
-`node ~/.claude/hooks/bd-claim.js <id>`; work only in the worktree it reports; release
-interrupted work with `node ~/.claude/hooks/bd-session-release.js <id> --done=... --remaining=...
+Bead ownership is enforced by the in-repo kit's project hooks (`.claude/kit/`, policy in [.claude/kit/POLICY.md](.claude/kit/POLICY.md); source `kit/`): claim with
+`node .claude/kit/hooks/bd-claim.js <id>`; work only in the worktree it reports; release
+interrupted work with `node .claude/kit/hooks/bd-session-release.js <id> --done=... --remaining=...
 --verification=... --blocker=...`; abandon a bead whose premise is contradicted before any work
-with `node ~/.claude/hooks/bd-abandon.js <id> --reason="..."`. A bead may close only after its
+with `node .claude/kit/hooks/bd-abandon.js <id> --reason="..."`. A bead may close only after its
 branch is merged into `main` and its worktree is clean (`bd-close-guard.js` denies otherwise).
 
 Put verification evidence in the close reason — commands run and their counts, not "tests pass".
@@ -132,11 +132,8 @@ Record architectural decisions in `docs/decisions/`, and update the spec page in
 Ids are `bw-` + 4 lowercase letters from a–z minus `o`, `l`, `i` (no digits), e.g. `bw-kdnq`;
 children are the parent id + `.` + an integer (`bw-kdnq.1`), which bd assigns itself for
 `bd create --parent`. Create a bead with
-`bd create --id "$(node ~/.claude/hooks/bd-id.js)" ...`. The guard that runs today is the global
-`~/.claude/hooks/bd-create-guard.js` (active where `bd config get issue_prefix` is `bw`); its denial names the
-same generator. The in-repo kit (source `kit/hooks/`, installed at `.claude/kit/hooks/`, gated by `"idFormat": "bw"`
-in `.claude/kit/config.json`) replaces both at the bw-rcxh.4 switchover, which moves this command to
-`node .claude/kit/hooks/bd-id.js`; until then `.claude/kit/` holds only `config.json`. The guard denies
+`bd create --id "$(node .claude/kit/hooks/bd-id.js)" ...` (source: `kit/hooks/bd-id.js`); the kit's guard
+(`kit/hooks/bd-create-guard.js`, active where `.claude/kit/config.json` sets `"idFormat": "bw"`) denies
 `bd create` without a conformant `--id`, and also `bd q`, `bd create --file/--graph` and `bd mol pour`, which mint ids without
 accepting `--id`. Older ids (`bw-7z1`, `bw-1vx`) are grandfathered.
 
@@ -145,7 +142,7 @@ accepting `--id`. Older ids (`bw-7z1`, `bw-1vx`) are grandfathered.
 Only built-in Beads types are used — **there is no outcome type or outcome layer** above epics
 ([decision](docs/decisions/process.md#no-outcome-layer-2026-10-01-bw-c5g)).
 
-- **Plan an epic with `/plan-epic`** (global): children with explicit `blocks` edges and a
+- **Plan an epic with `/plan-epic`** (in-repo kit command): children with explicit `blocks` edges and a
   per-bead file footprint, so overlap is caught at planning time rather than at merge time.
 - **The last child of every epic produces a user-point-of-view demo** of the user-visible
   change — screenshots, a short recording or a walkthrough of what a user can now do in VS Code

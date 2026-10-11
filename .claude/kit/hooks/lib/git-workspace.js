@@ -1,0 +1,562 @@
+'use strict';
+
+/*
+ * Bead-owned Git workspaces: Bead -> branch + worktree, deterministic from
+ * the Bead id. See .claude/kit/POLICY.md, "One Bead per worker, enforced at
+ * stop" and machineTranslate-n3c for the design this implements.
+ *
+ * The durable model: Bead owns workspace; Claude session temporarily owns
+ * Bead. Git (branches, worktrees) and Beads (metadata) are the only sources
+ * of truth -- nothing here keeps a parallel state store.
+ */
+
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { issuesWithMetadataKey, showBead } = require('./bd-common');
+
+class WorkspaceConflictError extends Error {}
+
+/* issue_type values that get a dedicated branch/worktree. Epics are
+ * containers, not implementation; decisions are discussion, not code. */
+const NON_IMPLEMENTATION_TYPES = new Set(['epic', 'decision']);
+function isImplementationType(issueType) {
+  return !NON_IMPLEMENTATION_TYPES.has(issueType);
+}
+
+function beadBranch(beadId) {
+  return `bead/${beadId}`;
+}
+
+function beadWorktreePath(repoRoot, beadId) {
+  return path.join(repoRoot, '.beads', 'worktrees', beadId).replace(/\\/g, '/');
+}
+
+/* Inverse of beadWorktreePath: recover the main repo root from a recorded
+ * worktree path + the Bead id that produced it, with no extra git call. */
+function repoRootFromWorktreePath(worktreePath, beadId) {
+  const suffix = `/.beads/worktrees/${beadId}`;
+  const normalized = worktreePath.replace(/\\/g, '/');
+  return normalized.endsWith(suffix) ? normalized.slice(0, -suffix.length) : null;
+}
+
+function normalizePath(p) {
+  return path.resolve(p).replace(/\\/g, '/').toLowerCase();
+}
+
+function git(args, opts = {}) {
+  return execFileSync('git', args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+    ...opts,
+  });
+}
+
+function getRepoRoot(cwd) {
+  return git(['-C', cwd, 'rev-parse', '--show-toplevel']).trim();
+}
+
+/* Like resolveMainRepoRoot, but null instead of throwing when `p` isn't
+ * inside any git repository -- the primitive both the multi-repo confinement
+ * guard (machineTranslate-0pdg.19) and the edit-requires-a-repo invariant use
+ * to ask "is this arbitrary path inside a repo at all", not just "what repo
+ * is my configured cwd in". `p` may be a file or a directory; git resolves
+ * either.
+ *
+ * Deliberately the MAIN root (via --git-common-dir), not getRepoRoot's
+ * --show-toplevel: an edit inside a Bead's own worktree must resolve to the
+ * same repoRoot that was recorded when that worktree was created from the
+ * main checkout, or confinement's lookup would treat "inside my own
+ * worktree" as an unrecognized THIRD repo and try to nest another worktree
+ * inside it -- reproduced live the first time this guard tried to allow an
+ * edit inside a just-created worktree (test-multi-repo-workspace.js
+ * scenario 2, before this fix).
+ *
+ * A path whose directories don't exist yet (a Write creating a new
+ * subdirectory) is resolved from its nearest existing ancestor: git can't
+ * run in a missing directory, and treating that as "not in a repo" both
+ * denied legitimate writes and skipped worktree confinement for them
+ * (beadweaver-6wh).
+ */
+function repoRootOrNull(p) {
+  let dir = path.resolve(p);
+  while (!fs.existsSync(dir)) {
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+  try {
+    return resolveMainRepoRoot(dir);
+  } catch {
+    return null;
+  }
+}
+
+/*
+ * A Bead's workspaces, one per repo it has touched, as
+ * [{ repoRoot, worktreePath, branch }, ...]. Reads BOTH the current
+ * multi-repo metadata (`git_workspaces`, a JSON array, keyed implicitly by
+ * repoRoot) and the older singular keys (`git_repo_root`/`git_worktree_path`/
+ * `git_branch`) that every Bead claimed before machineTranslate-0pdg.19 still
+ * carries and that bd-claim.js's lazy-claim path still stamps for a fresh
+ * claim's own (first, "primary") repo -- see stampWorkspaceEntry. The
+ * singular entry is only added if `git_workspaces` doesn't already have one
+ * for that repoRoot, so a Bead updated by the new code never reports the same
+ * repo twice.
+ */
+function parseWorkspaceEntries(bead) {
+  const meta = (bead && bead.metadata) || {};
+  const entries = [];
+  if (meta.git_workspaces) {
+    try {
+      const parsed = JSON.parse(meta.git_workspaces);
+      if (Array.isArray(parsed)) entries.push(...parsed);
+    } catch {
+      // corrupt/hand-edited value -- ignore rather than guess
+    }
+  }
+  // git_repo_root is only ever stamped by bd-claim.js's LAZY path (no
+  // --with-workspace) -- an eager `--with-workspace` claim goes straight to
+  // git_worktree_path/git_branch and never sets it. So the primary repo's
+  // root has to be recoverable from EITHER: git_repo_root directly, or (for
+  // an eager claim) derived back out of git_worktree_path, which is always
+  // "<repoRoot>/.beads/worktrees/<beadId>".
+  const legacyRepoRoot =
+    meta.git_repo_root || (meta.git_worktree_path && bead.id ? repoRootFromWorktreePath(meta.git_worktree_path, bead.id) : null);
+  if (legacyRepoRoot) {
+    const target = normalizePath(legacyRepoRoot);
+    const already = entries.some((e) => e.repoRoot && normalizePath(e.repoRoot) === target);
+    if (!already) {
+      entries.push({
+        repoRoot: legacyRepoRoot,
+        worktreePath: meta.git_worktree_path || null,
+        branch: meta.git_branch || null,
+      });
+    }
+  }
+  return entries;
+}
+
+/* This Bead's recorded workspace for `repoRoot`, or null if it hasn't
+ * touched that repo yet. */
+function findWorkspaceEntry(bead, repoRoot) {
+  const target = normalizePath(repoRoot);
+  return parseWorkspaceEntries(bead).find((e) => e.repoRoot && normalizePath(e.repoRoot) === target) || null;
+}
+
+/*
+ * The `--set-metadata git_workspaces=<json>` args to record a new/updated
+ * entry for `repoRoot`, folding in whatever this Bead already had (including
+ * anything only visible via the legacy singular keys, so it's never silently
+ * dropped once a second repo shows up). Replaces any existing entry for the
+ * same repoRoot rather than duplicating it.
+ */
+function workspacesMetadataArgs(bead, entry) {
+  const target = normalizePath(entry.repoRoot);
+  const entries = parseWorkspaceEntries(bead).filter((e) => !e.repoRoot || normalizePath(e.repoRoot) !== target);
+  entries.push(entry);
+  return ['--set-metadata', `git_workspaces=${JSON.stringify(entries)}`];
+}
+
+/*
+ * The main repo root, correct even when `cwd` is inside a linked worktree
+ * (where --show-toplevel, and so getRepoRoot, returns that worktree's own
+ * root instead -- the pre-existing quirk noted in machineTranslate-rs61's
+ * "nested worktree" failure mode). --git-common-dir always resolves to the
+ * main repo's real .git directory regardless of which worktree you ask
+ * from; its parent is the root retirement needs, since bead worktrees and
+ * their .beads/worktrees/* paths are only meaningful relative to the main
+ * repo, not to whichever worktree happened to invoke the sweep.
+ */
+function resolveMainRepoRoot(cwd) {
+  const commonDir = git(['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
+  return path.dirname(commonDir).replace(/\\/g, '/');
+}
+
+/* 'master' if it exists, else 'main', else whatever the repo's current branch is. */
+function resolveBaseRef(repoRoot) {
+  for (const candidate of ['master', 'main']) {
+    try {
+      git(['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `refs/heads/${candidate}`]);
+      return candidate;
+    } catch {
+      // try next candidate
+    }
+  }
+  return git(['-C', repoRoot, 'rev-parse', '--abbrev-ref', 'HEAD']).trim();
+}
+
+function branchExists(repoRoot, branch) {
+  try {
+    git(['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* Parses `git worktree list --porcelain` into [{ path, branch }], branch
+ * null for a detached worktree. */
+function listWorktrees(repoRoot) {
+  const out = git(['-C', repoRoot, 'worktree', 'list', '--porcelain']);
+  const blocks = out.split(/\r?\n\r?\n/).filter((b) => b.trim());
+  return blocks.map((block) => {
+    const lines = block.split(/\r?\n/);
+    const pathLine = lines.find((l) => l.startsWith('worktree '));
+    const branchLine = lines.find((l) => l.startsWith('branch '));
+    return {
+      path: pathLine ? pathLine.slice('worktree '.length).trim() : null,
+      branch: branchLine ? branchLine.slice('branch refs/heads/'.length).trim() : null,
+    };
+  });
+}
+
+/*
+ * Any OTHER open Bead already claiming this exact deterministic path or
+ * branch? Structurally near-impossible (paths are id-derived), but cheap to
+ * check and directly guards against hand-edited/corrupted metadata causing
+ * two Beads to be mapped to the same workspace.
+ */
+function findConflictingBead(beadId, worktreePath, branch, cwd) {
+  const candidates = issuesWithMetadataKey('git_worktree_path', cwd);
+  return candidates.find(
+    (b) =>
+      b.id !== beadId &&
+      b.metadata &&
+      (b.metadata.git_worktree_path === worktreePath || b.metadata.git_branch === branch)
+  );
+}
+
+/*
+ * Look up (never mutate) the deterministic workspace for beadId: its branch,
+ * its worktree path, whether a worktree already exists there, and whether a
+ * same-named branch is sitting unattached (orphaned by a prior worktree
+ * removal). Throws WorkspaceConflictError if what's on disk already
+ * disagrees with itself or with another Bead's recorded workspace.
+ *
+ * This is reconcileWorkspace's read-only half, split out
+ * (machineTranslate-0pdg.6) so a caller that only needs to know "does this
+ * already exist, and is it dirty" -- bd-claim.js's default lazy claim path --
+ * can get that answer without paying for a `git worktree add`.
+ *
+ * The MAIN repo root, not --show-toplevel: a claim run with cwd inside
+ * another Bead's worktree (the /bead -> /clear -> /bead loop) must not nest
+ * the new workspace inside that worktree (beadweaver-6b0).
+ */
+function locateWorkspace(beadId, cwd) {
+  const repoRoot = resolveMainRepoRoot(cwd);
+  const branch = beadBranch(beadId);
+  const worktreePath = beadWorktreePath(repoRoot, beadId);
+
+  const conflict = findConflictingBead(beadId, worktreePath, branch, cwd);
+  if (conflict) {
+    throw new WorkspaceConflictError(
+      `Bead ${conflict.id} ("${conflict.title}") already owns this workspace (path or branch match). ` +
+        'Two active implementation Beads may not share a worktree -- this points at corrupted or ' +
+        'hand-edited Bead metadata; reconcile manually before claiming.'
+    );
+  }
+
+  const worktrees = listWorktrees(repoRoot);
+  const target = normalizePath(worktreePath);
+  const existingAtPath = worktrees.find((w) => w.path && normalizePath(w.path) === target);
+
+  if (existingAtPath) {
+    if (existingAtPath.branch === branch) {
+      return { repoRoot, worktreePath, branch, exists: true, orphanedBranch: false };
+    }
+    throw new WorkspaceConflictError(
+      `Worktree at ${worktreePath} is registered under branch "${existingAtPath.branch}", not the ` +
+        `expected "${branch}". Refusing to touch it -- this means the workspace metadata is stale or ` +
+        'was hand-edited; reconcile manually (bd show / git worktree list).'
+    );
+  }
+
+  if (branchExists(repoRoot, branch)) {
+    const elsewhere = worktrees.find((w) => w.branch === branch);
+    if (elsewhere) {
+      throw new WorkspaceConflictError(
+        `Branch "${branch}" is already checked out at ${elsewhere.path}, not the expected ` +
+          `${worktreePath}. Refusing -- reconcile manually.`
+      );
+    }
+    return { repoRoot, worktreePath, branch, exists: false, orphanedBranch: true };
+  }
+
+  return { repoRoot, worktreePath, branch, exists: false, orphanedBranch: false };
+}
+
+/*
+ * bw-efzs: bead worktrees live at <repo>/.beads/worktrees/<id>; without an
+ * ignore rule every repo using the claim hook lists that directory as
+ * untracked. Append it to the repo's .git/info/exclude -- per-clone and
+ * untracked, so it covers any project without editing a tracked file -- unless
+ * it is already ignored (a tracked .gitignore, a prior call). Idempotent;
+ * existing exclude content is preserved. Uses the COMMON git dir so a call
+ * from inside a linked worktree still writes the main repo's exclude file.
+ */
+const WORKTREES_EXCLUDE = '.beads/worktrees/';
+function ensureWorktreesIgnored(repoDir) {
+  try {
+    git(['-C', repoDir, 'check-ignore', '-q', '.beads/worktrees/.probe/f']);
+    return false;
+  } catch (e) {
+    if (e.status !== 1) throw e;
+  }
+  const common = git(['-C', repoDir, 'rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
+  const file = path.join(common, 'info', 'exclude');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const sep = current === '' || current.endsWith('\n') ? '' : '\n';
+  fs.appendFileSync(file, sep + WORKTREES_EXCLUDE + '\n');
+  return true;
+}
+
+/*
+ * Create (or reattach) the workspace `loc` (from locateWorkspace) describes.
+ * A no-op, returned as action 'reused', if loc.exists is already true --
+ * never a second `git worktree add` for the same Bead.
+ */
+function createWorkspace(loc) {
+  if (loc.exists) {
+    return { ...loc, action: 'reused' };
+  }
+  ensureWorktreesIgnored(loc.repoRoot);
+  if (loc.orphanedBranch) {
+    // Branch survived a prior session/worktree removal -- reattach it. No
+    // data loss: branch commits are independent of worktree directories.
+    git(['-C', loc.repoRoot, 'worktree', 'add', loc.worktreePath, loc.branch]);
+    return { ...loc, exists: true, action: 'reattached' };
+  }
+  const baseRef = resolveBaseRef(loc.repoRoot);
+  git(['-C', loc.repoRoot, 'worktree', 'add', '-b', loc.branch, loc.worktreePath, baseRef]);
+  return { ...loc, exists: true, action: 'created' };
+}
+
+/*
+ * Ensure beadId has an intact workspace, creating or reattaching as needed.
+ * Idempotent: safe to call again after a partial prior failure. Equivalent
+ * to locateWorkspace followed by createWorkspace, kept as one call for
+ * callers that always want the workspace to exist afterward and have no use
+ * for inspecting its state first (bd-claim.js's --with-workspace path,
+ * bd-claim-guard.js's lazy on-first-edit trigger).
+ */
+function reconcileWorkspace(beadId, cwd) {
+  return createWorkspace(locateWorkspace(beadId, cwd));
+}
+
+/* 'master' if it exists, else 'main', else null. Unlike resolveBaseRef this
+ * never falls back to the current branch: retirement is destructive, and
+ * with neither master nor main there is no integration branch to check
+ * ancestry against -- guessing one would be acting on ambiguity, not
+ * resolving it. Mirrors bd-close-guard.js's resolveIntegrationBranch, which
+ * gates the same class of decision (is this branch safely merged). */
+function resolveIntegrationBranch(repoRoot) {
+  for (const candidate of ['master', 'main']) {
+    if (branchExists(repoRoot, candidate)) return candidate;
+  }
+  return null;
+}
+
+/* True/false is a real answer. Anything else (bad ref, git missing, corrupt
+ * repo) is unreadable state, and retirement must not guess -- so it throws
+ * instead of picking a default, unlike bd-close-guard.js's permissive
+ * version (which defaults to "allow the close" on the same ambiguity). */
+function isAncestorStrict(repoRoot, branch, baseRef) {
+  try {
+    git(['-C', repoRoot, 'merge-base', '--is-ancestor', branch, baseRef]);
+    return true;
+  } catch (e) {
+    if (e.status === 1) return false;
+    throw new Error(`merge-base --is-ancestor ${branch} ${baseRef} was inconclusive: ${e.message}`);
+  }
+}
+
+/* A squash merge never makes the branch tip an ancestor of the integration
+ * branch, so a merge commit recorded under the generic `merged_commit` bead
+ * metadata key (a full or abbreviated hex sha; not project-specific) also
+ * counts as merged -- but only when that commit really is an ancestor of (or
+ * equal to) baseRef. Unlike isAncestorStrict this never throws: an absent
+ * key, a malformed value, an unknown object or any git failure is simply
+ * "not proven merged" (false), so a bogus value can never make a branch
+ * look safe to delete or close over. */
+function isRecordedMergeCommitOn(repoRoot, bead, baseRef) {
+  const sha = bead && bead.metadata && bead.metadata.merged_commit;
+  if (typeof sha !== 'string' || !/^[0-9a-f]{7,64}$/i.test(sha.trim())) return false;
+  try {
+    git(['-C', repoRoot, 'merge-base', '--is-ancestor', `${sha.trim()}^{commit}`, baseRef]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isWorktreeClean(worktreePath) {
+  const status = git(['-C', worktreePath, 'status', '--porcelain']);
+  return status.trim() === '';
+}
+
+function isPathInside(outer, inner) {
+  const o = normalizePath(outer);
+  const i = normalizePath(inner);
+  return i === o || i.startsWith(o + '/');
+}
+
+/*
+ * Retirement counterpart to reconcileWorkspace: bead-owned worktrees (paths
+ * under .beads/worktrees, branches under bead/*) eligible to have their
+ * worktree and branch removed. Eligible means ALL of: the bead is closed;
+ * its branch is an ancestor of the integration branch (checked and reported
+ * per branch below, never aggregated -- see isAncestorStrict); the worktree
+ * has no uncommitted or untracked changes; it is not the caller's own
+ * worktree; and the bead's claude_session_id metadata, if any, names the
+ * session doing this sweep rather than some other one.
+ *
+ * That last check is a proxy, not a direct liveness check -- nothing here
+ * can inspect other sessions' processes. It is deliberately NOT "no
+ * claude_session_id metadata at all": bd-session-release.js is the only
+ * thing that clears it, and the project's own normal completion path
+ * (merge, then `bd close` -- see CLAUDE.md's "Session Completion") never
+ * calls release first, so nearly every closed bead in this repo still
+ * carries the tag of whichever session closed it. Treating mere presence as
+ * disqualifying would make the sweep a near-total no-op against real
+ * history -- checked empirically against this repo's own ~110-worktree
+ * backlog during machineTranslate-evkv, where all but a handful still
+ * carried a session tag. Comparing against the *current* session instead
+ * captures the actual hazard the bead describes (session B finds itself
+ * inside session A's still-in-use worktree) while still retiring the
+ * common case: the same session that did the work, merged it, and closed
+ * it later claiming its next bead and sweeping its own finished workspace.
+ * A tag naming a different session is still skipped, unresolved -- that
+ * session could be dead or still active, and this has no way to tell.
+ *
+ * Every skip reason is returned, never just a count, so a caller (or a
+ * human reading the sweep's output) can see exactly why a given workspace
+ * was left alone. Never touches git unless `execute` is true -- dry-run is
+ * the default for any direct/manual call. bd-claim.js is the one caller
+ * that opts into execute:true, because claim time is a known-safe moment
+ * (it can never be standing inside the workspace it is about to hand out)
+ * and the safety predicate above is what actually bounds the risk, not the
+ * dry-run flag.
+ */
+function retireWorkspaces(cwd, { execute = false } = {}) {
+  const currentSessionId = process.env.CLAUDE_CODE_SESSION_ID || null;
+  const repoRoot = resolveMainRepoRoot(cwd);
+  const baseRef = resolveIntegrationBranch(repoRoot);
+  const retired = [];
+  const skipped = [];
+
+  if (!baseRef) {
+    return { repoRoot, baseRef: null, retired, skipped, executed: execute };
+  }
+
+  const worktreesDir = path.join(repoRoot, '.beads', 'worktrees').replace(/\\/g, '/');
+  const candidates = listWorktrees(repoRoot).filter(
+    (w) => w.path && w.branch && w.branch.startsWith('bead/') && isPathInside(worktreesDir, w.path)
+  );
+
+  for (const wt of candidates) {
+    const beadId = wt.branch.slice('bead/'.length);
+    const entry = { beadId, path: wt.path, branch: wt.branch };
+
+    if (isPathInside(wt.path, cwd)) {
+      skipped.push({ ...entry, reason: 'this is the current worktree' });
+      continue;
+    }
+
+    let bead;
+    try {
+      bead = showBead(beadId, cwd);
+    } catch (e) {
+      skipped.push({ ...entry, reason: `could not look up bead ${beadId}: ${e.message}` });
+      continue;
+    }
+
+    if (bead.status !== 'closed') {
+      skipped.push({ ...entry, reason: `bead ${beadId} is not closed (status: ${bead.status})` });
+      continue;
+    }
+
+    const ownerSessionId = bead.metadata && bead.metadata.claude_session_id;
+    if (ownerSessionId && ownerSessionId !== currentSessionId) {
+      skipped.push({
+        ...entry,
+        reason:
+          `bead ${beadId} still carries a different session's metadata (claude_session_id=` +
+          `${ownerSessionId}) -- only bd-session-release.js clears it, and this is not that ` +
+          'session, so it cannot rule out that session still being active in this worktree',
+      });
+      continue;
+    }
+
+    let ancestor;
+    try {
+      ancestor = isAncestorStrict(repoRoot, wt.branch, baseRef);
+    } catch (e) {
+      skipped.push({ ...entry, reason: e.message });
+      continue;
+    }
+    if (!ancestor && isRecordedMergeCommitOn(repoRoot, bead, baseRef)) ancestor = true;
+    if (!ancestor) {
+      skipped.push({ ...entry, reason: `branch ${wt.branch} is not an ancestor of ${baseRef}` });
+      continue;
+    }
+
+    let clean;
+    try {
+      clean = isWorktreeClean(wt.path);
+    } catch (e) {
+      skipped.push({ ...entry, reason: `could not read worktree status: ${e.message}` });
+      continue;
+    }
+    if (!clean) {
+      skipped.push({ ...entry, reason: 'worktree has uncommitted or untracked changes' });
+      continue;
+    }
+
+    if (!execute) {
+      retired.push({ ...entry, ancestorOf: baseRef, action: 'would-retire' });
+      continue;
+    }
+
+    try {
+      git(['-C', repoRoot, 'worktree', 'remove', wt.path]);
+      git(['-C', repoRoot, 'branch', '-D', wt.branch]);
+      retired.push({ ...entry, ancestorOf: baseRef, action: 'retired' });
+    } catch (e) {
+      skipped.push({ ...entry, reason: `retirement failed: ${e.message}` });
+    }
+  }
+
+  return { repoRoot, baseRef, retired, skipped, executed: execute };
+}
+
+module.exports = {
+  WorkspaceConflictError,
+  isImplementationType,
+  beadBranch,
+  beadWorktreePath,
+  repoRootFromWorktreePath,
+  normalizePath,
+  getRepoRoot,
+  repoRootOrNull,
+  parseWorkspaceEntries,
+  findWorkspaceEntry,
+  workspacesMetadataArgs,
+  resolveMainRepoRoot,
+  resolveBaseRef,
+  resolveIntegrationBranch,
+  branchExists,
+  listWorktrees,
+  findConflictingBead,
+  locateWorkspace,
+  createWorkspace,
+  ensureWorktreesIgnored,
+  reconcileWorkspace,
+  isAncestorStrict,
+  isRecordedMergeCommitOn,
+  isWorktreeClean,
+  isPathInside,
+  retireWorkspaces,
+};
