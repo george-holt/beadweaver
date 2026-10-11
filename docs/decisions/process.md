@@ -1418,3 +1418,55 @@ directory then cost 30 s per verify and tripped the suite's 30 s test timeout, h
 (leaves orphan promises and still races the checkout).
 
 Revisit if: leftovers accumulate because a locked directory shadows later ones (the stop-at-first choice).
+
+## A demo can fake a busy Claude session without touching ~/.claude, and the webview context menu is a DOM overlay, not a native one (2026-10-10, bw-vczt.9)
+
+bw-vczt.8 shipped breathe motion (`working: true` on an in-session card) but left its real-window, light/dark recording
+to this bead, noting it needs a live busy session in a real VS Code window. Two premises from bw-yuhg (closed without
+a screenshot) turned out to need checking rather than reuse: whether the webview's right-click menu (`beadContext.ts`,
+`webview/context` contributions) is a native OS popup, and how to get a bead into `working: true` for a demo without
+spending real Claude capacity or writing to the user's actual session state.
+
+**The context menu is DOM, not native.** `attributeSessions`/`ClaudeSessionReader` aside,
+`src/views/beadContext.ts`'s `data-vscode-context` menu renders as a themed `.monaco-menu`/`[role="menu"]` overlay in
+the *outer* workbench document (not inside the webview iframe, and not an Electron `Menu.popup()`), confirmed by a
+throwaway extest probe: `driver().actions().contextClick(card).perform()` on a card (while still switched into the
+graph's iframe), then `view.switchBack()` and `driver().findElements(By.css('.monaco-menu, [role="menu"]'))`, finds
+it and a plain `takeScreenshot()` captures it legibly. bw-yuhg's "native menu, not a DOM element" was "assumed, not
+observed" — the real blocker there was that the plain extension-host mocha suite has no way to *simulate* a right
+click at all, not that a screenshot couldn't capture one.
+
+**Faking `working: true`.** `attributeSessions` (`src/dispatch/claudeSessions.ts`) reads
+`~/.claude/sessions/<pid>.json` (`{pid, sessionId, cwd, status}`) via `nodeSessionFiles(path.join(os.homedir(), '.claude', 'sessions'))`
+(`extension.ts`), hardcoded, no override hook. Writing into the real directory was rejected: it is the same directory
+this and every other live Claude Code session on the machine uses, and the file would be globally visible to any
+running Beadweaver instance (harmless for an unrelated bead id, but an unnecessary shared-state write for a disposable
+demo). **Chosen:** redirect `USERPROFILE`/`HOME` to a throwaway directory for only the one VS Code process the demo
+launches (`extest(args, { ...process.env, USERPROFILE: fakeHome, HOME: fakeHome })` in
+`scripts/demo/run-dispatch-graph-v4-demo.js`), confirmed to propagate through extest's launch chain the same way
+`verify-bead-graph.ts` already relies on `BW_DEMO_OUT` reaching the same process. A demo bead gets `dispatch-running`
+and a `claude_session_id` metadata value; a long-lived throwaway `node -e 'setInterval(...)'` process supplies a real,
+checkable pid; a session file under `<fakeHome>/.claude/sessions/<pid>.json` with `status: "busy"` makes
+`attributeSessions` report the bead both live and working — no real sling, no real Claude spend, and the real
+`~/.claude/sessions` is never touched. Considered and rejected: a real `sling` with the existing scripted
+`fake-session.js` stand-in (gives `live` via the terminal registry, but not `working`, which only ever comes from a
+Claude session file) and selecting/focusing the faked bead in the UI to bring its card into view (both route through
+`vscode.postMessage` to the extension host; for this fixture bead specifically the round trip never came back — not
+pinned down further since spotlighting it, a local-only webview interaction, works and was enough for the demo).
+
+**A card the user selected stays undimmed and anchors the camera.** A spotlighted-but-unselected card does not
+auto-scroll into view, and the canvas pans by a CSS transform rather than native scrolling, so neither
+`scrollIntoView` nor a real (non-scripted) Selenium click reliably brings an off-screen card into frame. A drag-based
+`panCardIntoView` (`scripts/demo/dispatch-graph-v4-walkthrough.ts`) recentres the viewport on a card iteratively,
+re-finding the element every attempt (a dimmed card's lane re-renders, and a detached element's
+`getBoundingClientRect()` returns zeros silently rather than throwing). It reliably failed to converge only in the
+one beat sequenced after another beat had selected a *different* card: the selected card stayed undimmed and
+apparently kept re-centring itself (plausibly on every model refresh, the 2 s Claude-session poll included),
+fighting the drag. Reordering so the breathing beat runs before anything selects a different card fixed it outright;
+screenshot capture still treats a pan that does not converge as best-effort (log and proceed) rather than failing
+the walkthrough, since the DOM assertions already proved the card was genuinely working and breathing regardless of
+where the camera ended up.
+
+**Tests:** none added (a demo script, not product code); verified by five full runs of
+`npm run demo:dispatch-graph-v4` (`scripts/demo/run-dispatch-graph-v4-demo.js`,
+`scripts/demo/dispatch-graph-v4-walkthrough.ts`), the last three passing clean in both Light Modern and Dark Modern.
