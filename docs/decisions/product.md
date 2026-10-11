@@ -1894,3 +1894,46 @@ zoom and rely on the page zoom (that also scales the ledger, the list and the to
 
 Revisit if: Ctrl+wheel page zoom over the graph is missed, the epic list should stay in view while the graph scrolls,
 or a minimap/overview is wanted instead of zoom.
+
+## An over-cap sling queues instead of refusing; the wait queue starts the oldest bead once a slot frees (2026-10-11, bw-hjrn.3)
+
+**Context.** `bw-vczt.1` had already decided waiting-for-capacity is `dispatch-queued` plus metadata `dispatch_wait_reason`
+(no new label); nothing yet wrote either. The launcher's cap check (`doLaunch`) just refused the sling (`reason: 'cap'`),
+leaving the bead untouched and open, so an over-cap Sling did nothing durable and nothing ever started it once a slot
+freed — the human had to notice and re-sling by hand.
+
+**Chosen.** `Launcher.launch` still checks the cap, but a cap hit now calls a new `enqueue` path instead of `refuse`:
+it stamps `dispatch_wait_reason: sessions` (the only reason this bead writes; a pool or budget reason is later work,
+same key), adds `dispatch-queued`, sets `in_progress`, then writes the sling record exactly as a real launch does.
+`LaunchResult` gains an optional `queued: true` on the `launched: true` branch rather than a new refusal variant: the
+sling had a real, durable effect on the bead, so treating it as a plain refusal (as `reason: 'cap'` would have) is the
+wrong shape for callers that branch on `!result.launched` to show an error toast. A new `WaitQueue`
+(`src/dispatch/waitQueue.ts`), structured like `MergeQueue` (one pass at a time, a call mid-pass queues one trailing
+pass over the newest snapshot, oldest-first), runs on the same snapshot-change hook as the merge queue. It re-checks
+eligibility before starting a bead — with the bead's own `dispatch-queued` label stripped first, since
+`checkEligibility` flags *any* `dispatch-*` label and every queued bead carries one by definition; without stripping
+it, every queued bead would always fail its own re-check. Starting calls a new `Launcher.startQueued(id)`, which adds
+`dispatch-running` before removing `dispatch-queued` (the usual add-before-remove), creates the workspace and session
+exactly as a fresh launch does, but does **not** rewrite the sling record: it still says when the bead was first
+slung, not when it finally started. `beadweaver.dispatch.waitAlertMinutes` (default 120) is new: a bead waiting that
+long joins Needs You as "still queued" (`NeedsYouKind: 'queue-stale'`), the same pattern as stale `yours`.
+
+**`DispatchPrefs.waitAlertMinutes` is optional, defaulting inside `derive()`.** Nineteen test files construct a
+`DispatchPrefs` literal; making the field required would have touched every one of them for a value none of those
+tests cares about. `DEFAULT_WAIT_ALERT_MINUTES` (120, matching the setting's own default) applies when the field is
+absent, so only the tests that actually exercise the wait-alert behaviour need to set it.
+
+**Rollback is now parameterised.** `Launcher`'s private `rollBack` undid exactly one shape (remove `dispatch-running`,
+reopen the bead) because only one path ever called it. It now takes which label was added and, optionally, which
+label to restore after removing it (`dispatch-queued`, for a failed `enqueue` or a failed `startQueued`), and the
+workspace parameter is optional (`enqueue` creates no workspace). The `open`-on-failure status restore is unchanged
+and correct for both `doLaunch` and `enqueue` (both start from an open bead); `startQueued` never calls `setStatus` at
+all, since a queued bead is already `in_progress`, so that branch of rollback is simply never reached for it.
+
+**Not done.** The card text "Queued `<age>`" vs "Waiting for `<reason>`" (`dispatch-views-rev4` §5) is approximated —
+`dispatchPanelModel.reasonOf` shows the existing "Slung: waiting for a session slot" text for the `sessions` reason and
+`Waiting for <reason>` for anything else, with no age computed (the view layer is given no clock). A richer card is
+left for whichever bead first needs a second wait reason (pools, bw-hjrn.4; budget windows, bw-hjrn.1/.2).
+
+Revisit if: a pool or budget wait reason needs eligibility re-checked differently than a plain label strip, or the
+approximate card text above is visibly wrong once bw-hjrn.6's demo is built.

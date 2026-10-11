@@ -20,6 +20,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'merged-unverified',
   'cleanup-pending',
   'stale',
+  'queue-stale',
   'gate-label',
   'label-conflict',
 ];
@@ -34,6 +35,7 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed', icon: 'git-merge', color: 'charts.orange' },
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there: remove it', icon: 'trash', color: 'charts.yellow' },
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
+  'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: 'charts.yellow' },
   'gate-label': { label: 'Gated', hint: 'Carries a gate label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
   'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: open it and remove the wrong one', icon: 'warning', color: 'charts.orange' },
 };

@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { DispatchPrefs, NeedsYouEntry, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, statusBarState } from '../../../views/needsYouModel';
+import { GroupNode, newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, statusBarState } from '../../../views/needsYouModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 
@@ -104,6 +104,26 @@ suite('newNeedsYou / parseNotifyOn', () => {
     assert.deepStrictEqual([...parseNotifyOn(['failed', 'bogus', 7])], ['failed']);
     assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'ended-no-handoff', 'failed', 'needs-input', 'session-lost']);
     assert.deepStrictEqual([...parseNotifyOn([])], []);
+  });
+
+  test('queue-stale is a known kind, but not in the default notifyOn (bw-hjrn.3)', () => {
+    assert.deepStrictEqual([...parseNotifyOn(['queue-stale'])], ['queue-stale']);
+    assert.ok(![...parseNotifyOn(undefined)].includes('queue-stale'));
+  });
+});
+
+suite('needsYouNodes: dispatch-queued past waitAlertMinutes (bw-hjrn.3)', () => {
+  test('a long-waiting queued bead gets its own group, labelled and iconed', () => {
+    const queued = bead('bw-q', {
+      status: 'in_progress',
+      labels: ['dispatch-queued'],
+      metadata: { dispatch_wait_reason: 'sessions', dispatch_sling: new Date(NOW - 150 * 60_000).toISOString() },
+    });
+    const m = deriveDispatch({ issues: [queued], liveSessions: new Set(), now: NOW }, PREFS);
+    const group = needsYouNodes(m).find((n): n is GroupNode => n.kind === 'group' && n.needsYouKind === 'queue-stale');
+    assert.ok(group, 'a queue-stale group is present');
+    assert.strictEqual(group!.label, 'Still queued (1)');
+    assert.strictEqual(group!.children[0].id, 'bw-q');
   });
 });
 

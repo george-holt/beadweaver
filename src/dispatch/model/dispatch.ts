@@ -9,6 +9,7 @@
 import { Issue } from '../../backend/types';
 import { checkEligibility } from '../eligibility';
 import {
+  decodeSling,
   isDispatchLabel,
   LABEL_CLEANUP_PENDING,
   LABEL_DRAFT,
@@ -23,9 +24,11 @@ import {
   LABEL_VERIFYING,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
+  META_DISPATCH_WAIT_REASON,
   META_MERGED_UNVERIFIED,
   META_SESSION_LOG,
   META_SESSION_ID,
+  META_SLING,
   META_VERIFY,
 } from '../conventions';
 import { computeFixPreview, computeGraph } from './graph';
@@ -40,7 +43,12 @@ export interface DispatchPrefs {
   gateLabels: readonly string[];
   /** A hatched held bead untouched this many days is stale (§4.1). */
   staleAfterDays: number;
+  /** A `dispatch-queued` bead waiting longer than this joins Needs you (bw-hjrn.3, `beadweaver.dispatch.waitAlertMinutes`). Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_WAIT_ALERT_MINUTES` applies when unset. */
+  waitAlertMinutes?: number;
 }
+
+/** `beadweaver.dispatch.waitAlertMinutes`'s own default (package.json); kept here too since `DispatchPrefs.waitAlertMinutes` is optional. */
+export const DEFAULT_WAIT_ALERT_MINUTES = 120;
 
 export interface DispatchSnapshot {
   /** Every bead including closed ones (`bd list --all`): closed beads feed the epics' done counts. */
@@ -148,12 +156,14 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
 };
 
 /**
- * `ATTENTION_GROUP`, with the three overrides that move a bead into Needs you regardless of its
- * state (rev-4 §1: "Stale `yours` moves out of Yours and into Needs you, so it is counted once";
- * `running+stalled` and `merged-unverified` are Act-now the same way).
+ * `ATTENTION_GROUP`, with the overrides that move a bead into Needs you regardless of its state
+ * (rev-4 §1: "Stale `yours` moves out of Yours and into Needs you, so it is counted once";
+ * `running+stalled` and `merged-unverified` are Act-now the same way). A `queued` bead waiting
+ * longer than `waitAlertMinutes` joins them the same way (bw-hjrn.3, README §5 "Never in Needs
+ * you, unless it waits longer than `dispatch.waitAlertMinutes`").
  */
-function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: boolean; mergedUnverified: boolean; endedNoHandoff: boolean }): { attention: Attention; group: Group } {
-  if (i.mergedUnverified || i.endedNoHandoff || (i.state === 'in-session' && i.stalled) || (i.state === 'yours' && i.stale)) {
+function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: boolean; mergedUnverified: boolean; endedNoHandoff: boolean; queueStale: boolean }): { attention: Attention; group: Group } {
+  if (i.mergedUnverified || i.endedNoHandoff || (i.state === 'in-session' && i.stalled) || (i.state === 'yours' && i.stale) || (i.state === 'queued' && i.queueStale)) {
     return { attention: 'act', group: 'you' };
   }
   return ATTENTION_GROUP[i.state];
@@ -230,6 +240,12 @@ export interface DispatchItem {
   stalled: boolean;
   /** Carries `META_MERGED_UNVERIFIED`: its branch reached main, but it was not `dispatch-needs-merge` so verify never ran. */
   mergedUnverified: boolean;
+  /** `dispatch_wait_reason` (bw-hjrn.3): why a `queued` bead is still waiting (`sessions` today). Unset for any other state. */
+  waitReason?: string;
+  /** When this wait began, from `dispatch_sling` (bw-hjrn.3): the ISO time it was slung, i.e. queued. Unset for any other state, or with no usable sling record. */
+  queuedAt?: string;
+  /** `queued`, `queuedAt` set, and waiting longer than `waitAlertMinutes`: joins Needs you (bw-hjrn.3). Always false for any other state. */
+  queueStale: boolean;
   /** deps, label, criteria, in that order; empty for a held bead. */
   gates: GateResult[];
   firstFailedGate?: GateName;
@@ -276,7 +292,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
+export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
 
 export interface NeedsYouEntry {
   id: string;
@@ -330,6 +346,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'merged-unverified',
   'cleanup-pending',
   'stale',
+  'queue-stale',
   'gate-label',
   'label-conflict',
 ];
@@ -380,7 +397,11 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const mergedUnverified = hasMergedUnverified(i);
     const endedNoHandoff =
       (state === 'session-lost' || (state === 'retrying' && !snapshot.liveSessions.has(i.id))) && (snapshot.reconcileOffers?.has(i.id) ?? false);
-    const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff });
+    const waitReason = state === 'queued' ? waitReasonOf(i.metadata) : undefined;
+    const queuedAt = state === 'queued' ? decodeSling(asText(i.metadata?.[META_SLING]))?.at : undefined;
+    const queuedMs = queuedAt ? snapshot.now - Date.parse(queuedAt) : NaN;
+    const queueStale = state === 'queued' && !Number.isNaN(queuedMs) && queuedMs > (prefs.waitAlertMinutes ?? DEFAULT_WAIT_ALERT_MINUTES) * 60_000;
+    const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff, queueStale });
     const why = whyOf(state, i.metadata);
     const session = sessionOf(i.metadata);
     const log = i.metadata?.[META_SESSION_LOG];
@@ -408,6 +429,9 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       stale,
       stalled,
       mergedUnverified,
+      ...(waitReason !== undefined ? { waitReason } : {}),
+      ...(queuedAt !== undefined ? { queuedAt } : {}),
+      queueStale,
       gates,
       firstFailedGate: failed?.gate,
       gateLabels: (i.labels ?? []).filter((l) => prefs.gateLabels.includes(l)),
@@ -486,6 +510,15 @@ const cmp = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
 function hasMergedUnverified(i: Issue): boolean {
   const v = i.metadata?.[META_MERGED_UNVERIFIED];
   return typeof v === 'string' && v.trim() !== '';
+}
+
+function asText(v: unknown): string | undefined {
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+}
+
+/** `dispatch_wait_reason` (bw-hjrn.3), read for display; undefined when absent or blank. */
+function waitReasonOf(metadata: Record<string, unknown> | undefined): string | undefined {
+  return asText(metadata?.[META_DISPATCH_WAIT_REASON]);
 }
 
 function labelConflictOf(i: Issue): string[] | undefined {
@@ -628,6 +661,8 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       out.push({ id: i.id, kind: 'stalled' });
     } else if (i.state === 'yours' && i.stale) {
       out.push({ id: i.id, kind: 'stale' });
+    } else if (i.state === 'queued' && i.queueStale) {
+      out.push({ id: i.id, kind: 'queue-stale' });
     } else if (!HELD.has(i.state) && i.state !== 'draft' && i.gateLabels.length > 0) {
       out.push({ id: i.id, kind: 'gate-label' });
     }

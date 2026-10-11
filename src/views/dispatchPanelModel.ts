@@ -515,7 +515,8 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
     case 'outside':
       return 'In progress, but not started by the dispatcher';
     case 'queued':
-      return 'Slung: waiting for a session slot';
+      // bw-hjrn.3: `sessions` is the only wait reason today (the cap); a pool or budget reason (bw-hjrn.1/.2/.4) names itself instead.
+      return i.waitReason === undefined || i.waitReason === 'sessions' ? 'Slung: waiting for a session slot' : `Waiting for ${i.waitReason}`;
     case 'retrying':
       return 'A check failed: the failure was sent back to its session';
     case 'verifying':

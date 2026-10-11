@@ -35,6 +35,7 @@ import { InFlightGuard, Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { gitMergeGit, gitQueueGit } from './dispatch/mergeGit';
 import { MergeQueue } from './dispatch/mergeQueue';
+import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
@@ -536,6 +537,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     connect: (id) => requireLauncher().connect(id),
     outputTarget: (id) => requireLauncher().outputTarget(id),
   };
+  // The wait queue (waitQueue.ts, bw-hjrn.3): starts the oldest dispatch-queued bead once a session slot frees.
+  // Resolved per call like the merge queue's git, since the workspace folder can change after activation.
+  const waitQueue = new WaitQueue({
+    launcher: { startQueued: (id) => requireLauncher().startQueued(id) },
+    maxSessions: () => prefs().cap,
+    report: (m) => output.info(m),
+  });
   const sessionOutputs = new SessionOutputViews();
   // Fresh reads and writes, resolved per call: the workspace folder can change after activation.
   const requireRealBackend = () => {
@@ -618,6 +626,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const issues = await source.get();
       await mergeWatch.check(issues);
       if ((await mergeQueue.process(issues)).length > 0) {
+        source.requestRefresh();
+      }
+      if ((await waitQueue.process(issues)).some((o) => o.kind === 'started')) {
         source.requestRefresh();
       }
     } catch {

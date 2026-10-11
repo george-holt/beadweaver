@@ -353,6 +353,56 @@ suite('a bead with two dispatch-* labels (bw-rdcs.17)', () => {
   });
 });
 
+suite('dispatch-queued: wait reason, age and Needs You past waitAlertMinutes (bw-hjrn.3)', () => {
+  const queuedSince = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
+  const queued = (id: string, minutesAgo: number, reason = 'sessions') =>
+    bead(id, { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: reason, dispatch_sling: queuedSince(minutesAgo) } });
+
+  test('carries waitReason and queuedAt; queueStale is false under the default 120-minute alert and it is not in Needs You', () => {
+    const m = deriveDispatch(snap({ issues: [queued('bw-q', 10)] }), PREFS);
+    const i = item(m, 'bw-q');
+    assert.strictEqual(i.waitReason, 'sessions');
+    assert.strictEqual(i.queuedAt, queuedSince(10));
+    assert.strictEqual(i.queueStale, false);
+    assert.strictEqual(i.attention, 'glance');
+    assert.strictEqual(i.group, 'queue');
+    assert.deepStrictEqual(m.needsYou, []);
+  });
+
+  test('past the default 120 minutes, it is queueStale and joins Needs You as queue-stale, act/you', () => {
+    const m = deriveDispatch(snap({ issues: [queued('bw-q', 150)] }), PREFS);
+    const i = item(m, 'bw-q');
+    assert.strictEqual(i.queueStale, true);
+    assert.strictEqual(i.attention, 'act');
+    assert.strictEqual(i.group, 'you');
+    assert.deepStrictEqual(m.needsYou, [{ id: 'bw-q', kind: 'queue-stale' }]);
+  });
+
+  test('respects an explicit waitAlertMinutes, shorter or longer than the default', () => {
+    const short = deriveDispatch(snap({ issues: [queued('bw-q', 10)] }), { ...PREFS, waitAlertMinutes: 5 });
+    assert.strictEqual(item(short, 'bw-q').queueStale, true);
+    const long = deriveDispatch(snap({ issues: [queued('bw-q', 150)] }), { ...PREFS, waitAlertMinutes: 180 });
+    assert.strictEqual(item(long, 'bw-q').queueStale, false);
+  });
+
+  test('a queued bead with no dispatch_sling has no queuedAt and is never queueStale', () => {
+    const m = deriveDispatch(snap({ issues: [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'sessions' } })] }), PREFS);
+    const i = item(m, 'bw-q');
+    assert.strictEqual(i.queuedAt, undefined);
+    assert.strictEqual(i.queueStale, false);
+  });
+
+  test('waitReason and queueStale are unset/false for any other state', () => {
+    const m = deriveDispatch(snap(), PREFS);
+    for (const i of m.items) {
+      if (i.state !== 'queued') {
+        assert.strictEqual(i.waitReason, undefined, i.id);
+        assert.strictEqual(i.queueStale, false, i.id);
+      }
+    }
+  });
+});
+
 suite('attention, group and depth (rev-4 §1-2, bw-vczt.2): pinned on the dispatch-views-rev4 scenario', () => {
   // "Now" = 2026-10-06T15:00 (README.md §Files); a 3-day stale window makes srch.1's 5-day-old takeover stale,
   // matching the scenario's own `stale: true` tag, without needing one.

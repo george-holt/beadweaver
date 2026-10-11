@@ -4,8 +4,30 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../../backend/bdBackend';
+import { decodeSling } from '../../../dispatch/conventions';
+import { BeadWorkspace, BeadWorkspaces, Launcher, SessionTerminals } from '../../../dispatch/launcher';
 import { retryFailedVerify } from '../../../dispatch/retry';
 import { verifyBead, VerifyWorkspace } from '../../../dispatch/verify';
+
+/** Launch needs a terminal and a workspace port; neither matters to a real-bd metadata/label test, so both are no-ops. */
+class NoopTerminals implements SessionTerminals {
+  open() {}
+  startProcess() {}
+  connect() {}
+  focus() {
+    return false;
+  }
+  isLive() {
+    return false;
+  }
+}
+class NoopWorkspaces implements BeadWorkspaces {
+  async ensure(id: string): Promise<BeadWorkspace> {
+    return { branch: `bead/${id}`, path: `C:/wt/${id}` };
+  }
+  async discard() {}
+  async push() {}
+}
 
 /**
  * Against a REAL bd in a throwaway embedded workspace (bw-rdcs.14): the fake-runner tests could not see that
@@ -27,6 +49,7 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
   let dir = '';
   let backend: BdBackend;
   let id = '';
+  let opts: { cwd: string; shell: boolean; stdio: 'ignore'; env: NodeJS.ProcessEnv };
 
   suiteSetup(async function () {
     if (!bdInstalled()) {
@@ -34,7 +57,7 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
       this.skip();
     }
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-realbd-'));
-    const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
     execFileSync('git', ['init', '-q', '.'], opts);
     execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
     backend = new BdBackend(dir, execBd, async () => ENV);
@@ -80,5 +103,30 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
     assert.deepStrictEqual(await dispatch(), ['dispatch-retrying']);
     await verifyBead(bead.id, backend, ws, { commands: ['x'] });
     assert.deepStrictEqual(await dispatch(), ['dispatch-failed']);
+  });
+
+  test('an over-cap sling leaves the bead dispatch-queued with a wait reason and the sling record, against real bd (bw-hjrn.3)', async () => {
+    // A single word: `shell: true` on Windows does not re-quote a multi-word execFileSync argument for cmd.exe,
+    // so "It works." would arrive at bd as two arguments and be rejected as an unknown second issue id.
+    const running = await backend.create({ title: 'running', priority: 2, issueType: 'task' });
+    execFileSync('bd', ['update', running.id, '--acceptance', 'ok'], opts);
+    await backend.addLabel(running.id, 'dispatch-running');
+    await backend.setStatus(running.id, 'in_progress');
+
+    const target = await backend.create({ title: 'queued target', priority: 2, issueType: 'task' });
+    execFileSync('bd', ['update', target.id, '--acceptance', 'ok'], opts);
+
+    const launcher = new Launcher(backend, new NoopTerminals(), () => 1, () => [], () => undefined, new NoopWorkspaces());
+    const before = Date.now();
+    const result = await launcher.launch(target.id);
+    assert.deepStrictEqual(result, { launched: true, queued: true });
+
+    const after = await backend.show(target.id);
+    assert.strictEqual(after.status, 'in_progress');
+    assert.deepStrictEqual(after.labels, ['dispatch-queued']);
+    assert.strictEqual(after.metadata?.dispatch_wait_reason, 'sessions');
+    const rec = decodeSling(String(after.metadata?.dispatch_sling));
+    assert.ok(rec, 'sling record present and decodable, against real bd');
+    assert.ok(Date.parse(rec.at) >= before && Date.parse(rec.at) <= Date.now());
   });
 });

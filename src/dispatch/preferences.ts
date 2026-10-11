@@ -4,7 +4,7 @@
  * default rather than failing, so a bad setting never takes the cockpit down.
  */
 
-import { DispatchPrefs } from './model/dispatch';
+import { DEFAULT_WAIT_ALERT_MINUTES, DispatchPrefs } from './model/dispatch';
 
 export type TerminalLocation = 'panel' | 'editor';
 
@@ -30,6 +30,7 @@ export function readPreferences(read: SettingReader): Preferences {
     cap: positiveInt(read('lite.maxSessions'), DEFAULT_MAX_SESSIONS),
     gateLabels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string' && l.trim() !== '') : [...DEFAULT_GATE_LABELS],
     staleAfterDays: positiveInt(read('dispatch.staleAfterDays'), DEFAULT_STALE_AFTER_DAYS),
+    waitAlertMinutes: positiveInt(read('dispatch.waitAlertMinutes'), DEFAULT_WAIT_ALERT_MINUTES),
     terminalLocation: location === 'editor' ? 'editor' : 'panel',
   };
 }

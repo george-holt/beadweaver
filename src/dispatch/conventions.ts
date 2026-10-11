@@ -137,6 +137,17 @@ export function unapprovedReviewCriteria(required: readonly number[], raw: unkno
 export const META_SLING = 'dispatch_sling';
 
 /**
+ * metadata key holding why a `dispatch-queued` bead (bw-hjrn.3) is still waiting: `sessions` (the
+ * session cap, `beadweaver.lite.maxSessions`) today; later `pool:<name>` (bw-hjrn.4), `window:<resetISO>`
+ * and `week:<resetISO>` (budget, bw-hjrn.1/.2). Stale once the bead leaves `dispatch-queued`; readers key off
+ * the label, not the metadata's absence.
+ */
+export const META_DISPATCH_WAIT_REASON = 'dispatch_wait_reason';
+
+/** The only wait reason this bead writes: the session cap. Pool and budget reasons are later work. */
+export const WAIT_REASON_SESSIONS = 'sessions';
+
+/**
  * The refusal for a bead with no usable `dispatch_session`. A bead with a sling record but no session was slung before
  * session tracking (bw-rdcs.2); say so and name the next step, instead of a bare "records no resumable session" (bw-buck).
  */

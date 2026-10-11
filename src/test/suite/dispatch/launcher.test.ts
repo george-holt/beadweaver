@@ -412,38 +412,51 @@ suite('Launcher.launch', () => {
     assert.deepStrictEqual(terminals.started, []);
   });
 
-  test('refuses when running sessions are at the cap', async () => {
+  test('queues, rather than refusing, when running sessions are at the cap (bw-hjrn.3)', async () => {
     const running = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-running'] });
-    const { backend, terminals, launcher } = setup([running('bw-r1'), running('bw-r2'), bead('bw-a')], 2);
+    const { backend, terminals, workspaces, launcher } = setup([running('bw-r1'), running('bw-r2'), bead('bw-a')], 2);
+    const before = Date.now();
     const result = await launcher.launch('bw-a');
-    assert.strictEqual(reason(result), 'cap');
-    assert.match(message(result), /2/);
-    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(result, { launched: true, queued: true });
+    const b = backend.beads.find((x) => x.id === 'bw-a')!;
+    assert.strictEqual(b.status, 'in_progress');
+    assert.deepStrictEqual(b.labels, ['dispatch-queued']);
+    assert.strictEqual(b.metadata?.dispatch_wait_reason, 'sessions');
+    const rec = decodeSling(String(b.metadata?.[META_SLING]));
+    assert.ok(rec, 'sling record present and decodable');
+    assert.ok(Date.parse(rec.at) >= before && Date.parse(rec.at) <= Date.now());
+    // No workspace or session is created yet: the wait queue starts it once a slot frees.
+    assert.deepStrictEqual(workspaces.ensured, []);
     assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('only dispatch-running counts towards the cap (not dispatch-human), and the cap is read at each launch', async () => {
     const human = bead('bw-h', { status: 'in_progress', labels: ['dispatch-human'] });
     let max = 1;
-    const launcher = new Launcher(new FakeBackend([human, bead('bw-a'), bead('bw-b')]), new FakeTerminals(), () => max, () => [], () => undefined, new FakeWorkspaces());
+    const backend = new FakeBackend([human, bead('bw-a'), bead('bw-b'), bead('bw-c')]);
+    const launcher = new Launcher(backend, new FakeTerminals(), () => max, () => [], () => undefined, new FakeWorkspaces());
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
-    assert.strictEqual(reason(await launcher.launch('bw-b')), 'cap');
+    assert.deepStrictEqual(await launcher.launch('bw-b'), { launched: true, queued: true });
     max = 2;
-    assert.deepStrictEqual(await launcher.launch('bw-b'), { launched: true });
+    // Raising the cap does not retroactively start bw-b (that is the wait queue's job, waitQueue.test.ts); it
+    // still only unblocks a fresh sling.
+    assert.deepStrictEqual(await launcher.launch('bw-c'), { launched: true });
   });
 
   test('dispatch-retrying also counts towards the cap, matching the model\'s usesSlot (bw-vczt.2)', async () => {
     const retrying = bead('bw-rt', { status: 'in_progress', labels: ['dispatch-retrying'] });
     const { launcher } = setup([retrying, bead('bw-a')], 1);
-    assert.strictEqual(reason(await launcher.launch('bw-a')), 'cap');
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true, queued: true });
   });
 
-  test('two concurrent launches over the cap: exactly one wins', async () => {
+  test('two concurrent launches over the cap: exactly one starts, the other is queued', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a'), bead('bw-b')], 1);
     const results = await Promise.all([launcher.launch('bw-a'), launcher.launch('bw-b')]);
-    assert.strictEqual(results.filter((r) => r.launched).length, 1);
-    assert.strictEqual(backend.writes.length, 2);
+    assert.strictEqual(results.filter((r) => r.launched && !('queued' in r && r.queued)).length, 1, 'exactly one really started');
+    assert.strictEqual(results.filter((r) => r.launched && 'queued' in r && r.queued).length, 1, 'the other was queued');
     assert.strictEqual(terminals.started.length, 1);
+    assert.deepStrictEqual(backend.beads.filter((b) => (b.labels ?? []).includes('dispatch-queued')).map((b) => b.id).length, 1);
   });
 
   test('two concurrent launches of the same bead: exactly one wins', async () => {
@@ -884,6 +897,54 @@ suite('Launcher.connect (bw-rdcs.8)', () => {
       assert.strictEqual(reason(await launcher.connect('bw-a')), why);
       assert.deepStrictEqual(terminals.connected, []);
     }
+  });
+});
+
+suite('Launcher.startQueued (bw-hjrn.3)', () => {
+  const queued = (id: string, over: Partial<Issue> = {}) =>
+    bead(id, { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'sessions', [META_SLING]: '2020-01-01T00:00:00.000Z' }, ...over });
+
+  test('starts a queued bead: workspace, session, running swaps for queued, the old sling record is kept', async () => {
+    const { backend, terminals, workspaces, launcher } = setup([queued('bw-a')]);
+    const r = await launcher.startQueued('bw-a');
+    assert.deepStrictEqual(r, { started: true });
+    const b = backend.beads[0];
+    assert.deepStrictEqual(b.labels, ['dispatch-running']);
+    assert.strictEqual(b.metadata?.[META_SLING], '2020-01-01T00:00:00.000Z', 'the sling record from when it was queued is not rewritten');
+    assert.strictEqual(b.metadata?.[META_DISPATCH_SESSION], '00000000-0000-4000-8000-000000000001');
+    assert.deepStrictEqual(workspaces.ensured, ['bw-a']);
+    assert.strictEqual(terminals.started.length, 1);
+  });
+
+  test('add before remove: dispatch-running is added before dispatch-queued is removed', async () => {
+    const { backend, launcher } = setup([queued('bw-a')]);
+    await launcher.startQueued('bw-a');
+    assert.deepStrictEqual(backend.writes.filter((w) => w.includes('bw-a')).slice(0, 2), ['add bw-a dispatch-running', 'remove bw-a dispatch-queued']);
+  });
+
+  test('refuses a bead that is no longer dispatch-queued, writing nothing', async () => {
+    const { backend, terminals, launcher } = setup([bead('bw-a')]);
+    assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: false, reason: 'not-queued', message: 'bw-a is not dispatch-queued any more' });
+    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(terminals.started, []);
+  });
+
+  test('re-checks the cap: leaves a bead queued, starting nothing, if the cap is full again', async () => {
+    const running = bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] });
+    const { backend, terminals, launcher } = setup([running, queued('bw-a')], 1);
+    assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: false, reason: 'cap', message: '1 of 1 sessions already running (beadweaver.lite.maxSessions)' });
+    assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-a')!.labels, ['dispatch-queued']);
+    assert.deepStrictEqual(terminals.started, []);
+  });
+
+  test('a failed start rolls back to dispatch-queued, not to open, and rejects', async () => {
+    const { backend, terminals, launcher } = setup([queued('bw-a')]);
+    terminals.failOpen = true;
+    await assert.rejects(launcher.startQueued('bw-a'), /no shell/);
+    const b = backend.beads[0];
+    assert.deepStrictEqual(b.labels, ['dispatch-queued']);
+    assert.strictEqual(b.status, 'in_progress', 'a queue-start failure never reopens the bead');
+    assert.strictEqual(b.metadata?.[META_DISPATCH_SESSION], undefined);
   });
 });
 

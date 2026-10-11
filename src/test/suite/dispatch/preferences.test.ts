@@ -10,6 +10,7 @@ suite('readPreferences', () => {
       cap: 30,
       gateLabels: ['needs-design', 'needs-decision'],
       staleAfterDays: 5,
+      waitAlertMinutes: 120,
       terminalLocation: 'panel',
     });
   });
@@ -20,11 +21,12 @@ suite('readPreferences', () => {
         'lite.maxSessions': 4,
         'dispatch.gateLabels': ['hold'],
         'dispatch.staleAfterDays': 9,
+        'dispatch.waitAlertMinutes': 30,
         'ranking.epicMode': 'priorityFirst',
         'sessions.terminalLocation': 'editor',
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, terminalLocation: 'editor' });
+    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, waitAlertMinutes: 30, terminalLocation: 'editor' });
   });
 
   test('invalid values fall back to the defaults; non-string and blank gate labels are dropped', () => {
@@ -33,14 +35,23 @@ suite('readPreferences', () => {
         'lite.maxSessions': 0,
         'dispatch.gateLabels': ['ok', 3, '  '],
         'dispatch.staleAfterDays': -1,
+        'dispatch.waitAlertMinutes': -1,
         'ranking.epicMode': 'nonsense',
         'sessions.terminalLocation': 'moon',
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 30, gateLabels: ['ok'], staleAfterDays: 5, terminalLocation: 'panel' });
+    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 30, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, terminalLocation: 'panel' });
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 30);
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 50 })).cap, 50);
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
+  });
+
+  test('dispatch.waitAlertMinutes (bw-hjrn.3): default 120, a configured value is used', () => {
+    assert.strictEqual(readPreferences(from({})).waitAlertMinutes, 120);
+    assert.strictEqual(readPreferences(from({ 'dispatch.waitAlertMinutes': 45 })).waitAlertMinutes, 45);
+    for (const bad of [0, -1, 1.5, 'x', null]) {
+      assert.strictEqual(readPreferences(from({ 'dispatch.waitAlertMinutes': bad })).waitAlertMinutes, 120, String(bad));
+    }
   });
 });
 

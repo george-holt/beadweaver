@@ -347,6 +347,12 @@
           "minimum": 1,
           "description": "Days a held bead whose session is not live (session lost, needs input, failed, awaiting merge, yours) may sit untouched before it is marked stale."
         },
+        "beadweaver.dispatch.waitAlertMinutes": {
+          "type": "integer",
+          "default": 120,
+          "minimum": 1,
+          "description": "Minutes a dispatch-queued bead (slung, but over the session cap) may wait for a free slot before it joins Needs You. Queued, retrying, running and merging never otherwise appear there."
+        },
         "beadweaver.ranking.epicMode": {
           "type": "string",
           "enum": [

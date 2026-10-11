@@ -21,14 +21,17 @@ import {
   LABEL_HUMAN,
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
+  LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
+  META_DISPATCH_WAIT_REASON,
   noSessionMessage,
   META_RETRY_COUNT,
   META_SLING,
   SlingRecord,
+  WAIT_REASON_SESSIONS,
 } from './conventions';
 import { checkEligibility } from './eligibility';
 import type { SessionMode } from './preferences';
@@ -72,8 +75,11 @@ export type TakeoverRefusal = 'not-dispatched' | 'no-terminal' | 'not-takeable';
 /** What the dispatch model knew when it picked this bead; recorded in the sling record. */
 export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
 
-/** `recordError` is set when the launch happened but its sling record could not be written or read back. */
-export type LaunchResult = { launched: true; recordError?: string } | { launched: false; reason: LaunchRefusal; message: string };
+/** `recordError` is set when the launch happened but its sling record could not be written or read back. `queued` is set when the cap
+ * left no slot: the bead is `dispatch-queued`, not started, and the wait queue starts it once a slot frees (bw-hjrn.3). */
+export type LaunchResult = { launched: true; recordError?: string; queued?: boolean } | { launched: false; reason: LaunchRefusal; message: string };
+/** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3). */
+export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap'; message: string };
 /** A relaunch writes no sling record: the bead keeps the one from its first launch. */
 export type RelaunchResult = { launched: true } | { launched: false; reason: RelaunchRefusal; message: string };
 export type ResumeKind = 'answer' | 'sendBack';
@@ -184,6 +190,12 @@ export class Launcher {
     return this.serialized(() => this.doTakeover(id));
   }
 
+  /** The wait queue (waitQueue.ts): start a bead this launcher already left `dispatch-queued`, now that a slot is free. */
+  async startQueued(id: string): Promise<StartQueuedResult> {
+    safeId(id);
+    return this.serialized(() => this.doStartQueued(id));
+  }
+
   private serialized<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.tail.then(fn);
     this.tail = run.catch(() => undefined);
@@ -217,7 +229,7 @@ export class Launcher {
     const max = this.maxSessions();
     const running = held.filter((b) => usesSlot(b)).length;
     if (running >= max) {
-      return refuse('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
+      return this.enqueue(id, target, context);
     }
 
     const workspace = await this.workspaces.ensure(id);
@@ -248,7 +260,7 @@ export class Launcher {
         this.terminals.startProcess(id, command, workspace.path);
       }
     } catch (err) {
-      const problems = await this.rollBack(id, target, workspace, done);
+      const problems = await this.rollBack(id, target, done, workspace);
       if (problems.length > 0 && err instanceof Error) {
         err.message += ` (rollback incomplete: ${problems.join('; ')})`;
       }
@@ -258,11 +270,94 @@ export class Launcher {
   }
 
   /**
-   * No session exists, so undo what this launch did: the running label, the status, the metadata keys it wrote
-   * (restored to the values the bead had before, or removed) and the branch and worktree it created. Best effort:
-   * every step is tried, and the ones that fail are returned so the caller can say so.
+   * A sling that passed every check but the cap (bw-hjrn.3): no workspace or session yet, just the queue's own
+   * state — `dispatch-queued`, in_progress, `dispatch_wait_reason` — plus the sling record, same as a real launch.
+   * The wait queue (waitQueue.ts) starts it, via `startQueued`, once a slot frees.
    */
-  private async rollBack(id: string, before: Issue, workspace: BeadWorkspace, done: { label: boolean; status: boolean; keys: string[] }): Promise<string[]> {
+  private async enqueue(id: string, before: Issue, context: SlingContext): Promise<LaunchResult> {
+    const done = { label: false, status: false, keys: [] as string[] };
+    const meta = async (key: string, value: string) => {
+      done.keys.push(key);
+      await this.backend.setMetadata(id, key, value);
+    };
+    try {
+      // Stamped before the label, same reasoning as the running label (bw-aakp): never shown queued without a reason.
+      await meta(META_DISPATCH_WAIT_REASON, WAIT_REASON_SESSIONS);
+      await this.backend.addLabel(id, LABEL_QUEUED);
+      done.label = true;
+      await this.backend.setStatus(id, 'in_progress');
+      done.status = true;
+    } catch (err) {
+      const problems = await this.rollBack(id, before, done, undefined, LABEL_QUEUED);
+      if (problems.length > 0 && err instanceof Error) {
+        err.message += ` (rollback incomplete: ${problems.join('; ')})`;
+      }
+      throw err;
+    }
+    const recorded = await this.recordSling(id, context);
+    return recorded.launched ? { ...recorded, queued: true } : recorded;
+  }
+
+  private async doStartQueued(id: string): Promise<StartQueuedResult> {
+    const [before, all] = await Promise.all([this.backend.show(id), this.backend.list()]);
+    if (before.status === 'closed' || !(before.labels ?? []).includes(LABEL_QUEUED)) {
+      return { started: false, reason: 'not-queued', message: `${id} is not ${LABEL_QUEUED} any more` };
+    }
+    const held = all.filter(isHeld);
+    const max = this.maxSessions();
+    const running = held.filter((b) => usesSlot(b)).length;
+    if (running >= max) {
+      return { started: false, reason: 'cap', message: `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)` };
+    }
+    const workspace = await this.workspaces.ensure(id);
+    const sessionId = this.newSessionId();
+    const done = { label: false, status: false, keys: [] as string[] };
+    const meta = async (key: string, value: string) => {
+      done.keys.push(key);
+      await this.backend.setMetadata(id, key, value);
+    };
+    try {
+      await meta(META_DISPATCH_STARTED_AT, new Date().toISOString());
+      // Add before remove: the bead is never briefly without a dispatch label.
+      await this.backend.addLabel(id, LABEL_RUNNING);
+      done.label = true;
+      await this.backend.removeLabel(id, LABEL_QUEUED);
+      await meta('git_branch', workspace.branch);
+      await meta('git_worktree_path', workspace.path);
+      await meta(META_DISPATCH_SESSION, sessionId);
+      await meta(META_RETRY_COUNT, '0');
+      const command = this.commandFor(id, sessionId);
+      if (this.sessionMode() === 'terminal') {
+        this.terminals.open(id, command, workspace.path);
+      } else {
+        this.terminals.startProcess(id, command, workspace.path);
+      }
+    } catch (err) {
+      const problems = await this.rollBack(id, before, done, workspace, LABEL_RUNNING, LABEL_QUEUED);
+      if (problems.length > 0 && err instanceof Error) {
+        err.message += ` (rollback incomplete: ${problems.join('; ')})`;
+      }
+      throw err;
+    }
+    return { started: true };
+  }
+
+  /**
+   * No session exists, so undo what this launch (or enqueue, or queue start) did: the label it added, the status,
+   * the metadata keys it wrote (restored to the values the bead had before, or removed) and the branch and worktree
+   * it created, if any. Best effort: every step is tried, and the ones that fail are returned so the caller can say so.
+   * @param addedLabel the dispatch-* label this attempt added (default `dispatch-running`).
+   * @param restoreLabel the label `addedLabel` replaced, re-added after `addedLabel` is removed (e.g. `dispatch-queued`
+   * when a queue start fails); unset when the bead carried no other dispatch-* label before this attempt.
+   */
+  private async rollBack(
+    id: string,
+    before: Issue,
+    done: { label: boolean; status: boolean; keys: string[] },
+    workspace?: BeadWorkspace,
+    addedLabel: string = LABEL_RUNNING,
+    restoreLabel?: string,
+  ): Promise<string[]> {
     const problems: string[] = [];
     const step = async (what: string, fn: () => Promise<void>) => {
       try {
@@ -272,7 +367,10 @@ export class Launcher {
       }
     };
     if (done.label) {
-      await step('label', () => this.backend.removeLabel(id, LABEL_RUNNING));
+      await step('label', () => this.backend.removeLabel(id, addedLabel));
+      if (restoreLabel) {
+        await step('label', () => this.backend.addLabel(id, restoreLabel));
+      }
     }
     if (done.status) {
       await step('status', () => this.backend.setStatus(id, 'open'));
@@ -282,7 +380,7 @@ export class Launcher {
       const text = typeof prior === 'string' ? prior : typeof prior === 'number' || typeof prior === 'boolean' ? String(prior) : undefined;
       await step(`metadata ${key}`, () => (text === undefined ? this.backend.unsetMetadata(id, key) : this.backend.setMetadata(id, key, text)));
     }
-    if (workspace.created?.branch || workspace.created?.worktree) {
+    if (workspace && (workspace.created?.branch || workspace.created?.worktree)) {
       await step('branch/worktree', () => this.workspaces.discard(workspace));
     }
     return problems;
