@@ -30,6 +30,7 @@ import {
 } from './conventions';
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from './launcher';
 import { reviewCriteriaOf } from './verify';
+import { BeadEvent } from './events';
 import { DispatchModel } from './model/dispatch';
 import { computeEpicReorder } from './model/epicReorder';
 
@@ -68,6 +69,8 @@ export interface ActionsDeps {
   reviewer?: () => string;
   /** Called after a write, so the views re-read. */
   refresh: () => void;
+  /** The cockpit event log (bw-vayz.2): each human verb that goes through stamps one `verb` event. Absent: nothing is stamped. */
+  events?: { record(id: string, event: BeadEvent): Promise<void> };
   /** Each epic's priority as first observed this session: Reset to suggested undoes picker moves back to this. */
   epicBaseline: () => ReadonlyMap<string, number>;
 }
@@ -94,6 +97,16 @@ export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string 
 
 export class DispatchActions {
   constructor(private readonly deps: ActionsDeps) {}
+
+  /** Whether `id` is in Needs You right now: read before a verb runs, since the verb moves the bead out of the list. */
+  private promptedNow(id: string): boolean {
+    return this.deps.model()?.needsYou.some((n) => n.id === id) ?? false;
+  }
+
+  /** Stamp the verb that just succeeded (bw-vayz.2). `prompted` was read before the verb ran. Never rejects. */
+  private async stamp(id: string, name: string, prompted: boolean): Promise<void> {
+    await this.deps.events?.record(id, { kind: 'verb', name, prompted });
+  }
 
   /** Launch `id`, recording its position in the queue as the sling's rank. A bead not in the queue is still passed on: the launcher decides. */
   async sling(id: string): Promise<LaunchResult> {
@@ -128,12 +141,22 @@ export class DispatchActions {
   }
 
   /** Attach is the take-over (docs/design/dispatch-views.md §4.6): a focused terminal accepts input, so the bead becomes human-owned. */
-  attach(id: string): Promise<TakeoverResult> {
-    return this.deps.launcher.takeover(id);
+  async attach(id: string): Promise<TakeoverResult> {
+    const prompted = this.promptedNow(id);
+    const r = await this.deps.launcher.takeover(id);
+    if (r.tookOver) {
+      await this.stamp(id, 'take-over', prompted);
+    }
+    return r;
   }
 
-  relaunch(id: string): Promise<RelaunchResult> {
-    return this.deps.launcher.relaunch(id);
+  async relaunch(id: string): Promise<RelaunchResult> {
+    const prompted = this.promptedNow(id);
+    const r = await this.deps.launcher.relaunch(id);
+    if (r.launched) {
+      await this.stamp(id, 'relaunch', prompted);
+    }
+    return r;
   }
 
   /** What Input needed… shows (bw-rdcs.8): the session's question for a bead waiting on one, the verify failure for a failed bead; undefined for any other. */
@@ -159,20 +182,24 @@ export class DispatchActions {
 
   /** Input needed…: resume the bead's own session with the answer, then record the answer in its notes. */
   async answer(id: string, text: string): Promise<ResumeResult> {
+    const prompted = this.promptedNow(id);
     const r = await this.deps.launcher.resume(id, 'answer', text.trim());
     if (r.resumed) {
       this.deps.refresh();
       await answerQuestion(this.deps.backend, id, text);
+      await this.stamp(id, 'answer', prompted);
     }
     return r;
   }
 
   /** Send back…: resume the session of a Ready-to-merge bead with new instructions; verify runs again when it exits. */
   async sendBack(id: string, text: string): Promise<ResumeResult> {
+    const prompted = this.promptedNow(id);
     const r = await this.deps.launcher.resume(id, 'sendBack', text.trim());
     if (r.resumed) {
       this.deps.refresh();
       await recordHumanNote(this.deps.backend, id, 'Sent back by the human for rework:', text, 'instructions');
+      await this.stamp(id, 'send-back', prompted);
     }
     return r;
   }
@@ -182,8 +209,9 @@ export class DispatchActions {
    * close, clean up). Re-reads the bead at the click; only `dispatch-needs-merge` qualifies. `dispatch-merging` is
    * added before `dispatch-needs-merge` is removed, so the bead is never unlabelled; reads back and throws on a mismatch.
    */
-  async merge(id: string): Promise<MergeResult> {
+  async merge(id: string, opts: { review?: boolean } = {}): Promise<MergeResult> {
     const { backend } = this.deps;
+    const prompted = this.promptedNow(id);
     const before = await backend.show(id);
     if (!(before.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
       return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so it was not queued` };
@@ -205,6 +233,7 @@ export class DispatchActions {
     if (!after.includes(LABEL_MERGING) || after.includes(LABEL_NEEDS_MERGE)) {
       throw new BackendError('bad-output', `${id} is not queued for merge when read back after Merge`);
     }
+    await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);
     return { queued: true };
   }
 
@@ -220,6 +249,7 @@ export class DispatchActions {
    * does not offer (it went live, or moved on). Writes nothing itself.
    */
   async verifyNow(id: string): Promise<VerifyNowResult> {
+    const prompted = this.promptedNow(id);
     const before = await this.deps.backend.show(id);
     const labels = before.labels ?? [];
     if (!labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING)) {
@@ -228,6 +258,7 @@ export class DispatchActions {
     if (this.deps.model()?.items.find((i) => i.id === id)?.endedNoHandoff !== true) {
       return { verified: false, reason: 'not-offered', message: `${id} is not offered: it has a live session, is still starting, or the reconciler has not yet found it ended` };
     }
+    await this.stamp(id, 'verify-now', prompted);
     try {
       await this.deps.verify(id);
     } finally {
@@ -237,8 +268,13 @@ export class DispatchActions {
   }
 
   /** Connect…: a terminal in the bead's session; changes no label or status. */
-  connect(id: string): Promise<ConnectResult> {
-    return this.deps.launcher.connect(id);
+  async connect(id: string): Promise<ConnectResult> {
+    const prompted = this.promptedNow(id);
+    const r = await this.deps.launcher.connect(id);
+    if (r.connected) {
+      await this.stamp(id, 'connect', prompted);
+    }
+    return r;
   }
 
   /**
@@ -249,6 +285,7 @@ export class DispatchActions {
    */
   async handBackToSystem(id: string): Promise<HandBackResult> {
     const { backend } = this.deps;
+    const prompted = this.promptedNow(id);
     const before = await backend.show(id);
     if (!(before.labels ?? []).includes(LABEL_HUMAN)) {
       return { handedBack: false, reason: 'not-taken-over', message: `${id} is not taken over (no ${LABEL_HUMAN} label)` };
@@ -263,6 +300,7 @@ export class DispatchActions {
     }
     await backend.addLabel(id, LABEL_RUNNING);
     await backend.removeLabel(id, LABEL_HUMAN);
+    await this.stamp(id, 'hand-back', prompted);
     this.deps.refresh();
     try {
       await this.deps.verify(id);
@@ -280,6 +318,7 @@ export class DispatchActions {
    */
   async setAside(id: string): Promise<SetAsideResult> {
     const { backend, ui } = this.deps;
+    const prompted = this.promptedNow(id);
     const before = await backend.show(id);
     const labels = (before.labels ?? []).filter(isDispatchLabel);
     if (labels.length === 0) {
@@ -339,6 +378,7 @@ export class DispatchActions {
     if (problems.length > 0) {
       throw new BackendError('bad-output', `${id} still has ${problems.join(' and ')} when read back after setting it aside`);
     }
+    await this.stamp(id, 'set-aside', prompted);
     return { setAside: true, kind: choice.kind };
   }
 

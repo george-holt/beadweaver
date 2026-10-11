@@ -221,7 +221,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     { addComment: async (id, text) => void (await getRealBackend()?.addComment(id, text)) },
     { log: (line) => output.info(line), now: () => Date.now() },
   );
-  void events; // Consumers land in bw-vayz.2 (human verbs) and bw-vayz.3 (system events).
+  // Consumers: human verbs (DispatchActions, bw-vayz.2); system events land in bw-vayz.3.
   // One session end per bead at a time, whichever path starts it: the terminal exit, Hand back to system, the reconciler.
   const endGuard = new InFlightGuard((line) => output.info(line));
   // A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running).
@@ -576,7 +576,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     setStatus: (id, status) => requireRealBackend().setStatus(id, status),
   });
   const refresh = () => void source.refresh();
-  const actions = new DispatchActions({ launcher, backend: freshBackend(), ui: vscodeActionsUi, model: () => store.model, verify: endSession, refresh, epicBaseline: () => store.epicBaselineMap() });
+  const actions = new DispatchActions({ launcher, backend: freshBackend(), ui: vscodeActionsUi, model: () => store.model, verify: endSession, events, refresh, epicBaseline: () => store.epicBaselineMap() });
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {
     create: (input: CreateIssueInput) => requireRealBackend().create(input),

@@ -326,7 +326,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
             confirm: deps.confirmMerge,
             askNote: (b) => TextAnswerPanel.show(sendBackRequest(b)),
             sendBack: (b, t) => actions.sendBack(b, t),
-            merge: (b) => actions.merge(b),
+            merge: (b) => actions.merge(b, { review: true }),
           }),
         );
       }
