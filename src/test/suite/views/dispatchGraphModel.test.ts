@@ -14,6 +14,7 @@ import {
   MIN_SCALE,
   breathes,
   buildLanesView,
+  cardLook,
   cardSpins,
   fitCamera,
   laneInputs,
@@ -383,6 +384,11 @@ suite('breathes: which cards carry the Breathe layer', () => {
 
   test('a stalled running bead never breathes, even if working', () => {
     assert.strictEqual(breathes({ state: 'in-session', stalled: true, working: true }), false);
+  });
+
+  test('a stalled running bead\'s card word is Stalled, not the rev-4 mockup\'s Silent (bw-vfgr)', () => {
+    const got = cardLook({ state: 'in-session', stale: false, stalled: true, working: false, mergedUnverified: false, unmet: [], firstFailedGate: undefined, gateLabels: [] });
+    assert.strictEqual(got.word, 'Stalled');
   });
 
   test('only the sync and refresh icons spin, and only while the card breathes', () => {

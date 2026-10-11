@@ -46,6 +46,7 @@ line here whenever you add an entry. The standing reference is
 - [A trailing merge-queue pass never re-reports a bead it already finished (2026-10-11, bw-hfhc)](product.md#a-trailing-merge-queue-pass-never-re-reports-a-bead-it-already-finished-2026-10-11-bw-hfhc)
 - [A repo with no `origin` remote skips the session-exit push too, no warning (2026-10-11, bw-hfhc)](product.md#a-repo-with-no-origin-remote-skips-the-session-exit-push-too-no-warning-2026-10-11-bw-hfhc)
 - [Batch merge queue built and tested, not wired in (2026-10-11, bw-bqxx)](product.md#batch-merge-queue-built-and-tested-not-wired-in-2026-10-11-bw-bqxx)
+- [The running+stalled card word is "Stalled", not the rev-4 mockup's "Silent" (2026-10-11, bw-vfgr)](product.md#the-runningstalled-card-word-is-stalled-not-the-rev-4-mockups-silent-2026-10-11-bw-vfgr)
 
 ## Process, tooling and workflow (process.md)
 

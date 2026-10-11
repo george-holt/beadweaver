@@ -2163,3 +2163,20 @@ in the batch, are each excluded without blocking the rest; beads without `dispat
 
 Revisit if: the live queue is actually asked to batch several beads per check (the original trigger this bead named)
 — then `extension.ts` swaps `MergeQueue` for `MergeBatch`, or the two are merged into one class.
+## The running+stalled card word is "Stalled", not the rev-4 mockup's "Silent" (2026-10-11, bw-vfgr)
+
+**Context.** `cardLook` (`src/views/dispatchGraphModel.ts:333`) carried the word straight from the rev-4 handoff's
+state table (`docs/design/source/dispatch-views-rev4/README.md:81`, "running, stalled → Silent 34m"). Everywhere else
+the concept reached the model, the code or the UI — `DispatchItem.stalled`, `StallMonitor`, `stalledIds`, the
+Needs-you `stalled` kind (bw-aujf) — it is called *stalled*, so the card was the one place a user could see a bead
+described two different ways for the same state.
+
+**Chosen.** The card word for `state === 'in-session' && stalled` is now `Stalled`, matching the rest of the
+codebase. The rev-4 mockup bundle under `docs/design/source/` (its README and the `.dc.html` prototype) is left as
+written: it is a frozen handoff snapshot from a past revision, kept for fidelity checks against what was actually
+asked for, not a living spec — the convention already followed when terminology moved on before (e.g. bw-aujf,
+bw-erm touched only the top-level `docs/design/*.md` pages). The living spec, `docs/design/dispatch-views.md`, never
+named "Silent" to begin with, so it needed no change.
+
+**Revisit if** the rev-4 mockup bundle is ever treated as a living reference rather than a historical snapshot, which
+would argue for updating its wording too.

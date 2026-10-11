@@ -330,7 +330,7 @@ export function cardLook(i: Pick<DispatchItem, 'state' | 'stale' | 'stalled' | '
     case 'queued':
       return { icon: 'clock', word: 'Queued' };
     case 'in-session':
-      return i.stalled ? { icon: 'watch', word: 'Silent' } : i.working ? { icon: 'sync', word: 'Working' } : { icon: 'sync', word: 'Running' };
+      return i.stalled ? { icon: 'watch', word: 'Stalled' } : i.working ? { icon: 'sync', word: 'Working' } : { icon: 'sync', word: 'Running' };
     case 'retrying':
       return { icon: 'refresh', word: 'Retry' };
     case 'verifying':
