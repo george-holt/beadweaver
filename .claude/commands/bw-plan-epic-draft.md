@@ -129,6 +129,13 @@ Demo-artifact rule: EXEMPT -- <reason>.
 so a human closing the epic later sees why no demo bead exists rather than
 assuming one was forgotten.
 
+## Decisions for this epic
+
+Read `.claude/kit/DECISIONS.md` (source `kit/DECISIONS.md`). Apply its test and Kind list to
+the epic and propose the epic's central decisions, in its entry format, to be written with the
+epic. Usually a few, often none. Child beads do not write decisions; they stop and ask. The
+epic's close reconciles the entries.
+
 ## Step 5 — Cross-epic dependencies: ask about shape first
 
 If the plan needs this epic to depend on a bead in another epic, do not just

@@ -82,6 +82,10 @@ Do not reimplement it by hand.
    **backgrounded** Bash call right after the Claim step succeeds, or let the
    first real edit trigger it and retry once. Either way, do all
    implementation work in that worktree, never in the main checkout.
+   **Decisions.** The criteria for a central decision are in `.claude/kit/DECISIONS.md`. If this
+   bead meets a candidate decision, stop and ask the human instead of writing an entry; a
+   standalone bead (no epic) may write one, flagged for human review. Everything else goes in
+   the close reason.
 5. If the bead has no acceptance criteria, write them down and confirm them
    with the user before implementing.
 6. Dispatching a subagent and waiting for its result, or replying to report

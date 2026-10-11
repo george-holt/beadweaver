@@ -33,6 +33,9 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   (compile, then the extension-host suite in a downloaded VS Code), `npm run demo:capture` and
   `npm run demo:verify-graph` (extest drives a real VS Code instance). A headless dispatched session
   ran `npm test` on 2026-10-08 (1045 passing). Run them rather than reporting them unverifiable.
+- **Decisions.** Never write a decision-log entry. The criteria are in `.claude/kit/DECISIONS.md`;
+  if this bead meets a candidate decision, hand off `needs-input` with a `question` stating it.
+  Everything else goes in the commit message and the handoff.
 - Treat the bead's description as claims to check against the code, not facts. If a premise is
   contradicted, stop and hand off `blocked` with the contradiction quoted.
 
