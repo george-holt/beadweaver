@@ -1342,7 +1342,7 @@ tested that headless), the human's dialog is declined by the script so what happ
 "Yes, and switch to auto mode" as option 3, so a human can leave `manual` from inside a session; not blocked here. An
 unattended terminal that hits a dialog waits for the human indefinitely, which is the point of a visible terminal.
 `claude` also warns at startup `Write(./**) is not matched by file permission checks ... Use Edit(./**)`: the launcher's
-allow list carries a `Write` rule claude ignores (separate bead).
+allow list carried a `Write` rule claude ignores; removed in bw-dbvk (`Edit(./**)` covers writes).
 
 ## Scratch cities run their own supervisor, not the machine's `gascity-supervisor` unit (2026-10-10, bw-ddnm)
 

@@ -69,7 +69,7 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
   test('edits are allowed only inside the launch directory (the bead worktree)', () => {
     const r = rules(dispatchPermissionFlags([]));
     assert.ok(r.allowed.includes('Edit(./**)'));
-    assert.ok(r.allowed.includes('Write(./**)'));
+    assert.ok(!r.allowed.some((a) => a.startsWith('Write(')), 'claude ignores Write(...) allow rules and warns at startup; Edit(./**) covers writes (bw-dbvk)');
     assert.ok(!r.allowed.some((a) => /^(Edit|Write)\((?!\.\/)/.test(a)), 'no edit rule may name a path outside ./');
   });
 

@@ -486,7 +486,7 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   (`PowerShell(git push:*)`, …): with only the Bash rule the model ran `git push` through the PowerShell tool and it
   became an ask (bw-pcvv E4). A deny wins over any allow, including the user's global settings and a configured build
   command, and is refused without an ask.
-- `--allowedTools`: `Read`, `Glob`, `Grep`; `Edit(./**)` and `Write(./**)` (relative to the launch
+- `--allowedTools`: `Read`, `Glob`, `Grep`; `Edit(./**)`, which covers Write (relative to the launch
   directory, the bead's worktree, so an edit anywhere else is asked); read-only git plus `git add`
   and `git commit`; `bd show/list/ready`; `node <extension>/scripts/dispatch/handoff.js`; and each
   `beadweaver.lite.verifyCommands` entry (exact and with arguments; an entry that is not shell-inert

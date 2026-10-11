@@ -19,7 +19,6 @@ const ALLOWED = [
   'Glob',
   'Grep',
   'Edit(./**)',
-  'Write(./**)',
   'Bash(git status:*)',
   'Bash(git diff:*)',
   'Bash(git log:*)',
