@@ -446,7 +446,7 @@ Locators for `bd-*.js` are under `~/.claude/hooks/`; `settings.json` lines are `
 | 11 | `bd-dolt-autopush.js` | keeps the off-machine Dolt backup current | global | settings.json:130; `bd-dolt-autopush.js:94` | ok, an accepted exception (see Deviations); a second consumer of the bw-chny check |
 | 12 | `bd-create-guard.js` + `bd-id.js` | `bw-` bead-id format | global | `bd-create-guard.js:6`; CLAUDE.md "Bead ids" | **violates** (project convention in a global hook): bw-dtmc |
 | 13 | `bd-retire-workspaces.js` | sweep of merged worktrees | global | `bd-retire-workspaces.js:1-10` | ok |
-| 14 | global permission allow-list | what any session may run unprompted | global | settings.json:25-54 (music-sort at :25, subly at :35-44, bd.exe create entries for a Japanese-corpus project at :49-54), :32-34 (`grep *`, `find *`, `xargs *`) | **violates** (other projects' rules in the global list): bw-xsaz |
+| 14 | global permission allow-list | what any session may run unprompted | global | settings.json:25-54 (music-sort at :25, subly at :35-44, bd.exe create entries for a Japanese-corpus project at :49-54), :32-34 (`grep *`, `find *`, `xargs *`) | ok (pruned 2026-10-11, bw-xsaz; `grep`/`find`/`xargs` kept by recorded decision, see below) |
 | 15 | `merge-gate.js` | no `bd close` / `bd-merge.js` of a dispatched bead without `verify.passed` | project | `.claude/settings.json:7`; `scripts/dispatch/merge-gate.js:5-17` | ok |
 | 16 | `bw-dispatch.md` rules | a dispatched session never merges, closes or pushes | project (prompt text only) | `.claude/commands/bw-dispatch.md:12` | **violates** (a declaration with no enforcer; nothing denies `git push`): bw-napf |
 | 17 | `merge-bead.md` | merge on an explicit yes, never bypassing verify | project | `.claude/commands/merge-bead.md:7-8` | ok (the enforcer is #15) |
@@ -502,7 +502,8 @@ was not run); bw-chny must establish this first.
 
 ### Deviations from the instruction
 
-- Criterion 3 asks for a bead per violating protection: #12 bw-dtmc, #14 bw-xsaz, #16 bw-napf,
+- Criterion 3 asks for a bead per violating protection: #12 bw-dtmc, #14 bw-xsaz (resolved
+  2026-10-11, see "Global permission allow-list pruned..." below), #16 bw-napf,
   #28 bw-zanh, #21 bw-chny (existing). #11 is judged an accepted exception, not a violation: a
   judgment, with the alternative (move it into bd's own sync config) rejected because its header
   reports that bd's own auto-push does not fire in this setup.
@@ -1504,3 +1505,33 @@ already satisfies.
 **Revisit if** a future switchover-shaped bead is dispatched the same way (headless, worktree-
 confined) with a footprint that reaches outside its own repo — split it the same way rather than
 attempting the out-of-reach parts.
+
+## Global permission allow-list pruned of other-project entries; `grep`/`find`/`xargs` kept (2026-10-11, bw-xsaz)
+
+Fixes inventory row #14 (placement rule, bw-akka). `~/.claude/settings.json` `permissions.allow` held rules scoped
+to other projects on this machine: music-sort paths (`~\source\music-sort\...`, the
+`MusicSortWorking` ffmpeg commands, a `music-sort` memory-directory `Read` rule), subly paths
+(`git -C ".../subly/Subly" ...` and a scratchpad-script `node` allow naming `source-subly-Subly`), and six
+`bd.exe create` allow rules whose `--title`/`--description` text is specific to a Japanese-corpus linguistics
+project (である/であった handling, nakereba-naranai obligation forms, etc.) — none of it generic, all of it
+leaked into the one file every Claude session on the machine reads. Per the placement-rule class table, personal
+permissions belong in global settings "never naming another project's paths"; project-specific rules belong in
+that project's own `.claude/settings.local.json`. All of the above were removed outright (not moved: none of it
+was a generic command this project or any other needs — it was literal other-project paths and content). One
+entry was kept despite naming a specific file, `d:/OneDrive/Music/Eagles/Hotel California/04 Wasted Time.mp3`
+(digiKam ffmpeg silencedetect): it names a personal media file, not another project's directory, so it does not
+fall under the rule this bead enforces.
+
+**Decision on `Bash(grep *)`, `Bash(find *)`, `Bash(xargs *)` (criterion 2): kept, unscoped.** Reasons: (1) they
+name no path, so they do not violate the rule this bead exists to enforce; (2) they are read-only/search
+utilities, not a write or execution risk by themselves; (3) for *dispatched* sessions specifically — the stated
+concern in this bead's WHY — bw-napf (2026-10-07, this file) already supersedes them: the launcher's
+`--allowedTools`/`--disallowedTools` flags are evaluated per dispatched session and "a deny wins over the user's
+global allows", and the current `bw-dispatch` contract puts `grep` and other shell reads in the Asking group
+regardless of this global allow. So the global rule only ever reaches *manual* sessions, where the user already
+has unrestricted shell access; narrowing it would not reduce what a manual session can do, only add a prompt.
+Revisit if a manual-session incident ties back to one of these three allows specifically.
+
+**Verification:** `grep -n -i -E "music-sort|subly|nakereba|である"` against the file after editing: no matches.
+`node -e "JSON.parse(require('fs').readFileSync('<path>','utf8'))"`: valid JSON (exit 0). Read before and after by
+the editing session.
