@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { gitBeadWorkspaces } from '../../../dispatch/beadWorkspaces';
+import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 

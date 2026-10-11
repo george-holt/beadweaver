@@ -3,10 +3,10 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { Issue } from '../../../backend/types';
-import { retryFailedVerify } from '../../../dispatch/retry';
-import { VerifyBackend } from '../../../dispatch/verify';
-import { gitVerifyWorkspace, verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
+import { Issue } from '../../backend/types';
+import { retryFailedVerify } from '../../dispatch/retry';
+import { VerifyBackend } from '../../dispatch/verify';
+import { gitVerifyWorkspace, verifyFinishedSession } from '../../dispatch/verifyWorkspace';
 
 /** A throwaway repo on `main` with a bead branch checked out; deleted after each test. */
 let dir: string;

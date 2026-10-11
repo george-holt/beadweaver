@@ -3,9 +3,9 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { BdBackend, execBd } from '../../../backend/bdBackend';
-import { BeadComment } from '../../../backend/types';
-import { BeadEvent, EVENT_PREFIX, EventLog, eventsFromComments, formatEvent, parseEvent } from '../../../dispatch/events';
+import { BdBackend, execBd } from '../../backend/bdBackend';
+import { BeadComment } from '../../backend/types';
+import { BeadEvent, EVENT_PREFIX, EventLog, eventsFromComments, formatEvent, parseEvent } from '../../dispatch/events';
 
 const AT = '2026-10-11T20:00:00.000Z';
 

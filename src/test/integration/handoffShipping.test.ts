@@ -3,14 +3,14 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { Issue } from '../../../backend/types';
-import { dispatchPermissionFlags } from '../../../dispatch/permissions';
-import { Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
+import { Issue } from '../../backend/types';
+import { dispatchPermissionFlags } from '../../dispatch/permissions';
+import { Launcher, LauncherBackend, SessionTerminals } from '../../dispatch/launcher';
 
 // bw-rdcs.16: a dispatched session in a repo that is not Beadweaver has no scripts/dispatch/handoff.js in its
 // worktree, so the extension ships the script and the launch hands the session its absolute path.
 
-const repo = path.resolve(__dirname, '../../../../');
+const repo = path.resolve(__dirname, '../../../');
 const SCRIPT = 'C:/ext/scripts/dispatch/handoff.js';
 
 const issue: Issue = { id: 'bw-a', title: 'a', status: 'open', priority: 1, issueType: 'task', acceptanceCriteria: 'It works.', labels: [], dependencies: [] };

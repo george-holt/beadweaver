@@ -11,6 +11,9 @@ const testEnv = require('../../scripts/test-env.js') as {
 };
 
 async function main(): Promise<void> {
+  // bw-qhru.4: `--tier=unit|integration|all` (npm scripts cannot set env vars portably); BW_TEST_TIER also works; default unit.
+  const tierArg = process.argv.find((a) => a.startsWith('--tier='))?.slice('--tier='.length);
+  const tier = tierArg ?? process.env.BW_TEST_TIER ?? 'unit';
   // Snapshot the real machine before the environment is replaced (os.homedir() reads USERPROFILE).
   const before = testEnv.snapshotLeaks();
   const sealed = testEnv.createTestEnv();
@@ -18,6 +21,7 @@ async function main(): Promise<void> {
   // That also drops ELECTRON_RUN_AS_NODE, which VS Code-hosted terminals set and which makes the downloaded
   // binary reject its own flags.
   testEnv.sealProcessEnv(sealed.env);
+  process.env.BW_TEST_TIER = tier;
   let failure: unknown;
   try {
     const extensionDevelopmentPath = path.resolve(__dirname, '../../');

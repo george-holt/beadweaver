@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import Mocha from 'mocha';
 import { TimingReporter } from './reporter';
+import { installProcessGuard } from './processGuard';
 
 /**
  * Mocha defaults to 2 s, which the real-git suites (mergeGit, beadWorkspaces, verifyWorkspace,
@@ -22,15 +23,36 @@ export async function run(): Promise<void> {
   if (process.env.BW_TEST_GREP) {
     mocha.grep(process.env.BW_TEST_GREP); // a targeted run: BW_TEST_GREP='takeOverBead|Attach' npm test
   }
-  const testsRoot = __dirname;
-  for (const file of fs.readdirSync(testsRoot, { recursive: true }) as string[]) {
-    if (file.endsWith('.test.js')) {
-      mocha.addFile(path.resolve(testsRoot, file));
+  // bw-qhru.4: BW_TEST_TIER = unit (default) | integration | all. Unit files live under suite/, integration files
+  // under ../integration/; the guard makes child_process throw for every suite that is not an integration file.
+  const tier = process.env.BW_TEST_TIER || 'unit';
+  if (tier !== 'unit' && tier !== 'integration' && tier !== 'all') {
+    throw new Error(`BW_TEST_TIER must be unit, integration or all, got "${tier}"`);
+  }
+  const unitRoot = __dirname;
+  const integrationRoot = path.resolve(__dirname, '../integration');
+  const roots = [...(tier !== 'integration' ? [unitRoot] : []), ...(tier !== 'unit' ? [integrationRoot] : [])];
+  // Installed before any test file loads, so modules that import child_process get the guarded functions.
+  const guard = installProcessGuard();
+  guard.setActive(true);
+  for (const testsRoot of roots) {
+    if (!fs.existsSync(testsRoot)) continue;
+    for (const file of fs.readdirSync(testsRoot, { recursive: true }) as string[]) {
+      if (file.endsWith('.test.js')) {
+        mocha.addFile(path.resolve(testsRoot, file));
+      }
     }
   }
   await new Promise<void>((resolve, reject) => {
-    mocha.run((failures) =>
-      failures > 0 ? reject(new Error(`${failures} tests failed.`)) : resolve(),
-    );
+    const runner = mocha.run((failures) => {
+      guard.restore();
+      if (failures > 0) reject(new Error(`${failures} tests failed.`));
+      else resolve();
+    });
+    // Mocha sets suite.file on every suite but the root. Suites run one at a time, so the flag follows them.
+    const isIntegration = (file: string): boolean => path.resolve(file).startsWith(integrationRoot + path.sep);
+    runner.on('suite', (suite) => {
+      if (suite.file) guard.setActive(!isIntegration(suite.file));
+    });
   });
 }

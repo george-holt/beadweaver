@@ -3,11 +3,11 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { Issue } from '../../../backend/types';
-import { META_MERGED_COMMIT } from '../../../dispatch/conventions';
-import { BatchDeps, MergeBatch } from '../../../dispatch/mergeBatch';
-import { QueueBackend } from '../../../dispatch/mergeQueue';
-import { gitVerifyWorkspace } from '../../../dispatch/verifyWorkspace';
+import { Issue } from '../../backend/types';
+import { META_MERGED_COMMIT } from '../../dispatch/conventions';
+import { BatchDeps, MergeBatch } from '../../dispatch/mergeBatch';
+import { QueueBackend } from '../../dispatch/mergeQueue';
+import { gitVerifyWorkspace } from '../../dispatch/verifyWorkspace';
 
 /** The scratch repo: `main` with a local bare `origin`; bead branches live in .beads/worktrees like the launcher's. */
 let root: string;

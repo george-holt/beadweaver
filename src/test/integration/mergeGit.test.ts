@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { gitMergeGit } from '../../../dispatch/mergeGit';
+import { gitMergeGit } from '../../dispatch/mergeGit';
 
 /** A throwaway real repo on `main` with one root commit; deleted after each test. */
 let dir: string;

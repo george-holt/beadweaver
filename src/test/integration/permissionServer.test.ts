@@ -5,12 +5,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomUUID } from 'crypto';
-import { askPipe } from '../../../dispatch/permissions';
+import { askPipe } from '../../dispatch/permissions';
 
 // bw-qjxw.1 AC2: scripts/dispatch/permission-server.js (the stdio MCP server a dispatched session asks through)
 // against a fake extension host listening on the session's pipe.
 
-const repo = path.resolve(__dirname, '../../../../');
+const repo = path.resolve(__dirname, '../../../');
 const SERVER = path.join(repo, 'scripts', 'dispatch', 'permission-server.js');
 
 interface Decision {

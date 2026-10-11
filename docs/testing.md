@@ -2,14 +2,33 @@
 
 ## Test tiers
 
-| Tier | Command | Runs in CI | Needs |
+| Tier | Command | May start processes | Needs |
 |---|---|---|---|
-| Extension-host suite | `npm test` / `npm run test:coverage` | yes (under xvfb) | VS Code (downloaded) |
-| Script tests, `scripts/**/*.test.js` (13 files) | `npm run test:scripts` | yes | node, git, bd |
-| Kit tests, `kit/test/test-*.js` (20 files) | `npm run test:kit` | yes | node, git, bd |
+| unit | `npm test` (extension-host mocha, the files under `src/test/suite/`) | no: `child_process` throws | VS Code (downloaded); file system and temp folders are fine |
+| integration | `npm run test:integration` (the files in `src/test/integration/`) | yes: real git, real bd, the shell runner, the permission server | VS Code (downloaded), git, bd |
+| unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers) | per file, as above | as above |
+| script and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 20 files) | yes | node, git, bd |
+| end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
 
-Every kit test file runs in CI; none are platform-skipped. CI installs bd from npm (`@beads/bd`, see
-[ci.yml](../.github/workflows/ci.yml)); kit tests exercise the in-repo `kit/hooks`, not `~/.claude` (bw-ezrv).
+GitHub CI is off, so nothing here runs automatically; a Linux lane is a later child of epic bw-qhru. Kit tests exercise the in-repo
+`kit/hooks`, not `~/.claude` (bw-ezrv). The tier is chosen by `BW_TEST_TIER` (`unit`, the default, `integration` or `all`), which
+`npm test`, `test:integration` and `test:all` pass as `--tier=` to [src/test/runTest.ts](../src/test/runTest.ts) (npm scripts cannot set
+environment variables portably); [src/test/suite/index.ts](../src/test/suite/index.ts) loads `out/test/suite` for unit and `out/test/integration` for
+integration. `BW_TEST_GREP` narrows any tier. A test file that starts a process belongs in `src/test/integration/` (flat, one level).
+If a moved or deleted test still runs, delete `out/` and rebuild: `tsc` does not remove stale compiled files.
+
+### Why
+
+The extension-host run took minutes mostly because suites that start real git, bd and node processes sat beside pure logic tests, so every
+change waited for all of them. The rule is mechanical, not a convention: [processGuard.ts](../src/test/suite/processGuard.ts) replaces
+`spawn`, `exec`, `execFile`, `fork` and their Sync forms on the real `child_process` module before any test file loads, and is on for every
+suite whose file is not under `src/test/integration/`. A call throws "unit tests may not start processes: move this test to the integration
+tier". Where a suite is moved is therefore decided by running the unit tier, not by a list: on 2026-10-11 ten files threw it (bdBackendRealBd,
+beadWorkspaces, events, handoffShipping, mergeBatch, mergeGit, mergeQueue, permissionServer, processRunner, verifyWorkspace). Two of them
+(bdBackendRealBd, events) probed `bd --version` inside a try/catch and would have skipped silently with the guard on, so a file that
+swallows the error can hide from the guard: if a unit suite begins skipping, check that. Unit tests may still use the file system. Whole
+files were moved, so `events` and `verifyWorkspace` carry pure suites in the integration tier until they are split (bw-qhru.5 moves logic
+suites onto fakes).
 
 ## Sealed-off test environment
 

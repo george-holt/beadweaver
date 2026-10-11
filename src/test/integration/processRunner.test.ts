@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { shellProcessRunner, upperDriveLetter } from '../../../dispatch/processRunner';
+import { shellProcessRunner, upperDriveLetter } from '../../dispatch/processRunner';
 
 const exited = (run: (onExit: () => void) => void) => new Promise<void>((resolve) => run(resolve));
 

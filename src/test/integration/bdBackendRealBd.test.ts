@@ -3,11 +3,11 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { BdBackend, execBd } from '../../../backend/bdBackend';
-import { decodeSling } from '../../../dispatch/conventions';
-import { BeadWorkspace, BeadWorkspaces, Launcher, SessionTerminals } from '../../../dispatch/launcher';
-import { retryFailedVerify } from '../../../dispatch/retry';
-import { verifyBead, VerifyWorkspace } from '../../../dispatch/verify';
+import { BdBackend, execBd } from '../../backend/bdBackend';
+import { decodeSling } from '../../dispatch/conventions';
+import { BeadWorkspace, BeadWorkspaces, Launcher, SessionTerminals } from '../../dispatch/launcher';
+import { retryFailedVerify } from '../../dispatch/retry';
+import { verifyBead, VerifyWorkspace } from '../../dispatch/verify';
 
 /** Launch needs a terminal and a workspace port; neither matters to a real-bd metadata/label test, so both are no-ops. */
 class NoopTerminals implements SessionTerminals {
