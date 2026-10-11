@@ -580,10 +580,18 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
     // resolves the repo from the path we pass it, so this works identically
     // whether targetRepoRoot is the Bead's original claim repo or a brand
     // new one, and whether resolveDir came from a file's directory or a
-    // Bash cwd.
+    // Bash cwd. Its bd queries must still run against `cwd` (the Bead's own
+    // Beads-tracked workspace), not `resolveDir`: a target repo being
+    // touched for the first time (e.g. a second, plain repo with no Beads
+    // project of its own) has nothing for `bd` to resolve at that path --
+    // `bd ... -C <that path>` then fails outright (seen only once there is
+    // no OTHER ambient Beads project anywhere above it in the directory
+    // tree to fall back to, which is why this stayed hidden on a dev
+    // machine with a home-level default project but surfaced on a clean
+    // Linux CI runner: test-multi-repo-workspace.js scenario 1).
     let created;
     try {
-      created = reconcileWorkspace(bead.id, resolveDir);
+      created = reconcileWorkspace(bead.id, resolveDir, cwd);
     } catch (e) {
       deny(
         `Could not create ${bead.id}'s implementation workspace in ${targetRepoRoot} for ${describeAction}: ` +

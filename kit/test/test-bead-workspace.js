@@ -115,6 +115,14 @@ function record(name, fn) {
 let sandbox;
 
 function setup() {
+  // retireWorkspaces() (called in-process below, never spawned) reads this
+  // process's OWN CLAUDE_CODE_SESSION_ID to decide whether IT is the bead's
+  // closer -- real when run inside a live Claude Code session, unset when
+  // run directly (e.g. CI's `npm run test:kit`). Scenario 16b needs some
+  // value here to be meaningful; every spawned child below sets its own
+  // explicit CLAUDE_CODE_SESSION_ID regardless, so this fallback never
+  // leaks into any of them (bw-qbea).
+  if (!process.env.CLAUDE_CODE_SESSION_ID) process.env.CLAUDE_CODE_SESSION_ID = `kit-test-${process.pid}`;
   sandbox = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-ws-test-')).replace(/\\/g, '/');
   git(['init', '-q', '-b', 'master', sandbox]);
   git(['-C', sandbox, 'config', 'user.email', 'test@example.com']);
@@ -333,7 +341,7 @@ function main() {
       assert.strictEqual(bead.metadata.git_branch, undefined);
     });
 
-    record('10. Windows paths correct end-to-end; Edit confinement enforced', () => {
+    record('10. absolute paths correct end-to-end; Edit confinement enforced', () => {
       bead6 = createBead(sandbox, 'Bead six', 'task');
       execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), bead6, '--with-workspace'], {
         cwd: sandbox,
@@ -342,7 +350,13 @@ function main() {
       });
       const bead = showBead(sandbox, bead6);
       const wtPath = bead.metadata.git_worktree_path;
-      assert.ok(/^[A-Za-z]:\//.test(wtPath), `expected an absolute Windows-style path, got ${wtPath}`);
+      // Platform-specific absolute-path shape: a drive letter on Windows, a
+      // leading slash everywhere else (bw-qbea).
+      if (process.platform === 'win32') {
+        assert.ok(/^[A-Za-z]:\//.test(wtPath), `expected an absolute Windows-style path, got ${wtPath}`);
+      } else {
+        assert.ok(wtPath.startsWith('/'), `expected an absolute POSIX path, got ${wtPath}`);
+      }
       assert.ok(fs.existsSync(wtPath));
 
       // Edit inside the main checkout, outside the worktree -> denied.

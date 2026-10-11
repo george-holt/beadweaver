@@ -217,9 +217,16 @@ function listWorktrees(repoRoot) {
  * branch? Structurally near-impossible (paths are id-derived), but cheap to
  * check and directly guards against hand-edited/corrupted metadata causing
  * two Beads to be mapped to the same workspace.
+ *
+ * `bdCwd` is deliberately a separate parameter from the target repo (which
+ * may have no Beads project of its own at all, e.g. a second repo a Bead is
+ * touching for the first time -- machineTranslate-0pdg.19): this is a `bd`
+ * query, so it must run against a directory bd can actually resolve to this
+ * Bead's own store, not against the git repo the workspace is being created
+ * in.
  */
-function findConflictingBead(beadId, worktreePath, branch, cwd) {
-  const candidates = issuesWithMetadataKey('git_worktree_path', cwd);
+function findConflictingBead(beadId, worktreePath, branch, bdCwd) {
+  const candidates = issuesWithMetadataKey('git_worktree_path', bdCwd);
   return candidates.find(
     (b) =>
       b.id !== beadId &&
@@ -243,13 +250,18 @@ function findConflictingBead(beadId, worktreePath, branch, cwd) {
  * The MAIN repo root, not --show-toplevel: a claim run with cwd inside
  * another Bead's worktree (the /bead -> /clear -> /bead loop) must not nest
  * the new workspace inside that worktree (beadweaver-6b0).
+ *
+ * `bdCwd` (default: `cwd`) is where the Bead's own `bd` queries are run from
+ * -- distinct from `cwd` when the workspace being located is for a SECOND
+ * repo the Bead is only now touching (bd-claim-guard.js's lazy multi-repo
+ * trigger), which has no Beads project of its own to query.
  */
-function locateWorkspace(beadId, cwd) {
+function locateWorkspace(beadId, cwd, bdCwd = cwd) {
   const repoRoot = resolveMainRepoRoot(cwd);
   const branch = beadBranch(beadId);
   const worktreePath = beadWorktreePath(repoRoot, beadId);
 
-  const conflict = findConflictingBead(beadId, worktreePath, branch, cwd);
+  const conflict = findConflictingBead(beadId, worktreePath, branch, bdCwd);
   if (conflict) {
     throw new WorkspaceConflictError(
       `Bead ${conflict.id} ("${conflict.title}") already owns this workspace (path or branch match). ` +
@@ -341,9 +353,11 @@ function createWorkspace(loc) {
  * callers that always want the workspace to exist afterward and have no use
  * for inspecting its state first (bd-claim.js's --with-workspace path,
  * bd-claim-guard.js's lazy on-first-edit trigger).
+ *
+ * See locateWorkspace for `bdCwd`.
  */
-function reconcileWorkspace(beadId, cwd) {
-  return createWorkspace(locateWorkspace(beadId, cwd));
+function reconcileWorkspace(beadId, cwd, bdCwd = cwd) {
+  return createWorkspace(locateWorkspace(beadId, cwd, bdCwd));
 }
 
 /* 'master' if it exists, else 'main', else null. Unlike resolveBaseRef this

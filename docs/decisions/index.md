@@ -96,3 +96,4 @@ line here whenever you add an entry. The standing reference is
 - [Permission asks and Input needed answers move into editor tabs too; no dispatched-session answer uses a quick pick or input box (2026-10-11, bw-wubr)](product.md#permission-asks-and-input-needed-answers-move-into-editor-tabs-too-no-dispatched-session-answer-uses-a-quick-pick-or-input-box-2026-10-11-bw-wubr)
 - [Decision logs merge with git's `union` driver (2026-10-11, bw-xxru)](process.md#decision-logs-merge-with-gits-union-driver-2026-10-11-bw-xxru)
 - [The dispatch-needs-merge state is called "Ready to merge" everywhere (2026-10-11, bw-vcua)](product.md#the-dispatch-needs-merge-state-is-called-ready-to-merge-everywhere-2026-10-11-bw-vcua)
+- [Linux CI failures in 4 kit test files: environment artifacts, not hook bugs, except one real bug (2026-10-11, bw-qbea)](process.md#linux-ci-failures-in-4-kit-test-files-environment-artifacts-not-hook-bugs-except-one-real-bug-2026-10-11-bw-qbea)

@@ -1621,3 +1621,73 @@ reorganises every existing link for a problem one attribute line solves.
 
 **Revisit if** a duplicated or interleaved entry turns up after a merge, or if entries start being
 inserted mid-file rather than appended.
+## Linux CI failures in 4 kit test files: environment artifacts, not hook bugs, except one real bug (2026-10-11, bw-qbea)
+
+**Context.** bw-c5g asked for the four kit test files CI skips off-Windows (bw-ezrv's skip list,
+`kit/test/run-all.js`) to be ported so CI runs all 20. The skip list's own comment attributed all
+four to Linux portability. Investigating each (no Linux `bd` binary available in this session —
+see below) found three different root causes, only one a genuine cross-platform logic bug:
+
+- **`test-dolt-autopush.js`**: its fake-bd stand-in was always a Windows `.cmd` batch file.
+  `bd-dolt-autopush.js` already runs it with `shell: true` specifically so a `.cmd` shim works
+  like the real exe on Windows, but on Linux `/bin/sh` needs a real executable with a shebang, not
+  batch syntax, and the file was never made executable either — hence the CI log's literal
+  `Permission denied`. Fixed: the test now writes a `#!/bin/sh` script and marks it executable on
+  non-Windows. Verified end-to-end against real Linux (WSL Ubuntu's `node`, no `bd` needed for
+  this mechanism) — both the success and failure path produce exactly the stdout/stderr/exit-code
+  shape the test asserts on.
+
+- **`test-bead-workspace.js` scenarios 10 and 16b**: not Linux bugs at all, but assertions that
+  only hold in this particular environment. Scenario 10 asserted a Windows-style drive-letter path
+  unconditionally; fixed to branch on `process.platform`. Scenario 16b reads
+  `process.env.CLAUDE_CODE_SESSION_ID` of the *test runner's own process* (`retireWorkspaces()` is
+  called in-process, not spawned) to decide whether the sweep is retiring its own closer's work —
+  true inside a live Claude Code session (which is how this got authored and always passed
+  locally), unset under a bare `npm run test:kit`. Fixed with an in-process fallback
+  (`kit-test-<pid>`) when unset; every spawned child in the file sets its own explicit session id
+  regardless, so the fallback never leaks into them. Verified: 32/32 scenarios pass with
+  `CLAUDE_CODE_SESSION_ID` unset AND with `TEMP`/`TMP` redirected outside this machine's
+  home-directory `.beads` fallback (next bullet) — i.e. under both of this session's real
+  environment advantages removed at once.
+
+- **`test-multi-repo-workspace.js`, 6 of 7 scenarios — the one real bug.** `bd-claim-guard.js`'s
+  lazy multi-repo trigger calls `reconcileWorkspace(bead.id, resolveDir)` with ONE `cwd` used for
+  two different purposes inside `git-workspace.js`: git operations in the target repo (correct),
+  and a `bd` query inside `findConflictingBead` (wrong — that query needs the Bead's OWN
+  Beads-tracked workspace, not the second repo it is touching for the first time, which may have
+  no Beads project of its own at all). On this dev machine, a `bd` query run with `-C <a directory
+  with no project>` silently falls back to this machine's home-level personal `~/.beads` project
+  (confirmed live: resolving the workspace for a path under this machine's temp directory lands on
+  that home-level project), masking the bug entirely by coincidence. Reproduced the real failure on
+  this same Windows machine by pointing `TEMP`/`TMP` at `C:/` directly (no `.beads` anywhere above
+  it, matching a clean CI runner's `/tmp`): scenario 1 failed identically (`"undefined" is not
+  valid JSON`, from `JSON.parse(bead.metadata.git_workspaces)` when the bd query inside
+  `reconcileWorkspace` throws "no beads project found" before the workspace is ever created),
+  cascading to 1/7 scenarios passing — the exact shape of the CI log. Fixed by threading a separate
+  `bdCwd` parameter through `findConflictingBead`/`locateWorkspace`/`reconcileWorkspace` (default
+  `cwd`, preserving `bd-claim.js`'s single-repo call), with `bd-claim-guard.js` passing the Bead's
+  real tracked `cwd` instead of `resolveDir`. Re-ran the same no-fallback repro after the fix: 7/7
+  pass.
+
+- **`test-close-guard.js` scenario 14**: could not reproduce. Ran it three times locally,
+  including under the same no-fallback-`.beads`-plus-unset-session-id conditions that exposed the
+  other two files' real causes — 19/19 every time. No code change made here; most likely a one-off
+  flake in that single CI run (run 37977918466), not a deterministic Linux difference. Left
+  unskipped in `run-all.js` along with the other three (the skip list and docs/testing.md's
+  exclusion note are both removed per this bead's acceptance criteria); if it recurs in CI, the
+  next failure will have a byte-for-byte reproducible log to work from, which run 37977918466's
+  own digest did not preserve (`run-all.js` only echoes up to 10 lines matching
+  `/fail|not ok|error/i` per file, which dropped the actual assertion message both times here).
+
+**Why no real Linux execution was used for any of this.** This session runs on Windows; the
+obvious way to get a real Linux `bd` binary was installing the published package inside WSL
+Ubuntu (already present with a working `node`/`git`). The kit's own store-topology guard
+(`.claude/kit/POLICY.md`) denied that, requiring a human's explicit yes first — correctly, since
+this is a headless dispatched session with no live human to ask, and routing around a denial like
+that is exactly what the dispatch contract forbids. WSL's `node` was still usable for the one
+genuinely platform-mechanical check (`test-dolt-autopush.js`'s shell-exec shape), since that
+needed no `bd` at all.
+
+**Revisit if** `test-close-guard.js` scenario 14 fails again in CI — capture the Bead's own full
+stdout (not `run-all.js`'s filtered digest) before touching the code, since nothing here
+reproduced it.

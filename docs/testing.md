@@ -6,12 +6,10 @@
 |---|---|---|---|
 | Extension-host suite | `npm test` / `npm run test:coverage` | yes (under xvfb) | VS Code (downloaded) |
 | Script tests, `scripts/**/*.test.js` (13 files) | `npm run test:scripts` | yes | node, git, bd |
-| Kit tests, `kit/test/test-*.js` (20 files; 4 skipped in CI, below) | `npm run test:kit` | yes | node, git, bd |
+| Kit tests, `kit/test/test-*.js` (20 files) | `npm run test:kit` | yes | node, git, bd |
 
-Excluded from CI (skipped off-Windows by `SKIP_OFF_WINDOWS` in [kit/test/run-all.js](../kit/test/run-all.js), each with
-its reason there; they fail on the ubuntu runner and pass on Windows; port tracked in bw-qbea): `test-bead-workspace.js`,
-`test-close-guard.js`, `test-dolt-autopush.js`, `test-multi-repo-workspace.js`. Every script test runs. CI installs bd from npm (`@beads/bd`, see [ci.yml](../.github/workflows/ci.yml));
-kit tests exercise the in-repo `kit/hooks`, not `~/.claude` (bw-ezrv).
+Every kit test file runs in CI; none are platform-skipped. CI installs bd from npm (`@beads/bd`, see
+[ci.yml](../.github/workflows/ci.yml)); kit tests exercise the in-repo `kit/hooks`, not `~/.claude` (bw-ezrv).
 
 # Manual test workspace
 
