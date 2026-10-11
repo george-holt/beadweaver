@@ -1535,3 +1535,28 @@ Revisit if a manual-session incident ties back to one of these three allows spec
 **Verification:** `grep -n -i -E "music-sort|subly|nakereba|である"` against the file after editing: no matches.
 `node -e "JSON.parse(require('fs').readFileSync('<path>','utf8'))"`: valid JSON (exit 0). Read before and after by
 the editing session.
+
+## jastudy's kit install stays as it is; bw-rcxh.6 cancelled, not needed (2026-10-11, bw-rcxh.6)
+
+**Context.** bw-rcxh.6 asked a dispatched session to re-sync jastudy's kit install (installed
+2026-10-07, commit 4247879 there) to the current `kit/`. The split that created bw-rcxh.6
+anticipated this session needing a live yes mid-task (above); it hit that wall in a second form
+too: jastudy already carries the install (`.claude/kit/**`, `.claude/commands/{bead,plan-
+epic,ready-beads}.md`), but `node scripts/kit/install.js ~/source/jastudy --check`
+showed 19 paths drifted since that install, and an attempted Edit to `.claude/kit/VERSION` there
+was denied by jastudy's own installed `bd-store-guard`, which requires a live human confirmation
+(`bd-store-guard-confirm.js`) that a headless session cannot give — on top of this session's own
+edit scope stopping at its worktree (`src/dispatch/permissions.ts:16-21`). The session handed off
+`blocked`, asking whether to resync directly or dispatch a session inside jastudy.
+
+**Chosen** (user, 2026-10-11, answering that question): cancel bw-rcxh.6; close it as not needed.
+The one decision bw-rcxh.6's criteria actually needed — whether jastudy's existing `.claude/
+commands/{bead,plan-epic,ready-beads,outcome}.md` survive the install — was already made and
+acted on in the 2026-10-07 install itself: the originals were backed up to `.claude/commands-
+jastudy-backup/` before being overwritten, and `outcome.md`, not a kit file, was left alone.
+Leaving that install as it is, unsynced with the current `kit/`, is acceptable; resyncing it is
+not worth a session's or the user's time right now.
+
+**Revisit if** jastudy's drifted kit causes an actual problem (a hook that should fire does not,
+a guard that should block does not) — resync it directly then, confirming the kit guard's prompt
+in that session.
