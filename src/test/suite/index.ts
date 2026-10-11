@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import Mocha from 'mocha';
+import { TimingReporter } from './reporter';
 
 /**
  * Mocha defaults to 2 s, which the real-git suites (mergeGit, beadWorkspaces, verifyWorkspace,
@@ -10,7 +11,14 @@ import Mocha from 'mocha';
 const DEFAULT_TEST_TIMEOUT_MS = 30000;
 
 export async function run(): Promise<void> {
-  const mocha = new Mocha({ ui: 'tdd', color: true, timeout: DEFAULT_TEST_TIMEOUT_MS });
+  // bw-qhru.3: elapsed times, slow-test heartbeat, summary and test-results/timings.json (repo root).
+  const mocha = new Mocha({
+    ui: 'tdd',
+    color: true,
+    timeout: DEFAULT_TEST_TIMEOUT_MS,
+    reporter: TimingReporter,
+    reporterOptions: { startedAt: Date.now(), outFile: path.resolve(__dirname, '../../../test-results/timings.json') },
+  });
   if (process.env.BW_TEST_GREP) {
     mocha.grep(process.env.BW_TEST_GREP); // a targeted run: BW_TEST_GREP='takeOverBead|Attach' npm test
   }

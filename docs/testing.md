@@ -40,6 +40,21 @@ Limits, by design of the check:
 - **Live bead store.** Every bd session rewrites the internals of `~/.beads` (`embeddeddolt`, `dolt`, `shared-server`, `eventsData`, `backup`), so those
   directories are not compared. Everything else under `~/.beads` is compared by path, and files directly in it (`config.yaml`, ...) by size and mtime.
 
+## Test reporter
+
+`npm test` uses [src/test/suite/reporter.ts](../src/test/suite/reporter.ts) (`TimingReporter`, mocha's spec output plus):
+`[  12.3s]` elapsed seconds on every line; `still running: <full test title> (Ns)` every 5 s for a test running longer than 5 s; and at the end a
+"Timing summary" (time to first test, total test time, the 10 slowest suites by total, the 10 slowest tests). It also writes `test-results/timings.json`
+(gitignored) with `tests` (title, top-level suite, durationMs, state), `suites` (name, totalMs, tests; descending) and `phases`
+(timeToFirstTestMs, totalTestMs, runMs). Suites are the top-level `suite()` blocks. Tests: `BW_TEST_GREP=Reporter npm test`
+([reporter.test.ts](../src/test/suite/reporter.test.ts), a fake runner and a fake clock, so nothing waits).
+
+### Why
+
+Mocha prints a test only when it finishes, so a 20 s real-git test looked like a hang. The heartbeat names the test; the per-suite totals
+show where the run's time goes, so later speed-up beads can be measured against `timings.json` instead of guessed. The reporter swaps
+mocha's global `Base.consoleLog` for the run (to prefix elapsed seconds) and restores it on `end`.
+
 # Manual test workspace
 
 Beadweaver needs a real folder with real beads to point the cockpit at while developing —

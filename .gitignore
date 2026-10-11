@@ -25,3 +25,6 @@ out/demo/
 *.gate.lock*
 .demo-vscode-settings.json
 .claude/kit/hooks/state/
+
+# Test reporter timings (bw-qhru.3)
+test-results/
