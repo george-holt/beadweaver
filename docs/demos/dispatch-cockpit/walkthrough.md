@@ -66,7 +66,8 @@ leverage blockers first.
 
 ![Two sessions in flight: the planner shows both slots in session and 0 free of 2](screenshots/05-two-sessions-in-flight.png)
 
-**What you can do:** the Dispatch panel's Slot planner (bottom of the page) shows "2 free of 2"
+**What you can do:** the Slot Planner, its own editor tab (**Slot Planner** under Views, or
+**Beadweaver: Open Slot Planner**), shows "2 free of 2"
 (the capture sets `beadweaver.lite.maxSessions` to 2), the two top-ranked beads as the batch,
 the held beads hatched below, and the ranked candidates with Add/Remove. **Sling 2** starts both
 in parallel, one background session each. Afterwards the planner reads "0 free of 2" with both
