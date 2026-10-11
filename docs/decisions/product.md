@@ -1937,3 +1937,30 @@ left for whichever bead first needs a second wait reason (pools, bw-hjrn.4; budg
 
 Revisit if: a pool or budget wait reason needs eligibility re-checked differently than a plain label strip, or the
 approximate card text above is visibly wrong once bw-hjrn.6's demo is built.
+
+## Critical path and downstream keep hue: orange and purple stay (2026-10-10, bw-zbrq)
+
+**Context.** The rev-4 design principle is "hue answers one question only" (whose move), which would leave the
+built critical-path outline (orange, `.card.critical`/`.edge.critical`) and downstream glow (purple,
+`.card.on-downstream`) as colour used for a second question, left open to decide
+([dispatch-views.md §5](../design/dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4): "the card glows keep their
+yellow / purple (bw-zbrq decides those hues)"). This bead built both renderings behind a session-local "Path hue"
+toggle in the graph header: hue on (today's behaviour) and hue off (critical path as a dashed foreground-colour
+outline/stroke instead of solid orange, downstream as a thicker neutral glow instead of purple, both still 3px
+stroke / box-shadow weight so the highlight is not lost). Screenshots of both, in Light Modern and Dark Modern,
+against the complex `bw-demo` seed's `demo-rel` chain epic (critical path on, a card selected for its downstream):
+`docs/demos/dispatch-cockpit/screenshots/path-hue-{light,dark}-hue-{on,off}.png`. Caveat: `demo-rel` is one linear
+chain, so critical path and the selected card's downstream are nearly the same set of cards in these screenshots —
+they show the hue/no-hue treatment clearly, not a case where only one of the two applies to a card.
+
+**Chosen.** Keep hue (the user's choice, shown both renderings). Orange critical path and purple downstream stay
+as built. The toggle, its no-hue CSS and the capture script were removed after the decision (the losing rendering
+is not shipped as a setting); the screenshots stay as the record.
+
+**Alternatives.** Drop hue entirely (dashed/weight-only, strictly following "hue answers one question only").
+Ship the toggle permanently as a user setting (not chosen: no one asked for it, and it would be two render paths
+to maintain for a comparison that is now decided).
+
+Revisit if: a colour-vision-deficiency or contrast complaint is raised about the orange/purple hues specifically
+(the yellow on-path glow and the red/green/blue state hues are a separate, settled question, not part of this
+decision).

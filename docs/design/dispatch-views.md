@@ -337,7 +337,9 @@ the epic name, id, priority and counts). All geometry is one pure function,
   `n % 4` independent of row; bw-vczt.10) loop instead: out through the gutter flanking the blocker's column, flat across at
   a y clear of every card between the two columns (above or below, whichever is the shorter detour from the blocker), then
   down through the gutter flanking the dependent's column. The selection path (transitive blockers and dependents) is drawn in the foreground colour
-  at 2px, after (on top of) the default edges; the card glows keep their yellow / purple (bw-zbrq decides those hues).
+  at 2px, after (on top of) the default edges; the card glows keep their yellow / purple. **Decided (bw-zbrq):** critical
+  path (orange) and downstream (purple) keep hue, against both renderings compared on `bw-demo` in both themes
+  ([decision](decisions/product.md#critical-path-and-downstream-keep-hue-orange-and-purple-stay-2026-10-10-bw-zbrq)).
 - **Spotlight (bw-vczt.6).** Clicking a legend chip pins its state group (again to unpin), hovering previews it over the
   pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
   (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never
