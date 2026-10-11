@@ -875,7 +875,7 @@
     "package": "npm run compile && vsce package",
     "compile:tests": "tsc -p ./ --outDir out",
     "watch": "node esbuild.js --watch",
-    "pretest": "npm run compile && npm run compile:tests",
+    "pretest": "npm run compile:tests && tsc -p webview && node esbuild.js",
     "test": "node ./out/test/runTest.js",
     "test:kit": "node kit/test/run-all.js",
     "test:scripts": "node scripts/run-script-tests.js",
