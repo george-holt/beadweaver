@@ -29,7 +29,7 @@ import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
 import { SessionExit, SessionRegistry, TerminalWindow } from './dispatch/sessions';
-import { META_DISPATCH_STARTED_AT, META_EXIT_CODE, META_HANDOFF_AT, META_SESSION_LOG } from './dispatch/conventions';
+import { LABEL_FAILED, META_DISPATCH_STARTED_AT, META_EXIT_CODE, META_HANDOFF_AT, META_SESSION_LOG } from './dispatch/conventions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
@@ -221,7 +221,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     { addComment: async (id, text) => void (await getRealBackend()?.addComment(id, text)) },
     { log: (line) => output.info(line), now: () => Date.now() },
   );
-  // Consumers: human verbs (DispatchActions, bw-vayz.2); system events land in bw-vayz.3.
+  // Consumers: human verbs (DispatchActions, bw-vayz.2); system events (bw-vayz.3): Launcher, Reconciler, verifyFinishedSession, MergeQueue, MergeWatch.
   // One session end per bead at a time, whichever path starts it: the terminal exit, Hand back to system, the reconciler.
   const endGuard = new InFlightGuard((line) => output.info(line));
   // A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running).
@@ -239,6 +239,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt) : undefined;
         },
         verifyCommands(),
+        events,
       );
       if (r) {
         const read = (key: string) => vscode.workspace.getConfiguration('beadweaver').get(key);
@@ -253,6 +254,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
               retries: () => (sessionCommandOverride(read) === undefined ? verifyRetries(read) : 0),
               permissionFlags: sessionPermissionFlags,
             });
+        // verifyFinishedSession stamps needs-merge and needs-input; a failure is a state only once it is not sent back for a retry.
+        if (!r.passed && r.label === LABEL_FAILED && !retry?.retried) {
+          await events.record(id, { kind: 'state', to: 'failed' });
+        }
         const msg = retry?.retried
           ? `${id}: verify failed, sent back to its session (retry ${retry.attempt}) — ${r.reason}`
           : `${id}: ${r.label}${r.reason ? ` — ${r.reason}` : ''}`;
@@ -448,7 +453,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (root) {
         await checkStore(detectStorageProfile(root), execBd);
       }
-    }, () => sessionMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key))) : undefined);
+    }, () => sessionMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), events) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
@@ -525,6 +530,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     log: (line) => output.info(line),
     now: () => Date.now(),
     graceMs: reconcileGraceMs,
+    events,
     // The offer set moved (a bead ended without a handoff, or stopped being offered): re-derive so Needs You shows it.
     onOffersChanged: () => void store.refresh(),
   });
@@ -595,6 +601,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       isOnMain: (commit) => gitMergeGit(beadsFolder()?.uri.fsPath ?? '.').isOnMain!(commit),
     },
     (m) => void vscode.window.showWarningMessage(m),
+    undefined,
+    events,
   );
   // The merge queue (bw-rdcs.6): the only thing that lands work on main. Resolved per call like the watcher's git.
   const reportedQueueErrors = new Set<string>();
@@ -620,6 +628,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     get commands() {
       return verifyCommands();
     },
+    events,
     // The reconciler re-runs a failed pass every tick (bw-rzuv.4): tell the human about a failure once, not every minute.
     report: (m) => {
       if (m.startsWith('Merge queue:')) {

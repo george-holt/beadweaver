@@ -13,7 +13,8 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
-import { LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
+import type { EventSink } from './events';
+import { LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, META_RETRY_COUNT } from './conventions';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -334,6 +335,7 @@ export async function verifyFinishedSession(
   backend: VerifyBackend,
   workspaceFor: (issue: Issue) => VerifyWorkspace | undefined,
   commands: readonly string[],
+  events?: EventSink,
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
@@ -351,5 +353,15 @@ export async function verifyFinishedSession(
     await backend.addLabel(id, LABEL_VERIFYING);
     await backend.removeLabel(id, from);
   }
-  return verifyBead(id, backend, ws, { commands });
+  const result = await verifyBead(id, backend, ws, { commands });
+  if (events) {
+    // Attempt n is the one after n-1 retries were spent (retry.ts counts them in META_RETRY_COUNT).
+    const attempt = Number(issue.metadata?.[META_RETRY_COUNT] ?? 0) + 1;
+    await events.record(id, { kind: 'verify', attempt, passed: result.passed, failed: result.checks.filter((c) => !c.ok).map((c) => c.name) });
+    // A failed verify is not a state yet: it may go back to its session (the caller decides, and stamps `failed` if not).
+    if (result.label === LABEL_NEEDS_MERGE || result.label === LABEL_NEEDS_INPUT) {
+      await events.record(id, { kind: 'state', to: result.label === LABEL_NEEDS_MERGE ? 'needs-merge' : 'needs-input' });
+    }
+  }
+  return result;
 }

@@ -739,7 +739,15 @@ overwritten per verify and stripped at close (bw-wcph).
   - `verb`: `name` (the human verb, e.g. `merge`, `relaunch`), `prompted` (boolean: the bead was in Needs You when it was used).
   - `reconcile`: `rule` (a `ReconcileKind` from reconcile.ts: the repair the reconciler applied).
   - `verify`: `attempt` (number, 1-based), `passed` (boolean), `failed` (names of the failed checks, empty when passed).
+  - `sling`: no further fields; the launcher started a session for the bead (also when the sling only queued it behind the cap).
   - `state`: `to`, one of `needs-merge`, `failed`, `needs-input`, `merged`.
+- **Who writes system events (bw-vayz.3):** `sling` by `Launcher` (launcher.ts); `reconcile` by `Reconciler` once a repair
+  has been applied, never for a proposal that was only evaluated, skipped or failed; `verify` by `verifyFinishedSession`
+  (verifyWorkspace.ts), one per attempt (`attempt` = retries spent + 1), `failed` = names of the checks that failed;
+  `state` to `needs-merge` / `needs-input` right after the verify event, to `failed` by the session-end handler in
+  extension.ts only when the failure is not sent back for a retry (so fail, fail, pass is three verify events and one
+  state event), to `failed` also when the merge queue marks a bead stuck, and to `merged` by `MergeQueue` when it lands a
+  bead and by the merge watcher when it closes one whose branch reached `main`.
 - **Writer:** `EventLog.record(id, event)` in src/dispatch/events.ts, built once in src/extension.ts. It never
   rejects or throws: a failed comment write is logged to the Beadweaver output channel and the action it
   records proceeds unchanged. Call sites await it (or `void` it) and need no try/catch.

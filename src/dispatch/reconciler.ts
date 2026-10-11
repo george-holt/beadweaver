@@ -9,6 +9,7 @@
 
 import { Issue } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
+import type { EventSink } from './events';
 import { QueueOutcome } from './mergeQueue';
 import { Proposal, reconcileBead } from './reconcile';
 
@@ -66,6 +67,8 @@ export interface ReconcilerPorts {
   graceMs(): number;
   /** Called when the set of offered beads changes (`offers()`), so the cockpit re-derives (bw-rzuv.3). */
   onOffersChanged?(): void;
+  /** The cockpit event log (bw-vayz.3): a `reconcile` event for each repair applied. */
+  events?: EventSink;
 }
 
 export interface ReconcilerTimers {
@@ -344,6 +347,7 @@ export class Reconciler {
     }
     this.backoff.delete(id);
     this.ports.log(`${id}: ${proposal.kind} applied`);
+    await this.ports.events?.record(id, { kind: 'reconcile', rule: proposal.kind });
     try {
       await this.ports.appendNotes(id, `Reconciler ${new Date(this.ports.now()).toISOString()}: ${proposal.kind} - ${proposal.reason}`);
     } catch (err) {

@@ -1,0 +1,276 @@
+import * as assert from 'assert';
+import { Issue } from '../../../backend/types';
+import { BeadEvent, parseEvent, formatEvent } from '../../../dispatch/events';
+import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
+import { MergeQueue, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
+import { MergeBackend, MergeGit, MergeWatch, watchMerges } from '../../../dispatch/mergeWatcher';
+import { InFlightGuard, Reconciler, ReconcilerPorts, ReconcileQueue } from '../../../dispatch/reconciler';
+import { VerifyBackend } from '../../../dispatch/verify';
+import { verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
+
+// bw-vayz.3: the system writes events through the bw-vayz.1 writer: sling, reconciler repairs actually applied,
+// one verify event per verify attempt (named failed checks), and a state event on reaching a dispatch state.
+
+type Recorded = Array<[string, BeadEvent]>;
+const recorder = () => {
+  const recorded: Recorded = [];
+  return { recorded, events: { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) } };
+};
+
+function issue(id: string, over: Partial<Issue> = {}): Issue {
+  return { id, title: id, status: 'in_progress', priority: 1, issueType: 'task', acceptanceCriteria: 'It works', labels: [], dependencies: [], ...over };
+}
+
+suite('system events: the sling kind (bw-vayz.3)', () => {
+  test('a sling event round-trips through the codec', () => {
+    const text = formatEvent({ kind: 'sling' }, '2026-10-11T00:00:00.000Z');
+    assert.deepStrictEqual(parseEvent(text), { v: 1, at: '2026-10-11T00:00:00.000Z', kind: 'sling' });
+  });
+});
+
+suite('system events: sling (bw-vayz.3)', () => {
+  function rig(events?: { record(id: string, e: BeadEvent): Promise<void> }, problems: string[] = []) {
+    const beads = [issue('bw-a', { status: 'open' })];
+    const backend: LauncherBackend = {
+      ready: async () => beads,
+      list: async () => JSON.parse(JSON.stringify(beads)),
+      show: async (id) => JSON.parse(JSON.stringify(beads.find((b) => b.id === id))),
+      addLabel: async (_id, l) => void (beads[0].labels = [...(beads[0].labels ?? []), l]),
+      removeLabel: async (_id, l) => void (beads[0].labels = (beads[0].labels ?? []).filter((x) => x !== l)),
+      setMetadata: async (_id, k, v) => void (beads[0].metadata = { ...beads[0].metadata, [k]: v }),
+      unsetMetadata: async () => undefined,
+      setStatus: async (_id, s) => void (beads[0].status = s),
+    };
+    const terminals = { open() {}, startProcess() {}, isLive: () => false, focus: () => false, connect() {} } as unknown as SessionTerminals;
+    const workspaces: BeadWorkspaces = {
+      push: async () => undefined,
+      discard: async () => undefined,
+      ensure: async (id): Promise<BeadWorkspace> => ({ branch: `bead/${id}`, path: `C:/wt/${id}`, created: { branch: true, worktree: true } }),
+    };
+    const launcher = new Launcher(backend, terminals, () => 2, () => problems, () => undefined, workspaces, () => 'sid', undefined, undefined, undefined, undefined, events);
+    return { launcher, beads };
+  }
+
+  test('a launch stamps one sling event on the bead', async () => {
+    const { recorded, events } = recorder();
+    const { launcher } = rig(events);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'sling' }]]);
+  });
+
+  test('a refused launch stamps none', async () => {
+    const { recorded, events } = recorder();
+    const { launcher } = rig(events, ['the shipped command is shadowed']);
+    const r = await launcher.launch('bw-a');
+    assert.strictEqual((r as { launched: boolean }).launched, false);
+    assert.deepStrictEqual(recorded, []);
+  });
+});
+
+suite('system events: verify attempts and the state they reach (bw-vayz.3)', () => {
+  const SESSION = '11111111-2222-4333-8444-555555555555';
+  const ws = { changedFiles: async () => [], addedLines: async () => [] };
+  const failingWs = { ...ws, run: async () => ({ exitCode: 1, output: '2 failing' }) };
+  const passingWs = { ...ws, run: async () => ({ exitCode: 0, output: '9 passing' }) };
+  const doneBead = (labels: string[], meta: Record<string, unknown> = {}) =>
+    issue('bw-x', {
+      labels,
+      metadata: { git_worktree_path: '/wt', outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]', dispatch_session: SESSION, ...meta },
+    });
+  function backendOf(i: Issue): VerifyBackend {
+    return {
+      show: async () => JSON.parse(JSON.stringify(i)),
+      addLabel: async (_id, l) => void (i.labels = [...(i.labels ?? []), l]),
+      removeLabel: async (_id, l) => void (i.labels = (i.labels ?? []).filter((x) => x !== l)),
+      setMetadata: async (_id, k, v) => void (i.metadata = { ...i.metadata, [k]: v }),
+    };
+  }
+
+  test('fails twice then passes: three verify events with the failed check names, then one state event to needs-merge', async () => {
+    const { recorded, events } = recorder();
+    const i = doneBead(['dispatch-running']);
+    await verifyFinishedSession('bw-x', backendOf(i), () => failingWs, ['npm test'], events);
+    // a failed verify goes back to its session: the retry budget is spent and the label returns to retrying
+    i.labels = ['dispatch-retrying'];
+    i.metadata = { ...i.metadata, dispatch_retry_count: '1' };
+    await verifyFinishedSession('bw-x', backendOf(i), () => failingWs, ['npm test'], events);
+    i.labels = ['dispatch-retrying'];
+    i.metadata = { ...i.metadata, dispatch_retry_count: '2' };
+    const r = await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
+    assert.strictEqual(r?.passed, true);
+    assert.deepStrictEqual(recorded, [
+      ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['rerun'] }],
+      ['bw-x', { kind: 'verify', attempt: 2, passed: false, failed: ['rerun'] }],
+      ['bw-x', { kind: 'verify', attempt: 3, passed: true, failed: [] }],
+      ['bw-x', { kind: 'state', to: 'needs-merge' }],
+    ]);
+  });
+
+  test('a session asking a question stamps a verify event and a needs-input state', async () => {
+    const { recorded, events } = recorder();
+    const i = doneBead(['dispatch-running'], { outcome: 'needs-input', question: 'which port?' });
+    await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
+    assert.deepStrictEqual(recorded, [
+      ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['handoff'] }],
+      ['bw-x', { kind: 'state', to: 'needs-input' }],
+    ]);
+  });
+
+  test('a bead that is not verified (not running) stamps nothing', async () => {
+    const { recorded, events } = recorder();
+    const i = doneBead(['dispatch-human']);
+    assert.strictEqual(await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events), undefined);
+    assert.deepStrictEqual(recorded, []);
+  });
+});
+
+suite('system events: reconciler repairs (bw-vayz.3)', () => {
+  const GRACE = 120_000;
+  function rig(beads: Issue[], opts: { onEnd?: (beads: Issue[]) => void; queue?: Partial<ReconcileQueue> } = {}) {
+    const t = { now: 1_000_000_000 };
+    const { recorded, events } = recorder();
+    const guard = new InFlightGuard(() => undefined);
+    const ports: ReconcilerPorts = {
+      list: async () => beads.map((b) => ({ ...b })),
+      show: async (id) => ({ ...(beads.find((x) => x.id === id) as Issue) }),
+      live: () => new Set(),
+      isInFlight: (id) => guard.has(id),
+      endSession: async () => opts.onEnd?.(beads),
+      setStatus: async (id, status) => void ((beads.find((x) => x.id === id) as Issue).status = status),
+      appendNotes: async () => undefined,
+      log: () => undefined,
+      now: () => t.now,
+      graceMs: () => GRACE,
+      events,
+      queue: {
+        busy: () => false,
+        process: async () => [],
+        cleanupFacts: async () => ({ mergedOnMain: true, worktreeDirty: false }),
+        retryCleanup: async (id) => {
+          const b = beads.find((x) => x.id === id) as Issue;
+          b.labels = (b.labels ?? []).filter((l) => l !== 'dispatch-cleanup-pending');
+        },
+        ...opts.queue,
+      },
+    };
+    return { rec: new Reconciler(ports), t, recorded };
+  }
+  const running = (over: Partial<Issue> = {}) => issue('bw-a', { labels: ['dispatch-running'], metadata: { outcome: 'done', git_worktree_path: 'C:/wt/bw-a' }, ...over });
+
+  test('verify-lost-session is applied once: one reconcile event, none while it only waits out the grace', async () => {
+    const { rec, t, recorded } = rig([running()], { onEnd: (b) => void (b[0].labels = ['dispatch-needs-merge']) });
+    await rec.check();
+    t.now += GRACE - 1;
+    await rec.check();
+    assert.deepStrictEqual(recorded, [], 'evaluated, not applied');
+    t.now += 1;
+    await rec.check();
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'reconcile', rule: 'verify-lost-session' }]]);
+  });
+
+  test('resume-verify is applied once: one reconcile event', async () => {
+    const { rec, t, recorded } = rig([running({ labels: ['dispatch-verifying'] })], { onEnd: (b) => void (b[0].labels = ['dispatch-needs-merge']) });
+    await rec.check();
+    t.now += GRACE;
+    await rec.check();
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'reconcile', rule: 'resume-verify' }]]);
+  });
+
+  test('status-matches-label is applied: one reconcile event', async () => {
+    const { rec, recorded } = rig([running({ status: 'open', labels: ['dispatch-needs-merge'] })]);
+    await rec.check();
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'reconcile', rule: 'status-matches-label' }]]);
+  });
+
+  test('retry-cleanup is applied: one reconcile event', async () => {
+    const pending = issue('bw-c', { status: 'closed', labels: ['dispatch-cleanup-pending'], metadata: { merged_commit: 'abc', git_worktree_path: 'C:/wt/bw-c' } });
+    const { rec, recorded } = rig([pending]);
+    await rec.check();
+    assert.deepStrictEqual(recorded, [['bw-c', { kind: 'reconcile', rule: 'retry-cleanup' }]]);
+  });
+
+  test('an apply that fails stamps none', async () => {
+    const { rec, t, recorded } = rig([running({ labels: ['dispatch-verifying'] })]); // the session end leaves it verifying: a failure
+    await rec.check();
+    t.now += GRACE;
+    await rec.check();
+    assert.deepStrictEqual(recorded, []);
+  });
+
+  test('a pass that applies nothing stamps none', async () => {
+    const { rec, recorded } = rig([issue('bw-q', { status: 'open', labels: [] })]);
+    await rec.check();
+    await rec.check();
+    assert.deepStrictEqual(recorded, []);
+  });
+});
+
+suite('system events: merged (bw-vayz.3)', () => {
+  test('the merge queue stamps a merged state when it lands a bead', async () => {
+    const { recorded, events } = recorder();
+    const i = issue('bw-a', {
+      labels: ['dispatch-merging'],
+      metadata: { outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]', git_branch: 'bead/bw-a', git_worktree_path: '/wt/bw-a' },
+    });
+    const all = new Map([[i.id, i]]);
+    const backend: QueueBackend = {
+      show: async (id) => structuredClone(all.get(id) as Issue),
+      addLabel: async () => undefined,
+      removeLabel: async () => undefined,
+      setMetadata: async (id, k, v) => void ((all.get(id) as Issue).metadata = { ...(all.get(id) as Issue).metadata, [k]: v }),
+      close: async (id) => void ((all.get(id) as Issue).status = 'closed'),
+    };
+    const git: QueueGit = {
+      land: async () => ({ ok: true, commit: 'sq1' }),
+      isOnMain: async (c) => c === 'sq1',
+      worktreeDirty: async () => false,
+      removeWorktree: async () => undefined,
+      removeBranch: async () => undefined,
+    };
+    const queue = new MergeQueue({
+      backend,
+      git,
+      workspaceFor: () => ({ changedFiles: async () => [], addedLines: async () => [], run: async () => ({ exitCode: 0, output: '' }) }),
+      commands: ['npm test'],
+      events,
+    });
+    const out = await queue.process([i]);
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged']);
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'state', to: 'merged' }]]);
+  });
+
+  test('the merge queue stamps a failed state when a bead is stuck, and no merged event', async () => {
+    const { recorded, events } = recorder();
+    const i = issue('bw-a', { labels: ['dispatch-merging'], metadata: { outcome: 'done' } }); // no worktree recorded: stuck
+    const backend = { show: async () => structuredClone(i), addLabel: async () => undefined, removeLabel: async () => undefined, setMetadata: async () => undefined, close: async () => undefined };
+    const queue = new MergeQueue({ backend, git: {} as QueueGit, workspaceFor: () => undefined, commands: [], events });
+    const out = await queue.process([i]);
+    assert.deepStrictEqual(out.map((o) => o.kind), ['stuck']);
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'state', to: 'failed' }]]);
+  });
+
+  const backend = (): MergeBackend => ({ close: async () => undefined, removeLabel: async () => undefined, setMetadata: async () => undefined });
+  const git = (merged: Record<string, string>, onMain: string[] = []): MergeGit => ({ mergeCommit: async (b) => merged[b], isOnMain: async (c) => onMain.includes(c) });
+  const held = (id: string, label: string, over: Partial<Issue> = {}) => issue(id, { labels: [label], ...over });
+
+  test('the merge watcher stamps a merged state when it closes a needs-merge bead whose branch reached main', async () => {
+    const { recorded, events } = recorder();
+    await watchMerges([held('bw-n', 'dispatch-needs-merge')], backend(), git({ 'bead/bw-n': 'ff1' }), events);
+    assert.deepStrictEqual(recorded, [['bw-n', { kind: 'state', to: 'merged' }]]);
+  });
+
+  test('the merge watcher stamps a merged state when it finishes the close of a bead the queue landed', async () => {
+    const { recorded, events } = recorder();
+    await watchMerges([held('bw-q', 'dispatch-merging', { metadata: { merged_commit: 'sq1' } })], backend(), git({}, ['sq1']), events);
+    assert.deepStrictEqual(recorded, [['bw-q', { kind: 'state', to: 'merged' }]]);
+  });
+
+  test('a bead merged without verification (flagged) stamps nothing; MergeWatch passes its events through', async () => {
+    const { recorded, events } = recorder();
+    await watchMerges([held('bw-o', 'dispatch-merging')], backend(), git({ 'bead/bw-o': 'ff9' }), events);
+    assert.deepStrictEqual(recorded, []);
+    const watch = new MergeWatch(() => backend(), git({ 'bead/bw-n': 'ff1' }), () => undefined, undefined, events);
+    await watch.check([held('bw-n', 'dispatch-needs-merge')]);
+    assert.deepStrictEqual(recorded, [['bw-n', { kind: 'state', to: 'merged' }]]);
+  });
+});

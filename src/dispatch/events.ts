@@ -21,12 +21,14 @@ export type BeadEvent =
   | { kind: 'reconcile'; rule: ReconcileKind }
   /** One verify attempt; `failed` names the failed checks. */
   | { kind: 'verify'; attempt: number; passed: boolean; failed: string[] }
+  /** The launcher slung the bead: a session was started for it. */
+  | { kind: 'sling' }
   /** The bead reached a dispatch state. */
   | { kind: 'state'; to: StateEventTo };
 
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
-const KINDS = new Set(['verb', 'reconcile', 'verify', 'state']);
+const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state']);
 
 export function formatEvent(event: BeadEvent, at: string): string {
   return `${EVENT_PREFIX}${JSON.stringify({ v: EVENT_VERSION, at, ...event })}`;
@@ -55,6 +57,11 @@ export function parseEvent(text: string): StoredEvent | undefined {
 
 export function eventsFromComments(comments: BeadComment[]): StoredEvent[] {
   return comments.flatMap((c) => parseEvent(c.text) ?? []);
+}
+
+/** What a producer needs of the writer: `EventLog` satisfies it, and `record` never rejects. */
+export interface EventSink {
+  record(id: string, event: BeadEvent): Promise<void>;
 }
 
 export interface EventLogDeps {

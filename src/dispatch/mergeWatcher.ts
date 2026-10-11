@@ -6,6 +6,7 @@
  */
 
 import { Issue, IssueBackend } from '../backend/types';
+import type { EventSink } from './events';
 import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, META_MERGED_COMMIT, META_MERGED_UNVERIFIED } from './conventions';
 
 export interface MergeGit {
@@ -35,7 +36,7 @@ function branchOf(issue: Issue): string {
 }
 
 /** @param held beads in a held state; those without a `dispatch-*` label are ignored */
-export async function watchMerges(held: readonly Issue[], backend: MergeBackend, git: MergeGit): Promise<MergeOutcome[]> {
+export async function watchMerges(held: readonly Issue[], backend: MergeBackend, git: MergeGit, events?: EventSink): Promise<MergeOutcome[]> {
   const outcomes: MergeOutcome[] = [];
   for (const issue of held) {
     const labels = issue.labels ?? [];
@@ -48,6 +49,7 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
       if (typeof queued === 'string' && queued !== '' && (await git.isOnMain?.(queued))) {
         await backend.close(issue.id, `Merged to main in ${queued} by the merge queue.`);
         await backend.removeLabel(issue.id, LABEL_MERGING);
+        await events?.record(issue.id, { kind: 'state', to: 'merged' });
         outcomes.push({ kind: 'closed', id: issue.id, commit: queued });
         continue;
       }
@@ -59,6 +61,7 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
         // Closing leaves the held state (held = in_progress + dispatch label); drop the label after.
         await backend.close(issue.id, `Merged to main in ${commit}; verified before handoff (dispatch-needs-merge).`);
         await backend.removeLabel(issue.id, LABEL_NEEDS_MERGE);
+        await events?.record(issue.id, { kind: 'state', to: 'merged' });
         outcomes.push({ kind: 'closed', id: issue.id, commit });
       } else {
         if (issue.metadata?.[META_MERGED_UNVERIFIED] === commit) {
@@ -106,6 +109,8 @@ export class MergeWatch {
     private readonly git: MergeGit,
     private readonly report: (message: string) => void,
     private readonly timers: MergeWatchTimers = defaultTimers,
+    /** The cockpit event log (bw-vayz.3): a `merged` state event when the watcher closes a merged bead. */
+    private readonly events?: EventSink,
   ) {}
 
   /**
@@ -164,7 +169,7 @@ export class MergeWatch {
       return;
     }
     const held = issues.filter((i) => i.status !== 'closed');
-    const outcomes = await watchMerges(held, backend, this.git);
+    const outcomes = await watchMerges(held, backend, this.git, this.events);
     const stillFailing = new Map<string, string>();
     for (const o of outcomes) {
       if (o.kind === 'flagged') {

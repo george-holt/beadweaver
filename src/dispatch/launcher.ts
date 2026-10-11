@@ -34,6 +34,7 @@ import {
   WAIT_REASON_SESSIONS,
 } from './conventions';
 import { checkEligibility } from './eligibility';
+import type { EventSink } from './events';
 import type { SessionMode } from './preferences';
 import { inert, SESSION_ID } from './retry';
 
@@ -129,6 +130,8 @@ export class Launcher {
      * bw-zfkb.2 got); the extension passes the setting, whose own default is `terminal`.
      */
     private readonly sessionMode: () => SessionMode = () => 'background',
+    /** The cockpit event log (bw-vayz.3): a `sling` event per launched session. */
+    private readonly events?: EventSink,
   ) {}
 
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
@@ -388,6 +391,7 @@ export class Launcher {
 
   /** Only reached after a session opened. A failure is reported, not thrown: the session already exists. */
   private async recordSling(id: string, context: SlingContext): Promise<LaunchResult> {
+    await this.events?.record(id, { kind: 'sling' }); // bw-vayz.3: the sling happened whether or not its record below is written
     try {
       const record = encodeSling({ at: new Date().toISOString(), ...context });
       await this.backend.setMetadata(id, META_SLING, record);

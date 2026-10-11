@@ -9,6 +9,7 @@
 
 import { Issue, IssueBackend } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, META_VERIFY, unapprovedReviewCriteria } from './conventions';
+import type { EventSink } from './events';
 import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
 
 export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'close'>;
@@ -34,6 +35,8 @@ export interface MergeQueueDeps {
   commands: readonly string[];
   /** Called with a line for each bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
+  /** The cockpit event log (bw-vayz.3): a `state` event when a bead is merged or stuck. */
+  events?: EventSink;
 }
 
 export type QueueOutcome =
@@ -206,6 +209,7 @@ export class MergeQueue {
     }
     await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);
     await backend.removeLabel(id, LABEL_MERGING);
+    await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
     try {
       await this.cleanup(issue);
     } catch (e) {
@@ -224,6 +228,7 @@ export class MergeQueue {
     await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
     await backend.addLabel(issue.id, LABEL_FAILED);
     await backend.removeLabel(issue.id, LABEL_MERGING);
+    await this.deps.events?.record(issue.id, { kind: 'state', to: 'failed' });
     return { kind: 'stuck', id: issue.id, reason };
   }
 }
