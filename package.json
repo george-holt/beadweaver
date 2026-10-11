@@ -904,6 +904,7 @@
     "demo:reliability": "npm run compile && npm run compile:demo && node scripts/demo/run-reliability-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",
     "check:clean-install": "node scripts/clean-install/run.js",
+    "check:runner-comparison": "node scripts/clean-install/compare.js",
     "survival:snapshot": "node scripts/survival/snapshot.js snapshot",
     "survival:diff": "node scripts/survival/snapshot.js diff",
     "check:window:reconciler": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js 2",

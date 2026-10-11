@@ -1735,3 +1735,40 @@ are themselves such an already-installed copy, and were deliberately left unsync
 what the kit's own self-protection (correctly) denies a headless session confirmation for. Filed as follow-up: the
 installer needs to re-merge an existing command's matcher, not just its presence, before `.claude/kit` here (and
 other installed repos) actually get the fix.
+## Session runner comparison baseline: `bg-p` remains best-evidenced; `bg` and `ext-panel` are not viable as found (2026-10-11, bw-ucdc)
+
+**Built.** `scripts/clean-install/compare.js`, one adapter file per runner (`scripts/clean-install/runners/*.js`,
+`term`, `hidden-term`, `bg-p`, `bg`, `ext-panel`, a stub `sdk` for bw-fmrd), validated by a pure, tested interface
+(`matrix.js`, `matrix.test.js`, 10 tests, red-first). Full method, the fresh evidence gathered, and the per-cell
+reasons are in [clean-install.md §7](../design/clean-install.md#7-session-runner-comparison-bw-ucdc); this entry is
+the decision summary.
+
+**Finding: `bg-p` (today's `sessionMode: 'background'`) is the best-evidenced row by a wide margin**, because it
+already has a real adapter and this doc's own `run.js`/`interactive.js` evidence reaches most of its cells. `term`
+(today's default) is nearly as well covered, reusing the driven-window scenarios (reload/quit survival, session-end,
+relaunch) and the interactive auto/manual probe table; its one genuine gap is cost-and-latency, which no existing
+harness measures for an interactive session. `hidden-term` is not implemented; most of its row is "reasoned
+equivalent to `term` by the VS Code API contract" rather than independently measured — a fresh `@vscode/test-electron`
+download to confirm a UI-only flag was judged not worth it in this bead.
+
+**Finding: `bg` (`claude --bg`, a real CLI flag, not Beadweaver's own "background" mode) is blocked by the
+workspace-trust dialog.** `claude --help` documents that `-p`/`--print` explicitly skips the trust dialog
+non-interactively; `--bg` has no such exemption, and a live probe against a fresh scratch directory confirmed it:
+refused with "Workspace not trusted... run \`claude\` once and accept the trust prompt, then retry." Every bead
+worktree is a fresh directory, so `--bg` cannot launch a fresh dispatch non-interactively as things stand. The only
+non-interactive pre-trust mechanism found — writing into `~/.claude.json`'s own trust record — was not attempted: it
+is exactly the kind of edit [clean-install.md §5](../design/clean-install.md#5-conflict-policy-for-the-customers-global-config)
+forbids without an explicit, per-action yes. Revisit if a future Claude Code version adds a non-interactive pre-trust
+flag for `--bg`.
+
+**Finding: `ext-panel` is a "cannot", per the bead's own fallback, not a cost tradeoff.** The installed "Claude Code"
+VS Code extension (`anthropic.claude-code`) opens panels via several commands, but none is documented to take a
+prompt, a session id or permission flags, and it exports no public API. There is no second candidate extension on
+this machine. Recorded as not measured, all nine dimensions, with that one reason.
+
+**Decision: no change to `beadweaver.lite.sessionMode` or its default in this bead** (the bead's own AC6). This is a
+baseline and a reusable harness, not a recommendation to switch away from `term`/`bg-p`; a future bead can read the
+matrix (`npm run check:runner-comparison`) once `hidden-term`'s gaps are closed or bw-fmrd's `sdk` row lands, and
+decide then.
+
+**Verification:** `node --test scripts/clean-install/matrix.test.js`: 10 passing. `node scripts/clean-install/compare.js --runners term,hidden-term,bg-p,bg,ext-panel`: exit 0, writes `matrix.md`/`matrix.json`. `node scripts/clean-install/compare.js --control --no-compile`: exit 0, fresh control run (sessions `cad7a21e-...`/`2ea9a6ce-...`), `classifyIsolationDiff` correctly returned `{"ok":false,...}` on the known isolation break. Three fresh `run.js --scenarios S10` runs (sessions `36585a6a-...`, `6a115aa6-...`, `2278a948-...`), all `RESULT: PASS`, for the cost-and-latency numbers. Live `claude --bg` and `claude -p --output-format stream-json` probes as cited in clean-install.md §7. `npm run compile` unaffected (no `src/` change, per this bead's AC6).

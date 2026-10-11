@@ -244,8 +244,65 @@ each naming the file and the action the extension took or declined. No notice of
 global files; the only write the extension proposes is the workspace `.claude/commands` install, which
 already asks (`extension.ts:648-654`).
 
-## 6. Follow-ups
+## 7. Session runner comparison (bw-ucdc)
+
+**Goal.** One comparison harness, `scripts/clean-install/compare.js` *(built, bw-ucdc)*, that runs the same nine
+questions against every way Beadweaver could run a dispatched session, so the choice of `beadweaver.lite.sessionMode`
+(and whatever bw-fmrd's SDK spike adds) rests on a measured matrix, not on docs. One adapter file per runner
+(`scripts/clean-install/runners/*.js`, interface in `runners/README.md`), validated by
+`matrix.js#validateRunnerAdapter`: every cell is either `measured(value, evidence)` — a real run already made, cited
+by session id or `path:line` — or `notMeasured(reason)`, never a guess. `compare.js` only assembles and renders;
+`matrix.test.js` covers that logic red-first (`node --test scripts/clean-install/matrix.test.js`, 10 passing).
+
+```
+node scripts/clean-install/compare.js --runners term,hidden-term,bg-p,bg,ext-panel
+node scripts/clean-install/compare.js --control   # AC3: proves the harness can fail, not only pass
+```
+
+**Runners.** `term` (visible terminal, today's default, bw-zfkb.2) and `hidden-term` (the same invocation under
+`createTerminal({ hideFromUser: true })`, not implemented — a spike row) share their permissions and isolation cells
+by invocation, per the bead's own instruction; `bg-p` (`claude -p`, today's `sessionMode: 'background'`,
+`src/dispatch/processRunner.ts`) is the most-measured row, reusing this doc's own `run.js`/`interactive.js` evidence;
+`bg` (`claude --bg`, a real CLI flag, distinct from Beadweaver's own "background" sessionMode) and `ext-panel` (a
+hypothetical VS Code panel) turned out not to be launchable/drivable at all, for reasons recorded below; `sdk` is a
+stub for bw-fmrd to fill in.
+
+**Method, run date 2026-10-11, claude 2.1.296, Windows.** Most cells reuse real runs already recorded earlier in this
+document (`run.js`'s S0-S10/R1-R5 scenarios, `interactive.js`'s auto/manual probe table, the driven-window scenarios)
+rather than re-running them — the bead's own instruction is "avoid duplicate spend". Three cells are new to this bead:
+
+- **Isolation control, fresh (`bg-p`).** `node scripts/clean-install/run.js --scenarios S0 --control-no-isolation --model haiku --no-compile`: empty profile ok (session `cad7a21e-a303-43a9-b115-6fb7c75227b2`), polluted profile **FAIL** (session `2ea9a6ce-31b1-4ed3-8031-f2a925f38c69`): `git fetch origin` ran with 0 asks, and the diff showed SessionStart 1 vs 2, PreToolUse 0 vs 4, Stop 0 vs 3 hooks, 14 extra user slash commands and 1 extra agent (`independent-check`) on the polluted side. `compare.js --control` re-ran this live, fed the diff through `matrix.classifyIsolationDiff` (the same function an isolation cell's live measurement would use), and got `{"ok":false,...}` — exit 0 (the harness correctly called it a failure), demonstrating the check can fail and not only report "identical" (AC3).
+- **Cost and latency, fresh (`bg-p`).** Three runs of `run.js --scenarios S10 --model haiku --no-compile` (the real `/bw-dispatch demo-shout` flow): wall time to handoff 53.5 s / 36.0 s / 43.5 s (mean ~44 s, sessions `36585a6a-9208-4e8b-84ca-4229413e19e3`, `6a115aa6-22fe-4bfe-8ab7-40ed4cf003e2`, `2278a948-aa38-4170-bb69-62b5c816e5be`); `ttft_ms` (claude's own time-to-first-token; the first assistant turn was itself a tool call in all three runs, so this approximates time to first tool call) 1100 / 1076 / 1026 ms; cost $0.0178 / $0.0122 / $0.0132 (mean ~$0.014) per run. No equivalent live timing exists yet for `term`/`hidden-term` (see below) or `bg`/`ext-panel` (not launchable).
+- **`bg` and `ext-panel` feasibility, fresh.** `claude --bg --model haiku --session-id <uuid> "..."` in a fresh scratch directory: **refused**, `Workspace not trusted. Run \`claude\` in <dir> once and accept the trust prompt, then retry.` `claude --help` documents that `-p`/`--print` explicitly skips the trust dialog in non-interactive mode; it lists no such exemption for `--bg`. Every bead worktree is a fresh directory, so `--bg` cannot launch a fresh dispatch non-interactively. The only non-interactive way to pre-trust a directory found was writing into `~/.claude.json`'s own trust record (confirmed present, a `projects` map keyed by absolute path) — which §5's policy forbids editing without an explicit, per-action yes, so it was not attempted; `bg` stays unusable as a dispatch runner on the evidence gathered. Separately, the installed "Claude Code" VS Code extension (`anthropic.claude-code`, 2.1.295/2.1.296) was inspected (`package.json`'s `contributes.commands`, 30 entries, and its exports): it opens panels (`claude-vscode.window.open`, `.sidebar.open`, `.newConversation`, ...) but none is documented to take a prompt, a session id or permission flags, and it exports no public API — so `ext-panel` is "cannot" per the bead's own fallback, not a cost/time tradeoff.
+
+**What is unmeasured, and why** (full reasons and evidence citations are in each `runners/*.js` adapter and
+`compare.js`'s own markdown output, `npm run check:runner-comparison`):
+
+| cell | reason |
+|---|---|
+| `term`/`hidden-term` cost-and-latency | No harness exists that drives the full `/bw-dispatch` flow interactively and reads timing back out (`interactive.js` only drives raw shell probes); would need a new `@vscode/test-electron` timing suite or a node-pty-driven dispatch flow |
+| `hidden-term` permissions/isolation/end-and-handoff/lifecycle "one sanity probe" | A fresh `@vscode/test-electron` VS Code download (not cached in this worktree, ~340 MB) was judged disproportionate to confirming a UI-only visibility flag; equivalence to `term` is reasoned from the VS Code API contract (`hideFromUser` affects only whether the terminal is listed), not independently re-run |
+| `bg` (all 9) | Blocked by the workspace-trust dialog before any session could start (see above) |
+| `ext-panel` (all 9) | No documented way to pass a prompt or launch flags to the installed extension's panel commands (see above) |
+| `sdk` (all 9) | bw-fmrd's row, not this bead's |
+| every runner, usage/rate-limit events specifically | `claude -p --output-format stream-json` does carry a live `rate_limit_event` (observed: `{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.25,...}}}`) and the `result` event carries `total_cost_usd`/tokens, but nothing in `src/` parses either yet (bw-hjrn.1, open) — so "available" and "used" are different answers, recorded separately in each runner's observability cell |
+
+**Reading.** `bg-p` is, by a wide margin, the best-evidenced row — it is also the only runner with a built,
+real adapter today. `term`'s permissions/isolation/end-and-handoff/lifecycle/take-over cells are all backed by real
+driven-window or interactive-probe runs already in this document; only its cost-and-latency is a genuine gap.
+`hidden-term` is not implemented and most of its row is "reasoned equivalent to `term`, not independently measured"
+rather than a true blank. `bg` and `ext-panel` are not viable dispatch runners on what was found here, for reasons
+that are about the CLI/extension surface, not effort spent. See
+[process.md](../decisions/process.md#session-runner-comparison-baseline-bg-p-remains-best-evidenced-bg-and-ext-panel-are-not-viable-as-found-2026-10-11-bw-ucdc)
+for what this means for `sessionMode` (no default changes in this bead) and for bw-fmrd.
+
+## 8. Follow-ups
 
 Recorded as beads (ids in the bw-jmec close reason): isolation flags + generated settings in the launcher;
 config-dir resolution; global-config preflight; `bw-plan-epic-draft` without the author's id policy; the
 clean-install check script; plugin-delivery spike. Existing: bw-dtmc, bw-ftxd, bw-xsaz.
+
+Follow-ups from the session runner comparison (bw-ucdc): a `hidden-term` adapter plus implementation
+(`createTerminal({ hideFromUser: true })`) if a hidden runner is ever wanted; an interactive dispatch-flow timing
+harness for `term`/`hidden-term` cost-and-latency; re-check `bg`'s trust requirement on a future Claude Code version
+(it may add a non-interactive pre-trust flag); bw-fmrd fills in the `sdk` row.
