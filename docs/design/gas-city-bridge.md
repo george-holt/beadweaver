@@ -77,8 +77,10 @@ City to cockpit (the bridge reads `C` and the session list; **design** mapping, 
 `handoff_at`, conventions.md:225-235) on `C`, because that is the bead it was given. The bridge copies exactly those keys to `U`,
 reads them back (verification.md), and only then lets the existing reconciler/verify run on `U`. After the copy, `U` holds
 the same inputs a Lite session leaves, so verify, the merge queue and Needs You need no Gas City knowledge.
-`handoff.js` is store-agnostic only if it runs in a context where `bd` resolves to the city store: **UNVERIFIED**
-(not read for this page); if it is not, the worker prompt writes the keys with `gc bd update --set-metadata` instead.
+`handoff.js` is store-agnostic as long as it runs with cwd inside the worker's own worktree and some working `bd` is on
+`PATH` — both already true of a `gc`-launched agent's session by default (confirmed for a rig-root cwd and a nested
+city worktree cwd, [gas-rig-adoption.md](../spikes/gas-rig-adoption.md), bw-vafr); no `gc bd update --set-metadata`
+fallback is needed.
 
 ## 3. Closure: the city closes `C`, Beadweaver closes `U`
 
@@ -149,9 +151,21 @@ supersedes that paragraph for the Gas City backend.
 ## Not established, and follow-ups
 
 - Whether `gc rig add` can be pointed at the user's real repo, which already has a `.beads` directory with a Windows server
-  config. The one recorded rig-add was on a scratch repo with no prior `.beads` and it modified the repo
-  (`M .beads/config.yaml`, `?? .gc/`, gas-lifecycle.md:152-153). On this repo that is the bd prime incident path.
-  **Follow-up spike:** rig the repo as a separate WSL clone, or `/mnt/c` with a scratch `.beads`, and record which branch the
-  worker's commits land on and whether Windows verify can see them.
+  config. **Answered by [gas-rig-adoption.md](../spikes/gas-rig-adoption.md) (bw-vafr): no.** `gc rig add --adopt`, on a
+  disposable scratch workspace built to the same shape (`dolt_mode: "server"`, externally-managed), refuses with
+  `managed Dolt server unreachable ... refusing to force-reinitialize (data-safety)` even though the server is reachable —
+  `--adopt`'s health check expects a store it manages itself (`dolt_mode: "proxied-server"`, as every working rig/city in
+  these spikes actually uses), not an externally-run one. So the bridge's city/rig store must always be one `gc`/`bd`
+  creates and manages, never this repo's own `.beads`, confirming the gesb.3/gesb.8 avoidance was never optional.
+  Same spike also answered the follow-up questions below.
+  - Which branch/worktree a worker's commits land on, and whether Windows verify can see them: for a **rig**-scoped agent
+    (as opposed to city-scoped), the worker runs directly in the rig's own checkout root — no nested `.gc/worktrees`
+    isolation, no feature branch (`mol-polecat-commit` commits straight to the configured base branch by design). For a
+    rig on `/mnt/c`, that checkout root *is* the Windows working tree, so a Windows-side `git log` sees the commit
+    immediately with no push, pull or bridge step — "visible to Windows" is automatic for this topology, not something to
+    build. (A city-scoped agent's worktree still lives purely under WSL `/home`, per gas-lifecycle.md:250; unchanged.)
+  - Whether `handoff.js` writes to the city/rig bead from a worker's context: yes, confirmed for both a rig-root cwd and a
+    nested city worktree cwd two levels deep — it inherits `process.cwd()` and shells out to whatever `bd` is on `PATH`,
+    which is exactly what a `gc`-launched agent's session already gives it. No code change needed for this.
 - Bridge build: part of bw-hs8 (this page is its design input).
 - Not measured: `wsl.exe gc bd` call latency, the 9p cost of a `/mnt/c` rig (gesb.3 decision, "Not measured").
