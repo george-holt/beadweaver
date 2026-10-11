@@ -114,6 +114,45 @@ suite('renderBeadPanel', () => {
     assert.ok(render(issue({ metadata: { verify: '12 pass, 0 fail' } })).includes('12 pass, 0 fail'));
   });
 
+  test('a passed/failed verify record is shown as a readable line (bw-dwhr)', () => {
+    const passed = render(issue({ metadata: { verify: JSON.stringify({ passed: true, at: '2026-10-07T00:00:00Z' }) } }));
+    assert.match(passed, /Verify: passed \(2026-10-07T00:00:00Z\)/);
+    const failed = render(issue({ metadata: { verify: JSON.stringify({ passed: false, reason: 'tests red' }) } }));
+    assert.match(failed, /Verify: FAILED.*tests red/);
+  });
+
+  test('[review] criteria show an Awaiting your review section with each review pointer (bw-dwhr)', () => {
+    const html = render(
+      issue({
+        acceptanceCriteria: '1. It adds the thing.\n2. [review] The badge looks right.',
+        metadata: {
+          summary: 's',
+          ac_evidence: JSON.stringify([
+            { criterion: 1, met: true, evidence: 'src/thing.ts:3' },
+            { criterion: 2, met: true, evidence: 'screenshot taken', review: 'docs/shot.png: judge the badge colour' },
+          ]),
+        },
+      }),
+    );
+    assert.ok(html.includes('Awaiting your review'));
+    assert.match(html, /#2 \[review\] The badge looks right\.[\s\S]*docs\/shot\.png: judge the badge colour/);
+  });
+
+  test('a [review] criterion with no review pointer says so', () => {
+    const html = render(
+      issue({
+        acceptanceCriteria: '1. [review] The badge looks right.',
+        metadata: { summary: 's', ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'done' }]) },
+      }),
+    );
+    assert.match(html, /Awaiting your review[\s\S]*No review pointer recorded/);
+  });
+
+  test('a bead without [review] criteria has no Awaiting your review section', () => {
+    const html = render(issue({ acceptanceCriteria: '1. It adds the thing.', metadata: { summary: 's' } }));
+    assert.ok(!html.includes('Awaiting your review'));
+  });
+
   test('a message state renders only the message, escaped', () => {
     const html = renderBeadPanel({ kind: 'message', text: EVIL });
     assert.ok(html.includes(ESCAPED) && !html.includes('<img'));

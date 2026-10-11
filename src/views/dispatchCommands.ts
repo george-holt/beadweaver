@@ -22,9 +22,11 @@ export interface CommandDeps {
   approve(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /** Show the diff of the branch `id` records now, if a fresh read still shows it awaiting merge (`diffBead`). */
   openDiff(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
-  /** A fresh read of `id` and its diff as the Merge… review text; not ok when it is no longer awaiting merge (`mergeReviewBead`). */
-  reviewMerge(id: string): Promise<{ ok: true; text: string; reviewCount: number } | { ok: false; message: string }>;
-  /** Open the review text for reading. */
+  /** A fresh read of `id`; not ok when it is no longer awaiting merge (`mergeReviewBead`). */
+  reviewMerge(id: string): Promise<{ ok: true; reviewCount: number } | { ok: false; message: string }>;
+  /** Open or focus the bead panel for reading (`mergeReviewBead`'s review step). */
+  openBead(id: string): void;
+  /** Open text for reading (long failure messages). */
   showReview(text: string): Promise<void>;
   /** The confirmation before Merge… queues `id` (names the [review] count); 'sendBack' when declined to Send back..., undefined when dismissed. */
   confirmMerge(id: string, reviewCount: number): Promise<'merge' | 'sendBack' | undefined>;
@@ -320,7 +322,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         await run('Not merged:', id, () =>
           mergeAfterReview(id, {
             review: deps.reviewMerge,
-            show: deps.showReview,
+            show: (b) => Promise.resolve(deps.openBead(b)),
             confirm: deps.confirmMerge,
             askNote: (b) =>
               Promise.resolve(

@@ -278,16 +278,21 @@ from the Dispatch panel's inspector; a plain click only selects (bw-cuzr).
 `onDidChangeTreeData`. [src/views/beadPanelHtml.ts](../../src/views/beadPanelHtml.ts) renders a
 page (CSP `default-src 'none'`, every value through `esc`; its one nonce-tagged script is the Ctrl+wheel zoom and posts nothing to the host): status line, dispatch
 label and other labels, description, acceptance criteria, notes, parent and dependencies, the
-**handoff** (outcome, summary, question, handoff text, per-criterion `ac_evidence` met / not met
-beside the criterion text, `tests_touched`), **verify** and remaining metadata (a legacy `metadata.footprint` is just another row; there is no footprint section).
+**handoff** (outcome, summary, question, handoff text, an **Awaiting your review** table for any
+`[review]` criteria with their `ac_evidence` review pointer (bw-dwhr; same rule as Merge…'s
+[review] section, [conventions.md](conventions.md#merge-verbs-bw-rdcs10)), per-criterion
+`ac_evidence` met / not met beside the criterion text, `tests_touched`), **verify** and remaining
+metadata (a legacy `metadata.footprint` is just another row; there is no footprint section).
 [src/views/beadPanelModel.ts](../../src/views/beadPanelModel.ts) holds the pure parsing; a bead
 with no handoff or verify data shows "No … recorded" lines, and malformed handoff JSON
-is shown as a problem line rather than thrown.
+is shown as a problem line rather than thrown. This is also what *Merge…* shows (bw-dwhr): it no
+longer builds a separate review document, it opens/focuses this same panel.
 
-- **Verify results *(not built)*:** nothing writes verify results yet
-  ([conventions.md](conventions.md#verify)). The panel shows `metadata.verify` verbatim if present
-  and otherwise "No verify results recorded"; the key name is a placeholder the verify bead should
-  confirm or rename (`META_VERIFY` in beadPanelHtml.ts).
+- **Verify results:** `metadata.verify` ([conventions.md](conventions.md#verify)) is parsed as
+  `{passed, reason, at}` and shown as a line ("Verify: passed (<at>)" or "Verify: FAILED(<at>):
+  <reason>"); a value that is not that shape is shown as recorded, and no value shows "No verify
+  results recorded". The key name is a placeholder the verify bead should confirm or rename
+  (`META_VERIFY`, now sourced from `dispatch/conventions.ts`).
 
 ## Views tree and entry points (bw-bjxn)
 

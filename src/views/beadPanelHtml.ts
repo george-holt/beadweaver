@@ -1,5 +1,6 @@
 import { Issue } from '../backend/types';
-import { HANDOFF_KEYS } from '../dispatch/conventions';
+import { HANDOFF_KEYS, META_VERIFY } from '../dispatch/conventions';
+import { reviewCriteriaOf } from '../dispatch/verify';
 import { dispatchLabelOf, readHandoff } from './beadPanelModel';
 import { contextAttr } from './beadContext';
 import { esc, ZOOM_SOURCE } from './html';
@@ -8,12 +9,6 @@ import type { StateOf } from './issuesListHtml';
 export type BeadPanelState =
   | { kind: 'bead'; issue: Issue }
   | { kind: 'message'; text: string };
-
-/**
- * Where verify results will live is up to the verify bead (docs/design/conventions.md#verify, not
- * built); until then any `verify` metadata is shown as recorded.
- */
-const META_VERIFY = 'verify';
 
 const STYLE = `
   body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 0 16px 16px; max-width: 900px; }
@@ -43,11 +38,20 @@ function handoffSection(issue: Issue): string {
     .split(/\r?\n/)
     .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
     .filter((l) => l.length > 0);
+  const reviewNumbers = reviewCriteriaOf(issue.acceptanceCriteria);
   const parts = [
     `<p><span class="badge">${esc(h.outcome ?? 'no outcome')}</span></p>`,
     h.summary ? `<h3>Summary</h3>${textBlock(h.summary, '')}` : '',
     h.question ? `<h3>Question</h3>${textBlock(h.question, '')}` : '',
     h.handoff ? `<h3>Handoff</h3>${textBlock(h.handoff, '')}` : '',
+    reviewNumbers.length
+      ? `<h3>Awaiting your review (Merge approves these)</h3><table>${reviewNumbers
+          .map((n) => {
+            const r = h.acEvidence.find((e) => e.criterion === n)?.review;
+            return `<tr><td>#${esc(n)} ${esc(criteria[n - 1] ?? '')}</td><td>${r ? esc(r) : '<span class="muted">No review pointer recorded for this criterion.</span>'}</td></tr>`;
+          })
+          .join('')}</table>`
+      : '',
     h.acEvidence.length
       ? `<h3>Acceptance criteria evidence</h3><table>${h.acEvidence
           .map(
@@ -66,8 +70,22 @@ function handoffSection(issue: Issue): string {
 
 function verifySection(issue: Issue): string {
   const v = issue.metadata?.[META_VERIFY];
-  const shown = typeof v === 'string' ? v : v === undefined ? '' : JSON.stringify(v);
-  return section('Verify', textBlock(shown, 'No verify results recorded.'));
+  const raw = typeof v === 'string' ? v : v === undefined ? '' : JSON.stringify(v);
+  if (raw === '') {
+    return section('Verify', empty('No verify results recorded.'));
+  }
+  let shown = raw;
+  try {
+    const parsed = JSON.parse(raw) as { passed?: unknown; reason?: unknown; at?: unknown };
+    const when = typeof parsed.at === 'string' ? ` (${parsed.at})` : '';
+    shown =
+      parsed.passed === true
+        ? `Verify: passed${when}`
+        : `Verify: FAILED${when}${typeof parsed.reason === 'string' && parsed.reason !== '' ? `: ${parsed.reason}` : ''}`;
+  } catch {
+    // not JSON: show the raw value as recorded
+  }
+  return section('Verify', textBlock(shown, ''));
 }
 
 function otherMetadata(issue: Issue): string {

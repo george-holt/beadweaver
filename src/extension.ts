@@ -804,7 +804,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         if (!backend) {
           throw new Error('No folder is open');
         }
-        return reviewIfAwaitingMerge(backend, id, gitBranchDiff(beadsFolder()?.uri.fsPath ?? '.'));
+        return reviewIfAwaitingMerge(backend, id);
+      },
+      openBead: (id) => {
+        openBead(id);
       },
       showReview: async (text) => {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'markdown', content: text }), { preview: false });
