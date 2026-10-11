@@ -1560,3 +1560,40 @@ not worth a session's or the user's time right now.
 **Revisit if** jastudy's drifted kit causes an actual problem (a hook that should fire does not,
 a guard that should block does not) — resync it directly then, confirming the kit guard's prompt
 in that session.
+
+## Kit installed in machineTranslate-workspace; AC2's hook-duplication caveat accepted (2026-10-11, bw-rcxh.7)
+
+**Context.** bw-rcxh.7 installs the kit into machineTranslate-workspace, split out of bw-rcxh.4
+for the reason above. Unlike bw-rcxh.4, this session ran interactively (the user answered a
+Needs-You prompt), so — contrary to the worktree-confinement premise that blocked bw-rcxh.4 — it
+could reach machineTranslate-workspace by asking permission per command, and could get the user's
+live yes for AC3.
+
+**idFormat / dispatchHumanLabel.** `.claude/kit/config.json` in machineTranslate-workspace was
+`{}` before and after: the bw-rcxh.4 switchover only opted beadweaver and bw-demo into
+`dispatchHumanLabel: true`, and machineTranslate-workspace isn't `bw-`-format, so both keys stay
+absent (off), matching their opt-in default.
+
+**AC2 contradiction.** Running `claude -p --output-format stream-json --verbose
+--include-hook-events` in machineTranslate-workspace for one Bash call showed every kit hook
+firing twice, not once (`SessionStart` x2, `PreToolUse:Bash` x8, `PostToolUse:Bash` x2, `Stop`
+x5 — each exactly double the project-only count, plus the global-only Stop beep). Cause:
+`~/.claude/settings.json` still registers the old hook paths; removing that global copy is
+bw-rcxh.8, which is itself blocked on bw-rcxh.5/.6/.7 finishing first. So AC2 as literally worded
+("no user-scope hook") cannot pass for any of .5/.6/.7 until .8 runs afterward — a premise the
+bead text didn't anticipate when the one bw-rcxh.4 bead was split into four.
+
+**Chosen (user decision).** Treat AC2 as satisfied in spirit: each kit hook does fire correctly,
+once, from the new project-level install; the observed doubling is the known, temporary artifact
+of .8 not having run yet, not a defect in this install. Recorded here rather than silently marked
+met, so bw-rcxh.8 (or whoever verifies it) can confirm the doubling disappears once the global
+copy is removed.
+
+**Commit.** User's explicit yes given in this conversation before committing (AC3). Only the 19
+kit-install paths were staged in machineTranslate-workspace — `evidence/`, `weights_memo.json`
+and `works/**` there are unrelated pre-existing uncommitted work and were left untouched
+(machineTranslate-workspace commit 1620952).
+
+**Revisit if** bw-rcxh.5 or .6 hit the same AC2 wording and need the same call, or when bw-rcxh.8
+runs: confirm the doubling actually disappears for beadweaver, bw-demo, jastudy and
+machineTranslate-workspace once it does.

@@ -88,3 +88,4 @@ line here whenever you add an entry. The standing reference is
 - [jastudy's kit install stays as it is; bw-rcxh.6 cancelled, not needed (2026-10-11, bw-rcxh.6)](process.md#jastudys-kit-install-stays-as-it-is-bw-rcxh6-cancelled-not-needed-2026-10-11-bw-rcxh6)
 - [An over-cap sling queues instead of refusing; the wait queue starts the oldest bead once a slot frees (2026-10-11, bw-hjrn.3)](product.md#an-over-cap-sling-queues-instead-of-refusing-the-wait-queue-starts-the-oldest-bead-once-a-slot-frees-2026-10-11-bw-hjrn3)
 - [Critical path and downstream keep hue: orange and purple stay (2026-10-10, bw-zbrq)](product.md#critical-path-and-downstream-keep-hue-orange-and-purple-stay-2026-10-10-bw-zbrq)
+- [Kit installed in machineTranslate-workspace; AC2's hook-duplication caveat accepted (2026-10-11, bw-rcxh.7)](process.md#kit-installed-in-machinetranslate-workspace-ac2s-hook-duplication-caveat-accepted-2026-10-11-bw-rcxh7)
