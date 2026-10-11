@@ -1772,3 +1772,38 @@ matrix (`npm run check:runner-comparison`) once `hidden-term`'s gaps are closed 
 decide then.
 
 **Verification:** `node --test scripts/clean-install/matrix.test.js`: 10 passing. `node scripts/clean-install/compare.js --runners term,hidden-term,bg-p,bg,ext-panel`: exit 0, writes `matrix.md`/`matrix.json`. `node scripts/clean-install/compare.js --control --no-compile`: exit 0, fresh control run (sessions `cad7a21e-...`/`2ea9a6ce-...`), `classifyIsolationDiff` correctly returned `{"ok":false,...}` on the known isolation break. Three fresh `run.js --scenarios S10` runs (sessions `36585a6a-...`, `6a115aa6-...`, `2278a948-...`), all `RESULT: PASS`, for the cost-and-latency numbers. Live `claude --bg` and `claude -p --output-format stream-json` probes as cited in clean-install.md §7. `npm run compile` unaffected (no `src/` change, per this bead's AC6).
+## bw-ncrj's junction fix recurred because it was never installed anywhere live (2026-10-11, bw-setq)
+
+**Found:** on 2026-10-10 the main checkout's `node_modules` (and other hand-junctioned dirs) emptied again after
+two bead worktrees, `bw-zfkb.1` and `bw-zfkb.3`, were retired by `bd-claim.js`'s sweep — the exact failure mode
+bw-ncrj (2026-10-08) already diagnosed and fixed in `kit/hooks/lib/git-workspace.js` (`removeWorktree`/
+`unlinkLinksUnder`, unlink before `git worktree remove`), with a passing regression test (scenario 17b,
+`kit/test/test-bead-workspace.js`).
+
+**Confirmed mechanism, again:** not a regression in the fix itself — it's still correct and still passes 17b.
+The fix simply never reached the code path that actually ran the sweep on 2026-10-10:
+
+- At the time `bw-zfkb.1`/`.3` were retired (2026-10-10, ~11:00–15:00), this project's active hooks were still
+  the global `~/.claude/hooks/*` (the in-repo kit's switchover, `bw-rcxh.4`, didn't merge until 20:05 that same
+  day). `~/.claude/hooks/lib/git-workspace.js` still had the pre-fix code (`git(['-C', repoRoot, 'worktree',
+  'remove', wt.path])` with no unlink pass) — confirmed by `grep -n "worktree.*remove\|unlinkLinksUnder"
+  ~/.claude/hooks/lib/git-workspace.js`, line 525, plain removal only.
+- The in-repo `.claude/kit/hooks/lib/git-workspace.js` that the switchover installed is *also* missing the fix,
+  still, on `main`, today: `git diff --stat HEAD:kit/hooks/lib/git-workspace.js
+  HEAD:.claude/kit/hooks/lib/git-workspace.js` shows 239 lines present in the source and absent from the
+  installed copy (`removeWorktree`, `unlinkLinksUnder`, and the bw-wcph sweep-reporting additions). The
+  switchover's install commit (`5cccd54`) snapshotted `kit/` before bw-ncrj (`4f91f46`) and bw-wcph (`27001e1`,
+  `159c79a`) landed, and nothing re-ran `node scripts/kit/install.js .` against the advanced source before the
+  branch merged to `main` (`d849f46`).
+
+So the junction-deletion bug is live again in this repo's active hook set *right now*, not just historically.
+
+**Decision:** the hypothesis in bw-setq's description (the sweep's removal followed the junction) is CONFIRMED,
+but the defect is a deployment gap, not a code gap — `kit/`'s own fix and test (17b) stand unchanged. Filed
+bw-pnpy (P1, child of bw-rcxh) to resync `.claude/kit` via the installer and consider a CI/pre-merge drift check
+(`node scripts/kit/install.js . --check`) so a kit-source fix can land without its matching reinstall going out
+unnoticed again. Resyncing `.claude/kit` needs the human's one-time kit-edit confirmation
+(`bd-store-guard-confirm.js`), which a headless dispatch session cannot obtain, so bw-setq does not attempt it.
+
+**Revisit if** `install.js --check` becomes part of CI or a merge gate (closes bw-pnpy's criterion 3) and future
+kit-source fixes stop drifting from their installed copies.
