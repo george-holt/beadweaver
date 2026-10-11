@@ -43,6 +43,8 @@ line here whenever you add an entry. The standing reference is
 - [Gas Town backend target: the Gastown pack on Gas City first; a standalone-gt adapter is deferred (2026-10-10, bw-vshv)](product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)
 - [Gas City bridge: the user bead stays canonical, the city bead is a work order (2026-10-10, bw-puhq)](product.md#gas-city-bridge-the-user-bead-stays-canonical-the-city-bead-is-a-work-order-2026-10-10-bw-puhq)
 - [The Dispatch graph is as tall as its content: the wheel scrolls the pane to its end under a frozen header, Ctrl+wheel zooms (2026-10-10, bw-gptn)](product.md#the-dispatch-graph-is-as-tall-as-its-content-the-wheel-scrolls-the-pane-to-its-end-under-a-frozen-header-ctrlwheel-zooms-2026-10-10-bw-gptn)
+- [A trailing merge-queue pass never re-reports a bead it already finished (2026-10-11, bw-hfhc)](product.md#a-trailing-merge-queue-pass-never-re-reports-a-bead-it-already-finished-2026-10-11-bw-hfhc)
+- [A repo with no `origin` remote skips the session-exit push too, no warning (2026-10-11, bw-hfhc)](product.md#a-repo-with-no-origin-remote-skips-the-session-exit-push-too-no-warning-2026-10-11-bw-hfhc)
 
 ## Process, tooling and workflow (process.md)
 

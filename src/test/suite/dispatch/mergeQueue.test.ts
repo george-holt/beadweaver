@@ -306,6 +306,20 @@ suite('MergeQueue (scratch repo + local bare origin)', function () {
     assert.strictEqual((backend.all.get('bw-r') as Issue).status, 'closed');
   });
 
+  test('a trailing pass queued with a snapshot read before the first pass finished never re-reports an already-merged bead (bw-hfhc)', async () => {
+    const wt = makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const q = queueFor(backend);
+    const first = [...backend.all.values()]; // still dispatch-merging, not closed
+    const p1 = q.process(first);
+    // A second caller reads the same stale snapshot and calls in while the first pass is still running.
+    const p2 = q.process(first);
+    assert.strictEqual(p2, p1, 'both calls resolve to the one run, trailing pass included');
+
+    const out = await p1;
+    assert.deepStrictEqual(out.map((o) => `${o.kind} ${o.id}`), ['merged bw-a'], 'no second, misleading "no longer queued" outcome for the bead that already merged');
+  });
+
   test('beads without dispatch-merging are left alone', async () => {
     const wt = makeBead('bw-n', 'n.txt');
     const backend = memoryBackend([bead('bw-n', wt, { labels: ['dispatch-needs-merge'] })]);

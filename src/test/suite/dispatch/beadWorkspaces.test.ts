@@ -86,11 +86,11 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     assert.throws(() => git(remote, 'rev-parse', '--verify', '-q', 'refs/heads/main'));
   });
 
-  test('push rejects when there is no origin', async () => {
+  test('push is a no-op when there is no origin (bw-hfhc): nothing to push to, so no warning', async () => {
     const { main } = repo();
     git(main, 'remote', 'remove', 'origin');
     const ws = gitBeadWorkspaces(main);
     const w = await ws.ensure('bw-a');
-    await assert.rejects(ws.push(w.branch, w.path), /origin/);
+    await ws.push(w.branch, w.path); // resolves; a rejection here would surface as a misleading push-failed warning
   });
 });

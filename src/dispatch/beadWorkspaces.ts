@@ -45,6 +45,7 @@ const normal = (p: string) => forward(path.resolve(p)).toLowerCase();
 /** @param repoRoot the main checkout (not a bead worktree) */
 export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
   const exists = async (ref: string) => (await run(repoRoot, ['rev-parse', '--verify', '--quiet', ref])).code === 0;
+  const hasOrigin = async () => (await run(repoRoot, ['remote', 'get-url', 'origin'])).code === 0;
 
   return {
     async ensure(id): Promise<BeadWorkspace> {
@@ -82,8 +83,11 @@ export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
       }
     },
 
-    /** A plain push (never forced): later pushes of the same branch fast-forward. */
+    /** A plain push (never forced): later pushes of the same branch fast-forward. A repo with no `origin` skips it, as the merge queue's own push does. */
     async push(branch, cwd) {
+      if (!(await hasOrigin())) {
+        return;
+      }
       await git(cwd, ['push', '-u', 'origin', branch]);
     },
   };

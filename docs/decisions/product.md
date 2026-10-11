@@ -2079,3 +2079,55 @@ model, views and tests), `docs/design/source/` (the frozen v2 design and rev-4 h
 which are history.
 
 **Revisit if** the state's meaning changes (e.g. merge stops needing a human), so that "ready" no longer describes it.
+## A trailing merge-queue pass never re-reports a bead it already finished (2026-10-11, bw-hfhc)
+
+**Context.** A demo capture (bw-hahj, screenshot `06-merged-and-closed.png`) showed the toast `demo-cli2: merged
+to main in <sha>` immediately followed by `Merge queue: demo-cli2 failed: no longer queued`, although the bead
+had in fact closed with "Merged to main in `<sha>` by the merge queue". `MergeQueue.process()` runs one pass at
+a time; a second call while a pass is running queues one trailing pass over *that caller's* snapshot
+([conventions.md#merge-queue-bw-rdcs6](../design/conventions.md#merge-queue-bw-rdcs6)). That snapshot can be
+stale for a bead the running pass is about to finish — read before the running pass's close and label removal
+landed. `pass()`'s filter used only `status`/labels from the snapshot it was given, so the stale trailing
+snapshot let the already-finished bead back into `queued`; `one()` then re-reads it fresh, correctly sees it
+closed and unlabelled, and returns `{kind: 'error', message: 'no longer queued'}` — technically true, but shown
+right after the success toast as if the merge had failed.
+
+**Chosen.** `process()` now tracks every bead id given an outcome earlier in the *same* call (`done`, a
+`Set<string>` threaded through each pass) and `pass()` excludes any id already in it, regardless of what the
+snapshot says about that id. A bead is evaluated by at most one pass per `process()` call; a trailing pass only
+ever adds beads that pass hasn't already resolved. Covered by `mergeQueue.test.ts`'s "a trailing pass queued
+with a snapshot read before the first pass finished never re-reports an already-merged bead".
+
+**Alternatives.** Re-read the bead inside `pass()`'s filter before queuing it (an extra `show()` per bead per
+pass, and still racy against a close that lands between the filter and `one()`'s own re-read). Soften the
+wording of the `'error'`/`'no longer queued'` outcome instead of suppressing it (it would still fire a second,
+redundant toast for every such race, just a less alarming one).
+
+Revisit if: a future caller needs `process()` to re-evaluate a bead already handled this call (none does today —
+cleanup retries and crash recovery go through `merged_commit`, not a second queue pass).
+
+## A repo with no `origin` remote skips the session-exit push too, no warning (2026-10-11, bw-hfhc)
+
+**Context.** The same demo capture showed a warning toast `push of demo-eng7 failed: git push -u origin
+bead/demo-eng7 failed` when a dispatched session ended in a repo with no `origin` remote (`beadWorkspaces.ts`'s
+`push`, called from `sessionExit.ts`'s `finishSession` after every session exit,
+[conventions.md](../design/conventions.md)). The merge queue's own push already has this exact case covered:
+`gitQueueGit.land` and `.removeBranch` ([mergeGit.ts](../../src/dispatch/mergeGit.ts)) check `hasOrigin()` first
+and skip the push (or the remote branch delete) entirely when there is none — "a repo with no `origin` skips the
+push" ([bw-rdcs.6](#merge-queue-lands-work-from-a-temporary-worktree-and-moves-local-main-only-after-the-push-2026-10-07-bw-rdcs6)).
+The session-exit push had no such check, so every session end in a remote-less repo (a local demo workspace,
+for instance) warned about a push that could never have succeeded and was never the point.
+
+**Chosen.** `gitBeadWorkspaces(...).push` now checks `hasOrigin()` (`git remote get-url origin`) the same way
+`gitQueueGit` does, and returns without pushing when there is none — no warning, no attempt. `finishSession`
+and its warning path are unchanged: a push that fails for any *other* reason (auth, network, a rejected
+non-fast-forward) still warns, verify still always runs. `beadWorkspaces.test.ts`'s "push rejects when there is
+no origin" became "push is a no-op when there is no origin".
+
+**Alternatives.** Keep warning (treat the no-remote repo as misconfigured and tell the human every time) — rejected
+as pure noise for a legitimate setup (a local-only demo or scratch workspace) and inconsistent with the merge
+queue's own precedent for the identical condition. Suppress only this one message's text while still calling it a
+warning — rejected, since the push attempt itself is pointless work, not just a wording problem.
+
+Revisit if: a workspace legitimately wants to know its bead branches aren't being backed up anywhere (a different,
+opt-in signal, not a per-session-exit warning).

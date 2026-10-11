@@ -52,7 +52,10 @@ export class MergeQueue {
 
   /**
    * Process the `dispatch-merging` beads among `issues`, oldest first, strictly one at a time. A
-   * call while a pass runs queues one trailing pass over the newest snapshot.
+   * call while a pass runs queues one trailing pass over the newest snapshot; that snapshot can be
+   * stale for a bead the first pass already finished (it was read before this pass's close landed),
+   * so `done` remembers every id already given an outcome this call and a later pass never looks at
+   * it again — otherwise a fresh `one()` would correctly, but confusingly, call it "no longer queued".
    */
   process(issues: readonly Issue[]): Promise<QueueOutcome[]> {
     if (this.running) {
@@ -61,11 +64,16 @@ export class MergeQueue {
     }
     const run = (async () => {
       const outcomes: QueueOutcome[] = [];
+      const done = new Set<string>();
       try {
         let next: readonly Issue[] | undefined = issues;
         while (next) {
           this.trailing = undefined;
-          outcomes.push(...(await this.pass(next)));
+          const passed = await this.pass(next, done);
+          outcomes.push(...passed);
+          for (const o of passed) {
+            done.add(o.id);
+          }
           next = this.trailing;
         }
       } finally {
@@ -129,9 +137,9 @@ export class MergeQueue {
     await git.removeBranch(branch);
   }
 
-  private async pass(issues: readonly Issue[]): Promise<QueueOutcome[]> {
+  private async pass(issues: readonly Issue[], done: ReadonlySet<string>): Promise<QueueOutcome[]> {
     const queued = issues
-      .filter((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING))
+      .filter((i) => !done.has(i.id) && i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING))
       .sort((a, b) => (a.updatedAt ?? '￿').localeCompare(b.updatedAt ?? '￿'));
     const outcomes: QueueOutcome[] = [];
     for (const issue of queued) {

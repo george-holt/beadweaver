@@ -191,9 +191,10 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   (`{id}` and `{session}` substituted; `{permissions}` for the [permission flags](#permissions-bw-napf)) and runs the same way, in the terminal or as a background process by `sessionMode`.
 - **When the process exits** (any exit code, or failing to start), the registry reports the session
   ended — no shell integration or closed terminal is involved. The extension then **pushes the bead
-  branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a failed push is
-  shown as a warning and does not skip verify) and then runs [verify](#verify). The branch is pushed
-  after every session exit. In `background` mode the launch, a retry, *Input needed…* and *Send back…* run in the background; in `terminal` mode (the default) they open the bead's terminal. Outside a session, *Relaunch* of a session-lost bead and *Connect…* open a terminal.
+  branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a repo with no
+  `origin` skips the push, same as the merge queue's own push, [decision](../decisions/product.md#a-repo-with-no-origin-remote-skips-the-session-exit-push-too-no-warning-2026-10-11-bw-hfhc);
+  any other failed push is shown as a warning and does not skip verify) and then runs [verify](#verify).
+  The branch is pushed after every session exit. In `background` mode the launch, a retry, *Input needed…* and *Send back…* run in the background; in `terminal` mode (the default) they open the bead's terminal. Outside a session, *Relaunch* of a session-lost bead and *Connect…* open a terminal.
 - **The handoff script travels with the extension, not the repo (bw-rdcs.16; supersedes bw-mgcq).** A worktree of
   any repo other than Beadweaver has no `scripts/dispatch/handoff.js`, so the launch resolves the script inside the
   running extension (`<extension>/scripts/dispatch/handoff.js`, packaged by the `!scripts/dispatch/handoff.js` line
@@ -688,7 +689,11 @@ All three modes use the same labels; switching changes behaviour, not data.
 The only thing that lands work on `main` ([bw-dafz](../decisions/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
 `MergeQueue` ([src/dispatch/mergeQueue.ts](../../src/dispatch/mergeQueue.ts)) takes the beads labelled
 `dispatch-merging` (the human pressed Merge: [Merge verbs](#merge-verbs-bw-rdcs10)), oldest `updated_at` first, **one at a time**
-(a pass never overlaps another; a change during a pass queues one trailing pass). For each:
+(a pass never overlaps another; a change during a pass queues one trailing pass, over whatever snapshot the later
+caller read — possibly taken before the running pass's close landed). A bead already given an outcome earlier in
+the same `process()` call is never looked at again even if a trailing snapshot still shows it `dispatch-merging`:
+otherwise a fresh re-check would (correctly, but confusingly) call an already-merged bead "no longer queued" and
+the extension would show that right after the toast saying it merged ([decision](../decisions/product.md#a-trailing-merge-queue-pass-never-re-reports-a-bead-it-already-finished-2026-10-11-bw-hfhc)). For each:
 
 0. **`[review]` approval.** A bead whose `[review]` criteria are not all listed in `review_approval` (the Merge verbs record it)
    goes straight to `dispatch-failed` (Stuck) with a `failure_reason` naming the unapproved criteria; nothing is squashed. This
