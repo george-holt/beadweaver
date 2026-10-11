@@ -11,6 +11,35 @@
 Every kit test file runs in CI; none are platform-skipped. CI installs bd from npm (`@beads/bd`, see
 [ci.yml](../.github/workflows/ci.yml)); kit tests exercise the in-repo `kit/hooks`, not `~/.claude` (bw-ezrv).
 
+## Sealed-off test environment
+
+`npm test` and `npm run test:scripts` run inside an environment built by [scripts/test-env.js](../scripts/test-env.js)
+(wired in [src/test/runTest.ts](../src/test/runTest.ts) and [scripts/run-script-tests.js](../scripts/run-script-tests.js)):
+
+- **In:** only an allowlist of variables (PATH, SystemRoot, ComSpec, the Windows directories, ...) is passed through. `CLAUDE_*`,
+  `BD_*`, `BEADS_*` and `ELECTRON_RUN_AS_NODE` never are. `GIT_CONFIG_GLOBAL` is an empty file, `GIT_CONFIG_NOSYSTEM=1`, and a
+  throwaway git identity is set through `GIT_AUTHOR_*`/`GIT_COMMITTER_*` (an empty global config has none, and `bd init` and the seeds commit).
+- **Out:** HOME, USERPROFILE, APPDATA, LOCALAPPDATA, TEMP and TMP live in a per-run `bw-sealed-*` folder under the OS temp dir, so every
+  `os.tmpdir()` scratch folder lands inside it; the run prints how many it held and deletes the folder (retrying: git's read-only object files
+  and just-exited bd/dolt children hold directories on Windows).
+- **Leak check:** before the run it snapshots the real temp dir's `bw-*` entries, `~/.beads` and `~/.gitconfig`; after, any difference fails the
+  run and names the paths. `runTests` merges `process.env` into the VS Code child's environment, so `runTest.ts` replaces the contents of
+  `process.env` itself rather than only passing `extensionTestsEnv`.
+- Unit tests: `node --test scripts/test-env.test.js`. Kit tests build their own sandboxes and are not covered.
+
+### Why
+
+60,441 leaked `bw-*` folders were deleted on 2026-10-11, and tests were inheriting `rerere.enabled`, `core.longpaths`,
+`CLAUDE_CODE_SESSION_ID` and `~/.beads/config.yaml`. Sealing both directions removes that class instead of fixing each test.
+
+Limits, by design of the check:
+
+- **Concurrent sessions.** The real temp dir is shared, so another session's *unsealed* test run (or a dispatch verify) adds `bw-*`
+  entries while yours runs and fails your leak check with entries that are not yours. This disappears once every runner is sealed; until then
+  re-run, or compare the run's own count (printed as "N bw-* scratch folder(s) created in the run temp") with what was reported.
+- **Live bead store.** Every bd session rewrites the internals of `~/.beads` (`embeddeddolt`, `dolt`, `shared-server`, `eventsData`, `backup`), so those
+  directories are not compared. Everything else under `~/.beads` is compared by path, and files directly in it (`config.yaml`, ...) by size and mtime.
+
 # Manual test workspace
 
 Beadweaver needs a real folder with real beads to point the cockpit at while developing —

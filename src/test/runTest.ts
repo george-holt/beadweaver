@@ -1,13 +1,35 @@
 import * as path from 'path';
 import { runTests } from '@vscode/test-electron';
 
+// Plain JS shared with scripts/run-script-tests.js (bw-qhru.2); see docs/testing.md "Sealed-off test environment".
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const testEnv = require('../../scripts/test-env.js') as {
+  createTestEnv(): { env: NodeJS.ProcessEnv; runDir: string; cleanup(): number };
+  sealProcessEnv(env: NodeJS.ProcessEnv): void;
+  snapshotLeaks(): unknown;
+  assertNoLeaks(before: unknown): void;
+};
+
 async function main(): Promise<void> {
-  // Terminals spawned by VS Code (and Claude Code) set this, which makes the
-  // downloaded VS Code binary behave as plain Node and reject its own flags.
-  delete process.env.ELECTRON_RUN_AS_NODE;
-  const extensionDevelopmentPath = path.resolve(__dirname, '../../');
-  const extensionTestsPath = path.resolve(__dirname, './suite/index');
-  await runTests({ extensionDevelopmentPath, extensionTestsPath });
+  // Snapshot the real machine before the environment is replaced (os.homedir() reads USERPROFILE).
+  const before = testEnv.snapshotLeaks();
+  const sealed = testEnv.createTestEnv();
+  // runTests spawns VS Code with process.env merged in, so the sealed environment replaces process.env itself.
+  // That also drops ELECTRON_RUN_AS_NODE, which VS Code-hosted terminals set and which makes the downloaded
+  // binary reject its own flags.
+  testEnv.sealProcessEnv(sealed.env);
+  let failure: unknown;
+  try {
+    const extensionDevelopmentPath = path.resolve(__dirname, '../../');
+    const extensionTestsPath = path.resolve(__dirname, './suite/index');
+    await runTests({ extensionDevelopmentPath, extensionTestsPath });
+  } catch (e) {
+    failure = e;
+  } finally {
+    console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
+  }
+  if (failure) throw failure;
+  testEnv.assertNoLeaks(before);
 }
 
 main().catch((err) => {

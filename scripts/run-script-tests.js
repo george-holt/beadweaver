@@ -8,6 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { createTestEnv, snapshotLeaks, assertNoLeaks } = require('./test-env.js');
 
 function find(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -19,5 +20,16 @@ function find(dir) {
 
 const files = find(__dirname).sort();
 console.log(`running ${files.length} script test files`);
-const r = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' });
-process.exit(r.status === null ? 1 : r.status);
+// Sealed-off run (bw-qhru.2): allowlisted env, per-run HOME/TEMP, leak check afterwards.
+const before = snapshotLeaks();
+const sealed = createTestEnv();
+const r = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit', env: sealed.env });
+console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
+let status = r.status === null ? 1 : r.status;
+try {
+  assertNoLeaks(before);
+} catch (e) {
+  console.error(e.message);
+  status = 1;
+}
+process.exit(status);
