@@ -97,3 +97,4 @@ line here whenever you add an entry. The standing reference is
 - [Decision logs merge with git's `union` driver (2026-10-11, bw-xxru)](process.md#decision-logs-merge-with-gits-union-driver-2026-10-11-bw-xxru)
 - [The dispatch-needs-merge state is called "Ready to merge" everywhere (2026-10-11, bw-vcua)](product.md#the-dispatch-needs-merge-state-is-called-ready-to-merge-everywhere-2026-10-11-bw-vcua)
 - [Linux CI failures in 4 kit test files: environment artifacts, not hook bugs, except one real bug (2026-10-11, bw-qbea)](process.md#linux-ci-failures-in-4-kit-test-files-environment-artifacts-not-hook-bugs-except-one-real-bug-2026-10-11-bw-qbea)
+- [Kit self-protection closes path-alias and indirect-shell bypasses (2026-10-11, bw-tsvv)](process.md#kit-self-protection-closes-path-alias-and-indirect-shell-bypasses-2026-10-11-bw-tsvv)

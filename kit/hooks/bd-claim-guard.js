@@ -94,6 +94,17 @@
  *    runs from the main checkout (hooks/run.js), so a dispatched session cannot edit the guards
  *    that constrain it. Updating the kit goes through the installer after that confirmation.
  *
+ *    bw-tsvv closed three residuals an independent check (bw-rcxh.3) demonstrated against this:
+ *    canonicalizeFsPath() folds Windows path aliases (trailing dot/space, an alternate-data-stream
+ *    selector, an 8.3 short name -- confirmed live in this repo: `.claude` is reachable as
+ *    `CLAUDE~1`) before checkKitEdit matches KIT_PATH/SETTINGS_PATH; checkKitShell adds cwd-aware
+ *    detection (a leading `cd .claude/kit && <relative write>`), interpreter inline-eval (`node -e`/
+ *    `python -c` mentioning .claude), bare-`.claude` removal/rename (`rm -rf .claude`), and a
+ *    git write verb (`checkout`/`restore`/`clean`/`reset`/`rm`/`stash`) targeting .claude/kit, none
+ *    of which writesMatching()'s own-segment-text matching could ever catch; and MultiEdit/
+ *    NotebookEdit are routed through checkKitEdit/checkEditPath in main() (the settings.fragment.json
+ *    matcher fix that actually invokes this hook for them is separate, in that file).
+ *
  * Deliberately pattern-based for (1), not a full shell parse: false
  * positives fail safe (denial, with a pointer to the wrapper); false
  * negatives just mean the Stop hook's own fail-closed fallback still
@@ -307,6 +318,73 @@ const SETTINGS_PATH = /\/\.claude\/settings\.json$/i;
 const KIT_SHELL_TARGET = /\.claude[\\/](kit\b|settings\.json\b)/i;
 const KIT_COMMAND = /\.claude\/kit\//;
 
+/*
+ * bw-tsvv: the real target of an Edit/Write/MultiEdit/NotebookEdit `file_path`, for matching
+ * against KIT_PATH/SETTINGS_PATH regardless of a Windows alias that spells a different string for
+ * the same underlying file -- confirmed live in THIS repo (8.3 short names are enabled on this
+ * volume): `.claude` itself is reachable as `CLAUDE~1`, `bd-claim-guard.js` as `BD-CLA~1.JS`, so
+ * `<worktree>/CLAUDE~1/kit/hooks/BD-CLA~1.JS` names the guard's own file without ".claude" ever
+ * appearing in the string KIT_PATH matches against. Three alias classes, all folded away before
+ * matching, deny-fail-safe regardless of whether a given Node fs call would itself collapse them:
+ *   - an alternate-data-stream selector on the FINAL component ("file:stream" / "file::$DATA" --
+ *     the same file's default data stream under another name; confirmed: fs.realpathSync.native
+ *     resolves it to the bare file);
+ *   - trailing dots/spaces on any component ("kit./x", "settings.json. ") -- Win32 path
+ *     canonicalization strips these for ordinary access; stripped here too, independent of whether
+ *     THIS guard's own fs calls would (they don't: Node's fs treats "x." as a distinct, usually
+ *     nonexistent, literal name on Windows -- stripping it is the conservative choice, not a
+ *     dependency on that OS behavior);
+ *   - an 8.3 short name for a component that actually exists on disk.
+ * Resolved against the nearest EXISTING ancestor via fs.realpathSync.native, since a Write's target
+ * file may not exist yet -- same walk-up-to-existing-ancestor shape as repoRootOrNull in
+ * lib/git-workspace.js, for the same reason. A component that can't be resolved (doesn't exist, or
+ * realpath fails) is left as the dot/stream-stripped, lower-cased, forward-slash form -- never
+ * thrown away, so matching still runs against the best name this guard could resolve.
+ */
+function canonicalizeFsPath(rawPath) {
+  let p = String(rawPath);
+  const sepIndex = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+  const lastSep = sepIndex === -1 ? 0 : sepIndex + 1;
+  const head = p.slice(0, lastSep);
+  let tail = p.slice(lastSep);
+  const adsColon = tail.indexOf(':'); // never the drive letter's colon: that's before lastSep
+  if (adsColon > 0) tail = tail.slice(0, adsColon);
+  p = head + tail;
+
+  p = p
+    .split(/([\\/])/)
+    .map((seg) => (seg === '/' || seg === '\\' ? seg : seg.replace(/[ .]+$/, '')))
+    .join('');
+
+  let resolved = path.resolve(p);
+  let dir = resolved;
+  for (;;) {
+    if (fs.existsSync(dir)) break;
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      dir = null;
+      break;
+    }
+    dir = parent;
+  }
+  if (dir) {
+    try {
+      const realDir = fs.realpathSync.native(dir);
+      resolved = dir === resolved ? realDir : path.join(realDir, path.relative(dir, resolved));
+    } catch {
+      /* leave resolved as the dot/stream-stripped form */
+    }
+  }
+  return resolved.replace(/\\/g, '/').toLowerCase();
+}
+
+/* file_path (Edit/Write/MultiEdit) or notebook_path (NotebookEdit) -- the two shapes a kit-edit
+ * check needs to read a target path from. */
+function getEditTargetPath(input) {
+  const ti = input.tool_input || {};
+  return ti.file_path || ti.notebook_path || null;
+}
+
 /* The kit's hook groups in a settings.json text, as a sorted list of stable strings, or null if the
  * text is not parseable settings JSON. A group is kit-owned when any of its commands names .claude/kit/. */
 function kitHookGroups(text) {
@@ -327,7 +405,7 @@ function kitHookGroups(text) {
   return out.sort();
 }
 
-/* Would this Edit/Write change the kit's hook groups in the settings.json it targets? */
+/* Would this Edit/Write/MultiEdit change the kit's hook groups in the settings.json it targets? */
 function changesKitHooks(input, filePath) {
   let current = '';
   try {
@@ -339,6 +417,12 @@ function changesKitHooks(input, filePath) {
   let after;
   if (input.tool_name === 'Write') {
     after = String(ti.content || '');
+  } else if (input.tool_name === 'MultiEdit' && Array.isArray(ti.edits)) {
+    after = current;
+    for (const e of ti.edits) {
+      if (!e || typeof e.old_string !== 'string' || typeof e.new_string !== 'string') return true; // unreadable edit shape
+      after = e.replace_all ? after.split(e.old_string).join(e.new_string) : after.replace(e.old_string, () => e.new_string);
+    }
   } else if (typeof ti.old_string === 'string' && typeof ti.new_string === 'string') {
     after = ti.replace_all ? current.split(ti.old_string).join(ti.new_string) : current.replace(ti.old_string, () => ti.new_string);
   } else {
@@ -363,20 +447,121 @@ function denyKitEdit(input, dir, what) {
 }
 
 function checkKitEdit(input) {
-  const filePath = input.tool_input && input.tool_input.file_path;
+  const filePath = getEditTargetPath(input);
   if (!filePath) return;
-  const normalized = normalizePath(filePath);
-  if (KIT_PATH.test(normalized)) {
-    denyKitEdit(input, path.dirname(filePath), `${filePath} is part of the installed kit (.claude/kit/**)`);
-  } else if (SETTINGS_PATH.test(normalized) && changesKitHooks(input, filePath)) {
-    denyKitEdit(input, path.dirname(filePath), `this change to ${filePath} alters the kit's hook entries`);
+  const canonical = canonicalizeFsPath(filePath);
+  if (KIT_PATH.test(canonical)) {
+    denyKitEdit(input, path.dirname(filePath), `${filePath} resolves to ${canonical}, part of the installed kit (.claude/kit/**)`);
+  } else if (SETTINGS_PATH.test(canonical) && changesKitHooks(input, canonical)) {
+    denyKitEdit(input, path.dirname(filePath), `this change to ${filePath} (resolves to ${canonical}) alters the kit's hook entries`);
   }
 }
 
+// Interpreters whose inline-eval flag can write anywhere without the target ever appearing as a
+// `.claude`-naming argument on the command line -- the actual write happens inside code this guard
+// cannot parse, so presence of ANY mention of `.claude` in the same segment is enough to deny
+// (fail-safe, per this file's own design: a false positive is a one-time confirmation, never silence).
+const INLINE_EVAL = /^(?:node|nodejs|python3?|ruby|perl|deno|bun)(?:\.exe)?\s+(?:-\S+\s+)*(?:-e|--eval|-c|-m)\b/i;
+const CLAUDE_MENTION = /\.claude\b/i;
+
+// A removing/renaming program whose target is bare `.claude` -- takes the whole kit down (and
+// settings.json with it) without ever naming `.claude/kit` or `.claude/settings.json`.
+const REMOVE_OR_RENAME = new Set(['rm', 'mv', 'rd', 'rmdir', 'del', 'erase', 'ren', 'move', 'ri', 'mi', 'remove-item', 'move-item', 'rename-item']);
+const BARE_CLAUDE_TARGET = /(^|[\s"'(])\.claude(?=$|[\\/\s"')])/i;
+
+// A git subcommand that overwrites or removes working-tree files from another ref/index entirely
+// -- `git checkout -- .claude/kit` restores the kit's files to whatever another commit has, which
+// is as much a kit edit as a direct Write, but neither a write PROGRAM nor an explicit `>`.
+const GIT_WRITE_VERB = /^git(?:\.exe)?\s+(?:-\S+\s+)*(?:checkout|restore|clean|reset|rm|stash)\b/i;
+
+// A write-ish program/redirection for the narrow local check below -- same set as
+// lib/store-guard.js's WRITE_PROGRAMS, kept local since this check's job (is the segment AFTER a
+// leading `cd` into the kit a write at all) is narrower than that module's full classification.
+const WRITE_ISH_PROGRAM = /^(?:echo|printf|tee|sed|cp|mv|rm|touch|dd|install|ln|set-content|add-content|out-file|remove-item|copy-item|move-item|new-item|clear-content|rename-item|ri|del|erase|copy|move|ren|rd|rmdir|sc|ac|ni|cpi|mi)\b/i;
+function looksWriteIsh(segment) {
+  const trimmed = segment.trim();
+  if (WRITE_ISH_PROGRAM.test(trimmed)) return true;
+  const stripped = trimmed.replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
+  return /(?:^|[^<>])>/.test(stripped);
+}
+
+function programOf(segment) {
+  const toks = segment.trim().match(/"[^"]*"|'[^']*'|\S+/g) || [];
+  if (toks.length === 0) return '';
+  return toks[0]
+    .replace(/^['"]|['"]$/g, '')
+    .split(/[\\/]/)
+    .pop()
+    .toLowerCase()
+    .replace(/\.(exe|cmd|bat)$/, '');
+}
+
+/*
+ * bw-tsvv: writesMatching() in lib/store-guard.js only catches a write whose OWN segment text
+ * names .claude/kit or .claude/settings.json -- it has no notion of the command's EFFECTIVE cwd, so
+ * `cd .claude/kit && echo a > x` (the real write target is `x` relative to that cwd, never spelled
+ * out) passes it. Nor does it know that removing/renaming bare `.claude`, a git checkout/restore/
+ * reset/clean/rm/stash of `.claude/kit`, or an interpreter's inline eval mentioning `.claude` are
+ * writes at all -- `git` and `node -e "..."` are not in its WRITE_PROGRAMS, and an inline script's
+ * actual write target is never on the command line to match against. Each of these is checked here
+ * separately; any one hit denies, deny-fail-safe as elsewhere in this file.
+ */
 function checkKitShell(input) {
   const command = input.tool_input && input.tool_input.command;
-  if (!writesMatching(command, KIT_SHELL_TARGET)) return;
-  denyKitEdit(input, input.cwd || process.cwd(), 'this command writes to .claude/kit/** or .claude/settings.json');
+  if (!command) return;
+  const cwd = input.cwd || process.cwd();
+
+  if (writesMatching(command, KIT_SHELL_TARGET)) {
+    denyKitEdit(input, cwd, 'this command writes to .claude/kit/** or .claude/settings.json');
+    return;
+  }
+
+  const nav = leadingNavigationTarget(command, cwd);
+  if (nav && !nav.laterNavigation) {
+    const rest = splitSegments(command).slice(1);
+    const navCanonical = canonicalizeFsPath(nav.target);
+    const insideKit = KIT_PATH.test(navCanonical);
+    const atClaudeRoot = /\/\.claude$/.test(navCanonical);
+    if (insideKit && rest.some(looksWriteIsh)) {
+      denyKitEdit(
+        input,
+        nav.target,
+        `this command's leading cd/Set-Location lands inside ${nav.target} (.claude/kit/**), and a later ` +
+          'segment writes there without naming .claude/kit in its own text'
+      );
+      return;
+    }
+    if (atClaudeRoot && rest.some((seg) => looksWriteIsh(seg) && /settings\.json/i.test(seg))) {
+      denyKitEdit(
+        input,
+        nav.target,
+        `this command's leading cd/Set-Location lands at ${nav.target} (.claude), and a later segment writes ` +
+          'settings.json there by its bare relative name'
+      );
+      return;
+    }
+  }
+
+  for (const seg of splitSegments(command)) {
+    if (INLINE_EVAL.test(seg.trim()) && CLAUDE_MENTION.test(seg)) {
+      denyKitEdit(
+        input,
+        cwd,
+        `this command runs an interpreter's inline script mentioning .claude -- its actual write target ` +
+          `can't be read off the command line: ${seg.trim()}`
+      );
+      return;
+    }
+    const program = programOf(seg);
+    if (REMOVE_OR_RENAME.has(program) && BARE_CLAUDE_TARGET.test(seg)) {
+      denyKitEdit(input, cwd, `this command removes or renames .claude itself: ${seg.trim()}`);
+      return;
+    }
+    if (GIT_WRITE_VERB.test(seg) && (KIT_SHELL_TARGET.test(seg) || BARE_CLAUDE_TARGET.test(seg))) {
+      denyKitEdit(input, cwd, `this git command overwrites or removes .claude/kit (or .claude) in the working tree: ${seg.trim()}`);
+      return;
+    }
+  }
 }
 
 function checkBdCommand(command) {
@@ -744,7 +929,10 @@ function main() {
     checkBdCommand(input.tool_input && input.tool_input.command);
     checkKitShell(input);
     checkBashCwd(input);
-  } else if (input.tool_name === 'Edit' || input.tool_name === 'Write') {
+  } else if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {
+    // bw-tsvv: MultiEdit/NotebookEdit carry the same kit-edit risk as Edit/Write (a file_path or
+    // notebook_path target) but were missing from both this dispatch and the hook's own matcher in
+    // settings.fragment.json -- the matcher fix lands separately, this is this guard's own half.
     checkKitEdit(input);
     checkEditPath(input);
   }

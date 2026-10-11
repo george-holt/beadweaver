@@ -978,6 +978,11 @@ guard. Windows path aliases of an Edit/Write `file_path` also pass: trailing dot
 matchers do not list them either. A write to `.claude/settings.local.json` can add
 hooks but cannot remove the kit's.
 
+**Residual closed in part (bw-tsvv, 2026-10-11).** The listed path aliases, the four shell-write shapes, and
+`MultiEdit`/`NotebookEdit` are now caught -- see "Kit self-protection closes path-alias and indirect-shell bypasses"
+below. Still open: globs/variables in a shell write, .NET `WriteAllText` (same pattern-matching limit as the store
+guard, by design), and `.claude/settings.local.json` adding but not removing a kit hook.
+
 ## Slash-command arguments are numbered from `$0` (2026-10-08, bw-awzr)
 
 Decision: `.claude/commands/bw-dispatch.md` reads the bead id as `$0` and the handoff script path as `$1`. It had used
@@ -1691,3 +1696,42 @@ needed no `bd` at all.
 **Revisit if** `test-close-guard.js` scenario 14 fails again in CI — capture the Bead's own full
 stdout (not `run-all.js`'s filtered digest) before touching the code, since nothing here
 reproduced it.
+## Kit self-protection closes path-alias and indirect-shell bypasses (2026-10-11, bw-tsvv)
+
+**Context.** bw-rcxh.3's independent check demonstrated residuals against the kit self-protection guard (above):
+Windows path aliases of an Edit/Write `file_path` that `KIT_PATH`/`SETTINGS_PATH` never saw as naming
+`.claude/kit`/`.claude/settings.json`, shell writes whose own text never names either path, and `MultiEdit`/
+`NotebookEdit` missing from both the dispatch in `main()` and the hook's matcher.
+
+**Chosen.** All three, in `kit/hooks/bd-claim-guard.js`:
+- `canonicalizeFsPath()` folds a trailing dot/space on any path component, an alternate-data-stream selector on the
+  final component (`file:stream`/`file::$DATA`), and an 8.3 short name for a component that actually exists (via
+  `fs.realpathSync.native` on the nearest existing ancestor -- a Write's target file may not exist yet) before
+  `checkKitEdit` matches `KIT_PATH`/`SETTINGS_PATH`. Confirmed live in this repo (8.3 generation is enabled on this
+  volume): `.claude` is reachable as `CLAUDE~1`, `bd-claim-guard.js` as `BD-CLA~1.JS`, `settings.json` as
+  `SETTIN~1.JSO` -- `<worktree>/CLAUDE~1/kit/hooks/BD-CLA~1.JS` named the guard's own file without `.claude` ever
+  appearing in the string being matched, verified by running the guard against that exact alias in this worktree.
+- `checkKitShell` adds, alongside the existing `writesMatching(command, KIT_SHELL_TARGET)` check: a leading `cd`/
+  `Set-Location` into `.claude/kit` (or `.claude` itself, for a relative `settings.json` write) followed by a
+  write-ish segment, reusing `leadingNavigationTarget`; an interpreter inline-eval flag (`node -e`, `python -c`, ...)
+  whose segment mentions `.claude` anywhere (the actual write target is inside code this guard cannot parse, so
+  presence of the mention is the fail-safe signal); a removing/renaming program targeting bare `.claude`
+  (`rm -rf .claude`, `mv .claude ...`); and a git write verb (`checkout`/`restore`/`clean`/`reset`/`rm`/`stash`)
+  naming `.claude/kit` or bare `.claude`.
+- `main()` now routes `MultiEdit`/`NotebookEdit` through `checkKitEdit`/`checkEditPath` (reading `notebook_path` when
+  `file_path` is absent via `getEditTargetPath`), and `changesKitHooks` applies a `MultiEdit`'s `edits` array before
+  comparing hook groups, same as a single Edit's old/new string pair. The matcher in `kit/settings.fragment.json`'s
+  `bd-claim-guard` group gained `MultiEdit|NotebookEdit` so the hook is actually invoked for them.
+- `kit/test/test-kit-protection.js` gained a red-then-green scenario per demonstrated input (criteria 4-6): each is
+  denied unconfirmed and allowed after `bd-store-guard-confirm.js "kit edit"`, mirroring the existing criteria 2/3
+  shape. 37/37 scenarios pass; the full kit suite (`node kit/test/run-all.js`) passes except a `test-bead-workspace.js`
+  flake (Windows worktree-removal timing under load, unrelated -- 32/32 when run alone) pre-existing before this bead.
+
+**Not done.** `kit/settings.fragment.json`'s matcher change does not, by itself, reach an already-installed
+`.claude/settings.json`: `scripts/kit/install.js`'s `mergeHooks` skips a hook whose `command` string is already
+registered for that event, regardless of matcher, so re-running the installer on a repo that already has the old
+`bd-claim-guard` entry leaves its matcher unchanged. This repo's own `.claude/kit/**` and `.claude/settings.json`
+are themselves such an already-installed copy, and were deliberately left unsynced here: editing either is exactly
+what the kit's own self-protection (correctly) denies a headless session confirmation for. Filed as follow-up: the
+installer needs to re-merge an existing command's matcher, not just its presence, before `.claude/kit` here (and
+other installed repos) actually get the fix.
