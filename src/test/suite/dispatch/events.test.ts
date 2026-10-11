@@ -1,0 +1,148 @@
+import * as assert from 'assert';
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { BdBackend, execBd } from '../../../backend/bdBackend';
+import { BeadComment } from '../../../backend/types';
+import { BeadEvent, EVENT_PREFIX, EventLog, eventsFromComments, formatEvent, parseEvent } from '../../../dispatch/events';
+
+const AT = '2026-10-11T20:00:00.000Z';
+
+const EVERY_KIND: BeadEvent[] = [
+  { kind: 'verb', name: 'merge', prompted: true },
+  { kind: 'reconcile', rule: 'verify-lost-session' },
+  { kind: 'verify', attempt: 2, passed: false, failed: ['npm test', 'lint'] },
+  { kind: 'state', to: 'needs-merge' },
+  { kind: 'state', to: 'failed' },
+  { kind: 'state', to: 'needs-input' },
+  { kind: 'state', to: 'merged' },
+];
+
+suite('bead events (bw-vayz.1)', () => {
+  test('formatEvent is the prefix plus one line of versioned JSON, and parseEvent reads it back', () => {
+    for (const event of EVERY_KIND) {
+      const text = formatEvent(event, AT);
+      assert.ok(text.startsWith(EVENT_PREFIX), text);
+      assert.ok(!text.includes('\n'), 'single line');
+      const body = JSON.parse(text.slice(EVENT_PREFIX.length));
+      assert.strictEqual(body.v, 1);
+      assert.strictEqual(body.at, AT);
+      assert.strictEqual(body.kind, event.kind);
+      assert.deepStrictEqual(parseEvent(text), { ...event, v: 1, at: AT });
+    }
+  });
+
+  test('parseEvent ignores ordinary comments, malformed JSON, unknown versions and unknown kinds', () => {
+    for (const text of ['hello', '', `${EVENT_PREFIX}{nope`, `${EVENT_PREFIX}{"v":2,"at":"${AT}","kind":"verb","name":"x","prompted":true}`, `${EVENT_PREFIX}{"v":1,"at":"${AT}","kind":"bogus"}`, `${EVENT_PREFIX}[1]`]) {
+      assert.strictEqual(parseEvent(text), undefined, text);
+    }
+  });
+
+  test('eventsFromComments keeps only events, in comment order', () => {
+    const comments: BeadComment[] = [
+      { text: 'a human note' },
+      { text: formatEvent(EVERY_KIND[0], AT) },
+      { text: `${EVENT_PREFIX}garbage` },
+      { text: formatEvent(EVERY_KIND[3], AT) },
+    ];
+    assert.deepStrictEqual(
+      eventsFromComments(comments).map((e) => e.kind),
+      ['verb', 'state'],
+    );
+  });
+
+  test('EventLog.record writes one comment per event', async () => {
+    const written: { id: string; text: string }[] = [];
+    const log = new EventLog({ addComment: async (id, text) => void written.push({ id, text }) }, { log: () => {}, now: () => Date.parse(AT) });
+    await log.record('bw-a', EVERY_KIND[2]);
+    assert.strictEqual(written.length, 1);
+    assert.strictEqual(written[0].id, 'bw-a');
+    assert.deepStrictEqual(parseEvent(written[0].text), { ...EVERY_KIND[2], v: 1, at: AT });
+  });
+
+  test('a failing comment writer neither throws nor changes the recorded action, and the failure is logged', async () => {
+    const lines: string[] = [];
+    const log = new EventLog(
+      {
+        addComment: async () => {
+          throw new Error('bd is down');
+        },
+      },
+      { log: (l) => lines.push(l), now: () => Date.parse(AT) },
+    );
+    const action = async () => {
+      const result = { merged: true };
+      await log.record('bw-a', { kind: 'state', to: 'merged' });
+      return result;
+    };
+    assert.deepStrictEqual(await action(), { merged: true });
+    assert.strictEqual(lines.length, 1);
+    assert.ok(lines[0].includes('bw-a') && lines[0].includes('bd is down'), lines[0]);
+  });
+
+  test('a synchronous throw from the writer is also contained', async () => {
+    const lines: string[] = [];
+    const log = new EventLog(
+      {
+        addComment: () => {
+          throw new Error('sync boom');
+        },
+      },
+      { log: (l) => lines.push(l), now: () => 0 },
+    );
+    await log.record('bw-a', { kind: 'state', to: 'failed' });
+    assert.strictEqual(lines.length, 1);
+  });
+});
+
+const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
+
+function bdInstalled(): boolean {
+  try {
+    execFileSync('bd', ['--version'], { shell: process.platform === 'win32', stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+suite('bead events against real bd (bw-vayz.1)', function () {
+  this.timeout(120000);
+  let dir = '';
+  let backend: BdBackend;
+
+  suiteSetup(async function () {
+    if (!bdInstalled()) {
+      console.log('SKIPPED: bd is not installed, so the real-bd events test cannot run');
+      this.skip();
+    }
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-events-'));
+    const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    execFileSync('git', ['init', '-q', '.'], opts);
+    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    backend = new BdBackend(dir, execBd, async () => ENV);
+  });
+
+  suiteTeardown(() => {
+    if (dir) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch {
+        // Windows can keep the embedded store's files locked a moment.
+      }
+    }
+  });
+
+  test('one event of each kind is written as a comment and read back through bd comments --json, parsed by the same module', async () => {
+    const bead = await backend.create({ title: 'events', priority: 2, issueType: 'task' });
+    const log = new EventLog(backend, { log: (l) => assert.fail(`unexpected failure: ${l}`), now: () => Date.parse(AT) });
+    await backend.addComment(bead.id, 'a human note between events');
+    for (const event of EVERY_KIND) {
+      await log.record(bead.id, event);
+    }
+    const comments = await backend.comments(bead.id);
+    assert.strictEqual(comments.length, EVERY_KIND.length + 1);
+    assert.deepStrictEqual(eventsFromComments(comments), EVERY_KIND.map((e) => ({ ...e, v: 1, at: AT })));
+  });
+});

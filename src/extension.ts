@@ -9,6 +9,7 @@ import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from
 import { checkStore, detectStorageProfile, ensureReady, setDoltPassword, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
+import { EventLog } from './dispatch/events';
 import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
@@ -214,6 +215,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
   const output = vscode.window.createOutputChannel('Beadweaver', { log: true });
   context.subscriptions.push(output);
+  // The cockpit event log (events.ts, bw-vayz.1): `events.record(id, event)` never rejects, so a call site just awaits (or voids) it.
+  // Resolved per call against the real backend, since the workspace folder can change after activation.
+  const events = new EventLog(
+    { addComment: async (id, text) => void (await getRealBackend()?.addComment(id, text)) },
+    { log: (line) => output.info(line), now: () => Date.now() },
+  );
+  void events; // Consumers land in bw-vayz.2 (human verbs) and bw-vayz.3 (system events).
   // One session end per bead at a time, whichever path starts it: the terminal exit, Hand back to system, the reconciler.
   const endGuard = new InFlightGuard((line) => output.info(line));
   // A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running).

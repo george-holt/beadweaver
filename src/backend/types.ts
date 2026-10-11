@@ -29,6 +29,14 @@ export interface Issue {
   dependencies: Dependency[];
 }
 
+/** One bead comment (`bd comments <id> --json`). Only `text` is guaranteed. */
+export interface BeadComment {
+  id?: string;
+  author?: string;
+  text: string;
+  createdAt?: string;
+}
+
 /** What views depend on; the bd CLI adapter is its first implementation. */
 export interface IssueBackend {
   list(): Promise<Issue[]>;
@@ -55,6 +63,10 @@ export interface IssueBackend {
   /** Appends free text to the bead's notes; the text travels on stdin, so any characters are safe. */
   appendNotes(id: string, text: string): Promise<void>;
   close(id: string, reason: string): Promise<void>;
+  /** Appends one comment (append-only, unlike metadata); the text travels on stdin and resolves once bd's echo carries it. */
+  addComment(id: string, text: string): Promise<void>;
+  /** The bead's comments, oldest first as bd lists them. */
+  comments(id: string): Promise<BeadComment[]>;
 }
 
 export type BackendErrorKind =

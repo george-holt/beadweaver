@@ -724,6 +724,29 @@ close, closes it citing that commit. A merge made *outside* the queue (a fast-fo
 branch) is still detected by reachability and, unless the bead was `dispatch-needs-merge`, flagged
 "merged, unverified" as before. Wired in `extension.ts`: every snapshot change runs the watcher, then the queue.
 
+## Event log (bw-vayz.1)
+
+What the cockpit does to a bead is stamped as **bead comments**, one event per comment, so a report
+(epic bw-vayz) can count human touches, stuck events and attempts per landed bead. Comments rather
+than metadata because they are append-only (no lost update between two writers) and metadata is
+overwritten per verify and stripped at close (bw-wcph).
+
+- **Prefix:** `bw-event ` (with the trailing space), then single-line JSON. A comment without the prefix,
+  with unparseable JSON, a `v` other than 1, or an unknown `kind` is not an event and readers skip it.
+- **Version:** `v: 1`. Every field below is always present; an additive change keeps `v`, anything else bumps it.
+- **Common fields:** `v` (number), `at` (ISO-8601 UTC instant the event was recorded), `kind`.
+- **Kinds:**
+  - `verb`: `name` (the human verb, e.g. `merge`, `relaunch`), `prompted` (boolean: the bead was in Needs You when it was used).
+  - `reconcile`: `rule` (a `ReconcileKind` from reconcile.ts: the repair the reconciler applied).
+  - `verify`: `attempt` (number, 1-based), `passed` (boolean), `failed` (names of the failed checks, empty when passed).
+  - `state`: `to`, one of `needs-merge`, `failed`, `needs-input`, `merged`.
+- **Writer:** `EventLog.record(id, event)` in src/dispatch/events.ts, built once in src/extension.ts. It never
+  rejects or throws: a failed comment write is logged to the Beadweaver output channel and the action it
+  records proceeds unchanged. Call sites await it (or `void` it) and need no try/catch.
+- **Reader:** `eventsFromComments(await backend.comments(id))`; `parseEvent` / `formatEvent` are the only codec.
+  Backend: `IssueBackend.addComment` (`bd comments add <id> -f - --json`, text on stdin) and `comments`
+  (`bd comments <id> --json`).
+
 ## Hooks and the existing claim conventions
 
 The bead-workflow kit (`kit/` in this repo, installed per repo into `.claude/kit/` by `scripts/kit/install.js`; formerly the author's global `~/.claude/hooks/`, bw-rcxh) stamps and enforces its own

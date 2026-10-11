@@ -386,6 +386,22 @@ ${text}` }));
       await assert.rejects(new BdBackend(workspace(), r.run).appendNotes('bw-1', 'answer'), (e: BackendError) => e.kind === 'bad-output');
     });
 
+    test('addComment sends the text on stdin via bd comments add -f - and checks the echo carries it (bw-vayz.1)', async () => {
+      const text = 'bw-event {"v":1} & %PATH%';
+      const r = recorder(JSON.stringify({ id: 'c1', issue_id: 'bw-1', text }));
+      await new BdBackend(workspace(), r.run).addComment('bw-1', text);
+      assert.deepStrictEqual(r.calls[0].args, ['comments', 'add', 'bw-1', '-f', '-', '--json']);
+      assert.strictEqual(r.calls[0].stdin, text);
+      await assert.rejects(new BdBackend(workspace(), recorder(JSON.stringify({ text: 'other' })).run).addComment('bw-1', text), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    test('comments runs bd comments <id> --json and maps each row (bw-vayz.1)', async () => {
+      const r = recorder(JSON.stringify([{ id: 'c1', issue_id: 'bw-1', author: 'me', text: 'one', created_at: '2026-10-11T19:48:38Z' }, { text: 'two' }]));
+      const got = await new BdBackend(workspace(), r.run).comments('bw-1');
+      assert.deepStrictEqual(r.calls[0].args, ['comments', 'bw-1', '--json']);
+      assert.deepStrictEqual(got, [{ id: 'c1', author: 'me', text: 'one', createdAt: '2026-10-11T19:48:38Z' }, { text: 'two' }]);
+    });
+
     test('bd exiting 0 with [] (unknown id) is command-failed', async () => {
       const r = recorder('[]');
       await assert.rejects(new BdBackend(workspace(), r.run).setStatus('bw-9', 'open'), (e: BackendError) => e.kind === 'command-failed');

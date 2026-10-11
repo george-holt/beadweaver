@@ -299,8 +299,28 @@ suite('snapshotBackend', () => {
       setPriority: async () => {},
       appendNotes: async () => {},
       close: async () => {},
+      addComment: async (id: string, text: string) => void calls.push(`addComment ${id} ${text}`),
+      comments: async (id: string) => {
+        calls.push(`comments ${id}`);
+        return [{ text: 'c' }];
+      },
     };
   }
+
+  test('addComment and comments go straight to the real backend (no snapshot refresh delays an event)', async () => {
+    const reader = new FakeReader([issue('a')], []);
+    const source = new SnapshotSource(() => reader, TIMING);
+    try {
+      const real = fakeBackend();
+      const b = snapshotBackend(source, real)!;
+      await b.addComment('a', 't');
+      assert.deepStrictEqual(await b.comments('a'), [{ text: 'c' }]);
+      assert.deepStrictEqual(real.calls, ['addComment a t', 'comments a']);
+      assert.strictEqual(reader.listCalls, 0);
+    } finally {
+      source.dispose();
+    }
+  });
 
   test('list, ready and show of a snapshot bead come from the snapshot, not the backend', async () => {
     const reader = new FakeReader([issue('a')], [issue('r')]);

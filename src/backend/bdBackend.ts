@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { classifyBdFailure } from './storageProfile';
-import { BackendError, CreateIssueInput, Issue, IssueBackend } from './types';
+import { BackendError, BeadComment, CreateIssueInput, Issue, IssueBackend } from './types';
 
 /** cmd.exe's exit code for an unknown command. */
 const WINDOWS_COMMAND_NOT_FOUND = 9009;
@@ -202,6 +202,26 @@ export class BdBackend implements IssueBackend {
     inert(INERT_ID, 'issue id', id);
     const result = await this.write(['note', id, '--stdin', '--json'], text, true);
     this.expect(result, 'note', (r) => typeof r.notes === 'string' && r.notes.endsWith(text));
+  }
+
+  async addComment(id: string, text: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    const result = await this.write(['comments', 'add', id, '-f', '-', '--json'], text, true);
+    this.expect(result, 'comments add', (r) => r.text === text);
+  }
+
+  async comments(id: string): Promise<BeadComment[]> {
+    inert(INERT_ID, 'issue id', id);
+    const rows = await this.exec(['comments', id, '--json']);
+    return rows.map((row) => {
+      const r = row as Record<string, unknown>;
+      return {
+        ...(typeof r.id === 'string' ? { id: r.id } : {}),
+        ...(typeof r.author === 'string' ? { author: r.author } : {}),
+        text: typeof r.text === 'string' ? r.text : '',
+        ...(typeof r.created_at === 'string' ? { createdAt: r.created_at } : {}),
+      };
+    });
   }
 
   async close(id: string, reason: string): Promise<void> {
