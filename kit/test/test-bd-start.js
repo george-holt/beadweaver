@@ -161,6 +161,31 @@ function main() {
       assert.ok(/closed/i.test(r.out), r.out);
     });
 
+    const kitConfig = path.join(sandbox, '.claude', 'kit', 'config.json');
+    record('5b. the kit config key submit:true makes the printed ending Submit (bw-rdcs.20)', () => {
+      fs.mkdirSync(path.dirname(kitConfig), { recursive: true });
+      fs.writeFileSync(kitConfig, JSON.stringify({ submit: true }));
+      const id = createBead('Submit ending');
+      const r = start('s6', id);
+      assert.strictEqual(r.code, 0, r.out);
+      assert.match(r.out, /Ending for this repo: Submit/, r.out);
+      assert.match(r.out, /bd-submit\.js/, r.out);
+      assert.doesNotMatch(r.out, /bd-merge\.js/, r.out);
+    });
+
+    record('5c. with the key absent (or not true) the printed ending is bd-merge.js', () => {
+      for (const config of [null, { submit: false }, { submit: 'true' }]) {
+        if (config === null) fs.rmSync(kitConfig, { force: true });
+        else fs.writeFileSync(kitConfig, JSON.stringify(config));
+        const id = createBead('Merge ending');
+        const r = start(`s7-${id}`, id);
+        assert.strictEqual(r.code, 0, r.out);
+        assert.match(r.out, /Ending for this repo: Merge/, r.out);
+        assert.match(r.out, /bd-merge\.js/, r.out);
+        assert.doesNotMatch(r.out, /bd-submit\.js/, r.out);
+      }
+    });
+
     record('6. no id and nothing ready: clear message, claims nothing', () => {
       const open = JSON.parse(runBd(['list', '--status=open', '--json'], { cwd: sandbox }).out);
       for (const b of open) runBd(['close', b.id, '--reason=test'], { cwd: sandbox });

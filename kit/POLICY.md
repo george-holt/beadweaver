@@ -48,6 +48,8 @@ This writes the checkpoint into the Bead and clears session ownership in one cal
 
 Only after a real release like this should the Bead stay open at session end. Do not close a Bead early just to satisfy the hook — release it instead.
 
+**Submit** is the other legitimate way to end a session that still owns a Bead, for *finished* work in a repo that opts in with `"submit": true` in `.claude/kit/config.json`: `node .claude/kit/hooks/bd-submit.js <bead-id> <handoff.json|->`, run from the Bead's worktree as the session's last command. It validates the handoff with the same rules as Beadweaver's `scripts/dispatch/handoff.js` (`hooks/lib/handoff.js` is the one implementation), accepts only outcome `done`, refuses unless this session owns the Bead, the worktree is clean and the branch has commits beyond `master`/`main`, then writes the handoff, adds `dispatch-submitted`, removes `dispatch-human`, clears the session tag and reads it all back; it writes nothing if any check fails. The session does not merge, push or close: the system verifies the Bead and queues it for the human's merge. Blocked work still releases; a Bead with no branch commits closes directly. `bd-start.js` prints which ending the repo's config selects. Like every kit wrapper it keys ownership on the bare session id.
+
 After compaction or resume, a global `SessionStart` hook (`.claude/kit/hooks/bd-session-recover.js`) looks up this session's owned Bead (same tag) and injects its id, acceptance criteria, and last checkpoint notes — a pointer back to durable state, not a generated summary. Reconstruct actual context from `bd show <id>`, `git status`/`git diff`, and the project's design/decision docs, not from memory of the pre-compaction conversation.
 
 #### Multi-repo worktree isolation

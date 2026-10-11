@@ -264,3 +264,20 @@ test('a [review] criterion naming a command still needs check on its met entry',
   assert.ok(validateHandoff(rgood(), ac).some((e) => /check/.test(e)));
   assert.deepStrictEqual(validateHandoff(rgood({ check: { command: 'npm run demo', exit: 0 } }), ac), []);
 });
+
+test('handoff.js and the kit share one validator, so Submit and a dispatched session cannot disagree (bw-rdcs.20)', () => {
+  const shared = require('../../kit/hooks/lib/handoff.js');
+  const script = require('./handoff.js');
+  for (const name of ['validateHandoff', 'branchErrors', 'inspectBranch', 'metadataArgs', 'criteriaOf', 'reviewCriteriaOf']) {
+    assert.strictEqual(script[name], shared[name], name);
+  }
+  assert.strictEqual(script.CONTRACT, shared.CONTRACT);
+});
+
+test('the vsix keeps the shared validator handoff.js requires: kit/** is ignored, then kit/hooks/lib/handoff.js is un-ignored (bw-rdcs.20)', () => {
+  const lines = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', '.vscodeignore'), 'utf8').split(/\r?\n/);
+  const ignored = lines.indexOf('kit/**');
+  const kept = lines.indexOf('!kit/hooks/lib/handoff.js');
+  assert.ok(ignored >= 0 && kept > ignored, `kit/** at ${ignored}, un-ignore at ${kept}`);
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'handoff.js'), 'utf8'), /require\('\.\.\/\.\.\/kit\/hooks\/lib\/handoff\.js'\)/);
+});

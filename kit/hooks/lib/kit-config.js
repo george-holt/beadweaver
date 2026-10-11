@@ -7,6 +7,9 @@
  *   dispatchHumanLabel  true makes a manual claim add dispatch-human (lib/dispatch-label.js); absent = off.
  *   decisions           {log, archive[], maxEntries} -- decision-record settings (bw-tvqe.2); see decisionsConfig.
  *   components          [{name, spec, paths[]}] -- design page per source area; see componentsConfig.
+ *   submit             true makes /bead end a bead with bd-submit.js, handing it to the system (bw-rdcs.20); absent or
+ *                       anything else keeps the bd-merge.js ending. Opt-in because a repo without Beadweaver has
+ *                       nothing that verifies a submitted bead.
  * A missing, unreadable or non-object file is {} -- the kit enforces nothing it was not told to.
  */
 
@@ -64,4 +67,9 @@ function componentsConfig(config) {
   });
 }
 
-module.exports = { readKitConfig, decisionsConfig, componentsConfig };
+/** The ending /bead shows in "Before closing": 'submit' only for `submit: true`, else 'merge' (bw-rdcs.20). */
+function endingFor(cwd) {
+  return readKitConfig(cwd).submit === true ? 'submit' : 'merge';
+}
+
+module.exports = { readKitConfig, decisionsConfig, componentsConfig, endingFor };

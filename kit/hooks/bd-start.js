@@ -23,6 +23,7 @@
 const { execFileSync } = require('child_process');
 const path = require('path');
 const { runBd, showBead } = require('./lib/bd-common');
+const { endingFor } = require('./lib/kit-config');
 
 // Containers, not claimable work: the /bead rule is to ask the human which child they meant.
 const CONTAINER_TYPES = new Set(['epic', 'decision']);
@@ -43,6 +44,18 @@ function claim(id, flags, cwd) {
   } catch (e) {
     return `${e.stdout || ''}${e.stderr || ''}`.trim() || e.message;
   }
+}
+
+/** The ending this repo's kit config selects for /bead's "Before closing" (bw-rdcs.20). */
+function endingLine(cwd) {
+  if (endingFor(cwd) === 'submit') {
+    return (
+      'Ending for this repo: Submit. When the bead is finished, write the handoff JSON (outside the worktree) and run ' +
+      '`node .claude/kit/hooks/bd-submit.js <bead-id> <handoff.json>` from the bead\'s worktree as your last command; ' +
+      'do not merge or push. A bead with no branch commits closes directly; a blocked one is released.'
+    );
+  }
+  return 'Ending for this repo: Merge. When the bead is finished, merge it with `node .claude/kit/hooks/bd-merge.js <bead-id>`, then close it.';
 }
 
 function main() {
@@ -79,13 +92,15 @@ function main() {
     // Unknown id etc.: let bd-claim.js produce the real error below.
   }
 
-  lines.push('', claim(id, flags, cwd));
+  const claimText = claim(id, flags, cwd);
+  lines.push('', claimText);
 
   try {
     lines.push('', runBd(['show', id, '-C', cwd]).out.trim());
   } catch (e) {
     lines.push('', `Could not show ${id}: ${e.message}`);
   }
+  if (/^Claimed /m.test(claimText)) lines.push('', endingLine(cwd));
   console.log(lines.join('\n'));
 }
 

@@ -19,6 +19,8 @@ tsconfig.json
 webview/**
 scripts/**
 !scripts/dispatch/handoff.js
+kit/**
+!kit/hooks/lib/handoff.js
 !scripts/dispatch/permission-server.js
 **/*.map
 *.vsix

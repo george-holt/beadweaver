@@ -174,6 +174,27 @@ session slot (the Lifecycle table's second exception to "set only by the dispatc
   dispatched one (the merge queue needs no sling record): squash-merged, `merged_commit` recorded, closed —
   with no `dispatch_sling` or `dispatch_session` on the bead.
 
+### Running Submit (bw-rdcs.20)
+
+A manual `/bead` session in a repo whose kit config sets `"submit": true` ends with
+`node .claude/kit/hooks/bd-submit.js <bead-id> <handoff.json|->`, run from the bead's worktree as its last
+command, instead of `bd-merge.js`. It is the "finished" counterpart of `bd-session-release.js`:
+
+- **Accepts only outcome `done`.** A blocked session releases; needs-input goes to the human, who is present.
+- **Refuses, writing nothing,** unless this session owns the bead (`claude_session_id`), the handoff passes the
+  same validator `scripts/dispatch/handoff.js` uses (one implementation, `kit/hooks/lib/handoff.js`, so the
+  two cannot disagree; the kit is tracked and so present in every bead worktree, a vsix path is not), the cwd
+  is the bead's worktree, the worktree is clean and the branch has commits beyond `master`/`main`. A bead with
+  no branch commits closes directly.
+- **Writes** the handoff keys and `handoff_at`, adds `dispatch-submitted`, and only then removes
+  `dispatch-human` and clears `claude_session_id` (add before remove: the bead never shows neither label),
+  and reads all of it back. The bead stays `in_progress`; the worktree and branch are kept.
+- **Opt-in per repo** because a repo without Beadweaver has nothing that verifies a submitted bead; absent
+  means today's `bd-merge.js` ending. `bd-start.js` prints the ending the key selects as the
+  "Ending for this repo" line, which `/bead`'s "Before closing" points at.
+- **Not subagent-aware yet:** the kit keys ownership on the bare session id, like every other kit wrapper
+  (the `<session>:<agent_id>` owner id exists only in the global `~/.claude` hooks).
+
 ## Inbox inputs
 
 Metadata Needs you reads ([architecture.md](architecture.md#attention-inbox-bw-dzsp-retired-bw-aujf)),
@@ -339,7 +360,9 @@ Written to the bead by the session's last step, for every outcome:
 | `handoff_at` | ISO UTC time `handoff.js` wrote the handoff. Stamped by the script (the session's JSON may not carry it) and covered by its read-back; the reconciler compares it with `dispatch_started_at`. `CONTRACT` stays 2: the script adds the key itself, so the session's input and `bw-dispatch.md` are unchanged ([decision](../decisions/process.md#handoff-freshness-stamps-2026-10-08-bw-rzuv2)) |
 
 **Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local
-`/bw-dispatch` command, `.claude/commands/bw-dispatch.md`). It validates, writes nothing unless the whole
+`/bw-dispatch` command, `.claude/commands/bw-dispatch.md`), or, for a manual `/bead` session, by the kit's
+`bd-submit.js` ([Submit](#running-submit-bw-rdcs20)); both validate with
+`kit/hooks/lib/handoff.js`. It validates, writes nothing unless the whole
 handoff is valid, then reads the keys back. Stored as `bd` metadata strings; `tests_touched` and
 `ac_evidence` are JSON arrays: `tests_touched` = `[{"test","reason"}]` (reason required),
 `ac_evidence` = `[{"criterion": N, "met": true|false, "evidence": "...", "attempt": {...}}]`, where
