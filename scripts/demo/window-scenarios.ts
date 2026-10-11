@@ -138,7 +138,7 @@ suite('S2 reconciler auto-verifies a session-lost bead with a fresh handoff (bw-
     workbench = await boot();
   });
 
-  test('S2 verify-lost-session applied once, bead ends awaiting merge', async function () {
+  test('S2 verify-lost-session applied once, bead ends ready to merge', async function () {
     const id = BEADS.lost;
     const before = show(id);
     assert.ok(before.labels.includes('dispatch-running'), 'staged as running');

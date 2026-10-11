@@ -60,7 +60,7 @@ suite('sessionNodes', () => {
       'bw-lost': 'Session lost',
       'bw-input': 'Needs input',
       'bw-fail': 'Failed',
-      'bw-merge': 'Awaiting merge',
+      'bw-merge': 'Ready to merge',
       'bw-yours': 'Yours',
       'bw-out': 'In progress outside the dispatcher',
     };
@@ -116,7 +116,7 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('viewOutput'), ['bw-run', 'bw-lost']);
   });
 
-  test('diff offers only beads awaiting merge; approve only drafts', () => {
+  test('diff offers only beads ready to merge; approve only drafts', () => {
     assert.deepStrictEqual(ids('diff'), ['bw-merge']);
     assert.deepStrictEqual(ids('approve'), ['bw-draft']);
   });

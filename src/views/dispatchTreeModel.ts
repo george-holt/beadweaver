@@ -32,7 +32,7 @@ export const STATE_PRESENTATION: Record<SessionState, { label: string } & Icon> 
   'session-lost': { label: 'Session lost', icon: 'debug-disconnect', color: 'charts.yellow' },
   'needs-input': { label: 'Needs input', icon: 'question', color: 'charts.yellow' },
   failed: { label: 'Failed', icon: 'error', color: 'errorForeground' },
-  'awaiting-merge': { label: 'Awaiting merge', icon: 'git-merge', color: 'charts.purple' },
+  'awaiting-merge': { label: 'Ready to merge', icon: 'git-merge', color: 'charts.purple' },
   yours: { label: 'Yours', icon: 'account' },
   outside: { label: 'In progress outside the dispatcher', icon: 'circle-outline', color: 'disabledForeground' },
 };

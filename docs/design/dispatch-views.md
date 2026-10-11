@@ -76,7 +76,7 @@ grammar:
 | `dispatch-running` | no | **Session lost** (blue hatch, attention border) | yes (label is the cap counter) | yes | Relaunch · View output · Hand back |
 | `dispatch-needs-input` | — | **Needs input** (hatch, attention border) | no | yes | Answer |
 | `dispatch-failed` | — | **Failed** (hatch, attention border) | no | yes | Open handoff · Take over · Hand back |
-| `dispatch-needs-merge` | — | **Awaiting merge** (hatch, attention border) | no | yes | Open diff |
+| `dispatch-needs-merge` | — | **Ready to merge** (hatch, attention border) | no | yes | Open diff |
 | `dispatch-human` | either | **Yours** (hatch; attention border once stale) | no | no (yes once stale) | Open terminal / worktree |
 | `in_progress`, no `dispatch-*` | — | **In progress outside the dispatcher** (hatch) | no | no | — (see C3) |
 

@@ -67,7 +67,7 @@ suite('approveIfDraft: Approve from a menu re-reads the bead first', () => {
 suite('diffIfAwaitingMerge: Open Diff from a menu re-reads the bead first', () => {
   const merge = (branch?: unknown) => bead('bw-m', ['dispatch-needs-merge'], branch === undefined ? {} : { git_branch: branch });
 
-  test('a bead awaiting merge gives the diff of the branch it records now', async () => {
+  test('a bead ready to merge gives the diff of the branch it records now', async () => {
     const { b } = backend([merge('bead/bw-m')]);
     const asked: string[] = [];
     const r = await diffIfAwaitingMerge(b, 'bw-m', async (br) => (asked.push(br), 'DIFF'));
@@ -75,13 +75,13 @@ suite('diffIfAwaitingMerge: Open Diff from a menu re-reads the bead first', () =
     assert.deepStrictEqual(asked, ['bead/bw-m']);
   });
 
-  test('a bead that is not awaiting merge is refused and no diff is read', async () => {
+  test('a bead that is not ready to merge is refused and no diff is read', async () => {
     const { b } = backend([bead('bw-m', ['dispatch-running'], { git_branch: 'bead/bw-m' })]);
     const r = await diffIfAwaitingMerge(b, 'bw-m', async () => assert.fail('must not read a diff'));
-    assert.deepStrictEqual(r, { ok: false, message: 'bw-m is not awaiting merge' });
+    assert.deepStrictEqual(r, { ok: false, message: 'bw-m is not ready to merge' });
   });
 
-  test('awaiting merge with no recorded branch is refused', async () => {
+  test('ready to merge with no recorded branch is refused', async () => {
     const { b } = backend([merge()]);
     assert.deepStrictEqual(await diffIfAwaitingMerge(b, 'bw-m', async () => 'x'), { ok: false, message: 'bw-m records no branch to diff' });
   });

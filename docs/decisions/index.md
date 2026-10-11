@@ -93,3 +93,4 @@ line here whenever you add an entry. The standing reference is
 - [Connect stays a terminal: a Claude Code tab cannot resume a worktree-recorded session (2026-10-11, bw-nekn)](product.md#connect-stays-a-terminal-a-claude-code-tab-cannot-resume-a-worktree-recorded-session-2026-10-11-bw-nekn)
 - [Permission asks and Input needed answers move into editor tabs too; no dispatched-session answer uses a quick pick or input box (2026-10-11, bw-wubr)](product.md#permission-asks-and-input-needed-answers-move-into-editor-tabs-too-no-dispatched-session-answer-uses-a-quick-pick-or-input-box-2026-10-11-bw-wubr)
 - [Decision logs merge with git's `union` driver (2026-10-11, bw-xxru)](process.md#decision-logs-merge-with-gits-union-driver-2026-10-11-bw-xxru)
+- [The dispatch-needs-merge state is called "Ready to merge" everywhere (2026-10-11, bw-vcua)](product.md#the-dispatch-needs-merge-state-is-called-ready-to-merge-everywhere-2026-10-11-bw-vcua)

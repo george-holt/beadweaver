@@ -89,8 +89,8 @@ the bead's worktree and file a handoff, as a real session would.
 
 ![After Merge: the merge toast "merged to main in <sha>" and the bead leaves the held list](screenshots/06-merged-and-closed.png)
 
-**What you can do:** when a session finishes and verifies, its bead appears under Needs you as
-"Ready to merge" and in the Dispatch panel as "Awaiting merge", with Merge, Merge…, Open diff and
+**What you can do:** when a session finishes and verifies, its bead appears under Needs you and in the Dispatch panel as
+"Ready to merge", with Merge, Merge…, Open diff and
 Send back… right there. Click **Merge**: the merge queue merges the branch into `main` and closes
 the bead (the capture reads the store afterwards: status `closed`, reason "Merged to main in <sha>
 by the merge queue"). The *merge watcher*, which closes a verified bead whose branch was merged

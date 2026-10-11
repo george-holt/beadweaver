@@ -271,7 +271,7 @@ suite('Dispatch Cockpit Demo Capture', function () {
   test('10-merge-auto-closes', async function () {
     this.timeout(420_000);
     // The scripted sessions hand off done, verify runs, and both beads wait on a human merge.
-    await waitFor('both slung beads awaiting merge', () => {
+    await waitFor('both slung beads ready to merge', () => {
       const m = idsWithLabel('dispatch-needs-merge');
       return slung.length === 2 && slung.every((id) => m.includes(id));
     }, 360_000);

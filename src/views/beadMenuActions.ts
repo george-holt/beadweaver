@@ -39,7 +39,7 @@ export async function approveIfDraft(backend: IssueBackend, id: string): Promise
   return { ok: true };
 }
 
-/** Open Diff from a menu: re-read the bead, and diff the branch it records now if it is still awaiting merge. */
+/** Open Diff from a menu: re-read the bead, and diff the branch it records now if it is still ready to merge. */
 export async function diffIfAwaitingMerge(
   backend: IssueBackend,
   id: string,
@@ -47,7 +47,7 @@ export async function diffIfAwaitingMerge(
 ): Promise<{ ok: true; branch: string; diff: string } | { ok: false; message: string }> {
   const issue = await backend.show(id);
   if (!(issue.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
-    return { ok: false, message: `${id} is not awaiting merge` };
+    return { ok: false, message: `${id} is not ready to merge` };
   }
   const branch = issue.metadata?.git_branch;
   if (typeof branch !== 'string' || branch.trim() === '') {

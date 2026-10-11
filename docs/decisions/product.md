@@ -2062,3 +2062,20 @@ permission ask from its Needs You entry (a pick list, then an input box for the 
 
 **Revisit if** users want to answer from the notification without opening a tab (a session grant there would need its
 prefixes shown somewhere first).
+
+## The dispatch-needs-merge state is called "Ready to merge" everywhere (2026-10-11, bw-vcua)
+
+Context: one state, two names. Needs You (`src/views/needsYouModel.ts`) and the graph (`src/views/dispatchGraphModel.ts`)
+said "Ready to merge"; the Dispatch tree (`dispatchTreeModel.ts`), the panel tile (`dispatchPanelModel.ts` `STATE_LABEL`),
+the Open diff and Merge… refusals, the empty Open diff picker and the stale-days setting description said "Awaiting merge",
+as did conventions.md, architecture.md and dispatch-views.md.
+
+Decided by the user: **Ready to merge**. It says what the human can do now, where "awaiting merge" only says the bead is
+waiting. Every user-visible string and the living spec pages now use it, and `src/test/suite/views/readyToMerge.test.ts`
+fails if "awaiting merge" reappears anywhere in `src/` (tests excepted) or `package.json`.
+
+Not renamed: the internal state id `awaiting-merge` (`DispatchState`, not shown to users; renaming it is churn across the
+model, views and tests), `docs/design/source/` (the frozen v2 design and rev-4 handoff), and earlier dated decision entries,
+which are history.
+
+**Revisit if** the state's meaning changes (e.g. merge stops needing a human), so that "ready" no longer describes it.

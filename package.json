@@ -350,7 +350,7 @@
           "type": "integer",
           "default": 5,
           "minimum": 1,
-          "description": "Days a held bead whose session is not live (session lost, needs input, failed, awaiting merge, yours) may sit untouched before it is marked stale."
+          "description": "Days a held bead whose session is not live (session lost, needs input, failed, ready to merge, yours) may sit untouched before it is marked stale."
         },
         "beadweaver.dispatch.waitAlertMinutes": {
           "type": "integer",

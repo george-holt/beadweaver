@@ -12,7 +12,7 @@ import { reviewCriteriaOf } from '../dispatch/verify';
 import { LABEL_NEEDS_MERGE } from '../dispatch/conventions';
 
 export interface MergeReviewDeps {
-  /** A fresh read of `id`; not ok when it is no longer awaiting merge. */
+  /** A fresh read of `id`; not ok when it is no longer ready to merge. */
   review(id: string): Promise<{ ok: true; reviewCount: number } | { ok: false; message: string }>;
   /** Open or focus the bead panel for `id`. */
   show(id: string): Promise<void>;
@@ -53,7 +53,7 @@ export async function reviewIfAwaitingMerge(
 ): Promise<{ ok: true; reviewCount: number } | { ok: false; message: string }> {
   const issue: Issue = await backend.show(id);
   if (!(issue.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
-    return { ok: false, message: `${id} is not awaiting merge` };
+    return { ok: false, message: `${id} is not ready to merge` };
   }
   return { ok: true, reviewCount: reviewCriteriaOf(issue.acceptanceCriteria).length };
 }

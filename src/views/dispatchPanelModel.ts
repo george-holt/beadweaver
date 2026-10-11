@@ -26,7 +26,7 @@ export const STATE_LABEL: Record<DispatchState, string> = {
   'session-lost': 'Session lost',
   'needs-input': 'Needs input',
   failed: 'Failed',
-  'awaiting-merge': 'Awaiting merge',
+  'awaiting-merge': 'Ready to merge',
   yours: 'Yours',
   outside: 'In progress outside the dispatcher',
   queued: 'Queued',

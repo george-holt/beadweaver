@@ -429,7 +429,7 @@ suite('verifyFinishedSession', () => {
     permissionFlags: () => '',
   });
 
-  test('chain: fail -> retry -> the resumed session fixes it -> awaiting merge, count 1 (bw-rdcs.5 AC1, AC4)', async () => {
+  test('chain: fail -> retry -> the resumed session fixes it -> ready to merge, count 1 (bw-rdcs.5 AC1, AC4)', async () => {
     const issue = doneBead();
     const started: string[] = [];
     await verifyFinishedSession('bw-x', backendOf(issue), () => failingWs, ['npm test']);

@@ -181,7 +181,7 @@ suite('deriveDispatch', () => {
     assert.strictEqual(deriveDispatch(snap(), { ...PREFS, cap: 1 }).ledger.free, 0);
   });
 
-  test('needs-you: session lost, failed, needs input, awaiting merge, stale yours, gate-label; each bead once', () => {
+  test('needs-you: session lost, failed, needs input, ready to merge, stale yours, gate-label; each bead once', () => {
     assert.deepStrictEqual(
       model.needsYou.map((n) => `${n.kind}:${n.id}`),
       ['session-lost:bw-lost', 'failed:bw-fail', 'needs-input:bw-input', 'awaiting-merge:bw-merge', 'stale:bw-yours', 'gate-label:bw-gate'],

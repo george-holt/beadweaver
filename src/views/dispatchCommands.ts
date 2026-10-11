@@ -21,9 +21,9 @@ export interface CommandDeps {
   refresh(): void;
   /** Approve `id` if a fresh read still shows it a draft (`approveDraft`). */
   approve(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
-  /** Show the diff of the branch `id` records now, if a fresh read still shows it awaiting merge (`diffBead`). */
+  /** Show the diff of the branch `id` records now, if a fresh read still shows it ready to merge (`diffBead`). */
   openDiff(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
-  /** A fresh read of `id`; not ok when it is no longer awaiting merge (`mergeReviewBead`). */
+  /** A fresh read of `id`; not ok when it is no longer ready to merge (`mergeReviewBead`). */
   reviewMerge(id: string): Promise<{ ok: true; reviewCount: number } | { ok: false; message: string }>;
   /** Open or focus the bead panel for reading (`mergeReviewBead`'s review step). */
   openBead(id: string): void;
@@ -87,7 +87,7 @@ const NOTHING: Record<CandidateKind, string> = {
   merge: 'No bead is ready to merge.',
   connect: 'No bead has a session to connect to.',
   viewOutput: 'No bead has a session whose output can be viewed.',
-  diff: 'No bead is awaiting merge.',
+  diff: 'No bead is ready to merge.',
   approve: 'No drafts to approve.',
   show: 'No beads.',
 };

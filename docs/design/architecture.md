@@ -359,7 +359,7 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   Ineligible beads are not listed; the old tab's ineligible half and "why this bead" line are gone with it.
 - **Sessions** lists held beads and unmanaged `in_progress` ones with their
   [§4.1 state](dispatch-views.md#41-held-states-two-handoff-vs-five-labels--session-built) (In session,
-  Session lost, Needs input, Failed, Awaiting merge, Yours, In progress outside the dispatcher), a
+  Session lost, Needs input, Failed, Ready to merge, Yours, In progress outside the dispatcher), a
   codicon and a `ThemeColor` per state, and "stale" when the bead has sat untouched
   `beadweaver.dispatch.staleAfterDays`. Order: state, then priority, then id.
 - **Commands**, each usable from the palette with no webview open (a ranked QuickPick over the model's
@@ -430,7 +430,7 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   with inheritance, the gate strip (deps, label, criteria), the reason, the unblock path (Start now, In
   flight, Gated, Also blocked), and the action that names the fix, then Open details, which opens the bead tab. Fixes by state: In session → Attach (only with a registered session terminal, bw-zfkb.5) and View output (never Connect…: Connect is refused while the session is live); Session lost →
   Relaunch, View output, Connect…, Set aside…; Needs input → Answer questions…, Take over, Connect…, Set aside…; Failed → Open handoff, Answer
-  questions…, Take over, Connect…, Set aside…; Awaiting merge → Merge, Merge…, Open diff, Send back…, Take over, Connect…, Set aside…; Yours → Hand back to system, Open terminal, Set aside…; eligible → Sling now; gated → Write acceptance criteria or
+  questions…, Take over, Connect…, Set aside…; Ready to merge → Merge, Merge…, Open diff, Send back…, Take over, Connect…, Set aside…; Yours → Hand back to system, Open terminal, Set aside…; eligible → Sling now; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
 - **Width:** two columns (epic list, centre); one below about 1100 px, where the epic list becomes a dropdown
   (bw-pqcq; see [dispatch-views.md §5](dispatch-views.md#5-design-level-adjustments-for-vs-code)).
