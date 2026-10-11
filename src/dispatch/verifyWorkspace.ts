@@ -145,7 +145,8 @@ function killTree(pid: number | undefined): void {
   }
 }
 
-function runCommand(command: string, cwd: string, timeoutMs: number): Promise<{ exitCode: number; output: string }> {
+/** Also used directly by the batch merge queue (bw-bqxx) to run its once-per-batch check. */
+export function runCommand(command: string, cwd: string, timeoutMs: number): Promise<{ exitCode: number; output: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, { cwd, shell: true, windowsHide: true, detached: process.platform !== 'win32' });
     let output = '';
@@ -177,8 +178,11 @@ command timed out after ${timeoutMs} ms and was killed` }
   });
 }
 
-/** The first non-empty `node_modules` among the worktree's top level and the repo's main checkout. */
-async function dependencyDir(worktree: string): Promise<string | undefined> {
+/**
+ * The first non-empty `node_modules` among the worktree's top level and the repo's main checkout.
+ * Also used by the batch merge queue (bw-bqxx) to link dependencies into its staging checkout.
+ */
+export async function dependencyDir(worktree: string): Promise<string | undefined> {
   const tops = [(await git(worktree, ['rev-parse', '--show-toplevel'])).trim()];
   try {
     const common = (await git(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();

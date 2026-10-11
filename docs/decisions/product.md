@@ -2131,3 +2131,35 @@ warning — rejected, since the push attempt itself is pointless work, not just 
 
 Revisit if: a workspace legitimately wants to know its bead branches aren't being backed up anywhere (a different,
 opt-in signal, not a per-session-exit warning).
+## Batch merge queue built and tested, not wired in (2026-10-11, bw-bqxx)
+
+The bead's own text called this "later... not needed while merges run one at a time" — still true of the live queue
+(`mergeQueue.ts` processes `dispatch-merging` beads strictly one at a time) — so a first pass handed it back `blocked`,
+quoting that precondition. The human's answer was "try again," so it was built: a standalone `MergeBatch`
+(`src/dispatch/mergeBatch.ts`), not wired into `extension.ts` in place of `MergeQueue`. Nothing today drives several
+beads into `dispatch-merging` at once, so flipping the live queue over has no observable effect yet and stays a
+separate, later decision; this bead's job was to prove the mechanism against a scratch repo (AC3).
+
+**Shape.** Each candidate first passes the cheap per-bead checks — handoff, acceptance, rebase onto main,
+test-integrity — via `checkBead` with a new `skipRerun` option (`verify.ts`) that holds back just the expensive
+build/test step. Survivors are squash-merged onto one chain in a single temporary worktree and the configured
+commands run **once** against the chain's tip (AC1): on pass, the whole chain lands as one push, each bead keeping
+its own squash commit as `merged_commit`. On failure, `resolve()` bisects: it retests shrinking sub-chains, a passing
+sub-chain becomes the base for the next, and a subset with no bad bead in it always passes its first check — so one
+bad bead among `n` costs about `2*log2(n)+1` checks (worse than one-per-bead for a very small batch, far fewer once
+the batch is large) and ends up isolated while everyone else merges (AC2). A squash that conflicts with the batch
+(not a test failure) excludes that bead immediately, the same way a rebase conflict already excludes a bead from the
+live queue.
+
+**Reused, not duplicated.** `dependencyDir` and `runCommand` (`verifyWorkspace.ts`) are now exported so the batch's
+own staging checkout links `node_modules` and runs commands the same way the single-bead path does; the git side
+(squash, push, move local main, cleanup) is real, not ported/mocked, matching `mergeGit.ts`'s own choice — only the
+`backend` (bd) is faked in tests, consistent with `mergeQueue.test.ts`.
+
+**Tests** (`mergeBatch.test.ts`, scratch repo + local bare origin, same harness as `mergeQueue.test.ts`): the batch
+command runs once for three beads, not three times; an 8-bead batch with one bad bead isolates it in fewer than 8
+checks while the other 7 land; a bead failing its cheap checks, and a bead whose squash conflicts with another bead
+in the batch, are each excluded without blocking the rest; beads without `dispatch-merging` are left alone.
+
+Revisit if: the live queue is actually asked to batch several beads per check (the original trigger this bead named)
+— then `extension.ts` swaps `MergeQueue` for `MergeBatch`, or the two are merged into one class.

@@ -43,6 +43,9 @@ export interface VerifyWorkspace {
 export interface VerifyOptions {
   /** The configured build and test commands (`beadweaver.lite.verifyCommands`). */
   commands: readonly string[];
+  /** Skip the rerun (build/test) check, keeping handoff, acceptance and test-integrity. The batch
+   * merge queue (bw-bqxx) uses this to filter beads before running the rerun once for the whole batch. */
+  skipRerun?: boolean;
 }
 
 export interface CommandRun {
@@ -306,7 +309,9 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
       }
       // A branch that does not rebase has no combined result to check.
       if (prepared.ok) {
-        checks.push(await checkRerun(ws, opts.commands));
+        if (!opts.skipRerun) {
+          checks.push(await checkRerun(ws, opts.commands));
+        }
         checks.push(await checkIntegrity(ws, h));
       }
     } finally {

@@ -724,6 +724,23 @@ close, closes it citing that commit. A merge made *outside* the queue (a fast-fo
 branch) is still detected by reachability and, unless the bead was `dispatch-needs-merge`, flagged
 "merged, unverified" as before. Wired in `extension.ts`: every snapshot change runs the watcher, then the queue.
 
+#### Batch merge queue, staging branch with bisection (bw-bqxx) *(built, not wired in)*
+
+`MergeBatch` ([src/dispatch/mergeBatch.ts](../../src/dispatch/mergeBatch.ts)) checks several `dispatch-merging`
+beads together instead of one rerun per bead: each candidate first passes the cheap per-bead checks (handoff,
+acceptance, rebase onto main, test-integrity — `checkBead` with `skipRerun`), then the survivors are squash-merged
+onto one staging chain in a temporary worktree and the configured build/test commands run **once** against its tip.
+On pass the whole chain lands as one push, each bead keeping its own squash commit as `merged_commit`. On failure it
+bisects: a shrinking sub-chain is retested, a passing sub-chain becomes the base for the next, and a subset with no
+bad bead in it always passes its first check — so one bad bead among `n` costs about `2*log2(n)+1` checks and ends
+up `dispatch-failed` while everyone else merges. A squash conflicting with the chain (not a test failure) excludes
+that bead the same way a rebase conflict excludes one from the plain queue. Tested against a scratch repo + local
+bare origin, same harness as `mergeQueue.test.ts`.
+
+**Not wired into `extension.ts`.** The live queue still processes beads strictly one at a time, which is this
+bead's own stated precondition for not needing batching yet ([decision](../decisions/product.md#batch-merge-queue-built-and-tested-not-wired-in-2026-10-11-bw-bqxx)).
+Revisit if the live queue is actually asked to batch several beads per check.
+
 ## Event log (bw-vayz.1)
 
 What the cockpit does to a bead is stamped as **bead comments**, one event per comment, so a report
