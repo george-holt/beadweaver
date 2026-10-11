@@ -16,6 +16,15 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     }
   });
 
+  test('bw-tcpd: an interactive terminal session asks for auto mode and keeps the deny list and isolation', () => {
+    const flags = dispatchPermissionFlags([], undefined, undefined, [], 'C:/store/isolation.json', 'auto');
+    const r = rules(flags);
+    assert.strictEqual(r.mode, 'auto');
+    assert.ok(r.disallowed.includes('Bash(git push:*)') && r.disallowed.includes('PowerShell(git push:*)'));
+    assert.match(flags, /--setting-sources "project,local" --settings "C:\/store\/isolation\.json"/);
+    assert.strictEqual(rules(dispatchPermissionFlags([])).mode, 'manual');
+  });
+
   test('bw-qjxw.1 AC1: manual mode, never dontAsk (under dontAsk the prompt tool is never called)', () => {
     assert.strictEqual(rules(dispatchPermissionFlags([])).mode, 'manual');
     assert.strictEqual(rules(dispatchPermissionFlags([], undefined, CONFIG)).mode, 'manual');

@@ -162,9 +162,9 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   (read at each launch; bw-zfkb.2, [decision](../decisions/process.md#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb)):
   - `terminal` (the default): a **visible interactive terminal** named `bead <id>` in the worktree running
     `claude <permission flags> --session-id <uuid> "/bw-dispatch <id> <handoff path>"` (no `-p`). The flags are the
-    launcher's usual set asked for **without a session id**: `--permission-mode manual`, the deny list with PowerShell twins,
-    the isolation settings, and **no ask config or prompt tool**: a risky command is a dialog in that terminal, a routine one
-    runs ([measured in the spike](clean-install.md)). The session does not exit when `/bw-dispatch` finishes; its end is the handoff
+    launcher's usual set asked for **without a session id**: `--permission-mode auto` (bw-tcpd: the human overriding the
+    spike's `manual`), the deny list with PowerShell twins, the isolation settings, and **no ask config or prompt tool**: auto
+    mode's classifier decides and never asks the human ([measured in the spike](clean-install.md)); only the deny list is a hard stop. The session does not exit when `/bw-dispatch` finishes; its end is the handoff
     record ([Verify](#verify), bw-zfkb.3). This reverses bw-rdcs.2's no-terminal rule and bw-pcvv's headless ask design for
     dispatched sessions.
   - `background`: a **background process, no terminal and no window**: `claude -p <permission flags> --session-id <uuid> "/bw-dispatch <id>"`

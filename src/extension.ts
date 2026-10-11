@@ -315,7 +315,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const sessionPermissionFlags = (beadId: string, sessionId?: string): string => {
     const server = shippedPermissionServer();
     const isolation = isolationSettingsFile();
-    if (sessionId === undefined || server === undefined) {
+    if (sessionId === undefined) {
+      // An interactive terminal session (bw-tcpd): auto mode, asked for without a session id.
+      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands(), isolation, 'auto');
+    }
+    if (server === undefined) {
       return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands(), isolation);
     }
     const pipe = pipeOf(sessionId);

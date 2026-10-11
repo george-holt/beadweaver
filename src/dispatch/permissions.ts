@@ -79,12 +79,13 @@ export const ASK_TOOL = 'mcp__bw__approve';
  * has a `PowerShell(...)` twin, since the model may reach for either shell. Everything else is an ask: with
  * `askConfig` (the per-session MCP config, bw-qjxw.1) it goes through `mcp__bw__approve` to VS Code; without
  * one there is no prompt tool, so a headless session is refused and an interactive one asks in its terminal.
- * `manual`, not `dontAsk`: under `dontAsk` the prompt tool is never called (bw-pcvv E1). Build commands that are
+ * `mode` is `manual` for a headless session; an interactive terminal session passes `auto` (bw-tcpd, the human overriding
+ * bw-zfkb.1). The deny list applies in both. `manual`, not `dontAsk`: under `dontAsk` the prompt tool is never called (bw-pcvv E1). Build commands that are
  * not shell-inert are left out, i.e. asked, rather than quoted into the line. With `isolationSettings` (bw-ymry) the line ends
  * in `--setting-sources project,local --settings <file>`: user hooks, allow rules and CLAUDE.md stay out of the session, and a
  * non-variadic flag closes `--disallowedTools` before whatever follows (`--session-id`, `--resume`, the prompt).
  */
-export function dispatchPermissionFlags(buildCommands: string[], handoffScript?: string, askConfig?: string, allowedCommands: string[] = [], isolationSettings?: string): string {
+export function dispatchPermissionFlags(buildCommands: string[], handoffScript?: string, askConfig?: string, allowedCommands: string[] = [], isolationSettings?: string, mode: 'manual' | 'auto' = 'manual'): string {
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
   const handoff = handoffScript !== undefined && SCRIPT_PATH.test(handoffScript) ? [`Bash(node ${handoffScript}:*)`] : [];
   const build = [...DEFAULT_COMMANDS, ...buildCommands, ...allowedCommands].map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
@@ -99,7 +100,7 @@ export function dispatchPermissionFlags(buildCommands: string[], handoffScript?:
     }
     ask = ` --mcp-config "${askConfig}" --strict-mcp-config --permission-prompt-tool ${ASK_TOOL}`;
   }
-  return `--permission-mode manual --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${ask}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}`;
+  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${ask}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}`;
 }
 
 export function parseFlags(flags: string): ParsedFlags {

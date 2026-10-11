@@ -1470,3 +1470,13 @@ where the camera ended up.
 **Tests:** none added (a demo script, not product code); verified by five full runs of
 `npm run demo:dispatch-graph-v4` (`scripts/demo/run-dispatch-graph-v4-demo.js`,
 `scripts/demo/dispatch-graph-v4-walkthrough.ts`), the last three passing clean in both Light Modern and Dark Modern.
+
+## Terminal sessions launch in `auto` mode, reversing bw-zfkb.1 (2026-10-10, bw-tcpd)
+
+**Would reverse** [the bw-zfkb.1 choice of `manual`](#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb). The human asked for terminals to start in auto mode, with that entry's findings available (auto never prompts: `curl | bash` and writes outside the worktree ran silently).
+
+**Chosen:** `dispatchPermissionFlags` takes a `mode` (default `manual`); `sessionPermissionFlags` in src/extension.ts passes `auto` when asked without a session id, which is the terminal launch and the terminal resume. The headless `claude -p` path keeps `manual` with the ask prompt tool. The deny list (git push, git merge, bd close, with PowerShell twins) and the isolation settings are unchanged; the deny list was refused in every auto run of the spike.
+
+**Cost accepted:** no human-approval channel in terminal sessions; the classifier is the only gate beyond the deny list. An `autoMode.hard_deny` section in the isolation file (honoured under `--setting-sources project,local`, bw-dejk R5) is the lever if that proves too loose; not added here.
+
+**Tests:** permissions.test.ts "bw-tcpd" (red: tsc rejected the sixth argument; green: `npm test` 1293 passing).
