@@ -77,7 +77,7 @@ prints the workspace path.
 
 | Entry point | Scenario |
 |---|---|
-| `npm run demo:lite-v0`, `demo:ask`, `demo:beads-ui`, `demo:unattended`, `demo:review` | basic |
+| `npm run demo:lite-v0`, `demo:ask`, `demo:beads-ui`, `demo:unattended`, `demo:review`, `demo:terminal-sessions` | basic |
 | `npm run demo:verify-graph` | complex |
 | `npm run demo:reliability` | basic, plus one bead per failure case it creates (bw-qygp.2); ~20 minutes, writes `docs/demos/dispatcher-reliability/` (walkthrough, a screenshot per case, `recording.mp4` at window resolution). Headless dispatch with the scripted `claude` (`scripts/demo/fake-claude.js`, per-bead behaviour from `BW_FAKE_*`), the window's own `TEMP` |
 
@@ -247,6 +247,16 @@ rationale.
 `demo-shout` whose scripted session (`scripts/demo/fake-ask-session.js`, standing in for Claude Code only) asks
 through the real permission-prompt server. Output and the honest limits: [demos/ask-live/walkthrough.md](demos/ask-live/walkthrough.md)
 (epic bw-qjxw).
+
+## The terminal-sessions demo
+
+`npm run demo:terminal-sessions` (bw-zfkb.6) resets `bw-demo`, sets `beadweaver.lite.sessionMode` to `terminal`
+and slings `demo-shout` whose scripted session (`scripts/demo/fake-terminal-session.js`, standing in for the
+interactive `claude` process only) reads the launcher's real permission flags to run a routine command with no
+ask, have a risky one (`git push`) refused with no ask either, hand off, and wait for the real `/exit` the
+extension sends once the handoff is written, which it honours (its terminal then closes). Writes screenshots, a
+walkthrough and `recording.mp4` at window resolution:
+[demos/terminal-sessions/walkthrough.md](demos/terminal-sessions/walkthrough.md) (epic bw-zfkb).
 
 ## The unattended-verification demo
 
