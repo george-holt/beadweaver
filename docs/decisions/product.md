@@ -2017,3 +2017,28 @@ before its first ask for want of `--mcp-config`); the runner now pins `sessionMo
 
 **Revisit if** Claude Code exposes a way for an extension to render a running SDK/`-p` session's question in its own
 panel, or permission asks (bw-wubr) need a different surface than this form.
+
+## Connect stays a terminal: a Claude Code tab cannot resume a worktree-recorded session (2026-10-11, bw-nekn)
+
+**Question.** Could Connect… (`src/dispatch/launcher.ts` `connect`, today `claude --resume <session>` in a terminal in the
+bead's worktree) open the bead's session in a Claude Code editor tab instead? Claude Code 2.1.296 registers
+`claude-vscode.editor.open(sessionId, prompt, …)` and a `vscode://anthropic.claude-code/open?session=` handler.
+
+**Finding (static read of the 2.1.296 bundle, `~/.vscode/extensions/anthropic.claude-code-2.1.296-win32-x64`; full
+offsets in bw-nekn's notes).**
+- Transcripts are stored by the cwd the session started in: a dispatched session's lives under
+  `~/.claude/projects/<worktree slug>/`.
+- The Claude tab's host cwd and session-list scope are the **first workspace folder** (`workspaceFolders?.[0]?.uri.fsPath`),
+  and it lists sessions with `sessionListOptions(){return{dir:this.cwd,includeWorktrees:!1,…}}` (`extension.js`).
+- Opening a session id only resumes ids that list contains; otherwise the webview starts a fresh, empty conversation.
+  So with the main checkout open, `editor.open(<bead session>)` opens a blank chat, not the bead's session.
+- Even if it resumed, the tab runs tools in the workspace folder (not the worktree) and with its own permission handling,
+  without the launcher's `--disallowedTools`/`--permission-prompt-tool` (`src/dispatch/permissions.ts`).
+
+**Decision.** Won't do. Connect stays a terminal in the worktree. Alternatives considered and not adopted: adding the
+worktree as a workspace folder (the list uses only the first folder); running dispatched sessions in the main checkout
+(breaks worktree isolation); opening the worktree in a new VS Code window and letting the user pick the session from that
+window's Claude list (plausible, but a different design, and the `/open` URI cannot be aimed at that window).
+
+**Revisit if** Claude Code's session list includes worktree sessions (`includeWorktrees` true) or its open command takes a
+cwd, or a user asks for the new-window variant.
