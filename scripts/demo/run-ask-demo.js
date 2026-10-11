@@ -43,6 +43,9 @@ async function main() {
       {
         // Sessions are background processes under cmd.exe (processRunner shell:true), so no `; exit`: the process ending is the session-ended signal verify runs on.
         'beadweaver.lite.sessionCommand': `node "${fake}" {id} {permissions} --log "${askLog}"`,
+        // Asks reach the broker only from a background session; terminal mode (the default since bw-zfkb.2) asks in its own
+        // terminal and passes no --mcp-config, so the scripted session would exit before its first ask (found in bw-kahf).
+        'beadweaver.lite.sessionMode': 'background',
         'beadweaver.lite.verifyCommands': ['python -m pytest -q'],
         'beadweaver.lite.maxSessions': 2,
         'terminal.integrated.defaultProfile.windows': 'PowerShell',

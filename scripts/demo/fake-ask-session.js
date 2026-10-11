@@ -107,7 +107,19 @@ async function main(argv) {
         question: 'How should --shout write the greeting?',
         header: 'Shout style',
         multiSelect: false,
-        options: [{ label: 'Uppercase only', description: 'HELLO, WORLD' }, { label: 'Uppercase with an exclamation mark', description: 'HELLO, WORLD!' }],
+        options: [
+          { label: 'Uppercase only', description: 'Keeps the punctuation the caller gave.', preview: '$ python greet.py --shout World\nHELLO, WORLD' },
+          { label: 'Uppercase with an exclamation mark', description: 'Adds one "!" at the end.', preview: '$ python greet.py --shout World\nHELLO, WORLD!' },
+        ],
+      },
+      {
+        question: 'Which tests should cover --shout?',
+        header: 'Tests',
+        multiSelect: true,
+        options: [
+          { label: 'Unit test of greet()', description: 'test_greet.py, no subprocess.' },
+          { label: 'CLI test', description: 'Runs greet.py as a subprocess.' },
+        ],
       },
     ],
   });

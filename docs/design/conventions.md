@@ -605,9 +605,10 @@ Every `claude -p` a dispatched bead runs (launch, verify retry, resume) also get
   `cd`, launch-covered or covered by the granted prefixes, and does the same for an ask that arrives later and is covered;
   an ask with any uncovered segment still raises its toast (bw-phxb.1: Claude Code raised a second ask before the first was
   answered, and a toast per identical call). *Deny* returns "The Beadweaver user denied
-  <tool>: <command>. Do not retry it; hand off needs-input naming it …". An `AskUserQuestion` ask is answered with one
-  pick list per question (multi-select honoured, plus *Other…* for free text): `allow` with `updatedInput` = the input plus
-  `answers: {<question text>: <label>}` (spike bw-pcvv E9; several labels are joined with `, `). An answer to an ask that is
+  <tool>: <command>. Do not retry it; hand off needs-input naming it …". An `AskUserQuestion` ask is answered in one form
+  with every question (bw-kahf; [dispatch-views.md §4.11](dispatch-views.md#411-the-asking-group-bw-qjxw2); multi-select
+  honoured, plus an *Other* free-text field): `allow` with `updatedInput` = the input plus
+  `answers: {<question text>: <label>}` (spike bw-pcvv E9; several labels are joined with `, ` in option order, Other text last). An answer to an ask that is
   no longer pending (the session ended, or another surface answered first) sends nothing and says so.
 - **A denial still surfaces as `needs-input`.** The denied call returns its message to the model (the JSON result's
   `permission_denials` lists it); `bw-dispatch.md` tells the session to stop and hand off `needs-input` whose `question`

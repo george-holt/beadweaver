@@ -22,6 +22,7 @@ import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/perm
 import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
 import { transcriptPath } from './views/sessionOutput';
+import { AskFormPanel } from './views/askFormPanel';
 import { AskPrompter, AskUi } from './views/askPrompt';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
@@ -337,15 +338,16 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     warn: (message, ...buttons) => vscode.window.showWarningMessage(message, ...buttons),
     info: (message) => void vscode.window.showInformationMessage(message),
     pickOne: async (placeHolder, labels) => (await vscode.window.showQuickPick(labels, { placeHolder, ignoreFocusOut: true }))?.toString(),
-    pickMany: async (placeHolder, labels) => {
-      const picked = await vscode.window.showQuickPick(labels, { placeHolder, canPickMany: true, ignoreFocusOut: true });
-      return picked && picked.length > 0 ? [...picked] : undefined;
-    },
+    // bw-kahf: every question of an AskUserQuestion ask in one editor tab, not a quick pick per question.
+    questionForm: (ask, questions) => AskFormPanel.show(ask, questions),
     input: (prompt, value, validate) => vscode.window.showInputBox({ prompt, value, ignoreFocusOut: true, validateInput: validate }),
   };
   const asker = new AskPrompter(broker, askUi);
-  const unsubscribeAsks = broker.onDidChange(() => asker.sync(broker.pending()));
-  context.subscriptions.push({ dispose: unsubscribeAsks });
+  const unsubscribeAsks = broker.onDidChange(() => {
+    asker.sync(broker.pending());
+    AskFormPanel.closeGone(broker.pending());
+  });
+  context.subscriptions.push({ dispose: unsubscribeAsks }, { dispose: () => AskFormPanel.disposeAll() });
   const pendingAsk = (a: unknown, b?: unknown): PendingAsk | undefined => {
     const ref = typeof a === 'string' ? { beadId: a, toolUseId: String(b) } : (a as { ask?: { beadId: string; toolUseId: string } } | undefined)?.ask;
     return broker.pending().find((p) => p.beadId === ref?.beadId && p.toolUseId === ref?.toolUseId);

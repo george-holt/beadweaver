@@ -1,8 +1,9 @@
 /**
  * What a dispatched session's pending ask offers the human, and what the session receives back (bw-qjxw.2;
  * docs/design/dispatch-views.md "Asking"). The broker holds the ask; the Needs You tree shows it as a durable entry;
- * this module answers it, from a notification (the attention signal) or from that entry. Closing a notification
- * answers nothing: only a button or a pick refuses or allows. No `vscode` import: the UI is `AskUi`.
+ * this module answers it, from a notification (the attention signal) or from that entry; a question is answered in one
+ * form (bw-kahf). Closing a notification or the form answers nothing: only a button, a pick or a submit refuses or
+ * allows. No `vscode` import: the UI is `AskUi`.
  */
 
 import { AskDecision, PendingAsk, denial } from '../dispatch/permissionBroker';
@@ -13,7 +14,8 @@ export interface AskUi {
   warn(message: string, ...buttons: string[]): PromiseLike<string | undefined>;
   info(message: string): void;
   pickOne(placeHolder: string, labels: string[]): PromiseLike<string | undefined>;
-  pickMany(placeHolder: string, labels: string[]): PromiseLike<string[] | undefined>;
+  /** All the questions of one ask at once (bw-kahf); the answers keyed by question text, or undefined when closed unanswered. */
+  questionForm(ask: PendingAsk, questions: AskQuestion[]): PromiseLike<Record<string, string> | undefined>;
   /** `validate` returns an error message, or undefined when the text is acceptable. */
   input(prompt: string, value: string, validate: (value: string) => string | undefined): PromiseLike<string | undefined>;
 }
@@ -26,13 +28,26 @@ const ALLOW_ONCE = 'Allow once';
 const ALLOW_SESSION = 'Allow for this session';
 const DENY = 'Deny';
 const ANSWER = 'Answer…';
-const OTHER = 'Other…';
 const SHELL_TOOLS: readonly string[] = ['Bash', 'PowerShell'];
+
+export interface AskOption {
+  label: string;
+  description?: string;
+  /** Monospace mock-up or snippet the session attached to the option (AskUserQuestion `preview`). */
+  preview?: string;
+}
 
 export interface AskQuestion {
   question: string;
+  header?: string;
   multiSelect: boolean;
-  options: Array<{ label: string }>;
+  options: AskOption[];
+}
+
+/** What the form submits for one question: the option labels ticked, and the Other text (blank or absent when unused). */
+export interface QuestionPick {
+  picked: string[];
+  other?: string;
 }
 
 /** The questions of an AskUserQuestion input, or undefined when it is not that shape. */
@@ -46,10 +61,43 @@ export function parseQuestions(input: Record<string, unknown>): AskQuestion[] | 
     if (typeof q?.question !== 'string' || !Array.isArray(q.options)) {
       return undefined;
     }
-    const options = (q.options as Array<Record<string, unknown>>).filter((o) => typeof o?.label === 'string').map((o) => ({ label: o.label as string }));
-    out.push({ question: q.question, multiSelect: q.multiSelect === true, options });
+    const options = (q.options as Array<Record<string, unknown>>)
+      .filter((o) => typeof o?.label === 'string')
+      .map((o) => ({
+        label: o.label as string,
+        ...(typeof o.description === 'string' ? { description: o.description } : {}),
+        ...(typeof o.preview === 'string' ? { preview: o.preview } : {}),
+      }));
+    out.push({ question: q.question, ...(typeof q.header === 'string' ? { header: q.header } : {}), multiSelect: q.multiSelect === true, options });
   }
   return out;
+}
+
+/**
+ * The `answers` an AskUserQuestion allow carries (spike bw-pcvv E9), from what the form submitted — never trusted: every
+ * question needs an answer, a single-select takes one, and a label must be one of the question's options. Labels are
+ * joined with `, ` in option order, the trimmed Other text last.
+ */
+export function answersFrom(questions: readonly AskQuestion[], submission: readonly QuestionPick[]): { answers: Record<string, string> } | { error: string } {
+  const answers: Record<string, string> = {};
+  for (const [i, q] of questions.entries()) {
+    const sub = submission[i];
+    const picked = sub?.picked ?? [];
+    const stray = picked.find((p) => !q.options.some((o) => o.label === p));
+    if (stray !== undefined) {
+      return { error: `"${stray}" is not an option of "${q.question}".` };
+    }
+    const other = (sub?.other ?? '').trim();
+    const parts = [...q.options.map((o) => o.label).filter((l) => picked.includes(l)), ...(other === '' ? [] : [other])];
+    if (parts.length === 0) {
+      return { error: `Answer "${q.question}".` };
+    }
+    if (!q.multiSelect && parts.length > 1) {
+      return { error: `"${q.question}" takes one answer.` };
+    }
+    answers[q.question] = parts.join(', ');
+  }
+  return { answers };
 }
 
 const isQuestion = (ask: PendingAsk): boolean => ask.toolName === 'AskUserQuestion' && parseQuestions(ask.input) !== undefined;
@@ -207,7 +255,7 @@ export class AskPrompter {
     }
   }
 
-  /** From the Needs You entry: the same choices in a pick list, or the questions one by one. Cancelling answers nothing. */
+  /** From the Needs You entry: the same choices in a pick list, or the questions in one form. Cancelling answers nothing. */
   async respond(ask: PendingAsk): Promise<void> {
     const questions = isQuestion(ask) ? parseQuestions(ask.input) : undefined;
     if (questions) {
@@ -271,29 +319,10 @@ export class AskPrompter {
   }
 
   private async askQuestions(ask: PendingAsk, questions: AskQuestion[]): Promise<void> {
-    const answers: Record<string, string> = {};
-    for (const q of questions) {
-      const labels = [...q.options.map((o) => o.label), OTHER];
-      const chosen = q.multiSelect ? await this.ui.pickMany(q.question, labels) : await this.ui.pickOne(q.question, labels);
-      if (chosen === undefined) {
-        return;
-      }
-      const picked = Array.isArray(chosen) ? chosen : [chosen];
-      const parts: string[] = [];
-      for (const label of picked) {
-        if (label !== OTHER) {
-          parts.push(label);
-          continue;
-        }
-        const text = await this.ui.input(q.question, '', (v) => (v.trim() === '' ? 'Type an answer.' : undefined));
-        if (text === undefined) {
-          return;
-        }
-        parts.push(text.trim());
-      }
-      answers[q.question] = parts.join(', ');
+    const answers = await this.ui.questionForm(ask, questions);
+    if (answers !== undefined) {
+      this.send(ask, { behavior: 'allow', updatedInput: { ...ask.input, answers } });
     }
-    this.send(ask, { behavior: 'allow', updatedInput: { ...ask.input, answers } });
   }
 
   private send(ask: PendingAsk, decision: AskDecision): void {

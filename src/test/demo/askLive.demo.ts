@@ -121,6 +121,35 @@ async function click(about: string, label: string): Promise<void> {
 const notificationText = (about: string) => inPage<string>(`${ITEMS(about)}.map(i => i.querySelector('.notification-list-item-message').textContent.trim()).join(' | ')`);
 const quickInputShown = (selector: string) => inPage<boolean>(`!!document.querySelector('.quick-input-widget:not([style*="display: none"]) ${selector}')`);
 
+/**
+ * Runs `expression` in the question form's document (bw-kahf). A webview is an out-of-process iframe with its own
+ * DevTools target; its page sits in a nested `#active-frame`. Tries each webview target until one holds the form.
+ */
+async function inForm<T>(expression: string): Promise<T> {
+  const list = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
+  const wrapped = `(() => { const f = document.querySelector('iframe#active-frame'); const document_ = f ? f.contentDocument : document; if (!document_ || !document_.getElementById('form')) return { none: true }; return { value: (function (document) { return ${expression}; })(document_) }; })()`;
+  for (const t of list.filter((x) => x.type !== 'page' && /vscode-webview/.test(x.url))) {
+    const WS = (globalThis as unknown as { WebSocket: new (url: string) => any }).WebSocket;
+    const ws = new WS(t.webSocketDebuggerUrl);
+    const r = await new Promise<any>((resolve, reject) => {
+      ws.onerror = () => reject(new Error('DevTools socket failed'));
+      ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: wrapped, returnByValue: true } }));
+      ws.onmessage = (e: { data: string }) => {
+        const m = JSON.parse(e.data);
+        if (m.id === 1) {
+          m.error ? reject(new Error(m.error.message)) : resolve(m.result);
+        }
+      };
+    });
+    ws.close();
+    const v = r?.result?.value;
+    if (v && !v.none) {
+      return v.value as T;
+    }
+  }
+  throw new Error(`no question form among ${list.map((x) => `${x.type}:${x.url.slice(0, 40)}`).join(', ')}`);
+}
+
 /** The bead's labels and handoff, as bd holds them right now. */
 function state(): string {
   const s = show();
@@ -184,18 +213,23 @@ suite('Ask-live demo', function () {
     await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
   });
 
-  test('3. the session asks a question: answered in a QuickPick', async () => {
+  test('3. the session asks two questions: answered together in one form (bw-kahf)', async () => {
     await waitForButton('asks:', 'Answer…');
     const message = await notificationText('asks:');
     await click('asks:', 'Answer…');
-    await until('the question QuickPick', () => quickInputShown('.monaco-list-row'));
-    await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+    await until('the question form', async () => (await inForm<number>(`document.querySelectorAll('fieldset[data-q]').length`)) === 2);
+    const shown = await inForm<string>(`document.body.innerText`);
+    for (const text of ['How should --shout write the greeting?', 'Which tests should cover --shout?', 'Adds one "!" at the end.', 'HELLO, WORLD!', 'Runs greet.py as a subprocess.']) {
+      assert.ok(shown.includes(text), `the form does not show ${text}`);
+    }
+    await inForm(`(() => { document.querySelector('input[name=q0][value="Uppercase with an exclamation mark"]').click(); document.querySelector('input[name=q1][value="CLI test"]').click(); return true; })()`);
     await step(
-      'The session asks a question; the user answers it in a QuickPick',
-      '03-question-quickpick',
-      `The session's \`AskUserQuestion\` arrives as a question, not a permission. "Answer…" opens a QuickPick with its options (and a final "Other…" for free text); the second option is highlighted.\n\nNotification: _${message}_`,
+      'The session asks two questions; the user answers both in one form',
+      '03-question-form',
+      `The session's \`AskUserQuestion\` arrives as a question, not a permission. "Answer…" opens an editor tab with **every question at once**: a radio group for the single-select, checkboxes for the multi-select, each option with its description and preview, and an *Other* field per question. The user has picked "Uppercase with an exclamation mark" and "CLI test".\n\nNotification: _${message}_`,
     );
-    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+    await inForm(`(() => { document.querySelector('button[type=submit]').click(); return true; })()`);
+    await until('the answer reaching the session', () => /the human answered: .*Uppercase with an exclamation mark.*CLI test/.test(fs.readFileSync(LOG, 'utf8').replace(/\0/g, '')));
   });
 
   test('4. a denied ask: the bead lands in needs-input naming the command', async () => {

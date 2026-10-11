@@ -1985,3 +1985,35 @@ lock held for minutes, which is what was seen).
 
 **Residual.** A leftover folder can hold edits nothing can see once git has forgotten it; they are deleted. The bead
 was merged and its worktree already removed with `--force`, so this discards nothing the earlier step had not.
+
+## A session's questions are answered in one editor-tab form, not a quick pick per question or the Claude Code panel (2026-10-11, bw-kahf)
+
+**Context.** A dispatched session's `AskUserQuestion` was answered one QuickPick per question, with an input box for
+*Other…* (the `askQuestions` loop before this bead). The user disliked answering in that "super-bar": one question at a
+time, and each option's `description` and `preview` were dropped by `parseQuestions`, so the context the session wrote
+never reached the human.
+
+**Options considered.**
+- *Open the session in a Claude Code tab.* Rejected: the session is a live headless `claude -p` blocked on the
+  permission server; a second process on its transcript is what Connect already refuses (bw-eekp,
+  `src/dispatch/launcher.ts:164`), and the answer must go back through the broker. (bw-nekn separately found that a
+  Claude tab cannot open a worktree-recorded session at all.)
+- *A section of the bead panel* (precedent: merge review, 47f6c88). Rejected: an ask is transient and per tool call, a
+  bead can hold more than one, and the bead panel re-renders from bead state that knows nothing of pending asks.
+- **Chosen: one editor tab per pending ask** (`src/views/askFormPanel.ts`, page `src/views/askFormHtml.ts`). Every
+  question at once, radio/checkbox per `multiSelect`, descriptions, previews, an *Other* field per question.
+
+**Rules kept from bw-qjxw.2.** The page is not trusted: `answersFrom` (`src/views/askPrompt.ts`) re-checks the submission
+(an answer per question, one for a single-select, labels must be options) and the refusal is posted back to the page.
+Closing the tab answers nothing, like closing the notification. The answer wire shape is unchanged except that several
+labels are joined in option order (the page has no pick order), Other text last. The tab closes itself when the ask
+stops pending.
+
+**Scope found during the bead.** Asks reach the broker only from a background session: since bw-zfkb.2 (416ac32) the
+default `beadweaver.lite.sessionMode` is `terminal`, whose interactive session asks in its own terminal and is launched
+without `--mcp-config` (`src/dispatch/launcher.ts` `commandFor`, `flagSession` undefined in terminal mode). So this form
+serves background-mode sessions. The same change had silently broken `npm run demo:ask` (its scripted session exited
+before its first ask for want of `--mcp-config`); the runner now pins `sessionMode: background`.
+
+**Revisit if** Claude Code exposes a way for an extension to render a running SDK/`-p` session's question in its own
+panel, or permission asks (bw-wubr) need a different surface than this form.

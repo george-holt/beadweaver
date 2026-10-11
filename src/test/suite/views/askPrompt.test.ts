@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { AskDecision, PendingAsk } from '../../../dispatch/permissionBroker';
-import { AskPrompter, AskUi, askSubject, defaultPrefix, parseQuestions, sessionAllow, sessionPrefixes, splitSegments } from '../../../views/askPrompt';
+import { AskPrompter, AskQuestion, AskUi, answersFrom, askSubject, defaultPrefix, parseQuestions, sessionAllow, sessionPrefixes, splitSegments } from '../../../views/askPrompt';
 
 // bw-qjxw.2: what a pending ask offers the human and what the session receives back. No VS Code host: the UI is a fake.
 
@@ -31,7 +31,7 @@ class FakeUi implements AskUi {
   infos: string[] = [];
   warnPicks: Array<string | undefined> = [];
   oneLabels: Array<string | undefined> = [];
-  manyLabels: Array<string[] | undefined> = [];
+  forms: Array<Record<string, string> | undefined> = [];
   inputs: Array<string | undefined> = [];
   async warn(message: string, ...buttons: string[]): Promise<string | undefined> {
     this.shown.push(`warn:${message}|${buttons.join(',')}`);
@@ -44,9 +44,9 @@ class FakeUi implements AskUi {
     this.shown.push(`one:${placeHolder}|${labels.join(',')}`);
     return this.oneLabels.shift();
   }
-  async pickMany(placeHolder: string, labels: string[]): Promise<string[] | undefined> {
-    this.shown.push(`many:${placeHolder}|${labels.join(',')}`);
-    return this.manyLabels.shift();
+  async questionForm(ask: PendingAsk, questions: AskQuestion[]): Promise<Record<string, string> | undefined> {
+    this.shown.push(`form:${ask.toolUseId}|${questions.map((q) => q.question).join(',')}`);
+    return this.forms.shift();
   }
   async input(prompt: string, value: string, validate: (v: string) => string | undefined): Promise<string | undefined> {
     this.shown.push(`input:${prompt}|${value}`);
@@ -188,6 +188,39 @@ suite('askSubject / parseQuestions', () => {
     assert.strictEqual(parseQuestions({ questions: [] }), undefined);
     assert.strictEqual(parseQuestions({}), undefined);
   });
+
+  test('parseQuestions keeps each question header and each option description and preview (bw-kahf)', () => {
+    const input = {
+      questions: [{ question: 'Layout?', header: 'Layout', multiSelect: false, options: [{ label: 'A', description: 'left', preview: '+--+\n|A |' }, { label: 'B' }] }],
+    };
+    assert.deepStrictEqual(parseQuestions(input), [
+      { question: 'Layout?', header: 'Layout', multiSelect: false, options: [{ label: 'A', description: 'left', preview: '+--+\n|A |' }, { label: 'B' }] },
+    ]);
+  });
+});
+
+suite('answersFrom (bw-kahf)', () => {
+  const qs = (): AskQuestion[] => parseQuestions(QUESTION_INPUT)!;
+
+  test('the answers keyed by question text; several labels joined with ", " in option order', () => {
+    assert.deepStrictEqual(answersFrom(qs(), [{ picked: ['postgres'] }, { picked: ['e2e', 'lint'] }]), {
+      answers: { 'Which database?': 'postgres', 'Which checks?': 'lint, e2e' },
+    });
+  });
+
+  test('Other is replaced by its trimmed text, after the labels', () => {
+    assert.deepStrictEqual(answersFrom(qs(), [{ picked: [], other: ' mysql ' }, { picked: ['unit'], other: 'smoke' }]), {
+      answers: { 'Which database?': 'mysql', 'Which checks?': 'unit, smoke' },
+    });
+  });
+
+  test('refused, naming the question: nothing picked, two picks on a single-select, a label that is not an option, a missing question', () => {
+    assert.deepStrictEqual(answersFrom(qs(), [{ picked: [] }, { picked: ['unit'] }]), { error: 'Answer "Which database?".' });
+    assert.deepStrictEqual(answersFrom(qs(), [{ picked: [], other: '   ' }, { picked: ['unit'] }]), { error: 'Answer "Which database?".' });
+    assert.deepStrictEqual(answersFrom(qs(), [{ picked: ['sqlite'], other: 'x' }, { picked: ['unit'] }]), { error: '"Which database?" takes one answer.' });
+    assert.deepStrictEqual(answersFrom(qs(), [{ picked: ['oracle'] }, { picked: ['unit'] }]), { error: '"oracle" is not an option of "Which database?".' });
+    assert.deepStrictEqual(answersFrom(qs(), [{ picked: ['sqlite'] }]), { error: 'Answer "Which checks?".' });
+  });
 });
 
 suite('AskPrompter: permission asks', () => {
@@ -292,44 +325,40 @@ suite('AskPrompter: permission asks', () => {
 });
 
 suite('AskPrompter: AskUserQuestion', () => {
-  test('one pick list per question (multi-select honoured); the answers are keyed by question text', async () => {
+  test('all questions go to one form (bw-kahf); its answers are sent as updatedInput.answers', async () => {
     const { broker, ui, prompter } = setup();
-    ui.oneLabels = ['postgres'];
-    ui.manyLabels = [['lint', 'e2e']];
+    ui.forms = [{ 'Which database?': 'postgres', 'Which checks?': 'lint, e2e' }];
     await prompter.respond(question());
-    assert.match(ui.shown[0], /^one:Which database\?.*\|sqlite,postgres,Other…$/);
-    assert.match(ui.shown[1], /^many:Which checks\?.*\|lint,unit,e2e,Other…$/);
+    assert.deepStrictEqual(ui.shown, ['form:toolu_q|Which database?,Which checks?']);
     assert.deepStrictEqual(broker.sent[0].decision, {
       behavior: 'allow',
       updatedInput: { ...QUESTION_INPUT, answers: { 'Which database?': 'postgres', 'Which checks?': 'lint, e2e' } },
     });
   });
 
-  test('Other… asks for free text and sends it as the answer', async () => {
+  test('closing the form sends nothing', async () => {
     const { broker, ui, prompter } = setup();
-    ui.oneLabels = ['Other…'];
-    ui.inputs = ['mysql'];
-    ui.manyLabels = [['unit']];
-    await prompter.respond(question());
-    const d = broker.sent[0].decision as unknown as { updatedInput: { answers: Record<string, string> } };
-    assert.strictEqual(d.updatedInput.answers['Which database?'], 'mysql');
-  });
-
-  test('cancelling any question sends nothing', async () => {
-    const { broker, ui, prompter } = setup();
-    ui.oneLabels = ['sqlite'];
-    ui.manyLabels = [undefined];
+    ui.forms = [undefined];
     await prompter.respond(question());
     assert.deepStrictEqual(broker.sent, []);
   });
 
-  test('the toast for a question has one button, Answer…, which opens the questions', async () => {
+  test('an answer to an ask no longer pending sends nothing and says so', async () => {
+    const { broker, ui, prompter } = setup();
+    broker.stale = true;
+    ui.forms = [{ 'Which database?': 'sqlite', 'Which checks?': 'unit' }];
+    await prompter.respond(question());
+    assert.deepStrictEqual(broker.sent, []);
+    assert.match(ui.infos[0], /no longer waiting/);
+  });
+
+  test('the toast for a question offers Answer… and Deny; Answer… opens the form', async () => {
     const { broker, ui, prompter } = setup();
     ui.warnPicks = ['Answer…'];
-    ui.oneLabels = ['sqlite'];
-    ui.manyLabels = [['unit']];
+    ui.forms = [{ 'Which database?': 'sqlite', 'Which checks?': 'unit' }];
     await prompter.raise(question());
     assert.match(ui.shown[0], /^warn:.*Which database\?.*\|Answer…,Deny$/);
+    assert.match(ui.shown[1], /^form:/);
     assert.strictEqual(broker.sent.length, 1);
   });
 });

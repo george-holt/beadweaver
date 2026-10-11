@@ -257,13 +257,22 @@ above every other group, because a live session is blocked on it:
   *Allow for this session* an input box shows "Allow <tool> commands starting with this, for this session only. Claude Code
   will not ask again for them." with the prefix prefilled (the command's leading words, at most three, stopping at the first
   path, quote or file name). The text must be the start of the command; Escape grants nothing. Tools other than Bash and
-  PowerShell offer only *Allow once* and *Deny*. An `AskUserQuestion` ask's notification offers *Answer…* and *Deny*; *Answer…* opens
-  one QuickPick per question (multi-select for `multiSelect`, always with a final *Other…* that asks for free text); Escape on
-  any of them sends nothing.
+  PowerShell offer only *Allow once* and *Deny*. An `AskUserQuestion` ask's notification offers *Answer…* and *Deny*.
+- **Question form (bw-kahf):** only a background session (`beadweaver.lite.sessionMode: background`) asks through the
+  broker; a terminal session, the default since bw-zfkb.2, asks in its own terminal and never reaches this group. *Answer…* on that notification, or the entry, opens an editor tab "<bead id> asks" with every
+  question of the ask at once: the `header` as a chip, a radio group for a single-select and checkboxes for a `multiSelect`,
+  each option with its `description` and its `preview` (monospace), and an *Other* text field per question (typing in it
+  clears a single-select's radio, and picking a radio clears it). *Submit answer* is checked by the extension, not the page
+  (`answersFrom`): every question needs an answer, a single-select takes one, a label must be one of its options; a refusal
+  is shown above the button and nothing is sent. A valid submit sends the answers and closes the tab. **Closing the tab answers
+  nothing**; the entry remains. Opening the same ask again reveals its tab. The tab closes by itself when the ask stops
+  pending (answered or denied elsewhere, session gone). Permission asks still use the notification buttons and a pick list
+  until bw-wubr.
 - **Counts:** the Needs You badge and the status bar count pending asks with the other needs-you entries; the status bar names
   them in words: `$(pulse) 1/3 · 0 held · 2 need you (1 asking)`.
 
 Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the choices and the decisions sent),
+`askFormPanel.ts`/`askFormHtml.ts` (the question form),
 `dispatchTrees.ts` (the tree), `dispatchStatus.ts` (badge, status bar).
 
 ## 5. Design-level adjustments for VS Code
