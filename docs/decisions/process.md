@@ -1597,3 +1597,27 @@ and `works/**` there are unrelated pre-existing uncommitted work and were left u
 **Revisit if** bw-rcxh.5 or .6 hit the same AC2 wording and need the same call, or when bw-rcxh.8
 runs: confirm the doubling actually disappears for beadweaver, bw-demo, jastudy and
 machineTranslate-workspace once it does.
+
+## Decision logs merge with git's `union` driver (2026-10-11, bw-xxru)
+
+**Context.** Every bead appends a dated entry to `docs/decisions/{product,process}.md` and a line to
+`docs/decisions/index.md`, always at the end of the file. With several beads in flight, whichever
+merges second hits a rebase conflict there, and a retry never wins because `main` keeps moving. On
+2026-10-11, 8 of the 9 bead branches waiting on a merge conflicted with `main`, and 7 of those
+(bw-hfhc, bw-qbea, bw-tsvv, bw-bqxx, bw-vsnu, bw-ucdc, bw-setq, bw-vfgr) conflicted only in these
+files. Every one of those conflicts was two sides appending at the same spot, where the right
+resolution is always to keep both.
+
+**Chosen.** `.gitattributes` marks `docs/decisions/*.md` `merge=union`, git's built-in driver that
+keeps both sides' lines instead of writing conflict markers. `git rebase` and `git merge` both honour
+it, so the merge queue and `bd-merge.js` need no change.
+
+**Trade-off.** If two branches edit the *same existing lines* of an entry, `union` silently keeps
+both versions instead of stopping, so read the merged entry when two beads amend the same decision.
+Edits to different parts of a file are unaffected; they never conflicted.
+
+**Rejected.** One file per entry with a generated index: it removes the shared file altogether but
+reorganises every existing link for a problem one attribute line solves.
+
+**Revisit if** a duplicated or interleaved entry turns up after a merge, or if entries start being
+inserted mid-file rather than appended.

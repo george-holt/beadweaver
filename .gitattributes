@@ -1,1 +1,3 @@
 *.sh text eol=lf
+# Append-only decision logs: concurrent beads each add an entry at the end; keep both (bw-xxru).
+docs/decisions/*.md merge=union
