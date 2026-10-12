@@ -434,6 +434,19 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Enter for the record. A graph focused on another epic moves to the bead's own epic, or to every epic for a No epic bead,
   so the card is drawn (`graphFocusFor`). The page is sent a one-shot `reveal` nudge, counted so that re-showing the
   bead already selected still scrolls to it, and acted on once the card is laid out (`revealDue`).
+- **A bead id on the clipboard is offered first (bw-reme.10).** When Go to bead opens its picker without a bead (the panel's
+  magnifying glass, the palette or the toolbar button; all three run `beadweaver.showBead`), the extension host reads
+  the clipboard once (`vscode.env.clipboard.readText()`; not from the webview, which would need permission and focus) and
+  offers it as the first entry, `From clipboard: <id> - <title>`, only if the whole trimmed text is exactly the id of a bead
+  the model holds (`clipboardBead`: one line, no surrounding prose, an existing id, so an unknown id, multi-line text or
+  anything else adds nothing). The text is never logged or shown otherwise. No entry is active until Down: the clipboard
+  entry sits first, so **Down then Enter** opens it, and a stray Enter opens nothing (the rest of the list is as it was;
+  with nothing useful on the clipboard the first bead is active as before). Chosen over pre-highlighting because the user
+  asked for Down then Enter (a pre-highlighted entry would make Down land on the second bead) and an automatic selection
+  could open a bead the user did not mean to. The entry stays while the query is empty or part of its id and goes when
+  the user types anything else (`showBeadItems`); typing the id still finds the bead in the ordinary list.
+  *Ctrl+Alt+B is advertised in the button's title but package.json declares no keybinding for `beadweaver.showBead`
+  (checked 2026-10-12), so today that chord works only where a user keybinding supplies it.*
 - **Breathe (rev-4 §4, bw-vczt.8).** A card whose agent is spending tokens carries a `.motion` layer (inset 0, flat blue 10%
   tint, opacity 0.2 → 1 → 0.2, 5s ease-in-out) under its text; every card shares one phase (`animation-delay` =
   −(epoch % 5s), taken once at page load). `breathes()` decides: running+working (not stalled), retrying+working, verifying,

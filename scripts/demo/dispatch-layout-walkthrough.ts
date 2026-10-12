@@ -13,6 +13,7 @@
  */
 import * as assert from 'assert';
 import * as fs from 'fs';
+import { spawnSync } from 'child_process';
 import * as path from 'path';
 import { VSBrowser, Workbench, WebView, WebElement, By, Key, InputBox, ActivityBar, until } from 'vscode-extension-tester';
 
@@ -388,6 +389,12 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     begin('go-to-bead', 'The magnifying glass: Go to bead', 'The search button in the ledger row opens the Go to bead picker (Ctrl+Alt+B) over the panel.');
     const goTo = await css('.ledger .go-to-bead');
     check((await goTo.findElements(By.css('.codicon-search'))).length === 1, 'the button is a magnifying glass');
+    // bw-reme.10: a bead id on the clipboard is offered first. The id is one the panel is showing; it goes on the system
+    // clipboard (clip.exe) before the picker opens, as if the user had just copied it from a chat or a commit message.
+    const clipId = await js<string | null>("const c = document.querySelector('.card[data-id]'); return c ? c.getAttribute('data-id') : null;");
+    if (clipId) {
+      spawnSync('clip', { input: clipId, windowsHide: true });
+    }
     await goTo.click();
     await leavePanel();
     let picker: InputBox | undefined;
@@ -397,7 +404,19 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
       picker = undefined;
     }
     check(picker !== undefined, 'a quick pick opens to choose a bead');
-    if (picker) {
+    if (picker && clipId) {
+      await sleep(1000);
+      const first = (await picker.getQuickPicks())[0];
+      const firstText = first ? await first.getText() : '';
+      check(firstText.includes('From clipboard: ' + clipId), 'the id on the clipboard is the first entry', firstText.slice(0, 80));
+      await shot('go-to-bead-picker');
+      await hold(2);
+      await picker.sendKeys(Key.ARROW_DOWN);
+      await sleep(600);
+      await shot('go-to-bead-clipboard-down');
+      await hold(2);
+      await picker.sendKeys(Key.ENTER);
+    } else if (picker) {
       await picker.setText('Honorific');
       await sleep(1500);
       await shot('go-to-bead-picker');

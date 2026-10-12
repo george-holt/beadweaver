@@ -6,6 +6,7 @@ import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenu
 import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
 import { mergeAfterReview } from './mergeReview';
+import { pickBead } from './showBeadPicker';
 import { inputNeededRequest, TextAnswerPanel, TextRequest } from './textAnswerPanel';
 import { BeadNode, CandidateKind, commandCandidates } from './dispatchTreeModel';
 
@@ -35,6 +36,8 @@ export interface CommandDeps {
   openOutput(id: string, session: string, cwd: string): Promise<void>;
   /** Put `text` on the clipboard (`copyBeadId`, `copySessionId`). */
   copy(text: string): Thenable<void>;
+  /** The clipboard's text; read only when Go to bead opens its picker (`showBead`, bw-reme.10). */
+  readClipboard(): Thenable<string>;
   /** Open the Dispatch graph with Peek on `id`, which is already selected (`peekBead`). */
   peek(id: string): void;
   /** Open the Dispatch graph with this spotlight (`spotlightEpic`, `spotlightState`). */
@@ -135,6 +138,26 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       { placeHolder, matchOnDescription: true },
     );
     return chosen?.id;
+  };
+
+  /** Show Bead…'s picker with no id given: `pick`'s candidates, plus a bead id on the clipboard (bw-reme.10). */
+  const pickShowBead = async (): Promise<string | undefined> => {
+    const model = store.model;
+    if (!model) {
+      void vscode.window.showWarningMessage('Beadweaver is still reading the beads; try again in a moment.');
+      return undefined;
+    }
+    const candidates = commandCandidates(model, 'show');
+    if (candidates.length === 0) {
+      void vscode.window.showInformationMessage(NOTHING.show);
+      return undefined;
+    }
+    return pickBead(
+      candidates.map((n: BeadNode) => ({ label: n.label, description: n.description, detail: n.tooltip.split('\n')[1], id: n.id })),
+      model.items.map((i) => ({ id: i.id, title: i.title })),
+      () => deps.readClipboard(),
+      'Show which bead?',
+    );
   };
 
   /** A QuickPick over the open epics in epic order, each showing its priority; the epic tree's node or a bare id skips it. */
@@ -443,7 +466,8 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       }
     }),
     reg('showBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'show', 'Show which bead?');
+      // From the palette, the toolbar or the panel's magnifying glass (no id): the picker offers a bead id found on the clipboard first.
+      const id = idOf(arg) ? await pick(arg, 'show', 'Show which bead?') : await pickShowBead();
       if (id) {
         await showBeadOnGraph(deps, id);
       }

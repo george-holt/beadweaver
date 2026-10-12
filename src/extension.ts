@@ -860,6 +860,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       },
       openOutput: (id, session, cwd) => sessionOutputs.open(id, transcriptPath(claudeConfigDir(), cwd, session)),
       copy: (text) => vscode.env.clipboard.writeText(text),
+      readClipboard: () => vscode.env.clipboard.readText(),
       peek: (id) => openDispatch().peek(id),
       spotlight: (request) => openDispatch().spotlight(request),
     }),
