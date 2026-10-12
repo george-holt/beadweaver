@@ -18,6 +18,9 @@ const { spawnSync } = require('node:child_process');
 const DEFAULT_KIT = path.join(__dirname, '..', '..', 'kit');
 const GITIGNORE_LINE = '.claude/kit/hooks/state/';
 const SKIP_DIRS = new Set(['state', 'node_modules']);
+// Mirrors kit/hooks/lib/kit-config.js's decisionsConfig default; duplicated rather than required
+// from the installed kit (a fixture --kit dir in tests need not carry hooks/lib/kit-config.js at all).
+const DEFAULT_DECISIONS = { log: 'docs/decisions.md', archive: [], maxEntries: 40 };
 
 function listFiles(root, sub = '') {
   const out = [];
@@ -122,6 +125,52 @@ function installKit(kitDir, repo, { check = false } = {}) {
       fs.writeFileSync(f, `${old}${old && !old.endsWith('\n') ? '\n' : ''}${GITIGNORE_LINE}\n`);
     }
   }
+
+  drift.push(...installDecisions(kitDir, repo, { check }));
+  return drift;
+}
+
+/**
+ * Decision-record setup (bw-tvqe.4): a new project gets the decision log and the config keys with
+ * no manual steps. Seeds `decisions` (log/archive/maxEntries) and `components` (empty) in the
+ * repo's kit config.json only when each key is entirely absent -- an existing key, however partial
+ * or pointed elsewhere, is left exactly as the repo owner wrote it. Writes the configured log path
+ * (the default, or wherever an existing `decisions.log` points) from kit/templates/decisions.md
+ * only when nothing is there yet; an existing log is never touched. --check reports both kinds of
+ * drift (missing config keys, missing log) without writing.
+ */
+function installDecisions(kitDir, repo, { check = false } = {}) {
+  const drift = [];
+  const configFile = path.join(repo, '.claude', 'kit', 'config.json');
+  const config = readJson(configFile);
+  let configChanged = false;
+  if (config.decisions === undefined) {
+    config.decisions = { ...DEFAULT_DECISIONS, archive: [] };
+    configChanged = true;
+  }
+  if (config.components === undefined) {
+    config.components = [];
+    configChanged = true;
+  }
+  if (configChanged) {
+    drift.push('.claude/kit/config.json');
+    if (!check) {
+      fs.mkdirSync(path.dirname(configFile), { recursive: true });
+      fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+    }
+  }
+
+  const logRel = (config.decisions && typeof config.decisions.log === 'string' && config.decisions.log) || DEFAULT_DECISIONS.log;
+  const logFile = path.join(repo, logRel);
+  if (!fs.existsSync(logFile)) {
+    drift.push(logRel);
+    if (!check) {
+      const templateFile = path.join(kitDir, 'templates', 'decisions.md');
+      const template = fs.existsSync(templateFile) ? fs.readFileSync(templateFile) : Buffer.from('# Decisions\n');
+      fs.mkdirSync(path.dirname(logFile), { recursive: true });
+      fs.writeFileSync(logFile, template);
+    }
+  }
   return drift;
 }
 
@@ -153,6 +202,12 @@ function main(argv) {
     return drift.length ? 1 : 0;
   }
   console.log(drift.length ? `updated ${drift.length} path(s) in ${repo}` : `already up to date: ${repo}`);
+  if (drift.includes('.claude/kit/config.json')) {
+    const components = readJson(path.join(repo, '.claude', 'kit', 'config.json')).components;
+    if (Array.isArray(components) && components.length === 0) {
+      console.log('decisions.components is empty -- add {name, spec, paths[]} entries mapping source areas to their design pages.');
+    }
+  }
   return 0;
 }
 

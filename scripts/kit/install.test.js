@@ -23,6 +23,7 @@ function makeKit() {
   write(kit, 'hooks/lib/b.js', 'b\n');
   write(kit, 'commands/bead.md', 'bead cmd\n');
   write(kit, 'agents/checker.md', 'checker agent\n');
+  write(kit, 'templates/decisions.md', '# Decisions template\n\n### Contract\n\n### One-way door\n\n### Outside constraint\n');
   write(kit, 'settings.fragment.json', JSON.stringify({
     hooks: {
       PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/.claude/kit/hooks/a.js"', timeout: 10 }] }],
@@ -155,6 +156,59 @@ test('VERSION holds the kit source commit when the kit is in a git repo', () => 
   const sha = git('rev-parse', 'HEAD').stdout.trim();
   assert.strictEqual(run(kit, repo).status, 0);
   assert.strictEqual(fs.readFileSync(path.join(repo, '.claude/kit/VERSION'), 'utf8').trim(), sha);
+});
+
+const configOf = (repo) => JSON.parse(fs.readFileSync(path.join(repo, '.claude/kit/config.json'), 'utf8'));
+
+test('bw-tvqe.4: a fresh repo gets docs/decisions.md from the template and the decisions keys plus an empty components list', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'docs/decisions.md'), 'utf8'), fs.readFileSync(path.join(kit, 'templates/decisions.md'), 'utf8'));
+  const config = configOf(repo);
+  assert.deepStrictEqual(config.decisions, { log: 'docs/decisions.md', archive: [], maxEntries: 40 });
+  assert.deepStrictEqual(config.components, []);
+});
+
+test('bw-tvqe.4: a repo with an existing docs/decisions.md keeps it byte-identical', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  write(repo, 'docs/decisions.md', 'already here, hands off\n');
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'docs/decisions.md'), 'utf8'), 'already here, hands off\n');
+});
+
+test('bw-tvqe.4: existing decisions or components config keys are kept unchanged, even if partial or at a different log path', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  fs.mkdirSync(path.join(repo, '.claude/kit'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude/kit/config.json'), JSON.stringify({ decisions: { log: 'notes/decisions.md' }, components: [{ name: 'x', spec: 'x.md', paths: [] }] }));
+  assert.strictEqual(run(kit, repo).status, 0);
+  const config = configOf(repo);
+  assert.deepStrictEqual(config.decisions, { log: 'notes/decisions.md' });
+  assert.deepStrictEqual(config.components, [{ name: 'x', spec: 'x.md', paths: [] }]);
+  // The configured (non-default) log path is still the one that gets seeded from the template.
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'notes/decisions.md'), 'utf8'), fs.readFileSync(path.join(kit, 'templates/decisions.md'), 'utf8'));
+  assert.ok(!fs.existsSync(path.join(repo, 'docs/decisions.md')));
+});
+
+test('bw-tvqe.4: --check exits 1 and names the missing log when docs/decisions.md is absent; writes nothing', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  assert.strictEqual(run(kit, repo).status, 0);
+  fs.rmSync(path.join(repo, 'docs/decisions.md'));
+  const before = snapshot(repo);
+  const r = run(kit, repo, '--check');
+  assert.notStrictEqual(r.status, 0);
+  assert.match(r.stdout + r.stderr, /docs[\\/]decisions\.md/);
+  assert.deepStrictEqual(snapshot(repo), before, '--check must not write');
+});
+
+test('bw-tvqe.4: a fresh install explains in its output that components should be filled in', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  const first = run(kit, repo);
+  assert.match(first.stdout, /components is empty/i);
 });
 
 test('the real kit fragment only references hook scripts that exist in kit/hooks', () => {
