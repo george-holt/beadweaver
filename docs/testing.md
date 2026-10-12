@@ -306,13 +306,14 @@ with everything else.
 
 ### bw-demo carries the kit; a reseed reinstalls it (bw-rcxh.5, bw-jygb)
 
-`bw-demo` has the bead-workflow kit installed (`node scripts/kit/install.js <bw-demo>`, config `idFormat: bw`, `dispatchHumanLabel: true`,
-plus the `docs/decisions.md` starter), committed on top of the demo app. The reseed above deletes every `bead/*` branch and hard-resets
-`main` to `seed-baseline`, which predates that commit — so when the kit was present before the reset, the reseed puts it back
-(`installKit`, same config keys) and commits the result as its own fixed commit on top of the restored baseline, rather than leaving it
-uncommitted or baking it into `seed-baseline` itself: the tag keeps meaning "just the demo app" for the automated runs, which build a
-fresh workspace from `scripts/demo/fixture/` and install the kit into it themselves (scenarios K1-K3) — unaffected either way. A
-workspace that never had the kit stays kit-free. Test: `node --test scripts/seed-bw-demo.test.js`.
+`bw-demo` has the bead-workflow kit installed (`node scripts/kit/install.js <bw-demo>`, config `dispatchHumanLabel: true` --
+no `idFormat`, since bw-demo's beads use the `demo-` prefix, not `bw-` -- plus the `docs/decisions.md` starter), committed on top of
+the demo app. The reseed above deletes every `bead/*` branch and hard-resets `main` to `seed-baseline`, which predates that commit —
+so when the kit was present before the reset, the reseed puts it back (`installKit`, same config keys) and commits the result as its
+own fixed commit on top of the restored baseline, rather than leaving it uncommitted or baking it into `seed-baseline` itself: the tag
+keeps meaning "just the demo app" for the automated runs, which build a fresh workspace from `scripts/demo/fixture/` and install the
+kit into it themselves (scenarios K1-K3) — unaffected either way. A workspace that never had the kit stays kit-free. Test:
+`node --test scripts/seed-bw-demo.test.js`.
 
 ### Parallel runs: a fresh workspace per run (bw-evtx)
 
