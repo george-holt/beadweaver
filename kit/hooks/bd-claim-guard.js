@@ -192,6 +192,25 @@ function splitSegments(command) {
 }
 
 /*
+ * bw-tcee: like splitSegments, but also splits on `|`/`||` -- found missing by an independent
+ * check against this bead's own fix. splitSegments deliberately does NOT split on pipe: its other
+ * callers (isNavigationOnly, isBdQueryOnly, leadingNavigationTarget) rely on a pipe anywhere
+ * disqualifying the WHOLE command via HAS_SHELL_ESCAPE, never on treating the piped halves as
+ * separate segments. The real-path write-target scan below has the opposite need: a write-ish
+ * program reached after a pipe (`cat x | Out-File <link>/evil.js`) is exactly as much a write as
+ * one at the start of a command, and lib/store-guard.js's OWN splitSegments (used by the
+ * text-only writesMatching check) already splits on pipe for the same reason -- this scan was
+ * missing that, which let a piped write through a link bypass it entirely (no deny at all, not
+ * even the old text check, since the link's path text never names .claude/kit).
+ */
+function splitPipelineSegments(command) {
+  return command
+    .split(/&&|\|\||\||;|(?<!&)&(?!&)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/*
  * The effective cwd of a command whose FIRST segment is a navigation command
  * with a target, followed by at least one more segment (machineTranslate-
  * 0pdg.25). A subagent spawned with the Agent tool gets its shell cwd reset
@@ -564,6 +583,53 @@ function programOf(segment) {
     .replace(/\.(exe|cmd|bat)$/, '');
 }
 
+function stripQuotesLocal(s) {
+  return s.replace(/^['"]|['"]$/g, '');
+}
+
+/*
+ * bw-tcee: every potential write-target path a write-ish segment names -- a redirect's target, and
+ * (for a recognized write-ish program) every non-flag argument, source and destination alike. The
+ * second half is deliberately wide: treating a read-FROM-kit the same as a write-TO-kit is this
+ * guard's existing fail-safe stance (writesMatching below already denies on the WRITE program's
+ * mere presence plus a text match anywhere in the segment, not on which argument is the
+ * destination), so widening the candidate list here changes no existing allow/deny outcome -- it
+ * only adds candidates for the realpath check below to resolve.
+ */
+function writeTargetPaths(segment) {
+  const targets = [];
+  const redirRe = /(?:^|[^<>])>{1,2}\s*("[^"]*"|'[^']*'|[^\s"'<>|;&]+)/g;
+  let m;
+  while ((m = redirRe.exec(segment))) targets.push(stripQuotesLocal(m[1]));
+  const trimmed = segment.trim();
+  if (WRITE_ISH_PROGRAM.test(trimmed)) {
+    const toks = trimmed.match(/"[^"]*"|'[^']*'|\S+/g) || [];
+    for (const t of toks.slice(1)) {
+      const w = stripQuotesLocal(t);
+      if (!w.startsWith('-')) targets.push(w);
+    }
+  }
+  return targets;
+}
+
+/*
+ * bw-tcee: the real (link-resolved) canonical form of `rawTarget` (resolved against `cwd`, same as
+ * the shell itself would) if it lands inside the governing kit directory or at its settings.json --
+ * or null otherwise. Unlike writesMatching/kitPathsAllElsewhere (text match on the command string
+ * only), this runs the SAME realpath step the Edit/Write check uses (canonicalizeFsPath), so a
+ * junction or symlink whose own path text never names .claude/kit or .claude/settings.json (the
+ * documented residual this closes, docs/decisions/archive/process.md "Refined: only the governing
+ * kit is protected") still resolves to where it actually points.
+ */
+function kitRealTarget(rawTarget, cwd) {
+  if (!rawTarget) return null;
+  const abs = path.resolve(cwd, rawTarget);
+  const canonical = canonicalizeFsPath(abs);
+  if (!KIT_PATH.test(canonical) && !SETTINGS_PATH.test(canonical)) return null;
+  if (!governsPath(abs, cwd)) return null;
+  return canonical;
+}
+
 /*
  * bw-tsvv: writesMatching() in lib/store-guard.js only catches a write whose OWN segment text
  * names .claude/kit or .claude/settings.json -- it has no notion of the command's EFFECTIVE cwd, so
@@ -581,6 +647,24 @@ function checkKitShell(input) {
 
   const nav = leadingNavigationTarget(command, cwd);
   const effectiveCwd = nav && !nav.laterNavigation ? nav.target : cwd;
+
+  // bw-tcee: resolve every write-ish segment's candidate target(s) through the real filesystem path
+  // before the text-only checks below -- catches a link (junction/symlink) whose own path text never
+  // names .claude/kit or .claude/settings.json, which writesMatching/kitPathsAllElsewhere cannot.
+  for (const seg of splitPipelineSegments(command)) {
+    for (const target of writeTargetPaths(seg)) {
+      const canonical = kitRealTarget(target, effectiveCwd);
+      if (canonical) {
+        denyKitEdit(
+          input,
+          effectiveCwd,
+          `this command writes to ${target}, which resolves (through a link) to ${canonical}, part of ` +
+            'the installed kit (.claude/kit/**) or .claude/settings.json -- its own path text never names either'
+        );
+        return;
+      }
+    }
+  }
 
   if (writesMatching(command, KIT_SHELL_TARGET) && !kitPathsAllElsewhere(command, effectiveCwd)) {
     denyKitEdit(input, cwd, 'this command writes to .claude/kit/** or .claude/settings.json');

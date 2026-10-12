@@ -386,6 +386,48 @@ try {
     assert.ok(isDenied(r), r.stdout);
     assert.ok(isDenied(bash('echo x > ' + linked + '/.claude/kit/config.json')), 'shell form');
   });
+
+  // --- Criterion 8 (bw-tcee): a shell write through a link whose OWN PATH TEXT never names
+  // .claude/kit or .claude/settings.json at all (unlike 7h's `linked/.claude/kit`, which still says
+  // ".claude/kit") is caught by resolving the real target, not just by matching the command text.
+  const jk = posix(path.join(tmp, 'jk'));
+  fs.symlinkSync(path.join(main, '.claude', 'kit'), jk, 'junction');
+  const unrelatedDir = posix(path.join(tmp, 'unrelated'));
+  fs.mkdirSync(unrelatedDir, { recursive: true });
+  const jk2 = posix(path.join(tmp, 'jk2'));
+  fs.symlinkSync(unrelatedDir, jk2, 'junction');
+
+  record('8a: a redirect through a junction into the kit, named without ".claude/kit" anywhere in its path, is denied', () => {
+    assert.ok(isDenied(bash('echo x > ' + jk + '/evil.js')), 'redirect through junction into kit');
+  });
+  record('8b: a cp through the same junction into the kit is denied', () => {
+    assert.ok(isDenied(bash('cp /tmp/x ' + jk + '/evil.js')), 'cp through junction into kit');
+  });
+  record('8c: the same redirect and cp through a junction into an UNRELATED directory are allowed', () => {
+    assert.ok(!isDenied(bash('echo x > ' + jk2 + '/notes.txt')), 'redirect through junction into unrelated dir');
+    assert.ok(!isDenied(bash('cp /tmp/x ' + jk2 + '/notes.txt')), 'cp through junction into unrelated dir');
+  });
+  record('8e: a write-ish program reached after a PIPE, through the same junction into the kit, is denied', () => {
+    for (const c of [
+      'cat README.md | Out-File ' + jk + '/evil.js',
+      'cat README.md | Set-Content ' + jk + '/evil.js',
+      'cat README.md | tee ' + jk + '/evil.js',
+      'cat README.md | sed -i s/a/b/ ' + jk + '/config.json',
+    ]) {
+      assert.ok(isDenied(bash(c)), 'not denied: ' + c);
+    }
+  });
+  record('8f: the same piped writes through a junction into an UNRELATED directory are allowed', () => {
+    assert.ok(!isDenied(bash('cat README.md | Out-File ' + jk2 + '/notes.txt')));
+    assert.ok(!isDenied(bash('cat README.md | tee ' + jk2 + '/notes.txt')));
+  });
+  record('8g: through the junction into the kit, both plain and piped writes are allowed after confirmation', () => {
+    confirm();
+    assert.ok(!isDenied(bash('echo x > ' + jk + '/evil.js')));
+    assert.ok(!isDenied(bash('cp /tmp/x ' + jk + '/evil.js')));
+    assert.ok(!isDenied(bash('cat README.md | Out-File ' + jk + '/evil.js')));
+    fs.unlinkSync(stateFile);
+  });
 } finally {
   teardown();
 }
