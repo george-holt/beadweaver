@@ -54,9 +54,10 @@
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
-const { readStdinJson, checkWorkspace, showBead } = require('./lib/bd-common');
+const { readStdinJson, checkWorkspace, showBead, getSessionId } = require('./lib/bd-common');
 const { getRepoRoot, branchExists, parseWorkspaceEntries, isRecordedMergeCommitOn } = require('./lib/git-workspace');
 const { parseCloseIds } = require('./lib/bd-close-ids');
+const { isEpicCloseConfirmed } = require('./lib/epic-close-state');
 
 function allow() {
   process.exit(0);
@@ -260,15 +261,51 @@ function checkAlreadyClosed(command, cwd) {
   );
 }
 
+/*
+ * An epic closes only on the human's explicit yes (CLAUDE.md, "Epics": "Agents close beads
+ * freely. An epic closes only on an explicit human yes."; docs/decisions.md, "No outcome layer;
+ * epics end in a demo and close on a human yes", bw-c5g). That rule was prose only -- nothing
+ * stopped an agent from closing an epic on its own belief that the work looks done, exactly the
+ * failure mode it exists to prevent. The human confirms by typing, as a chat message on its own,
+ * "confirm epic <id>" (bd-confirm-prompt.js, bw-gcch's mechanism); confirmation is scoped to that
+ * epic and the current session only.
+ */
+function checkEpicClose(command, cwd, sessionId) {
+  const ids = parseCloseIds(command);
+  if (ids.length === 0) return;
+
+  if (checkWorkspace(cwd) !== 'workspace') return;
+
+  for (const id of ids) {
+    let bead;
+    try {
+      bead = showBead(id, cwd);
+    } catch {
+      continue; // unknown/unreadable Bead -- don't guess
+    }
+    if (bead.issue_type !== 'epic') continue;
+    if (isEpicCloseConfirmed(sessionId, id)) continue;
+
+    deny(
+      `Blocked: ${id} is an epic. An epic closes only on an explicit human yes (CLAUDE.md, "Epics"), ` +
+        'never on an agent\'s own belief that the work looks done. Show the human each child\'s close ' +
+        "reason and the demo, then ask. If they say yes, they confirm by typing this as a chat " +
+        `message on its own: confirm epic ${id}\n\nThen retry the close.`
+    );
+  }
+}
+
 function main() {
   const input = readStdinJson();
 
   if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell') {
     const command = input.tool_input && input.tool_input.command;
     const cwd = input.cwd || process.cwd();
+    const sessionId = getSessionId(input);
     checkAlreadyClosed(command, cwd);
     checkCloseCommand(command, cwd);
     checkDirtyWorktree(command, cwd);
+    checkEpicClose(command, cwd, sessionId);
   }
 
   allow();

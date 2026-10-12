@@ -22,20 +22,23 @@ const FRAGMENT = path.resolve(__dirname, '..', 'settings.fragment.json');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'confirm-prompt-'));
 const storeFile = path.join(tmp, 'store.json');
 const repoFile = path.join(tmp, 'repo.json');
+const epicFile = path.join(tmp, 'epic.json');
 process.env.BD_STORE_GUARD_STATE = storeFile;
 process.env.BD_REPO_GUARD_STATE = repoFile;
+process.env.BD_EPIC_CLOSE_STATE = epicFile;
 const store = require(path.join(HOOKS, 'lib', 'store-guard-state'));
 const repo = require(path.join(HOOKS, 'lib', 'repo-guard-state'));
+const epic = require(path.join(HOOKS, 'lib', 'epic-close-state'));
 
 const SESSION = 'human-session';
 const prompt = (text, session = SESSION) =>
   spawnSync('node', [HOOK], {
     encoding: 'utf8',
     input: JSON.stringify({ session_id: session, hook_event_name: 'UserPromptSubmit', prompt: text }),
-    env: { ...process.env, BD_STORE_GUARD_STATE: storeFile, BD_REPO_GUARD_STATE: repoFile },
+    env: { ...process.env, BD_STORE_GUARD_STATE: storeFile, BD_REPO_GUARD_STATE: repoFile, BD_EPIC_CLOSE_STATE: epicFile },
   });
 const reset = () => {
-  for (const f of [storeFile, repoFile]) fs.rmSync(f, { force: true });
+  for (const f of [storeFile, repoFile, epicFile]) fs.rmSync(f, { force: true });
 };
 
 const results = [];
@@ -104,6 +107,13 @@ try {
     assert.ok(!repo.isConfirmed(SESSION, path.join(tmp, 'elsewhere', 'b.txt')));
   });
 
+  record('6b: "confirm epic <id>" confirms closing that epic for the session only, and only that epic (bw-tvqe.14)', () => {
+    prompt('confirm epic bw-tvqe');
+    assert.ok(epic.isEpicCloseConfirmed(SESSION, 'bw-tvqe'));
+    assert.ok(!epic.isEpicCloseConfirmed('other-session', 'bw-tvqe'));
+    assert.ok(!epic.isEpicCloseConfirmed(SESSION, 'bw-other'));
+  });
+
   record('7: no session id, or a non-JSON or promptless input, confirms nothing and exits 0', () => {
     const noSession = spawnSync('node', [HOOK], { encoding: 'utf8', input: JSON.stringify({ prompt: 'confirm kit edit' }), env: { ...process.env, BD_STORE_GUARD_STATE: storeFile } });
     assert.strictEqual(noSession.status, 0);
@@ -137,6 +147,7 @@ try {
     assert.ok(/confirm \$\{KIT_LABEL\}|confirm kit edit/.test(read('bd-claim-guard.js')), 'claim guard');
     assert.ok(/confirm \$\{hit\.label\}/.test(read('bd-store-guard.js')), 'store guard');
     assert.ok(/confirm repo /.test(read('bd-repo-guard.js')), 'repo guard');
+    assert.ok(/confirm epic /.test(read('bd-close-guard.js')), 'close guard (bw-tvqe.14)');
   });
 
   // An agent with a shell could run a confirm script, or this hook, itself. Humans do not need to: they type the phrase, or use the ! prefix,
@@ -154,6 +165,7 @@ try {
     for (const c of [
       'node .claude/kit/hooks/bd-store-guard-confirm.js "kit edit"',
       'node C:/x/.claude/kit/hooks/bd-repo-guard-confirm.js C:/somewhere',
+      'node .claude/kit/hooks/bd-epic-close-confirm.js bw-tvqe',
       'node kit/hooks/bd-confirm-prompt.js',
       'cd /tmp && node ./bd-store-guard-confirm.js "kit edit"',
       'CLAUDE_CODE_SESSION_ID=abc node bd-store-guard-confirm.js "kit edit"',

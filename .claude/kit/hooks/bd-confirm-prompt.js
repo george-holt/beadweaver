@@ -9,6 +9,7 @@
  *
  *   confirm kit edit                 -> store-guard-state label "kit edit"   (also: bd migrate, bd dolt push, ... as a guard names it)
  *   confirm repo <directory>         -> repo-guard-state: out-of-repo edits under <directory>
+ *   confirm epic <id>                -> epic-close-state (bw-tvqe.14): closing that epic, for this session
  *
  * Exact match on purpose: the hook sees every prompt, so a sentence that merely contains the phrase, a quoted phrase or a
  * multi-line paste confirms nothing. Extra words only record a longer label no guard asks for (inert). The label is stored
@@ -22,6 +23,7 @@
 const { readStdinJson } = require('./lib/bd-common');
 const { confirmLabel } = require('./lib/store-guard-state');
 const { confirmDirectory } = require('./lib/repo-guard-state');
+const { confirmEpicClose } = require('./lib/epic-close-state');
 
 /** What a prompt confirms, or null. One line only, starting with the word `confirm`. */
 function parsePrompt(prompt) {
@@ -33,6 +35,8 @@ function parsePrompt(prompt) {
   const rest = m[1].trim();
   const repo = /^repo\s+(\S.*)$/i.exec(rest);
   if (repo) return { kind: 'repo', dir: repo[1].trim() };
+  const epic = /^epic\s+(\S+)$/i.exec(rest);
+  if (epic) return { kind: 'epic', id: epic[1].trim() };
   return { kind: 'label', label: rest.replace(/\s+/g, ' ').toLowerCase() };
 }
 
@@ -46,6 +50,9 @@ function main() {
   if (parsed.kind === 'repo') {
     const dir = confirmDirectory(sessionId, parsed.dir);
     said = `out-of-repo edits under ${dir} are allowed for this session`;
+  } else if (parsed.kind === 'epic') {
+    confirmEpicClose(sessionId, parsed.id);
+    said = `closing epic ${parsed.id} is confirmed for this session`;
   } else {
     confirmLabel(sessionId, parsed.label);
     said = `"${parsed.label}" is allowed for this session`;

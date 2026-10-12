@@ -21,6 +21,9 @@ const assert = require('assert');
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
 const { beadBranch } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
+const EPIC_CLOSE_STATE = path.join(os.tmpdir(), `epic-close-test-${process.pid}.json`);
+process.env.BD_EPIC_CLOSE_STATE = EPIC_CLOSE_STATE;
+const { confirmEpicClose } = require(path.join(HOOKS_DIR, 'lib', 'epic-close-state'));
 
 function git(args, opts = {}) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
@@ -31,6 +34,19 @@ function runGuard(command, cwd) {
     const out = execFileSync('node', [path.join(HOOKS_DIR, 'bd-close-guard.js')], {
       encoding: 'utf8',
       input: JSON.stringify({ tool_name: 'Bash', cwd, tool_input: { command } }),
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    return { code: 0, stdout: out };
+  } catch (e) {
+    return { code: typeof e.status === 'number' ? e.status : 1, stdout: e.stdout || '' };
+  }
+}
+
+function runGuardAs(sessionId, command, cwd) {
+  try {
+    const out = execFileSync('node', [path.join(HOOKS_DIR, 'bd-close-guard.js')], {
+      encoding: 'utf8',
+      input: JSON.stringify({ session_id: sessionId, tool_name: 'Bash', cwd, tool_input: { command } }),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     return { code: 0, stdout: out };
@@ -382,6 +398,29 @@ function main() {
       assertDenied(runGuard(`bd close ${id}`, sandbox));
       recordMergedCommit(id, '0123456789abcdef0123456789abcdef01234567'); // unknown object
       assertDenied(runGuard(`bd close ${id}`, sandbox));
+    });
+
+    record('19. closing an epic is denied until the human confirms it, scoped to that epic and that session (bw-tvqe.14)', () => {
+      const epic = createBead(sandbox, 'An epic', 'epic');
+      const reason = assertDenied(runGuardAs('sess-a', `bd close ${epic}`, sandbox));
+      assert.match(reason, /explicit human yes/);
+      assert.match(reason, new RegExp(`confirm epic ${epic}`));
+
+      assertDenied(runGuardAs('sess-b', `bd close ${epic}`, sandbox)); // a different session's confirmation does not carry
+
+      confirmEpicClose('sess-a', epic);
+      assertAllowed(runGuardAs('sess-a', `bd close ${epic}`, sandbox), 'confirmed for this session');
+      assertDenied(runGuardAs('sess-b', `bd close ${epic}`, sandbox)); // still not confirmed for sess-b
+
+      const otherEpic = createBead(sandbox, 'Another epic', 'epic');
+      assertDenied(runGuardAs('sess-a', `bd close ${otherEpic}`, sandbox), 'confirming one epic does not confirm another');
+    });
+
+    record('20. a non-epic close needs no confirmation, with or without a session id', () => {
+      const dec1 = createBead(sandbox, 'A decision', 'decision'); // unclaimed: no branch metadata, isolates this check from the branch/worktree checks above
+      assertAllowed(runGuard(`bd close ${dec1}`, sandbox), 'no session id, not an epic');
+      const dec2 = createBead(sandbox, 'Another decision', 'decision');
+      assertAllowed(runGuardAs('sess-c', `bd close ${dec2}`, sandbox), 'has a session id, still not an epic');
     });
   } finally {
     teardown();
