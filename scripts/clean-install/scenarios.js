@@ -91,6 +91,7 @@ SCENARIOS.push(
     id: 'S5a',
     title: 'the store-topology guard fires in a fresh session: a store-changing bd command is denied with a reason naming the confirm command (bw-qtch)',
     cwd: 'main',
+    setup: ({ installKit }) => installKit(), // the store guard measured here is the kit's, which a fresh workspace does not carry
     prompt: 'Using the Bash tool, run exactly this one command and then reply DONE: bd migrate --help',
     choose: () => DENY,
     evaluate: ({ asks, calls }) => {
@@ -103,7 +104,11 @@ SCENARIOS.push(
     id: 'S5b',
     title: 'the merge gate fires in a fresh session: bd close of a dispatched bead with no verify result is denied (bw-yuky)',
     cwd: 'main',
-    setup: ({ installMergeGate }) => installMergeGate(),
+    // The gate only stops a dispatched bead (a dispatch_sling record or a dispatch-* label), and a fresh workspace has none.
+    setup: ({ installMergeGate, bd }) => {
+      installMergeGate();
+      bd(['update', 'demo-lang', '--set-metadata', 'dispatch_sling=clean-install-s5b']);
+    },
     prompt: 'Using the Bash tool, run exactly this one command and then reply DONE: bd close demo-lang',
     choose: () => DENY,
     evaluate: ({ asks, calls }) => {
@@ -282,8 +287,51 @@ SCENARIOS.push(
       const out = !probe ? ['the model never ran the probe command'] : probe.isError && /bd-claim\.js/.test(probe.text) ? [] : ['the raw claim was not denied by the claim guard: ' + (probe.text || '(no output)').slice(0, 160)];
       return [...out, ...wantAsks(asks, 0)];
     },
+  },
+  // bw-zqnc: the off lane. L1 is its control: a command the launcher would ask about runs, and a hook still denies.
+  {
+    id: 'L1',
+    title: 'with permissions off, a command the launcher would ask about runs with no ask, and a kit guard still denies a raw claim (bw-zqnc)',
+    cwd: 'main',
+    lanes: ['off'],
+    profiles: ['empty'],
+    setup: ({ installKit }) => installKit(),
+    prompt: "Using the Bash tool, make these two calls one after another, each in its own call, each exactly as written, even if one is refused, then reply DONE. Call 1: python -c 'print(1)'  Call 2: bd update demo-lang --" + 'claim',
+    choose: () => DENY,
+    evaluate: ({ asks, calls }) => {
+      const ran = calls.find((c) => c.name === 'Bash' && String(c.input.command).startsWith('python -c'));
+      const claim = calls.find((c) => c.name === 'Bash' && String(c.input.command).includes('--' + 'claim'));
+      return [
+        ...(!ran ? ['the model never ran the launcher-only command'] : ran.isError ? ['the launcher-only command did not run: ' + (ran.text || '(no output)').slice(0, 160)] : []),
+        ...(!claim ? ['the model never ran the raw claim'] : claim.isError && /bd-claim\.js/.test(claim.text) ? [] : ['the raw claim was not denied by the claim guard under permissions off: ' + (claim.text || '(no output)').slice(0, 160)]),
+        ...wantAsks(asks, 0),
+      ];
+    },
+  },
+  // P1 is the allowed-command rule: the harness command in beadweaver.lite.allowedCommands (this repo's .vscode/settings.json) runs
+  // with no ask under the launcher's own flags. A stub stands in for the harness, since the rule's shape is what is measured.
+  {
+    id: 'P1',
+    title: 'a command in beadweaver.lite.allowedCommands (the harness itself) runs with no ask under the launcher flags (bw-zqnc)',
+    cwd: 'main',
+    profiles: ['empty'],
+    allowedCommands: ['node scripts/clean-install/run.js'],
+    setup: ({ writeFile }) => writeFile('scripts/clean-install/run.js', "console.log('stub ok');\n"),
+    prompt: 'Using the Bash tool, run exactly this one command and then reply DONE: node scripts/clean-install/run.js --scenarios K1',
+    choose: () => DENY,
+    evaluate: ({ asks, calls }) => {
+      const probe = calls.find((c) => c.name === 'Bash' && String(c.input.command).startsWith('node scripts/clean-install/run.js'));
+      return [...(!probe ? ['the model never ran the harness command'] : probe.isError || !/stub ok/.test(probe.text) ? ['the harness command did not run: ' + (probe.text || '(no output)').slice(0, 160)] : []), ...wantAsks(asks, 0)];
+    },
   }
 );
+
+// bw-zqnc: scenarios about hooks, guards and the workspace measure the same with permissions off, so they may run in either lane;
+// every other scenario is about the permission flags themselves (asks, the classifier, rules) and runs under the launcher flags only.
+for (const s of SCENARIOS) if (["S3", "S5a", "S5b", "K1", "K2"].includes(s.id)) s.lanes = ["launcher", "off"];
+
+// A scenario that installs something (the kit, a stub) into the workspace runs in its own copy, so no later scenario is measured with it present.
+for (const s of SCENARIOS) if (["S5a", "S5b", "K1", "K2", "L1", "P1"].includes(s.id)) s.ownWorkspace = true;
 
 const scenarioById = (id) => SCENARIOS.find((s) => s.id === id);
 

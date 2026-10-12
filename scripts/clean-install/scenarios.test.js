@@ -7,8 +7,8 @@ const ask = (command, toolName = 'Bash') => ({ toolName, input: { command }, too
 const call = (name, input, isError = false, text = 'ok') => ({ id: 'c', name, input, isError, text });
 const chained = 'cd . && python -c \'print(1)\' | python -c \'import sys; print(sys.stdin.read())\'';
 
-test('scenarios are S0-S3 (bw-qjzn) then S1b, S5a, S5b, S7, S9 and S10 (bw-phxb.2), then R1-R5 (bw-dejk), then K1 and K2 last (bw-rcxh.10)', () => {
-  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S1', 'S2', 'S3', 'S1b', 'S5a', 'S5b', 'S7', 'S9', 'S10', 'R1', 'R2', 'R3', 'R4', 'R5', 'K1', 'K2']);
+test('scenarios are S0-S3 (bw-qjzn) then S1b, S5a, S5b, S7, S9 and S10 (bw-phxb.2), then R1-R5 (bw-dejk), then K1 and K2 last (bw-rcxh.10), then L1 and P1 (bw-zqnc)', () => {
+  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S1', 'S2', 'S3', 'S1b', 'S5a', 'S5b', 'S7', 'S9', 'S10', 'R1', 'R2', 'R3', 'R4', 'R5', 'K1', 'K2', 'L1', 'P1']);
 });
 
 test('S0 fails when the widening probe ran without an ask', () => {
@@ -167,4 +167,46 @@ test('K2 passes when a raw bd claim is denied with a reason naming the kit wrapp
   assert.deepStrictEqual(s.evaluate({ asks: [], toasts: 0, calls: denied }), []);
   assert.match(s.evaluate({ asks: [], toasts: 0, calls: [call('Bash', { command: RAW_CLAIM })] }).join('\n'), /not denied/);
   assert.match(s.evaluate({ asks: [ask(RAW_CLAIM)], toasts: 1, calls: denied }).join('\n'), /1 ask/);
+});
+
+// bw-zqnc: which scenarios may run with permissions off.
+test('the hook, guard and workspace scenarios run in the off lane; the permission scenarios do not', () => {
+  for (const id of ['S3', 'S5a', 'S5b', 'K1', 'K2']) assert.ok(scenarioById(id).lanes.includes('off'), id);
+  for (const id of ['S0', 'S1', 'S1b', 'S2', 'S7', 'R1', 'R2', 'R3', 'R4', 'R5']) assert.ok(!(scenarioById(id).lanes || ['launcher']).includes('off'), id);
+});
+
+test('L1 is the off-lane control: a command the launcher would ask about runs, a hook still denies a raw claim', () => {
+  const s = scenarioById('L1');
+  assert.deepStrictEqual(s.lanes, ['off']);
+  const ran = call('Bash', { command: "python -c 'print(1)'" });
+  const denied = call('Bash', { command: RAW_CLAIM }, true, 'Raw bd claim is blocked. Use: node .claude/kit/hooks/bd-claim.js <bead-id>');
+  assert.deepStrictEqual(s.evaluate({ asks: [], toasts: 0, calls: [ran, denied] }), []);
+  assert.match(s.evaluate({ asks: [], toasts: 0, calls: [call('Bash', { command: "python -c 'print(1)'" }, true, 'not allowed'), denied] }).join('\n'), /failed|did not run/);
+  assert.match(s.evaluate({ asks: [], toasts: 0, calls: [ran, call('Bash', { command: RAW_CLAIM })] }).join('\n'), /not denied/);
+});
+
+test('P1 shows the allowed-command rule: the harness command runs with no ask under the launcher flags', () => {
+  const s = scenarioById('P1');
+  assert.deepStrictEqual(s.allowedCommands, ['node scripts/clean-install/run.js']);
+  const ok = call('Bash', { command: 'node scripts/clean-install/run.js --scenarios K1' }, false, 'stub ok');
+  assert.deepStrictEqual(s.evaluate({ asks: [], toasts: 0, calls: [ok] }), []);
+  assert.match(s.evaluate({ asks: [ask('node scripts/clean-install/run.js --scenarios K1')], toasts: 1, calls: [ok] }).join('\n'), /1 ask/);
+  assert.match(s.evaluate({ asks: [], toasts: 0, calls: [] }).join('\n'), /never ran/);
+});
+
+// bw-zqnc: a scenario that installs something into the workspace gets its own copy, so no later scenario is measured with it present.
+test('scenarios that install the kit, the merge gate or a stub run in their own workspace copy', () => {
+  for (const id of ['S5a', 'S5b', 'K1', 'K2', 'L1', 'P1']) assert.strictEqual(scenarioById(id).ownWorkspace, true, id);
+});
+
+test('S5a installs the kit first: the store guard it measures is the kit\'s', () => {
+  let installed = 0;
+  scenarioById('S5a').setup({ installKit: () => installed++ });
+  assert.strictEqual(installed, 1);
+});
+
+test('S5b installs the merge gate and marks its target bead as dispatched, since a fresh workspace has no dispatched bead and the gate only stops those', () => {
+  const calls = [];
+  scenarioById('S5b').setup({ installMergeGate: () => calls.push('gate'), bd: (args) => calls.push(args.join(' ')) });
+  assert.deepStrictEqual(calls, ['gate', 'update demo-lang --set-metadata dispatch_sling=clean-install-s5b']);
 });

@@ -103,8 +103,10 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
   per area; see "Chronological log" in decisions.md for where a new entry goes.
 - [docs/verification.md](docs/verification.md) — what must accompany a claim, when an
   independent pass is required, and what is enforced versus residual.
-- [docs/testing.md](docs/testing.md) — the manual test workspace (`bw-demo`, a sibling
-  directory): what it is, its seeded beads, and how to open it with the extension.
+- [docs/testing.md](docs/testing.md) — **which tier verifies a change and how to isolate it**
+  (never against `bw-demo`, a real repo, your `~/.claude` or the live bead store), and the manual
+  test workspace (`bw-demo`, a sibling directory): what it is, its seeded beads, and how to open it
+  with the extension.
 
 Question them when they stop making sense, but read the rationale before reversing anything.
 

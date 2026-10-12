@@ -134,4 +134,75 @@ function missingKitHooks(fragment, installed) {
   return out;
 }
 
-module.exports = { parseEvents, hookCounts, toolCalls, wereParallel, initOf, diffRuns, expectedHookStarts, kitHookMismatches, missingKitHooks };
+
+/** The scenarios that cannot run in `lane` ('launcher' = the dispatcher's permission flags, 'off' = permissions skipped), as messages. */
+function laneProblems(scenarios, lane) {
+  const out = [];
+  for (const sc of scenarios) {
+    const lanes = sc.lanes || ['launcher'];
+    if (lanes.includes(lane)) continue;
+    out.push(lane === 'off' ? sc.id + ': needs the launcher permission flags, not the off lane' : sc.id + ': runs only in the off lane');
+  }
+  return out;
+}
+
+/**
+ * The permission flags of the off lane (bw-zqnc): checks skipped, so a scenario about hooks, guards or the workspace measures
+ * them without an ask in the way. PreToolUse hooks and deny rules still apply under bypassPermissions (Claude Code docs: hooks,
+ * permission-modes); L1 proves it. The isolation settings stay, so user-scope hooks are still left out.
+ */
+const offLaneFlags = (isolationFile) => '--permission-mode bypassPermissions --setting-sources "project,local" --settings "' + isolationFile + '"';
+
+const SESSION_AND_BILLING = /^CLAUDECODE|^CLAUDE_CODE_|^ELECTRON_RUN_AS_NODE$|^ANTHROPIC_API_KEY$|^ANTHROPIC_AUTH_TOKEN$/;
+
+/**
+ * The environment of a child claude: the parent's, minus the markers of a Claude Code session that launched us and the API-key
+ * variables (a key in the parent would silently switch the child from the subscription to API billing). `configDir` sets
+ * CLAUDE_CONFIG_DIR; `home` points USERPROFILE and HOME at a fake home, so the real ~/.beads and ~/.claude.json are out of reach.
+ */
+function isolatedEnv(base, { configDir, home } = {}) {
+  const env = {};
+  for (const [k, v] of Object.entries(base)) if (!SESSION_AND_BILLING.test(k)) env[k] = v;
+  if (configDir !== undefined) env.CLAUDE_CONFIG_DIR = configDir;
+  if (home !== undefined) {
+    env.USERPROFILE = home;
+    env.HOME = home;
+  }
+  return env;
+}
+
+/**
+ * A copy of `settings` with `entry` added to the `event` hook list, creating the hooks object and the list when absent, unless a
+ * hook already there mentions `marker` (bw-zqnc: a fresh workspace's settings have no PreToolUse list to push to).
+ */
+function addHook(settings, event, entry, marker) {
+  const out = JSON.parse(JSON.stringify(settings));
+  out.hooks = out.hooks || {};
+  const list = (out.hooks[event] = out.hooks[event] || []);
+  if (!JSON.stringify(list).includes(marker)) list.push(entry);
+  return out;
+}
+
+/**
+ * The scripted human behind AskPrompter's UI port (src/views/askPrompt.ts AskUi): `scenario.choose(message, buttons)` answers a
+ * toast or a permission form; toasts count in `counts.toasts`, forms in `counts.forms`. A permission form answers with the chosen label and the
+ * prefixes the form offered (a session grant is checked against them); a question form is closed unanswered (no scenario scripts
+ * one yet). bw-zqnc: bw-wubr added permissionForm and the harness's own fake had none, so every ask crashed the run.
+ */
+function scriptedAskUi(scenario, counts) {
+  return {
+    warn: (message, ...buttons) => (counts.toasts++, Promise.resolve(scenario.choose(message, buttons))),
+    info: () => undefined,
+    pickOne: () => Promise.resolve(undefined),
+    pickMany: () => Promise.resolve(scenario.pickMany ? scenario.pickMany() : undefined),
+    input: (_prompt, value) => Promise.resolve(value),
+    permissionForm: (ask, offer) => {
+      counts.forms++; // not a toast: a session grant is a toast then a form, and S2 counts the toasts
+      const choice = scenario.choose(ask.toolName + ' ' + JSON.stringify(ask.input), offer.choices);
+      return Promise.resolve(choice === undefined ? undefined : { choice, prefixes: offer.prefixes });
+    },
+    questionForm: () => Promise.resolve(undefined),
+  };
+}
+
+module.exports = { parseEvents, hookCounts, toolCalls, wereParallel, initOf, diffRuns, expectedHookStarts, kitHookMismatches, missingKitHooks, laneProblems, offLaneFlags, isolatedEnv, addHook, scriptedAskUi };

@@ -1822,3 +1822,12 @@ unnoticed again. Resyncing `.claude/kit` needs the human's one-time kit-edit con
 
 **Revisit if** `install.js --check` becomes part of CI or a merge gate (closes bw-pnpy's criterion 3) and future
 kit-source fixes stop drifting from their installed copies.
+
+## Verification runs in temp-folder isolation; permissions are skipped only in a hooks-and-guards lane (2026-10-11, bw-zqnc)
+
+**Rule.** Verification runs against throwaway workspaces, never bw-demo, another real repo, the live `~/.claude` or the live bead store; the real-`claude` harness has two lanes, `launcher` (the dispatcher's own permission flags, for scenarios about permissions) and `off` (`--permission-mode bypassPermissions`, empty profile only, for scenarios about hooks, guards and the workspace), and isolation is a temp folder on native Windows, with no OS boundary yet.
+**Why.** The user's call (2026-10-11): agents kept reaching for real repos and the live profile, and kit-install work stalled on permission prompts and on the auto-mode classifier refusing an agent's self-confirmation (bw-rcxh.5). Most verification is about hooks, not permissions, and can run with checks skipped, since PreToolUse hooks and deny rules still apply under bypass (Claude Code docs; scenario L1 proves it here). The user ruled out any gap in Windows testing: the behaviour under test is Windows behaviour (path aliases, PowerShell, junctions, named pipes), so a Linux boundary would not replace it. Containers or VMs are wanted eventually, so long as Windows stays covered.
+**Rejected.** WSL2 or a Linux container for the off lane (loses Windows coverage); an allow rule for the guard's confirm command (an agent could confirm for itself); a Windows-capable boundary now (Windows Sandbox, Hyper-V, Windows containers: spike bw-dtfv, not started until the temp-folder lane shows a concrete need); skipping permissions for every scenario (the permission scenarios would measure nothing).
+**Kind.** outside constraint
+**Applies to.** `scripts/clean-install/` (lanes, `isolatedEnv`: fake `USERPROFILE`/`HOME` for empty-profile runs, no `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`), `docs/testing.md` (the tier routing table), `.vscode/settings.json` (the harness command in `beadweaver.lite.allowedCommands`).
+**Revisit if.** An off-lane session writes outside its temp workspace, a test needs an OS boundary the temp folder cannot give, or bw-dtfv finds a Windows-capable boundary cheap enough to adopt.

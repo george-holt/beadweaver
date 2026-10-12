@@ -110,3 +110,74 @@ test('missingKitHooks names each fragment hook the installed settings lack, by e
   assert.deepStrictEqual(lib.missingKitHooks(fragment, installed), ['PreToolUse: bd-store-guard', 'Stop: bd-stop-guard']);
   assert.deepStrictEqual(lib.missingKitHooks(fragment, fragment), []);
 });
+
+// bw-zqnc: the lanes (launcher flags vs permissions off) and the child's isolated environment.
+test('laneProblems names scenarios whose lanes lack the chosen lane; no lanes means launcher only', () => {
+  const scenarios = [{ id: 'A' }, { id: 'B', lanes: ['launcher', 'off'] }, { id: 'C', lanes: ['off'] }];
+  assert.deepStrictEqual(lib.laneProblems(scenarios, 'off'), ['A: needs the launcher permission flags, not the off lane']);
+  assert.deepStrictEqual(lib.laneProblems(scenarios, 'launcher'), ['C: runs only in the off lane']);
+  assert.deepStrictEqual(lib.laneProblems([scenarios[1]], 'off'), []);
+  assert.deepStrictEqual(lib.laneProblems([scenarios[1]], 'launcher'), []);
+});
+
+test('offLaneFlags skips permission checks and keeps the isolation settings, with no allow or deny lists and no ask config', () => {
+  const flags = lib.offLaneFlags('C:/s/iso.json');
+  assert.strictEqual(flags, '--permission-mode bypassPermissions --setting-sources "project,local" --settings "C:/s/iso.json"');
+});
+
+test('isolatedEnv drops the session markers and the billing variables, sets the config dir, and does not touch its input', () => {
+  const base = { PATH: 'p', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 's', ELECTRON_RUN_AS_NODE: '1', ANTHROPIC_API_KEY: 'k', ANTHROPIC_AUTH_TOKEN: 't', USERPROFILE: 'C:/Users/me', HOME: '/home/me' };
+  const env = lib.isolatedEnv(base, { configDir: 'C:/tmp/cfg' });
+  assert.deepStrictEqual(env, { PATH: 'p', USERPROFILE: 'C:/Users/me', HOME: '/home/me', CLAUDE_CONFIG_DIR: 'C:/tmp/cfg' });
+  assert.strictEqual(base.CLAUDECODE, '1');
+});
+
+test('isolatedEnv points USERPROFILE and HOME at a fake home only when given one', () => {
+  const env = lib.isolatedEnv({ USERPROFILE: 'C:/Users/me', HOME: '/home/me' }, { configDir: 'C:/tmp/cfg', home: 'C:/tmp/home' });
+  assert.strictEqual(env.USERPROFILE, 'C:/tmp/home');
+  assert.strictEqual(env.HOME, 'C:/tmp/home');
+  assert.strictEqual(lib.isolatedEnv({ USERPROFILE: 'C:/Users/me' }, { configDir: undefined }).CLAUDE_CONFIG_DIR, undefined);
+});
+
+// bw-zqnc: wiring one hook into a settings object that may not have the event yet (S5b's merge gate in a fresh workspace).
+test('addHook creates the hooks object and the event list when the settings have neither, and adds the entry once', () => {
+  const entry = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node gate.js' }] };
+  const once = lib.addHook({}, 'PreToolUse', entry, 'gate.js');
+  assert.deepStrictEqual(once, { hooks: { PreToolUse: [entry] } });
+  assert.deepStrictEqual(lib.addHook(once, 'PreToolUse', entry, 'gate.js'), once);
+});
+
+test('addHook keeps the hooks already there and does not change its input', () => {
+  const settings = { hooks: { SessionStart: [{ matcher: '', hooks: [{ type: 'command', command: 'bd prime' }] }], PreToolUse: [{ matcher: 'Edit', hooks: [{ type: 'command', command: 'node other.js' }] }] } };
+  const before = JSON.stringify(settings);
+  const out = lib.addHook(settings, 'PreToolUse', { matcher: 'Bash', hooks: [{ type: 'command', command: 'node gate.js' }] }, 'gate.js');
+  assert.strictEqual(out.hooks.PreToolUse.length, 2);
+  assert.deepStrictEqual(out.hooks.SessionStart, settings.hooks.SessionStart);
+  assert.strictEqual(JSON.stringify(settings), before);
+});
+
+// bw-zqnc: the scripted human behind AskPrompter's UI port. bw-wubr moved permission asks from warn() toasts to permissionForm(), and
+// the harness's own fake UI had no permissionForm, so every launcher-lane scenario that raised an ask crashed.
+test('scriptedAskUi answers a permission form with the scenario\'s choice and the offered prefixes, counting it as a form and not a toast', async () => {
+  const counts = { toasts: 0, forms: 0 };
+  const seen = [];
+  const ui = lib.scriptedAskUi({ choose: (message, buttons) => (seen.push([message, buttons]), 'Allow for this session') }, counts);
+  const answer = await ui.permissionForm({ toolName: 'Bash', input: { command: 'git fetch origin' } }, { choices: ['Allow once', 'Allow for this session', 'Deny'], prefixes: ['git fetch'] });
+  assert.deepStrictEqual(answer, { choice: 'Allow for this session', prefixes: ['git fetch'] });
+  assert.deepStrictEqual(counts, { toasts: 0, forms: 1 }); // a session grant is a toast THEN a form: S2's one-toast check counts toasts only
+  assert.deepStrictEqual(seen[0][1], ['Allow once', 'Allow for this session', 'Deny']);
+});
+
+test('scriptedAskUi leaves a form unanswered when the scenario chooses nothing, and still scripts warn()', async () => {
+  const counts = { toasts: 0, forms: 0 };
+  const ui = lib.scriptedAskUi({ choose: () => undefined }, counts);
+  assert.strictEqual(await ui.permissionForm({ toolName: 'Bash', input: {} }, { choices: ['Deny'], prefixes: [] }), undefined);
+  assert.strictEqual(await ui.warn('x', 'A', 'B'), undefined);
+  assert.deepStrictEqual(counts, { toasts: 1, forms: 1 });
+});
+
+test('scriptedAskUi has every method of the UI port, including the question form (closed unanswered)', async () => {
+  const ui = lib.scriptedAskUi({ choose: () => 'Deny' }, { toasts: 0 });
+  for (const m of ['warn', 'info', 'pickOne', 'pickMany', 'input', 'permissionForm', 'questionForm']) assert.strictEqual(typeof ui[m], 'function', m);
+  assert.strictEqual(await ui.questionForm({}, []), undefined);
+});

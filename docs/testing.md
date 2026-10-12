@@ -17,6 +17,40 @@ environment variables portably); [src/test/suite/index.ts](../src/test/suite/ind
 integration. `BW_TEST_GREP` narrows any tier. A test file that starts a process belongs in `src/test/integration/` (flat, one level).
 If a moved or deleted test still runs, delete `out/` and rebuild: `tsc` does not remove stale compiled files.
 
+### Which tier verifies a change (bw-zqnc)
+
+Verification **never** runs against `~/source/bw-demo` (manual use only), another real repo, your live `~/.claude` or the live
+`bd` store. Each tier isolates itself; pick the lowest tier that can show the behaviour.
+
+| The change touches | Tier | Command | Isolation |
+|---|---|---|---|
+| a pure function: parsing, matching, state, decisions | unit | `npm test`, or `node --test <file>` for scripts and kit | none needed |
+| extension logic with real git, bd or a faked session | integration | `npm run test:integration`; `npm run demo:reliability` (scripted `fake-claude.js`) | temp workspace, fakes for what is not under test |
+| kit hooks, guards, the installer, workspace rules, with a real `claude -p` | integration, **off lane** | `node scripts/clean-install/run.js --permissions off --scenarios K1,K2,L1` (add `S3,S5a,S5b`) | temp workspace, empty Claude profile, fake home, permissions skipped |
+| permission rules, asks, the auto-mode classifier, allowed commands, with a real `claude -p` | integration, **launcher lane** | `node scripts/clean-install/run.js --scenarios S0,S1,S2,P1` (no `--scenarios`: every scenario the lane can run) | temp workspace, empty and polluted profiles, the dispatcher's own flags |
+| the extension in a real VS Code window | end-to-end | `npm run demo:*`, `npm run check:*` | `createDemoRun`: temp workspace, VS Code profile, free debug port |
+
+**Lanes** (`--permissions`, [scripts/clean-install/run.js](../scripts/clean-install/run.js)). `launcher` (default) runs `claude -p` with
+the dispatcher's own permission flags, for scenarios that are *about* permissions. `off` runs it under
+`--permission-mode bypassPermissions` with the empty profile only, so a hook or guard scenario is not slowed or muddied by asks.
+PreToolUse hooks and deny rules still apply under bypass (Claude Code docs: hooks, permission-modes); scenario **L1** proves it: a
+command the launcher would ask about runs with no ask, and the kit's claim guard still denies a raw claim. Each scenario lists the
+lanes it runs in (`lanes`, default launcher only); naming one in a lane it does not support is refused, and a default run takes
+every scenario the lane can run.
+
+**What a child `claude` sees.** An empty `CLAUDE_CONFIG_DIR` (the sign-in only), a fake `USERPROFILE`/`HOME` (so the real
+`~/.beads` is out of reach; empty-profile runs only, the polluted profile *is* your home), and neither `ANTHROPIC_API_KEY` nor
+`ANTHROPIC_AUTH_TOKEN` (a key in the parent would silently switch a `-p` run from the subscription to API billing).
+
+**Allowed commands.** `.vscode/settings.json` lists `node scripts/clean-install/run.js` in `beadweaver.lite.allowedCommands`, so a
+session dispatched in this repo runs the harness with no ask (scenario **P1** measures that rule's shape with a stub). The
+setting is this repo's, not a default for customer repos. Under auto mode a narrow allow rule like this resolves before the
+classifier; a broad one is dropped.
+
+**Isolation boundary.** Temp-folder isolation on native Windows, with no OS boundary: an off-lane session could still write anywhere
+your user can. That is accepted for now (your call, 2026-10-11), because Windows behaviour (path aliases, PowerShell, junctions) is
+what these tests exist to check and a Linux boundary would lose it. A Windows-capable boundary is a spike: bw-dtfv.
+
 ### Why
 
 The extension-host run took minutes mostly because suites that start real git, bd and node processes sat beside pure logic tests, so every

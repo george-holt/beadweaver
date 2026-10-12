@@ -21,7 +21,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
-const { parseEvents, toolCalls, wereParallel, initOf, diffRuns } = require('./lib');
+const { parseEvents, toolCalls, wereParallel, initOf, diffRuns, laneProblems, offLaneFlags, isolatedEnv, addHook, scriptedAskUi } = require('./lib');
 const { SCENARIOS } = require('./scenarios');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { acquire, lockPath } = require('../demo-lock.js');
@@ -35,7 +35,7 @@ const KIT_DIR = path.join(ROOT, 'kit');
 const TIMEOUT_MS = 240000;
 
 function parseArgs(argv) {
-  const a = { demo: undefined, scenarios: SCENARIOS.map((s) => s.id), model: 'haiku', out: undefined, compile: true, keep: false, control: false, auto: false, kit: KIT_DIR };
+  const a = { demo: undefined, scenarios: undefined, model: 'haiku', out: undefined, compile: true, keep: false, control: false, auto: false, kit: KIT_DIR, permissions: 'launcher' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--demo') a.demo = path.resolve(argv[++i]);
@@ -47,8 +47,10 @@ function parseArgs(argv) {
     else if (k === '--control-no-isolation') a.control = true;
     else if (k === '--auto') a.auto = true;
     else if (k === '--kit') a.kit = path.resolve(argv[++i]);
+    else if (k === '--permissions') a.permissions = argv[++i];
     else throw new Error(`unknown argument ${k}`);
   }
+  if (!['launcher', 'off'].includes(a.permissions)) throw new Error(`--permissions is launcher or off, not ${a.permissions}`);
   return a;
 }
 
@@ -80,16 +82,6 @@ function copyDemo(demo, into) {
   return { root: into, worktree: wt };
 }
 
-/** The environment of a child claude: this process's, minus the markers of a Claude Code session that launched us. */
-function childEnv(configDir) {
-  const env = { ...process.env };
-  for (const k of Object.keys(env)) {
-    if (/^CLAUDECODE|^CLAUDE_CODE_|^ELECTRON_RUN_AS_NODE$/.test(k)) delete env[k];
-  }
-  if (configDir !== undefined) env.CLAUDE_CONFIG_DIR = configDir;
-  return env;
-}
-
 /** The pieces of setup scenarios share, bound to one workspace copy. */
 function setupHelpers(ws, handoffScript, args) {
   // What a kit scenario's evaluate needs afterwards: the workspace's settings as they were before the install.
@@ -97,10 +89,17 @@ function setupHelpers(ws, handoffScript, args) {
   return {
     handoffScript,
     kit,
+    /** Runs bd in the copy's root, for a scenario that must shape a bead before the session starts. */
+    bd: (args) => sh('bd', args, ws.root),
+    /** Writes a file in the copy's root (a stand-in script), creating its directory. */
+    writeFile(rel, content) {
+      fs.mkdirSync(path.dirname(path.join(ws.root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(ws.root, rel), content);
+    },
     /**
      * Installs the kit (args.kit: this checkout's kit/, or another directory to show the check can fail) into the copy's root with
      * the config this repo uses, in this process, so only the temp copy is written (bw-rcxh.10). Idempotent: a later kit scenario
-     * reinstalls over it. Kit scenarios are appended last in scenarios.js so no other scenario runs with the kit installed.
+     * reinstalls over it. A scenario that installs the kit runs in its own workspace copy (ownWorkspace in scenarios.js).
      */
     installKit() {
       const file = path.join(ws.root, '.claude', 'settings.json');
@@ -115,8 +114,7 @@ function setupHelpers(ws, handoffScript, args) {
       const file = path.join(ws.root, '.claude', 'settings.json');
       const settings = JSON.parse(fs.readFileSync(file, 'utf8'));
       const entry = { matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/scripts/dispatch/merge-gate.js"' }] };
-      if (!JSON.stringify(settings.hooks.PreToolUse).includes('merge-gate.js')) settings.hooks.PreToolUse.push(entry);
-      fs.writeFileSync(file, JSON.stringify(settings, null, 2));
+      fs.writeFileSync(file, JSON.stringify(addHook(settings, 'PreToolUse', entry, 'merge-gate.js'), null, 2));
     },
     /**
      * Resets the demo-shout bead to a fresh dispatch: criteria that need a UI test (a stand-in command under the real command's
@@ -183,22 +181,16 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   // bw-dejk: a scenario may carry an autoMode section for the isolation file (only meaningful with --auto)
   fs.writeFileSync(isolationFile, scenario.autoMode && args.auto ? JSON.stringify({ ...JSON.parse(isolationSettingsJson(os.homedir())), autoMode: scenario.autoMode }, null, 2) : isolationSettingsJson(os.homedir()));
   const isolate = !(args.control && profile.name === 'polluted');
-  let flags = dispatchPermissionFlags([], fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), askFile, [], isolate ? isolationFile : undefined);
+  let flags = args.permissions === 'off' ? offLaneFlags(isolationFile) : dispatchPermissionFlags([], fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), askFile, scenario.allowedCommands ?? [], isolate ? isolationFile : undefined);
 
   // bw-dejk: auto mode instead of manual; the classifier decides, anything it escalates goes to mcp__bw__approve
   if (args.auto) flags = flags.replace('--permission-mode manual', '--permission-mode auto --permission-prompts host');
 
   const asks = [];
   const seen = new Set();
-  let toasts = 0;
+  const counts = { toasts: 0, forms: 0 };
   const broker = new PermissionBroker((id) => askPipe(id, process.platform, os.tmpdir()));
-  const prompter = new AskPrompter(broker, {
-    warn: (message, ...buttons) => (toasts++, Promise.resolve(scenario.choose(message, buttons))),
-    info: () => undefined,
-    pickOne: () => Promise.resolve(undefined),
-    pickMany: () => Promise.resolve(scenario.pickMany ? scenario.pickMany() : undefined),
-    input: (_prompt, value) => Promise.resolve(value),
-  });
+  const prompter = new AskPrompter(broker, scriptedAskUi(scenario, counts));
   broker.onDidChange(() => {
     for (const ask of broker.pending()) {
       const key = `${ask.toolUseId}`;
@@ -212,8 +204,9 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   await broker.listen(BEAD, sessionId);
   const cmd = `claude -p --model ${args.model} --output-format stream-json --verbose --include-hook-events ${flags} --session-id ${sessionId} "${prompt}"`;
   const started = Date.now();
-  const r = await runClaude(cmd, cwd, childEnv(profile.configDir), scenario.timeoutMs);
+  const r = await runClaude(cmd, cwd, isolatedEnv(process.env, { configDir: profile.configDir, home: profile.home }), scenario.timeoutMs);
   broker.dispose();
+  const toasts = counts.toasts;
 
   const events = parseEvents(r.stdout);
   const calls = toolCalls(events);
@@ -258,9 +251,17 @@ async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ci-'));
   const emptyDir = path.join(tmp, 'empty-profile');
   fs.mkdirSync(emptyDir);
+  const fakeHome = path.join(tmp, 'home'); // USERPROFILE/HOME of the empty-profile runs: the real ~/.beads and ~/.claude.json are out of reach
+  fs.mkdirSync(fakeHome);
   fs.copyFileSync(credentials, path.join(emptyDir, '.credentials.json')); // the one piece of ~/.claude a clean install has
-  const profiles = [{ name: 'empty', configDir: emptyDir }, { name: 'polluted', configDir: process.env.CLAUDE_CONFIG_DIR }];
-  const wanted = SCENARIOS.filter((s) => args.scenarios.includes(s.id) && !s.task);
+  // The polluted profile IS the user's real home and ~/.claude, so it keeps the real USERPROFILE; the off lane never uses it.
+  const profiles = [{ name: 'empty', configDir: emptyDir, home: fakeHome }, ...(args.permissions === 'off' ? [] : [{ name: 'polluted', configDir: process.env.CLAUDE_CONFIG_DIR }])];
+  // no --scenarios: every scenario this lane can run; a scenario asked for by name that it cannot is refused below
+  args.scenarios = args.scenarios ?? SCENARIOS.filter((s) => s.task || laneProblems([s], args.permissions).length === 0).map((s) => s.id);
+  const selected = SCENARIOS.filter((s) => args.scenarios.includes(s.id));
+  const refused = laneProblems(selected.filter((s) => !s.task), args.permissions);
+  if (refused.length) throw new Error(`not runnable in the ${args.permissions} lane: ${refused.join('; ')}`);
+  const wanted = selected.filter((s) => !s.task);
   const tasks = SCENARIOS.filter((s) => args.scenarios.includes(s.id) && s.task);
 
   const results = [];
@@ -269,7 +270,8 @@ async function main() {
       const ws = copyDemo(args.demo, path.join(tmp, `ws-${profile.name}`));
       for (const scenario of wanted.filter((s) => !s.profiles || s.profiles.includes(profile.name))) {
         process.stderr.write(`${scenario.id} ${profile.name} ... `);
-        const r = await runScenario(mods, args, profile, ws, scenario, tmp);
+        const scenarioWs = scenario.ownWorkspace ? copyDemo(args.demo, path.join(tmp, `ws-${profile.name}-${scenario.id}`)) : ws;
+        const r = await runScenario(mods, args, profile, scenarioWs, scenario, tmp);
         process.stderr.write(`${r.mismatches.length === 0 ? 'ok' : 'MISMATCH'} (${r.asks} asks, ${r.toasts} toasts, ${(r.ms / 1000).toFixed(0)}s)\n`);
         results.push(r);
       }

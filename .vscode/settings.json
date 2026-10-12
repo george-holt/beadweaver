@@ -3,6 +3,9 @@
     "npm run compile",
     "npm test"
   ],
+  "beadweaver.lite.allowedCommands": [
+    "node scripts/clean-install/run.js"
+  ],
   "files.exclude": {
     ".beads/worktrees": true
   },
