@@ -70,16 +70,21 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
 
   test('the command file and the script name the same contract version, so an installed copy of either cannot drift silently', () => {
     const cmd = fs.readFileSync(path.join(repo, '.claude', 'commands', 'bw-dispatch.md'), 'utf8').match(/bw-handoff-contract: (\d+)/);
-    const js = fs.readFileSync(path.join(repo, 'scripts', 'dispatch', 'handoff.js'), 'utf8').match(/CONTRACT = (\d+)/);
-    assert.ok(cmd && js, 'both carry a contract version');
-    assert.strictEqual(cmd[1], js[1]);
+    // The script re-exports CONTRACT from kit/hooks/lib/handoff.js rather than assigning it as a
+    // literal, so read the value the shipped script actually uses instead of regex-matching its text.
+    const { CONTRACT } = require(path.join(repo, 'scripts', 'dispatch', 'handoff.js'));
+    assert.ok(cmd, 'the command file carries a contract version');
+    assert.strictEqual(cmd[1], String(CONTRACT));
   });
 
-  test('the script is packaged in the vsix: .vscodeignore un-ignores it after ignoring scripts/**', () => {
+  test('the script is packaged in the vsix: .vscodeignore un-ignores it, and the lib it requires, after ignoring scripts/** and kit/**', () => {
     const lines = fs.readFileSync(path.join(repo, '.vscodeignore'), 'utf8').split(/\r?\n/);
     const ignored = lines.indexOf('scripts/**');
     const kept = lines.indexOf('!scripts/dispatch/handoff.js');
     assert.ok(ignored >= 0 && kept > ignored);
+    const kitIgnored = lines.indexOf('kit/**');
+    const kitKept = lines.indexOf('!kit/hooks/lib/handoff.js');
+    assert.ok(kitIgnored >= 0 && kitKept > kitIgnored, 'the shipped script requires kit/hooks/lib/handoff.js, so it must survive kit/**');
   });
 
   test('from a scratch workspace with no scripts/, the shipped script writes a handoff and reads it back', () => {
