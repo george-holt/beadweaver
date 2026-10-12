@@ -15,7 +15,7 @@
 
 const { readStdinJson } = require('./lib/bd-common');
 const { readKitConfig } = require('./lib/kit-config');
-const { isValidId, parseCreate, parseUncontrolledCreators } = require('./lib/bead-id');
+const { isValidId, parseCreate, parseCreateTypes, parseUncontrolledCreators } = require('./lib/bead-id');
 
 function violation(command) {
   for (const { id, parent } of parseCreate(command)) {
@@ -24,6 +24,13 @@ function violation(command) {
     // the documented usage is exactly `--id "$(node .../bd-id.js)"`.
     if (id !== null && !/[$`]/.test(id) && !isValidId(id)) {
       return `--id "${id}" is not conformant (bw- + 4 letters from a-z minus o,l,i; child ids end in .<integer>).`;
+    }
+  }
+  // No outcome type or outcome layer above epics (docs/decisions.md "No outcome layer; epics end
+  // in a demo and close on a human yes"): only built-in Beads types are used.
+  for (const type of parseCreateTypes(command)) {
+    if (type && type.toLowerCase() === 'outcome') {
+      return '--type outcome is not used here: there is no outcome layer above epics (see docs/decisions.md, "No outcome layer; epics end in a demo and close on a human yes").';
     }
   }
   const bypass = parseUncontrolledCreators(command);

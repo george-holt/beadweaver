@@ -143,6 +143,24 @@ test('guard allows --id given as a shell expansion (cannot be checked statically
   assert.ok(denied(runGuard('bd create --title=x --id bw-ab1d')));
 });
 
+test('guard denies --type outcome (-t or --type, case-insensitive), naming the no-outcome-layer decision (bw-tvqe.13)', () => {
+  for (const cmd of [
+    'bd create --title=x --id bw-abcd --type outcome',
+    'bd create --title=x --id=bw-abcd --type=Outcome',
+    'bd create --title=x --id bw-abcd -t OUTCOME',
+  ]) {
+    const o = runGuard(cmd);
+    assert.ok(denied(o), `should deny: ${cmd}`);
+    assert.match(o.hookSpecificOutput.permissionDecisionReason, /outcome/i);
+  }
+});
+
+test('guard allows other types with a conformant id', () => {
+  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd --type task')));
+  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd --type=epic')));
+  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd -t bug')));
+});
+
 test('guard enforces only where .claude/kit/config.json sets idFormat bw (bw-dtmc)', () => {
   assert.ok(!denied(runGuard('bd create --title=x', BW_NOCONFIG)));
   assert.ok(!denied(runGuard('bd q "quick"', BW_NOCONFIG)));

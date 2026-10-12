@@ -76,6 +76,13 @@ function parseCreate(command) {
     .map((t) => ({ id: flagValue(t, '--id'), parent: flagValue(t, '--parent') }));
 }
 
+/* The --type/-t value of each plain `bd create` in command, null when absent. */
+function parseCreateTypes(command) {
+  return bdSegments(command)
+    .filter((t) => t[0] === 'create' && !hasFlag(t, BATCH_FLAGS) && !t.some((x) => x === '--help' || x === '-h'))
+    .map((t) => flagValue(t, '--type') ?? flagValue(t, '-t'));
+}
+
 /*
  * Creation paths that mint ids themselves and take no --id, so they can never
  * satisfy the rule: `bd q`, `bd create -f/--file/--graph`, `bd mol pour`.
@@ -91,4 +98,4 @@ function parseUncontrolledCreators(command) {
   return names;
 }
 
-module.exports = { PREFIX, ALPHABET, isValidId, generateId, parseCreate, parseUncontrolledCreators };
+module.exports = { PREFIX, ALPHABET, isValidId, generateId, parseCreate, parseCreateTypes, parseUncontrolledCreators };
