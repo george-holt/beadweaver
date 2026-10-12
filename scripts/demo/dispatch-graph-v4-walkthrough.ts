@@ -2,7 +2,7 @@
  * The "dispatch graph v4 from the user point of view" demo (bw-vczt.9), driven by
  * scripts/demo/run-dispatch-graph-v4-demo.js via vscode-extension-tester (the same mechanism
  * verify-bead-graph.ts uses) against a real VS Code Extension Development Host window on the
- * complex bw-demo seed. Walks: open the Dispatch panel and read the legend chips, spot the
+ * complex bw-demo seed. Walks: open the Dispatch panel and read the 7-state bar, spot the
  * act-now cards by weight, spotlight an epic and a state, select a bead and follow its path,
  * right-click a card and use Peek, watch a working card breathe, and see the reduced-motion
  * fallback. Each beat is captured in both Light Modern and Dark Modern. `demo-play1`'s "working"
@@ -61,7 +61,17 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
     await sleep(SETTLE);
   }
 
-  async function setTheme(name: string): Promise<void> {
+  /** VS Code injects `vscode-${light|dark|high-contrast}` onto a webview's own content body (dispatch.css already
+   * keys off exactly this class, e.g. `.vscode-dark .attn-act`), so checking it here, inside the graph webview
+   * itself, is a real assertion on the surface this demo screenshots -- not a guess, and not a check of the outer
+   * workbench document, whose body carries no such class. */
+  async function assertTheme(key: 'light' | 'dark'): Promise<void> {
+    const expected = `vscode-${key}`;
+    const classes = await driver().executeScript<string>('return document.body.className;');
+    assert.ok(classes.includes(expected), `expected the graph webview body to carry "${expected}" after switching theme, got "${classes}"`);
+  }
+
+  async function setTheme(name: string, key: 'light' | 'dark'): Promise<void> {
     await view.switchBack();
     await new Workbench().executeCommand('Preferences: Color Theme');
     const input = await InputBox.create();
@@ -69,6 +79,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
     await input.confirm();
     await sleep(LONG_SETTLE);
     await openGraphInWebview();
+    await assertTheme(key);
   }
 
   let currentPassKey: 'light' | 'dark' = 'light';
@@ -200,7 +211,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
     await (await chip('you')).click();
     await sleep(SETTLE);
     const s1 = await shot('03-spotlight-state');
-    const epicButton = await view.findWebElement(By.xpath(`.//ul[@class='epic-list']//button[contains(@class,'epic ') and contains(., '${ACT_EPIC}')]`));
+    const epicButton = await view.findWebElement(By.xpath(`.//div[@class='epic-list']//button[contains(@class,'epic ') and contains(., '${ACT_EPIC}')]`));
     await epicButton.click();
     await sleep(SETTLE);
     const s2 = await shot('03-spotlight-epic-and-state');
@@ -292,8 +303,8 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
     const defs: Array<{ key: string; title: string; body: string; run: () => Promise<string[]> }> = [
       {
         key: 'panel',
-        title: 'Open the Dispatch panel: the legend chips',
-        body: 'The ledger replaces the old bar and strips: seven legend chips (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), a Sessions count, and Sling…. This is the whole dependency graph for `bw-demo`, with the Ready / In flight / Next / Later columns from the README.',
+        title: 'Open the Dispatch panel: the 7-state bar',
+        body: 'The ledger replaces the old bar and strips: one proportional **7-state bar**, its seven segments in order (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), a Sessions count, and Sling…. This is the whole dependency graph for `bw-demo`, with the Ready / In flight / Next / Later columns from the README.',
         run: beatPanelAndChips,
       },
       {
@@ -305,7 +316,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
       {
         key: 'spotlight',
         title: 'Spotlight an epic and a state',
-        body: `Clicking the **Needs you** chip pins every other card to 25% opacity; clicking the \`${ACT_EPIC}\` epic row combines with it (AND), so only cards that are both in that epic and Needs you stay lit. Nothing moves -- spotlight only dims.`,
+        body: `Clicking the **Needs you** segment of the 7-state bar pins every other card to 25% opacity; clicking the \`${ACT_EPIC}\` epic row combines with it (AND), so only cards that are both in that epic and Needs you stay lit. Nothing moves -- spotlight only dims.`,
         run: beatSpotlight,
       },
       {
@@ -338,7 +349,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
 
     for (const pass of PASSES) {
       currentPassKey = pass.key;
-      if (pass.key === 'dark') await setTheme(pass.theme);
+      await setTheme(pass.theme, pass.key);
       for (const d of defs) {
         const shots = await d.run();
         let beat = beats.find((b) => b.key === d.key);
@@ -373,7 +384,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
       '',
       '## What you can do with the dispatch graph that you could not before',
       '',
-      'v3 showed state as a bar, two strips and a popover. v4 is one canvas: every open bead laid out by state and depth, legend chips that double as filters, a weight system that puts act-now cards ahead of everything else at a glance, and motion that says "an agent is spending tokens right now" without ever being the only signal.',
+      'v3 showed state as a bar, two strips and a popover. v4 is one canvas: every open bead laid out by state and depth, a 7-state bar whose segments double as filters, a weight system that puts act-now cards ahead of everything else at a glance, and motion that says "an agent is spending tokens right now" without ever being the only signal.',
       '',
     ];
     const ordered = [...beats].sort((a, b) => PRESENTATION_ORDER.indexOf(a.key) - PRESENTATION_ORDER.indexOf(b.key));
