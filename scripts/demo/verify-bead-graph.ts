@@ -148,7 +148,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     // aria-label, not getText: the word moves to mouseover (hidden text) whenever the bar has no room for it.
     const segLabels = await Promise.all(segs.map((c) => c.getAttribute('aria-label')));
     const labels = ['Needs you', 'System working', 'Queued', 'Yours', 'Ready', 'Blocked', 'Needs planning'];
-    for (const al of segLabels) {
+    for (const al of segLabels.map((l) => l ?? "")) {
       assert.ok(labels.some((label) => al.endsWith(label)), `segment should name one of ${labels.join(', ')}, got "${al}"`);
     }
     const sessions = await view.findWebElement(By.css('.ledger .count-chip'));
@@ -159,7 +159,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
       assert.strictEqual((await view.findWebElements(By.css(gone))).length, 0, `${gone} is gone from the top of the panel`);
     }
     // The segments' counts add up to the open beads drawn on the canvas, each exactly once.
-    const counts = segLabels.map((al) => Number(al.split(' ')[0]));
+    const counts = segLabels.map((al) => Number((al ?? "").split(' ')[0]));
     const total = counts.reduce((a, b) => a + b, 0);
     const drawn = await view.findWebElements(By.css('.card:not(.state-closed)'));
     assert.strictEqual(drawn.length, total, `${drawn.length} cards on the canvas, the segments count ${total}`);
@@ -586,7 +586,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(headersBefore.every((h) => /^P\d/.test(h)), `group headers named by priority: ${headersBefore}`);
 
     const handle = await view.findWebElement(By.css(`button[aria-label^="Move ${before[0]} "]`));
-    assert.match(await handle.getAttribute('aria-label'), /drag, or Alt\+Up or Alt\+Down/);
+    assert.match((await handle.getAttribute('aria-label')) ?? '', /drag, or Alt\+Up or Alt\+Down/);
     await handle.click();
     await driver().actions().sendKeys(Key.chord(Key.ALT, Key.ARROW_DOWN)).perform();
     await sleep(SETTLE * 2);

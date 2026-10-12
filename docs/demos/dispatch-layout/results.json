@@ -1,0 +1,306 @@
+{
+  "window": {
+    "windowRect": {
+      "devicePixelRatio": 1.5,
+      "innerHeight": 1400,
+      "innerWidth": 2560,
+      "outerHeight": 1400,
+      "outerWidth": 2560,
+      "screenHeight": 1440,
+      "screenWidth": 2560
+    },
+    "screenshotWidth": 3840,
+    "screenshotHeight": 2100
+  },
+  "steps": [
+    {
+      "key": "opens-on-graph",
+      "title": "Open the Dispatch panel: it opens on Graph",
+      "body": "Run **Beadweaver: Open Dispatch**. The centre of the panel is the Graph (bw-reme.1: Graph first and default), not the Beads list.",
+      "shots": [
+        "screenshots/01-opens-on-graph.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the centre switch reads Graph then Beads",
+          "detail": "Graph|Beads"
+        },
+        {
+          "ok": true,
+          "what": "Graph is the pressed (default) centre",
+          "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "the graph shows bead cards",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "key": "state-bar",
+      "title": "The 7-state bar at the top, labelled",
+      "body": "The one proportional bar replaces the old ledger chips: seven state groups in order, each segment as wide as its count, each led by its icon and count with the state word beside it while there is room.",
+      "shots": [
+        "screenshots/02-state-bar-labelled.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the bar draws a segment per non-empty state group",
+          "detail": "5 segments"
+        },
+        {
+          "ok": true,
+          "what": "with room, the bar is in labelled mode",
+          "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "every segment shows its state word",
+          "detail": "Needs you, Yours, Ready, Blocked, Needs planning"
+        },
+        {
+          "ok": true,
+          "what": "the old ledger chips are gone",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "key": "narrow",
+      "title": "A narrower window: the labels move to hover",
+      "body": "With less room the state words move to mouseover; the segment colour, position, icon and count stay (bw-reme.3). Here the window is made narrower with the workbench zoom.",
+      "shots": [
+        "screenshots/03-narrow-labels-on-hover.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the bar leaves labelled mode when it runs out of room",
+          "detail": "after 5 zoom step(s)"
+        },
+        {
+          "ok": true,
+          "what": "no state word is drawn inline any more",
+          "detail": "[false,false,false,false,false]"
+        },
+        {
+          "ok": false,
+          "what": "the graph still draws its bead cards at this width",
+          "detail": "0 cards; {\"vw\":680,\"lanes\":0,\"cards\":0,\"canvas\":[1,403]}",
+          "known": "bw-wnbc"
+        },
+        {
+          "ok": false,
+          "what": "after Fit the graph draws cards",
+          "detail": "0 cards",
+          "known": "bw-wnbc"
+        },
+        {
+          "ok": true,
+          "what": "a segment carries its count and state word as hover text",
+          "detail": "1 needs you: click to spotlight"
+        },
+        {
+          "ok": true,
+          "what": "the icons stay on every segment",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "key": "spotlight",
+      "title": "Click a segment: spotlight its group",
+      "body": "Clicking a segment pins its state group: that segment is marked pressed, the other segments dim, and only the beads in that group stay lit on the graph.",
+      "shots": [
+        "screenshots/04-segment-spotlight.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the blocked segment is pressed",
+          "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "the other segments dim while the group is pinned",
+          "detail": "4 dimmed"
+        }
+      ]
+    },
+    {
+      "key": "epic-list",
+      "title": "The epic list at 400 px",
+      "body": "The left column is 400 px wide by default. Epic titles wrap instead of being cut off, each epic shows its priority (P0-P4) instead of a rank number, carries a mini 7-state bar on its second line, and the list is grouped under priority headers.",
+      "shots": [
+        "screenshots/05-epic-list-400px.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the epic column is about 400 px wide",
+          "detail": "400 px (includes padding/scrollbar)"
+        },
+        {
+          "ok": true,
+          "what": "the grid column is 400 px",
+          "detail": "400px 1px 1731.67px"
+        },
+        {
+          "ok": true,
+          "what": "long epic titles wrap onto more than one line",
+          "detail": "{\"total\":11,\"wrapped\":6}"
+        },
+        {
+          "ok": true,
+          "what": "no epic title is cut off horizontally",
+          "detail": "0 clipped"
+        },
+        {
+          "ok": true,
+          "what": "every epic shows its priority",
+          "detail": "P0 P1 P1 P1 P1 P1 P1 P2 P2 P3 P3"
+        },
+        {
+          "ok": true,
+          "what": "no rank number on the epic rows",
+          "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "every epic row has its mini state bar",
+          "detail": "11 bars / 11 rows"
+        },
+        {
+          "ok": true,
+          "what": "the mini bars draw segments",
+          "detail": "18 segments, first bar 341 px wide"
+        },
+        {
+          "ok": true,
+          "what": "epics sit under priority group headers",
+          "detail": "P0 1 | P1 6 | P2 2 | P3 2"
+        }
+      ]
+    },
+    {
+      "key": "drag",
+      "title": "Drag an epic by its handle to another priority group",
+      "body": "Each epic row has a three-dots handle. Dragging it highlights the priority group it would land in (the drop indicator); dropping it there changes that epic's priority (bw-reme.6).",
+      "shots": [
+        "screenshots/06-drag-drop-indicator.png",
+        "screenshots/06-drag-dropped.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "each epic row has a drag handle",
+          "detail": "11"
+        },
+        {
+          "ok": true,
+          "what": "there is another priority group to drop into",
+          "detail": "demo-eng starts in P0; groups P0 1 | P1 6 | P2 2 | P3 2"
+        },
+        {
+          "ok": true,
+          "what": "the drop indicator highlights exactly one group while dragging",
+          "detail": "1 highlighted; real pointer drag"
+        },
+        {
+          "ok": true,
+          "what": "demo-eng moved to another priority group",
+          "detail": "P0 -> P1 (indicator showed \"P1 6\")"
+        }
+      ]
+    },
+    {
+      "key": "splitter",
+      "title": "Drag the splitter wider",
+      "body": "The thin line between the epic column and the graph is a splitter. Dragging it right widens the epic column (clamped, and remembered).",
+      "shots": [
+        "screenshots/07-splitter-wider.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the epic column got wider",
+          "detail": "400 px -> 600 px"
+        },
+        {
+          "ok": true,
+          "what": "the layout follows",
+          "detail": "600px 1px 1531.67px"
+        }
+      ]
+    },
+    {
+      "key": "go-to-bead",
+      "title": "The magnifying glass: Go to bead",
+      "body": "The search button in the ledger row opens the Go to bead picker (Ctrl+Alt+B) over the panel.",
+      "shots": [
+        "screenshots/08-go-to-bead-picker.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the button is a magnifying glass",
+          "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "a quick pick opens to choose a bead",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "key": "beads-list",
+      "title": "The Beads list with wrapped titles",
+      "body": "Switch the centre to Beads: the flat list gives each bead its full, wrapped title rather than a clipped one (shown here with the workbench zoomed in so the centre column is narrow enough for the long titles to wrap).",
+      "shots": [
+        "screenshots/09-beads-list.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the Beads list shows rows",
+          "detail": "77"
+        },
+        {
+          "ok": true,
+          "what": "long bead titles wrap and none is cut off",
+          "detail": "{\"clipped\":0,\"total\":77,\"wrapped\":2}"
+        }
+      ]
+    },
+    {
+      "key": "strip",
+      "title": "The sidebar strip shows the same bar",
+      "body": "Open the Beadweaver activity-bar view: its Dispatch strip carries the same 7-state bar (same segments, same counts) as the panel, above the Sessions count and the Sling button.",
+      "shots": [
+        "screenshots/10-sidebar-strip.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the Beadweaver activity-bar icon exists",
+          "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "the strip draws a state bar",
+          "detail": "5 segments"
+        },
+        {
+          "ok": true,
+          "what": "the strip bar has the same segments and counts as the panel bar",
+          "detail": "strip [\"1 Needs you\",\"1 Yours\",\"19 Ready\",\"46 Blocked\",\"10 Needs planning\"] vs panel [\"1 Needs you\",\"1 Yours\",\"19 Ready\",\"46 Blocked\",\"10 Needs planning\"]"
+        }
+      ]
+    }
+  ],
+  "failed": []
+}
