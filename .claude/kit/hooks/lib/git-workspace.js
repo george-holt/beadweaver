@@ -2,7 +2,7 @@
 
 /*
  * Bead-owned Git workspaces: Bead -> branch + worktree, deterministic from
- * the Bead id. See .claude/kit/POLICY.md, "One Bead per worker, enforced at
+ * the Bead id. See .claude/kit/POLICY.md, "Bead ownership, enforced at
  * stop" and machineTranslate-n3c for the design this implements.
  *
  * The durable model: Bead owns workspace; Claude session temporarily owns

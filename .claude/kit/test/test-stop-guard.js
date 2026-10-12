@@ -197,21 +197,41 @@ function main() {
       assert.ok(reason.toLowerCase().includes('could not be checked'), 'block reason must say the check itself failed');
     });
 
-    record('10. two owned Beads: invariant-violation block, not silently picking one', () => {
-      // bd-claim.js itself enforces one-Bead-per-worker and would refuse a
-      // second claim under the same session -- this scenario simulates the
-      // invariant already having been violated some other way (the exact
-      // condition bd-stop-guard.js's case 4 exists to catch), by tagging
-      // ownership directly rather than going through bd-claim.js twice.
+    record('10. two owned Beads, both parked (clean worktree): blocked, names both', () => {
+      // bw-exbx: a session may own many Beads; the stop guard blocks on each owned Bead that is not
+      // live work, and lists them all instead of calling the count itself a violation.
       const sessionId = 'session-multi';
       const a = createBead(sandbox, 'First of two', 'task');
       const b = createBead(sandbox, 'Second of two', 'task');
-      runBd(['update', a, '--claim', '--set-metadata', `claude_session_id=${sessionId}`], { cwd: sandbox });
-      runBd(['update', b, '--claim', '--set-metadata', `claude_session_id=${sessionId}`], { cwd: sandbox });
+      claim(sandbox, a, sessionId, { withWorkspace: true });
+      claim(sandbox, b, sessionId, { withWorkspace: true }); // second claim succeeds (no one-bead rule)
 
       const reason = assertBlocked(runGuard(sessionId, sandbox));
       assert.ok(reason.includes(a) && reason.includes(b), 'block reason must name both Beads');
-      assert.ok(reason.includes('Reconcile'), 'block reason must call for reconciliation, not pick one');
+      assert.ok(!/invariant/i.test(reason), 'owning two Beads is not itself a violation');
+      assert.ok(reason.includes('bd-session-release.js'), 'block reason must point at release');
+    });
+
+    record('11. two owned Beads, one dirty and one clean: blocked, names only the parked one', () => {
+      const sessionId = 'session-multi';
+      const [a, b] = ['First of two', 'Second of two'].map((t) => {
+        const issues = JSON.parse(runBd(['list', '--json', '--status=in_progress'], { cwd: sandbox }).out);
+        return issues.find((i) => i.title === t).id;
+      });
+      fs.writeFileSync(path.join(sandbox, '.beads', 'worktrees', a, 'wip.txt'), 'live\n');
+
+      const reason = assertBlocked(runGuard(sessionId, sandbox));
+      assert.ok(reason.includes(b), 'block reason must name the parked Bead');
+      assert.ok(!reason.includes(a), 'block reason must not name the live Bead');
+    });
+
+    record('12. two owned Beads, both dirty: allowed -- both are live work', () => {
+      const sessionId = 'session-multi';
+      const issues = JSON.parse(runBd(['list', '--json', '--status=in_progress'], { cwd: sandbox }).out);
+      const b = issues.find((i) => i.title === 'Second of two').id;
+      fs.writeFileSync(path.join(sandbox, '.beads', 'worktrees', b, 'wip.txt'), 'live\n');
+
+      assertAllowed(runGuard(sessionId, sandbox), 'every owned Bead has uncommitted changes');
     });
   } finally {
     teardown();

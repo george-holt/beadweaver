@@ -247,9 +247,9 @@ function main() {
       const bead = issues[0];
       const extra =
         issues.length > 1
-          ? `\n\nNote: this session appears to own ${issues.length} open Beads (` +
+          ? `\n\nNote: this session owns ${issues.length} open Beads (` +
             issues.map((i) => i.id).join(', ') +
-            '), which violates one-Bead-per-worker -- reconcile that before continuing.'
+            '); the details above are for the first -- run "bd show <id>" for each of the others.'
           : '';
 
       contexts.push(

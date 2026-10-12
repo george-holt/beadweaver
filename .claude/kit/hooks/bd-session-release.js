@@ -21,7 +21,7 @@
  * A --blocker that claims a capability gap ("cannot run/drive/verify", "needs a human", "real
  * window") is refused unless --attempt is given (bw-phxb.8).
  *
- * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop".
+ * See .claude/kit/POLICY.md, "Bead ownership, enforced at stop".
  */
 
 const { resolveWorkspace, runBd, ownedIssues, showBead } = require('./lib/bd-common');

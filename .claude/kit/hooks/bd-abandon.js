@@ -30,7 +30,7 @@
  * Usage:
  *   node bd-abandon.js <bead-id> --reason="Premise: ... -- Contradicted by: path:line, \"...\""
  *
- * See machineTranslate-0pdg.7 and .claude/kit/POLICY.md, "One Bead per worker,
+ * See machineTranslate-0pdg.7 and .claude/kit/POLICY.md, "Bead ownership,
  * enforced at stop".
  */
 

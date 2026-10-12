@@ -42,8 +42,9 @@
  *    the main checkout of a Bead this session owns but outside that Bead's
  *    recorded worktree -- the same shape of enforcement Claude Code's own
  *    bgIsolation uses for background sessions, applied here to Bead-scoped
- *    workspaces instead of session-scoped ones. Only fires when this
- *    session owns exactly one Bead with a recorded worktree.
+ *    workspaces instead of session-scoped ones. Fires when this
+ *    session owns a Bead with a recorded worktree (bw-exbx: with several owned Beads, a target
+ *    outside every owned worktree is denied rather than a workspace being created).
  *
  *    LAZY WORKSPACE CREATION (machineTranslate-0pdg.6) -- bd-claim.js no
  *    longer creates a worktree by default; it stamps git_repo_root instead.
@@ -110,7 +111,7 @@
  * negatives just mean the Stop hook's own fail-closed fallback still
  * applies.
  *
- * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop".
+ * See .claude/kit/POLICY.md, "Bead ownership, enforced at stop".
  */
 
 const path = require('path');
@@ -319,6 +320,35 @@ const KIT_SHELL_TARGET = /\.claude[\\/](kit\b|settings\.json\b)/i;
 const KIT_COMMAND = /\.claude\/kit\//;
 
 /*
+ * bw-rcxh.9: only the kit that GOVERNS this session is protected. The guard that runs is the main checkout's
+ * copy (hooks/run.js), so the repo this script lives in -- not anything in the tool input -- says whose kit is
+ * running; another repo's .claude/kit and .claude/settings.json are ordinary files to this session (its guards
+ * do not run here), and gating them only produced a confirmation the auto-mode classifier rightly refuses to let
+ * an agent give itself. Governed = a path in that repo's main checkout or any of its worktrees. A path outside
+ * every git repo, or a guard that is not itself in a repo, counts as governed: deny-fail-safe, as elsewhere here.
+ */
+let governingRootMemo;
+// Lazy: it shells out to git, and the guard runs on every tool call; only kit-path checks need it.
+const governingRoot = () => (governingRootMemo === undefined ? (governingRootMemo = repoRootOrNull(__dirname)) : governingRootMemo);
+
+function governsPath(rawPath, cwd) {
+  const governing = governingRoot();
+  if (!governing) return true;
+  // The containing directory: git cannot run inside a file, and the target may not exist yet.
+  const root = repoRootOrNull(path.dirname(canonicalizeFsPath(path.resolve(cwd || process.cwd(), String(rawPath)), true)));
+  return !root || normalizePath(root) === normalizePath(governing);
+}
+
+// Every path-like word naming a kit file in a command, with the text around it up to the next delimiter.
+const KIT_SHELL_PATHS = /[^\s"'<>|;&()]*\.claude[\\/](?:kit\b|settings\.json\b)[^\s"'<>|;&()]*/gi;
+
+/* Whether EVERY kit path a command names (resolved against its effective cwd) lies outside the governing repo. */
+function kitPathsAllElsewhere(command, cwd) {
+  const named = command.match(KIT_SHELL_PATHS) || [];
+  return named.length > 0 && named.every((p) => !governsPath(p, cwd));
+}
+
+/*
  * bw-tsvv: the real target of an Edit/Write/MultiEdit/NotebookEdit `file_path`, for matching
  * against KIT_PATH/SETTINGS_PATH regardless of a Windows alias that spells a different string for
  * the same underlying file -- confirmed live in THIS repo (8.3 short names are enabled on this
@@ -341,7 +371,7 @@ const KIT_COMMAND = /\.claude\/kit\//;
  * realpath fails) is left as the dot/stream-stripped, lower-cased, forward-slash form -- never
  * thrown away, so matching still runs against the best name this guard could resolve.
  */
-function canonicalizeFsPath(rawPath) {
+function canonicalizeFsPath(rawPath, keepCase = false) {
   let p = String(rawPath);
   const sepIndex = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
   const lastSep = sepIndex === -1 ? 0 : sepIndex + 1;
@@ -375,7 +405,8 @@ function canonicalizeFsPath(rawPath) {
       /* leave resolved as the dot/stream-stripped form */
     }
   }
-  return resolved.replace(/\\/g, '/').toLowerCase();
+  const posix = resolved.replace(/\\/g, '/');
+  return keepCase ? posix : posix.toLowerCase();
 }
 
 /* file_path (Edit/Write/MultiEdit) or notebook_path (NotebookEdit) -- the two shapes a kit-edit
@@ -437,7 +468,7 @@ function changesKitHooks(input, filePath) {
 function denyKitEdit(input, dir, what) {
   const sessionId = getSessionId(input);
   if (sessionId && storeGuardState.isConfirmed(sessionId, KIT_LABEL)) return;
-  const root = repoRootOrNull(dir) || dir;
+  const root = governingRoot() || repoRootOrNull(dir) || dir;
   deny(
     `Denied: ${what}. The kit's guards constrain this session, so changing them needs the human's explicit yes, ` +
       `once per session. Ask the human; only on a yes, run: node ${root}/.claude/kit/hooks/bd-store-guard-confirm.js "${KIT_LABEL}" ` +
@@ -450,6 +481,8 @@ function checkKitEdit(input) {
   const filePath = getEditTargetPath(input);
   if (!filePath) return;
   const canonical = canonicalizeFsPath(filePath);
+  if (!KIT_PATH.test(canonical) && !SETTINGS_PATH.test(canonical)) return;
+  if (!governsPath(filePath, input.cwd)) return; // another repo's kit: not the one running here
   if (KIT_PATH.test(canonical)) {
     denyKitEdit(input, path.dirname(filePath), `${filePath} resolves to ${canonical}, part of the installed kit (.claude/kit/**)`);
   } else if (SETTINGS_PATH.test(canonical) && changesKitHooks(input, canonical)) {
@@ -511,18 +544,21 @@ function checkKitShell(input) {
   if (!command) return;
   const cwd = input.cwd || process.cwd();
 
-  if (writesMatching(command, KIT_SHELL_TARGET)) {
+  const nav = leadingNavigationTarget(command, cwd);
+  const effectiveCwd = nav && !nav.laterNavigation ? nav.target : cwd;
+
+  if (writesMatching(command, KIT_SHELL_TARGET) && !kitPathsAllElsewhere(command, effectiveCwd)) {
     denyKitEdit(input, cwd, 'this command writes to .claude/kit/** or .claude/settings.json');
     return;
   }
 
-  const nav = leadingNavigationTarget(command, cwd);
   if (nav && !nav.laterNavigation) {
     const rest = splitSegments(command).slice(1);
     const navCanonical = canonicalizeFsPath(nav.target);
     const insideKit = KIT_PATH.test(navCanonical);
     const atClaudeRoot = /\/\.claude$/.test(navCanonical);
-    if (insideKit && rest.some(looksWriteIsh)) {
+    const governed = governsPath(nav.target, cwd);
+    if (governed && insideKit && rest.some(looksWriteIsh)) {
       denyKitEdit(
         input,
         nav.target,
@@ -531,7 +567,7 @@ function checkKitShell(input) {
       );
       return;
     }
-    if (atClaudeRoot && rest.some((seg) => looksWriteIsh(seg) && /settings\.json/i.test(seg))) {
+    if (governed && atClaudeRoot && rest.some((seg) => looksWriteIsh(seg) && /settings\.json/i.test(seg))) {
       denyKitEdit(
         input,
         nav.target,
@@ -571,7 +607,7 @@ function checkBdCommand(command) {
     deny(
       'Raw `bd ... --claim` without also setting claude_session_id in the same command is ' +
         'blocked: it would silently bypass the Stop-hook ownership check (see global CLAUDE.md, ' +
-        '"One Bead per worker, enforced at stop"). Use: node .claude/kit/hooks/bd-claim.js <bead-id>'
+        '"Bead ownership, enforced at stop"). Use: node .claude/kit/hooks/bd-claim.js <bead-id>'
     );
   }
 
@@ -731,7 +767,7 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
     return;
   }
 
-  // CONFINEMENT: if this session owns exactly one Bead, a target inside a repo
+  // CONFINEMENT: if this session owns exactly one Bead (several: see below), a target inside a repo
   // that Bead has touched (or is now touching for the first time) but outside
   // ITS OWN worktree in that repo is denied -- forces implementation into the
   // worktree rather than any repo's main checkout. Repo-agnostic
@@ -739,7 +775,31 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
   // path, not from a single stored "the" repo, so a Bead's work spanning
   // several repos (the tool repo, a content workspace, ~/.claude itself, ...)
   // gets this same treatment in each one independently.
-  if (owned.length !== 1) return; // 0 owned: nothing to confine to. 2+: bd-stop-guard's invariant to catch, not this gate's.
+  if (owned.length === 0) return; // nothing to confine to
+
+  // bw-exbx: a session may own several Beads. A target inside ANY owned Bead's recorded worktree is
+  // fine; one in a repo that some owned Bead has a workspace in, but outside all of them, is denied
+  // naming every owned worktree. The guard does not guess which Bead an out-of-worktree edit belongs
+  // to, so unlike the single-owner case below it never creates a workspace lazily.
+  if (owned.length > 1) {
+    const entriesOf = (b) => parseWorkspaceEntries(b).filter((e) => e.worktreePath);
+    const repoRoot = repoRootOrNull(resolveDir);
+    if (!repoRoot) return; // not in any repo -- bd-repo-guard.js's invariant, not this gate's
+    const worktrees = owned.flatMap((b) =>
+      entriesOf(b)
+        .filter((e) => e.repoRoot && normalizePath(e.repoRoot) === normalizePath(repoRoot))
+        .map((e) => ({ id: b.id, path: e.worktreePath }))
+    );
+    if (worktrees.length === 0) return; // no owned bead has a workspace in this repo: not this gate's to guess
+    if (worktrees.some((w) => isPathInside(w.path, targetPath))) return; // inside one of the owned worktrees
+    if (!isPathInside(repoRoot, targetPath)) return;
+    deny(
+      `Denied: this session owns ${owned.map((b) => b.id).join(', ')}; ${describeTarget} in ${repoRoot}, ` +
+        `outside every owned implementation workspace (${worktrees.map((w) => `${w.id}: ${w.path}`).join('; ')}), ` +
+        'are never permitted. Do this in the worktree of the Bead it belongs to.'
+    );
+    return;
+  }
 
   const bead = owned[0];
 
@@ -891,7 +951,7 @@ function checkBashCwd(input) {
     } catch {
       owned = [];
     }
-    if (owned.length === 1 && owned[0].id === mergeBeadId) return;
+    if (owned.some((b) => b.id === mergeBeadId)) return;
   }
 
   // A leading `cd <path> && ...` / `Set-Location <path>; ...` makes <path>

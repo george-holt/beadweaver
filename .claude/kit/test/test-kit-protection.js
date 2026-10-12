@@ -325,6 +325,67 @@ try {
     assert.ok(group, 'no bd-claim-guard hook group found');
     assert.ok(/\bMultiEdit\b/.test(group.matcher) && /\bNotebookEdit\b/.test(group.matcher), group.matcher);
   });
+
+  // --- Criterion 7 (bw-rcxh.9): only the kit that GOVERNS this session is protected. Another repo's
+  // .claude/kit and .claude/settings.json are ordinary files to this session: its guards do not run here.
+  const other = posix(path.join(tmp, 'other'));
+  fs.mkdirSync(path.join(other, '.claude', 'kit'), { recursive: true });
+  git(other, ['init', '-q', '-b', 'master']);
+  fs.writeFileSync(path.join(other, '.claude', 'kit', 'config.json'), '{}');
+  fs.writeFileSync(
+    path.join(other, '.claude', 'settings.json'),
+    JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/.claude/kit/hooks/bd-claim-guard.js"' }] }] } }, null, 2)
+  );
+  const norepo = posix(path.join(tmp, 'norepo'));
+  fs.mkdirSync(path.join(norepo, '.claude', 'kit'), { recursive: true });
+
+  record('7a: Write and Edit of ANOTHER repo\'s .claude/kit file are allowed with no confirmation', () => {
+    assert.ok(!isDenied(write(other + '/.claude/kit/config.json', '{}')), 'Write denied');
+    assert.ok(!isDenied(edit(other + '/.claude/kit/config.json', { old_string: '{}', new_string: '{"a":1}' })), 'Edit denied');
+    assert.ok(!isDenied(write(other + '/.claude/kit/hooks/new-hook.js', 'x')), 'Write of a new file denied');
+  });
+  record('7b: an Edit of ANOTHER repo\'s settings.json that changes a kit hook entry is allowed', () => {
+    assert.ok(!isDenied(edit(other + '/.claude/settings.json', { old_string: 'bd-claim-guard.js', new_string: 'x.js' })));
+    assert.ok(!isDenied(write(other + '/.claude/settings.json', '{}')));
+  });
+  record('7c: the same targets in this project\'s main checkout AND its bead worktree are still denied', () => {
+    for (const root of [main, worktree]) {
+      assert.ok(isDenied(write(root + '/.claude/kit/config.json', '{}')), 'kit file in ' + root);
+      assert.ok(isDenied(edit(root + '/.claude/settings.json', { old_string: 'bd-claim-guard.js', new_string: 'x.js' })), 'settings in ' + root);
+    }
+  });
+  record('7d: shell writes into ANOTHER repo\'s kit are allowed; into this project\'s main checkout and worktree they are denied', () => {
+    for (const c of ['cp /tmp/x ' + other + '/.claude/kit/config.json', 'echo x > ' + other + '/.claude/kit/config.json']) {
+      assert.ok(!isDenied(bash(c)), 'denied: ' + c);
+    }
+    for (const root of [main, worktree]) {
+      for (const c of ['cp /tmp/x ' + root + '/.claude/kit/config.json', 'echo x > ' + root + '/.claude/kit/config.json']) {
+        assert.ok(isDenied(bash(c)), 'not denied: ' + c);
+      }
+    }
+  });
+  record('7e: a leading cd into ANOTHER repo then a relative kit write is allowed; the same into the main checkout is denied', () => {
+    assert.ok(!isDenied(bash('cd ' + other + ' && echo x > .claude/kit/config.json')));
+    assert.ok(isDenied(bash('cd ' + main + ' && echo x > .claude/kit/config.json')));
+  });
+  record('7f: a kit path outside any git repo is still denied (fail-safe), and the denial names the MAIN checkout confirm command', () => {
+    const r = write(norepo + '/.claude/kit/config.json', '{}');
+    assert.ok(isDenied(r), r.stdout);
+    assert.ok(r.stdout.includes(main + '/.claude/kit/hooks/bd-store-guard-confirm.js'), r.stdout);
+  });
+  record('7g: a relative kit path resolves against the effective cwd (the main checkout of this project) and is denied', () => {
+    assert.ok(isDenied(bash('echo "note .claude/kit/x" > notes.txt && cp a .claude/kit/b')));
+  });
+
+  record('7h: another repo whose kit directory is a junction INTO this project\'s kit is still denied (the real target decides)', () => {
+    const linked = posix(path.join(tmp, 'linked'));
+    fs.mkdirSync(path.join(linked, '.claude'), { recursive: true });
+    git(linked, ['init', '-q', '-b', 'master']);
+    fs.symlinkSync(path.join(main, '.claude', 'kit'), path.join(linked, '.claude', 'kit'), 'junction');
+    const r = write(linked + '/.claude/kit/config.json', '{}');
+    assert.ok(isDenied(r), r.stdout);
+    assert.ok(isDenied(bash('echo x > ' + linked + '/.claude/kit/config.json')), 'shell form');
+  });
 } finally {
   teardown();
 }

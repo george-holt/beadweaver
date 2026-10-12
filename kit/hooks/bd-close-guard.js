@@ -49,7 +49,7 @@
  * with no way around it short of disabling the hook; a false allow only
  * restores today's behaviour.
  *
- * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop".
+ * See .claude/kit/POLICY.md, "Bead ownership, enforced at stop".
  */
 
 const { execFileSync } = require('child_process');

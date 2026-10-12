@@ -1831,3 +1831,39 @@ kit-source fixes stop drifting from their installed copies.
 **Kind.** outside constraint
 **Applies to.** `scripts/clean-install/` (lanes, `isolatedEnv`: fake `USERPROFILE`/`HOME` for empty-profile runs, no `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`), `docs/testing.md` (the tier routing table), `.vscode/settings.json` (the harness command in `beadweaver.lite.allowedCommands`).
 **Revisit if.** An off-lane session writes outside its temp workspace, a test needs an OS boundary the temp folder cannot give, or bw-dtfv finds a Windows-capable boundary cheap enough to adopt.
+## A session may own many beads; ownership is the bare session id, shared with its subagents (2026-10-12, bw-exbx)
+
+**Found:** the one-bead-per-session rule (a claim refused while the session owned another open bead; a Stop block when it
+owned more than one) confounded driving epic bw-reme. The global hooks keyed ownership on `<session>:<agent_id>` for a
+subagent (`hooks/lib/bd-common.js` `getOwnerId`/`ownerFromEnv`, with `bd-claim-guard.js` injecting an env var into a
+subagent's wrapper commands), while the kit hooks (`kit/hooks`, source of `.claude/kit`) only know the bare session id,
+so a subagent's claim was invisible to the kit's merge, close and push guards and the subagent worked around them
+(bw-reme.1 hand-back).
+
+**Decision (the user's, 2026-10-12):** drop the rule in both hook sets. Ownership is the `claude_session_id` stamp on the
+bead, keyed on the **bare session id**; a subagent shares its parent's session id, so the per-subagent owner id and its
+injection plumbing are removed from the global hooks rather than ported to the kit. What ownership still means with
+many beads: the claim stamp, checkpointed release (`bd-session-release.js`), the merge/close gates and per-bead worktree
+confinement are unchanged and per-bead. What changes:
+
+- `bd-claim.js` (kit and global) no longer refuses a second claim; it still refuses a bead held by another session.
+- `bd-stop-guard.js` blocks on each owned bead that is not live work (no recorded worktree, a clean one, or an uncheckable
+  one) and names them; it allows the stop when every owned bead has uncommitted changes. The old "2+ owned" invariant
+  block is gone.
+- `bd-claim-guard.js` confinement: with one owned bead nothing changes (lazy workspace creation included). With several, a
+  target inside any owned bead's worktree is allowed, one in the main checkout of a repo where an owned bead has a
+  workspace is denied naming every owned worktree, and no workspace is created lazily because the guard cannot know which
+  bead an edit belongs to (use `bd-claim.js <id> --with-workspace`). The bd-merge/bw-tewe wrapper exemption now applies to
+  any owned bead, not only a sole one.
+
+**Alternatives rejected:** porting `<session>:<agent>` ids into the kit (more trust-base code to keep two hook sets in
+step, for a rule nobody wants); keeping the Stop block for 2+ owned beads (the same rule under another name).
+
+**Lost, knowingly:** isolation between sibling subagents (any subagent of a session may now edit any of that session's bead
+worktrees), and the parent's Stop check now sees beads its subagents claimed. A subagent that exits without closing or
+releasing its bead leaves it blocking the parent's stop.
+
+**Revisit if** sibling subagents start overwriting each other's worktrees, or a session accumulates owned beads it forgot.
+
+**Evidence:** kit `test-stop-guard` 12/12, `test-bd-start` 6/6, `test-bead-workspace` scenario 19 (two owned beads), and the
+global `test-subagent-owner` (rewritten), `test-stop-guard`, `test-bd-start` — see the bead's close reason for counts.

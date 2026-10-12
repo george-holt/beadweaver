@@ -31,7 +31,7 @@
  *    lib/repo-guard-state.js for what "confirmed" means and how long it
  *    lasts (this session, this directory).
  *
- * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop" ->
+ * See .claude/kit/POLICY.md, "Bead ownership, enforced at stop" ->
  * "Edit-requires-a-repo invariant".
  */
 
@@ -89,7 +89,7 @@ function main() {
   deny(
     `Denied, nothing written: ${filePath} is not inside any git repository (and isn't in the ` +
       'sanctioned scratchpad directory). Per the edit-requires-a-repo invariant ' +
-      '(.claude/kit/POLICY.md, "One Bead per worker, enforced at stop"), an out-of-repo edit needs the ' +
+      '(.claude/kit/POLICY.md, "Bead ownership, enforced at stop"), an out-of-repo edit needs the ' +
       "human's explicit confirmation before it proceeds -- this is not something to route around or " +
       'assume. Ask the user whether this edit should happen here, outside version control. If they ' +
       'say yes, run: node .claude/kit/hooks/bd-repo-guard-confirm.js "' +

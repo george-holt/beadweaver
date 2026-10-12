@@ -65,16 +65,14 @@ Do not reimplement it by hand.
 
    The bead is already claimed at this point (Claim, above). Stopping here
    therefore means giving it back, not just walking away — a claimed bead
-   left untouched still blocks the Stop hook and still occupies the
-   one-bead-per-worker slot. If no work was done yet, abandon it:
+   left untouched still blocks the Stop hook. If no work was done yet, abandon it:
    `node .claude/kit/hooks/bd-abandon.js <id> --reason="<the contradiction>"`.
    If work was done, release it with the four-field checkpoint
    (`bd-session-release.js` with `--done`, `--remaining`, `--verification`,
    `--blocker`); `--blocker` is the contradiction itself.
 3. **If the Claim step above did not succeed, stop and report why — do not
    treat the bead as claimed.** Common cases: the bead is closed; it is
-   already claimed by another active session; this session already owns a
-   different bead (one-bead-per-worker); or the id names an epic or decision,
+   already claimed by another active session; or the id names an epic or decision,
    which is a container rather than claimable work — ask the human which
    child they meant.
 4. **The Claim step's workspace may not exist yet.** By default it stamps

@@ -36,7 +36,7 @@
  * clear for any reason, is still safe -- retireWorkspaces simply keeps
  * skipping it, exactly as before this fix.
  *
- * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop", and
+ * See .claude/kit/POLICY.md, "Bead ownership, enforced at stop", and
  * bd-close-guard.js's own docstring for the close-time checks this hook
  * runs alongside.
  */

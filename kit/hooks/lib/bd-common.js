@@ -3,7 +3,7 @@
 /*
  * Shared helpers for the bd session-lifecycle hooks and wrapper scripts
  * (bd-stop-guard.js, bd-session-recover.js, bd-claim.js, bd-session-release.js,
- * bd-claim-guard.js). See .claude/kit/POLICY.md, "One Bead per worker, enforced
+ * bd-claim-guard.js). See .claude/kit/POLICY.md, "Bead ownership, enforced
  * at stop", for the mechanism this supports.
  *
  * Why bd.exe instead of the `bd` shim: on Windows `bd` resolves to bd.cmd, a

@@ -3,8 +3,8 @@
 
 /*
  * Session-aware claim: claims a Bead AND stamps session ownership in one bd
- * call; refuses if this session already owns a different open Bead
- * (one-Bead-per-worker); refuses if another session already actively owns
+ * call; a session may own several Beads at once (bw-exbx);
+ * refuses if another session already actively owns
  * this Bead (unless --force); refuses outright for an outcome Bead (human-
  * owned -- see .claude/kit/POLICY.md, "Outcomes and epics").
  *
@@ -36,7 +36,7 @@
  */
 
 const { execFileSync } = require('child_process');
-const { resolveWorkspace, runBd, ownedIssues, showBead } = require('./lib/bd-common');
+const { resolveWorkspace, runBd, showBead } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
 const { HUMAN_LABEL, wantsHumanLabel, readHumanLabelConfig } = require('./lib/dispatch-label');
 const {
@@ -135,26 +135,6 @@ function main() {
       `Bead ${beadId} is already claimed by another active session (${existingSession}). ` +
         'If that session is dead, pass --force to take it over, or have it release properly ' +
         '(bd-session-release.js) first.'
-    );
-  }
-
-  let owned;
-  try {
-    owned = ownedIssues(sessionId, cwd);
-  } catch (e) {
-    fail(`Could not check current ownership before claiming: ${e.message}`);
-  }
-  if (owned.length > 1) {
-    const ids = owned.map((i) => i.id).join(', ');
-    fail(
-      `Ownership invariant already violated: this session owns ${owned.length} open Beads ` +
-        `(${ids}). Reconcile that first (release or close the extras) before claiming another.`
-    );
-  }
-  if (owned.length === 1 && owned[0].id !== beadId) {
-    fail(
-      `This session already owns ${owned[0].id} ("${owned[0].title}", status: ${owned[0].status}). ` +
-        'One Bead per worker: release it (bd-session-release.js) or close it before claiming a new one.'
     );
   }
 

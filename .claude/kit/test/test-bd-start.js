@@ -137,12 +137,12 @@ function main() {
       assert.ok(!owner(low), 'must not claim the lower one');
     });
 
-    record('3. an already-owned different bead: reports the refusal, claims nothing further', () => {
+    record('3. an already-owned different bead: a second bead is claimed too (no one-bead-per-worker rule, bw-exbx)', () => {
       const other = createBead('Another one');
       const r = start('s2', other); // s2 already owns the high-priority bead from scenario 2
       assert.strictEqual(r.code, 0, r.out);
-      assert.ok(/already owns/i.test(r.out), r.out);
-      assert.ok(!owner(other), 'second bead must stay unclaimed');
+      assert.ok(r.out.includes(`Claimed ${other}`), r.out);
+      assert.strictEqual(owner(other), 's2', 'second bead must be claimed by the same session');
     });
 
     record('4. an epic id: not claimed, and the output says so', () => {

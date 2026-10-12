@@ -42,8 +42,9 @@
  *    the main checkout of a Bead this session owns but outside that Bead's
  *    recorded worktree -- the same shape of enforcement Claude Code's own
  *    bgIsolation uses for background sessions, applied here to Bead-scoped
- *    workspaces instead of session-scoped ones. Only fires when this
- *    session owns exactly one Bead with a recorded worktree.
+ *    workspaces instead of session-scoped ones. Fires when this
+ *    session owns a Bead with a recorded worktree (bw-exbx: with several owned Beads, a target
+ *    outside every owned worktree is denied rather than a workspace being created).
  *
  *    LAZY WORKSPACE CREATION (machineTranslate-0pdg.6) -- bd-claim.js no
  *    longer creates a worktree by default; it stamps git_repo_root instead.
@@ -110,7 +111,7 @@
  * negatives just mean the Stop hook's own fail-closed fallback still
  * applies.
  *
- * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop".
+ * See .claude/kit/POLICY.md, "Bead ownership, enforced at stop".
  */
 
 const path = require('path');
@@ -606,7 +607,7 @@ function checkBdCommand(command) {
     deny(
       'Raw `bd ... --claim` without also setting claude_session_id in the same command is ' +
         'blocked: it would silently bypass the Stop-hook ownership check (see global CLAUDE.md, ' +
-        '"One Bead per worker, enforced at stop"). Use: node .claude/kit/hooks/bd-claim.js <bead-id>'
+        '"Bead ownership, enforced at stop"). Use: node .claude/kit/hooks/bd-claim.js <bead-id>'
     );
   }
 
@@ -766,7 +767,7 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
     return;
   }
 
-  // CONFINEMENT: if this session owns exactly one Bead, a target inside a repo
+  // CONFINEMENT: if this session owns exactly one Bead (several: see below), a target inside a repo
   // that Bead has touched (or is now touching for the first time) but outside
   // ITS OWN worktree in that repo is denied -- forces implementation into the
   // worktree rather than any repo's main checkout. Repo-agnostic
@@ -774,7 +775,31 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
   // path, not from a single stored "the" repo, so a Bead's work spanning
   // several repos (the tool repo, a content workspace, ~/.claude itself, ...)
   // gets this same treatment in each one independently.
-  if (owned.length !== 1) return; // 0 owned: nothing to confine to. 2+: bd-stop-guard's invariant to catch, not this gate's.
+  if (owned.length === 0) return; // nothing to confine to
+
+  // bw-exbx: a session may own several Beads. A target inside ANY owned Bead's recorded worktree is
+  // fine; one in a repo that some owned Bead has a workspace in, but outside all of them, is denied
+  // naming every owned worktree. The guard does not guess which Bead an out-of-worktree edit belongs
+  // to, so unlike the single-owner case below it never creates a workspace lazily.
+  if (owned.length > 1) {
+    const entriesOf = (b) => parseWorkspaceEntries(b).filter((e) => e.worktreePath);
+    const repoRoot = repoRootOrNull(resolveDir);
+    if (!repoRoot) return; // not in any repo -- bd-repo-guard.js's invariant, not this gate's
+    const worktrees = owned.flatMap((b) =>
+      entriesOf(b)
+        .filter((e) => e.repoRoot && normalizePath(e.repoRoot) === normalizePath(repoRoot))
+        .map((e) => ({ id: b.id, path: e.worktreePath }))
+    );
+    if (worktrees.length === 0) return; // no owned bead has a workspace in this repo: not this gate's to guess
+    if (worktrees.some((w) => isPathInside(w.path, targetPath))) return; // inside one of the owned worktrees
+    if (!isPathInside(repoRoot, targetPath)) return;
+    deny(
+      `Denied: this session owns ${owned.map((b) => b.id).join(', ')}; ${describeTarget} in ${repoRoot}, ` +
+        `outside every owned implementation workspace (${worktrees.map((w) => `${w.id}: ${w.path}`).join('; ')}), ` +
+        'are never permitted. Do this in the worktree of the Bead it belongs to.'
+    );
+    return;
+  }
 
   const bead = owned[0];
 
@@ -926,7 +951,7 @@ function checkBashCwd(input) {
     } catch {
       owned = [];
     }
-    if (owned.length === 1 && owned[0].id === mergeBeadId) return;
+    if (owned.some((b) => b.id === mergeBeadId)) return;
   }
 
   // A leading `cd <path> && ...` / `Set-Location <path>; ...` makes <path>

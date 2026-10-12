@@ -1171,6 +1171,40 @@ function main() {
         assert.strictEqual(showBead(sandbox, dispatched).metadata.dispatch_session, 'dispatch-D1');
       }
     );
+    record('19. bw-exbx: a session owns two Beads; each worktree is open to it, the main checkout is not', () => {
+      const sid = 'session-multi-owner';
+      const a = createBead(sandbox, 'Multi owner A', 'task');
+      const b = createBead(sandbox, 'Multi owner B', 'task');
+      for (const id of [a, b]) {
+        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), id, '--with-workspace'], {
+          cwd: sandbox,
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_CODE_SESSION_ID: sid },
+        });
+      }
+      assert.strictEqual(showBead(sandbox, a).metadata.claude_session_id, sid);
+      assert.strictEqual(showBead(sandbox, b).metadata.claude_session_id, sid);
+      const edit = (file) =>
+        runScriptStdin('bd-claim-guard.js', { tool_name: 'Edit', session_id: sid, cwd: sandbox, tool_input: { file_path: file } });
+
+      for (const id of [a, b]) {
+        const wt = showBead(sandbox, id).metadata.git_worktree_path;
+        assert.strictEqual(edit(path.join(wt, 'README.md')).stdout, '', `edit inside ${id}'s own worktree must be allowed`);
+      }
+
+      // A repo in which no owned Bead has a workspace is not this gate's to guess about.
+      const otherRepo = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-ws-other-')).split(path.sep).join('/');
+      git(['init', '-q', '-b', 'master', otherRepo]);
+      assert.strictEqual(edit(path.join(otherRepo, 'f.txt')).stdout, '', 'edit in a repo no owned Bead has touched');
+      fs.rmSync(otherRepo, { recursive: true, force: true });
+
+      const denied = JSON.parse(edit(path.join(sandbox, 'README.md')).stdout).hookSpecificOutput;
+      assert.strictEqual(denied.permissionDecision, 'deny');
+      assert.ok(
+        denied.permissionDecisionReason.includes(a) && denied.permissionDecisionReason.includes(b),
+        'deny must name both owned Beads: ' + denied.permissionDecisionReason
+      );
+    });
   } finally {
     teardown();
   }

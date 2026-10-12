@@ -9,17 +9,18 @@
  * `bd-claim.js` sets claude_session_id on claim; `bd-session-release.js`
  * clears it only after persisting a checkpoint. A raw bd command can't do
  * either half without a PreToolUse hook (bd-claim-guard.js) rejecting it.
- * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop".
+ * See .claude/kit/POLICY.md, "Bead ownership, enforced at stop".
  *
- * Five cases, in order of how much we can trust the answer:
+ * Four cases, in order of how much we can trust the answer:
  *   1. no .beads workspace found above cwd        -> allow stop
  *   2. workspace found, query succeeds, 0 owned   -> allow stop
- *   3. workspace found, query succeeds, 1 owned   -> block, UNLESS the owned
- *      Bead's own worktree has uncommitted/untracked changes -> allow (see below)
- *   4. workspace found, query succeeds, 2+ owned  -> block (invariant violation)
- *   5. workspace found, query itself FAILS        -> block (unknown state)
+ *   3. workspace found, query succeeds, 1+ owned  -> block on each owned Bead that is not live
+ *      work; a Bead whose own worktree has uncommitted/untracked changes is live (see below).
+ *      All owned Beads live -> allow. (A session may own many Beads, bw-exbx; the count is no
+ *      violation.)
+ *   4. workspace found, query itself FAILS        -> block (unknown state)
  *
- * Case 5 is deliberately fail-closed: inside a known Beads workspace, "the
+ * Case 4 is deliberately fail-closed: inside a known Beads workspace, "the
  * ownership check errored" is not evidence of "no ownership" -- it's an
  * unknown lifecycle state, which is exactly the situation this hook exists
  * to catch. Claude Code's own Stop-hook block cap (default 8 consecutive
@@ -43,7 +44,7 @@
  * so it always falls through to the block. If the cleanliness check itself
  * throws (e.g. the recorded worktree path no longer exists on disk), that is
  * unknown state, not confirmed-safe, so it blocks too -- same fail-closed
- * reasoning as case 5.
+ * reasoning as case 4.
  */
 
 const { checkWorkspace, ownedIssues, readStdinJson, getSessionId } = require('./lib/bd-common');
@@ -92,7 +93,7 @@ function main() {
   try {
     issues = ownedIssues(sessionId, cwd);
   } catch (e) {
-    // case 5: fail closed -- ownership state is unknown, not confirmed safe.
+    // case 4: fail closed -- ownership state is unknown, not confirmed safe.
     block(
       `Could not determine Bead ownership state inside this Beads workspace ` +
         `(bd query failed: ${e.message}). This is unknown lifecycle state, not confirmed-safe, ` +
@@ -107,54 +108,51 @@ function main() {
     allow(); // case 2: no owned open Bead for this session
   }
 
-  if (issues.length > 1) {
-    // case 4: the one-Bead-per-worker invariant has been violated somehow
-    // (e.g. two Beads claimed and tagged in the same session). Don't pick
-    // one arbitrarily -- surface it.
-    const list = issues.map((i) => `${i.id} ("${i.title}", ${i.status})`).join('; ');
-    block(
-      `Ownership invariant violated: this session owns ${issues.length} open Beads, not one: ` +
-        `${list}. Reconcile ownership before stopping -- release (bd-session-release.js) or close ` +
-        'the ones that are not the actual current focus, so exactly one (or zero) remains tagged ' +
-        'to this session.'
-    );
+  // bw-exbx: a session may own any number of open Beads. Each owned Bead is either live work (its
+  // recorded worktree has uncommitted/untracked changes -- the session will resume) or parked (no
+  // recorded worktree, a clean one, or one whose cleanliness cannot be checked). The stop is allowed
+  // only when every owned Bead is live work; otherwise it names each parked Bead.
+  const parked = [];
+  for (const bead of issues) {
+    const worktreePath = bead.metadata && bead.metadata.git_worktree_path;
+    if (worktreePath) {
+      try {
+        if (!isWorktreeClean(worktreePath)) continue; // live work
+      } catch (e) {
+        parked.push({
+          bead,
+          text:
+            `Bead ${bead.id} ("${bead.title}") is owned by this session and has a recorded worktree ` +
+            `(${worktreePath}), but its cleanliness could not be checked (${e.message}). This is ` +
+            'unknown state, not confirmed-safe, so the stop is blocked rather than allowed. Investigate ' +
+            'the worktree, or manually confirm with "git -C <worktree> status", before stopping.',
+        });
+        continue;
+      }
+    }
+    parked.push({ bead, text: null });
+  }
+
+  if (parked.length === 0) {
+    allow(); // every owned Bead is live work
+  }
+
+  if (parked.length === 1 && parked[0].text) {
+    block(parked[0].text);
     return;
   }
 
-  // case 3: exactly one owned open Bead. If it has a recorded worktree and
-  // that worktree is dirty, this is live work, not abandonment -- allow the
-  // stop; the session will resume against the same owned Bead.
-  const bead = issues[0];
-  const worktreePath = bead.metadata && bead.metadata.git_worktree_path;
-  if (worktreePath) {
-    try {
-      if (!isWorktreeClean(worktreePath)) {
-        allow();
-        return;
-      }
-    } catch (e) {
-      block(
-        `Bead ${bead.id} ("${bead.title}") is owned by this session and has a recorded worktree ` +
-          `(${worktreePath}), but its cleanliness could not be checked (${e.message}). This is ` +
-          'unknown state, not confirmed-safe, so the stop is blocked rather than allowed. Investigate ' +
-          'the worktree, or manually confirm with "git -C <worktree> status", before stopping.'
-      );
-      return;
-    }
-  }
-
+  const list = parked.map((p) => `${p.bead.id} ("${p.bead.title}", ${p.bead.status})`).join('; ');
+  const first = parked[0].bead.id;
   block(
-    `Bead ${bead.id} ("${bead.title}") is still open and owned by this session ` +
-      `(status: ${bead.status}). Before stopping: reread it and its acceptance ` +
-      `criteria (bd show ${bead.id}); complete or verify the remaining work; ` +
-      'persist any durable discoveries (project decision/design docs, or bd ' +
-      'notes) rather than leaving them only in this conversation; run the ' +
-      'relevant tests/verification; then either close the Bead with what was ' +
-      `verified (bd close ${bead.id} --reason="...") or, if it is genuinely ` +
-      'blocked or the session must end mid-work, checkpoint and release it with ' +
-      `bd-session-release.js ${bead.id} --done="..." --remaining="..." ` +
-      '--verification="..." --blocker="..." (never clear claude_session_id with a raw ' +
-      'bd command). Then attempt to stop again.'
+    `${parked.length === 1 ? 'Bead' : 'Beads'} ${list} ${parked.length === 1 ? 'is' : 'are'} still open and owned by ` +
+      'this session. Before stopping, for each: reread it and its acceptance criteria (bd show <id>); ' +
+      'complete or verify the remaining work; persist any durable discoveries (project decision/design ' +
+      'docs, or bd notes) rather than leaving them only in this conversation; run the relevant ' +
+      'tests/verification; then either close it with what was verified (bd close <id> --reason="...") ' +
+      'or, if it is genuinely blocked or the session must end mid-work, checkpoint and release it with ' +
+      `bd-session-release.js ${first} --done="..." --remaining="..." --verification="..." ` +
+      '--blocker="..." (never clear claude_session_id with a raw bd command). Then attempt to stop again.'
   );
 }
 
