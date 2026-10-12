@@ -468,7 +468,7 @@ ul {
   display: block;
   width: 10px;
   height: 15px;
-  background-image: radial-gradient(circle at center, var(--muted) 1.3px, transparent 1.8px);
+  background-image: radial-gradient(circle at center, color-mix(in srgb, var(--muted) 80%, transparent) 1.1px, transparent 1.6px);
   background-size: 5px 5px;
 }
 

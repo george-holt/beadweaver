@@ -416,6 +416,12 @@ suite('the Dispatch page: epic list grouped by priority with a drag handle (bw-r
     assert.match(gripRule, /var\(--(?:vscode-|muted)/, 'the dots take a theme colour');
     assert.match(gripRule, /width:\s*10px[\s\S]*height:\s*15px|height:\s*15px[\s\S]*width:\s*10px/, 'a 10x15 box of 5px cells is two columns of three dots');
     assert.match(handleRule, /min-width:\s*(1[6-9]|[2-9]\d)px/, 'the hit area stays comfortably wide');
+    // bw-reme.12: lighter at rest (a mix of the muted colour, not the plain colour), a notch smaller dot, same pitch/footprint.
+    assert.match(gripRule, /color-mix\(in srgb,\s*var\(--muted\)\s*\d+%,\s*transparent\)\s+1\.1px/, 'the resting dots are a color-mix of --muted at radius 1.1px');
+    assert.doesNotMatch(gripRule, /var\(--muted\)\s+1\.3px/, 'not the plain muted colour at the old radius');
+    assert.match(gripRule, /background-size:\s*5px 5px/, 'the 5px pitch is unchanged');
+    const hoverRule = /\.handle:hover \.grip,\s*\.handle:focus-visible \.grip\s*\{([^}]*)\}/.exec(text)?.[1] ?? '';
+    assert.match(hoverRule, /var\(--vscode-foreground\) 1\.3px/, 'hover and focus keep the full-strength foreground at the old radius');
     assert.doesNotMatch(text, /\.epic-row\s+\.epic\s*\{[^}]*border-left/, 'the button no longer draws the stripe');
   });
 
