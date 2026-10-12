@@ -293,6 +293,18 @@ function mergeWrapperBeadId(command) {
   return match ? match[1] : null;
 }
 
+// The bare claim wrapper (bw-kyqc): `node <path>bd-claim.js <id> [--flag ...]` as the WHOLE command. Exempt
+// from main-checkout confinement for ANY bead id, because a session that already owns a bead with a worktree
+// runs it from the main checkout to claim the next one, and nothing else would let it start. It writes no files
+// in the checkout itself, and bd-claim.js refuses a bead another session holds, so this is not a bypass.
+const CLAIM_WRAPPER = /^node\s+\S*[/\\]?bd-claim\.js\s+\S+(?:\s+--[a-z][a-z-]*)*\s*$/i;
+
+function isClaimWrapper(command) {
+  if (!command || !command.trim()) return false;
+  if (HAS_SHELL_ESCAPE.test(command)) return false;
+  return CLAIM_WRAPPER.test(command.trim());
+}
+
 function allow() {
   process.exit(0);
 }
@@ -954,6 +966,7 @@ function checkBashCwd(input) {
   const command = input.tool_input && input.tool_input.command;
   if (isBdQueryOnly(command)) return;
   if (isNavigationOnly(command)) return;
+  if (isClaimWrapper(command)) return;
 
   const cwd = input.cwd || process.cwd();
 
