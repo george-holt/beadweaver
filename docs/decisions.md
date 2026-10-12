@@ -354,6 +354,15 @@ rationale before reversing anything.
 **Applies to.** Gas Town backend epic (`bw-n4c`), its dependency on the Gas City pack and bridge (`bw-puhq`, `bw-gesb`).
 **Revisit if.** The pack route's dependencies (cross-store bridge, Gas City itself) prove unworkable, making the standalone adapter the only viable route.
 
+## Dispatched sessions do not run through the Claude Agent SDK (2026-10-12, bw-fmrd)
+
+**Rule.** Dispatched sessions never run through `@anthropic-ai/claude-agent-sdk`'s `query()`; `beadweaver.lite.sessionMode` stays limited to `terminal`/`background`. No new `sdk` mode is added.
+**Why.** Anthropic's current docs are unambiguous that a distributed third-party product built on the Agent SDK may not offer claude.ai/subscription login to its users (must use a metered API key instead) — a live probe in this bead confirmed this is a contractual limit, not a technical one (`query()` with no `ANTHROPIC_API_KEY`, pointed at an already-authenticated `claude` CLI, reused that OAuth session without error). That is a different cost model than today's `terminal`/`background`, which rely on the end user's own unmodified `claude` CLI login — a case Anthropic's docs do permit. Separately, an in-process `query()` loop is torn down by an extension-host reload or a VS Code quit, where `terminal`/`background` are independent OS processes the host only watches; the Agent SDK's `canUseTool` route was also already considered and rejected once before, for the permission-ask channel specifically, in the bw-pcvv decision above, for the same reload-fragility reason.
+**Rejected.** Using the SDK only if Beadweaver stays single-user/non-distributed (contradicts the stated Marketplace/Open VSX direction, even while on hold); billing `sdk` sessions on a separate API key instead of the user's subscription (changes the cost model users already rely on; not pursued further). A full comparison matrix (`scripts/clean-install/runners/sdk.js`, `docs/design/clean-install.md` section 7) shows the SDK is otherwise at least as capable as `background` — permissions, isolation, launch-control, take-over and observability are all at parity or better — so this is a one-reason rejection, not a broad one. Gas Town/Gas City (bw-vshv, above) remains the already-planned, ToS-clean route to "sessions without a visible local terminal", since its sessions run remotely rather than avoiding a terminal via the SDK.
+**Kind.** outside constraint
+**Applies to.** `beadweaver.lite.sessionMode`, `src/dispatch/launcher.ts`, `src/dispatch/processRunner.ts`.
+**Revisit if.** Anthropic grants written approval for a distributed product to reuse claude.ai/subscription login via the Agent SDK; Beadweaver's distribution plans are dropped for good, removing the "other people's subscriptions" concern; or a future SDK version adds a detached/out-of-process execution mode so a session survives an extension-host reload the way `terminal`/`background` already do.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

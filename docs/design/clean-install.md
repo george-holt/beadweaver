@@ -273,8 +273,79 @@ node scripts/clean-install/compare.js --control   # AC3: proves the harness can 
 by invocation, per the bead's own instruction; `bg-p` (`claude -p`, today's `sessionMode: 'background'`,
 `src/dispatch/processRunner.ts`) is the most-measured row, reusing this doc's own `run.js`/`interactive.js` evidence;
 `bg` (`claude --bg`, a real CLI flag, distinct from Beadweaver's own "background" sessionMode) and `ext-panel` (a
-hypothetical VS Code panel) turned out not to be launchable/drivable at all, for reasons recorded below; `sdk` is a
-stub for bw-fmrd to fill in.
+hypothetical VS Code panel) turned out not to be launchable/drivable at all, for reasons recorded below; `sdk`
+(`@anthropic-ai/claude-agent-sdk`'s `query()`, run in-process rather than as a terminal or a detached child) was
+filled in by bw-fmrd, below.
+
+**`sdk` row (bw-fmrd, run date 2026-10-12, `@anthropic-ai/claude-agent-sdk` "latest" at install time, claude 2.1.296).**
+A throwaway harness (`scripts/clean-install/sdk-spike/`, its own `package.json`/`node_modules`, kept out of the
+extension's own dependency tree) ran five live, low-cost (`claude-haiku-5-5`) probes against the real SDK, pointed
+via `pathToClaudeCodeExecutable` at this machine's already-logged-in `claude` CLI rather than its bundled per-platform
+binary. Full per-dimension evidence is in `scripts/clean-install/runners/sdk.js`; the headline findings:
+
+- **Auth (bw-fmrd's question 1, answered first because it could rule the idea out outright).** It does not, technically:
+  `query()` with no `ANTHROPIC_API_KEY` set, pointed at the user's own authenticated `claude.exe`, ran a real turn and
+  reused that OAuth/subscription session exactly as `claude -p` would (`probe-query.mjs`, session
+  `ad54fd33-924a-4a72-93a0-102279e6e8d0`, cost $0.0079, a live `rate_limit_event` present). But Anthropic's own current
+  docs (fetched 2026-10-12) are unambiguous that this is not *permitted* for a third-party product: "Unless previously
+  approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their
+  products, including agents built on the Claude Agent SDK. Use the API key authentication methods... instead."
+  (<https://code.claude.com/docs/en/agent-sdk/overview>), and separately: "developers may not collect, store, or
+  intermediate Claude.ai credentials or session tokens" (<https://code.claude.com/docs/en/legal-and-compliance>). The
+  restriction is contractual, not technical — nothing in the SDK itself blocks it — which matters for a Marketplace/Open
+  VSX-distributed product (Beadweaver's stated direction, though on hold): a product meant for other people's machines
+  would be expected to meter its own Claude usage via API key rather than quietly riding each end user's own Pro/Max
+  subscription through the SDK, which is a different cost model than today's `term`/`bg-p` (where the end user signs
+  into the *unmodified* `claude` binary directly — the case the docs' "Can customers offer Claude Code in their
+  products?" section does permit).
+- **Runtime/bundling (question 2).** The SDK package is ESM-only (`sdk.mjs`, no CJS entry point); a plain `require()`
+  from `src/extension.ts`'s CommonJS context fails outright, but `esbuild.js`'s own extension-host config (cjs,
+  platform node, target node20, `vscode` external) bundles an `import`-based entry point cleanly — 1.2 MB added, no
+  errors, 82 ms (`scripts/clean-install/sdk-spike/build-probe.cjs`). Separately, `npm install`ing the SDK pulls a
+  platform-specific optional dependency (`@anthropic-ai/claude-agent-sdk-win32-x64`) containing a bundled `claude.exe`
+  — 260,489,376 bytes on its own, ~249 MB. esbuild's bundle does *not* pull this in (it is resolved by path at
+  runtime, never imported as JS), and `.vscodeignore:11` already excludes all of `node_modules` from the VSIX, so
+  shipping the SDK would not by itself balloon the package — provided the code always sets `pathToClaudeCodeExecutable`
+  to the user's own already-required `claude` install (the same precondition `term`/`bg-p` already impose) rather than
+  relying on the bundled binary, and the build pipeline installs with `--omit=optional` so the 249 MB package never
+  lands on a dev/CI machine's disk either. The Windows drive-letter cwd quirk (bw-hkcn, `processRunner.ts:15`) was not
+  independently re-measured against the SDK's own spawn — reasoned only: `cwd` is a plain string option here too, so
+  Beadweaver's existing `upperDriveLetter()` fix-up would port unchanged regardless.
+- **Permissions/isolation/lifecycle/take-over/observability (questions 3-7, per the harness row).** Measured live
+  where practical, not measured where it would need the actual launcher integration (lifecycle under a real
+  extension-host reload; cost-and-latency against the real `/bw-dispatch` flow) — see `runners/sdk.js` for each
+  dimension's citation. Two findings stand out: `canUseTool` (the hoped-for human-approval channel) is only consulted
+  when permission evaluation resolves to a prompt — a bare `allowedTools` entry or a settings allow rule shadows it
+  entirely (the SDK's own runtime warning says so verbatim), but `src/dispatch/permissions.ts`'s existing allow/deny
+  lists are already shaped the right way (fine-grained `Bash(<pattern>:*)` entries, bare names only for inherently
+  safe tools) for this to work as intended; and lifecycle is weaker than `term`/`bg-p`, not better — an in-process
+  `query()` loop is torn down by an extension-host reload or a VS Code quit the same way the rest of the extension is,
+  unlike a detached child process or a terminal's shell, which the host merely watches rather than owns.
+
+**What the Gas Town/Gas City route does instead (follow-up question, human, 2026-10-12).** Gas Town/Gas City (the
+third backend, `bw-n4c`, not built, lower priority than Lite v0 per the
+[Gas Town target decision](../decisions.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-2026-10-10-bw-vshv))
+does not use the Agent SDK, and does not try to run Claude headlessly inside the VS Code extension host at all: the
+session itself runs on the Gas Town/Gas City side (WSL2, a `tmux` pane per worker/"polecat" role, per
+`docs/spikes/gas-integration-surfaces.md`), and Beadweaver would only ever be a thin HTTP/SSE client to it
+(`POST .../session/{id}/messages`, documented upstream as "equivalent to typing the message into the session's
+terminal"; `GET .../stream`, `.../transcript`). So a Gas Town/Gas City-backed session has no visible *local* terminal
+for a completely different reason than `sdk` was evaluated for here: there is no local process to show a terminal
+for, because the terminal is remote. Each operator's Gas Town/Gas City install still runs the real, unmodified
+`claude` CLI under their own account (same shape as `term`/`bg-p` today), so it does not raise the "distributed
+product offering claude.ai login via the Agent SDK" ToS concern above — it is not Beadweaver intermediating anyone's
+subscription, each person runs their own install. If "sessions that don't take up a visible VS Code terminal" is the
+actual goal (bw-fmrd's own "Why now"), building out Gas Town/Gas City is the already-planned, ToS-clean route to it;
+`sdk` would have been a second, narrower way to the same end for Lite specifically, and is the one rejected here.
+
+Separately, a prior, closely related option was already considered and rejected for a different reason: the bw-pcvv
+permission-broker decision
+([process.md](../decisions/archive/process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv))
+explicitly weighed "stream-json control requests on the session's own stdin (the Agent SDK `canUseTool` route)" against
+the MCP permission-prompt-tool mechanism used today, and rejected it because it "tie[s] the pending ask to the
+extension host's pipes, where the MCP server can reconnect to a new host after a reload" — the same in-process
+fragility this bead's own lifecycle finding reaches independently, but for the permission-ask channel specifically
+rather than the whole session.
 
 **Method, run date 2026-10-11, claude 2.1.296, Windows.** Most cells reuse real runs already recorded earlier in this
 document (`run.js`'s S0-S10/R1-R5 scenarios, `interactive.js`'s auto/manual probe table, the driven-window scenarios)
@@ -293,7 +364,9 @@ rather than re-running them — the bead's own instruction is "avoid duplicate s
 | `hidden-term` permissions/isolation/end-and-handoff/lifecycle "one sanity probe" | A fresh `@vscode/test-electron` VS Code download (not cached in this worktree, ~340 MB) was judged disproportionate to confirming a UI-only visibility flag; equivalence to `term` is reasoned from the VS Code API contract (`hideFromUser` affects only whether the terminal is listed), not independently re-run |
 | `bg` (all 9) | Blocked by the workspace-trust dialog before any session could start (see above) |
 | `ext-panel` (all 9) | No documented way to pass a prompt or launch flags to the installed extension's panel commands (see above) |
-| `sdk` (all 9) | bw-fmrd's row, not this bead's |
+| `sdk` lifecycle | No live extension-host-reload/VS Code-quit harness built; reasoned only (bw-fmrd, see below) |
+| `sdk` cost-and-latency | Not run against the real `/bw-dispatch` flow — would need the actual launcher integration this spike is meant to precede, not a throwaway probe (bw-fmrd) |
+| `sdk` isolation, "no-leak" half; permissions' `curl\|bash`/write-outside-worktree/`bd close` shapes specifically | Live-confirmed that project settings/hooks *load* under the SDK and that the exact `git push` deny-list string refuses cleanly; not independently re-run that excluding `'user'` from `settingSources` keeps user-scope state *out*, nor the remaining literal bw-zfkb.1 probe shapes (bw-fmrd) |
 | every runner, usage/rate-limit events specifically | `claude -p --output-format stream-json` does carry a live `rate_limit_event` (observed: `{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.25,...}}}`) and the `result` event carries `total_cost_usd`/tokens, but nothing in `src/` parses either yet (bw-hjrn.1, open) — so "available" and "used" are different answers, recorded separately in each runner's observability cell |
 
 **Reading.** `bg-p` is, by a wide margin, the best-evidenced row — it is also the only runner with a built,
@@ -301,15 +374,22 @@ real adapter today. `term`'s permissions/isolation/end-and-handoff/lifecycle/tak
 driven-window or interactive-probe runs already in this document; only its cost-and-latency is a genuine gap.
 `hidden-term` is not implemented and most of its row is "reasoned equivalent to `term`, not independently measured"
 rather than a true blank. `bg` and `ext-panel` are not viable dispatch runners on what was found here, for reasons
-that are about the CLI/extension surface, not effort spent. See
+that are about the CLI/extension surface, not effort spent. `sdk` (bw-fmrd) is, technically, mostly as capable as
+`bg-p` — same permission/isolation primitives, an arguably better-shaped human-approval channel (`canUseTool`),
+easier observability wiring — but is not recommended: its auth story (reusing an end user's claude.ai/subscription
+login) is explicitly against Anthropic's current terms for a distributed third-party product, and its lifecycle is
+*worse* than `bg-p`/`term` (an in-process session dies with the extension host, where today's runners are
+independent OS processes the host only watches). See
 [process.md](../decisions/archive/process.md#session-runner-comparison-baseline-bg-p-remains-best-evidenced-bg-and-ext-panel-are-not-viable-as-found-2026-10-11-bw-ucdc)
-for what this means for `sessionMode` (no default changes in this bead) and for bw-fmrd.
+for bw-ucdc's own baseline-not-decision framing, and
+[decisions.md](../decisions.md#dispatched-sessions-do-not-run-through-the-claude-agent-sdk-2026-10-12-bw-fmrd) for
+the resulting decision (reject, human-approved 2026-10-12).
 
 **Why this is a baseline, not a decision (bw-ucdc):** this bead's own AC6 explicitly left
-`beadweaver.lite.sessionMode` and its default unchanged. The matrix is evidence for a future bead to read —
-once `hidden-term`'s gaps are closed or bw-fmrd's `sdk` row lands — not a recommendation to switch away from
-`term`/`bg-p` now; `bg-p` scoring best-evidenced here reflects that it already has a built adapter and reuses
-this doc's existing evidence, not that it was compared against the others on equal footing.
+`beadweaver.lite.sessionMode` and its default unchanged. The matrix is evidence for a future bead to read — not a
+recommendation to switch away from `term`/`bg-p` now; `bg-p` scoring best-evidenced here reflects that it already has
+a built adapter and reuses this doc's existing evidence, not that it was compared against the others on equal
+footing. bw-fmrd's own AC4 likewise left `sessionMode` and its default unchanged.
 
 ## 8. Follow-ups
 
@@ -320,4 +400,9 @@ clean-install check script; plugin-delivery spike. Existing: bw-dtmc, bw-ftxd, b
 Follow-ups from the session runner comparison (bw-ucdc): a `hidden-term` adapter plus implementation
 (`createTerminal({ hideFromUser: true })`) if a hidden runner is ever wanted; an interactive dispatch-flow timing
 harness for `term`/`hidden-term` cost-and-latency; re-check `bg`'s trust requirement on a future Claude Code version
-(it may add a non-interactive pre-trust flag); bw-fmrd fills in the `sdk` row.
+(it may add a non-interactive pre-trust flag).
+
+Follow-ups from the `sdk` row (bw-fmrd): none — rejected, human-approved 2026-10-12. The decision and its "revisit
+if" condition are recorded in
+[decisions.md](../decisions.md#dispatched-sessions-do-not-run-through-the-claude-agent-sdk-2026-10-12-bw-fmrd), not
+duplicated here.
