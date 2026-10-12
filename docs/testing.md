@@ -5,17 +5,19 @@
 | Tier | Command | May start processes | Needs |
 |---|---|---|---|
 | unit | `npm test` (extension-host mocha, the files under `src/test/suite/`, plus the `*.fake.test.ts` files in `src/test/contracts/`) | no: `child_process` throws | VS Code (downloaded); file system and temp folders are fine |
-| integration | `npm run test:integration` (the files in `src/test/integration/`, plus every test file in `src/test/contracts/`) | yes: real git, real bd, the shell runner, the permission server | VS Code (downloaded), git, bd |
-| unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers) | per file, as above | as above |
+| integration | `npm run test:integration` (the files in `src/test/integration/`, plus every test file in `src/test/contracts/`, under plain node `mocha --parallel`, bw-qhru.6) | yes: real git, real bd, the shell runner, the permission server | git, bd — no VS Code |
+| unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers; both still run inside a launched VS Code, unlike `test:integration` on its own) | per file, as above | VS Code (downloaded), git, bd |
 | script and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 20 files) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
 
 GitHub CI is off, so nothing here runs automatically; a Linux lane is a later child of epic bw-qhru. Kit tests exercise the in-repo
-`kit/hooks`, not `~/.claude` (bw-ezrv). The tier is chosen by `BW_TEST_TIER` (`unit`, the default, `integration` or `all`), which
-`npm test`, `test:integration` and `test:all` pass as `--tier=` to [src/test/runTest.ts](../src/test/runTest.ts) (npm scripts cannot set
-environment variables portably); [src/test/suite/index.ts](../src/test/suite/index.ts) loads `out/test/suite` for unit and `out/test/integration` for
-integration. `BW_TEST_GREP` narrows any tier. A test file that starts a process belongs in `src/test/integration/` (flat, one level).
-If a moved or deleted test still runs, delete `out/` and rebuild: `tsc` does not remove stale compiled files.
+`kit/hooks`, not `~/.claude` (bw-ezrv). `npm test` and `test:all` are chosen by `BW_TEST_TIER` (`unit`, the default, or `all`), which
+both pass as `--tier=` to [src/test/runTest.ts](../src/test/runTest.ts) (npm scripts cannot set environment variables portably);
+[src/test/suite/index.ts](../src/test/suite/index.ts) loads `out/test/suite` for unit and `out/test/integration` for integration.
+`test:integration` instead runs [scripts/run-integration.js](../scripts/run-integration.js) directly, outside the extension host
+(bw-qhru.6; see "Why" below). `BW_TEST_GREP` narrows any tier, including `test:integration`. A test file that starts a process
+belongs in `src/test/integration/` (flat, one level). If a moved or deleted test still runs, delete `out/` and rebuild: `tsc` does
+not remove stale compiled files.
 
 ### Which tier verifies a change (bw-zqnc)
 
@@ -63,6 +65,31 @@ beadWorkspaces, events, handoffShipping, mergeBatch, mergeGit, mergeQueue, permi
 swallows the error can hide from the guard: if a unit suite begins skipping, check that. Unit tests may still use the file system. Whole
 files were moved, so `events` and `verifyWorkspace` carry pure suites in the integration tier until they are split (the pure ones, 'bead
 events' and 'verifyFinishedSession', are fast, so bw-qhru.5 left them).
+
+### The integration tier runs under plain node, not inside VS Code (bw-qhru.6)
+
+`npm run test:integration` runs [scripts/run-integration.js](../scripts/run-integration.js): plain `node`, `mocha --ui tdd --parallel`
+over the compiled files in `out/test/integration/` and `out/test/contracts/`, under the same sealed-off environment as the other
+tiers (`scripts/test-env.js`), with [scripts/vscode-guard.js](../scripts/vscode-guard.js) loaded into every worker via `--require`.
+No suite in either folder loads the `vscode` module, directly or through what it imports (checked 2026-10-11 by grepping `src/` for
+`from 'vscode'`/`require('vscode')` and walking every import these suites reach), so none of them need the extension host VS Code
+provides; outside it, `require('vscode')` already throws `MODULE_NOT_FOUND` (there is no real `vscode` package on disk), and the
+guard turns that into a message naming the file: "integration tests run without VS Code: `<file>` loads vscode". A suite that
+genuinely needs `vscode` would have to stay on the extension-host path (`test:all`'s tier logic in
+[src/test/suite/index.ts](../src/test/suite/index.ts)); none currently do.
+
+Job count defaults to `Math.max(2, Math.min(4, cpus - 1, fileCount))`: several suites (MergeBatch's bisection, the real-bd suites) spawn
+their own real git/bd child processes per test, so handing every CPU thread a mocha worker oversubscribes the machine and starts
+timing out the heaviest tests rather than speeding things up; 4 was stable in testing. `BW_INTEGRATION_JOBS` and `BW_INTEGRATION_FILES`
+override the job count and file discovery respectively, for [scripts/run-integration.test.js](../scripts/run-integration.test.js)'s
+fixtures only.
+
+#### Why
+
+A single-process extension-host run of this tier took about 5m14s (114 of 115 real-process tests passing serially, one flaky on
+`rerere.enabled` leaking in from the real git config). The same suites under plain `mocha --parallel --jobs 4` inside the sealed
+environment (which disables `rerere` along with the rest of the global git config) take about 85-100s and pass cleanly — no VS Code
+download or launch, because none of these suites ever needed one.
 
 ## Fakes and contract tests
 

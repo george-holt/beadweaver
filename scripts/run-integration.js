@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Runs the integration tier (src/test/integration/**, src/test/contracts/**, compiled to out/) under plain node
+ * mocha --parallel, instead of inside a launched VS Code (bw-qhru.6). None of those suites load vscode, even
+ * indirectly (checked 2026-10-11: grep for `from 'vscode'`/`require('vscode')` across src/, then walked every
+ * import these suites reach), so no extension host is needed. scripts/vscode-guard.js (loaded into every mocha
+ * worker via --require) turns a suite that starts loading vscode anyway into a named failure instead of a bare
+ * MODULE_NOT_FOUND.
+ *
+ *   npm run test:integration
+ *
+ * BW_TEST_GREP narrows it, same as the other tiers. BW_INTEGRATION_FILES (comma-separated absolute paths) and
+ * BW_INTEGRATION_JOBS override file discovery and job count; only scripts/run-integration.test.js sets them, to
+ * run this against small fixtures instead of the real compiled suite.
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { createTestEnv, snapshotLeaks, assertNoLeaks } = require('./test-env.js');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const MOCHA_BIN = require.resolve('mocha/bin/mocha.js');
+const GUARD = path.join(__dirname, 'vscode-guard.js');
+
+function findTestFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return findTestFiles(p);
+    return e.name.endsWith('.test.js') ? [p] : [];
+  });
+}
+
+function discoverFiles() {
+  const envFiles = process.env.BW_INTEGRATION_FILES;
+  if (envFiles !== undefined) return envFiles.split(',').filter(Boolean);
+  const integrationRoot = path.join(REPO_ROOT, 'out', 'test', 'integration');
+  const contractsRoot = path.join(REPO_ROOT, 'out', 'test', 'contracts');
+  return [...findTestFiles(integrationRoot), ...findTestFiles(contractsRoot)].sort();
+}
+
+function jobsFor(fileCount) {
+  const override = process.env.BW_INTEGRATION_JOBS;
+  if (override) return Number(override);
+  // Each worker can itself spawn several real git/bd child processes (e.g. MergeBatch's bisection), so maxing
+  // out every CPU thread as a mocha worker oversubscribes the machine and starts timing out the heaviest tests;
+  // 4 gave a stable run in testing. Still "at least 2" per bw-qhru.6's AC even on a 2-core box.
+  return Math.max(2, Math.min(4, os.cpus().length - 1, fileCount));
+}
+
+function run() {
+  const files = discoverFiles();
+  if (files.length === 0) {
+    console.error('no integration test files found');
+    return 1;
+  }
+  const jobs = jobsFor(files.length);
+  console.log(`integration tests: ${files.length} file(s), mocha --parallel --jobs ${jobs}, no VS Code`);
+
+  const before = snapshotLeaks();
+  const sealed = createTestEnv();
+  const start = Date.now();
+  let status;
+  try {
+    const args = [
+      MOCHA_BIN,
+      '--ui', 'tdd',
+      '--timeout', '30000',
+      '--parallel',
+      '--jobs', String(jobs),
+      '--require', GUARD,
+      ...(process.env.BW_TEST_GREP ? ['--grep', process.env.BW_TEST_GREP] : []),
+      ...files,
+    ];
+    const r = spawnSync(process.execPath, args, { stdio: 'inherit', cwd: REPO_ROOT, env: sealed.nodeEnv });
+    status = r.status === null ? 1 : r.status;
+  } finally {
+    console.log(`integration tests: wall ${Date.now() - start}ms`);
+    console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
+  }
+  try {
+    assertNoLeaks(before, { ownWrites: sealed.ownWrites() });
+  } catch (e) {
+    console.error(e.message);
+    status = status || 1;
+  }
+  return status;
+}
+
+if (require.main === module) {
+  process.exit(run());
+}
+
+module.exports = { run, discoverFiles, jobsFor };

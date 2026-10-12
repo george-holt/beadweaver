@@ -891,7 +891,7 @@
     "pretest:integration": "npm run pretest",
     "pretest:all": "npm run pretest",
     "test": "node ./out/test/runTest.js --tier=unit",
-    "test:integration": "node ./out/test/runTest.js --tier=integration",
+    "test:integration": "node scripts/run-integration.js",
     "test:all": "node ./out/test/runTest.js --tier=all",
     "test:kit": "node kit/test/run-all.js",
     "test:scripts": "node scripts/run-script-tests.js",
