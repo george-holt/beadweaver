@@ -322,7 +322,7 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
   given piece of text is primary (must stay visible) or secondary (may hide) is a per-view judgment, recorded in
   that component's own spec's "Why," not a fixed list here: the same data point can be primary in one view and
   secondary in another
-  ([decision](../decisions/product.md#a-view-detail-may-move-to-mouseover-only-when-it-is-secondary-to-that-view-and-only-when-a-non-hover-channel-already-shows-its-category-2026-10-12-bw-reme3),
+  ([decision](../decisions/archive/product.md#a-view-detail-may-move-to-mouseover-only-when-it-is-secondary-to-that-view-and-only-when-a-non-hover-channel-already-shows-its-category-2026-10-12-bw-reme3),
   bw-reme.3). `StateBar` (below): icon, colour and position are the non-hover channel; the segment's count and word
   are the secondary detail that moves to mouseover once a segment has no room for them.
 - **Epic identity colours.** "Six `--vscode-charts-*` colours, never red or green" leaves blue,
@@ -391,7 +391,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
   down through the gutter flanking the dependent's column. The selection path (transitive blockers and dependents) is drawn in the foreground colour
   at 2px, after (on top of) the default edges; the card glows keep their yellow / purple. **Decided (bw-zbrq):** critical
   path (orange) and downstream (purple) keep hue, against both renderings compared on `bw-demo` in both themes
-  ([decision](decisions/archive/product.md#critical-path-and-downstream-keep-hue-orange-and-purple-stay-2026-10-10-bw-zbrq)).
+  ([decision](../decisions/archive/product.md#critical-path-and-downstream-keep-hue-orange-and-purple-stay-2026-10-10-bw-zbrq)).
 - **Spotlight (bw-vczt.6).** Clicking a legend chip pins its state group (again to unpin), hovering previews it over the
   pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
   (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never
