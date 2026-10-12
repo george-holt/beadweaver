@@ -895,6 +895,7 @@
     "test:all": "node ./out/test/runTest.js --tier=all",
     "test:kit": "node kit/test/run-all.js",
     "test:scripts": "node scripts/run-script-tests.js",
+    "test:linux": "node scripts/linux/run.js",
     "metrics": "node scripts/metrics/report.js",
     "test:coverage": "npm run pretest && c8 node ./out/test/runTest.js --tier=all",
     "compile:demo": "tsc -p tsconfig.demo.json",

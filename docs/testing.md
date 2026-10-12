@@ -10,7 +10,7 @@
 | script and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 20 files) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
 
-GitHub CI is off, so nothing here runs automatically; a Linux lane is a later child of epic bw-qhru. Kit tests exercise the in-repo
+GitHub CI is off, so nothing here runs automatically; the [Linux lane](#linux-lane-in-docker-npm-run-testlinux) runs the integration, script and kit tiers in Docker on request. Kit tests exercise the in-repo
 `kit/hooks`, not `~/.claude` (bw-ezrv). `npm test` and `test:all` are chosen by `BW_TEST_TIER` (`unit`, the default, or `all`), which
 both pass as `--tier=` to [src/test/runTest.ts](../src/test/runTest.ts) (npm scripts cannot set environment variables portably);
 [src/test/suite/index.ts](../src/test/suite/index.ts) loads `out/test/suite` for unit and `out/test/integration` for integration.
@@ -90,6 +90,28 @@ A single-process extension-host run of this tier took about 5m14s (114 of 115 re
 `rerere.enabled` leaking in from the real git config). The same suites under plain `mocha --parallel --jobs 4` inside the sealed
 environment (which disables `rerere` along with the rest of the global git config) take about 85-100s and pass cleanly — no VS Code
 download or launch, because none of these suites ever needed one.
+
+## Linux lane in Docker (`npm run test:linux`)
+
+Replaces what GitHub CI covered. Needs Docker Desktop running with Linux containers; the command exits 2 with a message if `docker info`
+fails. It builds [scripts/linux/Dockerfile](../scripts/linux/Dockerfile) (node:20 on Debian, git with an identity and
+`init.defaultBranch main`, `bd` from npm as `@beads/bd` installed with `CI` unset), copying the repo into the
+image by build context ([.dockerignore](../.dockerignore) leaves out `.git`, `.beads`, `node_modules`, `.vscode-test`, `out`, `dist`,
+`test-results` and other host state; never a writable mount of the working tree), then runs
+[scripts/linux/run-steps.js](../scripts/linux/run-steps.js) in the container: `npm run test:integration`,
+`npm run test:scripts`, `npm run test:kit`. A failing step does not stop the later ones. The end prints each step's status and time, and the
+whole output is saved to `test-results/linux-<n>.log` (gitignored). Exit code is non-zero if any step failed. The first build takes several
+minutes. `npm ci` is an image layer keyed on `package.json` and `package-lock.json`, so a run with an unchanged lockfile does not repeat it, and only the repo copy layer changes per run. No VS Code or display server is installed: the integration tier runs under plain node since bw-qhru.6.
+
+The lane is run on demand for now: the human chose not to schedule it yet (2026-10-11). The speed-up continues in bw-jkmb (parallel kit files and lane steps, then measuring sandbox setup), and the scheduling question is asked again there with the new timings.
+
+### Why
+
+- **`--tmpfs /tmp`**: bd (embedded Dolt) fsyncs, and on Docker Desktop the container's overlay file system makes each bd write 3-16 s. With the default
+  /tmp the integration tier took 10 minutes and two real-bd tests timed out at 120 s; with tmpfs /tmp the same tier took about 80 s and passed. Every
+  test builds its throwaway repos under the sealed temp dir, which lives in /tmp.
+- **Steps are separate and all run**: one red step should not hide the state of the others.
+- **`--load`**: the docker-container buildx driver otherwise leaves the image only in the build cache.
 
 ## Fakes and contract tests
 

@@ -1,0 +1,18 @@
+# Docker build context for scripts/linux/Dockerfile: the repo minus host state (bw-qhru.7).
+.git
+.beads
+.claude/worktrees
+.claude/settings.local.json
+.codex
+node_modules
+.vscode-test
+.demo-vscode
+.survival
+out
+dist
+coverage
+.nyc_output
+test-results
+*.vsix
+*.log
+**/node_modules
