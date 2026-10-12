@@ -22,7 +22,7 @@ const { execFileSync } = require('node:child_process');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
 const { BD } = require('../seed-bw-demo.js');
-const { recordFrames } = require('./recorder.js');
+const { recordFrames, captionSteps } = require('./recorder.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -93,7 +93,12 @@ async function main() {
   const frames = path.join(out, 'frames');
   if (fs.existsSync(frames) && fs.readdirSync(frames).length > 0) {
     // 2 fps (the capture rate); padded to even dimensions for yuv420p (a no-op when already even)
-    const { probe } = recordFrames({ framesDir: frames, outDir: out, fps: 2 });
+    // captions.json (written by the walkthrough): each step's claim, check result and frame span -> the subtitle track and recording.srt
+    const captionsFile = path.join(out, 'captions.json');
+    const captions = fs.existsSync(captionsFile) ? captionSteps(JSON.parse(fs.readFileSync(captionsFile, 'utf8')).steps, 2) : undefined;
+    const { probe = { video: {} }, cues } = recordFrames({ framesDir: frames, outDir: out, fps: 2, captions });
+    fs.rmSync(captionsFile, { force: true });
+    if (cues) console.log(`captions: ${cues} cue(s) in recording.mp4 and recording.srt, ${probe.subtitles ? probe.subtitles.length : 0} subtitle stream(s)`);
     const winFile = path.join(out, 'window.json');
     const win = fs.existsSync(winFile) ? JSON.parse(fs.readFileSync(winFile, 'utf8')) : {};
     console.log(`ffprobe width,height,frames: ${probe.video.width},${probe.video.height},${probe.video.frames}; window screenshot ${win.screenshotWidth}x${win.screenshotHeight}; window rect ${JSON.stringify(win.windowRect)}`);

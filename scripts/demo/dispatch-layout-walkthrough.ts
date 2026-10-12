@@ -31,8 +31,35 @@ interface Step {
   key: string;
   title: string;
   body: string;
+  /** The epic (bw-reme) requirement wording this step demonstrates: shown as the step's caption in recording.mp4 (bw-zssc). */
+  claim: string;
+  /** The recording frames this step spans, [startFrame, endFrame): the runner turns them into caption times. */
+  startFrame: number;
+  endFrame: number;
   shots: string[];
   checks: Check[];
+}
+/** What to look for at each step, in the wording of the epic's requirements (`bd show bw-reme`, numbered as there). */
+const CLAIMS: Record<string, string> = {
+  'opens-on-graph': 'Req 9: the centre toggle has Graph first and selected by default, then Beads.',
+  'state-bar': 'Req 7: ONE proportional 7-state bar replaces the seven legend chips. With room, each segment shows icon, count and the state word.',
+  narrow: 'Req 7: only when there is no horizontal room do the labels move to mouseover (icon, colour and count stay). The Graph must still draw its cards.',
+  spotlight: 'Req 7: segments pin and spotlight like the chips: click one, its group stays lit and the others dim.',
+  'epic-list': 'Reqs 2-5: the epic column is 400 px; epic titles wrap; each row shows its priority (P1, P2), not a rank number, and a mini 7-state bar; the list is grouped under priority headers.',
+  drag: 'Req 6: a three-dots handle drags an epic; a drop indicator shows the priority group it would land in; dropping there sets that priority.',
+  splitter: 'Req 2: the epic column has a resizable splitter.',
+  'go-to-bead': 'Req 8: Go to Bead is a magnifying-glass icon button (tooltip "Go to bead (Ctrl+Alt+B)").',
+  'beads-list': 'Req 1: the Beads list wraps bead titles; cards may differ in height.',
+  strip: 'Req 7 (and the sidebar strip): the strip shows the same 7-state bar, same segments and counts, as the panel.',
+};
+/** A step's one check word for its caption: FAIL beats KNOWN DEFECT beats ok; the note names the failed check. */
+function stepVerdict(s: Step): { check: 'ok' | 'FAIL' | 'KNOWN DEFECT'; known?: string; note?: string } {
+  const bad = s.checks.filter((c) => !c.ok);
+  const fail = bad.find((c) => !c.known);
+  if (fail) return { check: 'FAIL', note: `Failed: ${fail.what}` };
+  const known = bad[0];
+  if (known) return { check: 'KNOWN DEFECT', known: known.known, note: `Not working yet: ${known.what}` };
+  return { check: 'ok' };
 }
 const steps: Step[] = [];
 let windowInfo: Record<string, unknown> = {};
@@ -47,7 +74,8 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
   let frameNo = 0;
 
   function begin(key: string, title: string, body: string): void {
-    current = { key, title, body, shots: [], checks: [] };
+    if (current) current.endFrame = frameNo;
+    current = { key, title, body, claim: CLAIMS[key] ?? title, startFrame: frameNo, endFrame: frameNo, shots: [], checks: [] };
     steps.push(current);
   }
   function check(ok: boolean, what: string, detail = '', known?: string): void {
@@ -110,6 +138,12 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     fs.mkdirSync(path.join(OUT, 'screenshots'), { recursive: true });
     fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
     await VSBrowser.instance.waitForWorkbench();
+    // The first window extest opens is not maximized whatever window.newWindowDimensions says (1455x907 on a 1080p screen,
+    // 2026-10-12): the panel then falls under the width where the epic column and Graph are drawn (bw-wnbc) and every step
+    // measures an empty panel. Maximize it, so the recording is the display's own full-window size (window.json records it).
+    // (WebDriver's window commands are not implemented by VS Code's Electron: Browser.getWindowForTarget is unknown, so ask the window.)
+    await js('window.moveTo(0, 0); window.resizeTo(screen.availWidth, screen.availHeight);');
+    await sleep(2000);
     await sleep(LONG_SETTLE);
     await new Workbench().executeCommand('Notifications: Clear All');
     const rect = await js<Record<string, number>>('return { outerWidth: window.outerWidth, outerHeight: window.outerHeight, innerWidth: window.innerWidth, innerHeight: window.innerHeight, devicePixelRatio: window.devicePixelRatio, screenWidth: screen.width, screenHeight: screen.height };');
@@ -124,12 +158,17 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     } catch {
       // window already gone
     }
+    if (current) current.endFrame = frameNo;
+    // captions.json: what scripts/demo/recorder.js turns into the subtitle track and recording.srt (the runner deletes it after)
+    fs.writeFileSync(path.join(OUT, 'captions.json'), JSON.stringify({ steps: steps.map((s) => ({ text: s.claim, startFrame: s.startFrame, endFrame: s.endFrame, ...stepVerdict(s) })) }, null, 2));
     const failed = steps.flatMap((s) => s.checks.filter((c) => !c.ok && !c.known).map((c) => `${s.key}: ${c.what}${c.detail ? ` (${c.detail})` : ''}`));
     fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify({ window: windowInfo, steps, failed }, null, 2));
     const lines = [
       '# Demo: the roomier Dispatch panel and its 7-state bar, from the user point of view',
       '',
       `Generated by \`npm run demo:dispatch-layout\` on ${new Date().toISOString().slice(0, 10)} against a freshly seeded \`bw-demo\` (complex scenario, epics staged with long titles and mixed priorities; [docs/testing.md](../../testing.md)), in a real VS Code window. Recording: [recording.mp4](recording.mp4).`,
+      '',
+      '> **Watch it in VLC.** Open `recording.mp4` in [VLC](https://www.videolan.org/): the captions (what to validate at each step, and its check result) are a subtitle track in the file, and the same text sits next to it as `recording.srt`, which VLC loads on its own, so they show from the start. Switch them off and on with **Subtitle > Sub Track** (*Disable*, then a track) or press **V** to cycle the subtitle tracks. Players that ignore both can read `recording.srt` as text. See [docs/testing.md](../../testing.md#demo-recordings-and-their-captions).',
       '',
       'Each step lists what the epic (bw-reme) says should be true and whether the live window showed it (**ok** / **FAIL**). A FAIL is a real defect, not a demo error; it is filed as its own bead.',
       '',

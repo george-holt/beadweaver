@@ -477,6 +477,44 @@ validate. ffmpeg is found on PATH or at the WinGet Links location; if neither ru
 [demos/unattended-verification/README.md](demos/unattended-verification/README.md). bw-demo's untracked
 `.vscode/settings.json` is moved aside for the run (workspace settings would override the demo's profile).
 
+## Demo recordings and their captions
+
+Every `npm run demo:*` runner builds `recording.mp4` through one shared module,
+[scripts/demo/recorder.js](../scripts/demo/recorder.js) (bw-zssc): it finds ffmpeg and ffprobe (PATH, else the WinGet
+Links location), encodes the captured frames (libx264, yuv420p, crf 20, padded to even size, at the window's own
+resolution), reads the result back with ffprobe, and, only for the unattended runner, falls back to `recording.gif`
+with a printed notice when ffmpeg is missing. A runner keeps only how it captures frames and what its steps are; do
+not copy an ffmpeg command line into a new runner, call `recordFrames` (or `encode` for a concat list).
+`npm run test:scripts` covers the module (`scripts/demo/recorder.test.js`, `recorder-captions.test.js`).
+
+**Watch recordings in VLC.** It is the recommended player: it plays the embedded caption track and lets you switch it.
+
+- A recording that has captions carries them as a **soft subtitle track** (mov_text, flagged default in the file)
+  listing what to validate at each step, plus the same text as a sidecar `recording.srt` next to it. The picture is
+  untouched.
+- **What VLC does (checked with VLC 3.0.23, bw-zssc):** it autodetects `recording.srt` beside `recording.mp4` and
+  shows it from the start (the log says "autodetected subtitle ... recording.srt"). It does **not** auto-select the
+  embedded track on its own: with the mp4 alone and stock preferences no subtitle is shown until you pick
+  **Subtitle > Sub Track > Track 1** (or set a subtitle language preference). So keep `recording.srt` next to the mp4.
+- **Switch the captions off and on in VLC:** menu **Subtitle > Sub Track** (choose *Disable*, then *Track 1* or
+  `recording.srt` to turn them back on; the two carry the same text), or press **V** to cycle through the subtitle
+  tracks (Disable, then each track). Other players may ignore an embedded mov_text track (check the one you use; the
+  Windows default player and browsers were not verified): open the sidecar `recording.srt` there.
+- Each cue reads `Step n/total - CHECK OK | FAIL | KNOWN DEFECT <bead>`, then the claim being demonstrated (the epic
+  requirement's wording), then, for a failing check, which one. Words first, never colour alone.
+- Each demo's `walkthrough.md` header says the same ("Watch it in VLC").
+
+**Giving a demo step its caption.** Build a list of steps `{ text, check, known?, note?, start, end }` (seconds; `check`
+is `'ok'`, `'FAIL'` or `'KNOWN DEFECT'`, omit it for a step with no automated check) and pass it to
+`recordFrames({ framesDir, outDir, fps, captions })`; the module writes `recording.srt` and muxes the track. A walkthrough
+that records frames by index writes its steps with `startFrame`/`endFrame` instead and the runner converts them with
+`captionSteps(steps, fps)`. The dispatch-layout demo is the reference: `scripts/demo/dispatch-layout-walkthrough.ts`
+holds each step's claim in `CLAIMS` and writes `captions.json`; `run-dispatch-layout-demo.js` hands it to the recorder.
+To verify a recording's track without a player: `ffprobe -show_streams` lists the subtitle stream (and
+`disposition default=1`), and `ffmpeg -i recording.mp4 -map 0:s:0 -f srt -` prints it back to compare with the sidecar.
+Only dispatch-layout has captions so far; the other runners pick the module up on their next normal run and get captions
+when their steps are given claims.
+
 ## The clean-install check
 
 `npm run check:clean-install` (bw-qjzn; [design/clean-install.md](design/clean-install.md) §1, results in §4) starts a real

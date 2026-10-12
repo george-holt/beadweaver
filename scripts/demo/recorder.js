@@ -7,7 +7,12 @@
  * instead of spelling out its own finder and libx264 command line. What stays in a runner is what is specific to
  * it: how it captures frames and what its steps are.
  *
- * The pure parts (toolCandidates, buildEncodeArgs, parseProbe) take and return data; the rest (findTool, encode,
+ * Captions (bw-zssc): a demo can hand recordFrames its steps (text, check result, start/end time). They become cues
+ * (buildCues), a sidecar recording.srt (toSrt) and a soft mov_text subtitle track muxed into recording.mp4 as the
+ * default-on track (buildEncodeArgs' `subtitle` option): the picture is untouched and the player can switch the track
+ * off. Words first, never colour alone: the cue says CHECK OK / CHECK FAIL / CHECK KNOWN DEFECT <bead>.
+ *
+ * The pure parts (toolCandidates, buildEncodeArgs, parseProbe, buildCues, toSrt, parseSrt, captionSteps) take and return data; the rest (findTool, encode,
  * probeMedia, recordFrames) run processes and accept their tools/log as parameters so they are testable.
  */
 
@@ -41,14 +46,73 @@ function findTool(name, { env = process.env, runs = runsOk } = {}) {
  * The ffmpeg command line for recording.mp4: libx264/yuv420p/crf 20, padded to even dimensions.
  *   frames: { dir, pattern ('%05d.png'), fps }   numbered PNGs played at fps
  *   concat: { listFile, filters[], rate }        an ffmpeg concat list through a filter chain, at output rate `rate`
+ *   subtitle: { srtFile }                        optional: mux that .srt in as a default-on mov_text track
  */
-function buildEncodeArgs({ output, frames, concat }) {
+function buildEncodeArgs({ output, frames, concat, subtitle }) {
   if (Boolean(frames) === Boolean(concat)) throw new Error('buildEncodeArgs needs exactly one of frames or concat');
-  const tail = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', output];
+  const subInput = subtitle ? ['-i', subtitle.srtFile] : [];
+  const codec = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20'];
+  const subTrack = subtitle
+    ? ['-map', '0:v:0', '-map', '1:0', '-c:s', 'mov_text', '-disposition:s:0', 'default', '-metadata:s:s:0', 'language=eng', '-metadata:s:s:0', 'title=What to validate']
+    : [];
   if (frames) {
-    return ['-y', '-loglevel', 'error', '-framerate', String(frames.fps), '-i', path.join(frames.dir, frames.pattern ?? '%05d.png'), '-vf', PAD_FILTER, ...tail];
+    return ['-y', '-loglevel', 'error', '-framerate', String(frames.fps), '-i', path.join(frames.dir, frames.pattern ?? '%05d.png'), ...subInput, '-vf', PAD_FILTER, ...codec, ...subTrack, output];
   }
-  return ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', concat.listFile, '-vf', concat.filters.join(','), '-r', String(concat.rate), ...tail];
+  return ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', concat.listFile, ...subInput, '-vf', concat.filters.join(','), '-r', String(concat.rate), ...codec, ...subTrack, output];
+}
+
+const CHECKS = ['ok', 'FAIL', 'KNOWN DEFECT'];
+
+/**
+ * Steps -> subtitle cues. A step is { text, check?: 'ok'|'FAIL'|'KNOWN DEFECT', known?: bead id, note?, start, end }
+ * (seconds). Cue text: "Step n/total - CHECK <result>" (just "Step n/total" when the step has no check), the step's
+ * text, then the note. A failing or known-defect step says so in words.
+ */
+function buildCues(steps) {
+  return steps.map((s, i) => {
+    if (!(s.end > s.start)) throw new Error(`caption step ${i + 1}: end (${s.end}) must be after start (${s.start})`);
+    if (s.check !== undefined && !CHECKS.includes(s.check)) throw new Error(`caption step ${i + 1}: check must be one of ${CHECKS.join(', ')}, got ${s.check}`);
+    const known = s.check === 'KNOWN DEFECT' && s.known ? ` ${s.known}` : '';
+    const result = s.check === undefined ? '' : ` - CHECK ${s.check === 'ok' ? 'OK' : s.check}${known}`;
+    const lines = [`Step ${i + 1}/${steps.length}${result}`, s.text];
+    if (s.note) lines.push(s.note);
+    return { start: s.start, end: s.end, text: lines.join('\n') };
+  });
+}
+
+const pad = (n, w) => String(n).padStart(w, '0');
+function srtTime(sec) {
+  const ms = Math.round(sec * 1000);
+  return `${pad(Math.floor(ms / 3600000), 2)}:${pad(Math.floor(ms / 60000) % 60, 2)}:${pad(Math.floor(ms / 1000) % 60, 2)},${pad(ms % 1000, 3)}`;
+}
+function parseSrtTime(t) {
+  const m = /^(\d+):(\d\d):(\d\d),(\d{3})$/.exec(t.trim());
+  if (!m) throw new Error(`bad srt time: ${t}`);
+  return (Number(m[1]) * 3600000 + Number(m[2]) * 60000 + Number(m[3]) * 1000 + Number(m[4])) / 1000;
+}
+
+/** Cues -> .srt text. */
+function toSrt(cues) {
+  return cues.map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${c.text}\n\n`).join('');
+}
+
+/** .srt text -> cues (to compare an extracted track with the sidecar). */
+function parseSrt(text) {
+  return text.split('\r\n').join('\n').split(/\n{2,}/).map((b) => b.trim()).filter(Boolean).map((block) => {
+    const [, timing, ...body] = block.split('\n');
+    const [a, b] = timing.split('-->');
+    return { start: parseSrtTime(a), end: parseSrtTime(b), text: body.join('\n') };
+  });
+}
+
+/** Steps that carry frame spans ({ startFrame, endFrame }) -> steps with start/end seconds at `fps`; an empty span gets one frame. */
+function captionSteps(steps, fps) {
+  return steps.map(({ startFrame, endFrame, ...rest }) => ({ ...rest, start: startFrame / fps, end: Math.max(endFrame, startFrame + 1) / fps }));
+}
+
+/** The first subtitle stream of an mp4 as .srt text (what a player would show), via ffmpeg. */
+function extractSubtitles(ffmpeg, file) {
+  return execFileSync(ffmpeg, ['-v', 'error', '-i', file, '-map', '0:s:0', '-f', 'srt', '-'], { encoding: 'utf8' });
 }
 
 /** Runs ffmpeg with buildEncodeArgs. `ffmpeg` defaults to findTool('ffmpeg'); null (none found) throws the no-ffmpeg notice. */
@@ -96,11 +160,15 @@ function probeMedia(ffprobe, file) {
 /**
  * recording.mp4 from the numbered PNGs in framesDir, at their own (native) resolution. Without ffmpeg: with a
  * gifFallback option ({ delayCs, maxWidth }) writes recording.gif via scripts/demo/gif.js after printing the
- * notice; without one throws, naming the missing tool. Returns { file, frames, probe } (probe is undefined for a gif).
+ * notice; without one throws, naming the missing tool. `captions` (steps with start/end seconds, see buildCues) writes the
+ * sidecar recording.srt and, in the mp4, the default-on subtitle track. Returns { file, frames, probe, cues (the cue count) } (probe is undefined for a gif).
  */
-function recordFrames({ framesDir, outDir, fps, framePattern = '%05d.png', gifFallback, tools, log = console.log }) {
+function recordFrames({ framesDir, outDir, fps, framePattern = '%05d.png', gifFallback, tools, captions, log = console.log }) {
   const t = tools ?? { ffmpeg: findTool('ffmpeg'), ffprobe: findTool('ffprobe') };
   const files = fs.readdirSync(framesDir).filter((f) => f.endsWith('.png')).sort();
+  const srtFile = path.join(outDir, 'recording.srt');
+  const cues = captions ? buildCues(captions) : undefined;
+  if (cues) fs.writeFileSync(srtFile, toSrt(cues));
   const mb = (file) => (fs.statSync(path.join(outDir, file)).size / 1e6).toFixed(1);
   if (!t.ffmpeg) {
     if (!gifFallback) throw new Error(`${NO_FFMPEG_NOTICE}: cannot build recording.mp4`);
@@ -108,11 +176,11 @@ function recordFrames({ framesDir, outDir, fps, framePattern = '%05d.png', gifFa
     log(`${NO_FFMPEG_NOTICE}; falling back to recording.gif`);
     fs.writeFileSync(path.join(outDir, 'recording.gif'), encodeGif(files.map((f) => () => decodePng(fs.readFileSync(path.join(framesDir, f)))), gifFallback.delayCs, gifFallback.maxWidth));
     log(`recording.gif: ${files.length} frames, ${mb('recording.gif')} MB`);
-    return { file: 'recording.gif', frames: files.length, probe: undefined };
+    return { file: 'recording.gif', frames: files.length, probe: undefined, cues: cues?.length };
   }
-  encode({ ffmpeg: t.ffmpeg, output: path.join(outDir, 'recording.mp4'), frames: { dir: framesDir, pattern: framePattern, fps } });
+  encode({ ffmpeg: t.ffmpeg, output: path.join(outDir, 'recording.mp4'), frames: { dir: framesDir, pattern: framePattern, fps }, subtitle: cues ? { srtFile } : undefined });
   log(`recording.mp4: ${files.length} frames, ${mb('recording.mp4')} MB`);
-  return { file: 'recording.mp4', frames: files.length, probe: t.ffprobe ? probeMedia(t.ffprobe, path.join(outDir, 'recording.mp4')) : undefined };
+  return { file: 'recording.mp4', frames: files.length, probe: t.ffprobe ? probeMedia(t.ffprobe, path.join(outDir, 'recording.mp4')) : undefined, cues: cues?.length };
 }
 
-module.exports = { PAD_FILTER, NO_FFMPEG_NOTICE, toolCandidates, findTool, buildEncodeArgs, encode, parseProbe, probeMedia, recordFrames };
+module.exports = { PAD_FILTER, NO_FFMPEG_NOTICE, toolCandidates, findTool, buildEncodeArgs, buildCues, toSrt, parseSrt, captionSteps, encode, extractSubtitles, parseProbe, probeMedia, recordFrames };
