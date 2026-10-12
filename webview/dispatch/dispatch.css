@@ -240,14 +240,15 @@ ul {
 }
 
 /*
- * Two columns: the epic list and the centre, which takes the rest; one below about 1100 px (the picker becomes a
- * dropdown). No inspector column (bw-pqcq): the selected bead's detail opens under its row in the list, and as a
- * popover beside its card on the graph.
+ * Two columns: the epic list and the centre, which takes the rest, dragged apart by a splitter (bw-reme.2); one
+ * below about 1100 px (the picker becomes a dropdown, and the splitter hides with it). No inspector column
+ * (bw-pqcq): the selected bead's detail opens under its row in the list, and as a popover beside its card on the
+ * graph.
  */
 
 .cols {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: 400px 1px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
   padding: 16px 0 20px;
@@ -259,6 +260,26 @@ ul {
   flex-direction: column;
   align-self: stretch;
   min-width: 0;
+}
+
+/* The epic column's splitter (bw-reme.2): a thin visible line with a wider invisible hit area (via the negative
+   margin) so it is easy to grab without widening the gap it sits in. Its width is driven by index.tsx inline-setting
+   .cols' grid-template-columns; the 400px above is only the pre-hydration fallback. */
+.col-splitter {
+  align-self: stretch;
+  width: 1px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  background: var(--line);
+  background-clip: content-box;
+  border: none;
+  cursor: col-resize;
+}
+
+.col-splitter:hover,
+.col-splitter:focus-visible {
+  background: var(--vscode-focusBorder);
+  background-clip: content-box;
 }
 
 .epic-select {
@@ -276,7 +297,8 @@ ul {
   }
 
   .epic-list,
-  .epic-list-head {
+  .epic-list-head,
+  .col-splitter {
     display: none;
   }
 

@@ -299,9 +299,14 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 ## 5. Design-level adjustments for VS Code
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
-  Two columns (bw-pqcq): the epic list (300 px; rev 4's 232 px truncated every epic title after two words, widened
-  on the user's ask in bw-rssg) and the centre, which takes the rest; below about 1100 px the epic
-  list is a dropdown above the centre. There is no inspector column (rev 4 had one, on the right, up to 1400 px):
+  Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic
+  list is a dropdown above the centre (and its splitter hides with it). A vertical splitter between the two
+  columns (bw-reme.2) lets the epic list be dragged wider or narrower: default 400 px (rev 4's 232 px truncated
+  every epic title after two words, widened to 300 px on the user's ask in bw-rssg, then to a resizable 400 px
+  default in bw-reme.2), clamped between about 240 px (keeps the epic rows usable) and whatever leaves the centre
+  about 480 px. The splitter is `role="separator"`, focusable, and Left/Right adjust it in 16 px steps. The width
+  is saved with `vscode.setState` beside the centre choice (`src/views/epicColumn.ts` holds the pure clamp and
+  default; restoring it across a window reload is bw-1wr.12's job). There is no inspector column (rev 4 had one, on the right, up to 1400 px):
   in the Beads list the selected row expands in place with why it is or is not ready and its verbs; on the graph
   the selected card gets Peek, with no buttons, its verbs being on the card's context menu
   ([decision](../decisions/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq);

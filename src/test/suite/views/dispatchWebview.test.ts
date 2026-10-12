@@ -40,18 +40,31 @@ suite('the Dispatch page: colours come only from --vscode-* variables', () => {
 });
 
 suite('the Dispatch page: layout breakpoints', () => {
-  test('two columns (epic list, centre taking the rest), one below about 1100 px (the epic list is a dropdown); no inspector column (bw-pqcq)', () => {
+  test('two columns (epic list, centre taking the rest) with a splitter track between them (bw-reme.2), one below about 1100 px (the epic list, and the splitter, become a dropdown); no inspector column (bw-pqcq)', () => {
     const text = css();
     // Tracks at the top level: `minmax(0, 1fr)` is one track, whatever is inside its parentheses.
     const tracks = (re: RegExp) => re.exec(text)?.[1].replace(/\([^)]*\)/g, 'x').trim().split(/\s+/);
-    const epicColumn = /\.cols\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*(\d+)px minmax\(0, 1fr\);/.exec(text);
-    assert.ok(epicColumn, 'a fixed epic column, and the centre takes all the remaining width');
+    const epicColumn = /\.cols\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*(\d+)px\s+\S+\s+minmax\(0, 1fr\);/.exec(text);
+    assert.ok(epicColumn, 'a fallback epic column width, a splitter track, and the centre takes all the remaining width');
     // More room than the original 232 px, which truncated every epic title after two words (bw-rssg, user 2026-10-11).
     assert.ok(Number(epicColumn[1]) > 232, `the epic column is ${epicColumn[1]}px, not wider than 232px`);
     assert.strictEqual(tracks(/@media\s*\(max-width:\s*1100px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/)?.length, 1);
     assert.doesNotMatch(text, /@media\s*\(max-width:\s*1400px\)/, 'no breakpoint drops an inspector any more');
     assert.doesNotMatch(text, /(^|\})\s*\.column\s*\{/, 'no inspector column rule');
     assert.match(text, /@media\s*\(max-width:\s*1100px\)[\s\S]*?\.epic-select\s*\{\s*display:\s*block/, 'the dropdown shows below 1100px');
+    assert.match(text, /@media\s*\(max-width:\s*1100px\)[\s\S]*?\.col-splitter[^{}]*\{\s*display:\s*none/, 'the splitter hides with the epic list below 1100px');
+  });
+
+  test('the epic-column splitter is a focusable separator wired to Left/Right (bw-reme.2)', () => {
+    const tsx = fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8');
+    const i = tsx.indexOf('class="col-splitter"');
+    assert.ok(i > 0, 'a .col-splitter element exists');
+    const el = tsx.slice(tsx.lastIndexOf('<div', i), tsx.indexOf('/>', i));
+    assert.match(el, /role="separator"/);
+    assert.match(el, /aria-valuenow=\{epicColWidth\}/);
+    assert.match(el, /tabIndex=\{0\}/);
+    assert.match(el, /onKeyDown=\{onSplitterKeyDown\}/);
+    assert.match(tsx, /onSplitterKeyDown[\s\S]*?ArrowLeft[\s\S]*?ArrowRight/, 'the key handler covers both arrows');
   });
 });
 

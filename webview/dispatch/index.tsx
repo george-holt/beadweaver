@@ -1,8 +1,9 @@
 import { render } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Group } from '../../src/dispatch/model/dispatch';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
+import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicColumnWidth } from '../../src/views/epicColumn';
 import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
 import { BeadGraph, type PeekRequest } from './graph';
 import { installZoom, keepZoom } from '../../src/views/zoom';
@@ -30,6 +31,38 @@ function App() {
   };
   const [tab, setTab] = useState<'dispatch' | 'map'>('dispatch');
   const [filter, setFilter] = useState<EpicFilter>('all');
+  // The epic column's splitter width (bw-reme.2): default 400px, clamped so the epic rows stay usable and the
+  // centre keeps its minimum. Saved beside the centre choice; a window-reload restore is bw-1wr.12's job.
+  const colsRef = useRef<HTMLDivElement>(null);
+  const [epicColWidth, setEpicColWidth] = useState<number>(() =>
+    restoreEpicColumnWidth((vscode.getState() as { epicColWidth?: number } | undefined)?.epicColWidth, window.innerWidth),
+  );
+  const resizeEpicColumn = (width: number) => {
+    const next = clampEpicColumnWidth(width, colsRef.current?.clientWidth ?? window.innerWidth);
+    setEpicColWidth(next);
+    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), epicColWidth: next }));
+  };
+  const onSplitterPointerDown = (e: PointerEvent) => {
+    const startX = e.clientX;
+    const startWidth = epicColWidth;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const onMove = (ev: PointerEvent) => resizeEpicColumn(startWidth + (ev.clientX - startX));
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+  const onSplitterKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      resizeEpicColumn(epicColWidth - EPIC_COLUMN_STEP);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      resizeEpicColumn(epicColWidth + EPIC_COLUMN_STEP);
+    }
+  };
   // The spotlight (rev-4 §2) is page state: a pinned chip, the chip under the pointer, a pinned epic row.
   const [pinned, setPinned] = useState<Group | undefined>();
   const [hover, setHover] = useState<Group | undefined>();
@@ -139,7 +172,7 @@ function App() {
         <EpicMap cards={view.epicMap} filter={filter} onFilter={setFilter} onOpen={openEpic} />
       ) : (
       <>
-      <div class="cols">
+      <div class="cols" ref={colsRef} style={{ gridTemplateColumns: `${epicColWidth}px 1px minmax(0, 1fr)` }}>
         <EpicPicker
           epics={view.epics}
           focusEpicId={focusEpicId}
@@ -149,6 +182,16 @@ function App() {
           onSpotlight={setEpicSpot}
           onReorder={(id, order) => vscode.postMessage({ type: 'reorderEpics', id, order })}
           onReset={() => vscode.postMessage({ type: 'resetEpicOrder' })}
+        />
+        <div
+          class="col-splitter"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the epic column"
+          aria-valuenow={epicColWidth}
+          tabIndex={0}
+          onPointerDown={onSplitterPointerDown}
+          onKeyDown={onSplitterKeyDown}
         />
         <div class="centre">
           {centre === 'graph' ? (
