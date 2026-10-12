@@ -168,3 +168,34 @@ test('the real kit fragment only references hook scripts that exist in kit/hooks
     assert.ok(fs.existsSync(path.join(kit, m[1])), `missing ${m[1]}`);
   }
 });
+
+test('bw-rcxh.11: a kit hook under an old matcher is moved to the fragment matcher; --check reports it; non-kit groups are untouched', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  const kitCmd = 'node "$CLAUDE_PROJECT_DIR/.claude/kit/hooks/a.js"';
+  const other = { type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/scripts/other.js"' };
+  const otherGroup = { matcher: 'Read', hooks: [other] };
+  const sharedOther = { type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/scripts/shared.js"' };
+  write(repo, '.claude/settings.json', JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        otherGroup,
+        { matcher: 'Bash', hooks: [{ type: 'command', command: kitCmd, timeout: 10 }, sharedOther] },
+      ],
+    },
+  }));
+  const before = fs.readFileSync(path.join(repo, '.claude/settings.json'), 'utf8');
+  const check = run(kit, repo, '--check');
+  assert.notStrictEqual(check.status, 0);
+  assert.match(check.stdout + check.stderr, /settings\.json/);
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.claude/settings.json'), 'utf8'), before, '--check must not write');
+
+  assert.strictEqual(run(kit, repo).status, 0);
+  const pre = settingsOf(repo).hooks.PreToolUse;
+  assert.deepStrictEqual(pre[0], otherGroup);
+  const kitGroups = pre.filter((g) => g.hooks.some((h) => h.command === kitCmd));
+  assert.strictEqual(kitGroups.length, 1);
+  assert.strictEqual(kitGroups[0].matcher, 'Bash|PowerShell');
+  assert.deepStrictEqual(pre.find((g) => g.matcher === 'Bash').hooks, [sharedOther]);
+  assert.strictEqual(run(kit, repo, '--check').status, 0);
+});

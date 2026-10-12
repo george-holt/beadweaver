@@ -53,21 +53,30 @@ function readJson(file) {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 }
 
-// Adds fragment hooks to settings: a hook is skipped when its command is already registered for that event,
-// otherwise it joins the existing group with the same matcher (or starts a new group). Returns a new object.
+// Adds fragment hooks to settings. A hook whose command is already registered for that event is left alone when
+// it sits under the fragment's matcher; under a different matcher it is moved (same entry, so its other fields
+// survive) to the fragment's matcher, and its old group is dropped if that leaves it empty. Other hooks in the old
+// group stay put. A hook not registered yet joins the group with the fragment's matcher, or starts a new one.
+// Returns a new object.
 function mergeHooks(settings, fragment) {
   const merged = JSON.parse(JSON.stringify(settings));
+  const matcherOf = (g) => g.matcher || '';
   for (const [event, groups] of Object.entries(fragment.hooks || {})) {
     merged.hooks = merged.hooks || {};
     const existing = (merged.hooks[event] = merged.hooks[event] || []);
-    const have = new Set(existing.flatMap((g) => (g.hooks || []).map((h) => h.command)));
     for (const g of groups) {
       for (const h of g.hooks) {
-        if (have.has(h.command)) continue;
-        have.add(h.command);
-        const target = existing.find((x) => (x.matcher || '') === (g.matcher || ''));
-        if (target) target.hooks.push(h);
-        else existing.push({ ...g, hooks: [h] });
+        const home = existing.find((x) => (x.hooks || []).some((e) => e.command === h.command));
+        if (home && matcherOf(home) === matcherOf(g)) continue;
+        let entry = h;
+        if (home) {
+          entry = home.hooks.find((e) => e.command === h.command);
+          home.hooks = home.hooks.filter((e) => e !== entry);
+          if (home.hooks.length === 0) existing.splice(existing.indexOf(home), 1);
+        }
+        const target = existing.find((x) => matcherOf(x) === matcherOf(g));
+        if (target) target.hooks.push(entry);
+        else existing.push({ ...g, hooks: [entry] });
       }
     }
   }
