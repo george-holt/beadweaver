@@ -7,6 +7,7 @@ import {
   CARD_H,
   CARD_STEP,
   CARD_W,
+  Camera,
   IDLE_CAMERA,
   LANE_COLUMN_X,
   LaneInput,
@@ -17,6 +18,7 @@ import {
   cardLook,
   cardSpins,
   fitCamera,
+  MAX_FIT_SCALE,
   laneInputs,
   layoutLanes,
   onScreen,
@@ -216,13 +218,13 @@ suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => 
     ]);
   const layout = () => layoutLanes(laneInputs(buildLanesView(huge(), {}), false));
 
-  test('Fit fits the canvas width and never enlarges past 1x: a tall canvas is read by panning, not shrunk to a speck', () => {
+  test('Fit fits the canvas width (up to the cap): a tall canvas is read by panning, not shrunk to a speck', () => {
     const l = layout();
     assert.ok(l.height > 2500, 'the fixture is far taller than the viewport');
     const cam = fitCamera(l, 700, 900);
     assert.ok(Math.abs(l.width * cam.scale - (700 - 16)) < 1e-6, 'scaled to the viewport width less the margin');
     assert.ok(l.height * cam.scale > 900, 'and still overflows vertically');
-    assert.strictEqual(fitCamera(l, l.width * 4, l.height * 4).scale, 1, 'Fit never zooms in past 1x just because there is room');
+    assert.strictEqual(fitCamera(l, l.width * 4, l.height * 4).scale, MAX_FIT_SCALE, 'Fit stops enlarging at the cap, however much room there is');
   });
 
   test('Fit never shrinks below the legibility floor, even in a very narrow viewport', () => {
@@ -248,6 +250,50 @@ suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => 
     const cam = fitCamera(l, 20000, 20000);
     assert.deepStrictEqual(scrollTileIntoView(cam, l.cards, 'bw-h000', 20000, 20000), cam);
     assert.deepStrictEqual(scrollTileIntoView(cam, l.cards, 'bw-missing', 20000, 20000), cam);
+  });
+});
+
+suite('fitCamera fills the box (bw-reme.11): no dead margin, width-first', () => {
+  // A demo-like all-epics graph: eight lanes, a few cards each, two with a Needs planning band.
+  const lane = (id: string, n: number, plan = 0): LaneInput => ({
+    id,
+    columns: [Array.from({ length: n }, (_, i) => `${id}-r${i}`), [`${id}-f`], [], Array.from({ length: n }, (_, i) => `${id}-l${i}`)],
+    plan: Array.from({ length: plan }, (_, i) => `${id}-p${i}`),
+  });
+  const complex = layoutLanes([lane('a', 2), lane('b', 0), lane('c', 7), lane('d', 1, 6), lane('e', 5), lane('f', 3, 4), lane('g', 4), lane('h', 2)]);
+  const margins = (size: { width: number; height: number }, cam: Camera, vw: number) => ({
+    left: cam.x,
+    right: vw - (cam.x + size.width * cam.scale),
+    top: cam.y,
+  });
+  const PAD = 8;
+
+  test('a 1600x1400 box: the content spans the width, no empty region on either side', () => {
+    assert.ok(complex.height > 1000, 'the fixture is a tall graph');
+    const cam = fitCamera(complex, 1600, 1400);
+    const m = margins(complex, cam, 1600);
+    assert.ok(m.left <= PAD + 1e-6 && m.right <= PAD + 1e-6 && m.top <= PAD + 1e-6, JSON.stringify({ cam, m }));
+    assert.ok(cam.scale > 1.5, `scale ${cam.scale} fills the width`);
+  });
+
+  test('a 1000x700 box: the content spans the width and scrolls below', () => {
+    const cam = fitCamera(complex, 1000, 700);
+    const m = margins(complex, cam, 1000);
+    assert.ok(m.left <= PAD + 1e-6 && m.right <= PAD + 1e-6, JSON.stringify({ cam, m }));
+  });
+
+  test('a short graph is not blown up past the cap, and a tall one scrolls rather than shrinking to fit its height', () => {
+    const short = layoutLanes([lane('a', 1)]);
+    assert.strictEqual(fitCamera(short, 5000, 400).scale, MAX_FIT_SCALE);
+    const cam = fitCamera(complex, 1600, 300);
+    assert.ok(Math.abs(cam.scale - (1600 - 16) / 1024) < 1e-9, 'width-first even in a short box');
+  });
+
+  test('card text stays at or above the floor at the Fit scale in a wide box', () => {
+    const cam = fitCamera(complex, 2600, 1800);
+    assert.ok(13 * cam.scale >= 11, 'the 13px card title, scaled');
+    assert.ok(margins(complex, cam, 2600).left <= 8 + 1e-6 || cam.scale === MAX_FIT_SCALE, 'fills the width unless capped');
+    assert.ok(cam.scale > 1.5, `a 2600px box enlarges the graph past 1x (got ${cam.scale})`);
   });
 });
 

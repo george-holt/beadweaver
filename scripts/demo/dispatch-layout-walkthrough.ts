@@ -199,6 +199,17 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     check(labels.join('|').replace(/\s+/g, ' ') === 'Graph|Beads', 'the centre switch reads Graph then Beads', labels.join('|'));
     check((await views[0].getAttribute('aria-pressed')) === 'true', 'Graph is the pressed (default) centre');
     check((await cssAll('.card')).length > 0, 'the graph shows bead cards');
+    // bw-reme.11: the Graph fills its box (no dead margin either side) and its card text is at least the floor (13 px).
+    await sleep(1000);
+    const fill = await js<{ box: number; left: number; right: number; scale: number; font: number } | null>(
+      "const vp = document.querySelector('.tree-viewport'); const sf = document.querySelector('.canvas-surface'); const t = document.querySelector('.card .ctitle'); if (!vp || !sf || !t) return null; const b = vp.getBoundingClientRect(); const r = sf.getBoundingClientRect(); const m = new DOMMatrixReadOnly(getComputedStyle(sf).transform); return { box: b.width, left: r.left - b.left, right: b.right - r.right, scale: m.a, font: parseFloat(getComputedStyle(t).fontSize) };",
+    );
+    check(fill !== null, 'the graph box, its canvas and a card title are measurable');
+    if (fill) {
+      const detail = JSON.stringify(fill);
+      check(fill.left <= 12 && fill.right <= 12, 'the Graph content spans its box: margins at most 12 px a side', detail, 'bw-reme.11');
+      check(fill.box < 1040 || fill.font * fill.scale >= 13, 'card text is at least 13 px on screen (computed font size x camera scale) in a box 1040 px or wider', detail, 'bw-reme.11');
+    }
     await shot('opens-on-graph');
     await hold(2.5);
 

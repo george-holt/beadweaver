@@ -313,7 +313,7 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
   the selected card gets Peek, with no buttons, its verbs being on the card's context menu
   ([decision](../decisions/archive/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq);
   Peek replaced that popover in bw-vczt.7).
-  The canvas itself is always laid out at 1024 px and Fit shrinks it into a narrower pane.
+  The canvas itself is always laid out at 1024 px; Fit scales it to the pane's width, up (to 2x) or down (to 0.3x).
 - **Colour is never the only signal.** Every state or category also carries a non-colour channel visible
   without hover: a word, an icon, a shape or border style, a pattern, or position. Tooltips do not count; motion
   may add emphasis but never carries meaning alone (it is off under `prefers-reduced-motion`); text never sits
@@ -350,9 +350,20 @@ the epic name, id, priority and counts). All geometry is one pure function,
   the tabs and the graph header (Beads / Graph, Critical path, Show done, **Fit**) stay frozen at the top of the pane.
   **Ctrl+wheel zooms** the graph at the pointer (0.3-2.5x; a trackpad pinch arrives as one, and the event stops there,
   so the page-wide Ctrl+wheel zoom does not also fire); zoomed past the width, the box scrolls sideways. Drag pans,
-  **Fit** returns to fit-width at the top. Fit scales to the canvas *width* (never past 1x, floor 0.3): the all-epics
-  canvas is thousands of px tall, and fitting its height would shrink it to a speck (`fitCamera`, `scrollContent`,
-  `zoomAt` in `src/views/dispatchGraphModel.ts`). The box fills the row when the epic list is taller (bw-msjk). Peek is
+  **Fit** returns to fit-width at the top. **Sizing rule (bw-reme.11):** Fit is width-first: scale = (box width - 16)
+  / 1024, clamped to **0.3 .. 2** (`fitCamera`, `MAX_FIT_SCALE`), so the content spans the box with at most 8 px of
+  margin a side (the canvas is centred and the box has no sideways scroll at Fit); a wide window enlarges the cards and
+  their text instead of leaving an empty region either side (before this the scale was capped at 1x, centring a 1024 px
+  graph in a 2000+ px box). Height never shrinks it: the all-epics canvas is thousands of px tall, so fitting its height
+  would shrink it to a speck; a tall graph is read by scrolling (the *larger-scale* alternative, "fit height", is only
+  right for a graph that happens to be short, and would leave side margins). Text floor: the 13 px card title is drawn at
+  **at least 13 px** whenever the box is 1040 px or wider (scale >= 1), larger above that (26 px at the 2x cap); below
+  1040 px the scale falls with the width (bw-wnbc's single column still draws the Graph) down to the 0.3 floor. Refits
+  (the Fit effect in `graph.tsx`) on first draw, any change of the box's width (panel resize, epic-column splitter,
+  window zoom: a ResizeObserver), Show done, a new scope, and the Fit button; a manual wheel-zoom or pan stands until
+  Fit or a scope change. Why the cap is 2: past it a handful of cards is a poster, and the card's 208 px width would
+  exceed what Peek (340 viewport px) is placed against. `scrollContent` and `zoomAt` are in
+  `src/views/dispatchGraphModel.ts`. The box fills the row when the epic list is taller (bw-msjk). Peek is
   placed in the box's pixels, outside its sideways scroll, through `onScreen(cam, { left: scrollLeft, top: 0 })`.
 - **Columns by depth**, left edge x **16 / 238 / 524 / 810**: Ready (group `ready`), In flight (groups `you`,
   `system`, `queue`, `yours`), Next (blocked, `depth` ≤ 1), Later (blocked, `depth` ≥ 2; a deferred bead waits on
