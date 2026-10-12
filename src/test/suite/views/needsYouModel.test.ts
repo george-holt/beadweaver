@@ -227,6 +227,20 @@ suite('needsYouNodes failed session (bw-rdcs.18)', () => {
   });
 });
 
+suite('a failed manual bead with no dispatch_session is told to take over and run /bead again (bw-rdcs.19 AC3)', () => {
+  test('its hint differs from a resumable failed bead\'s', () => {
+    const noSession = bead('bw-ns', { status: 'in_progress', labels: ['dispatch-failed'] });
+    const resumable = bead('bw-rs', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { dispatch_session: '5e551011-aaaa' } });
+    const m = deriveDispatch({ issues: [noSession, resumable], liveSessions: new Set(), now: NOW }, PREFS);
+    const g = needsYouNodes(m).find((n) => n.kind === 'group' && n.needsYouKind === 'failed');
+    assert.ok(g?.kind === 'group');
+    const ns = g.children.find((c) => c.id === 'bw-ns')!;
+    const rs = g.children.find((c) => c.id === 'bw-rs')!;
+    assert.match(ns.tooltip, /take over.*run \/bead again/i);
+    assert.doesNotMatch(rs.tooltip, /take over.*run \/bead again/i);
+  });
+});
+
 suite('needsYouNodes: the reconcile offer and label conflicts (bw-rzuv.3)', () => {
   const m = () =>
     deriveDispatch(

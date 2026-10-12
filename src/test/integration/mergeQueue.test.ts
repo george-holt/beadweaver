@@ -150,6 +150,24 @@ suite('MergeQueue (scratch repo + local bare origin)', function () {
     assert.ok(!fs.existsSync(wt), 'worktree removed');
   });
 
+  test('bw-rdcs.19 AC5: a manual bead (no dispatch_sling or dispatch_session) that reached dispatch-needs-merge is squash-merged, recorded and closed the same way', async () => {
+    const wt = makeBead('bw-man', 'man.txt');
+    // dispatch-human on manual claims (bw-zywh.4): the bead never carries dispatch_sling or dispatch_session.
+    const manual = bead('bw-man', wt, { metadata: { outcome: 'done', summary: 'Summary of bw-man', ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'ran it' }]), git_branch: 'bead/bw-man', git_worktree_path: wt, claude_session_id: 'c-1' } });
+    assert.strictEqual(manual.metadata?.dispatch_sling, undefined);
+    assert.strictEqual(manual.metadata?.dispatch_session, undefined);
+    const backend = memoryBackend([manual]);
+    await queueFor(backend).process([...backend.all.values()]);
+
+    const squash = git(repo, 'rev-parse', 'main');
+    const done = backend.all.get('bw-man') as Issue;
+    assert.strictEqual(done.metadata?.[META_MERGED_COMMIT], squash);
+    assert.strictEqual(done.status, 'closed');
+    assert.deepStrictEqual(done.labels, []);
+    assert.strictEqual(done.metadata?.dispatch_sling, undefined);
+    assert.strictEqual(done.metadata?.dispatch_session, undefined);
+  });
+
   test('a [review] criterion not in review_approval is stuck naming it, main unchanged; a covering approval squashes and closes (bw-puwb.1)', async () => {
     const wt = makeBead('bw-r', 'r.txt');
     const before = git(repo, 'rev-parse', 'main');

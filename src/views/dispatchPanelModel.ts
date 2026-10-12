@@ -17,7 +17,7 @@ import { LanesView, buildLanesView } from './dispatchGraphModel';
  * hold a slot), and verifying is the refinery checkout's checks running after the session that
  * made the branch has already exited.
  */
-const HATCHED: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'cleanup-pending'];
+const HATCHED: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'submitted', 'cleanup-pending'];
 const HELD: readonly DispatchState[] = ['in-session', ...HATCHED, 'outside'];
 
 /** The tile label for every state (§4.1 for the held ones). */
@@ -33,6 +33,7 @@ export const STATE_LABEL: Record<DispatchState, string> = {
   retrying: 'Retrying',
   verifying: 'Verifying',
   merging: 'Merging',
+  submitted: 'Submitted',
   'cleanup-pending': 'Cleanup pending',
   draft: 'Draft',
   deferred: 'Deferred',
@@ -54,6 +55,7 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   retrying: 'a check failed; the failure went back to its session',
   verifying: 'the session has ended; its checks are running before it can merge',
   merging: 'in the merge queue',
+  submitted: 'a manual session handed it to the system; verify starts at once',
   'cleanup-pending': 'merged, but its worktree or branch is still there — needs you',
   draft: 'a draft, not queued until approved',
   deferred: 'deferred',
@@ -526,6 +528,8 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return 'The session has ended; its checks are running before it can merge';
     case 'merging':
       return 'In the merge queue';
+    case 'submitted':
+      return 'A manual session handed it to the system; verify starts at once';
     case 'cleanup-pending':
       return 'Merged, but its worktree or branch has not been removed';
     case 'draft':
@@ -628,6 +632,7 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
     case 'queued':
     case 'verifying':
     case 'merging':
+    case 'submitted':
     case 'cleanup-pending':
       return [];
     case 'gated': {

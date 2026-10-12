@@ -17,6 +17,13 @@ export const LABEL_NEEDS_INPUT = 'dispatch-needs-input';
 export const LABEL_FAILED = 'dispatch-failed';
 export const LABEL_NEEDS_MERGE = 'dispatch-needs-merge';
 export const LABEL_HUMAN = 'dispatch-human';
+/**
+ * A manual `/bead` session's kit `Submit` step handed its finished bead to the system (bw-rdcs.19,
+ * bw-rdcs.20): held, system-owned (a second exception to "set only by the dispatcher", beside
+ * `dispatch-human`), no session slot. The extension starts verify as soon as it sees the label
+ * (store watch and activation), with no grace period; it never stays `dispatch-submitted`.
+ */
+export const LABEL_SUBMITTED = 'dispatch-submitted';
 /** Slung and waiting for a session slot (bw-dafz); holds no slot. */
 export const LABEL_QUEUED = 'dispatch-queued';
 /** A failed check sent back to the same session for its one retry (bw-dafz); the session runs, so it holds a slot. */
@@ -33,6 +40,7 @@ export const DISPATCH_LABELS = [
   LABEL_FAILED,
   LABEL_NEEDS_MERGE,
   LABEL_HUMAN,
+  LABEL_SUBMITTED,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_MERGING,
@@ -152,9 +160,17 @@ export const WAIT_REASON_BLOCKED = 'blocked';
 /**
  * The refusal for a bead with no usable `dispatch_session`. A bead with a sling record but no session was slung before
  * session tracking (bw-rdcs.2); say so and name the next step, instead of a bare "records no resumable session" (bw-buck).
+ * A bead with no sling record at all was never dispatched: a manual `/bead` session's own id
+ * (`claude_session_id`) is never usable here, since its transcript belongs to the cwd it started in, not
+ * the worktree `claude --resume` would run in (decision bw-nekn) — so a failed manual bead (bw-rdcs.19)
+ * gets no retry either, and is told to take over and start a fresh session instead of being offered a resume.
  */
 export function noSessionMessage(id: string, meta: Record<string, unknown> | undefined): string {
-  if (meta?.[META_SLING] !== undefined && String(meta[META_DISPATCH_SESSION] ?? '').trim() === '') {
+  const session = String(meta?.[META_DISPATCH_SESSION] ?? '').trim();
+  if (meta?.[META_SLING] === undefined && session === '') {
+    return `${id} has no dispatch_session to resume (a manual /bead session's own session cannot be): take it over and run /bead ${id} again, then Submit.`;
+  }
+  if (meta?.[META_SLING] !== undefined && session === '') {
     return `${id} was slung before session tracking, so no session was recorded to resume. Relaunch it to start a fresh session in its worktree.`;
   }
   return `${id} records no resumable session (${META_DISPATCH_SESSION})`;

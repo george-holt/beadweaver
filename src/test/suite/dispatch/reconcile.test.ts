@@ -186,8 +186,26 @@ suite('reconcileBead R1 freshness stamps (bw-rzuv.2)', () => {
   });
 });
 
+suite('reconcileBead R5 submitted-verify (bw-rdcs.19)', () => {
+  test('in_progress + dispatch-submitted: auto at once, no grace or liveness needed', () => {
+    const p = reconcileBead(bead(['dispatch-submitted']), facts({ notLiveSinceMs: undefined, live: false }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'submitted-verify', mode: 'auto' });
+  });
+
+  test('a verify already in flight for this bead: skip', () => {
+    const p = reconcileBead(bead(['dispatch-submitted']), facts({ verifyInFlight: true }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'submitted-verify', mode: 'skip' });
+    assert.match(p.reason, /in flight/);
+  });
+
+  test('open + dispatch-submitted: R2 fixes the status first, not R5', () => {
+    const p = reconcileBead(bead(['dispatch-submitted'], { status: 'open' }), facts());
+    assert.strictEqual(p.kind, 'status-matches-label');
+  });
+});
+
 suite('reconcileBead R2status-matches-label', () => {
-  for (const label of ['running', 'retrying', 'needs-input', 'failed', 'needs-merge', 'merging', 'queued']) {
+  for (const label of ['running', 'retrying', 'needs-input', 'failed', 'needs-merge', 'merging', 'queued', 'submitted']) {
     test(`open + dispatch-${label}: auto in_progress`, () => {
       const p = reconcileBead(bead([`dispatch-${label}`], { status: 'open' }), facts({ live: true }));
       assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'status-matches-label', mode: 'auto' });

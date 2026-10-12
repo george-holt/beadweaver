@@ -19,6 +19,7 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  LABEL_SUBMITTED,
   LABEL_VERIFYING,
   META_DISPATCH_SESSION,
   META_FAILURE_REASON,
@@ -94,7 +95,7 @@ export type SetAsideResult =
 export const DEFER_UNTIL = /^(\d{4}-\d{2}-\d{2}|\+\d+[dhw])?$/;
 
 /** Held states the system still works on: only the human's states can be set aside. */
-const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING, LABEL_CLEANUP_PENDING];
+const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING, LABEL_SUBMITTED, LABEL_CLEANUP_PENDING];
 
 export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string };
 

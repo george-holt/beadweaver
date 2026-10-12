@@ -15,6 +15,7 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  LABEL_SUBMITTED,
   LABEL_VERIFYING,
   META_DISPATCH_STARTED_AT,
   META_HANDOFF_AT,
@@ -22,7 +23,7 @@ import {
   META_VERIFY,
 } from './conventions';
 
-export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'resume-verify' | 'none';
+export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'resume-verify' | 'submitted-verify' | 'none';
 
 export interface Proposal {
   kind: ReconcileKind;
@@ -52,7 +53,7 @@ export interface ReconcileFacts {
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 
 /** The dispatcher-owned labels whose state is `in_progress` (conventions.md Lifecycle). `dispatch-human` is the human's. */
-const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_NEEDS_INPUT, LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_QUEUED];
+const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_NEEDS_INPUT, LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_QUEUED, LABEL_SUBMITTED];
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : v === undefined || v === null ? '' : String(v).trim());
 
@@ -120,6 +121,18 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   const owned = OWNED_LABELS.find((l) => labels.includes(l));
   if (issue.status === 'open' && owned !== undefined) {
     return { kind: 'status-matches-label', mode: 'auto', reason: `open but carries ${owned}: held states are in_progress` };
+  }
+
+  // R5: dispatch-submitted means a manual session's kit Submit step handed the bead to the system (bw-rdcs.19,
+  // bw-rdcs.20, docs/design/conventions.md#submit). The extension starts verify as soon as it sees the label, with
+  // no grace period: there is no session to wait out, unlike R1/R4, so the only reason to hold off is a verify
+  // already running for this bead in this window.
+  if (labels.includes(LABEL_SUBMITTED)) {
+    const kind = 'submitted-verify';
+    if (facts.verifyInFlight) {
+      return skip(kind, 'verify in flight');
+    }
+    return { kind, mode: 'auto', reason: 'dispatch-submitted: a manual session handed it to the system; verify starts at once' };
   }
 
   // R4: dispatch-verifying means a verify was started; the host that started it may have died in the minutes it takes.

@@ -337,6 +337,8 @@ export function cardLook(i: Pick<DispatchItem, 'state' | 'stale' | 'stalled' | '
       return { icon: 'beaker', word: 'Verifying' };
     case 'merging':
       return { icon: 'git-merge', word: 'Merging' };
+    case 'submitted':
+      return { icon: 'cloud-upload', word: 'Submitted' };
     case 'session-lost':
       return { icon: 'debug-disconnect', word: 'Session lost' };
     case 'needs-input':

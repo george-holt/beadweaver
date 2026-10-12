@@ -2180,3 +2180,36 @@ named "Silent" to begin with, so it needed no change.
 
 **Revisit if** the rev-4 mockup bundle is ever treated as a living reference rather than a historical snapshot, which
 would argue for updating its wording too.
+
+## Submitted: a new dispatch state for a manual bead's handoff (2026-10-11, bw-rdcs.19)
+
+**Context.** A manual `/bead` bead (`dispatch-human`, `claude_session_id`, no `dispatch_sling` or `dispatch_session`)
+had no code path to `dispatch-needs-merge`: `handBackToSystem` refused it as not-dispatched, and verify acted only
+on `dispatch-running`, `dispatch-retrying` or `dispatch-verifying`
+([conventions.md](../design/conventions.md#verify)). Handing off is meant to always be an explicit last step; for a
+manual session that step is the kit's `Submit` (bw-rdcs.20), which needs to leave the bead in a state the extension
+can pick up and verify.
+
+**Chosen.** A new label, `dispatch-submitted`: a held, system-owned state with no session slot — the Lifecycle
+table's second exception to "set only by the dispatcher," beside `dispatch-human`. The extension starts verify on
+it as soon as it sees the label (store watch and activation), with no grace period: the reconciler's new R5
+`submitted-verify` rule applies unconditionally once no verify is already in flight for the bead, unlike R1/R4,
+which wait out a grace period because they are deciding whether a *session* is really gone. `verifyFinishedSession`
+accepts it as a from-label the same way it accepts `dispatch-running`/`dispatch-retrying`, add-before-remove into
+`dispatch-verifying`. A bead with no `git_worktree_path`, or a handoff that is missing or not `done`, has no session
+to retry, so it goes straight to `dispatch-failed` with the reason in `failure_reason` — it is never left
+`dispatch-submitted`. A failed manual bead keeps no retry (it has no usable `dispatch_session`: a manual session's
+own `claude_session_id` cannot be resumed in the worktree a retry would run in —
+[bw-nekn](#connect-stays-a-terminal-a-claude-code-tab-cannot-resume-a-worktree-recorded-session-2026-10-11-bw-nekn)),
+and its Needs You row, and the refusals of *Send back…* and *Input needed…*, now say to take over and run `/bead`
+again instead of offering a resume that cannot work.
+
+**Alternatives.** Reuse `dispatch-verifying` directly from `Submit` — rejected: it would claim a verify is already
+running when none has started, so reconciler R4 (`resume-verify`) would wait out its grace period and then report
+the no-op as a repair, instead of starting verify at once. Detect "manual bead, handoff present" structurally with
+no new label — rejected: every reader (the reconciler, the model, every view, Take over, Set aside…) would have to
+re-derive "ready to verify" from handoff metadata instead of one clear label, and it would not compose with the
+"carries a `dispatch-*` label" checks those verbs already make.
+
+Revisit if: a third "handed off, needs verify" source appears that cannot reuse this same label (for example, a
+Gas City formula step with its own handoff shape).

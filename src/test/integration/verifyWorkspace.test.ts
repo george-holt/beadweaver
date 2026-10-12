@@ -411,6 +411,61 @@ suite('verifyFinishedSession', () => {
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
   });
 
+  suite('bw-rdcs.19: dispatch-submitted (a manual session handed off by the kit Submit step)', () => {
+    test('AC1: a done handoff with a worktree is verified with no grace period: dispatch-submitted -> dispatch-verifying -> dispatch-needs-merge, one dispatch-* label at every step', async () => {
+      const issue = bead(['dispatch-submitted'], { outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]' });
+      const steps: string[] = [];
+      const backend = backendOf(issue);
+      const recording: VerifyBackend = {
+        ...backend,
+        async addLabel(id, l) {
+          await backend.addLabel(id, l);
+          steps.push(`+${l}`);
+        },
+        async removeLabel(id, l) {
+          await backend.removeLabel(id, l);
+          steps.push(`-${l}`);
+        },
+      };
+      const r = await verifyFinishedSession('bw-x', recording, () => passingWs, ['npm test']);
+      assert.strictEqual(r?.label, 'dispatch-needs-merge');
+      assert.deepStrictEqual(steps, ['+dispatch-verifying', '-dispatch-submitted', '+dispatch-needs-merge', '-dispatch-verifying']);
+      assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
+    });
+
+    test('AC1: a done handoff whose checks fail goes dispatch-submitted -> dispatch-verifying -> dispatch-failed', async () => {
+      const issue = bead(['dispatch-submitted'], { outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]' });
+      const r = await verifyFinishedSession('bw-x', backendOf(issue), () => failingWs, ['npm test']);
+      assert.strictEqual(r?.label, 'dispatch-failed');
+      assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+      assert.ok(typeof issue.metadata?.failure_reason === 'string' && issue.metadata.failure_reason.length > 0, JSON.stringify(issue.metadata));
+    });
+
+    test('AC2: no git_worktree_path ends dispatch-failed with the reason in failure_reason, never left dispatch-submitted', async () => {
+      const issue = bead(['dispatch-submitted'], { git_worktree_path: undefined, outcome: 'done' });
+      const r = await verifyFinishedSession('bw-x', backendOf(issue), () => undefined, ['npm test']);
+      assert.strictEqual(r, undefined);
+      assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+      assert.match(String(issue.metadata?.failure_reason), /no worktree|git_worktree_path/i);
+    });
+
+    test('AC2: a missing handoff ends dispatch-failed with the reason in failure_reason, never left dispatch-submitted', async () => {
+      const issue = bead(['dispatch-submitted'], {});
+      const r = await verifyFinishedSession('bw-x', backendOf(issue), () => ws, ['npm test']);
+      assert.strictEqual(r?.label, 'dispatch-failed');
+      assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+      assert.ok(typeof issue.metadata?.failure_reason === 'string' && issue.metadata.failure_reason.length > 0, JSON.stringify(issue.metadata));
+    });
+
+    test('AC2: a handoff that is not done (blocked) ends dispatch-failed with the reason in failure_reason', async () => {
+      const issue = bead(['dispatch-submitted'], { outcome: 'blocked', summary: 'stuck on X' });
+      const r = await verifyFinishedSession('bw-x', backendOf(issue), () => ws, ['npm test']);
+      assert.strictEqual(r?.label, 'dispatch-failed');
+      assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+      assert.match(String(issue.metadata?.failure_reason), /stuck on X/);
+    });
+  });
+
   test('a dispatch-retrying bead (its resumed session just exited) is verified too (bw-rdcs.5)', async () => {
     const issue = bead(['dispatch-retrying'], { outcome: 'blocked', summary: 'still stuck' });
     const r = await verifyFinishedSession('bw-x', backendOf(issue), () => ws, ['npm test']);

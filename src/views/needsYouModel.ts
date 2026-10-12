@@ -136,8 +136,12 @@ export interface NeedsYouChild extends BeadNode {
   sessionLog?: string;
 }
 
+/** A failed manual bead (no `dispatch_session`) cannot be resumed or connected to: tell the human to take over and start over (bw-rdcs.19 AC3). */
+const NO_SESSION_FAILED_HINT = 'No session to resume: take over and run /bead again, then Submit.';
+
 function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
   const p = PRESENTATION[entry.kind];
+  const hint = entry.kind === 'failed' && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : p.hint;
   const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : entry.kind === 'label-conflict' ? ` · ${(item.labelConflict ?? []).join(', ')}` : '';
   // Relaunch is for a running bead only, so a dead retrying one gets its own row kind in package.json's menus.
   const contextValue = entry.kind === 'ended-no-handoff' && item.state === 'retrying' ? 'needsyou.ended-no-handoff-retrying' : `needsyou.${entry.kind}`;
@@ -146,7 +150,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
     label: `${item.id} ${item.title}`,
     description: `P${item.priority}${note}`,
     // A failed bead says what is known: why (the verify reason, which names the exit status when there was no handoff) and where the output is.
-    tooltip: `${item.id}: ${item.title}\n${p.hint}${entry.kind === 'label-conflict' ? `
+    tooltip: `${item.id}: ${item.title}\n${hint}${entry.kind === 'label-conflict' ? `
 Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${entry.kind === 'failed' && item.why !== undefined ? `\n${item.why}` : ''}${
       entry.kind === 'failed' && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
     }`,

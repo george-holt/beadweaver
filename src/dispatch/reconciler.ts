@@ -8,7 +8,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING } from './conventions';
 import type { EventSink } from './events';
 import { QueueOutcome } from './mergeQueue';
 import { Proposal, reconcileBead } from './reconcile';
@@ -328,10 +328,10 @@ export class Reconciler {
 
     this.ports.log(`${id}: applying ${proposal.kind}`);
     try {
-      if (proposal.kind === 'verify-lost-session' || proposal.kind === 'resume-verify') {
+      if (proposal.kind === 'verify-lost-session' || proposal.kind === 'resume-verify' || proposal.kind === 'submitted-verify') {
         await this.ports.endSession(id);
         const after = await this.ports.show(id);
-        const stuck = [LABEL_RUNNING, LABEL_VERIFYING].find((l) => (after.labels ?? []).includes(l));
+        const stuck = [LABEL_RUNNING, LABEL_VERIFYING, LABEL_SUBMITTED].find((l) => (after.labels ?? []).includes(l));
         if (stuck) {
           this.fail(after, `the session end left it ${stuck} (verify did not run or did not finish)`);
           return;

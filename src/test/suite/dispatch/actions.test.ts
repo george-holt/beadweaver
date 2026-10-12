@@ -395,6 +395,7 @@ suite('DispatchActions', () => {
       [bead('bw-o', { status: 'in_progress' }), 'not-held'],
       [bead('bw-q', { status: 'in_progress', labels: ['dispatch-merging'] }), 'system-owned'],
       [bead('bw-q', { status: 'in_progress', labels: ['dispatch-retrying'] }), 'system-owned'],
+      [bead('bw-sub', { status: 'in_progress', labels: ['dispatch-submitted'] }), 'system-owned'],
       [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] }), 'session-live'],
     ];
     for (const [issue, reason] of cases) {

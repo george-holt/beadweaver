@@ -14,7 +14,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
 import type { EventSink } from './events';
-import { LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, META_RETRY_COUNT } from './conventions';
+import { LABEL_FAILED, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING, META_FAILURE_REASON, META_RETRY_COUNT } from './conventions';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -323,12 +323,14 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
 }
 
 /**
- * Run verify for a bead whose session just ended — but only while it is still `dispatch-running` (or `dispatch-retrying`, its resumed session just exited):
- * a takeover (`dispatch-human`) or an already-verified bead is not the dispatcher's to relabel.
- * Returns undefined when it did nothing. Throws, leaving the labels untouched, when the bead
- * records no worktree (`git_worktree_path`) to verify in.
+ * Run verify for a bead whose session just ended — but only while it is still `dispatch-running` (or `dispatch-retrying`, its resumed session just exited)
+ * or `dispatch-submitted` (a manual session's kit Submit step, bw-rdcs.19, bw-rdcs.20): a takeover (`dispatch-human`) or an already-verified bead is not
+ * the dispatcher's to relabel. Returns undefined when it did nothing. Throws, leaving the labels untouched, when the bead is `dispatch-running` or
+ * `dispatch-retrying` and records no worktree (`git_worktree_path`) to verify in. A `dispatch-submitted` bead never throws or stays `dispatch-submitted`
+ * (bw-rdcs.19 AC2): one with no `git_worktree_path`, or whose handoff is missing or not `done`, goes straight to `dispatch-failed` with the reason in
+ * `failure_reason` instead — there is no session to retry it, so leaving it in a state nothing resolves is not an option.
  *
- * Before the checks run, `dispatch-verifying` is added and the running/retrying label removed (add
+ * Before the checks run, `dispatch-verifying` is added and the running/retrying/submitted label removed (add
  * before remove, so the bead is never outside a held state; rev-4 §1, bw-vczt.2): the model shows
  * this as Verifying (beaker) while the refinery checkout runs. `verifyBead`'s own swap — it adds the
  * result label and removes every *other* `dispatch-*` label it finds — then generically replaces
@@ -343,7 +345,13 @@ export async function verifyFinishedSession(
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
-  const from = labels.includes(LABEL_RUNNING) ? LABEL_RUNNING : labels.includes(LABEL_RETRYING) ? LABEL_RETRYING : undefined;
+  const from = labels.includes(LABEL_RUNNING)
+    ? LABEL_RUNNING
+    : labels.includes(LABEL_RETRYING)
+      ? LABEL_RETRYING
+      : labels.includes(LABEL_SUBMITTED)
+        ? LABEL_SUBMITTED
+        : undefined;
   // Already verifying: an earlier verify was cut off (the host closed or crashed mid-run, bw-rzuv.5). Verify is repeatable
   // (it reads the handoff and the committed branch) and its own swap replaces dispatch-verifying with the outcome.
   if (from === undefined && !labels.includes(LABEL_VERIFYING)) {
@@ -351,6 +359,13 @@ export async function verifyFinishedSession(
   }
   const ws = workspaceFor(issue);
   if (!ws) {
+    if (from === LABEL_SUBMITTED) {
+      const reason = `${id} records no git_worktree_path, so there is no worktree to verify in`;
+      await backend.setMetadata(id, META_FAILURE_REASON, reason);
+      await backend.addLabel(id, LABEL_FAILED);
+      await backend.removeLabel(id, from);
+      return undefined;
+    }
     throw new Error(`${id} records no git_worktree_path, so there is no worktree to verify in`);
   }
   if (from !== undefined) {
@@ -358,6 +373,9 @@ export async function verifyFinishedSession(
     await backend.removeLabel(id, from);
   }
   const result = await verifyBead(id, backend, ws, { commands });
+  if (from === LABEL_SUBMITTED && result.label === LABEL_FAILED) {
+    await backend.setMetadata(id, META_FAILURE_REASON, result.reason ?? 'verify failed');
+  }
   if (events) {
     // Attempt n is the one after n-1 retries were spent (retry.ts counts them in META_RETRY_COUNT).
     const attempt = Number(issue.metadata?.[META_RETRY_COUNT] ?? 0) + 1;

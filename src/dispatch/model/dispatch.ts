@@ -21,6 +21,7 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  LABEL_SUBMITTED,
   LABEL_VERIFYING,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
@@ -84,6 +85,7 @@ export const STATES = [
   'retrying',
   'verifying',
   'merging',
+  'submitted',
   'cleanup-pending',
   'draft',
   'deferred',
@@ -95,7 +97,7 @@ export type DispatchState = (typeof STATES)[number];
 
 /** Held: someone or something owns the bead's work. */
 const HELD: ReadonlySet<DispatchState> = new Set([
-  'in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging',
+  'in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'submitted',
 ]);
 function sessionOf(metadata: Issue['metadata']): string | undefined {
   for (const key of [META_DISPATCH_SESSION, META_SESSION_ID]) {
@@ -119,6 +121,7 @@ const LABEL_STATE: Record<string, DispatchState> = {
   [LABEL_QUEUED]: 'queued',
   [LABEL_RETRYING]: 'retrying',
   [LABEL_MERGING]: 'merging',
+  [LABEL_SUBMITTED]: 'submitted',
 };
 
 /** rev-4 §1: how much attention a card needs. */
@@ -147,6 +150,7 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
   retrying: { attention: 'glance', group: 'system' },
   verifying: { attention: 'glance', group: 'system' },
   merging: { attention: 'glance', group: 'system' },
+  submitted: { attention: 'glance', group: 'system' },
   'cleanup-pending': { attention: 'act', group: 'you' },
   draft: { attention: 'ignore', group: 'plan' },
   deferred: { attention: 'ignore', group: 'blocked' },
@@ -228,6 +232,13 @@ export interface DispatchItem {
   sessionLog?: string;
   /** The session id it records: the dispatched session (`dispatch_session`), else a manual `/bead` one (`claude_session_id`). Unset when neither. */
   session?: string;
+  /**
+   * Carries a usable `dispatch_session` (bw-rdcs.19 AC3): a manual `/bead` bead's own `claude_session_id` does
+   * not count, since its transcript belongs to the cwd it started in, not the worktree a resume would run in
+   * (decision bw-nekn). A `failed` bead with this false gets no retry and is told to take over and run `/bead`
+   * again instead of being offered a resume.
+   */
+  hasDispatchSession: boolean;
   /** The bead carries more than one `dispatch-*` label (a convention violation): all of them, sorted. The state shown is still one, deterministically. Unset otherwise. */
   labelConflict?: string[];
   /** Offered by the reconciler: `session-lost` or `retrying`, no live session, no fresh handoff (bw-rzuv.3). Verify now, Connect and Set aside apply. */
@@ -404,6 +415,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff, queueStale });
     const why = whyOf(state, i.metadata);
     const session = sessionOf(i.metadata);
+    const hasDispatchSession = String(i.metadata?.[META_DISPATCH_SESSION] ?? '').trim() !== '';
     const log = i.metadata?.[META_SESSION_LOG];
     const sessionLog = typeof log === 'string' && log.trim() !== '' ? log.trim() : undefined;
     return {
@@ -422,6 +434,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
       working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
       ...(session !== undefined ? { session } : {}),
+      hasDispatchSession,
       ...(sessionLog !== undefined ? { sessionLog } : {}),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       endedNoHandoff,

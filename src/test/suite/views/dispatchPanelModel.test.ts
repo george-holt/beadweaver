@@ -449,3 +449,17 @@ suite('buildDispatchView: what Peek shows for the selected bead (bw-vczt.7, rev-
     assert.ok(o.unblocks.every((r) => r.title !== '' && r.state !== undefined));
   });
 });
+
+suite('dispatch-submitted: a word and an icon, never only colour (bw-rdcs.19 AC4)', () => {
+  test('its tile label, meaning, reason and actions are all defined, and it offers no verb', () => {
+    const issues = [...syntheticIssues(), bead('bw-sub', { status: 'in_progress', labels: ['dispatch-submitted'] })];
+    const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
+    const c = buildDispatchView(m, 'bw-sub').selected!;
+    assert.strictEqual(c.state, 'submitted');
+    assert.strictEqual(c.stateLabel, 'Submitted');
+    assert.ok(c.reason.length > 0);
+    assert.deepStrictEqual(c.actions, []);
+    const held = buildDispatchView(m, undefined).held.find((h) => h.id === 'bw-sub');
+    assert.strictEqual(held?.state, 'submitted');
+  });
+});

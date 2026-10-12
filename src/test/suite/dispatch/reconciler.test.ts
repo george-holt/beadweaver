@@ -457,3 +457,33 @@ suite('Reconciler R4 resume-verify (bw-rzuv.5)', () => {
     assert.strictEqual(calls.filter((c) => c.startsWith('end')).length, 1);
   });
 });
+
+suite('Reconciler R5 submitted-verify (bw-rdcs.19)', () => {
+  const submitted = () => running({ labels: ['dispatch-submitted'] });
+
+  test('a submitted bead is verified at once, with no grace to wait out', async () => {
+    const { rec, calls } = rig([submitted()], { onEnd: (_id, beads) => void (beads[0].labels = ['dispatch-needs-merge']) });
+    await rec.check();
+    assert.strictEqual(calls[0], 'end bw-a');
+    assert.match(calls[1], /^note bw-a Reconciler .*submitted-verify/);
+  });
+
+  test('a verify in flight is skipped with the reason logged', async () => {
+    const { rec, calls, logs, guard } = rig([submitted()]);
+    let release!: () => void;
+    const held = guard.run('bw-a', () => new Promise<void>((r) => (release = r)));
+    await rec.check();
+    release();
+    await held;
+    assert.deepStrictEqual(calls, []);
+    assert.match(logs.join('\n'), /bw-a: submitted-verify \| skip \| verify in flight/);
+  });
+
+  test('an apply that leaves it dispatch-submitted counts as a failure and backs off', async () => {
+    const { rec, calls, logs } = rig([submitted()]);
+    await rec.check();
+    assert.match(logs.join('\n'), /apply failed .*dispatch-submitted/);
+    await rec.check();
+    assert.strictEqual(calls.filter((c) => c.startsWith('end')).length, 1);
+  });
+});

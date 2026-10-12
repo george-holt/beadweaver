@@ -351,6 +351,15 @@ suite('buildLanesView: rev-4 §2 lanes and columns', () => {
     assert.strictEqual(v.lanes[0].columns[2][0].word, 'Blocked by 1');
   });
 
+  test('a dispatch-submitted card carries its own word and icon (bw-rdcs.19 AC4)', () => {
+    const m = derive([...syntheticIssues(), bead('bw-sub', { status: 'in_progress', labels: ['dispatch-submitted'] })]);
+    const v = buildLanesView(m, {});
+    const c = cardsOf(v).find((x) => x.id === 'bw-sub')!;
+    assert.strictEqual(c.state, 'submitted');
+    assert.strictEqual(c.word, 'Submitted');
+    assert.strictEqual(c.icon, 'cloud-upload');
+  });
+
   test('edges join a blocker to the bead waiting on it; selecting marks the path', () => {
     const v = buildLanesView(withGate(), { selectedId: 'bw-c' });
     assert.deepStrictEqual(v.edges.map((e) => `${e.from}>${e.to}`), ['bw-a>bw-b', 'bw-b>bw-c']);

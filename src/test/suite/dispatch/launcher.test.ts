@@ -600,8 +600,8 @@ suite('Launcher.takeover', () => {
     }
   });
 
-  test('a bead the system still has (queued, retrying, merging, cleanup pending) cannot be taken over (bw-rdcs.9)', async () => {
-    for (const label of ['dispatch-queued', 'dispatch-retrying', 'dispatch-merging', 'dispatch-cleanup-pending']) {
+  test('a bead the system still has (queued, retrying, merging, cleanup pending, submitted) cannot be taken over (bw-rdcs.9, bw-rdcs.19 AC4)', async () => {
+    for (const label of ['dispatch-queued', 'dispatch-retrying', 'dispatch-merging', 'dispatch-cleanup-pending', 'dispatch-submitted']) {
       const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: [label] })]);
       terminals.live.add('bw-a');
       const result = await launcher.takeover('bw-a');
@@ -870,10 +870,20 @@ suite('legacy-slung beads (bw-buck)', () => {
     assert.ok(!r.resumed && r.reason === 'no-session' && expected.test(r.message), JSON.stringify(r));
   });
 
-  test('a bead never slung keeps the plain message', async () => {
-    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { git_worktree_path: '/wt' } })]);
-    const c = await new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces()).connect('bw-a');
-    assert.ok(!c.connected && /records no resumable session/.test(c.message) && !/before session tracking/.test(c.message), JSON.stringify(c));
+  test('a bead never slung (a manual bead with no dispatch_session) is told to take over and run /bead again (bw-rdcs.19 AC3)', async () => {
+    const expectedManual = /take it over.*run \/bead bw-a again/;
+    const mk = (labels: string[]) => {
+      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels, metadata: { git_worktree_path: '/wt' } })]);
+      return new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces());
+    };
+    const c = await mk(['dispatch-needs-input']).connect('bw-a');
+    assert.ok(!c.connected && expectedManual.test(c.message) && !/before session tracking/.test(c.message), JSON.stringify(c));
+    // Input needed… (answer) on a failed manual bead
+    const a = await mk(['dispatch-failed']).resume('bw-a', 'answer', 'x');
+    assert.ok(!a.resumed && a.reason === 'no-session' && expectedManual.test(a.message), JSON.stringify(a));
+    // Send back… on a ready-to-merge manual bead
+    const s = await mk(['dispatch-needs-merge']).resume('bw-a', 'sendBack', 'x');
+    assert.ok(!s.resumed && s.reason === 'no-session' && expectedManual.test(s.message), JSON.stringify(s));
   });
 });
 

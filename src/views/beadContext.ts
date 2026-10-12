@@ -77,7 +77,7 @@ export interface VerbSpec {
  * `beadweaver.viewOutputBead` (bw-eekp: also offered on `retrying` in this menu, which the
  * inspector's primary-button list leaves out) and `beadweaver.openBead`/`copyBeadId` (always
  * offered, not state-gated, so they are not "a verb per state"). A state with no entry at all here
- * (queued, verifying, merging, cleanup pending, outside, gated, waiting, draft) offers no shared
+ * (queued, verifying, merging, submitted, cleanup pending, outside, gated, waiting, draft) offers no shared
  * lifecycle verb, matching the handoff's menu table; the inspector still gives most of those a
  * bespoke, non-shared informational button (open details, select a blocker, …), and `retrying`'s
  * own asymmetry (Connect in this menu, nothing in the inspector) predates this table.

@@ -168,7 +168,7 @@ suite('deriveDispatch', () => {
   test('ledger: counts per state, slots, free slots, needs-you and missing criteria', () => {
     assert.deepStrictEqual(model.ledger.byState, {
       'in-session': 1, 'session-lost': 1, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
-      queued: 0, retrying: 0, verifying: 0, merging: 0, 'cleanup-pending': 0,
+      queued: 0, retrying: 0, verifying: 0, merging: 0, submitted: 0, 'cleanup-pending': 0,
       draft: 1, deferred: 1, waiting: 3, gated: 2, ready: 7,
     });
     assert.deepStrictEqual(
@@ -295,6 +295,7 @@ suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
     held('bw-rt', 'dispatch-retrying'),
     held('bw-vf', 'dispatch-verifying', { parent: undefined }),
     held('bw-mg', 'dispatch-merging'),
+    held('bw-sub', 'dispatch-submitted'),
     held('bw-run', 'dispatch-running'),
     bead('bw-cl', { status: 'closed', labels: ['dispatch-cleanup-pending'], parent: 'bw-e1' }),
     bead('bw-closed', { status: 'closed', parent: 'bw-e1' }),
@@ -304,24 +305,24 @@ suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
   test('each new label gives its state; no label on a closed bead gives none', () => {
     const states = Object.fromEntries(m.items.map((i) => [i.id, i.state]));
     assert.deepStrictEqual(states, {
-      'bw-q': 'queued', 'bw-rt': 'retrying', 'bw-vf': 'verifying', 'bw-mg': 'merging', 'bw-run': 'in-session', 'bw-cl': 'cleanup-pending',
+      'bw-q': 'queued', 'bw-rt': 'retrying', 'bw-vf': 'verifying', 'bw-mg': 'merging', 'bw-sub': 'submitted', 'bw-run': 'in-session', 'bw-cl': 'cleanup-pending',
     });
   });
 
-  test('only running sessions use a slot: retrying does, queued and merging do not', () => {
+  test('only running sessions use a slot: retrying does, queued, merging and submitted do not', () => {
     assert.deepStrictEqual(m.items.filter((i) => i.usesSlot).map((i) => i.id), ['bw-rt', 'bw-run']);
     assert.strictEqual(m.ledger.slotsUsed, 2);
   });
 
-  test('queued, retrying and merging are the system\'s: not in the queue and not needs-you; cleanup-pending needs you', () => {
+  test('queued, retrying, merging and submitted are the system\'s: not in the queue and not needs-you; cleanup-pending needs you', () => {
     assert.deepStrictEqual(m.queue, []);
     assert.deepStrictEqual(m.needsYou, [{ id: 'bw-cl', kind: 'cleanup-pending' }]);
   });
 
   test('a cleanup-pending bead is not an open item of its epic but still counts as done', () => {
     const epic = m.epics.find((e) => e.id === 'bw-e1')!;
-    assert.strictEqual(epic.open, 4);
-    assert.strictEqual(epic.inFlight, 4);
+    assert.strictEqual(epic.open, 5);
+    assert.strictEqual(epic.inFlight, 5);
     assert.strictEqual(epic.done, 2);
   });
 
@@ -554,6 +555,18 @@ suite('session (bw-vczt.7): the session id a bead records, for Copy session ID a
   test('none, not an empty string, when neither is recorded or both are blank', () => {
     assert.ok(!('session' in derive({})));
     assert.ok(!('session' in derive({ dispatch_session: '  ', claude_session_id: '' })));
+  });
+});
+
+suite('hasDispatchSession (bw-rdcs.19 AC3): a manual bead\'s claude_session_id is never a resumable dispatch_session', () => {
+  const derive = (metadata: Record<string, unknown>) =>
+    item(deriveDispatch({ issues: [bead('bw-s', { status: 'in_progress', labels: ['dispatch-failed'], metadata })], liveSessions: new Set(), now: NOW }, PREFS), 'bw-s');
+
+  test('true only with a non-blank dispatch_session, regardless of claude_session_id', () => {
+    assert.strictEqual(derive({ dispatch_session: '5e551011-a' }).hasDispatchSession, true);
+    assert.strictEqual(derive({ claude_session_id: 'c-1' }).hasDispatchSession, false);
+    assert.strictEqual(derive({ dispatch_session: '  ', claude_session_id: 'c-1' }).hasDispatchSession, false);
+    assert.strictEqual(derive({}).hasDispatchSession, false);
   });
 });
 
