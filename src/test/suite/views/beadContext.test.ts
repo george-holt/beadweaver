@@ -483,6 +483,22 @@ suite('Take over and Attach for an In-session bead with a session terminal (bw-z
     assert.ok(holds('beadweaver.takeOverBead', 'needs-input', false), 'other states are unaffected');
   });
 
+  // Ownership-transfer verbs: certain to refuse (Hand back to system has no sling record to verify
+  // against on a manual claim) or to do nothing (Take over has no dispatcher terminal to focus) --
+  // VerbSpec.hideWhenManual's own doc comment. No naming convention or `kind` pattern sets these two
+  // apart from a verb like Set aside (also an "ownership verb" per docs/design/conventions.md, but
+  // correctly NOT hideWhenManual: it works the same on a manual claim), so this is an explicit list,
+  // kept in sync by hand (bw-tvqe.11). A genuinely new ownership-transfer verb must be added here too.
+  const OWNERSHIP_TRANSFER_COMMANDS = ['beadweaver.handBackToSystemBead', 'beadweaver.takeOverBead'];
+
+  test('every ownership-transfer verb in VERB_TABLE carries hideWhenManual: true (bw-vsnu, bw-tvqe.11)', () => {
+    for (const command of OWNERSHIP_TRANSFER_COMMANDS) {
+      const verb = VERB_TABLE.find((v) => v.command === command);
+      assert.ok(verb, `${command} is in VERB_TABLE`);
+      assert.strictEqual(verb!.hideWhenManual, true, `${command} must carry hideWhenManual: true`);
+    }
+  });
+
   test('the Sessions tree row of a bead with a terminal is session.in-session-terminal; the package.json menus offer it Take over and View output but not Set aside', () => {
     const base = { issues: [{ id: 'bw-t', title: 't', status: 'in_progress', priority: 2, issueType: 'task', labels: ['dispatch-running'], dependencies: [] }], now: Date.now() } as never;
     const nodes = (terminalSessions: string[]) => sessionNodes(deriveDispatch({ ...(base as object), liveSessions: new Set(['bw-t']), terminalSessions: new Set(terminalSessions) } as never, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 }));
