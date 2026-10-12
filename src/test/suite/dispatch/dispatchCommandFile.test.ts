@@ -26,4 +26,13 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     const text = fs.readFileSync(file, 'utf8');
     assert.match(text, /beadweaver\.lite\.allowedCommands/);
   });
+
+  test('the session is not told how it was started: it may be in a visible terminal or in the background (bw-favj)', () => {
+    const text = fs.readFileSync(file, 'utf8');
+    // bw-zfkb.2 made a visible terminal the default; a session told it was headless told the human no terminal existed (bw-rcxh.5).
+    assert.doesNotMatch(text, /headless/i);
+    assert.doesNotMatch(text, /started you[^.]*claude -p/i);
+    assert.match(text, /visible terminal or in the background/i);
+    assert.match(text, /either way[^.]*handoff/i);
+  });
 });

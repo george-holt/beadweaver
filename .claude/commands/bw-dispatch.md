@@ -15,8 +15,8 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   the merge and closes the bead. Do not run `bd close`, `bd-merge.js`, `git push`, or `git merge`.
 - These prohibitions are also enforced, not only asked: the launcher starts you with launch-scoped
   permission rules (`src/dispatch/permissions.ts`: `git push`, `git merge`, `bd close` denied,
-  edits only inside this worktree). Anything not listed below **asks the human** through Beadweaver
-  (Needs You): it waits for a person, so avoid it. If a tool call is refused by the permission layer (denied, or declined by the human), do not look for a way
+  edits only inside this worktree). Anything not listed below **asks the human**, in your terminal or, in
+  the background, through Beadweaver (Needs You): it waits for a person, so avoid it. If a tool call is refused by the permission layer (denied, or declined by the human), do not look for a way
   around it: stop and hand off `needs-input` whose `question` names the refused action (the exact
   command or file) and why you needed it. For a refused command, say that adding it to the
   `beadweaver.lite.allowedCommands` setting would allow it.
@@ -31,7 +31,7 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   `cd` into your own worktree: the current directory already is the worktree.
 - **Validation you can run from this session** (they are `npm`, so they do not ask): `npm test`
   (compile, then the extension-host suite in a downloaded VS Code), `npm run demo:capture` and
-  `npm run demo:verify-graph` (extest drives a real VS Code instance). A headless dispatched session
+  `npm run demo:verify-graph` (extest drives a real VS Code instance). A dispatched session
   ran `npm test` on 2026-10-08 (1045 passing). Run them rather than reporting them unverifiable.
 - **Decisions.** Never write a decision-log entry. The criteria are in `.claude/kit/DECISIONS.md`;
   if this bead meets a candidate decision, hand off `needs-input` with a `question` stating it.
@@ -43,7 +43,9 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 
 1. **Orient.** The dispatcher already claimed the bead (`in_progress`), created its branch
    `bead/$0` and worktree, recorded this session's id on it, and started you inside that
-   worktree, headless (`claude -p`). Never run `bd-claim.js` or `bd-session-release.js`: the
+   worktree, in a visible terminal or in the background (`beadweaver.lite.sessionMode`). You
+   cannot tell which, so never tell the human there is or is not a terminal. Either way, a question
+   for the human goes in a `needs-input` handoff; if the human types to you directly, answer them. Never run `bd-claim.js` or `bd-session-release.js`: the
    dispatcher owns the bead from sling to merge. Run `bd show $0`; work only in the
    current directory. No acceptance criteria → hand off `needs-input` asking for them; do not guess.
 2. **Work** the bead: tests first (red, then green), smallest change that meets each criterion.
