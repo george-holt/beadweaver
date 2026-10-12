@@ -45,6 +45,13 @@ function stripQuotes(s) {
   return s.replace(/^['"]+|['"]+$/g, '');
 }
 
+/* Drop whole quoted spans so a redirect-detecting regex never fires on a
+ * character (e.g. the '>' of '->') that only appears inside a quoted
+ * argument, such as a --reason string. */
+function dropQuotedSpans(s) {
+  return s.replace(/"[^"]*"|'[^']*'/g, '');
+}
+
 function splitSegments(command) {
   return command
     .replace(/\$\(|[`(){}]/g, ';')
@@ -157,7 +164,7 @@ function classifyInstall(program, toks) {
 /* A shell command that writes to, moves or deletes a store config file or the
  * store directory itself. Reads (cat, grep) are not matched. */
 function classifyShellWrite(program, segment) {
-  const stripped = segment.replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
+  const stripped = dropQuotedSpans(segment).replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
   const writes = WRITE_PROGRAMS.has(program) || /(?:^|[^<>])>/.test(stripped);
   if (!writes) return null;
   const touches = STORE_FILE_TARGET.test(segment) || (REMOVING_PROGRAMS.has(program) && STORE_DIR_TARGET.test(segment));
@@ -202,7 +209,7 @@ function writesMatching(command, target, depth = 0) {
     }
     const toks = tokens(peeled.segment);
     if (toks.length === 0) continue;
-    const stripped = peeled.segment.replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
+    const stripped = dropQuotedSpans(peeled.segment).replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
     const writes = WRITE_PROGRAMS.has(baseName(toks[0])) || /(?:^|[^<>])>/.test(stripped);
     if (writes && target.test(peeled.segment)) return true;
   }

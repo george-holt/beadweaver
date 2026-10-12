@@ -133,6 +133,7 @@ const DENIED_COMMANDS = [
   ['echo x > .beads/metadata.json', 'shell redirect to store config'],
   ['cp x ~/.beads/config.yaml', 'shell cp onto store config'],
   ['rm -rf .beads/dolt', 'rm of the dolt data dir'],
+  ['bd close bw-1 --reason done > .beads/config.yaml', 'unquoted redirect to store config, after an unrelated bd command'],
 ];
 for (const [cmd, label] of DENIED_COMMANDS) {
   record(`denied (Bash): ${label}`, () => denial(bash(cmd)));
@@ -165,6 +166,7 @@ const ALLOWED_COMMANDS = [
   'cat .beads/config.yaml', 'grep dolt .beads/config.yaml', 'bd dolt status --json', 'dolt sql -q "SELECT 1"', 'dolt status', 'dolt log',
   'npm install', 'npm install -g typescript', 'winget install Git.Git',
   'git commit -m "document bd migrate and bd dolt stop"', 'echo bd migrate', 'node hooks/bd-claim.js bw-1',
+  'bd close bw-1 --reason "fixed by rewording ~/.beads/config.yaml -> plain text, no path"',
 ];
 for (const cmd of ALLOWED_COMMANDS) {
   record(`allowed: ${cmd}`, () => allowed(bash(cmd), 'read-only/unrelated'));
