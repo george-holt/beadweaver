@@ -68,6 +68,41 @@ suite('the Dispatch page: layout breakpoints', () => {
     );
   });
 
+  test('bw-reme.9: the splitter paints a line at rest: its own box is not eaten by padding, so the line has width', () => {
+    const text = css();
+    const rule = /\.col-splitter\s*\{([^}]*)\}/.exec(text)?.[1] ?? '';
+    assert.ok(rule, 'a .col-splitter rule exists');
+    // bw-reme.2 gave it `width: 1px` plus 8px side padding and `background-clip: content-box`; under the page's global
+    // `box-sizing: border-box` that leaves a content box of 0px, so the line was never painted at rest.
+    assert.doesNotMatch(rule, /padding\s*:/, 'no padding on the element: padding larger than its 1px width leaves a 0px content box');
+    assert.doesNotMatch(rule, /background-clip/, 'no content-box clip');
+    assert.match(rule, /width:\s*[1-9]\d*px/, 'a non-zero width');
+    assert.match(rule, /background:\s*var\(--(?:splitter|vscode-[\w-]+)\)/, 'the line is painted from a theme-derived colour');
+    const splitterVar = /--splitter:\s*([^;]+);/.exec(text)?.[1] ?? '';
+    assert.match(splitterVar, /var\(--vscode-foreground\)/, 'the resting line is derived from the foreground, so it keeps contrast in light, dark and high contrast');
+  });
+
+  test('bw-reme.9: a grip mark on the line is a shape cue (a bordered pill of dots), and the hit area is wider than the line', () => {
+    const text = css();
+    const grip = /\.col-splitter::after\s*\{([^}]*)\}/.exec(text)?.[1] ?? '';
+    assert.match(grip, /border:\s*1px solid/, 'the grip has an outline, not just a fill');
+    assert.match(grip, /radial-gradient/, 'the grip carries dots');
+    assert.match(grip, /top:\s*50%/, 'the grip is centred on the line');
+    const hit = /\.col-splitter::before\s*\{([^}]*)\}/.exec(text)?.[1] ?? '';
+    assert.match(hit, /left:\s*-([6-9]|\d\d)px/, 'the invisible hit area extends at least 6px either side');
+    assert.match(hit, /right:\s*-([6-9]|\d\d)px/);
+  });
+
+  test('bw-reme.9: hover, keyboard focus and an active drag draw a stronger line (wider, focus colour), not only a colour change', () => {
+    const text = css();
+    const strong = /\.col-splitter:hover[^{}]*\{([^}]*)\}/.exec(text);
+    assert.ok(strong, 'a hover rule exists');
+    assert.match(strong[0], /\.col-splitter:focus-visible/, 'focus-visible shares it');
+    assert.match(strong[0], /\.col-splitter:active/, 'a drag (pointer held, captured) shares it');
+    assert.match(strong[1], /box-shadow:[^;]*var\(--vscode-focusBorder\)/, 'a wider line via a shadow, in the focus colour');
+    assert.match(strong[1], /background:\s*var\(--vscode-focusBorder\)/);
+  });
+
   test('the epic-column splitter is a focusable separator wired to Left/Right (bw-reme.2)', () => {
     const tsx = fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8');
     const i = tsx.indexOf('class="col-splitter"');

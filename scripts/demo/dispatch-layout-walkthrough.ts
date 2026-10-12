@@ -47,7 +47,7 @@ const CLAIMS: Record<string, string> = {
   spotlight: 'Req 7: segments pin and spotlight like the chips: click one, its group stays lit and the others dim.',
   'epic-list': 'Reqs 2-5: the epic column is 400 px; epic titles wrap; each row shows its priority (P1, P2), not a rank number, and a mini 7-state bar; the list is grouped under priority headers.',
   drag: 'Req 6: a grip of dots inside the epic row, at its left edge, drags an epic; a drop indicator shows the priority group it would land in; dropping there sets that priority.',
-  splitter: 'Req 2: the epic column has a resizable splitter.',
+  splitter: 'Req 2: the epic column has a resizable splitter, visible at rest as a line with a grip mark (stronger on hover and drag).',
   'go-to-bead': 'Req 8: Go to Bead is a magnifying-glass icon button (tooltip "Go to bead (Ctrl+Alt+B)").',
   'beads-list': 'Req 1: the Beads list wraps bead titles; cards may differ in height.',
   strip: 'Req 7 (and the sidebar strip): the strip shows the same 7-state bar, same segments and counts, as the panel.',
@@ -362,8 +362,18 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     }
 
     // 7 -- splitter wider
-    begin('splitter', 'Drag the splitter wider', 'The thin line between the epic column and the graph is a splitter. Dragging it right widens the epic column (clamped, and remembered).');
+    begin('splitter', 'Drag the splitter wider', 'The thin line (with its small grip mark) between the epic column and the graph is a splitter, visible before you touch it. Dragging it right widens the epic column (clamped, and remembered).');
     const split = await css('.col-splitter');
+    // bw-reme.9: before any hover or focus, the splitter must paint a visible cue (a line with width, a non-transparent
+    // colour, and the grip mark). Move the pointer away first so :hover is off.
+    await driver().actions().move({ origin: await css('.epic-list-head'), x: 0, y: 0 }).perform();
+    await sleep(SETTLE);
+    const rest = await js<{ w: number; bg: string; grip: number; border: string }>(
+      "const e = document.querySelector('.col-splitter'); const c = getComputedStyle(e); const a = getComputedStyle(e, '::after'); return { w: e.getBoundingClientRect().width, bg: c.backgroundColor, grip: parseFloat(a.width) || 0, border: a.borderTopWidth };",
+    );
+    const transparent = /rgba?\(\s*\d+,\s*\d+,\s*\d+,\s*0\s*\)$|^transparent$/.test(rest.bg);
+    check(rest.w >= 1 && !transparent && rest.grip >= 6 && parseFloat(rest.border) >= 1, 'at rest (no hover, no focus) the splitter paints a line and a grip mark', `width ${rest.w}px, background ${rest.bg}, grip ${rest.grip}px with a ${rest.border} border`);
+    await shot('splitter-at-rest');
     const before = Number(await split.getAttribute('aria-valuenow'));
     await driver().actions().move({ origin: split }).press().move({ origin: split, x: 60, y: 0 }).move({ origin: split, x: 140, y: 0 }).release().perform();
     await sleep(SETTLE);

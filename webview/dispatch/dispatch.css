@@ -49,6 +49,7 @@
   --downstream: var(--vscode-charts-purple);
   --critical: var(--vscode-charts-orange);
   --line: var(--vscode-panel-border);
+  --splitter: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
   --muted: var(--vscode-descriptionForeground);
   --hatch: repeating-linear-gradient(
     45deg,
@@ -262,24 +263,58 @@ ul {
   min-width: 0;
 }
 
-/* The epic column's splitter (bw-reme.2): a thin visible line with a wider invisible hit area (via the negative
-   margin) so it is easy to grab without widening the gap it sits in. Its width is driven by index.tsx inline-setting
+/* The epic column's splitter (bw-reme.2, visible at rest in bw-reme.9). The element is the 1px grid track, so it IS
+   the line: no padding and no background-clip, because bw-reme.2's 8px side padding under the page's border-box sizing
+   left a 0px content box and nothing was painted until hover. The line is drawn from the foreground colour, so it keeps
+   its contrast in light, dark and high contrast, and a bordered grip pill of dots sits centred on it (a shape cue, not
+   colour alone). The invisible hit area (::before) extends 8px either side without widening the gap. Hover, keyboard
+   focus and an active drag thicken the line to 3px in the focus colour. Its width is driven by index.tsx inline-setting
    .cols' grid-template-columns; the 400px above is only the pre-hydration fallback. */
 .col-splitter {
+  position: relative;
   align-self: stretch;
   width: 1px;
-  margin: 0 -8px;
-  padding: 0 8px;
-  background: var(--line);
-  background-clip: content-box;
+  background: var(--splitter);
   border: none;
   cursor: col-resize;
 }
 
+.col-splitter::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -8px;
+  right: -8px;
+}
+
+.col-splitter::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--splitter);
+  border-radius: 5px;
+  background-color: var(--vscode-editor-background);
+  background-image: radial-gradient(circle at center, var(--vscode-foreground) 1px, transparent 1.6px);
+  background-size: 100% 10px;
+}
+
 .col-splitter:hover,
-.col-splitter:focus-visible {
+.col-splitter:focus-visible,
+.col-splitter:active {
   background: var(--vscode-focusBorder);
-  background-clip: content-box;
+  box-shadow: 0 0 0 1px var(--vscode-focusBorder);
+  outline: none;
+}
+
+.col-splitter:hover::after,
+.col-splitter:focus-visible::after,
+.col-splitter:active::after {
+  border-color: var(--vscode-focusBorder);
 }
 
 .epic-select {

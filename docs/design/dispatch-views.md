@@ -306,7 +306,7 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
   columns (bw-reme.2) lets the epic list be dragged wider or narrower: default 400 px (rev 4's 232 px truncated
   every epic title after two words, widened to 300 px on the user's ask in bw-rssg, then to a resizable 400 px
   default in bw-reme.2), clamped between about 240 px (keeps the epic rows usable) and whatever leaves the centre
-  about 480 px. The splitter is `role="separator"`, focusable, and Left/Right adjust it in 16 px steps. The width
+  about 480 px. The splitter is `role="separator"`, focusable, and Left/Right adjust it in 16 px steps. At rest it is a 1 px line drawn from `--vscode-foreground` (45%, via `--splitter`, so it keeps contrast in light, dark and high contrast) with a bordered grip pill of three dots centred on it, so the cue is a shape and not only a colour (bw-reme.9; bw-reme.2's version painted nothing at rest because 8 px of padding on a 1 px, border-box element left a 0 px content box). It extends an invisible 8 px hit area either side; hover, keyboard focus and an active drag thicken it to 3 px in the focus colour. The width
   is saved with `vscode.setState` beside the centre choice (`src/views/epicColumn.ts` holds the pure clamp and
   default; restoring it across a window reload is bw-1wr.12's job). There is no inspector column (rev 4 had one, on the right, up to 1400 px):
   in the Beads list the selected row expands in place with why it is or is not ready and its verbs; on the graph
