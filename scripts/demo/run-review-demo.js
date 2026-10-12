@@ -23,12 +23,9 @@ const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
 const { BD } = require('../seed-bw-demo');
 
-const ROOT = path.resolve(__dirname, '..', '..');
+const { recordFrames } = require('./recorder.js');
 
-function findFfmpeg() {
-  const links = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
-  return fs.existsSync(links) ? links : 'ffmpeg';
-}
+const ROOT = path.resolve(__dirname, '..', '..');
 
 function git(cwd, ...args) {
   return execFileSync('git', ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost', ...args], { cwd, encoding: 'utf8' });
@@ -139,12 +136,7 @@ async function main() {
   const frames = path.join(out, 'frames');
   if (fs.existsSync(frames) && fs.readdirSync(frames).length > 0) {
     // 2 fps (the capture rate); padded to even dimensions for yuv420p
-    execFileSync(
-      findFfmpeg(),
-      ['-y', '-loglevel', 'error', '-framerate', '2', '-i', path.join(frames, '%05d.png'), '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', path.join(out, 'recording.mp4')],
-      { stdio: 'inherit' },
-    );
-    console.log(`recording.mp4: ${(fs.statSync(path.join(out, 'recording.mp4')).size / 1e6).toFixed(1)} MB`);
+    recordFrames({ framesDir: frames, outDir: out, fps: 2 });
   }
   fs.rmSync(frames, { recursive: true, force: true });
   if (failed) {

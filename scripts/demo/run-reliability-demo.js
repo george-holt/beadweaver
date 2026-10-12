@@ -22,6 +22,7 @@ const { spawnSync, execFileSync } = require('node:child_process');
 const { createDemoRun } = require('../demo-workspace.js');
 const { BD } = require('../seed-bw-demo.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
+const { encode } = require('./recorder.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const OUT_DEFAULT = path.join(ROOT, 'docs', 'demos', 'dispatcher-reliability');
@@ -144,11 +145,6 @@ async function settingsReleased(storage) {
 
 const readResults = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
-function findFfmpeg() {
-  const links = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
-  return fs.existsSync(links) ? links : 'ffmpeg';
-}
-
 /** PNG width and height from the IHDR chunk. */
 function pngSize(file) {
   const b = fs.readFileSync(file);
@@ -177,7 +173,7 @@ function makeVideo(framesDir, out) {
     const text = `Case ${c.key} - ${c.title}`.replace(/[^A-Za-z0-9 -]/g, '');
     filters.push(`drawtext=fontfile=${font}:text='${text}':x=24:y=h-56:fontsize=30:fontcolor=white:box=1:boxcolor=black@0.75:boxborderw=10:enable='between(n,${idx[0]},${idx[idx.length - 1]})'`);
   }
-  execFileSync(findFfmpeg(), ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile, '-vf', filters.join(','), '-r', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', out], { stdio: 'inherit' });
+  encode({ output: out, concat: { listFile, filters, rate: 2 } });
   return { width: W, height: H, frames: files.length, seconds: files.length * 0.5 };
 }
 

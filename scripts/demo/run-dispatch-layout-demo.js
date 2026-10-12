@@ -22,6 +22,7 @@ const { execFileSync } = require('node:child_process');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
 const { BD } = require('../seed-bw-demo.js');
+const { recordFrames } = require('./recorder.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -41,11 +42,6 @@ const LONG_BEADS = {
   'demo-eng7': 'Profile the greeting benchmarks across every locale and honorific combination and record the slowest ten with their inputs so the engine work can target them',
   'demo-cli2': 'The --shout flag upper-cases the greeting but must leave the name exactly as the user typed it, including accents, apostrophes and mixed-case surnames',
 };
-
-function findTool(name) {
-  const links = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WinGet', 'Links', `${name}.exe`);
-  return fs.existsSync(links) ? links : name;
-}
 
 function stageEpics(demo) {
   for (const [id, [priority, title]] of Object.entries(STAGING)) {
@@ -95,19 +91,12 @@ async function main() {
   }
 
   const frames = path.join(out, 'frames');
-  const mp4 = path.join(out, 'recording.mp4');
   if (fs.existsSync(frames) && fs.readdirSync(frames).length > 0) {
     // 2 fps (the capture rate); padded to even dimensions for yuv420p (a no-op when already even)
-    execFileSync(
-      findTool('ffmpeg'),
-      ['-y', '-loglevel', 'error', '-framerate', '2', '-i', path.join(frames, '%05d.png'), '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', mp4],
-      { stdio: 'inherit' },
-    );
-    console.log(`recording.mp4: ${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB`);
-    const probe = execFileSync(findTool('ffprobe'), ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,nb_frames', '-of', 'csv=p=0', mp4], { encoding: 'utf8' }).trim();
+    const { probe } = recordFrames({ framesDir: frames, outDir: out, fps: 2 });
     const winFile = path.join(out, 'window.json');
     const win = fs.existsSync(winFile) ? JSON.parse(fs.readFileSync(winFile, 'utf8')) : {};
-    console.log(`ffprobe width,height,frames: ${probe}; window screenshot ${win.screenshotWidth}x${win.screenshotHeight}; window rect ${JSON.stringify(win.windowRect)}`);
+    console.log(`ffprobe width,height,frames: ${probe.video.width},${probe.video.height},${probe.video.frames}; window screenshot ${win.screenshotWidth}x${win.screenshotHeight}; window rect ${JSON.stringify(win.windowRect)}`);
   }
   fs.rmSync(frames, { recursive: true, force: true });
   if (failed) throw failed;

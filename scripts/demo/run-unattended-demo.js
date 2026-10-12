@@ -22,37 +22,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
-const { execFileSync, spawnSync } = require('node:child_process');
-const { decodePng, encodeGif } = require('./gif');
+const { execFileSync } = require('node:child_process');
+const { recordFrames } = require('./recorder.js');
 const { BD } = require('../seed-bw-demo');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const UI_COMMAND = 'npm run test:ui';
 const FRAME_DELAY_CS = 25; // GIF fallback only: frames are ~1 s apart in real time, played at 4 per second
 const RECORDING_FPS = 4; // mp4: frames are ~1 s apart in real time (FRAME_EVERY_MS), played back faster for a watchable pace
-
-/** ffmpeg on PATH, or at the WinGet Links location (common on Windows, which often excludes it from PATH); null if neither runs. */
-function findFfmpeg() {
-  const runs = (bin) => {
-    try {
-      return spawnSync(bin, ['-version'], { stdio: 'ignore' }).status === 0;
-    } catch {
-      return false;
-    }
-  };
-  if (runs('ffmpeg')) return 'ffmpeg';
-  const links = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
-  return runs(links) ? links : null;
-}
-
-/** recording.mp4 from the captured frames, at their own (native) resolution. */
-function buildMp4(ffmpeg, framesDir, out, fps) {
-  execFileSync(
-    ffmpeg,
-    ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(framesDir, '%04d.png'), '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', out],
-    { stdio: 'inherit' },
-  );
-}
 
 function git(cwd, ...args) {
   return execFileSync('git', ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost', ...args], { cwd, encoding: 'utf8' });
@@ -136,18 +113,7 @@ async function main() {
   if (fs.existsSync(framesDir)) {
     const files = fs.readdirSync(framesDir).filter((f) => f.endsWith('.png')).sort();
     if (files.length > 0) {
-      const ffmpeg = findFfmpeg();
-      let recordingFile;
-      if (ffmpeg) {
-        recordingFile = 'recording.mp4';
-        buildMp4(ffmpeg, framesDir, path.join(out, recordingFile), RECORDING_FPS);
-        console.log(`recording.mp4: ${files.length} frames, ${(fs.statSync(path.join(out, recordingFile)).size / 1e6).toFixed(1)} MB (${ffmpeg})`);
-      } else {
-        console.log('ffmpeg not found on PATH or at the WinGet Links location; falling back to recording.gif');
-        recordingFile = 'recording.gif';
-        fs.writeFileSync(path.join(out, recordingFile), encodeGif(files.map((f) => () => decodePng(fs.readFileSync(path.join(framesDir, f)))), FRAME_DELAY_CS, 900));
-        console.log(`recording.gif: ${files.length} frames, ${(fs.statSync(path.join(out, recordingFile)).size / 1e6).toFixed(1)} MB`);
-      }
+      const { file: recordingFile } = recordFrames({ framesDir, outDir: out, fps: RECORDING_FPS, framePattern: '%04d.png', gifFallback: { delayCs: FRAME_DELAY_CS, maxWidth: 900 } });
       const walkthroughPath = path.join(out, 'walkthrough.md');
       if (fs.existsSync(walkthroughPath)) {
         fs.writeFileSync(walkthroughPath, fs.readFileSync(walkthroughPath, 'utf8').replace('__RECORDING_LINK__', `[${recordingFile}](${recordingFile})`));
