@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { StripHostMessage } from '../../src/views/dispatchStripModel';
+import { StateBar } from './stateBar';
 import './strip.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
@@ -23,22 +24,10 @@ function App() {
   if (message.type === 'message') {
     return <p class="note">{message.text}</p>;
   }
-  const { bar, slots, text, next } = message.view;
-  const segments = [
-    { cls: 'b-in-session', label: 'in session', n: bar.inSession },
-    { cls: 'b-held', label: 'held, no session', n: bar.heldNoSession },
-    { cls: 'b-eligible', label: 'eligible', n: bar.eligible },
-    { cls: 'b-gated', label: 'gated', n: bar.gated },
-    { cls: 'b-blocked-1', label: 'blocked 1', n: bar.blocked1 },
-    { cls: 'b-blocked-2', label: 'blocked 2+', n: bar.blocked2plus },
-  ];
+  const { stateBar, slots, text, next } = message.view;
   return (
     <div class="strip-page">
-      <div class="bar" role="img" aria-label={segments.map((s) => `${s.n} ${s.label}`).join(', ')}>
-        {segments.filter((s) => s.n > 0).map((s) => (
-          <div key={s.cls} class={`seg ${s.cls}`} style={{ flexGrow: s.n }} title={`${s.n} ${s.label}`} />
-        ))}
-      </div>
+      <StateBar segments={stateBar} onPin={() => undefined} onHover={() => undefined} />
       <div class="sessions" title={`${slots.used} of ${slots.cap} sessions in use`}>
         <span class="codicon codicon-server-process" aria-hidden="true" />
         <span>Sessions</span>

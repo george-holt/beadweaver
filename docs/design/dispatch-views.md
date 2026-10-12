@@ -378,6 +378,15 @@ the epic name, id, priority and counts). All geometry is one pure function,
   (codicon search; accessible name and title "Go to bead (Ctrl+Alt+B)", bw-reme.1) and **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip and the epic-row mini bar reuse the same `StateBar`
   component and bar model (bw-reme.4, bw-reme.5).
+- **Sidebar strip** (`webview/dispatch/strip.tsx`, model `StripView` in `src/views/dispatchStripModel.ts`,
+  bw-reme.4): drops its own six segments (in session, held no session, eligible, gated, blocked 1, blocked 2+)
+  for the shared `StateBar` at full (non-mini) size, fed `DispatchView.stateBar` so the strip can never disagree
+  with the panel's ledger row; its own `ResizeObserver` decides label-vs-icon-only the same way
+  (`stateBarLabelsFit`). The strip has no canvas to spotlight a group on, so its segments are plain buttons with
+  no-op pin/hover (`onPin`/`onHover` do nothing) rather than real affordances. The text line below it reads
+  `"n/cap sessions · n need you · n ready"`, pulling the two counts straight from the bar's `you` and `ready`
+  groups rather than the old held/eligible sums (so the strip's wording matches the panel's state-bar group
+  names, not its own). Sessions n/cap, Sling #1 and Open are unchanged.
 - **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
 - **Edges** (bw-vczt.5, `routeEdge` in `src/views/dispatchEdges.ts`, pure) run from the blocker's right edge, mid-height, to

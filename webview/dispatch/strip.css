@@ -1,6 +1,7 @@
 /*
- * The sidebar dispatch strip (~110 px). The same segment colours as dispatch.css, from --vscode-* theme
- * variables only; state is carried by the text line as well as colour.
+ * The sidebar dispatch strip (~110 px). Colours come only from --vscode-* theme variables; state is
+ * carried by the text line, icon and position as well as colour (the shared `.state-bar`/`.grp-*`/`.attn-*`
+ * rules below, same shape as dispatch.css's, bw-reme.4).
  */
 
 :root {
@@ -39,13 +40,6 @@
   --gutter-near: 14px;
   --gutter-far: 78px;
   --pad-panel: 18px;
-  --in-session: var(--vscode-charts-blue);
-  --eligible: var(--vscode-charts-green);
-  --gated: var(--vscode-charts-red);
-  --idle: var(--vscode-charts-yellow);
-  --blocked: var(--vscode-disabledForeground);
-  --line: var(--vscode-panel-border);
-  --hatch: repeating-linear-gradient(45deg, color-mix(in srgb, var(--in-session) 40%, transparent) 0 3px, transparent 3px 6px);
 }
 
 body {
@@ -62,42 +56,89 @@ body {
   color: var(--vscode-descriptionForeground);
 }
 
-.bar {
+/* The shared 7-state bar (bw-reme.4; `StateBar`, webview/dispatch/stateBar.tsx, bw-reme.3): same groups,
+   order, colours and labels-fit rule as the panel's ledger row (`DispatchView.stateBar`). The strip has no
+   canvas to spotlight, so its segments are plain buttons with no-op pin/hover. */
+.state-bar {
   display: flex;
-  height: 8px;
+  flex: 1 1 0;
+  align-items: stretch;
+  min-width: 0;
   gap: 2px;
-  border-radius: 2px;
+  height: 22px;
+  border-radius: var(--r-chip);
   overflow: hidden;
-  background: var(--line);
+  background: var(--surface);
 }
 
-.seg {
-  min-width: 3px;
+.state-bar .seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 24px;
+  padding: 0 6px;
+  border: none;
+  background: color-mix(in srgb, var(--hue, var(--mut)) 55%, var(--surface));
+  color: var(--fg);
+  font-size: var(--fs-meta);
+  cursor: pointer;
 }
 
-.b-in-session {
-  background: var(--in-session);
+.state-bar .seg.attn-act {
+  background: var(--hue, var(--red));
+  color: var(--vscode-button-foreground);
 }
 
-.b-held {
-  background: var(--hatch);
-  border: 1px solid var(--in-session);
+.state-bar .seg.attn-ignore {
+  background: color-mix(in srgb, var(--hue, var(--mut)) 25%, var(--surface));
+  color: var(--mut);
 }
 
-.b-eligible {
-  background: var(--eligible);
+.state-bar .seg.dimmed {
+  opacity: 0.45;
 }
 
-.b-gated {
-  background: var(--gated);
+.state-bar .seg.pinned,
+.state-bar .seg:focus-visible {
+  outline: 2px solid var(--button);
+  outline-offset: -2px;
+  z-index: 1;
 }
 
-.b-blocked-1 {
-  background: color-mix(in srgb, var(--blocked) 70%, transparent);
+.state-bar .seg b {
+  font-weight: var(--fw-semibold);
 }
 
-.b-blocked-2 {
-  background: color-mix(in srgb, var(--blocked) 40%, transparent);
+.state-bar .seg .codicon {
+  font-size: 13px;
+}
+
+.state-bar:not(.labelled) .seg b,
+.state-bar:not(.labelled) .seg .word {
+  display: none;
+}
+
+.grp-you {
+  --hue: var(--red);
+}
+
+.grp-system,
+.grp-queue {
+  --hue: var(--blue);
+}
+
+.grp-yours {
+  --hue: var(--mut);
+}
+
+.grp-ready {
+  --hue: var(--green);
+}
+
+.grp-blocked,
+.grp-plan {
+  --hue: var(--mut);
 }
 
 .sessions {

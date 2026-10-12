@@ -47,13 +47,13 @@ suite('DispatchStripProvider', () => {
     assert.ok(!/<script(?![^>]* src=)/.test(html), 'no inline script');
   });
 
-  test('nothing is posted until the page is ready; then the strip shows the same counts as the panel’s dispatch bar', async () => {
+  test('nothing is posted until the page is ready; then the strip shows the same state bar as the panel’s own', async () => {
     const { store, provider, sent } = await harness();
     store.select(undefined);
     assert.deepStrictEqual(sent, []);
     await provider.handleMessage({ type: 'ready' });
     assert.strictEqual(provider.posted?.type, 'strip');
-    assert.deepStrictEqual(provider.posted.view.bar, buildDispatchView(store.model!, undefined).bar);
+    assert.deepStrictEqual(provider.posted.view.stateBar, buildDispatchView(store.model!, undefined).stateBar);
     assert.strictEqual(sent.length, 1);
   });
 

@@ -1,14 +1,16 @@
 /**
- * What the sidebar dispatch strip renders (handoff surface 2.1): the panel's own bar and slot cells,
- * the "n/cap sessions · n held · n eligible" line, and the bead the Sling button launches. Built from
- * `buildDispatchView`, so the strip cannot disagree with the panel's dispatch bar. No `vscode` import.
+ * What the sidebar dispatch strip renders (handoff surface 2.1, bw-reme.4): the panel's own 7-state bar
+ * segments and slot cells, the "n/cap sessions · n need you · n ready" line, and the bead the Sling button
+ * launches. Built from `buildDispatchView`, so the strip's bar cannot disagree with the panel's. No `vscode`
+ * import.
  */
 
 import { DispatchModel } from '../dispatch/model/dispatch';
-import { BarView, DispatchView, buildDispatchView } from './dispatchPanelModel';
+import { DispatchView, StateBarSegment, buildDispatchView } from './dispatchPanelModel';
 
 export interface StripView {
-  bar: BarView;
+  /** Same groups, order and counts as the panel's `DispatchView.stateBar` (bw-reme.4). */
+  stateBar: StateBarSegment[];
   slots: DispatchView['slots'];
   text: string;
   /** The #1 bead of the queue, the one `beadweaver.slingNext` launches; unset when nothing is eligible. */
@@ -19,11 +21,13 @@ export interface StripView {
 export type StripHostMessage = { type: 'strip'; view: StripView } | { type: 'message'; text: string };
 
 export function buildStripView(model: DispatchModel): StripView {
-  const { bar, slots } = buildDispatchView(model, undefined);
+  const { stateBar, slots } = buildDispatchView(model, undefined);
+  const need = stateBar.find((s) => s.group === 'you')!.count;
+  const ready = stateBar.find((s) => s.group === 'ready')!.count;
   return {
-    bar,
+    stateBar,
     slots,
-    text: `${slots.used}/${slots.cap} sessions · ${bar.heldNoSession} held · ${bar.eligible} eligible`,
+    text: `${slots.used}/${slots.cap} sessions · ${need} need you · ${ready} ready`,
     next: model.queue[0],
   };
 }
