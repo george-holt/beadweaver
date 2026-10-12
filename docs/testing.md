@@ -7,7 +7,7 @@
 | unit | `npm test` (extension-host mocha, the files under `src/test/suite/`, plus the `*.fake.test.ts` files in `src/test/contracts/`) | no: `child_process` throws | VS Code (downloaded); file system and temp folders are fine |
 | integration | `npm run test:integration` (the files in `src/test/integration/`, plus every test file in `src/test/contracts/`, under plain node `mocha --parallel`, bw-qhru.6) | yes: real git, real bd, the shell runner, the permission server | git, bd — no VS Code |
 | unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers; both still run inside a launched VS Code, unlike `test:integration` on its own) | per file, as above | VS Code (downloaded), git, bd |
-| script and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 20 files) | yes | node, git, bd |
+| script and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 26 files, serial — [expect ~30 min on Windows](#npm-run-testkit-is-serial-and-slow-on-windows-expect-30-min-not-a-hang-bw-wexg)) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
 
 GitHub CI is off, so nothing here runs automatically; the [Linux lane](#linux-lane-in-docker-npm-run-testlinux) runs the integration, script and kit tiers in Docker on request. Kit tests exercise the in-repo
@@ -90,6 +90,53 @@ A single-process extension-host run of this tier took about 5m14s (114 of 115 re
 `rerere.enabled` leaking in from the real git config). The same suites under plain `mocha --parallel --jobs 4` inside the sealed
 environment (which disables `rerere` along with the rest of the global git config) take about 85-100s and pass cleanly — no VS Code
 download or launch, because none of these suites ever needed one.
+
+### `npm run test:kit` is serial and slow on Windows: expect ~30 min, not a hang (bw-wexg)
+
+`kit/test/run-all.js` runs every `kit/test/test-*.js` file as its own process, one at a time
+(`spawnSync`, no concurrency — kept serial deliberately, see the Linux lane's "Why" below), and
+now prints a `RUN <file> (started <timestamp>)` line before each file and `PASS/FAIL <file>
+<elapsed>s` after it, so a slow file reads as "still running", not as a hung process. A full run
+on this host (Windows, native, outside the Linux lane) measured **1974.1s (~32.9 min), 26/26
+files passing**, with the slowest five files:
+
+| file | time |
+|---|---|
+| `test-close-guard.js` | 317.1s |
+| `test-bead-workspace-retire.js` | 302.9s |
+| `test-bead-workspace.js` | 198.6s |
+| `test-dispatch-human.js` | 136.8s |
+| `test-close-cleanup.js` | 128.2s |
+
+No single file dominates the way `test-bead-workspace.js` once did before bw-jkmb split it
+(below): the cost is spread across most of the heavier files, each running many scenarios that
+spawn their own real `bd`/`git` child processes (bw-jkmb's own measurement of this same cost,
+"the file's cost was almost entirely the repeated `bd`/`git` child-process calls across its
+scenarios", applies file-by-file here too). Running under contention made it worse, not better:
+three concurrent copies of `test-bead-abandon.js` alongside the other heaviest files took ~183s
+each instead of a few seconds alone, confirming the bead's description ("likely bd/dolt startup
+per scenario") rather than a hang in `run-all.js` itself.
+
+A full suite well under 10 minutes needs the same fix the Linux lane already has (bounded
+concurrency across files, [below](#linux-lane-in-docker-npm-run-testlinux)) applied to a native
+Windows run, which is a kit edit to `run-all.js` (parallelizing it was explicitly deferred by
+bw-jkmb to the non-kit Linux-lane script instead) — out of this bead's scope. Until then, ~30 min
+serial on Windows is the expected, not-hung, duration; use `node kit/test/<file>.js` directly to
+run one file in isolation, or `npm run test:linux` for the fast concurrent path.
+
+**The `test-bead-abandon.js` scenario-9 flake** (reclaim-after-abandon leaves the old worktree
+directory behind) was not reproduced here despite deliberate contention (4, then 8 concurrent
+copies of the file alone; 3 concurrent copies alongside the suite's five other heaviest files —
+26/26 and 10/10 every time). It was fixed anyway on strong circumstantial evidence:
+`kit/hooks/lib/git-workspace.js`'s `removeWorktree` (the function both `bd-abandon.js` and the
+retirement sweep call) only ran `git worktree remove` once, with no fallback if it left the
+directory behind — the exact failure class already found and fixed in this repo for
+`src/dispatch/mergeGit.ts`'s own `removeWorktree` (bw-ezvg, 2026-10-11): `git worktree remove` can
+unregister a worktree while a Windows-locked file (AV scan, a lingering handle) keeps one of its
+files on disk, leaving a bare folder behind. `removeWorktree` now finishes the job with a
+retrying `fs.rmSync` (`maxRetries: 5, retryDelay: 200`, the same parameters bw-ezvg's fix and this
+file's own `sweepLitter` use) plus `git worktree prune` if anything is still there after the `git`
+call returns successfully.
 
 ## Linux lane in Docker (`npm run test:linux`)
 
