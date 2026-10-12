@@ -37,7 +37,16 @@ export interface BeadComment {
   createdAt?: string;
 }
 
-/** What views depend on; the bd CLI adapter is its first implementation. */
+/**
+ * What views depend on; the bd CLI adapter is its first implementation.
+ *
+ * Gas Town/Gas City shape-compatibility (standing constraint, not a one-time fact): this interface
+ * is designed to accommodate a future Gas Town daemon and Gas City (WSL2) backend even though
+ * neither is built yet. Every change here must keep both backends' eventual needs in mind, not
+ * just the bd CLI adapter's -- see
+ * docs/decisions.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g for the
+ * full reasoning.
+ */
 export interface IssueBackend {
   list(): Promise<Issue[]>;
   show(id: string): Promise<Issue>;
