@@ -8,7 +8,7 @@ import type { Group } from '../dispatch/model/dispatch';
 export interface Spotlight {
   /** The epic (lane) id. Only set in the all-epics view. */
   epic?: string;
-  /** The state group (legend chip). */
+  /** The state group (a state-bar segment). */
   group?: Group;
 }
 
@@ -20,10 +20,10 @@ export interface Target {
 
 export const isActive = (sp: Spotlight): boolean => sp.epic !== undefined || sp.group !== undefined;
 
-/** A hovered chip previews its group and overrides the pinned one while it lasts. */
+/** A hovered segment previews its group and overrides the pinned one while it lasts. */
 export const shownGroup = (pinned: Group | undefined, hover: Group | undefined): Group | undefined => hover ?? pinned;
 
-/** Clicking a chip pins its group; clicking the pinned chip again unpins it. */
+/** Clicking a segment pins its group; clicking the pinned segment again unpins it. */
 export const togglePin = (pinned: Group | undefined, clicked: Group): Group | undefined => (pinned === clicked ? undefined : clicked);
 
 const epicMatches = (sp: Spotlight, laneId: string): boolean => sp.epic === undefined || sp.epic === laneId;

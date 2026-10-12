@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { DispatchPrefs, DispatchState, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { ActionKind, buildDispatchView, editBatch, filterEpicCards, needsAttention } from '../../../views/dispatchPanelModel';
+import { ActionKind, buildDispatchView, editBatch, filterEpicCards, needsAttention, stateBarLabelsFit } from '../../../views/dispatchPanelModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -47,7 +47,7 @@ suite('buildDispatchView: dispatch bar', () => {
   });
 });
 
-suite('buildDispatchView: slot strip, held strip, legend chips', () => {
+suite('buildDispatchView: slot strip, held strip, state bar', () => {
   test('the slot strip has `cap` cells, filled by the beads that use a slot (a lost session still does)', () => {
     const m = model();
     const { slots } = buildDispatchView(m, undefined);
@@ -110,32 +110,62 @@ suite('buildDispatchView: slot strip, held strip, legend chips', () => {
     assert.strictEqual(held.find((h) => h.id === 'bw-yours')!.manualClaim, false);
   });
 
-  test('the seven legend chips count the model groups in README order and add up to every open bead', () => {
+  test('the bar model lists the seven groups in README order, each count equal to its model group, summing to every open bead', () => {
     const m = model();
-    const { chips } = buildDispatchView(m, undefined);
-    assert.deepStrictEqual(chips.map((c) => c.group), ['you', 'system', 'queue', 'yours', 'ready', 'blocked', 'plan']);
-    assert.deepStrictEqual(chips.map((c) => c.label), ['Needs you', 'System working', 'Queued', 'Yours', 'Ready', 'Blocked', 'Needs planning']);
-    for (const c of chips) {
+    const { stateBar } = buildDispatchView(m, undefined);
+    assert.deepStrictEqual(stateBar.map((c) => c.group), ['you', 'system', 'queue', 'yours', 'ready', 'blocked', 'plan']);
+    assert.deepStrictEqual(stateBar.map((c) => c.label), ['Needs you', 'System working', 'Queued', 'Yours', 'Ready', 'Blocked', 'Needs planning']);
+    for (const c of stateBar) {
       assert.strictEqual(c.count, m.items.filter((i) => i.group === c.group).length, c.group);
     }
-    assert.strictEqual(chips.reduce((n, c) => n + c.count, 0), m.items.length);
+    assert.strictEqual(stateBar.reduce((n, c) => n + c.count, 0), m.items.length);
   });
 
   test('a queued bead counts under Queued, not under Ready', () => {
     const m = deriveDispatch({ issues: [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'] })], liveSessions: new Set<string>(), now: NOW }, PREFS);
-    const by = Object.fromEntries(buildDispatchView(m, undefined).chips.map((c) => [c.group, c.count]));
+    const by = Object.fromEntries(buildDispatchView(m, undefined).stateBar.map((c) => [c.group, c.count]));
     assert.strictEqual(by.queue, 1);
     assert.strictEqual(by.ready, 0);
   });
 
-  test('each chip is drawn at its attention level: Needs you act, the system and yours glance, the rest ignore', () => {
-    const levels = Object.fromEntries(buildDispatchView(model(), undefined).chips.map((c) => [c.group, c.attention]));
+  test('each segment is drawn at its attention level: Needs you act, the system and yours glance, the rest ignore', () => {
+    const levels = Object.fromEntries(buildDispatchView(model(), undefined).stateBar.map((c) => [c.group, c.attention]));
     assert.deepStrictEqual(levels, { you: 'act', system: 'glance', queue: 'glance', yours: 'glance', ready: 'ignore', blocked: 'ignore', plan: 'ignore' });
   });
 
   test('the sessions count is slots used over the cap', () => {
     const m = model();
     assert.deepStrictEqual(buildDispatchView(m, undefined).sessions, { used: m.ledger.slotsUsed, limit: 3 });
+  });
+});
+
+suite('stateBarLabelsFit: the bar segment label (count + word; icon, colour and position always show) moves to mouseover when there is no room', () => {
+  const WIDE = [{ label: 'Needs you', count: 3 }, { label: 'System working', count: 12 }, { label: 'Ready', count: 40 }];
+
+  test('a wide bar fits every visible segment\'s label', () => {
+    assert.strictEqual(stateBarLabelsFit(2000, WIDE), true);
+  });
+
+  test('a narrow bar moves the labels to hover for the same counts', () => {
+    assert.strictEqual(stateBarLabelsFit(10, WIDE), false);
+  });
+
+  test('a zero-count segment needs no label width, so it never forces the hover fallback by itself', () => {
+    const oneSegment = [{ label: 'Needs you', count: 1 }];
+    const withZeros = [{ label: 'Needs you', count: 1 }, { label: 'System working', count: 0 }, { label: 'Ready', count: 0 }];
+    assert.strictEqual(stateBarLabelsFit(200, oneSegment), stateBarLabelsFit(200, withZeros));
+  });
+
+  test('an all-zero bar always fits (nothing to show)', () => {
+    assert.strictEqual(stateBarLabelsFit(0, [{ label: 'Needs you', count: 0 }]), true);
+  });
+
+  test('a longer word or a bigger count needs more width', () => {
+    const short = [{ label: 'Ready', count: 1 }];
+    const long = [{ label: 'Needs planning', count: 1234 }];
+    const width = 120;
+    assert.strictEqual(stateBarLabelsFit(width, short), true);
+    assert.strictEqual(stateBarLabelsFit(width, long), false);
   });
 });
 

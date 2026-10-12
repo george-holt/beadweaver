@@ -15,29 +15,20 @@ import type { PriorityGroup, Rect } from '../../src/dispatch/model/epicReorder';
 import { contextProps } from '../../src/views/beadContext';
 import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
 import { dropTargetPriority, epicHandleKeyTarget } from '../../src/dispatch/model/epicReorder';
+import { StateBar } from './stateBar';
 
 type Select = (id: string) => void;
 
 /** A session id short enough to fit a bead row's chip without hover (bw-vsnu). */
 const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
 
-/** The icon each legend chip leads with (rev-4 §1 hue and icon channels). */
-const CHIP_ICON: Record<DispatchView['chips'][number]['group'], string> = {
-  you: 'bell-dot',
-  system: 'sync',
-  queue: 'clock',
-  yours: 'person',
-  ready: 'circle-large-outline',
-  blocked: 'circle-slash',
-  plan: 'checklist',
-};
-
 /**
- * The ledger row (rev-4 §2): seven legend chips drawn at their attention level with counts, the
- * Sessions n/limit count, and the Sling... button. Replaces the dispatch bar, slot strip and held strip.
+ * The ledger row (rev-4 §2): the one 7-state bar (`StateBar`, bw-reme.3) drawn at each segment's attention level
+ * with its count, the Sessions n/limit count, and the Sling... button. Replaces the dispatch bar, slot strip,
+ * held strip and the seven standalone legend chips.
  */
 export function LedgerRow({
-  chips,
+  stateBar,
   sessions,
   canSling,
   pinned,
@@ -49,13 +40,13 @@ export function LedgerRow({
   onSling,
   onGoTo,
 }: {
-  chips: DispatchView['chips'];
+  stateBar: DispatchView['stateBar'];
   sessions: DispatchView['sessions'];
   canSling: boolean;
-  /** The pinned state group, and the group currently shown (a hovered chip overrides the pinned one). */
+  /** The pinned state group, and the group currently shown (a hovered segment overrides the pinned one). */
   pinned?: Group;
   shown?: Group;
-  /** An epic is spotlighted, so Clear spotlight applies even with no chip pinned. */
+  /** An epic is spotlighted, so Clear spotlight applies even with no segment pinned. */
   epicPinned: boolean;
   onPin: (group: Group) => void;
   onHover: (group: Group | undefined) => void;
@@ -65,31 +56,14 @@ export function LedgerRow({
 }) {
   return (
     <div class="ledger" role="group" aria-label="Dispatch ledger">
-      {chips.map((c) => (
-        <button
-          type="button"
-          key={c.group}
-          class={`legend-chip attn-${c.attention} grp-${c.group}${pinned === c.group ? ' pinned' : ''}${shown !== undefined && shown !== c.group ? ' dimmed' : ''}`}
-          aria-pressed={pinned === c.group}
-          title={`${c.count} ${c.label.toLowerCase()}: ${pinned === c.group ? 'click to unpin' : 'click to spotlight'}`}
-          onClick={() => onPin(c.group)}
-          onMouseEnter={() => onHover(c.group)}
-          onMouseLeave={() => onHover(undefined)}
-          onFocus={() => onHover(c.group)}
-          onBlur={() => onHover(undefined)}
-        >
-          <span class={`codicon codicon-${CHIP_ICON[c.group]}`} aria-hidden="true" />
-          <b>{c.count}</b>
-          <span>{c.label}</span>
-        </button>
-      ))}
+      <StateBar segments={stateBar} pinned={pinned} shown={shown} onPin={onPin} onHover={onHover} />
       {(pinned !== undefined || epicPinned) && (
         <button type="button" class="clear-spotlight secondary" onClick={onClear}>
           <span class="codicon codicon-close" aria-hidden="true" /> Clear spotlight
         </button>
       )}
       <span class="spacer" />
-      <span class="legend-chip count-chip" title={`${sessions.used} of ${sessions.limit} sessions in use`}>
+      <span class="count-chip" title={`${sessions.used} of ${sessions.limit} sessions in use`}>
         <span class="codicon codicon-server-process" aria-hidden="true" />
         <span>Sessions</span>
         <b>

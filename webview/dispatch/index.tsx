@@ -145,7 +145,7 @@ function App() {
     <div class="dispatch">
       <header class="top">
         <LedgerRow
-          chips={view.chips}
+          stateBar={view.stateBar}
           sessions={view.sessions}
           canSling={view.planner.candidates.length > 0}
           pinned={pinned}

@@ -147,7 +147,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
   const scriptedClick = async (el: WebElement): Promise<void> => driver().executeScript('arguments[0].click()', el);
   const escape = async (): Promise<void> => driver().actions().sendKeys(Key.ESCAPE).perform();
 
-  const chip = (group: string) => view.findWebElement(By.css(`.ledger button.legend-chip.grp-${group}`));
+  const chip = (group: string) => view.findWebElement(By.css(`.state-bar button.seg.grp-${group}`));
   const clearSpotlight = async (): Promise<void> => {
     const clear = await view.findWebElements(By.css('.ledger .clear-spotlight'));
     if (clear.length > 0) await clear[0].click();
@@ -178,8 +178,8 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
     await clearSpotlight();
     await (await fitButton()).click();
     await sleep(SETTLE);
-    const chips = await view.findWebElements(By.css('.ledger .legend-chip'));
-    assert.ok(chips.length >= 7, `the ledger shows the legend chips, found ${chips.length}`);
+    const segs = await view.findWebElements(By.css('.state-bar .seg'));
+    assert.ok(segs.length >= 1, `the ledger shows the state bar's segments, found ${segs.length}`);
     return [await shot('01-panel-and-legend')];
   }
 

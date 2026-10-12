@@ -282,15 +282,17 @@ export interface PlannerView {
 
 export const CANDIDATE_LIMIT = 18;
 
-/** A legend chip (rev-4 §2 ledger row): a group, its count, and the attention level it is drawn at. */
-export interface LedgerChip {
+/** One segment of the state bar (bw-reme.3, rev-4 §2 ledger row): a group, its count, and the attention level it is drawn at. */
+export interface StateBarSegment {
   group: Group;
   label: string;
   count: number;
   attention: Attention;
 }
 
-const CHIPS: ReadonlyArray<{ group: Group; label: string; attention: Attention }> = [
+/** The bar's seven segments, in the stated order, before each gets its count. Same groups, labels and attention
+ * levels as the legend chips bw-reme.3 replaced, now drawn as one proportional bar instead of seven standalone chips. */
+const STATE_BAR_GROUPS: ReadonlyArray<{ group: Group; label: string; attention: Attention }> = [
   { group: 'you', label: 'Needs you', attention: 'act' },
   { group: 'system', label: 'System working', attention: 'glance' },
   { group: 'queue', label: 'Queued', attention: 'glance' },
@@ -300,12 +302,40 @@ const CHIPS: ReadonlyArray<{ group: Group; label: string; attention: Attention }
   { group: 'plan', label: 'Needs planning', attention: 'ignore' },
 ];
 
+/**
+ * Per-segment width an "icon + count + word" label needs, at the ledger row's body font size: an estimate, not a
+ * measurement, so `stateBarLabelsFit` stays pure and unit-testable with a fixture of counts (bw-reme.3 AC2).
+ */
+const SEG_ICON_PX = 20;
+const SEG_CHAR_PX = 6.4;
+const SEG_GAP_PX = 12;
+
+/** The pixel width one visible segment's label ("$(icon) <count> <word>") needs. */
+function stateBarLabelWidth(segment: Pick<StateBarSegment, 'label' | 'count'>): number {
+  return SEG_ICON_PX + SEG_GAP_PX + String(segment.count).length * SEG_CHAR_PX + SEG_GAP_PX + segment.label.length * SEG_CHAR_PX;
+}
+
+/**
+ * Whether the state bar's segment labels (count + word; the icon, colour and position are the non-hover channel and
+ * always show) fit inline at `width` px, or must move to mouseover instead as secondary detail (docs/decisions/
+ * product.md "A view detail may move to mouseover only when it is secondary to that view...", bw-reme.3). Zero-count
+ * segments take no width and need no label. A bar with every segment at zero always fits (there is nothing to show).
+ */
+export function stateBarLabelsFit(width: number, segments: ReadonlyArray<Pick<StateBarSegment, 'label' | 'count'>>): boolean {
+  const visible = segments.filter((s) => s.count > 0);
+  if (visible.length === 0) {
+    return true;
+  }
+  const needed = visible.reduce((sum, s) => sum + stateBarLabelWidth(s), 0);
+  return width >= needed;
+}
+
 export interface DispatchView {
   bar: BarView;
   slots: { cap: number; used: number; free: number; cells: SlotCell[] };
   held: HeldCell[];
-  /** rev-4 §2 ledger row: the seven legend chips, each drawn at its attention level. */
-  chips: LedgerChip[];
+  /** rev-4 §2 ledger row: the seven state-bar segments, each drawn at its attention level. */
+  stateBar: StateBarSegment[];
   /** The Sessions n/limit count chip (and the sidebar strip's count). */
   sessions: { used: number; limit: number };
   epics: EpicRow[];
@@ -338,7 +368,7 @@ export type HostMessage =
   | ({ type: 'spotlight' } & SpotlightRequest)
   | { type: 'reveal'; id: string };
 
-/** A context-menu spotlight: the bead's epic, or its state group (legend chip). */
+/** A context-menu spotlight: the bead's epic, or its state group (a state-bar segment). */
 export interface SpotlightRequest {
   epic?: string;
   group?: Group;
@@ -418,7 +448,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     },
     slots: { cap: ledger.cap, used: ledger.slotsUsed, free: idle, cells },
     held,
-    chips: CHIPS.map((c) => ({ ...c, count: model.items.filter((i) => i.group === c.group).length })),
+    stateBar: STATE_BAR_GROUPS.map((c) => ({ ...c, count: model.items.filter((i) => i.group === c.group).length })),
     sessions: { used: ledger.slotsUsed, limit: ledger.cap },
     epics,
     epicMap: epicCards(model, epics),

@@ -316,6 +316,15 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
   without hover: a word, an icon, a shape or border style, a pattern, or position. Tooltips do not count; motion
   may add emphasis but never carries meaning alone (it is off under `prefers-reduced-motion`); text never sits
   on a pattern. Check red/green neighbours especially (eligible beside gated; a gate pill's ✓ / ✕).
+  **Secondary detail may still move to mouseover** under space pressure, but only when a non-hover channel other
+  than that text already lets the viewer tell categories apart at a glance, and the hidden text is elaboration the
+  viewer seeks once they have noticed something that way — not the only way to tell data points apart. Whether a
+  given piece of text is primary (must stay visible) or secondary (may hide) is a per-view judgment, recorded in
+  that component's own spec's "Why," not a fixed list here: the same data point can be primary in one view and
+  secondary in another
+  ([decision](../decisions/product.md#a-view-detail-may-move-to-mouseover-only-when-it-is-secondary-to-that-view-and-only-when-a-non-hover-channel-already-shows-its-category-2026-10-12-bw-reme3),
+  bw-reme.3). `StateBar` (below): icon, colour and position are the non-hover channel; the segment's count and word
+  are the secondary detail that moves to mouseover once a segment has no room for them.
 - **Epic identity colours.** "Six `--vscode-charts-*` colours, never red or green" leaves blue,
   yellow, orange and purple. Blue already means *in session*, and yellow means *unblock path,
   stale, idle*. So epic identity collides with state. **Proposal:** epics are identified by rank
@@ -357,11 +366,18 @@ the epic name, id, priority and counts). All geometry is one pure function,
   queued, dotted grey for outside); ignore = transparent, hairline `--bd2`, muted title (dashed for draft and gated).
   Hue and icon follow the group; the state word is always present. The state words carry no durations yet (the model
   has no session start time on `DispatchItem`), so "Working", not "Working 23m".
-- **Ledger row** (replaces the dispatch bar, slot strip and held strip at the top of the panel): seven legend chips
-  (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), each drawn at its attention level with the
-  model's group count (`DispatchView.chips`), a **Sessions n/limit** count chip (`DispatchView.sessions`), an icon-only **Go to bead** button
+- **Ledger row** (replaces the dispatch bar, slot strip and held strip at the top of the panel): one proportional
+  **7-state bar** (`StateBar`, `webview/dispatch/stateBar.tsx`, bw-reme.3; replaced the seven standalone legend chips),
+  its seven segments in order (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), each drawn
+  at its attention level, width proportional to the model's group count (`DispatchView.stateBar`; zero-count groups
+  take no width). A segment is a button: click pins its group (`togglePin`), hover/focus previews it (`onHover`), same
+  as the chips it replaced. Icon, colour and position are the non-hover channel (§5) and always show; the count and
+  word are secondary detail, shown inline when the bar has room (`stateBarLabelsFit`, a pure function of the
+  available width and the visible segments' label lengths) and moved to mouseover otherwise (§5's test, bw-reme.3).
+  Beside the bar: a **Sessions n/limit** count chip (`DispatchView.sessions`), an icon-only **Go to bead** button
   (codicon search; accessible name and title "Go to bead (Ctrl+Alt+B)", bw-reme.1) and **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
-  strip's slot boxes are the same count. The sidebar strip keeps its mini bar.
+  strip's slot boxes are the same count. The sidebar strip and the epic-row mini bar reuse the same `StateBar`
+  component and bar model (bw-reme.4, bw-reme.5).
 - **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
 - **Edges** (bw-vczt.5, `routeEdge` in `src/views/dispatchEdges.ts`, pure) run from the blocker's right edge, mid-height, to

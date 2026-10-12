@@ -142,24 +142,27 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     }
   });
 
-  test('the ledger row replaces the bar, slot strip and held strip: seven legend chips, a Sessions count and Sling...', async function () {
+  test('the ledger row replaces the bar, slot strip and held strip: one 7-state bar, a Sessions count and Sling... (bw-reme.3)', async function () {
     await screenshot('01-all-epics-canvas');
-    const chips = await view.findWebElements(By.css('.ledger .legend-chip'));
-    const texts = await Promise.all(chips.map((c) => c.getText()));
+    const segs = await view.findWebElements(By.css('.state-bar .seg'));
+    // aria-label, not getText: the word moves to mouseover (hidden text) whenever the bar has no room for it.
+    const segLabels = await Promise.all(segs.map((c) => c.getAttribute('aria-label')));
     const labels = ['Needs you', 'System working', 'Queued', 'Yours', 'Ready', 'Blocked', 'Needs planning'];
-    labels.forEach((label, n) => assert.ok(texts[n].includes(label), `chip ${n} should name "${label}", got "${texts[n]}"`));
-    assert.ok(/Sessions\s*\d+\/\d+/.test(texts[7].replace(/\s+/g, ' ')), `the eighth chip is the Sessions n/limit count, got "${texts[7]}"`);
-    assert.strictEqual(chips.length, 8);
+    for (const al of segLabels) {
+      assert.ok(labels.some((label) => al.endsWith(label)), `segment should name one of ${labels.join(', ')}, got "${al}"`);
+    }
+    const sessions = await view.findWebElement(By.css('.ledger .count-chip'));
+    assert.ok(/Sessions\s*\d+\/\d+/.test((await sessions.getText()).replace(/\s+/g, ' ')), `the Sessions n/limit count, got "${await sessions.getText()}"`);
     const sling = await view.findWebElement(By.css('.ledger .sling'));
     assert.strictEqual((await sling.getText()).replace(/\s/g, ''), 'Sling…');
-    for (const gone of ['header.top .bar', 'header.top .strip', 'header.top .slots', '.headline', '.subline']) {
+    for (const gone of ['header.top .bar', 'header.top .strip', 'header.top .slots', '.headline', '.subline', '.legend-chip']) {
       assert.strictEqual((await view.findWebElements(By.css(gone))).length, 0, `${gone} is gone from the top of the panel`);
     }
-    // The chips' counts add up to the open beads drawn on the canvas, each exactly once.
-    const counts = await Promise.all(chips.slice(0, 7).map(async (c) => Number((await c.findElement(By.css('b')).getText()).trim())));
+    // The segments' counts add up to the open beads drawn on the canvas, each exactly once.
+    const counts = segLabels.map((al) => Number(al.split(' ')[0]));
     const total = counts.reduce((a, b) => a + b, 0);
     const drawn = await view.findWebElements(By.css('.card:not(.state-closed)'));
-    assert.strictEqual(drawn.length, total, `${drawn.length} cards on the canvas, the chips count ${total}`);
+    assert.strictEqual(drawn.length, total, `${drawn.length} cards on the canvas, the segments count ${total}`);
     const ids = await Promise.all(drawn.map(async (c) => (await c.getAttribute('aria-label')) ?? ''));
     assert.strictEqual(new Set(ids).size, ids.length, 'no bead is drawn twice');
   });
@@ -398,7 +401,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const dimCount = async (): Promise<number> => (await view.findWebElements(By.css('.card.dim'))).length;
     const positions = async (): Promise<string[]> =>
       driver().executeScript<string[]>('return [...document.querySelectorAll(".card")].map((c) => c.getAttribute("aria-label") + "@" + c.style.left + "," + c.style.top)');
-    const chip = (group: string) => view.findWebElement(By.css(`.ledger button.legend-chip.grp-${group}`));
+    const chip = (group: string) => view.findWebElement(By.css(`.state-bar button.seg.grp-${group}`));
     const clearButtons = async () => view.findWebElements(By.css('.ledger .clear-spotlight'));
     const before = await positions();
     assert.strictEqual(await dimCount(), 0, 'nothing is dimmed with no spotlight');

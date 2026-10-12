@@ -1028,12 +1028,25 @@ main.graph {
   color: var(--mut);
 }
 
+.grp-you {
+  --hue: var(--red);
+}
+
 .grp-system,
 .grp-queue {
   --hue: var(--blue);
 }
 
 .grp-yours {
+  --hue: var(--mut);
+}
+
+.grp-ready {
+  --hue: var(--green);
+}
+
+.grp-blocked,
+.grp-plan {
   --hue: var(--mut);
 }
 
@@ -1199,13 +1212,13 @@ main.graph {
   .band,
   .edge,
   .dot,
-  .legend-chip,
+  .state-bar .seg,
   .epic-row {
     transition: opacity 0.2s;
   }
 }
 
-/* Ledger row (rev-4 §2): legend chips drawn at their attention level, the Sessions count, Sling... */
+/* Ledger row (rev-4 §2): the state bar drawn at each segment's attention level, the Sessions count, Sling... */
 
 .ledger {
   display: flex;
@@ -1217,30 +1230,59 @@ main.graph {
 }
 
 .ledger .spacer {
-  flex: 1;
+  flex: 0 0 8px;
 }
 
-.legend-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+/* The state bar (bw-reme.3): one proportional bar, its 7 segments each a button; grows to fill the row so the
+   fit decision (stateBarLabelsFit) has real width to work with. */
+.state-bar {
+  display: flex;
+  flex: 1 1 0;
+  align-items: stretch;
+  min-width: 0;
+  gap: 2px;
   height: 30px;
-  padding: 0 11px;
   border-radius: var(--r-chip);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.state-bar .seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 28px;
+  padding: 0 8px;
+  border: none;
+  background: color-mix(in srgb, var(--hue, var(--mut)) 55%, var(--surface));
+  color: var(--fg);
   font-size: var(--fs-body);
 }
 
-.legend-chip {
+.state-bar .seg.attn-act {
+  background: var(--hue, var(--red));
+  color: var(--vscode-button-foreground);
+}
+
+.state-bar .seg.attn-ignore {
+  background: color-mix(in srgb, var(--hue, var(--mut)) 25%, var(--surface));
+  color: var(--mut);
+}
+
+.state-bar .seg {
   cursor: pointer;
 }
 
-.legend-chip.dimmed {
+.state-bar .seg.dimmed {
   opacity: 0.45;
 }
 
-.legend-chip.pinned {
+.state-bar .seg.pinned,
+.state-bar .seg:focus-visible {
   outline: 2px solid var(--button);
-  outline-offset: 2px;
+  outline-offset: -2px;
+  z-index: 1;
 }
 
 .clear-spotlight {
@@ -1297,22 +1339,41 @@ main.graph {
   color: var(--blue);
 }
 
-.legend-chip b {
+.state-bar .seg b {
   font-weight: var(--fw-semibold);
 }
 
-.legend-chip .codicon {
+.state-bar .seg .codicon {
   font-size: 14px;
 }
 
-.legend-chip.attn-act {
-  color: var(--fg);
+/* The count + word are secondary detail and move to mouseover when the bar has no room for them; the icon, colour
+   and position are the non-hover channel and always show (docs/decisions/product.md "A view detail may move to
+   mouseover only when it is secondary to that view...", bw-reme.3). */
+.state-bar:not(.labelled) .seg b,
+.state-bar:not(.labelled) .seg .word {
+  display: none;
 }
 
-.legend-chip.count-chip {
+.count-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--r-chip);
+  font-size: var(--fs-body);
   border: 1px solid var(--bd2);
   background: transparent;
   color: var(--fg);
+}
+
+.count-chip b {
+  font-weight: var(--fw-semibold);
+}
+
+.count-chip .codicon {
+  font-size: 14px;
 }
 
 .ledger .sling {
@@ -1346,6 +1407,6 @@ main.graph {
   background: var(--vscode-list-hoverBackground);
 }
 
-.legend-chip.count-chip {
+.count-chip {
   cursor: default;
 }

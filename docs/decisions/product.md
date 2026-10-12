@@ -2244,3 +2244,39 @@ and the bead's own description did not ask for a third disposition).
 
 Revisit if: a taken-over bead's own session liveness turns out to need the same instant, non-stale signal `sessionDead`
 gives a manual claim (it currently relies on `staleAfterDays` alone, same as before this bead).
+
+## A view detail may move to mouseover only when it is secondary to that view, and only when a non-hover channel already shows its category (2026-10-12, bw-reme.3)
+
+**Context.** bw-reme.3 built `StateBar` (`webview/dispatch/stateBar.tsx`): a proportional bar whose segments are much
+narrower than the standalone legend chips they replaced, so a segment's count and word do not always fit the space.
+The bead's own description asked for a scoped "exception" naming this one component, to "tooltips do not count"
+(`colour-never-the-only-signal`, [dispatch-views.md](../design/dispatch-views.md) §5). Put to the user as a
+needs-input question, the answer was: don't carve a named exception. "Hover is always technically available" is true
+of every piece of text, so a growing list of named exceptions would eventually let any component hide anything. The
+actual dividing line is whether hiding a given piece of text costs the viewer something they needed at a glance —
+and that is a property of the view and the data point together, not of the component.
+
+**Chosen.** "Colour is never the only signal" is unchanged: every state or category still needs a non-colour,
+non-hover channel (word, icon, shape, pattern, position) for its identity. Within that, a component may move a
+*secondary* piece of text to mouseover under space pressure, but only when both hold: (1) a non-hover channel other
+than that text already lets the viewer tell the categories apart at a glance (so nothing becomes identifiable only
+via hover), and (2) the hidden text is elaboration or exact magnitude the viewer seeks once they have already
+noticed something via (1), not the only way to distinguish one data point from another. Whether a given piece of
+text is primary (must stay visible) or secondary (may hide) is a per-view judgment the component's author makes and
+records in that component's own spec's "Why" (`docs/design/*.md`), not a global list in the house rule — the same
+data point can be primary in one view (a detail built to show it) and secondary in another (a dense overview where
+only the category matters until the viewer looks closer).
+
+In `StateBar`: icon, colour and segment position are the non-hover channel (test 1) and stay visible at every width;
+the exact count and the word are the secondary detail (test 2) and move to mouseover only once the segment has no
+room for them.
+
+**Alternatives.** A scoped exception naming `StateBar` (bw-reme.3's original proposal) — rejected: it answers "is
+this one hard-coded case allowed" instead of "how do we decide the next case," and would need a new entry every time
+another component wanted the same latitude. A blanket allowance ("any text may move to hover under space pressure")
+— rejected: it would quietly erode "tooltips do not count" everywhere, since almost any text can be called "detail"
+by the component that wants to hide it.
+
+Revisit if: a component's "secondary" text turns out to be something viewers reliably need at a glance (reported
+confusion, repeated support questions) — fix that component (stop hiding the text, or redesign so it fits), not
+this rule.

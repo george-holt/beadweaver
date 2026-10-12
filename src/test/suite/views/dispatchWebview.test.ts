@@ -349,3 +349,46 @@ suite('the Dispatch page: epic list grouped by priority with a drag handle (bw-r
     assert.match(rule, /dashed/);
   });
 });
+
+suite('the Dispatch page: one 7-state bar replaces the legend chips (bw-reme.3)', () => {
+  const src = (f: string) => fs.readFileSync(path.join(PAGE, f), 'utf8');
+
+  test('each segment is a button wired to pin its own group on click and to hover/focus-preview it', () => {
+    const tsx = src('stateBar.tsx');
+    const i = tsx.indexOf('{visible.map((s) =>');
+    const seg = tsx.slice(i, tsx.indexOf('</button>', i));
+    assert.match(seg, /<button/, 'a segment is a button');
+    assert.match(seg, /onClick=\{\(\)\s*=>\s*onPin\(s\.group\)\}/, 'click pins its own group');
+    assert.match(seg, /onMouseEnter=\{\(\)\s*=>\s*onHover\(s\.group\)\}/, 'mouse-enter previews its own group');
+    assert.match(seg, /onMouseLeave=\{\(\)\s*=>\s*onHover\(undefined\)\}/, 'mouse-leave clears the preview');
+    assert.match(seg, /onFocus=\{\(\)\s*=>\s*onHover\(s\.group\)\}/, 'focus previews its own group');
+    assert.match(seg, /onBlur=\{\(\)\s*=>\s*onHover\(undefined\)\}/, 'blur clears the preview');
+  });
+
+  test('zero-count segments are left out of the bar, so they take no width', () => {
+    const tsx = src('stateBar.tsx');
+    assert.match(tsx, /const visible = segments\.filter\(\(s\) => s\.count > 0\)/);
+    assert.match(tsx, /\{visible\.map/);
+  });
+
+  test('no legend-chip markup remains in the webview', () => {
+    for (const f of ['components.tsx', 'index.tsx', 'stateBar.tsx']) {
+      assert.doesNotMatch(src(f), /legend-chip/, f);
+    }
+    assert.doesNotMatch(css(), /\.legend-chip/);
+  });
+
+  test('the ledger row renders the shared StateBar component instead of mapping chips itself', () => {
+    const tsx = src('components.tsx');
+    assert.match(tsx, /<StateBar\s+segments=\{stateBar\}/);
+    assert.doesNotMatch(tsx, /CHIP_ICON/);
+  });
+
+  test('the label-fit decision (count + word; icon, colour and position always show) is a pure function, not a DOM measurement', () => {
+    const model = fs.readFileSync(path.join(ROOT, 'src', 'views', 'dispatchPanelModel.ts'), 'utf8');
+    assert.match(model, /export function stateBarLabelsFit\(/);
+    const bar = src('stateBar.tsx');
+    assert.match(bar, /stateBarLabelsFit\(width, segments\)/);
+    assert.match(bar, /ResizeObserver/, 'the component measures its own width to feed the pure function');
+  });
+});
