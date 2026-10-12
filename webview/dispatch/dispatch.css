@@ -293,7 +293,9 @@ ul {
 
 @media (max-width: 1100px) {
   .cols {
-    grid-template-columns: minmax(0, 1fr);
+    /* !important: index.tsx sets the three tracks inline (the dragged epic width), which outranks this rule; without it the
+       hidden list and splitter leave the dropdown in the wide track and the Graph in the 1px one (bw-wnbc). */
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 
   .epic-list,

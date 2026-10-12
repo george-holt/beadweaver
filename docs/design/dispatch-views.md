@@ -300,7 +300,9 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
   Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic
-  list is a dropdown above the centre (and its splitter hides with it). A vertical splitter between the two
+  list is a dropdown above the centre (and its splitter hides with it); that single `minmax(0, 1fr)` track is
+  `!important` because the page also sets the wide tracks inline, and an inline style would otherwise leave the
+  Graph in the 1 px splitter track (blank canvas, bw-wnbc). A vertical splitter between the two
   columns (bw-reme.2) lets the epic list be dragged wider or narrower: default 400 px (rev 4's 232 px truncated
   every epic title after two words, widened to 300 px on the user's ask in bw-rssg, then to a resizable 400 px
   default in bw-reme.2), clamped between about 240 px (keeps the epic rows usable) and whatever leaves the centre

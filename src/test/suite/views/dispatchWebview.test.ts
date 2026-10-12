@@ -43,7 +43,7 @@ suite('the Dispatch page: layout breakpoints', () => {
   test('two columns (epic list, centre taking the rest) with a splitter track between them (bw-reme.2), one below about 1100 px (the epic list, and the splitter, become a dropdown); no inspector column (bw-pqcq)', () => {
     const text = css();
     // Tracks at the top level: `minmax(0, 1fr)` is one track, whatever is inside its parentheses.
-    const tracks = (re: RegExp) => re.exec(text)?.[1].replace(/\([^)]*\)/g, 'x').trim().split(/\s+/);
+    const tracks = (re: RegExp) => re.exec(text)?.[1].replace(/\([^)]*\)/g, 'x').replace('!important', '').trim().split(/\s+/);
     const epicColumn = /\.cols\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*(\d+)px\s+\S+\s+minmax\(0, 1fr\);/.exec(text);
     assert.ok(epicColumn, 'a fallback epic column width, a splitter track, and the centre takes all the remaining width');
     // More room than the original 232 px, which truncated every epic title after two words (bw-rssg, user 2026-10-11).
@@ -53,6 +53,19 @@ suite('the Dispatch page: layout breakpoints', () => {
     assert.doesNotMatch(text, /(^|\})\s*\.column\s*\{/, 'no inspector column rule');
     assert.match(text, /@media\s*\(max-width:\s*1100px\)[\s\S]*?\.epic-select\s*\{\s*display:\s*block/, 'the dropdown shows below 1100px');
     assert.match(text, /@media\s*\(max-width:\s*1100px\)[\s\S]*?\.col-splitter[^{}]*\{\s*display:\s*none/, 'the splitter hides with the epic list below 1100px');
+  });
+
+  test('the narrow single-column rule beats the inline column widths index.tsx sets, so the Graph is not squeezed into the 1px splitter track (bw-wnbc)', () => {
+    const text = css();
+    const tsx = fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8');
+    // An inline style outranks any stylesheet rule that is not !important. Below 1100px the epic list and splitter are
+    // display:none, so the dropdown fell in the 400px track and the centre (the Graph) in the 1px one: a 1x403 canvas.
+    assert.match(tsx, /class="cols"[^>]*style=\{\{\s*gridTemplateColumns/, 'index.tsx sets the .cols tracks inline');
+    assert.match(
+      text,
+      /@media\s*\(max-width:\s*1100px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)\s*!important;/,
+      'the narrow .cols rule is !important'
+    );
   });
 
   test('the epic-column splitter is a focusable separator wired to Left/Right (bw-reme.2)', () => {
