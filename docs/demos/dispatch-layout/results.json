@@ -96,16 +96,14 @@
           "detail": "[false,false,false,false,false]"
         },
         {
-          "ok": false,
+          "ok": true,
           "what": "the graph still draws its bead cards at this width",
-          "detail": "0 cards; {\"vw\":680,\"lanes\":0,\"cards\":0,\"canvas\":[1,403]}",
-          "known": "bw-wnbc"
+          "detail": "77 cards; {\"vw\":680,\"lanes\":12,\"cards\":77,\"canvas\":[642,2701]}"
         },
         {
-          "ok": false,
+          "ok": true,
           "what": "after Fit the graph draws cards",
-          "detail": "0 cards",
-          "known": "bw-wnbc"
+          "detail": "77 cards"
         },
         {
           "ok": true,
@@ -191,7 +189,7 @@
         {
           "ok": true,
           "what": "the mini bars draw segments",
-          "detail": "18 segments, first bar 341 px wide"
+          "detail": "18 segments, first bar 335 px wide"
         },
         {
           "ok": true,
@@ -203,8 +201,8 @@
     {
       "key": "drag",
       "title": "Drag an epic by its handle to another priority group",
-      "body": "Each epic row has a three-dots handle. Dragging it highlights the priority group it would land in (the drop indicator); dropping it there changes that epic's priority (bw-reme.6).",
-      "claim": "Req 6: a three-dots handle drags an epic; a drop indicator shows the priority group it would land in; dropping there sets that priority.",
+      "body": "Each epic row has a drag grip of dots drawn inside the row at its left edge, as part of the card. Dragging it highlights the priority group it would land in (the drop indicator); dropping it there changes that epic's priority (bw-reme.6).",
+      "claim": "Req 6: a grip of dots inside the epic row, at its left edge, drags an epic; a drop indicator shows the priority group it would land in; dropping there sets that priority.",
       "startFrame": 25,
       "endFrame": 33,
       "shots": [
@@ -216,6 +214,11 @@
           "ok": true,
           "what": "each epic row has a drag handle",
           "detail": "11"
+        },
+        {
+          "ok": true,
+          "what": "the drag grip lies inside its epic row border box, on the left edge (not hanging off it)",
+          "detail": "hangs outside by 0px"
         },
         {
           "ok": true,
@@ -237,14 +240,20 @@
     {
       "key": "splitter",
       "title": "Drag the splitter wider",
-      "body": "The thin line between the epic column and the graph is a splitter. Dragging it right widens the epic column (clamped, and remembered).",
-      "claim": "Req 2: the epic column has a resizable splitter.",
+      "body": "The thin line (with its small grip mark) between the epic column and the graph is a splitter, visible before you touch it. Dragging it right widens the epic column (clamped, and remembered).",
+      "claim": "Req 2: the epic column has a resizable splitter, visible at rest as a line with a grip mark (stronger on hover and drag).",
       "startFrame": 33,
       "endFrame": 38,
       "shots": [
+        "screenshots/07-splitter-at-rest.png",
         "screenshots/07-splitter-wider.png"
       ],
       "checks": [
+        {
+          "ok": true,
+          "what": "at rest (no hover, no focus) the splitter paints a line and a grip mark",
+          "detail": "width 1px, background color(srgb 0.74902 0.74902 0.74902 / 0.45), grip 10px with a 0.666667px border"
+        },
         {
           "ok": true,
           "what": "the epic column got wider",
@@ -263,9 +272,10 @@
       "body": "The search button in the ledger row opens the Go to bead picker (Ctrl+Alt+B) over the panel.",
       "claim": "Req 8: Go to Bead is a magnifying-glass icon button (tooltip \"Go to bead (Ctrl+Alt+B)\").",
       "startFrame": 38,
-      "endFrame": 42,
+      "endFrame": 46,
       "shots": [
-        "screenshots/08-go-to-bead-picker.png"
+        "screenshots/08-go-to-bead-picker.png",
+        "screenshots/08-go-to-bead-clipboard-down.png"
       ],
       "checks": [
         {
@@ -277,6 +287,11 @@
           "ok": true,
           "what": "a quick pick opens to choose a bead",
           "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "the id on the clipboard is the first entry",
+          "detail": "From clipboard: demo-eng7 - Profile the greeting benchmarks across every locale "
         }
       ]
     },
@@ -285,8 +300,8 @@
       "title": "The Beads list with wrapped titles",
       "body": "Switch the centre to Beads: the flat list gives each bead its full, wrapped title rather than a clipped one (shown here with the workbench zoomed in so the centre column is narrow enough for the long titles to wrap).",
       "claim": "Req 1: the Beads list wraps bead titles; cards may differ in height.",
-      "startFrame": 42,
-      "endFrame": 47,
+      "startFrame": 46,
+      "endFrame": 51,
       "shots": [
         "screenshots/09-beads-list.png"
       ],
@@ -308,8 +323,8 @@
       "title": "The sidebar strip shows the same bar",
       "body": "Open the Beadweaver activity-bar view: its Dispatch strip carries the same 7-state bar (same segments, same counts) as the panel, above the Sessions count and the Sling button.",
       "claim": "Req 7 (and the sidebar strip): the strip shows the same 7-state bar, same segments and counts, as the panel.",
-      "startFrame": 47,
-      "endFrame": 53,
+      "startFrame": 51,
+      "endFrame": 57,
       "shots": [
         "screenshots/10-sidebar-strip.png"
       ],

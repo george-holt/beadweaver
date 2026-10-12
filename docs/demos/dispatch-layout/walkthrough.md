@@ -35,8 +35,8 @@ With less room the state words move to mouseover; the segment colour, position, 
 
 - **ok** the bar leaves labelled mode when it runs out of room -- after 5 zoom step(s)
 - **ok** no state word is drawn inline any more -- [false,false,false,false,false]
-- **KNOWN DEFECT bw-wnbc** the graph still draws its bead cards at this width -- 0 cards; {"vw":680,"lanes":0,"cards":0,"canvas":[1,403]}
-- **KNOWN DEFECT bw-wnbc** after Fit the graph draws cards -- 0 cards
+- **ok** the graph still draws its bead cards at this width -- 77 cards; {"vw":680,"lanes":12,"cards":77,"canvas":[642,2701]}
+- **ok** after Fit the graph draws cards -- 77 cards
 - **ok** a segment carries its count and state word as hover text -- 1 needs you: click to spotlight
 - **ok** the icons stay on every segment
 
@@ -62,16 +62,17 @@ The left column is 400 px wide by default. Epic titles wrap instead of being cut
 - **ok** every epic shows its priority -- P0 P1 P1 P1 P1 P1 P1 P2 P2 P3 P3
 - **ok** no rank number on the epic rows
 - **ok** every epic row has its mini state bar -- 11 bars / 11 rows
-- **ok** the mini bars draw segments -- 18 segments, first bar 341 px wide
+- **ok** the mini bars draw segments -- 18 segments, first bar 335 px wide
 - **ok** epics sit under priority group headers -- P0 1 | P1 6 | P2 2 | P3 2
 
 ![The epic list at 400 px](screenshots/05-epic-list-400px.png)
 
 ## Drag an epic by its handle to another priority group
 
-Each epic row has a three-dots handle. Dragging it highlights the priority group it would land in (the drop indicator); dropping it there changes that epic's priority (bw-reme.6).
+Each epic row has a drag grip of dots drawn inside the row at its left edge, as part of the card. Dragging it highlights the priority group it would land in (the drop indicator); dropping it there changes that epic's priority (bw-reme.6).
 
 - **ok** each epic row has a drag handle -- 11
+- **ok** the drag grip lies inside its epic row border box, on the left edge (not hanging off it) -- hangs outside by 0px
 - **ok** there is another priority group to drop into -- demo-eng starts in P0; groups P0 1 | P1 6 | P2 2 | P3 2
 - **ok** the drop indicator highlights exactly one group while dragging -- 1 highlighted; real pointer drag
 - **ok** demo-eng moved to another priority group -- P0 -> P1 (indicator showed "P1 6")
@@ -82,10 +83,13 @@ Each epic row has a three-dots handle. Dragging it highlights the priority group
 
 ## Drag the splitter wider
 
-The thin line between the epic column and the graph is a splitter. Dragging it right widens the epic column (clamped, and remembered).
+The thin line (with its small grip mark) between the epic column and the graph is a splitter, visible before you touch it. Dragging it right widens the epic column (clamped, and remembered).
 
+- **ok** at rest (no hover, no focus) the splitter paints a line and a grip mark -- width 1px, background color(srgb 0.74902 0.74902 0.74902 / 0.45), grip 10px with a 0.666667px border
 - **ok** the epic column got wider -- 400 px -> 600 px
 - **ok** the layout follows -- 600px 1px 1531.67px
+
+![Drag the splitter wider](screenshots/07-splitter-at-rest.png)
 
 ![Drag the splitter wider](screenshots/07-splitter-wider.png)
 
@@ -95,8 +99,11 @@ The search button in the ledger row opens the Go to bead picker (Ctrl+Alt+B) ove
 
 - **ok** the button is a magnifying glass
 - **ok** a quick pick opens to choose a bead
+- **ok** the id on the clipboard is the first entry -- From clipboard: demo-eng7 - Profile the greeting benchmarks across every locale 
 
 ![The magnifying glass: Go to bead](screenshots/08-go-to-bead-picker.png)
+
+![The magnifying glass: Go to bead](screenshots/08-go-to-bead-clipboard-down.png)
 
 ## The Beads list with wrapped titles
 

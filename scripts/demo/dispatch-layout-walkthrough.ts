@@ -372,8 +372,9 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     const rest = await js<{ w: number; bg: string; grip: number; border: string }>(
       "const e = document.querySelector('.col-splitter'); const c = getComputedStyle(e); const a = getComputedStyle(e, '::after'); return { w: e.getBoundingClientRect().width, bg: c.backgroundColor, grip: parseFloat(a.width) || 0, border: a.borderTopWidth };",
     );
+    // A 1px CSS border is snapped to whole device pixels, so at 150% it computes to 0.667px: test that it exists, not >= 1.
     const transparent = /rgba?\(\s*\d+,\s*\d+,\s*\d+,\s*0\s*\)$|^transparent$/.test(rest.bg);
-    check(rest.w >= 1 && !transparent && rest.grip >= 6 && parseFloat(rest.border) >= 1, 'at rest (no hover, no focus) the splitter paints a line and a grip mark', `width ${rest.w}px, background ${rest.bg}, grip ${rest.grip}px with a ${rest.border} border`);
+    check(rest.w >= 1 && !transparent && rest.grip >= 6 && parseFloat(rest.border) > 0, 'at rest (no hover, no focus) the splitter paints a line and a grip mark', `width ${rest.w}px, background ${rest.bg}, grip ${rest.grip}px with a ${rest.border} border`);
     await shot('splitter-at-rest');
     const before = Number(await split.getAttribute('aria-valuenow'));
     await driver().actions().move({ origin: split }).press().move({ origin: split, x: 60, y: 0 }).move({ origin: split, x: 140, y: 0 }).release().perform();
