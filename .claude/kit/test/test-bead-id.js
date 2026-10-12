@@ -119,6 +119,13 @@ test('guard: --parent without --id is allowed (bd assigns the integer child id);
   assert.ok(denied(runGuard('bd create --title=x --parent bw-abcd --id bw-abcd.x')));
 });
 
+test('guard allows bd create --help / -h (mints nothing), but not a create that merely follows a help-like title', () => {
+  for (const cmd of ['bd create --help', 'bd create -h', 'bd create --help | head -20']) {
+    assert.ok(!denied(runGuard(cmd)), `should allow: ${cmd}`);
+  }
+  assert.ok(denied(runGuard('bd create --title="--help me"')), 'a title containing --help is still a create');
+});
+
 test('guard closes the id-generating bypasses: bd q, create --file/-f/--graph, mol pour', () => {
   for (const cmd of ['bd q "quick"', 'bd create -f plan.md', 'bd create --file plan.md',
     'bd create --graph plan.json', 'bd mol pour mol-feature --var a=b']) {

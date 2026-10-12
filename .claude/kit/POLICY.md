@@ -28,7 +28,7 @@ If not, the Bead is not ready to close. Concretely, before `bd close`:
 - every acceptance criterion is satisfied or explicitly reconciled in the close reason;
 - relevant tests/verification have been run, and the results (pass/fail counts, what was checked) go in the close reason or Bead notes — not left implicit;
 - failures are fixed, or clearly identified as pre-existing/unrelated;
-- architectural decisions are recorded in the project's decision/design docs, not only in conversation;
+- a central decision, as defined by the criteria in `DECISIONS.md` (binds future work; reason not recoverable from code or spec; would plausibly be undone without it), is recorded in the project's decision log in that entry format; anything else goes in the close reason or the component's spec page, not the log. A child bead that meets a candidate decision stops and asks rather than writing it;
 - independent follow-up work discovered along the way has its own Bead, not a mental note;
 - no durable implementation knowledge exists only in this conversation.
 
@@ -85,3 +85,9 @@ edits the guard in its own worktree changes nothing that runs. `bd-claim-guard.j
 the human confirmed for this session: `node <main checkout>/.claude/kit/hooks/bd-store-guard-confirm.js "kit edit"`
 (never speculatively). Updating the kit goes through the installer after that. Tests:
 `node kit/test/test-kit-protection.js`.
+
+#### Verifying a kit change (kit maintainers, beadweaver checkout only)
+
+Verify a change to `kit/` with `node scripts/clean-install/run.js --scenarios K1,K2` (a throwaway workspace, the kit installed
+into it, a real `claude -p`, each hook's firing counted), never by installing into a real repo. See docs/testing.md,
+"Verifying a kit change".

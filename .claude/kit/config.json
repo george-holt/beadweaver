@@ -1,4 +1,27 @@
 {
   "idFormat": "bw",
-  "dispatchHumanLabel": true
+  "dispatchHumanLabel": true,
+  "decisions": {
+    "log": "docs/decisions.md",
+    "archive": ["docs/decisions/archive/**"],
+    "maxEntries": 40
+  },
+  "components": [
+    { "name": "backend", "spec": "docs/design/architecture.md", "paths": ["src/backend/**"] },
+    { "name": "dispatch", "spec": "docs/design/conventions.md", "paths": ["src/dispatch/**"] },
+    {
+      "name": "dispatch-views",
+      "spec": "docs/design/dispatch-views.md",
+      "paths": [
+        "src/views/dispatch*.ts", "src/views/beadPanel*.ts", "src/views/beadContext.ts", "src/views/beadMenuActions.ts",
+        "src/views/drafts*.ts", "src/views/askForm*.ts", "src/views/askPrompt.ts", "src/views/needsYouModel.ts",
+        "src/views/mergeReview.ts", "src/views/failureToast.ts", "src/views/inboxAnswer.ts", "src/views/sessionOutput*.ts",
+        "webview/**"
+      ]
+    },
+    { "name": "planning-views", "spec": "docs/design/planning-views.md", "paths": ["src/views/planner*.ts", "src/views/planning*.ts"] },
+    { "name": "bd-ui", "spec": "docs/design/bd-ui.md", "paths": ["src/views/issue*.ts", "src/views/selectRepository.ts", "src/views/viewsTree.ts", "src/views/html.ts", "src/views/zoom.ts"] },
+    { "name": "command-names", "spec": "docs/design/command-names.md", "paths": ["package.json"] },
+    { "name": "process", "spec": "docs/verification.md", "paths": ["kit/**", "scripts/**", ".claude/**"] }
+  ]
 }

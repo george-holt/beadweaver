@@ -82,6 +82,10 @@ function setup() {
   runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'cc'], { cwd: sandbox });
 }
 
+function labelsOf(sandbox, id) {
+  return JSON.parse(runBd(['show', id, '--json'], { cwd: sandbox }).out)[0].labels || [];
+}
+
 function sleep(ms) {
   execFileSync(process.execPath, ['-e', `setTimeout(()=>{}, ${ms})`]);
 }
@@ -218,6 +222,47 @@ function main() {
       }
       const retired = result.retired.find((r) => r.beadId === id);
       assert.ok(retired, `expected ${id} to be retired; skipped: ${JSON.stringify(result.skipped)}`);
+    });
+
+    record('9. closing drops every dispatch-* label except dispatch-cleanup-pending, and leaves other labels', () => {
+      const id = createBead(sandbox, 'Labelled', 'task');
+      claim(sandbox, id, 'session-h');
+      runBd(['update', id, '--add-label', 'dispatch-human', '--add-label', 'dispatch-needs-merge',
+        '--add-label', 'dispatch-cleanup-pending', '--add-label', 'keep-me'], { cwd: sandbox });
+      runBd(['close', id, '--reason=done'], { cwd: sandbox });
+      runCleanupHook(`bd close ${id}`, sandbox);
+
+      assert.deepStrictEqual(labelsOf(sandbox, id).sort(), ['dispatch-cleanup-pending', 'keep-me']);
+    });
+
+    record('10. label cleanup also runs for a closed Bead that carries no session tag', () => {
+      const id = createBead(sandbox, 'Untagged labelled', 'task');
+      runBd(['update', id, '--add-label', 'dispatch-human'], { cwd: sandbox });
+      runBd(['close', id, '--reason=done'], { cwd: sandbox });
+      runCleanupHook(`bd close ${id}`, sandbox);
+      assert.deepStrictEqual(labelsOf(sandbox, id), []);
+    });
+
+    record('11. a close that did NOT happen leaves dispatch-* labels alone', () => {
+      const id = createBead(sandbox, 'Open labelled', 'task');
+      runBd(['update', id, '--add-label', 'dispatch-human'], { cwd: sandbox });
+      runCleanupHook(`bd close ${id}`, sandbox);
+      assert.deepStrictEqual(labelsOf(sandbox, id), ['dispatch-human']);
+    });
+
+    record("12. retiring a closed Bead's workspace clears its git_* metadata", () => {
+      const id = createBead(sandbox, 'Retire clears metadata', 'task');
+      claim(sandbox, id, 'session-i');
+      assert.ok(metadataOf(sandbox, id).git_worktree_path, 'precondition: claim recorded the worktree');
+      git(['-C', sandbox, 'merge', '--no-edit', '-q', `bead/${id}`]);
+      runBd(['close', id, '--reason=done'], { cwd: sandbox });
+      runCleanupHook(`bd close ${id}`, sandbox);
+
+      const { retireWorkspaces } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
+      const result = retireWorkspaces(sandbox, { execute: true });
+      assert.ok(result.retired.find((r) => r.beadId === id), JSON.stringify(result.skipped));
+      const gitKeys = Object.keys(metadataOf(sandbox, id)).filter((k) => k.startsWith('git_'));
+      assert.deepStrictEqual(gitKeys, []);
     });
   } finally {
     teardown();

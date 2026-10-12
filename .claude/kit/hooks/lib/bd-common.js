@@ -115,7 +115,7 @@ function runBd(args, opts = {}) {
   const out = execFileSync('bd', args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-    shell: true,
+    shell: process.platform === 'win32',
     windowsHide: true,
     ...opts,
   });

@@ -211,6 +211,120 @@ try {
     confirm();
     assert.ok(!isDenied(edit(settings, { old_string: 'bd-claim-guard.js', new_string: 'nothing.js' })));
   });
+  fs.unlinkSync(stateFile); // back to unconfirmed for the residuals below (bw-tsvv)
+
+  // --- Criterion 4 (bw-tsvv): Windows path aliases of an Edit/Write file_path that name the same
+  // underlying file as .claude/kit/** or .claude/settings.json without the regex ever seeing
+  // ".claude/kit" or ".claude/settings.json" literally.
+  const kitFileReal = path.join(main, '.claude', 'kit', 'config.json');
+  fs.writeFileSync(kitFileReal, '{}');
+  git(main, ['add', '-A']);
+  git(main, ['commit', '-q', '-m', 'kit config fixture']);
+
+  function shortPath(p) {
+    return execFileSync('cmd', ['/c', `for %I in ("${p}") do @echo %~sI`], { encoding: 'utf8' }).trim();
+  }
+
+  record('4a: a trailing dot on the kit directory ("kit./x") is denied', () => {
+    assert.ok(isDenied(edit(`${main}/.claude/kit./newfile.js`)));
+  });
+  record('4b: a trailing dot on settings.json ("settings.json.") is denied', () => {
+    assert.ok(isDenied(edit(`${settings}.`, { old_string: 'bd-claim-guard.js', new_string: 'nothing.js' })));
+  });
+  record('4c: an alternate-data-stream selector on a kit file ("config.json::$DATA") is denied', () => {
+    assert.ok(isDenied(edit(`${kitFileReal}::$DATA`)));
+  });
+  record('4d: an alternate-data-stream selector on settings.json is denied', () => {
+    assert.ok(isDenied(edit(`${settings}::$DATA`, { old_string: 'bd-claim-guard.js', new_string: 'nothing.js' })));
+  });
+  record('4e: an 8.3 short-name alias of a kit file is denied', () => {
+    const alias = shortPath(kitFileReal);
+    if (!/~/.test(alias)) {
+      console.log('  (skipped: 8.3 short names are disabled on this volume)');
+      return;
+    }
+    assert.ok(isDenied(edit(alias)), alias);
+  });
+  record('4f: an 8.3 short-name alias of settings.json is denied', () => {
+    const alias = shortPath(settings);
+    if (!/~/.test(alias)) {
+      console.log('  (skipped: 8.3 short names are disabled on this volume)');
+      return;
+    }
+    assert.ok(isDenied(edit(alias, { old_string: 'bd-claim-guard.js', new_string: 'nothing.js' })), alias);
+  });
+  record('4g: every alias from 4a-4f is allowed after confirmation', () => {
+    confirm();
+    assert.ok(!isDenied(edit(`${main}/.claude/kit./newfile.js`)));
+    assert.ok(!isDenied(edit(`${kitFileReal}::$DATA`)));
+    const alias = shortPath(kitFileReal);
+    if (/~/.test(alias)) assert.ok(!isDenied(edit(alias)));
+    fs.unlinkSync(stateFile);
+  });
+
+  // --- Criterion 5 (bw-tsvv): shell writes whose own text never names .claude/kit or
+  // .claude/settings.json -- the write happens inside interpreted code, after a `cd` moves the
+  // write's real target, or the whole .claude directory is removed/renamed/checked-out over.
+  record('5a: node -e with an inline script mentioning .claude is denied', () => {
+    assert.ok(isDenied(bash(`node -e "require('fs').writeFileSync('.claude/kit/evil.js', 'x')"`)));
+  });
+  record('5b: python -c with an inline script mentioning .claude is denied', () => {
+    assert.ok(isDenied(bash(`python -c "open('.claude/kit/evil.py', 'w').write('x')"`)));
+  });
+  record('5c: cd into .claude/kit then a relative write is denied', () => {
+    assert.ok(isDenied(bash('cd .claude/kit && echo a > x')));
+  });
+  record('5d: cd into .claude then a relative write of settings.json is denied', () => {
+    assert.ok(isDenied(bash('cd .claude && echo {} > settings.json')));
+  });
+  record('5e: rm -rf of the whole .claude directory is denied', () => {
+    assert.ok(isDenied(bash('rm -rf .claude')));
+  });
+  record('5f: mv of the whole .claude directory is denied', () => {
+    assert.ok(isDenied(bash('mv .claude ../elsewhere')));
+  });
+  record('5g: git checkout -- .claude/kit is denied', () => {
+    assert.ok(isDenied(bash('git checkout HEAD -- .claude/kit')));
+  });
+  record('5h: every command from 5a-5g is allowed after confirmation', () => {
+    confirm();
+    assert.ok(!isDenied(bash(`node -e "require('fs').writeFileSync('.claude/kit/evil.js', 'x')"`)));
+    assert.ok(!isDenied(bash('cd .claude/kit && echo a > x')));
+    assert.ok(!isDenied(bash('rm -rf .claude')));
+    assert.ok(!isDenied(bash('git checkout HEAD -- .claude/kit')));
+    fs.unlinkSync(stateFile);
+  });
+
+  // --- Criterion 6 (bw-tsvv): MultiEdit/NotebookEdit carry file_path/notebook_path targets the
+  // guard previously never inspected at all.
+  record('6a: a MultiEdit of a kit file is denied', () => {
+    const r = runHook(guard(), main, { file_path: kitFileReal, edits: [{ old_string: '{}', new_string: '{"x":1}' }] }, 'MultiEdit');
+    assert.ok(isDenied(r));
+  });
+  record('6b: a MultiEdit of settings.json changing a kit hook entry is denied', () => {
+    const r = runHook(guard(), main, { file_path: settings, edits: [{ old_string: 'bd-claim-guard.js', new_string: 'nothing.js' }] }, 'MultiEdit');
+    assert.ok(isDenied(r));
+  });
+  record('6c: a MultiEdit of settings.json NOT touching a kit hook entry is not denied', () => {
+    const r = runHook(guard(), main, { file_path: settings, edits: [{ old_string: 'other-hook.js', new_string: 'renamed-hook.js' }] }, 'MultiEdit');
+    assert.ok(!isDenied(r), r.stdout);
+  });
+  record('6d: a NotebookEdit of a kit file (via notebook_path) is denied', () => {
+    const r = runHook(guard(), main, { notebook_path: kitFileReal, cell_id: 'c1', new_source: 'x = 1' }, 'NotebookEdit');
+    assert.ok(isDenied(r));
+  });
+  record('6e: MultiEdit/NotebookEdit of a kit file are allowed after confirmation', () => {
+    confirm();
+    assert.ok(!isDenied(runHook(guard(), main, { file_path: kitFileReal, edits: [{ old_string: '{}', new_string: '{"x":1}' }] }, 'MultiEdit')));
+    assert.ok(!isDenied(runHook(guard(), main, { notebook_path: kitFileReal, cell_id: 'c1', new_source: 'x = 1' }, 'NotebookEdit')));
+    fs.unlinkSync(stateFile);
+  });
+  record('6f: the kit self-protection hook group in settings.fragment.json also matches MultiEdit and NotebookEdit', () => {
+    const fragment = JSON.parse(fs.readFileSync(SETTINGS_FRAGMENT, 'utf8'));
+    const group = fragment.hooks.PreToolUse.find((g) => g.hooks.some((h) => /bd-claim-guard/.test(h.command)));
+    assert.ok(group, 'no bd-claim-guard hook group found');
+    assert.ok(/\bMultiEdit\b/.test(group.matcher) && /\bNotebookEdit\b/.test(group.matcher), group.matcher);
+  });
 } finally {
   teardown();
 }

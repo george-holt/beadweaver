@@ -13,7 +13,7 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { issuesWithMetadataKey, showBead } = require('./bd-common');
+const { issuesWithMetadataKey, showBead, runBd } = require('./bd-common');
 
 class WorkspaceConflictError extends Error {}
 
@@ -217,9 +217,16 @@ function listWorktrees(repoRoot) {
  * branch? Structurally near-impossible (paths are id-derived), but cheap to
  * check and directly guards against hand-edited/corrupted metadata causing
  * two Beads to be mapped to the same workspace.
+ *
+ * `bdCwd` is deliberately a separate parameter from the target repo (which
+ * may have no Beads project of its own at all, e.g. a second repo a Bead is
+ * touching for the first time -- machineTranslate-0pdg.19): this is a `bd`
+ * query, so it must run against a directory bd can actually resolve to this
+ * Bead's own store, not against the git repo the workspace is being created
+ * in.
  */
-function findConflictingBead(beadId, worktreePath, branch, cwd) {
-  const candidates = issuesWithMetadataKey('git_worktree_path', cwd);
+function findConflictingBead(beadId, worktreePath, branch, bdCwd) {
+  const candidates = issuesWithMetadataKey('git_worktree_path', bdCwd);
   return candidates.find(
     (b) =>
       b.id !== beadId &&
@@ -243,13 +250,18 @@ function findConflictingBead(beadId, worktreePath, branch, cwd) {
  * The MAIN repo root, not --show-toplevel: a claim run with cwd inside
  * another Bead's worktree (the /bead -> /clear -> /bead loop) must not nest
  * the new workspace inside that worktree (beadweaver-6b0).
+ *
+ * `bdCwd` (default: `cwd`) is where the Bead's own `bd` queries are run from
+ * -- distinct from `cwd` when the workspace being located is for a SECOND
+ * repo the Bead is only now touching (bd-claim-guard.js's lazy multi-repo
+ * trigger), which has no Beads project of its own to query.
  */
-function locateWorkspace(beadId, cwd) {
+function locateWorkspace(beadId, cwd, bdCwd = cwd) {
   const repoRoot = resolveMainRepoRoot(cwd);
   const branch = beadBranch(beadId);
   const worktreePath = beadWorktreePath(repoRoot, beadId);
 
-  const conflict = findConflictingBead(beadId, worktreePath, branch, cwd);
+  const conflict = findConflictingBead(beadId, worktreePath, branch, bdCwd);
   if (conflict) {
     throw new WorkspaceConflictError(
       `Bead ${conflict.id} ("${conflict.title}") already owns this workspace (path or branch match). ` +
@@ -341,9 +353,11 @@ function createWorkspace(loc) {
  * callers that always want the workspace to exist afterward and have no use
  * for inspecting its state first (bd-claim.js's --with-workspace path,
  * bd-claim-guard.js's lazy on-first-edit trigger).
+ *
+ * See locateWorkspace for `bdCwd`.
  */
-function reconcileWorkspace(beadId, cwd) {
-  return createWorkspace(locateWorkspace(beadId, cwd));
+function reconcileWorkspace(beadId, cwd, bdCwd = cwd) {
+  return createWorkspace(locateWorkspace(beadId, cwd, bdCwd));
 }
 
 /* 'master' if it exists, else 'main', else null. Unlike resolveBaseRef this
@@ -404,6 +418,59 @@ function isPathInside(outer, inner) {
 }
 
 /*
+ * Unlink every symlink and directory junction under `dir` (without
+ * following any), skipping .git. `git worktree remove` follows Windows
+ * junctions and deletes the target's contents (bw-ncrj: a worker's
+ * node_modules/.vscode-test junction into the main checkout was emptied when
+ * the bead's worktree was swept), so links must be gone before it runs.
+ * Returns the unlinked paths.
+ */
+function unlinkLinksUnder(dir) {
+  const unlinked = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (ent.name === '.git') continue;
+    const p = path.join(dir, ent.name);
+    if (fs.lstatSync(p).isSymbolicLink()) {
+      try {
+        fs.unlinkSync(p);
+      } catch (_) {
+        fs.rmdirSync(p); // a junction can need rmdir; both remove only the link
+      }
+      unlinked.push(p);
+    } else if (ent.isDirectory()) {
+      unlinked.push(...unlinkLinksUnder(p));
+    }
+  }
+  return unlinked;
+}
+
+const WORKSPACE_METADATA_KEYS = ['git_repo_root', 'git_worktree_path', 'git_branch', 'git_workspaces'];
+
+/*
+ * Drop a retired bead's workspace record (bw-wcph): once the worktree and
+ * branch are gone, git_* metadata only makes views count a ghost. Only when
+ * every recorded workspace belongs to `repoRoot` -- a bead that also touched
+ * another repo keeps its record until that repo's own sweep retires it.
+ * Returns true if anything was cleared.
+ */
+function clearWorkspaceMetadata(bead, repoRoot, cwd) {
+  const entries = parseWorkspaceEntries(bead);
+  const target = normalizePath(repoRoot);
+  if (entries.some((e) => e.repoRoot && normalizePath(e.repoRoot) !== target)) return false;
+  const meta = bead.metadata || {};
+  const keys = WORKSPACE_METADATA_KEYS.filter((k) => meta[k] !== undefined);
+  if (keys.length === 0) return false;
+  runBd(['update', bead.id, ...keys.flatMap((k) => ['--unset-metadata', k]), '-C', cwd]);
+  return true;
+}
+
+/* `git worktree remove`, after unlinking links so removal cannot delete through them. */
+function removeWorktree(repoRoot, worktreePath) {
+  if (fs.existsSync(worktreePath)) unlinkLinksUnder(worktreePath);
+  git(['-C', repoRoot, 'worktree', 'remove', worktreePath]);
+}
+
+/*
  * Retirement counterpart to reconcileWorkspace: bead-owned worktrees (paths
  * under .beads/worktrees, branches under bead/*) eligible to have their
  * worktree and branch removed. Eligible means ALL of: the bead is closed;
@@ -458,7 +525,7 @@ function retireWorkspaces(cwd, { execute = false } = {}) {
 
   for (const wt of candidates) {
     const beadId = wt.branch.slice('bead/'.length);
-    const entry = { beadId, path: wt.path, branch: wt.branch };
+    const entry = { beadId, path: wt.path, branch: wt.branch, kind: 'worktree' };
 
     if (isPathInside(wt.path, cwd)) {
       skipped.push({ ...entry, reason: 'this is the current worktree' });
@@ -521,15 +588,194 @@ function retireWorkspaces(cwd, { execute = false } = {}) {
     }
 
     try {
-      git(['-C', repoRoot, 'worktree', 'remove', wt.path]);
+      removeWorktree(repoRoot, wt.path);
       git(['-C', repoRoot, 'branch', '-D', wt.branch]);
       retired.push({ ...entry, ancestorOf: baseRef, action: 'retired' });
+      try {
+        clearWorkspaceMetadata(bead, repoRoot, cwd);
+      } catch (e) {
+        skipped.push({ ...entry, reason: `retired, but clearing git_* metadata failed: ${e.message}` });
+      }
     } catch (e) {
-      skipped.push({ ...entry, reason: `retirement failed: ${e.message}` });
+      skipped.push({ ...entry, failed: true, reason: `retirement failed: ${e.message}` });
     }
   }
 
+  sweepLitter({ cwd, repoRoot, baseRef, worktreesDir, execute, retired, skipped });
+
   return { repoRoot, baseRef, retired, skipped, executed: execute };
+}
+
+function lookUpBead(beadId, cwd) {
+  try {
+    return { bead: showBead(beadId, cwd) };
+  } catch (e) {
+    return { error: `could not look up bead ${beadId}: ${e.message}` };
+  }
+}
+
+/* Is `branch` safely merged into baseRef -- an ancestor, or its bead's recorded merged_commit is? */
+function isBranchMerged(repoRoot, branch, bead, baseRef) {
+  return isAncestorStrict(repoRoot, branch, baseRef) || isRecordedMergeCommitOn(repoRoot, bead, baseRef);
+}
+
+/* Closed beads (any key of WORKSPACE_METADATA_KEYS set), deduplicated by id. */
+function closedBeadsWithWorkspaceRecord(cwd) {
+  const byId = new Map();
+  for (const key of WORKSPACE_METADATA_KEYS) {
+    const { out } = runBd(['list', '--status', 'closed', '--has-metadata-key', key, '-n', '0', '--json', '-C', cwd]);
+    for (const b of JSON.parse(out || '[]')) byId.set(b.id, b);
+  }
+  return [...byId.values()];
+}
+
+/*
+ * What retiring the registered worktrees leaves behind (bw-wcph), each step
+ * reported in the same retired/skipped lists with a `kind`:
+ *   directory -- a directory under .beads/worktrees git no longer registers (a
+ *                removal that died half way, e.g. on a locked Windows file);
+ *                empty ones always go, others only for a closed bead whose
+ *                branch, if it still exists, is merged. Links are unlinked
+ *                first, never followed (bw-ncrj).
+ *   branch    -- a bead/* branch checked out nowhere, of a closed bead, merged.
+ *   metadata  -- a closed bead's git_* record of a workspace that no longer
+ *                exists, cleared so views stop counting a ghost.
+ * Unlike the registered pass this does not look at claude_session_id: an
+ * unregistered directory or an unattached branch has no live session standing
+ * in it, and a closed bead's stale tag would otherwise keep litter forever.
+ * Each pass is a retry of the previous sweep's failures, since the sweep runs
+ * on every claim.
+ */
+function sweepLitter({ cwd, repoRoot, baseRef, worktreesDir, execute, retired, skipped }) {
+  const done = (entry, extra) => retired.push({ ...entry, ancestorOf: baseRef, action: execute ? 'retired' : 'would-retire', ...extra });
+  const skip = (entry, reason, failed) => skipped.push({ ...entry, reason, ...(failed ? { failed: true } : {}) });
+  const registered = new Set(listWorktrees(repoRoot).map((w) => w.path && normalizePath(w.path)));
+
+  let names = [];
+  try {
+    names = fs.readdirSync(worktreesDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  } catch {
+    // no worktrees directory: nothing to find
+  }
+  for (const beadId of names) {
+    const dir = path.join(worktreesDir, beadId).replace(/\\/g, '/');
+    if (registered.has(normalizePath(dir))) continue;
+    const branch = beadBranch(beadId);
+    const entry = { beadId, path: dir, branch, kind: 'directory' };
+    if (isPathInside(dir, cwd)) {
+      skip(entry, 'this is the current worktree');
+      continue;
+    }
+    const empty = fs.readdirSync(dir).length === 0;
+    const hasBranch = branchExists(repoRoot, branch);
+    if (!empty) {
+      const { bead, error } = lookUpBead(beadId, cwd);
+      if (error) {
+        skip(entry, error);
+        continue;
+      }
+      if (bead.status !== 'closed') {
+        skip(entry, `unregistered directory of bead ${beadId}, which is not closed (status: ${bead.status})`);
+        continue;
+      }
+      if (hasBranch) {
+        let merged;
+        try {
+          merged = isBranchMerged(repoRoot, branch, bead, baseRef);
+        } catch (e) {
+          skip(entry, e.message);
+          continue;
+        }
+        if (!merged) {
+          skip(entry, `branch ${branch} is not an ancestor of ${baseRef}`);
+          continue;
+        }
+      }
+    }
+    if (!execute) {
+      done(entry);
+      continue;
+    }
+    try {
+      unlinkLinksUnder(dir);
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      git(['-C', repoRoot, 'worktree', 'prune']);
+      done(entry);
+    } catch (e) {
+      skip(entry, `removing the unregistered directory failed: ${e.message}`, true);
+    }
+  }
+
+  let branches = [];
+  try {
+    branches = git(['-C', repoRoot, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/bead/'])
+      .split(/\r?\n/)
+      .filter(Boolean);
+  } catch (e) {
+    skip({ beadId: null, branch: null, kind: 'branch' }, `could not list bead branches: ${e.message}`, true);
+  }
+  const attached = new Set(listWorktrees(repoRoot).map((w) => w.branch));
+  for (const branch of branches) {
+    if (attached.has(branch)) continue;
+    const beadId = branch.slice('bead/'.length);
+    const entry = { beadId, path: null, branch, kind: 'branch' };
+    const { bead, error } = lookUpBead(beadId, cwd);
+    if (error) {
+      skip(entry, error);
+      continue;
+    }
+    if (bead.status !== 'closed') {
+      skip(entry, `bead ${beadId} is not closed (status: ${bead.status})`);
+      continue;
+    }
+    let merged;
+    try {
+      merged = isBranchMerged(repoRoot, branch, bead, baseRef);
+    } catch (e) {
+      skip(entry, e.message);
+      continue;
+    }
+    if (!merged) {
+      skip(entry, `branch ${branch} is not an ancestor of ${baseRef}`);
+      continue;
+    }
+    if (!execute) {
+      done(entry);
+      continue;
+    }
+    try {
+      git(['-C', repoRoot, 'branch', '-D', branch]);
+      done(entry);
+    } catch (e) {
+      skip(entry, `deleting the branch failed: ${e.message}`, true);
+    }
+  }
+
+  const live = new Set(listWorktrees(repoRoot).map((w) => w.path && normalizePath(w.path)));
+  let closed = [];
+  try {
+    closed = closedBeadsWithWorkspaceRecord(cwd);
+  } catch (e) {
+    skip({ beadId: null, path: null, branch: null, kind: 'metadata' }, `could not list closed beads: ${e.message}`, true);
+  }
+  for (const bead of closed) {
+    const mine = findWorkspaceEntry(bead, repoRoot);
+    if (!mine) continue;
+    const gone =
+      !(mine.worktreePath && (fs.existsSync(mine.worktreePath) || live.has(normalizePath(mine.worktreePath)))) &&
+      !(mine.branch && branchExists(repoRoot, mine.branch));
+    if (!gone) continue;
+    const entry = { beadId: bead.id, path: mine.worktreePath, branch: mine.branch, kind: 'metadata' };
+    try {
+      if (!execute) {
+        if (parseWorkspaceEntries(bead).every((e) => !e.repoRoot || normalizePath(e.repoRoot) === normalizePath(repoRoot))) done(entry);
+      } else if (clearWorkspaceMetadata(bead, repoRoot, cwd)) {
+        done(entry);
+      }
+    } catch (e) {
+      skip(entry, `clearing git_* metadata failed: ${e.message}`, true);
+    }
+  }
 }
 
 module.exports = {
@@ -559,4 +805,7 @@ module.exports = {
   isWorktreeClean,
   isPathInside,
   retireWorkspaces,
+  clearWorkspaceMetadata,
+  removeWorktree,
+  unlinkLinksUnder,
 };

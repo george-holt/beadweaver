@@ -47,6 +47,29 @@ cp -rf source dest          # NOT: cp -r source dest
 - `apt-get` - use `-y` flag
 - `brew` - use `HOMEBREW_NO_AUTO_UPDATE=1` env var
 
+## Working a bead
+
+Start a bead with `/bead <id>` (a command from the in-repo kit, `.claude/commands/bead.md`) rather than by hand:
+it claims the bead, shows it, and restates the standing requirements from
+[docs/verification.md](docs/verification.md) — cite `path:line` for factual claims, read back
+every write, treat the bead's description as claims to check against the code, and stop rather
+than implement around a contradicted premise. `/clear` first if unrelated context is loaded.
+
+Bead ownership is enforced by the in-repo kit's project hooks (`.claude/kit/`, policy in [.claude/kit/POLICY.md](.claude/kit/POLICY.md); source `kit/`): claim with
+`node .claude/kit/hooks/bd-claim.js <id>`; work only in the worktree it reports; release
+interrupted work with `node .claude/kit/hooks/bd-session-release.js <id> --done=... --remaining=...
+--verification=... --blocker=...`; abandon a bead whose premise is contradicted before any work
+with `node .claude/kit/hooks/bd-abandon.js <id> --reason="..."`. A bead may close only after its
+branch is merged into `main` and its worktree is clean (`bd-close-guard.js` denies otherwise).
+
+Put verification evidence in the close reason — commands run and their counts, not "tests pass".
+A central decision (binds future work, has a reason not recoverable from the code or spec, and a
+capable agent could plausibly undo it without that reason) goes in the decision log, per
+[.claude/kit/DECISIONS.md](.claude/kit/DECISIONS.md)'s test, Kinds and entry format — load only
+what the bead touches with `node .claude/kit/scripts/decision-context.js <files>`. Local
+rationale and findings expensive to rediscover go in the spec page's own "Why" instead; update
+the spec page in `docs/design/` in the same bead as the code it describes.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:6cd5cc61 -->
 ## Beads Issue Tracker
 

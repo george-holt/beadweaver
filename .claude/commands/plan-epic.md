@@ -56,6 +56,28 @@ an omission is not.
 Propose the child beads. For each: title, one-paragraph description, **its
 own file footprint**, and acceptance criteria.
 
+**Every acceptance criterion names the command, test or harness scenario that
+checks it** (e.g. `npm test -- --grep "..."`, a `bd` query and its expected
+output, a named harness scenario). A dispatched session works with no human at
+the keyboard and cannot click, so a criterion like "in a real window ..." or
+"a human clicks ..." is not checkable by it. Such wording is allowed **only**
+on a criterion that starts with `[review]` (a prefix, after the number). If a
+criterion cannot name its check, rewrite it until it can, or mark it `[review]`.
+
+**`[review]` means a human JUDGES the result, not that a human drives the run.**
+A `[review]` criterion is one only a human can judge (watch a recording, approve
+a result). It may sit on **any bead whose session can produce the evidence by a
+named command before merge**, and it is **judged at Merge**: the human's Merge
+is the approval. Producing the run, the screenshots and the recording is
+scripted work the bead's session does itself, by a **named command** (an npm
+script in the style of `npm run demo:ask` / `npm run demo:capture`, which
+drive a real VS Code instance and screenshot it). Write the criterion as
+"N. [review] `<command>` produces <artifact>; a human judges <what>". A check
+that is possible only after release goes on the epic (Step 4), not a child
+bead. Never word it so the session must sit at a window ("a human has viewed
+it in a real window") -- that reads as "the session cannot do this" and gets
+the bead released.
+
 Then two checks, both reported:
 
 **1. Ordering — `blocks` edges for correctness constraints only.**
@@ -100,6 +122,13 @@ Demo-artifact rule: EXEMPT -- <reason>.
 
 so a human closing the epic later sees why no demo bead exists rather than
 assuming one was forgotten.
+
+## Decisions for this epic
+
+Read `.claude/kit/DECISIONS.md` (source `kit/DECISIONS.md`). Apply its test and Kind list to
+the epic and propose the epic's central decisions, in its entry format, to be written with the
+epic. Usually a few, often none. Child beads do not write decisions; they stop and ask. The
+epic's close reconciles the entries.
 
 ## Step 5 — Cross-epic dependencies: ask about shape first
 

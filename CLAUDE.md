@@ -126,8 +126,12 @@ with `node .claude/kit/hooks/bd-abandon.js <id> --reason="..."`. A bead may clos
 branch is merged into `main` and its worktree is clean (`bd-close-guard.js` denies otherwise).
 
 Put verification evidence in the close reason — commands run and their counts, not "tests pass".
-Record architectural decisions in `docs/decisions/`, and update the spec page in
-`docs/design/` in the same bead as the code it describes.
+A central decision (binds future work, has a reason not recoverable from the code or spec, and a
+capable agent could plausibly undo it without that reason) goes in the decision log, per
+[.claude/kit/DECISIONS.md](.claude/kit/DECISIONS.md)'s test, Kinds and entry format — load only
+what the bead touches with `node .claude/kit/scripts/decision-context.js <files>`. Local
+rationale and findings expensive to rediscover go in the spec page's own "Why" instead; update
+the spec page in `docs/design/` in the same bead as the code it describes.
 
 ## Bead ids
 

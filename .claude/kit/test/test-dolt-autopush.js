@@ -105,10 +105,24 @@ function setup() {
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
   runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ap'], { cwd: sandbox });
 
-  okCmd = path.join(sandbox, 'fake-bd-ok.cmd');
-  failCmd = path.join(sandbox, 'fake-bd-fail.cmd');
-  fs.writeFileSync(okCmd, '@echo Push complete.\r\n@exit /b 0\r\n');
-  fs.writeFileSync(failCmd, '@echo remote unreachable 1>&2\r\n@exit /b 1\r\n');
+  // The fake bd the hook shells out to (BD_EXE_OVERRIDE) has to be a real
+  // executable on whichever platform the suite runs on: a .cmd batch file on
+  // Windows, a shebang'd, +x shell script everywhere else -- a .cmd is just
+  // text to /bin/sh, and without the exec bit it fails before that even
+  // matters (bw-qbea).
+  if (process.platform === 'win32') {
+    okCmd = path.join(sandbox, 'fake-bd-ok.cmd');
+    failCmd = path.join(sandbox, 'fake-bd-fail.cmd');
+    fs.writeFileSync(okCmd, '@echo Push complete.\r\n@exit /b 0\r\n');
+    fs.writeFileSync(failCmd, '@echo remote unreachable 1>&2\r\n@exit /b 1\r\n');
+  } else {
+    okCmd = path.join(sandbox, 'fake-bd-ok.sh');
+    failCmd = path.join(sandbox, 'fake-bd-fail.sh');
+    fs.writeFileSync(okCmd, '#!/bin/sh\necho "Push complete."\nexit 0\n');
+    fs.writeFileSync(failCmd, '#!/bin/sh\necho "remote unreachable" >&2\nexit 1\n');
+    fs.chmodSync(okCmd, 0o755);
+    fs.chmodSync(failCmd, 0o755);
+  }
 
   const { out } = runBd(['where', '-C', sandbox]);
   stateFile = stateFileFor((out || '').split(/\r?\n/)[0].trim());

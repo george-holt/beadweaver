@@ -15,7 +15,11 @@
  * Usage:
  *   node bd-session-release.js <bead-id> \
  *     --done="what's done" --remaining="what's left" \
- *     --verification="what was run/checked" --blocker="why releasing now"
+ *     --verification="what was run/checked" --blocker="why releasing now" \
+ *     [--attempt="<command> exit <n>"]
+ *
+ * A --blocker that claims a capability gap ("cannot run/drive/verify", "needs a human", "real
+ * window") is refused unless --attempt is given (bw-phxb.8).
  *
  * See .claude/kit/POLICY.md, "One Bead per worker, enforced at stop".
  */
@@ -32,11 +36,24 @@ function fail(msg) {
 function parseFlags(argv) {
   const flags = {};
   for (const arg of argv) {
-    const m = /^--(done|remaining|verification|blocker)=([\s\S]*)$/.exec(arg);
+    const m = /^--(done|remaining|verification|blocker|attempt)=([\s\S]*)$/.exec(arg);
     if (m) flags[m[1]] = m[2];
   }
   return flags;
 }
+
+// bw-phxb.8: a blocker that says "I can't" (run / drive / verify) or "needs a human" is a
+// capability claim, and a claim without an attempt is how bw-phxb.5 released on "I can't drive the
+// VS Code UI" while scripts that drive it existed. Same rule as the dispatched handoff's
+// met:false attempt (bw-cemq). Deliberately a phrase list, not a judgment: a miss is cheap, a
+// false positive is answered with one --attempt.
+const CAPABILITY_CLAIM =
+  /\b(can(?:'|’)?t|cannot|can not|unable to|not able to)\s+(run|drive|verify|test|launch|start|execute|open|reach|automate|operate)\b|\bneeds?\s+a\s+human\b|\breal\s+(vs\s*code\s+)?window\b|\bneeds?\s+(a\s+)?(gui|ui|display|desktop)\b/i;
+const ATTEMPT_SHAPE = /\bexit\s+-?\d+\s*$/i;
+
+const VALIDATION_COMMANDS =
+  '`npm test` (extension-host suite), `npm run demo:capture`, `npm run demo:verify-graph` ' +
+  '(extest drives a real VS Code instance); see .claude/commands/bw-dispatch.md, "Validation you can run from this session"';
 
 function main() {
   const beadId = process.argv[2];
@@ -59,6 +76,23 @@ function main() {
         'uncommitted work, the Stop hook lets the turn end without a release and the session resumes ' +
         'owning the same Bead. Release is for work that is genuinely parked -- blocked, handed off, or ' +
         'truly done for the session -- and --blocker must name that actual reason.'
+    );
+  }
+
+  const attempt = (flags.attempt || '').trim();
+  if (attempt && !ATTEMPT_SHAPE.test(attempt)) {
+    fail(
+      `Refusing: --attempt must be "<command> exit <n>" (the last command you ran and its exit code), got "${attempt}". ` +
+        'No bd call was made.'
+    );
+  }
+  if (!attempt && CAPABILITY_CLAIM.test(flags.blocker)) {
+    fail(
+      'Refusing: --blocker claims a capability gap ("cannot run/drive/verify", "needs a human", ...) with no ' +
+        'attempt behind it. Run the tooling that exists first -- ' +
+        VALIDATION_COMMANDS +
+        ' -- then release with --attempt="<command> exit <n>". No bd call was made. A blocker that is not a ' +
+        'capability claim (e.g. waiting on the human\'s approval) needs no --attempt.'
     );
   }
 
@@ -92,7 +126,8 @@ function main() {
     `Done: ${flags.done}\n` +
     `Remaining: ${flags.remaining}\n` +
     `Verification: ${flags.verification}\n` +
-    `Blocker: ${flags.blocker}`;
+    `Blocker: ${flags.blocker}` +
+    (attempt ? `\nAttempt: ${attempt}` : '');
 
   try {
     runBd([

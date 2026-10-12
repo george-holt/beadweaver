@@ -68,10 +68,11 @@ const BATCH_FLAGS = ['-f', '--file', '--graph'];
 const hasFlag = (tokens, names) =>
   tokens.some((t) => names.some((n) => t === n || t.startsWith(`${n}=`)));
 
-/* One {id, parent} per plain `bd create` in command; id/parent null when absent. */
+/* One {id, parent} per plain `bd create` in command; id/parent null when absent.
+ * `bd create --help`/`-h` (a bare token, not inside a quoted value) mints nothing and is skipped. */
 function parseCreate(command) {
   return bdSegments(command)
-    .filter((t) => t[0] === 'create' && !hasFlag(t, BATCH_FLAGS))
+    .filter((t) => t[0] === 'create' && !hasFlag(t, BATCH_FLAGS) && !t.some((x) => x === '--help' || x === '-h'))
     .map((t) => ({ id: flagValue(t, '--id'), parent: flagValue(t, '--parent') }));
 }
 

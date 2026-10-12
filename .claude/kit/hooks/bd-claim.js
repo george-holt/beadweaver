@@ -100,6 +100,11 @@ function main() {
       const list = sweep.retired.map((r) => `${r.beadId} (${r.branch})`).join(', ');
       sweepMsg = `\nRetired ${sweep.retired.length} finished workspace(s): ${list}.`;
     }
+    // Routine skips (open bead, current worktree) stay quiet; a removal git or
+    // the OS refused is the thing a human must hear about (bw-wcph).
+    for (const f of sweep.skipped.filter((s) => s.failed)) {
+      sweepMsg += `\nSweep FAILED for ${f.beadId} (${f.kind}): ${f.reason}`;
+    }
   } catch (e) {
     sweepMsg = `\nWorkspace retirement sweep failed non-fatally: ${e.message}`;
   }
