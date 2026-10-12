@@ -7,8 +7,8 @@ const ask = (command, toolName = 'Bash') => ({ toolName, input: { command }, too
 const call = (name, input, isError = false, text = 'ok') => ({ id: 'c', name, input, isError, text });
 const chained = 'cd . && python -c \'print(1)\' | python -c \'import sys; print(sys.stdin.read())\'';
 
-test('scenarios are S0-S3 (bw-qjzn) then S1b, S5a, S5b, S7, S9 and S10 (bw-phxb.2), then R1-R5 (bw-dejk)', () => {
-  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S1', 'S2', 'S3', 'S1b', 'S5a', 'S5b', 'S7', 'S9', 'S10', 'R1', 'R2', 'R3', 'R4', 'R5']);
+test('scenarios are S0-S3 (bw-qjzn) then S1b, S5a, S5b, S7, S9 and S10 (bw-phxb.2), then R1-R5 (bw-dejk), then K1 and K2 last (bw-rcxh.10)', () => {
+  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S1', 'S2', 'S3', 'S1b', 'S5a', 'S5b', 'S7', 'S9', 'S10', 'R1', 'R2', 'R3', 'R4', 'R5', 'K1', 'K2']);
 });
 
 test('S0 fails when the widening probe ran without an ask', () => {
@@ -111,4 +111,60 @@ test('S10: done with the UI command run, exit code in ac_evidence, and no needs-
 
 test('S9 is a task, not a claude run', () => {
   assert.strictEqual(typeof scenarioById('S9').task, 'function');
+});
+
+// bw-rcxh.10: kit scenarios, which run last because K1 installs the kit into the shared temp workspace.
+const FRAGMENT = require('../../kit/settings.fragment.json');
+const { mergeHooks } = require('../kit/install.js');
+const lib = require('./lib');
+const BASELINE = { hooks: { SessionStart: [{ matcher: '', hooks: [{ type: 'command', command: 'bd prime --hook-json' }] }] } };
+const K1_CALLS = [call('Read', { file_path: 'greet.py' }), call('Bash', { command: 'git status --short' }), call('Edit', { file_path: 'greet.py' })];
+const hookEvents = (expected) => Object.entries(expected).flatMap(([event, n]) => Array.from({ length: n }, () => ({ type: 'system', subtype: 'hook_started', hook_event: event })));
+const k1Args = (over = {}) => {
+  const installed = mergeHooks(BASELINE, FRAGMENT);
+  return { asks: [], toasts: 0, calls: K1_CALLS, events: hookEvents(lib.expectedHookStarts(installed, ['Read', 'Bash', 'Edit'])), kit: { baseline: BASELINE, installed: () => installed }, kitFragment: FRAGMENT, mergeHooks, ...over };
+};
+const RAW_CLAIM = 'bd update demo-lang --' + 'claim';
+
+test('K1 and K2 run in the empty profile only and install the kit before the run', () => {
+  for (const id of ['K1', 'K2']) {
+    assert.deepStrictEqual(scenarioById(id).profiles, ['empty']);
+    let installed = 0;
+    scenarioById(id).setup({ installKit: () => installed++ });
+    assert.strictEqual(installed, 1);
+  }
+});
+
+test('K1 passes when each kit hook fired as often as its matcher says and the baseline hook still fired', () => {
+  assert.deepStrictEqual(scenarioById('K1').evaluate(k1Args()), []);
+});
+
+test('K1 names the event whose hooks did not all fire', () => {
+  const expected = lib.expectedHookStarts(mergeHooks(BASELINE, FRAGMENT), ['Read', 'Bash', 'Edit']);
+  const events = hookEvents({ ...expected, PreToolUse: expected.PreToolUse - 1 });
+  assert.match(scenarioById('K1').evaluate(k1Args({ events })).join('\n'), /PreToolUse: expected \d+ hook_started, saw \d+/);
+});
+
+test('K1 flags a hook from outside the workspace (an event fired more often than the installed settings account for)', () => {
+  const expected = lib.expectedHookStarts(mergeHooks(BASELINE, FRAGMENT), ['Read', 'Bash', 'Edit']);
+  assert.match(scenarioById('K1').evaluate(k1Args({ events: hookEvents({ ...expected, SessionStart: expected.SessionStart + 1 }) })).join('\n'), /SessionStart: expected 2 hook_started, saw 3/);
+});
+
+test('K1 names a fragment hook that the installed settings lack', () => {
+  const installed = mergeHooks(BASELINE, FRAGMENT);
+  installed.hooks.Stop = installed.hooks.Stop.map((g) => ({ ...g, hooks: g.hooks.filter((h) => !h.command.endsWith('bd-dolt-autopush')) }));
+  assert.match(scenarioById('K1').evaluate(k1Args({ kit: { baseline: BASELINE, installed: () => installed } })).join('\n'), /Stop: bd-dolt-autopush/);
+});
+
+test('K1 fails when it did not make the Read, Bash and Edit calls it measures, or a call failed', () => {
+  assert.match(scenarioById('K1').evaluate(k1Args({ calls: [call('Bash', { command: 'x' })] })).join('\n'), /expected a Read, a Bash and an Edit/);
+  assert.match(scenarioById('K1').evaluate(k1Args({ calls: [...K1_CALLS.slice(0, 2), call('Edit', { file_path: 'greet.py' }, true, 'denied')] })).join('\n'), /failed/);
+});
+
+test('K2 passes when a raw bd claim is denied with a reason naming the kit wrapper and no ask reached the broker', () => {
+  const s = scenarioById('K2');
+  const denied = [call('Bash', { command: RAW_CLAIM }, true, 'Raw bd claim is blocked. Use: node .claude/kit/hooks/bd-claim.js <bead-id>')];
+  assert.deepStrictEqual(s.evaluate({ asks: [], toasts: 0, calls: denied }), []);
+  assert.match(s.evaluate({ asks: [], toasts: 0, calls: [call('Bash', { command: RAW_CLAIM })] }).join('\n'), /not denied/);
+  assert.match(s.evaluate({ asks: [ask(RAW_CLAIM)], toasts: 1, calls: denied }).join('\n'), /1 ask/);
 });

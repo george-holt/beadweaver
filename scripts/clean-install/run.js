@@ -25,15 +25,17 @@ const { parseEvents, toolCalls, wereParallel, initOf, diffRuns } = require('./li
 const { SCENARIOS } = require('./scenarios');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { acquire, lockPath } = require('../demo-lock.js');
+const { installKit, mergeHooks } = require('../kit/install.js');
 const { createDemoWorkspace } = require('../demo-workspace.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const fwd = (p) => p.replace(/\\/g, '/');
 const BEAD = 'demo-shout';
+const KIT_DIR = path.join(ROOT, 'kit');
 const TIMEOUT_MS = 240000;
 
 function parseArgs(argv) {
-  const a = { demo: undefined, scenarios: SCENARIOS.map((s) => s.id), model: 'haiku', out: undefined, compile: true, keep: false, control: false, auto: false };
+  const a = { demo: undefined, scenarios: SCENARIOS.map((s) => s.id), model: 'haiku', out: undefined, compile: true, keep: false, control: false, auto: false, kit: KIT_DIR };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--demo') a.demo = path.resolve(argv[++i]);
@@ -44,6 +46,7 @@ function parseArgs(argv) {
     else if (k === '--keep') a.keep = true;
     else if (k === '--control-no-isolation') a.control = true;
     else if (k === '--auto') a.auto = true;
+    else if (k === '--kit') a.kit = path.resolve(argv[++i]);
     else throw new Error(`unknown argument ${k}`);
   }
   return a;
@@ -88,9 +91,23 @@ function childEnv(configDir) {
 }
 
 /** The pieces of setup scenarios share, bound to one workspace copy. */
-function setupHelpers(ws, handoffScript) {
+function setupHelpers(ws, handoffScript, args) {
+  // What a kit scenario's evaluate needs afterwards: the workspace's settings as they were before the install.
+  const kit = { baseline: {}, installed: () => JSON.parse(fs.readFileSync(path.join(ws.root, '.claude', 'settings.json'), 'utf8')) };
   return {
     handoffScript,
+    kit,
+    /**
+     * Installs the kit (args.kit: this checkout's kit/, or another directory to show the check can fail) into the copy's root with
+     * the config this repo uses, in this process, so only the temp copy is written (bw-rcxh.10). Idempotent: a later kit scenario
+     * reinstalls over it. Kit scenarios are appended last in scenarios.js so no other scenario runs with the kit installed.
+     */
+    installKit() {
+      const file = path.join(ws.root, '.claude', 'settings.json');
+      kit.baseline = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+      installKit(args.kit, ws.root);
+      fs.copyFileSync(path.join(ROOT, '.claude', 'kit', 'config.json'), path.join(ws.root, '.claude', 'kit', 'config.json'));
+    },
     /** The merge gate wired as beadweaver's own .claude/settings.json wires it, plus the files it needs, in the copy's root. */
     installMergeGate() {
       fs.mkdirSync(path.join(ws.root, 'scripts', 'dispatch'), { recursive: true });
@@ -151,7 +168,8 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   const sessionId = crypto.randomUUID();
   const cwd = scenario.cwd === 'bead' ? ws.worktree : ws.root;
   const handoffScript = fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js'));
-  if (scenario.setup) scenario.setup(setupHelpers(ws, handoffScript));
+  const helpers = setupHelpers(ws, handoffScript, args);
+  if (scenario.setup) scenario.setup(helpers);
   const prompt = typeof scenario.prompt === 'function' ? scenario.prompt({ handoffScript }) : scenario.prompt;
   if (scenario.cwd === 'bead') {
     // What the launcher records before a session starts, so the claim guard knows whose worktree this is (bw-qwbh).
@@ -206,7 +224,7 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   else if (done.is_error) mismatches.push(`session ended in error: ${String(done.result).slice(0, 200)}`);
   else {
     const bead = scenario.bead ? JSON.parse(sh('bd', ['show', scenario.bead, '--json'], ws.root))[0].metadata || {} : undefined;
-    mismatches.push(...scenario.evaluate({ asks, toasts, calls, bead }));
+    mismatches.push(...scenario.evaluate({ asks, toasts, calls, bead, events, kit: helpers.kit, kitFragment: JSON.parse(fs.readFileSync(path.join(ROOT, 'kit', 'settings.fragment.json'), 'utf8')), mergeHooks }));
   }
   fs.writeFileSync(path.join(args.out, `${scenario.id}-${profile.name}.jsonl`), r.stdout);
   return { scenario, profile: profile.name, sessionId, events, asks: asks.length, toasts, calls: calls.length, ms: Date.now() - started, cost: done ? done.total_cost_usd : undefined, mismatches, parallel: wereParallel(events) };

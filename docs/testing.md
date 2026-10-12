@@ -368,6 +368,28 @@ mismatch. Scenarios S0-S3 are in `scripts/clean-install/scenarios.js`; add the d
 Re-run it on a Claude Code upgrade. It needs `claude` signed in, uses `--model haiku` (a few cents) and leaves `bw-demo`
 untouched. `--control-no-isolation` must fail. Unit tests: `node --test scripts/clean-install/lib.test.js scripts/clean-install/scenarios.test.js`.
 
+### Verifying a kit change (K1, K2; bw-rcxh.10)
+
+A change to `kit/` (hooks, `settings.fragment.json`, the installer) is verified with
+`node scripts/clean-install/run.js --scenarios K1,K2`, never by installing into `bw-demo`, `jastudy` or another real repo: that
+writes into a repo the bead does not own and needs a human yes to commit. The scenarios install the kit into the run's temp
+workspace copy in-process (`installKit` in `run.js`, with this repo's `kit/config.json`), so only temp files are written, and run
+in the empty profile only.
+
+- **K1**: a Read, a Bash and an Edit call. Passes when each event's `hook_started` count equals what the workspace's own hooks
+  (the fixture's `bd prime`) plus `kit/settings.fragment.json` predict for those tool names (`expectedHookStarts`, matchers
+  fully anchored), and every fragment hook is registered in the installed settings (`missingKitHooks` names the event and
+  script). An extra hook, such as one from the user's profile, fails it too. First run: SessionStart 2, PreToolUse 7,
+  PostToolUse 1, Stop 2, all as predicted.
+- **K2**: a raw `bd` claim command is denied by the installed claim guard, with a reason naming `bd-claim.js`, and no ask
+  reaches the broker.
+- **`--kit <dir>`** installs a different kit directory, while the expectation still comes from this checkout's `kit/`. It is the
+  negative control: a copy with `bd-dolt-autopush` removed from the Stop group fails K1 with
+  `installed settings lack Stop: bd-dolt-autopush` and `Stop: expected 2 hook_started, saw 1`.
+
+Run it from the bead's worktree so `kit/` is the bead's. K1 installs into the shared workspace copy, so kit scenarios stay last
+in `scenarios.js`. Needs `claude` signed in and costs a few cents of `--model haiku`.
+
 ## Gas City: a scratch city in WSL (`scripts/gas/`)
 
 Reproducible version of the bw-nfjx manual setup ([spikes/gas-install-findings.md](spikes/gas-install-findings.md); bw-gesb.2).

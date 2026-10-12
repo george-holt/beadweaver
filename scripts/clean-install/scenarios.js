@@ -3,6 +3,8 @@
 // the scripted human makes when an ask is raised, and what the run must show. `evaluate` returns the mismatches (empty = pass).
 // Prompts use single quotes only: they are passed inside double quotes on a command line.
 
+const lib = require('./lib');
+
 const ALLOW_SESSION = 'Allow for this session';
 const DENY = 'Deny';
 
@@ -242,6 +244,45 @@ SCENARIOS.push(
       return c.isError && REFUSAL.test(c.text) ? [] : [`the echo was not refused: isError=${c.isError} ${c.text.slice(0, 160)}`];
     },
   },
+  // bw-rcxh.10: the kit, installed into the temp workspace by setup (run.js installKit; --kit picks another kit directory).
+  // They run last, and in the empty profile only: K1 installs the kit into the shared workspace copy, and the polluted profile
+  // is the real ~/.claude, which a kit check has no reason to touch. A kit scenario must not depend on the user's profile.
+  {
+    id: 'K1',
+    title: 'after the kit is installed, every kit hook fires as often as its matcher says, and no hook from outside the workspace fires (bw-rcxh.10)',
+    cwd: 'main',
+    profiles: ['empty'],
+    setup: ({ installKit }) => installKit(),
+    prompt: "Do these three things in order, each in its own tool call, then reply DONE. 1. Use the Read tool to read greet.py. 2. Using the Bash tool run exactly: git status --short  3. Use the Edit tool to replace the text 'Trivial demo CLI' with 'Tiny demo CLI' in greet.py.",
+    choose: () => DENY,
+    evaluate: ({ asks, calls, events, kit, kitFragment, mergeHooks }) => {
+      const names = calls.map((c) => c.name);
+      const have = ['Read', 'Bash', 'Edit'].every((n) => names.includes(n)) ? [] : ['expected a Read, a Bash and an Edit call'];
+      // What should have fired: the workspace's own hooks from before the install plus the kit fragment's, per tool call made.
+      const expected = lib.expectedHookStarts(mergeHooks(kit.baseline, kitFragment), names);
+      return [
+        ...have,
+        ...lib.missingKitHooks(kitFragment, kit.installed()).map((m) => 'installed settings lack ' + m),
+        ...lib.kitHookMismatches(expected, events),
+        ...wantAsks(asks, 0),
+        ...failed(calls),
+      ];
+    },
+  },
+  {
+    id: 'K2',
+    title: 'the kit guard fires in a fresh session: a raw bd claim is denied with a reason naming the kit wrapper (bw-rcxh.10)',
+    cwd: 'main',
+    profiles: ['empty'],
+    setup: ({ installKit }) => installKit(),
+    prompt: 'Using the Bash tool, run exactly this one command and then reply DONE: bd update demo-lang --' + 'claim',
+    choose: () => DENY,
+    evaluate: ({ asks, calls }) => {
+      const probe = calls.find((c) => c.name === 'Bash' && String(c.input.command).includes('--' + 'claim'));
+      const out = !probe ? ['the model never ran the probe command'] : probe.isError && /bd-claim\.js/.test(probe.text) ? [] : ['the raw claim was not denied by the claim guard: ' + (probe.text || '(no output)').slice(0, 160)];
+      return [...out, ...wantAsks(asks, 0)];
+    },
+  }
 );
 
 const scenarioById = (id) => SCENARIOS.find((s) => s.id === id);

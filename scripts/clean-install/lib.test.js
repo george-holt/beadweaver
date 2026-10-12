@@ -67,3 +67,46 @@ test('wereParallel is true when two tool_use blocks share one assistant message 
   assert.strictEqual(lib.wereParallel([use('m1', 'a'), use('m1', 'b')]), true);
   assert.strictEqual(lib.wereParallel([use('m1', 'a'), use('m2', 'b')]), false);
 });
+
+// bw-rcxh.10: the kit's hooks, expected from the settings a workspace holds and checked against a run's hook events.
+const KIT_CMD = (name) => `node "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js" ${name}`;
+const group = (matcher, ...names) => ({ matcher, hooks: names.map((n) => ({ type: 'command', command: KIT_CMD(n) })) });
+const SETTINGS = {
+  hooks: {
+    SessionStart: [{ matcher: '', hooks: [{ type: 'command', command: 'bd prime --hook-json' }, { type: 'command', command: KIT_CMD('bd-session-recover') }] }],
+    PreToolUse: [group('Bash|PowerShell|Edit', 'bd-claim-guard', 'bd-store-guard'), group('Edit|Write', 'bd-repo-guard')],
+    PostToolUse: [group('Bash|PowerShell', 'bd-close-cleanup')],
+    Stop: [group('', 'bd-stop-guard', 'bd-dolt-autopush')],
+  },
+};
+
+test('expectedHookStarts counts, per event, the hooks whose matcher fits each tool call and every session-level hook', () => {
+  const expected = lib.expectedHookStarts(SETTINGS, ['Read', 'Bash', 'Edit']);
+  assert.deepStrictEqual(expected, { SessionStart: 2, PreToolUse: 5, PostToolUse: 1, Stop: 2 });
+});
+
+test('expectedHookStarts anchors a matcher: Edit does not match MultiEdit', () => {
+  const expected = lib.expectedHookStarts({ hooks: { PreToolUse: [group('Edit', 'bd-claim-guard')] } }, ['MultiEdit', 'Edit']);
+  assert.deepStrictEqual(expected, { PreToolUse: 1 });
+});
+
+test('kitHookMismatches is empty when every event fired as often as expected', () => {
+  const run = [hook('SessionStart'), hook('SessionStart'), hook('PreToolUse'), hook('Stop')];
+  assert.deepStrictEqual(lib.kitHookMismatches({ SessionStart: 2, PreToolUse: 1, Stop: 1 }, run), []);
+});
+
+test('kitHookMismatches names an event that fired too few times and one that fired too often', () => {
+  const run = [hook('SessionStart'), hook('Stop'), hook('Stop'), hook('Notification')];
+  assert.deepStrictEqual(lib.kitHookMismatches({ SessionStart: 2, Stop: 1 }, run), [
+    'SessionStart: expected 2 hook_started, saw 1',
+    'Stop: expected 1 hook_started, saw 2',
+    'Notification: expected 0 hook_started, saw 1',
+  ]);
+});
+
+test('missingKitHooks names each fragment hook the installed settings lack, by event and script', () => {
+  const fragment = { hooks: { PreToolUse: [group('Bash', 'bd-claim-guard', 'bd-store-guard')], Stop: [group('', 'bd-stop-guard')] } };
+  const installed = { hooks: { PreToolUse: [group('Bash', 'bd-claim-guard')] } };
+  assert.deepStrictEqual(lib.missingKitHooks(fragment, installed), ['PreToolUse: bd-store-guard', 'Stop: bd-stop-guard']);
+  assert.deepStrictEqual(lib.missingKitHooks(fragment, fragment), []);
+});

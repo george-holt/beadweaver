@@ -85,3 +85,9 @@ edits the guard in its own worktree changes nothing that runs. `bd-claim-guard.j
 the human confirmed for this session: `node <main checkout>/.claude/kit/hooks/bd-store-guard-confirm.js "kit edit"`
 (never speculatively). Updating the kit goes through the installer after that. Tests:
 `node kit/test/test-kit-protection.js`.
+
+#### Verifying a kit change (kit maintainers, beadweaver checkout only)
+
+Verify a change to `kit/` with `node scripts/clean-install/run.js --scenarios K1,K2` (a throwaway workspace, the kit installed
+into it, a real `claude -p`, each hook's firing counted), never by installing into a real repo. See docs/testing.md,
+"Verifying a kit change".

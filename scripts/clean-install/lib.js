@@ -90,4 +90,48 @@ function diffRuns(a, b) {
   return out;
 }
 
-module.exports = { parseEvents, hookCounts, toolCalls, wereParallel, initOf, diffRuns };
+
+const hooksOf = (settings) => Object.entries((settings && settings.hooks) || {});
+
+/** A hook's script name for messages: the word after run.js in a kit command, else the whole command. */
+const hookLabel = (command) => (/run\.js"?\s+(\S+)\s*$/.exec(command) || [, command])[1];
+
+/**
+ * How many `hook_started` events each event should produce for a session that made tool calls named `toolNames`, given the
+ * settings it ran under (bw-rcxh.10). A tool event counts each hook whose matcher fully matches the tool's name (an empty
+ * matcher matches all); every other event counts all its hooks once. Events with no hooks are left out.
+ */
+function expectedHookStarts(settings, toolNames) {
+  const expected = {};
+  for (const [event, groups] of hooksOf(settings)) {
+    for (const g of groups) {
+      const n = (g.hooks || []).length;
+      const times = TOOL_HOOKS.has(event) ? toolNames.filter((t) => !g.matcher || new RegExp(`^(?:${g.matcher})$`).test(t)).length : 1;
+      if (n * times > 0) expected[event] = (expected[event] || 0) + n * times;
+    }
+  }
+  return expected;
+}
+
+/** Where a run's hook_started counts differ from `expected`, one message per event; empty = they match. */
+function kitHookMismatches(expected, events) {
+  const counts = hookCounts(events);
+  const out = [];
+  for (const event of [...Object.keys(expected), ...Object.keys(counts).filter((e) => !(e in expected))]) {
+    const [want, saw] = [expected[event] || 0, counts[event] || 0];
+    if (want !== saw) out.push(`${event}: expected ${want} hook_started, saw ${saw}`);
+  }
+  return out;
+}
+
+/** The hooks of `fragment` that `installed` settings do not register, as "<event>: <script>". */
+function missingKitHooks(fragment, installed) {
+  const out = [];
+  for (const [event, groups] of hooksOf(fragment)) {
+    const have = new Set(((installed && installed.hooks && installed.hooks[event]) || []).flatMap((g) => (g.hooks || []).map((h) => h.command)));
+    for (const g of groups) for (const h of g.hooks || []) if (!have.has(h.command)) out.push(`${event}: ${hookLabel(h.command)}`);
+  }
+  return out;
+}
+
+module.exports = { parseEvents, hookCounts, toolCalls, wereParallel, initOf, diffRuns, expectedHookStarts, kitHookMismatches, missingKitHooks };
