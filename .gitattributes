@@ -1,3 +1,16 @@
+* text=auto eol=lf
+
 *.sh text eol=lf
+
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+*.png binary
+*.gif binary
+*.mp4 binary
+*.vsix binary
+*.ico binary
+
 # Append-only decision logs: concurrent beads each add an entry at the end; keep both (bw-xxru).
 docs/decisions/*.md merge=union
