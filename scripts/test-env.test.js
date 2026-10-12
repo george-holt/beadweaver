@@ -107,15 +107,22 @@ test('the leak check fails, naming the path, when a file is written into ~/.bead
   }
 });
 
-test('the leak check fails, naming the path, for a new bw-* temp entry and for a changed ~/.gitconfig', () => {
+test('the leak check fails, naming the path, for a changed ~/.gitconfig and for a bw-* temp entry the run created', () => {
   const m = fakeMachine();
   try {
     const before = snapshotLeaks({ home: m.home, tmpRoot: m.tmp });
     const entry = path.join(m.tmp, 'bw-leaky-123');
+    const notOurs = path.join(m.tmp, 'bw-not-ours');
     fs.mkdirSync(entry);
+    fs.mkdirSync(notOurs);
     fs.mkdirSync(path.join(m.tmp, 'unrelated-dir'));
     fs.appendFileSync(path.join(m.home, '.gitconfig'), '[core]\n\tlongpaths = true\n');
-    assert.throws(() => assertNoLeaks(before, { home: m.home, tmpRoot: m.tmp }), (e) => e.message.includes(entry) && e.message.includes(path.join(m.home, '.gitconfig')) && !e.message.includes('unrelated-dir'));
+    const warnings = [];
+    assert.throws(
+      () => assertNoLeaks(before, { home: m.home, tmpRoot: m.tmp, ownWrites: [entry], warn: (s) => warnings.push(s) }),
+      (e) => e.message.includes(entry) && e.message.includes(path.join(m.home, '.gitconfig')) && !e.message.includes('unrelated-dir') && !e.message.includes(notOurs),
+    );
+    assert.ok(warnings.join('\n').includes(notOurs) && !warnings.join('\n').includes('unrelated-dir'));
   } finally {
     fs.rmSync(m.root, { recursive: true, force: true });
   }
@@ -139,4 +146,69 @@ test('cleanup reports how many bw-* scratch folders the run created inside its s
   fs.mkdirSync(path.join(t.env.TEMP, 'bw-two'));
   fs.mkdirSync(path.join(t.env.TEMP, 'other'));
   assert.strictEqual(t.cleanup(), 2);
+});
+
+// bw-snxn: the real temp dir is shared with other sessions, which create bw-* entries there all the time.
+function nodeRun(env, code) {
+  const r = require('node:child_process').spawnSync(process.execPath, ['-e', code], { env, encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
+}
+
+test('the leak check passes, warning with the path, when another process creates bw-* entries in the real temp during the run', () => {
+  const m = fakeMachine();
+  try {
+    const before = snapshotLeaks({ home: m.home, tmpRoot: m.tmp });
+    const t = createTestEnv({ base: DIRTY, tmpRoot: m.tmp });
+    const other = path.join(m.tmp, 'bw-other-session');
+    nodeRun(process.env, `require('fs').mkdirSync(${JSON.stringify(other)})`);
+    t.cleanup();
+    const warnings = [];
+    assert.doesNotThrow(() => assertNoLeaks(before, { home: m.home, tmpRoot: m.tmp, ownWrites: t.ownWrites(), warn: (s) => warnings.push(s) }));
+    assert.ok(warnings.join('\n').includes(other), warnings.join('\n'));
+  } finally {
+    fs.rmSync(m.root, { recursive: true, force: true });
+  }
+});
+
+test('the leak check still fails, naming only its own path, when the run itself writes a bw-* entry into the real temp', () => {
+  const m = fakeMachine();
+  try {
+    const before = snapshotLeaks({ home: m.home, tmpRoot: m.tmp });
+    const t = createTestEnv({ base: DIRTY, tmpRoot: m.tmp });
+    const other = path.join(m.tmp, 'bw-other-session');
+    nodeRun(process.env, `require('fs').mkdirSync(${JSON.stringify(other)})`);
+    // A sealed child that bypasses os.tmpdir() with a hard-coded path: mkdtemp, mkdir and writeFile.
+    const code = `const fs = require('fs'), p = require('path'), r = ${JSON.stringify(m.tmp)};
+      console.log(fs.mkdtempSync(p.join(r, 'bw-leaky-')));
+      fs.mkdirSync(p.join(r, 'bw-leaky-dir', 'sub'), { recursive: true });
+      fs.writeFileSync(p.join(r, 'bw-leaky-file.txt'), 'x');`;
+    const r = require('node:child_process').spawnSync(process.execPath, ['-e', code], { env: t.nodeEnv, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, r.stderr);
+    const made = r.stdout.trim();
+    t.cleanup();
+    assert.throws(
+      () => assertNoLeaks(before, { home: m.home, tmpRoot: m.tmp, ownWrites: t.ownWrites(), warn: () => {} }),
+      (e) => e.message.includes(made) && e.message.includes(path.join(m.tmp, 'bw-leaky-dir')) && e.message.includes(path.join(m.tmp, 'bw-leaky-file.txt')) && !e.message.includes(other),
+    );
+  } finally {
+    fs.rmSync(m.root, { recursive: true, force: true });
+  }
+});
+
+test('the leak hook records async and promise writes too, and nothing under the run folder', async () => {
+  const m = fakeMachine();
+  try {
+    const t = createTestEnv({ base: DIRTY, tmpRoot: m.tmp });
+    const code = `const fs = require('fs'), p = require('path'), r = ${JSON.stringify(m.tmp)};
+      fs.mkdtemp(p.join(r, 'bw-cb-'), (e, d) => { if (e) throw e; console.log(d); });
+      fs.promises.mkdtemp(p.join(r, 'bw-pr-')).then((d) => console.log(d));
+      fs.writeFileSync(p.join(require('os').tmpdir(), 'bw-inside.txt'), 'x');`;
+    const r = require('node:child_process').spawnSync(process.execPath, ['-e', code], { env: t.nodeEnv, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, r.stderr);
+    const made = r.stdout.trim().split(/\r?\n/).sort();
+    t.cleanup();
+    assert.deepStrictEqual([...t.ownWrites()].sort(), made);
+  } finally {
+    fs.rmSync(m.root, { recursive: true, force: true });
+  }
 });

@@ -41,8 +41,12 @@ suites onto fakes).
 - **Out:** HOME, USERPROFILE, APPDATA, LOCALAPPDATA, TEMP and TMP live in a per-run `bw-sealed-*` folder under the OS temp dir, so every
   `os.tmpdir()` scratch folder lands inside it; the run prints how many it held and deletes the folder (retrying: git's read-only object files
   and just-exited bd/dolt children hold directories on Windows).
-- **Leak check:** before the run it snapshots the real temp dir's `bw-*` entries, `~/.beads` and `~/.gitconfig`; after, any difference fails the
-  run and names the paths. `runTests` merges `process.env` into the VS Code child's environment, so `runTest.ts` replaces the contents of
+- **Leak check:** before the run it snapshots the real temp dir's `bw-*` entries, `~/.beads` and `~/.gitconfig`; after, any change to
+  `~/.beads` or `~/.gitconfig` fails the run and names the paths. A new `bw-*` temp entry fails it only if the run created it; the rest are
+  printed as a warning (bw-snxn). Attribution comes from [scripts/leak-hook.js](../scripts/leak-hook.js), loaded into the run's node
+  processes (the extension host from `src/test/suite/index.ts`; `node --test` and its node children through `NODE_OPTIONS`). It records
+  each `bw-*` entry they create directly in the real temp dir (`mkdtemp`, `mkdir`, `writeFile`, `appendFile`, `copyFile`, `cp`) into the run
+  folder's `leaks.log`. `runTests` merges `process.env` into the VS Code child's environment, so `runTest.ts` replaces the contents of
   `process.env` itself rather than only passing `extensionTestsEnv`.
 - Unit tests: `node --test scripts/test-env.test.js`. Kit tests build their own sandboxes and are not covered.
 
@@ -53,9 +57,11 @@ suites onto fakes).
 
 Limits, by design of the check:
 
-- **Concurrent sessions.** The real temp dir is shared, so another session's *unsealed* test run (or a dispatch verify) adds `bw-*`
-  entries while yours runs and fails your leak check with entries that are not yours. This disappears once every runner is sealed; until then
-  re-run, or compare the run's own count (printed as "N bw-* scratch folder(s) created in the run temp") with what was reported.
+- **Concurrent sessions.** The real temp dir is shared: other sessions' unsealed test runs, dispatch verifies and the installed extension
+  itself (`bw-verify-*`, `bw-land-*`, ...) add `bw-*` entries all the time. Names cannot tell them from this run's (older checkouts use the
+  same prefixes), so attribution is by which process wrote them, and unattributed entries only warn. Consequence: a `bw-*` real-temp entry
+  written by a non-node child (git, bd, dolt) or through an fs call the hook does not wrap is only a warning, not a failure. Those children
+  get the sealed `TEMP`/`TMP` too, so they would have to bypass the environment to land there.
 - **Live bead store.** Every bd session rewrites the internals of `~/.beads` (`embeddeddolt`, `dolt`, `shared-server`, `eventsData`, `backup`), so those
   directories are not compared. Everything else under `~/.beads` is compared by path, and files directly in it (`config.yaml`, ...) by size and mtime.
 

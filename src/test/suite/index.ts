@@ -12,6 +12,10 @@ import { installProcessGuard } from './processGuard';
 const DEFAULT_TEST_TIMEOUT_MS = 30000;
 
 export async function run(): Promise<void> {
+  // bw-snxn: record bw-* entries this extension host creates in the real temp dir (BW_LEAK_ROOT/BW_LEAK_LOG from
+  // scripts/test-env.js), so runTest.ts's leak check fails on them but not on other sessions' entries.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  (require('../../../scripts/leak-hook.js') as { install(): void }).install();
   // bw-qhru.3: elapsed times, slow-test heartbeat, summary and test-results/timings.json (repo root).
   const mocha = new Mocha({
     ui: 'tdd',

@@ -23,11 +23,12 @@ console.log(`running ${files.length} script test files`);
 // Sealed-off run (bw-qhru.2): allowlisted env, per-run HOME/TEMP, leak check afterwards.
 const before = snapshotLeaks();
 const sealed = createTestEnv();
-const r = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit', env: sealed.env });
+// nodeEnv preloads scripts/leak-hook.js, so bw-* entries the tests create in the real temp are attributed to them (bw-snxn).
+const r = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit', env: sealed.nodeEnv });
 console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
 let status = r.status === null ? 1 : r.status;
 try {
-  assertNoLeaks(before);
+  assertNoLeaks(before, { ownWrites: sealed.ownWrites() });
 } catch (e) {
   console.error(e.message);
   status = 1;

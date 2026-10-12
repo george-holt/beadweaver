@@ -4,10 +4,10 @@ import { runTests } from '@vscode/test-electron';
 // Plain JS shared with scripts/run-script-tests.js (bw-qhru.2); see docs/testing.md "Sealed-off test environment".
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testEnv = require('../../scripts/test-env.js') as {
-  createTestEnv(): { env: NodeJS.ProcessEnv; runDir: string; cleanup(): number };
+  createTestEnv(): { env: NodeJS.ProcessEnv; runDir: string; cleanup(): number; ownWrites(): string[] };
   sealProcessEnv(env: NodeJS.ProcessEnv): void;
   snapshotLeaks(): unknown;
-  assertNoLeaks(before: unknown): void;
+  assertNoLeaks(before: unknown, opts: { ownWrites: string[] }): void;
 };
 
 async function main(): Promise<void> {
@@ -33,7 +33,9 @@ async function main(): Promise<void> {
     console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
   }
   if (failure) throw failure;
-  testEnv.assertNoLeaks(before);
+  // Only bw-* temp entries the extension host recorded (scripts/leak-hook.js, installed by suite/index.ts) fail the
+  // run; ones other sessions created meanwhile are warned about (bw-snxn).
+  testEnv.assertNoLeaks(before, { ownWrites: sealed.ownWrites() });
 }
 
 main().catch((err) => {

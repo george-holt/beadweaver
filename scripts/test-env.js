@@ -3,10 +3,13 @@
  * Sealed-off environment for test runs (bw-qhru.2). Plain JS so src/test/runTest.ts and
  * scripts/run-script-tests.js can both use it. See docs/testing.md, "Sealed-off test environment".
  *
- *   createTestEnv()   -> { env, runDir, cleanup() }: an allowlisted environment whose HOME, USERPROFILE,
- *                        APPDATA, LOCALAPPDATA, TEMP and TMP live in a per-run folder under the OS temp dir.
+ *   createTestEnv()   -> { env, nodeEnv, runDir, cleanup(), ownWrites() }: an allowlisted environment whose HOME,
+ *                        USERPROFILE, APPDATA, LOCALAPPDATA, TEMP and TMP live in a per-run folder under the OS temp
+ *                        dir. nodeEnv also preloads scripts/leak-hook.js into node children; ownWrites() lists the
+ *                        bw-* real-temp entries the hooked processes created.
  *   snapshotLeaks()   -> what the real machine looks like (bw-* temp entries, ~/.beads, ~/.gitconfig).
- *   assertNoLeaks(s)  -> throws, naming each path, if the machine changed since the snapshot.
+ *   assertNoLeaks(s, { ownWrites }) -> throws, naming each path, if the machine changed since the snapshot; a new
+ *                        bw-* temp entry fails only if the run created it, otherwise it is only warned about.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -24,6 +27,7 @@ const ALLOW = [
   'BW_TEST_GREP', 'CI',
 ];
 const DENY = /^(CLAUDE_|BD_|BEADS_|ELECTRON_RUN_AS_NODE$)/i;
+const LEAK_HOOK = path.join(__dirname, 'leak-hook.js');
 
 function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
   const runDir = fs.mkdtempSync(path.join(tmpRoot, 'bw-sealed-'));
@@ -36,6 +40,7 @@ function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
   const tmp = sub('tmp');
   const gitconfig = path.join(runDir, 'gitconfig');
   fs.writeFileSync(gitconfig, '');
+  const leakLog = path.join(runDir, 'leaks.log');
 
   const allowed = new Set(ALLOW.map((k) => k.toLowerCase()));
   const env = {};
@@ -57,10 +62,30 @@ function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
     GIT_AUTHOR_EMAIL: 'test@beadweaver.invalid',
     GIT_COMMITTER_NAME: 'Beadweaver Test',
     GIT_COMMITTER_EMAIL: 'test@beadweaver.invalid',
+    // bw-snxn: where scripts/leak-hook.js records bw-* entries the run creates in the real temp dir.
+    BW_LEAK_ROOT: tmpRoot,
+    BW_LEAK_LOG: leakLog,
   });
+  // Node children load the hook through NODE_OPTIONS. Not set on `env` itself: that also reaches VS Code's Electron
+  // processes, so the extension host installs the hook from src/test/suite/index.ts instead.
+  const nodeEnv = { ...env, NODE_OPTIONS: `--require ${JSON.stringify(LEAK_HOOK)}` };
+
+  // Read before cleanup deletes the run folder, then kept.
+  let own = null;
+  function ownWrites() {
+    if (own === null) {
+      try {
+        own = [...new Set(fs.readFileSync(leakLog, 'utf8').split(/\r?\n/).filter(Boolean))];
+      } catch {
+        own = [];
+      }
+    }
+    return own;
+  }
 
   // Returns the number of bw-* scratch folders the run created in its sealed temp (they are deleted with it).
   function cleanup() {
+    ownWrites();
     let scratch = 0;
     try {
       scratch = fs.readdirSync(tmp).filter((n) => n.startsWith('bw-')).length;
@@ -78,7 +103,7 @@ function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
       }
     }
   }
-  return { env, runDir, cleanup };
+  return { env, nodeEnv, runDir, cleanup, ownWrites };
 }
 
 // The live bead store under ~/.beads is rewritten by every concurrent bd session, so its internals cannot be
@@ -127,9 +152,17 @@ function snapshotLeaks({ home = os.homedir(), tmpRoot = os.tmpdir() } = {}) {
   return { home, tmpRoot, tmpEntries: new Set(tmpEntries), names, stats };
 }
 
-function diffSnapshots(before, after) {
+// Returns [changes, others]: `others` are new bw-* temp entries the run did not create (ownWrites), which other
+// sessions add to the shared temp dir all the time (bw-snxn).
+function diffSnapshots(before, after, ownWrites = []) {
   const out = [];
-  for (const p of after.tmpEntries) if (!before.tmpEntries.has(p)) out.push(`added ${p}`);
+  const others = [];
+  const own = new Set(ownWrites.map((p) => (process.platform === 'win32' ? p.toLowerCase() : p)));
+  for (const p of after.tmpEntries) {
+    if (before.tmpEntries.has(p)) continue;
+    if (own.has(process.platform === 'win32' ? p.toLowerCase() : p)) out.push(`added ${p}`);
+    else others.push(p);
+  }
   for (const p of after.names) if (!before.names.has(p)) out.push(`added ${p}`);
   for (const p of before.names) if (!after.names.has(p)) out.push(`removed ${p}`);
   const keys = new Set([...Object.keys(before.stats), ...Object.keys(after.stats)]);
@@ -141,12 +174,17 @@ function diffSnapshots(before, after) {
     else if (b === null) out.push(`removed ${p}`);
     else out.push(`modified ${p}`);
   }
-  return [...new Set(out)];
+  return [[...new Set(out)], others];
 }
 
-function assertNoLeaks(before, opts = {}) {
+function assertNoLeaks(before, { ownWrites = [], warn = console.warn, ...opts } = {}) {
   const after = snapshotLeaks({ home: before.home, tmpRoot: before.tmpRoot, ...opts });
-  const changes = diffSnapshots(before, after);
+  const [changes, others] = diffSnapshots(before, after, ownWrites);
+  if (others.length) {
+    const shown = others.slice(0, 10).map((p) => `\n  ${p}`).join('');
+    const more = others.length > 10 ? `\n  ... and ${others.length - 10} more` : '';
+    warn(`leak check: ${others.length} bw-* entr${others.length === 1 ? 'y' : 'ies'} appeared in the real temp dir during the run, not created by it (other sessions):${shown}${more}`);
+  }
   if (changes.length) {
     throw new Error(`test run changed the real machine (${changes.length}):\n  ${changes.join('\n  ')}`);
   }
