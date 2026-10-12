@@ -393,6 +393,7 @@
               "needs-input",
               "awaiting-merge",
               "merged-unverified",
+              "session-dead",
               "stale",
               "gate-label",
               "label-conflict"
@@ -403,7 +404,8 @@
             "ended-no-handoff",
             "failed",
             "needs-input",
-            "awaiting-merge"
+            "awaiting-merge",
+            "session-dead"
           ],
           "description": "Which kinds of Needs-you entry raise a notification when a bead newly joins them. An empty list turns notifications off; the badge and the Needs-you tree always show everything."
         },
@@ -622,7 +624,7 @@
         },
         {
           "command": "beadweaver.handBackToSystemBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(yours)$/",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(yours)$/ && !beadManual",
           "group": "1_state@6"
         },
         {
@@ -637,7 +639,7 @@
         },
         {
           "command": "beadweaver.takeOverBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && (beadState =~ /^(needs-input|failed|awaiting-merge|yours)$/ || beadState == 'in-session' && beadTerminal)",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && (beadState =~ /^(needs-input|failed|awaiting-merge|yours)$/ || beadState == 'in-session' && beadTerminal) && !beadManual",
           "group": "1_state@9"
         },
         {
@@ -714,7 +716,7 @@
         },
         {
           "command": "beadweaver.setAsideBead",
-          "when": "(view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|awaiting-merge)$/) || (view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|yours)$/)",
+          "when": "(view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|awaiting-merge|session-dead)$/) || (view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|yours(-manual)?)$/)",
           "group": "inline@3"
         },
         {
@@ -749,7 +751,7 @@
         },
         {
           "command": "beadweaver.setAsideBead",
-          "when": "(view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|awaiting-merge)$/) || (view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|yours)$/)",
+          "when": "(view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|awaiting-merge|session-dead)$/) || (view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|yours(-manual)?)$/)",
           "group": "2_act@5"
         },
         {

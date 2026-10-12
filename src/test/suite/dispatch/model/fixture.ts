@@ -44,7 +44,8 @@ export function syntheticIssues(): Issue[] {
     held('bw-input', 'dispatch-needs-input'),
     held('bw-fail', 'dispatch-failed', { updatedAt: longAgo }),
     held('bw-merge', 'dispatch-needs-merge'),
-    held('bw-yours', 'dispatch-human', { updatedAt: longAgo }),
+    // Taken over from a live dispatcher session (not a manual claim, bw-vsnu): carries the sling record a takeover keeps.
+    held('bw-yours', 'dispatch-human', { updatedAt: longAgo, metadata: { dispatch_sling: '2026-10-01T00:00:00Z/r1', dispatch_session: 'd-yours' } }),
     bead('bw-out', { status: 'in_progress', parent: 'bw-e1' }),
 
     bead('bw-draft', { labels: ['draft'], parent: 'bw-e1' }),

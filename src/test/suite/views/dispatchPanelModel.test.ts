@@ -102,6 +102,14 @@ suite('buildDispatchView: slot strip, held strip, legend chips', () => {
     assert.strictEqual(attention.get('bw-out'), false, 'in progress outside the dispatcher is an expected, quiet wait');
   });
 
+  test('the held strip carries manualClaim, so its context menu can hide Hand back to system and Take over (bw-vsnu)', () => {
+    const issues = [...syntheticIssues(), bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-1' } })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const { held } = buildDispatchView(m, undefined);
+    assert.strictEqual(held.find((h) => h.id === 'bw-chat')!.manualClaim, true);
+    assert.strictEqual(held.find((h) => h.id === 'bw-yours')!.manualClaim, false);
+  });
+
   test('the seven legend chips count the model groups in README order and add up to every open bead', () => {
     const m = model();
     const { chips } = buildDispatchView(m, undefined);
@@ -191,6 +199,16 @@ suite('buildDispatchView: bead column', () => {
     assert.deepStrictEqual(kinds('bw-merge'), ['merge', 'mergeReview', 'openDiff', 'sendBack', 'attach', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-yours'), ['handBackToSystem', 'attach', 'setAside']);
     assert.deepStrictEqual(kinds('bw-out'), []);
+  });
+
+  test('a manual claim gets only Set aside, names its chat session in reason, and a dead one says so (bw-vsnu)', () => {
+    const issues = [...syntheticIssues(), bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-session-abc' } })];
+    const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
+    const c = buildDispatchView(m, 'bw-chat').selected!;
+    assert.deepStrictEqual(c.actions.map((a) => a.kind), ['setAside']);
+    assert.strictEqual(c.manualClaim, true);
+    assert.strictEqual(c.sessionDead, true);
+    assert.strictEqual(c.reason, 'Claimed in a chat session (chat-session-abc) that is no longer running');
   });
 
   test('labels name the fix', () => {
@@ -428,6 +446,12 @@ suite('needsAttention: v2 states (bw-dafz)', () => {
     for (const s of ['queued', 'retrying', 'merging'] as const) {
       assert.strictEqual(needsAttention(s, false), false, s);
     }
+  });
+
+  test('a yours bead with a dead session needs attention even when it is not stale (bw-vsnu)', () => {
+    assert.strictEqual(needsAttention('yours', false, true), true);
+    assert.strictEqual(needsAttention('yours', false, false), false);
+    assert.strictEqual(needsAttention('yours', true, false), true);
   });
 });
 

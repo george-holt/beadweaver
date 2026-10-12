@@ -311,8 +311,13 @@ export function layoutLanes(lanes: readonly LaneInput[]): LanesLayout {
 /** The lane for beads that belong to no epic. */
 export const NO_EPIC_LANE = 'none';
 
+/** A session id short enough to fit a card's word without crowding out its icon and id (bw-vsnu). */
+const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
+
 /** The codicon and sentence-case word a card leads with (rev-4 §1 "State → icon + word"), minus the durations the model does not carry. */
-export function cardLook(i: Pick<DispatchItem, 'state' | 'stale' | 'stalled' | 'working' | 'mergedUnverified' | 'unmet' | 'firstFailedGate' | 'gateLabels'>): { icon: string; word: string } {
+export function cardLook(
+  i: Pick<DispatchItem, 'state' | 'stale' | 'stalled' | 'working' | 'mergedUnverified' | 'unmet' | 'firstFailedGate' | 'gateLabels' | 'manualClaim' | 'sessionDead' | 'session'>,
+): { icon: string; word: string } {
   if (i.mergedUnverified) {
     return { icon: 'warning', word: 'Merged, unverified' };
   }
@@ -350,6 +355,11 @@ export function cardLook(i: Pick<DispatchItem, 'state' | 'stale' | 'stalled' | '
     case 'cleanup-pending':
       return { icon: 'trash', word: 'Cleanup' };
     case 'yours':
+      // A manual claim is visibly different from a taken-over bead without hover (bw-vsnu): its own
+      // word, plus the owning chat session so it is clear which session holds it.
+      if (i.manualClaim) {
+        return { icon: i.sessionDead ? 'debug-disconnect' : 'comment-discussion', word: `In chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` };
+      }
       return { icon: 'person', word: i.stale ? 'Stale' : 'Yours' };
     case 'outside':
       return { icon: 'link-external', word: 'Outside' };
@@ -401,6 +411,8 @@ export interface LaneCard {
   session?: string;
   /** In session with a registered session terminal (bw-zfkb.5): its context menu offers Attach. Set only when true. */
   terminal?: true;
+  /** A manual claim (bw-vsnu): its context menu offers no verb that is certain to refuse or do nothing. */
+  manualClaim?: true;
 }
 
 export interface Lane {
@@ -472,6 +484,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     selected: i.id === selectedId,
     ...(i.session !== undefined ? { session: i.session } : {}),
     ...(i.terminal ? { terminal: true as const } : {}),
+    ...(i.manualClaim ? { manualClaim: true as const } : {}),
   });
 
   for (const laneId of laneIds) {

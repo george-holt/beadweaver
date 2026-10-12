@@ -66,7 +66,7 @@ export function Planner({
               class={`cell hatch${h.attention ? ' attention' : ''}${h.stale ? ' stale' : ''}`}
               aria-pressed={h.id === selectedId}
               title={`${h.id}: ${h.title} — ${STATE_LABEL[h.state]}: ${STATE_MEANING[h.state]}${h.stale ? ' (stale)' : ''}`}
-              {...contextProps(h.id, h.state)}
+              {...contextProps(h.id, h.state, undefined, false, h.manualClaim)}
               onClick={() => onPick(h.id)}
             >
               ◌ {h.id}

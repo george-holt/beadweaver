@@ -39,6 +39,9 @@ export const STATE_PRESENTATION: Record<SessionState, { label: string } & Icon> 
 
 const isSessionState = (s: DispatchState): s is SessionState => (SESSION_STATES as readonly string[]).includes(s);
 
+/** A session id short enough to fit a tree row's description, without hover (bw-vsnu). */
+const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
+
 /** The eligible beads in the active rank order: `#rank P<effective priority> title`. */
 export function queueNodes(model: DispatchModel): BeadNode[] {
   const byId = new Map(model.items.map((i) => [i.id, i]));
@@ -64,12 +67,17 @@ export function sessionNodes(model: DispatchModel): BeadNode[] {
     .sort((a, b) => order(a.state) - order(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((i) => {
       const p = STATE_PRESENTATION[i.state as SessionState];
+      // A manual claim (bw-vsnu) is visibly different from a taken-over `yours` row without hover: its
+      // own description suffix and a distinct contextValue, so its context menu offers no verb that is
+      // certain to refuse (Hand back to system) or do nothing (Take over).
+      const manual = i.state === 'yours' && i.manualClaim;
+      const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
       return {
         id: i.id,
         label: `${i.id} ${i.title}`,
-        description: `${p.label}${i.stale ? ' · stale' : ''}`,
+        description: `${p.label}${manualNote}${i.stale ? ' · stale' : ''}`,
         tooltip: tooltip(i),
-        contextValue: i.terminal ? `session.${i.state}-terminal` : `session.${i.state}`,
+        contextValue: i.terminal ? `session.${i.state}-terminal` : manual ? 'session.yours-manual' : `session.${i.state}`,
         icon: p.icon,
         color: p.color,
       };
@@ -159,6 +167,7 @@ export const VIEW_OUTPUT_STATES: readonly DispatchState[] = ['in-session', 'sess
 /** The ranked QuickPick behind each command: only the beads the command can act on, best first. */
 export function commandCandidates(model: DispatchModel, kind: CandidateKind): BeadNode[] {
   const sessions = sessionNodes(model);
+  const byId = new Map(model.items.map((i) => [i.id, i]));
   const stateOf = new Map(model.items.map((i) => [i.id, i.state]));
   const withState = (...states: DispatchState[]): BeadNode[] => sessions.filter((n) => states.includes(stateOf.get(n.id)!));
   const plain = (i: DispatchItem): BeadNode => ({ id: i.id, label: `${i.id} ${i.title}`, description: i.state, tooltip: tooltip(i), contextValue: 'bead' });
@@ -191,7 +200,8 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'approve':
       return model.items.filter((i) => i.state === 'draft').map(plain);
     case 'handBackToSystem':
-      return withState('yours');
+      // A manual claim is never taken over, so it has nothing to hand back (bw-vsnu).
+      return withState('yours').filter((n) => !byId.get(n.id)?.manualClaim);
     case 'setAside':
       return [...withState(...SET_ASIDE_STATES), ...endedRetrying()];
     case 'show': {

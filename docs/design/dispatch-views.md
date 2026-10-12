@@ -101,6 +101,22 @@ never actually distinguished by any downstream logic. The sidebar strip's slot c
 anything but in-session/session-lost/idle (only `dispatch-running` beads use a slot), so the strip
 needed the tooltip fix only, not a new border.
 
+**Built (bw-vsnu):** `dispatch-human` is one label for two different things — a bead `/bead` was
+claimed into directly (no sling record, no `dispatch_session`: `manualClaim` on `DispatchItem`)
+and a bead the dispatcher slung and the human then took over (keeps its sling/session metadata
+under the label swap, launcher.ts's `doTakeover`). Both showed as the same "Yours" tile with the
+same person icon, so a manual claim read as a stuck, never-dispatched bead with no sign a chat
+session held it, and its menu offered Hand back to system (certain to refuse: no sling record to
+verify against) and Take over/Open terminal (nothing to focus: the dispatcher never opened a
+terminal for it). Fix: a manual claim's tile, row and tree description say so without hover (word
+"In chat" plus a short prefix of the owning `claude_session_id`, replacing the person icon with
+`comment-discussion`), its menu drops Hand back to system and Take over (`VerbSpec.hideWhenManual`,
+threaded through `beadContext.ts`'s `beadManual` webview-context key and a `session.yours-manual`
+tree contextValue), and `sessionDead` (the claim's `claude_session_id` matches no live Claude Code
+process, via the same `liveSessions` set `attributeSessions` already builds) moves it into Needs
+you at once as its own kind (`session-dead`) rather than waiting on `staleAfterDays`. Set aside…
+is the one verb left on a manual claim, and is how its claim is released.
+
 ### 4.2 Concurrency cap: live sessions (handoff) vs `dispatch-running` labels (built)
 
 The handoff computes `free = cap − inSession`. The build counts `dispatch-running` labels

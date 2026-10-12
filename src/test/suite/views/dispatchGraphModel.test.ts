@@ -34,6 +34,31 @@ const derive = (issues: Issue[]) => deriveDispatch({ issues, liveSessions: LIVE_
 const model = () => derive(syntheticIssues());
 const cardsOf = (v: LanesView) => v.lanes.flatMap((l) => [...l.columns.flat(), ...l.plan]);
 
+suite('cardLook: yours (bw-vsnu)', () => {
+  const yours = (over: Partial<Parameters<typeof cardLook>[0]> = {}) =>
+    cardLook({ state: 'yours', stale: false, stalled: false, working: false, mergedUnverified: false, unmet: [], firstFailedGate: undefined, gateLabels: [], manualClaim: false, sessionDead: false, session: undefined, ...over });
+
+  test('a taken-over bead keeps the plain Yours/Stale word and the person icon, same as before', () => {
+    assert.deepStrictEqual(yours(), { icon: 'person', word: 'Yours' });
+    assert.deepStrictEqual(yours({ stale: true }), { icon: 'person', word: 'Stale' });
+  });
+
+  test('a manual claim with a live session is visibly different: In chat, plus a short owning session id', () => {
+    assert.deepStrictEqual(yours({ manualClaim: true, session: 'chat-session-abc' }), { icon: 'comment-discussion', word: 'In chat chat-ses' });
+  });
+
+  test('a manual claim with no live process says so, without hover', () => {
+    assert.deepStrictEqual(yours({ manualClaim: true, sessionDead: true, session: 'chat-session-abc' }), { icon: 'debug-disconnect', word: 'In chat chat-ses · ended' });
+  });
+
+  test('manualClaim never changes a non-yours state', () => {
+    assert.deepStrictEqual(
+      cardLook({ state: 'ready', stale: false, stalled: false, working: false, mergedUnverified: false, unmet: [], firstFailedGate: undefined, gateLabels: [], manualClaim: true, sessionDead: true, session: 'x' }),
+      { icon: 'circle-large-outline', word: 'Ready' },
+    );
+  });
+});
+
 suite('buildLanesView: the unblock path', () => {
   const chain = () =>
     derive([
@@ -381,6 +406,12 @@ suite('buildLanesView: a card carries its session for the context menu (bw-vczt.
     assert.strictEqual(cardsOf(v).find((c) => c.id === 'bw-ses')!.session, 's-1');
     assert.ok(!('session' in cardsOf(v).find((c) => c.id === 'bw-r1')!));
   });
+
+  test('carries manualClaim for a manual claim, so its context menu hides Hand back to system and Take over (bw-vsnu)', () => {
+    const v = buildLanesView(derive([...syntheticIssues(), bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-1' } })]), {});
+    assert.strictEqual(cardsOf(v).find((c) => c.id === 'bw-chat')!.manualClaim, true);
+    assert.ok(!('manualClaim' in cardsOf(v).find((c) => c.id === 'bw-yours')!), 'a taken-over yours card carries no manualClaim key');
+  });
 });
 
 // bw-vczt.8, rev-4 §4: Breathe motion for agent-active states, static under prefers-reduced-motion.
@@ -396,7 +427,7 @@ suite('breathes: which cards carry the Breathe layer', () => {
   });
 
   test('a stalled running bead\'s card word is Stalled, not the rev-4 mockup\'s Silent (bw-vfgr)', () => {
-    const got = cardLook({ state: 'in-session', stale: false, stalled: true, working: false, mergedUnverified: false, unmet: [], firstFailedGate: undefined, gateLabels: [] });
+    const got = cardLook({ state: 'in-session', stale: false, stalled: true, working: false, mergedUnverified: false, unmet: [], firstFailedGate: undefined, gateLabels: [], manualClaim: false, sessionDead: false });
     assert.strictEqual(got.word, 'Stalled');
   });
 

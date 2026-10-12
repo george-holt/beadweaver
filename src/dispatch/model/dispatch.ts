@@ -164,10 +164,12 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
  * (rev-4 §1: "Stale `yours` moves out of Yours and into Needs you, so it is counted once";
  * `running+stalled` and `merged-unverified` are Act-now the same way). A `queued` bead waiting
  * longer than `waitAlertMinutes` joins them the same way (bw-hjrn.3, README §5 "Never in Needs
- * you, unless it waits longer than `dispatch.waitAlertMinutes`").
+ * you, unless it waits longer than `dispatch.waitAlertMinutes`"). A manual claim whose owning
+ * session has no live process (bw-vsnu) is Act-now too: unlike plain staleness (a day threshold),
+ * this is a definite signal that the claim is orphaned.
  */
-function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: boolean; mergedUnverified: boolean; endedNoHandoff: boolean; queueStale: boolean }): { attention: Attention; group: Group } {
-  if (i.mergedUnverified || i.endedNoHandoff || (i.state === 'in-session' && i.stalled) || (i.state === 'yours' && i.stale) || (i.state === 'queued' && i.queueStale)) {
+function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: boolean; mergedUnverified: boolean; endedNoHandoff: boolean; queueStale: boolean; sessionDead: boolean }): { attention: Attention; group: Group } {
+  if (i.mergedUnverified || i.endedNoHandoff || (i.state === 'in-session' && i.stalled) || (i.state === 'yours' && (i.stale || i.sessionDead)) || (i.state === 'queued' && i.queueStale)) {
     return { attention: 'act', group: 'you' };
   }
   return ATTENTION_GROUP[i.state];
@@ -247,6 +249,18 @@ export interface DispatchItem {
   usesSlot: boolean;
   /** Held and hatched and untouched for `staleAfterDays`. */
   stale: boolean;
+  /**
+   * `yours`, carrying no `dispatch_sling`/`dispatch_session` metadata: a human claimed it directly
+   * (`/bead`, the global claim hooks), never through the dispatcher, so it was never taken over from a
+   * live session (bw-vsnu). False for every other state, and for a taken-over `yours` bead.
+   */
+  manualClaim: boolean;
+  /**
+   * A `manualClaim` bead whose `claude_session_id` matches no live Claude Code process (bw-vsnu): the
+   * chat session that claimed it is gone, with no sign of that on the card otherwise. Always false
+   * outside `manualClaim`, since a taken-over bead's liveness is tracked by its dispatcher session instead.
+   */
+  sessionDead: boolean;
   /** In session, per the StallMonitor, with no worktree change or bead update within the stall window. */
   stalled: boolean;
   /** Carries `META_MERGED_UNVERIFIED`: its branch reached main, but it was not `dispatch-needs-merge` so verify never ran. */
@@ -303,7 +317,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
+export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
 
 export interface NeedsYouEntry {
   id: string;
@@ -356,6 +370,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'awaiting-merge',
   'merged-unverified',
   'cleanup-pending',
+  'session-dead',
   'stale',
   'queue-stale',
   'gate-label',
@@ -412,7 +427,9 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const queuedAt = state === 'queued' ? decodeSling(asText(i.metadata?.[META_SLING]))?.at : undefined;
     const queuedMs = queuedAt ? snapshot.now - Date.parse(queuedAt) : NaN;
     const queueStale = state === 'queued' && !Number.isNaN(queuedMs) && queuedMs > (prefs.waitAlertMinutes ?? DEFAULT_WAIT_ALERT_MINUTES) * 60_000;
-    const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff, queueStale });
+    const manualClaim = state === 'yours' && i.metadata?.[META_SLING] === undefined && i.metadata?.[META_DISPATCH_SESSION] === undefined;
+    const sessionDead = manualClaim && !snapshot.liveSessions.has(i.id);
+    const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff, queueStale, sessionDead });
     const why = whyOf(state, i.metadata);
     const session = sessionOf(i.metadata);
     const hasDispatchSession = String(i.metadata?.[META_DISPATCH_SESSION] ?? '').trim() !== '';
@@ -440,6 +457,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       endedNoHandoff,
       usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),
       stale,
+      manualClaim,
+      sessionDead,
       stalled,
       mergedUnverified,
       ...(waitReason !== undefined ? { waitReason } : {}),
@@ -672,6 +691,8 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       out.push({ id: i.id, kind: i.state });
     } else if (i.state === 'in-session' && i.stalled) {
       out.push({ id: i.id, kind: 'stalled' });
+    } else if (i.state === 'yours' && i.sessionDead) {
+      out.push({ id: i.id, kind: 'session-dead' });
     } else if (i.state === 'yours' && i.stale) {
       out.push({ id: i.id, kind: 'stale' });
     } else if (i.state === 'queued' && i.queueStale) {

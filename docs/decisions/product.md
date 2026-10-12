@@ -2213,3 +2213,34 @@ re-derive "ready to verify" from handoff metadata instead of one clear label, an
 
 Revisit if: a third "handed off, needs verify" source appears that cannot reuse this same label (for example, a
 Gas City formula step with its own handoff shape).
+## A manual claim is distinguished from a taken-over bead by its sling/session metadata, and loses two verbs (2026-10-11, bw-vsnu)
+
+**Context.** `dispatch-human` is the one label for two different things (`docs/decisions/process.md#manual-claims-carry-dispatch-human-the-merge-gate-keys-on-the-sling-record-2026-10-05-bw-zywh4`):
+a bead `/bead` claimed directly, which the dispatcher never touched, and a bead the dispatcher slung and a human
+then took over (`doTakeover`, `src/dispatch/launcher.ts`, swaps the label but keeps the sling/session metadata). Both
+rendered as the same "Yours" tile with a person icon and the same menu. Seen 2026-10-10 on bw-uupd: the human agreed
+to "claim it and run the capture now?" in chat, then found the resulting card in the Dispatch graph with no sign a
+chat session held it, and a menu offering Hand back to system (always refuses on a manual claim: `actions.ts`'s
+`handBackToSystem` requires `dispatch_sling`/`dispatch_session`, which a manual claim never has) and Take over (focuses
+a dispatcher terminal that was never opened for it, so it is a silent no-op). Reported at least three times.
+
+**Chosen.** `manualClaim` on `DispatchItem` (`src/dispatch/model/dispatch.ts`): true only for `yours` with neither
+`dispatch_sling` nor `dispatch_session` metadata — the same test `handBackToSystem` already used to refuse. Its card,
+row and tree description say "In chat" plus a short prefix of the owning `claude_session_id` instead of "Yours",
+without hover; `sessionDead` (its `claude_session_id` matches nothing in the `liveSessions` set `attributeSessions`
+already assembles from Claude Code's own session files) adds "· ended" and moves it into Needs you at once as a new
+kind, `session-dead`, rather than waiting on `staleAfterDays` — a day threshold is the wrong tool for "the owning
+process is gone right now". `VerbSpec.hideWhenManual` (`src/views/beadContext.ts`) drops Hand back to system and Take
+over from a manual claim's menu everywhere it is offered (the webview context menu, via a new `beadManual` context
+key; the Sessions tree, via a `session.yours-manual` contextValue instead of `session.yours`; both command-palette
+quickpicks). Set aside… is the one verb left, and is how the claim is released — no new command was added for that,
+since Set aside already applied to `yours` and already clears the label.
+
+**Alternatives.** A separate dispatch state for a manual claim (rejected: every `HELD`/`HATCHED`/`needsYou` rule, the
+Sessions tree's state order and the package.json `beadState` menus are keyed on `DispatchState`, and "handed to a
+human" is still one state; only the menu and the display differ). An `unclaim` command that resets the bead to open
+without deferring or closing it (rejected for scope: Set aside's `later`/`never` choice already covers "release it",
+and the bead's own description did not ask for a third disposition).
+
+Revisit if: a taken-over bead's own session liveness turns out to need the same instant, non-stale signal `sessionDead`
+gives a manual claim (it currently relies on `staleAfterDays` alone, same as before this bead).

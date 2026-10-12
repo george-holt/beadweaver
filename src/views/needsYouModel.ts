@@ -19,6 +19,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'awaiting-merge',
   'merged-unverified',
   'cleanup-pending',
+  'session-dead',
   'stale',
   'queue-stale',
   'gate-label',
@@ -34,6 +35,7 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
   'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge, or send it back with new instructions', icon: 'git-merge', color: 'charts.purple' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed', icon: 'git-merge', color: 'charts.orange' },
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there: remove it', icon: 'trash', color: 'charts.yellow' },
+  'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: 'charts.orange' },
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: 'charts.yellow' },
   'gate-label': { label: 'Gated', hint: 'Carries a gate label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
@@ -41,7 +43,7 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work. */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'ended-no-handoff', 'failed', 'needs-input', 'awaiting-merge'];
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'ended-no-handoff', 'failed', 'needs-input', 'awaiting-merge', 'session-dead'];
 
 export interface GroupNode {
   kind: 'group';

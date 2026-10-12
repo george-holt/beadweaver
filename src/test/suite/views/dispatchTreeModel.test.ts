@@ -93,6 +93,29 @@ suite('sessionNodes', () => {
     assert.strictEqual(byId.get('bw-lost'), 'session.session-lost');
     assert.strictEqual(byId.get('bw-out'), 'session.outside');
   });
+
+  test('a manual claim (bw-vsnu) gets its own context value and description, naming the owning chat session; a dead one says so', () => {
+    const issues = [
+      bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-session-abc' } }),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
+    const node = sessionNodes(m).find((n) => n.id === 'bw-chat')!;
+    assert.strictEqual(node.contextValue, 'session.yours-manual');
+    assert.match(node.description, /^Yours · in chat chat-ses · ended$/);
+  });
+
+  test('a manual claim with a live session is in chat, not ended', () => {
+    const issues = [
+      bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-session-abc' } }),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: new Set(['bw-chat']), now: NOW }, PREFS);
+    const node = sessionNodes(m).find((n) => n.id === 'bw-chat')!;
+    assert.strictEqual(node.description, 'Yours · in chat chat-ses');
+  });
+
+  test('a taken-over yours bead keeps the plain session.yours context value', () => {
+    assert.strictEqual(sessionNodes(model()).find((n) => n.id === 'bw-yours')!.contextValue, 'session.yours');
+  });
 });
 
 suite('commandCandidates', () => {
@@ -124,6 +147,12 @@ suite('commandCandidates', () => {
   test('hand back to system offers only taken-over beads; set aside offers the beads waiting on the human, never a live session or an unmanaged bead (bw-rdcs.9)', () => {
     assert.deepStrictEqual(ids('handBackToSystem'), ['bw-yours']);
     assert.deepStrictEqual(ids('setAside'), ['bw-lost', 'bw-input', 'bw-fail', 'bw-merge', 'bw-yours']);
+  });
+
+  test('hand back to system never offers a manual claim: it has no session to hand back to (bw-vsnu)', () => {
+    const issues = [...syntheticIssues(), bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-1' } })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.deepStrictEqual(commandCandidates(m, 'handBackToSystem').map((n) => n.id), ['bw-yours']);
   });
 
   test('show offers the queue, then the sessions, then every other open work item, each once', () => {

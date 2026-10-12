@@ -287,6 +287,62 @@ suite('deriveDispatch: stalled and merged-unverified in needsYou', () => {
   });
 });
 
+suite('deriveDispatch: manual claims and their session liveness (bw-vsnu)', () => {
+  const manual = (id: string, over: Partial<Issue> = {}) => bead(id, { status: 'in_progress', labels: ['dispatch-human'], ...over });
+  const takeover = (id: string, over: Partial<Issue> = {}) =>
+    bead(id, { status: 'in_progress', labels: ['dispatch-human'], metadata: { dispatch_sling: '2026-10-01T00:00:00Z/r1', dispatch_session: 'd-1' }, ...over });
+
+  test('a dispatch-human bead with no dispatch_sling/dispatch_session metadata is a manual claim; one with either is not', () => {
+    const issues = [
+      manual('bw-m1', { metadata: { claude_session_id: 'chat-1' } }),
+      takeover('bw-t1'),
+      bead('bw-t2', { status: 'in_progress', labels: ['dispatch-human'], metadata: { dispatch_sling: '2026-10-01T00:00:00Z/r1' } }),
+      bead('bw-t3', { status: 'in_progress', labels: ['dispatch-human'], metadata: { dispatch_session: 'd-3' } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-m1').manualClaim, true);
+    assert.strictEqual(item(m, 'bw-t1').manualClaim, false);
+    assert.strictEqual(item(m, 'bw-t2').manualClaim, false);
+    assert.strictEqual(item(m, 'bw-t3').manualClaim, false);
+  });
+
+  test('manualClaim is always false outside the yours state', () => {
+    const m = deriveDispatch(snap(), PREFS);
+    assert.strictEqual(item(m, 'bw-run').manualClaim, false);
+    assert.strictEqual(item(m, 'bw-r1').manualClaim, false);
+  });
+
+  test('sessionDead is true only for a manual claim whose id is not in liveSessions; a takeover is never flagged by it', () => {
+    const issues = [
+      manual('bw-live', { metadata: { claude_session_id: 'chat-live' } }),
+      manual('bw-dead', { metadata: { claude_session_id: 'chat-dead' } }),
+      takeover('bw-t1'),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-live']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-live').sessionDead, false);
+    assert.strictEqual(item(m, 'bw-dead').sessionDead, true);
+    assert.strictEqual(item(m, 'bw-t1').sessionDead, false, 'a takeover is tracked by its dispatcher session, not this flag');
+  });
+
+  test('a manual claim with a dead session is Act-now (needs you), ahead of plain staleness', () => {
+    const issues = [manual('bw-dead', { updatedAt: new Date(NOW).toISOString(), metadata: { claude_session_id: 'chat-dead' } })];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    const i = item(m, 'bw-dead');
+    assert.strictEqual(i.sessionDead, true);
+    assert.strictEqual(i.stale, false, 'untouched for 0 days: not stale by the day threshold');
+    assert.deepStrictEqual([i.attention, i.group], ['act', 'you']);
+    assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), ['session-dead:bw-dead']);
+  });
+
+  test('a manual claim with a live session is a quiet Yours, same as a fresh takeover', () => {
+    const issues = [manual('bw-live', { metadata: { claude_session_id: 'chat-live' } })];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-live']) }), PREFS);
+    const i = item(m, 'bw-live');
+    assert.deepStrictEqual([i.attention, i.group], ['glance', 'yours']);
+    assert.deepStrictEqual(m.needsYou, []);
+  });
+});
+
 suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
   const held = (id: string, label: string, over = {}) => bead(id, { status: 'in_progress', labels: [label], parent: 'bw-e1', ...over });
   const issues = () => [

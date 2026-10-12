@@ -296,7 +296,11 @@
     "labels": [
       "dispatch-human"
     ],
-    "dependencies": []
+    "dependencies": [],
+    "metadata": {
+      "dispatch_sling": "2026-10-06T13:00:00Z/r1",
+      "dispatch_session": "d-rep6"
+    }
   },
   {
     "id": "bw-rep.7",

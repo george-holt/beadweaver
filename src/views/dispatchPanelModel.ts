@@ -67,10 +67,10 @@ export const STATE_MEANING: Record<DispatchState, string> = {
 /**
  * Whether a held state needs the user's attention rather than being an expected, quiet wait
  * (the same rule `needsYouOf` applies to the Needs-you tree, src/dispatch/model/dispatch.ts:386):
- * session-lost, needs-input and failed always do; awaiting-merge and cleanup-pending always do; `yours` only once
- * stale; `outside` never does.
+ * session-lost, needs-input and failed always do; awaiting-merge and cleanup-pending always do; `yours`
+ * once stale, or once its manual claim's owning session has no live process (bw-vsnu); `outside` never does.
  */
-export function needsAttention(state: DispatchState, stale: boolean): boolean {
+export function needsAttention(state: DispatchState, stale: boolean, sessionDead = false): boolean {
   switch (state) {
     case 'session-lost':
     case 'needs-input':
@@ -79,7 +79,7 @@ export function needsAttention(state: DispatchState, stale: boolean): boolean {
     case 'cleanup-pending':
       return true;
     case 'yours':
-      return stale;
+      return stale || sessionDead;
     default:
       return false;
   }
@@ -108,6 +108,8 @@ export interface HeldCell {
   title: string;
   state: DispatchState;
   stale: boolean;
+  /** A manual claim (bw-vsnu): its context menu offers no verb that is certain to refuse or do nothing. */
+  manualClaim: boolean;
   /** Needs the user's action now, vs an expected wait (§4.1; `needsAttention`). */
   attention: boolean;
 }
@@ -188,6 +190,12 @@ export interface BeadRow {
   /** 1-based position in the queue; set only for an eligible bead. */
   rank?: number;
   stale: boolean;
+  /** A manual claim (dispatch-human, no sling/session record, bw-vsnu): visibly different from a taken-over `yours` bead, and its context menu offers no verb that is certain to refuse or do nothing. */
+  manualClaim: boolean;
+  /** `manualClaim` whose owning `claude_session_id` has no live process (bw-vsnu). */
+  sessionDead: boolean;
+  /** The session id the bead records; shown on a manual claim so the card names which chat session holds it (bw-vsnu). */
+  session?: string;
   /** In session with a registered session terminal: its context menu offers Attach (bw-zfkb.5). Set only when true. */
   terminal?: true;
 }
@@ -228,6 +236,10 @@ export interface BeadColumn {
   /** ADVANCES: the rest of this bead's dependents whose wait would drop, but stay blocked. */
   advances: string[];
   stale: boolean;
+  /** A manual claim (bw-vsnu): see `BeadRow.manualClaim`. */
+  manualClaim: boolean;
+  /** `manualClaim` whose owning `claude_session_id` has no live process (bw-vsnu). */
+  sessionDead: boolean;
   gates: Array<{ gate: GateName; ok: boolean; detail?: string }>;
   reason: string;
   unblockPath: Array<{ group: UnblockGroup; beads: Array<{ id: string; title: string; state: DispatchState; fix?: string }> }>;
@@ -348,7 +360,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
   const held = model.items
     .filter((i) => HELD.includes(i.state) && !i.usesSlot)
     .sort((a, b) => HELD.indexOf(a.state) - HELD.indexOf(b.state) || a.priority - b.priority || byId(a, b))
-    .map((i): HeldCell => ({ id: i.id, title: i.title, state: i.state, stale: i.stale, attention: needsAttention(i.state, i.stale) }));
+    .map((i): HeldCell => ({ id: i.id, title: i.title, state: i.state, stale: i.stale, manualClaim: i.manualClaim, attention: needsAttention(i.state, i.stale, i.sessionDead) }));
   const stale = held.filter((h) => h.stale).length;
 
   const rankOf = new Map(model.queue.map((id, n) => [id, n + 1]));
@@ -363,6 +375,9 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       epicId: i.epicId,
       rank: rankOf.get(i.id),
       stale: i.stale,
+      manualClaim: i.manualClaim,
+      sessionDead: i.sessionDead,
+      ...(i.session !== undefined ? { session: i.session } : {}),
       ...(i.terminal ? { terminal: true as const } : {}),
     }),
   );
@@ -480,6 +495,8 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     opens: item.opens,
     advances: item.advances,
     stale: item.stale,
+    manualClaim: item.manualClaim,
+    sessionDead: item.sessionDead,
     gates: item.gates,
     reason: reasonOf(item, rankOf.get(item.id)),
     unblockPath: unblockPath(item, items),
@@ -516,6 +533,9 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
     case 'awaiting-merge':
       return 'Finished and verified; its branch is waiting for a merge';
     case 'yours':
+      if (i.manualClaim) {
+        return i.sessionDead ? `Claimed in a chat session (${i.session ?? 'unknown'}) that is no longer running` : `Claimed in a chat session (${i.session ?? 'unknown'})`;
+      }
       return 'Handed to you';
     case 'outside':
       return 'In progress, but not started by the dispatcher';
@@ -599,8 +619,8 @@ function attachLabel(state: DispatchState): string {
 }
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean }): PanelAction[] {
-  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal)).map((v) => ({
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean }): PanelAction[] {
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim)).map((v) => ({
     kind: v.kind,
     label: v.kind === 'attach' ? attachLabel(i.state) : PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));

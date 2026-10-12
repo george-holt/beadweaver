@@ -102,7 +102,7 @@ suite('newNeedsYou / parseNotifyOn', () => {
 
   test('parseNotifyOn keeps known kinds, defaults on a bad value', () => {
     assert.deepStrictEqual([...parseNotifyOn(['failed', 'bogus', 7])], ['failed']);
-    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'ended-no-handoff', 'failed', 'needs-input', 'session-lost']);
+    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'ended-no-handoff', 'failed', 'needs-input', 'session-dead', 'session-lost']);
     assert.deepStrictEqual([...parseNotifyOn([])], []);
   });
 
@@ -150,6 +150,22 @@ suite('needsYouNodes: v2 states (bw-dafz)', () => {
 
   test('the status bar counts a retrying bead as using a slot and a queued or merging one as held by the system', () => {
     assert.match(statusBarState(m).text, /^\$\(pulse\) 1\/3 · 0 held · 1 need you$/);
+  });
+});
+
+suite('needsYouNodes: a manual claim with no live process (bw-vsnu)', () => {
+  const issues = [bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-1' } })];
+  const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
+
+  test('groups under session-dead, ahead of plain staleness, with its own label and icon', () => {
+    const groups = needsYouNodes(m).filter((n) => n.kind === 'group');
+    assert.deepStrictEqual(groups.map((g) => `${g.needsYouKind}:${g.children.map((c) => c.id)}`), ['session-dead:bw-chat']);
+    assert.strictEqual(groups[0].label, 'Session ended (1)');
+    assert.ok(groups[0].icon, 'has an icon');
+  });
+
+  test('is in the default notifyOn set, same as session-lost', () => {
+    assert.strictEqual(newNeedsYou([], m.needsYou, parseNotifyOn(undefined)).length, 1);
   });
 });
 

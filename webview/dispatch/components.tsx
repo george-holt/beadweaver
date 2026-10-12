@@ -16,6 +16,9 @@ import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, fil
 
 type Select = (id: string) => void;
 
+/** A session id short enough to fit a bead row's chip without hover (bw-vsnu). */
+const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
+
 /** The icon each legend chip leads with (rev-4 §1 hue and icon channels). */
 const CHIP_ICON: Record<DispatchView['chips'][number]['group'], string> = {
   you: 'bell-dot',
@@ -300,7 +303,7 @@ export function BeadList({
                       aria-pressed={open}
                       aria-expanded={open}
                       aria-controls={open ? `detail-${b.id}` : undefined}
-                      {...contextProps(b.id, b.state, undefined, b.terminal === true)}
+                      {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim)}
                       onClick={() => onSelect(b.id)}
                     >
                       <span class="rank">{b.rank !== undefined ? `#${b.rank}` : epic ? epic.rank : ''}</span>
@@ -312,11 +315,13 @@ export function BeadList({
                       </span>
                       <span class={`chip state-${b.state}`}>
                         {b.stateLabel}
+                        {b.manualClaim ? ` · in chat ${shortSession(b.session)}` : ''}
+                        {b.sessionDead ? ' · ended' : ''}
                         {b.stale ? ' · stale' : ''}
                       </span>
                     </button>
                     {open && selected && (
-                      <div class={`bead-detail${epic ? ` stripe-${epic.stripe}` : ''}`} id={`detail-${b.id}`} ref={detailRef} role="region" aria-label={`Bead ${b.id}`} {...contextProps(b.id, b.state, undefined, b.terminal === true)}>
+                      <div class={`bead-detail${epic ? ` stripe-${epic.stripe}` : ''}`} id={`detail-${b.id}`} ref={detailRef} role="region" aria-label={`Bead ${b.id}`} {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim)}>
                         <BeadWhy column={selected} epics={epics} onSelect={onSelect} />
                         <div class="actions">
                           {selected.actions.map((a, n) => (
