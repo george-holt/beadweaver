@@ -343,6 +343,34 @@ suite('the Dispatch page: epic list grouped by priority with a drag handle (bw-r
     assert.match(tsx, /onKeyDown=\{.*onHandleKeyDown/);
   });
 
+  test('bw-reme.8: the drag handle is a child of the epic row (inside its border box), before the card body, not a detached sibling', () => {
+    const tsx = src('components.tsx');
+    const rowStart = tsx.indexOf('class={`epic-row');
+    const rowEnd = tsx.indexOf('</li>', rowStart);
+    const row = tsx.slice(rowStart, rowEnd);
+    assert.ok(rowStart > 0 && rowEnd > rowStart, 'found the epic-row <li>');
+    assert.ok(row.indexOf('class="handle"') > 0, 'the handle is inside the <li class="epic-row">');
+    assert.ok(row.indexOf('class="handle"') < row.indexOf('class="epic-body"'), 'the handle is on the left, before the body');
+    assert.match(row.slice(0, row.indexOf('>')), /stripe-\$\{e\.stripe\}/, 'the row itself carries the stripe, since the row is the card');
+    assert.doesNotMatch(row, /codicon-kebab-vertical/, 'the grip is drawn by the stylesheet (two columns of three dots), not a single-column codicon');
+  });
+
+  test('bw-reme.8: the epic row is the card (border, radius, left stripe) and the handle inside it has no border of its own', () => {
+    const text = css();
+    const rowRule = /\.epic-row\s*\{([^}]*)\}/.exec(text)?.[1] ?? '';
+    assert.match(rowRule, /border:\s*1px solid var\(--line\)/, 'the row draws the card border');
+    assert.match(rowRule, /border-left-width:\s*4px/, 'the row draws the stripe edge');
+    assert.match(rowRule, /border-radius/);
+    const handleRule = /\.handle\s*\{([^}]*)\}/.exec(text)?.[1] ?? '';
+    assert.match(handleRule, /border:\s*(none|0)/, 'the grip is not a bordered button');
+    const gripRule = /\.handle \.grip\s*\{([^}]*)\}/.exec(text)?.[1] ?? '';
+    assert.match(gripRule, /radial-gradient/, 'the grip is a grid of dots');
+    assert.match(gripRule, /var\(--(?:vscode-|muted)/, 'the dots take a theme colour');
+    assert.match(gripRule, /width:\s*10px[\s\S]*height:\s*15px|height:\s*15px[\s\S]*width:\s*10px/, 'a 10x15 box of 5px cells is two columns of three dots');
+    assert.match(handleRule, /min-width:\s*(1[6-9]|[2-9]\d)px/, 'the hit area stays comfortably wide');
+    assert.doesNotMatch(text, /\.epic-row\s+\.epic\s*\{[^}]*border-left/, 'the button no longer draws the stripe');
+  });
+
   test('the drop target is marked by more than colour alone (a dashed outline, not just a colour change)', () => {
     const rule = /\.epic-group-head\.drop-target\s*\{([^}]*)\}/.exec(css())?.[1];
     assert.ok(rule, '.epic-group-head.drop-target rule exists');

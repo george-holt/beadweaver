@@ -685,7 +685,7 @@ fix action with the count it would free, e.g. "Open diff, frees 3" (`src/views/d
 P0–P4 (only non-empty bands normally; all five while a drag is in progress, so an empty band is still a drop
 target). Epic order is still purely derived (Q11: priority, created_at, id; no `epic_rank` metadata) — within a
 band the order stays by age and cannot be set by hand, so moving an epic only ever answers one question: which
-band it joins. A three-dots drag handle (`codicon-kebab-vertical`) is the drag source; dragging computes the
+band it joins. The drag handle (bw-reme.8) is a borderless grip of two columns of three dots, drawn by the stylesheet (`.handle .grip`) inside the epic row's own left edge: the row (`li.epic-row`) is the card, with the border, radius and priority stripe, and the handle, title, mini bar and open arrow all sit within that one outline, so the row reads as a single draggable object (full-height strip, at least 22 px wide). It is the drag source; dragging computes the
 target band from the pointer position against the bands' header and row rectangles (`dropTargetPriority`,
 [epicReorder.ts](../../src/dispatch/model/epicReorder.ts)), and a drop indicator (the target header outlined,
 not by colour alone) shows where it would land. Alt+Up/Down on the focused handle moves to the adjacent band

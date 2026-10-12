@@ -46,7 +46,7 @@ const CLAIMS: Record<string, string> = {
   narrow: 'Req 7: only when there is no horizontal room do the labels move to mouseover (icon, colour and count stay). The Graph must still draw its cards.',
   spotlight: 'Req 7: segments pin and spotlight like the chips: click one, its group stays lit and the others dim.',
   'epic-list': 'Reqs 2-5: the epic column is 400 px; epic titles wrap; each row shows its priority (P1, P2), not a rank number, and a mini 7-state bar; the list is grouped under priority headers.',
-  drag: 'Req 6: a three-dots handle drags an epic; a drop indicator shows the priority group it would land in; dropping there sets that priority.',
+  drag: 'Req 6: a grip of dots inside the epic row, at its left edge, drags an epic; a drop indicator shows the priority group it would land in; dropping there sets that priority.',
   splitter: 'Req 2: the epic column has a resizable splitter.',
   'go-to-bead': 'Req 8: Go to Bead is a magnifying-glass icon button (tooltip "Go to bead (Ctrl+Alt+B)").',
   'beads-list': 'Req 1: the Beads list wraps bead titles; cards may differ in height.',
@@ -292,9 +292,14 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     await hold(2.5);
 
     // 6 -- drag an epic by its handle to another priority group
-    begin('drag', 'Drag an epic by its handle to another priority group', 'Each epic row has a three-dots handle. Dragging it highlights the priority group it would land in (the drop indicator); dropping it there changes that epic\'s priority (bw-reme.6).');
+    begin('drag', 'Drag an epic by its handle to another priority group', 'Each epic row has a drag grip of dots drawn inside the row at its left edge, as part of the card. Dragging it highlights the priority group it would land in (the drop indicator); dropping it there changes that epic\'s priority (bw-reme.6).');
     const handles = await cssAll('.epic-row .handle');
     check(handles.length > 0, 'each epic row has a drag handle', `${handles.length}`);
+    // bw-reme.8: the grip is part of the card -- its box lies wholly inside its row's border box, on the left.
+    const grip = await js<{ inside: boolean; left: boolean; hangs: number }>(
+      "const h = document.querySelector('.epic-row .handle'); const r = h && h.closest('.epic-row'); if (!h || !r) return { inside: false, left: false, hangs: -1 }; const a = h.getBoundingClientRect(), b = r.getBoundingClientRect(); const hangs = Math.max(0, b.left - a.left, a.right - b.right, b.top - a.top, a.bottom - b.bottom); return { inside: hangs <= 0.5, left: a.left - b.left < (b.right - b.left) / 4, hangs };",
+    );
+    check(grip.inside && grip.left, 'the drag grip lies inside its epic row border box, on the left edge (not hanging off it)', `hangs outside by ${grip.hangs}px`);
     const dragged = ((await handles[0].getAttribute('aria-label')) ?? '').match(/Move (\S+)/)?.[1] ?? '';
     const startHeads = await js<string[]>("return Array.from(document.querySelectorAll('.epic-group-head')).map(h => h.textContent.replace(/\\s+/g,' ').trim());");
     const startPrio = await js<string>(`const r = Array.from(document.querySelectorAll('.epic-row')).find(r => r.querySelector('.handle').getAttribute('aria-label').startsWith('Move ${dragged} ')); return r ? r.querySelector('.epic-prio').textContent.trim() : '';`);

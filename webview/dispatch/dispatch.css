@@ -367,18 +367,41 @@ ul {
   outline-offset: 2px;
 }
 
+/* The epic row is the card (bw-reme.8): its own border, radius and left stripe, with the drag grip drawn inside
+   its left edge and the title button, mini bar and open arrow sharing the one outline. */
 .epic-row {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
   margin-bottom: 4px;
   margin-top: 4px;
+  padding: 4px 4px 4px 0;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 4px;
+  background: transparent;
 }
 
+.epic-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.epic-row:has(.epic[aria-pressed='true']) {
+  border-color: var(--button);
+  background: color-mix(in srgb, var(--button) 10%, var(--vscode-editor-background));
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+/* The title button no longer draws a card of its own: the row does. */
 .epic-row .epic {
   margin-bottom: 0;
   flex: 1;
   min-width: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
 }
 
 .epic-row.dragging {
@@ -387,20 +410,43 @@ ul {
 
 .epic-reorder {
   display: flex;
-  align-items: center;
+  align-items: stretch;
 }
 
+/* The drag handle: a borderless strip against the row's inside left edge (a comfortable hit area, the full
+   row height), carrying a two-column, three-row grip of dots. Shape first, not colour: the dots are the cue. */
 .handle {
-  padding: 2px 4px;
-  line-height: 1.2;
-  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 0;
+  border: none;
   border-radius: 3px;
   background: transparent;
   cursor: grab;
 }
 
+.handle .grip {
+  display: block;
+  width: 10px;
+  height: 15px;
+  background-image: radial-gradient(circle at center, var(--muted) 1.3px, transparent 1.8px);
+  background-size: 5px 5px;
+}
+
 .handle:hover {
   background: var(--vscode-list-hoverBackground);
+}
+
+.handle:hover .grip,
+.handle:focus-visible .grip {
+  background-image: radial-gradient(circle at center, var(--vscode-foreground) 1.3px, transparent 1.8px);
+}
+
+.handle:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
 }
 
 .stripe-orange {

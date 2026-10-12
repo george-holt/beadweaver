@@ -224,7 +224,7 @@ export function EpicPicker({
                         rowEls.set(e.id, el);
                       }
                     }}
-                    class={`epic-row${spotlightEpic !== undefined && spotlightEpic !== e.id ? ' dimmed' : ''}${dragId === e.id ? ' dragging' : ''}`}
+                    class={`epic-row stripe-${e.stripe}${spotlightEpic !== undefined && spotlightEpic !== e.id ? ' dimmed' : ''}${dragId === e.id ? ' dragging' : ''}`}
                   >
                     <div class="epic-reorder" role="group" aria-label={`Move ${e.id}`}>
                       <button
@@ -242,7 +242,7 @@ export function EpicPicker({
                         }}
                         onKeyDown={(ev) => onHandleKeyDown(ev, e)}
                       >
-                        <span class="codicon codicon-kebab-vertical" aria-hidden="true" />
+                        <span class="grip" aria-hidden="true" />
                       </button>
                     </div>
                     <div class="epic-body">
