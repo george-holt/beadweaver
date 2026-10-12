@@ -998,6 +998,21 @@ confirm for itself. Tests: `kit/test/test-kit-protection.js`, 7a-7h. Independent
 diffed): the only behaviour change is other-repo targets moving from deny to allow; one older gap is filed, a shell write
 through a link whose text does not name the kit (Edit/Write of the same path is denied).
 
+**Refined: the human confirms by typing (bw-gcch, 2026-10-11).** "Ask the human, then the agent runs a confirm script" could not
+work: Claude Code's auto-mode classifier refuses an agent confirming its own guard (Self-Modification), whatever the human said in
+the conversation, and it stalled bw-rcxh.5 and much kit work. A `UserPromptSubmit` hook (`bd-confirm-prompt.js`) now records a
+confirmation when the human types exactly one line `confirm <label>` (or `confirm repo <directory>`): that event carries only human
+input, so no agent runs anything. The claim guard also refuses an agent-run confirm script or hook, so the channel is the human's.
+The old scripts remain for the human via the `!` prefix. Rejected: an `autoMode` allow entry (an LLM judgement, not a guarantee, and it
+would cover every agent), and a hook `ask` decision (headless routing to the prompt tool is undocumented, and the classifier may still
+deny after a yes). Residual: a nested `claude` spawned with this session's id is indistinguishable from the human. Verified by real runs
+(scenarios K3, K3b). Independent check (bw-gcch): claims confirmed; the ways an agent with a shell can still record a confirmation all
+already worked before this bead and are the shell-text limit of every guard here: a renamed copy of a confirm script, a wrapper file,
+a name built from variables or globs, `node -p`/`node -e` calling the state library, and a direct write of the agent-writable state
+file under the kit's `hooks/state/`. The guards constrain a well-meaning agent; they do not stop a determined one. This change
+closes eight shapes that were open before (`--require`/`--import`/`-r` of a confirm script, an env-prefixed run, `$(echo ...)`, a
+stdin redirect, `eval` of the file, `child_process`).
+
 ## Slash-command arguments are numbered from `$0` (2026-10-08, bw-awzr)
 
 Decision: `.claude/commands/bw-dispatch.md` reads the bead id as `$0` and the handoff script path as `$1`. It had used

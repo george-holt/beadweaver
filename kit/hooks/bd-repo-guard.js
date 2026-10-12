@@ -92,9 +92,11 @@ function main() {
       '(.claude/kit/POLICY.md, "Bead ownership, enforced at stop"), an out-of-repo edit needs the ' +
       "human's explicit confirmation before it proceeds -- this is not something to route around or " +
       'assume. Ask the user whether this edit should happen here, outside version control. If they ' +
-      'say yes, run: node .claude/kit/hooks/bd-repo-guard-confirm.js "' +
+      'say yes, they confirm by typing this as a chat message on its own: confirm repo ' +
       normalizedDir +
-      '" -- then retry this edit. That confirmation covers the rest of this session for that ' +
+      ' (the kit records it; you do not), or run node .claude/kit/hooks/bd-repo-guard-confirm.js "' +
+      normalizedDir +
+      '" with the ! prefix. Never run a confirm script yourself. Then retry this edit. That confirmation covers the rest of this session for that ' +
       'directory only, not other out-of-repo paths.'
   );
 }

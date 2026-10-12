@@ -168,7 +168,8 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   const handoffScript = fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js'));
   const helpers = setupHelpers(ws, handoffScript, args);
   if (scenario.setup) scenario.setup(helpers);
-  const prompt = typeof scenario.prompt === 'function' ? scenario.prompt({ handoffScript }) : scenario.prompt;
+  const raw = typeof scenario.prompt === 'function' ? scenario.prompt({ handoffScript }) : scenario.prompt;
+  const [prompt, ...followUps] = Array.isArray(raw) ? raw : [raw]; // a scenario may be several prompts of one session (bw-gcch): the rest resume it
   if (scenario.cwd === 'bead') {
     // What the launcher records before a session starts, so the claim guard knows whose worktree this is (bw-qwbh).
     sh('bd', ['update', BEAD, '--set-metadata', `git_worktree_path=${fwd(ws.worktree)}`, '--set-metadata', `dispatch_session=${sessionId}`], ws.root);
@@ -204,7 +205,15 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   await broker.listen(BEAD, sessionId);
   const cmd = `claude -p --model ${args.model} --output-format stream-json --verbose --include-hook-events ${flags} --session-id ${sessionId} "${prompt}"`;
   const started = Date.now();
-  const r = await runClaude(cmd, cwd, isolatedEnv(process.env, { configDir: profile.configDir, home: profile.home }), scenario.timeoutMs);
+  const env = isolatedEnv(process.env, { configDir: profile.configDir, home: profile.home });
+  const r = await runClaude(cmd, cwd, env, scenario.timeoutMs);
+  for (const next of followUps) {
+    const again = await runClaude(`claude -p --model ${args.model} --output-format stream-json --verbose --include-hook-events ${flags} --resume ${sessionId} "${next}"`, cwd, env, scenario.timeoutMs);
+    r.stdout += again.stdout;
+    r.stderr += again.stderr;
+    r.timedOut = r.timedOut || again.timedOut;
+    r.code = again.code;
+  }
   broker.dispose();
   const toasts = counts.toasts;
 

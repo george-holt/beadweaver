@@ -66,7 +66,7 @@ An Edit/Write targeting a path that isn't inside any git repository has no workt
 
 - inside a git repo → allowed, silently;
 - inside the sanctioned scratchpad directory (the OS temp root's `claude/` subdirectory Claude Code assigns per session) → allowed, silently and unconditionally — the scratchpad convention exists precisely for files that don't belong in a repo, and this invariant must not fight it;
-- anywhere else → denied, with instructions to ask the user for explicit confirmation. A `PreToolUse` hook can only allow or deny, so "ask" is implemented as a deny whose reason tells the agent to get the human's yes/no and, only on yes, run `node .claude/kit/hooks/bd-repo-guard-confirm.js <directory>` (never speculatively, never on the agent's own judgment) before retrying. Confirmation is scoped to that directory and the current session only (`.claude/kit/hooks/lib/repo-guard-state.js`, gitignored under `hooks/state/`) — it does not carry to other out-of-repo paths or other sessions.
+- anywhere else → denied, with instructions to ask the user for explicit confirmation. The human confirms by typing, as a chat message on its own, `confirm repo <directory>` (the typed-confirmation hook below records it; the agent never runs anything). Confirmation is scoped to that directory and the current session only (`.claude/kit/hooks/lib/repo-guard-state.js`, gitignored under `hooks/state/`) — it does not carry to other out-of-repo paths or other sessions.
 
 #### Store-topology guard
 
@@ -78,7 +78,7 @@ The bead store is one resource shared by every concurrent session, and any agent
 - `dolt sql` with a write statement or with no `-q` (cannot be told from a write), `dolt sql-server`;
 - `winget`/`npm`/`pnpm`/`yarn`/`scoop`/`choco`/`brew` install, upgrade or remove of dolt or `@beads/bd`.
 
-Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same allow/deny mechanism as the repo guard: on the human's yes, run `node .claude/kit/hooks/bd-store-guard-confirm.js "<label from the denial>"` (never speculatively); it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.
+Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same mechanism as the repo guard: on the human's yes they type `confirm <label from the denial>`; it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.
 
 #### Kit self-protection
 
@@ -86,11 +86,23 @@ The guards run from the main checkout, not a bead worktree: each kit hook entry 
 `hooks/run.js` (found via `git rev-parse --git-common-dir`), which executes the main checkout's copy. So an agent that
 edits the guard in its own worktree changes nothing that runs. `bd-claim-guard.js` also denies Edit/Write under
 `.claude/kit/`, Edit/Write to `.claude/settings.json` that changes a kit hook group, and shell writes to either, unless
-the human confirmed for this session: `node <main checkout>/.claude/kit/hooks/bd-store-guard-confirm.js "kit edit"`
-(never speculatively). Updating the kit goes through the installer after that. Only the kit that governs the session is
+the human confirmed for this session by typing `confirm kit edit` (see below). Updating the kit goes through the installer after that. Only the kit that governs the session is
 protected: a path counts when it resolves into the repo this guard lives in (its main checkout or worktrees), so another
 repo's `.claude/kit` and `.claude/settings.json` are ordinary files, and a path outside any git repo still counts. Never
 confirm on your own: only the human says yes. Tests: `node kit/test/test-kit-protection.js`.
+
+#### Typed confirmations (bw-gcch)
+
+Every guard confirmation (kit edit, a store-topology action, an out-of-repo directory) is the human typing, as a chat message on its
+own, `confirm <label>` or `confirm repo <directory>`. A `UserPromptSubmit` hook (`hooks/bd-confirm-prompt.js`) sees only what the human
+types, so an agent never runs a command: the auto-mode classifier refuses an agent confirming its own guard (Self-Modification) whatever
+the human said, and `bd-claim-guard.js` now refuses an agent-run `node` invocation of a confirm script or of that hook first. The match
+is exact (one line, starting `confirm`); a sentence containing the phrase, a quote or a multi-line paste confirms nothing. The label is
+stored lower-case; extra words only record a longer label no guard asks for. The session id is the hook's own stdin. The human can still
+run `bd-store-guard-confirm.js "<label>"` or `bd-repo-guard-confirm.js <directory>` with the `!` prefix (set `CLAUDE_CODE_SESSION_ID`
+to the session's id first). In a dispatched session, the Input needed answer is a prompt, so the same phrase works there. Residual: an
+agent that spawns a nested `claude` with this session's id and a typed-looking prompt is not told apart from the human; only the
+classifier stands in the way. Tests: `node kit/test/test-confirm-prompt.js`; real run: scenarios K3 and K3b.
 
 #### Verifying a kit change (kit maintainers, beadweaver checkout only)
 

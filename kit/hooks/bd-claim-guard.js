@@ -416,6 +416,27 @@ function getEditTargetPath(input) {
   return ti.file_path || ti.notebook_path || null;
 }
 
+/*
+ * bw-gcch: the human confirms by typing "confirm <label>" (bd-confirm-prompt.js, a UserPromptSubmit hook that sees only human input) or
+ * with the ! prefix; neither is a tool call. An agent that runs a confirm script, or that hook, is confirming its own guard, which Claude
+ * Code's classifier refuses and which this guard refuses first, deterministically. Matches a node invocation naming one of them
+ * anywhere in the command (env prefixes, cd, pipes, bash -c and node -e included); reading or searching the files does not.
+ */
+const CONFIRM_INVOCATION = /\bnode(?:js)?(?:\.exe)?\b[^|;&\n]*\bbd-(?:store-guard-confirm|repo-guard-confirm|confirm-prompt)\.js/i;
+
+// `node --check <file>` only parses it (found by the independent check): not a confirmation.
+const SYNTAX_CHECK = /\bnode(?:js)?(?:\.exe)?\s+(?:--check|-c)\b/i;
+
+function checkConfirmInvocation(command) {
+  if (!command || !CONFIRM_INVOCATION.test(command) || SYNTAX_CHECK.test(command)) return;
+  deny(
+    'Denied: the kit\'s confirm scripts and its confirm-prompt hook are the human\'s, not yours; running one confirms your own guard. ' +
+      'Ask the human, and if they say yes they type, as a chat message on its own, confirm <label> (for the kit: confirm kit edit; for a ' +
+      'store action: confirm followed by the label the denial named; for an out-of-repo edit: confirm repo <directory>). ' +
+      'The kit records it, then retry. The human can also run a confirm script themselves with the ! prefix.'
+  );
+}
+
 /* The kit's hook groups in a settings.json text, as a sorted list of stable strings, or null if the
  * text is not parseable settings JSON. A group is kit-owned when any of its commands names .claude/kit/. */
 function kitHookGroups(text) {
@@ -471,8 +492,9 @@ function denyKitEdit(input, dir, what) {
   const root = governingRoot() || repoRootOrNull(dir) || dir;
   deny(
     `Denied: ${what}. The kit's guards constrain this session, so changing them needs the human's explicit yes, ` +
-      `once per session. Ask the human; only on a yes, run: node ${root}/.claude/kit/hooks/bd-store-guard-confirm.js "${KIT_LABEL}" ` +
-      `(never speculatively, and from the main checkout's copy -- the one run.js executes), then retry. ` +
+      `once per session. Ask the human. If they say yes, they confirm by typing this as a chat message on its own: confirm ${KIT_LABEL} ` +
+      `(the kit records it; you do not). Or they run node ${root}/.claude/kit/hooks/bd-store-guard-confirm.js "${KIT_LABEL}" with the ! prefix, ` +
+      `from the main checkout's copy, the one run.js executes. Never run a confirm script yourself. Then retry. ` +
       `A kit update goes through the installer after that confirmation.`
   );
 }
@@ -986,6 +1008,7 @@ function main() {
   // it was outside the matcher until machineTranslate-0pdg.25, and an agent
   // routed around confinement through it on first contact.
   if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell' || input.tool_name === 'Monitor') {
+    checkConfirmInvocation(input.tool_input && input.tool_input.command);
     checkBdCommand(input.tool_input && input.tool_input.command);
     checkKitShell(input);
     checkBashCwd(input);

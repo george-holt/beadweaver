@@ -20,21 +20,22 @@ const fs = require('fs');
 const path = require('path');
 const { normalizePath } = require('./git-workspace');
 
-const STATE_FILE = path.join(__dirname, '..', 'state', 'repo-guard-confirmed.json');
+// BD_REPO_GUARD_STATE overrides the state file (tests), as BD_STORE_GUARD_STATE does for the store guard.
+const stateFile = () => process.env.BD_REPO_GUARD_STATE || path.join(__dirname, '..', 'state', 'repo-guard-confirmed.json');
 
 function readState() {
   try {
-    return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+    return JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
   } catch {
     return {};
   }
 }
 
 function writeState(state) {
-  fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
-  const tmp = `${STATE_FILE}.${process.pid}.tmp`;
+  fs.mkdirSync(path.dirname(stateFile()), { recursive: true });
+  const tmp = `${stateFile()}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
-  fs.renameSync(tmp, STATE_FILE);
+  fs.renameSync(tmp, stateFile());
 }
 
 /* Record that the human has confirmed out-of-repo edits under `dir` for
@@ -58,4 +59,4 @@ function isConfirmed(sessionId, filePath) {
   return confirmedDirs.some((dir) => normalizedFile === dir || normalizedFile.startsWith(`${dir}/`));
 }
 
-module.exports = { confirmDirectory, isConfirmed, STATE_FILE };
+module.exports = { confirmDirectory, isConfirmed, stateFile };
