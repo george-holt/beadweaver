@@ -319,6 +319,35 @@ const KIT_SHELL_TARGET = /\.claude[\\/](kit\b|settings\.json\b)/i;
 const KIT_COMMAND = /\.claude\/kit\//;
 
 /*
+ * bw-rcxh.9: only the kit that GOVERNS this session is protected. The guard that runs is the main checkout's
+ * copy (hooks/run.js), so the repo this script lives in -- not anything in the tool input -- says whose kit is
+ * running; another repo's .claude/kit and .claude/settings.json are ordinary files to this session (its guards
+ * do not run here), and gating them only produced a confirmation the auto-mode classifier rightly refuses to let
+ * an agent give itself. Governed = a path in that repo's main checkout or any of its worktrees. A path outside
+ * every git repo, or a guard that is not itself in a repo, counts as governed: deny-fail-safe, as elsewhere here.
+ */
+let governingRootMemo;
+// Lazy: it shells out to git, and the guard runs on every tool call; only kit-path checks need it.
+const governingRoot = () => (governingRootMemo === undefined ? (governingRootMemo = repoRootOrNull(__dirname)) : governingRootMemo);
+
+function governsPath(rawPath, cwd) {
+  const governing = governingRoot();
+  if (!governing) return true;
+  // The containing directory: git cannot run inside a file, and the target may not exist yet.
+  const root = repoRootOrNull(path.dirname(canonicalizeFsPath(path.resolve(cwd || process.cwd(), String(rawPath)), true)));
+  return !root || normalizePath(root) === normalizePath(governing);
+}
+
+// Every path-like word naming a kit file in a command, with the text around it up to the next delimiter.
+const KIT_SHELL_PATHS = /[^\s"'<>|;&()]*\.claude[\\/](?:kit\b|settings\.json\b)[^\s"'<>|;&()]*/gi;
+
+/* Whether EVERY kit path a command names (resolved against its effective cwd) lies outside the governing repo. */
+function kitPathsAllElsewhere(command, cwd) {
+  const named = command.match(KIT_SHELL_PATHS) || [];
+  return named.length > 0 && named.every((p) => !governsPath(p, cwd));
+}
+
+/*
  * bw-tsvv: the real target of an Edit/Write/MultiEdit/NotebookEdit `file_path`, for matching
  * against KIT_PATH/SETTINGS_PATH regardless of a Windows alias that spells a different string for
  * the same underlying file -- confirmed live in THIS repo (8.3 short names are enabled on this
@@ -341,7 +370,7 @@ const KIT_COMMAND = /\.claude\/kit\//;
  * realpath fails) is left as the dot/stream-stripped, lower-cased, forward-slash form -- never
  * thrown away, so matching still runs against the best name this guard could resolve.
  */
-function canonicalizeFsPath(rawPath) {
+function canonicalizeFsPath(rawPath, keepCase = false) {
   let p = String(rawPath);
   const sepIndex = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
   const lastSep = sepIndex === -1 ? 0 : sepIndex + 1;
@@ -375,7 +404,8 @@ function canonicalizeFsPath(rawPath) {
       /* leave resolved as the dot/stream-stripped form */
     }
   }
-  return resolved.replace(/\\/g, '/').toLowerCase();
+  const posix = resolved.replace(/\\/g, '/');
+  return keepCase ? posix : posix.toLowerCase();
 }
 
 /* file_path (Edit/Write/MultiEdit) or notebook_path (NotebookEdit) -- the two shapes a kit-edit
@@ -437,7 +467,7 @@ function changesKitHooks(input, filePath) {
 function denyKitEdit(input, dir, what) {
   const sessionId = getSessionId(input);
   if (sessionId && storeGuardState.isConfirmed(sessionId, KIT_LABEL)) return;
-  const root = repoRootOrNull(dir) || dir;
+  const root = governingRoot() || repoRootOrNull(dir) || dir;
   deny(
     `Denied: ${what}. The kit's guards constrain this session, so changing them needs the human's explicit yes, ` +
       `once per session. Ask the human; only on a yes, run: node ${root}/.claude/kit/hooks/bd-store-guard-confirm.js "${KIT_LABEL}" ` +
@@ -450,6 +480,8 @@ function checkKitEdit(input) {
   const filePath = getEditTargetPath(input);
   if (!filePath) return;
   const canonical = canonicalizeFsPath(filePath);
+  if (!KIT_PATH.test(canonical) && !SETTINGS_PATH.test(canonical)) return;
+  if (!governsPath(filePath, input.cwd)) return; // another repo's kit: not the one running here
   if (KIT_PATH.test(canonical)) {
     denyKitEdit(input, path.dirname(filePath), `${filePath} resolves to ${canonical}, part of the installed kit (.claude/kit/**)`);
   } else if (SETTINGS_PATH.test(canonical) && changesKitHooks(input, canonical)) {
@@ -511,18 +543,21 @@ function checkKitShell(input) {
   if (!command) return;
   const cwd = input.cwd || process.cwd();
 
-  if (writesMatching(command, KIT_SHELL_TARGET)) {
+  const nav = leadingNavigationTarget(command, cwd);
+  const effectiveCwd = nav && !nav.laterNavigation ? nav.target : cwd;
+
+  if (writesMatching(command, KIT_SHELL_TARGET) && !kitPathsAllElsewhere(command, effectiveCwd)) {
     denyKitEdit(input, cwd, 'this command writes to .claude/kit/** or .claude/settings.json');
     return;
   }
 
-  const nav = leadingNavigationTarget(command, cwd);
   if (nav && !nav.laterNavigation) {
     const rest = splitSegments(command).slice(1);
     const navCanonical = canonicalizeFsPath(nav.target);
     const insideKit = KIT_PATH.test(navCanonical);
     const atClaudeRoot = /\/\.claude$/.test(navCanonical);
-    if (insideKit && rest.some(looksWriteIsh)) {
+    const governed = governsPath(nav.target, cwd);
+    if (governed && insideKit && rest.some(looksWriteIsh)) {
       denyKitEdit(
         input,
         nav.target,
@@ -531,7 +566,7 @@ function checkKitShell(input) {
       );
       return;
     }
-    if (atClaudeRoot && rest.some((seg) => looksWriteIsh(seg) && /settings\.json/i.test(seg))) {
+    if (governed && atClaudeRoot && rest.some((seg) => looksWriteIsh(seg) && /settings\.json/i.test(seg))) {
       denyKitEdit(
         input,
         nav.target,

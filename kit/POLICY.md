@@ -83,8 +83,10 @@ The guards run from the main checkout, not a bead worktree: each kit hook entry 
 edits the guard in its own worktree changes nothing that runs. `bd-claim-guard.js` also denies Edit/Write under
 `.claude/kit/`, Edit/Write to `.claude/settings.json` that changes a kit hook group, and shell writes to either, unless
 the human confirmed for this session: `node <main checkout>/.claude/kit/hooks/bd-store-guard-confirm.js "kit edit"`
-(never speculatively). Updating the kit goes through the installer after that. Tests:
-`node kit/test/test-kit-protection.js`.
+(never speculatively). Updating the kit goes through the installer after that. Only the kit that governs the session is
+protected: a path counts when it resolves into the repo this guard lives in (its main checkout or worktrees), so another
+repo's `.claude/kit` and `.claude/settings.json` are ordinary files, and a path outside any git repo still counts. Never
+confirm on your own: only the human says yes. Tests: `node kit/test/test-kit-protection.js`.
 
 #### Verifying a kit change (kit maintainers, beadweaver checkout only)
 

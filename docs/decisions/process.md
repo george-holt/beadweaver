@@ -983,6 +983,21 @@ hooks but cannot remove the kit's.
 below. Still open: globs/variables in a shell write, .NET `WriteAllText` (same pattern-matching limit as the store
 guard, by design), and `.claude/settings.local.json` adding but not removing a kit hook.
 
+**Refined: only the governing kit is protected (bw-rcxh.9, 2026-10-11).** "Any `.claude/kit`" was too wide. The guard that
+runs is the main checkout's copy, so another repo's `.claude/kit` and `.claude/settings.json` are not constraining the
+session, and gating them blocked installing the kit into bw-demo (bw-rcxh.5): the confirmation it asked for is one the
+auto-mode classifier refuses to let an agent give itself (Self-Modification), whatever the human said in the conversation.
+The edit and shell checks now apply to a path only when it resolves, through realpath of its nearest existing ancestor,
+into the repo the running guard lives in (`repoRootOrNull(__dirname)`: that repo's main checkout or any of its
+worktrees). The guard's own location decides, never the tool input. A path outside every git repo, or a guard not in a
+repo, stays governed (deny-fail-safe), as does a junction from another repo into this kit. A shell command is released
+only when every kit path it names resolves elsewhere, against its effective cwd (a single leading `cd` counts); the
+inline-eval, `rm`/`mv` of bare `.claude` and git-verb checks are unchanged. The denial now always names the governing
+checkout's confirm script. Not added, on purpose: any allow rule for `bd-store-guard-confirm.js`, which would let an agent
+confirm for itself. Tests: `kit/test/test-kit-protection.js`, 7a-7h. Independent check (about 126 probes, old and new guard
+diffed): the only behaviour change is other-repo targets moving from deny to allow; one older gap is filed, a shell write
+through a link whose text does not name the kit (Edit/Write of the same path is denied).
+
 ## Slash-command arguments are numbered from `$0` (2026-10-08, bw-awzr)
 
 Decision: `.claude/commands/bw-dispatch.md` reads the bead id as `$0` and the handoff script path as `$1`. It had used
