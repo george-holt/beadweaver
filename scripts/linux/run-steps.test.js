@@ -3,19 +3,29 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { runSteps, formatSummary, exitCode } = require('./run-steps.js');
 
-test('runSteps times each step, keeps going after a failure', () => {
-  let t = 0;
-  const now = () => t;
-  const out = runSteps([{ name: 'a' }, { name: 'b' }, { name: 'c' }], (s) => {
-    t += s.name === 'a' ? 1500 : 500;
-    return s.name === 'b' ? 2 : 0;
-  }, now);
-  assert.deepStrictEqual(out, [
-    { name: 'a', status: 0, ms: 1500 },
-    { name: 'b', status: 2, ms: 500 },
-    { name: 'c', status: 0, ms: 500 },
-  ]);
+test('runSteps times each step independently and keeps going after a failure, even though steps run concurrently', async () => {
+  const expected = { a: { ms: 30, status: 0 }, b: { ms: 10, status: 2 }, c: { ms: 10, status: 0 } };
+  const out = await runSteps(
+    Object.entries(expected).map(([name, e]) => ({ name, ...e })),
+    (s) => new Promise((resolve) => setTimeout(() => resolve(s.status), s.ms))
+  );
+  assert.deepStrictEqual(out.map((r) => r.name), ['a', 'b', 'c'], 'result order follows input order, not finish order');
+  for (const r of out) {
+    assert.strictEqual(r.status, expected[r.name].status);
+    // Each step's own measured duration must reflect only its own delay, not the sum of every
+    // step running concurrently -- the bug a shared, synchronously-mutated fake clock would hide.
+    assert.ok(r.ms >= expected[r.name].ms - 5 && r.ms < expected[r.name].ms + 200, `${r.name}: expected ~${expected[r.name].ms}ms, got ${r.ms}ms`);
+  }
   assert.strictEqual(exitCode(out), 1);
+});
+
+test('runSteps runs steps concurrently: a slow step does not delay a fast one finishing first', async () => {
+  const order = [];
+  const out = await runSteps([{ name: 'slow', ms: 40 }, { name: 'fast', ms: 5 }], (s) => new Promise((resolve) => {
+    setTimeout(() => { order.push(s.name); resolve(0); }, s.ms);
+  }));
+  assert.deepStrictEqual(order, ['fast', 'slow'], 'the fast step must resolve before the slow one, proving they ran concurrently');
+  assert.deepStrictEqual(out.map((r) => r.name), ['slow', 'fast'], 'results keep the original step order regardless of finish order');
 });
 
 test('formatSummary shows status and seconds per step plus a total', () => {
@@ -32,4 +42,33 @@ test('exitCode is 0 only when every step passed', () => {
 test('STEPS has no runtime npm ci: dependencies are an image layer', () => {
   const { STEPS } = require('./run-steps.js');
   assert.deepStrictEqual(STEPS.map((s) => s.name), ['integration', 'test:scripts', 'test:kit']);
+});
+
+test('kitTestFiles lists every kit/test/test-*.js file, sorted', () => {
+  const { kitTestFiles } = require('./run-steps.js');
+  const files = kitTestFiles();
+  assert.ok(files.length > 10, `expected many kit test files, got ${files.length}`);
+  assert.ok(files.every((f) => /^test-.*\.js$/.test(f)));
+  assert.deepStrictEqual(files, [...files].sort());
+});
+
+test('runKitTestsParallel runs files from a given directory with bounded concurrency and reports PASS/FAIL per file', async () => {
+  const os = require('node:os');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { runKitTestsParallel } = require('./run-steps.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-parallel-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'test-a.js'), 'console.log("a ok"); process.exit(0);');
+    fs.writeFileSync(path.join(dir, 'test-b.js'), 'console.log("b bad"); process.exit(1);');
+    fs.writeFileSync(path.join(dir, 'not-a-test.js'), 'process.exit(1);');
+    const { status, output } = await runKitTestsParallel(2, dir);
+    assert.strictEqual(status, 1, 'one failing file must make the overall status non-zero');
+    assert.match(output, /PASS {2}test-a\.js {2}a ok/);
+    assert.match(output, /FAIL {2}test-b\.js {2}b bad/);
+    assert.match(output, /1\/2 test files passed/);
+    assert.ok(!output.includes('not-a-test.js'), 'only test-*.js files are selected');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -98,19 +98,76 @@ fails. It builds [scripts/linux/Dockerfile](../scripts/linux/Dockerfile) (node:2
 `init.defaultBranch main`, `bd` from npm as `@beads/bd` installed with `CI` unset), copying the repo into the
 image by build context ([.dockerignore](../.dockerignore) leaves out `.git`, `.beads`, `node_modules`, `.vscode-test`, `out`, `dist`,
 `test-results` and other host state; never a writable mount of the working tree), then runs
-[scripts/linux/run-steps.js](../scripts/linux/run-steps.js) in the container: `npm run test:integration`,
-`npm run test:scripts`, `npm run test:kit`. A failing step does not stop the later ones. The end prints each step's status and time, and the
-whole output is saved to `test-results/linux-<n>.log` (gitignored). Exit code is non-zero if any step failed. The first build takes several
-minutes. `npm ci` is an image layer keyed on `package.json` and `package-lock.json`, so a run with an unchanged lockfile does not repeat it, and only the repo copy layer changes per run. No VS Code or display server is installed: the integration tier runs under plain node since bw-qhru.6.
+[scripts/linux/run-steps.js](../scripts/linux/run-steps.js) in the container: `npm run test:integration`, `npm run test:scripts`, and
+test:kit's files, run directly rather than via `npm run test:kit` (bw-jkmb). The three steps run **concurrently** (none depends on
+another after `npm ci`), and `test:kit`'s ~26 independent `kit/test/test-*.js` files run inside that step with bounded concurrency
+(4 at a time) rather than serially: `kit/test/run-all.js` itself is unchanged and stays serial (parallelizing it would be a kit edit;
+doing it from the Linux-lane script instead does not need one). A failing step, or file, does not stop the others. The end
+prints each step's status and time, and the whole output is saved to `test-results/linux-<n>.log` (gitignored). Exit code is non-zero
+if any step failed. The first build takes several minutes. `npm ci` is an image layer keyed on `package.json` and `package-lock.json`,
+so a run with an unchanged lockfile does not repeat it, and only the repo copy layer changes per run. No VS Code or display server is
+installed: the integration tier runs under plain node since bw-qhru.6.
 
-The lane is run on demand for now: the human chose not to schedule it yet (2026-10-11). The speed-up continues in bw-jkmb (parallel kit files and lane steps, then measuring sandbox setup), and the scheduling question is asked again there with the new timings.
+**Warm timings (bw-jkmb, 2026-10-12, this host; run-to-run variance is real):**
+
+| | before (serial steps, serial kit files, one `test-bead-workspace.js`) | after (concurrent steps, kit files at concurrency 4, `test-bead-workspace.js` split in two) |
+|---|---|---|
+| docker build | 90.2s | 27.4s |
+| integration | 36.3s | 36.9s |
+| test:scripts | 23.7s | 38.0s |
+| test:kit | 750.2s | 250.6s |
+| run phase (wall, not step-sum) | 810.2s | ~223s |
+| **total wall (build + run)** | **937.6s (~15.6 min)** | **291.2s (~4.85 min)** |
+
+Comfortably under the 6-minute target. The first speed-up round (concurrent steps, kit files at bounded concurrency 4) alone got to
+~371s (~6.2 min, just over target), bounded by one file: `test-bead-workspace.js`'s own ~30 scenarios ran serially inside it and
+dominated `test:kit`'s wall time. Measuring that file's own setup-versus-scenario split first (below) showed setup was negligible, so
+the fix was splitting its scenarios across more independent processes, not a sandbox template store. The human approved that kit edit
+(2026-10-12, recorded in the bead's notes) and it is done: `test-bead-workspace.js` is now the claim/release/confinement scenarios
+only (1-11d, the EXCLUSION/confinement scenarios, and the dispatched-session scenario -- these build on each other through one shared
+sandbox and shared bead variables, so stay together); the retirement/sweep and workspace-placement scenarios, each independent and
+spawning their own sandbox, moved to the new `kit/test/test-bead-workspace-retire.js`. `kit/test/run-all.js`'s file selection and this
+lane's own file enumeration both pick up new `test-*.js` files automatically, so no other kit or lane code needed to change. Shared
+scenario helpers (git/bd plumbing, setup/teardown, the `record()` harness) live in `kit/test/bead-workspace-helpers.js`, named so it is
+not itself picked up as a test file.
+
+**`test-bead-workspace.js` setup-versus-scenario split**, measured before the file was split (by timestamping its own PASS/FAIL
+stdout lines around an unmodified run, `node kit/test/test-bead-workspace.js`, on this host — not in the Docker container, since the
+file did not log this itself and adding that would have been its own kit edit):
+
+| phase | time | share |
+|---|---|---|
+| setup (one `git init` + one `bd init`) | 12.0s | 1.7% |
+| scenarios (the ~30 `record()` calls, each spawning several `bd`/`git` child processes) | 676.4s | 98.3% |
+| teardown | ~0s | — |
+| total | 688.7s | |
+
+Setup was negligible; the file's cost was almost entirely the repeated `bd`/`git` child-process calls across its scenarios, not the
+one-time sandbox creation. The template-store idea this bead's description proposed ("bake a sandbox into the image, copy it per
+scenario") only pays off if setup dominates — it did not, so that fix was not made; splitting the scenarios into independent,
+concurrently-runnable groups (above) was the fix that mattered.
+
+A few `test:kit` failures are pre-existing and unrelated to this bead (present before this bead's changes too, unchanged by them):
+`test-close-guard.js` scenario 14, and several `test-kit-protection.js` scenarios that assume Windows-only mechanisms (8.3 short-name
+aliases, alternate data streams) and were already failing under Linux. A `test:scripts` failure in `scripts/demo-lock.test.js`
+("acquire waits for a live holder that finishes...") appeared in one run and not another with no code change in between — a
+timing-sensitive lock test, flaky under this lane's load, not a regression from this bead. All left alone; out of this bead's scope.
+
+The lane stays on demand (human decision, 2026-10-12, re-affirmed after this bead's speed-up and recorded in bw-jkmb's notes): no
+Windows Task Scheduler entry.
 
 ### Why
 
 - **`--tmpfs /tmp`**: bd (embedded Dolt) fsyncs, and on Docker Desktop the container's overlay file system makes each bd write 3-16 s. With the default
   /tmp the integration tier took 10 minutes and two real-bd tests timed out at 120 s; with tmpfs /tmp the same tier took about 80 s and passed. Every
   test builds its throwaway repos under the sealed temp dir, which lives in /tmp.
-- **Steps are separate and all run**: one red step should not hide the state of the others.
+- **Steps run concurrently, and none stops the others**: they do not depend on each other after `npm ci`, and one red step or file should not hide
+  or delay the state of the others (bw-jkmb).
+- **`test:kit`'s files run inside `run-steps.js`, not via `npm run test:kit`**: parallelizing `kit/test/run-all.js` itself would be a kit edit; doing
+  the bounded-concurrency dispatch from the (non-kit) Linux-lane script reaches the same speed-up without one (bw-jkmb).
+- **`test-bead-workspace.js` split by scenario dependency, not evenly by count**: scenarios that reuse an earlier scenario's bead (bead6's
+  confinement/exclusion checks) must stay in one sandbox in their original order; scenarios that only ever create their own fresh beads
+  (retirement/sweep, placement) do not depend on anything else and moved to their own file/sandbox/process (bw-jkmb).
 - **`--load`**: the docker-container buildx driver otherwise leaves the image only in the build cache.
 
 ## Fakes and contract tests

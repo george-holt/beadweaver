@@ -2,176 +2,42 @@
 'use strict';
 
 /*
- * Deterministic test suite for the Bead-owned Git workspace mechanism
- * (bd-claim.js, bd-session-release.js, bd-claim-guard.js, bd-stop-guard.js,
- * lib/git-workspace.js). Builds its own throwaway git+bd sandbox, runs
- * every scenario against the real scripts (not mocks), and tears the
- * sandbox down afterward. Re-runnable at any time:
+ * Deterministic test suite for the Bead-owned Git workspace mechanism's claim/release/confinement
+ * behaviour (bd-claim.js, bd-session-release.js, bd-claim-guard.js, bd-stop-guard.js,
+ * lib/git-workspace). Builds its own throwaway git+bd sandbox, runs every scenario against the
+ * real scripts (not mocks), and tears the sandbox down afterward. Re-runnable at any time:
  *
  *   node kit/test/test-bead-workspace.js
  *
  * Exits non-zero if any scenario fails.
+ *
+ * Retirement/sweep and workspace-placement scenarios live in the sibling
+ * test-bead-workspace-retire.js instead: those are each self-contained (their own beads, no reuse
+ * of this file's bead1/bead2/bead6), so splitting them into their own process lets the two run
+ * concurrently rather than serially in one ~30-scenario file (bw-jkmb). This file's own scenarios
+ * stay together because they build on each other through one shared sandbox and shared bead
+ * variables (bead1 through bead7; bead6 especially, reused by the confinement/exclusion scenarios
+ * near the end) and so cannot be split further without their own sandboxes.
  */
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const assert = require('assert');
 
-const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
-const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
-const { beadBranch, beadWorktreePath, retireWorkspaces } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
-
-function git(args, opts = {}) {
-  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
-}
-
-function runScriptStdin(script, stdinObj, env) {
-  try {
-    const out = execFileSync('node', [path.join(HOOKS_DIR, script)], {
-      encoding: 'utf8',
-      input: JSON.stringify(stdinObj),
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, ...env },
-    });
-    return { code: 0, stdout: out };
-  } catch (e) {
-    return { code: typeof e.status === 'number' ? e.status : 1, stdout: e.stdout || '' };
-  }
-}
-
-function createBead(sandbox, title, issueType) {
-  const out = runBd(['create', `--title=${title}`, `--type=${issueType}`, '--json'], { cwd: sandbox }).out;
-  return JSON.parse(out).id;
-}
-
-function showBead(sandbox, id) {
-  const out = runBd(['show', id, '--json'], { cwd: sandbox }).out;
-  return JSON.parse(out)[0];
-}
-
-/*
- * Claim `title`/`issueType` as a fresh bead, make one commit in its
- * worktree, and (unless skipMerge) fast-forward-merge that branch into
- * master in the main sandbox checkout. Returns the bead id, its branch and
- * worktree path -- the common setup every retirement scenario below starts
- * from.
- */
-function claimCommitMerge(sessionId, title, { skipMerge = false } = {}) {
-  const id = createBead(sandbox, title, 'task');
-  execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), id, '--with-workspace'], {
-    cwd: sandbox,
-    encoding: 'utf8',
-    env: { ...process.env, CLAUDE_CODE_SESSION_ID: sessionId },
-  });
-  const bead = showBead(sandbox, id);
-  const worktreePath = bead.metadata.git_worktree_path;
-  const branch = bead.metadata.git_branch;
-
-  fs.writeFileSync(path.join(worktreePath, 'work.txt'), `${title}\n`);
-  git(['-C', worktreePath, 'add', 'work.txt']);
-  git(['-C', worktreePath, 'commit', '-q', '-m', `work for ${id}`]);
-
-  if (!skipMerge) {
-    git(['-C', sandbox, 'checkout', '-q', 'master']);
-    git(['-C', sandbox, 'merge', '-q', '--ff-only', branch]);
-  }
-
-  return { id, branch, worktreePath };
-}
-
-function release(id, sessionId) {
-  execFileSync(
-    'node',
-    [
-      path.join(HOOKS_DIR, 'bd-session-release.js'),
-      id,
-      '--done=x',
-      '--remaining=y',
-      '--verification=z',
-      '--blocker=w',
-    ],
-    { cwd: sandbox, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: sessionId } }
-  );
-}
-
-function close(id) {
-  runBd(['close', id, '--reason=test'], { cwd: sandbox });
-}
-
-const results = [];
-function record(name, fn) {
-  try {
-    fn();
-    results.push({ name, ok: true });
-    console.log(`PASS: ${name}`);
-  } catch (e) {
-    results.push({ name, ok: false, error: e.stack || e.message });
-    console.log(`FAIL: ${name}\n  ${e.message}`);
-  }
-}
+const H = require('./bead-workspace-helpers');
+const { HOOKS_DIR, runBd, git, runScriptStdin, createBead, showBead, makeRecorder } = H;
+const { beadBranch, beadWorktreePath } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
 
 let sandbox;
+const claimCommitMerge = (sessionId, title, opts) => H.claimCommitMerge(sandbox, sessionId, title, opts);
+const release = (id, sessionId) => H.release(sandbox, id, sessionId);
+const close = (id) => H.close(sandbox, id);
 
-function setup() {
-  // retireWorkspaces() (called in-process below, never spawned) reads this
-  // process's OWN CLAUDE_CODE_SESSION_ID to decide whether IT is the bead's
-  // closer -- real when run inside a live Claude Code session, unset when
-  // run directly (e.g. CI's `npm run test:kit`). Scenario 16b needs some
-  // value here to be meaningful; every spawned child below sets its own
-  // explicit CLAUDE_CODE_SESSION_ID regardless, so this fallback never
-  // leaks into any of them (bw-qbea).
-  if (!process.env.CLAUDE_CODE_SESSION_ID) process.env.CLAUDE_CODE_SESSION_ID = `kit-test-${process.pid}`;
-  sandbox = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-ws-test-')).replace(/\\/g, '/');
-  git(['init', '-q', '-b', 'master', sandbox]);
-  git(['-C', sandbox, 'config', 'user.email', 'test@example.com']);
-  git(['-C', sandbox, 'config', 'user.name', 'Test']);
-  fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
-  git(['-C', sandbox, 'add', '.']);
-  git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
-  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'ws'], { cwd: sandbox });
-}
-
-function sleep(ms) {
-  execFileSync(process.execPath, ['-e', `setTimeout(()=>{}, ${ms})`]);
-}
-
-/*
- * Best-effort only: the embedded Dolt server (and, on Windows, transient AV/
- * search-indexer scans of a just-written temp tree) can hold a file lock for
- * a bit after the last query even once stopped. Failing to remove the OS
- * temp directory is a hygiene issue, not a correctness one -- it must never
- * be conflated with a test-scenario failure, so this never throws.
- */
-function teardown() {
-  try {
-    git(['-C', sandbox, 'worktree', 'prune']);
-  } catch {
-    /* best effort */
-  }
-  try {
-    runBd(['dolt', 'stop'], { cwd: sandbox });
-    sleep(750); // give the server process time to actually exit and release its files
-  } catch {
-    /* best effort -- embedded Dolt server may already be down */
-  }
-  for (let attempt = 1; attempt <= 8; attempt++) {
-    try {
-      fs.rmSync(sandbox, { recursive: true, force: true });
-      return;
-    } catch (e) {
-      if (attempt === 8) {
-        console.warn(`(cleanup) could not remove sandbox ${sandbox}: ${e.message} -- leaving it behind`);
-        return;
-      }
-      sleep(500);
-    }
-  }
-}
+const { record, results } = makeRecorder();
 
 function main() {
-  setup();
+  sandbox = H.setup('bd-ws-test-');
   try {
     let bead1, bead2, bead3, bead4, bead5, bead6, bead7;
 
@@ -315,7 +181,7 @@ function main() {
     });
 
     record('9a. non-Beads directory: hooks are no-ops', () => {
-      const outside = fs.realpathSync(os.tmpdir());
+      const outside = fs.realpathSync(require('os').tmpdir());
       const stop = runScriptStdin('bd-stop-guard.js', { session_id: 'session-Z', cwd: outside });
       assert.strictEqual(stop.stdout, '');
       const guard = runScriptStdin('bd-claim-guard.js', {
@@ -384,7 +250,7 @@ function main() {
         tool_name: 'Edit',
         session_id: 'session-G',
         cwd: sandbox,
-        tool_input: { file_path: path.join(fs.realpathSync(os.tmpdir()), 'unrelated.txt') },
+        tool_input: { file_path: path.join(fs.realpathSync(require('os').tmpdir()), 'unrelated.txt') },
       });
       assert.strictEqual(unrelated.stdout, '');
     });
@@ -514,7 +380,7 @@ function main() {
         tool_name: 'Edit',
         session_id: 'session-N',
         cwd: sandbox,
-        tool_input: { file_path: path.join(fs.realpathSync(os.tmpdir()), 'unrelated-lazy.txt') },
+        tool_input: { file_path: path.join(fs.realpathSync(require('os').tmpdir()), 'unrelated-lazy.txt') },
       });
       assert.strictEqual(unrelated.stdout, '');
       assert.ok(!fs.existsSync(expectedPath), 'an unrelated edit must not create the workspace');
@@ -553,224 +419,6 @@ function main() {
       assert.strictEqual(retry.stdout, '');
     });
 
-    record('12. retirement: closed + merged + clean + released is retired', () => {
-      const { id, branch, worktreePath } = claimCommitMerge('session-R1', 'Retire me');
-      release(id, 'session-R1');
-      close(id);
-
-      const result = retireWorkspaces(sandbox, { execute: true });
-      const retired = result.retired.find((r) => r.beadId === id);
-      assert.ok(retired, `expected ${id} to be retired; skipped: ${JSON.stringify(result.skipped)}`);
-      assert.strictEqual(retired.ancestorOf, 'master');
-      assert.ok(!fs.existsSync(worktreePath), 'worktree directory should be gone');
-      assert.strictEqual(
-        git(['-C', sandbox, 'branch', '--list', branch]).trim(),
-        '',
-        'branch should be deleted'
-      );
-    });
-
-    record('13. sabotage: dirty worktree refuses retirement', () => {
-      const { id, branch, worktreePath } = claimCommitMerge('session-R2', 'Dirty worktree');
-      release(id, 'session-R2');
-      close(id);
-      fs.writeFileSync(path.join(worktreePath, 'untracked.txt'), 'leftover\n');
-
-      const result = retireWorkspaces(sandbox, { execute: true });
-      const skipped = result.skipped.find((s) => s.beadId === id);
-      assert.ok(skipped, 'expected the dirty workspace to be skipped, not retired');
-      assert.ok(skipped.reason.includes('uncommitted or untracked'), skipped.reason);
-      assert.ok(fs.existsSync(worktreePath), 'dirty worktree must survive the sweep');
-      assert.notStrictEqual(git(['-C', sandbox, 'branch', '--list', branch]).trim(), '');
-
-      // Clean up so it doesn't linger as unexplained state for later scenarios.
-      fs.unlinkSync(path.join(worktreePath, 'untracked.txt'));
-      retireWorkspaces(sandbox, { execute: true });
-    });
-
-    record('14. sabotage: unmerged branch refuses retirement', () => {
-      const { id, branch, worktreePath } = claimCommitMerge('session-R3', 'Unmerged branch', { skipMerge: true });
-      release(id, 'session-R3');
-      close(id);
-
-      const result = retireWorkspaces(sandbox, { execute: true });
-      const skipped = result.skipped.find((s) => s.beadId === id);
-      assert.ok(skipped, 'expected the unmerged workspace to be skipped, not retired');
-      assert.ok(skipped.reason.includes('not an ancestor'), skipped.reason);
-      assert.ok(fs.existsSync(worktreePath));
-      assert.notStrictEqual(git(['-C', sandbox, 'branch', '--list', branch]).trim(), '');
-    });
-
-    record('15. sabotage: open (unclosed) bead refuses retirement', () => {
-      const { id, worktreePath } = claimCommitMerge('session-R4', 'Still open');
-      release(id, 'session-R4');
-      // Deliberately not closed.
-
-      const result = retireWorkspaces(sandbox, { execute: true });
-      const skipped = result.skipped.find((s) => s.beadId === id);
-      assert.ok(skipped, 'expected the still-open bead to be skipped, not retired');
-      assert.ok(skipped.reason.includes('is not closed'), skipped.reason);
-      assert.ok(fs.existsSync(worktreePath));
-
-      close(id); // leave it closed for good hygiene; branch is merged so this is a legitimate close
-      retireWorkspaces(sandbox, { execute: true });
-    });
-
-    record("16. a DIFFERENT session's lingering tag refuses retirement", () => {
-      const { id, worktreePath } = claimCommitMerge('session-R5', 'Never released');
-      close(id); // closed while session-R5 still "owns" it -- claude_session_id was never cleared
-      // Swept here by a real (different) session id, not session-R5's -- ambiguous, must skip.
-
-      const result = retireWorkspaces(sandbox, { execute: true });
-      const skipped = result.skipped.find((s) => s.beadId === id);
-      assert.ok(skipped, 'expected the differently-tagged bead to be skipped, not retired');
-      assert.ok(skipped.reason.includes('claude_session_id'), skipped.reason);
-      assert.ok(fs.existsSync(worktreePath));
-    });
-
-    record(
-      '16b. the SAME session closing without release still retires its own work (the common case)',
-      () => {
-        // CLAUDE.md's own "Session Completion" protocol goes straight from merge
-        // to `bd close`, with release reserved for genuinely interrupted work --
-        // so a closed bead almost always still carries its closer's session tag.
-        // If mere presence of that tag blocked retirement, the sweep would be a
-        // near-total no-op against real history (confirmed empirically against
-        // this repo's own worktree backlog during machineTranslate-evkv). The
-        // actor whose own tag it is can safely retire it.
-        const realSessionId = process.env.CLAUDE_CODE_SESSION_ID;
-        assert.ok(realSessionId, 'this test process must itself have a session id for the scenario to be meaningful');
-
-        const { id, branch, worktreePath } = claimCommitMerge(realSessionId, 'Closed by the sweeping session itself');
-        close(id); // no release call -- matches the documented normal completion path
-
-        const result = retireWorkspaces(sandbox, { execute: true });
-        const retired = result.retired.find((r) => r.beadId === id);
-        assert.ok(retired, `expected ${id} to be retired by its own closer; skipped: ${JSON.stringify(result.skipped)}`);
-        assert.ok(!fs.existsSync(worktreePath));
-        assert.strictEqual(git(['-C', sandbox, 'branch', '--list', branch]).trim(), '');
-      }
-    );
-
-    // bw-rdcs.7: squash merges never make the branch tip an ancestor; a
-    // recorded merge commit (generic `merged_commit` metadata) on master counts.
-    function squashToMaster(branch) {
-      git(['-C', sandbox, 'checkout', '-q', 'master']);
-      git(['-C', sandbox, 'merge', '--squash', branch]);
-      git(['-C', sandbox, 'commit', '-q', '-m', `squash ${branch}`]);
-      return git(['-C', sandbox, 'rev-parse', 'HEAD']).trim();
-    }
-
-    record('16c. squash-merged bead with merged_commit on master is retired (worktree and branch)', () => {
-      const { id, branch, worktreePath } = claimCommitMerge('session-S1', 'Squashed retire', { skipMerge: true });
-      release(id, 'session-S1');
-      const sha = squashToMaster(branch);
-      runBd(['update', id, '--set-metadata', `merged_commit=${sha}`], { cwd: sandbox });
-      close(id);
-
-      const result = retireWorkspaces(sandbox, { execute: true });
-      const retired = result.retired.find((r) => r.beadId === id);
-      assert.ok(retired, `expected ${id} to be retired; skipped: ${JSON.stringify(result.skipped)}`);
-      assert.ok(!fs.existsSync(worktreePath), 'worktree directory should be gone');
-      assert.strictEqual(git(['-C', sandbox, 'branch', '--list', branch]).trim(), '', 'branch should be deleted');
-    });
-
-    record('16d. squash-merged bead WITHOUT merged_commit, or with one not on master, is not retired', () => {
-      const a = claimCommitMerge('session-S2', 'Squashed no key', { skipMerge: true });
-      release(a.id, 'session-S2');
-      squashToMaster(a.branch);
-      close(a.id);
-
-      const b = claimCommitMerge('session-S3', 'Squashed bogus key', { skipMerge: true });
-      release(b.id, 'session-S3');
-      squashToMaster(b.branch);
-      const branchOnlySha = git(['-C', sandbox, 'rev-parse', b.branch]).trim(); // real commit, not on master
-      runBd(['update', b.id, '--set-metadata', `merged_commit=${branchOnlySha}`], { cwd: sandbox });
-      close(b.id);
-
-      const result = retireWorkspaces(sandbox, { execute: true });
-      for (const x of [a, b]) {
-        const skipped = result.skipped.find((s) => s.beadId === x.id);
-        assert.ok(skipped && skipped.reason.includes('not an ancestor'), `${x.id}: ${JSON.stringify(skipped)}`);
-        assert.ok(fs.existsSync(x.worktreePath), `${x.id} worktree must survive`);
-        assert.notStrictEqual(git(['-C', sandbox, 'branch', '--list', x.branch]).trim(), '');
-      }
-    });
-
-    record('17. the caller\'s own (current) worktree is never retired', () => {
-      const { id, worktreePath } = claimCommitMerge('session-R6', 'Current worktree');
-      release(id, 'session-R6');
-      close(id);
-
-      // Run the sweep as if invoked from inside the very worktree being
-      // evaluated -- the real hazard this check exists for.
-      const result = retireWorkspaces(worktreePath, { execute: true });
-      const skipped = result.skipped.find((s) => s.beadId === id);
-      assert.ok(skipped, 'expected the current worktree to be skipped, not retired');
-      assert.ok(skipped.reason.includes('current worktree'), skipped.reason);
-      assert.ok(fs.existsSync(worktreePath));
-
-      retireWorkspaces(sandbox, { execute: true }); // now safe to retire from outside it
-    });
-
-    record('17b. bw-ncrj: retiring a worktree never deletes through a directory junction', () => {
-      const { id, worktreePath } = claimCommitMerge('session-R6b', 'Junction worktree');
-      release(id, 'session-R6b');
-      close(id);
-
-      // A junctioned, git-ignored node_modules (what bw-rdcs workers were told to
-      // create) keeps the worktree 'clean'; git worktree remove then followed it.
-      const target = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-junction-target-'));
-      try {
-        fs.mkdirSync(path.join(target, 'sub'));
-        fs.writeFileSync(path.join(target, 'a.txt'), 'a');
-        fs.writeFileSync(path.join(target, 'sub', 'b.txt'), 'b');
-        fs.appendFileSync(path.join(sandbox, '.git', 'info', 'exclude'), 'node_modules\n');
-        fs.symlinkSync(target, path.join(worktreePath, 'node_modules'), 'junction');
-
-        const result = retireWorkspaces(sandbox, { execute: true });
-        assert.ok(result.retired.some((r) => r.beadId === id), JSON.stringify(result.skipped));
-        assert.ok(!fs.existsSync(worktreePath), 'worktree should be gone');
-        assert.ok(fs.existsSync(path.join(target, 'a.txt')), 'junction target file a.txt was deleted');
-        assert.ok(fs.existsSync(path.join(target, 'sub', 'b.txt')), 'junction target file sub/b.txt was deleted');
-      } finally {
-        fs.rmSync(target, { recursive: true, force: true });
-      }
-    });
-
-    record(
-      '18. REACHABILITY: bd-claim.js retires eligible workspaces automatically; count stays bounded',
-      () => {
-        const { id: idA } = claimCommitMerge('session-R7', 'Auto-retired A');
-        release(idA, 'session-R7');
-        close(idA);
-
-        const countBefore = git(['-C', sandbox, 'worktree', 'list', '--porcelain'])
-          .split(/\r?\n\r?\n/)
-          .filter((b) => b.trim()).length;
-
-        const idB = createBead(sandbox, 'Claim that triggers the sweep', 'task');
-        const out = execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), idB, '--with-workspace'], {
-          cwd: sandbox,
-          encoding: 'utf8',
-          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-R8' },
-        });
-
-        const countAfter = git(['-C', sandbox, 'worktree', 'list', '--porcelain'])
-          .split(/\r?\n\r?\n/)
-          .filter((b) => b.trim()).length;
-
-        assert.ok(
-          out.includes('Retired 1 finished workspace') && out.includes(idA),
-          `expected bd-claim.js's own output to report retiring ${idA}; got: ${out}`
-        );
-        assert.strictEqual(
-          countAfter,
-          countBefore, // idA's worktree removed, idB's worktree added -- net zero
-          `worktree count should stay bounded across a claim/close cycle: before=${countBefore}, after=${countAfter}`
-        );
-      }
-    );
     record(
       '19. EXCLUSION (machineTranslate-0pdg.9): all six confinement/exclusion rows produce the required decision',
       () => {
@@ -831,7 +479,7 @@ function main() {
           tool_name: 'Edit',
           session_id: 'session-G',
           cwd: sandbox,
-          tool_input: { file_path: path.join(fs.realpathSync(os.tmpdir()), 'unrelated2.txt') },
+          tool_input: { file_path: path.join(fs.realpathSync(require('os').tmpdir()), 'unrelated2.txt') },
         });
         assert.strictEqual(outsideRepo.stdout, '');
 
@@ -948,179 +596,6 @@ function main() {
         assert.strictEqual(bdQueryAfterLazyCreate.stdout, '');
       }
     );
-    record(
-      '21. navigation-only Bash/PowerShell commands (cd/Set-Location) are exempt from confinement, even from the main checkout -- otherwise a confined session could never issue the command that moves it into its own worktree',
-      () => {
-        const bead11 = createBead(sandbox, 'Bead eleven', 'task');
-        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), bead11, '--with-workspace'], {
-          cwd: sandbox,
-          encoding: 'utf8',
-          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-U' },
-        });
-        const bead11Wt = showBead(sandbox, bead11).metadata.git_worktree_path;
-
-        // The exact shape that was denied live (machineTranslate-0pdg's own
-        // confinement work): a PowerShell Set-Location into the just-created
-        // worktree, run while cwd is still the main checkout, followed by a
-        // harmless Get-Location to confirm it landed.
-        const setLocation = runScriptStdin('bd-claim-guard.js', {
-          tool_name: 'PowerShell',
-          session_id: 'session-U',
-          cwd: sandbox,
-          tool_input: { command: `Set-Location "${bead11Wt}"; Get-Location` },
-        });
-        assert.strictEqual(setLocation.stdout, '', 'a bare Set-Location must never be confined');
-
-        // Bash's cd, single command, no chaining.
-        const bareCd = runScriptStdin('bd-claim-guard.js', {
-          tool_name: 'Bash',
-          session_id: 'session-U',
-          cwd: sandbox,
-          tool_input: { command: `cd "${bead11Wt}"` },
-        });
-        assert.strictEqual(bareCd.stdout, '', 'a bare cd must never be confined');
-
-        // A cd chained with a real command is confined against the cd's
-        // TARGET, not against input.cwd (machineTranslate-0pdg.25): the
-        // chained command's real cwd is the navigated path, so this is
-        // confinement by construction. Reversed from the earlier assertion
-        // that this shape must be denied -- a subagent's shell cwd resets on
-        // every tool call, so `cd <worktree> && <cmd>` is the only way an
-        // unattended agent can ever run anything inside its worktree.
-        const cdThenWrite = runScriptStdin('bd-claim-guard.js', {
-          tool_name: 'Bash',
-          session_id: 'session-U',
-          cwd: sandbox,
-          tool_input: { command: `cd "${bead11Wt}" && ls` },
-        });
-        assert.strictEqual(
-          cdThenWrite.stdout,
-          '',
-          'a cd into the owned worktree chained with a command is confined to that worktree, so allowed'
-        );
-      }
-    );
-
-    record(
-      '21b. a leading cd/Set-Location segment is the effective cwd for confinement; only the FIRST segment counts (machineTranslate-0pdg.25)',
-      () => {
-        const bead11b = createBead(sandbox, 'Bead eleven-b', 'task');
-        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), bead11b, '--with-workspace'], {
-          cwd: sandbox,
-          encoding: 'utf8',
-          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-U2' },
-        });
-        const wt = showBead(sandbox, bead11b).metadata.git_worktree_path;
-
-        // PowerShell shape, from the main checkout: allowed.
-        const psIntoWorktree = runScriptStdin('bd-claim-guard.js', {
-          tool_name: 'PowerShell',
-          session_id: 'session-U2',
-          cwd: sandbox,
-          tool_input: { command: `Set-Location "${wt}"; Get-ChildItem` },
-        });
-        assert.strictEqual(psIntoWorktree.stdout, '', 'Set-Location into the owned worktree then a command is allowed');
-
-        // Leading cd back OUT to the main checkout, run from inside the
-        // worktree: the command's real cwd is the main checkout -- denied.
-        const cdOutToMain = runScriptStdin('bd-claim-guard.js', {
-          tool_name: 'Bash',
-          session_id: 'session-U2',
-          cwd: wt,
-          tool_input: { command: `cd "${sandbox}" && ls` },
-        });
-        assert.strictEqual(
-          JSON.parse(cdOutToMain.stdout).hookSpecificOutput.permissionDecision,
-          'deny',
-          'a leading cd to the main checkout is confined against the main checkout'
-        );
-
-        // Only the first segment is honored as the effective cwd; a later
-        // navigation segment could move the real cwd somewhere unchecked, so
-        // its presence makes the whole command deniable.
-        const cdThenEscape = runScriptStdin('bd-claim-guard.js', {
-          tool_name: 'Bash',
-          session_id: 'session-U2',
-          cwd: sandbox,
-          tool_input: { command: `cd "${wt}" && cd .. && ls` },
-        });
-        assert.strictEqual(
-          JSON.parse(cdThenEscape.stdout).hookSpecificOutput.permissionDecision,
-          'deny',
-          'a navigation segment after the first is never honored and denies the command'
-        );
-
-        // A first segment carrying a shell-escape construct gets no rewrite:
-        // falls back to input.cwd (the main checkout) and is denied.
-        const cdWithSubshell = runScriptStdin('bd-claim-guard.js', {
-          tool_name: 'Bash',
-          session_id: 'session-U2',
-          cwd: sandbox,
-          tool_input: { command: `cd "$(echo ${wt})" && ls` },
-        });
-        assert.strictEqual(
-          JSON.parse(cdWithSubshell.stdout).hookSpecificOutput.permissionDecision,
-          'deny',
-          'a first segment with command substitution is not treated as a navigation target'
-        );
-
-        // Read-only cwd queries (pwd/Get-Location) after the leading cd are
-        // not navigation: they never move the cwd, so they must not trip
-        // the later-navigation denial (machineTranslate-0pdg.26).
-        const cdThenPwd = runScriptStdin('bd-claim-guard.js', {
-          tool_name: 'Bash',
-          session_id: 'session-U2',
-          cwd: sandbox,
-          tool_input: { command: `cd "${wt}" && pwd && ls` },
-        });
-        assert.strictEqual(cdThenPwd.stdout, '', 'pwd after the leading cd is a read, not navigation, so allowed');
-
-        // Relative target resolves against input.cwd.
-        const relative = path.relative(sandbox, wt).split(path.sep).join('/');
-        const cdRelative = runScriptStdin('bd-claim-guard.js', {
-          tool_name: 'Bash',
-          session_id: 'session-U2',
-          cwd: sandbox,
-          tool_input: { command: `cd ${relative} && ls` },
-        });
-        assert.strictEqual(cdRelative.stdout, '', 'a relative leading cd resolves against input.cwd');
-      }
-    );
-
-    record('18. claiming with cwd inside ANOTHER bead\'s worktree uses the main repo root (beadweaver-6b0)', () => {
-      // The /bead -> /clear -> /bead loop starts the next claim with cwd
-      // still in the previous bead's worktree. The new workspace must land
-      // under the main checkout, never nested inside that worktree (which
-      // retirement would later delete).
-      const outer = createBead(sandbox, 'Outer bead', 'task');
-      execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), outer, '--with-workspace'], {
-        cwd: sandbox,
-        encoding: 'utf8',
-        env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-V' },
-      });
-      const outerWt = showBead(sandbox, outer).metadata.git_worktree_path;
-      const norm = (p) => path.resolve(p).replace(/\\/g, '/').toLowerCase();
-
-      // Lazy claim (the default): records the main root, not the worktree.
-      const lazy = createBead(sandbox, 'Lazy bead claimed from a worktree', 'task');
-      execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), lazy], {
-        cwd: outerWt,
-        encoding: 'utf8',
-        env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-W' },
-      });
-      assert.strictEqual(norm(showBead(sandbox, lazy).metadata.git_repo_root), norm(sandbox));
-
-      // Eager claim: the worktree is created under the main checkout.
-      const eager = createBead(sandbox, 'Eager bead claimed from a worktree', 'task');
-      execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), eager, '--with-workspace'], {
-        cwd: outerWt,
-        encoding: 'utf8',
-        env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-X18' },
-      });
-      const eagerWt = showBead(sandbox, eager).metadata.git_worktree_path;
-      assert.strictEqual(norm(eagerWt), norm(beadWorktreePath(sandbox, eager)));
-      assert.ok(fs.existsSync(eagerWt), 'eager worktree should exist on disk');
-    });
 
     record(
       '21. a headless dispatched session (session id == the bead\'s dispatch_session) works in its own bead worktree; manual sessions stay confined (bw-rdcs.15)',
@@ -1171,49 +646,11 @@ function main() {
         assert.strictEqual(showBead(sandbox, dispatched).metadata.dispatch_session, 'dispatch-D1');
       }
     );
-    record('19. bw-exbx: a session owns two Beads; each worktree is open to it, the main checkout is not', () => {
-      const sid = 'session-multi-owner';
-      const a = createBead(sandbox, 'Multi owner A', 'task');
-      const b = createBead(sandbox, 'Multi owner B', 'task');
-      for (const id of [a, b]) {
-        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), id, '--with-workspace'], {
-          cwd: sandbox,
-          encoding: 'utf8',
-          env: { ...process.env, CLAUDE_CODE_SESSION_ID: sid },
-        });
-      }
-      assert.strictEqual(showBead(sandbox, a).metadata.claude_session_id, sid);
-      assert.strictEqual(showBead(sandbox, b).metadata.claude_session_id, sid);
-      const edit = (file) =>
-        runScriptStdin('bd-claim-guard.js', { tool_name: 'Edit', session_id: sid, cwd: sandbox, tool_input: { file_path: file } });
-
-      for (const id of [a, b]) {
-        const wt = showBead(sandbox, id).metadata.git_worktree_path;
-        assert.strictEqual(edit(path.join(wt, 'README.md')).stdout, '', `edit inside ${id}'s own worktree must be allowed`);
-      }
-
-      // A repo in which no owned Bead has a workspace is not this gate's to guess about.
-      const otherRepo = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-ws-other-')).split(path.sep).join('/');
-      git(['init', '-q', '-b', 'master', otherRepo]);
-      assert.strictEqual(edit(path.join(otherRepo, 'f.txt')).stdout, '', 'edit in a repo no owned Bead has touched');
-      fs.rmSync(otherRepo, { recursive: true, force: true });
-
-      const denied = JSON.parse(edit(path.join(sandbox, 'README.md')).stdout).hookSpecificOutput;
-      assert.strictEqual(denied.permissionDecision, 'deny');
-      assert.ok(
-        denied.permissionDecisionReason.includes(a) && denied.permissionDecisionReason.includes(b),
-        'deny must name both owned Beads: ' + denied.permissionDecisionReason
-      );
-    });
   } finally {
-    teardown();
+    H.teardown(sandbox);
   }
 
-  const failed = results.filter((r) => !r.ok);
-  console.log(`\n${results.length - failed.length}/${results.length} scenarios passed.`);
-  if (failed.length > 0) {
-    process.exit(1);
-  }
+  process.exit(H.finish(results));
 }
 
 main();
