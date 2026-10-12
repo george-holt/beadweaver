@@ -20,6 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
+const { getScreens, screenEnvFor, formatScreenList } = require('./screen-helper.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
@@ -56,6 +57,10 @@ function extensionsDirOf(run) {
 function main() {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
   const argv = process.argv.slice(2);
+  if (argv.includes('--list-screens')) {
+    console.log(formatScreenList(getScreens()));
+    return Promise.resolve();
+  }
   const take = (name) => {
     const i = argv.indexOf(name);
     return i < 0 ? undefined : argv.splice(i, 2)[1];
@@ -100,7 +105,7 @@ function main() {
         '--open_resource', run.demo,
         // extest packages the extension to <repo>/beadweaver-<version>.vsix by default: one shared file that concurrent runs overwrite mid-install.
         '--package_options', JSON.stringify({ packagePath: path.join(path.dirname(run.storage), 'beadweaver.vsix').replace(/\\/g, '/') }),
-      ], { ...process.env, BW_DEMO_PATH: run.demo, ...(args.out ? { BW_DEMO_OUT: args.out } : {}) });
+      ], { ...process.env, BW_DEMO_PATH: run.demo, BW_DEMO_STORAGE: run.storage, ...screenEnvFor(process.env.BW_DEMO_SCREEN, getScreens()), ...(args.out ? { BW_DEMO_OUT: args.out } : {}) });
     } finally {
       run.cleanup();
     }

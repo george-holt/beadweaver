@@ -16,6 +16,9 @@ import * as fs from 'fs';
 import { spawnSync } from 'child_process';
 import * as path from 'path';
 import { VSBrowser, Workbench, WebView, WebElement, By, Key, InputBox, ActivityBar, until } from 'vscode-extension-tester';
+// Plain JS, required by source path: it is not compiled into out/demo (shared as-is with the plain-Node runners
+// run-extest.js and run-dispatch-layout-demo.js, which require it directly from scripts/demo/).
+const { moveWindowToRect } = require(path.join(__dirname, '..', '..', 'scripts', 'demo', 'screen-helper.js'));
 
 const OUT = process.env.BW_DEMO_OUT ? path.resolve(process.env.BW_DEMO_OUT) : path.resolve(__dirname, '../../docs/demos/dispatch-layout');
 const SETTLE = 1000;
@@ -139,17 +142,27 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     fs.mkdirSync(path.join(OUT, 'screenshots'), { recursive: true });
     fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
     await VSBrowser.instance.waitForWorkbench();
-    // The first window extest opens is not maximized whatever window.newWindowDimensions says (1455x907 on a 1080p screen,
-    // 2026-10-12): the panel then falls under the width where the epic column and Graph are drawn (bw-wnbc) and every step
-    // measures an empty panel. Maximize it, so the recording is the display's own full-window size (window.json records it).
-    // (WebDriver's window commands are not implemented by VS Code's Electron: Browser.getWindowForTarget is unknown, so ask the window.)
-    await js('window.moveTo(0, 0); window.resizeTo(screen.availWidth, screen.availHeight);');
+    // window.moveTo/resizeTo and WebDriver's manage().window().setRect()/maximize() all confirmed to have NO effect
+    // on an extest-launched VS Code window (bw-jgbf close reason has the numbers; same root cause as the already-known
+    // maximize() failure, bw-jkgc: VS Code's Electron does not implement Browser.getWindowForTarget). The first window
+    // extest opens is not maximized whatever window.newWindowDimensions says (1455x907 on a 1080p screen, bw-jkgc) --
+    // the panel then falls under the width where the epic column and Graph are drawn (bw-wnbc) and every step measures
+    // an empty panel, so with BW_DEMO_SCREEN set the window is moved and resized to fill the chosen monitor via a
+    // native Win32 call (scripts/demo/screen-helper.js, moveWindowToRect); with nothing set the window is left where
+    // it opens, same as before this bead (the old moveTo/resizeTo call did nothing, so removing it changes nothing).
+    let targetRect: { physical: { x: number; y: number; width: number; height: number }; dip: { x: number; y: number; width: number; height: number }; scale: number } | undefined;
+    if (process.env.BW_DEMO_SCREEN_RECT) {
+      targetRect = JSON.parse(process.env.BW_DEMO_SCREEN_RECT);
+      assert.ok(process.env.BW_DEMO_STORAGE, 'BW_DEMO_SCREEN_RECT requires BW_DEMO_STORAGE (run through run-extest.js or run-dispatch-layout-demo.js)');
+      const moved = moveWindowToRect(process.env.BW_DEMO_STORAGE, targetRect!.physical);
+      assert.ok(moved.ok, `moveWindowToRect failed to find/move the window: ${JSON.stringify(moved)}`);
+    }
     await sleep(2000);
     await sleep(LONG_SETTLE);
     await new Workbench().executeCommand('Notifications: Clear All');
-    const rect = await js<Record<string, number>>('return { outerWidth: window.outerWidth, outerHeight: window.outerHeight, innerWidth: window.innerWidth, innerHeight: window.innerHeight, devicePixelRatio: window.devicePixelRatio, screenWidth: screen.width, screenHeight: screen.height };');
+    const rect = await js<Record<string, number>>('return { outerWidth: window.outerWidth, outerHeight: window.outerHeight, innerWidth: window.innerWidth, innerHeight: window.innerHeight, devicePixelRatio: window.devicePixelRatio, screenWidth: screen.width, screenHeight: screen.height, screenX: window.screenX, screenY: window.screenY };');
     const png = Buffer.from(await driver().takeScreenshot(), 'base64');
-    windowInfo = { windowRect: rect, screenshotWidth: png.readUInt32BE(16), screenshotHeight: png.readUInt32BE(20) };
+    windowInfo = { windowRect: rect, screenshotWidth: png.readUInt32BE(16), screenshotHeight: png.readUInt32BE(20), ...(targetRect ? { targetRect } : {}) };
     fs.writeFileSync(path.join(OUT, 'window.json'), JSON.stringify(windowInfo, null, 2));
   });
 

@@ -356,6 +356,55 @@ node scripts/demo/run-lite-v0.js [path-to-bw-demo] [--keep] [--out <dir>]
 
 Test: `node --test scripts/demo-workspace.test.js`.
 
+### Choosing a monitor for the driven window (bw-jgbf)
+
+By default the driven window opens wherever VS Code puts a brand-new profile's first window (the primary
+monitor) and stays there: `window.newWindowDimensions` is set but does not apply to that first window, and
+neither do `window.moveTo`/`resizeTo` nor WebDriver's `manage().window().setRect()`/`maximize()` -- all three are
+confirmed to have **no effect** on an extest-launched VS Code window (bw-jkgc's `maximize()` failure is the same
+root cause: VS Code's Electron does not implement `Browser.getWindowForTarget`). To put the window on a
+different monitor instead -- so it does not cover your own VS Code window -- set `BW_DEMO_SCREEN` before a run
+whose walkthrough acts on it (today, only `demo:dispatch-layout`'s; other `run-extest.js`-based entry points pass
+the environment variable through but do not yet move their window):
+
+```powershell
+node scripts/demo/run-extest.js --list-screens    # prints each screen: 1-based index, size, position, scale, primary
+$env:BW_DEMO_SCREEN = "3"; npm run demo:dispatch-layout   # moves the window onto screen 3 and fills it
+```
+
+In cmd.exe: `set BW_DEMO_SCREEN=3 && npm run demo:dispatch-layout`. **Not** PowerShell's own `set` (an alias for
+`Set-Variable`): `set BW_DEMO_SCREEN=3` silently creates a *local PowerShell variable* literally named
+`BW_DEMO_SCREEN=3` and leaves `$env:BW_DEMO_SCREEN` unset -- no error, the demo just runs with today's behaviour
+(window on the primary monitor), which is easy to mistake for success.
+
+- **`BW_DEMO_SCREEN`** is a 1-based index into `--list-screens`' own left-to-right order, or `primary`. An
+  unrecognised value (out of range, not a number, not `primary`) falls back to doing nothing -- the window opens
+  wherever it would today -- and prints a notice naming why.
+- **Nothing set**: unchanged from before this bead. The window opens on the primary monitor at its default size
+  (the old, confirmed-dead `window.moveTo`/`resizeTo` call has been removed, not kept: it never did anything, so
+  removing it changes nothing observable).
+- **Mechanism** (`scripts/demo/screen-helper.js`): a native Win32 `SetWindowPos` call on the window's own OS
+  handle, found by matching the run's extest storage path in the owning process's command line -- not a browser
+  API. It needs the screen list in *physical* pixels and each monitor's real scale factor, which requires asking
+  Windows as a Per-Monitor-V2 DPI *aware* process (`SetProcessDpiAwarenessContext`); a plain, DPI-unaware query
+  returns origins and sizes in inconsistent units and must not be used for this. Confirmed working moving onto
+  both a same-scale and a differently-scaled monitor: Windows sends the per-monitor DPI change and VS Code's
+  Electron re-renders at the new scale on its own, no extra handling needed.
+- **Verification**: `window.json` (written by the walkthrough) records `targetRect` (what was requested, in
+  physical pixels, plus the DIP rectangle the renderer is expected to report) alongside the observed `windowRect`
+  (`screenX`/`screenY`/`outerWidth`/`outerHeight`/`devicePixelRatio`). The renderer's own coordinates are in
+  Chromium's internal DIP screen-coordinate space, which lays monitors out by concatenating each one's own DIP
+  size (physical size / that monitor's own scale) in left-to-right order -- *not* simply physical origin divided
+  by that monitor's own scale -- so `screen-helper.js` computes the expected DIP rectangle the same way
+  (`expectedDipRect`). This only accounts for a single horizontal row of monitors; a stacked or mixed arrangement
+  is not handled.
+- **Focus**: the `SetWindowPos` call itself does not steal focus or restack the window
+  (`SWP_NOACTIVATE | SWP_NOZORDER`). It does **not** prevent the window's initial, brief appearance on the
+  primary monitor at launch, a second or two before the walkthrough moves it -- that first flash is VS Code's own
+  startup placement and nothing in this mechanism suppresses it.
+
+Test: `node --test scripts/demo/screen-helper.test.js`.
+
 ### The shared workspace: the bw-demo lock
 
 `~/source/bw-demo` is for manual use. Concurrent sessions that do share it can reseed it under each other (bw-vhyy),

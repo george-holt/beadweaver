@@ -21,6 +21,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
+const { getScreens, screenEnvFor } = require('./screen-helper.js');
 const { BD } = require('../seed-bw-demo.js');
 const { recordFrames, captionSteps } = require('./recorder.js');
 
@@ -81,7 +82,7 @@ async function main() {
           '--open_resource', demo,
           '--package_options', JSON.stringify({ packagePath: path.join(path.dirname(run.storage), 'beadweaver.vsix').replace(/\\/g, '/') }),
         ],
-        { ...process.env, BW_DEMO_PATH: demo, BW_DEMO_OUT: out },
+        { ...process.env, BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_DEMO_STORAGE: run.storage, ...screenEnvFor(process.env.BW_DEMO_SCREEN, getScreens()) },
       );
     } catch (err) {
       failed = err;
