@@ -3,7 +3,8 @@
 FROM node:20-bookworm
 
 # git for tests that commit. No display server or VS Code libraries: the integration tier runs under plain node (bw-qhru.6).
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \n    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
 # @beads/bd's postinstall skips the binary download when CI is set, so make sure it is unset (as ci.yml did).
 RUN env -u CI npm install -g @beads/bd && bd version
