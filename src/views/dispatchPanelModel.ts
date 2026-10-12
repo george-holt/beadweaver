@@ -120,6 +120,8 @@ export interface EpicRow {
   id: string;
   title: string;
   rank: number;
+  /** The epic's own bd priority (P1, P2), printed on its row instead of the rank number (bw-reme.1). */
+  priority: number;
   stripe: Stripe;
   inSession: number;
   held: number;
@@ -372,6 +374,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
         id: e.id,
         title: e.title,
         rank: e.order,
+        priority: e.priority,
         stripe: STRIPES[(e.order - 1) % STRIPES.length],
         inSession: mine.filter((i) => i.state === 'in-session').length,
         held: mine.filter((i) => HATCHED.includes(i.state)).length,

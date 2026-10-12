@@ -91,8 +91,8 @@ export function LedgerRow({
           {sessions.used}/{sessions.limit}
         </b>
       </span>
-      <button class="go-to-bead secondary" onClick={onGoTo} title="Go to Bead…">
-        Go to Bead…
+      <button class="go-to-bead secondary" onClick={onGoTo} aria-label="Go to bead (Ctrl+Alt+B)" title="Go to bead (Ctrl+Alt+B)">
+        <span class="codicon codicon-search" aria-hidden="true" />
       </button>
       <button class="sling" disabled={!canSling} onClick={onSling}>
         Sling…
@@ -209,10 +209,9 @@ export function EpicPicker({
               {...contextProps(e.id, undefined)}
               onClick={() => (spotlighting && focusEpicId === undefined ? onSpotlight(e.id === spotlightEpic ? undefined : e.id) : onFocus(e.id))}
             >
-              <span class="rank">{e.rank}</span>
               <span class="grow">
                 <span class="title">
-                  <span class="id">{e.id}</span> {e.title}
+                  <span class="id">{e.id}</span> <span class="epic-prio">P{e.priority}</span> {e.title}
                 </span>
                 <span class="counts">
                   <span class="count-need" title={`${e.needYou} need you`}>

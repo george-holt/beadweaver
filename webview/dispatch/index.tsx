@@ -19,7 +19,7 @@ type RenderMessage = Extract<HostMessage, { type: 'model' | 'message' }>;
 
 function App() {
   const [message, setMessage] = useState<RenderMessage | undefined>();
-  const [centre, setCentre] = useState<Centre>(() => ((vscode.getState() as { centre?: Centre } | undefined)?.centre === 'graph' ? 'graph' : 'list'));
+  const [centre, setCentre] = useState<Centre>(() => ((vscode.getState() as { centre?: Centre } | undefined)?.centre === 'list' ? 'list' : 'graph'));
   const choose = (next: Centre) => {
     // The other view starts at its top, not wherever the pane was scrolled in this one (bw-gptn).
     if (next !== centre) {
@@ -100,11 +100,11 @@ function App() {
   // The graph puts this in its frozen header (bw-gptn); the list puts it above itself.
   const views = (
     <div class="views" role="group" aria-label="Centre view">
-      <button aria-pressed={centre === 'list'} onClick={() => choose('list')}>
-        Beads
-      </button>
       <button aria-pressed={centre === 'graph'} onClick={() => choose('graph')}>
         Graph
+      </button>
+      <button aria-pressed={centre === 'list'} onClick={() => choose('list')}>
+        Beads
       </button>
     </div>
   );

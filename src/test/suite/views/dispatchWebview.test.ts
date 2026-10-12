@@ -247,3 +247,43 @@ suite('the Dispatch graph: where Peek goes (bw-vczt.7, rev-4 §3)', () => {
     assert.deepStrictEqual(peekOnScreen({ x: 1200, y: 900, scale: 1 }, { side: 'right', x: 316, y: 292 }, 200, { w: 1600, h: 900 }), { x: 1260, y: 700 });
   });
 });
+
+suite('the Dispatch page: layout pass (bw-reme.1)', () => {
+  const src = (f: string) => fs.readFileSync(path.join(PAGE, f), 'utf8');
+  /** The declaration blocks of every rule whose selector list names `.title` as a whole class. */
+  const titleRules = (): string[] => [...css().replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /(^|[\s,>])(\.row\s+|\.epic\s+)?\.title(?![\w-])/.test(m[1])).map((m) => m[2]);
+
+  test('bw-reme.1: the bead row title and the epic title wrap (no nowrap, no ellipsis on .title)', () => {
+    const rules = titleRules();
+    assert.ok(rules.length > 0, 'a .title rule exists');
+    for (const r of rules) {
+      assert.doesNotMatch(r, /white-space:\s*nowrap/);
+      assert.doesNotMatch(r, /text-overflow:\s*ellipsis/);
+    }
+  });
+
+  test('bw-reme.1: the epic row shows its priority and has no rank element', () => {
+    const tsx = src('components.tsx');
+    const row = tsx.slice(tsx.indexOf('class={`epic stripe-'), tsx.indexOf('class="epic-open"'));
+    assert.ok(row.length > 0, 'found the epic row markup');
+    assert.doesNotMatch(row, /class="rank"/);
+    assert.match(row, /P\{e\.priority\}/);
+  });
+
+  test('bw-reme.1: Graph comes before Beads in the centre toggle, and the centre defaults to graph', () => {
+    const idx = src('index.tsx');
+    const views = idx.slice(idx.indexOf('aria-label="Centre view"'));
+    assert.ok(views.indexOf("choose('graph')") > 0 && views.indexOf("choose('graph')") < views.indexOf("choose('list')"), 'Graph button first');
+    assert.match(idx, /centre\s*===\s*'list'\s*\?\s*'list'\s*:\s*'graph'/, 'only a saved list choice yields the list');
+  });
+
+  test('bw-reme.1: Go to bead is an icon button with the search codicon and the shortcut in its name and title', () => {
+    const tsx = src('components.tsx');
+    const i = tsx.indexOf('class="go-to-bead');
+    const btn = tsx.slice(i, tsx.indexOf('</button>', i));
+    assert.match(btn, /aria-label="Go to bead \(Ctrl\+Alt\+B\)"/);
+    assert.match(btn, /title="Go to bead \(Ctrl\+Alt\+B\)"/);
+    assert.match(btn, /codicon-search/);
+    assert.doesNotMatch(btn, /Go to Bead…\s*$/m);
+  });
+});

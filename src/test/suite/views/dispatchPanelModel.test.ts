@@ -132,6 +132,13 @@ suite('buildDispatchView: slot strip, held strip, legend chips', () => {
 });
 
 suite('buildDispatchView: epics and beads', () => {
+  test('bw-reme.1: every epic row carries its epic priority', () => {
+    const m = model();
+    const { epics } = buildDispatchView(m, undefined);
+    assert.deepStrictEqual(epics.map((e) => e.priority), m.epics.map((e) => e.priority));
+    assert.ok(epics.every((e) => Number.isInteger(e.priority)));
+  });
+
   test('epic rows carry the rank number and a stripe cycling orange, purple, neutral; no state colour', () => {
     const { epics } = buildDispatchView(model(), undefined);
     assert.deepStrictEqual(epics.map((e) => [e.id, e.rank, e.stripe]), [['bw-e2', 1, 'orange'], ['bw-e1', 2, 'purple']]);

@@ -294,7 +294,7 @@ ul {
   align-items: center;
   width: 100%;
   margin-bottom: 4px;
-  padding: 6px 8px;
+  padding: 9px 8px;
   border: 1px solid var(--line);
   border-left-width: 4px;
   border-radius: 4px;
@@ -387,9 +387,14 @@ ul {
 
 .title {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+/* The epic row's priority (P1, P2) stands where the rank number was (bw-reme.1). */
+.epic-prio {
+  flex: none;
+  font-family: var(--vscode-editor-font-family);
+  font-weight: 600;
 }
 
 .counts {

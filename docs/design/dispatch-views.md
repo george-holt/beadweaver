@@ -338,8 +338,8 @@ the epic name, id, priority and counts). All geometry is one pure function,
   has no session start time on `DispatchItem`), so "Working", not "Working 23m".
 - **Ledger row** (replaces the dispatch bar, slot strip and held strip at the top of the panel): seven legend chips
   (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), each drawn at its attention level with the
-  model's group count (`DispatchView.chips`), a **Sessions n/limit** count chip (`DispatchView.sessions`), Go to Bead…
-  and **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
+  model's group count (`DispatchView.chips`), a **Sessions n/limit** count chip (`DispatchView.sessions`), an icon-only **Go to bead** button
+  (codicon search; accessible name and title "Go to bead (Ctrl+Alt+B)", bw-reme.1) and **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip keeps its mini bar.
 - **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
@@ -362,6 +362,10 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Clear spotlight appears while active. In the Beads list, or in a single-epic view, an epic row click still focuses the
   epic as before (the arrow opens it on its own). Epic rows show the counts line: bell-dot need you, sync system + queued,
   person yours, N ready (`EpicRow.needYou/systemQueue/yours/ready`).
+  **Layout pass (bw-reme.1):** epic and bead titles wrap rather than truncate (rows may differ in height and have a
+  little more vertical padding); the epic row shows its own priority (`EpicRow.priority`, P1, P2) beside the id instead
+  of the dispatch-order rank number (`EpicRow.rank` stays for the stripe cycle and card links); the centre toggle lists
+  **Graph** first, then **Beads**, and with no saved choice the centre is the graph (a saved Beads choice still wins).
 - **Peek (bw-vczt.7)** replaces bw-pqcq's popover: 340 px (`raised`, 1 px `bd2`, radius 10, deep shadow) on the
   selected card, opened by a click (which selects), Space, a double-click or *Peek* in the menu; closed by Space, Esc, the
   close button or a click outside. It shows the state icon and word with Act now / Glance / Ignore, the title (15/600),

@@ -43,7 +43,7 @@ fs.writeFileSync(outFile, `<!DOCTYPE html><html lang="en"><head><meta charset="U
 <script>
   window.acquireVsCodeApi = () => ({
     postMessage(m) { if (m && m.type === 'ready') setTimeout(() => window.postMessage({ type: 'model', view: ${JSON.stringify(view)} }, '*'), 0); },
-    getState() { return undefined; },
+    getState() { return ${JSON.stringify(process.env.RENDER_CENTRE ? { centre: process.env.RENDER_CENTRE } : undefined)}; },
     setState() {},
   });
 </script>
