@@ -1,4 +1,6 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import { checkEligibility } from '../../../dispatch/eligibility';
 import { Issue } from '../../../backend/types';
 
@@ -63,5 +65,16 @@ suite('checkEligibility', () => {
     const result = checkEligibility([ok1, bad, ok2]);
     assert.deepStrictEqual(result.eligible.map((i) => i.id), ['c', 'a']);
     assert.deepStrictEqual(result.ineligible[0].reasons.map((r) => r.rule), ['labelled', 'acceptance']);
+  });
+});
+
+suite('footprints are shelved (bw-mafk): nothing re-imports footprint.ts', () => {
+  const SRC = path.resolve(__dirname, '..', '..', '..', '..', 'src', 'dispatch');
+
+  test('eligibility.ts, launcher.ts and conventions.ts import nothing from footprint.ts', () => {
+    for (const name of ['eligibility.ts', 'launcher.ts', 'conventions.ts']) {
+      const text = fs.readFileSync(path.join(SRC, name), 'utf8');
+      assert.ok(!/from\s+['"]\.\/footprint['"]/.test(text), `${name} imports from footprint.ts`);
+    }
   });
 });
