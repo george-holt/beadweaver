@@ -179,6 +179,13 @@ function main() {
       assert.match(r.stdout, /Kind must be one of/);
     });
 
+    record('8c. --lint ignores a plain level-2 heading with no (date, bead) suffix -- a section label, not an entry', () => {
+      const file = path.join(dir, 'lint-sections.md');
+      fs.writeFileSync(file, '# Decisions\n\n## Contract\n\n' + COMPLETE('One') + '## See also\n\nSome prose.\n');
+      const r = runLint(file);
+      assert.strictEqual(r.code, 0, r.stdout);
+    });
+
     record('9. an Edit whose old_string the file does not actually contain is allowed, not crashed on', () => {
       writeConfig({ decisions: { log: 'decisions.md', maxEntries: 40 } });
       const file = path.join(dir, 'decisions.md');

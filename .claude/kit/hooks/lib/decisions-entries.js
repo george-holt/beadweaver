@@ -4,22 +4,26 @@
  * Decision-log entry parsing and field validation (bw-tvqe.3), shared by the PreToolUse/PostToolUse
  * guard (bd-decisions-guard.js) and its `--lint` CLI mode. Pure; no I/O.
  *
- * An entry is a level-2 heading (`## <Title> (<date>, <bead>)`) and everything up to the next level-2
- * heading or end of file (kit/DECISIONS.md "Entry format"; docs/decisions.md's existing "## ..." entries
- * use the same heading level). `REQUIRED_FIELDS` must each appear as a bold label (`**Rule.**` etc.)
- * somewhere in the entry body; `Kind`'s value (the text after its label, up to the next field label, a
- * blank line, or the end of the entry) must be exactly one of `KINDS`.
+ * An entry is a level-2 heading ending in a `(<date>, <bead>)`-shaped parenthetical -- specifically,
+ * one starting with a YYYY-MM-DD date -- and everything up to the next such heading or end of file
+ * (kit/DECISIONS.md "Entry format"; docs/decisions.md's existing "## ..." entries use the same heading
+ * level). The date requirement (bw-tvqe.6) tells a real entry apart from a plain level-2 section label
+ * in the same file (e.g. "## Contract", grouping entries by Kind) -- a heading with no date is never an
+ * entry and is never validated or flagged, however it reads. `REQUIRED_FIELDS` must each appear as a
+ * bold label (`**Rule.**` etc.) somewhere in the entry body; `Kind`'s value (the text after its label,
+ * up to the next field label, a blank line, or the end of the entry) must be exactly one of `KINDS`.
  */
 
 const REQUIRED_FIELDS = ['Rule', 'Why', 'Rejected', 'Kind', 'Applies to', 'Revisit if'];
 const KINDS = ['contract', 'one-way door', 'outside constraint'];
+const ENTRY_HEADING = /^## .*\(\d{4}-\d{2}-\d{2}[^()]*\)\s*$/;
 
-/** Splits `content` into entries at each level-2 heading. Text before the first heading is not an entry. */
+/** Splits `content` into entries at each dated level-2 heading. Text before the first one is not an entry. */
 function parseEntries(content) {
   const lines = content.split('\n');
   const starts = [];
   lines.forEach((line, i) => {
-    if (/^## .+/.test(line)) starts.push(i);
+    if (ENTRY_HEADING.test(line)) starts.push(i);
   });
   return starts.map((start, i) => {
     const end = i + 1 < starts.length ? starts[i + 1] : lines.length;

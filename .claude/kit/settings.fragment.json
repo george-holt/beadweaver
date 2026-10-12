@@ -49,6 +49,12 @@
         "matcher": "",
         "hooks": [{ "type": "command", "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-session-recover", "timeout": 15 }]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [{ "type": "command", "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-confirm-prompt", "timeout": 10 }]
+      }
     ]
   }
 }

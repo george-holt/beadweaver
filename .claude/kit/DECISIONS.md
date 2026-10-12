@@ -59,7 +59,7 @@ missing boundary; fix the boundary rather than recording more decisions.
 About 15 lines:
 
 ```
-### <Title> (<date>, <bead>)
+## <Title> (<date>, <bead>)
 
 **Rule.** One sentence.
 **Why.** The reason that is not in the code or spec.
