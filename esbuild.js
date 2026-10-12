@@ -31,9 +31,9 @@ const dispatchWebview = {
   logLevel: 'info',
 };
 
-/** The codicon font and its stylesheet (its @font-face is `url(./codicon.ttf)`), copied next to the page scripts so the webview CSP can serve them. */
+/** The codicon font and its stylesheet (its @font-face is `url(./codicon.ttf)`), copied next to the page scripts so the webview CSP can serve them. Resolved via Node's module resolution (not a path.join off __dirname) so this also works from a bead worktree, which has no node_modules of its own. */
 function copyCodicons() {
-  const from = path.join(__dirname, 'node_modules', '@vscode', 'codicons', 'dist');
+  const from = path.dirname(require.resolve('@vscode/codicons/package.json')) + '/dist';
   fs.mkdirSync('dist/webview', { recursive: true });
   for (const name of ['codicon.css', 'codicon.ttf']) {
     fs.copyFileSync(path.join(from, name), path.join('dist/webview', name));
@@ -50,4 +50,7 @@ Promise.all([extension, dispatchWebview].map((options) => esbuild.context(option
       await Promise.all(contexts.map((ctx) => ctx.dispose()));
     }
   })
-  .catch(() => process.exit(1));
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
