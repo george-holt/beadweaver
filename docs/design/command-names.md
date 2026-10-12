@@ -15,6 +15,16 @@ detects a shadow. Why the choices were made: [decision](../decisions/process.md#
 The names are constants in [conventions.ts](../../src/dispatch/conventions.ts)
 (`DISPATCH_COMMAND`, `PLAN_DRAFT_COMMAND`); rename the file and the constant together.
 
+**Slash-command arguments are numbered from `$0`, not `$1` (bw-awzr).** `bw-dispatch.md` had read
+the bead id as `$1` and the handoff script path as `$2`, so every dispatched session was told the
+handoff path was its bead id — found by an end-to-end test, not by inspection. Probed directly
+against Claude Code 2.1.293 (`claude -p "/probe bw-xxxx second third"`): `$0`=`bw-xxxx`,
+`$1`=`second`, `$2`=`third`, and `$ARGUMENTS[0]`=`bw-xxxx` too. A reusable finding beyond this one
+file: any project slash command here is numbered the same way, so a future command with more than
+one placeholder should probe this before assuming `$1` is the first argument. Also noted in the
+same probe: a Windows path passed as an argument must not go through Git Bash, which rewrites and
+splits it.
+
 ## Installing the commands
 
 The two files ship inside the `.vsix` (`.vscodeignore` re-includes `.claude/commands/*.md`), so a

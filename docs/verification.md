@@ -97,6 +97,10 @@ generic "cite your sources" gets rationalized:
   A bare "NOT verified" is a check nobody owns. It resurfaces later as an
   attended run the human has to drive. About 55 of 160 closed beads carried
   one when this was audited ([bw-yvkc](decisions/process.md#a-not-verified-line-names-its-carrier-2026-10-08-bw-yvkc)).
+  This stays prose-only on purpose: the close guard reads only branch
+  reachability, and teaching a hook to parse free text for "not verified"
+  would enforce particular wording, not the actual ownership this rule is
+  after.
 
 Cost: seconds per claim. This is the part that is always on.
 

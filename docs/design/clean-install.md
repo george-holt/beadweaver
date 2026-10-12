@@ -31,6 +31,15 @@ command nor scope, so *user-scope* is told by difference: the empty profile has 
 slash command, agent or permission mode present only in the user's run is a leak (tool hooks compared per tool call).
 `--control-no-isolation` drops the isolation flags from the user's run and must fail. Re-run on every Claude Code upgrade.
 
+**Why this shape (bw-qjzn):** an empty `CLAUDE_CONFIG_DIR` was chosen over a fully bare one because either a totally
+empty config dir or `--bare` logs the user out (V3, V4) — the empty profile keeps only a copy of `.credentials.json`
+so sign-in survives. Diffing against it, rather than reading each hook's own command path, is a workaround for
+`hook_started` events carrying no command or scope; the bw-demo copy's own project hooks fire identically in both
+runs, so they wash out of the diff. The scenarios run the extension's real `PermissionBroker`/`AskPrompter` in-process
+(not a re-implementation) so they exercise the shipped grant logic, and use `--model haiku` with prompts naming exact
+commands so a model that deviates shows up as a mismatch (exit 1) rather than a silent pass. Running the unattended
+check in CI was not adopted: it needs a signed-in `claude`.
+
 ## 2. Inventory
 
 Classes: **a** Beadweaver-essential, **b** personal policy (Beadweaver must not depend on it), **c** dead.
@@ -295,6 +304,12 @@ rather than a true blank. `bg` and `ext-panel` are not viable dispatch runners o
 that are about the CLI/extension surface, not effort spent. See
 [process.md](../decisions/process.md#session-runner-comparison-baseline-bg-p-remains-best-evidenced-bg-and-ext-panel-are-not-viable-as-found-2026-10-11-bw-ucdc)
 for what this means for `sessionMode` (no default changes in this bead) and for bw-fmrd.
+
+**Why this is a baseline, not a decision (bw-ucdc):** this bead's own AC6 explicitly left
+`beadweaver.lite.sessionMode` and its default unchanged. The matrix is evidence for a future bead to read —
+once `hidden-term`'s gaps are closed or bw-fmrd's `sdk` row lands — not a recommendation to switch away from
+`term`/`bg-p` now; `bg-p` scoring best-evidenced here reflects that it already has a built adapter and reuses
+this doc's existing evidence, not that it was compared against the others on equal footing.
 
 ## 8. Follow-ups
 

@@ -19,6 +19,10 @@ This is not prose-only policy. A global `Stop` hook (`.claude/kit/hooks/bd-stop-
 
 **What ownership means with many Beads (bw-exbx).** Ownership is the `claude_session_id` stamp, keyed on the bare session id. A subagent shares its parent's session id, so it claims, releases and works under that same id — there is no per-subagent owner id, and parent and subagents see one another's Beads. A session may own any number of Beads at once, each with its own branch and worktree; claim, checkpointed release, the merge and close gates and worktree confinement are all per-Bead and unchanged. The Stop guard blocks on each owned Bead that is not live work (no recorded worktree, a clean one, or one that cannot be checked) and allows the stop only when every owned Bead is live. Confinement allows a target inside any owned Bead's worktree and denies one in the main checkout of a repo where an owned Bead has a workspace, naming every owned worktree; with exactly one owned Bead it still creates that Bead's workspace lazily, with several it never guesses which Bead an edit belongs to. No longer enforced: one open Bead per session, and isolation between sibling subagents.
 
+Finding: `bd-claim.js` itself does not refuse an epic or a decision — it only refuses `outcome`. The "epic is a container, ask the human" rule used to live only as prose in `bead.md`; `bd-start.js` (the script `/bead` actually runs) now enforces it for ids passed through `/bead`, but a direct `bd-claim.js <epic-id>` still succeeds (bw-yty).
+
+Each claimed Bead's worktree brings its own git hazard: `.beads/worktrees/<id>` and the `bd` runtime files (`dolt-config.log`, `issues.jsonl`) are not tracked-`.gitignore` material in a project we don't own, so `bd-claim.js`'s workspace creation (`ensureWorktreesIgnored()` in `lib/git-workspace.js`) appends `.beads/worktrees/` to the repo's `.git/info/exclude` instead — per-clone, no tracked file touched, idempotent (bw-efzs).
+
 Closing has its own gate. A global `PreToolUse` hook (`.claude/kit/hooks/bd-close-guard.js`) denies a `bd close` for a Bead whose recorded branch has not reached the repository's integration branch (`master`, else `main`), naming the branch and the merge command. Closed-and-unmerged is otherwise invisible: Beads reads "done" while the code sits on a ref nothing else sees, and because every new Bead worktree is cut from the integration branch, the next Bead that depends on that work gets a checkout without it — silent until someone debugs the missing module. Like the other guards it reads only deterministic state (branch reachability, never whether the work "looks done") and allows on every ambiguity — no workspace, no git repo, no master/main, a Bead with no branch, a branch already deleted. Merge, then close; if the branch genuinely holds nothing, delete it first.
 
 **Completion test**, applied before closing a Bead:
@@ -59,6 +63,10 @@ A Bead's work is not assumed to stay inside one repo. `bd-claim-guard.js`'s conf
 A Bash/PowerShell command whose first segment is cd <path> / Set-Location <path> followed by further segments is confined against <path> — the command's real cwd — rather than against the tool's input.cwd (bd-claim-guard.js's leadingNavigationTarget, machineTranslate-0pdg.25). This exists because a subagent's shell cwd resets on every tool call, so cd <worktree> && <command> is the only way an unattended agent can run anything inside its worktree. Only the first segment is honored: a later directory-changing command in the same line is denied outright, and a first segment containing a pipe, subshell or substitution gets no rewrite. Monitor is handled by the same code path.
 
 Deliberately NOT generalized: `retireWorkspaces` (the closed-and-merged worktree sweep `bd-claim.js` runs on every claim) still only sweeps the one repo it's invoked against. It does not walk a Bead's other recorded repos looking for stray worktrees to clean up — that would mean touching repos the current claim has no other reason to touch. A multi-repo Bead's non-primary worktrees are cleaned up the next time *that* repo's own claim cycle runs a sweep, not eagerly.
+
+`retireWorkspaces`' removal step (`removeWorktree` in `lib/git-workspace.js`) unlinks every symlink and junction under the worktree, never following one, before calling `git worktree remove`. This exists because `git worktree remove` on a clean worktree (git 2.51.0.windows.1 confirmed) treats a git-ignored junction — e.g. a worker's own `node_modules` junctioned in from the main checkout — as ordinary worktree content and deletes the *junction target's* contents along with it; ignored files still count as "clean", so every other safety predicate passed while this silently emptied the main checkout (bw-ncrj). Unlink-first was chosen over refusing to remove a worktree that contains a junction, which would just let them accumulate.
+
+The multi-repo lazy-workspace trigger originally called `reconcileWorkspace` with one `cwd` for two different jobs: git operations in the newly-touched repo (correct) and the `bd` query inside `findConflictingBead` (wrong — that query needs the Bead's own Beads-tracked workspace, not the other repo it's touching for the first time, which may have no Beads project at all). The bug was masked on a dev machine for a specific reason worth knowing generally: a `bd` query run with `-C <a directory with no project>` falls back silently to the caller's home-level personal `~/.beads` project rather than erroring, so it looked like it worked. A clean CI runner with no home-level `.beads` above `/tmp` reproduced the real failure (`"undefined" is not valid JSON` from `JSON.parse(bead.metadata.git_workspaces)`). Fixed by threading a separate `bdCwd` parameter through `findConflictingBead`/`locateWorkspace`/`reconcileWorkspace`, defaulting to the old single-`cwd` behavior so `bd-claim.js`'s single-repo call is unaffected (bw-qbea).
 
 #### Edit-requires-a-repo invariant
 
@@ -103,6 +111,16 @@ run `bd-store-guard-confirm.js "<label>"` or `bd-repo-guard-confirm.js <director
 to the session's id first). In a dispatched session, the Input needed answer is a prompt, so the same phrase works there. Residual: an
 agent that spawns a nested `claude` with this session's id and a typed-looking prompt is not told apart from the human; only the
 classifier stands in the way. Tests: `node kit/test/test-confirm-prompt.js`; real run: scenarios K3 and K3b.
+
+The guard against editing `kit/` protects the *source*; it says nothing about whether the matching installed copy
+(`.claude/kit/`, what hooks actually run from) was ever brought up to date with it. bw-ncrj's junction-removal fix
+(above) landed in `kit/hooks/lib/git-workspace.js` and passed its regression test there, then still caused the exact
+same main-checkout data loss a day later: this repo's installed `.claude/kit/hooks/lib/git-workspace.js` had been
+snapshotted by a switchover commit *before* the fix landed, and nothing re-ran the installer against the advanced
+source before that switchover branch merged to `main` — so the fix was correct and tested, but not deployed anywhere
+live (bw-setq). Source-vs-installed drift is a real, recurring hazard for any kit fix, not just this one; it's the
+reason an installer drift check (`node scripts/kit/install.js . --check`) is worth having in CI or at merge time,
+not just a one-off resync.
 
 #### Verifying a kit change (kit maintainers, beadweaver checkout only)
 

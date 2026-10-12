@@ -24,3 +24,9 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.
+
+Why every webview rolls its own zoom (bw-xdgy): VS Code's `editor.mouseWheelZoom` setting does not
+apply inside webviews, and `window.zoomLevel` scales the whole editor, not one panel — so
+[src/views/zoom.ts](../../src/views/zoom.ts) holds one shared `installZoom` (Ctrl+wheel in 10%
+steps, Ctrl+0 resets, CSS `zoom` on the page root, clamped 50-200%), injected into the bead panel,
+Issues, Inbox and Drafts pages and imported by the Preact Dispatch page.

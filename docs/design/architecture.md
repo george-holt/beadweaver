@@ -7,6 +7,13 @@
 
 *(partly built: the extension skeleton ([package.json](../../package.json), [src/extension.ts](../../src/extension.ts)), the backend interface ([src/backend/types.ts](../../src/backend/types.ts)) and the `bd` adapter ([src/backend/bdBackend.ts](../../src/backend/bdBackend.ts)) exist, covering `list`, `show` and `ready` only. The Issues tree and Issues list views are built (see below). Lite launch, cap and takeover exist ([src/dispatch/launcher.ts](../../src/dispatch/launcher.ts)); verify is wired to session end (see conventions.md#verify); no stall or merge-watcher wiring beyond what is listed, no Gas City backend or pack exists.)*
 
+Build/test tooling (bw-1vx.1): `tsc` typechecks, `esbuild` bundles the shipped `dist/extension.js`
+(`vscode` external), and tests run as mocha (tdd UI) inside a real VS Code via
+`@vscode/test-electron`, with a hand-rolled runner (no glob dependency). Gotcha recorded so it is
+not rediscovered: `ELECTRON_RUN_AS_NODE=1`, set by VS Code's and Claude Code's own terminals, makes
+the downloaded test host reject its own `--no-sandbox` flag; the runner deletes it from the
+environment before launching.
+
 ## Shape
 
 ```
@@ -111,13 +118,17 @@ for lite dispatch also live in this repo
   under that key from a password-mode input box (empty input clears it); the `access-denied` message names it.
 - **No-workspace is detected by the `.beads/` directory, not by `bd`**: outside
   a workspace `bd list --json` exits 0 and prints `[]` (plus warnings on
-  stderr), which is indistinguishable from an empty workspace.
+  stderr), which is indistinguishable from an empty workspace. One of the two
+  facts (against real `bd` 1.2.2) that shaped the adapter's first cut (bw-1vx.2).
 - `bd show --json` returns an array; `show` unwraps the single element.
 - `ready` passes `--exclude-type=epic,decision`, the project's ready query for
   picking work.
 - On Windows `bd` is an npm `.cmd` shim, which `execFile` cannot run without a
   shell, so `execBd` uses `shell: true` there. That is why `show` rejects ids
   outside `[A-Za-z0-9._-]`, and why cmd.exe's exit code 9009 maps to `bd-missing`.
+  The other of the two founding facts (bw-1vx.2): `execFile('bd')` alone fails
+  with ENOENT on Windows, so the shell plus the inert-id check is load-bearing,
+  not a style choice.
 
 - **Writes (bw-rmar, bd 1.2.2)**: `addLabel`, `removeLabel`, `setMetadata`, `setStatus`, `close`
   (`bd label add|remove`, `bd update --set-metadata|--status`, `bd close`, all `--json`). Each
@@ -135,6 +146,15 @@ for lite dispatch also live in this repo
   through the `--metadata @file` route (stays a string), and its read-back accepts a number or boolean echo by its
   string form while a string must still match exactly. Readers treat metadata scalars as text whatever bd stored
   (`retry.ts`). `src/test/suite/backend/bdBackendRealBd.test.ts` runs this against a real bd in a scratch workspace.
+- **`create` goes through `bd create --graph <file>`, not the command line (bw-1vx.6).** `bd create`'s
+  title has no `--body-file`/stdin alternative the way description/design/notes do, and measured
+  directly: Node's `execFile(..., { shell: true })` on Windows does not safely quote array args for
+  cmd.exe — a title containing `&` or `"` corrupted or split the command. `BdBackend.create` instead
+  writes a JSON plan (`{"nodes":[{key, title, type, priority, description}]}`) to a temp file (cleaned
+  up in a `finally`) and runs `--graph` against it, confirmed against `bw-demo` with `&`, `%`, `"` and
+  a newline in both fields, read back unchanged. `bd create --graph` also exits non-zero even for a
+  validation error, with the real reason only in its JSON stdout, not stderr, so `BdBackend` captures
+  stdout on a runner rejection too and prefers that message over the generic exit-code mapping.
 
 - **`list` is not truncated at 50 (bw-anju, bd 1.2.2).** `bd list --help` says
   "default 50", but on a synthetic 5000-issue workspace `bd list --json` with no
@@ -161,6 +181,11 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
 - Refresh: the title-bar command `beadweaver.refreshIssues`, and the watcher and shared read
   described under "One shared read" below (debounced; ignores the file-system footprint of its own
   reads). Rationale and the measured facts: [decisions/product.md](../decisions/product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3).
+  Why the self-footprint matters (bw-1vx.3): `bd list`/`bd ready` themselves rewrite dolt `noms`
+  files under `.beads/embeddeddolt/**` on every read, so a watcher that did not ignore its own
+  reads would refresh forever; no single file signals every write either (`bd create`/`bd update`
+  touch `.beads/last-touched`, but a `bd close` was seen touching only `interactions.jsonl`), so
+  the watch covers `.beads/**` broadly instead.
 - Shows the first workspace folder only, or the project `beadweaver.repository.path` points at ([below](#sidebar-strip-first-run-walkthrough-and-repositorypath-bw-bhmc11)). Errors (`no-workspace`, `bd-missing`, failures) and an
   empty workspace render as a message row.
 
@@ -283,6 +308,10 @@ label and other labels, description, acceptance criteria, notes, parent and depe
 [review] section, [conventions.md](conventions.md#merge-verbs-bw-rdcs10)), per-criterion
 `ac_evidence` met / not met beside the criterion text, `tests_touched`), **verify** and remaining
 metadata (a legacy `metadata.footprint` is just another row; there is no footprint section).
+Historical, not current behaviour: `bw-ctfp` had defined that field as a JSON array of repo-relative
+globs, checked by a dependency-free overlap test, with "any overlap refuses the launch" — superseded
+days later when `bw-mafk` shelved footprints and file-contention checks entirely (no bead in this repo
+ever carried one). The format is dormant, kept only as backlog in case footprints are revived.
 [src/views/beadPanelModel.ts](../../src/views/beadPanelModel.ts) holds the pure parsing; a bead
 with no handoff or verify data shows "No … recorded" lines, and malformed handoff JSON
 is shown as a problem line rather than thrown. This is also what *Merge…* shows (bw-dwhr): it no
@@ -357,6 +386,11 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   priority**, **unblock count** (more first), **age** (older first), id
   ([decision bw-1vx.4](../decisions/product.md#queue-ranks-on-graph-inputs-from-blocks-edges-age-from-created_at-2026-10-04-bw-1vx4)).
   Ineligible beads are not listed; the old tab's ineligible half and "why this bead" line are gone with it.
+  Why a bead with no blocker of its own can still be missing (bw-mmvr): real `bd ready` omits a bead
+  whose open *parent* has an open `blocks` blocker, an undocumented bd semantic found against bd 1.3.1
+  on the `bw-demo` seed. `computeGraph`'s own eligibility must match that, or the model offers a bead
+  the launcher then refuses: effective blockers are a bead's own open `blocks` blockers plus its open
+  parent's, transitively (cycle-guarded).
 - **Sessions** lists held beads and unmanaged `in_progress` ones with their
   [§4.1 state](dispatch-views.md#41-held-states-two-handoff-vs-five-labels--session-built) (In session,
   Session lost, Needs input, Failed, Ready to merge, Yours, In progress outside the dispatcher), a

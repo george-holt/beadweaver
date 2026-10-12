@@ -23,6 +23,14 @@ exceptions set a `dispatch-*` label themselves: `dispatch-human`, which a manual
 step sets when a manual `/bead` session hands its finished bead to the system
 ([below](#submit-bw-rdcs19-bw-rdcs20)).
 
+**Open question (bw-qygp.1, PROPOSED — nothing built or changed here yet):** whether Gas City, or a small
+out-of-process daemon, should own this lifecycle instead of the in-host reconciler below, so verify and merge can
+progress with VS Code closed. The spike's own recommendation is not to adopt Gas City as owner (it restarts killed
+sessions but doesn't see the bead half of the lifecycle, has no verify-before-close gate and no supported
+ask-the-human mode, and is unsupported on native Windows) — keep the in-host reconciler, and for the Gas backend use
+Gas City only as the session runner with Beadweaver's verify gate and merge queue staying the arbiter of terminal
+state. Still open for the human to decide. [Decision](../decisions/product.md#who-owns-the-dispatch-lifecycle-keep-the-lite-reconciler-gas-city-runs-sessions-only-proposed-2026-10-09-bw-qygp1).
+
 | state | bd status | label | held | eligible | leaves by |
 |---|---|---|---|---|---|
 | Draft | open | `draft` | no | no | human removes the label |
@@ -57,7 +65,10 @@ only when it is stuck or a decision is theirs
   Verify and retry enforce the invariant at write time: verify re-reads the bead's labels just before relabelling
   (the checks take minutes, and an overlapping verify or retry may have changed them) and removes every other
   `dispatch-*` label; retry clears any stray one with `dispatch-failed`. If a bead still carries two, the model
-  shows one state (deterministic) and flags it as `labelConflict` (bw-rdcs.17).
+  shows one state (deterministic) and flags it as `labelConflict` (bw-rdcs.17; the overlap — a verify computing its
+  label removal from a snapshot taken before its minutes-long checks, then an overlapping verify or retry
+  relabelling meanwhile — was reproduced with a fake backend that relabels mid-checks; the production event that
+  actually triggers an overlapping verify was not pinned down).
 - **Needs You** lists the beads waiting on the human: needs input, failed, ready to merge, session lost,
   cleanup pending, stale, gate label. Queued, running, retrying, verifying, merging and submitted are the system's and never appear —
   **except a Queued bead waiting longer than `beadweaver.dispatch.waitAlertMinutes`** (default 120), which joins it as
@@ -67,7 +78,7 @@ only when it is stuck or a decision is theirs
   (`claude --session-id`); nothing clears it before close, because resume needs it. It is deliberately not
   `claude_session_id`, the kit hooks' ownership tag (claim stamps it, release clears it, the stop guard
   blocks a session whose id equals it): a dispatched session never carries that tag, so manual `/bead`
-  sessions and the Agent badge keep working unchanged. `dispatch_started_at` — ISO UTC time the dispatcher last started a session on the bead, written by launch, relaunch, resume and retry before the session starts (and, for launch and resume, before the `dispatch-running` label: the model's start grace keys on it) (rolled back with a failed sling or start); R1 compares it with `handoff_at`. `dispatch_retry_count` — failed-check retries already spent (budget `beadweaver.lite.verifyRetries`, default 1;
+  sessions and the Agent badge keep working unchanged. `dispatch_started_at` — ISO UTC time the dispatcher last started a session on the bead, written by launch, relaunch, resume and retry before the session starts (and, for launch and resume, before the `dispatch-running` label: the model's start grace keys on it — a sling adds `dispatch-running` before the session is registered, so for those few seconds the model would otherwise read "running label, no live session" as session-lost; `heldStateOf` treats such a bead as in-session for `SESSION_START_GRACE_MS` (30 s) after this stamp, bw-aakp) (rolled back with a failed sling or start); R1 compares it with `handoff_at`. `dispatch_retry_count` — failed-check retries already spent (budget `beadweaver.lite.verifyRetries`, default 1;
   a session that reports itself blocked or asks a question is not retried; set to `0` by every sling). `dispatch_wait_reason` —
   why a `dispatch-queued` bead is still waiting ([Wait queue](#wait-queue-bw-hjrn3)): `sessions` (the session cap) or `blocked` (slung behind open blockers, bw-fuzw); stale
   once the bead leaves `dispatch-queued`, so readers key off the label, not this metadata's absence. `dispatch_exit_code` and `dispatch_session_log` — the exit status of the bead's last background session process and the file its stdout/stderr was saved to (extension storage, `sessions/<bead>.log`); written at every session end before push and verify, cleared by a terminal end; verify's "no handoff written" reason and the Needs You *Failed* row (tooltip, *View Session Log*) read them ([decision](../decisions/process.md#a-background-sessions-output-is-saved-to-a-per-bead-log-and-its-exit-status-is-recorded-2026-10-09-bw-rdcs18-epic-bw-qygp)). `merged_commit` — the squash commit the merge queue
@@ -428,6 +439,10 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   per-command time limit; a failed install just shows up as the rerun failing). A junction is unlinked
   before removal; an install goes away with the checkout. The session worktree is never touched.
   Limit: only dependencies are provided, not other build output (the commands build their own).
+  Why this order (bw-udye): `bd-claim` creates a bead worktree without installing into it, so the worktree-first
+  link usually finds nothing there; the main-checkout fallback alone isn't sufficient either if that checkout's own
+  `node_modules` is empty (observed in this repo), which is why `npm ci` is the final fallback rather than a
+  configurable per-project setup command.
 - Trigger: the extension reports a launched session ended when its background process exits
   (bw-rdcs.2; no shell integration needed), and, for a relaunched interactive session, when its
   terminal's command finishes (`onDidEndTerminalShellExecution`, needs VS Code shell integration) or
@@ -478,6 +493,14 @@ dispatch bar, Needs You; each is offered in the states below, enforced by `BEAD_
 | *Send back…* (`sendBackBead`) | Ready to merge | Takes new instructions (the same kind of editor tab, bw-wubr) and resumes the session with them; the bead goes `dispatch-needs-merge` → `dispatch-running`, so verify runs again when the session exits. Instructions are noted too. |
 | *View output* (`viewOutputBead`) | In session, Session lost, Retrying (needs a `dispatch_session`) | Opens a read-only virtual document of the session transcript `<claude config dir>/projects/<worktree path, non-alphanumerics as `-`>/<dispatch_session>.jsonl`, one line per event (time, tool, its command or file, a short result, assistant text). It follows the file while the session runs, shows `waiting on <tool>` for a tool call with no result yet and `no activity for N min` after 5 quiet minutes. Starts no process and opens no terminal; changes nothing (bw-eekp). |
 | *Connect…* (`connectBead`) | Session lost, Needs input, Failed, Ready to merge, Retrying | Opens `claude --resume <dispatch_session>` in a visible terminal in the worktree. Changes **no** label or status and is not a session: closing that terminal triggers no push or verify. **Refused while a live session is attributed to the bead** (a second process on the same transcript interleaves two conversations); the refusal names *View output*. Available once the session has ended (bw-eekp), so In session never carries it (bw-jnxr). |
+
+**Why a terminal, not a Claude Code editor tab (bw-nekn).** A static read of the Claude Code 2.1.296 extension bundle
+found its editor tab and session list are scoped to the workspace's *first* folder, not the bead's worktree
+(`sessionListOptions` reads `cwd: this.cwd`); opening the bead's session id there only resumes it if that list
+contains it, which it doesn't for a dispatched session (its transcript lives under the worktree slug), so the tab
+would open a blank conversation instead — and even if it resumed, the tab would run tools in the workspace folder,
+without the launcher's permission flags. Won't do, for now; revisit if Claude Code's session list gains an
+`includeWorktrees` option or its open command takes a cwd.
 
 *Input needed…* and *Send back…* are `Launcher.resume`, which uses the retry mechanism ([Retry](#retry-bw-rdcs5)): in `terminal` mode (the default, bw-zfkb.4) the bead's terminal running `claude <permission flags> --resume <dispatch_session> "<prompt>"`, in `background` mode `claude -p
 <permission flags> --resume <dispatch_session> "<prompt>"` in `git_worktree_path`, running label added before the old one is removed
@@ -591,6 +614,15 @@ skipped, `dispatch-human is the human's`), and `dispatch-merging` never gets R1.
   changes, each apply attempt and result, and each guard drop. An applied auto transition appends a bead note,
   `Reconciler <iso>: <rule> - <reason>`.
 
+**Claude Code's session files, reverse-engineered (bw-bxru).** `~/.claude/sessions/<pid>.json` carries `status`;
+Claude Code's own bundle maps it to its session list as `busy→running`, `waiting→waiting`, anything else (including
+`shell`, a running shell command) →idle. Only `busy` counts as "working" here — `waiting`, `shell`, `idle`, an
+unknown value and a missing one are all live but not working. A session is attributed to a bead by
+`metadata.claude_session_id` when set, else by `metadata.git_worktree_path` matching the file's `cwd`, since a
+session claiming a bead usually starts in the main checkout before the worktree is created on first edit. Live is
+terminals ∪ session files, so an unreadable or missing directory degrades to terminal-only liveness rather than
+breaking.
+
 ## Permissions (bw-napf)
 
 A dispatched session is started with an explicit permission set, passed by the launcher on the
@@ -613,7 +645,9 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   `beadweaver.lite.verifyCommands` entry (exact and with arguments; an entry that is not shell-inert
   is left out, so asked). These run without an ask. Each `Bash(...)` allow also has a `PowerShell(...)` twin
   (bw-qjxw.1, [decision](../decisions/process.md#allowed-shell-rules-get-powershell-twins-too-2026-10-07-bw-qjxw1)):
-  the first real session under `manual` ran `bd show` through PowerShell and was asked for it.
+  the first real session under `manual` ran `bd show` through PowerShell and was asked for it — on Windows the
+  model often reaches for PowerShell by default, so without twins most of the allowlist would otherwise silently
+  become an ask.
   directory, the bead's worktree, so an edit anywhere else is refused); read-only git plus `git add`
   and `git commit`; `bd show/list/ready`; `node scripts/dispatch/handoff.js`; `npm` and `node --test` (by
   default, so a fresh worktree can install its dependencies and a session can run one test file red
@@ -800,6 +834,14 @@ queue merge; the watcher keys on `merged_commit` (it must be on `main`) and, for
 close, closes it citing that commit. A merge made *outside* the queue (a fast-forward or merge commit that carries the
 branch) is still detected by reachability and, unless the bead was `dispatch-needs-merge`, flagged
 "merged, unverified" as before. Wired in `extension.ts`: every snapshot change runs the watcher, then the queue.
+
+**How reachability tells "merged" from "fresh" (bw-zywh.1).** A fresh bead branch's tip is already an ancestor of
+`main`, and a fast-forward-merged branch has the exact same graph shape — the shape alone can't distinguish them.
+`gitMergeGit` returns the first-parent merge commit that pulls the branch tip in through a non-first parent, or, for
+the fast-forward case, the tip itself, but only if the branch's reflog still has a `commit...` entry (evidence it
+once carried work of its own); that survives a rebase onto a moved `main` (which adds only `rebase...` entries).
+Reflogs are local and expire, so an old fast-forward merge can read as not-merged once its reflog is gone — the safe
+direction, since a false "merged" would close a bead wrongly.
 
 #### Batch merge queue, staging branch with bisection (bw-bqxx) *(built, not wired in)*
 

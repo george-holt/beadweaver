@@ -24,6 +24,12 @@ enforces it yet) or **UNVERIFIED**.
   start, create, sling, claim and close against a disposable Dolt ([gas-lifecycle.md:234-251](../spikes/gas-lifecycle.md)).
   It writes the target database (the full bd schema, then `custom_types`), and a city worker pulls ready beads from its
   store, so it is not pointed at the live store (:227-230 of the same page, restated in the gesb.3 decision).
+- Why the two sides can reach each other's loopback ports at all: `%USERPROFILE%\.wslconfig` sets
+  `networkingMode=mirrored`, which shares the loopback namespace between Windows and WSL, so `127.0.0.1:3308` (the user's
+  Dolt) and `127.0.0.1:8372` (a city's supervisor) resolve across the boundary without port-forwarding rules. The default
+  NAT mode cannot reach Windows loopback at all ([bw-gesb.7](../decisions/product.md#wsl-networking-is-mirrored-2026-10-10-bw-gesb7)).
+  A consequence that bites the bridge directly: a fixed port is now *one* namespace, so a listener on either side blocks
+  the same port on the other — ports used by a scratch city must stay ephemeral.
 
 ## 1. Identity: the user bead is canonical, the city bead is a work order
 
@@ -62,6 +68,13 @@ Cockpit to city (each is an existing, observed Gas City operation):
 | soft cancel | `POST /v0/city/{c}/session/{id}/stop` | gas-integration-surfaces.md:36 (Soft cancel row) |
 | abandon | close the session, set `gc.work_outcome=abandoned` on `C`, close `C` | gas-integration-surfaces.md:177-178, :182 |
 | answer / nudge | `POST .../session/{id}/messages` | gas-integration-surfaces.md:34 (Nudge / answer row) |
+
+Why `stop` is the only soft cancel the cockpit offers, and `kill`/`close`-session alone are not: live-city runs showed
+`stop` leaves the session and `C` untouched, while `kill` only restarts the session (the bead stays routed) and closing
+the session alone causes the reconciler to re-dispatch the still-routed bead to a new session — neither actually cancels
+the work. Real cancellation needs the abandon sequence (close the session, set `gc.work_outcome=abandoned`, close `C`)
+([bw-rgyq](../decisions/product.md#gas-city-cancel-stop-is-the-soft-cancel-that-it-interrupts-a-running-turn-is-not-established-abandoning-means-closing-the-session-and-the-bead-the-cockpit-calls-the-supervisor-directly-from-windows-2026-10-09-bw-rgyq)).
+Whether `stop` actually interrupts an in-flight turn is not established either way.
 
 City to cockpit (the bridge reads `C` and the session list; **design** mapping, observed inputs):
 
@@ -133,7 +146,12 @@ What the Gas City backend must add (**design**; none exists):
 1. **A second, read-mostly store, not a second profile of the same kind.** A `CityStore` reached through the supervisor
    (HTTP on `127.0.0.1:8372`, reachable from Windows, gas-integration-surfaces.md section 5) and `wsl.exe --cd <city> -e gc bd ... --json`
    for bead reads. The per-city Dolt port is ephemeral (the city1 Dolt was on 35575 and a scratch one on 37xxx, gas-lifecycle.md:202) and the observed city1/proj1 stores are `proxied-server`, so the cockpit does not connect to
-   the city Dolt directly. Latency of the `wsl.exe` path: **not measured**.
+   the city Dolt directly. Latency of the `wsl.exe` path: **not measured**. `127.0.0.1:8372` is only the *machine's*
+   default supervisor port; `scripts/gas/setup-city.sh` gives every scratch city its own supervisor on its own loopback
+   port, under a per-`GC_HOME` systemd unit, so it never collides with or depends on the shared `gascity-supervisor` unit
+   ([bw-ddnm](../decisions/process.md#scratch-cities-run-their-own-supervisor-not-the-machines-gascity-supervisor-unit-2026-10-10-bw-ddnm)).
+   The bridge therefore cannot hardcode 8372 for an arbitrary city — it must read the port the target city was actually
+   set up with.
 2. **Join at the model, not in the views.** The dispatch model takes `U` beads plus `C` beads (those with `bw_origin`) and
    exposes city facts as fields on the `U` row (session id, activity, claimed-at, outcome). Views keep seeing `bw-` ids only.
 3. **Two read times.** Each store's read carries its own timestamp; the join tolerates skew (a `C` newer than its `U` is

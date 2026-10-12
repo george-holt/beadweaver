@@ -237,6 +237,16 @@ It refuses any directory that is not a beads workspace with prefix `demo`, and n
 remote. Close editors/terminals with a bead worktree open first (Windows will not delete a
 directory in use). Test: `node --test scripts/seed-bw-demo.test.js` (builds a throwaway repo).
 
+### Why (bw-fqzx)
+
+Resetting beads alone was rejected: a worked-and-merged `demo-shout` would leave `--shout` already
+in `greet.py`, so the next demo would have nothing to do — hence the destructive reset to a tagged
+baseline instead. Two bd/git mechanics cost time to find: `bd` is a `.cmd` shim on Windows that
+cannot be spawned shell-free, and a shell mangles quoted titles/acceptance text, so the reset script
+runs the real `bd.exe` the shim wraps directly; and `bd init` commits `.beads/`, so the
+`seed-baseline` tag must be created *after* `bd init`, or a reset would strip the bd config along
+with everything else.
+
 ### Parallel runs: a fresh workspace per run (bw-evtx)
 
 Automated runs do **not** use `~/source/bw-demo`. Each builds its own (`scripts/demo-workspace.js`,
@@ -319,6 +329,17 @@ with `demo-play`; sling the `play*` ones.) Data:
 | **Non-blocking links, standalone beads** | `demo-bug1`/`bug2` `discovered-from` an `eng` bead; `obs3`/`spike1` `related` | Edges that must *not* count as blockers; beads with no epic. |
 | **Every other dependency type** | `conditional-blocks` `rel22`←`eng7` (blocks like `blocks`); `waits-for` `i18n7`←`obs4`; `tracks` `obs`→`rel` (epic to epic); `caused-by` `bug1`/`bug2`; `validates` `obs6`→`eng5`; `until` `cli6`←`cli5`; `relates-to` `doc1`/`obs1`; `supersedes` `spike2`→`eng6`; `duplicates` `bug3`→`bug1` | All ten bd types (plus `parent-child`). Only `blocks` and `conditional-blocks` keep a bead out of `bd ready`; the rest are information the views can show but must not treat as blockers. |
 | **Nested hierarchy** | epic `demo-trace` inside `demo-obs`; `demo-trace1` has subtasks `trace1a`/`trace1b` | An epic inside an epic and tasks under a task. |
+
+### Why (bw-hywc, bw-twve)
+
+bd constraints the fixture had to work around, local to this seed and expensive to rediscover by
+trial and error: bd refuses task↔epic `blocks` edges but allows epic↔epic ones (hence the
+diamond/fan-in being between epics, never a task blocking its own epic); `bd create` cannot combine
+`--id` with `--parent`; a `bd ready` epic that is itself blocked holds every one of its children out
+of `bd ready` regardless of their own edges — kept deliberately, since the cockpit's readiness view
+has to cope with it, not worked around in the fixture; and a given (bead, depends-on) pair can carry
+only one edge type, so a second link between the same two beads must use a different pair. Loading
+one `bd import` of JSONL took ~6s versus ~145s for the same graph built with per-bead `bd` calls.
 
 ### Ready to sling: `demo-play`
 
@@ -415,6 +436,17 @@ extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode \
 (`bw-rfyv`) at `jastudy`, an unrelated, pre-existing personal project — borrowed history and
 purpose that had nothing to do with beadweaver. See the decision entry above for the full
 rationale.
+
+### Why (bw-dphy)
+
+Standing up a brand-new sibling project from inside a claimed bead's session hit global-hook
+assumptions worth knowing before doing it again: `bd init` refuses under any `.beads` ancestor,
+which worktree confinement always puts in the cwd (fixed by releasing the bead, running `bd init`
+unconfined, then reclaiming); the create-guard derives "is this a `bw-` workspace" from the hook's
+stale `input.cwd`, not the real `-C`/execution cwd, so `bw-demo`'s seed beads carry cosmetically
+`bw-`-shaped ids via `bd create --force` despite the project's real `demo` prefix; and `bd init`'s
+own `git add .` silently committed the nested bead worktree into `bw-demo`'s `main` as a gitlink
+(fixed with `git rm --cached`).
 
 ## The ask-live demo
 

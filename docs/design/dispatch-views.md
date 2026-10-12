@@ -384,7 +384,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
   the dependent's left edge, mid-height, ending in a 3 px dot, and never cross a card (4 px margin). Adjacent columns are one
   horizontal-tangent cubic; each skipped column gets a free y (current y, else the nearest card top-4 / bottom+4) and a flat
   run between cx-6 and cx+CW+6. Where the 14 px Ready/In flight gutter is too narrow for the standard cubic to finish its
-  vertical travel clear of the next column's margin, the hop becomes a steep S in the middle 6 px of the gutter. Edges that run
+  vertical travel clear of the next column's margin, the hop becomes a steep S in the middle 6 px of the gutter. (Why: the README rule alone can't guarantee a route never crosses a card -- with only 14 px of gutter and a 4 px margin, just 6 px is free, and a standard cubic dropping several rows still clips the target's mid-height inside it; `routeEdge` samples each hop against every card and only swaps in the steep S where a hop would actually clip, caught by a test asserting no route enters a card's bounds. bw-vczt.5.) Edges that run
   backwards (dependent in an earlier column than its blocker, possible only via Needs planning cards, whose column cycles
   `n % 4` independent of row; bw-vczt.10) loop instead: out through the gutter flanking the blocker's column, flat across at
   a y clear of every card between the two columns (above or below, whichever is the shorter detour from the blocker), then
@@ -430,6 +430,8 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Under `prefers-reduced-motion` the layer is a static 6% tint, nothing spins, and the word remains. The slot cell no longer
   pulses. `retrying+working` is wired but the model sets `working` for `in-session` only (`dispatch.ts`), so it is inert until
   a retrying bead's session activity is read. Planning (rev-4's fifth state) does not exist in the model yet.
+
+**Demoing `working: true` without real Claude spend (bw-vczt.9).** `attributeSessions` reads `~/.claude/sessions/<pid>.json` from the real home directory with no override hook, and writing into that directory would be a shared-state write visible to every other running Beadweaver instance on the machine. The demo instead redirects `USERPROFILE`/`HOME` to a throwaway directory for only the one VS Code process it launches, gives the demo bead `dispatch-running` plus a `claude_session_id`, and backs the pid with a real, checkable `node -e 'setInterval(...)'` process and a session file under `<fakeHome>/.claude/sessions/<pid>.json` with `status: "busy"` -- no real sling, no real spend, and the real `~/.claude/sessions` is never touched.
 - **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); scrolling reaches the
   rest. "Every open bead appears exactly once" (unit test) is the rule.
 
@@ -446,9 +448,13 @@ or the bead panel's header opens VS Code's native menu in the rev-4 README's fou
 3. **Spotlight Epic** and **Spotlight State** (the card's legend group); both open the Dispatch graph.
 4. **Copy Bead ID**, and **Copy Session ID** when the bead records a session (`beadSession` in its context).
 
+**Not a native menu (bw-vczt.9).** Despite being called the "native" context menu above, this renders as a themed `.monaco-menu`/`[role="menu"]` DOM overlay in the outer workbench document (not inside the webview iframe, and not an Electron `Menu.popup()`) -- confirmed by an extest probe that right-clicks a card, switches back out of the graph's iframe, and finds the overlay there. The actual obstacle to screenshotting it was never the menu's nature: the plain extension-host mocha suite simply has no way to simulate a right click at all.
+
 Right-clicking a graph card also selects it. Not yet offered: Plan (bw-uhtd), Open handoff and Open terminal (bw-gdyv). The items are scoped by the `webviewId` context key (the bare view type or view id of the
 webview that was right-clicked) together with the row's `webviewSection` and `beadState`. Mechanism, state table and refusals: [decision](../decisions/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp).
 New bead elements in the not-yet-built views adopt the same attribute (`beadContext.ts`).
+
+**Why this took two misdiagnoses to land (bw-jxcp).** The menus first simply never showed: a `when` clause of `webview =~ /^beadweaver\./` matched nothing, because for a `WebviewPanel` VS Code actually sets a context key of `mainThreadWebview-<viewType>`, not the bare view type (bw-vpwn's fix). That fix still matched nothing -- there is no `webview` context key for these menus at all; the real key is `webviewId`, found only by reading VS Code's own bundle (`workbench.desktop.main.js`) (bw-wnss's correction). An undocumented platform quirk, costly to rediscover -- see [decision](../decisions/archive/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp) for both corrections in full.
 
 Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics tree; the id beside the title in the
 Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu. The sidebar
