@@ -182,6 +182,10 @@ function App() {
           onSpotlight={setEpicSpot}
           onReorder={(id, priority) => vscode.postMessage({ type: 'reorderEpics', id, priority })}
           onReset={() => vscode.postMessage({ type: 'resetEpicOrder' })}
+          pinned={pinned}
+          shown={spotGroup}
+          onPin={(g) => setPinned(togglePin(pinned, g))}
+          onHover={setHover}
         />
         <div
           class="col-splitter"

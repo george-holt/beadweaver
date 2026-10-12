@@ -100,9 +100,18 @@ export function EpicPicker({
   onSpotlight,
   onReorder,
   onReset,
+  pinned,
+  shown,
+  onPin,
+  onHover,
 }: {
   epics: EpicRow[];
   focusEpicId?: string;
+  /** The page's state spotlight, shared with the ledger bar: the mini bars pin and preview the same group. */
+  pinned?: Group;
+  shown?: Group;
+  onPin: (group: Group) => void;
+  onHover: (group: Group | undefined) => void;
   /** The spotlighted epic; a row click pins it while `spotlighting` (the graph in the all-epics view), else focuses it. */
   spotlightEpic?: string;
   spotlighting: boolean;
@@ -236,6 +245,7 @@ export function EpicPicker({
                         <span class="codicon codicon-kebab-vertical" aria-hidden="true" />
                       </button>
                     </div>
+                    <div class="epic-body">
                     <button
                       class={`epic stripe-${e.stripe}`}
                       aria-pressed={spotlighting && focusEpicId === undefined ? e.id === spotlightEpic : e.id === focusEpicId}
@@ -246,26 +256,10 @@ export function EpicPicker({
                         <span class="title">
                           <span class="id">{e.id}</span> <span class="epic-prio">P{e.priority}</span> {e.title}
                         </span>
-                        <span class="counts">
-                          <span class="count-need" title={`${e.needYou} need you`}>
-                            <span class="codicon codicon-bell-dot" aria-hidden="true" />
-                            {e.needYou}
-                            <span class="sr-only"> need you</span>
-                          </span>
-                          <span class="count-system" title={`${e.systemQueue} system working or queued`}>
-                            <span class="codicon codicon-sync" aria-hidden="true" />
-                            {e.systemQueue}
-                            <span class="sr-only"> system working or queued</span>
-                          </span>
-                          <span class="count-yours" title={`${e.yours} yours`}>
-                            <span class="codicon codicon-person" aria-hidden="true" />
-                            {e.yours}
-                            <span class="sr-only"> yours</span>
-                          </span>
-                          <span class="count-ready">{e.ready} ready</span>
-                        </span>
                       </span>
                     </button>
+                    <StateBar mini segments={e.stateBar} pinned={pinned} shown={shown} onPin={onPin} onHover={onHover} />
+                    </div>
                     <button
                       class="epic-open"
                       aria-label={e.id === focusEpicId ? `Back to all epics from ${e.id}` : `Open ${e.id} on its own`}

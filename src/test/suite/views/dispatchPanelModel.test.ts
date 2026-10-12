@@ -182,19 +182,20 @@ suite('buildDispatchView: epics and beads', () => {
     assert.deepStrictEqual(epics.map((e) => [e.id, e.rank, e.stripe]), [['bw-e2', 1, 'orange'], ['bw-e1', 2, 'purple']]);
   });
 
-  test('epic rows carry the four rev-4 counts: need you, system + queue, yours, ready (bw-vczt.6)', () => {
+  test('bw-reme.5: each epic row carries 7 group counts that sum to its open items and match the items groups', () => {
     const m = model();
     const { epics } = buildDispatchView(m, undefined);
     for (const e of epics) {
       const mine = m.items.filter((i) => i.epicId === e.id);
-      const n = (...g: string[]) => mine.filter((i) => g.includes(i.group)).length;
+      assert.deepStrictEqual(e.stateBar.map((s) => s.group), ['you', 'system', 'queue', 'yours', 'ready', 'blocked', 'plan'], e.id);
       assert.deepStrictEqual(
-        { needYou: e.needYou, systemQueue: e.systemQueue, yours: e.yours, ready: e.ready },
-        { needYou: n('you'), systemQueue: n('system', 'queue'), yours: n('yours'), ready: n('ready') },
+        e.stateBar.map((s) => s.count),
+        e.stateBar.map((s) => mine.filter((i) => i.group === s.group).length),
         e.id,
       );
+      assert.strictEqual(e.stateBar.reduce((n, s) => n + s.count, 0), mine.length, `${e.id}: counts sum to the epic's open items`);
     }
-    assert.ok(epics.some((e) => e.needYou > 0) && epics.some((e) => e.ready > 0), 'the fixture exercises the counts');
+    assert.ok(epics.some((e) => e.stateBar.find((s) => s.group === 'you')!.count > 0) && epics.some((e) => e.stateBar.find((s) => s.group === 'ready')!.count > 0), 'the fixture exercises the counts');
   });
 
   test('every open work item is a row; the queue order is the model rank', () => {

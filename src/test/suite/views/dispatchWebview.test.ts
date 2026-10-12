@@ -92,7 +92,7 @@ suite('the Dispatch page: screen-reader-only text stays hidden (bw-rssg)', () =>
   };
 
   test('the page uses sr-only, and a stylesheet its own bundle imports hides it', () => {
-    const usesIt = ['index.tsx', 'components.tsx', 'graph.tsx'].some((f) => /class(?:Name)?=["{`][^"}`]*\bsr-only\b/.test(fs.readFileSync(path.join(PAGE, f), 'utf8')));
+    const usesIt = ['index.tsx', 'components.tsx', 'graph.tsx', 'planner.tsx'].some((f) => /class(?:Name)?=["{`][^"}`]*\bsr-only\b/.test(fs.readFileSync(path.join(PAGE, f), 'utf8')));
     assert.ok(usesIt, 'the Dispatch page marks some text sr-only');
     const rule = bundleSheets()
       .map((f) => /(?:^|\})\s*\.sr-only\s*\{([^}]*)\}/m.exec(fs.readFileSync(f, 'utf8'))?.[1])
@@ -390,5 +390,33 @@ suite('the Dispatch page: one 7-state bar replaces the legend chips (bw-reme.3)'
     const bar = src('stateBar.tsx');
     assert.match(bar, /stateBarLabelsFit\(width, segments\)/);
     assert.match(bar, /ResizeObserver/, 'the component measures its own width to feed the pure function');
+  });
+});
+
+suite('the Dispatch page: epic rows carry a mini 7-state bar (bw-reme.5)', () => {
+  const src = (f: string) => fs.readFileSync(path.join(PAGE, f), 'utf8');
+  const picker = () => {
+    const tsx = src('components.tsx');
+    const i = tsx.indexOf('export function EpicPicker');
+    return tsx.slice(i, tsx.indexOf('const GROUPS', i));
+  };
+
+  test('bw-reme.5: the epic row renders the shared StateBar from its stateBar counts', () => {
+    assert.match(picker(), /<StateBar[^>]*segments=\{e\.stateBar\}/);
+  });
+
+  test('bw-reme.5: the four count spans are gone from the epic row', () => {
+    const p = picker();
+    for (const old of ['count-need', 'count-system', 'count-yours', 'count-ready', 'e.needYou', 'e.systemQueue']) {
+      assert.ok(!p.includes(old), old);
+    }
+    assert.doesNotMatch(css(), /\.count-(need|system|yours|ready)/);
+  });
+
+  test('bw-reme.5: the bar is not nested inside the epic button (a button in a button is invalid)', () => {
+    const p = picker();
+    const open = p.indexOf('class={`epic stripe-');
+    const close = p.indexOf('</button>', open);
+    assert.ok(!p.slice(open, close).includes('<StateBar'));
   });
 });

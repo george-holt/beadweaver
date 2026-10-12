@@ -24,12 +24,15 @@ const SEG_ICON: Record<Group, string> = {
  */
 export function StateBar({
   segments,
+  mini,
   pinned,
   shown,
   onPin,
   onHover,
 }: {
   segments: StateBarSegment[];
+  /** The slim variant on an epic row's second line (bw-reme.5); the same labels-fit rule applies. */
+  mini?: boolean;
   /** The pinned state group, and the group currently shown (a hovered segment overrides the pinned one). */
   pinned?: Group;
   shown?: Group;
@@ -54,7 +57,7 @@ export function StateBar({
 
   return (
     <div
-      class={`state-bar${labelled ? ' labelled' : ''}`}
+      class={`state-bar${mini ? ' mini' : ''}${labelled ? ' labelled' : ''}`}
       ref={ref}
       role="group"
       aria-label={`Dispatch state bar: ${segments.map((s) => `${s.count} ${s.label.toLowerCase()}`).join(', ')}`}

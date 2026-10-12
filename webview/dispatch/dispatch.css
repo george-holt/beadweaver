@@ -1331,13 +1331,7 @@ main.graph {
   white-space: nowrap;
 }
 
-.count-need .codicon {
-  color: var(--red);
-}
 
-.count-system .codicon {
-  color: var(--blue);
-}
 
 .state-bar .seg b {
   font-weight: var(--fw-semibold);
@@ -1409,4 +1403,30 @@ main.graph {
 
 .count-chip {
   cursor: default;
+}
+
+/* Epic rows (bw-reme.5): the title card with the mini 7-state bar beneath it, in place of the four counts. */
+.epic-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.epic-row .epic-body .epic {
+  margin-bottom: 4px;
+}
+
+.state-bar.mini {
+  flex: none;
+  height: 20px;
+}
+
+.state-bar.mini .seg {
+  min-width: 16px;
+  padding: 0 4px;
+  gap: 3px;
+  font-size: 0.85em;
+}
+
+.state-bar.mini .seg .codicon {
+  font-size: 12px;
 }

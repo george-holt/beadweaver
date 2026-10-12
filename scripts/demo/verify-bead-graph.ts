@@ -458,12 +458,10 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await sleep(SETTLE);
     assert.strictEqual(await dimCount(), 0, 'a second click unpins');
 
-    // Epic rows carry the counts line: bell-dot, sync, person, then "N ready".
-    const counts = await view.findWebElement(By.css('ul.epic-list .epic-row .counts'));
-    for (const icon of ['bell-dot', 'sync', 'person']) {
-      assert.strictEqual((await counts.findElements(By.css(`.codicon-${icon}`))).length, 1, `the counts line has the ${icon} count`);
-    }
-    assert.ok(/\d+\s*ready/.test(await counts.getText()), `and "N ready", got "${await counts.getText()}"`);
+    // Epic rows carry the mini 7-state bar on their second line (bw-reme.5), not the four counts.
+    const mini = await view.findWebElements(By.css('ul.epic-list .epic-row .state-bar.mini'));
+    assert.ok(mini.length > 0, 'each epic row has a mini state bar');
+    assert.strictEqual((await view.findWebElements(By.css('ul.epic-list .epic-row .counts'))).length, 0, 'and the old counts line is gone');
 
     // The selection path is drawn over the default edges, in the foreground colour at 2px.
     const blocked = await view.findWebElement(By.css('.card.grp-blocked'));

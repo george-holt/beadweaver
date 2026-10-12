@@ -397,8 +397,11 @@ the epic name, id, priority and counts). All geometry is one pure function,
   (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never
   moves; the Needs planning band dims unless the state is plan or empty and its epic matches; other chips drop to .45 and
   Clear spotlight appears while active. In the Beads list, or in a single-epic view, an epic row click still focuses the
-  epic as before (the arrow opens it on its own). Epic rows show the counts line: bell-dot need you, sync system + queued,
-  person yours, N ready (`EpicRow.needYou/systemQueue/yours/ready`).
+  epic as before (the arrow opens it on its own). Epic rows show a mini proportional 7-state bar on their second line
+  (bw-reme.5): the shared `StateBar` (`mini`) fed `EpicRow.stateBar`, the epic's open items counted per group in the
+  panel bar's order (the counts sum to the epic's open items). It sits beside, not inside, the row's title button;
+  its segments pin and preview the same page-wide state group as the ledger bar, and its labels follow the same fit
+  rule (the hover exception covers it). It replaces the four counts (`needYou/systemQueue/yours/ready`).
   **Layout pass (bw-reme.1):** epic and bead titles wrap rather than truncate (rows may differ in height and have a
   little more vertical padding); the epic row shows its own priority (`EpicRow.priority`, P1, P2) beside the id instead
   of the dispatch-order rank number (`EpicRow.rank` stays for the stripe cycle and card links); the centre toggle lists
