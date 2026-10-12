@@ -247,7 +247,7 @@ ul {
 
 .cols {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
   padding: 16px 0 20px;
@@ -1230,6 +1230,17 @@ main.graph {
 
 .counts .codicon {
   font-size: 12px;
+}
+
+/* Words for screen readers beside an icon and number (the epic row counts, the planner's caption). Here, not in
+   planner.css, because the Dispatch bundle does not import planner.css; the planner bundle imports this sheet (bw-rssg). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .count-need .codicon {

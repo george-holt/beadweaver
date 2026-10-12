@@ -283,7 +283,8 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 ## 5. Design-level adjustments for VS Code
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
-  Two columns (bw-pqcq): the epic list (232 px) and the centre, which takes the rest; below about 1100 px the epic
+  Two columns (bw-pqcq): the epic list (300 px; rev 4's 232 px truncated every epic title after two words, widened
+  on the user's ask in bw-rssg) and the centre, which takes the rest; below about 1100 px the epic
   list is a dropdown above the centre. There is no inspector column (rev 4 had one, on the right, up to 1400 px):
   in the Beads list the selected row expands in place with why it is or is not ready and its verbs; on the graph
   the selected card gets Peek, with no buttons, its verbs being on the card's context menu

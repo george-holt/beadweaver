@@ -44,11 +44,49 @@ suite('the Dispatch page: layout breakpoints', () => {
     const text = css();
     // Tracks at the top level: `minmax(0, 1fr)` is one track, whatever is inside its parentheses.
     const tracks = (re: RegExp) => re.exec(text)?.[1].replace(/\([^)]*\)/g, 'x').trim().split(/\s+/);
-    assert.match(text, /\.cols\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*232px minmax\(0, 1fr\);/, 'the centre takes all the remaining width');
+    const epicColumn = /\.cols\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*(\d+)px minmax\(0, 1fr\);/.exec(text);
+    assert.ok(epicColumn, 'a fixed epic column, and the centre takes all the remaining width');
+    // More room than the original 232 px, which truncated every epic title after two words (bw-rssg, user 2026-10-11).
+    assert.ok(Number(epicColumn[1]) > 232, `the epic column is ${epicColumn[1]}px, not wider than 232px`);
     assert.strictEqual(tracks(/@media\s*\(max-width:\s*1100px\)\s*\{[^{}]*\.cols\s*\{[^}]*grid-template-columns:\s*([^;]+);/)?.length, 1);
     assert.doesNotMatch(text, /@media\s*\(max-width:\s*1400px\)/, 'no breakpoint drops an inspector any more');
     assert.doesNotMatch(text, /(^|\})\s*\.column\s*\{/, 'no inspector column rule');
     assert.match(text, /@media\s*\(max-width:\s*1100px\)[\s\S]*?\.epic-select\s*\{\s*display:\s*block/, 'the dropdown shows below 1100px');
+  });
+});
+
+suite('the Dispatch page: screen-reader-only text stays hidden (bw-rssg)', () => {
+  /** The stylesheets the dispatch bundle (entry webview/dispatch/index.tsx) imports, following its relative .tsx imports. */
+  const bundleSheets = (): string[] => {
+    const seen = new Set<string>();
+    const sheets = new Set<string>();
+    const walk = (file: string) => {
+      if (seen.has(file)) {
+        return;
+      }
+      seen.add(file);
+      for (const m of fs.readFileSync(file, 'utf8').matchAll(/^import\s+(?:[^'"]*\s+from\s+)?'(\.[^']+)';/gm)) {
+        const target = path.resolve(path.dirname(file), m[1]);
+        if (target.endsWith('.css')) {
+          sheets.add(target);
+        } else if (fs.existsSync(`${target}.tsx`)) {
+          walk(`${target}.tsx`);
+        }
+      }
+    };
+    walk(path.join(PAGE, 'index.tsx'));
+    return [...sheets];
+  };
+
+  test('the page uses sr-only, and a stylesheet its own bundle imports hides it', () => {
+    const usesIt = ['index.tsx', 'components.tsx', 'graph.tsx'].some((f) => /class(?:Name)?=["{`][^"}`]*\bsr-only\b/.test(fs.readFileSync(path.join(PAGE, f), 'utf8')));
+    assert.ok(usesIt, 'the Dispatch page marks some text sr-only');
+    const rule = bundleSheets()
+      .map((f) => /(?:^|\})\s*\.sr-only\s*\{([^}]*)\}/m.exec(fs.readFileSync(f, 'utf8'))?.[1])
+      .find((body) => body !== undefined);
+    assert.ok(rule, `no stylesheet the dispatch bundle imports (${bundleSheets().map((f) => path.basename(f)).join(', ')}) defines .sr-only`);
+    assert.match(rule, /position:\s*absolute/);
+    assert.match(rule, /overflow:\s*hidden/);
   });
 });
 
