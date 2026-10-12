@@ -1,15 +1,15 @@
 # Gas City bridge: the user's store and the city's stores
 
-*(design, not built; bw-puhq, 2026-10-10)* What the Gas City backend ([bw-hs8](../decisions/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv))
+*(design, not built; bw-puhq, 2026-10-10)* What the Gas City backend ([bw-hs8](../decisions/archive/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv))
 does about the fact that the user's beads and the city's beads live in different stores. Why this shape:
-[decision](../decisions/product.md#gas-city-bridge-the-user-bead-stays-canonical-the-city-bead-is-a-work-order-2026-10-10-bw-puhq).
+[decision](../decisions/archive/product.md#gas-city-bridge-the-user-bead-stays-canonical-the-city-bead-is-a-work-order-2026-10-10-bw-puhq).
 Every "X does Y" below is a code line or a recorded command; everything else is marked **design** (intended, nothing
 enforces it yet) or **UNVERIFIED**.
 
 ## The situation
 
 - Development stays on Windows; the city runs in WSL with **its own** stores
-  ([decision](../decisions/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)).
+  ([decision](../decisions/archive/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)).
   The user's store is a Windows Dolt on `127.0.0.1:3308`, prefix `bw` (`.beads/dolt-server.port` = 3308, gas-lifecycle.md:165 and the mirrored-networking read of `bw-gesb*` beads there).
 - A city store is one Dolt database per scope. Observed in the scratch city (`wsl --cd '~'`, read-only `cat`):
   `~/gas-exp/city1/.beads/metadata.json` has `"dolt_mode": "proxied-server"`, `"dolt_database": "hq"`;
@@ -27,7 +27,7 @@ enforces it yet) or **UNVERIFIED**.
 - Why the two sides can reach each other's loopback ports at all: `%USERPROFILE%\.wslconfig` sets
   `networkingMode=mirrored`, which shares the loopback namespace between Windows and WSL, so `127.0.0.1:3308` (the user's
   Dolt) and `127.0.0.1:8372` (a city's supervisor) resolve across the boundary without port-forwarding rules. The default
-  NAT mode cannot reach Windows loopback at all ([bw-gesb.7](../decisions/product.md#wsl-networking-is-mirrored-2026-10-10-bw-gesb7)).
+  NAT mode cannot reach Windows loopback at all ([bw-gesb.7](../decisions/archive/product.md#wsl-networking-is-mirrored-2026-10-10-bw-gesb7)).
   A consequence that bites the bridge directly: a fixed port is now *one* namespace, so a listener on either side blocks
   the same port on the other — ports used by a scratch city must stay ephemeral.
 
@@ -73,7 +73,7 @@ Why `stop` is the only soft cancel the cockpit offers, and `kill`/`close`-sessio
 `stop` leaves the session and `C` untouched, while `kill` only restarts the session (the bead stays routed) and closing
 the session alone causes the reconciler to re-dispatch the still-routed bead to a new session — neither actually cancels
 the work. Real cancellation needs the abandon sequence (close the session, set `gc.work_outcome=abandoned`, close `C`)
-([bw-rgyq](../decisions/product.md#gas-city-cancel-stop-is-the-soft-cancel-that-it-interrupts-a-running-turn-is-not-established-abandoning-means-closing-the-session-and-the-bead-the-cockpit-calls-the-supervisor-directly-from-windows-2026-10-09-bw-rgyq)).
+([bw-rgyq](../decisions/archive/product.md#gas-city-cancel-stop-is-the-soft-cancel-that-it-interrupts-a-running-turn-is-not-established-abandoning-means-closing-the-session-and-the-bead-the-cockpit-calls-the-supervisor-directly-from-windows-2026-10-09-bw-rgyq)).
 Whether `stop` actually interrupts an in-flight turn is not established either way.
 
 City to cockpit (the bridge reads `C` and the session list; **design** mapping, observed inputs):
@@ -100,7 +100,7 @@ fallback is needed.
 **Design.** `C` closing means "the run ended", never "the work is accepted". `U` closes only through the existing path:
 verify passes, the human merges, the merge queue squashes and stamps `merged_commit` on `main`
 (conventions.md:22-38, the `Merged` row; the table sits under "Lifecycle", :17). This is item 3 of the
-[lifecycle entry](../decisions/product.md#who-owns-the-dispatch-lifecycle-keep-the-lite-reconciler-gas-city-runs-sessions-only-proposed-2026-10-09-bw-qygp1):
+[lifecycle entry](../decisions/archive/product.md#who-owns-the-dispatch-lifecycle-keep-the-lite-reconciler-gas-city-runs-sessions-only-proposed-2026-10-09-bw-qygp1):
 "keep Beadweaver's verify gate, merge queue and Needs You rules as the arbiter of terminal state; the gate must be
 controller-side". **That entry is still PROPOSED** (its heading and "Status: proposed, for the human to decide"), so this
 section stands or falls with it; the bead's description cites it as if decided.
@@ -149,7 +149,7 @@ What the Gas City backend must add (**design**; none exists):
    the city Dolt directly. Latency of the `wsl.exe` path: **not measured**. `127.0.0.1:8372` is only the *machine's*
    default supervisor port; `scripts/gas/setup-city.sh` gives every scratch city its own supervisor on its own loopback
    port, under a per-`GC_HOME` systemd unit, so it never collides with or depends on the shared `gascity-supervisor` unit
-   ([bw-ddnm](../decisions/process.md#scratch-cities-run-their-own-supervisor-not-the-machines-gascity-supervisor-unit-2026-10-10-bw-ddnm)).
+   ([bw-ddnm](../decisions/archive/process.md#scratch-cities-run-their-own-supervisor-not-the-machines-gascity-supervisor-unit-2026-10-10-bw-ddnm)).
    The bridge therefore cannot hardcode 8372 for an arbitrary city — it must read the port the target city was actually
    set up with.
 2. **Join at the model, not in the views.** The dispatch model takes `U` beads plus `C` beads (those with `bw_origin`) and

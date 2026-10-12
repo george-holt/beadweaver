@@ -15,7 +15,7 @@ verify, merge and close them, and you stop and ask the user whenever a decision 
 
 1. `CLAUDE.md` in the repo root and `~/.claude/CLAUDE.md`. Both are enforced by hooks, not prose.
 2. `docs/verification.md`: what must accompany a claim, when an independent pass is required.
-3. `docs/design/conventions.md` and `docs/decisions/product.md`: the lifecycle contract and why.
+3. `docs/design/conventions.md` and `docs/decisions/archive/product.md`: the lifecycle contract and why.
 4. `bd prime` for the command reference. Run `bd show <id>` before touching any bead.
 
 Non-negotiable:

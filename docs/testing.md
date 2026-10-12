@@ -194,7 +194,7 @@ Beadweaver needs a real folder with real beads to point the cockpit at while dev
 opening it in VS Code, dispatching its beads, watching the queue/inbox/graph views react. That
 workspace is **`bw-demo`**, a sibling directory next to this repo
 (`~\source\bw-demo`, not nested inside beadweaver's own git tree), decided in
-[decisions/process.md](decisions/process.md#manual-test-workspace-bw-demo-replaces-jastudy-2026-10-04-bw-dphy).
+[decisions/process.md](decisions/archive/process.md#manual-test-workspace-bw-demo-replaces-jastudy-2026-10-04-bw-dphy).
 
 ## What it is
 
@@ -203,7 +203,7 @@ workspace is **`bw-demo`**, a sibling directory next to this repo
 - Its own git repo (`git init`, its own history) and its own `bd` (Dolt) database, independent
   of beadweaver's.
 - Seeded by [scripts/seed-bw-demo.js](../scripts/seed-bw-demo.js) with four ready beads built for
-  the parallel-dispatch demo ([bw-rfyv](decisions/process.md)). All are `open`, unblocked and
+  the parallel-dispatch demo ([bw-rfyv](decisions/archive/process.md)). All are `open`, unblocked and
   prefix `demo`:
 
   | Bead | Priority | What it demonstrates |
@@ -373,11 +373,11 @@ Open **this repo** (`beadweaver`) in VS Code and press F5. [.vscode/launch.json]
 `Run Extension` config launches an Extension Development Host with `beadweaver` installed as an
 unpacked extension (`--extensionDevelopmentPath=${workspaceFolder}`) **already opened on
 `bw-demo`** — a hardcoded absolute path (`~\source\bw-demo`), fine for this
-single-developer repo ([decisions/process.md](decisions/process.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
+single-developer repo ([decisions/process.md](decisions/archive/process.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
 No manual Open Folder step. The cockpit's views (Issues tree/list, queue, inbox) read whichever
 folder is open ([architecture.md](design/architecture.md)) — `bw-demo`'s beads, not beadweaver's
 own. We aren't self-hosting beadweaver on itself yet
-([bw-jstz](decisions/process.md#f5-opens-bw-demo-not-beadweaver-itself-2026-10-04-bw-jstz)); when
+([bw-jstz](decisions/archive/process.md#f5-opens-bw-demo-not-beadweaver-itself-2026-10-04-bw-jstz)); when
 that changes, this default will need revisiting.
 
 ### Testing a bead's worktree (not the main checkout)
@@ -417,7 +417,7 @@ extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode \
 ```
 
 (the `npm run demo:capture` script runs all of this in one step). Notes, from fixing it
-([decision](decisions/process.md#demo-capture-fixed-for-extest-8281-no---ext-path-tdd-mocha-hooks-vscodeignore-exclusion-2026-10-06-bw-zywh6)):
+([decision](decisions/archive/process.md#demo-capture-fixed-for-extest-8281-no---ext-path-tdd-mocha-hooks-vscodeignore-exclusion-2026-10-06-bw-zywh6)):
 
 - `extest setup-and-run` in 8.28.1 no longer takes `--ext-path`/`--workspace`: it packages the
   extension from cwd with `vsce` automatically and opens resources with `-r`/`--open_resource`.
@@ -522,7 +522,7 @@ wsl --cd ~ -- bash <repo>/scripts/gas/test-guards.sh                # the four s
 To keep a city for other work, run only `setup-city.sh`; use its tools with
 `PATH=~/gas-ci-1/bin:~/.local/bin:$PATH gc --city ~/gas-ci-1/city ...`, and `teardown-city.sh` when done. Target must be a fresh
 path. Safety rails (exit 2, before anything is installed): cwd or target under `/mnt`, port 3308 (this repo's Windows Dolt),
-`~/gas-exp` (the spike's city, shared with bw-qygp.1). `--dolt-port` exists only to be refused: 3308 hits the port rail, any other value exits 2 as unsupported (the city's Dolt takes an ephemeral port). Download pins were checked against upstream on 2026-10-09 (bw-gesb.5): gc 1.5.0, bd 1.3.1 and jq 1.7.1 against their release checksum lists, dolt 2.4.2 against the sha256 digest GitHub publishes for the release asset (dolt ships no checksum file; a GitHub-side digest guards against corruption or a changed asset, not a compromised release). `.gitattributes` (`*.sh text eol=lf`, added by bw-gesb.2 outside its stated footprint) keeps these scripts LF in Windows checkouts so WSL bash can run them. Caveats: each city runs its **own** supervisor (`GC_HOME=<target>/gc-home`, own loopback port, a per-city systemd user unit `gascity-supervisor-gc-home-*` built from the pinned `gc`; [decision](decisions/process.md#scratch-cities-run-their-own-supervisor-not-the-machines-gascity-supervisor-unit-2026-10-10-bw-ddnm)), so the machine's `gascity-supervisor` unit and `~/gas-exp` are neither used nor touched; source `<target>/env.sh` to use the city's `gc` by hand; the provider is capped to haiku/low in `city.toml` but agents still run with
+`~/gas-exp` (the spike's city, shared with bw-qygp.1). `--dolt-port` exists only to be refused: 3308 hits the port rail, any other value exits 2 as unsupported (the city's Dolt takes an ephemeral port). Download pins were checked against upstream on 2026-10-09 (bw-gesb.5): gc 1.5.0, bd 1.3.1 and jq 1.7.1 against their release checksum lists, dolt 2.4.2 against the sha256 digest GitHub publishes for the release asset (dolt ships no checksum file; a GitHub-side digest guards against corruption or a changed asset, not a compromised release). `.gitattributes` (`*.sh text eol=lf`, added by bw-gesb.2 outside its stated footprint) keeps these scripts LF in Windows checkouts so WSL bash can run them. Caveats: each city runs its **own** supervisor (`GC_HOME=<target>/gc-home`, own loopback port, a per-city systemd user unit `gascity-supervisor-gc-home-*` built from the pinned `gc`; [decision](decisions/archive/process.md#scratch-cities-run-their-own-supervisor-not-the-machines-gascity-supervisor-unit-2026-10-10-bw-ddnm)), so the machine's `gascity-supervisor` unit and `~/gas-exp` are neither used nor touched; source `<target>/env.sh` to use the city's `gc` by hand; the provider is capped to haiku/low in `city.toml` but agents still run with
 permissions bypassed, so keep these cities away from real data; the worker's `hello.txt` lands in `<city>/.gc/worktrees/worker-1/`.
 
 Clean-machine prerequisites (bw-ddnm): a WSL 2 distro with `[boot] systemd=true` in `/etc/wsl.conf` (then `wsl --shutdown`), `curl tar sha256sum python3 tmux git`, Claude Code installed natively at `~/.local/bin/claude` and logged in (`claude auth status`; not checked by the script), ideally `loginctl enable-linger $USER` (setup warns if off). `setup-city.sh` refuses with exit 2 and a message when systemd, claude or a tool is missing.

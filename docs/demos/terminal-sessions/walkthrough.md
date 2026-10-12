@@ -64,7 +64,7 @@ Handoff metadata:
 
 ![A risky command is refused, not asked](screenshots/03-risky-refused.png)
 
-`git push` is in the launcher's `--disallowedTools` deny list: a dispatched session never pushes in human-merge mode. Claude's own engine refuses it outright, with no prompt at all -- exactly what the bw-zfkb.1 spike measured against a real interactive `claude` (`git push`, `git merge` and `bd close` refused in every run, auto and manual alike, per docs/decisions/process.md's bw-tcpd entry).
+`git push` is in the launcher's `--disallowedTools` deny list: a dispatched session never pushes in human-merge mode. Claude's own engine refuses it outright, with no prompt at all -- exactly what the bw-zfkb.1 spike measured against a real interactive `claude` (`git push`, `git merge` and `bd close` refused in every run, auto and manual alike, per docs/decisions/archive/process.md's bw-tcpd entry).
 
 **Bead state (`bd show demo-shout`)**
 

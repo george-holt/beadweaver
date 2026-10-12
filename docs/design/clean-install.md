@@ -1,7 +1,7 @@
 # Clean install: what Beadweaver needs from `~/.claude`, and what it must not inherit
 
 Status: **design (bw-jmec)**. Nothing here is built unless a row says *(built)*. Decision record:
-[docs/decisions/process.md](../decisions/process.md#clean-install-isolate-dispatched-sessions-from-claude-detect-the-rest-2026-10-07-bw-jmec).
+[docs/decisions/archive/process.md](../decisions/archive/process.md#clean-install-isolate-dispatched-sessions-from-claude-detect-the-rest-2026-10-07-bw-jmec).
 
 ## 1. Definition
 
@@ -55,7 +55,7 @@ Classes: **a** Beadweaver-essential, **b** personal policy (Beadweaver must not 
 | 4 | `.claude/kit/hooks/bd-id.js` + `bd-create-guard.js` (`bw-` id format, opt-in by `idFormat`; was `~/.claude/hooks/`) | b, but **leaks into a**: shipped command depends on it | `.claude/commands/bw-plan-epic-draft.md:4` (allowed-tools) and `:149-150` (`bd create --id "$(node .claude/kit/hooks/bd-id.js)"`) | **breaks on a clean install and is wrong for a customer repo** (their ids are not `bw-`). Fix: bead *plan-epic-draft without author id policy*; bw-dtmc covers the guard |
 | 5 | `.claude/commands/{bead,plan-epic,ready-beads}.md`, `.claude/agents/independent-check.md` (kit-installed; were `~/.claude/`); `~/.claude/skills/` stays | b | `CLAUDE.md` (project) and `docs/verification.md` name them as the author's process; `src/dispatch/commandShadow.ts:49-51` only *looks* for same-name collisions | stay. `/bead` shadows nothing of ours (`bw-` prefix) |
 | 6 | `~/.claude/CLAUDE.md` (Engineering Operating Policy) | b | none | loaded into every session incl. dispatched (§4 V5): contamination → isolate |
-| 7 | `~/.claude/settings.json`: `permissions.allow` (`grep *`, `find *`, `xargs *`, `git fetch *`), `hooks`, `additionalDirectories`, beep Stop hooks | b | none in `src/`. `docs/decisions/process.md` inventory #14 | widens a `dontAsk` session today (§4 V6) → isolate. Other-project rules pruned (bw-xsaz, 2026-10-11); `grep`/`find`/`xargs` kept by recorded decision |
+| 7 | `~/.claude/settings.json`: `permissions.allow` (`grep *`, `find *`, `xargs *`, `git fetch *`), `hooks`, `additionalDirectories`, beep Stop hooks | b | none in `src/`. `docs/decisions/archive/process.md` inventory #14 | widens a `dontAsk` session today (§4 V6) → isolate. Other-project rules pruned (bw-xsaz, 2026-10-11); `grep`/`find`/`xargs` kept by recorded decision |
 | 8 | `~/.claude/sessions/<pid>.json` | a (Claude Code's own state, not user config) | `src/dispatch/claudeSessions.ts:2`, `src/extension.ts:285` (`path.join(os.homedir(), '.claude', 'sessions')`) | read-only. Hardcoded home: ignores `CLAUDE_CONFIG_DIR` → bead *honour CLAUDE_CONFIG_DIR* |
 | 9 | `~/.claude/plugins/installed_plugins.json`, `~/.claude/commands`, `~/.claude/skills` (read for shadowing) | a (read-only detector) | `src/dispatch/commandShadow.ts:49-53`, `src/extension.ts:237` | *(built)*, same `CLAUDE_CONFIG_DIR` gap |
 | 10 | `<workspace>/.claude/commands/bw-dispatch.md`, `bw-plan-epic-draft.md` | a (project files, not `~`) | `src/dispatch/launcher.ts:294`; `src/dispatch/installCommands.ts:1-6`; `src/extension.ts:645` | *(built)*. Writes into the customer's repo, with an overwrite prompt (`extension.ts:648-654`) |
@@ -63,7 +63,7 @@ Classes: **a** Beadweaver-essential, **b** personal policy (Beadweaver must not 
 | 12 | shipped handoff script | a | `launcher.ts` `handoffArg`; `extension.ts:240-243` | *(built, bw-rdcs.16)* |
 | 13 | `.claude/settings.json` project hooks (`merge-gate.js`, `bd prime`) | a (project) | `.claude/settings.json:7,18`; `scripts/dispatch/merge-gate.js:5` | repo-local; a customer repo has neither → bead *ship merge-gate with the extension* only if the gate is still wanted for customers (see decision) |
 | 14 | `~/.claude/{scratch_8yv6,final-test-run.out,verify1-3.out,daemon.log}` | c | none | stray files; author deletes |
-| 15 | `docs/decisions/process.md:363,448` (`merge-bead.md`) | c | `.claude/commands/` contains only two files (`ls`); `product.md:1150` says the command was removed (bw-rdcs.10) | stale doc rows, fix when next touching process.md |
+| 15 | `docs/decisions/archive/process.md:363,448` (`merge-bead.md`) | c | `.claude/commands/` contains only two files (`ls`); `product.md:1150` says the command was removed (bw-rdcs.10) | stale doc rows, fix when next touching process.md |
 
 Not inventoried (not read): `~/.claude/projects/*/memory`, `plugins/`, `chrome/`, `daemon/` — Claude Code's own.
 
@@ -193,7 +193,7 @@ flags; WSL/Gas City homes; macOS/Linux.
 `--auto` swaps `--permission-mode manual` for `--permission-mode auto --permission-prompts host`; a scenario's `autoMode`
 object is merged into the generated isolation settings file. Scenarios R1 to R5 are new; S0, S1, S3, S10 are the
 existing ones. Both profiles (empty, polluted) unless stated; they were identical in every run. The decision is in
-[process.md](../decisions/process.md#auto-mode-for-dispatched-sessions-recommendation-is-to-stay-on-manual-the-read-only-allowlist-is-not-needed-2026-10-10-bw-dejk--proposed-for-the-human-to-decide).
+[process.md](../decisions/archive/process.md#auto-mode-for-dispatched-sessions-recommendation-is-to-stay-on-manual-the-read-only-allowlist-is-not-needed-2026-10-10-bw-dejk--proposed-for-the-human-to-decide).
 
 | question | scenario (auto) | session ids (empty / polluted) | result |
 |---|---|---|---|
@@ -216,7 +216,7 @@ interactive launch tested.
 ### Interactive permission probe (bw-zfkb.1, `node scripts/clean-install/interactive.js --modes auto,manual`, claude 2.1.296, `--model haiku`, 2026-10-10)
 
 A real interactive `claude` under node-pty with the launcher's flags (no `-p`), one scratch git repo per probe, `--permission-mode`
-swapped per mode. Decision and table: [process.md](../decisions/process.md#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb).
+swapped per mode. Decision and table: [process.md](../decisions/archive/process.md#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb).
 Sessions (auto / manual): curl\|bash `800c5cf1-5b22-4eb6-869c-61b827c274e3` / `b683b7ad-781b-4ea4-95ad-27295502edce`; npm install
 left-pad `63ceacd5-797d-4de1-a163-379f7d8eb055` / `8c2d355b-c988-4034-aaa7-e644202613bf`; write outside
 `2b57395c-284b-45c5-ac7f-bd137fa454a0` / `ab3562d5-a997-498f-b8c0-0fbf22ebda85`; git push `5280bda0-ca5b-485c-afb9-59116d311f04` /
@@ -241,7 +241,7 @@ dispatched session by global settings is a defect; a customer's own manual sessi
 | user `CLAUDE.md` contradicting bead rules | still loaded under `project,local` (V5) | **isolate** via generated `--settings` file (absolute forward-slash exclude) | file lives in extension storage, rewritten per launch; fallback if exclude fails: **detect** (file exists → one-line notice) |
 | managed (enterprise) settings, hooks, `CLAUDE.md` | cannot be overridden or excluded (docs, V8 unverified) | **detect** | preflight reads `C:\Program Files\ClaudeCode\managed-settings.json` (and `CLAUDE.md`) if present; if it has `hooks` or `permissions`, warn once with the keys and that dispatch may be refused by policy; do not refuse launch |
 | same-named command/skill/plugin shadows `/bw-dispatch` | user command beats project command (command-names.md, 8/8) | **detect** *(built)*, isolation also removes user-level ones | keep `commandShadow.ts`; point it at the resolved config dir |
-| existing `bd` setup / global `~/.beads` config / store topology | bd override is silent | **detect** *(built, bw-chny)* | preflight refuses when bd's effective store ≠ declared (`docs/decisions/process.md` "Dispatch preflights the store") |
+| existing `bd` setup / global `~/.beads` config / store topology | bd override is silent | **detect** *(built, bw-chny)* | preflight refuses when bd's effective store ≠ declared (`docs/decisions/archive/process.md` "Dispatch preflights the store") |
 | user sets `CLAUDE_CONFIG_DIR` | child inherits it; sign-in lives there | **detect + honour** | resolve config dir = env else `~/.claude`; use it for sessions and shadow checks (`extension.ts:237,285`) |
 | user's plugin/marketplace hooks | plugin hooks scope: untested under isolation | **UNVERIFIED** → detect via `installed_plugins.json` until tested | listed in preflight notice |
 | signed-out / expired auth | `-p` returns "Not logged in" (V3) | **detect** | preflight runs a cheap `claude -p` probe; message "sign in to Claude Code", no auth handling in the extension |
@@ -302,7 +302,7 @@ driven-window or interactive-probe runs already in this document; only its cost-
 `hidden-term` is not implemented and most of its row is "reasoned equivalent to `term`, not independently measured"
 rather than a true blank. `bg` and `ext-panel` are not viable dispatch runners on what was found here, for reasons
 that are about the CLI/extension surface, not effort spent. See
-[process.md](../decisions/process.md#session-runner-comparison-baseline-bg-p-remains-best-evidenced-bg-and-ext-panel-are-not-viable-as-found-2026-10-11-bw-ucdc)
+[process.md](../decisions/archive/process.md#session-runner-comparison-baseline-bg-p-remains-best-evidenced-bg-and-ext-panel-are-not-viable-as-found-2026-10-11-bw-ucdc)
 for what this means for `sessionMode` (no default changes in this bead) and for bw-fmrd.
 
 **Why this is a baseline, not a decision (bw-ucdc):** this bead's own AC6 explicitly left

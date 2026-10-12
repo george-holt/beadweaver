@@ -30,7 +30,7 @@ The managed Beads block is task-tracking guidance, not permission to override re
 
 **Active profile: Autonomous-local** (adopted 2026-10-01, bw-c5g, replacing the
 Conservative default `bd init` wrote here — see
-[docs/decisions/process.md](docs/decisions/process.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
+[docs/decisions/archive/process.md](docs/decisions/archive/process.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
 Agents commit, merge a finished bead branch into `main`, and push `main` as a normal part of
 closing out their own work, without stopping to ask first.
 
@@ -146,7 +146,7 @@ accepting `--id`. Older ids (`bw-7z1`, `bw-1vx`) are grandfathered.
 ## Epics
 
 Only built-in Beads types are used — **there is no outcome type or outcome layer** above epics
-([decision](docs/decisions/process.md#no-outcome-layer-2026-10-01-bw-c5g)).
+([decision](docs/decisions/archive/process.md#no-outcome-layer-2026-10-01-bw-c5g)).
 
 - **Plan an epic with `/plan-epic`** (in-repo kit command): children with explicit `blocks` edges and a
   per-bead file footprint, so overlap is caught at planning time rather than at merge time.
@@ -174,7 +174,7 @@ npm run test:coverage  # same suite, under c8; text summary + coverage/ (html, l
 terminals set and which otherwise makes the downloaded binary reject its own flags. F5 uses
 [.vscode/launch.json](.vscode/launch.json); CI runs `test:coverage` and uploads `coverage/` as a
 build artifact ([.github/workflows/ci.yml](.github/workflows/ci.yml)) — see
-[docs/decisions/process.md](docs/decisions/process.md#coverage-via-c8-no-enforced-threshold-yet-2026-10-06-bw-cwxg)
+[docs/decisions/archive/process.md](docs/decisions/archive/process.md#coverage-via-c8-no-enforced-threshold-yet-2026-10-06-bw-cwxg)
 for why c8 and why no enforced threshold yet.
 
 ## Architecture Overview

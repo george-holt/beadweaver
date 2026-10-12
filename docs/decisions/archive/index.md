@@ -1,8 +1,13 @@
 # Decisions log index
 
-Every dated entry in `docs/decisions/`, by shard, in the order written. Add a
-line here whenever you add an entry. The standing reference is
-[../decisions.md](../decisions.md).
+*(Archive, 2026-10-12: history, not required reading. Every dated entry classified and folded into
+[docs/decisions.md](../../decisions.md) under bw-tvqe.6; this index and the two shards it lists are
+kept for the trail from a bead id back to its original write-up, which the new entries' "Applies
+to"/"Rejected" fields still cite. New decisions are written straight into docs/decisions.md.)*
+
+Every dated entry in `docs/decisions/archive/`, by shard, in the order written -- a frozen
+snapshot, not an ongoing index. The standing reference is
+[../../decisions.md](../../decisions.md).
 
 ## Product and architecture (product.md)
 

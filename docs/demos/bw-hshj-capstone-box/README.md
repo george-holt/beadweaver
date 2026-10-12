@@ -1,6 +1,6 @@
 # bw-hshj: Graph-tab capstone box, before and after
 
-Evidence for [bw-hshj](../../decisions/process.md) acceptance (the box is `.capstone` in the Dispatch panel's
+Evidence for [bw-hshj](../../decisions/archive/process.md) acceptance (the box is `.capstone` in the Dispatch panel's
 Graph tab header; fix in commit bbf6ebe). The real `webview/dispatch` bundle was built from `bbf6ebe^` (before) and
 from `main` (after), loaded in headless Chrome with a stubbed `acquireVsCodeApi` and VS Code theme variables, and fed
 the synthetic fixture (`src/test/suite/dispatch/model/fixture.ts`) with epic `bw-e1`'s description replaced by a long

@@ -7,7 +7,7 @@ the read path for Beadweaver — or should embedded `bd` plus `bd export` snapsh
 from the JSONL snapshot `bd` can keep fresh itself (`export.auto`). Server mode is *reliable*
 (see below) but costs a separate binary, a persistent per-project process and a version-skew
 hazard, for a speed-up the snapshot already delivers. Decision entry:
-[product.md](../decisions/product.md#read-path-embedded-bd-plus-export-snapshot-not-a-dolt-server-2026-10-05-bw-eyrh).
+[product.md](../decisions/archive/product.md#read-path-embedded-bd-plus-export-snapshot-not-a-dolt-server-2026-10-05-bw-eyrh).
 
 **Update (bw-gwze, 2026-10-05).** The follow-up spike [dolt-storage-modes.md](dolt-storage-modes.md)
 covers multi-repo, shared-server, remote-server, prefix-collision and worktree behaviour. The

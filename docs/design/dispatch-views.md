@@ -2,7 +2,7 @@
 
 [Spec index](index.md) · Inputs:
 [design handoff rev 4 README](source/dispatch-views-rev4/README.md) (current; decisions in
-[product.md](../decisions/product.md#dispatch-graph-v4-design-handoff-rev-4-is-the-input-and-its-open-questions-are-settled-2026-10-07-bw-vczt1))
+[product.md](../decisions/archive/product.md#dispatch-graph-v4-design-handoff-rev-4-is-the-input-and-its-open-questions-are-settled-2026-10-07-bw-vczt1))
 and its prototype `Dispatch Graph v4.dc.html`; [design handoff README](source/dispatch-views-handoff/README.md) (revision 2, superseded)
 and its prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.md);
 [conventions.md](conventions.md); [architecture.md](architecture.md); [lite-v0.md](lite-v0.md)
@@ -29,7 +29,7 @@ and its prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.
 - The biggest semantic gap: the handoff has **two held states** (in session / parked). Our
   lifecycle has **five held labels**, and each label combined with "is a terminal live" means
   something different and needs a different action (§4.1).
-- **Footprints are shelved (user, 2026-10-05; [decision](../decisions/product.md#footprints-are-shelved-no-file-contention-concept-or-enforcement-for-now-2026-10-05-bw-mafk), backlog `bw-mafk`).**
+- **Footprints are shelved (user, 2026-10-05; [decision](../decisions/archive/product.md#footprints-are-shelved-no-file-contention-concept-or-enforcement-for-now-2026-10-05-bw-mafk), backlog `bw-mafk`).**
   The handoff's footprint gate, footprint chips, "footprint clash" tile state and the slot
   planner's file-overlap checks are **not** part of this design. The built footprint enforcement
   is removed under its own bead (C1).
@@ -120,7 +120,7 @@ is the one verb left on a manual claim, and is how its claim is released.
 ### 4.2 Concurrency cap: live sessions (handoff) vs `dispatch-running` labels (built)
 
 The handoff computes `free = cap − inSession`. The build counts `dispatch-running` labels
-([decision bw-phfp](../decisions/product.md)). Labels are durable and visible to other VS Code
+([decision bw-phfp](../decisions/archive/product.md)). Labels are durable and visible to other VS Code
 windows, and terminals are not. **Proposal: keep the label count.** A "session lost" bead then
 holds a slot until it is relaunched or handed back. That is why it goes in Needs you.
 
@@ -163,7 +163,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   follow the repo.**
 - The handoff's capstone is "the outcome the epic `tracks`". This repo has **no outcome
   layer**, by the user's standing preference and a recorded decision
-  ([decisions/process.md](../decisions/process.md)). **Proposal:** the capstone is the epic
+  ([decisions/process.md](../decisions/archive/process.md)). **Proposal:** the capstone is the epic
   itself: its title plus the first line of its description. That is the prototype's existing
   fallback ("EPIC CAPSTONE"). Drop `tracks` handling. **Answered (Q3):** outcome support is
   dropped. `tracks` comes back later as Gas Town convoy membership, not as an epic-to-outcome
@@ -192,7 +192,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   unreadable files fall back to the terminal registry. `status: busy` marks the bead *working*
   (`DispatchItem.working`, `in-session` only); the slot cell pulses, and is still under
   `prefers-reduced-motion`. Vocabulary and rationale:
-  [decisions/product.md](../decisions/product.md#session-liveness-and-activity-come-from-claude-codes-session-files-2026-10-06-bw-bxru).
+  [decisions/product.md](../decisions/archive/product.md#session-liveness-and-activity-come-from-claude-codes-session-files-2026-10-06-bw-bxru).
 - **Attach = take over.** v2 says typing into a live session redirects it, so the cockpit must
   mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
   no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be
@@ -309,7 +309,7 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
   default; restoring it across a window reload is bw-1wr.12's job). There is no inspector column (rev 4 had one, on the right, up to 1400 px):
   in the Beads list the selected row expands in place with why it is or is not ready and its verbs; on the graph
   the selected card gets Peek, with no buttons, its verbs being on the card's context menu
-  ([decision](../decisions/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq);
+  ([decision](../decisions/archive/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq);
   Peek replaced that popover in bw-vczt.7).
   The canvas itself is always laid out at 1024 px and Fit shrinks it into a narrower pane.
 - **Colour is never the only signal.** Every state or category also carries a non-colour channel visible
@@ -391,7 +391,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
   down through the gutter flanking the dependent's column. The selection path (transitive blockers and dependents) is drawn in the foreground colour
   at 2px, after (on top of) the default edges; the card glows keep their yellow / purple. **Decided (bw-zbrq):** critical
   path (orange) and downstream (purple) keep hue, against both renderings compared on `bw-demo` in both themes
-  ([decision](decisions/product.md#critical-path-and-downstream-keep-hue-orange-and-purple-stay-2026-10-10-bw-zbrq)).
+  ([decision](decisions/archive/product.md#critical-path-and-downstream-keep-hue-orange-and-purple-stay-2026-10-10-bw-zbrq)).
 - **Spotlight (bw-vczt.6).** Clicking a legend chip pins its state group (again to unpin), hovering previews it over the
   pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
   (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never
@@ -413,7 +413,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Enter opens the bead"; no verb buttons. Placed by the README rule (`peekPlacement`, `src/views/dispatchPeek.ts`):
   x = card.x + 216 when card.x < 560, else card.x - 348; y = card.y - 8; clamped. Drawn at 340 viewport px with the edge
   facing the card through the camera (`peekOnScreen`), so it stays beside the card at any zoom
-  ([decision](../decisions/product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7)).
+  ([decision](../decisions/archive/product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7)).
 - **Keys on the hovered card (bw-vczt.7)**, else the focused one (roving tabindex as before): **S** slings a ready bead,
   **Space** toggles Peek, **Enter** selects and opens the bead, **Esc** closes Peek. Ignored while focus is in an input
   and with Ctrl, Alt or Meta held (`cardKeyAction`, unit-tested). No hover-expand.
@@ -451,7 +451,7 @@ or the bead panel's header opens VS Code's native menu in the rev-4 README's fou
 **Not a native menu (bw-vczt.9).** Despite being called the "native" context menu above, this renders as a themed `.monaco-menu`/`[role="menu"]` DOM overlay in the outer workbench document (not inside the webview iframe, and not an Electron `Menu.popup()`) -- confirmed by an extest probe that right-clicks a card, switches back out of the graph's iframe, and finds the overlay there. The actual obstacle to screenshotting it was never the menu's nature: the plain extension-host mocha suite simply has no way to simulate a right click at all.
 
 Right-clicking a graph card also selects it. Not yet offered: Plan (bw-uhtd), Open handoff and Open terminal (bw-gdyv). The items are scoped by the `webviewId` context key (the bare view type or view id of the
-webview that was right-clicked) together with the row's `webviewSection` and `beadState`. Mechanism, state table and refusals: [decision](../decisions/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp).
+webview that was right-clicked) together with the row's `webviewSection` and `beadState`. Mechanism, state table and refusals: [decision](../decisions/archive/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp).
 New bead elements in the not-yet-built views adopt the same attribute (`beadContext.ts`).
 
 **Why this took two misdiagnoses to land (bw-jxcp).** The menus first simply never showed: a `when` clause of `webview =~ /^beadweaver\./` matched nothing, because for a `WebviewPanel` VS Code actually sets a context key of `mainThreadWebview-<viewType>`, not the bare view type (bw-vpwn's fix). That fix still matched nothing -- there is no `webview` context key for these menus at all; the real key is `webviewId`, found only by reading VS Code's own bundle (`workbench.desktop.main.js`) (bw-wnss's correction). An undocumented platform quirk, costly to rediscover -- see [decision](../decisions/archive/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp) for both corrections in full.
@@ -603,17 +603,17 @@ layer-2 design inside the bead that builds it.
 **Built (bw-bhmc.2):** *Graph metrics* (`computeGraph`, which `buildQueue` now reads) and
 *deriveDispatch* (states, gates, epic resolution, rank in both modes, ledger, needs-you, suggested
 batch, a 50 ms slow-derivation warning). Choices the design left open are in the
-[decision](../decisions/product.md#the-dispatch-model-derives-readiness-and-held-states-from-the-list-snapshot-2026-10-05-bw-bhmc2).
+[decision](../decisions/archive/product.md#the-dispatch-model-derives-readiness-and-held-states-from-the-list-snapshot-2026-10-05-bw-bhmc2).
 **Built (bw-bhmc.13):** the §4.3 readiness pin, `src/test/suite/dispatch/model/readiness.test.ts`,
 checks the model's deps-ready set against `bd ready` output captured in `src/test/fixtures/bd-ready/`
 (see its README).
 **Built (bw-bhmc.4):** *DispatchStore*, *Preferences*, *DispatchActions*, the Queue and Sessions trees and
 the commands (Sling Next, Sling Bead…, Attach, Relaunch, Hand Back, Show Bead…, Refresh), and
 `Launcher.relaunch`; the Queue tab is retired ([architecture.md](architecture.md#queue-and-sessions-trees-bw-bhmc4-first-built-as-the-queue-tab-bw-1vx4),
-[decision](../decisions/product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4)).
+[decision](../decisions/archive/product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4)).
 **Built (bw-bhmc.6):** the Epics tree (priority bands, epics in epic order, each expanding to its open beads),
 Set Epic Priority…, Focus Epic… and Toggle Ranking Mode
-([decision](../decisions/product.md#epics-tree-bands-the-description-symbols-focus-and-the-rank-toggle-2026-10-06-bw-bhmc6)).
+([decision](../decisions/archive/product.md#epics-tree-bands-the-description-symbols-focus-and-the-rank-toggle-2026-10-06-bw-bhmc6)).
 **Built (bw-bhmc.5):** the Needs-you tree (`needsYouModel.ts`, `NeedsYouTreeProvider`), the badge on it, the status bar
 item and notifications (`dispatchStatus.ts`), `Answer Question…` (an InputBox then; an editor tab since bw-wubr → `answerQuestion`) and
 `beadweaver.notifications.notifyOn`. The tree shows exactly `model.needsYou` plus a no-criteria summary; *stalled*
@@ -626,7 +626,7 @@ paragraph).
 The Inbox tab is retired: `beadweaver.openInbox`, `InboxPanel`, `inboxModel.ts` and `inboxHtml.ts` are gone: the
 Needs-you tree's existing generic row actions (Open Bead, Hand Back, Copy Bead ID) cover both new kinds, and the
 Dispatch panel's "Open diff" action now runs `beadweaver.diffBead` directly instead of opening the Inbox tab
-([decision](../decisions/product.md#fold-stalled-and-merged-unverified-into-needs-you-retire-the-inbox-tab-2026-10-06-bw-aujf)).
+([decision](../decisions/archive/product.md#fold-stalled-and-merged-unverified-into-needs-you-retire-the-inbox-tab-2026-10-06-bw-aujf)).
 **Built (bw-rzuv.3):** two `NeedsYouKind`s from the reconciler and the label check. *Ended without a handoff* (`ended-no-handoff`):
 a `dispatch-running` or `dispatch-retrying` bead the reconciler offers ([Reconcile](conventions.md#reconcile-lite-bw-rzuv1)),
 shown in place of *Session lost* (and new for a dead retrying bead); `DispatchItem.endedNoHandoff`; verbs Verify now, Relaunch (running only), Connect…,
@@ -638,20 +638,20 @@ held strips, headline, gated breakdown, the epic picker, a state-grouped bead li
 (gate strip, reason, unblock-path groups, the action that names the fix, Open details; since bw-pqcq the
 selected row's expansion in the list and a card popover on the graph, not a column), in Preact with
 its own esbuild entry ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
-[decision](../decisions/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7)).
+[decision](../decisions/archive/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7)).
 **Built (bw-vczt.4):** the rev-4 lane canvas and ledger row replace the tier graph, dispatch bar, slot strip and held strip below ([the graph canvas](#the-graph-canvas-rev-4-bw-vczt4)). **Built (bw-bhmc.8, superseded for the graph by bw-vczt.4):** the *bead graph* (skill tree) in the panel's centre column with the selected bead's unblock
 path, the No-epic group by type and paged; the standalone Graph tab and `beadweaver.openGraph` are retired
 ([architecture.md](architecture.md#bead-graph-bw-bhmc8),
-[decision](../decisions/product.md#bead-graph-tiers-from-the-model-no-epic-paged-the-graph-tab-retired-2026-10-06-bw-bhmc8)).
+[decision](../decisions/archive/product.md#bead-graph-tiers-from-the-model-no-epic-paged-the-graph-tab-retired-2026-10-06-bw-bhmc8)).
 **Built (bw-bhmc.10):** the *epic map*, an "Epic map" tab beside "Dispatch": a card per open epic in epic order, each
 with a mini dispatch bar (done, in session, held, eligible, gated, blocked), counts, the epic's first description
 line, cross-epic "needs" / "unblocks" and an All / In flight / Has eligible filter. Clicking a card focuses that epic
 and shows it in the bead graph
-([decision](../decisions/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10)).
+([decision](../decisions/archive/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10)).
 The slot planner (bw-bhmc.9) is built, in its own editor-tab view since bw-ywxu (**Beadweaver: Open Slot Planner**, `beadweaver.openPlanner`; the Dispatch ledger's Sling… opens it): slot, batch and held cards, the top-18 candidate table with
 Add/Remove, and Sling N through `DispatchActions.slingBatch` with per-bead reporting
 ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
-[decision](../decisions/product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)).
+[decision](../decisions/archive/product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)).
 **Built (bw-fuzw): Sling Epic…** (`beadweaver.slingEpic`, an inline action on an epic in the Epics view and in the
 command palette) slings every open child of the epic that is work (not an epic or decision) and not already
 dispatched, from a fresh `bd list`, blockers first (`epicSlingIds`, `src/dispatch/epicSling.ts`); a child whose
@@ -774,7 +774,7 @@ Each open bead tab calls `show` ([beadPanel.ts:69](../../src/views/beadPanel.ts)
 size. Separately, the provider **drops** file events while one of its reads is in flight and for
 1.5 s after ([issuesTree.ts:71-73](../../src/views/issuesTree.ts)). The decision behind that
 accepted "an external write inside the window is missed" when reads were fast
-([decisions/product.md](../decisions/product.md), bw-1vx.3). At 0.8 s per read, with agents
+([decisions/product.md](../decisions/archive/product.md), bw-1vx.3). At 0.8 s per read, with agents
 writing in parallel, that window is open most of the time. The result is a view that goes stale
 until the next event. *Suspected, unverified:* reads made outside the provider (Queue, Graph,
 bead tabs, and the stall monitor's `list` every 60 s,
@@ -782,7 +782,7 @@ bead tabs, and the stall monitor's `list` every 60 s,
 opening the provider's quiet window. That can trigger extra refresh rounds.
 
 **Superseding note (2026-10-05).** Decision
-[bw-eyrh](../decisions/product.md#read-path-embedded-bd-plus-export-snapshot-not-a-dolt-server-2026-10-05-bw-eyrh),
+[bw-eyrh](../decisions/archive/product.md#read-path-embedded-bd-plus-export-snapshot-not-a-dolt-server-2026-10-05-bw-eyrh),
 made in parallel with this page, has views read bd's **exported JSONL snapshot** (1.4 ms,
 refreshed by bd after its own writes with `export.auto`) instead of spawning `bd list`. Follow-up:
 `bw-kyww`. So `SnapshotSource` should be built on that adapter. R1 then costs milliseconds, not

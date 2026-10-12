@@ -57,7 +57,7 @@ the human to confirm (one command, then `gc session list` and `gc bd show <id>`)
 
 Compare Lite (bw-gjbv, bw-pnct): Lite's background `claude -p` sessions **survive** a window reload and a full quit
 (only the outer `cmd.exe` the extension tracks dies), finish, and write the handoff that nobody verifies
-([docs/decisions/process.md](../decisions/process.md), "Background-session survival test", 2026-10-08, bw-pnct).
+([docs/decisions/archive/process.md](../decisions/archive/process.md), "Background-session survival test", 2026-10-08, bw-pnct).
 What is lost in Lite is the verify step, not the session. That is why R1 and R4 in `src/dispatch/reconcile.ts` exist.
 Gas City's session-restart property addresses a different failure than the one Lite has.
 
@@ -251,7 +251,7 @@ builds was then stopped by `teardown-city.sh`, which unregistered it), then a se
   So init, start, create, sling, worker claim and close all ran with an external Dolt that gc and bd did not start. `gc costs`: "No usage facts recorded yet".
 - Caveats: `gc status` right after start printed `bead cache unavailable` and `partial status` for the agents (work still flowed); the `gc supervisor install` warning
   about the `~/gas-exp/bin/gc` unit (as in any setup-city.sh run); bd warned about `git config beads.role`. Not tested: `--dolt-user`/password, one Dolt shared by two
-  cities, the real shared store (by design: init/sync writes the DB and workers would pull real ready beads). The user's decision (decisions/product.md, "Development stays
+  cities, the real shared store (by design: init/sync writes the DB and workers would pull real ready beads). The user's decision (decisions/archive/product.md, "Development stays
   on Windows; the Gas City city lives in WSL with its own stores") stands; this only answers whether gc CAN use an external Dolt: yes.
 - Cleanup: `gc stop ~/gas-ex9/city2` ("City stopped", city unregistered, `~/.gc/cities.toml` = `cities = []`); the process with cwd in city2 killed; disposable dolt (pid 11512)
   killed; `rm -rf ~/gas-ex9`. After: `pgrep -a dolt` = only 589 (city1), `ss -ltn | grep -c 33991` = 0, `pgrep -c claude` = 0. `~/gas-exp` contents, the live store (127.0.0.1:3308)

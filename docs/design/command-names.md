@@ -3,7 +3,7 @@
 Beadweaver ships two project slash commands in `.claude/commands/` and the dispatcher launches one
 of them. Claude Code picks a command **by name**, and a same-named user command, skill or plugin
 can silently win. This page records what was observed, the naming rule that follows, and what
-detects a shadow. Why the choices were made: [decision](../decisions/process.md#command-names-are-bw-prefixed-and-checked-before-launch-2026-10-05-bw-gmak).
+detects a shadow. Why the choices were made: [decision](../decisions/archive/process.md#command-names-are-bw-prefixed-and-checked-before-launch-2026-10-05-bw-gmak).
 
 ## The commands
 

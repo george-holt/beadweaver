@@ -6,7 +6,7 @@ lives in the [decisions log](../decisions.md); this spec states *what*, and
 links to the *why*.
 
 **Governing input:** [BeadWeaver — Technical Design (v2)](source/technical-design-v2.md),
-kept verbatim ([decision](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
+kept verbatim ([decision](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
 The pages below are the maintained spec: they restate the parts in near-term scope, record this
 repo's refinements of v2 (merge mode, hooks, where the pack lives), and say what is built. For
 later rollout phases (Gas City formulas, verify step, validation tiers, advisors, depth ladder)

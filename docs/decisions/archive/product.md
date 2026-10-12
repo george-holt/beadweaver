@@ -1,8 +1,14 @@
 # Decisions — product and architecture
 
+*(Archive, 2026-10-12: history, not required reading. Every entry below was classified under
+bw-tvqe.6's criteria and folded into [docs/decisions.md](../../decisions.md) -- kept as a binding
+decision, moved into a [docs/design/](../../design/index.md) page's own "Why", or settled as a
+close reason with nothing further to carry forward. Kept here, unedited, only so a bead id cited
+in a new entry's "Applies to"/"Rejected" field can still be traced back to its original write-up.)*
+
 Dated entries about what Beadweaver is for and how it is shaped. Newest at the
 bottom. Index: [index.md](index.md). Standing summary:
-[../decisions.md](../decisions.md).
+[../../decisions.md](../../decisions.md).
 
 ## Audience, jobs and MVP (2026-10-01, bw-c5g)
 
@@ -51,7 +57,7 @@ the `.beads/` directory before spawning. And on Windows `bd` resolves to an npm
 there and issue ids are validated against `[A-Za-z0-9._-]` to keep that safe.
 
 Update to the entry above: the backend interface now exists in code
-(`IssueBackend`, [src/backend/types.ts](../../src/backend/types.ts)). Nothing
+(`IssueBackend`, [src/backend/types.ts](../../../src/backend/types.ts)). Nothing
 yet *enforces* that views avoid `bd` -- no views exist; the rule is still
 convention until the first view lands. The interface is deliberately limited to
 `list`/`show`/`ready`, per the "designed from evidence" rule; `bw-7hi` has not
@@ -59,10 +65,10 @@ run.
 
 ## Issues tree view: refresh by watching `.beads/**`, ignoring our own reads (2026-10-02, bw-1vx.3)
 
-The Issues tree ([src/views/issuesTree.ts](../../src/views/issuesTree.ts)) groups
+The Issues tree ([src/views/issuesTree.ts](../../../src/views/issuesTree.ts)) groups
 `IssueBackend.list()` by status and refreshes on a manual command and on file
 changes under `.beads/`. Answers the "how do views learn about outside changes"
-open question in [architecture.md](../design/architecture.md) for this view.
+open question in [architecture.md](../../design/architecture.md) for this view.
 
 Facts found against real `bd` 1.2.2 on Windows (a throwaway `bd init` workspace):
 
@@ -82,7 +88,7 @@ Facts found against real `bd` 1.2.2 on Windows (a throwaway `bd init` workspace)
 ## BeadWeaver v2 technical design is the governing spec (2026-10-03, bw-wurv)
 
 The user supplied *BeadWeaver — Technical Design (v2)* (authored 2026-10-02), kept verbatim at
-[design/source/technical-design-v2.md](../design/source/technical-design-v2.md). It reframes
+[design/source/technical-design-v2.md](../../design/source/technical-design-v2.md). It reframes
 the product: a **dispatcher** made of a VS Code cockpit plus a Gas City pack, over two backends
 — **lite** (beads only, any OS including native Windows) and **Gas City** (WSL 2) — sharing one
 set of bead conventions (`dispatch-*` labels, `draft`, `formula:*`, footprint and handoff
@@ -137,7 +143,7 @@ collisions) fails for a reason the conventions cannot fix, or the WSL 2 move is 
 ## No bead reaches needs-merge or closes without verify (2026-10-03, bw-napq)
 
 The user's concern on reviewing the v2 adoption: "we may not verify." Two gaps were real. v2's
-verify step lives in the Gas City formula, and [lite-v0.md](../design/lite-v0.md) had no
+verify step lives in the Gas City formula, and [lite-v0.md](../../design/lite-v0.md) had no
 equivalent, so a lite bead would reach `dispatch-needs-merge` on the session's word alone. And
 the merge watcher was specified (as an inference, "to confirm") to close any bead whose merge it
 detected — but a merge does not show the acceptance criteria were met.
@@ -147,7 +153,7 @@ build and tests, checks the handoff and test integrity); the handoff gains `ac_e
 entry per acceptance criterion, and verify fails on a missing or not-met one; the merge watcher
 closes only beads that were `dispatch-needs-merge` when merged and flags any other merge; `auto`
 merge mode goes through the same gate via a project-local hook. Spec:
-[conventions.md](../design/conventions.md#verify).
+[conventions.md](../../design/conventions.md#verify).
 
 Revisit if: per-AC evidence proves too noisy to be useful, or a criterion class keeps passing
 verify and failing review — that is the signal to bring `bead-reviewed` forward.
@@ -165,7 +171,7 @@ any overlap refuses the launch. `contention.yaml` hotspots are deferred. No glob
 syntax is small and the check must answer "could both match", which matchers (path → bool) do
 not. A glob ending in a plain name also covers what is beneath it, so `src/dispatch` is the
 directory; a wildcard last segment names files only. Spec:
-[conventions.md](../design/conventions.md#footprints).
+[conventions.md](../../design/conventions.md#footprints-shelved).
 
 Revisit if: refusing every overlap serializes too much work (the signal to build hotspots), or
 authors need syntax the check rejects.
@@ -177,7 +183,7 @@ Decided: the five backend writes confirm against bd's own JSON response (a disag
 stdin rather than argv; argv-borne values must match an inert character set. Why: `execBd` uses a
 Windows shell, so quoting free text on the command line is unsafe, and bd exits 0 for several
 failure shapes, so exit codes alone prove nothing. Spec:
-[architecture.md](../design/architecture.md#the-bd-adapter).
+[architecture.md](../../design/architecture.md#the-bd-adapter).
 
 Revisit if: bd starts exiting non-zero for unknown ids. (The metadata-value trigger fired in
 bw-nwcg: `verifyBead`'s JSON record was rejected by the inert check, so `setMetadata` now sends
@@ -191,7 +197,7 @@ queue, right before writing `dispatch-running`; the cap counts beads carrying th
 shared with other windows) rather than terminals. Why: the label is the held state every later
 check reads, so serialization plus a fresh read makes "two launches both win" impossible within one
 host without a side database. Takeover requires a live terminal and swaps labels add-first so a
-live session is never unlabelled. Spec: [conventions.md](../design/conventions.md#launch-and-takeover).
+live session is never unlabelled. Spec: [conventions.md](../../design/conventions.md#launch-and-takeover).
 
 Revisit if: parallel windows on one repo are used (needs a bd-side compare-and-set or a lock), or a
 stale `dispatch-running` label after a VS Code restart starts eating cap slots (the stall timer,
@@ -203,7 +209,7 @@ Decided: a human's answer to a needs-input question is appended to the bead's no
 `bd note --stdin` (new `IssueBackend.appendNotes`), then read back. A bead is *stalled* when it is
 `dispatch-running` and its `updated_at` is older than 30 minutes (a constant; no timer or setting
 yet). Two metadata keys the inbox reads, `failure_reason` and `merged_unverified`, are named in
-[conventions.md](../design/conventions.md#inbox-inputs); their writers (verify, merge watcher) are
+[conventions.md](../../design/conventions.md#inbox-inputs); their writers (verify, merge watcher) are
 not built. Why notes: the bead says so, and a fresh relaunched session sees them with `bd show`.
 Why `updated_at` for stall: the only activity signal bd keeps; a session that works long without
 touching its bead reads as stalled, so the threshold is a tunable guess, not a measurement.
@@ -214,7 +220,7 @@ different key names.
 
 ## Merge detection: reflog tells "merged" from "fresh" (2026-10-04, bw-zywh.1)
 
-Decided: `gitMergeGit` ([src/dispatch/mergeGit.ts](../../src/dispatch/mergeGit.ts)) returns the
+Decided: `gitMergeGit` ([src/dispatch/mergeGit.ts](../../../src/dispatch/mergeGit.ts)) returns the
 first-parent merge commit on `main` that pulls the branch tip in through a non-first parent, or,
 when the tip sits on `main` itself (fast-forward), the tip — but only if the branch's reflog has a
 `commit...` entry, i.e. the branch ever carried work of its own. Why: a fresh bead branch's tip is an
@@ -256,7 +262,7 @@ Revisit if: bd gains other blocking dependency types, or an eligible-since times
 ## Read path: embedded bd plus export snapshot, not a Dolt server (2026-10-05, bw-eyrh)
 
 Context: the adapter spawns one `bd ... --json` per read (~425 ms p50 embedded, 500 beads). The
-spike ([findings](../spikes/dolt-server-reliability.md)) measured the alternatives on native
+spike ([findings](../../spikes/dolt-server-reliability.md)) measured the alternatives on native
 Windows: server mode with per-call `bd` ~250 ms, pooled SQL 2.6 ms, reading the exported JSONL
 snapshot 1.4 ms (`bd config set export.auto true` makes `bd` refresh it after its own writes).
 
@@ -280,7 +286,7 @@ behaviour with the extension host, a fresh-machine `dolt` install.
 
 ## Footprints are shelved: no file-contention concept or enforcement for now (2026-10-05, bw-mafk)
 
-Context: the dispatch-views design review ([dispatch-views.md](../design/dispatch-views.md)) found
+Context: the dispatch-views design review ([dispatch-views.md](../../design/dispatch-views.md)) found
 that no bead in this repo carries `metadata.footprint` (0 of 62, 2026-10-04). Under "no
 footprint, no launch" ([bw-ctfp](#footprint-format-json-array-of-globs-any-overlap-refuses-2026-10-03-bw-ctfp))
 that makes every bead ineligible. Gas Town and Gas City have no footprint concept either: Gas Town
@@ -301,9 +307,9 @@ would justify reviving `bw-mafk`.
 
 Context: with every panel open, one `.beads` change cost 7 + (open bead tabs) `bd` calls, each
 about 0.8 s at machineTranslate size, and the calls mostly serialize
-([dispatch-views.md §13](../design/dispatch-views.md)). The read path is undecided until bw-gwze.
+([dispatch-views.md §13](../../design/dispatch-views.md)). The read path is undecided until bw-gwze.
 
-Decided: all display reads go through `SnapshotSource` ([architecture.md](../design/architecture.md#one-shared-read-bw-bhmc1)),
+Decided: all display reads go through `SnapshotSource` ([architecture.md](../../design/architecture.md#one-shared-read-bw-bhmc1)),
 behind `SnapshotReader`. Departures from the bead's text, each deliberate:
 - The read stays `bd list --json` (non-closed), not `bd list --all --json` as the bead
   description says; `--all` would add every closed bead to the tree, queue and graph inputs, which
@@ -327,7 +333,7 @@ time-to-pixels in VS Code.
 
 ## The dispatch model derives readiness and held states from the list snapshot (2026-10-05, bw-bhmc.2)
 
-Context: `deriveDispatch` ([dispatch-views.md §9](../design/dispatch-views.md)) is the pure core
+Context: `deriveDispatch` ([dispatch-views.md §9](../../design/dispatch-views.md)) is the pure core
 every cockpit surface renders. The design leaves several rules open; these are the choices built.
 
 Decided (code: `src/dispatch/model/graph.ts`, `src/dispatch/model/dispatch.ts`):
@@ -364,7 +370,7 @@ a store's derivation trips the 50 ms warning.
 
 Context: bw-eyrh chose embedded `bd` plus the `export.auto` snapshot with only embedded and one
 per-project server in view. Phase 0 must now support three storage setups (embedded, a local Dolt
-service, a remote Dolt service). Spike [findings](../spikes/dolt-storage-modes.md) ran all of them
+service, a remote Dolt service). Spike [findings](../../spikes/dolt-storage-modes.md) ran all of them
 on native Windows (the remote simulated on loopback).
 
 Decided: **(1) The read path stands**: views read the exported snapshot, writes and gaps go through
@@ -421,7 +427,7 @@ and the password-entry command are not built.
 
 ### Queue and Sessions trees: relaunch and hand back semantics (2026-10-05, bw-bhmc.4)
 
-Slice 4 of [dispatch-views.md](../design/dispatch-views.md) built the first cockpit that works without a
+Slice 4 of [dispatch-views.md](../../design/dispatch-views.md) built the first cockpit that works without a
 webview. Choices the design left open, and the places the build departs from its text:
 
 - **Relaunch is a Launcher method, not a second `launch`.** `launch` requires the bead to be in `bd ready`
@@ -448,7 +454,7 @@ Revisit if: a user expects Hand Back to put the bead back in the queue (the foll
 
 ### Epics tree: bands, the description symbols, Focus and the rank toggle (2026-10-06, bw-bhmc.6)
 
-Slice 6 of [dispatch-views.md](../design/dispatch-views.md) (Q2, Q11). Choices the bead left open:
+Slice 6 of [dispatch-views.md](../../design/dispatch-views.md) (Q2, Q11). Choices the bead left open:
 
 - **Bands list only epics that exist.** The tree shows P0..P4 headings only for a priority that holds an open
   epic; five mostly-empty headings are noise. Order inside a band is `model.epics`' (priority, created_at, id),
@@ -471,7 +477,7 @@ Revisit if: users want empty bands shown as drop targets, or `●` should count 
 
 ### Needs-you tree, badge, status bar and notifications (2026-10-06, bw-bhmc.5)
 
-Slice 5 of [dispatch-views.md](../design/dispatch-views.md). Choices the design and the bead left open:
+Slice 5 of [dispatch-views.md](../../design/dispatch-views.md). Choices the design and the bead left open:
 
 - **The tree is `model.needsYou`, nothing more.** Acceptance criteria 1 and 2 tie the groups and the badge to the
   model's list. That list has no *stalled* (the StallMonitor's answer, not in the snapshot) or *merged, criteria not
@@ -494,7 +500,7 @@ bw-bhmc.5 left two Inbox categories out of `model.needsYou` — *stalled* (the S
 not on the snapshot) and *merged, criteria not confirmed* (`META_MERGED_UNVERIFIED`, a metadata key the
 model did not read) — and kept the Inbox tab open for them
 ([decision](#needs-you-tree-badge-status-bar-and-notifications-2026-10-06-bw-bhmc5)). Both are now on
-`DispatchItem` (`stalled`, `mergedUnverified`) and `NeedsYouKind` ([dispatch.ts](../../src/dispatch/model/dispatch.ts)),
+`DispatchItem` (`stalled`, `mergedUnverified`) and `NeedsYouKind` ([dispatch.ts](../../../src/dispatch/model/dispatch.ts)),
 and the Inbox tab, which had nothing left to show that the Needs-you tree didn't, is retired:
 
 - **`DispatchSnapshot.stalledIds`** carries the StallMonitor's answer in (`DispatchStore`'s constructor takes
@@ -528,7 +534,7 @@ snapshot; bw-gwze kept the snapshot read path for all three storage modes and as
 `export.interval` and, for remote stores, a spawned reconcile.
 
 Decided (code: `src/backend/snapshotFile.ts`, wiring in `src/extension.ts`; spec:
-[architecture.md](../design/architecture.md#reading-the-export-snapshot-bw-kyww)):
+[architecture.md](../../design/architecture.md#reading-the-export-snapshot-bw-kyww)):
 - **The snapshot is read only when `export.auto` is on, and is never enabled silently.** `bd config set`
   rewrites `.beads/config.yaml`, which is tracked (found when a test run of it dirtied this repo's own
   config). A one-time prompt and the command `beadweaver.enableSnapshotReads` do it on request; until then
@@ -565,7 +571,7 @@ remote Dolt service rather than bw-gwze's loopback simulation.
 
 Decided (code: `src/backend/snapshotFile.ts`; tests:
 `src/test/suite/backend/snapshotFile.test.ts`; spec:
-[architecture.md](../design/architecture.md#reading-the-export-snapshot-bw-kyww)):
+[architecture.md](../../design/architecture.md#reading-the-export-snapshot-bw-kyww)):
 - **`ready` now treats `conditional-blocks` the same as `blocks`** (bd's unblocking rule is uniform —
   "ready when ALL blocking dependencies are closed" — regardless of *why* B is blocking-dependent on A;
   [upstream docs](https://beads.gascity.com/core-concepts/dependencies)), and **treats `waits-for` as
@@ -596,7 +602,7 @@ reader's output), or bd's own source/changelog can be read directly instead of v
 
 ### Dispatch panel: Preact, one posted model, ids checked against it (2026-10-05, bw-bhmc.7)
 
-Slice 7 of [dispatch-views.md](../design/dispatch-views.md) built the Dispatch editor tab. Choices the
+Slice 7 of [dispatch-views.md](../../design/dispatch-views.md) built the Dispatch editor tab. Choices the
 design left open:
 
 - **Framework: Preact (`preact` 11, a runtime dependency).** The page is a few hundred lines of
@@ -642,7 +648,7 @@ the sidebar strip, bw-bhmc.11, as the first consumer).
 
 ### Bead graph: tiers from the model, No epic paged, the Graph tab retired (2026-10-06, bw-bhmc.8)
 
-Slice 8 of [dispatch-views.md](../design/dispatch-views.md). Choices the design left open:
+Slice 8 of [dispatch-views.md](../../design/dispatch-views.md). Choices the design left open:
 
 - **Tiers are `DispatchItem.tier`, not recomputed.** The old Graph tab layered by longest blocker chain; the
   skill tree uses the model's `min(3, 1 + wait)` (held → 0), the rule the bar's blocked-1 / 2+ split already
@@ -705,7 +711,7 @@ the walkthrough should re-open for a workspace with no `.beads`.
 ## Ctrl+wheel zoom: one shared snippet, CSS zoom on the page root (2026-10-06, bw-xdgy)
 
 VS Code's `editor.mouseWheelZoom` does not apply to webviews and `window.zoomLevel` scales all of VS
-Code, so every Beadweaver webview panel zooms itself. [src/views/zoom.ts](../../src/views/zoom.ts)
+Code, so every Beadweaver webview panel zooms itself. [src/views/zoom.ts](../../../src/views/zoom.ts)
 holds one self-contained `installZoom` (Ctrl+wheel in/out in 10% steps, Ctrl+0 resets, CSS `zoom` on
 `<html>`, clamped 50-200%) and `keepZoom`. The string-built pages (bead panel, Issues, Inbox, Drafts)
 inject both with `.toString()` via `ZOOM_SOURCE` in html.ts; the Preact Dispatch page (Queue and Graph
@@ -757,7 +763,7 @@ or pid reuse produces a false live session (the file's `procStart` could disambi
 
 Every bead row, tile or header in a Beadweaver webview carries `data-vscode-context` =
 `{webviewSection:'bead', id, beadState, preventDefaultContextMenuItems:true}`
-([beadContext.ts](../../src/views/beadContext.ts)); package.json contributes eight `webview/context`
+([beadContext.ts](../../../src/views/beadContext.ts)); package.json contributes eight `webview/context`
 items whose `when` clauses test `webviewId =~ /^beadweaver\./ && webviewSection == 'bead' && beadState =~ /^(…)$/`
 (originally `webview =~`, a key VS Code never sets -- see the bw-wnss correction below).
 VS Code runs the chosen command with that object as its argument, so the commands read `.id` (the
@@ -855,7 +861,7 @@ Revisit if: 30 parallel sessions collide on files or exhaust Claude capacity in 
 The spike (bw-gwze Q1) left two things open: bd auto-starts a per-repo server but not the shared
 one, and what stops a shared server when the editor closes was UNVERIFIED (no extension host had
 run one). Built: `ensureReady(profile, run)` in
-[storageProfile.ts](../../src/backend/storageProfile.ts) — a no-op for `embedded`, `per-repo` and
+[storageProfile.ts](../../../src/backend/storageProfile.ts) — a no-op for `embedded`, `per-repo` and
 `remote-service` (bd auto-starts per-repo; the extension never auto-starts a remote server); for
 `shared`, it runs `bd dolt status` and, when the output matches `/not running/i` or the command
 itself throws (a down server also fails `status` outright per the spike), runs `bd dolt start`.
@@ -949,7 +955,7 @@ the full reasoning). As built, the lite cockpit made the human trigger almost ev
 status per place (open, in_progress from sling to merge, deferred, closed); one `dispatch-*` label per held
 state, adding `dispatch-queued`, `dispatch-retrying`, `dispatch-merging` and `dispatch-cleanup-pending`;
 metadata `claude_session_id` (nothing clears it before close), `dispatch_retry_count`, `merged_commit`.
-Table and rules: [conventions.md](../design/conventions.md#lifecycle). Resolutions of bw-dafz's open
+Table and rules: [conventions.md](../../design/conventions.md#lifecycle). Resolutions of bw-dafz's open
 questions: **bd status while held** is the recommended coarse option (`in_progress`, detail in the label),
 not custom statuses; beads waiting on the human hold **no slot**; the retry budget is **1**; cleanup runs
 **at the bead's merge**.
@@ -978,7 +984,7 @@ City's own order (no human rank beyond priority).
 
 - **Semantics.** A reorder moves one epic across a priority-band boundary: it snaps to the
   priority of whichever epic it now sits beside on the side it just passed (`computeEpicReorder`,
-  [epicReorder.ts](../../src/dispatch/model/epicReorder.ts)). A move that stays inside one band
+  [epicReorder.ts](../../../src/dispatch/model/epicReorder.ts)). A move that stays inside one band
   writes nothing. The wire message (`{type:'reorderEpics', id, order}`) carries the moved epic's
   id plus the full requested order; the host accepts it only if `order` is a permutation of the
   epics it last posted and `id` is one of them (AC1's validator, `isEpicPermutation`), never
@@ -1188,8 +1194,8 @@ Decided in bw-dafz; built here.
 ## Dispatch graph v4: design handoff rev 4 is the input, and its open questions are settled (2026-10-07, bw-vczt.1)
 
 Decided with the user on 2026-10-07 while planning epic bw-vczt. The handoff is kept verbatim in
-[source/dispatch-views-rev4/](../design/source/dispatch-views-rev4/README.md) (sections 1-4 are the epic's scope; 5-7 are
-capacity and planning, bw-hjrn and bw-uhtd). It supersedes revision 2 as the current input to [dispatch-views.md](../design/dispatch-views.md).
+[source/dispatch-views-rev4/](../../design/source/dispatch-views-rev4/README.md) (sections 1-4 are the epic's scope; 5-7 are
+capacity and planning, bw-hjrn and bw-uhtd). It supersedes revision 2 as the current input to [dispatch-views.md](../../design/dispatch-views.md).
 The prototype `Dispatch Graph v4.dc.html` needs an HTTP server (it `fetch`es `data/scenario-v3.json`; a `file://` open blocks that), e.g. `python -m http.server` in that folder (checked: the page, `support.js` and the scenario JSON all return 200 that way).
 
 - **The verify step gets its own label, `dispatch-verifying`.** The handoff shows verification as a distinct system move; the user's decision; the reason recorded here is the planning session's, that a bead being checked should not look like one that is coding.
@@ -1257,7 +1263,7 @@ if those show the same symptom the fix belongs there too. Why `claude` cares abo
   and writes its handoff, and nothing verifies it (bw-pnct). The bead sits at `dispatch-running` with a finished
   handoff until a human notices (bw-gjbv was exactly this).
 - **Decision.** The extension re-derives each bead's next step from its durable facts on activation, on store
-  changes and every 60 s ([Reconcile (lite)](../design/conventions.md#reconcile-lite-bw-rzuv1)). Two rules are
+  changes and every 60 s ([Reconcile (lite)](../../design/conventions.md#reconcile-lite-bw-rzuv1)). Two rules are
   **auto**: R1 runs the existing session-end path (push, verify) for a lost session whose handoff has no verify
   record, and R2 sets `in_progress` on an `open` bead carrying a dispatcher-owned label. Everything that needs a
   judgment (no handoff, an existing verify record) is **skipped with a logged reason** now and becomes an **offer**
@@ -1511,7 +1517,7 @@ opens, then what it advances), each with state and title; the hint. `BeadWhy` st
 
 ## Phase 2 is a working Gas City setup; moving development to WSL is decided later, on evidence (2026-10-09, bw-gesb.1)
 
-Narrows a row of the governing spec ([technical-design-v2.md](../design/source/technical-design-v2.md),
+Narrows a row of the governing spec ([technical-design-v2.md](../../design/source/technical-design-v2.md),
 "v1 scope and rollout", row 2): "**Migrate to WSL 2.** Follow the migration plan through its Gas
 City bring-up phase. Gate: one bead landed through stock Gas City." Reshaped by the user on
 2026-10-09 (epic bw-gesb).
@@ -1523,7 +1529,7 @@ WSL (:385). The row therefore treated migrating development as the way to get a 
 ahead of any experiment.
 
 **Answer.** The premise (Gas City needs Linux) holds; the inference (so development must move first)
-does not. The bw-nfjx spike ([gas-install-findings.md](../spikes/gas-install-findings.md),
+does not. The bw-nfjx spike ([gas-install-findings.md](../../spikes/gas-install-findings.md),
 Recommendation) found "Stock Gas City and Gas Town both install and start in WSL without moving
 development there", that "bw-gesb (WSL migration) is not a prerequisite for experiments", and that
 the original gate was "met in miniature: one bead landed through stock Gas City in WSL". A Linux
@@ -1534,7 +1540,7 @@ live supervisor responses including from Windows (where the cockpit runs, bw-rgy
 landed. Whether development itself moves to WSL becomes a separate decision, taken from bw-qygp.1
 question 6 (can a city work on a repo on the Windows filesystem) and recorded by a child of
 bw-gesb. The gate is unchanged. The design source is not edited; this entry and the
-[product.md](../design/product.md#rollout) row carry the change.
+[product.md](../../design/product.md#rollout) row carry the change.
 
 Revisit if: the Windows-filesystem question shows a city cannot work on a Windows repo
 acceptably (then the migration returns as a real step), or the cockpit needs its extension host
@@ -1547,13 +1553,13 @@ parent has an open `blocks` blocker (demo-doc1 under demo-doc, which waits on de
 model gated it deps-ok, so the planner offered a bead the launcher then refused. Decision:
 `computeGraph` takes effective blockers as own open `blocks` blockers plus the open parent's,
 transitively (cycle-guarded); the bd-ready pin gained the `bd-ready-complex` fixture. The
-launcher's `bd ready` re-read stays the authority ([dispatch-views.md §4.3](../design/dispatch-views.md)).
+launcher's `bd ready` re-read stays the authority ([dispatch-views.md §4.3](../../design/dispatch-views.md)).
 Revisit if: a later bd stops excluding children of blocked parents (the pin fails).
 
 ## Gas City cancel: stop is the soft cancel (that it interrupts a running turn is not established), abandoning means closing the session and the bead; the cockpit calls the supervisor directly from Windows (2026-10-09, bw-rgyq)
 
 **Context.** bw-7hi read the cancel/nudge routes from source; bw-rgyq called them against a live
-scratch city (evidence in [gas-integration-surfaces.md](../spikes/gas-integration-surfaces.md#5-live-verification-bw-rgyq-2026-10-09)).
+scratch city (evidence in [gas-integration-surfaces.md](../../spikes/gas-integration-surfaces.md#5-live-verification-bw-rgyq-2026-10-09)).
 
 **Chosen.** For a Gas City bead: the soft cancel is `POST .../stop` (session and bead untouched; whether it interrupts an in-flight turn is not established, see open items). "Cancel
 dispatch / abandon" is `POST .../close` on the session, then `gc.work_outcome=abandoned` and closing the
@@ -1652,7 +1658,7 @@ worst case is a duplicate run whose label swap is last-writer-wins.
 **Context.** Lite keeps losing lifecycle transitions because each step after sling hangs off an in-memory event in the
 VS Code host (bw-rzuv). Gas City's controller restarts killed sessions, so the question was whether Gas City (or a small
 daemon) should own the lifecycle instead of the Lite reconciler built in bw-rzuv.1-.5. Evidence and commands are in
-[gas-lifecycle.md](../spikes/gas-lifecycle.md).
+[gas-lifecycle.md](../../spikes/gas-lifecycle.md).
 
 **Findings that decide it.**
 - Gas City re-picks a killed or exited session within about 10-25 s (kill -9: asleep at 10 s, bead reopened and re-claimed
@@ -1780,7 +1786,7 @@ up Windows-first Lite v0.
 Not designed; filed as bw-puhq, which bw-hs8 now depends on, related to bw-jwcu (the topology and prefix-routing facts it builds on).
 (2) Dispatch to a city worker goes through a city-store bead, never a user-store bead (the sling refusal). (3) The
 mirrored-networking setting stays useful (cockpit-to-supervisor, WSL-to-Dolt reads) but sharing the live store is no longer a goal.
-(4) The [rollout row 2](../design/product.md#rollout) text ("migrating development to WSL 2 is conditional") now has its answer; updated there.
+(4) The [rollout row 2](../../design/product.md#rollout) text ("migrating development to WSL 2 is conditional") now has its answer; updated there.
 
 **Not measured.** Performance of a `/mnt/c` (9p) rig: no timing of builds, git or bd on it was taken (a search of both spike docs for
 slow/latency/perf/benchmark finds nothing); the one landing took about 45 s end to end and says nothing about large repos. Whole-host
@@ -1838,7 +1844,7 @@ JSON where it exists, plus `bd` reads through the town's Dolt, per gas-integrati
 
 ## Gas City bridge: the user bead stays canonical, the city bead is a work order (2026-10-10, bw-puhq)
 
-Design only; nothing is built. Full reasoning and per-claim evidence: [docs/design/gas-city-bridge.md](../design/gas-city-bridge.md).
+Design only; nothing is built. Full reasoning and per-claim evidence: [docs/design/gas-city-bridge.md](../../design/gas-city-bridge.md).
 Builds on the two-store shape of [bw-gesb.3](#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3).
 
 **Chosen.** (1) Identity: the user's `bw-` bead `U` owns identity, spec, acceptance, dependencies, every `dispatch-*` label,
@@ -1943,7 +1949,7 @@ approximate card text above is visibly wrong once bw-hjrn.6's demo is built.
 **Context.** The rev-4 design principle is "hue answers one question only" (whose move), which would leave the
 built critical-path outline (orange, `.card.critical`/`.edge.critical`) and downstream glow (purple,
 `.card.on-downstream`) as colour used for a second question, left open to decide
-([dispatch-views.md §5](../design/dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4): "the card glows keep their
+([dispatch-views.md §5](../../design/dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4): "the card glows keep their
 yellow / purple (bw-zbrq decides those hues)"). This bead built both renderings behind a session-local "Path hue"
 toggle in the graph header: hue on (today's behaviour) and hue off (critical path as a dashed foreground-colour
 outline/stroke instead of solid orange, downstream as a thicker neutral glow instead of purple, both still 3px
@@ -2085,7 +2091,7 @@ which are history.
 to main in <sha>` immediately followed by `Merge queue: demo-cli2 failed: no longer queued`, although the bead
 had in fact closed with "Merged to main in `<sha>` by the merge queue". `MergeQueue.process()` runs one pass at
 a time; a second call while a pass is running queues one trailing pass over *that caller's* snapshot
-([conventions.md#merge-queue-bw-rdcs6](../design/conventions.md#merge-queue-bw-rdcs6)). That snapshot can be
+([conventions.md#merge-queue-bw-rdcs6](../../design/conventions.md#merge-queue-bw-rdcs6)). That snapshot can be
 stale for a bead the running pass is about to finish — read before the running pass's close and label removal
 landed. `pass()`'s filter used only `status`/labels from the snapshot it was given, so the stale trailing
 snapshot let the already-finished bead back into `queued`; `one()` then re-reads it fresh, correctly sees it
@@ -2111,8 +2117,8 @@ cleanup retries and crash recovery go through `merged_commit`, not a second queu
 **Context.** The same demo capture showed a warning toast `push of demo-eng7 failed: git push -u origin
 bead/demo-eng7 failed` when a dispatched session ended in a repo with no `origin` remote (`beadWorkspaces.ts`'s
 `push`, called from `sessionExit.ts`'s `finishSession` after every session exit,
-[conventions.md](../design/conventions.md)). The merge queue's own push already has this exact case covered:
-`gitQueueGit.land` and `.removeBranch` ([mergeGit.ts](../../src/dispatch/mergeGit.ts)) check `hasOrigin()` first
+[conventions.md](../../design/conventions.md)). The merge queue's own push already has this exact case covered:
+`gitQueueGit.land` and `.removeBranch` ([mergeGit.ts](../../../src/dispatch/mergeGit.ts)) check `hasOrigin()` first
 and skip the push (or the remote branch delete) entirely when there is none — "a repo with no `origin` skips the
 push" ([bw-rdcs.6](#merge-queue-lands-work-from-a-temporary-worktree-and-moves-local-main-only-after-the-push-2026-10-07-bw-rdcs6)).
 The session-exit push had no such check, so every session end in a remote-less repo (a local demo workspace,
@@ -2186,7 +2192,7 @@ would argue for updating its wording too.
 **Context.** A manual `/bead` bead (`dispatch-human`, `claude_session_id`, no `dispatch_sling` or `dispatch_session`)
 had no code path to `dispatch-needs-merge`: `handBackToSystem` refused it as not-dispatched, and verify acted only
 on `dispatch-running`, `dispatch-retrying` or `dispatch-verifying`
-([conventions.md](../design/conventions.md#verify)). Handing off is meant to always be an explicit last step; for a
+([conventions.md](../../design/conventions.md#verify)). Handing off is meant to always be an explicit last step; for a
 manual session that step is the kit's `Submit` (bw-rdcs.20), which needs to leave the bead in a state the extension
 can pick up and verify.
 
@@ -2215,7 +2221,7 @@ Revisit if: a third "handed off, needs verify" source appears that cannot reuse 
 Gas City formula step with its own handoff shape).
 ## A manual claim is distinguished from a taken-over bead by its sling/session metadata, and loses two verbs (2026-10-11, bw-vsnu)
 
-**Context.** `dispatch-human` is the one label for two different things (`docs/decisions/process.md#manual-claims-carry-dispatch-human-the-merge-gate-keys-on-the-sling-record-2026-10-05-bw-zywh4`):
+**Context.** `dispatch-human` is the one label for two different things (`docs/decisions/archive/process.md#manual-claims-carry-dispatch-human-the-merge-gate-keys-on-the-sling-record-2026-10-05-bw-zywh4`):
 a bead `/bead` claimed directly, which the dispatcher never touched, and a bead the dispatcher slung and a human
 then took over (`doTakeover`, `src/dispatch/launcher.ts`, swaps the label but keeps the sling/session metadata). Both
 rendered as the same "Yours" tile with a person icon and the same menu. Seen 2026-10-10 on bw-uupd: the human agreed

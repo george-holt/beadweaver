@@ -1,7 +1,7 @@
 # Bead conventions (the shared contract)
 
 [Spec index](index.md) · Rationale:
-[decisions/product.md](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+[decisions/product.md](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 · Source: [v2 §Bead lifecycle](source/technical-design-v2.md#bead-lifecycle),
 [§Contention](source/technical-design-v2.md#contention-footprints-and-pools) (footprints shelved, see [Footprints](#footprints-shelved)),
 [§Polecat formulas](source/technical-design-v2.md#polecat-formulas)
@@ -29,7 +29,7 @@ progress with VS Code closed. The spike's own recommendation is not to adopt Gas
 sessions but doesn't see the bead half of the lifecycle, has no verify-before-close gate and no supported
 ask-the-human mode, and is unsupported on native Windows) — keep the in-host reconciler, and for the Gas backend use
 Gas City only as the session runner with Beadweaver's verify gate and merge queue staying the arbiter of terminal
-state. Still open for the human to decide. [Decision](../decisions/product.md#who-owns-the-dispatch-lifecycle-keep-the-lite-reconciler-gas-city-runs-sessions-only-proposed-2026-10-09-bw-qygp1).
+state. Still open for the human to decide. [Decision](../decisions/archive/product.md#who-owns-the-dispatch-lifecycle-keep-the-lite-reconciler-gas-city-runs-sessions-only-proposed-2026-10-09-bw-qygp1).
 
 | state | bd status | label | held | eligible | leaves by |
 |---|---|---|---|---|---|
@@ -52,7 +52,7 @@ state. Still open for the human to decide. [Decision](../decisions/product.md#wh
 
 **v2 lifecycle contract (bw-dafz, bw-rdcs.1).** The system runs the work; the human is interrupted
 only when it is stuck or a decision is theirs
-([decision](../decisions/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
+([decision](../decisions/archive/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
 *(Built: the labels, keys and the model's derivation of them, the launcher, the merge queue with its cleanup
 ([Merge queue](#merge-queue-bw-rdcs6)) and the verify retry ([Retry](#retry-bw-rdcs5)); the Merge verbs ([Merge verbs](#merge-verbs-bw-rdcs10)).)*
 
@@ -81,7 +81,7 @@ only when it is stuck or a decision is theirs
   sessions and the Agent badge keep working unchanged. `dispatch_started_at` — ISO UTC time the dispatcher last started a session on the bead, written by launch, relaunch, resume and retry before the session starts (and, for launch and resume, before the `dispatch-running` label: the model's start grace keys on it — a sling adds `dispatch-running` before the session is registered, so for those few seconds the model would otherwise read "running label, no live session" as session-lost; `heldStateOf` treats such a bead as in-session for `SESSION_START_GRACE_MS` (30 s) after this stamp, bw-aakp) (rolled back with a failed sling or start); R1 compares it with `handoff_at`. `dispatch_retry_count` — failed-check retries already spent (budget `beadweaver.lite.verifyRetries`, default 1;
   a session that reports itself blocked or asks a question is not retried; set to `0` by every sling). `dispatch_wait_reason` —
   why a `dispatch-queued` bead is still waiting ([Wait queue](#wait-queue-bw-hjrn3)): `sessions` (the session cap) or `blocked` (slung behind open blockers, bw-fuzw); stale
-  once the bead leaves `dispatch-queued`, so readers key off the label, not this metadata's absence. `dispatch_exit_code` and `dispatch_session_log` — the exit status of the bead's last background session process and the file its stdout/stderr was saved to (extension storage, `sessions/<bead>.log`); written at every session end before push and verify, cleared by a terminal end; verify's "no handoff written" reason and the Needs You *Failed* row (tooltip, *View Session Log*) read them ([decision](../decisions/process.md#a-background-sessions-output-is-saved-to-a-per-bead-log-and-its-exit-status-is-recorded-2026-10-09-bw-rdcs18-epic-bw-qygp)). `merged_commit` — the squash commit the merge queue
+  once the bead leaves `dispatch-queued`, so readers key off the label, not this metadata's absence. `dispatch_exit_code` and `dispatch_session_log` — the exit status of the bead's last background session process and the file its stdout/stderr was saved to (extension storage, `sessions/<bead>.log`); written at every session end before push and verify, cleared by a terminal end; verify's "no handoff written" reason and the Needs You *Failed* row (tooltip, *View Session Log*) read them ([decision](../decisions/archive/process.md#a-background-sessions-output-is-saved-to-a-per-bead-log-and-its-exit-status-is-recorded-2026-10-09-bw-rdcs18-epic-bw-qygp)). `merged_commit` — the squash commit the merge queue
   put on `main`; "is merged" checks accept it as well as branch reachability.
 
 **Relaunch (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
@@ -99,7 +99,7 @@ latest session is resumable. If the id cannot be recorded, nothing starts.
 *(Built: [launcher.ts](../../src/dispatch/launcher.ts) `takeover`, [actions.ts](../../src/dispatch/actions.ts)
 `handBackToSystem` and `setAside`, `BdBackend.defer`.)* **The old Hand Back-to-queue verb is gone**: it removed the
 labels and reopened the bead, so a bead the human did not want could be slung again
-([decision](../decisions/product.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-replace-hand-back-2026-10-07-bw-rdcs9)).
+([decision](../decisions/archive/product.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-replace-hand-back-2026-10-07-bw-rdcs9)).
 
 | Verb | From | What it does |
 |---|---|---|
@@ -173,7 +173,7 @@ session slot (the Lifecycle table's second exception to "set only by the dispatc
   checks still decide a `done` handoff's outcome as usual).
 - **No automatic retry.** A manual bead records no `dispatch_session` (only `claude_session_id`, which is
   never resumable here: its transcript belongs to the cwd it started in, not the worktree a resume would run
-  in, [decision bw-nekn](../decisions/product.md)), and retry already refuses a bead with no usable
+  in, [decision bw-nekn](../decisions/archive/product.md)), and retry already refuses a bead with no usable
   `dispatch_session`. A failed manual bead's Needs You row, and the refusals of *Send back…* and *Input
   needed…*, say what to do: take it over and run `/bead <id>` again, then Submit.
 - **Submitted is held and system-owned.** *Take over* and *Set aside…* refuse it (not Queued/Retrying/
@@ -248,7 +248,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   exist); write `dispatch-running`; set status `in_progress`; record metadata `git_branch`,
   `git_worktree_path` and `dispatch_session` (the id the launcher chose and passes as
   `claude --session-id`; nothing in this path clears it); then start the session, by **`beadweaver.lite.sessionMode`**
-  (read at each launch; bw-zfkb.2, [decision](../decisions/process.md#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb)):
+  (read at each launch; bw-zfkb.2, [decision](../decisions/archive/process.md#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb)):
   - `terminal` (the default): a **visible interactive terminal** named `bead <id>` in the worktree running
     `claude <permission flags> --session-id <uuid> "/bw-dispatch <id> <handoff path>"` (no `-p`). The flags are the
     launcher's usual set asked for **without a session id**: `--permission-mode auto` (bw-tcpd: the human overriding the
@@ -265,7 +265,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
 - **When the process exits** (any exit code, or failing to start), the registry reports the session
   ended — no shell integration or closed terminal is involved. The extension then **pushes the bead
   branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a repo with no
-  `origin` skips the push, same as the merge queue's own push, [decision](../decisions/product.md#a-repo-with-no-origin-remote-skips-the-session-exit-push-too-no-warning-2026-10-11-bw-hfhc);
+  `origin` skips the push, same as the merge queue's own push, [decision](../decisions/archive/product.md#a-repo-with-no-origin-remote-skips-the-session-exit-push-too-no-warning-2026-10-11-bw-hfhc);
   any other failed push is shown as a warning and does not skip verify) and then runs [verify](#verify).
   The branch is pushed after every session exit. In `background` mode the launch, a retry, *Input needed…* and *Send back…* run in the background; in `terminal` mode (the default) they open the bead's terminal. Outside a session, *Relaunch* of a session-lost bead and *Connect…* open a terminal.
 - **The handoff script travels with the extension, not the repo (bw-rdcs.16; supersedes bw-mgcq).** A worktree of
@@ -348,7 +348,7 @@ hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
 ## Footprints (shelved)
 
 Footprints — per-bead path globs, overlap refusal at launch, drift widening at verify — are
-**shelved** ([decision](../decisions/product.md#footprints-are-shelved-no-file-contention-concept-or-enforcement-for-now-2026-10-05-bw-mafk),
+**shelved** ([decision](../decisions/archive/product.md#footprints-are-shelved-no-file-contention-concept-or-enforcement-for-now-2026-10-05-bw-mafk),
 bw-mafk; v2 §Contention is not built). Nothing in the extension reads or writes `metadata.footprint`:
 eligibility, launch, verify, the graph and the bead panel ignore it, and a bead launches without
 one. A `metadata.footprint` already on a bead is left alone (the bead panel lists it with the other
@@ -368,7 +368,7 @@ Written to the bead by the session's last step, for every outcome:
 | `tests_touched` | existing tests changed, skipped or removed, each with a reason |
 | `handoff` | what was tried, where it got stuck, what's next |
 | `ac_evidence` | one entry per acceptance criterion: the test, or the command and its exit code (a `check` field when the criterion names a command), that shows it met — or `not met` with why. A `[review]` criterion's entry also carries `review` (contract 5) |
-| `handoff_at` | ISO UTC time `handoff.js` wrote the handoff. Stamped by the script (the session's JSON may not carry it) and covered by its read-back; the reconciler compares it with `dispatch_started_at`. `CONTRACT` stays 2: the script adds the key itself, so the session's input and `bw-dispatch.md` are unchanged ([decision](../decisions/process.md#handoff-freshness-stamps-2026-10-08-bw-rzuv2)) |
+| `handoff_at` | ISO UTC time `handoff.js` wrote the handoff. Stamped by the script (the session's JSON may not carry it) and covered by its read-back; the reconciler compares it with `dispatch_started_at`. `CONTRACT` stays 2: the script adds the key itself, so the session's input and `bw-dispatch.md` are unchanged ([decision](../decisions/archive/process.md#handoff-freshness-stamps-2026-10-08-bw-rzuv2)) |
 
 **Written by** `scripts/dispatch/handoff.js <bead-id> <file.json|->` (run by the project-local
 `/bw-dispatch` command, `.claude/commands/bw-dispatch.md`), or, for a manual `/bead` session, by the kit's
@@ -395,13 +395,13 @@ branch has no commits beyond its merge base with `main`. `blocked` and `needs-in
 ## Verify
 
 *Refinement of v2: v2's verify is a Gas City formula step; lite gets the same step*
-([decision](../decisions/product.md#no-bead-reaches-needs-merge-or-closes-without-verify-2026-10-03-bw-napq)). The session's claim is an input, not a verdict. No bead reaches
+([decision](../decisions/archive/product.md#no-bead-reaches-needs-merge-or-closes-without-verify-2026-10-03-bw-napq)). The session's claim is an input, not a verdict. No bead reaches
 `dispatch-needs-merge` — in either backend or merge mode — until verify passes:
 
 1. **Handoff** present and well-formed; `outcome` is `done`.
 2. **Acceptance criteria:** `ac_evidence` has an entry for every criterion, none `not met`. A `[review]` criterion's entry must carry `review`; verify passes, names those criteria in the
    acceptance detail (`awaiting review: N`) and records `awaiting_review: [N...]` in the `verify` JSON. Merge doubles as the
-   approval ([decision](../decisions/process.md#handoff-contract-5-a-review-criterion-is-judged-by-a-human-at-merge-2026-10-09-bw-svkc-epic-bw-puwb)).
+   approval ([decision](../decisions/archive/process.md#handoff-contract-5-a-review-criterion-is-judged-by-a-human-at-merge-2026-10-09-bw-svkc-epic-bw-puwb)).
 3. **Rerun:** the project's configured build and test commands, run by the dispatcher (not the
    session) in a temporary checkout of the branch rebased on current `main` (see
    "Refinery checkout" below), never in the session's worktree; pass/fail counts recorded on the
@@ -519,7 +519,7 @@ shows capacity only and carries no bead entities), offered in **Ready to merge**
 | Verb | What it does |
 |---|---|
 | *Merge* (`mergeBead`) | At once: `DispatchActions.merge` re-reads the bead, requires `dispatch-needs-merge`, adds `dispatch-merging`, then removes `dispatch-needs-merge` (never unlabelled), reads back. The [merge queue](#merge-queue-bw-rdcs6) does the rest. |
-| *Merge…* (`mergeReviewBead`) | First re-reads the bead (refused if it is no longer `dispatch-needs-merge`), then opens or focuses its bead panel (`beadweaver.openBead` -> `BeadPanel`, [src/views/beadPanel.ts](../../src/views/beadPanel.ts)) — no document is generated. The panel's Handoff section (`beadPanelHtml.ts`) is the review: the handoff `summary`, each acceptance criterion with its `ac_evidence` entry (or "No evidence"), and a Verify section with the parsed `verify` result ("Verify: passed"/"Verify: FAILED: <reason>", or the raw value if unparseable). A bead with `[review]` criteria ([bw-puwb](../decisions/process.md)) gets an **Awaiting your review** table first: each `[review]` criterion with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation then reads "Merging approves N [review] criteria" (`mergeConfirmText`). A modal confirm follows the panel; only "Merge" queues, anything else changes nothing. It also offers **Send back...** (the decline): it asks for a note and calls `DispatchActions.sendBack`, so the session resumes with the reviewer's note; dismissing the modal changes nothing. A bead without `[review]` criteria sees none of the Awaiting-your-review table. The diff is not part of the panel; it stays reachable via *Open Diff* (`diffBead`), a separate verb. (`src/views/mergeReview.ts` holds `mergeAfterReview`/`reviewIfAwaitingMerge`/`mergeConfirmText`; bw-dwhr.) |
+| *Merge…* (`mergeReviewBead`) | First re-reads the bead (refused if it is no longer `dispatch-needs-merge`), then opens or focuses its bead panel (`beadweaver.openBead` -> `BeadPanel`, [src/views/beadPanel.ts](../../src/views/beadPanel.ts)) — no document is generated. The panel's Handoff section (`beadPanelHtml.ts`) is the review: the handoff `summary`, each acceptance criterion with its `ac_evidence` entry (or "No evidence"), and a Verify section with the parsed `verify` result ("Verify: passed"/"Verify: FAILED: <reason>", or the raw value if unparseable). A bead with `[review]` criteria ([bw-puwb](../decisions/archive/process.md)) gets an **Awaiting your review** table first: each `[review]` criterion with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation then reads "Merging approves N [review] criteria" (`mergeConfirmText`). A modal confirm follows the panel; only "Merge" queues, anything else changes nothing. It also offers **Send back...** (the decline): it asks for a note and calls `DispatchActions.sendBack`, so the session resumes with the reviewer's note; dismissing the modal changes nothing. A bead without `[review]` criteria sees none of the Awaiting-your-review table. The diff is not part of the panel; it stays reachable via *Open Diff* (`diffBead`), a separate verb. (`src/views/mergeReview.ts` holds `mergeAfterReview`/`reviewIfAwaitingMerge`/`mergeConfirmText`; bw-dwhr.) |
 
 **Merge approves the `[review]` criteria (bw-puwb.1).** Both verbs go through `DispatchActions.merge`. For a bead with `[review]` criteria
 it writes metadata `review_approval` (a JSON string `{"criteria":[N...],"by":"<user>","at":"<iso>"}`, the numbers of its `[review]`
@@ -532,7 +532,7 @@ that is no longer Ready to merge when clicked, so a stale menu cannot queue a be
 ### Retry (bw-rdcs.5)
 
 A failed verify is stuck, but the system first sends the failure back to the session that did the work
-([decision](../decisions/product.md#a-failed-verify-resumes-the-same-session-once-before-the-bead-is-stuck-2026-10-07-bw-rdcs5)).
+([decision](../decisions/archive/product.md#a-failed-verify-resumes-the-same-session-once-before-the-bead-is-stuck-2026-10-07-bw-rdcs5)).
 `retryFailedVerify(id, deps)` in `src/dispatch/retry.ts`, called by the extension right after a verify that did not pass:
 
 1. **Eligible** only if the bead is `dispatch-failed`, its handoff `outcome` is neither `blocked` nor `needs-input` (those go
@@ -628,7 +628,7 @@ breaking.
 A dispatched session is started with an explicit permission set, passed by the launcher on the
 command line ([permissions.ts](../../src/dispatch/permissions.ts)) because only the launch knows a
 session is dispatched: a project `.claude/settings.json` would also bind manual `/bead` sessions,
-which push under the Autonomous-local profile ([placement rule](../decisions/process.md)). The same
+which push under the Autonomous-local profile ([placement rule](../decisions/archive/process.md)). The same
 flags go on the first launch (`claude -p ... --session-id`) and on a verify retry
 (`claude -p ... --resume`); a manual session passes none and is unaffected. This supersedes the
 prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates it.
@@ -644,7 +644,7 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   and `git commit`; `bd show/list/ready`; `node <extension>/scripts/dispatch/handoff.js`; and each
   `beadweaver.lite.verifyCommands` entry (exact and with arguments; an entry that is not shell-inert
   is left out, so asked). These run without an ask. Each `Bash(...)` allow also has a `PowerShell(...)` twin
-  (bw-qjxw.1, [decision](../decisions/process.md#allowed-shell-rules-get-powershell-twins-too-2026-10-07-bw-qjxw1)):
+  (bw-qjxw.1, [decision](../decisions/archive/process.md#allowed-shell-rules-get-powershell-twins-too-2026-10-07-bw-qjxw1)):
   the first real session under `manual` ran `bd show` through PowerShell and was asked for it — on Windows the
   model often reaches for PowerShell by default, so without twins most of the allowlist would otherwise silently
   become an ask.
@@ -655,7 +655,7 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   and `beadweaver.lite.allowedCommands` entry (exact and with arguments; an entry that is not
   shell-inert is left out, so refused). `allowedCommands` is where a project declares the extra
   commands its sessions need (bw-urfw,
-  [decision](../decisions/process.md#dispatched-sessions-may-run-npm-node---test-and-the-projects-allowedcommands-2026-10-07-bw-urfw)).
+  [decision](../decisions/archive/process.md#dispatched-sessions-may-run-npm-node---test-and-the-projects-allowedcommands-2026-10-07-bw-urfw)).
   Writes to other beads are refused by omission: only the handoff script writes the bead.
 - **Isolation (bw-ymry,** [design](clean-install.md)**).** The flags end in
   `--setting-sources project,local --settings "<extension global storage>/isolation.json"`
@@ -674,7 +674,7 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
 
 ### Asking the human (bw-qjxw.1)
 
-[Decision](../decisions/process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv).
+[Decision](../decisions/archive/process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv).
 Every `claude -p` a dispatched bead runs (launch, verify retry, resume) also gets
 `--mcp-config "<file>" --strict-mcp-config --permission-prompt-tool mcp__bw__approve`, so Claude Code sends each ask to the
 `approve` tool of an MCP server `bw` instead of refusing it.
@@ -711,7 +711,7 @@ Every `claude -p` a dispatched bead runs (launch, verify retry, resume) also get
   and there is one prefix and one rule per segment, minus `cd` and segments the launch rules already allow
   (`launchCovers`, [permissions.ts](../../src/dispatch/permissions.ts): the fixed allow list and `npm`/`node --test`; a configured
   build command is not known to it and only adds a redundant rule). A single-segment command gets the one prefix it always did
-  ([bw-avqu](../decisions/process.md#allow-for-this-session-grants-one-rule-per-command-segment-2026-10-08-bw-avqu): a `cd … && npx tsc | tail` used to grant only `cd:*`, so everything after it asked again). Segmenting also drops a leading `time` and unwraps `( … )` (`$( … )` stays inside its
+  ([bw-avqu](../decisions/archive/process.md#allow-for-this-session-grants-one-rule-per-command-segment-2026-10-08-bw-avqu): a `cd … && npx tsc | tail` used to grant only `cd:*`, so everything after it asked again). Segmenting also drops a leading `time` and unwraps `( … )` (`$( … )` stays inside its
   segment), so `cd x && time (npx tsc -p . | tail -3)` offers `npx tsc -p ; tail -3`, not `time ; tail`. After a grant the
   prompter answers `allow` (plain, no toast) every *other* pending ask of the same session and tool whose segments are all
   `cd`, launch-covered or covered by the granted prefixes, and does the same for an ask that arrives later and is covered;
@@ -759,7 +759,7 @@ the directory was likewise in `permission_denials`, and the in-directory write s
 
 ## Merge mode
 
-*Refinement of v2* ([decision](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
+*Refinement of v2* ([decision](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
 Designed as a setting, per project with a per-bead override; **the setting is not built**:
 nothing in `package.json` or `src/` declares or reads a merge mode (searched `mergeMode|merge_mode|merge.mode`
 over `package.json`, `src`, `scripts`, `.claude`, `pack`: no match). Today every dispatched session behaves as `human`, because
@@ -797,14 +797,14 @@ All three modes use the same labels; switching changes behaviour, not data.
 
 ### Merge queue (bw-rdcs.6)
 
-The only thing that lands work on `main` ([bw-dafz](../decisions/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
+The only thing that lands work on `main` ([bw-dafz](../decisions/archive/product.md#lite-dispatch-v2-the-system-runs-the-work-the-human-handles-exceptions-2026-10-07-bw-dafz-bw-rdcs1)).
 `MergeQueue` ([src/dispatch/mergeQueue.ts](../../src/dispatch/mergeQueue.ts)) takes the beads labelled
 `dispatch-merging` (the human pressed Merge: [Merge verbs](#merge-verbs-bw-rdcs10)), oldest `updated_at` first, **one at a time**
 (a pass never overlaps another; a change during a pass queues one trailing pass, over whatever snapshot the later
 caller read — possibly taken before the running pass's close landed). A bead already given an outcome earlier in
 the same `process()` call is never looked at again even if a trailing snapshot still shows it `dispatch-merging`:
 otherwise a fresh re-check would (correctly, but confusingly) call an already-merged bead "no longer queued" and
-the extension would show that right after the toast saying it merged ([decision](../decisions/product.md#a-trailing-merge-queue-pass-never-re-reports-a-bead-it-already-finished-2026-10-11-bw-hfhc)). For each:
+the extension would show that right after the toast saying it merged ([decision](../decisions/archive/product.md#a-trailing-merge-queue-pass-never-re-reports-a-bead-it-already-finished-2026-10-11-bw-hfhc)). For each:
 
 0. **`[review]` approval.** A bead whose `[review]` criteria are not all listed in `review_approval` (the Merge verbs record it)
    goes straight to `dispatch-failed` (Stuck) with a `failure_reason` naming the unapproved criteria; nothing is squashed. This
@@ -857,7 +857,7 @@ that bead the same way a rebase conflict excludes one from the plain queue. Test
 bare origin, same harness as `mergeQueue.test.ts`.
 
 **Not wired into `extension.ts`.** The live queue still processes beads strictly one at a time, which is this
-bead's own stated precondition for not needing batching yet ([decision](../decisions/product.md#batch-merge-queue-built-and-tested-not-wired-in-2026-10-11-bw-bqxx)).
+bead's own stated precondition for not needing batching yet ([decision](../decisions/archive/product.md#batch-merge-queue-built-and-tested-not-wired-in-2026-10-11-bw-bqxx)).
 Revisit if the live queue is actually asked to batch several beads per check.
 
 ## Event log (bw-vayz.1)

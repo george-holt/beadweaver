@@ -1,7 +1,7 @@
 # Product
 
 [Spec index](index.md) · Rationale:
-[decisions/product.md](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+[decisions/product.md](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 · Source: [v2 §Overview](source/technical-design-v2.md#overview)
 
 ## What it is
@@ -19,8 +19,8 @@ conventions ([conventions.md](conventions.md)), plus a turn-key Gas Town backend
   reusing the Gas City backend plus a pack-aware agent-naming layer, turn-key for pack users. A
   standalone-`gt` adapter (people running `gt` without Gas City) is deferred, so those users are not
   served yet
-  ([decision](../decisions/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv); earlier turn-key wording:
-  [bw-wurv](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
+  ([decision](../decisions/archive/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv); earlier turn-key wording:
+  [bw-wurv](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
 
 The extension uses Gas City when a city's supervisor is reachable and lite otherwise, with a
 setting to force either *(not built)*.
@@ -41,7 +41,7 @@ setting to force either *(not built)*.
 - Building our own orchestrator.
 - An outcome layer above epics; replacing `bd` or reimplementing its storage.
 - Publishing — no marketplace release until the user explicitly asks
-  ([decision](../decisions/process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-bw-c5g)).
+  ([decision](../decisions/archive/process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-bw-c5g)).
 
 v2 lists "an automated refinery; George merges" as a non-goal. This repo refines it: merge mode
 is `human` by default with `auto` supported ([conventions.md](conventions.md#merge-mode)).
@@ -62,7 +62,7 @@ is gated on evidence before the next starts.
 | # | phase | gate |
 |---|---|---|
 | 1 | **Lite v0 on Windows** — [lite-v0.md](lite-v0.md) | a week of parallel beads launched from the cockpit, no collisions |
-| 2 | **A working Gas City setup** in WSL: a reproducible scratch city, live supervisor responses including from Windows; development stays on Windows and the city keeps its own stores in WSL ([decision](../decisions/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3); it narrowed the earlier [conditional move](../decisions/product.md#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)) | one bead landed through stock Gas City |
+| 2 | **A working Gas City setup** in WSL: a reproducible scratch city, live supervisor responses including from Windows; development stays on Windows and the city keeps its own stores in WSL ([decision](../decisions/archive/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3); it narrowed the earlier [conditional move](../decisions/archive/product.md#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)) | one bead landed through stock Gas City |
 | 3 | Stock Gas City by hand | five beads landed; attach, peek, reset are comfortable |
 | 4 | Pack v1 and the Gas City backend | a week of parallel work, no collisions, no change to bead data |
 | 5 | Resource pools (`pool:local-model`) | no GPU contention |

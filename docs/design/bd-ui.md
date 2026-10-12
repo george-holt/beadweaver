@@ -1,7 +1,7 @@
 # Generic bd UI (lower priority)
 
 [Spec index](index.md) · Epic: `bw-1vx` · Rationale:
-[decisions/product.md](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+[decisions/product.md](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 
 *(partly built — rows marked)*
 

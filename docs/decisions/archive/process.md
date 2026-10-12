@@ -1,8 +1,15 @@
 # Decisions — process, tooling and workflow
 
+*(Archive, 2026-10-12: history, not required reading. Every entry below was classified under
+bw-tvqe.6's criteria and folded into [docs/decisions.md](../../decisions.md) -- kept as a binding
+decision, moved into a [docs/design/](../../design/index.md) page's own "Why" (or `kit/POLICY.md`,
+`docs/testing.md`, `docs/verification.md`), or settled as a close reason with nothing further to
+carry forward. Kept here, unedited, only so a bead id cited in a new entry's "Applies
+to"/"Rejected" field can still be traced back to its original write-up.)*
+
 Dated entries about how work on Beadweaver is done. Newest at the bottom.
 Index: [index.md](index.md). Standing summary:
-[../decisions.md](../decisions.md).
+[../../decisions.md](../../decisions.md).
 
 ## Process docs adopted from an earlier project (2026-10-01, bw-c5g)
 
@@ -13,16 +20,16 @@ project-specific incident history, or its outcomes layer.
 
 Brought over, adapted:
 
-- [docs/verification.md](../verification.md) — claim kinds, the citation
+- [docs/verification.md](../../verification.md) — claim kinds, the citation
   requirement, independent-pass trigger classes, drift checks. Dropped: the
   ground-truth trigger class routed through a Japanese-review agent;
   project-specific examples, replaced with extension-shaped ones.
-- A **sharded decisions log** — [docs/decisions.md](../decisions.md) as a
+- A **sharded decisions log** — [docs/decisions.md](../../decisions.md) as a
   short standing reference, dated entries in `docs/decisions/<area>.md`,
   listed in [index.md](index.md). jastudy started with one file and had to
   split it once it became the most-changed file in the repo, with every
   bead's append colliding at end-of-file; starting sharded avoids that.
-- A **design-spec wiki** — [docs/design/](../design/index.md), one page per
+- A **design-spec wiki** — [docs/design/](../../design/index.md), one page per
   topic instead of one large file, for the same reason.
 - CLAUDE.md rules: the git profile, merge/close mechanics, epic rules (below).
 
@@ -56,7 +63,7 @@ Building a `.vsix` locally for testing is fine. The intended license for an
 eventual release remains MIT.
 
 Changing repo visibility or publishing is a trust-base change
-([verification.md §3](../verification.md#3-when-an-independent-pass-is-required),
+([verification.md §3](../../verification.md#3-when-an-independent-pass-is-required),
 class 3) and needs the user's explicit yes in the current conversation.
 
 ## No outcome layer (2026-10-01, bw-c5g)
@@ -148,7 +155,7 @@ Replaced with **`bw-demo`**: a sibling directory (`~\source\bw-demo`, not nested
 this repo's git tree), its own git repo, its own `bd` database (prefix `demo`), seeded with a
 trivial CLI (`greet.py`) and beads spanning open/in_progress/blocked/closed, an epic with two
 children, and a footprint overlap (`bw-dedd.3`, `bw-kaut`, `bw-tzpc` all declare
-`["greet.py"]`). Full inventory and open-instructions: [testing.md](../testing.md).
+`["greet.py"]`). Full inventory and open-instructions: [testing.md](../../testing.md).
 
 Mechanical finding worth recording: this repo's global Beads hooks (`~/.claude/hooks/`) assume
 one claimed Bead works inside one pre-existing project with a matching id prefix. Standing up a
@@ -171,16 +178,16 @@ one claimed Bead works inside one pre-existing project with a matching id prefix
 - Also hit: `bd init`'s own `git add .` silently committed the already-created-by-confinement
   nested bead worktree (`.beads/worktrees/bw-dphy`) into `bw-demo`'s main branch as a gitlink —
   fixed with `git rm --cached` and a follow-up commit. Worktrees are deliberately never
-  gitignored ([multi-repo section](../../CLAUDE.md), via `~/.claude/CLAUDE.md`) so they stay
+  gitignored ([multi-repo section](../../../CLAUDE.md), via `~/.claude/CLAUDE.md`) so they stay
   untracked-but-visible, not tracked.
 
 ## F5 opens bw-demo, not beadweaver itself (2026-10-04, bw-jstz)
 
 We're not self-hosting beadweaver on itself yet, so the user asked for F5 to launch the
-Extension Development Host already open on [testing.md](../testing.md)'s `bw-demo`, not on
+Extension Development Host already open on [testing.md](../../testing.md)'s `bw-demo`, not on
 beadweaver's own folder — no manual File → Open Folder step.
 
-[.vscode/launch.json](../../.vscode/launch.json)'s `Run Extension` config now passes `bw-demo`'s
+[.vscode/launch.json](../../../.vscode/launch.json)'s `Run Extension` config now passes `bw-demo`'s
 absolute path (`~\source\bw-demo`) as a second launch argument, alongside the
 existing `--extensionDevelopmentPath=${workspaceFolder}` (still beadweaver — that's the extension
 under test, unaffected by which folder the host window opens on). Hardcoded, not
@@ -193,26 +200,26 @@ beadweaver starts self-hosting or a second developer's machine needs a different
 ## Draft gate: the planning variant is `/plan-epic-draft`, not a same-named override (2026-10-04, bw-mxyh)
 
 The draft-labelling `/plan-epic` variant lives at
-[.claude/commands/bw-plan-epic-draft.md](../../.claude/commands/bw-plan-epic-draft.md) under its own
+[.claude/commands/bw-plan-epic-draft.md](../../../.claude/commands/bw-plan-epic-draft.md) under its own
 name. *(Corrected by bw-gmak, 2026-10-05: this entry first said precedence for commands was
 undocumented and untested, quoting a docs lookup that was never verified — "Enterprise over personal,
 and personal over project" for skills, and a description of command files as "an older artifact form
 with the same behavior". Those quotes are withdrawn as unconfirmed. Observed instead, in Claude Code
 2.1.195: a project command loses to a same-named user command, so a project `plan-epic.md` would have
 lost to the global one and silently planned non-draft beads — the entry's conclusion stands, now on
-evidence: [command-names.md](../design/command-names.md). The name is now `/bw-plan-epic-draft`.)*
+evidence: [command-names.md](../../design/command-names.md). The name is now `/bw-plan-epic-draft`.)*
 
 The gate itself: the variant creates the epic and every child with `--labels draft`; the Drafts view
-([src/views/draftsPanel.ts](../../src/views/draftsPanel.ts)) lists open beads carrying `draft` and
+([src/views/draftsPanel.ts](../../../src/views/draftsPanel.ts)) lists open beads carrying `draft` and
 **Approve** removes that label (`removeLabel`, then `show` to confirm it is gone — rejects with
 `bad-output` otherwise). The dispatcher already skips `draft` beads
-([eligibility.ts](../../src/dispatch/eligibility.ts)).
+([eligibility.ts](../../../src/dispatch/eligibility.ts)).
 
 ## Manual claims carry `dispatch-human`; the merge gate keys on the sling record (2026-10-05, bw-zywh.4)
 
 The global `bd-claim.js` now adds `dispatch-human` on a claim and `bd-session-release.js` removes it
 (config key `dispatch.human_label`, default on; contract in
-[conventions.md](../design/conventions.md#dispatch-human-on-manual-claims-bw-zywh4)). This changes the
+[conventions.md](../../design/conventions.md#dispatch-human-on-manual-claims-bw-zywh4)). This changes the
 earlier stance that the global hooks "are not changed for Beadweaver": the dispatcher must see a
 human's in-progress claims, and the claim script is the only place every claim passes through. The
 change is generic (other projects get the label too, one `bd config set` turns it off).
@@ -227,7 +234,7 @@ record, so a takeover of such a bead is no longer gated.
 ## Command names are `bw`-prefixed and checked before launch (2026-10-05, bw-gmak)
 
 Context: Claude Code resolves a slash command by bare name. A same-name test (Claude Code 2.1.195,
-table in [command-names.md](../design/command-names.md)) showed a project command is the weakest
+table in [command-names.md](../../design/command-names.md)) showed a project command is the weakest
 definition: user commands, user skills and project skills all beat it, and a plugin's bare name beat
 it in some runs and not others with identical setup. So `/dispatch` and `/plan-epic-draft` could be
 replaced silently by anything a user had under that name — for the draft gate, silently dropping the gate.
@@ -281,14 +288,14 @@ Known wart: ready fixture beads with acceptance criteria are also eligible to th
 
 ## Coverage via c8, no enforced threshold yet (2026-10-06, bw-cwxg)
 
-Before this bead, the Mocha suite (`npm test`, [src/test/runTest.ts](../../src/test/runTest.ts))
+Before this bead, the Mocha suite (`npm test`, [src/test/runTest.ts](../../../src/test/runTest.ts))
 ran with no coverage instrumentation: no nyc/istanbul/c8, no coverage scripts or devDependencies
 in `package.json`, no CI coverage step.
 
 Chose **c8** over `nyc`/`istanbul`: c8 reads V8's built-in coverage via `NODE_V8_COVERAGE` rather
 than instrumenting source at require-time, so it needs no Babel/ts-node hookup and works
 unmodified against the suite's existing `tsc`-compiled `out/*.js` plus source maps
-([tsconfig.json:9](../../tsconfig.json#L9) already has `sourceMap: true`). `nyc` requires an
+([tsconfig.json:9](../../../tsconfig.json#L9) already has `sourceMap: true`). `nyc` requires an
 instrumentation hook that would have to run inside the Electron extension host, not just the
 parent `node ./out/test/runTest.js` process.
 
@@ -301,7 +308,7 @@ spawn to the Electron extension host, which is itself a Node context, so c8 repo
 coverage for `src/**` even though the instrumented code runs in a spawned subprocess, not the
 `node` process c8 wraps directly.
 
-CI ([.github/workflows/ci.yml](../../.github/workflows/ci.yml)) now runs `npm run test:coverage`
+CI ([.github/workflows/ci.yml](../../../.github/workflows/ci.yml)) now runs `npm run test:coverage`
 in place of `npm test` and uploads `coverage/` as a build artifact on every run (`if: always()`),
 giving visibility without gating. **No enforced minimum-coverage threshold**: the bead's "ideally
 a CI step/threshold" was read as optional, and there is no evidence yet (a regression that
@@ -311,27 +318,27 @@ artifact alone.
 
 ## `demo:capture` fixed for extest 8.28.1: no `--ext-path`, TDD mocha hooks, `.vscodeignore` exclusion (2026-10-06, bw-zywh.6)
 
-`npm run demo:capture` (driven by [scripts/demo/capture-cockpit.ts](../../scripts/demo/capture-cockpit.ts)
+`npm run demo:capture` (driven by [scripts/demo/capture-cockpit.ts](../../../scripts/demo/capture-cockpit.ts)
 via `vscode-extension-tester`/`extest`) was stale against extest 8.28.1, discovered by a dispatched
 session working `bw-1wr.6` that needed it to manually validate a UI change. Three independent
 breakages, all fixed in this bead:
 
 1. **CLI flags**: `extest setup-and-run` in 8.28.1 no longer accepts `--ext-path`/`--workspace`.
    It packages the extension from `cwd` via `vsce` automatically and opens a workspace/file with
-   `-r`/`--open_resource` instead. [package.json](../../package.json)'s `demo:capture` script now
+   `-r`/`--open_resource` instead. [package.json](../../../package.json)'s `demo:capture` script now
    passes `--storage .demo-vscode --mocha_config scripts/demo/.mocharc.js --open_resource
    %USERPROFILE%\source\bw-demo`, dropping the removed flags.
 2. **Mocha interface mismatch**: the driven test file uses TDD-style Mocha (`suite`/`test`), but
    extest's own Mocha instance defaults to BDD (`describe`/`it`) with no config telling it
    otherwise, so the TDD globals were undefined at runtime (`ReferenceError: suite is not
-   defined`). Added [scripts/demo/.mocharc.js](../../scripts/demo/.mocharc.js) (`ui: 'tdd'`),
+   defined`). Added [scripts/demo/.mocharc.js](../../../scripts/demo/.mocharc.js) (`ui: 'tdd'`),
    passed via `--mocha_config`. That surfaced a second, latent mismatch inside the same file:
    `capture-cockpit.ts` used the BDD hook `before(...)` inside a TDD `suite(...)` block, which
    TDD's interface doesn't define (`ReferenceError: before is not defined`) — fixed by using the
    TDD equivalent, `suiteSetup(...)`.
 3. **Packaging bloat**: `.vscodeignore` didn't exclude `.demo-vscode/` (the downloaded VS Code +
    ChromeDriver, ~1.5GB locally), so a `demo:capture` run packaged it straight into the `.vsix` —
-   729MB, 3252 files. Added `.demo-vscode/**` to [.vscodeignore](../../.vscodeignore) alongside
+   729MB, 3252 files. Added `.demo-vscode/**` to [.vscodeignore](../../../.vscodeignore) alongside
    the existing `.vscode-test/**` exclusion.
 
 Verified end-to-end after the fix: `extest setup-and-run out/demo/capture-cockpit.js --storage
@@ -339,7 +346,7 @@ Verified end-to-end after the fix: `extest setup-and-run out/demo/capture-cockpi
 $USERPROFILE/source/bw-demo` packaged `beadweaver-0.0.1.vsix` at 100.98 KB (21 files), installed
 it into a real downloaded VS Code 1.140.0 instance, opened it on `bw-demo`, and ran all 8 demo
 steps in `capture-cockpit.ts` (`8 passing (2m)`, exit code 0), recapturing every screenshot under
-[docs/demos/dispatch-cockpit/screenshots/](../demos/dispatch-cockpit/screenshots/).
+[docs/demos/dispatch-cockpit/screenshots/](../../demos/dispatch-cockpit/screenshots/).
 
 ## Dispatcher merge mode gains `ask`: confirm, but the agent types the commands (2026-10-06, bw-xbqu)
 
@@ -353,13 +360,13 @@ Options considered: (a) switch the default to `auto` — rejected, it removes th
 checkpoint the user still wants, not just the typing; (b) have the dispatched session itself ask
 and then merge in the same run — rejected after checking `src/dispatch/verifyWorkspace.ts`'s
 trigger: verify only runs when the dispatcher sees that session's terminal end
-([Verify](../design/conventions.md#verify), "Trigger"), so a still-running session can never see
+([Verify](../../design/conventions.md#verify), "Trigger"), so a still-running session can never see
 `verify.passed` turn true for its own bead — asking mid-session and then trying to merge would
 just hit `merge-gate.js`'s deny every time, a real example of this found live when the user asked
 a long-running `/bw-dispatch` session to merge its own bead directly and it had to decline.
 
 Chose (c): a third mode, `ask`
-([docs/design/conventions.md#merge-mode](../design/conventions.md#merge-mode)). The dispatched
+([docs/design/conventions.md#merge-mode](../../design/conventions.md#merge-mode)). The dispatched
 session's contract is untouched — still `human`-shaped, never merges/closes/pushes itself. What
 changes is the human side of the handoff: a new project-local command,
 `/merge-bead <id>` (`.claude/commands/merge-bead.md`), lets any *attended* session (one the human
@@ -636,7 +643,7 @@ project, `~/.claude/hooks/lib/git-workspace.js` `ensureWorktreesIgnored()` appen
 **Question.** Beadweaver works on the author's machine partly because of the author's `~/.claude` (hooks, commands,
 `CLAUDE.md`, allow rules). What must a customer have, and what happens when their config conflicts?
 
-**Found.** Inventory, definition and evidence: [docs/design/clean-install.md](../design/clean-install.md). The dispatch
+**Found.** Inventory, definition and evidence: [docs/design/clean-install.md](../../design/clean-install.md). The dispatch
 path itself references nothing under `~/.claude/hooks` (grep in §2 of that page); the one shipped file that does is
 `.claude/commands/bw-plan-epic-draft.md:4,149-150` (`bd-id.js`). The real defect is the opposite direction: global
 config leaks into dispatched sessions. Observed on claude 2.1.293: user hooks fire in `claude -p` (SessionStart 1,
@@ -749,7 +756,7 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
   `plan-epic.md` and `ready-beads.md` (`ls ~/source/jastudy/.claude/commands`), which the install there must not
   silently overwrite.
 - **Plugin delivery rejected for now.** Plugin commands resolve under `--setting-sources project,local` (`--plugin-dir`,
-  [clean-install.md](../design/clean-install.md) §4 V9), but plugin *hooks* are untested there (clean-install.md
+  [clean-install.md](../../design/clean-install.md) §4 V9), but plugin *hooks* are untested there (clean-install.md
   conflict table, "plugin hooks scope: untested under isolation"), the marketplace path is machine-specific, and
   commands become namespaced (`/bwplug:cmd`). Revisit if bw-ymxw shows plugins work under dispatch.
 
@@ -796,7 +803,7 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
   `scripts/demo dispatch` with the kit firing. In a customer repo without the kit nothing fires, which is bw-jmec's
   clean-install goal.
 - **Restatements and consequences of the same placement**, each with its own rationale:
-  - [decisions.md](../decisions.md) standing reference: the "Process" summary ("agent-scope guards are global Claude
+  - [decisions.md](../../decisions.md) standing reference: the "Process" summary ("agent-scope guards are global Claude
     hooks") and the bw-wurv summary ("Dispatch conventions run as project-local hooks; global `~/.claude` hooks are
     untouched"). Both summarise decisions answered in this list (rows `:414-416`, bw-wurv point 3) and give no reason
     of their own. They are rewritten with the spec pages at the switchover (bw-rcxh.4), while the global install
@@ -846,12 +853,12 @@ enforced at stop" section of `~/.claude/CLAUDE.md` with its subsections. Built b
 4. **Copies drift.** A fix lands in `kit/` and reaches the other repos only when the installer runs again there.
    `--check` reports drift; nothing runs it automatically.
 
-**[docs/design/product.md](../design/product.md):53** ("the extension depends only on bead data, not on the author's global Claude Code hooks") holds with
+**[docs/design/product.md](../../design/product.md):53** ("the extension depends only on bead data, not on the author's global Claude Code hooks") holds with
 "global" dropped: the extension depends on bead data, not on the kit, which is the author's workflow. Grep check:
 `grep -rn "\.claude/kit\|\.claude/hooks" src --include=*.ts`, excluding `src/test`, matches only a comment
 (`src/dispatch/beadWorkspaces.ts:4`), which says the dispatcher uses the same worktree naming as the hooks. Without the
 kit, things degrade but nothing breaks. A manual claim gets no `dispatch-human`, so the dispatch views do not show
-the bead as Human-owned ([conventions.md](../design/conventions.md) state table, `dispatch-human` row). The Agent badge,
+the bead as Human-owned ([conventions.md](../../design/conventions.md) state table, `dispatch-human` row). The Agent badge,
 which reads `claude_session_id` (`src/views/issuesListModel.ts:38`, `src/dispatch/claudeSessions.ts:100`), shows
 nothing for that bead.
 
@@ -930,7 +937,7 @@ change is right.
 **Chosen.** Ship the measurement as one command, not a conclusion: `scripts/survival/`
 (`sleeper.js` as `sessionCommand`; `snapshot.js` with `survival:snapshot` / `survival:diff`; diff
 logic unit-tested) and the procedure plus results table in
-[lite-v0.md](../design/lite-v0.md#do-background-sessions-survive-a-reload-bw-pnct). The
+[lite-v0.md](../../design/lite-v0.md#do-background-sessions-survive-a-reload-bw-pnct). The
 real-window result was recorded on 2026-10-08 (VS Code 1.140.0, two background runs in bw-demo, rows in
 that table): **survives, verify never fires**, for both reload and full quit.
 
@@ -1063,7 +1070,7 @@ An audit of the store on 2026-10-08 found about 55 of 160 closed beads whose clo
 real-session check as NOT verified, mostly with nothing carrying it (bw-yuhg was even closed with its one check still
 "Remaining"). Those checks did not go away: they came back as attended runs the human drove one at a time, the
 single-threaded pattern that cost most of 2026-10-08 (bw-avqu, bw-jhqc, bw-jkfq). Rule ([verification.md
-§2](../verification.md#2-the-citation-requirement-every-bead-always)): a "not verified" line names a carrying bead or
+§2](../../verification.md#2-the-citation-requirement-every-bead-always)): a "not verified" line names a carrying bead or
 harness scenario, or says `accepted residual: <why>`. The backlog was triaged in bw-yvkc: settled-by-use checks
 accepted, risky ones moved to bw-qjzn as unattended harness scenarios. Not enforced by a hook: the close guard reads
 only branch reachability, and parsing free text for "not verified" would enforce wording, not ownership.
@@ -1112,7 +1119,7 @@ for a `-p` session); a stdout tail (bw-rdcs.18 covers sessions that die before w
 ## adopt() is pid-aware: a reload keeps the session, a quit does not (2026-10-08, bw-avdy)
 
 Reverses the bw-gjbv choice that `adopt()` reports every adopted `bead <id>` terminal as ended. Measured in a normal VS Code 1.141.0
-window with a probe extension and a sleeper (results table in [lite-v0.md](../design/lite-v0.md#session-persistence-across-reload-bw-bhmc3)):
+window with a probe extension and a sleeper (results table in [lite-v0.md](../../design/lite-v0.md#session-persistence-across-reload-bw-bhmc3)):
 after *Reload Window* the terminal's shell pid and its running process are unchanged; after a full quit the terminal returns with a
 new shell pid and the process is dead. The bw-gjbv test-electron result (neither survives) came from a fresh-profile harness and does
 not describe a normal window. Decision: `open()` records the terminal's `processId` in workspaceState (`beadweaver.shellPid.<id>`);
@@ -1287,7 +1294,7 @@ workspace or a fixed port), `scripts/demo-lock.test.js`.
 **Would reverse** the "`manual`, not `dontAsk`" choice of bw-pcvv ([above](#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv))
 and bw-qjxw.1: that choice keeps every action that is neither allowed nor denied an *ask* that reaches the human through
 `mcp__bw__approve`. **Status: superseded (see Resolution). Nothing in `src/` changed.** The evidence is in
-[clean-install.md section 4](../design/clean-install.md#auto-mode-evaluation-bw-dejk-2026-10-10).
+[clean-install.md section 4](../../design/clean-install.md#auto-mode-evaluation-bw-dejk-2026-10-10).
 
 **Question.** The human asked (2026-10-08) for "the same behavior as Auto mode" for dispatched sessions, because
 dispatched sessions were said to ask for routine commands. Harness runs of `claude -p --permission-mode auto
@@ -1770,7 +1777,7 @@ other installed repos) actually get the fix.
 **Built.** `scripts/clean-install/compare.js`, one adapter file per runner (`scripts/clean-install/runners/*.js`,
 `term`, `hidden-term`, `bg-p`, `bg`, `ext-panel`, a stub `sdk` for bw-fmrd), validated by a pure, tested interface
 (`matrix.js`, `matrix.test.js`, 10 tests, red-first). Full method, the fresh evidence gathered, and the per-cell
-reasons are in [clean-install.md §7](../design/clean-install.md#7-session-runner-comparison-bw-ucdc); this entry is
+reasons are in [clean-install.md §7](../../design/clean-install.md#7-session-runner-comparison-bw-ucdc); this entry is
 the decision summary.
 
 **Finding: `bg-p` (today's `sessionMode: 'background'`) is the best-evidenced row by a wide margin**, because it
@@ -1787,7 +1794,7 @@ non-interactively; `--bg` has no such exemption, and a live probe against a fres
 refused with "Workspace not trusted... run \`claude\` once and accept the trust prompt, then retry." Every bead
 worktree is a fresh directory, so `--bg` cannot launch a fresh dispatch non-interactively as things stand. The only
 non-interactive pre-trust mechanism found — writing into `~/.claude.json`'s own trust record — was not attempted: it
-is exactly the kind of edit [clean-install.md §5](../design/clean-install.md#5-conflict-policy-for-the-customers-global-config)
+is exactly the kind of edit [clean-install.md §5](../../design/clean-install.md#5-conflict-policy-for-the-customers-global-config)
 forbids without an explicit, per-action yes. Revisit if a future Claude Code version adds a non-interactive pre-trust
 flag for `--bg`.
 

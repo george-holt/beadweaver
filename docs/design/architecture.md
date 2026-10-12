@@ -1,8 +1,8 @@
 # Architecture
 
 [Spec index](index.md) · Rationale:
-[decisions/product.md](../decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g),
-[v2 adoption](../decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+[decisions/product.md](../decisions/archive/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g),
+[v2 adoption](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
 · Source: [v2 §Architecture](source/technical-design-v2.md#architecture)
 
 *(partly built: the extension skeleton ([package.json](../../package.json), [src/extension.ts](../../src/extension.ts)), the backend interface ([src/backend/types.ts](../../src/backend/types.ts)) and the `bd` adapter ([src/backend/bdBackend.ts](../../src/backend/bdBackend.ts)) exist, covering `list`, `show` and `ready` only. The Issues tree and Issues list views are built (see below). Lite launch, cap and takeover exist ([src/dispatch/launcher.ts](../../src/dispatch/launcher.ts)); verify is wired to session end (see conventions.md#verify); no stall or merge-watcher wiring beyond what is listed, no Gas City backend or pack exists.)*
@@ -35,7 +35,7 @@ Both backends read and write the same bead conventions ([conventions.md](convent
 extension picks Gas City when a city's supervisor is reachable, else lite, with a setting to
 force either *(not built)*. A **Gas Town** backend *(not built, `bw-n4c`)* sits beside them: first the Gastown pack on Gas City (the
 Gas City backend plus a pack-aware agent-naming layer, turn-key for pack users); a standalone-`gt` CLI adapter is
-deferred ([decision](../decisions/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)). The interface today ([src/backend/types.ts](../../src/backend/types.ts)) is read-only
+deferred ([decision](../decisions/archive/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)). The interface today ([src/backend/types.ts](../../src/backend/types.ts)) is read-only
 (`list`, `show`, `ready`); Lite v0 extends it with label/metadata writes and session control,
 from evidence as each feature lands.
 
@@ -65,16 +65,16 @@ for lite dispatch also live in this repo
   ([storageCollision.ts](../../src/backend/storageCollision.ts), wired at
   [extension.ts](../../src/extension.ts)) (see [The `bd` adapter](#the-bd-adapter)), and
   `ensureReady` ([storageProfile.ts](../../src/backend/storageProfile.ts), called from extension.ts) — a no-op except for a shared local server, which it starts via `bd dolt start`
-  when down; nothing stops it on editor close, by design (decisions/product.md#shared-server-lifecycle-ensureready-starts-a-down-server-nothing-stops-it-on-editor-close-2026-10-06-bw-gmdc).
+  when down; nothing stops it on editor close, by design (decisions/archive/product.md#shared-server-lifecycle-ensureready-starts-a-down-server-nothing-stops-it-on-editor-close-2026-10-06-bw-gmdc).
   Not built: the snapshot read-path strategy (`snapshotAuthority`). Shape and evidence:
   [spikes/dolt-storage-modes.md](../spikes/dolt-storage-modes.md#q5-proposed-adapter-storage-mode-shape-not-built).
 - **Protections have one owner each.** Which of global Claude hooks, project Claude config, the
   extension, bd config and the orchestrator owns a protection is fixed by the placement rule in
-  [decisions/process.md](../decisions/process.md#placement-rule-which-namespace-owns-which-protection-2026-10-07-bw-akka):
+  [decisions/process.md](../decisions/archive/process.md#placement-rule-which-namespace-owns-which-protection-2026-10-07-bw-akka):
   declare in the repo, enforce where the actor cannot edit, detect where both are visible. Topology
   is never declared in global bd config; detectors ask `bd` for the effective value.
   Which protections move to the pack under Gas City: [Lite to Gas City or Gas
-  Town](../decisions/process.md#lite-to-gas-city-or-gas-town).
+  Town](../decisions/archive/process.md#lite-to-gas-city-or-gas-town).
 
 ## The `bd` adapter
 
@@ -180,7 +180,7 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
   issues by priority then id. Empty groups are omitted.
 - Refresh: the title-bar command `beadweaver.refreshIssues`, and the watcher and shared read
   described under "One shared read" below (debounced; ignores the file-system footprint of its own
-  reads). Rationale and the measured facts: [decisions/product.md](../decisions/product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3).
+  reads). Rationale and the measured facts: [decisions/product.md](../decisions/archive/product.md#issues-tree-view-refresh-by-watching-beads-ignoring-our-own-reads-2026-10-02-bw-1vx3).
   Why the self-footprint matters (bw-1vx.3): `bd list`/`bd ready` themselves rewrite dolt `noms`
   files under `.beads/embeddeddolt/**` on every read, so a watcher that did not ignore its own
   reads would refresh forever; no single file signals every write either (`bd create`/`bd update`
@@ -224,7 +224,7 @@ answered from the snapshot, so the views still depend only on the backend interf
 [src/backend/snapshotFile.ts](../../src/backend/snapshotFile.ts) `SnapshotFileReader` serves `list` and
 `ready` from `.beads/<export.path>` (default `issues.jsonl`), which bd rewrites after each write when
 `export.auto` is on, at file-read cost (~1 ms) instead of a ~400 ms `bd` spawn. Reasoning and
-measurements: [decisions/product.md](../decisions/product.md#snapshot-file-reads-with-a-spawned-bd-fallback-2026-10-05-bw-kyww).
+measurements: [decisions/product.md](../decisions/archive/product.md#snapshot-file-reads-with-a-spawned-bd-fallback-2026-10-05-bw-kyww).
 
 - **Used only when `export.auto` is on** (`readExportConfig`, learned once per folder at activation).
   Otherwise an old manual export could be trusted. `bd config set` writes the tracked
@@ -384,7 +384,7 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   `#rank P<effective priority> title`, with the id and "↑ via X" in the description. The rank rules
   are the model's: epic order first by default (`beadweaver.ranking.epicMode`), then **effective
   priority**, **unblock count** (more first), **age** (older first), id
-  ([decision bw-1vx.4](../decisions/product.md#queue-ranks-on-graph-inputs-from-blocks-edges-age-from-created_at-2026-10-04-bw-1vx4)).
+  ([decision bw-1vx.4](../decisions/archive/product.md#queue-ranks-on-graph-inputs-from-blocks-edges-age-from-created_at-2026-10-04-bw-1vx4)).
   Ineligible beads are not listed; the old tab's ineligible half and "why this bead" line are gone with it.
   Why a bead with no blocker of its own can still be missing (bw-mmvr): real `bd ready` omits a bead
   whose open *parent* has an open `blocks` blocker, an undocumented bd semantic found against bd 1.3.1
@@ -471,7 +471,7 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
 - **Trust:** the host acts on a bead id only if it is in the model it last posted, and on an action only if
   the selected bead's column offered it. Selection is `DispatchStore.selectedBeadId`, so the trees and the
   panel select each other's beads. See the
-  [decision](../decisions/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7).
+  [decision](../decisions/archive/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7).
 - **Epic map (bw-bhmc.10).** A **Dispatch | Epic map** tab above the centre. `view.epicMap` (`EpicCard[]`) is built in
   `dispatchPanelModel.ts` from the model; the page only draws it and filters with `filterEpicCards`. Cross-epic
   edges are the model's unmet `blocks` edges between open beads of two different open epics. A card click

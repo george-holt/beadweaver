@@ -14,7 +14,7 @@ describes the product scope — Phase 0 must *support* local and remote services
 against them. Local-service and remote modes each bring a hazard the extension must handle
 (shared-server has no auto-start and a fixed port 3308; a prefix collision locks the *original*
 project out; the password env var applies to every spawn). Decision entry:
-[product.md](../decisions/product.md#storage-modes-the-snapshot-read-path-stands-the-not-a-server-scope-is-narrowed-2026-10-05-bw-gwze).
+[product.md](../decisions/archive/product.md#storage-modes-the-snapshot-read-path-stands-the-not-a-server-scope-is-narrowed-2026-10-05-bw-gwze).
 
 ## Method and environment
 
