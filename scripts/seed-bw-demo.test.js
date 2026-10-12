@@ -6,8 +6,12 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { seed, SEEDS, BD } = require('./seed-bw-demo.js');
+const { installKit } = require('./kit/install.js');
+
+const KIT_SOURCE_DIR = path.join(__dirname, '..', 'kit');
+const INSTALL_SCRIPT = path.join(__dirname, 'kit', 'install.js');
 
 function sh(cwd, cmd, args) {
   return execFileSync(cmd, args, { cwd, encoding: 'utf8' });
@@ -91,6 +95,40 @@ test('seed() will not reseed a workspace another live process holds the bw-demo 
   } finally {
     holder.kill();
     for (const [k, v] of [['BW_DEMO_LOCK_WAIT_MS', saved.wait], [ENV, saved.env]]) v === undefined ? delete process.env[k] : (process.env[k] = v);
+    cleanup(dir);
+  }
+});
+
+test('seed() reinstalls the kit after a reset would otherwise remove it (bw-jygb)', () => {
+  const dir = makeRepo();
+  try {
+    installKit(KIT_SOURCE_DIR, dir);
+    sh(dir, 'git', ['add', '-A']);
+    sh(dir, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'install kit']);
+    assert.ok(fs.existsSync(path.join(dir, '.claude', 'kit', 'VERSION')), 'kit present before the reseed');
+
+    seed(dir);
+
+    assert.ok(fs.existsSync(path.join(dir, '.claude', 'kit', 'VERSION')), 'kit survives a reseed');
+    const check = spawnSync(process.execPath, [INSTALL_SCRIPT, dir, '--check'], { encoding: 'utf8' });
+    assert.strictEqual(check.status, 0, check.stdout + check.stderr);
+    assert.strictEqual(sh(dir, 'git', ['status', '--porcelain', '--', '.claude']).trim(), '', 'kit reinstall is committed, not left dirty');
+
+    // Idempotent: a second reseed resets and reinstalls again without erroring or drifting.
+    seed(dir);
+    const check2 = spawnSync(process.execPath, [INSTALL_SCRIPT, dir, '--check'], { encoding: 'utf8' });
+    assert.strictEqual(check2.status, 0, check2.stdout + check2.stderr);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('seed() does not install the kit into a workspace that never had one', () => {
+  const dir = makeRepo();
+  try {
+    seed(dir);
+    assert.ok(!fs.existsSync(path.join(dir, '.claude', 'kit')), 'a plain demo workspace stays kit-free');
+  } finally {
     cleanup(dir);
   }
 });

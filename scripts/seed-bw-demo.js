@@ -12,8 +12,14 @@ const { execFileSync } = require('node:child_process');
 
 const { complexScenario } = require('./seed-bw-demo-complex.js');
 const { acquire } = require('./demo-lock.js');
+const { installKit } = require('./kit/install.js');
 
 const BASELINE_TAG = 'seed-baseline';
+const KIT_DIR = path.join(__dirname, '..', 'kit');
+// installKit only seeds `decisions`/`components` in config.json; these two keys are this workspace's
+// own choice (bw-rcxh.5), so a reinstall has to set them again itself.
+const KIT_CONFIG_EXTRA = { idFormat: 'bw', dispatchHumanLabel: true };
+const KIT_GIT_ID = ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost'];
 
 // Fixed ids so docs/testing.md can name them. Each key is what the bead demonstrates.
 const SEEDS = [
@@ -89,7 +95,35 @@ function assertDemoWorkspace(target) {
   if (!ok) throw new Error(`${target} is not a bw-demo beads workspace (bd prefix \`demo\`); refusing to reset it`);
 }
 
+function hasKit(target) {
+  return fs.existsSync(path.join(target, '.claude', 'kit', 'VERSION'));
+}
+
+// A reseed's `git reset --hard` to seed-baseline removes any kit commit layered on top of it (the
+// tag predates the kit install, bw-jygb). If the kit was there before the reset, put it back and
+// commit it as its own fixed commit rather than baking it into seed-baseline itself or leaving it
+// uncommitted: the tag keeps meaning "just the demo app" for the automated runs that build fresh
+// from scripts/demo/fixture/ and install the kit into it themselves, unaffected either way
+// (docs/testing.md, "bw-demo carries the kit").
+function reinstallKit(target) {
+  const drift = installKit(KIT_DIR, target);
+  const configFile = path.join(target, '.claude', 'kit', 'config.json');
+  const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  let configChanged = false;
+  for (const [k, v] of Object.entries(KIT_CONFIG_EXTRA)) {
+    if (config[k] !== v) { config[k] = v; configChanged = true; }
+  }
+  if (configChanged) {
+    fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+    if (!drift.includes('.claude/kit/config.json')) drift.push('.claude/kit/config.json');
+  }
+  if (!drift.length) return;
+  git(target, 'add', ...drift);
+  git(target, ...KIT_GIT_ID, 'commit', '-q', '-m', 'Reinstall the kit after reseed');
+}
+
 function resetCode(target) {
+  const hadKit = hasKit(target);
   const tags = git(target, 'tag', '--list', BASELINE_TAG).trim();
   if (!tags) git(target, 'tag', BASELINE_TAG);
   // Remove bead worktrees first, or their branches cannot be deleted.
@@ -103,6 +137,7 @@ function resetCode(target) {
     git(target, 'branch', '-D', b);
   }
   git(target, 'reset', '--hard', '-q', BASELINE_TAG);
+  if (hadKit) reinstallKit(target);
 }
 
 // git reset --hard leaves untracked files alone, so a workspace settings file from another test (the survival
