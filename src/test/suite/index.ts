@@ -35,15 +35,25 @@ export async function run(): Promise<void> {
   }
   const unitRoot = __dirname;
   const integrationRoot = path.resolve(__dirname, '../integration');
-  const roots = [...(tier !== 'integration' ? [unitRoot] : []), ...(tier !== 'unit' ? [integrationRoot] : [])];
+  // bw-qhru.5: contract suites (src/test/contracts) run one set of assertions against a fake and against the real
+  // adapter. The *.fake.test.js files run in the unit tier; the integration tier runs the whole folder, so
+  // `BW_TEST_GREP=contract npm run test:integration` covers fake and real. *.real.test.js is never unit.
+  const contractsRoot = path.resolve(__dirname, '../contracts');
+  const roots: { root: string; accept(file: string): boolean }[] = [
+    ...(tier !== 'integration' ? [{ root: unitRoot, accept: () => true }, { root: contractsRoot, accept: (f: string) => f.endsWith('.fake.test.js') }] : []),
+    ...(tier !== 'unit' ? [{ root: integrationRoot, accept: () => true }, { root: contractsRoot, accept: () => true }] : []),
+  ];
   // Installed before any test file loads, so modules that import child_process get the guarded functions.
   const guard = installProcessGuard();
   guard.setActive(true);
-  for (const testsRoot of roots) {
+  const added = new Set<string>();
+  for (const { root: testsRoot, accept } of roots) {
     if (!fs.existsSync(testsRoot)) continue;
     for (const file of fs.readdirSync(testsRoot, { recursive: true }) as string[]) {
-      if (file.endsWith('.test.js')) {
-        mocha.addFile(path.resolve(testsRoot, file));
+      const full = path.resolve(testsRoot, file);
+      if (file.endsWith('.test.js') && accept(file) && !added.has(full)) {
+        added.add(full);
+        mocha.addFile(full);
       }
     }
   }
@@ -54,7 +64,7 @@ export async function run(): Promise<void> {
       else resolve();
     });
     // Mocha sets suite.file on every suite but the root. Suites run one at a time, so the flag follows them.
-    const isIntegration = (file: string): boolean => path.resolve(file).startsWith(integrationRoot + path.sep);
+    const isIntegration = (file: string): boolean => path.resolve(file).startsWith(integrationRoot + path.sep) || file.endsWith('.real.test.js');
     runner.on('suite', (suite) => {
       if (suite.file) guard.setActive(!isIntegration(suite.file));
     });

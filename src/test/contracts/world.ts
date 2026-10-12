@@ -1,0 +1,43 @@
+import { QueueGit } from '../../dispatch/mergeQueue';
+
+/**
+ * A repository to run the QueueGit contract against (bw-qhru.5): `main` with an `origin`, bead branches each in
+ * its own worktree. Two implementations exist, the real one over scratch git (contracts/realWorld.ts) and the
+ * in-memory one (fakes/fakeRepo.ts); the contract suite (queueGit.contract.ts) holds both to the same assertions.
+ */
+export interface ContractWorld {
+  /** The adapter under test. */
+  readonly git: QueueGit;
+  /** A bead branch with one commit adding `file`, pushed to origin, checked out in its own worktree. */
+  makeBead(id: string, file: string, content?: string): { branch: string; dir: string };
+  /** A new commit on main, local and origin. */
+  commitMain(file: string, content?: string): string;
+  mainSha(): string;
+  originMainSha(): string;
+  /** Number of commits reachable from main. */
+  mainCommitCount(): number;
+  parentCount(commit: string): number;
+  parentOf(commit: string): string;
+  commitMessage(commit: string): string;
+  branchTip(branch: string): string;
+  /** `file` as committed on local main, undefined when absent. */
+  mainFile(file: string): string | undefined;
+  /** `file` in the main checkout's working tree, undefined when absent. */
+  checkoutFile(file: string): string | undefined;
+  localBranchExists(branch: string): boolean;
+  remoteBranchExists(branch: string): boolean;
+  /** The worktree folder exists on disk. */
+  folderExists(dir: string): boolean;
+  /** An untracked file appears in the worktree. */
+  makeUntracked(dir: string, file: string): void;
+  /** The worktree is removed behind the adapter's back (as if `git worktree remove` ran elsewhere). */
+  dropWorktree(dir: string): void;
+  /** What a locked file leaves on Windows: git forgot the worktree, its files remain on disk (bw-ezvg). */
+  orphan(dir: string): void;
+  /** An untracked file in the main checkout; `strayExists` reads it back. */
+  makeStray(file: string): void;
+  strayExists(file: string): boolean;
+  /** From now on origin refuses pushes to main. */
+  rejectPushesToMain(): void;
+  dispose(): void;
+}

@@ -1,0 +1,239 @@
+import { Issue } from '../../backend/types';
+import { LandResult, QueueGit } from '../../dispatch/mergeQueue';
+import { ChangedFile, VerifyWorkspace } from '../../dispatch/verify';
+import { ContractWorld } from '../contracts/world';
+
+/**
+ * An in-memory repository for the merge queue's unit tests (bw-qhru.5): `main`, an `origin`, bead branches in
+ * worktrees. It implements QueueGit and, as a ContractWorld, is held to the same assertions as the real git
+ * adapter by contracts/queueGit.contract.ts: anything this class does that real git does not is a failing
+ * contract test, not a silent lie in a queue test.
+ *
+ * Model: each commit is a full snapshot of the files plus its parents; a squash is a per-file three-way merge
+ * against the merge base. Only what the queue relies on is modelled.
+ */
+
+interface Commit {
+  parents: string[];
+  files: Map<string, string>;
+  message: string;
+}
+
+interface Worktree {
+  branch: string;
+  /** False for an orphan: git forgot the worktree (no `.git` link), the folder and its files remain. */
+  linked: boolean;
+  untracked: Set<string>;
+}
+
+/** Decides a verify command's exit code from the files the check would see. Default: pass, fail, absent:<file>. */
+export type CommandRunner = (command: string, files: ReadonlyMap<string, string>) => number;
+
+const defaultRunner: CommandRunner = (command, files) => {
+  if (command === 'pass') return 0;
+  if (command === 'fail') return 1;
+  if (command.startsWith('absent:')) return files.has(command.slice('absent:'.length)) ? 1 : 0;
+  throw new Error(`FakeRepo: no meaning for check command "${command}"`);
+};
+
+export class FakeRepo implements ContractWorld {
+  /** How the fake workspace runs a check command; tests may replace it. */
+  runner: CommandRunner = defaultRunner;
+
+  private readonly commits = new Map<string, Commit>();
+  private serial = 0;
+  private main: string;
+  private origin: string;
+  private readonly branches = new Map<string, string>();
+  private readonly remoteBranches = new Map<string, string>();
+  private readonly worktrees = new Map<string, Worktree>();
+  private readonly folders = new Set<string>();
+  private readonly strays = new Set<string>();
+  private pushesRejected = false;
+
+  constructor() {
+    this.main = this.commit([], new Map([['root', 'root']]), 'add root');
+    this.origin = this.main;
+  }
+
+  // --- the adapter under test ---------------------------------------------------------------------------
+
+  readonly git: QueueGit = {
+    land: async (branch, message): Promise<LandResult> => {
+      const tip = this.branches.get(branch);
+      if (tip === undefined) {
+        return { ok: false, reason: `squash of ${branch} onto main failed: unknown branch` };
+      }
+      const merged = this.threeWay(tip, this.main);
+      if (merged.conflicts.length > 0) {
+        return { ok: false, reason: `squash of ${branch} onto main failed: merge conflict in ${merged.conflicts.join(', ')}` };
+      }
+      if (sameFiles(merged.files, this.files(this.main))) {
+        return { ok: false, reason: `${branch} adds nothing to main` };
+      }
+      if (this.pushesRejected) {
+        return { ok: false, reason: 'push of main failed: remote rejected (pre-receive hook declined)' };
+      }
+      const commit = this.commit([this.main], merged.files, message);
+      this.origin = commit;
+      this.main = commit;
+      return { ok: true, commit };
+    },
+
+    isOnMain: async (commit) => this.ancestors(this.main).has(commit),
+
+    worktreeDirty: async (dir) => {
+      const w = this.worktrees.get(dir);
+      return this.folders.has(dir) && w !== undefined && w.linked && w.untracked.size > 0;
+    },
+
+    removeWorktree: async (dir) => {
+      this.folders.delete(dir);
+      this.worktrees.delete(dir);
+    },
+
+    removeBranch: async (branch) => {
+      this.branches.delete(branch);
+      this.remoteBranches.delete(branch);
+    },
+  };
+
+  // --- the merge queue's view of a bead's checkout ----------------------------------------------------------
+
+  /** The VerifyWorkspace for a bead (what `workspaceFor` returns): the checks see main with the branch's work on top. */
+  workspaceFor = (issue: Issue): VerifyWorkspace | undefined => {
+    const w = this.worktrees.get(String(issue.metadata?.git_worktree_path));
+    const tip = w ? this.branches.get(w.branch) : undefined;
+    if (!w || tip === undefined) return undefined;
+    const base = this.mergeBase(tip, this.main);
+    const changed = (): { path: string; status: ChangedFile['status'] }[] => {
+      const baseFiles = this.files(base);
+      const tipFiles = this.files(tip);
+      return [...new Set([...baseFiles.keys(), ...tipFiles.keys()])]
+        .filter((f) => baseFiles.get(f) !== tipFiles.get(f))
+        .map((f) => ({ path: f, status: !tipFiles.has(f) ? 'deleted' : !baseFiles.has(f) ? 'added' : 'modified' }));
+    };
+    return {
+      changedFiles: async () => changed(),
+      addedLines: async () =>
+        changed()
+          .filter((c) => c.status !== 'deleted')
+          .flatMap((c) => (this.files(tip).get(c.path) ?? '').split('\n').map((text) => ({ path: c.path, text }))),
+      run: async (command) => ({ exitCode: this.runner(command, this.threeWay(tip, this.main).files), output: '' }),
+    };
+  };
+
+  // --- ContractWorld: building and reading the repository ------------------------------------------------------
+
+  makeBead(id: string, file: string, content = file): { branch: string; dir: string } {
+    const branch = `bead/${id}`;
+    const dir = `/fake/repo/.beads/worktrees/${id}`;
+    const files = new Map(this.files(this.main)).set(file, content);
+    const tip = this.commit([this.main], files, `add ${file}`);
+    this.branches.set(branch, tip);
+    this.remoteBranches.set(branch, tip);
+    this.worktrees.set(dir, { branch, linked: true, untracked: new Set() });
+    this.folders.add(dir);
+    return { branch, dir };
+  }
+
+  commitMain(file: string, content = file): string {
+    this.main = this.commit([this.main], new Map(this.files(this.main)).set(file, content), `add ${file}`);
+    this.origin = this.main;
+    return this.main;
+  }
+
+  mainSha = (): string => this.main;
+  originMainSha = (): string => this.origin;
+  mainCommitCount = (): number => this.ancestors(this.main).size;
+  parentCount = (commit: string): number => this.get(commit).parents.length;
+  parentOf = (commit: string): string => this.get(commit).parents[0];
+  commitMessage = (commit: string): string => this.get(commit).message;
+  branchTip = (branch: string): string => this.branches.get(branch) ?? '';
+  mainFile = (file: string): string | undefined => this.files(this.main).get(file);
+  checkoutFile = (file: string): string | undefined => this.files(this.main).get(file) ?? (this.strays.has(file) ? 'untracked in the main checkout' : undefined);
+  localBranchExists = (branch: string): boolean => this.branches.has(branch);
+  remoteBranchExists = (branch: string): boolean => this.remoteBranches.has(branch);
+  folderExists = (dir: string): boolean => this.folders.has(dir);
+  makeUntracked = (dir: string, file: string): void => void this.worktrees.get(dir)?.untracked.add(file);
+  dropWorktree = (dir: string): void => {
+    this.folders.delete(dir);
+    this.worktrees.delete(dir);
+  };
+  orphan = (dir: string): void => {
+    const w = this.worktrees.get(dir);
+    if (w) w.linked = false;
+  };
+  makeStray = (file: string): void => void this.strays.add(file);
+  strayExists = (file: string): boolean => this.strays.has(file);
+  rejectPushesToMain = (): void => {
+    this.pushesRejected = true;
+  };
+
+  dispose(): void {
+    // nothing to release: all state is in memory
+  }
+
+  // --- the model ------------------------------------------------------------------------------------------------
+
+  private commit(parents: string[], files: Map<string, string>, message: string): string {
+    const sha = String(++this.serial).padStart(40, '0');
+    this.commits.set(sha, { parents, files, message });
+    return sha;
+  }
+
+  private get(sha: string): Commit {
+    const c = this.commits.get(sha);
+    if (!c) throw new Error(`FakeRepo: unknown commit ${sha}`);
+    return c;
+  }
+
+  private files(sha: string): Map<string, string> {
+    return this.get(sha).files;
+  }
+
+  /** `sha` and everything it reaches. */
+  private ancestors(sha: string): Set<string> {
+    const seen = new Set<string>();
+    const stack = [sha];
+    while (stack.length > 0) {
+      const next = stack.pop() as string;
+      if (!seen.has(next)) {
+        seen.add(next);
+        stack.push(...this.get(next).parents);
+      }
+    }
+    return seen;
+  }
+
+  private mergeBase(a: string, b: string): string {
+    const reachable = this.ancestors(b);
+    for (let sha = a; ; sha = this.get(sha).parents[0]) {
+      if (reachable.has(sha)) return sha;
+    }
+  }
+
+  /** What squashing `tip` onto `onto` yields, per file against their merge base; a file both sides changed differently conflicts. */
+  private threeWay(tip: string, onto: string): { files: Map<string, string>; conflicts: string[] } {
+    const base = this.files(this.mergeBase(tip, onto));
+    const theirs = this.files(tip);
+    const ours = this.files(onto);
+    const files = new Map(ours);
+    const conflicts: string[] = [];
+    for (const f of new Set([...base.keys(), ...theirs.keys()])) {
+      if (base.get(f) === theirs.get(f)) continue; // the branch did not touch it
+      if (ours.get(f) !== base.get(f) && ours.get(f) !== theirs.get(f)) {
+        conflicts.push(f);
+      } else if (theirs.has(f)) {
+        files.set(f, theirs.get(f) as string);
+      } else {
+        files.delete(f);
+      }
+    }
+    return { files, conflicts };
+  }
+}
+
+function sameFiles(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
+  return a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
+}

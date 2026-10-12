@@ -4,8 +4,8 @@
 
 | Tier | Command | May start processes | Needs |
 |---|---|---|---|
-| unit | `npm test` (extension-host mocha, the files under `src/test/suite/`) | no: `child_process` throws | VS Code (downloaded); file system and temp folders are fine |
-| integration | `npm run test:integration` (the files in `src/test/integration/`) | yes: real git, real bd, the shell runner, the permission server | VS Code (downloaded), git, bd |
+| unit | `npm test` (extension-host mocha, the files under `src/test/suite/`, plus the `*.fake.test.ts` files in `src/test/contracts/`) | no: `child_process` throws | VS Code (downloaded); file system and temp folders are fine |
+| integration | `npm run test:integration` (the files in `src/test/integration/`, plus every test file in `src/test/contracts/`) | yes: real git, real bd, the shell runner, the permission server | VS Code (downloaded), git, bd |
 | unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers) | per file, as above | as above |
 | script and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 20 files) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
@@ -27,8 +27,33 @@ tier". Where a suite is moved is therefore decided by running the unit tier, not
 beadWorkspaces, events, handoffShipping, mergeBatch, mergeGit, mergeQueue, permissionServer, processRunner, verifyWorkspace). Two of them
 (bdBackendRealBd, events) probed `bd --version` inside a try/catch and would have skipped silently with the guard on, so a file that
 swallows the error can hide from the guard: if a unit suite begins skipping, check that. Unit tests may still use the file system. Whole
-files were moved, so `events` and `verifyWorkspace` carry pure suites in the integration tier until they are split (bw-qhru.5 moves logic
-suites onto fakes).
+files were moved, so `events` and `verifyWorkspace` carry pure suites in the integration tier until they are split (the pure ones, 'bead
+events' and 'verifyFinishedSession', are fast, so bw-qhru.5 left them).
+
+## Fakes and contract tests
+
+Logic that depends on an interface is tested against an in-memory fake in the unit tier; the fake is kept honest by a **contract suite**
+that runs the same assertions against the fake and against the real adapter. Fakes live in `src/test/fakes/`, contract suites in
+`src/test/contracts/`:
+
+- `world.ts` is the interface a contract is written against (build a repository, read it back); `queueGit.contract.ts` holds the QueueGit
+  scenarios as data and registers them for a given world.
+- `queueGit.fake.test.ts` runs them against `fakes/fakeRepo.ts` (unit tier, under the process guard); `queueGit.real.test.ts` runs them
+  against `gitQueueGit` over a scratch repo and a bare origin (`realWorld.ts`, integration tier). `BW_TEST_GREP='QueueGit contract' npm run test:integration` runs both.
+- `queueGitDrift.fake.test.ts` breaks one behaviour of the fake at a time and requires the named scenario to fail, so the contract is itself tested.
+- The merge queue's logic suite is `src/test/suite/dispatch/mergeQueue.test.ts` (FakeRepo + `fakes/memoryBackend.ts`); one end-to-end run over real
+  git stays in `src/test/integration/mergeQueue.test.ts`.
+
+To add a behaviour the queue relies on: add a scenario to the contract, watch it fail on the fake (or pass on real git first), make the fake match.
+Selection by file name: `*.fake.test.js` in the contracts folder is unit, `*.real.test.js` is never unit (see `src/test/suite/index.ts`).
+
+### Why
+
+MergeQueue's suite took 41-47 s because every queue-logic test (ordering, review gate, stuck reasons, cleanup retries) built a scratch repo
+with a bare origin and ran real git, although the queue only sees the `QueueGit` interface. Moved to a fake it runs in about 1 s. A fake
+alone would let queue tests pass against behaviour git does not have, so the contract suite pins what the queue relies on (a squash is one
+parent, a conflict or rejected push moves nothing, orphaned worktree folders read clean) to real git. What the contract does not model, the fake
+does not claim: reflogs, merge commits and rebase belong to `gitMergeGit` and the verify workspace, which keep their real-git suites.
 
 ## Sealed-off test environment
 

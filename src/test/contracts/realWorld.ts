@@ -1,0 +1,100 @@
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { gitQueueGit } from '../../dispatch/mergeGit';
+import { ContractWorld } from './world';
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+}
+
+/** git writes object files read-only; on Windows rmSync (even with force) fails EPERM on them in the extension host. */
+function removeTree(dir: string): void {
+  const clear = (d: string): void => {
+    for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, entry.name);
+      if (entry.isDirectory()) {
+        clear(full);
+      } else {
+        fs.chmodSync(full, 0o666);
+      }
+    }
+  };
+  clear(dir);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+function commitIn(cwd: string, file: string, content: string): string {
+  fs.writeFileSync(path.join(cwd, file), content);
+  git(cwd, 'add', file);
+  git(cwd, 'commit', '-q', '-m', `add ${file}`);
+  return git(cwd, 'rev-parse', 'HEAD');
+}
+
+/** The scratch repo: `main` with a local bare `origin`; bead worktrees live in .beads/worktrees like the launcher's. */
+export function realWorld(): ContractWorld {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-contract-'));
+  const origin = path.join(root, 'origin.git');
+  const repo = path.join(root, 'repo');
+  git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+  git(root, 'init', '-q', '-b', 'main', repo);
+  git(repo, 'config', 'user.name', 'T');
+  git(repo, 'config', 'user.email', 't@example.com');
+  git(repo, 'config', 'commit.gpgsign', 'false');
+  git(repo, 'remote', 'add', 'origin', origin);
+  commitIn(repo, 'root', 'root');
+  git(repo, 'push', '-q', '-u', 'origin', 'main');
+  // the launcher's worktrees are untracked files of the main checkout
+  fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+
+  const show = (file: string): string | undefined => {
+    try {
+      return execFileSync('git', ['show', `main:${file}`], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      return undefined;
+    }
+  };
+  const read = (file: string): string | undefined => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined);
+
+  return {
+    git: gitQueueGit(repo),
+    makeBead(id, file, content = file) {
+      const dir = path.join(repo, '.beads', 'worktrees', id);
+      git(repo, 'worktree', 'add', '-q', '-b', `bead/${id}`, dir, 'main');
+      commitIn(dir, file, content);
+      git(dir, 'push', '-q', '-u', 'origin', `bead/${id}`);
+      return { branch: `bead/${id}`, dir };
+    },
+    commitMain(file, content = file) {
+      const sha = commitIn(repo, file, content);
+      git(repo, 'push', '-q', 'origin', 'main');
+      return sha;
+    },
+    mainSha: () => git(repo, 'rev-parse', 'main'),
+    originMainSha: () => git(origin, 'rev-parse', 'main'),
+    mainCommitCount: () => Number(git(repo, 'rev-list', '--count', 'main')),
+    parentCount: (commit) => git(repo, 'rev-list', '--parents', '-n1', commit).split(' ').length - 1,
+    parentOf: (commit) => git(repo, 'rev-parse', `${commit}^`),
+    commitMessage: (commit) => git(repo, 'log', '-1', '--format=%B', commit),
+    branchTip: (branch) => git(repo, 'rev-parse', branch),
+    mainFile: show,
+    checkoutFile: (file) => read(path.join(repo, file)),
+    localBranchExists: (branch) => git(repo, 'branch', '--list', branch) !== '',
+    remoteBranchExists: (branch) => git(origin, 'branch', '--list', branch) !== '',
+    folderExists: (dir) => fs.existsSync(dir),
+    makeUntracked: (dir, file) => fs.writeFileSync(path.join(dir, file), 'x'),
+    dropWorktree: (dir) => void git(repo, 'worktree', 'remove', '--force', dir),
+    orphan(dir) {
+      fs.rmSync(path.join(dir, '.git'));
+      git(repo, 'worktree', 'prune');
+    },
+    makeStray: (file) => fs.writeFileSync(path.join(repo, file), 'untracked in the main checkout'),
+    strayExists: (file) => fs.existsSync(path.join(repo, file)),
+    rejectPushesToMain() {
+      const hook = path.join(origin, 'hooks', 'pre-receive');
+      fs.writeFileSync(hook, '#!/bin/sh\nwhile read old new ref; do [ "$ref" = refs/heads/main ] && exit 1; done\nexit 0\n', { mode: 0o755 });
+    },
+    dispose: () => removeTree(root),
+  };
+}

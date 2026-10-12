@@ -1,0 +1,163 @@
+import * as assert from 'assert';
+import { ContractWorld } from './world';
+
+/**
+ * The QueueGit contract (bw-qhru.5): what the merge queue is entitled to expect of its git side. Run against the
+ * real adapter (integration tier) and against the in-memory fake (unit tier), so a fake that drifts from git fails
+ * here instead of letting queue tests pass against behaviour git does not have.
+ */
+export interface ContractScenario {
+  title: string;
+  run(w: ContractWorld): Promise<void>;
+}
+
+export function queueGitContract(label: string, makeWorld: () => ContractWorld): void {
+  suite(`QueueGit contract: ${label}`, function () {
+    this.timeout(60000); // the real adapter shells out to git
+    for (const scenario of queueGitScenarios) {
+      test(scenario.title, async () => {
+        const w = makeWorld();
+        try {
+          await scenario.run(w);
+        } finally {
+          w.dispose();
+        }
+      });
+    }
+  });
+}
+
+/** The scenarios as data, so a test can also run them against a deliberately broken fake (queueGitDrift.fake.test.ts). */
+export const queueGitScenarios: ContractScenario[] = [
+  {
+    title: 'land squashes the branch into one commit on main with the message, pushes it and moves local main',
+    run: async (w) => {
+      const before = w.mainCommitCount();
+      const { branch } = w.makeBead('bw-a', 'a.txt', 'alpha');
+      const r = await w.git.land(branch, 'Title (bw-a)\n\nSummary');
+      assert.ok(r.ok);
+      assert.strictEqual(r.commit, w.mainSha());
+      assert.strictEqual(w.originMainSha(), r.commit, 'pushed');
+      assert.strictEqual(w.mainCommitCount(), before + 1);
+      assert.strictEqual(w.parentCount(r.commit), 1, 'a squash commit has one parent');
+      assert.match(w.commitMessage(r.commit), /Title \(bw-a\)[\s\S]*Summary/);
+      assert.strictEqual(w.mainFile('a.txt'), 'alpha');
+      assert.strictEqual(w.checkoutFile('a.txt'), 'alpha', 'the main checkout followed');
+      assert.strictEqual(await w.git.isOnMain(r.commit), true);
+    },
+  },
+  {
+    title: 'land puts the work on top of the current main',
+    run: async (w) => {
+      const first = w.makeBead('bw-1', 'one.txt');
+      const second = w.makeBead('bw-2', 'two.txt');
+      const r1 = await w.git.land(first.branch, 'one');
+      const r2 = await w.git.land(second.branch, 'two');
+      assert.ok(r1.ok && r2.ok);
+      assert.strictEqual(w.parentOf(r2.commit), r1.commit);
+      assert.ok(w.mainFile('one.txt') !== undefined && w.mainFile('two.txt') !== undefined);
+    },
+  },
+  {
+    title: 'land of a branch that conflicts with main is ok:false naming the conflict and moves nothing',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-c', 'root', 'branch edit');
+      w.commitMain('root', 'main edit');
+      const before = w.mainSha();
+      const r = await w.git.land(branch, 'x');
+      assert.strictEqual(r.ok, false);
+      assert.match((r as { reason: string }).reason, /conflict/);
+      assert.strictEqual(w.mainSha(), before);
+      assert.strictEqual(w.originMainSha(), before);
+      assert.strictEqual(w.mainFile('root'), 'main edit');
+    },
+  },
+  {
+    title: 'land of a branch that adds nothing to main is ok:false and moves nothing',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-n', 'n.txt');
+      const first = await w.git.land(branch, 'once');
+      assert.ok(first.ok);
+      const before = w.mainSha();
+      const again = await w.git.land(branch, 'twice');
+      assert.strictEqual(again.ok, false);
+      assert.match((again as { reason: string }).reason, /adds nothing/);
+      assert.strictEqual(w.mainSha(), before);
+    },
+  },
+  {
+    title: 'land when origin rejects the push is ok:false naming the push and leaves local and remote main alone',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-p', 'p.txt');
+      w.rejectPushesToMain();
+      const before = w.mainSha();
+      const r = await w.git.land(branch, 'x');
+      assert.strictEqual(r.ok, false);
+      assert.match((r as { reason: string }).reason, /push/);
+      assert.strictEqual(w.mainSha(), before);
+      assert.strictEqual(w.originMainSha(), before);
+      assert.strictEqual(w.mainFile('p.txt'), undefined);
+      assert.strictEqual(w.checkoutFile('p.txt'), undefined);
+    },
+  },
+  {
+    title: 'isOnMain: true for a commit on main, false for a branch commit not landed and for an unknown commit',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-o', 'o.txt');
+      assert.strictEqual(await w.git.isOnMain(w.mainSha()), true);
+      assert.strictEqual(await w.git.isOnMain(w.branchTip(branch)), false);
+      assert.strictEqual(await w.git.isOnMain('deadbeefdeadbeefdeadbeefdeadbeefdeadbeef'), false);
+    },
+  },
+  {
+    title: 'worktreeDirty: false when clean, true with an untracked file, false when the folder is gone',
+    run: async (w) => {
+      const { dir } = w.makeBead('bw-d', 'd.txt');
+      assert.strictEqual(await w.git.worktreeDirty(dir), false);
+      w.makeUntracked(dir, 'scratch.txt');
+      assert.strictEqual(await w.git.worktreeDirty(dir), true);
+      await w.git.removeWorktree(dir);
+      assert.strictEqual(await w.git.worktreeDirty(dir), false);
+    },
+  },
+  {
+    title: 'removeWorktree removes the folder, even a dirty one, and is fine when it is already gone',
+    run: async (w) => {
+      const { dir } = w.makeBead('bw-w', 'w.txt');
+      w.makeUntracked(dir, 'scratch.txt');
+      await w.git.removeWorktree(dir);
+      assert.strictEqual(w.folderExists(dir), false);
+      await w.git.removeWorktree(dir);
+      const other = w.makeBead('bw-x', 'x.txt');
+      w.dropWorktree(other.dir);
+      await w.git.removeWorktree(other.dir);
+      assert.strictEqual(w.folderExists(other.dir), false);
+    },
+  },
+  {
+    title: 'an orphaned folder (git forgot the worktree) reads clean and is removed, the main checkout untouched (bw-ezvg)',
+    run: async (w) => {
+      const { dir } = w.makeBead('bw-h', 'h.txt');
+      w.orphan(dir);
+      w.makeStray('stray.txt');
+      assert.strictEqual(w.folderExists(dir), true);
+      assert.strictEqual(await w.git.worktreeDirty(dir), false);
+      await w.git.removeWorktree(dir);
+      assert.strictEqual(w.folderExists(dir), false);
+      assert.strictEqual(w.strayExists('stray.txt'), true);
+    },
+  },
+  {
+    title: 'removeBranch deletes the branch locally and on origin, and absent branches are fine',
+    run: async (w) => {
+      const { branch, dir } = w.makeBead('bw-b', 'b.txt');
+      assert.ok(w.localBranchExists(branch) && w.remoteBranchExists(branch));
+      await w.git.removeWorktree(dir);
+      await w.git.removeBranch(branch);
+      assert.strictEqual(w.localBranchExists(branch), false);
+      assert.strictEqual(w.remoteBranchExists(branch), false);
+      await w.git.removeBranch(branch);
+      await w.git.removeBranch('bead/never-existed');
+    },
+  },
+];
