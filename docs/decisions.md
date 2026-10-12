@@ -1,107 +1,368 @@
 # Decisions
 
-Why things are the way they are, including paths considered and rejected. The
-rationale is the point — a decision without its reason gets helpfully "fixed"
-later.
+Why things are the way they are, including paths considered and rejected. The rationale is the
+point — a decision without its reason gets helpfully "fixed" later.
 
-This file is the **standing reference**: the few decisions that shape
-everything else, stated briefly, each linking to the dated entry that records
-how it was reached. It changes rarely. Nothing here is settled forever;
-question it when it stops making sense, but read the linked rationale before
-reversing anything.
+A **central decision** here is one that meets all three: it binds future work, it has a reason
+not recoverable from the code or the spec, and a capable agent without the reason would plausibly
+undo it. Local rationale and findings that are expensive to rediscover but don't bind anyone live
+in the matching [docs/design/](design/index.md) page's own "Why"; how a bead did its work lives in
+its close reason. The full test, the three Kinds below, and the entry format are in
+`.claude/kit/DECISIONS.md`.
 
-What the extension *is* — the spec — lives in [docs/design/](design/index.md).
-This file records *why*.
+What the extension *is* — the spec — lives in [docs/design/](design/index.md). This file records
+*why*.
 
-## Product
+Entries are grouped by **Kind**. Question any of them when they stop making sense, but read the
+rationale before reversing anything.
 
-**The v2 technical design governs.** Beadweaver is a dispatcher: a VS Code
-cockpit plus a Gas City pack, over a *lite* (beads-only) backend and a *Gas
-City* backend that share one set of bead conventions. The first release is
-Lite v0 on Windows. Merge mode is `human` (default), `auto`, or `ask` (the
-dispatched session never merges either way; `ask` just lets an attended
-session type the commands for you after an explicit yes). —
-[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv),
-[process.md](decisions/process.md#dispatcher-merge-mode-gains-ask-confirm-but-the-agent-types-the-commands-2026-10-06-bw-xbqu)
+## Contract
 
-**Beads users broadly is a lower-priority audience, not dropped.** Onboarding
-for strangers and the generic `bd` UI follow the dispatcher's needs.
-Publishing is on hold (see Process). —
-[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv),
-superseding the emphasis of
-[product.md](decisions/product.md#audience-jobs-and-mvp-2026-10-01-bw-c5g)
+## The dispatch lifecycle is one state/label/verb contract, built bead by bead (2026-10-03..11, bw-napq, bw-dafz, bw-rdcs.1, bw-rdcs.14, bw-vczt.1, bw-vczt.2, bw-qrwj, bw-vcua, bw-rdcs.19, bw-vsnu, bw-zfkb.5, bw-dzsp, bw-zywh.4, bw-rdcs.8, bw-rdcs.9)
 
-**No "outcome" work-item type or outcome layer.** Only the built-in Beads
-types (epic, feature, task, bug, chore, spike, decision). —
-[process.md](decisions/process.md#no-outcome-layer-2026-10-01-bw-c5g)
+**Rule.** A bead carries exactly one `dispatch-*` label at a time, set only by the dispatcher or the claim hooks (exceptions: `dispatch-human` on a manual claim, `dispatch-submitted` on a manual handoff); the label plus a small set of metadata keys (`dispatch_sling`, `dispatch_session`, `claude_session_id`) is the sole durable record of lifecycle state, who owns it, and which verbs apply — never a new bd status or a new `DispatchState` per nuance. No bead reaches Ready-to-merge or closes without a passing verify (`ac_evidence` per criterion).
+**Why.** bd has no held-state vocabulary rich enough for Queue/running/retrying/verifying/merging/cleanup-pending/needs-input/failed/human, and the dispatcher must survive relaunch, retry, crash and reload while staying unambiguous about whose turn it is; that requires one label read by every view, verb refusal and reconciler rule off the same fact, not several derived guesses. A manual claim and a taken-over dispatcher bead render identically (`dispatch-human`) but need different verbs, so ownership is told apart by sling/session metadata, not a new state.
+**Rejected.** Custom bd statuses per held state (breaks `bd ready`/reporting); a `DispatchState` per nuance — manual claim, dead-retrying session, verifying — instead of a model flag (multiplies every exhaustive per-state switch); reusing `dispatch-verifying` directly from Submit (breaks the reconciler's grace-period logic, which needs to know verify hasn't started yet); an `unclaim` command or a new disposition beyond Set aside's later/never (no demonstrated need); keeping "awaiting merge" as the name once users could act on the state ("ready to merge" says what to do now).
+**Kind.** contract
+**Applies to.** `src/dispatch/model/dispatch.ts`, `src/dispatch/actions.ts`, `src/dispatch/reconcile.ts`, `conventions.md#lifecycle`, `src/views/beadContext.ts` (VERB_TABLE), `dispatchPanelModel.ts`.
+**Revisit if.** A held state needs its own bd status for `bd ready`/reporting to be correct; a third "handed off, needs verify" source appears that can't reuse `dispatch-submitted`; a taken-over bead's liveness needs the same instant signal `sessionDead` gives a manual claim.
 
-## Architecture
+## Launch, queue ranking, retry and merge run one at a time, serialized on durable facts (2026-10-03..07, bw-phfp, bw-1vx.4, bw-rdcs.2, bw-rdcs.6, bw-rdcs.5, bw-xbqu, bw-rdcs.10)
 
-**Views go through a backend interface; lite first, then Gas City and a
-turn-key Gas Town backend.** Gas Town users must not need to know Gas City
-particulars, so Gas Town keeps its own backend even if it reuses Gas City's
-underneath. —
-[product.md](decisions/product.md#gas-town-and-gas-city-shape-the-backend-interface-now-2026-10-01-bw-c5g),
-narrowed by
-[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+**Rule.** Launches are serialized in-process and capped by counting the `dispatch-running` label itself (not terminals); the queue ranks ready beads by effective priority, then unblock count from `blocks` edges only, then `created_at`, then id; the dispatcher launches `claude -p` as a background child it owns start-to-merge (sessions never claim/release); a failed verify resumes the same session once (configurable budget) before Stuck; the merge queue squashes in a temporary detached worktree and only moves local `main` after the remote push succeeds, never a rollback path; only Merge/Merge… (not `/merge-bead` or merge-mode `ask`) advance a bead out of Ready-to-merge.
+**Why.** The label is the one fact every later check reads, so counting it plus a fresh re-read at launch time makes a double-win within one host impossible without a side database; `parent-child` edges must not leak an epic's priority onto children; building the squash in a scratch worktree means a conflict or rejected push leaves `main` provably untouched, which "on failure main is untouched" requires without a rollback path; mode `ask` existed only so an attended agent could type commands after a human yes, and once the verbs ask and the queue merges, that agent adds nothing.
+**Rejected.** A weighted ranking score (needs planner judgments lite doesn't have); counting parent-child edges for ranking (inherits an open epic's priority); a bd-side compare-and-set or lock for cross-window serialization (no demonstrated need yet); switching the merge-mode default to `auto` (removes the per-bead checkpoint the user wanted); the dispatched session asking and merging itself mid-run (verify only fires on session end, so it could never see its own `verify.passed`).
+**Kind.** contract
+**Applies to.** `src/dispatch/launcher.ts`, `src/dispatch/mergeQueue.ts`, `src/dispatch/model/dispatch.ts` (queue ranking), `scripts/dispatch/merge-gate.js`.
+**Revisit if.** Parallel windows on one repo are used; a stale `dispatch-running` label after a restart starts eating cap slots; the queue must batch several beads per check (bw-bqxx's built-but-unwired `MergeBatch` is the mechanism); bd gains other blocking dependency types or an eligible-since timestamp.
 
-**Rollout phase 2 is a working Gas City setup, not a migration of development to WSL.** The
-v2 row "Migrate to WSL 2" is narrowed: a Linux runtime is needed, relocating development is not;
-where development runs is decided later, on evidence. —
-[product.md](decisions/product.md#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)
+## The handoff contract: say what a session may run, and make "cannot verify" cost a run (2026-10-07..09, bw-rdcs.16, bw-cemq, bw-svkc, bw-rdcs.18)
 
-**WSL networking is mirrored** (2026-10-10): `%USERPROFILE%\.wslconfig` sets `networkingMode=mirrored`, so WSL reaches the shared Dolt at 127.0.0.1:3308 and Windows reaches the WSL supervisor at 127.0.0.1:8372. —
-[product.md](decisions/product.md#wsl-networking-is-mirrored-2026-10-10-bw-gesb7)
+**Rule.** The handoff script ships inside the extension and its absolute path is passed at launch, never installed into the workspace (a worktree holds only tracked files); `bw-dispatch.md` states explicitly what runs without asking and what asks; `validateHandoff` rejects a `done` outcome with any unmet, unevidenced criterion, and a `met: false` entry must carry `{command, exit, output_tail}` so reporting "unverifiable" costs a real run; a criterion the bead's author (never the session) marks `[review]` is the one exception — verify passes it and Merge doubles as the human's approval. A session's full stdout/stderr is saved to a per-bead log in global storage (not the worktree) and its exit code recorded, so a session that died before writing a handoff is diagnosable instead of silently "no handoff."
+**Why.** An installed copy drifts from the shipped script and the extension's own location changes per version, so resolving the path at launch keeps it current by construction; sessions kept asking for things the launch rules already allowed and reporting UI checks as unverifiable although `npm test`/`demo:capture` run headless fine — the contract had to be legible to the model, not just true.
+**Rejected.** An environment variable for the handoff path (shell- and permission-rule-dependent); accepting a post-merge-only criterion as `done` with it unmet (breaks `validateHandoff`'s and verify's unmet-criterion checks — needed a new marker instead); a size cap/rotation on the session log (no evidence yet it grows large).
+**Kind.** contract
+**Applies to.** `scripts/dispatch/handoff.js`, `.claude/commands/bw-dispatch.md`, `src/dispatch/verifyWorkspace.ts`, `SessionRegistry` logging.
+**Revisit if.** A log is ever seen to grow large; a further human-only-judgable criterion class needs a kind other than `[review]`.
 
-**Development stays on Windows; the Gas City city lives in WSL with its own stores** (user decision 2026-10-10): answers
-the deferred question above; the cockpit reads across both stores via the Gas City backend, bridge design is bw-puhq. —
-[product.md](decisions/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)
+## Session terminal liveness and close hygiene are derived from pid and git facts, not assumed (2026-10-08..09, bw-avdy, bw-wcph, bw-eekp)
 
-**Gas Town backend: the Gastown pack on Gas City first; a standalone-`gt` adapter is deferred** (user decision 2026-10-10): narrows
-bw-wurv's "turn-key for existing Gas Town users" to pack users until revisit triggers fire. —
-[product.md](decisions/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)
+**Rule.** A terminal is "live" iff its recorded shell pid still matches (survives a reload, not a quit); Connect/View-output on a live background session is read-only — a second `claude --resume` on a live transcript corrupts it, so a live session gets *View output* (a polled, re-rendered transcript file) instead. Closing a bead strips every `dispatch-*` label except `dispatch-cleanup-pending`, clears `git_*` metadata once its workspace retires, and a litter sweep (ignoring `claude_session_id`) clears unregistered worktree directories, merged orphan branches and stale metadata of already-closed beads, reporting what it could not remove rather than failing silently.
+**Why.** A fresh-profile test harness measured "neither survives a reload or a quit," which is wrong for a normal window — pid tracking is the only signal that matches real VS Code behaviour; a closed bead's stale labels/metadata were making label- and metadata-keyed views count ghosts, and nothing but a sweep run only at claim time ever cleared litter left by a failed Windows removal.
+**Rejected.** Always-live or always-ended terminal tracking (each wrong for one of reload/quit); attaching a terminal to a live `-p` process (no such mechanism exists); a stdout tail for Connect (superseded by the saved session log for the dead-before-handoff case).
+**Kind.** contract
+**Applies to.** `src/dispatch/launcher.ts` (terminal registry), `kit/hooks/bd-close-cleanup.js`, `retireWorkspaces`/`sweepLitter`, `src/views/sessionOutput.ts`.
+**Revisit if.** A surviving shell whose `claude` exited while no window listened needs a command-end signal the reconciler doesn't yet own.
 
-**Dispatch conventions run as project-local hooks; the author's `~/.claude` hooks moved into the per-repo kit (bw-rcxh).** The extension depends on bead data only, never on which hooks
-wrote it. The pack lives in this repo. —
-[product.md](decisions/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
+## Reconcile from durable facts: the host re-derives lifecycle state on a timer, not an event log (2026-10-08..09, bw-rzuv.1, bw-rzuv.2, bw-rzuv.3, bw-rzuv.4, bw-rzuv.5)
 
-## Process
+**Rule.** On activation, on store changes and every 60s, the extension re-derives each bead's next step from bd facts alone (no event journal, no "Verify" button). Strong evidence (a fresh handoff, told apart from a stale one by `handoff_at >= dispatch_started_at`) auto-verifies a lost session (R1) and auto-sets `in_progress` on a dispatcher-labelled open bead (R2); weak evidence (not-live, no fresh handoff — a background `claude -p` might still be running unseen) is only an *offer* in Needs You, never an auto-verify (R3), because auto-verifying it risks resuming one session id twice; a cleanup-pending bead's cleanup is retried and the merge queue re-run every tick (R4); a verify interrupted mid-run by a reload is resumed after a grace period (R5).
+**Why.** The user chose auto-verify specifically where a human would press the same button on the same evidence a host crash destroyed; everything needing judgment is logged and surfaced, never guessed, because the double-resume and double-land hazards have no safe timeout.
+**Rejected.** An event journal (misses the exact case here — the host wasn't running to write it); a manual Verify button (makes the human do what the system can already see is due); auto-verifying weak evidence after a longer grace (no safe timeout exists for the double-resume hazard); a Gas-City-owned lifecycle in place of this in-host reconciler (proposed and declined — bw-qygp.1: Gas City has no verify gate, no ask-the-human mode, and doesn't own the bead half of the lifecycle at all).
+**Kind.** contract
+**Applies to.** `src/dispatch/reconcile.ts`, `conventions.md#reconcile-lite-bw-rzuv1`.
+**Revisit if.** `claude -p` is shown to write session files (weak evidence could become strong); a dead retrying bead needs Relaunch; the double-land is shown to produce a second commit.
 
-**Each protection has one owning namespace.** Topology is declared in the repo, never in global
-bd config; agent-scope guards are the kit's project hooks (`.claude/kit/`, bw-rcxh); dispatch conventions are project; preflights
-are the extension; detectors ask bd for the effective value. —
-[process.md](decisions/process.md#placement-rule-which-namespace-owns-which-protection-2026-10-07-bw-akka)
+## A session's questions are answered in one editor-tab form, never a quick pick (2026-10-11, bw-kahf, bw-wubr)
 
-**The repo stays private and the extension is not published until the user
-explicitly asks.** Not to the VS Code Marketplace, not to Open VSX, not
-anywhere. The eventual targets are both marketplaces, MIT-licensed. —
-[process.md](decisions/process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-bw-c5g)
+**Rule.** Every pending ask from a dispatched session — `AskUserQuestion`, a permission prompt, Input needed, Send back — opens one editor tab per ask (not a QuickPick/input-box chain), shows every question with its descriptions and previews at once, and is re-validated against the live pending-ask state before the answer is accepted; closing the tab answers nothing, same as dismissing a notification.
+**Why.** QuickPick answered one question at a time and silently dropped each option's `description`/`preview`, so context the session wrote never reached the human; the page is untrusted input and must be re-checked the same way the webview's other forms are.
+**Rejected.** Opening the session in a Claude Code editor tab (it's a live headless process blocked on the permission server; a second process on its transcript is exactly what Connect already refuses, and a Claude tab can't resume a worktree-recorded session at all — bw-nekn); a section of the bead panel (an ask is transient and per-tool-call; the panel re-renders from bead state that knows nothing of it).
+**Kind.** contract
+**Applies to.** `src/views/askFormPanel.ts`, `src/views/askFormHtml.ts`, `src/views/askPrompt.ts`, `src/views/textAnswerPanel.ts`.
+**Revisit if.** Claude Code exposes a way for an extension to render a running session's question in its own panel; users want to answer from the notification without opening a tab.
 
-**Git profile is Autonomous-local.** Agents commit, merge a finished bead
-branch into `main` and push `main` without asking; force-push and rewriting
-pushed history are forbidden. —
-[process.md](decisions/process.md#git-profile-autonomous-local-2026-10-01-bw-c5g)
+## No outcome layer; epics end in a demo and close on a human yes (2026-10-01, bw-c5g)
 
-**Verification discipline, a sharded decisions log and a spec wiki, adopted
-from an earlier project.** —
-[process.md](decisions/process.md#process-docs-adopted-from-an-earlier-project-2026-10-01-bw-c5g)
+*Folds two bw-c5g sub-decisions from the same Q&A: dropping jastudy's outcome type, and adopting its demo-and-human-close gate.*
 
-**Epics end in a demo and close only on an explicit human yes.** —
-[process.md](decisions/process.md#epics-end-in-a-demo-and-close-on-a-human-yes-2026-10-01-bw-c5g)
+**Rule.** Only built-in Beads types are used — there is no outcome layer above epics, and jastudy's outcome-tied rules (approval labels, `tracks` edges, the outcome-measured WIP cap) are not adopted. Instead: the last child of every epic produces a user-point-of-view demo of the user-visible change (a test is not a demo; pure-tooling and research-only epics are exempt), and an epic closes only on an explicit human yes — shown the evidence (each child's close reason, the demo) first. Agents close beads freely; silence or a go-ahead for other work is not a yes for this.
+**Why.** User choice over the ported jastudy workflow: outcomes added a layer of bookkeeping with no corresponding need here, while the demo-and-human-close gate was kept because it is the point at which a human actually looks at what shipped, which per-bead closes don't force.
+**Rejected.** Porting the outcome type and its rules wholesale (jastudy's shape): rejected outright by the user, no middle ground explored.
+**Kind.** contract
+**Applies to.** `/plan-epic`, epic close protocol, `bd ready --exclude-type=epic,decision`.
+**Revisit if.** An epic's scope grows large enough that per-epic tracking stops being enough structure (candidate for reintroducing something outcome-shaped).
+
+## Gas Town and Gas City shape the backend interface now (2026-10-01, bw-c5g)
+
+**Rule.** Views never call `bd` directly; they talk only through a backend/provider interface (`IssueBackend`), designed to accommodate a future Gas Town daemon and Gas City (WSL2) backend even though neither is built yet. Every change to that interface must keep both backends' eventual needs in mind, not just the `bd` CLI adapter's — this is a standing constraint on `IssueBackend` evolution, not a fact true only on 2026-10-01.
+**Why.** The user chose "shapes architecture now" over "nice-to-have later" or "eventual main goal" specifically so the interface wouldn't need a disruptive reshape once Gas Town/City work starts; the cost of getting the boundary wrong is paid by every view built against it in the meantime.
+**Rejected.** "Nice-to-have later" (build the CLI adapter free-form, retrofit the interface when Gas Town/City work begins) — rejected because retrofitting an interface after views depend on its concrete shape is the expensive path this decision exists to avoid.
+**Kind.** contract
+**Applies to.** `src/backend/types.ts` (`IssueBackend`), every view and every future backend adapter.
+**Revisit if.** `bw-7hi` (the Gas Town/City research spike) runs and shows the interface guessed wrong, or a view is found calling `bd` directly.
+
+## Placement rule: which namespace owns which protection (2026-10-07, bw-akka)
+
+**Rule.** A protection has three parts — declaration, enforcement, detection — and each may live in a different namespace, but the declaration is always in the repo (so it travels and is reviewed in git); each fact has exactly one owning namespace, and a second namespace may detect disagreement but never restate or override it. A fixed class-to-owner table assigns store topology/lifecycle, bead ownership, worktree confinement, and project-specific conventions to specific namespaces (global Claude, project Claude, extension, bd config, orchestrator). *Narrowed by bw-ftxd (2026-10-07): bead ownership, worktree confinement and the topology guard move from global Claude to the per-repo kit — see that entry.*
+**Why.** Triggered by a real incident: an unreviewed `~/.beads/config.yaml` edit silently overrode this repo's own store-mode setting across seven concurrent sessions, because the override namespace (global bd config) could restate a fact already declared in the repo, and nothing detected the mismatch.
+**Rejected.** Letting any namespace restate a fact for convenience (the status quo that caused the incident); enforcing everything in the repo-local namespace alone (can't reach sessions it didn't launch).
+**Kind.** contract
+**Applies to.** `.claude/kit/hooks/*`, `.beads/metadata.json` vs `~/.beads/config.yaml`, the extension's preflight checks.
+**Revisit if.** A new namespace is added (e.g. a new orchestrator), or a protection is found declared in two places at once.
+
+## Clean install: isolate dispatched sessions from `~/.claude`, detect the rest (2026-10-07, bw-jmec)
+
+**Rule.** Dispatched and planner `claude -p` sessions launch with `--setting-sources project,local` plus a generated `claudeMdExcludes` for the user's global `CLAUDE.md`, so global hooks, commands, agents and allow rules don't leak into a customer's dispatched session. What can't be isolated (managed settings/CLAUDE.md, a shadowing command, bd store topology, a signed-out CLI) is detected in preflight and reported — never silently edited. The extension writes nothing under `~/.claude` or `CLAUDE_CONFIG_DIR`.
+**Why.** Observed directly on claude 2.1.293: user hooks and `CLAUDE.md` fired, and a user allow rule ran, even under `--permission-mode dontAsk --allowedTools Read` — so the allowlist alone was not the whole policy, and a customer's global config could silently change dispatched behaviour.
+**Rejected.** `--bare` and an empty `CLAUDE_CONFIG_DIR` (both log a subscription user out, and Beadweaver never handles auth); having the extension edit the customer's global config to fix a conflict (never offered, by design).
+**Kind.** contract
+**Applies to.** `src/dispatch/launcher.ts` (session launch flags), `docs/design/clean-install.md`, the preflight check.
+**Revisit if.** A Claude Code upgrade changes `--setting-sources` behaviour (the clean-install check re-runs its probes on upgrade) or managed-settings behaviour becomes verifiable.
+
+## The bead-workflow kit is project-owned and installed per repo (2026-10-07, bw-ftxd)
+
+**Rule.** The author's whole bead workflow (claim/release/abandon/stop/close/merge hooks, worktree confinement, the repo/store/bead-id guards, `/bead`, `/plan-epic`, `/ready-beads`, the `independent-check` agent, the CLAUDE.md policy section) is owned by this project, sourced once in `kit/`, and copied by an installer (`scripts/kit/install.js`) into each repo that opts in — not installed globally in `~/.claude` for every session on the machine.
+**Why.** User's explicit call, reversing bw-fvh/bw-c5g's "global, so every project gets it for free": reaching every session on the machine was the earlier decision's counted benefit, but for any project that doesn't use this workflow it's a cost — those projects inherited hooks, commands and policy text written for a workflow they never asked for.
+**Rejected.** Moving only the project-specific label convention and leaving the rest global (the original bw-akka audit's narrower framing): rejected because the same "pollutes other projects" objection applies to the guards too, not just the label. Plugin delivery (`--plugin-dir`): plugin hooks are untested under session isolation and the marketplace path is machine-specific; revisit if `bw-ymxw` shows plugins work under dispatch.
+**Kind.** contract
+**Applies to.** `kit/`, `.claude/kit/` in every installed repo, `scripts/kit/install.js`, `.claude/kit/config.json` (`idFormat`, `dispatchHumanLabel`).
+**Revisit if.** `bw-ymxw` demonstrates plugin hooks work under `--setting-sources project,local`, making plugin delivery viable.
+
+## Decision logs merge with git's `union` driver (2026-10-11, bw-xxru)
+
+**Rule.** `.gitattributes` marks `docs/decisions/*.md` `merge=union`, so a rebase or merge always keeps both sides' appended lines instead of writing conflict markers. Trade-off accepted: if two branches edit the *same existing lines* of one entry, `union` silently keeps both versions instead of stopping — read a merged entry carefully when two beads might amend the same decision.
+**Why.** On 2026-10-11, 8 of 9 bead branches waiting to merge conflicted with `main`, and 7 of those conflicted only in these append-only files, where the right resolution is always "keep both." Fixing it structurally removes a recurring merge-queue bottleneck rather than retrying a losing race.
+**Rejected.** One file per entry with a generated index: removes the shared file (and its conflicts) but reorganizes every existing link for a problem one `.gitattributes` line solves.
+**Kind.** contract
+**Applies to.** `docs/decisions.md` and its archive, `.gitattributes`, `bd-merge.js` (needs no change).
+**Revisit if.** A duplicated or interleaved entry turns up after a merge, or entries start being inserted mid-file rather than appended.
+
+## Coverage via c8, no enforced threshold yet (2026-10-06, bw-cwxg)
+
+**Rule.** `npm run test:coverage` runs the Mocha suite under `c8` (reads V8's built-in coverage via `NODE_V8_COVERAGE`), uploaded as a CI artifact on every run (`if: always()`). There is no enforced minimum-coverage threshold.
+**Why.** Chose c8 over `nyc`/`istanbul` because it needs no instrumentation hook inside the Electron extension host — it works unmodified against the suite's existing `tsc`-compiled output and source maps, where `nyc`'s require-time instrumentation would have to run inside a spawned subprocess it doesn't control. No threshold because there's no evidence yet (a slipped regression, a flaky-coverage incident) that a hard gate is worth the false-positive risk of blocking merges.
+**Rejected.** `nyc`/`istanbul` (needs a Babel/ts-node instrumentation hook incompatible with the Electron test host); an enforced threshold now (no evidence it's needed yet).
+**Kind.** contract
+**Applies to.** `package.json` (`test:coverage`), `.c8rc.json`, `.github/workflows/ci.yml`.
+**Revisit if.** Coverage visibly regresses without anyone noticing from the artifact alone.
+
+## bw-demo workspace isolation: a fresh workspace per run; the lock stays for the shared one (2026-10-09, bw-vhyy + bw-evtx)
+
+*Folds bw-vhyy (the original lock) and bw-evtx (which supersedes it for automated runs, two days later).*
+
+**Rule.** Automated demo/test runs each get a fresh, isolated bw-demo-shaped workspace built from a committed fixture (`scripts/demo-workspace.js`), with their own debug port, VS Code storage and extension package — never a copy of the shared, changing `~/source/bw-demo`. The shared workspace itself is still serialised by an exclusive-create file lock (`scripts/demo-lock.js`) for runners and manual use that target it directly.
+**Why.** bw-vhyy's lock fixed one race (concurrent reseeds of the shared workspace corrupting each other) but only by queuing runs, which became the bottleneck once several test sets needed to run in parallel; bw-evtx's fresh-workspace-per-run avoids the race by never sharing state rather than by serialising access to it. The lock's original objection to a copy — a copy taken mid-reseed has the same race — doesn't apply to a workspace built from a static fixture, which nothing else writes.
+**Rejected.** Dropping the lock entirely once fresh workspaces existed: rejected because manual/direct use of the shared workspace still needs it. Copying the live `~/source/bw-demo` per run (bw-vhyy's original alternative): has the mid-reseed race bw-vhyy itself identified.
+**Kind.** contract
+**Applies to.** `scripts/demo-workspace.js`, `scripts/demo-lock.js`, `scripts/clean-install/run.js`, every extest-driven demo/test script.
+**Revisit if.** Queueing on the shared-workspace lock becomes the bottleneck again (then give the shared workspace fresh-copy treatment too), or parallel runs collide on a resource not yet isolated (ports, storage, extensions dir were the three found so far).
+
+## Command names are `bw`-prefixed and checked before launch (2026-10-05, bw-gmak)
+
+**Rule.** The shipped commands are named `/bw-dispatch` and `/bw-plan-epic-draft`, not `/dispatch`/`/plan-epic-draft` (no name can be made unshadowable, so the prefix only lowers the odds); `findCommandProblems` refuses a launch whose command is missing or has a competitor at user level, project skill level, or in a registered plugin, and warns once at activation for both commands.
+**Why.** A same-name test against real Claude Code (2.1.195) showed a project command is the weakest definition — user commands, user skills and project skills all beat it, and a plugin's bare name beat it in some runs and not others with identical setup — so `/dispatch` could be replaced silently by anything a user had under that name, silently dropping the draft gate it enforces.
+**Rejected.** Namespacing through a plugin (adds an install step, and plugin bare-name precedence was observed nondeterministic); an interactive-mode shadow probe (can't run non-interactively, so it detects nothing in the dispatched path that matters).
+**Kind.** contract
+**Applies to.** `src/dispatch/commandShadow.ts`, `src/dispatch/conventions.ts` (command name constants), `.claude/commands/bw-dispatch.md`, `.claude/commands/bw-plan-epic-draft.md`.
+**Revisit if.** Claude Code adds a namespacing mechanism that actually prevents shadowing, or the global `/bead` command (outside this repo) is found to resolve the same way.
+
+## Dispatch preflights the store bd will actually use (2026-10-07, bw-chny)
+
+**Rule.** `checkStore` asks `bd dolt show --json` for the effective store and compares it with the repo's declared profile before every launch and once at activation; a mismatch blocks with a `store-unsafe` refusal (not a warning). Unparseable output or an unclassified failure does not block, so the check itself can't become the outage.
+**Why.** This is rule 5 of the namespace placement rule (bw-akka): the extension is the only party positioned to ask bd for its effective answer and compare it against the repo's own declaration. The 2026-10-06 incident was seven concurrent sessions working against a store that had silently changed underneath them with nothing checking for it.
+**Rejected.** Warning instead of blocking (the incident this exists to prevent is exactly the one a warning wouldn't have stopped); reading bd's `Notice: shared-server mode is enabled` stderr instead of a direct comparison (dropped on success by the adapter; not pursued since the direct ask-and-compare was simpler and sufficient).
+**Kind.** contract
+**Applies to.** `src/backend/storageProfile.ts` (`checkStore`), the `store-mismatch`/`engine-too-old`/`migration-pending` error kinds, every dispatch launch and extension activation.
+**Revisit if.** bd changes `dolt show`'s machine-readable output shape, or a mismatch is seen that this check doesn't classify.
+
+## Backend writes: free text on stdin, inert args, response read-back (2026-10-03, bw-rmar)
+
+**Rule.** The backend's writes send free-text values (e.g. close reason) over stdin rather than argv, require argv-borne values to match an inert character set, and confirm success only by parsing bd's own JSON response — a disagreeing echo is `bad-output`, bd's exit-0 `[]` for an unknown id is `command-failed`.
+**Why.** `execBd` runs through a Windows shell, so quoting arbitrary free text on the command line is unsafe; bd exits 0 for several known failure shapes, so the exit code alone proves nothing.
+**Rejected.** Trusting argv quoting for free text (unsafe under cmd.exe); trusting bd's exit code as the success signal.
+**Kind.** contract
+**Applies to.** `src/backend` — every command that mutates a bead.
+**Revisit if.** bd starts exiting non-zero for unknown ids. (Already widened once: non-inert metadata values now go via `--metadata @file`, confirmed against real bd.)
+
+## Read path: embedded bd plus export snapshot, not a Dolt server (2026-10-05, bw-eyrh)
+
+**Rule.** Display reads go through the exported `export.auto` JSONL snapshot (~1.4 ms) rather than a spawned `bd ... --json` per read (~425 ms) or a Dolt server + pooled SQL; writes, and anything the snapshot can't serve, stay on spawned `bd`.
+**Why.** The spike measured all three on native Windows: server mode recovered reliably (auto-restart, no lost writes) but cost a separate dolt binary, a persistent 90–340 MB unmanaged process, version-skew backup incompatibility, and a port that changes every start — for no read-speed win over the snapshot. Rejected on cost, not robustness; that distinction isn't visible from the code.
+**Rejected.** Per-call spawn (too slow); Dolt server + pooled SQL (2.6 ms, but adds an install and an unmanaged process for no speed gain).
+**Kind.** contract
+**Applies to.** `src/backend` adapter's read path; every panel/tree.
+**Revisit if.** Dispatched runs show write queueing under embedded mode, a view needs sub-second freshness for writes made outside `bd`, or the snapshot grows too large.
+
+## One shared snapshot read behind a read interface (2026-10-05, bw-bhmc.1)
+
+**Rule.** All display reads go through one `SnapshotSource`/`SnapshotReader`, not per-panel `bd` calls; launch, takeover and verify keep their own fresh reads because they act on what they read; `ready` is read lazily per snapshot, not with every list.
+**Why.** With every panel open, one `.beads` change cost 7+(open bead tabs) separate serialized `bd` calls, ~0.8 s each at measured size — a bottleneck the design hadn't yet picked a fix for.
+**Rejected.** Deriving `ready` from the list on every refresh (the eventual goal, deferred to a later slice); keeping per-panel spawns (status quo being replaced).
+**Kind.** contract
+**Applies to.** Every panel/tree; `show` of a closed bead falls back to `bd show`.
+**Revisit if.** The read path changes underneath (bw-gwze), or a surface needs a read the snapshot can't serve. (Measured 2026-10-05: ~3.3–3.7 s before → ~0.7–1.1 s after, on a 350-bead store.)
+
+## The dispatch model derives readiness and held states from the list snapshot (2026-10-05, bw-bhmc.2)
+
+**Rule.** `deriveDispatch` computes readiness, held state, staleness, needs-you membership and rank purely from the list snapshot (no `ready` set): any non-closed bead of any type is a blocker; held = a known `dispatch-*` label or `in_progress` with none; state precedence is deferred > draft > waiting > gated > ready; staleness falls back `updated_at` → `created_at`.
+**Why.** The spec left these as prose or a now-superseded diagram; e.g. that an open epic a bead `blocks`-depends on does hold the waiter departs from the handoff's narrower "open work item" language — a tie-break decided during the build, not rereadable from the spec.
+**Rejected.** The handoff's narrower "open work item" blocker definition; keeping `ready` as a snapshot field (§8's diagram, now superseded by §4.3).
+**Kind.** contract
+**Applies to.** `src/dispatch/model/graph.ts`, `src/dispatch/model/dispatch.ts`, every `DispatchItem`-based view.
+**Revisit if.** The pinned test against real `bd ready` output shows drift, or a store trips the 50 ms slow-derivation warning.
+
+## Storage modes: the snapshot read path stands, mode is detected not configured (2026-10-05, bw-gwze / bw-qscg / bw-srza)
+
+**Rule.** The snapshot read path stands across all three storage setups (embedded, per-repo/shared Dolt server, remote service); storage mode is detected from `.beads/metadata.json`/`config.yaml` rather than configured, with a cheap, bd-spawn-free multi-root collision preflight that warns when two folders resolve to the same (server, database) under different project ids.
+**Why.** The spike found the exported snapshot identical across all three modes, so bw-eyrh's "not a Dolt server" narrows to "lowest-cost default among supported modes," not a rejection of server modes; real hazards on this machine (prefix collisions, a globally-exported Dolt password, a shared server that doesn't auto-start, `SSL_CERT_FILE` ignored on Windows) need an early, cheap warning rather than an opaque read failure.
+**Rejected.** Pooled SQL (no measured speed win, adds a driver, remote numbers unmeasured); configuring storage mode explicitly instead of detecting it from disk.
+**Kind.** contract
+**Applies to.** `src/backend/storageProfile.ts`, `src/backend/storageCollision.ts`, the `identity-mismatch` error kind.
+**Revisit if.** A remote server is used over a real network, a trusted-CA TLS setup contradicts the findings, or snapshot reconcile cost on remote proves too high.
+
+## Dispatch tree slices 4–6: relaunch, epic bands, needs-you — built choices (2026-10-05/06, bw-bhmc.4/.5/.6, bw-aujf)
+
+**Rule.** Relaunch is a `Launcher` method (not a second `launch`) restricted to session-lost or answered beads; hand-back (as first built) removes the dispatch label without reopening the bead; epic bands show only priorities holding an open epic; the Needs-you tree is exactly `model.needsYou`, widened to carry *stalled* and *merged-unverified* so the standalone Inbox tab could be retired.
+**Why.** The design left each of these open (§4.6, §4.1/§4.2, Q2/Q11); each was resolved by a concrete build-time gap, not derivable from the spec text alone.
+**Rejected.** A second `launch` entry point for relaunch (the ready-bead precondition doesn't hold for held beads); showing empty priority bands as drop targets; keeping the Inbox tab alive for categories the tree didn't cover (its answer/diff features turned out to already have command-based equivalents).
+**Kind.** contract
+**Applies to.** Queue, Sessions, Epics, Needs-you trees; `DispatchItem`/`NeedsYouKind`; Inbox tab (retired).
+**Revisit if.** A needs-you category needs an action no generic row command already expresses. (Hand-back's "doesn't reopen" is superseded by the session-cap entry below.)
+
+## Snapshot reads with a spawned-bd fallback, and the posted-model webview protocol built on it (2026-10-05/06, bw-kyww, bw-hhfj, bw-bhmc.7/.8/.10/.11)
+
+**Rule.** The snapshot file reader is read only when `export.auto` is on (never enabled silently), treats `conditional-blocks` the same as `blocks` and `waits-for` as gating on every `parent-child` child of the target, and falls back to spawned `bd` on any doubt (missing/stale/unparseable file, a dangling edge, or a remote reconcile window). Every webview built on top of it (Dispatch panel, bead graph, epic map, sidebar strip) has the host post one full model on every store change; the host acts on a bead id only if it's present in the model it last posted — the same untrusted-page rule as bw-wmkt.
+**Why.** bw-eyrh's snapshot read path only pays off if staleness is bounded and edge-type handling doesn't silently show a bead as ready when `bd ready` wouldn't — both required testing against real bd, not just reading the export format's docs. The one-posted-model protocol is what lets the panel's actions run safely without the page re-asserting branch/worktree facts.
+**Rejected.** Auto-enabling `export.auto` (it rewrites a tracked config file — caught when a test run dirtied this repo's own config); deriving `ready` from `blocks` edges only, once `waits-for`/`conditional-blocks` turned out to need different semantics; hand-written DOM updates over Preact (would be rewritten once the graph needed incremental rendering anyway).
+**Kind.** contract
+**Applies to.** `src/backend/snapshotFile.ts`, `webview/dispatch/**`, `src/views/dispatchPanelModel.ts`.
+**Revisit if.** bd changes the export row shape, a store relies on dependency types beyond `blocks`/`waits-for`/`conditional-blocks`, the shared Dolt server's schema-skew blocks live verification long-term, or a second webview needs the shared protocol extracted into a library.
+
+## Gas City bridge: the user bead stays canonical, the city bead is a work order (2026-10-10, bw-puhq)
+
+**Rule.** The user's `bw-` bead owns identity, spec, acceptance, dependencies, dispatch labels and terminal state; at sling the bridge copies it once into a city-store bead (the work order), links both ways, and only the bridge (from the Windows host) writes the user bead's labels, deriving them from the city bead and session list. The city bead closing just means the run ended; only verify/human-merge/merge-queue can close the user bead.
+**Why.** `gc sling` refuses a cross-store route, so one shared store isn't available; this copy-once-and-link shape, with the user bead as sole recovery point on failure, resolves ambiguity the spike left open — not inferable from the spike data alone. Design only; nothing built yet.
+**Rejected.** Continuous mirroring/syncing of both beads (added complexity, no established need); letting anything in the city close the user bead; a single store spanning Windows and the city (blocked by `gc sling`'s cross-store refusal).
+**Kind.** contract
+**Applies to.** The planned Gas City bridge, `U.gas_city_bead`/`C.bw_origin` metadata, `merge-gate.js`, the dispatch model's city read path.
+**Revisit if.** bw-jwcu shows routing can bridge cleanly, the still-proposed lifecycle entry (bw-qygp.1) is rejected, or the rig-add spike shows the work can't reach a branch Windows can verify.
+
+## One-way door
+
+## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)
+
+**Rule.** The human-mode prohibitions (no push/merge/`bd close`, no edits outside the worktree) are launch-scoped flags the launcher puts on `claude`, never prompt prose or project settings (only the launcher knows a session is dispatched); a headless background session asks a live human through an MCP permission-prompt tool whose answers are durable Needs-You entries, never a guessed command prefix; the global claim guard recognises a dispatched session by matching `dispatch_session` to the calling session id, confined to that one worktree. After measuring both headless `auto` (permissive, never escalates a refusal) and headless `manual` (asks too much) and interactive `auto`/`manual` (interactive `manual` asks only on the risky cases), sessions launch in a **visible terminal by default** (`beadweaver.lite.sessionMode`), under **`auto`** mode for terminals and **`manual`+MCP-broker** for the headless fallback; the deny list (push/merge/close) wins unconditionally in both, with a PowerShell twin for every Bash rule.
+**Why.** Measured, not assumed: headless `auto` silently ran `curl|bash` and wrote outside the worktree with zero MCP asks; interactive `manual` put exactly those two cases in front of the human while letting routine read-only commands through with no dialog — that's the behaviour wanted, and no classifier-based mode was found to add protection the deny list didn't already provide. The deny list itself is the trust boundary — everything else here is how a dispatched session reaches a human without it.
+**Rejected.** An env-var dispatched-session opt-out (spoofable); stamping `claude_session_id` on a dispatched session (reopens the stop-guard/release hazards bw-rdcs.2 closed); keeping headless `manual` or interactive `auto` as the default (each measured worse than the chosen combination); a `--settings` file instead of flags (needs no file to write/clean/race).
+**Kind.** one-way door
+**Applies to.** `src/dispatch/permissions.ts`, `src/dispatch/launcher.ts`, the kit's `bd-claim-guard.js`.
+**Revisit if.** A Claude Code upgrade changes `--permission-prompt-tool` behaviour; asks arrive faster than a human can answer; real-window reload is shown to kill the session process; the classifier-based auto mode is reconsidered with an `autoMode.hard_deny` section.
+
+## Repo stays private; nothing is published without an explicit ask (2026-10-01, bw-c5g)
+
+**Rule.** The GitHub repo stays private and the extension is not published (VS Code Marketplace, Open VSX, or anywhere else) until the user explicitly asks in the current conversation. Building a `.vsix` locally for testing is fine; the intended license for an eventual release remains MIT.
+**Why.** The user chose "public, MIT" and reversed it the same day. Changing repo visibility or publishing is a trust-base, class-3 change ([docs/verification.md](verification.md)) that an agent cannot infer consent for from a prior conversation or from "this looks finished."
+**Rejected.** Treating the first-chosen "public" answer as standing: overridden same-day by the same user, so it cannot be read as current intent.
+**Kind.** one-way door
+**Applies to.** Repo visibility settings, the publishing pipeline (`bw-0mc`, deferred), any release/marketplace step.
+**Revisit if.** The user explicitly asks to publish or to change visibility, in the conversation where it happens.
+
+## Kit self-protection: guards run from the main checkout; edits need a human-typed confirmation (2026-10-08/11, bw-rcxh.3 + bw-tsvv, refined bw-rcxh.9)
+
+*Folds bw-rcxh.3 (the mechanism and its first residual), bw-tsvv (closing the path-alias and indirect-shell gaps), and bw-rcxh.9 (narrowing scope to the governing kit, after the confirmation-channel fix forced by bw-gcch).*
+
+**Rule.** Every kit hook resolves and runs through the *main checkout's* copy, even from inside a bead worktree, so the guard an agent is constrained by cannot be the copy it could edit. `bd-claim-guard.js` denies any edit or shell write that touches `.claude/kit/` or a kit-owned hook group in `.claude/settings.json` — including path-alias disguises (8.3 names, trailing dots, ADS) and indirect shells (`cd && write`, inline-eval, `rm -rf .claude`, git write verbs) — unless a human has typed `confirm kit edit` (a `UserPromptSubmit` hook, not a script an agent can run for itself). The check applies only to the repo the running guard actually lives in, not to any `.claude/kit` path string.
+**Why.** An agent must not be able to edit the guard that constrains it, but the straightforward version of that rule ("any edit under `.claude/kit`") blocked installing the kit into a different repo (bw-demo) and, separately, Claude Code's own auto-mode classifier refuses an agent "confirming" its own guard even with a human's go-ahead in the conversation — so the confirmation channel had to be the human's keystroke, not a script.
+**Rejected.** An `autoMode` allow entry for the confirm script (an LLM judgement, not a guarantee, and it would cover every agent); a hook `ask` decision (headless routing to the permission-prompt tool is undocumented and the classifier may still deny after a yes).
+**Kind.** one-way door
+**Applies to.** `kit/hooks/bd-claim-guard.js`, `kit/hooks/run.js`, `kit/hooks/bd-confirm-prompt.js`, `kit/settings.fragment.json`.
+**Revisit if.** `kit/test/test-kit-protection.js` finds a new bypass shape, or an already-installed repo's matcher drifts from `kit/settings.fragment.json` (filed as bw-pnpy).
+
+## Webviews treat the page as untrusted input; diff reads the bead, not the message (2026-10-03, bw-wmkt)
+
+**Rule.** A webview that answers questions or opens a diff never trusts the page's own data: an answer is accepted only for a needs-input id present in the list the host last rendered, and "open diff" always reads the branch recorded on the bead (never one the page sends), rendered as `git diff main...<branch>` in an untitled diff editor, with the branch name validated against `^[A-Za-z0-9][A-Za-z0-9._/-]*$`.
+**Why.** The page runs inside a nonce-tagged script the host must still treat as adversarial input once it can postMessage; letting a message assert its own branch name would let a stale, buggy, or malicious page value be read as a git option. This trust posture was a deliberate security call for this surface, not something derivable from the code.
+**Rejected.** A custom side-by-side diff view or the Git extension's API (more surface, not built); trusting the page's own branch value in the message payload (an injection vector).
+**Kind.** one-way door
+**Applies to.** Any webview host bridge rendering a diff or accepting answers (Inbox-origin pattern; later reused verbatim by the Dispatch panel's "Open diff," bw-bhmc.7).
+**Revisit if.** A side-by-side per-file diff is wanted, or a surface needs actions beyond answer and diff.
+
+## Outside constraint
+
+## Git profile: Autonomous-local (2026-10-01, bw-c5g)
+
+**Rule.** Agents commit, rebase-and-ff merge a finished bead branch into `main`, and push `main` as a normal part of closing their own work, without stopping to ask first. Force-push, rewriting pushed history, deleting a remote branch whose tip isn't confirmed reachable from `main`, and any git write the current user message has withheld stay forbidden regardless of profile.
+**Why.** `bd init` wrote the conservative default ("don't commit or push without being asked") into CLAUDE.md; in jastudy that default produced exactly the risk it was meant to prevent — finished work sitting unmerged and unpushed. Single-developer repo removes the main reason to gate routine merges on a human.
+**Rejected.** The conservative default (ask before every commit/push): tried in jastudy, caused the problem above. A per-bead ask was not considered a middle ground worth building.
+**Kind.** outside constraint
+**Applies to.** `.claude/kit/hooks/bd-merge.js`, the Session Completion protocol in CLAUDE.md, every bead-closing session.
+**Revisit if.** The repo gains a second committer, or an autonomous merge/push causes an incident.
+
+## Audience, jobs and MVP (2026-10-01, bw-c5g)
+
+**Rule.** Audience is Beads users broadly (not just the author or one team) — so onboarding, errors and docs must work for strangers. All four jobs (bd UI, agent supervision, planning views, code↔issue linking) are in scope long-term; the MVP is job 1 (a human-friendly `bd` UI), chosen over leading with agent supervision because it's the foundation the other jobs build on. Distribution target is VS Code Marketplace and Open VSX, MIT, but publishing is on hold (see "Repo stays private" above).
+**Why.** Recorded here because it existed only in conversation and Beads memories before this bead; without it, "why MVP is job 1 and not job 2" has no durable answer.
+**Rejected.** "Just me" and "my team/company" as audience (narrower, less onboarding burden but a different roadmap); leading the MVP with job 2 (agent supervision) — more differentiated but has nothing to supervise without job 1's data model.
+**Kind.** outside constraint
+**Applies to.** Product roadmap, onboarding/error-message design, `bw-1vx` epic scope.
+**Revisit if.** The MVP ships and real users ask for a different job first.
+
+## BeadWeaver v2 technical design is the governing spec (2026-10-03, bw-wurv)
+
+**Rule.** The user-supplied *BeadWeaver — Technical Design (v2)* is the governing spec; the product is a dispatcher (VS Code cockpit + Gas City pack) over two backends — lite (beads only) and Gas City (WSL 2) — sharing one bead-convention set, Lite v0 on Windows first. Merge mode is a setting (`human` default, `auto`); dispatch hooks are project-local so global `~/.claude` hooks stay untouched; Gas Town stays a separate, turn-key backend rather than folding into Gas City's.
+**Why.** Five open conflicts between the repo and the new spec were resolved by explicit user answers on 2026-10-03 (audience/priority, merge-mode default, hook locality, Gas Town's independence, where the pack/WSL migration live) — decisions that exist only in that conversation.
+**Rejected.** Folding Gas Town into the Gas City backend (proposed on shared-data-model grounds; user rejected it — someone already running Gas Town shouldn't need Gas City particulars); dropping "Beads users broadly" entirely rather than deprioritizing it.
+**Kind.** outside constraint
+**Applies to.** Whole-extension product scope, `docs/design/`, backend interface, `.claude/settings.json` hook wiring.
+**Revisit if.** Lite v0's gate (a week of parallel beads with no collisions) fails for a reason conventions can't fix, or the WSL 2 move is abandoned.
+
+## Footprints are shelved: no file-contention concept or enforcement for now (2026-10-05, bw-mafk)
+
+**Rule.** Beadweaver has no footprint/file-contention concept for now — new views don't introduce it, nothing enforces it — reversing bw-ctfp's "no footprint, no launch" and departing from the v2 spec's footprint principle.
+**Why.** 0 of 62 beads in this repo carried `metadata.footprint`, so the prior gate made every bead ineligible; Gas Town/Gas City also have no footprint concept, catching collisions after the fact in their merge queue instead — a product call, not a derivable fact.
+**Rejected.** Keeping bw-ctfp's gate (makes every real bead ineligible); building footprints now (no evidence of real collisions yet).
+**Kind.** outside constraint
+**Applies to.** Eligibility rule 3, verify's footprint-drift check, graph conflicts, the bead panel's footprint section, the `/dispatch` prompt line.
+**Revisit if.** Parallel sessions actually collide on files in practice.
+
+## Session cap raised to 30, with the mechanisms that make it safe to run (2026-10-05/06, bw-dfub, bw-yrru, bw-gmdc, bw-fnjd)
+
+**Rule.** `beadweaver.lite.maxSessions` default moves from 2 to 30 (no upper bound; invalid values fall back to 30). Three mechanisms were hardened to make that concurrency observable and safe: hand-back now fully reopens a bead (clears `claude_session_id`, sets status `open`, keeps worktree metadata) instead of only removing the dispatch label; `ensureReady` auto-starts a down shared Dolt server but the extension never stops it, on editor close or otherwise; dispatch slot/held tiles get one needs-attention vs. quiet-wait split instead of a flat hatch for every held state.
+**Why.** At a cap of 2, a bead left `in_progress`-but-unlabelled, an unstoppable background server, or an unlabelled held tile were minor; at 30 they compound — a stale `claude_session_id` on a reopened bead would silently block that session's own one-bead-per-worker claim later, and 30 tiles in one flat hatch hide which actually need a human. This scaling argument isn't visible from the code.
+**Rejected.** Hand-back as label-removal only (contradicts the design's "returns to eligible" under `bd ready`); the extension stopping the shared server itself (already detached with no common parent by the time `bd dolt start` returns, and it's a machine-wide singleton other windows may use); per-state marks (gold/red/etc. per held state) for tiles, rejected as busier than a two-way split.
+**Kind.** outside constraint
+**Applies to.** `DEFAULT_MAX_SESSIONS` (the capacity preference); `DispatchActions.handBack`, `ensureReady` in `src/backend/storageProfile.ts`, and dispatch strip/bead-panel hatch rendering (the contract-level consequences the higher cap required).
+**Revisit if.** 30 parallel sessions collide on files or exhaust Claude capacity in practice; Dolt processes accumulate across closed windows; a user expects Hand Back to also reorder the queue.
+
+## Verification runs in temp-folder isolation; permissions are skipped only in a hooks-and-guards lane (2026-10-11, bw-zqnc)
+
+**Rule.** Verification runs against throwaway workspaces, never bw-demo, another real repo, the live `~/.claude` or the live bead store. The real-`claude` harness has two lanes: `launcher` (the dispatcher's own permission flags, for scenarios about permissions) and `off` (`--permission-mode bypassPermissions`, empty profile only, for scenarios about hooks, guards and the workspace). Isolation is a temp folder on native Windows — no OS boundary yet.
+**Why.** Agents kept reaching for real repos and the live profile, and kit-install work stalled on permission prompts and on the auto-mode classifier refusing an agent's self-confirmation (bw-rcxh.5). Most verification is about hooks, not permissions, and PreToolUse hooks/deny rules still apply under `bypassPermissions`. The user ruled out any Linux substitute: the behaviour under test (path aliases, PowerShell, junctions, named pipes) is Windows-specific.
+**Rejected.** WSL2 or a Linux container for the `off` lane (loses Windows coverage); an allow rule for the guard's confirm command (an agent could confirm for itself); a Windows-capable sandbox now (spike bw-dtfv, not started until the temp-folder lane shows a concrete need); skipping permissions for every scenario (the permission scenarios would measure nothing).
+**Kind.** outside constraint
+**Applies to.** `scripts/clean-install/` (lanes, `isolatedEnv`), `docs/testing.md` (tier routing), `.vscode/settings.json` (`beadweaver.lite.allowedCommands`).
+**Revisit if.** An `off`-lane session writes outside its temp workspace, a test needs an OS boundary the temp folder can't give, or bw-dtfv finds a cheap Windows-capable boundary.
+
+## Development stays on Windows; the Gas City city lives in WSL with its own stores (2026-10-09/10, bw-gesb.1 → bw-gesb.3)
+
+*bw-gesb.3 decides the question bw-gesb.1 deferred — one amended entry, not two.*
+
+**Rule.** Phase 2 builds a working Gas City setup without committing to moving development into WSL (bw-gesb.1); the user then decides (2026-10-10, option A of three, bw-gesb.3): development stays on Windows, the Gas City "city" itself lives in WSL with its own stores, bridged by mirrored networking.
+**Why.** Direct user platform choice made on spike evidence (mirrored networking confirmed; WSL `bd` could read/write the shared store; `gc` against the shared store stayed unverified, which is why a two-store bridge, bw-puhq, exists rather than one shared store) — not inferable from the repo alone.
+**Rejected.** Moving development into WSL now (no evidence yet it's needed); assuming one shared store between Windows and the WSL city works without a bridge (the `gc`-against-shared-store path is unverified).
+**Kind.** outside constraint
+**Applies to.** Dev environment setup, the WSL city, networking mode.
+**Revisit if.** bw-jwcu shows routing can bridge to a Windows-hosted store, bw-puhq's bridge proves unworkable, bw-gesb.9 passes and gives a reason to want one store, or `/mnt/c` rig slowness becomes a blocker.
+
+## Gas Town backend target: the Gastown pack on Gas City first (2026-10-10, bw-vshv)
+
+**Rule.** Beadweaver supports the Gastown pack running on Gas City first; a standalone `gt`-only adapter is deferred — both stay lower priority than Lite v0.
+**Why.** Direct user decision on build order (2026-10-10), left open by bw-wurv point 5 — not derivable from code or spec.
+**Rejected.** A standalone `gt` adapter independent of Gas City (deferred, not ruled out, but not the first route).
+**Kind.** outside constraint
+**Applies to.** Gas Town backend epic (`bw-n4c`), its dependency on the Gas City pack and bridge (`bw-puhq`, `bw-gesb`).
+**Revisit if.** The pack route's dependencies (cross-store bridge, Gas City itself) prove unworkable, making the standalone adapter the only viable route.
 
 ## Chronological log
 
-Dated, per-bead entries live under [docs/decisions/](decisions/index.md),
-one file per area, so concurrent beads don't all append to the end of one
-file and collide.
+A dated per-bead record of every decision ever classified for this file, including the ones
+folded into the entries above, lives under [docs/decisions/archive/](decisions/archive/index.md)
+— history, not required reading. It exists so a bead id in an "Applies to"/"Rejected" field can
+still be traced to its original write-up.
 
-**Where to write a new entry:** append it to the shard matching the area your
-bead touches — `docs/decisions/product.md`, `process.md`, or a new
-`docs/decisions/<area>.md` if none fits (then list it in
-[index.md](decisions/index.md)). Add a line to `index.md` for every new
-entry. Change this file only when a decision becomes standing reference.
-
-**Entry format:** a heading of the form
-`## <the decision, as a sentence> (<YYYY-MM-DD>, <bead-id>)`, then the
-context, the options considered, what was chosen and why, and what would make
-it worth revisiting. Cite per [docs/verification.md](verification.md).
+**Where to write a new entry:** central decisions happen a few times per *epic*, not per bead.
+`/plan-epic` writes the epic's decisions; a child bead that meets the three-part test stops and
+asks instead of writing one; a standalone bead (no epic) may write one, flagged for human review.
+Append it here, under the Kind it matches, in the format above. See `.claude/kit/DECISIONS.md`
+for the full test, the "never a decision" list, and worked examples.

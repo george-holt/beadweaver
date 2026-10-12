@@ -8,8 +8,8 @@ fields; amend an existing entry rather than adding a new one for a reversal or r
 
 Grouped here by Kind as entries accumulate:
 
-### Contract
+## Contract
 
-### One-way door
+## One-way door
 
-### Outside constraint
+## Outside constraint
