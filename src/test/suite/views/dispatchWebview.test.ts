@@ -300,3 +300,52 @@ suite('the Dispatch page: layout pass (bw-reme.1)', () => {
     assert.doesNotMatch(btn, /Go to Bead…\s*$/m);
   });
 });
+
+suite('the Dispatch page: epic list grouped by priority with a drag handle (bw-reme.6)', () => {
+  const src = (f: string) => fs.readFileSync(path.join(PAGE, f), 'utf8');
+
+  test('no up/down reorder buttons remain', () => {
+    const tsx = src('components.tsx');
+    assert.doesNotMatch(tsx, /class="up"/);
+    assert.doesNotMatch(tsx, /class="down"/);
+    assert.doesNotMatch(tsx, /Move \$\{e\.id\} up/);
+    assert.doesNotMatch(tsx, /Move \$\{e\.id\} down/);
+  });
+
+  test('each epic row has a handle that is the drag source, with an accessible name', () => {
+    const tsx = src('components.tsx');
+    const i = tsx.indexOf('class="epic-reorder"');
+    assert.ok(i >= 0, 'found the epic-reorder wrapper');
+    const reorder = tsx.slice(i, tsx.indexOf('</div>', i));
+    assert.match(reorder, /class="handle"/);
+    const handleStart = reorder.indexOf('class="handle"');
+    const handle = reorder.slice(0, reorder.indexOf('</button>', handleStart));
+    assert.match(handle, /draggable/);
+    assert.match(handle, /aria-label=\{`Move \$\{e\.id\}/);
+  });
+
+  test('the epic list groups by priority band, with a header per band naming P0-P4', () => {
+    const tsx = src('components.tsx');
+    assert.match(tsx, /EPIC_PRIORITIES\s*=\s*\[0,\s*1,\s*2,\s*3,\s*4\]/);
+    assert.match(tsx, /class="epic-group"/);
+    assert.match(tsx, /class=\{`epic-group-head/);
+    assert.match(tsx, />\s*P\{p\}/);
+  });
+
+  test('an empty priority band still renders as a drop target while a drag is in progress', () => {
+    const tsx = src('components.tsx');
+    assert.match(tsx, /dragId !== undefined \|\| \(groups\.get\(p\)\?\.length \?\? 0\) > 0/);
+  });
+
+  test('Alt+Up/Down on the handle is wired to the pure key-target function', () => {
+    const tsx = src('components.tsx');
+    assert.match(tsx, /epicHandleKeyTarget\(/);
+    assert.match(tsx, /onKeyDown=\{.*onHandleKeyDown/);
+  });
+
+  test('the drop target is marked by more than colour alone (a dashed outline, not just a colour change)', () => {
+    const rule = /\.epic-group-head\.drop-target\s*\{([^}]*)\}/.exec(css())?.[1];
+    assert.ok(rule, '.epic-group-head.drop-target rule exists');
+    assert.match(rule, /dashed/);
+  });
+});

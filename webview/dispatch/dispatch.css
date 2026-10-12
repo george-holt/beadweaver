@@ -328,7 +328,7 @@ ul {
   background: var(--vscode-list-hoverBackground);
 }
 
-/* Epic picker reordering (bw-1wr.8): up/down, drag and Reset to suggested */
+/* Epic picker: grouped by priority band, a drag handle and Reset to suggested (bw-reme.6) */
 
 .epic-list-head {
   margin-bottom: 4px;
@@ -347,11 +347,32 @@ ul {
   background: var(--vscode-list-hoverBackground);
 }
 
+.epic-group {
+  margin-bottom: 10px;
+}
+
+.epic-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.95em;
+}
+
+/* The drop target while dragging: a dashed outline, not colour alone (colour-never-the-only-signal). */
+.epic-group-head.drop-target {
+  border-bottom-style: dashed;
+  outline: 2px dashed var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
 .epic-row {
   display: flex;
   align-items: center;
   gap: 4px;
   margin-bottom: 4px;
+  margin-top: 4px;
 }
 
 .epic-row .epic {
@@ -360,28 +381,26 @@ ul {
   min-width: 0;
 }
 
-.epic-reorder {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.epic-row.dragging {
+  opacity: 0.5;
 }
 
-.epic-reorder button {
-  padding: 0 4px;
+.epic-reorder {
+  display: flex;
+  align-items: center;
+}
+
+.handle {
+  padding: 2px 4px;
   line-height: 1.2;
   border: 1px solid var(--line);
   border-radius: 3px;
   background: transparent;
+  cursor: grab;
 }
 
-.epic-reorder button:hover:not(:disabled) {
+.handle:hover {
   background: var(--vscode-list-hoverBackground);
-}
-
-.epic-reorder button:disabled {
-  color: var(--muted);
-  opacity: 0.5;
-  cursor: default;
 }
 
 .stripe-orange {

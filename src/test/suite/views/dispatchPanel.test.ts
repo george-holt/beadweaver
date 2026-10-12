@@ -26,14 +26,14 @@ function harness(issues: Issue[] = syntheticIssues(), prefs: DispatchPrefs = PRE
   );
   const executed: Array<{ command: string; args: unknown[] }> = [];
   const revealed: string[] = [];
-  const reordered: Array<{ id: string; order: readonly string[] }> = [];
+  const reordered: Array<{ id: string; priority: number }> = [];
   let resets = 0;
   const deps: DispatchPanelDeps = {
     store,
     extensionUri: vscode.Uri.file(__dirname),
     execute: async (command, ...args) => void executed.push({ command, args }),
     reveal: async (id) => (revealed.push(id), true),
-    reorderEpic: async (id, order) => (reordered.push({ id, order }), { ok: true }),
+    reorderEpic: async (id, priority) => (reordered.push({ id, priority }), { ok: true }),
     resetEpicOrder: async () => (resets++, { ok: true }),
   };
   return { store, deps, executed, revealed, reordered, resets: () => resets, change: () => listeners.forEach((l) => l()) };
@@ -262,25 +262,26 @@ suite('DispatchPanel: requestGraph (the Planning panel\'s "open on the graph")',
   });
 });
 
-suite('DispatchPanel: epic reorder (bw-1wr.8)', () => {
+suite('DispatchPanel: epic reorder (bw-reme.6)', () => {
   teardown(settle);
 
-  test('a reorder for an epic of the last posted model, whose order is a permutation of those epics, is forwarded', async () => {
+  test('a reorder for an epic of the last posted model, naming a priority band 0-4, is forwarded', async () => {
     const { panel, reordered } = await opened();
-    await panel.handleMessage({ type: 'reorderEpics', id: 'bw-e1', order: ['bw-e1', 'bw-e2'] });
-    assert.deepStrictEqual(reordered, [{ id: 'bw-e1', order: ['bw-e1', 'bw-e2'] }]);
+    await panel.handleMessage({ type: 'reorderEpics', id: 'bw-e1', priority: 2 });
+    assert.deepStrictEqual(reordered, [{ id: 'bw-e1', priority: 2 }]);
   });
 
-  test('a reorder is ignored when the id is not an epic of the last posted model, the order omits or duplicates an epic, or is malformed', async () => {
+  test('a reorder is ignored when the id is not an epic of the last posted model, or priority is out of range or malformed', async () => {
     const { panel, reordered } = await opened();
     const bad: unknown[] = [
-      { type: 'reorderEpics', id: 'bw-r1', order: ['bw-e1', 'bw-e2'] }, // a bead, not an epic
-      { type: 'reorderEpics', id: 'bw-gone', order: ['bw-e1', 'bw-e2'] },
-      { type: 'reorderEpics', id: 'bw-e1', order: ['bw-e1'] }, // missing bw-e2
-      { type: 'reorderEpics', id: 'bw-e1', order: ['bw-e1', 'bw-e1'] }, // duplicate
-      { type: 'reorderEpics', id: 'bw-e1', order: ['bw-e1', 7] },
+      { type: 'reorderEpics', id: 'bw-r1', priority: 2 }, // a bead, not an epic
+      { type: 'reorderEpics', id: 'bw-gone', priority: 2 },
+      { type: 'reorderEpics', id: 'bw-e1', priority: -1 },
+      { type: 'reorderEpics', id: 'bw-e1', priority: 5 },
+      { type: 'reorderEpics', id: 'bw-e1', priority: 1.5 },
+      { type: 'reorderEpics', id: 'bw-e1', priority: '2' },
       { type: 'reorderEpics', id: 'bw-e1' },
-      { type: 'reorderEpics', order: ['bw-e1', 'bw-e2'] },
+      { type: 'reorderEpics', priority: 2 },
     ];
     for (const m of bad) {
       await panel.handleMessage(m);

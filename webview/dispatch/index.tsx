@@ -180,7 +180,7 @@ function App() {
           spotlighting={spotlighting}
           onFocus={focus}
           onSpotlight={setEpicSpot}
-          onReorder={(id, order) => vscode.postMessage({ type: 'reorderEpics', id, order })}
+          onReorder={(id, priority) => vscode.postMessage({ type: 'reorderEpics', id, priority })}
           onReset={() => vscode.postMessage({ type: 'resetEpicOrder' })}
         />
         <div

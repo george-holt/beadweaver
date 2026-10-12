@@ -521,40 +521,32 @@ suite('DispatchActions', () => {
     await assert.rejects(actions.setEpicPriority('bw-e', 0), (e: BackendError) => e.kind === 'bad-output');
   });
 
-  test('reorderEpic rejects an order that is not a permutation of the model epics, writing nothing', async () => {
+  test('reorderEpic rejects an id that is not a known epic, writing nothing', async () => {
     const { backend, actions } = makeMulti();
-    const r = await actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e0b', 'bw-e1']); // missing bw-e2
+    const r = await actions.reorderEpic('bw-ghost', 0);
     assert.strictEqual(r.ok, false);
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('reorderEpic moving an epic across a band boundary writes its new priority through setEpicPriority, and refreshes', async () => {
+  test('reorderEpic moving an epic to another priority group writes it through setEpicPriority exactly once, and refreshes', async () => {
     const { backend, actions, refreshes } = makeMulti();
-    // bw-e1 (P1) moves up past bw-e0b (P0): crosses a boundary, joins P0.
-    const r = await actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e1', 'bw-e0b', 'bw-e2']);
+    // bw-e1 is P1; dropping it on the P0 group joins P0.
+    const r = await actions.reorderEpic('bw-e1', 0);
     assert.deepStrictEqual(r, { ok: true });
     assert.deepStrictEqual(backend.writes, ['priority bw-e1 0']);
     assert.strictEqual(refreshes(), 1);
   });
 
-  test('reorderEpic within the same band writes nothing (two same-band epics cannot be hand-ordered)', async () => {
+  test('reorderEpic dropping in the epic\'s own priority group writes nothing (two same-band epics cannot be hand-ordered)', async () => {
     const { backend, actions } = makeMulti();
-    const r = await actions.reorderEpic('bw-e0a', ['bw-e0b', 'bw-e0a', 'bw-e1', 'bw-e2']);
+    const r = await actions.reorderEpic('bw-e0a', 0); // bw-e0a is already P0
     assert.deepStrictEqual(r, { ok: true });
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('reorderEpic from up/down and from a drag landing on the same order produce the identical stored write', async () => {
-    const upDown = makeMulti();
-    const drag = makeMulti();
-    await upDown.actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e1', 'bw-e0b', 'bw-e2']);
-    await drag.actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e1', 'bw-e0b', 'bw-e2']);
-    assert.deepStrictEqual(upDown.backend.writes, drag.backend.writes);
-  });
-
   test('resetEpicOrder writes back only the epics whose priority differs from this session\'s baseline', async () => {
     const { backend, actions } = makeMulti();
-    await actions.reorderEpic('bw-e1', ['bw-e0a', 'bw-e1', 'bw-e0b', 'bw-e2']); // bw-e1 -> P0
+    await actions.reorderEpic('bw-e1', 0); // bw-e1 -> P0
     backend.writes = [];
     const r = await actions.resetEpicOrder();
     assert.deepStrictEqual(r, { ok: true, changed: ['bw-e1'] });

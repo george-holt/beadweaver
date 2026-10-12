@@ -647,13 +647,21 @@ bead marked closed, so a dependent dominated by a *different*, still-open blocke
 selected bead's detail (row expansion or card popover) shows its own OPENS/ADVANCES/REACH counts; each in-flight blocker in its unblock path names its own
 fix action with the count it would free, e.g. "Open diff, frees 3" (`src/views/dispatchPanelModel.ts`'s
 `fixLabel`).
-**Built (bw-1wr.8):** the epic picker's up/down buttons, drag and drop and Reset to suggested. Epic order is still
-purely derived (Q11: priority, created_at, id; no `epic_rank` metadata), so a reorder can only move an epic across
-a priority-band boundary — it snaps to the priority of whichever epic it now sits beside on the side it just
-passed, through `DispatchActions.reorderEpic`/`setEpicPriority`. A move that stays inside one band writes nothing
-(bw-bhmc.6: two epics in one band still cannot be hand-ordered). Reset to suggested undoes this session's picker
-moves back to each epic's priority as first observed this session (`DispatchStore.epicBaselineMap`), not to some
-computed ideal order — there is no such concept. Up/down are plain buttons, so the keyboard path needs no drag.
+**Built (bw-1wr.8, superseded by bw-reme.6):** the epic picker groups epics by priority band, one header per band
+P0–P4 (only non-empty bands normally; all five while a drag is in progress, so an empty band is still a drop
+target). Epic order is still purely derived (Q11: priority, created_at, id; no `epic_rank` metadata) — within a
+band the order stays by age and cannot be set by hand, so moving an epic only ever answers one question: which
+band it joins. A three-dots drag handle (`codicon-kebab-vertical`) is the drag source; dragging computes the
+target band from the pointer position against the bands' header and row rectangles (`dropTargetPriority`,
+[epicReorder.ts](../../src/dispatch/model/epicReorder.ts)), and a drop indicator (the target header outlined,
+not by colour alone) shows where it would land. Alt+Up/Down on the focused handle moves to the adjacent band
+(`epicHandleKeyTarget`, same module), doing nothing past P0 or P4. Dropping in another band writes that priority
+once through `DispatchActions.reorderEpic`/`setEpicPriority`; dropping in the epic's own band writes nothing
+(bw-bhmc.6: two epics in one band still cannot be hand-ordered). The wire message is `{type:'reorderEpics', id,
+priority}` — the host accepts it only if `id` is one of the epics it last posted and `priority` is one of the
+five bands, never a requested order array (bw-1wr.8's permutation message is gone). Reset to suggested undoes
+this session's picker moves back to each epic's priority as first observed this session
+(`DispatchStore.epicBaselineMap`), not to some computed ideal order — there is no such concept.
 
 ## 10. Seams (contracts at layer 1)
 

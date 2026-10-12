@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type {
   ActionKind,
   BeadColumn,
@@ -11,8 +11,10 @@ import type {
   PeekRef,
 } from '../../src/views/dispatchPanelModel';
 import type { Attention, Group } from '../../src/dispatch/model/dispatch';
+import type { PriorityGroup, Rect } from '../../src/dispatch/model/epicReorder';
 import { contextProps } from '../../src/views/beadContext';
 import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
+import { dropTargetPriority, epicHandleKeyTarget } from '../../src/dispatch/model/epicReorder';
 
 type Select = (id: string) => void;
 
@@ -104,12 +106,16 @@ export function LedgerRow({
   );
 }
 
+/** The five bd priority bands the epic list groups by (bw-reme.6). */
+const EPIC_PRIORITIES = [0, 1, 2, 3, 4];
+
 /**
  * Left column at full width; below ~1200 px the stylesheet hides the list and shows the dropdown.
- * Up/down, drag and Reset to suggested (bw-1wr.8) all end up calling `onReorder`/`onReset`, which post
- * the same reorder message the host validates and applies through the Set Epic Priority write path
- * (band-boundary-only: docs/decisions/product.md bw-bhmc.6). Up/down are plain buttons, so the keyboard
- * path needs no drag.
+ * Grouped by priority band (Q11: there is no true within-band order, so the picker groups by band
+ * with a header per band; within a band, order stays by age, the order `epics` already arrives in).
+ * A drag of the three-dots handle, or Alt+Up/Down on it, both end in `onReorder`/`onReset`, which
+ * post the same reorder message the host validates and applies through the Set Epic Priority write
+ * path (band-boundary-only: docs/decisions/product.md bw-bhmc.6).
  */
 export function EpicPicker({
   epics,
@@ -128,33 +134,57 @@ export function EpicPicker({
   spotlighting: boolean;
   onFocus: (id: string | undefined) => void;
   onSpotlight: (id: string | undefined) => void;
-  onReorder: (id: string, order: string[]) => void;
+  onReorder: (id: string, priority: number) => void;
   onReset: () => void;
 }) {
-  const ids = epics.map((e) => e.id);
+  const [dragId, setDragId] = useState<string | undefined>(undefined);
+  const [dropPriority, setDropPriority] = useState<number | undefined>(undefined);
 
-  const withMoved = (from: string, toIndex: number): string[] => {
-    const without = ids.filter((id) => id !== from);
-    const at = Math.max(0, Math.min(toIndex, without.length));
-    return [...without.slice(0, at), from, ...without.slice(at)];
-  };
+  const groups = new Map<number, EpicRow[]>(EPIC_PRIORITIES.map((p) => [p, []]));
+  for (const e of epics) {
+    groups.get(e.priority)?.push(e);
+  }
 
-  const swapAdjacent = (id: string, delta: -1 | 1) => {
-    const at = ids.indexOf(id);
-    const to = at + delta;
-    if (to < 0 || to >= ids.length) {
+  // Populated by ref callbacks as this render commits; read back by the drag handlers created in
+  // this same render, so they always see this render's elements, never a stale one.
+  const headerEls = new Map<number, HTMLElement>();
+  const rowEls = new Map<string, HTMLElement>();
+  const rectOf = (el: HTMLElement | undefined): Rect => (el ? el.getBoundingClientRect() : { top: 0, bottom: 0 });
+  const currentGroups = (): PriorityGroup[] =>
+    EPIC_PRIORITIES.map((p) => ({
+      priority: p,
+      header: rectOf(headerEls.get(p)),
+      rows: (groups.get(p) ?? []).map((e) => rectOf(rowEls.get(e.id))),
+    }));
+
+  const onListDragOver = (ev: DragEvent) => {
+    if (dragId === undefined) {
       return;
     }
-    onReorder(id, withMoved(id, to));
+    ev.preventDefault();
+    setDropPriority(dropTargetPriority(ev.clientY, currentGroups()));
   };
 
-  const onDrop = (e: DragEvent, targetId: string) => {
-    e.preventDefault();
-    const from = e.dataTransfer?.getData('text/plain');
-    if (!from || from === targetId || !ids.includes(from)) {
+  const onListDrop = (ev: DragEvent) => {
+    if (dragId === undefined) {
       return;
     }
-    onReorder(from, withMoved(from, ids.indexOf(targetId)));
+    ev.preventDefault();
+    const id = dragId;
+    const target = dropPriority;
+    setDragId(undefined);
+    setDropPriority(undefined);
+    if (target !== undefined) {
+      onReorder(id, target);
+    }
+  };
+
+  const onHandleKeyDown = (ev: KeyboardEvent, e: EpicRow) => {
+    const target = epicHandleKeyTarget(ev.key, ev.altKey, e.priority);
+    if (target !== undefined) {
+      ev.preventDefault();
+      onReorder(e.id, target);
+    }
   };
 
   return (
@@ -176,77 +206,107 @@ export function EpicPicker({
           Reset to suggested
         </button>
       </div>
-      <ul class="epic-list">
-        <li>
-          <button
-            class="epic"
-            aria-pressed={focusEpicId === undefined && spotlightEpic === undefined}
-            onClick={() => {
-              onSpotlight(undefined);
-              onFocus(undefined);
-            }}
-          >
-            <span class="rank">∗</span> All epics
-          </button>
-        </li>
-        {epics.map((e, n) => (
-          <li
-            key={e.id}
-            class={`epic-row${spotlightEpic !== undefined && spotlightEpic !== e.id ? ' dimmed' : ''}`}
-            draggable
-            onDragStart={(ev) => ev.dataTransfer?.setData('text/plain', e.id)}
-            onDragOver={(ev) => ev.preventDefault()}
-            onDrop={(ev) => onDrop(ev, e.id)}
-          >
-            <div class="epic-reorder" role="group" aria-label={`Move ${e.id}`}>
-              <button class="up" aria-label={`Move ${e.id} up`} disabled={n === 0} onClick={() => swapAdjacent(e.id, -1)}>
-                ▲
-              </button>
-              <button class="down" aria-label={`Move ${e.id} down`} disabled={n === epics.length - 1} onClick={() => swapAdjacent(e.id, 1)}>
-                ▼
-              </button>
-            </div>
-            <button
-              class={`epic stripe-${e.stripe}`}
-              aria-pressed={spotlighting && focusEpicId === undefined ? e.id === spotlightEpic : e.id === focusEpicId}
-              {...contextProps(e.id, undefined)}
-              onClick={() => (spotlighting && focusEpicId === undefined ? onSpotlight(e.id === spotlightEpic ? undefined : e.id) : onFocus(e.id))}
-            >
-              <span class="grow">
-                <span class="title">
-                  <span class="id">{e.id}</span> <span class="epic-prio">P{e.priority}</span> {e.title}
-                </span>
-                <span class="counts">
-                  <span class="count-need" title={`${e.needYou} need you`}>
-                    <span class="codicon codicon-bell-dot" aria-hidden="true" />
-                    {e.needYou}
-                    <span class="sr-only"> need you</span>
-                  </span>
-                  <span class="count-system" title={`${e.systemQueue} system working or queued`}>
-                    <span class="codicon codicon-sync" aria-hidden="true" />
-                    {e.systemQueue}
-                    <span class="sr-only"> system working or queued</span>
-                  </span>
-                  <span class="count-yours" title={`${e.yours} yours`}>
-                    <span class="codicon codicon-person" aria-hidden="true" />
-                    {e.yours}
-                    <span class="sr-only"> yours</span>
-                  </span>
-                  <span class="count-ready">{e.ready} ready</span>
-                </span>
-              </span>
-            </button>
-            <button
-              class="epic-open"
-              aria-label={e.id === focusEpicId ? `Back to all epics from ${e.id}` : `Open ${e.id} on its own`}
-              title={e.id === focusEpicId ? 'All epics' : 'Open this epic on its own'}
-              onClick={() => onFocus(e.id === focusEpicId ? undefined : e.id)}
-            >
-              <span class={`codicon codicon-arrow-${e.id === focusEpicId ? 'left' : 'right'}`} aria-hidden="true" />
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div class="epic-list" onDragOver={onListDragOver} onDrop={onListDrop}>
+        <button
+          class="epic"
+          aria-pressed={focusEpicId === undefined && spotlightEpic === undefined}
+          onClick={() => {
+            onSpotlight(undefined);
+            onFocus(undefined);
+          }}
+        >
+          <span class="rank">∗</span> All epics
+        </button>
+        {/* Every band shows while a drag is in progress, an empty one included: it is still a drop target. */}
+        {EPIC_PRIORITIES.filter((p) => dragId !== undefined || (groups.get(p)?.length ?? 0) > 0).map((p) => {
+          const rows = groups.get(p) ?? [];
+          return (
+            <section key={`epic-group-${p}`} class="epic-group">
+              <h2
+                ref={(el) => {
+                  if (el) {
+                    headerEls.set(p, el);
+                  }
+                }}
+                class={`epic-group-head${dropPriority === p ? ' drop-target' : ''}`}
+              >
+                P{p} <span class="count">{rows.length}</span>
+              </h2>
+              <ul>
+                {rows.map((e) => (
+                  <li
+                    key={e.id}
+                    ref={(el) => {
+                      if (el) {
+                        rowEls.set(e.id, el);
+                      }
+                    }}
+                    class={`epic-row${spotlightEpic !== undefined && spotlightEpic !== e.id ? ' dimmed' : ''}${dragId === e.id ? ' dragging' : ''}`}
+                  >
+                    <div class="epic-reorder" role="group" aria-label={`Move ${e.id}`}>
+                      <button
+                        class="handle"
+                        draggable
+                        aria-label={`Move ${e.id} (drag, or Alt+Up or Alt+Down)`}
+                        title="Move (drag, or Alt+Up / Alt+Down)"
+                        onDragStart={(ev) => {
+                          ev.dataTransfer?.setData('text/plain', e.id);
+                          setDragId(e.id);
+                        }}
+                        onDragEnd={() => {
+                          setDragId(undefined);
+                          setDropPriority(undefined);
+                        }}
+                        onKeyDown={(ev) => onHandleKeyDown(ev, e)}
+                      >
+                        <span class="codicon codicon-kebab-vertical" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <button
+                      class={`epic stripe-${e.stripe}`}
+                      aria-pressed={spotlighting && focusEpicId === undefined ? e.id === spotlightEpic : e.id === focusEpicId}
+                      {...contextProps(e.id, undefined)}
+                      onClick={() => (spotlighting && focusEpicId === undefined ? onSpotlight(e.id === spotlightEpic ? undefined : e.id) : onFocus(e.id))}
+                    >
+                      <span class="grow">
+                        <span class="title">
+                          <span class="id">{e.id}</span> <span class="epic-prio">P{e.priority}</span> {e.title}
+                        </span>
+                        <span class="counts">
+                          <span class="count-need" title={`${e.needYou} need you`}>
+                            <span class="codicon codicon-bell-dot" aria-hidden="true" />
+                            {e.needYou}
+                            <span class="sr-only"> need you</span>
+                          </span>
+                          <span class="count-system" title={`${e.systemQueue} system working or queued`}>
+                            <span class="codicon codicon-sync" aria-hidden="true" />
+                            {e.systemQueue}
+                            <span class="sr-only"> system working or queued</span>
+                          </span>
+                          <span class="count-yours" title={`${e.yours} yours`}>
+                            <span class="codicon codicon-person" aria-hidden="true" />
+                            {e.yours}
+                            <span class="sr-only"> yours</span>
+                          </span>
+                          <span class="count-ready">{e.ready} ready</span>
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      class="epic-open"
+                      aria-label={e.id === focusEpicId ? `Back to all epics from ${e.id}` : `Open ${e.id} on its own`}
+                      title={e.id === focusEpicId ? 'All epics' : 'Open this epic on its own'}
+                      onClick={() => onFocus(e.id === focusEpicId ? undefined : e.id)}
+                    >
+                      <span class={`codicon codicon-arrow-${e.id === focusEpicId ? 'left' : 'right'}`} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
     </nav>
   );
 }

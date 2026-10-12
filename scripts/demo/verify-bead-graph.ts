@@ -566,30 +566,36 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await sleep(SETTLE);
   });
 
-  test('epic list reorder controls: up/down at the ends are disabled, a move is accepted without error, Reset to suggested is wired', async function () {
-    // The seed's epics are all one priority, and epic order is derived (priority, created_at, id): a move inside one
-    // priority band writes nothing (docs/decisions/product.md, bw-bhmc.6). So this checks the controls and their wiring,
-    // not a visible reorder; the write path itself is unit-tested (dispatchActions tests).
+  test('epic list: grouped by priority band, a drag handle with an accessible name, Alt+Down moves a band, Reset to suggested is wired', async function () {
+    // Drag-and-drop of native HTML5 DnD events is not reliably driven through ChromeDriver's synthetic
+    // input (the dragstart/dragover/drop sequence this picker relies on does not fire the same way a real
+    // user gesture does), so this exercises the keyboard path (Alt+Up/Down), which is: the pure drop-target
+    // and key-target functions are unit-tested directly (src/test/suite/dispatch/model/epicReorder.test.ts).
     const rows = async () => {
-      const rs = await view.findWebElements(By.css('ul.epic-list li.epic-row'));
+      const rs = await view.findWebElements(By.css('.epic-group li.epic-row'));
       return Promise.all(rs.map(async (r) => (await r.findElement(By.css('.id')).getText()).trim()));
     };
+    const headers = async () => {
+      const hs = await view.findWebElements(By.css('.epic-group-head'));
+      return Promise.all(hs.map((h) => h.getText()));
+    };
     const before = await rows();
+    const headersBefore = await headers();
     assert.ok(before.length >= 3, `epics: ${before}`);
-    const up = await view.findWebElement(By.css(`button[aria-label="Move ${before[0]} up"]`));
-    const downLast = await view.findWebElement(By.css(`button[aria-label="Move ${before[before.length - 1]} down"]`));
-    assert.strictEqual(await up.isEnabled(), false, 'the first epic cannot move up');
-    assert.strictEqual(await downLast.isEnabled(), false, 'the last epic cannot move down');
-    const down = await view.findWebElement(By.css(`button[aria-label="Move ${before[0]} down"]`));
-    assert.strictEqual(await down.isEnabled(), true);
-    await down.click();
+    assert.ok(headersBefore.every((h) => /^P\d/.test(h)), `group headers named by priority: ${headersBefore}`);
+
+    const handle = await view.findWebElement(By.css(`button[aria-label^="Move ${before[0]} "]`));
+    assert.match(await handle.getAttribute('aria-label'), /drag, or Alt\+Up or Alt\+Down/);
+    await handle.click();
+    await driver().actions().sendKeys(Key.chord(Key.ALT, Key.ARROW_DOWN)).perform();
     await sleep(SETTLE * 2);
     assert.strictEqual((await rows()).length, before.length, 'the list is intact after a move');
-    await screenshot('09-epic-reorder-controls');
+    await screenshot('09-epic-reorder-handle');
+
     const reset = await view.findWebElement(By.css('.reset-order'));
     await reset.click();
     await sleep(SETTLE);
-    assert.deepStrictEqual(await rows(), before, 'Reset to suggested leaves the suggested order');
+    assert.deepStrictEqual(await headers(), headersBefore, 'Reset to suggested leaves the suggested grouping');
   });
 
   test('theme: the codicons render in Light Modern and Dark Modern', async function () {

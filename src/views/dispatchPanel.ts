@@ -1,6 +1,5 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
-import { isEpicPermutation } from '../dispatch/model/epicReorder';
 import { DispatchStore } from '../dispatch/store';
 import { ActionKind, DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
@@ -16,8 +15,8 @@ export interface DispatchPanelDeps {
   execute(command: string, ...args: unknown[]): Thenable<unknown>;
   /** Select `id` in whichever tree shows it. */
   reveal(id: string): Promise<boolean>;
-  /** Writes through DispatchActions.reorderEpic (bw-1wr.8): band-boundary-only, same write path as Set Epic Priority. */
-  reorderEpic(id: string, order: readonly string[]): Promise<{ ok: boolean; message?: string }>;
+  /** Writes through DispatchActions.reorderEpic (bw-reme.6): band-boundary-only, same write path as Set Epic Priority. */
+  reorderEpic(id: string, priority: number): Promise<{ ok: boolean; message?: string }>;
   resetEpicOrder(): Promise<{ ok: boolean; message?: string }>;
 }
 
@@ -169,7 +168,7 @@ export class DispatchPanel {
       return;
     }
     if (m.type === 'reorderEpics') {
-      return this.reorderEpics(view, (m as { id?: unknown; order?: unknown }).id, (m as { order?: unknown }).order);
+      return this.reorderEpics(view, (m as { id?: unknown }).id, (m as { priority?: unknown }).priority);
     }
     if (m.type === 'resetEpicOrder') {
       return this.runEpicWrite(() => this.deps.resetEpicOrder());
@@ -192,17 +191,17 @@ export class DispatchPanel {
     }
   }
 
-  /** Up/down, drag and the command (bw-1wr.8) all reach here: the host accepts the move only if `order` is a
-   * permutation of the epics it last posted and `id` is one of them, never trusting the page's own bookkeeping. */
-  private async reorderEpics(view: DispatchView | undefined, id: unknown, order: unknown): Promise<void> {
-    if (!view || typeof id !== 'string' || !Array.isArray(order) || !order.every((x): x is string => typeof x === 'string')) {
+  /** A drag drop or Alt+Up/Down on the handle (bw-reme.6) all reach here: the host accepts the move only if
+   * `id` is one of the epics it last posted and `priority` is one of the five bands, never trusting the
+   * page's own bookkeeping. */
+  private async reorderEpics(view: DispatchView | undefined, id: unknown, priority: unknown): Promise<void> {
+    if (!view || typeof id !== 'string' || typeof priority !== 'number' || !Number.isInteger(priority) || priority < 0 || priority > 4) {
       return;
     }
-    const known = view.epics.map((e) => e.id);
-    if (!known.includes(id) || !isEpicPermutation(order, known)) {
+    if (!view.epics.some((e) => e.id === id)) {
       return;
     }
-    await this.runEpicWrite(() => this.deps.reorderEpic(id, order));
+    await this.runEpicWrite(() => this.deps.reorderEpic(id, priority));
   }
 
   private async runEpicWrite(act: () => Promise<{ ok: boolean; message?: string }>): Promise<void> {

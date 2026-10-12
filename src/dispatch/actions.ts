@@ -33,7 +33,6 @@ import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, 
 import { reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel } from './model/dispatch';
-import { computeEpicReorder } from './model/epicReorder';
 import { epicSlingIds } from './epicSling';
 
 export interface ActionsLauncher {
@@ -419,25 +418,24 @@ export class DispatchActions {
   }
 
   /**
-   * Up/down, drag and the command all call this with the epic being moved and the full requested
-   * order (docs/design/dispatch-views.md, bw-1wr.8): the host validates it is a permutation of the
-   * known epics, then writes through `setEpicPriority` only if the move crosses a priority band
-   * boundary (bw-bhmc.6: two epics in one band cannot be hand-ordered). A same-band move or an
-   * unchanged order writes nothing.
+   * A drag drop or Alt+Up/Down on the handle (docs/design/dispatch-views.md, bw-reme.6) names the
+   * priority band to join directly: the epic list groups by band, so there is nothing else to ask.
+   * Writes through `setEpicPriority` only when `priority` differs from the epic's own (bw-bhmc.6:
+   * dropping in its own band writes nothing, since two epics in one band cannot be hand-ordered).
    */
-  async reorderEpic(id: string, order: readonly string[]): Promise<SetEpicPriorityResult> {
+  async reorderEpic(id: string, priority: number): Promise<SetEpicPriorityResult> {
     const epics = this.deps.model()?.epics;
     if (!epics) {
       return { ok: false, message: 'No epics loaded yet' };
     }
-    const result = computeEpicReorder(epics.map((e) => ({ id: e.id, priority: e.priority })), id, order);
-    if (!result.valid) {
-      return { ok: false, message: 'Not a valid epic order' };
+    const epic = epics.find((e) => e.id === id);
+    if (!epic) {
+      return { ok: false, message: `${id} is not a known epic` };
     }
-    if (!result.move) {
+    if (epic.priority === priority) {
       return { ok: true };
     }
-    return this.setEpicPriority(result.move.id, result.move.priority);
+    return this.setEpicPriority(id, priority);
   }
 
   /** Undo this session's picker moves: write every epic whose priority no longer matches its baseline back to it. */
