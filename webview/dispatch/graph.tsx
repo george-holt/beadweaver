@@ -537,7 +537,7 @@ function Canvas({
                   return (
                     <section key={pl.id} class={`lane${laneLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ top: `${pl.y}px`, height: `${pl.height}px` }} aria-label={lane.title}>
                       {lane.epicId !== undefined ? (
-                        <h3 class="lane-head" {...contextProps(lane.epicId, undefined)}>
+                        <h3 class="lane-head" {...contextProps(lane.epicId, undefined, undefined, false, false, true)}>
                           <b>{lane.title}</b> <span>{meta}</span>
                         </h3>
                       ) : (

@@ -478,7 +478,9 @@ or the bead panel's header opens VS Code's native menu in the rev-4 README's fou
 
 1. **State verbs**: the bead's state's verbs from `VERB_TABLE` (Sling; Merge, Merge..., Open Diff, Send Back...; Hand Back
    to System; Relaunch; Input Needed...; Take Over; Connect...; Set Aside...), plus View output (in session, session lost,
-   retrying) and Approve (draft). The state's primary verb, the inspector's first button, comes first.
+   retrying), Approve (draft) and **Sling Epic** on an epic row, in any state (bw-acng: an epic row carries no dispatch
+   state, so this item is gated on bead type -- `beadEpic` in the row's context -- rather than on `states` like the rest of
+   the group). The state's primary verb, the inspector's first button, comes first.
 2. **Peek** and **Open Bead**.
 3. **Spotlight Epic** and **Spotlight State** (the card's legend group); both open the Dispatch graph.
 4. **Copy Bead ID**, and **Copy Session ID** when the bead records a session (`beadSession` in its context).
@@ -492,7 +494,9 @@ New bead elements in the not-yet-built views adopt the same attribute (`beadCont
 **Why this took two misdiagnoses to land (bw-jxcp).** The menus first simply never showed: a `when` clause of `webview =~ /^beadweaver\./` matched nothing, because for a `WebviewPanel` VS Code actually sets a context key of `mainThreadWebview-<viewType>`, not the bare view type (bw-vpwn's fix). That fix still matched nothing -- there is no `webview` context key for these menus at all; the real key is `webviewId`, found only by reading VS Code's own bundle (`workbench.desktop.main.js`) (bw-wnss's correction). An undocumented platform quirk, costly to rediscover -- see [decision](../decisions/archive/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp) for both corrections in full.
 
 Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics tree; the id beside the title in the
-Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu. The sidebar
+Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu, now including
+**Sling Epic** on the epic list, epic map and graph lane header rows and the bead panel header for an epic (bw-acng;
+not on graph cards, ledger rows or a task/bug bead panel, which never carry `beadEpic`). The sidebar
 trees (Needs you, Queue, Sessions, Epics, Issues) offer Open Bead and Copy Bead ID on every bead row, an epic included
 (`view/item/context`, groups `1_open` and `9_copy`); epic bands and Issues status groups are not beads and do not. Between
 them the right-click menu repeats the row's inline actions by `viewItem` (Sling on queue beads; Attach, Relaunch, Hand Back
@@ -688,13 +692,14 @@ Add/Remove, and Sling N through `DispatchActions.slingBatch` with per-bead repor
 ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
 [decision](../decisions/archive/product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)).
 **Built (bw-fuzw): Sling Epic…** (`beadweaver.slingEpic`, an inline action on an epic in the Epics view and in the
-command palette) slings every open child of the epic that is work (not an epic or decision) and not already
-dispatched, from a fresh `bd list`, blockers first (`epicSlingIds`, `src/dispatch/epicSling.ts`); a child whose
-blockers are open is queued behind them ([wait reason `blocked`](conventions.md#wait-queue-bw-hjrn3)) and the wait
-queue starts it once they close, so the stack runs wave by wave with no further sling. Each bead still stops at Ready
-to merge for the human's Merge, which is what closes it and frees the next wave. It is Gas Town's convoy stage +
-launch with the Deacon's feed folded into the wait queue; there is no auto-merge. The queued bead's reason reads
-"Slung: waiting for its blockers to close".
+command palette, and (bw-acng) on the right-click menu of every epic row in the Dispatch panel -- epic list, epic map,
+graph lane header -- and of the bead panel header when the bead is an epic) slings every open child of the epic that
+is work (not an epic or decision) and not already dispatched, from a fresh `bd list`, blockers first (`epicSlingIds`,
+`src/dispatch/epicSling.ts`); a child whose blockers are open is queued behind them ([wait reason
+`blocked`](conventions.md#wait-queue-bw-hjrn3)) and the wait queue starts it once they close, so the stack runs wave
+by wave with no further sling. Each bead still stops at Ready to merge for the human's Merge, which is what closes it
+and frees the next wave. It is Gas Town's convoy stage + launch with the Deacon's feed folded into the wait queue;
+there is no auto-merge. The queued bead's reason reads "Slung: waiting for its blockers to close".
 *(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
 The sidebar strip (under the Views tree), the first-run walkthrough and `repository.path` are built (bw-bhmc.11)
 ([architecture.md](architecture.md#sidebar-strip-first-run-walkthrough-and-repositorypath-bw-bhmc11)).

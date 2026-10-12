@@ -663,6 +663,11 @@
           "group": "1_state@13"
         },
         {
+          "command": "beadweaver.slingEpic",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadEpic",
+          "group": "1_state@14"
+        },
+        {
           "command": "beadweaver.peekBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead'",
           "group": "2_peek@1"

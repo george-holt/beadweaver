@@ -249,7 +249,7 @@ export function EpicPicker({
                     <button
                       class={`epic stripe-${e.stripe}`}
                       aria-pressed={spotlighting && focusEpicId === undefined ? e.id === spotlightEpic : e.id === focusEpicId}
-                      {...contextProps(e.id, undefined)}
+                      {...contextProps(e.id, undefined, undefined, false, false, true)}
                       onClick={() => (spotlighting && focusEpicId === undefined ? onSpotlight(e.id === spotlightEpic ? undefined : e.id) : onFocus(e.id))}
                     >
                       <span class="grow">
@@ -514,7 +514,7 @@ export function EpicMap({ cards, filter, onFilter, onOpen }: { cards: EpicCard[]
           const segments = CARD_SEGMENTS.map((s) => ({ ...s, n: s.of(c) }));
           return (
             <li key={c.id}>
-              <button class={`card stripe-${c.stripe} live-${c.live}`} {...contextProps(c.id, undefined)} onClick={() => onOpen(c.id)}>
+              <button class={`card stripe-${c.stripe} live-${c.live}`} {...contextProps(c.id, undefined, undefined, false, false, true)} onClick={() => onOpen(c.id)}>
                 <span class="card-head">
                   <span class="rank">{c.rank}</span>
                   <span class="title">

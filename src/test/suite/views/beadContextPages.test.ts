@@ -40,6 +40,13 @@ suite('webview/context: server-rendered pages tag each bead with its id and stat
     assert.ok(/<header[^>]*data-vscode-context=[^>]*>\s*<h1>bw-b /.test(html), 'wraps the heading');
   });
 
+  test('Bead panel: the header tags an epic with beadEpic; a task or bug carries no such key (bw-acng)', () => {
+    const epicHtml = renderBeadPanel({ kind: 'bead', issue: issue('bw-b', { issueType: 'epic' }) }, undefined, stateOf);
+    assert.strictEqual(contexts(epicHtml)[0].beadEpic, true);
+    const taskHtml = renderBeadPanel({ kind: 'bead', issue: issue('bw-b') }, undefined, stateOf);
+    assert.ok(!('beadEpic' in contexts(taskHtml)[0]), 'no key at all for a task');
+  });
+
   test('Bead panel: a message page has no bead to tag', () => {
     assert.deepStrictEqual(contexts(renderBeadPanel({ kind: 'message', text: 'No folder is open' }, undefined, stateOf)), []);
   });

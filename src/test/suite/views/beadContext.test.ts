@@ -103,6 +103,30 @@ suite('menuFor and beadContext: a manual claim offers no verb certain to refuse 
   });
 });
 
+suite('Sling Epic in the epic rail\'s right-click menu (bw-acng)', () => {
+  test('beadEpic appears in the context only for an epic', () => {
+    assert.strictEqual(beadContext('bw-a', undefined, undefined, false, false, true).beadEpic, true);
+    assert.ok(!('beadEpic' in beadContext('bw-a', undefined, undefined, false, false, false)), 'no key at all when not an epic');
+    assert.ok(!('beadEpic' in beadContext('bw-a', undefined)), 'defaults to not an epic');
+  });
+
+  test('menuFor offers Sling Epic only for an epic, in any state (an epic row never carries a dispatch state)', () => {
+    for (const s of [...STATES, undefined]) {
+      assert.ok(menuFor(s, false, false, false, true).some((m) => m.command === 'beadweaver.slingEpic'), `${s}: epic`);
+      assert.ok(!menuFor(s, false, false, false, false).some((m) => m.command === 'beadweaver.slingEpic'), `${s}: not epic`);
+    }
+    assert.ok(!menuFor(undefined).some((m) => m.command === 'beadweaver.slingEpic'), 'epic defaults to false');
+  });
+
+  test('Sling Epic sits in the 1_state group, gated by beadEpic rather than by a state', () => {
+    const item = BEAD_MENU.find((m) => m.command === 'beadweaver.slingEpic');
+    assert.ok(item, 'beadweaver.slingEpic is in BEAD_MENU');
+    assert.strictEqual(item!.group, '1_state');
+    assert.strictEqual(item!.epic, true);
+    assert.strictEqual(item!.states, undefined);
+  });
+});
+
 suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3)", () => {
   const inGroup = (g: string) => BEAD_MENU.filter((m) => m.group === g).map((m) => m.command);
   const BESPOKE: Record<string, string[]> = { 'in-session': ['beadweaver.viewOutputBead'], 'session-lost': ['beadweaver.viewOutputBead'], retrying: ['beadweaver.viewOutputBead'], draft: ['beadweaver.approveDraft'] };
@@ -115,7 +139,7 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3)", () => {
     const groups = BEAD_MENU.map((m) => m.group);
     assert.deepStrictEqual([...new Set(groups)], ['1_state', '2_peek', '3_spotlight', '4_copy']);
     assert.deepStrictEqual(groups, [...groups].sort(), 'each group is contiguous, in order');
-    assert.ok(BEAD_MENU.filter((m) => m.group === '1_state').every((m) => m.states !== undefined), 'the state group is only state verbs');
+    assert.ok(BEAD_MENU.filter((m) => m.group === '1_state').every((m) => m.states !== undefined || m.epic === true), 'the state group is only state verbs, or the epic-gated Sling Epic');
     assert.deepStrictEqual(inGroup('2_peek'), ['beadweaver.peekBead', 'beadweaver.openBead']);
     assert.deepStrictEqual(inGroup('3_spotlight'), ['beadweaver.spotlightEpic', 'beadweaver.spotlightState']);
     assert.deepStrictEqual(inGroup('4_copy'), ['beadweaver.copyBeadId', 'beadweaver.copySessionId']);
@@ -162,7 +186,7 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
     for (const e of entries) {
       const keys = [...e.when.matchAll(/([A-Za-z_.]+)\s*(?:==|!=|=~)/g)].map((m) => m[1]);
       const bare = e.when.replace(/\/[^/]*\//g, '').replace(/'[^']*'/g, '').split(/&&|\|\|/).map((t) => t.replace(/[()]/g, '').trim()).filter((t) => /^!?[A-Za-z_.]+$/.test(t));
-      assert.deepStrictEqual(bare.map((k) => k.replace(/[()]/g, '')).filter((k) => !['beadSession', 'beadTerminal', 'beadManual'].includes(k.replace('!', ''))), [], `${e.command}: ${e.when}`);
+      assert.deepStrictEqual(bare.map((k) => k.replace(/[()]/g, '')).filter((k) => !['beadSession', 'beadTerminal', 'beadManual', 'beadEpic'].includes(k.replace('!', ''))), [], `${e.command}: ${e.when}`);
       assert.deepStrictEqual(keys.filter((k) => !['webviewId', 'webviewSection', 'beadState'].includes(k)), [], `${e.command}: ${e.when}`);
       assert.ok(keys.includes('webviewId'), `${e.command}: no webviewId clause in ${e.when}`);
     }
@@ -209,6 +233,12 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
       const when = entries.find((e) => e.command === item.command)!.when;
       assert.strictEqual(/&& beadSession\b/.test(when), item.session === true, `${item.command}: ${when}`);
     }
+  });
+
+  test('Sling Epic tests beadEpic and carries no beadState clause (bw-acng: gated by bead type, not by state)', () => {
+    const when = entries.find((e) => e.command === 'beadweaver.slingEpic')!.when;
+    assert.ok(/&& beadEpic$/.test(when), when);
+    assert.ok(!/beadState/.test(when), when);
   });
 
   test('every command in the menu is declared, and the new ones are visible in the palette', () => {

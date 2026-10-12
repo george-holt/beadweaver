@@ -109,7 +109,7 @@ function dependenciesSection(issue: Issue): string {
 function bead(issue: Issue, stateOf: StateOf): string {
   const dispatch = dispatchLabelOf(issue);
   const others = (issue.labels ?? []).filter((l) => l !== dispatch);
-  return `<header${contextAttr(issue.id, stateOf(issue.id))}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
+  return `<header${contextAttr(issue.id, stateOf(issue.id), undefined, issue.issueType === 'epic')}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
 <p class="meta"><span>${esc(issue.status)}</span><span>P${esc(issue.priority)}</span><span>${esc(issue.issueType)}</span>${issue.assignee ? `<span>${esc(issue.assignee)}</span>` : ''}</p>
 <p>${dispatch ? `<span class="badge" title="Dispatch state">${esc(dispatch)}</span>` : ''}${others.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p></header>
 ${section('Description', textBlock(issue.description, 'No description.'))}

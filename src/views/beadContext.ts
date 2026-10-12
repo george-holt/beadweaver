@@ -22,24 +22,32 @@ export interface BeadContext {
    * are certain to refuse or do nothing on it (Hand back to system, Take over).
    */
   beadManual?: true;
+  /** Present only when the bead is an epic (bw-acng): Sling Epic's `when` clause tests it. */
+  beadEpic?: true;
   /** Hide the editor-style Cut/Copy/Paste items: a bead row has no text to edit. */
   preventDefaultContextMenuItems: true;
 }
 
 /** `session`: the session id the bead records, if any (a blank one counts as none). */
-export function beadContext(id: string, state: string | undefined, session?: string, terminal = false, manual = false): BeadContext {
+export function beadContext(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false): BeadContext {
   const c: BeadContext = { webviewSection: 'bead', id, beadState: state ?? '', preventDefaultContextMenuItems: true };
-  return { ...c, ...(session?.trim() ? { beadSession: true as const } : {}), ...(terminal ? { beadTerminal: true as const } : {}), ...(manual ? { beadManual: true as const } : {}) };
+  return {
+    ...c,
+    ...(session?.trim() ? { beadSession: true as const } : {}),
+    ...(terminal ? { beadTerminal: true as const } : {}),
+    ...(manual ? { beadManual: true as const } : {}),
+    ...(epic ? { beadEpic: true as const } : {}),
+  };
 }
 
 /** The attribute as a props object, for the Preact page to spread onto a bead's element. */
-export function contextProps(id: string, state: string | undefined, session?: string, terminal = false, manual = false): { 'data-vscode-context': string } {
-  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal, manual)) };
+export function contextProps(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false): { 'data-vscode-context': string } {
+  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal, manual, epic)) };
 }
 
 /** The attribute for server-rendered pages. */
-export function contextAttr(id: string, state: string | undefined, session?: string): string {
-  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session)))}"`;
+export function contextAttr(id: string, state: string | undefined, session?: string, epic = false): string {
+  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, false, false, epic)))}"`;
 }
 
 /** The README's four menu groups (rev-4 §3), in order; the names are package.json's `webview/context` groups. */
@@ -56,6 +64,8 @@ export interface BeadMenuItem {
   session?: true;
   /** Hidden on a manual claim (`beadManual`, bw-vsnu): see `VerbSpec.hideWhenManual`. */
   hideWhenManual?: true;
+  /** Shown only when the bead is an epic (`beadEpic`, bw-acng): Sling Epic, gated by bead type rather than by `states`. */
+  epic?: true;
 }
 
 export interface VerbSpec {
@@ -137,10 +147,12 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
 /**
  * The menu, in the README's four groups (rev-4 §3, bw-vczt.7) and in display order: package.json's
  * `webview/context` entries follow it (tested). 1, state verbs: `VERB_TABLE`'s lifecycle verbs, in its order so
- * each state's primary (the inspector's first button) comes first, plus two bespoke, state-gated items
- * deliberately not shared with the inspector (see `VERB_TABLE`): `approveDraft` (this menu approves at once; the
- * inspector's draft button opens Drafts) and `viewOutputBead` (bw-eekp: also offered on `retrying` here, which
- * the inspector's primary-button list omits). 2, Peek and Open bead; 3, Spotlight epic and state; 4, Copy bead ID,
+ * each state's primary (the inspector's first button) comes first, plus three bespoke items deliberately not
+ * shared with the inspector (see `VERB_TABLE`): `approveDraft` (this menu approves at once; the inspector's draft
+ * button opens Drafts), `viewOutputBead` (bw-eekp: also offered on `retrying` here, which the inspector's
+ * primary-button list omits) and `slingEpic` (bw-acng: gated on bead type via `beadEpic`, not on `states`, since an
+ * epic row never carries a dispatch state — it is grouped with the state verbs because, like Launch, it is a
+ * lifecycle verb that starts work). 2, Peek and Open bead; 3, Spotlight epic and state; 4, Copy bead ID,
  * and Copy session ID when the bead records a session. The Needs-you and Sessions tree menus in package.json, and
  * its `webview/context` `when` clauses, must list the same states (tested).
  */
@@ -149,6 +161,7 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.viewOutputBead', group: '1_state', states: ['in-session', 'session-lost', 'retrying'] },
   ...MENU_VERBS.slice(CONNECT_INDEX).map(stateVerb),
   { command: 'beadweaver.approveDraft', group: '1_state', states: ['draft'] },
+  { command: 'beadweaver.slingEpic', group: '1_state', epic: true },
   { command: 'beadweaver.peekBead', group: '2_peek' },
   { command: 'beadweaver.openBead', group: '2_peek' },
   { command: 'beadweaver.spotlightEpic', group: '3_spotlight' },
@@ -157,12 +170,13 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.copySessionId', group: '4_copy', session: true },
 ];
 
-/** The items offered a bead in `state` (undefined: untracked), with or without a recorded session, terminal or manual claim. */
-export function menuFor(state: string | undefined, session = false, terminal = false, manual = false): BeadMenuItem[] {
+/** The items offered a bead in `state` (undefined: untracked), with or without a recorded session, terminal, manual claim or epic type. */
+export function menuFor(state: string | undefined, session = false, terminal = false, manual = false, epic = false): BeadMenuItem[] {
   return BEAD_MENU.filter(
     (m) =>
       (m.states === undefined || (state !== undefined && ((m.states as readonly string[]).includes(state) || (terminal && ((m.terminalStates ?? []) as readonly string[]).includes(state))))) &&
       (m.session !== true || session) &&
+      (m.epic !== true || epic) &&
       !(m.hideWhenManual && manual),
   );
 }
