@@ -25,7 +25,7 @@ const RECT_TOLERANCE = 2;
 /** rev-4 §2 "Canvas geometry": the column x of Ready, In flight, Next, Later; card size. */
 const COLUMN_X = [16, 238, 524, 810];
 const CARD_W = 208;
-const CARD_H = 52;
+const CARD_H = 66;
 
 function ensureDir(): void {
   fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
@@ -176,7 +176,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(gap >= -(RECT_TOLERANCE + 6), `canvas bottom is ${gap}px from the epic list bottom`);
   });
 
-  test('geometry: cards are 208x52 at the README column x; lanes in epic order, then No epic', async function () {
+  test('geometry: cards are 208x66 at the README column x; lanes in epic order, then No epic', async function () {
     const surface = await surfaceRect();
     const s = surface.width / 1024;
     const cards = await view.findWebElements(By.css('.card'));

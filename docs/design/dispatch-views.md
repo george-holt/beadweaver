@@ -370,11 +370,13 @@ the epic name, id, priority and counts). All geometry is one pure function,
   nothing, so it is Later too). Headers at y 12. Within a column: Ready by queue rank; In flight by attention
   (act first), priority, then group; Next and Later by the smallest row of their blockers (fewer crossings).
 - **Lane.** Starts at y 40 with a 1 px top border; header at +10 (epic name, then `bw-id · P1 · N open · N done · N
-  deferred`); cards start at lane y + 40. Card **208 × 52**, step **60**. A lane is one row tall at least.
+  deferred`); cards start at lane y + 40. Card **208 × 66**, step **74**. A lane is one row tall at least.
 - **Needs planning band.** Gated and draft beads (group `plan`), column-aligned under the lane: 6 below the columns, x 10,
   width 1002, dashed `--bd2`, radius 9; header `checklist` + count; cards sit in the same four column x's from band y +
   32, wrapping every four. Lane height = band bottom + 16, or columns bottom + 8 with no band.
-- **Card.** Line 1: codicon (state), sentence-case state word (600), id without `bw-` (muted); line 2: title. Weight from the
+- **Card.** Line 1: codicon (state), sentence-case state word (600), id without `bw-` (muted); line 2: title, clamped at
+  two lines with an ellipsis only past the second (bw-tkdh); a title that fits on one line renders as one line,
+  vertically centred in the card. Weight from the
   model's `attention`: act = tinted red fill, 2 px red border, shadow; glance = surface fill, 1 px hue border (dashed for
   queued, dotted grey for outside); ignore = transparent, hairline `--bd2`, muted title (dashed for draft and gated).
   Hue and icon follow the group; the state word is always present. The state words carry no durations yet (the model

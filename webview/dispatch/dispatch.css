@@ -1155,8 +1155,8 @@ main.graph {
   justify-content: center;
   gap: 2px;
   width: 208px;
-  height: 52px;
-  padding: 0 10px;
+  height: 66px;
+  padding: 6px 10px;
   border-radius: var(--r-card);
   overflow: hidden;
   text-align: left;
@@ -1187,11 +1187,14 @@ main.graph {
 }
 
 .card .ctitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
   font-size: var(--fs-body);
   line-height: 18px;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .card .codicon {

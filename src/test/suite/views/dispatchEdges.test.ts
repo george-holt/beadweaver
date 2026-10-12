@@ -94,10 +94,10 @@ suite('routeEdge: rev-4 §2 Edges', () => {
       ['a', { x: LANE_COLUMN_X[0], y: 100 }],
       ['b', { x: LANE_COLUMN_X[2], y: 100 }],
     ]);
-    assert.strictEqual(runs(routeEdge('a', 'b', cards))[0].p0.y, 126);
+    assert.strictEqual(runs(routeEdge('a', 'b', cards))[0].p0.y, 133);
     cards.set('between', { x: LANE_COLUMN_X[1], y: 100 });
     const y = runs(routeEdge('a', 'b', cards))[0].p0.y;
-    assert.ok(y === 96 || y === 156, `got ${y}`);
+    assert.ok(y === 96 || y === 170, `got ${y}`);
   });
 
   test('the default edge never crosses a card: every forward pair in a full grid', () => {

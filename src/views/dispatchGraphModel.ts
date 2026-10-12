@@ -251,9 +251,9 @@ export function revealDue(request: { id: string; n: number } | undefined, handle
 /** Left edge of the Ready, In flight, Next and Later columns (rev-4 §2 "Canvas geometry"). */
 export const LANE_COLUMN_X = [16, 238, 524, 810] as const;
 export const CARD_W = 208;
-export const CARD_H = 52;
+export const CARD_H = 66;
 /** Card height plus the 8px gap. */
-export const CARD_STEP = 60;
+export const CARD_STEP = 74;
 export const CANVAS_W = 1024;
 export const COLUMN_HEADER_Y = 12;
 const LANE_TOP = 40;
