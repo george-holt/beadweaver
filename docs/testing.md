@@ -469,8 +469,11 @@ walkthrough and `recording.mp4` at window resolution:
 
 `npm run demo:unattended` (bw-phxb.5) resets `bw-demo`, adds a UI-test bead (`demo-ui`, `npm run test:ui`), and slings
 three beads at once with **real** Claude sessions in a test-host VS Code, clicking "Allow for this session" on the
-first ask. It writes screenshots, a GIF and a walkthrough with generated counts, and exits non-zero if a bead does not
-reach Ready to merge or a session asks the human to validate. It spends real Claude capacity. Notes and limits:
+first ask. It writes screenshots, `recording.mp4` (window resolution, ffmpeg, about 1 frame/s) and a walkthrough with
+generated counts, and exits non-zero if a bead does not reach Ready to merge or a session asks the human to
+validate. ffmpeg is found on PATH or at the WinGet Links location; if neither runs, the recording falls back to
+`recording.gif` (`scripts/demo/gif.js`) with a printed notice, and the walkthrough links whichever file was produced
+(bw-aadc). It spends real Claude capacity. Notes and limits:
 [demos/unattended-verification/README.md](demos/unattended-verification/README.md). bw-demo's untracked
 `.vscode/settings.json` is moved aside for the run (workspace settings would override the demo's profile).
 

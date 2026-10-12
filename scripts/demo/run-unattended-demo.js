@@ -13,21 +13,46 @@
  * opens it in a downloaded VS Code with this checkout's extension and a throwaway profile (maxSessions 3, no
  * sessionCommand: the real Claude session). src/test/demo/unattendedVerification.demo.ts drives the window and
  * writes docs/demos/unattended-verification/ (screenshots, walkthrough.md); this script turns the recorded frames
- * into recording.gif (ffmpeg is not required) and exits non-zero if any check failed. It spends real Claude
- * capacity: three sessions, typically several minutes.
+ * (captured about 1/s, at the window's native resolution) into recording.mp4 with ffmpeg (PATH, else the WinGet
+ * Links location), falling back to recording.gif via scripts/demo/gif.js only when ffmpeg is unavailable, and
+ * exits non-zero if any check failed. It spends real Claude capacity: three sessions, typically several minutes.
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { decodePng, encodeGif } = require('./gif');
 const { BD } = require('../seed-bw-demo');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const UI_COMMAND = 'npm run test:ui';
-const FRAME_DELAY_CS = 25; // frames are ~4 s apart in real time: played at 4 per second
+const FRAME_DELAY_CS = 25; // GIF fallback only: frames are ~1 s apart in real time, played at 4 per second
+const RECORDING_FPS = 4; // mp4: frames are ~1 s apart in real time (FRAME_EVERY_MS), played back faster for a watchable pace
+
+/** ffmpeg on PATH, or at the WinGet Links location (common on Windows, which often excludes it from PATH); null if neither runs. */
+function findFfmpeg() {
+  const runs = (bin) => {
+    try {
+      return spawnSync(bin, ['-version'], { stdio: 'ignore' }).status === 0;
+    } catch {
+      return false;
+    }
+  };
+  if (runs('ffmpeg')) return 'ffmpeg';
+  const links = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
+  return runs(links) ? links : null;
+}
+
+/** recording.mp4 from the captured frames, at their own (native) resolution. */
+function buildMp4(ffmpeg, framesDir, out, fps) {
+  execFileSync(
+    ffmpeg,
+    ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(framesDir, '%04d.png'), '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', out],
+    { stdio: 'inherit' },
+  );
+}
 
 function git(cwd, ...args) {
   return execFileSync('git', ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost', ...args], { cwd, encoding: 'utf8' });
@@ -86,7 +111,7 @@ async function main() {
   );
 
   // keep the harness report (criterion 3) and README; replace what this run regenerates
-  for (const f of ['screenshots', 'frames', 'walkthrough.md', 'recording.gif', 'run.log']) {
+  for (const f of ['screenshots', 'frames', 'walkthrough.md', 'recording.mp4', 'recording.gif', 'run.log']) {
     fs.rmSync(path.join(out, f), { recursive: true, force: true });
   }
   fs.mkdirSync(path.join(out, 'screenshots'), { recursive: true });
@@ -111,8 +136,22 @@ async function main() {
   if (fs.existsSync(framesDir)) {
     const files = fs.readdirSync(framesDir).filter((f) => f.endsWith('.png')).sort();
     if (files.length > 0) {
-      fs.writeFileSync(path.join(out, 'recording.gif'), encodeGif(files.map((f) => () => decodePng(fs.readFileSync(path.join(framesDir, f)))), FRAME_DELAY_CS, 900));
-      console.log(`recording.gif: ${files.length} frames, ${(fs.statSync(path.join(out, 'recording.gif')).size / 1e6).toFixed(1)} MB`);
+      const ffmpeg = findFfmpeg();
+      let recordingFile;
+      if (ffmpeg) {
+        recordingFile = 'recording.mp4';
+        buildMp4(ffmpeg, framesDir, path.join(out, recordingFile), RECORDING_FPS);
+        console.log(`recording.mp4: ${files.length} frames, ${(fs.statSync(path.join(out, recordingFile)).size / 1e6).toFixed(1)} MB (${ffmpeg})`);
+      } else {
+        console.log('ffmpeg not found on PATH or at the WinGet Links location; falling back to recording.gif');
+        recordingFile = 'recording.gif';
+        fs.writeFileSync(path.join(out, recordingFile), encodeGif(files.map((f) => () => decodePng(fs.readFileSync(path.join(framesDir, f)))), FRAME_DELAY_CS, 900));
+        console.log(`recording.gif: ${files.length} frames, ${(fs.statSync(path.join(out, recordingFile)).size / 1e6).toFixed(1)} MB`);
+      }
+      const walkthroughPath = path.join(out, 'walkthrough.md');
+      if (fs.existsSync(walkthroughPath)) {
+        fs.writeFileSync(walkthroughPath, fs.readFileSync(walkthroughPath, 'utf8').replace('__RECORDING_LINK__', `[${recordingFile}](${recordingFile})`));
+      }
     }
     fs.rmSync(framesDir, { recursive: true, force: true });
   }
