@@ -1,7 +1,7 @@
 ---
 description: Start work on one bead with the standing verification requirements attached
 argument-hint: [bead-id]
-allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime:*), Bash(node .claude/kit/hooks/bd-start.js:*), Bash(node .claude/kit/hooks/bd-claim.js:*), Bash(node .claude/kit/hooks/bd-session-release.js:*), Bash(node .claude/kit/hooks/bd-abandon.js:*), Bash(node .claude/kit/scripts/decision-context.js:*), Bash(git diff --name-only:*), Read, Grep, Glob
+allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime:*), Bash(node .claude/kit/hooks/bd-start.js:*), Bash(node .claude/kit/hooks/bd-claim.js:*), Bash(node .claude/kit/hooks/bd-session-release.js:*), Bash(node .claude/kit/hooks/bd-abandon.js:*), Bash(node .claude/kit/hooks/bd-submit.js:*), Bash(node .claude/kit/scripts/decision-context.js:*), Bash(git diff --name-only:*), Read, Grep, Glob
 ---
 
 Work on one bead, and only that bead, for the rest of this session. If an
@@ -130,9 +130,20 @@ Do not reimplement it by hand.
 
 - The completion test in CLAUDE.md: could a fresh agent reconstruct everything
   important from git, beads, tests and docs alone?
-- Merge the bead's branch into the integration branch (`master`, else
-  `main`) first with `node .claude/kit/hooks/bd-merge.js <id>` —
-  `bd-close-guard.js` denies a close whose branch has not reached it.
+- **End the bead the way the "Ending for this repo" line printed above says.**
+  - *Merge* (the default): merge the bead's branch into the integration
+    branch (`master`, else `main`) first with
+    `node .claude/kit/hooks/bd-merge.js <id>` — `bd-close-guard.js` denies a
+    close whose branch has not reached it — then close.
+  - *Submit* (a repo whose `.claude/kit/config.json` sets `"submit": true`):
+    do not merge, push or close. Commit everything, write the handoff JSON
+    outside the worktree (the shape `docs/design/conventions.md` calls
+    Handoff metadata, outcome `done`), and run
+    `node .claude/kit/hooks/bd-submit.js <id> <handoff.json>` from the bead's
+    worktree as your last command. The system verifies the bead and queues it
+    for the human's merge. A bead with no branch commits (a decision, a spike
+    with no repo change) cannot be submitted: close it directly. A blocked
+    bead is released, not submitted.
 - Put the verification evidence in the close reason: the commands run and
   their counts, not the words "tests pass".
 - **Does this bead hit an independent-pass trigger class?** Closing on a
