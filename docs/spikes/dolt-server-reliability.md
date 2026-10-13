@@ -14,6 +14,10 @@ covers multi-repo, shared-server, remote-server, prefix-collision and worktree b
 snapshot read path below stands; the "no case for server mode" scope is narrowed: servers are
 supported modes.
 
+**Update (bw-jwcu, 2026-10-13).** The follow-up spike [gas-dolt-topology.md](gas-dolt-topology.md)
+covers Gas Town and Gas City's own Dolt topologies (server per town/city, routing, prefixes) —
+out of scope for this page and bw-gwze's, which only cover Beadweaver's own storage modes.
+
 ## Method and environment
 
 Windows 11 Pro 10.0.26200, 64 GB RAM, `bd 1.2.2`, `dolt 1.83.1` (the installed binary; 2.4.1 was
