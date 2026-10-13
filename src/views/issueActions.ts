@@ -11,7 +11,7 @@ import { claudeSessionOf } from './issuesListModel';
 
 export type IssueActionsBackend = Pick<
   IssueBackend,
-  'create' | 'setStatus' | 'setPriority' | 'close' | 'undefer' | 'addLabel' | 'removeLabel' | 'setParent' | 'addDependency' | 'removeDependency'
+  'create' | 'setStatus' | 'setPriority' | 'close' | 'undefer' | 'addLabel' | 'removeLabel' | 'setParent' | 'addDependency' | 'removeDependency' | 'dependents' | 'delete'
 >;
 
 /** A label the dispatch lifecycle owns (`dispatch-*`, plus `draft`): package.json's and docs/design/conventions.md's "managed by Beadweaver" set. */
@@ -25,8 +25,8 @@ export function isValidNewLabel(label: string): boolean {
 }
 
 export interface IssueActionsUi {
-  /** Resolves true only on an explicit yes. */
-  confirm(message: string): Promise<boolean>;
+  /** Resolves true only on an explicit click of `actionLabel` (default 'Continue'). */
+  confirm(message: string, actionLabel?: string): Promise<boolean>;
 }
 
 export interface IssueActionsDeps {
@@ -191,6 +191,49 @@ export class IssueActions {
 
   removeDependency(issue: Issue, dependsOnId: string): Promise<WriteResult> {
     return this.write(issue, `Remove a dependency from ${issue.id}`, () => this.deps.backend.removeDependency(issue.id, dependsOnId));
+  }
+
+  /**
+   * Delete, unlike the other writes, is never offered an "anyway?" override: a live session or a
+   * recorded worktree refuses outright, with no confirm dialog at all (bw-yzwf.7). Otherwise always
+   * confirms (delete has no "no live session, just write" path), naming the dependents and children
+   * `bd delete` would unlink so the irreversible consequence is visible before the explicit Delete.
+   */
+  async delete(issue: Issue): Promise<WriteResult> {
+    const session = claudeSessionOf(issue);
+    if (session) {
+      return { ok: false, reason: 'error', message: `${issue.id} is claimed by a live Claude session (${session}). Set it aside or close it first.` };
+    }
+    const worktree = issue.metadata?.git_worktree_path;
+    if (typeof worktree === 'string' && worktree !== '') {
+      return { ok: false, reason: 'error', message: `${issue.id} has a recorded worktree (${worktree}). Set it aside or close it first.` };
+    }
+    let dependents;
+    try {
+      dependents = await this.deps.backend.dependents(issue.id);
+    } catch (err) {
+      return { ok: false, reason: 'error', message: messageFor(err) };
+    }
+    const children = dependents.filter((d) => d.type === 'parent-child').map((d) => d.id);
+    const others = dependents.filter((d) => d.type !== 'parent-child').map((d) => d.id);
+    const message = [
+      `Delete ${issue.id} (${issue.title})?`,
+      children.length ? `Children: ${children.join(', ')}.` : '',
+      others.length ? `Dependents: ${others.join(', ')}.` : '',
+      `Links are removed and text references in connected beads become [deleted:${issue.id}]. This cannot be undone.`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (!(await this.deps.ui.confirm(message, 'Delete'))) {
+      return { ok: false, reason: 'cancelled' };
+    }
+    try {
+      await this.deps.backend.delete(issue.id);
+    } catch (err) {
+      return { ok: false, reason: 'error', message: messageFor(err) };
+    }
+    this.deps.refresh();
+    return { ok: true };
   }
 
   /**

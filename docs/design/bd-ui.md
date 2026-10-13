@@ -22,6 +22,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | Create / update / close issues *(built)* | `bw-1vx.6` | 1vx.2 |
 | Demo of the user-visible result (epic rule) *(built: [docs/demos/beads-ui](../demos/beads-ui/walkthrough.md), `npm run demo:beads-ui`)* | `bw-1vx.7` | 1vx.3–1vx.6 |
 | Set Parent…, Add Dependency…, Remove Dependency… on an issue *(built)* | `bw-yzwf.6` | 1vx.6 |
+| Delete a bead (Delete Bead...): refused outright, no confirm offered, on a live Claude session or a recorded worktree; otherwise a confirm naming dependents/children and that it cannot be undone, then `IssueBackend.delete` (never `--cascade`) *(built)* | `bw-yzwf.7` | 1vx.6 |
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.

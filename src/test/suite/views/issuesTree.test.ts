@@ -45,6 +45,10 @@ class FakeBackend implements IssueBackend {
   async comments(): Promise<never[]> {
     return [];
   }
+  async dependents(): Promise<never[]> {
+    return [];
+  }
+  async delete(): Promise<void> {}
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

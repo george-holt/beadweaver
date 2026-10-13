@@ -1,6 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
-import { IssueBackend } from '../backend/types';
+import { BackendError, IssueBackend } from '../backend/types';
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
 import type { StateOf } from './issuesListHtml';
 import { messageFor } from './issuesTree';
@@ -55,7 +55,9 @@ export class BeadPanel {
       const issue = await backend.show(this.id);
       state = { kind: 'bead', issue };
     } catch (err) {
-      state = { kind: 'message', text: messageFor(err) };
+      // `show` only ever asks bd for this one id, so a command-failed here means bd could not find
+      // it — deleted (bw-yzwf.7) or never existed — rather than some other command failure.
+      state = { kind: 'message', text: err instanceof BackendError && err.kind === 'command-failed' ? `${this.id} was deleted.` : messageFor(err) };
     }
     // A slower, older read must not overwrite a newer one, nor write into a closed tab.
     if (seq === this.renderSeq && BeadPanel.open.get(this.id) === this) {

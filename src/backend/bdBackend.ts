@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { classifyBdFailure } from './storageProfile';
-import { BackendError, BeadComment, CreateIssueInput, Issue, IssueBackend, TextField } from './types';
+import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, TextField } from './types';
 
 /** Same alphabet as `.claude/kit/hooks/lib/bead-id.js` (bw-7z1): a-z minus the confusables o, l, i. */
 const BW_ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz';
@@ -381,6 +381,65 @@ export class BdBackend implements IssueBackend {
         ...(typeof r.created_at === 'string' ? { createdAt: r.created_at } : {}),
       };
     });
+  }
+
+  async dependents(id: string): Promise<Dependent[]> {
+    inert(INERT_ID, 'issue id', id);
+    const rows = await this.exec(['dep', 'list', id, '--direction=up', '--json']);
+    return rows.map((row) => {
+      const r = row as Record<string, unknown>;
+      return { id: String(r.id), type: String(r.dependency_type) };
+    });
+  }
+
+  /**
+   * Two bd calls, never `--cascade`: a `--dry-run` check first, which fails with bd's own message
+   * and changes nothing when a dependent is not also being deleted, so the issue is never orphaned
+   * or silently cascaded out from under this call; only then `--force` to actually delete (bd's
+   * own default otherwise only previews). Resolves once `show` confirms the id is gone.
+   */
+  async delete(id: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    if (!fs.existsSync(path.join(this.root, '.beads'))) {
+      throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
+    }
+    const check = ['delete', id, '--dry-run', '--json'];
+    try {
+      await this.run(check, this.root, undefined, await this.env?.());
+    } catch (err) {
+      throw this.deleteError(err, check);
+    }
+    const force = ['delete', id, '--force', '--json'];
+    try {
+      await this.run(force, this.root, undefined, await this.env?.());
+    } catch (err) {
+      throw this.deleteError(err, force);
+    }
+    try {
+      await this.show(id);
+    } catch (err) {
+      if (err instanceof BackendError && err.kind === 'command-failed') {
+        return;
+      }
+      throw err;
+    }
+    throw new BackendError('bad-output', `bd delete did not remove ${id}`);
+  }
+
+  /** `bd delete` fails non-zero for a dependents-blocked delete too; its own `{error}` in stdout beats the generic stderr dump. */
+  private deleteError(err: unknown, args: string[]): BackendError {
+    const e = err as { stdout?: string };
+    if (typeof e.stdout === 'string') {
+      try {
+        const parsed = JSON.parse(e.stdout) as { error?: string };
+        if (parsed.error) {
+          return new BackendError('command-failed', `bd delete failed: ${parsed.error}`);
+        }
+      } catch {
+        // not JSON: fall through to the generic mapping
+      }
+    }
+    return this.execError(err, args);
   }
 
   async close(id: string, reason: string): Promise<void> {

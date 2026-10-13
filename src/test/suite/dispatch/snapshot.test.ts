@@ -308,6 +308,8 @@ suite('snapshotBackend', () => {
         calls.push(`comments ${id}`);
         return [{ text: 'c' }];
       },
+      dependents: async () => [],
+      delete: async (id: string) => void calls.push(`delete ${id}`),
     };
   }
 

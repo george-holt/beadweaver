@@ -1,7 +1,9 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
-import { BackendError, CreateIssueInput, Issue } from '../../../backend/types';
+import { BdBackend, BdRunner } from '../../../backend/bdBackend';
+import { BackendError, CreateIssueInput, Dependent, Issue } from '../../../backend/types';
 import { collectCreateIssueInput, CreateIssuePrompts, IssueActions, IssueActionsBackend, IssueActionsUi, isLifecycleLabel, isValidNewLabel } from '../../../views/issueActions';
 import { DISPATCH_LABELS, LABEL_DRAFT } from '../../../dispatch/conventions';
 
@@ -78,21 +80,37 @@ class FakeBackend implements IssueActionsBackend {
       throw this.fail.error;
     }
   }
+  dependentsResult: Dependent[] = [];
+  async dependents(id: string): Promise<Dependent[]> {
+    this.calls.push(`dependents ${id}`);
+    if (this.fail?.op === 'dependents') {
+      throw this.fail.error;
+    }
+    return this.dependentsResult;
+  }
+  async delete(id: string): Promise<void> {
+    this.calls.push(`delete ${id}`);
+    if (this.fail?.op === 'delete') {
+      throw this.fail.error;
+    }
+  }
 }
 
 function make() {
   const backend = new FakeBackend();
   const asked: string[] = [];
+  const askedLabels: (string | undefined)[] = [];
   const confirmAnswer = { value: true };
   const ui: IssueActionsUi = {
-    confirm: async (m) => {
+    confirm: async (m, label) => {
       asked.push(m);
+      askedLabels.push(label);
       return confirmAnswer.value;
     },
   };
   let refreshes = 0;
   const actions = new IssueActions({ backend, ui, refresh: () => void refreshes++ });
-  return { backend, asked, confirmAnswer, actions, refreshes: () => refreshes };
+  return { backend, asked, askedLabels, confirmAnswer, actions, refreshes: () => refreshes };
 }
 
 suite('IssueActions', () => {
@@ -379,6 +397,109 @@ suite('issue menus', () => {
     const paletteEntries: { command: string; when?: string }[] = manifest.contributes.menus.commandPalette ?? [];
     const excluded = paletteEntries.find((e) => e.command === 'beadweaver.editLabels' && e.when === 'false');
     assert.strictEqual(excluded, undefined, 'beadweaver.editLabels must be reachable from the palette');
+  });
+});
+
+suite('IssueActions delete', () => {
+  test('confirms with a message naming the dependents and children, saying it cannot be undone, and only an explicit Delete writes', async () => {
+    const { backend, actions, refreshes, asked, askedLabels, confirmAnswer } = make();
+    backend.dependentsResult = [
+      { id: 'bw-child', type: 'parent-child' },
+      { id: 'bw-dep', type: 'blocks' },
+    ];
+
+    confirmAnswer.value = false;
+    const declined = await actions.delete(issue('bw-1'));
+    assert.deepStrictEqual(declined, { ok: false, reason: 'cancelled' });
+    assert.deepStrictEqual(backend.calls, ['dependents bw-1'], 'dependents fetched but nothing deleted');
+    assert.strictEqual(refreshes(), 0);
+    assert.strictEqual(asked.length, 1);
+    assert.ok(asked[0].includes('bw-child'), 'names the child');
+    assert.ok(asked[0].includes('bw-dep'), 'names the dependent');
+    assert.ok(asked[0].includes('cannot be undone'));
+    assert.strictEqual(askedLabels[0], 'Delete', 'the confirm button is labelled Delete, not a generic Continue');
+
+    confirmAnswer.value = true;
+    const accepted = await actions.delete(issue('bw-1'));
+    assert.deepStrictEqual(accepted, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['dependents bw-1', 'dependents bw-1', 'delete bw-1']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('a bead with no dependents or children is still confirmed, with a message naming neither', async () => {
+    const { backend, actions, asked } = make();
+    backend.dependentsResult = [];
+    await actions.delete(issue('bw-1'));
+    assert.strictEqual(asked.length, 1);
+    assert.ok(!asked[0].includes('Children:') && !asked[0].includes('Dependents:'));
+    assert.deepStrictEqual(backend.calls, ['dependents bw-1', 'delete bw-1']);
+  });
+
+  test('a bead claimed by a live Claude session refuses with no confirm and writes nothing', async () => {
+    const { backend, actions, refreshes, asked } = make();
+    const claimed = issue('bw-1', { metadata: { claude_session_id: 'sess-1' } });
+    const r = await actions.delete(claimed);
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('sess-1'));
+    assert.deepStrictEqual(asked, [], 'no confirm dialog at all');
+    assert.deepStrictEqual(backend.calls, [], 'nothing written, not even a dependents read');
+    assert.strictEqual(refreshes(), 0);
+  });
+
+  test('a bead with a recorded worktree refuses, naming the path, with no confirm', async () => {
+    const { backend, actions, asked } = make();
+    const withWorktree = issue('bw-1', { metadata: { git_worktree_path: 'C:/wt/bw-1' } });
+    const r = await actions.delete(withWorktree);
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('C:/wt/bw-1'));
+    assert.deepStrictEqual(asked, []);
+    assert.deepStrictEqual(backend.calls, []);
+  });
+
+  test('a closed issue carries no live session even with the metadata tag still set (consistent with the other writes)', async () => {
+    const { backend, actions, asked } = make();
+    const closed = issue('bw-1', { status: 'closed', metadata: { claude_session_id: 'sess-1' } });
+    await actions.delete(closed);
+    assert.strictEqual(asked.length, 1, 'confirmed normally, not refused');
+    assert.deepStrictEqual(backend.calls, ['dependents bw-1', 'delete bw-1']);
+  });
+
+  test('a dependents read failure surfaces the backend error message and asks no confirm', async () => {
+    const { backend, actions, asked } = make();
+    backend.fail = { op: 'dependents', error: new BackendError('command-failed', 'boom') };
+    const r = await actions.delete(issue('bw-1'));
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('boom'));
+    assert.deepStrictEqual(asked, []);
+  });
+
+  test('a delete failure surfaces the backend error message and does not refresh', async () => {
+    const { backend, actions, refreshes } = make();
+    backend.fail = { op: 'delete', error: new BackendError('command-failed', 'issue bw-1 has dependents not in deletion set') };
+    const r = await actions.delete(issue('bw-1'));
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('dependents not in deletion set'));
+    assert.strictEqual(refreshes(), 0);
+  });
+
+  test('never passes --cascade to bd, through a real BdBackend wired via IssueActions', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-issueactions-delete-'));
+    fs.mkdirSync(path.join(dir, '.beads'));
+    const calls: string[][] = [];
+    const runner: BdRunner = async (args) => {
+      calls.push(args);
+      if (args[0] === 'dep' && args[1] === 'list') {
+        return { stdout: '[]' };
+      }
+      if (args[0] === 'show') {
+        throw Object.assign(new Error('not found'), { stderr: 'Issue bw-1 not found', stdout: '{"error":"no issues found matching the provided IDs"}' });
+      }
+      // both the --dry-run check and the --force delete succeed
+      return { stdout: '{"schema_version":1}' };
+    };
+    const backend = new BdBackend(dir, runner);
+    const ui: IssueActionsUi = { confirm: async () => true };
+    const actions = new IssueActions({ backend, ui, refresh: () => {} });
+    const r = await actions.delete(issue('bw-1'));
+    assert.deepStrictEqual(r, { ok: true });
+    assert.ok(calls.some((c) => c[0] === 'delete'), 'delete was actually attempted');
+    assert.ok(!calls.some((c) => c.includes('--cascade')), 'no call to bd ever includes --cascade');
   });
 });
 

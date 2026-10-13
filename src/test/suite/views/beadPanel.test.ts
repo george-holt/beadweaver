@@ -12,7 +12,7 @@ function issue(id: string, over: Partial<Issue> = {}): Issue {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const backendOf = (show: (id: string) => Promise<Issue>): IssueBackend => ({
   list: async () => [], show, ready: async () => [], create: async () => { throw new Error('unused'); },
-  addLabel: async () => {}, removeLabel: async () => {}, setMetadata: async () => {}, unsetMetadata: async () => {}, setStatus: async () => {}, defer: async () => {}, undefer: async () => {}, setPriority: async () => {}, setParent: async () => {}, addDependency: async () => {}, removeDependency: async () => {}, appendNotes: async () => {}, updateText: async () => {}, close: async () => {}, addComment: async () => {}, comments: async () => [],
+  addLabel: async () => {}, removeLabel: async () => {}, setMetadata: async () => {}, unsetMetadata: async () => {}, setStatus: async () => {}, defer: async () => {}, undefer: async () => {}, setPriority: async () => {}, setParent: async () => {}, addDependency: async () => {}, removeDependency: async () => {}, appendNotes: async () => {}, updateText: async () => {}, close: async () => {}, addComment: async () => {}, comments: async () => [], dependents: async () => [], delete: async () => {},
 });
 const tabs = () =>
   vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(BEAD_PANEL_VIEW_TYPE));
@@ -58,6 +58,13 @@ suite('BeadPanel', () => {
     await sleep(80);
     assert.ok(failing.panel.webview.html.includes('No Beads workspace'));
     assert.ok(none.panel.webview.html.includes('No folder is open'));
+  });
+
+  test('a deleted bead (show rejects command-failed) renders "was deleted", not a throw', async () => {
+    const ev = new vscode.EventEmitter<void>();
+    const deleted = show('bw-x', backendOf(async (id) => { throw new BackendError('command-failed', `bd show ${id} failed: Issue ${id} not found`); }), ev.event);
+    await sleep(80);
+    assert.ok(deleted.panel.webview.html.includes('bw-x was deleted'));
   });
 
   test('disposing the tab stops listening', async () => {

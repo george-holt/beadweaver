@@ -35,4 +35,24 @@ suite('issue menus', () => {
     const stillExcluded = COMMANDS.filter((c) => excluded.includes(c));
     assert.deepStrictEqual(stillExcluded, [], `excluded from the command palette: ${stillExcluded.join(', ')}`);
   });
+
+  test('Delete Bead... is a contributed command', () => {
+    const command = manifest.contributes.commands.find((c) => c.command === 'beadweaver.deleteIssue');
+    assert.ok(command, 'beadweaver.deleteIssue is in contributes.commands');
+  });
+
+  test('Delete Bead... is offered on Issues tree items', () => {
+    const itemMenu = manifest.contributes.menus['view/item/context'];
+    const entry = itemMenu.find((m) => m.command === 'beadweaver.deleteIssue');
+    assert.ok(entry, 'beadweaver.deleteIssue is in view/item/context');
+    assert.strictEqual(entry!.when, 'view == beadweaver.issues && viewItem =~ /^issue\\./');
+  });
+
+  test('Delete Bead... is not excluded from the command palette', () => {
+    const paletteExclusions = manifest.contributes.menus.commandPalette ?? [];
+    assert.ok(
+      !paletteExclusions.some((m) => m.command === 'beadweaver.deleteIssue' && m.when === 'false'),
+      'no commandPalette entry hides beadweaver.deleteIssue, so it stays visible there',
+    );
+  });
 });

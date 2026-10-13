@@ -311,6 +311,11 @@
       {
         "command": "beadweaver.removeIssueDependency",
         "title": "Beadweaver: Remove Issue Dependency…"
+      },
+      {
+        "command": "beadweaver.deleteIssue",
+        "title": "Beadweaver: Delete Bead…",
+        "icon": "$(trash)"
       }
     ],
     "configuration": {
@@ -820,6 +825,11 @@
           "command": "beadweaver.removeIssueDependency",
           "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
           "group": "2_act@7"
+        },
+        {
+          "command": "beadweaver.deleteIssue",
+          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
+          "group": "3_danger@1"
         },
         {
           "command": "beadweaver.answerAsk",

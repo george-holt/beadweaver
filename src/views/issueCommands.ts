@@ -274,6 +274,17 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       }
       reportWriteResult(issue.id, await actions.removeDependency(issue, picked.dependsOnId));
     }),
+    reg('deleteIssue', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Delete which issue?');
+      if (!issue) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.delete(issue));
+    }),
   ];
 }
 
@@ -332,7 +343,7 @@ async function pickLabels(backend: IssueBackend, issue: Issue): Promise<string[]
 
 /** The one UI port `IssueActions` needs: confirmation before writing a bead a live session still owns. */
 export const vscodeIssueActionsUi = {
-  async confirm(message: string): Promise<boolean> {
-    return (await vscode.window.showWarningMessage(message, { modal: true }, 'Continue')) === 'Continue';
+  async confirm(message: string, actionLabel = 'Continue'): Promise<boolean> {
+    return (await vscode.window.showWarningMessage(message, { modal: true }, actionLabel)) === actionLabel;
   },
 };
