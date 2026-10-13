@@ -219,6 +219,7 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       open: (id, command, cwd) => terminals.open(id, command, cwd),
       startProcess: (id, command, cwd) => terminals.startProcess(id, command, cwd),
       connect: (id, command, cwd) => terminals.connect(id, command, cwd),
+      focusConnect: (id) => terminals.focusConnect(id),
       focus: (id) => terminals.focus(id),
       isLive: (id) => terminals.isLive(id),
     };

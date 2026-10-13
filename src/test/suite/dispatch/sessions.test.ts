@@ -275,6 +275,26 @@ suite('SessionRegistry.connect (bw-rdcs.8)', () => {
     r.connect('bw-a', 'c', '/wt');
     assert.deepStrictEqual(await r.adopt(), []);
   });
+
+  test('bw-kpdn: focusConnect shows the existing Connect terminal and opens no new one; false when none is open', () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    assert.strictEqual(r.focusConnect('bw-a'), false, 'nothing open yet');
+    assert.strictEqual(w.terminals.length, 0);
+    r.connect('bw-a', 'claude --resume x', '/wt');
+    assert.strictEqual(w.terminals[0].shown, 1);
+    assert.strictEqual(r.focusConnect('bw-a'), true);
+    assert.strictEqual(w.terminals.length, 1, 'still just the one terminal');
+    assert.strictEqual(w.terminals[0].shown, 2, 'focused again');
+  });
+
+  test('bw-kpdn: once the Connect terminal is closed, focusConnect reports none open again', () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    r.connect('bw-a', 'c', '/wt');
+    w.close(w.terminals[0]);
+    assert.strictEqual(r.focusConnect('bw-a'), false);
+  });
 });
 
 suite('SessionRegistry handoff end (bw-zfkb.3)', () => {

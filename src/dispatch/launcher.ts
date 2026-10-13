@@ -49,6 +49,8 @@ export interface SessionTerminals {
   startProcess(beadId: string, command: string, cwd: string): void;
   /** Open a plain, visible terminal running `command` in `cwd` (Connect, bw-rdcs.8): not a session, so its end triggers nothing. May throw. */
   connect(beadId: string, command: string, cwd: string): void;
+  /** Connect… (bw-kpdn): true and focuses the bead's already-open Connect terminal, opening nothing; false (nothing shown) when none is open. */
+  focusConnect(beadId: string): boolean;
   focus(beadId: string): boolean;
   /** Whether the bead has a session terminal that has not ended. */
   isLive(beadId: string): boolean;
@@ -157,11 +159,13 @@ export class Launcher {
     return this.serialized(() => this.doResume(id, kind, text));
   }
 
-  /** Connect… (bw-rdcs.8): `claude --resume <session>` in a visible terminal in the bead's worktree; writes nothing. */
+  /**
+   * Connect… (bw-rdcs.8): `claude --resume <session>` in a visible terminal in the bead's worktree; writes nothing.
+   * Idempotent (bw-kpdn): a bead whose Connect terminal is already open is focused, not duplicated.
+   */
   async connect(id: string): Promise<ConnectResult> {
     safeId(id);
     const issue = await this.backend.show(id);
-    const found = resumable(issue);
     if (issue.status === 'closed') {
       return { connected: false, reason: 'not-connectable', message: `${id} is closed` };
     }
@@ -169,6 +173,10 @@ export class Launcher {
       // bw-eekp: a second `claude --resume` on a running session interleaves two conversations in one transcript.
       return { connected: false, reason: 'session-live', message: `${id} has a live session: Connect would start a second process on its transcript. Use View output to watch it` };
     }
+    if (this.terminals.focusConnect(id)) {
+      return { connected: true };
+    }
+    const found = resumable(issue);
     if (!found.ok) {
       return { connected: false, reason: found.reason, message: found.message };
     }

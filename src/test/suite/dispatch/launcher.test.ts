@@ -109,11 +109,18 @@ class FakeTerminals implements SessionTerminals {
   readonly started: { id: string; command: string; cwd: string }[] = [];
   failOpen = false;
   readonly connected: { id: string; command: string; cwd: string }[] = [];
+  readonly connectFocused: string[] = [];
+  private readonly connectOpen = new Set<string>();
   connect(id: string, command: string, cwd: string) {
     if (this.failOpen) {
       throw new Error('no shell');
     }
     this.connected.push({ id, command, cwd });
+    this.connectOpen.add(id);
+  }
+  focusConnect(id: string) {
+    this.connectFocused.push(id);
+    return this.connectOpen.has(id);
   }
   startProcess(id: string, command: string, cwd: string) {
     if (this.failOpen) {
@@ -947,6 +954,25 @@ suite('Launcher.connect (bw-rdcs.8)', () => {
     const none = new Launcher(new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt' } })]), new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces());
     const r = await none.outputTarget('bw-a');
     assert.ok(!r.ok && r.reason === 'no-session', JSON.stringify(r));
+  });
+
+  test('bw-kpdn AC1: a second connect while the first Connect terminal is still open focuses it and opens no new terminal', async () => {
+    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { ...meta } })]);
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
+    assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
+    assert.strictEqual(terminals.connected.length, 1, 'first connect opens one terminal');
+    assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
+    assert.strictEqual(terminals.connected.length, 1, 'second connect opens no new terminal');
+    assert.deepStrictEqual(terminals.connectFocused, ['bw-a', 'bw-a']);
+  });
+
+  test('bw-kpdn AC3: with no Connect terminal already open, connect opens a new one as before', async () => {
+    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { ...meta } })]);
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
+    assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
+    assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: `claude --resume ${SID}`, cwd: '/wt/bw-a' }]);
   });
 
   test('refuses a closed bead, a missing or malformed session id, and a missing worktree, opening nothing', async () => {
