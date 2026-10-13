@@ -85,7 +85,21 @@ function parseCreateTypes(command) {
 
 /*
  * Creation paths that mint ids themselves and take no --id, so they can never
- * satisfy the rule: `bd q`, `bd create -f/--file/--graph`, `bd mol pour`.
+ * satisfy the rule: `bd q`, `bd create -f/--file/--graph`, `bd mol pour`,
+ * `bd mol wisp [create] <proto>` (not `wisp list`/`wisp gc`, which mint
+ * nothing), `bd mol bond` (spawns a proto/molecule on most operand pairs;
+ * denied unconditionally since the operand types aren't visible to a text
+ * parser), `bd mol squash` (always creates a digest issue), `bd create-form`
+ * (interactive create, no --id prompt), `bd todo add` (wraps `bd create`
+ * internally, not `bd create` textually, so parseCreate never sees it; not
+ * `todo done`/`todo list`, which mint nothing), and `bd cook --persist`
+ * (writes the cooked proto to the database; omit --persist and cook only
+ * prints to stdout). See bw-dvjz for the audit this list comes from, and
+ * bw-dvjz's close reason for the paths deliberately left out (ids sourced
+ * from file/stdin content a text parser can't see: `bd import`, `bd batch`
+ * reading a -f file or non-inline stdin) or not applicable (`bd promote`
+ * preserves an id minted earlier, never a new one; `bd mol distill` writes a
+ * formula file, not a bead).
  * Returns their display names.
  */
 function parseUncontrolledCreators(command) {
@@ -93,7 +107,13 @@ function parseUncontrolledCreators(command) {
   for (const t of bdSegments(command)) {
     if (t[0] === 'q') names.push('bd q');
     else if (t[0] === 'create' && hasFlag(t, BATCH_FLAGS)) names.push('bd create --file/--graph');
+    else if (t[0] === 'create-form') names.push('bd create-form');
     else if (t[0] === 'mol' && t[1] === 'pour') names.push('bd mol pour');
+    else if (t[0] === 'mol' && t[1] === 'wisp' && t[2] !== 'list' && t[2] !== 'gc') names.push('bd mol wisp');
+    else if (t[0] === 'mol' && t[1] === 'bond') names.push('bd mol bond');
+    else if (t[0] === 'mol' && t[1] === 'squash') names.push('bd mol squash');
+    else if (t[0] === 'todo' && t[1] === 'add') names.push('bd todo add');
+    else if (t[0] === 'cook' && hasFlag(t, ['--persist'])) names.push('bd cook --persist');
   }
   return names;
 }

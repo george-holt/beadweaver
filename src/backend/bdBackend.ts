@@ -1,9 +1,32 @@
 import { execFile } from 'child_process';
+import { randomInt } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { classifyBdFailure } from './storageProfile';
 import { BackendError, BeadComment, CreateIssueInput, Issue, IssueBackend } from './types';
+
+/** Same alphabet as `.claude/kit/hooks/lib/bead-id.js` (bw-7z1): a-z minus the confusables o, l, i. */
+const BW_ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz';
+
+function randomBwId(): string {
+  let suffix = '';
+  for (let i = 0; i < 4; i++) {
+    suffix += BW_ID_ALPHABET[randomInt(BW_ID_ALPHABET.length)];
+  }
+  return `bw-${suffix}`;
+}
+
+/** Mirrors the kit's `readKitConfig`: unreadable or non-JSON means "not configured", never a thrown error. */
+function readIdFormat(root: string): string | null {
+  try {
+    const raw = fs.readFileSync(path.join(root, '.claude', 'kit', 'config.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { idFormat?: unknown };
+    return typeof parsed.idFormat === 'string' ? parsed.idFormat : null;
+  } catch {
+    return null;
+  }
+}
 
 /** cmd.exe's exit code for an unknown command. */
 const WINDOWS_COMMAND_NOT_FOUND = 9009;
@@ -118,10 +141,39 @@ export class BdBackend implements IssueBackend {
       if (!id) {
         throw new BackendError('bad-output', `bd create did not confirm the new issue${result.error ? `: ${result.error}` : ''}`);
       }
-      return this.show(id);
+      return this.show((await this.renameToConformantId(id)) ?? id);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  }
+
+  /**
+   * `bd create --graph` mints its id through bd's own default scheme, not the kit's `bw-` + 4
+   * lowercase-letters-minus-o/l/i convention (bw-7z1) that `bd-create-guard.js` enforces for every
+   * agent-run `bd create`. The extension's own create call never goes through that guard (bw-dvjz),
+   * so a bead created from the UI would otherwise be the one id-minting path left uncovered. Where
+   * the workspace opts into that convention (`.claude/kit/config.json`'s `idFormat: "bw"`, read the
+   * same way the kit's own guard does), rename the freshly created issue onto a conformant id;
+   * elsewhere (no kit, or a different idFormat) this is a no-op and bd's id is kept unchanged.
+   * Best-effort: a collision retries with a new candidate, and any other rename failure (or no kit
+   * config at all) just keeps the original id rather than failing the create that already succeeded.
+   */
+  private async renameToConformantId(mintedId: string): Promise<string | null> {
+    if (readIdFormat(this.root) !== 'bw') {
+      return null;
+    }
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const candidate = randomBwId();
+      try {
+        const renamed = await this.write(['rename', mintedId, candidate, '--json']);
+        if (renamed.id === candidate) {
+          return candidate;
+        }
+      } catch {
+        // Collision or other rename failure: try another candidate.
+      }
+    }
+    return null;
   }
 
   async addLabel(id: string, label: string): Promise<void> {

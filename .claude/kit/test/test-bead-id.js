@@ -135,6 +135,23 @@ test('guard closes the id-generating bypasses: bd q, create --file/-f/--graph, m
   }
 });
 
+test('guard closes the remaining bypasses found by auditing bd --help (bw-dvjz): create-form, mol wisp/bond/squash, todo add, cook --persist', () => {
+  for (const cmd of ['bd create-form', 'bd create-form --parent bw-abcd', 'bd mol wisp mol-feature --var a=b',
+    'bd mol wisp create mol-feature', 'bd mol bond mol-a mol-b', 'bd mol squash bd-abc123',
+    'bd todo add "Title"', 'bd cook mol-feature --persist']) {
+    const o = runGuard(cmd);
+    assert.ok(denied(o), `should deny: ${cmd}`);
+    assert.match(o.hookSpecificOutput.permissionDecisionReason, /bd-id\.js/);
+  }
+});
+
+test('guard leaves the non-minting variants of those same verbs alone: wisp list/gc, todo done/list, cook without --persist', () => {
+  for (const cmd of ['bd mol wisp list', 'bd mol wisp gc', 'bd todo done bw-abcd', 'bd todo list', 'bd todo',
+    'bd cook mol-feature', 'bd cook mol-feature --dry-run']) {
+    assert.ok(!denied(runGuard(cmd)), `should allow: ${cmd}`);
+  }
+});
+
 test('guard allows --id given as a shell expansion (cannot be checked statically), still denies literal bad ids', () => {
   assert.ok(!denied(runGuard('bd create --title=x --id "$(node .claude/kit/hooks/bd-id.js)"')));
   assert.ok(!denied(runGuard('ID=$(node .claude/kit/hooks/bd-id.js); bd create --title=x --id "$ID"')));

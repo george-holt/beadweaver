@@ -221,6 +221,90 @@ suite('BdBackend', () => {
       await assert.rejects(new BdBackend(workspace(), failing).create({ title: 'x', issueType: 'task', priority: 2 }));
       assert.ok(!fs.existsSync(file), 'removed on failure too');
     });
+
+    suite('kit idFormat "bw" (bw-dvjz: the extension\'s own create is otherwise the one id-minting path the kit guard cannot see)', () => {
+      function kitWorkspace(idFormat: string): string {
+        const dir = workspace();
+        fs.mkdirSync(path.join(dir, '.claude', 'kit'), { recursive: true });
+        fs.writeFileSync(path.join(dir, '.claude', 'kit', 'config.json'), JSON.stringify({ idFormat }));
+        return dir;
+      }
+
+      /** `show` always echoes back whatever id it was asked for; `rename` replays `renameOutcomes` in order, 'fail' once exhausted. */
+      function recorderWithRename(renameOutcomes: ('ok' | 'fail')[]) {
+        const calls: { args: string[] }[] = [];
+        let renameIndex = 0;
+        const run: BdRunner = async (args) => {
+          calls.push({ args });
+          if (args[0] === 'show') {
+            return { stdout: JSON.stringify([{ ...rawIssue, id: args[1] }]) };
+          }
+          if (args[0] === 'create') {
+            return { stdout: graphResult() };
+          }
+          if (args[0] === 'rename') {
+            const outcome = renameOutcomes[renameIndex] ?? 'fail';
+            renameIndex += 1;
+            if (outcome === 'ok') {
+              return { stdout: JSON.stringify([{ ...rawIssue, id: args[2] }]) };
+            }
+            throw Object.assign(new Error('exit 1'), { code: 1, stderr: 'already exists' });
+          }
+          throw new Error(`recorderWithRename: unexpected args ${args.join(' ')}`);
+        };
+        return { calls, run };
+      }
+
+      test('renames the newly created issue to a conformant id', async () => {
+        const r = recorderWithRename(['ok']);
+        const issue = await new BdBackend(kitWorkspace('bw'), r.run).create({ title: 'x', issueType: 'task', priority: 2 });
+        const rename = r.calls.find((c) => c.args[0] === 'rename');
+        assert.ok(rename, 'rename was called');
+        assert.strictEqual(rename?.args[1], 'bw-9');
+        assert.match(rename?.args[2] ?? '', /^bw-[abcdefghjkmnpqrstuvwxyz]{4}$/);
+        assert.strictEqual(issue.id, rename?.args[2]);
+      });
+
+      test('a rename collision retries with a new candidate', async () => {
+        const r = recorderWithRename(['fail', 'ok']);
+        const issue = await new BdBackend(kitWorkspace('bw'), r.run).create({ title: 'x', issueType: 'task', priority: 2 });
+        const renames = r.calls.filter((c) => c.args[0] === 'rename');
+        assert.strictEqual(renames.length, 2);
+        assert.strictEqual(issue.id, renames[1].args[2]);
+      });
+
+      test("falls back to bd's own id when every rename attempt fails", async () => {
+        const r = recorderWithRename([]);
+        const issue = await new BdBackend(kitWorkspace('bw'), r.run).create({ title: 'x', issueType: 'task', priority: 2 });
+        const renames = r.calls.filter((c) => c.args[0] === 'rename');
+        assert.strictEqual(renames.length, 20);
+        assert.strictEqual(issue.id, 'bw-9');
+      });
+
+      test('no kit config: bd\'s own id is kept, no rename attempted', async () => {
+        const r = recorder(graphResult());
+        const issue = await new BdBackend(workspace(), r.run).create({ title: 'x', issueType: 'task', priority: 2 });
+        assert.ok(!r.calls.some((c) => c.args[0] === 'rename'));
+        assert.strictEqual(issue.id, 'bw-9');
+      });
+
+      test('idFormat other than "bw": bd\'s own id is kept, no rename attempted', async () => {
+        const r = recorder(graphResult());
+        const issue = await new BdBackend(kitWorkspace('other'), r.run).create({ title: 'x', issueType: 'task', priority: 2 });
+        assert.ok(!r.calls.some((c) => c.args[0] === 'rename'));
+        assert.strictEqual(issue.id, 'bw-9');
+      });
+
+      test('unreadable kit config: bd\'s own id is kept, no rename attempted', async () => {
+        const dir = workspace();
+        fs.mkdirSync(path.join(dir, '.claude', 'kit'), { recursive: true });
+        fs.writeFileSync(path.join(dir, '.claude', 'kit', 'config.json'), '{not json');
+        const r = recorder(graphResult());
+        const issue = await new BdBackend(dir, r.run).create({ title: 'x', issueType: 'task', priority: 2 });
+        assert.ok(!r.calls.some((c) => c.args[0] === 'rename'));
+        assert.strictEqual(issue.id, 'bw-9');
+      });
+    });
   });
 
   suite('writes', () => {
