@@ -234,6 +234,31 @@ that runs the same assertions against the fake and against the real adapter. Fak
 To add a behaviour the queue relies on: add a scenario to the contract, watch it fail on the fake (or pass on real git first), make the fake match.
 Selection by file name: `*.fake.test.js` in the contracts folder is unit, `*.real.test.js` is never unit (see `src/test/suite/index.ts`).
 
+**The backend contract (bw-auda.2)** does the same for `IssueBackend` — the worst bugs that reached e2e (bw-rdcs.14's numeric metadata,
+bw-mmvr's blocked-parent readiness) were real-bd-versus-fake divergences invisible to unit tests, because every logic suite wrote its own
+hand-rolled backend fake:
+
+- `backend.contract.ts` holds the scenarios as data (metadata round-trip of numeric/boolean-looking values, `ready()`'s epic/decision
+  exclusion and blocked-parent inheritance, label add/remove, `list()` beyond bd's documented default limit of 50, and the status
+  transitions dispatch uses) and registers them against a `ContractWorld` (`{ backend: IssueBackend; dispose() }`).
+- `backend.fake.test.ts` runs them against `fakes/fakeBackend.ts`'s `FakeIssueBackend` (unit tier); `backend.real.test.ts` runs them
+  against `BdBackend` over a scratch embedded bd workspace (integration tier). `BW_TEST_GREP='Backend contract' npm run test:integration`
+  runs both; `npm test` runs only the fake side.
+- `backendDrift.fake.test.ts` subclasses `FakeIssueBackend`, breaking one behaviour at a time (typed metadata storage, dropping the
+  epic/decision filter, dropping parent-blocker inheritance, truncating `list()` at 50, a no-op `addLabel`/`setStatus`), and requires the
+  named scenario(s) to fail — the contract's own regression test.
+
+Per-file hand-rolled backend fakes not bound to the shared contract fake (each adds behaviour the contract does not model, so swapping it
+in would either lose that behaviour or require adding it to the shared fake and widening what it claims to guarantee):
+`actions.test.ts`'s `FakeBackend`/`MultiFakeBackend` (an `ignore`-flag that makes a write a silent no-op, used to test write-confirmation
+failure paths) and `launcher.test.ts`'s `FakeBackend` (`failAdd`/`failSet`/`failKey`/`dropSet` injected write failures, plus an
+event-loop `tick` so concurrent launches really interleave) need deliberate failure injection the contract fake does not have reason to
+model (it stands in for a *correct* bd, not a flaky one). `verbEvents.test.ts`'s `Backend` and `issueActions.test.ts`/`issuesTree.test.ts`'s
+fakes are single-issue, constructor-seeded stand-ins for the narrower `ActionsBackend`/view-port interfaces; binding them would mean adding
+single-issue construction to `FakeIssueBackend` for no correctness gain, since the contract already pins the operations they share.
+`fakes/memoryBackend.ts` implements `QueueBackend` (a `Pick` of `IssueBackend`, structurally satisfied by `FakeIssueBackend` already) but
+also records a `calls` log the merge-queue tests assert against, which is specific to that suite, not a backend-correctness concern.
+
 ### Why
 
 MergeQueue's suite took 41-47 s because every queue-logic test (ordering, review gate, stuck reasons, cleanup retries) built a scratch repo
@@ -241,6 +266,11 @@ with a bare origin and ran real git, although the queue only sees the `QueueGit`
 alone would let queue tests pass against behaviour git does not have, so the contract suite pins what the queue relies on (a squash is one
 parent, a conflict or rejected push moves nothing, orphaned worktree folders read clean) to real git. What the contract does not model, the fake
 does not claim: reflogs, merge commits and rebase belong to `gitMergeGit` and the verify workspace, which keep their real-git suites.
+
+The backend contract is narrower the same way: it pins what dispatch and the views actually rely on (readiness, label/metadata/status
+writes, no silent truncation), not every bd edge case `BdBackend`'s own unit suite (`src/test/suite/backend/bdBackend.test.ts`) already
+covers against a recorded-command fake (malformed JSON, bd-missing, storage-mode errors, ...) — those stay there, since they are about the
+adapter's command construction and error mapping, not about a fake standing in for bd elsewhere.
 
 ## Sealed-off test environment
 

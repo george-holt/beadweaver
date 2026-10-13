@@ -1,0 +1,137 @@
+import * as assert from 'assert';
+import Mocha from 'mocha';
+import { IssueBackend } from '../../backend/types';
+
+/**
+ * The backend contract (bw-auda.2): what dispatch and the views are entitled to expect of
+ * `IssueBackend`, run against the shared fake (`backend.fake.test.ts`, unit tier) and against real
+ * bd through `BdBackend` (`backend.real.test.ts`, integration tier), so a fake that drifts from bd
+ * fails here instead of letting a logic suite pass against behaviour bd does not have. Modelled on
+ * the QueueGit contract (bw-qhru.5, `queueGit.contract.ts`).
+ */
+export interface ContractWorld {
+  readonly backend: IssueBackend;
+  dispose(): Promise<void> | void;
+}
+
+export interface ContractScenario {
+  title: string;
+  run(backend: IssueBackend): Promise<void>;
+}
+
+/**
+ * `setup` may skip the suite (real bd missing) via the mocha context it is called with. One world
+ * is shared across every scenario in the suite -- each scenario creates its own, uniquely titled
+ * issues, so sharing is safe and avoids paying for a fresh scratch bd workspace per scenario.
+ */
+export function backendContract(label: string, setup: (ctx: Mocha.Context) => Promise<ContractWorld> | ContractWorld): void {
+  suite(`Backend contract: ${label}`, function () {
+    this.timeout(300000); // the real adapter shells out to bd, once per scenario's creates/writes
+    let world: ContractWorld | undefined;
+
+    suiteSetup(async function () {
+      world = await setup(this);
+    });
+
+    suiteTeardown(async () => {
+      await world?.dispose();
+    });
+
+    for (const scenario of backendScenarios) {
+      test(scenario.title, async () => {
+        await scenario.run((world as ContractWorld).backend);
+      });
+    }
+  });
+}
+
+/** The scenarios as data, so a test can also run them against a deliberately broken fake (backendDrift.fake.test.ts). */
+export const backendScenarios: ContractScenario[] = [
+  ...(['0', '1', '12345678', '1e5', 'true'] as const).map(
+    (value): ContractScenario => ({
+      title: `setMetadata of ${JSON.stringify(value)} confirms and reads back as the string it was given (bw-rdcs.14)`,
+      run: async (backend) => {
+        const { id } = await backend.create({ title: `meta ${value}`, priority: 2, issueType: 'task' });
+        await backend.setMetadata(id, 'probe', value);
+        assert.strictEqual((await backend.show(id)).metadata?.probe, value, 'stored as the string it was given');
+      },
+    }),
+  ),
+  {
+    title: 'setMetadata of a plain string stays a string',
+    run: async (backend) => {
+      const { id } = await backend.create({ title: 'meta word', priority: 2, issueType: 'task' });
+      await backend.setMetadata(id, 'word', 'hello');
+      assert.strictEqual((await backend.show(id)).metadata?.word, 'hello');
+    },
+  },
+  {
+    title: 'addLabel then removeLabel round-trips through show',
+    run: async (backend) => {
+      const { id } = await backend.create({ title: 'labelled', priority: 2, issueType: 'task' });
+      await backend.addLabel(id, 'dispatch-running');
+      assert.ok((await backend.show(id)).labels?.includes('dispatch-running'), 'label added');
+      await backend.removeLabel(id, 'dispatch-running');
+      assert.ok(!(await backend.show(id)).labels?.includes('dispatch-running'), 'label removed');
+    },
+  },
+  {
+    title: 'status transitions dispatch uses: open -> in_progress -> open, defer -> undefer, then close',
+    run: async (backend) => {
+      const { id } = await backend.create({ title: 'status', priority: 2, issueType: 'task' });
+      assert.strictEqual((await backend.show(id)).status, 'open');
+      await backend.setStatus(id, 'in_progress');
+      assert.strictEqual((await backend.show(id)).status, 'in_progress', 'launcher claims a bead with setStatus in_progress');
+      await backend.setStatus(id, 'open');
+      assert.strictEqual((await backend.show(id)).status, 'open', 'a release puts it back to open');
+      await backend.defer(id);
+      assert.strictEqual((await backend.show(id)).status, 'deferred');
+      await backend.undefer(id);
+      assert.strictEqual((await backend.show(id)).status, 'open');
+      await backend.close(id, 'done');
+      assert.strictEqual((await backend.show(id)).status, 'closed');
+    },
+  },
+  {
+    title: "ready() excludes epic and decision types even when neither has a blocker (bd's --exclude-type=epic,decision)",
+    run: async (backend) => {
+      const epic = await backend.create({ title: 'ready epic', priority: 2, issueType: 'epic' });
+      const decision = await backend.create({ title: 'ready decision', priority: 2, issueType: 'decision' });
+      const task = await backend.create({ title: 'ready task', priority: 2, issueType: 'task' });
+      const ids = (await backend.ready()).map((i) => i.id);
+      assert.ok(!ids.includes(epic.id), 'epic excluded');
+      assert.ok(!ids.includes(decision.id), 'decision excluded');
+      assert.ok(ids.includes(task.id), 'control: a plain ready task is included');
+    },
+  },
+  {
+    title: "ready() omits a child whose open parent is blocked, though the child has no blocker of its own (bw-mmvr)",
+    run: async (backend) => {
+      const blocker = await backend.create({ title: 'mmvr blocker', priority: 2, issueType: 'task' });
+      const parent = await backend.create({ title: 'mmvr parent', priority: 2, issueType: 'task' });
+      await backend.addDependency(parent.id, blocker.id, 'blocks');
+      const child = await backend.create({ title: 'mmvr child', priority: 2, issueType: 'task' });
+      await backend.setParent(child.id, parent.id);
+
+      const beforeIds = (await backend.ready()).map((i) => i.id);
+      assert.ok(!beforeIds.includes(child.id), "child of a blocked parent is not deps-ok, as bd ready's is");
+      assert.ok(!beforeIds.includes(parent.id), 'control: the parent itself is blocked too');
+
+      await backend.close(blocker.id, 'unblocked for the contract');
+      const afterIds = (await backend.ready()).map((i) => i.id);
+      assert.ok(afterIds.includes(child.id), "control: once the parent's blocker closes, the child becomes ready");
+    },
+  },
+  {
+    title: "list() is not truncated at bd's documented default of 50 (bw-anju)",
+    run: async (backend) => {
+      const created: string[] = [];
+      for (let i = 0; i < 55; i++) {
+        created.push((await backend.create({ title: `bulk ${i}`, priority: 2, issueType: 'task' })).id);
+      }
+      const ids = new Set((await backend.list()).map((i) => i.id));
+      const missing = created.filter((id) => !ids.has(id));
+      assert.deepStrictEqual(missing, [], `list() must return all ${created.length} created issues, not bd's documented default limit of 50`);
+    },
+  },
+];
