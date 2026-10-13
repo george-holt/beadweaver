@@ -1,19 +1,24 @@
 import * as assert from 'assert';
-import { BackendError, Issue, IssueBackend } from '../../../backend/types';
+import { BackendError, IssueBackend } from '../../../backend/types';
 import { answerQuestion } from '../../../views/inboxAnswer';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
-function fake(over: Partial<IssueBackend> = {}): { backend: IssueBackend; notes: { text: string }[]; store: { notes?: string } } {
-  const store: { notes?: string } = { notes: 'earlier note' };
+/** `FakeIssueBackend` (bw-auda.2) seeded with one bead ('bw-q', every test's id), plus the `notes` log; an
+ * `overAppend` replaces `appendNotes` outright for the write-confirmation and write-failure tests (bw-auda.6). */
+function fake(overAppend?: (id: string, text: string) => Promise<void>): { backend: IssueBackend; notes: { text: string }[] } {
   const notes: { text: string }[] = [];
-  const backend = {
-    appendNotes: async (_id: string, text: string) => {
+  class Backend extends FakeIssueBackend {
+    async appendNotes(id: string, text: string) {
+      if (overAppend) {
+        return overAppend(id, text);
+      }
       notes.push({ text });
-      store.notes = `${store.notes}\n${text}`;
-    },
-    show: async (id: string): Promise<Issue> => ({ id, title: 'T', status: 'in_progress', priority: 1, issueType: 'task', dependencies: [], notes: store.notes }),
-    ...over,
-  } as unknown as IssueBackend;
-  return { backend, notes, store };
+      await super.appendNotes(id, text);
+    }
+  }
+  const backend = new Backend();
+  backend.seed({ id: 'bw-q', title: 'T', status: 'in_progress', priority: 1, issueType: 'task', dependencies: [], notes: 'earlier note' });
+  return { backend, notes };
 }
 
 suite('answerQuestion', () => {
@@ -32,12 +37,12 @@ suite('answerQuestion', () => {
   });
 
   test('rejects when the bead read back does not contain the answer', async () => {
-    const f = fake({ appendNotes: async () => {} });
+    const f = fake(async () => {});
     await assert.rejects(answerQuestion(f.backend, 'bw-q', 'Use port 8080'), (e: BackendError) => e.kind === 'bad-output');
   });
 
   test('a write failure propagates', async () => {
-    const f = fake({ appendNotes: async () => { throw new BackendError('command-failed', 'boom'); } });
+    const f = fake(async () => { throw new BackendError('command-failed', 'boom'); });
     await assert.rejects(answerQuestion(f.backend, 'bw-q', 'x'), (e: BackendError) => e.kind === 'command-failed');
   });
 });

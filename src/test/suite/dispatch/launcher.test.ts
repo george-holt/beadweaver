@@ -3,6 +3,7 @@ import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { BackendError, Issue } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
   return {
@@ -18,8 +19,18 @@ function bead(id: string, over: Partial<Issue> = {}): Issue {
   };
 }
 
-/** Stateful in-memory bd: every call yields to the event loop so concurrent launches really interleave. */
-class FakeBackend implements LauncherBackend {
+/**
+ * `FakeIssueBackend` (bw-auda.2) plus only what this suite needs that the shared fake has no reason to model: injected
+ * write failures (`failAdd`/`failSet`/`failKey`/`dropSet`, bw-rdcs.14's retry-count failure among them), the
+ * `writes`/`metaWrites` call logs these tests assert against, and an event-loop tick on every call so concurrent
+ * launches really interleave (bw-auda.6).
+ *
+ * Drops the old hand-rolled fake's INERT_VALUE charset refusal on `setMetadata`: real bd never refuses an
+ * out-of-charset value, it just writes it through the `--metadata @file` path instead of `--set-metadata` on the
+ * command line (src/backend/bdBackend.ts:212-230); encoding that as a universal refusal here was never something bd
+ * does, and no test depended on it except through the explicit `failSet`/`failKey` injection, which still works.
+ */
+class FakeBackend extends FakeIssueBackend implements LauncherBackend {
   readonly writes: string[] = [];
   readonly metaWrites: string[] = [];
   failAdd = false;
@@ -27,60 +38,67 @@ class FakeBackend implements LauncherBackend {
   /** Fails a write of this metadata key (the real failure of bw-rdcs.14 was on the retry count). */
   failKey: string | undefined;
   dropSet = false;
-  constructor(readonly beads: Issue[]) {}
-  private async tick<T>(v: T): Promise<T> {
-    await new Promise((r) => setImmediate(r));
-    return JSON.parse(JSON.stringify(v));
+
+  constructor(beads: Issue[]) {
+    super();
+    for (const b of beads) {
+      this.seed(b);
+    }
   }
-  /** Like `bd ready`: open, and no `blocks` dep on a bead that is not closed. */
-  ready() {
-    const blocked = (b: Issue) => b.dependencies.some((d) => d.type === 'blocks' && this.beads.some((x) => x.id === d.dependsOnId && x.status !== 'closed'));
-    return this.tick(this.beads.filter((b) => b.status === 'open' && !blocked(b)));
+
+  /** Synchronous view onto this fake's current state, matching every test's `backend.beads[...]` access. */
+  get beads(): Issue[] {
+    return this.snapshot();
   }
-  list() {
-    return this.tick(this.beads);
+
+  private tick(): Promise<void> {
+    return new Promise((r) => setImmediate(r));
   }
-  show(id: string) {
-    return this.tick(this.beads.find((b) => b.id === id)!);
+
+  async ready() {
+    await this.tick();
+    return super.ready();
+  }
+  async list() {
+    await this.tick();
+    return super.list();
+  }
+  async show(id: string) {
+    await this.tick();
+    return super.show(id);
   }
   async addLabel(id: string, label: string) {
-    await new Promise((r) => setImmediate(r));
+    await this.tick();
     if (this.failAdd) {
       throw new Error('bd down');
     }
     this.writes.push(`add ${id} ${label}`);
-    const b = this.beads.find((x) => x.id === id)!;
-    b.labels = [...(b.labels ?? []), label];
+    await super.addLabel(id, label);
+  }
+  async removeLabel(id: string, label: string) {
+    await this.tick();
+    this.writes.push(`remove ${id} ${label}`);
+    await super.removeLabel(id, label);
   }
   async setStatus(id: string, status: string) {
-    await new Promise((r) => setImmediate(r));
+    await this.tick();
     this.writes.push(`status ${id} ${status}`);
-    this.beads.find((x) => x.id === id)!.status = status;
+    await super.setStatus(id, status);
   }
-  /** Enforces the real adapter's value charset (src/backend/bdBackend.ts INERT_VALUE), so a violating encoding fails here. */
   async setMetadata(id: string, key: string, value: string) {
-    await new Promise((r) => setImmediate(r));
-    if ((this.failSet && key === META_SLING) || key === this.failKey || !/^[A-Za-z0-9._:/@+-]+$/.test(value)) {
+    await this.tick();
+    if ((this.failSet && key === META_SLING) || key === this.failKey) {
       throw new Error('metadata write refused');
     }
     this.metaWrites.push(`${id} ${key}`);
     if (!(this.dropSet && key === META_SLING)) {
-      const b = this.beads.find((x) => x.id === id)!;
-      b.metadata = { ...(b.metadata ?? {}), [key]: value };
+      await super.setMetadata(id, key, value);
     }
   }
   async unsetMetadata(id: string, key: string) {
-    await new Promise((r) => setImmediate(r));
+    await this.tick();
     this.metaWrites.push(`${id} unset ${key}`);
-    const b = this.beads.find((x) => x.id === id)!;
-    const { [key]: _gone, ...rest } = b.metadata ?? {};
-    b.metadata = rest;
-  }
-  async removeLabel(id: string, label: string) {
-    await new Promise((r) => setImmediate(r));
-    this.writes.push(`remove ${id} ${label}`);
-    const b = this.beads.find((x) => x.id === id)!;
-    b.labels = (b.labels ?? []).filter((l) => l !== label);
+    await super.unsetMetadata(id, key);
   }
 }
 

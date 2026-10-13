@@ -5,6 +5,7 @@ import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const model = () => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
@@ -41,62 +42,74 @@ class FakeLauncher {
   }
 }
 
-class FakeBackend implements ActionsBackend {
+/**
+ * `FakeIssueBackend` (bw-auda.2) plus only what these tests need that the shared fake has no reason to model: the
+ * `writes` call log, and an `ignore`-flag that accepts a write but silently drops its effect, for exercising
+ * write-confirmation failure paths (bw-auda.6).
+ */
+class FakeBackend extends FakeIssueBackend implements ActionsBackend {
   writes: string[] = [];
   /** When set, a write of that kind is accepted but changes nothing (a silent no-op). */
   ignore: string | undefined;
-  constructor(public issue: Issue) {}
-  async show() {
-    return JSON.parse(JSON.stringify(this.issue)) as Issue;
+
+  constructor(issue: Issue) {
+    super();
+    this.seed(issue);
   }
-  async addLabel(_id: string, label: string) {
+
+  /** The single seeded issue's current state, matching every test's `backend.issue` access. */
+  get issue(): Issue {
+    return this.snapshot()[0];
+  }
+
+  async addLabel(id: string, label: string) {
     this.writes.push(`add ${label}`);
-    this.issue.labels = [...(this.issue.labels ?? []), label];
+    await super.addLabel(id, label);
   }
-  async defer(_id: string, until?: string) {
+  async defer(id: string, until?: string) {
     this.writes.push(until === undefined ? 'defer' : `defer ${until}`);
     if (this.ignore !== 'status') {
-      this.issue.status = 'deferred';
+      await super.defer(id, until);
     }
   }
-  async close(_id: string, reason: string) {
+  async close(id: string, reason: string) {
     this.writes.push(`close ${reason}`);
     if (this.ignore !== 'status') {
-      this.issue.status = 'closed';
+      await super.close(id, reason);
     }
   }
-  async removeLabel(_id: string, label: string) {
+  async removeLabel(id: string, label: string) {
     this.writes.push(`remove ${label}`);
     if (this.ignore !== 'label') {
-      this.issue.labels = (this.issue.labels ?? []).filter((l) => l !== label);
+      await super.removeLabel(id, label);
     }
   }
-  async setMetadata(_id: string, key: string, value: string) {
+  async setMetadata(id: string, key: string, value: string) {
     this.writes.push(`meta ${key}`);
-    this.issue.metadata = { ...this.issue.metadata, [key]: value };
+    await super.setMetadata(id, key, value);
   }
-  async unsetMetadata(_id: string, key: string) {
+  async unsetMetadata(id: string, key: string) {
     this.writes.push(`unset ${key}`);
     if (this.ignore !== 'metadata') {
-      delete this.issue.metadata?.[key];
+      await super.unsetMetadata(id, key);
     }
   }
-  async setPriority(_id: string, priority: number) {
+  async setPriority(id: string, priority: number) {
     this.writes.push(`priority ${priority}`);
     if (this.ignore !== 'priority') {
-      this.issue.priority = priority;
+      await super.setPriority(id, priority);
     }
   }
-  async setStatus(_id: string, status: string) {
+  async setStatus(id: string, status: string) {
     this.writes.push(`status ${status}`);
     if (this.ignore !== 'status') {
-      this.issue.status = status;
+      await super.setStatus(id, status);
     }
   }
-  async appendNotes(_id: string, text: string) {
+  async appendNotes(id: string, text: string) {
     this.writes.push('note');
     if (this.ignore !== 'note') {
-      this.issue.notes = `${this.issue.notes ?? ''}${text}`;
+      await super.appendNotes(id, text);
     }
   }
 }
@@ -127,43 +140,24 @@ function make(issue: Issue = bead('bw-f', { status: 'in_progress', labels: ['dis
   return { launcher, backend, ui, asked, verified, actions, refreshes: () => refreshes, model: m };
 }
 
-class MultiFakeBackend implements ActionsBackend {
+/** `FakeIssueBackend` seeded with several issues, plus the `writes` log `setPriority` tests assert against (bw-auda.6). */
+class MultiFakeBackend extends FakeIssueBackend implements ActionsBackend {
   writes: string[] = [];
-  constructor(private readonly issues: Map<string, Issue>) {}
-  async show(id: string) {
-    const i = this.issues.get(id);
-    if (!i) {
-      throw new Error(`no such issue ${id}`);
+  constructor(issues: Map<string, Issue>) {
+    super();
+    for (const i of issues.values()) {
+      this.seed(i);
     }
-    return JSON.parse(JSON.stringify(i)) as Issue;
+  }
+  /** Live snapshot of every seeded issue, so a `model()` taken after a write sees it (bw-auda.6: `seed` clones
+   * onto this fake's own state, unlike the old hand-rolled fake, which aliased the `Map` passed to its
+   * constructor -- `makeMulti`'s `model()` reads this instead of that map now). */
+  get issues(): Issue[] {
+    return this.snapshot();
   }
   async setPriority(id: string, priority: number) {
     this.writes.push(`priority ${id} ${priority}`);
-    this.issues.get(id)!.priority = priority;
-  }
-  addLabel(): Promise<void> {
-    throw new Error('not used by these tests');
-  }
-  defer(): Promise<void> {
-    throw new Error('not used by these tests');
-  }
-  close(): Promise<void> {
-    throw new Error('not used by these tests');
-  }
-  removeLabel(): Promise<void> {
-    throw new Error('not used by these tests');
-  }
-  setStatus(): Promise<void> {
-    throw new Error('not used by these tests');
-  }
-  setMetadata(): Promise<void> {
-    throw new Error('not used by these tests');
-  }
-  unsetMetadata(): Promise<void> {
-    throw new Error('not used by these tests');
-  }
-  appendNotes(): Promise<void> {
-    throw new Error('not used by these tests');
+    await super.setPriority(id, priority);
   }
 }
 
@@ -189,7 +183,7 @@ function makeMulti(issues: Issue[] = epicIssues()) {
     backend,
     ui,
     verify: async () => {},
-    model: () => deriveDispatch({ issues: [...byId.values()], liveSessions: new Set(), now: NOW }, PREFS),
+    model: () => deriveDispatch({ issues: backend.issues, liveSessions: new Set(), now: NOW }, PREFS),
     refresh: () => void refreshes++,
     epicBaseline: () => baseline,
   });

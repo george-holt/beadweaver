@@ -248,16 +248,50 @@ hand-rolled backend fake:
   epic/decision filter, dropping parent-blocker inheritance, truncating `list()` at 50, a no-op `addLabel`/`setStatus`), and requires the
   named scenario(s) to fail — the contract's own regression test.
 
-Per-file hand-rolled backend fakes not bound to the shared contract fake (each adds behaviour the contract does not model, so swapping it
-in would either lose that behaviour or require adding it to the shared fake and widening what it claims to guarantee):
-`actions.test.ts`'s `FakeBackend`/`MultiFakeBackend` (an `ignore`-flag that makes a write a silent no-op, used to test write-confirmation
-failure paths) and `launcher.test.ts`'s `FakeBackend` (`failAdd`/`failSet`/`failKey`/`dropSet` injected write failures, plus an
-event-loop `tick` so concurrent launches really interleave) need deliberate failure injection the contract fake does not have reason to
-model (it stands in for a *correct* bd, not a flaky one). `verbEvents.test.ts`'s `Backend` and `issueActions.test.ts`/`issuesTree.test.ts`'s
-fakes are single-issue, constructor-seeded stand-ins for the narrower `ActionsBackend`/view-port interfaces; binding them would mean adding
-single-issue construction to `FakeIssueBackend` for no correctness gain, since the contract already pins the operations they share.
-`fakes/memoryBackend.ts` implements `QueueBackend` (a `Pick` of `IssueBackend`, structurally satisfied by `FakeIssueBackend` already) but
-also records a `calls` log the merge-queue tests assert against, which is specific to that suite, not a backend-correctness concern.
+**Bound to the shared contract fake (bw-auda.6):** every dispatch- and view-level logic suite that reads or writes issue state now
+builds its fixture on `FakeIssueBackend` directly, or on a thin subclass that overrides only failure injection, a call log, or timing —
+never correct-bd behaviour (a drift there would be caught the same way `backendDrift.fake.test.ts` catches one in the shared fake itself):
+
+- `launcher.test.ts`'s `FakeBackend` subclasses it for `failAdd`/`failSet`/`failKey`/`dropSet` injected write failures, the
+  `writes`/`metaWrites` logs, and an event-loop tick so concurrent launches really interleave. It drops the old hand-rolled fake's
+  `setMetadata` charset refusal: real bd never refuses an out-of-charset value, it writes it through `--metadata @file` instead of
+  `--set-metadata` (`src/backend/bdBackend.ts` `setMetadata`), so refusing it was never bd behaviour to begin with. Migrating it onto
+  `FakeIssueBackend`'s `ready()` surfaced no live divergence: the suite seeds no epic/decision-typed or parented beads, so the exclusion
+  and parent-blocker inheritance bw-mmvr added were never exercised by it either way.
+- `actions.test.ts`'s `FakeBackend` (single-issue) and `MultiFakeBackend` (several) subclass it for the `writes` log and an `ignore`-flag
+  that accepts a write but silently drops its effect, for the write-confirmation failure paths. Migrating `MultiFakeBackend` surfaced a
+  real fixture bug: the old fake aliased the `Map` its constructor was given, so a `setPriority` write mutated the same object
+  `makeMulti`'s `model()` read, making the model see the write with no backend involvement. `seed()` clones onto the fake's own state,
+  which broke that aliasing and failed `resetEpicOrder writes back only the epics whose priority differs from this session's baseline`
+  (it saw `changed: []`, not `['bw-e1']`) until `model()` was changed to read `backend.issues` (a live snapshot) instead of the original
+  map.
+- `verbEvents.test.ts` needs no subclass at all: its `Backend` never exercised `setPriority`/`setStatus` (unused by the verbs it tests),
+  so `rig()` seeds a plain `FakeIssueBackend`.
+- `views/beadMenuActions.test.ts`, `views/draftsModel.test.ts`, `views/draftsPanel.test.ts` and `views/inboxAnswer.test.ts` each replace a
+  `{ ... } as unknown as IssueBackend` partial-object stub with a `FakeIssueBackend` subclass (or a plain instance), removing the cast.
+  `draftsModel.test.ts`'s tests that read the bead back after a write now read it from the backend (`await b.show(id)`) rather than
+  from the plain object the test constructed, for the same aliasing reason as `MultiFakeBackend` above: `seed()` clones, so the
+  external object a test built is never the one the backend mutates. `beadMenuActions.test.ts` needed no such change (its tests never
+  held onto the bead object), only an update to a "no such issue" error message it asserted on by substring.
+- `fakes/memoryBackend.ts`'s `memoryBackend()` now returns a `FakeIssueBackend` subclass (`MemoryBackend`) adding the `calls` log and a
+  live `all` getter (`mergeQueue.test.ts` reads `backend.all.get(id)`/`.values()` directly, and feeds `process()` from the latter).
+  Because its methods live on the class prototype, not as the instance's own enumerable properties, `mergeQueue.test.ts`'s one test that
+  wrapped it with `{ ...inner, show: ..., close: ... }` had to forward every `QueueBackend` method explicitly instead: the spread would
+  otherwise have silently dropped `addLabel`/`removeLabel`/`setMetadata`.
+
+**Still not bound, each for a reason re-checked against the code (not every `IssueBackend` fake is worth binding):**
+
+- `views/issueActions.test.ts`'s `FakeBackend` implements `IssueActionsBackend`, which has no `show` or `list` at all (`Pick<IssueBackend,
+  'create' | 'setStatus' | 'setPriority' | 'close' | 'undefer' | 'addLabel' | 'removeLabel' | 'setParent' | 'addDependency' |
+  'removeDependency' | 'dependents' | 'delete'>`): every test only asserts a `calls` log and per-operation failure injection
+  (`fail: { op, error }`), never a read-back. Binding it to `FakeIssueBackend` would mean seeding an issue for every id each test
+  invents before each write (`FakeIssueBackend.get` throws on an unseeded id), for no correctness gain, since no readiness, metadata, or
+  label-write behaviour the contract pins is ever exercised through it.
+- `views/issuesTree.test.ts`'s `FakeBackend` only ever exercises `list()` (plus a `listCalls` counter); every other `IssueBackend` method
+  is a deliberately-unused stub (`show` throws `'unused'` to catch any accidental use). Its one behaviour `FakeIssueBackend` cannot
+  give it is a mid-test wholesale swap of the result set (`backend.result = [...]`, simulating bd's data changing between reads) with
+  no "replace everything" operation on the shared fake — real bd has no such operation either, so adding one would be fake-only
+  behaviour, not a correctness gain.
 
 ### Why
 

@@ -8,13 +8,13 @@ import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBac
  * writes, and dependency cycle/conflict refusal -- not every edge case bd itself has.
  */
 export class FakeIssueBackend implements IssueBackend {
-  private readonly all = new Map<string, Issue>();
+  private readonly store = new Map<string, Issue>();
   private readonly commentsById = new Map<string, BeadComment[]>();
   private counter = 0;
 
   /** Protected (not private) so `backendDrift.fake.test.ts` can subclass and deliberately break one behaviour at a time. */
   protected get(id: string): Issue {
-    const issue = this.all.get(id);
+    const issue = this.store.get(id);
     if (!issue) {
       throw new BackendError('command-failed', `no such issue ${id}`);
     }
@@ -23,12 +23,18 @@ export class FakeIssueBackend implements IssueBackend {
 
   /** Seeds an issue with a caller-chosen id, for tests that need a fixed id rather than one `create` assigns. */
   seed(issue: Issue): Issue {
-    this.all.set(issue.id, structuredClone(issue));
+    this.store.set(issue.id, structuredClone(issue));
     return structuredClone(issue);
   }
 
+  /** Live (not cloned) snapshot of every seeded/created issue, in insertion order, for a subclass that keeps its
+   * own synchronous view onto this fake's state (e.g. launcher.test.ts's `beads`). */
+  protected snapshot(): Issue[] {
+    return [...this.store.values()];
+  }
+
   async list(): Promise<Issue[]> {
-    return [...this.all.values()].map((i) => structuredClone(i));
+    return [...this.store.values()].map((i) => structuredClone(i));
   }
 
   async show(id: string): Promise<Issue> {
@@ -38,7 +44,7 @@ export class FakeIssueBackend implements IssueBackend {
   /** Mirrors `bd ready --exclude-type=epic,decision` (bw-mmvr): a bead's effective blockers are its
    * own open `blocks` blockers plus its open parent's, transitively (cycle-guarded). */
   async ready(): Promise<Issue[]> {
-    const open = new Map([...this.all.values()].filter((i) => i.status !== 'closed').map((i) => [i.id, i] as const));
+    const open = new Map([...this.store.values()].filter((i) => i.status !== 'closed').map((i) => [i.id, i] as const));
     const blocked = (issue: Issue, seen: Set<string>): boolean => {
       if (seen.has(issue.id)) {
         return false;
@@ -70,7 +76,7 @@ export class FakeIssueBackend implements IssueBackend {
       labels: [],
       dependencies: [],
     };
-    this.all.set(issue.id, issue);
+    this.store.set(issue.id, issue);
     return structuredClone(issue);
   }
 
@@ -132,7 +138,7 @@ export class FakeIssueBackend implements IssueBackend {
         continue;
       }
       seen.add(cur);
-      for (const d of this.all.get(cur)?.dependencies ?? []) {
+      for (const d of this.store.get(cur)?.dependencies ?? []) {
         if (d.type === 'blocks') {
           stack.push(d.dependsOnId);
         }
@@ -194,7 +200,7 @@ export class FakeIssueBackend implements IssueBackend {
 
   async dependents(id: string): Promise<Dependent[]> {
     const out: Dependent[] = [];
-    for (const issue of this.all.values()) {
+    for (const issue of this.store.values()) {
       if (issue.parent === id) {
         out.push({ id: issue.id, type: 'parent-child' });
       }
@@ -213,6 +219,6 @@ export class FakeIssueBackend implements IssueBackend {
     if (deps.length > 0) {
       throw new BackendError('command-failed', `${id} has dependents; remove them first`);
     }
-    this.all.delete(id);
+    this.store.delete(id);
   }
 }

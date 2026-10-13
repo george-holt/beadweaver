@@ -1,28 +1,26 @@
 import * as assert from 'assert';
-import { Issue, IssueBackend } from '../../../backend/types';
+import { Issue } from '../../../backend/types';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff, graphFocusFor, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 const bead = (id: string, labels: string[], metadata?: Record<string, unknown>): Issue => ({
   id, title: `Title ${id}`, status: 'open', priority: 1, issueType: 'task', dependencies: [], labels, metadata,
 });
 
-/** A backend over `issues` that records writes and, like bd, reflects them in the next read. */
+/** `FakeIssueBackend` (bw-auda.2) seeded with `issues`, plus the `removed` log `removeLabel` tests assert against
+ * (bw-auda.6). Replaces the old hand-rolled `show`/`removeLabel` stub cast `as unknown as IssueBackend`. */
 function backend(issues: Issue[]) {
   const removed: string[] = [];
-  const b = {
-    show: async (id: string) => {
-      const i = issues.find((x) => x.id === id);
-      if (!i) {
-        throw new Error(`no ${id}`);
-      }
-      return i;
-    },
-    removeLabel: async (id: string, label: string) => {
+  class Backend extends FakeIssueBackend {
+    async removeLabel(id: string, label: string) {
       removed.push(`${id}:${label}`);
-      const i = issues.find((x) => x.id === id)!;
-      i.labels = (i.labels ?? []).filter((l) => l !== label);
-    },
-  } as unknown as IssueBackend;
+      await super.removeLabel(id, label);
+    }
+  }
+  const b = new Backend();
+  for (const i of issues) {
+    b.seed(i);
+  }
   return { b, removed };
 }
 
@@ -60,7 +58,7 @@ suite('approveIfDraft: Approve from a menu re-reads the bead first', () => {
 
   test('a bead that cannot be read is an error, not an approval', async () => {
     const { b } = backend([]);
-    await assert.rejects(approveIfDraft(b, 'bw-x'), /no bw-x/);
+    await assert.rejects(approveIfDraft(b, 'bw-x'), /no such issue bw-x/);
   });
 });
 

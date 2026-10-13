@@ -1,24 +1,27 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { Issue, IssueBackend } from '../../../backend/types';
+import { Issue } from '../../../backend/types';
 import { DRAFTS_VIEW_TYPE, DraftsDeps, DraftsPanel } from '../../../views/draftsPanel';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 const bead = (id: string, labels: string[]): Issue => ({ id, title: `Title ${id}`, status: 'open', priority: 1, issueType: 'task', dependencies: [], labels });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** `FakeIssueBackend` (bw-auda.2) seeded with `issues`, plus the `removed` log the approve tests assert against (bw-auda.6). */
 function harness(issues: Issue[], over: Partial<DraftsDeps> = {}) {
   const removed: { id: string; label: string }[] = [];
   const errors: string[] = [];
   const changed = new vscode.EventEmitter<void>();
-  const backend = {
-    list: async () => issues,
-    show: async (id: string) => issues.find((i) => i.id === id)!,
-    removeLabel: async (id: string, label: string) => {
+  class Backend extends FakeIssueBackend {
+    async removeLabel(id: string, label: string) {
       removed.push({ id, label });
-      const i = issues.find((x) => x.id === id)!;
-      i.labels = (i.labels ?? []).filter((l) => l !== label);
-    },
-  } as unknown as IssueBackend;
+      await super.removeLabel(id, label);
+    }
+  }
+  const backend = new Backend();
+  for (const i of issues) {
+    backend.seed(i);
+  }
   const deps: DraftsDeps = { load: () => backend.list(), getBackend: () => backend, onChange: changed.event, showError: (m) => void errors.push(m), ...over };
   return { deps, removed, errors, changed };
 }

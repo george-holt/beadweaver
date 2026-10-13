@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import { BackendError, Issue, IssueBackend } from '../../../backend/types';
 import { approveDraft } from '../../../views/draftsApprove';
 import { buildDrafts } from '../../../views/draftsModel';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 const bead = (id: string, over: Partial<Issue> = {}): Issue => ({
   id, title: `Title ${id}`, status: 'open', priority: 1, issueType: 'task', dependencies: [], ...over,
@@ -24,24 +25,30 @@ suite('buildDrafts', () => {
   });
 });
 
+/** `FakeIssueBackend` (bw-auda.2) seeded with `issue`; `removeWorks: false` makes `removeLabel` an accepted no-op,
+ * for the write-confirmation failure path below (bw-auda.6). */
 function fake(issue: Issue, removeWorks = true): IssueBackend {
-  return {
-    removeLabel: async (_id: string, label: string) => {
-      if (removeWorks) issue.labels = (issue.labels ?? []).filter((l) => l !== label);
-    },
-    show: async () => issue,
-  } as unknown as IssueBackend;
+  class Fake extends FakeIssueBackend {
+    async removeLabel(id: string, label: string) {
+      if (removeWorks) {
+        await super.removeLabel(id, label);
+      }
+    }
+  }
+  const b = new Fake();
+  b.seed(issue);
+  return b;
 }
 
 suite('approveDraft', () => {
   test('removes the draft label and reads the bead back without it', async () => {
-    const issue = bead('bw-a', { labels: ['draft', 'keep'] });
-    await approveDraft(fake(issue), 'bw-a');
-    assert.deepStrictEqual(issue.labels, ['keep']);
+    const b = fake(bead('bw-a', { labels: ['draft', 'keep'] }));
+    await approveDraft(b, 'bw-a');
+    assert.deepStrictEqual((await b.show('bw-a')).labels, ['keep']);
   });
 
   test('rejects when the label is still on the bead when read back', async () => {
-    const issue = bead('bw-a', { labels: ['draft'] });
-    await assert.rejects(approveDraft(fake(issue, false), 'bw-a'), (e: BackendError) => e.kind === 'bad-output');
+    const b = fake(bead('bw-a', { labels: ['draft'] }), false);
+    await assert.rejects(approveDraft(b, 'bw-a'), (e: BackendError) => e.kind === 'bad-output');
   });
 });

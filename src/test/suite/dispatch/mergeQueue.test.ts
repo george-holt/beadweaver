@@ -154,8 +154,13 @@ suite('MergeQueue (in-memory repo)', () => {
       bead('bw-1', wtA, { updatedAt: '2026-10-07T10:00:00Z' }),
       bead('bw-2', wtB, { updatedAt: '2026-10-07T09:00:00Z' }),
     ]);
+    // bw-auda.6: `inner` is now a class instance (FakeIssueBackend), so its methods are on the prototype, not its
+    // own enumerable properties -- `{...inner, ...}` would drop addLabel/removeLabel/setMetadata. Forward each
+    // QueueBackend method explicitly instead.
     const backend: QueueBackend = {
-      ...inner,
+      addLabel: (id, l) => inner.addLabel(id, l),
+      removeLabel: (id, l) => inner.removeLabel(id, l),
+      setMetadata: (id, k, v) => inner.setMetadata(id, k, v),
       show: async (id) => {
         events.push(`start ${id}`);
         return inner.show(id);

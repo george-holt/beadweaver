@@ -1,46 +1,20 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { ActionsBackend, DispatchActions } from '../../../dispatch/actions';
+import { DispatchActions } from '../../../dispatch/actions';
 import { BeadEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
 import { bead, NOW } from './model/fixture';
 
 // bw-vayz.2: every human verb stamps exactly one `verb` event through the bw-vayz.1 writer; a refused verb stamps none.
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 
-class Backend implements ActionsBackend {
-  constructor(public issue: Issue) {}
-  async show() {
-    return JSON.parse(JSON.stringify(this.issue)) as Issue;
-  }
-  async addLabel(_id: string, label: string) {
-    this.issue.labels = [...(this.issue.labels ?? []), label];
-  }
-  async removeLabel(_id: string, label: string) {
-    this.issue.labels = (this.issue.labels ?? []).filter((l) => l !== label);
-  }
-  async defer() {
-    this.issue.status = 'deferred';
-  }
-  async close() {
-    this.issue.status = 'closed';
-  }
-  async setMetadata(_id: string, key: string, value: string) {
-    this.issue.metadata = { ...this.issue.metadata, [key]: value };
-  }
-  async unsetMetadata(_id: string, key: string) {
-    delete this.issue.metadata?.[key];
-  }
-  async setPriority() {}
-  async setStatus() {}
-  async appendNotes(_id: string, text: string) {
-    this.issue.notes = `${this.issue.notes ?? ''}${text}`;
-  }
-}
-
 function rig(issue: Issue, opts: { live?: boolean; ended?: boolean; refuse?: boolean; cancel?: boolean } = {}) {
-  const backend = new Backend(issue);
+  // bw-auda.6: no test-specific behaviour needed here (setPriority/setStatus are unused by these verbs), so the
+  // shared contract fake (bw-auda.2) is used directly rather than through a subclass.
+  const backend = new FakeIssueBackend();
+  backend.seed(issue);
   const recorded: Array<[string, BeadEvent]> = [];
   const model = deriveDispatch(
     { issues: [issue], liveSessions: opts.live ? new Set([issue.id]) : new Set(), reconcileOffers: opts.ended ? new Set([issue.id]) : new Set(), now: NOW },
