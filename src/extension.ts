@@ -601,6 +601,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     setPriority: (id, priority) => requireRealBackend().setPriority(id, priority),
     close: (id, reason) => requireRealBackend().close(id, reason),
     undefer: (id) => requireRealBackend().undefer(id),
+    addLabel: (id, label) => requireRealBackend().addLabel(id, label),
+    removeLabel: (id, label) => requireRealBackend().removeLabel(id, label),
   };
   const issueActions = new IssueActions({ backend: issueActionsBackend, ui: vscodeIssueActionsUi, refresh });
   // Merge watcher: each snapshot change (the .beads watcher and the safety poll both feed it) checks held beads' branches against main.

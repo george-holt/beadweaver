@@ -5,10 +5,21 @@
  */
 
 import { CreateIssueInput, Issue, IssueBackend } from '../backend/types';
+import { LABEL_DRAFT, isDispatchLabel } from '../dispatch/conventions';
 import { messageFor } from './issuesTree';
 import { claudeSessionOf } from './issuesListModel';
 
-export type IssueActionsBackend = Pick<IssueBackend, 'create' | 'setStatus' | 'setPriority' | 'close' | 'undefer'>;
+export type IssueActionsBackend = Pick<IssueBackend, 'create' | 'setStatus' | 'setPriority' | 'close' | 'undefer' | 'addLabel' | 'removeLabel'>;
+
+/** A label the dispatch lifecycle owns (`dispatch-*`, plus `draft`): package.json's and docs/design/conventions.md's "managed by Beadweaver" set. */
+export function isLifecycleLabel(label: string): boolean {
+  return label === LABEL_DRAFT || isDispatchLabel(label);
+}
+
+/** A free-text label bd will accept; whitespace and commas would corrupt bd's comma-joined label list. */
+export function isValidNewLabel(label: string): boolean {
+  return !/[\s,]/.test(label);
+}
 
 export interface IssueActionsUi {
   /** Resolves true only on an explicit yes. */
@@ -85,6 +96,70 @@ export class IssueActions {
 
   close(issue: Issue, reason: string): Promise<WriteResult> {
     return this.write(issue, `Close ${issue.id}`, () => this.deps.backend.close(issue.id, reason));
+  }
+
+  /**
+   * Applies the removeLabel/addLabel difference between `issue`'s current labels and
+   * `targetLabels` (bw-yzwf.4). No change: writes nothing and does not refresh. A new label with
+   * whitespace or a comma is refused before any backend call. Touching a lifecycle label
+   * (`isLifecycleLabel`) asks a confirm naming it and the consequence; declining any one of them
+   * writes nothing. Writes run remove-then-add, in order; a failure stops the remaining writes,
+   * and the result names which labels were applied and which were not — the views still refresh
+   * since some labels may already have changed.
+   */
+  async setLabels(issue: Issue, targetLabels: string[]): Promise<WriteResult> {
+    const current = issue.labels ?? [];
+    const toRemove = current.filter((l) => !targetLabels.includes(l));
+    const toAdd = targetLabels.filter((l) => !current.includes(l));
+    if (toRemove.length === 0 && toAdd.length === 0) {
+      return { ok: true };
+    }
+    const badLabel = toAdd.find((l) => !isValidNewLabel(l));
+    if (badLabel !== undefined) {
+      return { ok: false, reason: 'error', message: `"${badLabel}" cannot contain whitespace or a comma.` };
+    }
+    for (const label of [...toRemove, ...toAdd]) {
+      if (!isLifecycleLabel(label)) {
+        continue;
+      }
+      const verb = toRemove.includes(label) ? 'Removing' : 'Adding';
+      const confirmed = await this.deps.ui.confirm(
+        `${verb} the lifecycle label "${label}" on ${issue.id}: it is managed by Beadweaver and ${verb === 'Removing' ? 'removing it may desynchronize the dispatcher\'s view of this bead' : 'adding it may make the dispatcher treat this bead as if it were in that state'}. Continue?`,
+      );
+      if (!confirmed) {
+        return { ok: false, reason: 'cancelled' };
+      }
+    }
+    const applied: string[] = [];
+    const notApplied: string[] = [];
+    let failure: string | undefined;
+    const ops: Array<{ change: string; run: () => Promise<void> }> = [
+      ...toRemove.map((l) => ({ change: `-${l}`, run: () => this.deps.backend.removeLabel(issue.id, l) })),
+      ...toAdd.map((l) => ({ change: `+${l}`, run: () => this.deps.backend.addLabel(issue.id, l) })),
+    ];
+    for (const op of ops) {
+      if (failure !== undefined) {
+        notApplied.push(op.change);
+        continue;
+      }
+      try {
+        await op.run();
+        applied.push(op.change);
+      } catch (err) {
+        notApplied.push(op.change);
+        failure = messageFor(err);
+      }
+    }
+    if (failure !== undefined) {
+      this.deps.refresh();
+      return {
+        ok: false,
+        reason: 'error',
+        message: `${issue.id}: applied ${applied.length > 0 ? applied.join(', ') : 'none'}; not applied ${notApplied.join(', ')} (${failure})`,
+      };
+    }
+    this.deps.refresh();
+    return { ok: true };
   }
 
   /** Undefer: only a `deferred` bead qualifies — it is the icebox exit the Set aside… prompt promises. */

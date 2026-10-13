@@ -6,7 +6,7 @@
 
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
-import { collectCreateIssueInput, CreateIssuePrompts, IssueActions } from './issueActions';
+import { collectCreateIssueInput, CreateIssuePrompts, IssueActions, isLifecycleLabel, isValidNewLabel } from './issueActions';
 import { messageFor } from './issuesTree';
 
 /** A command's issue argument: a tree node (`{issue: {id}}`), a bare id, or nothing (palette), in which case a QuickPick asks. */
@@ -180,7 +180,75 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       }
       reportWriteResult(issue.id, await actions.undefer(issue));
     }),
+    reg('editLabels', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Edit labels on which issue?');
+      if (!issue) {
+        return;
+      }
+      const targetLabels = await pickLabels(backend, issue);
+      if (!targetLabels) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.setLabels(issue, targetLabels));
+    }),
   ];
+}
+
+/**
+ * The Edit Labels... picker (bw-yzwf.4): every label across the store, current ones checked,
+ * lifecycle labels (`isLifecycleLabel`) under their own separator, plus one free-text entry for a
+ * new label. `undefined` means cancelled (any step); `IssueActions.setLabels` applies the diff.
+ */
+async function pickLabels(backend: IssueBackend, issue: Issue): Promise<string[] | undefined> {
+  let issues: Issue[];
+  try {
+    issues = await backend.list();
+  } catch (err) {
+    void vscode.window.showErrorMessage(messageFor(err));
+    return undefined;
+  }
+  const current = new Set(issue.labels ?? []);
+  const allLabels = new Set<string>(current);
+  for (const i of issues) {
+    for (const l of i.labels ?? []) {
+      allLabels.add(l);
+    }
+  }
+  const plain = [...allLabels].filter((l) => !isLifecycleLabel(l)).sort();
+  const lifecycle = [...allLabels].filter((l) => isLifecycleLabel(l)).sort();
+  const toItem = (l: string) => ({ label: l, picked: current.has(l) });
+  const items: (vscode.QuickPickItem & { picked?: boolean })[] = [...plain.map(toItem)];
+  if (lifecycle.length > 0) {
+    items.push({ label: 'Lifecycle (managed by Beadweaver)', kind: vscode.QuickPickItemKind.Separator }, ...lifecycle.map(toItem));
+  }
+  const picked = await vscode.window.showQuickPick(items, {
+    title: `Beadweaver: Edit Labels for ${issue.id}`,
+    placeHolder: 'Select labels to apply',
+    canPickMany: true,
+    ignoreFocusOut: true,
+  });
+  if (!picked) {
+    return undefined;
+  }
+  const chosen = new Set(picked.map((p) => p.label));
+  const extra = await vscode.window.showInputBox({
+    title: `Beadweaver: Edit Labels for ${issue.id}`,
+    prompt: 'Add a new label (optional); Enter with nothing to skip',
+    ignoreFocusOut: true,
+    validateInput: (v) => (v.trim() !== '' && !isValidNewLabel(v.trim()) ? 'A label cannot contain whitespace or a comma.' : undefined),
+  });
+  if (extra === undefined) {
+    return undefined;
+  }
+  const trimmed = extra.trim();
+  if (trimmed !== '') {
+    chosen.add(trimmed);
+  }
+  return [...chosen];
 }
 
 /** The one UI port `IssueActions` needs: confirmation before writing a bead a live session still owns. */

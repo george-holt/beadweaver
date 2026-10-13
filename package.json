@@ -294,6 +294,11 @@
         "command": "beadweaver.undeferIssue",
         "title": "Beadweaver: Undefer Issue",
         "icon": "$(history)"
+      },
+      {
+        "command": "beadweaver.editLabels",
+        "title": "Beadweaver: Edit Labels…",
+        "icon": "$(tag)"
       }
     ],
     "configuration": {
@@ -783,6 +788,11 @@
           "command": "beadweaver.undeferIssue",
           "when": "view == beadweaver.issues && viewItem == issue.deferred",
           "group": "2_act@3"
+        },
+        {
+          "command": "beadweaver.editLabels",
+          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
+          "group": "2_act@4"
         },
         {
           "command": "beadweaver.answerAsk",

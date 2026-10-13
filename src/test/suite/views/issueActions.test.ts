@@ -1,6 +1,13 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import { BackendError, CreateIssueInput, Issue } from '../../../backend/types';
-import { collectCreateIssueInput, CreateIssuePrompts, IssueActions, IssueActionsBackend, IssueActionsUi } from '../../../views/issueActions';
+import { collectCreateIssueInput, CreateIssuePrompts, IssueActions, IssueActionsBackend, IssueActionsUi, isLifecycleLabel, isValidNewLabel } from '../../../views/issueActions';
+import { DISPATCH_LABELS, LABEL_DRAFT } from '../../../dispatch/conventions';
+
+/** The repo root, from `out/test/suite/views/`. */
+const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -38,6 +45,18 @@ class FakeBackend implements IssueActionsBackend {
   async undefer(id: string): Promise<void> {
     this.calls.push(`undefer ${id}`);
     if (this.fail?.op === 'undefer') {
+      throw this.fail.error;
+    }
+  }
+  async addLabel(id: string, label: string): Promise<void> {
+    this.calls.push(`addLabel ${id} ${label}`);
+    if (this.fail?.op === `addLabel:${label}`) {
+      throw this.fail.error;
+    }
+  }
+  async removeLabel(id: string, label: string): Promise<void> {
+    this.calls.push(`removeLabel ${id} ${label}`);
+    if (this.fail?.op === `removeLabel:${label}`) {
       throw this.fail.error;
     }
   }
@@ -153,6 +172,116 @@ suite('IssueActions', () => {
     backend.fail = { op: 'undefer', error: new BackendError('command-failed', 'boom') };
     const r = await actions.undefer(issue('bw-1', { status: 'deferred' }));
     assert.ok(!r.ok && r.reason === 'error' && r.message.includes('boom'));
+  });
+});
+
+suite('IssueActions setLabels', () => {
+  test('from [a,b] to [b,c] calls exactly removeLabel(a) and addLabel(c)', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.setLabels(issue('bw-1', { labels: ['a', 'b'] }), ['b', 'c']);
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['removeLabel bw-1 a', 'addLabel bw-1 c']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('no change writes nothing and does not refresh', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.setLabels(issue('bw-1', { labels: ['a', 'b'] }), ['b', 'a']);
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, []);
+    assert.strictEqual(refreshes(), 0);
+  });
+
+  test('adding or removing any lifecycle label asks a confirm naming it; a no writes nothing', async () => {
+    for (const lifecycleLabel of [LABEL_DRAFT, ...DISPATCH_LABELS]) {
+      const { backend, actions, refreshes, asked, confirmAnswer } = make();
+      confirmAnswer.value = false;
+      const r = await actions.setLabels(issue('bw-1', { labels: [] }), [lifecycleLabel]);
+      assert.deepStrictEqual(r, { ok: false, reason: 'cancelled' }, lifecycleLabel);
+      assert.deepStrictEqual(backend.calls, [], lifecycleLabel);
+      assert.strictEqual(refreshes(), 0, lifecycleLabel);
+      assert.strictEqual(asked.length, 1, lifecycleLabel);
+      assert.ok(asked[0].includes(lifecycleLabel), `${lifecycleLabel}: ${asked[0]}`);
+    }
+  });
+
+  test('a yes to the lifecycle confirm writes the lifecycle label like any other', async () => {
+    const { backend, actions, refreshes, confirmAnswer } = make();
+    confirmAnswer.value = true;
+    const r = await actions.setLabels(issue('bw-1', { labels: [] }), [LABEL_DRAFT]);
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, [`addLabel bw-1 ${LABEL_DRAFT}`]);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('removing a lifecycle label also asks, naming it', async () => {
+    const { backend, actions, asked, confirmAnswer } = make();
+    confirmAnswer.value = true;
+    const r = await actions.setLabels(issue('bw-1', { labels: [LABEL_DRAFT] }), []);
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, [`removeLabel bw-1 ${LABEL_DRAFT}`]);
+    assert.ok(asked[0].includes(LABEL_DRAFT));
+  });
+
+  test('a new label containing whitespace or a comma is refused before bd runs', async () => {
+    for (const bad of ['two words', 'a,b', ' leading', 'trailing\t']) {
+      const { backend, actions, refreshes } = make();
+      const r = await actions.setLabels(issue('bw-1', { labels: [] }), [bad]);
+      assert.ok(!r.ok && r.reason === 'error' && r.message.includes(bad), bad);
+      assert.deepStrictEqual(backend.calls, [], bad);
+      assert.strictEqual(refreshes(), 0, bad);
+    }
+  });
+
+  test('a later write failing partway names which labels were applied and which were not, and refreshes', async () => {
+    const { backend, actions, refreshes } = make();
+    backend.fail = { op: 'addLabel:c', error: new BackendError('command-failed', 'boom') };
+    const r = await actions.setLabels(issue('bw-1', { labels: ['a'] }), ['b', 'c']);
+    assert.deepStrictEqual(backend.calls, ['removeLabel bw-1 a', 'addLabel bw-1 b', 'addLabel bw-1 c']);
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('-a') && r.message.includes('+b'), 'names what was applied');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('+c') && r.message.includes('boom'), 'names what was not applied, and why');
+    assert.strictEqual(refreshes(), 1, 'refreshes even though the overall write failed');
+  });
+});
+
+suite('isLifecycleLabel and isValidNewLabel', () => {
+  test('every DISPATCH_LABELS entry and draft are lifecycle labels; a plain label is not', () => {
+    for (const l of [LABEL_DRAFT, ...DISPATCH_LABELS]) {
+      assert.ok(isLifecycleLabel(l), l);
+    }
+    assert.ok(!isLifecycleLabel('bug'));
+    assert.ok(!isLifecycleLabel('needs-merge'), 'the bare word, not the dispatch- form, is not a lifecycle label');
+  });
+
+  test('whitespace or a comma makes a new label invalid', () => {
+    assert.ok(isValidNewLabel('bug'));
+    assert.ok(isValidNewLabel('p0-fix'));
+    assert.ok(!isValidNewLabel('two words'));
+    assert.ok(!isValidNewLabel('a,b'));
+    assert.ok(!isValidNewLabel('tab\there'));
+  });
+});
+
+suite('issue menus', () => {
+  test('package.json declares beadweaver.editLabels', () => {
+    const commands: { command: string; title: string }[] = manifest.contributes.commands;
+    assert.ok(commands.some((c) => c.command === 'beadweaver.editLabels' && c.title.includes('Edit Labels')));
+  });
+
+  test('Edit Labels… is on every issue row of the Issues tree', () => {
+    const entries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
+    const onIssues = entries.filter((e) => e.command === 'beadweaver.editLabels');
+    assert.ok(onIssues.length > 0, 'no view/item/context entry for beadweaver.editLabels');
+    for (const e of onIssues) {
+      assert.ok(e.when.includes('beadweaver.issues'), e.when);
+      assert.ok(/viewItem\s*=~\s*\/\^issue\\\.\//.test(e.when) || e.when.includes('issue.open') || e.when.includes('issue.deferred'), `not scoped to the Issues tree's issue rows: ${e.when}`);
+    }
+  });
+
+  test('beadweaver.editLabels is not excluded from the command palette', () => {
+    const paletteEntries: { command: string; when?: string }[] = manifest.contributes.menus.commandPalette ?? [];
+    const excluded = paletteEntries.find((e) => e.command === 'beadweaver.editLabels' && e.when === 'false');
+    assert.strictEqual(excluded, undefined, 'beadweaver.editLabels must be reachable from the palette');
   });
 });
 
