@@ -1,0 +1,221 @@
+Gastown pack on Gas City — hands-on transcript (bw-acuy, 2026-10-13)
+Scratch dir: ~/gas-acuy (WSL Ubuntu), removed by scripts/gas/teardown-city.sh --rm at end of run.
+Binaries: gc 1.5.0, bd 1.3.1, dolt 2.4.2, jq 1.7.1 (same pins as scripts/gas/setup-city.sh,
+copied from the already-verified ~/gas-exp/bin, not re-downloaded).
+
+=== 1. Init with the actual Gastown pack (not the generic gascity template) ===
+
+$ gc init --template gastown --default-provider claude --skip-provider-readiness --yes --no-start ~/gas-acuy/city
+[1/8] Creating runtime scaffold
+[2/8] Installing hooks (Claude Code)
+[3/8] Writing default prompts
+[4/8] Writing pack.toml
+[5/8] Writing city configuration
+Welcome to Gas City!
+Initialized city "city" with default provider "claude".
+[6/8] Skipping provider readiness checks
+[7/8] Skipping supervisor startup
+Next: cd /home/george/gas-acuy/city && gc start
+
+$ cat ~/gas-acuy/city/pack.toml
+[pack]
+name = "city"
+schema = 2
+[imports]
+[imports.bd]
+source = "https://github.com/gastownhall/gascity/tree/main/examples/bd"
+version = "sha:f895c0ff47d6ee9334ed282a416387eb5b084d24"
+[imports.core]
+source = "https://github.com/gastownhall/gascity/tree/main/internal/bootstrap/packs/core"
+version = "sha:f895c0ff47d6ee9334ed282a416387eb5b084d24"
+[imports.gastown]
+source = "https://github.com/gastownhall/gascity-packs/tree/main/gastown"
+version = "sha:33d3a430a67d1782ad364556cb566bdb01d0afe3"
+
+-- the Gastown pack is pulled from gastownhall/gascity-packs (a separate repo from the
+   gascity examples/gastown/ directory the bead description also named as a possible route).
+   `--template gastown` is the route gc itself ships as a first-class, documented flag
+   (`gc init --help` lists it; not an undocumented/example-only path).
+
+=== 2. agent.toml for every gastown-pack role: no permission_mode override (static check) ===
+
+$ grep -rl permission_mode ~/.gc/cache/repos/<pinned-sha>/gastown ; grep -rl dangerously ...
+(no output from either grep: neither string appears anywhere in the pack)
+
+$ cat .../gastown/agents/mayor/agent.toml
+scope = "city"
+wake_mode = "fresh"
+work_dir = ".gc/agents/mayor"
+idle_timeout = "1h"
+max_active_sessions = 1
+
+$ cat .../gastown/agents/witness/agent.toml
+scope = "rig"
+wake_mode = "fresh"
+work_dir = ".gc/agents/{{.Rig}}/witness"
+nudge = "Run 'gc prime' to check worker status and begin patrol cycle."
+idle_timeout = "1h"
+max_session_age = "5h"
+max_session_age_jitter = "15m"
+max_active_sessions = 1
+
+$ cat .../gastown/agents/refinery/agent.toml
+scope = "rig"
+wake_mode = "fresh"
+work_dir = ".gc/worktrees/{{.Rig}}/refinery"
+nudge = "Run 'gc prime' to check merge queue and begin processing."
+pre_start = ["{{.ConfigDir}}/assets/scripts/worktree-setup.sh {{.RigRoot}} {{.WorkDir}} {{.AgentBase}} --sync"]
+idle_timeout = "2h"
+sleep_after_idle = "300s"
+max_active_sessions = 1
+
+$ cat .../gastown/agents/polecat/agent.toml
+scope = "rig"
+wake_mode = "fresh"
+work_dir = ".gc/worktrees/{{.Rig}}/polecats/{{.AgentBase}}"
+nudge = "Run gc hook --claim --json now; if it returns work, execute the claimed formula immediately."
+pre_start = ["{{.ConfigDir}}/assets/scripts/worktree-setup.sh {{.RigRoot}} {{.WorkDir}} {{.AgentBase}} --sync"]
+idle_timeout = "2h"
+min_active_sessions = 0
+max_active_sessions = 5
+
+-- confirms the bead's premise: none of the four roles' agent.toml sets permission_mode.
+   overlay/per-provider only has a codex/.codex/hooks.json; no claude-specific override exists
+   anywhere in the pack either. This part of the "source-reading-only" finding is correct.
+
+=== 3. Registered a rig, started the city under an ISOLATED per-city supervisor ===
+
+First attempt (gc init / gc start by hand, no GC_HOME export) registered against the
+machine-wide supervisor and reused the *already-running* unit owned by ~/gas-exp/bin/gc
+(pid 277, started before this session touched anything):
+
+  gc supervisor install: existing unit ".../gascity-supervisor.service" references binary
+  ".../gas-exp/bin/gc" but the current gc binary resolves to ".../gas-acuy/bin/gc"; refusing
+  to overwrite a unit installed from a different binary.
+  ...
+  City started under supervisor.
+
+`gc cities` then showed only `city` registered (gas-exp itself was not registered at that
+moment) -- so no collision happened in practice, but this *is* exactly the shared-supervisor
+risk scripts/gas/setup-city.sh's GC_HOME isolation exists to prevent (bw-ddnm). Stopped and
+unregistered immediately (`gc stop`, `gc unregister`) and redid it the isolated way:
+
+  export GC_HOME=~/gas-acuy/gc-home
+  mkdir -p "$GC_HOME"
+  echo '[supervisor]\nport = <ephemeral>' > "$GC_HOME/supervisor.toml"
+  gc start   # from ~/gas-acuy/city
+
+  Registered city 'city' (/home/george/gas-acuy/city)
+  Installed systemd service: /home/george/.local/share/systemd/user/gascity-supervisor-gc-home-78e7cb7a.service
+  [8/8] Waiting for supervisor to start city
+  City started under supervisor.
+
+-- GOTCHA (not pack-specific, but hit by following gc's own docs literally): `gc start`
+   always targets "the machine-wide supervisor" (that is gc's own description of the command)
+   unless GC_HOME is exported first. A first-time user following gastownhall/gascity's own
+   README (which has no notion of Beadweaver's own scratch-isolation convention) would hit
+   this. scripts/gas/setup-city.sh already does the right thing; this spike confirms by hand
+   why that script sets GC_HOME, with --template gastown specifically (previously only proven
+   for --template gascity).
+
+Registering the rig:
+
+  $ cd ~/gas-acuy/proj1 && git init -q && git commit -q -m init   # one-file scratch repo
+  $ gc rig add ~/gas-acuy/proj1 --name proj1
+  Adding rig 'proj1'...
+    Detected git repo at /home/george/gas-acuy/proj1
+    Prefix: pr
+    Default branch: master (inferred from the checked-out branch; no remote HEAD is set)
+    Import: gastown=https://github.com/gastownhall/gascity-packs/tree/main/gastown (default)
+    Initialized beads database
+    Generated routes.jsonl for cross-rig routing
+  named_session "gastown.mayor": mode "always" ... (x3 more warnings, one per always-on role)
+  Rig added.
+
+-- no bd-version / prefix-mismatch bug here (that was gt 1.2.1 x bd 1.0.4, bw-ftff): gc's own
+   `rig add` derived prefix "pr" and the Dolt database agree; nothing to rename.
+   `city.toml`'s `[defaults.rig.imports.gastown]` (written by `gc init --template gastown`)
+   applied the pack to the rig automatically -- no --include flag was needed.
+
+=== 4. Observed permission_mode at runtime: --dangerously-skip-permissions, NOT auto-edit ===
+
+$ ps aux | grep claude
+george ... claude --dangerously-skip-permissions --effort low --model claude-haiku-4-5-20251001 \
+  --settings /home/george/gas-acuy/city/.gc/settings.json --session-id ... [city] gastown.mayor ...
+george ... claude --dangerously-skip-permissions --effort low --model claude-haiku-4-5-20251001 \
+  --settings /home/george/gas-acuy/city/.gc/settings.json --session-id ... [city] proj1/gastown.witness ...
+george ... claude --dangerously-skip-permissions --effort low --model claude-haiku-4-5-20251001 \
+  --settings /home/george/gas-acuy/city/.gc/settings.json --session-id ... [city] proj1/gastown.furiosa ...
+
+Independently confirmed from the tmux pane itself (Claude Code's own status line):
+
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ← for ag...
+
+And from the city's own event log (.gc/events.jsonl, bead ci-wisp-5bn "proj1/gastown.furiosa"):
+
+  "command":"claude --dangerously-skip-permissions --effort low --model claude-haiku-4-5-20251001 --settings \"/home/george/gas-acuy/city/.gc/settings.json\""
+
+-- VERDICT on criterion 1: the absence of a permission_mode override in agent.toml does NOT
+   mean Claude's builtin auto-edit mode, as the bead's hypothesis-from-reading-source
+   suggested. It falls through to Gas City's own base default for the builtin claude
+   provider, which is full permission bypass, for every one of mayor, witness and polecat (the
+   three roles actually observed running). This matches -- does not contradict -- what
+   bw-nfjx and bw-ftff already found for the generic gascity template and for standalone gt:
+   all three routes tested in this project so far run Claude with permissions fully bypassed.
+
+=== 5. One bead slung through the pack's own dispatch flow to a landed, committed result ===
+
+$ gc bd --rig proj1 create "append a hello line" -d "Append the line done to a file named hello.txt in the repo root, commit it, then close this bead."
+✓ Created issue: pr-168 -- append a hello line
+  Priority: P2
+  Status: open
+
+Witness (proj1/gastown.witness, running continuously, wake_mode=fresh) picked up its own
+mol-witness-patrol wisp (pr-wisp-kh6, poured at rig-add time) on its first turn, worked through
+~5 visible steps over ~2 minutes of real wall-clock time on haiku/low (orphan-bead check, read
+the formula, check mail, list sessions, notice the open bead) and routed it:
+
+  $ gc bd --rig proj1 show pr-168 --json
+  "status": "open", "metadata": {"gc.routed_to": "proj1/gastown.polecat"}
+
+A polecat (named "furiosa" -- the pack's namepool) spawned, claimed it, did the work, and
+closed it:
+
+  $ gc bd --rig proj1 show pr-168 --json
+  "status": "closed", "assignee": "proj1/gastown.furiosa",
+  "started_at": "2026-10-13T06:13:26Z", "closed_at": "2026-10-13T06:13:46Z"  (20s claim-to-close)
+  "close_reason": "Closed"
+
+Verified the actual commit, in the polecat's own isolated worktree/branch:
+
+  $ cd ~/gas-acuy/city/.gc/worktrees/proj1/polecats/gastown.furiosa && git log --oneline -3
+  07ea63b append a hello line
+  7d7fc86 bd init: initialize beads issue tracking
+  24af5c9 init
+  $ cat hello.txt
+  done
+
+-- the commit landed on branch `gc-gastown.furiosa-6e10c4f3d185`, NOT merged/pushed to
+   master: the scratch rig had no `origin` remote, and the polecat's own "done sequence"
+   (visible in its prompt context) gates the push-and-handoff-to-refinery step on
+   `git push origin HEAD` succeeding. The bead closed anyway with no halt_reason/branch_ready
+   metadata captured and no comments recorded, so exactly why it closed rather than halting
+   is UNVERIFIED (not re-checked before teardown) -- but the work product itself (a real
+   commit, inspected directly in the polecat's worktree) is not in question.
+-- refinery (proj1/gastown.refinery, on_demand) was never observed to spawn in this run: with
+   no remote, there was nothing on a pushed branch for it to pick up, so this does not
+   demonstrate the refinery leg of mayor/witness/refinery/polecat end to end. That needs a rig
+   with a real remote (a follow-up spike, not redone here to keep this one bounded).
+
+=== 6. Teardown (verified) ===
+
+$ bash scripts/gas/teardown-city.sh ~/gas-acuy --rm
+Reconciliation triggered. ... City stopped.
+Uninstalled systemd service: gascity-supervisor-gc-home-78e7cb7a.service
+0/17 agents running
+teardown-city: killed pid ... (orphaned db-proxy/dolt, x2 passes)
+teardown-city: removed /home/george/gas-acuy
+
+Confirmed after teardown: no gas-acuy process left (`ps aux | grep -E "claude|dolt"` empty),
+~/gas-acuy removed, and the machine's pre-existing gascity-supervisor unit (the one owned by
+~/gas-exp/bin/gc, running before this session started) still the only one loaded -- untouched.

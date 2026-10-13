@@ -223,3 +223,74 @@ Gas Town 1.2.1 with bd 1.0.4 is workable for a landing but not turn-key: an adap
 `gt sling` (bw-n4c) needs the bd `mol bond` data-dir bug fixed or shimmed, a pre-trusted-folder step, and a
 prefix rename after `gt rig add`. Reporting these upstream (gastown/beads) is a human action; see the
 follow-up bead recorded under bw-n4c.
+
+## Gastown pack on Gas City, hands-on at last (bw-acuy, 2026-10-13)
+
+Follow-up from bw-n4c.2 (2026-10-13): every finding above tested either standalone `gt` (this doc,
+"Gas Town" sections) or the generic `gc init --template gascity` (above) -- never the actual **Gastown pack
+running on Gas City** (`gc init --template gastown`), which is the route [bw-vshv](../decisions.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-2026-10-10-bw-vshv)
+decided on and which bw-hs8 is meant to build against. This spike closes that gap. Full transcript:
+[gastown-pack-on-gas-city.log](gastown-pack-on-gas-city.log). Scratch dir `~/gas-acuy` in the same WSL distro
+as the other spikes on this page, pinned binaries copied from `~/gas-exp/bin` (gc 1.5.0, bd 1.3.1, dolt 2.4.2,
+jq 1.7.1, the same versions `scripts/gas/setup-city.sh` pins), torn down and removed at the end
+(`scripts/gas/teardown-city.sh ~/gas-acuy --rm`; verified no process or directory left).
+
+**1. Permission mode: confirmed, and the hypothesis from reading source only was wrong.** None of
+mayor/witness/refinery/polecat's `agent.toml` sets `permission_mode` (verified again here, pack version
+`sha:33d3a430a67d1782ad364556cb566bdb01d0afe3` -- same conclusion as reading source, so that part held up).
+But the absence of an override does **not** mean Claude's builtin auto-edit mode, as the bead's premise
+guessed: it falls through to Gas City's own base default for the builtin `claude` provider, which is full
+permission bypass. Observed on the actual command line (`ps aux`), in the city's own event log
+(`.gc/events.jsonl`), and in Claude Code's own status line inside the tmux pane (`⏵⏵ bypass permissions on`),
+for all three roles that ran (mayor, witness, polecat): `claude --dangerously-skip-permissions --effort low
+--model claude-haiku-4-5-20251001 ...`. This is consistent with -- not a new risk on top of -- what bw-nfjx
+and bw-ftff already found for the generic template and for standalone `gt`: every Gas City/Gas Town route
+tested in this project so far runs agents with permissions fully bypassed. Any Beadweaver UI that surfaces
+"how is this agent allowed to act" needs to say so regardless of which of the three routes a city uses; it is
+not something the Gastown pack changes for the better or worse.
+
+**2. One bead landed through the pack's own roles, mostly.** Registered rig `proj1` (`gc rig add`, prefix `pr`
+derived cleanly -- no bd-version/prefix bug here, that was specific to `gt` x bd 1.0.4) with the pack applied
+automatically from `city.toml`'s `[defaults.rig.imports.gastown]` (no `--include` needed). Filed `pr-168`;
+the always-on witness (`proj1/gastown.witness`) worked through its own patrol wisp over about 2 minutes of
+real time on haiku/low, routed the bead to the polecat pool, and polecat `furiosa` claimed, did the work and
+closed it in 20 seconds flat (`started_at` to `closed_at`). Verified directly in the polecat's own worktree:
+a real commit (`07ea63b`, `hello.txt` containing `done`), not just a status flip. **Caveat:** that commit
+landed on the polecat's own branch (`gc-gastown.furiosa-<hash>`), not merged to `master` -- the scratch rig
+had no `origin` remote, and the polecat's own "done sequence" gates the push-and-refinery-handoff step on a
+successful `git push`. The bead closed anyway with no `halt_reason` captured; exactly why is UNVERIFIED (not
+re-checked before teardown). Refinery itself never spawned in this run -- with nothing pushed, there was
+nothing for it to pick up, so the chain tested is mayor(idle)/witness/polecat, not the full four roles. A
+rig with a real remote is a natural next spike if the refinery leg specifically needs proving before
+building against it.
+
+**3. A real gotcha, not pack-specific but hit by following `gc`'s own docs literally.** `gc start` registers
+with "the machine-wide supervisor" (`gc`'s own words) unless `GC_HOME` is exported first. Doing `gc init
+--template gastown` / `gc start` by hand the first time (no `GC_HOME`) silently registered against the
+*already-running* supervisor unit owned by `~/gas-exp`'s `gc` binary -- `gc cities` showed no collision only
+because nothing else happened to be registered to it at that moment. `scripts/gas/setup-city.sh` already
+avoids this (per-city `GC_HOME`, its own systemd unit), and this confirms why, now specifically for
+`--template gastown` rather than only `--template gascity`. A newcomer following gastownhall/gascity's own
+README (which has no notion of Beadweaver's scratch-isolation convention) has no reason to know this.
+
+**4. WSL vs. a remote Linux host over SSH+tmux: stay on WSL, decided here for this and near-term Gas City
+work.** Every friction point hit in this session and the two before it (`MSYS_NO_PATHCONV=1` needed from Git
+Bash, `wsl --cd ~` not reliably landing in `$HOME`, the cwd-under-`/mnt` hook-firing trap, the shared-supervisor
+gotcha above, one `wsl` VM startup timeout that cleared on retry) is Windows/WSL interop friction, not
+anything specific to the Gastown pack or fundamental to Gas City -- and every one of them already has a
+workaround, several already encoded in `scripts/gas/*.sh` and `docs/testing.md`'s "Clean-machine
+prerequisites". A remote host would trade this for a new, currently nonexistent, dependency (a machine to
+provision and keep patched, SSH credentials to manage, its own egress/network setup) to solve a problem that
+is a one-time, now-scripted setup cost, not a per-session one. Nothing found in this spike or bw-n4c.2 is a
+reason WSL cannot keep running Gas City; `scripts/gas/setup-city.sh` plus this page's safety rails are the
+reproducible path. **Revisit if:** WSL's own reliability (not path-translation friction, actual uptime --
+e.g. agents needing to survive the laptop sleeping or rebooting across a multi-day dispatch) becomes the
+limiting factor, which is a different question from the interop friction this spike and bw-n4c.2 catalogued.
+
+**Verdict.** The Gastown-pack-on-Gas-City route has no blockers of its own: it installs the way `gc --help`
+documents, the pack applies to a rig automatically, and a bead lands through witness-then-polecat in under a
+minute of real agent time. The one fact bw-hs8's children must be planned around is #1 above (permission
+bypass is the Gas City base default, not something the pack changes), which is already true for every other
+route this project has tested -- so it changes nothing about *whether* to build bw-hs8, only confirms what to
+document about it. The refinery leg and a real (non-scratch) remote are the one open thread this spike left
+for a follow-up, not a reason to hold up planning.
