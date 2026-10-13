@@ -15,6 +15,7 @@ export interface Issue {
   title: string;
   description?: string;
   acceptanceCriteria?: string;
+  design?: string;
   notes?: string;
   status: string;
   priority: number;
@@ -28,6 +29,9 @@ export interface Issue {
   labels?: string[];
   dependencies: Dependency[];
 }
+
+/** A free-text issue field that can be set whole, as opposed to `appendNotes`'s append-only notes. */
+export type TextField = 'title' | 'description' | 'acceptanceCriteria' | 'design' | 'notes';
 
 /** One bead comment (`bd comments <id> --json`). Only `text` is guaranteed. */
 export interface BeadComment {
@@ -71,6 +75,13 @@ export interface IssueBackend {
   setPriority(id: string, priority: number): Promise<void>;
   /** Appends free text to the bead's notes; the text travels on stdin, so any characters are safe. */
   appendNotes(id: string, text: string): Promise<void>;
+  /**
+   * Sets one free-text field to exactly `value` (unlike `appendNotes`, a replace, not an append).
+   * The value never appears on bd's command line, whatever characters it contains; resolves only
+   * once a read-back of the issue confirms the field holds it. A blank `title` is refused before
+   * bd runs (bd refuses it too, but the check happens on the client first).
+   */
+  updateText(id: string, field: TextField, value: string): Promise<void>;
   close(id: string, reason: string): Promise<void>;
   /** Appends one comment (append-only, unlike metadata); the text travels on stdin and resolves once bd's echo carries it. */
   addComment(id: string, text: string): Promise<void>;

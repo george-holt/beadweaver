@@ -156,6 +156,36 @@ for lite dispatch also live in this repo
   validation error, with the real reason only in its JSON stdout, not stderr, so `BdBackend` captures
   stdout on a runner rejection too and prefers that message over the generic exit-code mapping.
 
+- **Free-text writes go through `bd edit`, not `bd update`, so no field's value is ever an arg
+  (bw-yzwf.1).** `bd update` takes `--title`, `--acceptance` and `--notes` only on the command
+  line -- no stdin/file route the way `--body-file -`/`--design-file -` give description and
+  design -- and the Windows shell `execBd` goes through for the `.cmd` shim does not quote array
+  args safely (bw-1vx.6), so no field's value can go on the command line at all, not even safely
+  quoted (a design choice, not only a quoting-safety one: even a shell-free spawn would still put
+  the text in every process listing). `updateText(id, field, value)` instead runs
+  `bd edit <id> --<flag>`, which opens `$EDITOR` on a temp file holding the field's *current*
+  value and saves back whatever is there when the editor exits -- pointed (via `env`, which
+  `execFile` never re-parses) at a fixed, parameter-free helper script (`node <path>`) that
+  overwrites that file with the real value instead of editing it, read from a second temp file
+  named only by `BW_EDIT_SOURCE`, another env var. The value itself is therefore never in `args`
+  or in `$EDITOR`'s own text, only in two temp files this call owns and removes in a `finally`.
+  One gotcha found empirically: bd splits `$EDITOR` on whitespace with no quote-awareness, so the
+  helper script's own path must not contain a space (accepted, as elsewhere in this single-developer
+  Windows repo: the extension's own install path and the npm/VS Code conventions it runs under
+  do not have one in practice). Confirmed against real bd (1.3.1): byte-identical round trip of
+  shell metacharacters (`" & | ^ % ! < > ; $()` and backticks), a leading `--flag` line, CRLF and
+  LF multi-line text, unicode/emoji and 10 kB text, for `description`, `acceptanceCriteria`,
+  `design` and `notes`; the same for
+  `title` except 10 kB (bd's own `title` column rejects it, "too large for column 'title'" --
+  bd's limit, not this route's). A blank `title` is refused client-side before bd runs (bd also
+  refuses it, "title cannot be empty", confirmed empirically). `bd edit`'s own success output is
+  plain text even with `--json`, so `updateText` never parses it: it resolves only once a fresh
+  `show` confirms the field holds exactly `value`. `src/test/contracts/textWrite.real.test.ts`
+  (`BW_TEST_GREP=contract npm run test:integration`) runs the round trip against a real bd in a
+  scratch workspace; `src/test/suite/backend/bdBackend.test.ts` (`BW_TEST_GREP=updateText npm test`)
+  is the fake-runner unit coverage (args never carry the value, bad-output on a disagreeing
+  read-back, command-failed for an unknown id or a blank title).
+
 - **`list` is not truncated at 50 (bw-anju, bd 1.2.2).** `bd list --help` says
   "default 50", but on a synthetic 5000-issue workspace `bd list --json` with no
   flags returned all 4468 non-closed issues; `--limit 50` returned 50, `--limit 0`

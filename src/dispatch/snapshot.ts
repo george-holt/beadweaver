@@ -259,6 +259,7 @@ export function snapshotBackend(source: SnapshotSource, real: IssueBackend | und
     undefer: (id) => then(real.undefer(id)),
     setPriority: (id, priority) => then(real.setPriority(id, priority)),
     appendNotes: (id, text) => then(real.appendNotes(id, text)),
+    updateText: (id, field, value) => then(real.updateText(id, field, value)),
     close: (id, reason) => then(real.close(id, reason)),
     // A comment is not in the issue list the snapshot caches, so there is nothing to refresh (and an event must not delay its action).
     addComment: (id, text) => real.addComment(id, text),

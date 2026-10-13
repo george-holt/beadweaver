@@ -298,6 +298,7 @@ suite('snapshotBackend', () => {
       undefer: async () => {},
       setPriority: async () => {},
       appendNotes: async () => {},
+      updateText: async () => {},
       close: async () => {},
       addComment: async (id: string, text: string) => void calls.push(`addComment ${id} ${text}`),
       comments: async (id: string) => {

@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { classifyBdFailure } from './storageProfile';
-import { BackendError, BeadComment, CreateIssueInput, Issue, IssueBackend } from './types';
+import { BackendError, BeadComment, CreateIssueInput, Issue, IssueBackend, TextField } from './types';
 
 /** Same alphabet as `.claude/kit/hooks/lib/bead-id.js` (bw-7z1): a-z minus the confusables o, l, i. */
 const BW_ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz';
@@ -45,6 +45,25 @@ const INERT_ID = /^[A-Za-z0-9._-]+$/;
 const INERT_WORD = /^[A-Za-z0-9_][A-Za-z0-9._:/@+-]*$/;
 const INERT_VALUE = /^[A-Za-z0-9._:/@+-]+$/;
 const INERT_FILE_ARG = /^@[A-Za-z0-9._:/\\@+-]+$/;
+
+/** `bd edit <id> --<flag>` for each text field (bw-yzwf.1): see `updateText`'s own comment for why. */
+const TEXT_FIELD_FLAGS: Record<TextField, string> = {
+  title: '--title',
+  description: '--description',
+  acceptanceCriteria: '--acceptance',
+  design: '--design',
+  notes: '--notes',
+};
+
+/**
+ * `bd edit` opens `$EDITOR` on a temp file holding the field's current value, waits for it to
+ * exit, and saves the file back; it never checks that the "editor" is actually interactive. This
+ * is the fixed, parameter-free body of that stand-in editor (`updateText` writes it fresh to its
+ * own temp file on every call): it ignores the temp file bd handed it (`process.argv[2]`) and
+ * overwrites it with the content at `BW_EDIT_SOURCE`, so the field ends up holding exactly that
+ * content, never typed onto bd's command line.
+ */
+const EDIT_HELPER_SOURCE = "require('fs').copyFileSync(process.env.BW_EDIT_SOURCE, process.argv[2]);\n";
 
 function inert(re: RegExp, what: string, value: string): string {
   if (!re.test(value)) {
@@ -128,7 +147,7 @@ export class BdBackend implements IssueBackend {
       try {
         ({ stdout } = await this.run(['create', '--graph', file, '--json'], this.root, undefined, await this.env?.()));
       } catch (err) {
-        throw this.createError(err);
+        throw this.errorFromResult(err, ['create'], 'create');
       }
       let parsed: unknown;
       try {
@@ -256,6 +275,50 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'note', (r) => typeof r.notes === 'string' && r.notes.endsWith(text));
   }
 
+  /**
+   * `bd update` takes `--title`, `--acceptance` and `--notes` only on the command line (no
+   * stdin/file route the way `--body-file`/`--design-file` give description and design), and the
+   * Windows shell `execBd` goes through for the `.cmd` shim does not quote array args safely
+   * (bw-1vx.6) -- so no field's value can go through `args` at all, not even safely quoted.
+   * `bd edit <id> --<flag>` opens `$EDITOR` on a temp file holding the field's *current* value and
+   * saves back whatever is there when it exits; pointed at a fixed, parameter-free helper script
+   * (`EDIT_HELPER_SOURCE`) that overwrites that file with the real content instead of editing it,
+   * the field ends up holding exactly `value`, never typed into bd's argv (confirmed against real
+   * bd, bw-yzwf.1: byte-identical round trip of shell metacharacters, a leading `--flag` line, CRLF
+   * and LF, unicode/emoji and 10 kB text, for all five fields). The helper script and the value both
+   * live in a fresh temp file; `$EDITOR`'s own value only ever names the helper's path (handed to
+   * bd's own whitespace-only `$EDITOR` splitting, confirmed not quote-aware) -- the value itself
+   * travels through `BW_EDIT_SOURCE`, an env var, never through argv.
+   */
+  async updateText(id: string, field: TextField, value: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    if (field === 'title' && value.trim() === '') {
+      throw new BackendError('command-failed', 'Title is required');
+    }
+    if (!fs.existsSync(path.join(this.root, '.beads'))) {
+      throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-edit-'));
+    try {
+      const sourceFile = path.join(dir, 'value.txt');
+      const helperFile = path.join(dir, 'editor.cjs');
+      fs.writeFileSync(sourceFile, value, 'utf8');
+      fs.writeFileSync(helperFile, EDIT_HELPER_SOURCE, 'utf8');
+      const env = { ...(await this.env?.()), EDITOR: `node ${helperFile}`, BW_EDIT_SOURCE: sourceFile };
+      try {
+        await this.run(['edit', id, TEXT_FIELD_FLAGS[field]], this.root, undefined, env);
+      } catch (err) {
+        throw this.errorFromResult(err, ['edit', id], 'edit');
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    const issue = await this.show(id);
+    if ((issue[field] ?? '') !== value) {
+      throw new BackendError('bad-output', `bd edit ${TEXT_FIELD_FLAGS[field]} did not confirm the change`);
+    }
+  }
+
   async addComment(id: string, text: string): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     const result = await this.write(['comments', 'add', id, '-f', '-', '--json'], text, true);
@@ -347,20 +410,23 @@ export class BdBackend implements IssueBackend {
     return new BackendError(classifyBdFailure(text) ?? 'command-failed', `bd ${args.join(' ')} failed: ${text}`);
   }
 
-  /** `bd create --graph` fails non-zero even for a plan-validation error; its own `{error}` in stdout is more specific than exit noise. */
-  private createError(err: unknown): BackendError {
+  /**
+   * `bd create --graph` and `bd edit` both fail non-zero with their specific reason only in a
+   * `{error}` JSON on stdout (an unknown id, a plan-validation error), more specific than exit noise.
+   */
+  private errorFromResult(err: unknown, args: string[], label: string): BackendError {
     const e = err as { stdout?: string };
     if (typeof e.stdout === 'string') {
       try {
         const parsed = JSON.parse(e.stdout) as { error?: string };
         if (parsed.error) {
-          return new BackendError('command-failed', `bd create failed: ${parsed.error}`);
+          return new BackendError('command-failed', `bd ${label} failed: ${parsed.error}`);
         }
       } catch {
         // not JSON: fall through to the generic mapping
       }
     }
-    return this.execError(err, ['create']);
+    return this.execError(err, args);
   }
 }
 
@@ -378,6 +444,7 @@ interface RawIssue {
   title: string;
   description?: string;
   acceptance_criteria?: string;
+  design?: string;
   notes?: string;
   status: string;
   priority: number;
@@ -397,6 +464,7 @@ function toIssue(raw: RawIssue): Issue {
     title: raw.title,
     description: raw.description,
     acceptanceCriteria: raw.acceptance_criteria,
+    design: raw.design,
     notes: raw.notes,
     status: raw.status,
     priority: raw.priority,

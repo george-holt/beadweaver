@@ -59,6 +59,12 @@ suite('BdBackend', () => {
     assert.strictEqual(issue.id, 'bw-1');
   });
 
+  test('toIssue maps design from bd show (bw-yzwf.1)', async () => {
+    const backend = new BdBackend(workspace(), fakeRunner(JSON.stringify([{ ...rawIssue, design: 'use a temp file' }])));
+    const issue = await backend.show('bw-1');
+    assert.strictEqual(issue.design, 'use a temp file');
+  });
+
   test('show rejects when bd returns no issue', async () => {
     const backend = new BdBackend(workspace(), fakeRunner('[]'));
     await assert.rejects(backend.show('bw-9'), (e: BackendError) => e.kind === 'command-failed');
@@ -468,6 +474,88 @@ ${text}` }));
     test('appendNotes is bad-output when the notes read back do not end with the text', async () => {
       const r = recorder(JSON.stringify({ ...rawIssue, notes: 'something else' }));
       await assert.rejects(new BdBackend(workspace(), r.run).appendNotes('bw-1', 'answer'), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    suite('updateText (bw-yzwf.1)', () => {
+      const FIELDS = [
+        ['title', '--title', 'title'],
+        ['description', '--description', 'description'],
+        ['acceptanceCriteria', '--acceptance', 'acceptance_criteria'],
+        ['design', '--design', 'design'],
+        ['notes', '--notes', 'notes'],
+      ] as const;
+
+      /**
+       * `bd edit`'s own success output is plain text, not JSON (updateText never parses it); `show`
+       * answers with `showResult`. The edit call's `BW_EDIT_SOURCE` file is read here, while it still
+       * exists: `updateText` removes its temp dir in a `finally` before a test can look at it.
+       */
+      function editRecorder(showResult: string) {
+        const calls: { args: string[]; env?: Record<string, string>; sourceFileContent?: string }[] = [];
+        const run: BdRunner = async (args, _cwd, _stdin, env) => {
+          const sourceFileContent = args[0] === 'edit' && env?.BW_EDIT_SOURCE ? fs.readFileSync(env.BW_EDIT_SOURCE, 'utf8') : undefined;
+          calls.push({ args, env, sourceFileContent });
+          return { stdout: args[0] === 'show' ? showResult : '' };
+        };
+        return { calls, run };
+      }
+
+      for (const [field, flag, prop] of FIELDS) {
+        test(`${field}: runs bd edit ${flag}, carries the value only in a temp file, never in args or on the echoed command line`, async () => {
+          const value = 'tricky " & | ^ % ! < > ; $() ` --flag\r\nline2\nline3 é 日本 😀';
+          const r = editRecorder(issueResult({ [prop]: value }));
+          await new BdBackend(workspace(), r.run).updateText('bw-1', field, value);
+          const editCall = r.calls.find((c) => c.args[0] === 'edit');
+          assert.deepStrictEqual(editCall?.args, ['edit', 'bw-1', flag]);
+          assert.ok(!r.calls.some((c) => c.args.some((a) => a.includes(value))), 'the value never reaches any call\'s args');
+          assert.ok(editCall?.env?.BW_EDIT_SOURCE, 'BW_EDIT_SOURCE is set on the edit call\'s env, not its args');
+          assert.strictEqual(editCall?.sourceFileContent, value);
+          assert.ok(editCall?.env?.EDITOR?.startsWith('node '), 'EDITOR names the helper script via node');
+          assert.ok(!fs.existsSync(path.dirname(editCall?.env?.BW_EDIT_SOURCE as string)), 'the temp dir is removed afterwards');
+        });
+      }
+
+      test('an empty value round-trips for every field but title', async () => {
+        for (const [field, , prop] of FIELDS.filter(([f]) => f !== 'title')) {
+          const r = editRecorder(issueResult({ [prop]: undefined }));
+          await new BdBackend(workspace(), r.run).updateText('bw-1', field, '');
+        }
+      });
+
+      test('rejects bad-output when the read-back disagrees', async () => {
+        const r = editRecorder(issueResult({ notes: 'something else' }));
+        await assert.rejects(new BdBackend(workspace(), r.run).updateText('bw-1', 'notes', 'expected'), (e: BackendError) => e.kind === 'bad-output');
+      });
+
+      test('a blank or whitespace-only title is refused before bd runs', async () => {
+        const r = editRecorder(issueResult({}));
+        await assert.rejects(new BdBackend(workspace(), r.run).updateText('bw-1', 'title', '   '), (e: BackendError) => e.kind === 'command-failed');
+        assert.strictEqual(r.calls.length, 0);
+      });
+
+      test('an unknown id surfaces bd edit\'s own {error} JSON as command-failed', async () => {
+        const run: BdRunner = async (args) => {
+          assert.strictEqual(args[0], 'edit', 'show must not run after a failed edit');
+          throw Object.assign(new Error('exit 1'), { code: 1, stdout: JSON.stringify({ error: 'resolving bw-9: no issue found matching "bw-9"' }) });
+        };
+        await assert.rejects(
+          new BdBackend(workspace(), run).updateText('bw-9', 'notes', 'x'),
+          (e: BackendError) => e.kind === 'command-failed' && e.message.includes('no issue found'),
+        );
+      });
+
+      test('rejects with no-workspace without running bd', async () => {
+        const r = editRecorder(issueResult({}));
+        const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-bare-'));
+        await assert.rejects(new BdBackend(bare, r.run).updateText('bw-1', 'notes', 'x'), (e: BackendError) => e.kind === 'no-workspace');
+        assert.strictEqual(r.calls.length, 0);
+      });
+
+      test('a shell-significant id is rejected before bd runs', async () => {
+        const r = editRecorder(issueResult({}));
+        await assert.rejects(new BdBackend(workspace(), r.run).updateText('bw-1 & calc', 'notes', 'x'), (e: BackendError) => e.kind === 'command-failed');
+        assert.strictEqual(r.calls.length, 0);
+      });
     });
 
     test('addComment sends the text on stdin via bd comments add -f - and checks the echo carries it (bw-vayz.1)', async () => {
