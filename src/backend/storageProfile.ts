@@ -67,7 +67,10 @@ export function detectStorageProfile(folder: string): StorageProfile {
     database: str('dolt_database') ?? '',
     projectId: str('project_id'),
   };
-  if (meta.dolt_mode !== 'server') {
+  // Gas City's own managed per-city server writes dolt_mode: "proxied-server" (gascity
+  // internal/beads/factory.go:352-373, docs/spikes/gas-dolt-topology.md Q1/Q4) — a fourth value
+  // bd's own embedded/server split doesn't have. It must not fall into the embedded default below.
+  if (meta.dolt_mode !== 'server' && meta.dolt_mode !== 'proxied-server') {
     return { ...base, mode: 'embedded' };
   }
   // bd writes dolt_server_host only for an external server; a managed per-repo server has none (bd 1.2.2).

@@ -34,6 +34,14 @@ suite('storage profile: detect', () => {
     assert.strictEqual(detectStorageProfile(checkout({ project_id: 'x', dolt_database: 'd' })).mode, 'embedded');
   });
 
+  test('Gas City proxied-server: not embedded (observed city metadata.json shape)', () => {
+    // docs/spikes/gas-dolt-topology.md Q1/Q4: gc's own managed per-city Dolt server; the
+    // literal shape observed from a scratch city's .beads/metadata.json (dolt_database "hq").
+    const p = detectStorageProfile(checkout({ database: 'dolt', backend: 'dolt', dolt_database: 'hq', dolt_mode: 'proxied-server' }));
+    assert.notStrictEqual(p.mode, 'embedded');
+    assert.strictEqual(p.database, 'hq');
+  });
+
   test('local service, per-repo: server mode, no host, no shared flag', () => {
     const p = detectStorageProfile(checkout({ ...base, dolt_mode: 'server' }, 'sync.remote: "git+https://x"\n'));
     assert.strictEqual(p.mode, 'local-service');
