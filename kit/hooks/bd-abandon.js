@@ -35,7 +35,7 @@
  */
 
 const { execFileSync } = require('child_process');
-const { resolveWorkspace, runBd, ownedIssues, showBead } = require('./lib/bd-common');
+const { resolveWorkspace, runBd, ownedIssues, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
 const { HUMAN_LABEL } = require('./lib/dispatch-label');
 const {
@@ -147,7 +147,7 @@ function main() {
     );
   }
 
-  const sessionId = process.env.CLAUDE_CODE_SESSION_ID || '';
+  const sessionId = ownerFromEnv();
   if (!sessionId) {
     fail('CLAUDE_CODE_SESSION_ID is not set -- nothing to abandon.');
   }

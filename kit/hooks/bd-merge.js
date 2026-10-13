@@ -31,7 +31,7 @@
  */
 
 const { execFileSync } = require('child_process');
-const { showBead } = require('./lib/bd-common');
+const { showBead, ownerFromEnv } = require('./lib/bd-common');
 const { parseWorkspaceEntries, resolveIntegrationBranch, getRepoRoot } = require('./lib/git-workspace');
 
 function fail(msg) {
@@ -114,7 +114,7 @@ function main() {
   const beadId = process.argv[2];
   if (!beadId) fail('Usage: node bd-merge.js <bead-id>');
 
-  const sessionId = process.env.CLAUDE_CODE_SESSION_ID || '';
+  const sessionId = ownerFromEnv();
   if (!sessionId) {
     fail('CLAUDE_CODE_SESSION_ID is not set -- cannot verify ownership. This should only happen outside a Claude Code session.');
   }
