@@ -29,7 +29,11 @@ suite('system events: the sling kind (bw-vayz.3)', () => {
 });
 
 suite('system events: sling (bw-vayz.3)', () => {
-  function rig(events?: { record(id: string, e: BeadEvent): Promise<void> }, problems: string[] = []) {
+  function rig(
+    events?: { record(id: string, e: BeadEvent): Promise<void> },
+    problems: string[] = [],
+    dependencyRepair?: (worktree: string) => Promise<{ repaired: boolean; ok: boolean; detail?: string }>,
+  ) {
     const beads = [issue('bw-a', { status: 'open' })];
     const backend: LauncherBackend = {
       ready: async () => beads,
@@ -47,7 +51,7 @@ suite('system events: sling (bw-vayz.3)', () => {
       discard: async () => undefined,
       ensure: async (id): Promise<BeadWorkspace> => ({ branch: `bead/${id}`, path: `C:/wt/${id}`, created: { branch: true, worktree: true } }),
     };
-    const launcher = new Launcher(backend, terminals, () => 2, () => problems, () => undefined, workspaces, () => 'sid', undefined, undefined, undefined, undefined, events);
+    const launcher = new Launcher(backend, terminals, () => 2, () => problems, () => undefined, workspaces, () => 'sid', undefined, undefined, undefined, undefined, events, dependencyRepair);
     return { launcher, beads };
   }
 
@@ -64,6 +68,38 @@ suite('system events: sling (bw-vayz.3)', () => {
     const r = await launcher.launch('bw-a');
     assert.strictEqual((r as { launched: boolean }).launched, false);
     assert.deepStrictEqual(recorded, []);
+  });
+
+  test('bw-ayun: a launch that had to repair dependencies stamps a dependency-repair event, in the bead worktree, before the sling event', async () => {
+    const { recorded, events } = recorder();
+    const seen: string[] = [];
+    const dependencyRepair = async (worktree: string) => {
+      seen.push(worktree);
+      return { repaired: true, ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' };
+    };
+    const { launcher } = rig(events, [], dependencyRepair);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.deepStrictEqual(seen, ['C:/wt/bw-a']);
+    assert.deepStrictEqual(recorded, [
+      ['bw-a', { kind: 'dependency-repair', context: 'session', ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' }],
+      ['bw-a', { kind: 'sling' }],
+    ]);
+  });
+
+  test('bw-ayun: nothing stale stamps no dependency-repair event', async () => {
+    const { recorded, events } = recorder();
+    const { launcher } = rig(events, [], async () => ({ repaired: false, ok: true }));
+    await launcher.launch('bw-a');
+    assert.ok(!recorded.some(([, e]) => e.kind === 'dependency-repair'), JSON.stringify(recorded));
+  });
+
+  test('bw-ayun: a dependency preflight that throws does not block the launch', async () => {
+    const { recorded, events } = recorder();
+    const { launcher } = rig(events, [], async () => {
+      throw new Error('boom');
+    });
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'sling' }]]);
   });
 });
 
@@ -121,6 +157,25 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     const i = doneBead(['dispatch-human']);
     assert.strictEqual(await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events), undefined);
     assert.deepStrictEqual(recorded, []);
+  });
+
+  test('bw-ayun: a dependency repair during prepare stamps its own event, before the verify event', async () => {
+    const { recorded, events } = recorder();
+    const i = doneBead(['dispatch-running']);
+    const repairedWs = { ...passingWs, dependencyRepair: async () => ({ ok: true, detail: 'ran npm ci' }) };
+    await verifyFinishedSession('bw-x', backendOf(i), () => repairedWs, ['npm test'], events);
+    assert.deepStrictEqual(recorded, [
+      ['bw-x', { kind: 'dependency-repair', context: 'verify', ok: true, detail: 'ran npm ci' }],
+      ['bw-x', { kind: 'verify', attempt: 1, passed: true, failed: [] }],
+      ['bw-x', { kind: 'state', to: 'needs-merge' }],
+    ]);
+  });
+
+  test('bw-ayun: no repair (nothing stale) stamps no dependency-repair event', async () => {
+    const { recorded, events } = recorder();
+    const i = doneBead(['dispatch-running']);
+    await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
+    assert.ok(!recorded.some(([, e]) => e.kind === 'dependency-repair'), JSON.stringify(recorded));
   });
 });
 

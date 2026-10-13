@@ -6,7 +6,7 @@ import * as path from 'path';
 import { Issue } from '../../backend/types';
 import { retryFailedVerify } from '../../dispatch/retry';
 import { VerifyBackend } from '../../dispatch/verify';
-import { gitVerifyWorkspace, verifyFinishedSession } from '../../dispatch/verifyWorkspace';
+import { ensureWorktreeDependencies, gitVerifyWorkspace, verifyFinishedSession } from '../../dispatch/verifyWorkspace';
 
 /** A throwaway repo on `main` with a bead branch checked out; deleted after each test. */
 let dir: string;
@@ -23,6 +23,32 @@ function write(file: string, content: string): void {
 function commit(msg: string): void {
   git('add', '-A');
   git('commit', '-q', '-m', msg);
+}
+
+/** A lockfile naming local `file:./vendor/<dep>` dependencies, in the shape npm itself writes (confirmed against a real `npm ci`): no
+ * network fetch is ever needed, so the fixture is deterministic (bw-ayun). */
+function lockfileFor(deps: string[]): string {
+  return JSON.stringify({
+    name: 'x',
+    version: '1.0.0',
+    lockfileVersion: 3,
+    requires: true,
+    packages: {
+      '': { name: 'x', version: '1.0.0', dependencies: Object.fromEntries(deps.map((d) => [d, `file:./vendor/${d}`])) },
+      ...Object.fromEntries(deps.map((d) => [`node_modules/${d}`, { resolved: `vendor/${d}`, link: true }])),
+      ...Object.fromEntries(deps.map((d) => [`vendor/${d}`, { version: '1.0.0' }])),
+    },
+  });
+}
+
+/** The `node_modules/.package-lock.json` npm writes for a `node_modules` installed from `lockfileFor(deps)` (bw-ayun). */
+function installedPackageLockFor(deps: string[]): string {
+  return JSON.stringify({
+    packages: {
+      ...Object.fromEntries(deps.map((d) => [`node_modules/${d}`, { resolved: `vendor/${d}`, link: true }])),
+      ...Object.fromEntries(deps.map((d) => [`vendor/${d}`, { version: '1.0.0' }])),
+    },
+  });
 }
 
 suite('gitVerifyWorkspace (real git)', () => {
@@ -296,6 +322,86 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     await ws.dispose!();
   });
 
+  test('AC1 (bw-ayun): a bead worktree whose node_modules does not match the rebased lockfile falls back to a main checkout whose node_modules does', async () => {
+    git('checkout', '-q', 'main');
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0' }) + '\n');
+    write('package-lock.json', lockfileFor(['dep']));
+    commit('lockfile v1: dep only');
+    git('checkout', '-q', '-b', 'bead/bw-y'); // branches with v1, no commits of its own
+    git('checkout', '-q', 'main');
+    // main gains a dependency after the bead branch was cut (bw-ayun's reported scenario)
+    write('package-lock.json', lockfileFor(['dep', 'newdep']));
+    commit('lockfile v2: adds newdep');
+    // the main checkout's own node_modules matches v2
+    write('node_modules/.package-lock.json', installedPackageLockFor(['dep', 'newdep']));
+    write('node_modules/newdep/index.js', "module.exports = 'main-newdep';\n");
+
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-beadwt-'));
+    git('worktree', 'add', '-q', wt, 'bead/bw-y');
+    try {
+      // the bead worktree's own node_modules is stale: installed against v1, missing newdep
+      fs.mkdirSync(path.join(wt, 'node_modules'), { recursive: true });
+      fs.writeFileSync(path.join(wt, 'node_modules', '.package-lock.json'), installedPackageLockFor(['dep']));
+
+      const ws = gitVerifyWorkspace(wt);
+      const r = await ws.run('node -e "console.log(require(\'./node_modules/newdep\'))"');
+      assert.strictEqual(r.exitCode, 0, r.output); // only the main checkout's node_modules has newdep
+      assert.match(r.output, /main-newdep/);
+      assert.strictEqual(await ws.dependencyRepair!(), undefined, 'a matching candidate (main) was found: npm ci must not have run');
+      await ws.dispose!();
+    } finally {
+      git('worktree', 'remove', '--force', wt);
+    }
+  });
+
+  test('AC2 (bw-ayun): an existing node_modules that does not match the lockfile is not linked; the checkout installs its own with npm ci', async () => {
+    write('vendor/dep/package.json', JSON.stringify({ name: 'dep', version: '1.0.0' }) + '\n');
+    write('vendor/dep/index.js', "module.exports = 'fresh';\n");
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', dependencies: { dep: 'file:./vendor/dep' } }) + '\n');
+    write('package-lock.json', lockfileFor(['dep']));
+    commit('add package files');
+    // a node_modules exists, but was installed against a lockfile with no dependencies at all: it does not match
+    write('node_modules/.package-lock.json', JSON.stringify({ packages: {} }));
+    write('node_modules/dep/index.js', "module.exports = 'stale';\n");
+
+    const ws = gitVerifyWorkspace(dir);
+    const r = await ws.run('node -e "console.log(require(\'./node_modules/dep\'))"');
+    assert.strictEqual(r.exitCode, 0, r.output);
+    assert.match(r.output, /fresh/, 'the stale node_modules was linked instead of installing a matching one');
+    const repair = await ws.dependencyRepair!();
+    assert.ok(repair?.ok, JSON.stringify(repair));
+    assert.match(repair?.detail ?? '', /no candidate node_modules matched package-lock\.json; ran npm ci/);
+    await ws.dispose!();
+  });
+
+  test('AC2 (bw-ayun): a failed install is reported as its own dependency-repair failure, not folded into a command result', async () => {
+    // an unroutable registry (no network needed: refused instantly) so `npm ci` fails deterministically
+    write('.npmrc', 'registry=http://127.0.0.1:1/\nfetch-retries=0\n');
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', dependencies: { dep: '1.0.0' } }) + '\n');
+    write(
+      'package-lock.json',
+      JSON.stringify({
+        name: 'x',
+        version: '1.0.0',
+        lockfileVersion: 3,
+        requires: true,
+        packages: {
+          '': { name: 'x', version: '1.0.0', dependencies: { dep: '1.0.0' } },
+          'node_modules/dep': { version: '1.0.0', resolved: 'http://127.0.0.1:1/dep/-/dep-1.0.0.tgz', integrity: 'sha512-' + 'a'.repeat(86) + '==' },
+        },
+      }),
+    );
+    commit('add package files naming an unresolvable dependency');
+
+    const ws = gitVerifyWorkspace(dir);
+    const prepared = await ws.prepare!();
+    assert.deepStrictEqual(prepared, { ok: true }, 'the rebase itself is unaffected by a dependency failure');
+    const repair = await ws.dependencyRepair!();
+    assert.strictEqual(repair?.ok, false, JSON.stringify(repair));
+    assert.match(repair?.detail ?? '', /npm ci failed/);
+    await ws.dispose!();
+  });
+
   test('dispose is safe without prepare and twice', async () => {
     const ws = gitVerifyWorkspace(dir);
     await ws.dispose!();
@@ -508,5 +614,67 @@ suite('verifyFinishedSession', () => {
     assert.strictEqual(again.retried === false && again.reason, 'budget-spent');
     assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
     assert.strictEqual(started.length, 1);
+  });
+});
+
+suite('ensureWorktreeDependencies (bw-ayun: launch/resume preflight, real git)', () => {
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-deps-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'T');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'commit.gpgsign', 'false');
+  });
+  teardown(() => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // best effort
+    }
+  });
+
+  test('AC3: a worktree whose node_modules does not match its own package-lock.json is repaired with npm ci', async () => {
+    write('vendor/dep/package.json', JSON.stringify({ name: 'dep', version: '1.0.0' }) + '\n');
+    write('vendor/dep/index.js', "module.exports = 'fresh';\n");
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', dependencies: { dep: 'file:./vendor/dep' } }) + '\n');
+    write('package-lock.json', lockfileFor(['dep']));
+    commit('add package files');
+    // a node_modules exists here already, but installed against an empty lockfile: it does not match
+    write('node_modules/.package-lock.json', JSON.stringify({ packages: {} }));
+    write('node_modules/dep/index.js', "module.exports = 'stale';\n");
+
+    const repair = await ensureWorktreeDependencies(dir);
+    assert.deepStrictEqual(repair, { repaired: true, ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' });
+    assert.strictEqual(require(path.join(dir, 'node_modules', 'dep')), 'fresh');
+  });
+
+  test('AC3: a worktree with no node_modules at all is repaired the same way', async () => {
+    write('vendor/dep/package.json', JSON.stringify({ name: 'dep', version: '1.0.0' }) + '\n');
+    write('vendor/dep/index.js', "module.exports = 'fresh';\n");
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', dependencies: { dep: 'file:./vendor/dep' } }) + '\n');
+    write('package-lock.json', lockfileFor(['dep']));
+    commit('add package files');
+
+    const repair = await ensureWorktreeDependencies(dir);
+    assert.strictEqual(repair.repaired, true);
+    assert.strictEqual(repair.ok, true);
+  });
+
+  test('a worktree whose node_modules already matches its package-lock.json is left alone', async () => {
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', dependencies: { dep: 'file:./vendor/dep' } }) + '\n');
+    write('package-lock.json', lockfileFor(['dep']));
+    commit('add package files');
+    write('node_modules/.package-lock.json', installedPackageLockFor(['dep']));
+    write('node_modules/dep/index.js', "module.exports = 'already-installed';\n");
+
+    const repair = await ensureWorktreeDependencies(dir);
+    assert.deepStrictEqual(repair, { repaired: false, ok: true });
+    assert.strictEqual(require(path.join(dir, 'node_modules', 'dep')), 'already-installed', 'an already-matching node_modules must not be touched');
+  });
+
+  test('a repo with no lockfile has nothing to check', async () => {
+    write('src/a.ts', 'x\n');
+    commit('no package files at all');
+    assert.deepStrictEqual(await ensureWorktreeDependencies(dir), { repaired: false, ok: true });
   });
 });

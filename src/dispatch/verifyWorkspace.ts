@@ -178,11 +178,8 @@ command timed out after ${timeoutMs} ms and was killed` }
   });
 }
 
-/**
- * The first non-empty `node_modules` among the worktree's top level and the repo's main checkout.
- * Also used by the batch merge queue (bw-bqxx) to link dependencies into its staging checkout.
- */
-export async function dependencyDir(worktree: string): Promise<string | undefined> {
+/** The worktree's own top level, then the repo's main checkout's, if it has one (bw-bqxx, bw-ayun). */
+async function candidateTops(worktree: string): Promise<string[]> {
   const tops = [(await git(worktree, ['rev-parse', '--show-toplevel'])).trim()];
   try {
     const common = (await git(worktree, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
@@ -190,7 +187,15 @@ export async function dependencyDir(worktree: string): Promise<string | undefine
   } catch {
     // no common dir: only the worktree's own
   }
-  for (const top of tops) {
+  return tops;
+}
+
+/**
+ * The first non-empty `node_modules` among the worktree's top level and the repo's main checkout.
+ * Also used by the batch merge queue (bw-bqxx) to link dependencies into its staging checkout.
+ */
+export async function dependencyDir(worktree: string): Promise<string | undefined> {
+  for (const top of await candidateTops(worktree)) {
     try {
       const nm = await fs.realpath(path.join(top, 'node_modules'));
       // An empty directory is "not installed", not a source to link (an empty one is the main checkout's state in this repo).
@@ -202,6 +207,103 @@ export async function dependencyDir(worktree: string): Promise<string | undefine
     }
   }
   return undefined;
+}
+
+interface LockfileJson {
+  packages?: Record<string, unknown>;
+}
+
+async function readJsonFile(p: string): Promise<LockfileJson | undefined> {
+  try {
+    return JSON.parse(await fs.readFile(p, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+    return false;
+  }
+  const ak = Object.keys(a);
+  const bk = Object.keys(b);
+  return ak.length === bk.length && ak.every((k) => deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/**
+ * Whether `nmDir` (a `node_modules` directory) was installed from `lockfile` (bw-ayun): every required (non-optional)
+ * package `lockfile.packages` lists also appears, unchanged, in `nmDir/.package-lock.json` — the record npm itself
+ * writes after an install, a filtered copy of the lockfile it installed from. An optional package's absence proves
+ * nothing (npm skips the ones its platform does not need); the root `""` entry is metadata, not a dependency.
+ */
+async function nodeModulesMatchesLockfile(nmDir: string, lockfile: LockfileJson): Promise<boolean> {
+  const installed = await readJsonFile(path.join(nmDir, '.package-lock.json'));
+  if (!installed?.packages || !lockfile.packages) {
+    return false;
+  }
+  for (const [key, entry] of Object.entries(lockfile.packages)) {
+    if (key === '') {
+      continue;
+    }
+    if (entry && typeof entry === 'object' && (entry as { optional?: boolean }).optional === true) {
+      continue;
+    }
+    if (!deepEqual(installed.packages[key], entry)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The first candidate `node_modules` (worktree's own, then the main checkout's) that matches `lockfile`; `undefined` if none does. */
+async function matchingDependencyDir(worktree: string, lockfile: LockfileJson): Promise<string | undefined> {
+  for (const top of await candidateTops(worktree)) {
+    try {
+      const nm = await fs.realpath(path.join(top, 'node_modules'));
+      if (await nodeModulesMatchesLockfile(nm, lockfile)) {
+        return nm;
+      }
+    } catch {
+      // not here
+    }
+  }
+  return undefined;
+}
+
+function tailOf(output: string, max = 2000): string {
+  return output.length > max ? output.slice(-max) : output;
+}
+
+export interface DependencyRepairResult {
+  /** Whether `npm ci` was run (no candidate `node_modules` matched the lockfile, or none existed). */
+  repaired: boolean;
+  /** False only when `repaired` and the install itself failed. */
+  ok: boolean;
+  /** What was stale and what was done; present whenever `repaired` (bw-ayun: recorded in the verify detail / event log). */
+  detail?: string;
+}
+
+/**
+ * Ensures `worktree`'s own `node_modules` matches its own `package-lock.json`, running `npm ci` there if not
+ * (bw-ayun): a worktree whose `bd-claim` created it before `main` gained a dependency — or that has none installed
+ * at all — is repaired before its session starts, instead of producing a build failure nobody can see. A repo with
+ * no lockfile has nothing to check.
+ */
+export async function ensureWorktreeDependencies(worktree: string, timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<DependencyRepairResult> {
+  const lockfile = await readJsonFile(path.join(worktree, 'package-lock.json'));
+  if (!lockfile) {
+    return { repaired: false, ok: true };
+  }
+  if (await nodeModulesMatchesLockfile(path.join(worktree, 'node_modules'), lockfile)) {
+    return { repaired: false, ok: true };
+  }
+  const { exitCode, output } = await runCommand('npm ci', worktree, timeoutMs);
+  return exitCode === 0
+    ? { repaired: true, ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' }
+    : { repaired: true, ok: false, detail: `node_modules did not match package-lock.json; npm ci failed (exit ${exitCode}): ${tailOf(output)}` };
 }
 
 /** Identity for the rebase's replayed commits: the temporary checkout need not have one. */
@@ -224,6 +326,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   let checkout: string | undefined;
   let linked = false;
   let prepared: Promise<Prepared> | undefined;
+  let depsRepair: { ok: boolean; detail: string } | undefined;
 
   async function make(): Promise<Prepared> {
     const head = (await git(worktree, ['rev-parse', 'HEAD'])).trim();
@@ -231,10 +334,22 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-verify-'));
     checkout = dir; // set before anything can fail so dispose always sees it
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
-    // The fresh checkout has no dependencies (bw-udye). In order: link the bead worktree's node_modules,
-    // else the main checkout's (bead worktrees are often never installed), else `npm ci` into the
-    // checkout itself when the repo has a lockfile. All three leave the session worktree untouched.
-    const source = await dependencyDir(worktree);
+    const r = await exec('git', [...REBASE_IDENTITY, 'rebase', mainRef], dir);
+    if (r.code !== 0) {
+      const conflicts = (await git(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).split('\0').filter(Boolean);
+      await exec('git', ['rebase', '--abort'], dir);
+      if (conflicts.length === 0) {
+        throw new Error(`git rebase ${mainRef} failed in the temporary checkout: ${r.stderr.trim() || `exit ${r.code}`}`);
+      }
+      return { ok: false, conflicts };
+    }
+    // The fresh checkout has no dependencies (bw-udye). In order: link the bead worktree's node_modules if it
+    // matches the checkout's own lockfile (now rebased onto main), else the main checkout's, else `npm ci` into
+    // the checkout itself when the repo has a lockfile (bw-ayun: a candidate that does not match the lockfile is
+    // not a source to link — it would make the rerun fail on a stale dependency, not the code under test). All
+    // three leave the session worktree untouched.
+    const lockfile = await readJsonFile(path.join(dir, 'package-lock.json'));
+    const source = lockfile ? await matchingDependencyDir(worktree, lockfile) : await dependencyDir(worktree);
     if (source !== undefined) {
       try {
         await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
@@ -242,19 +357,14 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       } catch {
         // could not link: the commands must provide what they need
       }
-    } else if (await fs.stat(path.join(dir, 'package-lock.json')).then(() => true, () => false)) {
-      await runCommand('npm ci', dir, timeoutMs).catch(() => undefined); // a failed install shows up as the commands failing
+    } else if (lockfile) {
+      const { exitCode, output } = await runCommand('npm ci', dir, timeoutMs);
+      depsRepair =
+        exitCode === 0
+          ? { ok: true, detail: 'no candidate node_modules matched package-lock.json; ran npm ci in the refinery checkout' }
+          : { ok: false, detail: `no candidate node_modules matched package-lock.json; npm ci failed (exit ${exitCode}): ${tailOf(output)}` };
     }
-    const r = await exec('git', [...REBASE_IDENTITY, 'rebase', mainRef], dir);
-    if (r.code === 0) {
-      return { ok: true };
-    }
-    const conflicts = (await git(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).split('\0').filter(Boolean);
-    await exec('git', ['rebase', '--abort'], dir);
-    if (conflicts.length === 0) {
-      throw new Error(`git rebase ${mainRef} failed in the temporary checkout: ${r.stderr.trim() || `exit ${r.code}`}`);
-    }
-    return { ok: false, conflicts };
+    return { ok: true };
   }
 
   const prepare = (): Promise<Prepared> => (prepared ??= make());
@@ -270,6 +380,12 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
 
   return {
     prepare,
+
+    /** Non-undefined when `make` had to run `npm ci` itself (no candidate `node_modules` matched the lockfile); readable after `dispose` too. */
+    async dependencyRepair() {
+      await prepare();
+      return depsRepair;
+    },
 
     async dispose() {
       const dir = checkout;
@@ -377,6 +493,10 @@ export async function verifyFinishedSession(
     await backend.setMetadata(id, META_FAILURE_REASON, result.reason ?? 'verify failed');
   }
   if (events) {
+    const repair = await ws.dependencyRepair?.();
+    if (repair) {
+      await events.record(id, { kind: 'dependency-repair', context: 'verify', ok: repair.ok, detail: repair.detail });
+    }
     // Attempt n is the one after n-1 retries were spent (retry.ts counts them in META_RETRY_COUNT).
     const attempt = Number(issue.metadata?.[META_RETRY_COUNT] ?? 0) + 1;
     await events.record(id, { kind: 'verify', attempt, passed: result.passed, failed: result.checks.filter((c) => !c.ok).map((c) => c.name) });

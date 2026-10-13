@@ -94,6 +94,11 @@ export type ConnectResult = { connected: true } | { connected: false; reason: 'n
 export type OutputTarget = { ok: true; session: string; cwd: string } | { ok: false; reason: 'not-viewable' | 'no-session' | 'no-worktree'; message: string };
 export type TakeoverResult = { tookOver: true } | { tookOver: false; reason: TakeoverRefusal; message: string };
 
+/** What a dependency repair preflight (bw-ayun) reports: whether it had to act, and if so, whether the repair worked. */
+export type DependencyRepairResult = { repaired: boolean; ok: boolean; detail?: string };
+/** Checked, and repaired (`npm ci`) if needed, in `worktree` right before a session starts there (launch, resume, relaunch, queue start). */
+export type DependencyRepairCheck = (worktree: string) => Promise<DependencyRepairResult>;
+
 /** The id goes into a shell command line, so it must be inert (and not read as a flag). */
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -136,7 +141,21 @@ export class Launcher {
     private readonly sessionMode: () => SessionMode = () => 'background',
     /** The cockpit event log (bw-vayz.3): a `sling` event per launched session. */
     private readonly events?: EventSink,
+    /** Dependency self-healing (bw-ayun): checked, and repaired if needed, in the worktree right before each session start. */
+    private readonly dependencyRepair: DependencyRepairCheck = async () => ({ repaired: false, ok: true }),
   ) {}
+
+  /** Runs the dependency preflight in `worktree` and records an event when it had to repair anything; never throws. */
+  private async repairDependencies(id: string, worktree: string): Promise<void> {
+    try {
+      const result = await this.dependencyRepair(worktree);
+      if (result.repaired) {
+        await this.events?.record(id, { kind: 'dependency-repair', context: 'session', ok: result.ok, detail: result.detail ?? '' });
+      }
+    } catch {
+      // Self-healing is best effort: a broken preflight must not block the session it was meant to help.
+    }
+  }
 
   async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
     safeId(id);
@@ -255,6 +274,7 @@ export class Launcher {
     }
 
     const workspace = await this.workspaces.ensure(id);
+    await this.repairDependencies(id, workspace.path);
     const sessionId = this.newSessionId();
     // What the launch has done so far, so a failure undoes exactly that and nothing else (bw-rdcs.14).
     const done = { label: false, status: false, keys: [] as string[] };
@@ -341,6 +361,7 @@ export class Launcher {
       return { started: false, reason: 'cap', message: `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)` };
     }
     const workspace = await this.workspaces.ensure(id);
+    await this.repairDependencies(id, workspace.path);
     const sessionId = this.newSessionId();
     const done = { label: false, status: false, keys: [] as string[] };
     const meta = async (key: string, value: string) => {
@@ -454,7 +475,11 @@ export class Launcher {
       throw new Error(`${META_DISPATCH_SESSION} not recorded for ${id}: did not read back`);
     }
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
-    this.terminals.open(id, this.commandFor(id, sessionId, true), worktreeOf(issue));
+    const cwd = worktreeOf(issue);
+    if (cwd !== undefined) {
+      await this.repairDependencies(id, cwd);
+    }
+    this.terminals.open(id, this.commandFor(id, sessionId, true), cwd);
     return { launched: true };
   }
 
@@ -519,6 +544,7 @@ export class Launcher {
       return refuseResume('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
     }
     const prompt = promptFor(kind, from, said);
+    await this.repairDependencies(id, found.cwd);
     // Add before removing: the bead is never briefly without a dispatch label.
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString()); // before the label (bw-aakp)
     await this.backend.addLabel(id, LABEL_RUNNING);

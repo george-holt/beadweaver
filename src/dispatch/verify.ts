@@ -32,6 +32,12 @@ export interface VerifyWorkspace {
   prepare?(): Promise<{ ok: true } | { ok: false; conflicts: string[] }>;
   /** Remove whatever `prepare` made. Always called once verify is done, pass, fail or throw. */
   dispose?(): Promise<void>;
+  /**
+   * Non-undefined when preparing the workspace had to repair its dependencies (bw-ayun: no candidate `node_modules`
+   * matched the lockfile, so `npm ci` ran). `ok: false` means that install itself failed — an environment failure,
+   * reported as its own `rerun` failure rather than a configured command's.
+   */
+  dependencyRepair?(): Promise<{ ok: boolean; detail: string } | undefined>;
   /** Files changed against the base the branch was cut from. */
   changedFiles(): Promise<ChangedFile[]>;
   /** Lines added against that base, with the file each is in. */
@@ -310,7 +316,14 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
       // A branch that does not rebase has no combined result to check.
       if (prepared.ok) {
         if (!opts.skipRerun) {
-          checks.push(await checkRerun(ws, opts.commands));
+          const repair = await ws.dependencyRepair?.();
+          if (repair && !repair.ok) {
+            // The dependency install failed, not the configured commands: nothing was run to blame on the code.
+            checks.push({ name: 'rerun', ok: false, detail: `dependency install failed: ${repair.detail}` });
+          } else {
+            const rerun = await checkRerun(ws, opts.commands);
+            checks.push(repair ? { ...rerun, detail: `dependencies repaired (${repair.detail}); ${rerun.detail}` } : rerun);
+          }
         }
         checks.push(await checkIntegrity(ws, h));
       }

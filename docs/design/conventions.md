@@ -438,16 +438,37 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   Before making the checkout, stale `bw-verify-*` directories (untouched for a day, left by a dead host) are
   swept in the shared tmpdir; each entry is bounded to 5 s and the sweep stops at the first entry that does not
   finish (a locked directory), reporting it via `onStaleCheckoutSkipped`, so a stuck leftover cannot hang verify (bw-wdcn).
-  Dependencies (bw-udye), first that applies (a `node_modules` with no entries counts as absent): the `node_modules` at the bead worktree's top level is
-  junctioned into the checkout; else the main checkout's (bead worktrees are usually never installed);
-  else, when the checkout has a `package-lock.json`, `npm ci` runs inside the checkout (same
-  per-command time limit; a failed install just shows up as the rerun failing). A junction is unlinked
-  before removal; an install goes away with the checkout. The session worktree is never touched.
-  Limit: only dependencies are provided, not other build output (the commands build their own).
-  Why this order (bw-udye): `bd-claim` creates a bead worktree without installing into it, so the worktree-first
-  link usually finds nothing there; the main-checkout fallback alone isn't sufficient either if that checkout's own
-  `node_modules` is empty (observed in this repo), which is why `npm ci` is the final fallback rather than a
-  configurable per-project setup command.
+  Dependencies (bw-udye, bw-ayun), decided after the rebase (so the lockfile checked is the one that would
+  actually land, not the branch's pre-rebase one), first that applies: the `node_modules` at the bead worktree's
+  top level is junctioned into the checkout if it **matches the checkout's own `package-lock.json`**; else the main
+  checkout's, under the same match requirement; else, when the checkout has a `package-lock.json`, `npm ci` runs
+  inside the checkout (same per-command time limit). A junction is unlinked before removal; an install goes away
+  with the checkout. The session worktree is never touched. Limit: only dependencies are provided, not other build
+  output (the commands build their own).
+  - **Matching (bw-ayun).** A `node_modules` matches a lockfile when every required (non-optional) package the
+    lockfile's `packages` map lists also appears, byte-identical, in that `node_modules/.package-lock.json` — the
+    record npm itself writes after an install, a filtered copy of the lockfile it installed from (npm omits the
+    root `""` entry and any optional package its platform skipped, so those are not required to appear). A
+    `node_modules` with no entries, or no `.package-lock.json` of its own, cannot match. Why: a worktree whose
+    `bd-claim` predates a dependency `main` later gained would otherwise look "installed" while missing exactly
+    the package a rebased build needs (observed on bw-rdcs.11, 2026-10-13: the worktree's `node_modules` lacked
+    `@vscode/codicons`, `node-pty` and `node-addon-api`, which main had, and `npm run compile` failed on the
+    rebased checkout though it passed with main's `node_modules` linked instead) — a false failure nobody could
+    see, since the dispatcher linked whichever `node_modules` it found first without checking it still matched.
+  - **A failed `npm ci`** (no candidate matched) is recorded as its own `dependencyRepair` outcome, not run blind:
+    `checkBead` asks the workspace for it before the rerun, and on failure reports `rerun` as `ok: false` with
+    detail `dependency install failed: <reason>` instead of running the configured commands at all — an
+    environment failure, never attributed to the code under test. A *successful* repair is noted in the `rerun`
+    detail too (`dependencies repaired (<what>); <the usual detail>`), and both outcomes are recorded as a
+    `dependency-repair` event (`context: "verify"`, bw-vayz.3's event log).
+  - **Dispatched sessions (bw-ayun).** The same check runs directly against the bead's own worktree — no
+    temporary checkout — right before `launch`, `resume`, `relaunch` and the queue's own `startQueued` start the
+    session command (`Launcher`'s injected `dependencyRepair`, `ensureWorktreeDependencies` in
+    `verifyWorkspace.ts`): if the worktree's `node_modules` does not match its own `package-lock.json` (including
+    having none), `npm ci` runs there first, so the agent's session starts against dependencies that actually
+    match instead of chasing a phantom build failure. A repair is recorded as a `dependency-repair` event
+    (`context: "session"`); the preflight is best-effort and never blocks the session it was meant to help, even
+    if it throws.
 - Trigger: the extension reports a launched session ended when its background process exits
   (bw-rdcs.2; no shell integration needed), and, for a relaunched interactive session, when its
   terminal's command finishes (`onDidEndTerminalShellExecution`, needs VS Code shell integration) or

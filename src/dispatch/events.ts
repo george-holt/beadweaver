@@ -24,11 +24,13 @@ export type BeadEvent =
   /** The launcher slung the bead: a session was started for it. */
   | { kind: 'sling' }
   /** The bead reached a dispatch state. */
-  | { kind: 'state'; to: StateEventTo };
+  | { kind: 'state'; to: StateEventTo }
+  /** A stale or missing `node_modules` was repaired with `npm ci` (bw-ayun); `ok: false` means the install itself failed. */
+  | { kind: 'dependency-repair'; context: 'verify' | 'session'; ok: boolean; detail: string };
 
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
-const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state']);
+const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair']);
 
 export function formatEvent(event: BeadEvent, at: string): string {
   return `${EVENT_PREFIX}${JSON.stringify({ v: EVENT_VERSION, at, ...event })}`;

@@ -41,7 +41,7 @@ import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
-import { gitVerifyWorkspace } from './dispatch/verifyWorkspace';
+import { ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
 import { BackendError, CreateIssueInput } from './backend/types';
 import { BeadPanel } from './views/beadPanel';
 import { DraftsPanel } from './views/draftsPanel';
@@ -405,7 +405,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (root) {
         await checkStore(detectStorageProfile(root), execBd);
       }
-    }, () => sessionMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), events) : undefined);
+    }, () => sessionMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), events, ensureWorktreeDependencies) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

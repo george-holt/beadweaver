@@ -306,6 +306,44 @@ suite('verifyBead', () => {
       assert.deepStrictEqual(log, ['prepare', 'dispose'], mode);
     }
   });
+
+  test('bw-ayun: a dependency install that failed during prepare is its own rerun failure; the configured commands never run', async () => {
+    const ran: string[] = [];
+    const ws: VerifyWorkspace = {
+      ...fakeWorkspace({}, ran),
+      async prepare() {
+        return { ok: true };
+      },
+      async dependencyRepair() {
+        return { ok: false, detail: 'node_modules did not match package-lock.json; npm ci failed (exit 1): ECONNREFUSED' };
+      },
+    };
+    const r = await verifyBead('bw-x', fakeBackend(bead()), ws, CMDS);
+    assert.strictEqual(r.label, 'dispatch-failed');
+    const rerun = check(r, 'rerun');
+    assert.strictEqual(rerun.ok, false);
+    assert.match(rerun.detail, /^dependency install failed:/);
+    assert.match(rerun.detail, /ECONNREFUSED/);
+    assert.deepStrictEqual(ran, [], 'the configured commands are not run when dependencies could not be installed');
+  });
+
+  test('bw-ayun: a dependency install that succeeded during prepare is noted in the rerun detail; the configured commands still run and can pass', async () => {
+    const ran: string[] = [];
+    const ws: VerifyWorkspace = {
+      ...fakeWorkspace({ runs: { 'npm test': { exitCode: 0, output: '9 passing' } } }, ran),
+      async prepare() {
+        return { ok: true };
+      },
+      async dependencyRepair() {
+        return { ok: true, detail: 'ran npm ci' };
+      },
+    };
+    const r = await verifyBead('bw-x', fakeBackend(bead()), ws, CMDS);
+    assert.strictEqual(r.label, 'dispatch-needs-merge');
+    assert.deepStrictEqual(ran, ['npm run compile', 'npm test']);
+    assert.match(check(r, 'rerun').detail, /^dependencies repaired \(ran npm ci\)/);
+    assert.match(check(r, 'rerun').detail, /9 passing/);
+  });
 });
 
 suite('one dispatch-* label per bead after any verify outcome (bw-rdcs.17)', () => {

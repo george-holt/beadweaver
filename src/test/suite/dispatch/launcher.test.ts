@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { BackendError, Issue } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
+import { BeadEvent } from '../../../dispatch/events';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
@@ -782,6 +783,28 @@ suite('Launcher.resume (bw-rdcs.8)', () => {
     assert.ok(terminals.started[0].command.startsWith(`claude -p --PERMS --resume ${SID} "`), terminals.started[0].command);
     assert.ok(terminals.started[0].command.includes('Use port 8080'));
     assert.deepStrictEqual(terminals.opened, [], 'no terminal');
+  });
+
+  test('bw-ayun: an answer repairs dependencies in the resumed worktree before the session starts, and records the repair', async () => {
+    class OrderTerminals extends FakeTerminals {
+      readonly order: string[] = [];
+      startProcess(id: string, command: string, cwd: string) {
+        this.order.push(`start:${cwd}`);
+        super.startProcess(id, command, cwd);
+      }
+    }
+    const backend = new FakeBackend([held(['dispatch-needs-input'])]);
+    const terminals = new OrderTerminals();
+    const recorded: Array<[string, BeadEvent]> = [];
+    const events = { record: async (id: string, e: BeadEvent) => void recorded.push([id, e]) };
+    const dependencyRepair = async (worktree: string) => {
+      terminals.order.push(`repair:${worktree}`);
+      return { repaired: true, ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' };
+    };
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', undefined, undefined, undefined, events, dependencyRepair);
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'Use port 8080'), { resumed: true });
+    assert.deepStrictEqual(terminals.order, ['repair:/wt/bw-a', 'start:/wt/bw-a']);
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'dependency-repair', context: 'session', ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' }]]);
   });
 
   test('a resume asks for the flags of the bead\'s recorded session (bw-qjxw.1)', async () => {
