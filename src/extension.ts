@@ -13,13 +13,12 @@ import { EventLog } from './dispatch/events';
 import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
-import { CapacityQuery, CapacityStore, usageFromTranscript } from './dispatch/capacity';
+import { CapacityQuery, CapacityStore } from './dispatch/capacity';
 import { query as claudeAgentQuery, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
-import { finishSession } from './dispatch/sessionExit';
-import { askTimeoutSeconds, readPreferences, sessionCommandOverride, sessionMode, verifyRetries } from './dispatch/preferences';
-import { retryFailedVerify } from './dispatch/retry';
+import { SessionEndChain } from './dispatch/sessionEndChain';
+import { askTimeoutSeconds, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
 import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
@@ -30,19 +29,19 @@ import { AskPrompter, AskUi } from './views/askPrompt';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
-import { SessionExit, SessionRegistry, TerminalWindow } from './dispatch/sessions';
-import { LABEL_FAILED, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_EXIT_CODE, META_HANDOFF_AT, META_SESSION_LOG } from './dispatch/conventions';
+import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
+import { META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from './dispatch/conventions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
-import { InFlightGuard, Reconciler } from './dispatch/reconciler';
+import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { gitMergeGit, gitQueueGit } from './dispatch/mergeGit';
 import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
-import { gitVerifyWorkspace, verifyFinishedSession } from './dispatch/verifyWorkspace';
+import { gitVerifyWorkspace } from './dispatch/verifyWorkspace';
 import { BackendError, CreateIssueInput } from './backend/types';
 import { BeadPanel } from './views/beadPanel';
 import { DraftsPanel } from './views/draftsPanel';
@@ -224,101 +223,31 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     { log: (line) => output.info(line), now: () => Date.now() },
   );
   // Consumers: human verbs (DispatchActions, bw-vayz.2); system events (bw-vayz.3): Launcher, Reconciler, verifyFinishedSession, MergeQueue, MergeWatch.
-  // One session end per bead at a time, whichever path starts it: the terminal exit, Hand back to system, the reconciler.
-  const endGuard = new InFlightGuard((line) => output.info(line));
+  // The session-end chain (bw-auda.3): verify a dispatched session's end, retrying a failed verify in the same
+  // session first; vscode-free (src/dispatch/sessionEndChain.ts), wired here to config reads and notifications.
+  // `terminals` and `sessionPermissionFlags` are declared further down; these thunks defer to them until actually
+  // called, by which point activate() has finished wiring (the same pattern the rest of this function uses).
+  const sessionEndChain = new SessionEndChain({
+    backend: getRealBackend,
+    root: () => beadsFolder()?.uri.fsPath,
+    read: (key) => vscode.workspace.getConfiguration('beadweaver').get(key),
+    verifyCommands,
+    permissionFlags: (beadId, sessionId) => sessionPermissionFlags(beadId, sessionId),
+    startProcess: (id, command, cwd) => terminals.startProcess(id, command, cwd),
+    openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
+    events,
+    notify: {
+      info: (m) => void vscode.window.showInformationMessage(m),
+      warning: (m) => void vscode.window.showWarningMessage(m),
+      error: (m) => void vscode.window.showErrorMessage(m),
+    },
+    requestRefresh: () => source.requestRefresh(),
+    log: (line) => output.info(line),
+  });
   // A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running).
-  const verifySession = async (id: string) => {
-    const backend = getRealBackend();
-    if (!backend) {
-      return;
-    }
-    try {
-      const r = await verifyFinishedSession(
-        id,
-        backend,
-        (issue) => {
-          const wt = issue.metadata?.git_worktree_path;
-          return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt) : undefined;
-        },
-        verifyCommands(),
-        events,
-      );
-      if (r) {
-        const read = (key: string) => vscode.workspace.getConfiguration('beadweaver').get(key);
-        // A failed verify goes back to the same session first (bw-rdcs.5); a custom session command cannot be resumed, so it gets none.
-        const retry = r.passed
-          ? undefined
-          : await retryFailedVerify(id, {
-              backend,
-              startProcess: (i, command, cwd) => terminals.startProcess(i, command, cwd),
-              openTerminal: (i, command, cwd) => terminals.open(i, command, cwd),
-              sessionMode: () => sessionMode(read),
-              retries: () => (sessionCommandOverride(read) === undefined ? verifyRetries(read) : 0),
-              permissionFlags: sessionPermissionFlags,
-            });
-        // verifyFinishedSession stamps needs-merge and needs-input; a failure is a state only once it is not sent back for a retry.
-        if (!r.passed && r.label === LABEL_FAILED && !retry?.retried) {
-          await events.record(id, { kind: 'state', to: 'failed' });
-        }
-        const msg = retry?.retried
-          ? `${id}: verify failed, sent back to its session (retry ${retry.attempt}) — ${r.reason}`
-          : `${id}: ${r.label}${r.reason ? ` — ${r.reason}` : ''}`;
-        void (r.passed ? vscode.window.showInformationMessage(msg) : vscode.window.showWarningMessage(msg));
-      }
-    } catch (err) {
-      void vscode.window.showErrorMessage(`Verify of ${id} failed: ${(err as Error).message}`);
-    } finally {
-      source.requestRefresh();
-    }
-  };
-  /** `ended` is given when a session's own end triggers this (its exit, or undefined for a terminal end, is recorded first, bw-rdcs.18); a manual verify passes none and leaves the record alone. */
-  const endSession = (id: string, ended?: { exit?: SessionExit }): Promise<void> =>
-    endGuard
-      .run(id, async () => {
-        const backend = getRealBackend();
-        const root = beadsFolder()?.uri.fsPath;
-        if (!backend || !root) {
-          return;
-        }
-        const workspaces = gitBeadWorkspaces(root);
-        const recordExit = async (i: string, exit: SessionExit | undefined) => {
-          const code = exit?.code === undefined ? undefined : String(exit.code);
-          for (const [key, value] of [[META_EXIT_CODE, code], [META_SESSION_LOG, exit?.log]] as const) {
-            await (value === undefined ? backend.unsetMetadata(i, key) : backend.setMetadata(i, key, value));
-          }
-        };
-        // Per-bead spend (bw-hjrn.1): best-effort from the session's own transcript; silently does nothing
-        // without a recorded worktree/session or a transcript that has not written its first cost-state line yet.
-        const recordUsage = async (i: string) => {
-          const meta = (await backend.show(i)).metadata ?? {};
-          const worktree = meta.git_worktree_path;
-          const session = meta.dispatch_session;
-          if (typeof worktree !== 'string' || worktree === '' || typeof session !== 'string' || session === '') {
-            return;
-          }
-          let text: string;
-          try {
-            text = fs.readFileSync(transcriptPath(claudeConfigDir(), worktree, session), 'utf8');
-          } catch {
-            return;
-          }
-          const usage = usageFromTranscript(text);
-          if (usage) {
-            await backend.setMetadata(i, META_DISPATCH_USAGE, JSON.stringify(usage));
-          }
-        };
-        const { pushError, recordError, usageError } = await finishSession(
-          id,
-          { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: verifySession, ...(ended ? { recordExit, recordUsage } : {}) },
-          ended?.exit,
-        );
-        for (const problem of [pushError, recordError, usageError]) {
-          if (problem) {
-            void vscode.window.showWarningMessage(problem);
-          }
-        }
-      })
-      .then(() => undefined);
+  const verifySession = sessionEndChain.verifySession;
+  /** `ended` is given when a session's own end triggers this (its exit, or undefined for a terminal end, is recorded first, bw-rdcs.18); a manual verify passes none and leaves the record alone. One session end per bead at a time (InFlightGuard inside the chain), whichever path starts it: the terminal exit, Hand back to system, the reconciler. */
+  const endSession = sessionEndChain.endSession;
   const commandProblems = (name: string) => {
     const workspace = beadsFolder()?.uri.fsPath;
     return workspace ? findCommandProblems(name, { home: os.homedir(), workspace }, nodeCommandFs()) : [];
@@ -560,7 +489,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return backend.show(id);
     },
     live: (issues) => new Set([...terminals.liveSessions(), ...attributeSessions(claudeSessions.sessions(), issues).live]),
-    isInFlight: (id) => endGuard.has(id),
+    isInFlight: (id) => sessionEndChain.isInFlight(id),
     endSession,
     setStatus: async (id, status) => void (await getRealBackend()?.setStatus(id, status)),
     appendNotes: async (id, text) => void (await getRealBackend()?.appendNotes(id, text)),

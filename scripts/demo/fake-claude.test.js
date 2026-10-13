@@ -29,3 +29,10 @@ test('a resume stays alive for BW_FAKE_RESUME_LINGER seconds, so a retrying bead
   const cwd = String.raw`C:\w\.beads\worktrees\demo-a`;
   assert.deepStrictEqual(plan(['-p', '--resume', UUID, 'x'], { BW_FAKE_RESUME_LINGER: '8' }, cwd).argv, ['demo-a', '--session-id', UUID, '--linger', '8']);
 });
+
+test('BW_FAKE_ASK passes --ask through on both a launch and a resume', () => {
+  assert.deepStrictEqual(plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_ASK: 'demo-z,demo-a' }, '/x').argv, ['demo-a', '--ask', 'demo-a']);
+  const cwd = String.raw`C:\w\.beads\worktrees\demo-a`;
+  assert.deepStrictEqual(plan(['-p', '--resume', UUID, 'x'], { BW_FAKE_ASK: 'demo-a' }, cwd).argv, ['demo-a', '--session-id', UUID, '--ask', 'demo-a']);
+  assert.ok(!plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_ASK: 'demo-b' }, '/x').argv.includes('--ask'));
+});

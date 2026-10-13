@@ -25,6 +25,9 @@ const list = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
  *   BW_FAKE_RESUME_LINGER=seconds       how long a resume stays alive before it hands off
  *   BW_FAKE_NOHANDOFF_LAUNCH=id,...     the launch ends without a handoff (a resume hands off)
  *   BW_FAKE_NOHANDOFF_ALWAYS=id,...     the launch and every resume end without a handoff
+ *   BW_FAKE_ASK=id,...                 every run (launch or resume) carries fake-session's own
+ *                                        --ask <id>, which asks a question unless the bead's
+ *                                        notes already carry the human's answer (bw-auda.3)
  */
 function plan(args, env, cwd) {
   const prompt = args[args.length - 1] ?? '';
@@ -43,6 +46,7 @@ function plan(args, env, cwd) {
   const stay = resume ? Number(env.BW_FAKE_RESUME_LINGER) : linger;
   if (stay > 0) argv.push('--linger', String(stay));
   if (list(env.BW_FAKE_NOHANDOFF_ALWAYS).includes(id) || (!resume && list(env.BW_FAKE_NOHANDOFF_LAUNCH).includes(id))) argv.push('--no-handoff');
+  if (list(env.BW_FAKE_ASK).includes(id)) argv.push('--ask', id);
   return { argv, ...(resume ? { revision: prompt } : {}) };
 }
 

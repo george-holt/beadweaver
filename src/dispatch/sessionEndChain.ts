@@ -1,0 +1,159 @@
+/**
+ * The session-end chain (bw-auda.3): verify a dispatched session once it ends, retry a failed verify in the
+ * same session, and push + record its exit first when the end was a real process exit. Composed here, free of
+ * `vscode`, from pieces that were already vscode-free (finishSession, verifyFinishedSession, retryFailedVerify,
+ * gitVerifyWorkspace, gitBeadWorkspaces); extension.ts wires it to VS Code config reads and notifications, and
+ * drives it from the session registry's `onSessionEnded`. Previously this composition lived only in
+ * extension.ts (which imports `vscode`), so it could be exercised only by launching a real window; moving it
+ * here lets the integration tier drive it directly against real bd and real git.
+ */
+
+import * as fs from 'fs';
+import { Issue, IssueBackend } from '../backend/types';
+import { gitBeadWorkspaces } from './beadWorkspaces';
+import { usageFromTranscript } from './capacity';
+import { LABEL_FAILED, META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from './conventions';
+import type { EventSink } from './events';
+import { sessionCommandOverride, SettingReader, sessionMode, verifyRetries } from './preferences';
+import { InFlightGuard } from './reconciler';
+import { retryFailedVerify } from './retry';
+import { finishSession } from './sessionExit';
+import type { SessionExit } from './sessions';
+import { gitVerifyWorkspace, verifyFinishedSession } from './verifyWorkspace';
+import { claudeConfigDir, transcriptPath } from '../views/sessionOutput';
+
+export interface SessionEndChainDeps {
+  /** Resolved per call (the workspace folder can change after activation). Undefined: no folder is open. */
+  backend(): IssueBackend | undefined;
+  /** Where bd runs for the push (the bead's main checkout, not its worktree); undefined: no folder is open. */
+  root(): string | undefined;
+  /** `beadweaver.*` setting reads, e.g. `vscode.workspace.getConfiguration('beadweaver').get(key)`. */
+  read: SettingReader;
+  /** `beadweaver.lite.verifyCommands`, read per verify. */
+  verifyCommands(): readonly string[];
+  /** The launch-scoped permission flags of the bead's session (src/dispatch/permissions.ts), for a retry's resumed process. */
+  permissionFlags(beadId: string, sessionId?: string): string;
+  /** Run the retried session as a background process (the session registry's own `startProcess`). May throw. */
+  startProcess(beadId: string, command: string, cwd: string): void;
+  /** Open the retried session in a visible terminal (the session registry's own `open`), used in `terminal` mode. May throw. */
+  openTerminal(beadId: string, command: string, cwd: string): void;
+  /** The cockpit event log (bw-vayz.3). */
+  events: EventSink;
+  notify: {
+    info(message: string): void;
+    warning(message: string): void;
+    error(message: string): void;
+  };
+  /** Redraw from the snapshot after a verify or session end. */
+  requestRefresh(): void;
+  /** One line per in-flight collision (InFlightGuard) or dropped error. */
+  log(line: string): void;
+}
+
+/** The real verify workspace for a bead's own worktree, if it has recorded one. */
+function workspaceFor(issue: Issue) {
+  const wt = issue.metadata?.git_worktree_path;
+  return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt) : undefined;
+}
+
+export class SessionEndChain {
+  private readonly guard: InFlightGuard;
+
+  constructor(private readonly deps: SessionEndChainDeps) {
+    this.guard = new InFlightGuard(deps.log);
+  }
+
+  /** Whether a session end for `id` is already running (the terminal exit, Hand back to system, or the reconciler can each start one). */
+  isInFlight(id: string): boolean {
+    return this.guard.has(id);
+  }
+
+  /** A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running). */
+  verifySession = async (id: string): Promise<void> => {
+    const backend = this.deps.backend();
+    if (!backend) {
+      return;
+    }
+    try {
+      const r = await verifyFinishedSession(id, backend, workspaceFor, this.deps.verifyCommands(), this.deps.events);
+      if (r) {
+        // A failed verify goes back to the same session first (bw-rdcs.5); a custom session command cannot be resumed, so it gets none.
+        const retry = r.passed
+          ? undefined
+          : await retryFailedVerify(id, {
+              backend,
+              startProcess: (i, command, cwd) => this.deps.startProcess(i, command, cwd),
+              openTerminal: (i, command, cwd) => this.deps.openTerminal(i, command, cwd),
+              sessionMode: () => sessionMode(this.deps.read),
+              retries: () => (sessionCommandOverride(this.deps.read) === undefined ? verifyRetries(this.deps.read) : 0),
+              permissionFlags: (beadId, sessionId) => this.deps.permissionFlags(beadId, sessionId),
+            });
+        // verifyFinishedSession stamps needs-merge and needs-input; a failure is a state only once it is not sent back for a retry.
+        if (!r.passed && r.label === LABEL_FAILED && !retry?.retried) {
+          await this.deps.events.record(id, { kind: 'state', to: 'failed' });
+        }
+        const msg = retry?.retried
+          ? `${id}: verify failed, sent back to its session (retry ${retry.attempt}) — ${r.reason}`
+          : `${id}: ${r.label}${r.reason ? ` — ${r.reason}` : ''}`;
+        if (r.passed) {
+          this.deps.notify.info(msg);
+        } else {
+          this.deps.notify.warning(msg);
+        }
+      }
+    } catch (err) {
+      this.deps.notify.error(`Verify of ${id} failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      this.deps.requestRefresh();
+    }
+  };
+
+  /** `ended` is given when a session's own end triggers this (its exit, or undefined for a terminal end, is recorded first, bw-rdcs.18); a manual verify passes none and leaves the record alone. */
+  endSession = (id: string, ended?: { exit?: SessionExit }): Promise<void> =>
+    this.guard
+      .run(id, async () => {
+        const backend = this.deps.backend();
+        const root = this.deps.root();
+        if (!backend || !root) {
+          return;
+        }
+        const workspaces = gitBeadWorkspaces(root);
+        const recordExit = async (i: string, exit: SessionExit | undefined) => {
+          const code = exit?.code === undefined ? undefined : String(exit.code);
+          for (const [key, value] of [[META_EXIT_CODE, code], [META_SESSION_LOG, exit?.log]] as const) {
+            await (value === undefined ? backend.unsetMetadata(i, key) : backend.setMetadata(i, key, value));
+          }
+        };
+        // Per-bead spend (bw-hjrn.1): best-effort from the session's own transcript; silently does nothing
+        // without a recorded worktree/session or a transcript that has not written its first cost-state line yet.
+        const recordUsage = async (i: string) => {
+          const meta = (await backend.show(i)).metadata ?? {};
+          const worktree = meta.git_worktree_path;
+          const session = meta.dispatch_session;
+          if (typeof worktree !== 'string' || worktree === '' || typeof session !== 'string' || session === '') {
+            return;
+          }
+          let text: string;
+          try {
+            text = fs.readFileSync(transcriptPath(claudeConfigDir(), worktree, session), 'utf8');
+          } catch {
+            return;
+          }
+          const usage = usageFromTranscript(text);
+          if (usage) {
+            await backend.setMetadata(i, META_DISPATCH_USAGE, JSON.stringify(usage));
+          }
+        };
+        const { pushError, recordError, usageError } = await finishSession(
+          id,
+          { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: this.verifySession, ...(ended ? { recordExit, recordUsage } : {}) },
+          ended?.exit,
+        );
+        for (const problem of [pushError, recordError, usageError]) {
+          if (problem) {
+            this.deps.notify.warning(problem);
+          }
+        }
+      })
+      .then(() => undefined);
+}

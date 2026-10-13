@@ -1,19 +1,12 @@
 import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import * as vscode from 'vscode';
 import { renderTranscript } from './sessionOutput';
+export { claudeConfigDir } from './sessionOutput';
 
 const SCHEME = 'beadweaver-output';
 const POLL_MS = 1000;
 /** Re-render this often even when the file is still, so "no activity for N min" keeps counting. */
 const TICK_MS = 30_000;
-
-/** Claude Code's config directory: `CLAUDE_CONFIG_DIR`, else `~/.claude` (to be replaced by the bw-ddda resolver when it lands). */
-export function claudeConfigDir(): string {
-  const set = process.env.CLAUDE_CONFIG_DIR;
-  return set && set !== '' ? set : path.join(os.homedir(), '.claude');
-}
 
 /**
  * The read-only view of a session's transcript (bw-eekp): a virtual document, so there is nothing to type into and no

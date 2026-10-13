@@ -27,7 +27,7 @@ Verification **never** runs against `~/source/bw-demo` (manual use only), anothe
 | The change touches | Tier | Command | Isolation |
 |---|---|---|---|
 | a pure function: parsing, matching, state, decisions | unit | `npm test`, or `node --test <file>` for scripts and kit | none needed |
-| extension logic with real git, bd or a faked session | integration | `npm run test:integration`; `npm run demo:reliability` (scripted `fake-claude.js`) | temp workspace, fakes for what is not under test |
+| extension logic with real git, bd or a faked session | integration | `npm run test:integration` (the session-end chain: `src/test/integration/sessionEndChain.test.ts`, bw-auda.3) | temp workspace, fakes for what is not under test |
 | kit hooks, guards, the installer, workspace rules, with a real `claude -p` | integration, **off lane** | `node scripts/clean-install/run.js --permissions off --scenarios K1,K2,L1` (add `S3,S5a,S5b`) | temp workspace, empty Claude profile, fake home, permissions skipped |
 | permission rules, asks, the auto-mode classifier, allowed commands, with a real `claude -p` | integration, **launcher lane** | `node scripts/clean-install/run.js --scenarios S0,S1,S2,P1` (no `--scenarios`: every scenario the lane can run) | temp workspace, empty and polluted profiles, the dispatcher's own flags |
 | the extension in a real VS Code window | end-to-end | `npm run demo:*`, `npm run check:*` | `createDemoRun`: temp workspace, VS Code profile, free debug port |
@@ -90,6 +90,37 @@ A single-process extension-host run of this tier took about 5m14s (114 of 115 re
 `rerere.enabled` leaking in from the real git config). The same suites under plain `mocha --parallel --jobs 4` inside the sealed
 environment (which disables `rerere` along with the rest of the global git config) take about 85-100s and pass cleanly — no VS Code
 download or launch, because none of these suites ever needed one.
+
+### The session-end chain is integration-tested without a window (bw-auda.3)
+
+`src/test/integration/sessionEndChain.test.ts` drives the chain a dispatched session's end runs — verify, retry a
+failed verify in the same session, push, record exit/usage — through its real pieces (real `bd`, real git, a real
+`Launcher` + `SessionRegistry` + `shellProcessRunner`, a `claude` on `PATH` that is really
+`scripts/demo/fake-claude.js`, no quota spent). What makes this possible: the composition itself, previously
+wired together only inline in `extension.ts` (which imports `vscode`), moved to
+[src/dispatch/sessionEndChain.ts](../src/dispatch/sessionEndChain.ts) (`SessionEndChain`, no `vscode` import);
+`extension.ts` now only supplies it VS Code's config reads and notifications. The pieces under it
+(`finishSession`, `verifyFinishedSession`, `retryFailedVerify`, `gitVerifyWorkspace`, `gitBeadWorkspaces`) were
+already vscode-free.
+
+Four paths, each the dispatcher's own four-fold branch on how a session ends:
+
+- sling -> a passing verify -> `dispatch-needs-merge`
+- a session that asks a question -> the human answers (`appendNotes` + `Launcher.resume`) -> `dispatch-needs-merge`
+- a failing verify sends the bead back to its own session (`retryFailedVerify`), which fixes it -> one retry recorded, `dispatch-needs-merge`
+- a session that ends with no handoff, twice -> the one retry is spent -> `dispatch-failed`, `verify.passed: false`
+
+**Replaces, as integration-tier evidence, the corresponding cases of the dispatcher-reliability demo**
+(`scripts/demo/reliability-demo.ts`, run by `npm run demo:reliability`, driven through a real VS Code window via
+`extest`): case A (sling -> ready to merge), case E (failed verify, the retry fixes it) and case G (no handoff
+twice -> failed); the needs-input path is new coverage (window-scenarios.ts's own needs-input case, S3, only
+ever drove the question itself, not the answer -> resume -> needs-merge path). `demo:reliability` and
+`window-scenarios.ts` stay as **demos** — a human watching the cockpit windows react, screenshots and a
+recording for `docs/demos/dispatcher-reliability/` — not as the evidence that this wiring is correct; that
+evidence is now `npm run test:integration`'s, runs in seconds rather than ~20 minutes, and needs no VS Code
+window. `fake-claude.js` gained one knob for this, `BW_FAKE_ASK` (its own test: `scripts/demo/fake-claude.test.js`),
+so the needs-input path can run through the same `claude`-on-`PATH` trick as the other three paths while leaving
+`Launcher.resume` (refused once a `sessionCommand` override is set) exercisable.
 
 ### `npm run test:kit` is serial and slow on Windows: expect ~30 min, not a hang (bw-wexg)
 
