@@ -118,12 +118,13 @@ function make(issue: Issue = bead('bw-f', { status: 'in_progress', labels: ['dis
   const launcher = new FakeLauncher();
   const backend = new FakeBackend(issue);
   const asked: string[] = [];
-  const ui: { choice: SetAsideChoice | undefined } = { choice: { kind: 'later' } };
+  const ui: { choice: SetAsideChoice | undefined; keep?: string | undefined } = { choice: { kind: 'later' } };
   const port: ActionsUi = {
     chooseSetAside: async (id) => {
       asked.push(id);
       return ui.choice;
     },
+    pickLabelToKeep: async () => ui.keep,
   };
   let refreshes = 0;
   const verified: string[][] = [];
@@ -601,6 +602,42 @@ suite('DispatchActions', () => {
     assert.strictEqual(await neither.actions.question('bw-x'), undefined);
   });
 
+});
+
+suite('DispatchActions: resolve label conflict (bw-yzwf.5)', () => {
+  test('keeping dispatch-failed over dispatch-submitted removes only dispatch-submitted, and the read-back has exactly one dispatch-* label', async () => {
+    const { backend, ui, actions } = make(bead('bw-both', { status: 'in_progress', labels: ['dispatch-failed', 'dispatch-submitted'] }));
+    ui.keep = 'dispatch-failed';
+    assert.deepStrictEqual(await actions.resolveLabelConflict('bw-both'), { resolved: true });
+    assert.deepStrictEqual(backend.writes, ['remove dispatch-submitted']);
+    assert.deepStrictEqual(backend.issue.labels, ['dispatch-failed']);
+  });
+
+  test('a re-read showing at most one dispatch-* label writes nothing and says the conflict is already resolved', async () => {
+    const { backend, actions } = make(bead('bw-one', { status: 'in_progress', labels: ['dispatch-failed'] }));
+    const r = await actions.resolveLabelConflict('bw-one');
+    assert.deepStrictEqual(r, {
+      resolved: false,
+      reason: 'already-resolved',
+      message: 'bw-one carries 1 dispatch-* label; the conflict is already resolved',
+    });
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('cancelling the pick writes nothing', async () => {
+    const { backend, ui, actions } = make(bead('bw-both', { status: 'in_progress', labels: ['dispatch-failed', 'dispatch-submitted'] }));
+    ui.keep = undefined;
+    const r = await actions.resolveLabelConflict('bw-both');
+    assert.deepStrictEqual(r, { resolved: false, reason: 'cancelled', message: 'Resolve label conflict cancelled' });
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('a resolve whose removals do not leave exactly the kept label on read-back is an error, not success', async () => {
+    const { backend, ui, actions } = make(bead('bw-both', { status: 'in_progress', labels: ['dispatch-failed', 'dispatch-submitted'] }));
+    ui.keep = 'dispatch-failed';
+    backend.ignore = 'label';
+    await assert.rejects(actions.resolveLabelConflict('bw-both'), /read back/);
+  });
 });
 
 suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {

@@ -1,4 +1,6 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import { CapacityReading } from '../../../dispatch/capacity';
 import { DispatchPrefs, NeedsYouEntry, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { GroupNode, newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, statusBarState } from '../../../views/needsYouModel';
@@ -19,6 +21,9 @@ const READING = (over: Partial<CapacityReading> = {}): CapacityReading => ({
   sessionId: 'probe-1',
   ...over,
 });
+
+// out/test/suite/views -> repo root
+const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../package.json'), 'utf8'));
 
 suite('needsYouNodes', () => {
   test('the groups hold exactly the model needs-you list, each entry once, in the model order', () => {
@@ -321,6 +326,23 @@ suite('needsYouNodes: the reconcile offer and label conflicts (bw-rzuv.3)', () =
     assert.ok(g && g.kind === 'group');
     assert.deepStrictEqual(g.children.map((c) => [c.id, c.contextValue]), [['bw-both', 'needsyou.label-conflict']]);
     assert.match(g.children[0].tooltip, /dispatch-failed, dispatch-needs-merge/);
+  });
+
+  test('the hint names Resolve Label Conflict, not "open it and remove the wrong one" (bw-yzwf.5)', () => {
+    const g = needsYouNodes(m()).find((n) => n.kind === 'group' && n.needsYouKind === 'label-conflict');
+    assert.ok(g && g.kind === 'group');
+    assert.match(g.children[0].tooltip, /Resolve Label Conflict/);
+    assert.ok(!/open it and remove the wrong one/.test(g.children[0].tooltip));
+  });
+
+  test("the label-conflict row's contextValue matches package.json's inline menu entry (bw-yzwf.5)", () => {
+    const g = needsYouNodes(m()).find((n) => n.kind === 'group' && n.needsYouKind === 'label-conflict');
+    assert.ok(g && g.kind === 'group');
+    const contextValue = g.children[0].contextValue;
+    const inlineEntries = (manifest.contributes.menus['view/item/context'] as { command: string; when: string; group: string }[]).filter(
+      (entry) => entry.when.includes(`viewItem == ${contextValue}`) && entry.group.startsWith('inline'),
+    );
+    assert.deepStrictEqual(inlineEntries.map((entry) => entry.command), ['beadweaver.resolveLabelConflict']);
   });
 
   test('both kinds count in the badge', () => {

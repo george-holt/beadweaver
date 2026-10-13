@@ -41,7 +41,7 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: 'charts.yellow' },
   'gate-label': { label: 'Gated', hint: 'Carries a gate label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
-  'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: open it and remove the wrong one', icon: 'warning', color: 'charts.orange' },
+  'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: Resolve Label Conflict… keeps the one you choose and removes the rest', icon: 'warning', color: 'charts.orange' },
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work. */

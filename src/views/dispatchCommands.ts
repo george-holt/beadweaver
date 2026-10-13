@@ -1,5 +1,18 @@
 import * as vscode from 'vscode';
 import { DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
+import {
+  LABEL_CLEANUP_PENDING,
+  LABEL_FAILED,
+  LABEL_HUMAN,
+  LABEL_MERGING,
+  LABEL_NEEDS_INPUT,
+  LABEL_NEEDS_MERGE,
+  LABEL_QUEUED,
+  LABEL_RETRYING,
+  LABEL_RUNNING,
+  LABEL_SUBMITTED,
+  LABEL_VERIFYING,
+} from '../dispatch/conventions';
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
 import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
@@ -107,6 +120,21 @@ const sendBackRequest = (id: string): TextRequest => ({
   body: 'Describe the change. The session resumes in the same worktree and is verified again when it exits.',
   hint: 'Your instructions resume the same session.',
 });
+
+/** What each `dispatch-*` label means, for Resolve Label Conflict…'s quick pick (bw-yzwf.5; conventions.ts has the full story per label). */
+const LABEL_CONFLICT_MEANING: Record<string, string> = {
+  [LABEL_RUNNING]: 'a session is running (or its terminal is lost)',
+  [LABEL_VERIFYING]: 'the session has ended; its checks are running',
+  [LABEL_NEEDS_INPUT]: 'the session stopped to ask a question',
+  [LABEL_FAILED]: 'the session ended without finishing',
+  [LABEL_NEEDS_MERGE]: 'finished and verified, waiting on a human to merge',
+  [LABEL_HUMAN]: 'handed to a human to finish',
+  [LABEL_SUBMITTED]: 'a manual session handed it to the system; verify starts at once',
+  [LABEL_QUEUED]: 'slung, waiting for a session slot',
+  [LABEL_RETRYING]: 'a check failed; the failure went back to its session',
+  [LABEL_MERGING]: 'in the merge queue',
+  [LABEL_CLEANUP_PENDING]: 'merged, but its worktree or branch is still there',
+};
 
 export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[] {
   const { store, actions } = deps;
@@ -508,12 +536,29 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         void vscode.window.showErrorMessage(`Could not change the ranking mode: ${(err as Error).message}`);
       }
     }),
+    reg('resolveLabelConflict', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'show', 'Resolve the label conflict on which bead?');
+      if (id) {
+        await run('Not resolved:', id, async () => {
+          const r = await actions.resolveLabelConflict(id);
+          return r.resolved ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
     reg('refreshDispatch', () => deps.refresh()),
   ];
 }
 
 /** The Set aside… prompts, as VS Code dialogs: the human must pick later or never wanted. */
 export const vscodeActionsUi = {
+  /** Resolve Label Conflict…: a QuickPick of the bead's own dispatch-* labels, each described by what it means. */
+  async pickLabelToKeep(beadId: string, labels: readonly string[]): Promise<string | undefined> {
+    const chosen = await vscode.window.showQuickPick(
+      labels.map((l) => ({ label: l, description: LABEL_CONFLICT_MEANING[l] })),
+      { title: `Resolve label conflict: ${beadId}`, placeHolder: 'Which label is correct? The others are removed', ignoreFocusOut: true },
+    );
+    return chosen?.label;
+  },
   async chooseSetAside(beadId: string): Promise<SetAsideChoice | undefined> {
     const pickedKind = await vscode.window.showQuickPick(
       [

@@ -56,7 +56,16 @@ export type SetAsideChoice = { kind: 'later'; until?: string } | { kind: 'never'
 export interface ActionsUi {
   /** The Set aside… choice, which must be made: undefined when the prompt was cancelled. */
   chooseSetAside(beadId: string): Promise<SetAsideChoice | undefined>;
+  /**
+   * Resolve Label Conflict…: which of `labels` (every `dispatch-*` label the bead currently
+   * carries) to keep; undefined when the pick was cancelled. Optional so a fixture exercising
+   * none of the other verbs need not implement it.
+   */
+  pickLabelToKeep?(beadId: string, labels: readonly string[]): Promise<string | undefined>;
 }
+
+/** Resolve Label Conflict…'s outcome: `already-resolved` means the re-read found at most one `dispatch-*` label, so nothing was written or asked. */
+export type ResolveLabelConflictResult = { resolved: true } | { resolved: false; reason: 'already-resolved' | 'cancelled'; message: string };
 
 export interface ActionsDeps {
   launcher: ActionsLauncher;
@@ -395,6 +404,47 @@ export class DispatchActions {
     }
     await this.stamp(id, 'set-aside', prompted);
     return { setAside: true, kind: choice.kind };
+  }
+
+  /**
+   * Resolve Label Conflict… (bw-yzwf.5): a bead should carry exactly one `dispatch-*` label; more
+   * than one is a bug elsewhere (bw-yyag) surfaced in Needs You's "Label conflict" row. Re-reads
+   * first and stops with `already-resolved` if the conflict is already gone (no write, no prompt).
+   * Otherwise asks which label to keep and removes every other one; a cancelled pick writes
+   * nothing. Reads back and throws if the result is not exactly the kept label.
+   */
+  async resolveLabelConflict(id: string): Promise<ResolveLabelConflictResult> {
+    const { backend, ui } = this.deps;
+    const prompted = this.promptedNow(id);
+    const before = await backend.show(id);
+    const labels = (before.labels ?? []).filter(isDispatchLabel);
+    if (labels.length <= 1) {
+      return {
+        resolved: false,
+        reason: 'already-resolved',
+        message: `${id} carries ${labels.length} dispatch-* label${labels.length === 1 ? '' : 's'}; the conflict is already resolved`,
+      };
+    }
+    const keep = await ui.pickLabelToKeep?.(id, labels);
+    if (keep === undefined) {
+      return { resolved: false, reason: 'cancelled', message: 'Resolve label conflict cancelled' };
+    }
+    for (const label of labels) {
+      if (label !== keep) {
+        await backend.removeLabel(id, label);
+      }
+    }
+    this.deps.refresh();
+    const after = (await backend.show(id)).labels ?? [];
+    const afterDispatch = after.filter(isDispatchLabel);
+    if (afterDispatch.length !== 1 || afterDispatch[0] !== keep) {
+      throw new BackendError(
+        'bad-output',
+        `${id} has ${afterDispatch.length} dispatch-* label${afterDispatch.length === 1 ? '' : 's'} when read back after resolving its label conflict, not exactly ${keep}`,
+      );
+    }
+    await this.stamp(id, 'resolve-label-conflict', prompted);
+    return { resolved: true };
   }
 
   /**
