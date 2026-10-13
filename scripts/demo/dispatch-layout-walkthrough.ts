@@ -198,7 +198,10 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     lines.push('## Summary', '', failed.length === 0 ? 'Every check held in the live window, except the known defects listed above (each filed as its own bead).' : `${failed.length} check(s) FAILED in the live window:`, '');
     for (const f of failed) lines.push(`- ${f}`);
     fs.writeFileSync(path.join(OUT, 'walkthrough.md'), lines.join('\n') + '\n');
-    if (failed.length) console.log(`DEMO CHECKS FAILED:\n${failed.map((f) => `  - ${f}`).join('\n')}`);
+    if (failed.length) {
+      console.log(`DEMO CHECKS FAILED:\n${failed.map((f) => `  - ${f}`).join('\n')}`);
+      throw new Error(`${failed.length} check(s) FAILED in the live window:\n  - ${failed.join('\n  - ')}`);
+    }
   });
 
   test('walkthrough', async function () {
