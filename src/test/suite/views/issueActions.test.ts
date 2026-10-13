@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, BdRunner } from '../../../backend/bdBackend';
-import { BackendError, CreateIssueInput, Dependent, Issue } from '../../../backend/types';
+import { BackendError, CreateIssueInput, Dependent, Issue, TextField } from '../../../backend/types';
 import { collectCreateIssueInput, CreateIssuePrompts, IssueActions, IssueActionsBackend, IssueActionsUi, isLifecycleLabel, isValidNewLabel } from '../../../views/issueActions';
 import { DISPATCH_LABELS, LABEL_DRAFT } from '../../../dispatch/conventions';
 
@@ -91,6 +91,12 @@ class FakeBackend implements IssueActionsBackend {
   async delete(id: string): Promise<void> {
     this.calls.push(`delete ${id}`);
     if (this.fail?.op === 'delete') {
+      throw this.fail.error;
+    }
+  }
+  async updateText(id: string, field: TextField, value: string): Promise<void> {
+    this.calls.push(`updateText ${id} ${field} ${value}`);
+    if (this.fail?.op === 'updateText') {
       throw this.fail.error;
     }
   }

@@ -4,14 +4,26 @@
  * is the thin vscode wiring (prompts, quick picks) that calls into this.
  */
 
-import { CreateIssueInput, Issue, IssueBackend } from '../backend/types';
+import { CreateIssueInput, Issue, IssueBackend, TextField } from '../backend/types';
 import { LABEL_DRAFT, isDispatchLabel } from '../dispatch/conventions';
 import { messageFor } from './issuesTree';
 import { claudeSessionOf } from './issuesListModel';
 
 export type IssueActionsBackend = Pick<
   IssueBackend,
-  'create' | 'setStatus' | 'setPriority' | 'close' | 'undefer' | 'addLabel' | 'removeLabel' | 'setParent' | 'addDependency' | 'removeDependency' | 'dependents' | 'delete'
+  | 'create'
+  | 'setStatus'
+  | 'setPriority'
+  | 'close'
+  | 'undefer'
+  | 'addLabel'
+  | 'removeLabel'
+  | 'setParent'
+  | 'addDependency'
+  | 'removeDependency'
+  | 'dependents'
+  | 'delete'
+  | 'updateText'
 >;
 
 /** A label the dispatch lifecycle owns (`dispatch-*`, plus `draft`): package.json's and docs/design/conventions.md's "managed by Beadweaver" set. */
@@ -163,6 +175,16 @@ export class IssueActions {
     }
     this.deps.refresh();
     return { ok: true };
+  }
+
+  /**
+   * Saves one free-text field (bw-yzwf.3: the editor-tab document surface over `description`,
+   * `acceptanceCriteria`, `design` and `notes`). The live-session confirm is the same guard every
+   * other write goes through (`write`); a stale-value conflict (the stored value changed since the
+   * caller read it) is the caller's to detect — this only runs the write itself.
+   */
+  updateText(issue: Issue, field: TextField, value: string, label: string = field): Promise<WriteResult> {
+    return this.write(issue, `Save ${issue.id}'s ${label}`, () => this.deps.backend.updateText(issue.id, field, value));
   }
 
   /** Undefer: only a `deferred` bead qualifies — it is the icebox exit the Set aside… prompt promises. */

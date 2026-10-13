@@ -23,6 +23,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | Demo of the user-visible result (epic rule) *(built: [docs/demos/beads-ui](../demos/beads-ui/walkthrough.md), `npm run demo:beads-ui`)* | `bw-1vx.7` | 1vx.3–1vx.6 |
 | Set Parent…, Add Dependency…, Remove Dependency… on an issue *(built)* | `bw-yzwf.6` | 1vx.6 |
 | Delete a bead (Delete Bead...): refused outright, no confirm offered, on a live Claude session or a recorded worktree; otherwise a confirm naming dependents/children and that it cannot be undone, then `IssueBackend.delete` (never `--cascade`) *(built)* | `bw-yzwf.7` | 1vx.6 |
+| Edit Description…/Edit Acceptance Criteria…/Edit Design…/Edit Notes…: each opens the field as its own editor-tab document (a `beadweaver-bead:` `FileSystemProvider`); Ctrl+S saves through `IssueActions.updateText`, refusing a stale save (offers Compare/Overwrite) and asking the same live-session confirm every other write does *(built)* | `bw-yzwf.3` | 1vx.6 |
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.
@@ -41,3 +42,15 @@ parent" to clear, epics first among the rest; Add Dependency… picks a type (`b
 minus `parent-child`, which goes through Set Parent… instead) then the target bead; Remove
 Dependency… picks from the issue's current non-parent dependencies. A bead being made its own
 parent or dependency is refused in `IssueActions`, before bd ever sees it.
+
+Edit Description…/Edit Acceptance Criteria…/Edit Design…/Edit Notes… (bw-yzwf.3, from the Issues
+tree or the palette): `src/views/beadFieldDocs.ts`'s `BeadFieldDocs`, a `FileSystemProvider` under
+`beadweaver-bead:`, one document per (bead, field) so opening the same field twice reuses the same
+editor tab. `readFile` records the stored value it returned as that document's save baseline;
+`writeFile` (Ctrl+S) compares a fresh read against that baseline, and if the stored value changed
+since the document was opened — another session, another agent — the save is refused and offered
+Compare (a diff of stored vs. edited) or Overwrite. The write itself runs through
+`IssueActions.updateText`, so a bead a live Claude session still owns asks the same confirm every
+other write does. See
+[decisions.md](../decisions.md#description-acceptance-criteria-design-and-notes-open-as-editor-tab-documents-2026-10-12-bw-yzwf3)
+for why this is an editor tab and not a form in the bead panel.

@@ -73,6 +73,15 @@ rationale before reversing anything.
 **Applies to.** `src/views/askFormPanel.ts`, `src/views/askFormHtml.ts`, `src/views/askPrompt.ts`, `src/views/textAnswerPanel.ts`.
 **Revisit if.** Claude Code exposes a way for an extension to render a running session's question in its own panel; users want to answer from the notification without opening a tab.
 
+## Description, acceptance criteria, design and notes open as editor-tab documents (2026-10-12, bw-yzwf.3)
+
+**Rule.** Each of a bead's four free-text fields (description, acceptance criteria, design, notes; `title` stays out — single-line, edited elsewhere) opens as its own real text-editor document, backed by a `FileSystemProvider` (`beadweaver-bead:`), not an input box or a form embedded in the bead panel; the bead panel itself never posts a message to the extension host to drive an edit. Ctrl+S is the save path; a save whose stored value changed since the document was opened is refused and offered Compare/Overwrite, and a save on a bead a live Claude session still owns gets the same confirm every other write does (`IssueActions.write`).
+**Why.** Multi-line free text (acceptance criteria, design) needs a real text editor — undo, selection, word wrap, paste — that an input box or a single webview text area doesn't give for free; keeping the bead panel postMessage-free (true until now only because it had nothing to write) means its only trust boundary stays "data from the bead store, nothing it can't verify," instead of adding a second surface that accepts untrusted webview input. User-confirmed 2026-10-12.
+**Rejected.** A text area inside the bead panel's own webview, posting edits back via `postMessage` (breaks the panel's "never posts a message" property, and duplicates the stale-value and live-session guards every other write already has); a single input box per field (no multi-line editing, no diff-on-conflict).
+**Kind.** contract
+**Applies to.** `src/views/beadFieldDocs.ts`, `src/views/beadPanelHtml.ts` (the postMessage-free property it must keep), `src/views/issueActions.ts`, `src/views/issueCommands.ts`.
+**Revisit if.** The bead panel needs a second, different reason to start posting messages; a field needs rich (non-text) editing a text document can't represent.
+
 ## No outcome layer; epics end in a demo and close on a human yes (2026-10-01, bw-c5g)
 
 *Folds two bw-c5g sub-decisions from the same Q&A: dropping jastudy's outcome type, and adopting its demo-and-human-close gate.*

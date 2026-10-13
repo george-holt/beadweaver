@@ -6,6 +6,7 @@
 
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
+import { EditableField } from './beadFieldDocs';
 import { collectCreateIssueInput, CreateIssuePrompts, IssueActions, isLifecycleLabel, isValidNewLabel } from './issueActions';
 import { messageFor } from './issuesTree';
 
@@ -30,6 +31,8 @@ const DEPENDENCY_TYPES = ['blocks', 'tracks', 'related', 'discovered-from', 'unt
 export interface IssueCommandDeps {
   getBackend(): IssueBackend | undefined;
   actions: IssueActions;
+  /** Opens the editor-tab document for one of the issue's free-text fields (bw-yzwf.3). */
+  docs: { open(id: string, field: EditableField): Promise<void> };
 }
 
 /** Real VS Code prompts for Create Issue, wired to `collectCreateIssueInput`. */
@@ -48,7 +51,7 @@ const vscodeCreatePrompts: CreateIssuePrompts = {
 };
 
 export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable[] {
-  const { actions } = deps;
+  const { actions, docs } = deps;
 
   const requireBackend = (): IssueBackend | undefined => {
     const backend = deps.getBackend();
@@ -101,6 +104,19 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
   };
 
   const reg = (id: string, fn: (...args: any[]) => unknown) => vscode.commands.registerCommand(`beadweaver.${id}`, fn);
+
+  /** Edit Description…/Edit Acceptance Criteria…/Edit Design…/Edit Notes…: opens the field's editor-tab document (bw-yzwf.3). */
+  const openField = async (arg: IssueArg | undefined, field: EditableField, placeHolder: string): Promise<void> => {
+    const backend = requireBackend();
+    if (!backend) {
+      return;
+    }
+    const issue = await resolveIssue(arg, backend, placeHolder);
+    if (!issue) {
+      return;
+    }
+    await docs.open(issue.id, field);
+  };
 
   return [
     reg('createIssue', async () => {
@@ -285,6 +301,10 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       }
       reportWriteResult(issue.id, await actions.delete(issue));
     }),
+    reg('editIssueDescription', (arg?: IssueArg) => openField(arg, 'description', 'Edit the description of which issue?')),
+    reg('editAcceptanceCriteria', (arg?: IssueArg) => openField(arg, 'acceptanceCriteria', 'Edit the acceptance criteria of which issue?')),
+    reg('editIssueDesign', (arg?: IssueArg) => openField(arg, 'design', 'Edit the design of which issue?')),
+    reg('editIssueNotes', (arg?: IssueArg) => openField(arg, 'notes', 'Edit the notes of which issue?')),
   ];
 }
 

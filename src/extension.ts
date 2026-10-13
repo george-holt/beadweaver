@@ -60,6 +60,7 @@ import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/bead
 import { idOf, registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
 import { registerIssueCommands, vscodeIssueActionsUi } from './views/issueCommands';
+import { BEAD_FIELD_SCHEME, BeadFieldDocs, vscodeBeadFieldDocsUi } from './views/beadFieldDocs';
 
 /** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
 function rootOf(folder: vscode.WorkspaceFolder): vscode.Uri {
@@ -574,8 +575,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     removeDependency: (id, dependsOnId) => requireRealBackend().removeDependency(id, dependsOnId),
     dependents: (id) => requireRealBackend().dependents(id),
     delete: (id) => requireRealBackend().delete(id),
+    updateText: (id, field, value) => requireRealBackend().updateText(id, field, value),
   };
   const issueActions = new IssueActions({ backend: issueActionsBackend, ui: vscodeIssueActionsUi, refresh });
+  // Description/acceptance criteria/design/notes as editor-tab documents (bw-yzwf.3).
+  const beadFieldDocs = new BeadFieldDocs({ show: (id) => requireRealBackend().show(id) }, issueActions, vscodeBeadFieldDocsUi);
   // Merge watcher: each snapshot change (the .beads watcher and the safety poll both feed it) checks held beads' branches against main.
   const mergeWatch = new MergeWatch(
     getBackend,
@@ -838,7 +842,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       spotlight: (request) => openDispatch().spotlight(request),
     }),
     sessionOutputs,
-    ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions }),
+    vscode.workspace.registerFileSystemProvider(BEAD_FIELD_SCHEME, beadFieldDocs),
+    ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions, docs: beadFieldDocs }),
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(rebind),
     vscode.workspace.onDidChangeConfiguration((e) => {
