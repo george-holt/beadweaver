@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import { CapacityReading } from '../../../dispatch/capacity';
 import { DispatchPrefs, NeedsYouEntry, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { GroupNode, newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, statusBarState } from '../../../views/needsYouModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
@@ -6,6 +7,18 @@ import { PendingAsk } from '../../../dispatch/permissionBroker';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
+const modelWithCapacity = (capacity: CapacityReading | undefined, prefsOver: Partial<DispatchPrefs> = {}) =>
+  deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity }, { ...PREFS, ...prefsOver });
+
+/** A window whose reset is `remainingMs` away, out of a `durationMs` rolling window (bw-hjrn.2). */
+const windowReading = (utilization: number, remainingMs: number): CapacityReading['window'] => ({ utilization, resetsAt: new Date(NOW + remainingMs).toISOString() });
+const READING = (over: Partial<CapacityReading> = {}): CapacityReading => ({
+  window: windowReading(46, 2.5 * 60 * 60 * 1000), // half the 5h window elapsed
+  week: windowReading(62, 3.5 * 24 * 60 * 60 * 1000),
+  observedAt: new Date(NOW).toISOString(),
+  sessionId: 'probe-1',
+  ...over,
+});
 
 suite('needsYouNodes', () => {
   test('the groups hold exactly the model needs-you list, each entry once, in the model order', () => {
@@ -61,23 +74,43 @@ suite('needsYouBadge', () => {
 });
 
 suite('statusBarState', () => {
-  test('text is "$(pulse) slots/cap · n held · n need you", derived from the ledger', () => {
-    const m = model();
-    const held = m.ledger.byState['session-lost'] + m.ledger.byState['needs-input'] + m.ledger.byState.failed + m.ledger.byState['awaiting-merge'] + m.ledger.byState.yours;
-    const s = statusBarState(m);
-    assert.strictEqual(s.text, `$(pulse) ${m.ledger.slotsUsed}/${m.ledger.cap} · ${held} held · ${m.needsYou.length} need you`);
+  test('text is "$(pulse) Window n% · Week n% · n need you", from the snapshot\'s capacity reading (bw-hjrn.2)', () => {
+    const m = modelWithCapacity(READING());
+    const s = statusBarState(m, 0, NOW);
+    assert.strictEqual(s.text, `$(pulse) Window 46% · Week 62% · ${m.needsYou.length} need you`);
   });
 
-  test('warns when slots are idle while eligible work waits', () => {
-    const m = model();
-    assert.ok(m.ledger.free > 0 && m.queue.length > 0);
-    assert.strictEqual(statusBarState(m).warning, true);
+  test('with no reading, the percentages read as "—" instead of "0%"', () => {
+    const m = modelWithCapacity(undefined);
+    const s = statusBarState(m, 0, NOW);
+    assert.strictEqual(s.text, `$(pulse) Window — · Week — · ${m.needsYou.length} need you`);
+    assert.match(s.tooltip, /no capacity reading yet/);
+    assert.strictEqual(s.warning, false);
   });
 
-  test('no warning when every slot is used, or when nothing is eligible', () => {
-    assert.strictEqual(statusBarState(model({ cap: 2 })).warning, false); // bw-run + bw-lost fill both slots
-    const idle = deriveDispatch({ issues: [bead('bw-a', { acceptanceCriteria: '' })], liveSessions: new Set(), now: NOW }, PREFS);
-    assert.strictEqual(statusBarState(idle).warning, false);
+  test('warns when the window is projected to go unused at this pace while ready work waits', () => {
+    // 46% used at the window's halfway point projects to 92%: still short of (100 - threshold), so it warns.
+    const m = modelWithCapacity(READING());
+    assert.ok(m.ledger.byState.ready > 0, 'the fixture exercises ready work');
+    const s = statusBarState(m, 0, NOW);
+    assert.strictEqual(s.warning, true);
+    assert.match(s.tooltip, /projected to go unused.*\(estimated\)/);
+  });
+
+  test('no warning once the window is projected to fill (projection clamped to 100, within the threshold)', () => {
+    const full = READING({ window: windowReading(96, 2.5 * 60 * 60 * 1000) }); // 96/0.5 clamps to 100
+    const s = statusBarState(modelWithCapacity(full), 0, NOW);
+    assert.strictEqual(s.warning, false);
+  });
+
+  test('no warning when nothing is ready, even if the window will go unused', () => {
+    const idle = deriveDispatch({ issues: [bead('bw-a', { acceptanceCriteria: '' })], liveSessions: new Set(), now: NOW, capacity: READING() }, PREFS);
+    assert.strictEqual(idle.ledger.byState.ready, 0);
+    assert.strictEqual(statusBarState(idle, 0, NOW).warning, false);
+  });
+
+  test('no warning with no capacity reading at all', () => {
+    assert.strictEqual(statusBarState(modelWithCapacity(undefined), 0, NOW).warning, false);
   });
 });
 
@@ -148,8 +181,11 @@ suite('needsYouNodes: v2 states (bw-dafz)', () => {
     assert.strictEqual(newNeedsYou([], m.needsYou, parseNotifyOn(undefined)).length, 0);
   });
 
-  test('the status bar counts a retrying bead as using a slot and a queued or merging one as held by the system', () => {
-    assert.match(statusBarState(m).text, /^\$\(pulse\) 1\/3 · 0 held · 1 need you$/);
+  test('a retrying bead uses a slot; a queued or merging one does not (the ledger the status bar itself derives from)', () => {
+    assert.strictEqual(m.ledger.slotsUsed, 1);
+    assert.strictEqual(m.ledger.byState.retrying, 1);
+    assert.strictEqual(m.ledger.byState.queued, 1);
+    assert.strictEqual(m.ledger.byState.merging, 1);
   });
 });
 

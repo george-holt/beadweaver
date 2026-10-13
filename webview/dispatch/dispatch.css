@@ -1435,6 +1435,79 @@ main.graph {
   display: none;
 }
 
+/* Capacity mini-meters (bw-hjrn.2, rev-4 §6 UI): 128px each, a label/value row above a 6px bar. */
+
+.capacity-meters {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.capacity-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 128px;
+}
+
+.capacity-meter-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+.capacity-meter-label {
+  color: var(--mut);
+}
+
+.capacity-meter-value {
+  font-weight: var(--fw-semibold);
+}
+
+.capacity-meter-bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.capacity-meter-used {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--blue);
+}
+
+/* Projected-by-reset, at the current burn rate (always an estimate: rev-4 §6 UI). */
+.capacity-meter-projected {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--blue) 35%, var(--surface));
+}
+
+.capacity-meter-reserve {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  border-left: 2px solid var(--mut);
+  background: var(--bg);
+}
+
+/* Week only: where the elapsed fraction of the period sits, overhanging the 6px bar by 1px top and bottom. */
+.capacity-meter-pace {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: var(--fg);
+}
+
 .count-chip {
   display: inline-flex;
   align-items: center;

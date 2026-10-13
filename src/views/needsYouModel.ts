@@ -6,9 +6,11 @@
  */
 
 import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind } from '../dispatch/model/dispatch';
+import { CapacityWindow } from '../dispatch/capacity';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { askSubject } from './askPrompt';
 import { BeadNode, Icon } from './dispatchTreeModel';
+import { WINDOW_DURATION_MS, projectedUtilization } from './dispatchPanelModel';
 
 export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'session-lost',
@@ -169,23 +171,46 @@ export const needsYouBadge = (model: DispatchModel, asking = 0): number => model
 export interface StatusBarState {
   text: string;
   tooltip: string;
-  /** Slots are idle while eligible work waits. */
+  /** The window will go unused at this pace while ready work waits (bw-hjrn.2). */
   warning: boolean;
 }
 
-/** `$(pulse) n/cap · n held · n need you`; "held" is the hatched states: held, but not in a live session (§4.1). Pending asks count as needing you, and are named in words: `(n asking)`. */
-export function statusBarState(model: DispatchModel, asking = 0): StatusBarState {
-  const { ledger } = model;
-  const s = ledger.byState;
-  const held = s['session-lost'] + s['needs-input'] + s.failed + s['awaiting-merge'] + s.yours;
-  const waiting = model.queue.length;
-  const warning = ledger.free > 0 && waiting > 0;
+/**
+ * A window is judged to be going unused once its projected utilization at reset falls this far short of 100%;
+ * a few points below full avoids flapping the warning for noise around an essentially-full window. A single
+ * UI tuning value (`.claude/kit/DECISIONS.md`'s "never a decision" list), not a setting -- bw-hjrn.5's budget
+ * rule may replace it with something the dispatcher itself acts on.
+ */
+const UNUSED_WARNING_THRESHOLD_PCT = 5;
+
+/** "46%", or "—" with no reading for this window yet (AC: no reading never reads as 0%). */
+function pct(w: CapacityWindow | undefined): string {
+  return w ? `${Math.round(Math.max(0, Math.min(100, w.utilization)))}%` : '—';
+}
+
+/**
+ * `$(pulse) Window n% · Week n% · n need you` (bw-hjrn.2, rev-4 §6 UI), from `model.capacity` (bw-hjrn.1)
+ * alone; `now` is injectable for tests, defaulting to the real clock since this is read at render time, not
+ * carried on the model. The warning background (rev-4 §6: "when the window will go unused while ready work
+ * waits") projects the window's own reading to its reset at the current burn rate -- always an estimate, since
+ * there is no sampled history to extrapolate from, so the tooltip names it as such. Pending asks count as
+ * needing you, and are named in words: `(n asking)`.
+ */
+export function statusBarState(model: DispatchModel, asking = 0, now: number = Date.now()): StatusBarState {
+  const { ledger, capacity } = model;
   const need = model.needsYou.length + asking;
   const asks = asking > 0 ? ` (${asking} asking)` : '';
+  const ready = ledger.byState.ready;
+  const windowProjected = capacity?.window ? projectedUtilization(capacity.window, WINDOW_DURATION_MS, now) : undefined;
+  const warning = windowProjected !== undefined && windowProjected <= 100 - UNUSED_WARNING_THRESHOLD_PCT && ready > 0;
+  const windowText = pct(capacity?.window);
+  const weekText = pct(capacity?.week);
   return {
-    text: `$(pulse) ${ledger.slotsUsed}/${ledger.cap} · ${held} held · ${need} need you${asks}`,
-    tooltip: `${ledger.slotsUsed} of ${ledger.cap} slots in use, ${held} held without a live session, ${need} need you${asks}.${
-      warning ? ` ${ledger.free} slot${ledger.free === 1 ? ' is' : 's are'} idle while ${waiting} eligible bead${waiting === 1 ? ' waits' : 's wait'}.` : ''
+    text: `$(pulse) Window ${windowText} · Week ${weekText} · ${need} need you${asks}`,
+    tooltip: `Window ${windowText} and week ${weekText} utilization${capacity ? '' : ' (no capacity reading yet)'}, ${need} need you${asks}.${
+      warning
+        ? ` About ${Math.round(100 - (windowProjected ?? 100))}% of this window's capacity is projected to go unused at this pace (estimated) while ${ready} ready bead${ready === 1 ? '' : 's'} wait${ready === 1 ? 's' : ''}.`
+        : ''
     }`,
     warning,
   };

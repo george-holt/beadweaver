@@ -7,8 +7,9 @@
  */
 
 import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group } from '../dispatch/model/dispatch';
+import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
 import { VERB_TABLE, verbOffered } from './beadContext';
-import { LanesView, buildLanesView } from './dispatchGraphModel';
+import { LanesView, buildLanesView, formatDuration } from './dispatchGraphModel';
 
 /**
  * The held states with no live session: the handoff's "in flight, no session" (§4.1). Also the
@@ -336,6 +337,8 @@ export interface DispatchView {
   stateBar: StateBarSegment[];
   /** The Sessions n/limit count chip (and the sidebar strip's count). */
   sessions: { used: number; limit: number };
+  /** The ledger row's two capacity mini-meters, window then week (bw-hjrn.2, rev-4 §6 UI). */
+  capacityMeters: MiniMeter[];
   epics: EpicRow[];
   epicMap: EpicCard[];
   /** The epic the cockpit is focused on (the store's `focusEpicId`), if it is still an open epic. */
@@ -372,9 +375,105 @@ export interface SpotlightRequest {
   group?: Group;
 }
 
+/**
+ * The ledger's two capacity mini-meters (bw-hjrn.2, rev-4 §6 UI): window (5-hour rolling) and week (7-day
+ * rolling), 128px each, from `model.capacity` (bw-hjrn.1) alone -- no new backend reads, no dispatcher change.
+ */
+export const WINDOW_DURATION_MS = 5 * 60 * 60 * 1000;
+export const WEEK_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * README §6 "Reserve defaults (recommended)": 15% of each window, a 10% weekly floor. Hardcoded here, not a
+ * setting: there is no reserve the dispatcher itself enforces yet (that is bw-hjrn.5, the budget rule), so
+ * these only shade the meter, matching the recommended defaults until a real setting replaces them.
+ */
+export const WINDOW_RESERVE_PCT = 15;
+export const WEEK_RESERVE_PCT = 10;
+
+/**
+ * The fraction of `durationMs` already elapsed, inferred from `resetsAt` alone: the SDK's experimental usage
+ * probe (capacity.ts) reports only the reset time and the current utilization, not when the rolling window
+ * itself opened, so a fixed-length window is assumed. 0 right after it opens, 1 at (or past) `resetsAt`. An
+ * unparsable `resetsAt` returns 1 (treat it as fully elapsed, so the projection below falls back to `used`).
+ */
+function elapsedFraction(resetsAt: string, durationMs: number, now: number): number {
+  const resetMs = Date.parse(resetsAt);
+  if (!Number.isFinite(resetMs)) {
+    return 1;
+  }
+  return Math.min(1, Math.max(0, (durationMs - (resetMs - now)) / durationMs));
+}
+
+/**
+ * The utilization a window is on pace to reach by its own reset, assuming the burn rate since it opened holds
+ * steady: one reading is all there is (no sampled history), so this is a linear extrapolation, always labelled
+ * "estimated" where it is shown. Never below what is already used, never above 100; a window at its very start
+ * (elapsed ~0) projects to its own `utilization` rather than spiking on a near-zero divisor.
+ */
+export function projectedUtilization(w: CapacityWindow, durationMs: number, now: number): number {
+  const used = Math.max(0, Math.min(100, w.utilization));
+  const frac = elapsedFraction(w.resetsAt, durationMs, now);
+  if (frac <= 0) {
+    return used;
+  }
+  return Math.min(100, Math.max(used, used / frac));
+}
+
+/** One 128px mini-meter (rev-4 §6 UI): label/value row above a 6px bar. `hasReading` false means the snapshot
+ * carries no capacity reading for this window yet (AC: "with no reading the meters say so instead of showing
+ * zero") -- every percentage is then 0 and unused, since the page must not draw a bar implying 0% used. */
+export interface MiniMeter {
+  label: string;
+  value: string;
+  hasReading: boolean;
+  usedPct: number;
+  projectedPct: number;
+  reservePct: number;
+  /** Week only (rev-4 §6 UI: "pace tick, week only"): where the elapsed fraction of the period sits, 0-100. */
+  paceTickPct?: number;
+  tooltip: string;
+}
+
+function miniMeter(label: string, w: CapacityWindow | undefined, durationMs: number, reservePct: number, withPace: boolean, observedAt: string | undefined, now: number): MiniMeter {
+  if (!w) {
+    return {
+      label,
+      value: 'No reading',
+      hasReading: false,
+      usedPct: 0,
+      projectedPct: 0,
+      reservePct: 0,
+      tooltip: `${label}: no capacity reading yet. One appears once a dispatched session makes its first API call.`,
+    };
+  }
+  const used = Math.max(0, Math.min(100, w.utilization));
+  const projected = projectedUtilization(w, durationMs, now);
+  const resetIn = formatDuration(Math.max(0, Date.parse(w.resetsAt) - now));
+  const asOf = observedAt !== undefined && Number.isFinite(Date.parse(observedAt)) ? `${formatDuration(Math.max(0, now - Date.parse(observedAt)))} ago` : 'unknown';
+  const paceTickPct = withPace ? Math.round(elapsedFraction(w.resetsAt, durationMs, now) * 100) : undefined;
+  return {
+    label,
+    value: `${Math.round(used)}%`,
+    hasReading: true,
+    usedPct: used,
+    projectedPct: projected,
+    reservePct,
+    ...(paceTickPct !== undefined ? { paceTickPct } : {}),
+    tooltip: `${label}: ${Math.round(used)}% used, projected ${Math.round(projected)}% by reset in ${resetIn} (estimated), ${reservePct}% reserved. As of ${asOf}.`,
+  };
+}
+
+/** The ledger row's two meters, in order: window then week (rev-4 §6 UI). */
+export function buildCapacityMeters(capacity: CapacityReading | undefined, now: number): MiniMeter[] {
+  return [
+    miniMeter('Window', capacity?.window, WINDOW_DURATION_MS, WINDOW_RESERVE_PCT, false, capacity?.observedAt, now),
+    miniMeter('Week', capacity?.week, WEEK_DURATION_MS, WEEK_RESERVE_PCT, true, capacity?.observedAt, now),
+  ];
+}
+
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-export function buildDispatchView(model: DispatchModel, selectedId: string | undefined, focusEpicId?: string): DispatchView {
+export function buildDispatchView(model: DispatchModel, selectedId: string | undefined, focusEpicId?: string, now: number = Date.now()): DispatchView {
   const { ledger } = model;
   const items = new Map(model.items.map((i) => [i.id, i]));
   const waiting = model.items.filter((i) => i.state === 'waiting');
@@ -445,6 +544,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     held,
     stateBar: STATE_BAR_GROUPS.map((c) => ({ ...c, count: model.items.filter((i) => i.group === c.group).length })),
     sessions: { used: ledger.slotsUsed, limit: ledger.cap },
+    capacityMeters: buildCapacityMeters(model.capacity, now),
     epics,
     epicMap: epicCards(model, epics),
     focusEpicId: focus,

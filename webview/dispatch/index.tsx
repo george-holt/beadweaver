@@ -146,6 +146,7 @@ function App() {
       <header class="top">
         <LedgerRow
           stateBar={view.stateBar}
+          capacityMeters={view.capacityMeters}
           sessions={view.sessions}
           canSling={view.planner.candidates.length > 0}
           pinned={pinned}

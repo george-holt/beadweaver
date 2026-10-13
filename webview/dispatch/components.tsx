@@ -8,6 +8,7 @@ import type {
   EpicFilter,
   EpicLink,
   EpicRow,
+  MiniMeter,
   PeekRef,
 } from '../../src/views/dispatchPanelModel';
 import type { Attention, Group } from '../../src/dispatch/model/dispatch';
@@ -23,12 +24,37 @@ type Select = (id: string) => void;
 const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
 
 /**
+ * One 128px capacity mini-meter (bw-hjrn.2, rev-4 §6 UI): label and value above a 6px bar -- used (blue), then
+ * projected (a 35%-blue tint), then the reserve zone (a muted left border); the week meter also gets a pace
+ * tick. The value is always visible without hover (the non-hover channel); the tooltip adds the projection,
+ * reserve and as-of time, which `meter.tooltip` also carries as text for screen readers.
+ */
+function CapacityMeter({ meter }: { meter: MiniMeter }) {
+  return (
+    <span class="capacity-meter" title={meter.tooltip}>
+      <span class="capacity-meter-head">
+        <span class="capacity-meter-label">{meter.label}</span>
+        <span class="capacity-meter-value">{meter.value}</span>
+      </span>
+      <span class="capacity-meter-bar" aria-hidden="true">
+        <span class="capacity-meter-used" style={{ width: `${meter.usedPct}%` }} />
+        <span class="capacity-meter-projected" style={{ left: `${meter.usedPct}%`, width: `${Math.max(0, meter.projectedPct - meter.usedPct)}%` }} />
+        <span class="capacity-meter-reserve" style={{ width: `${meter.reservePct}%` }} />
+        {meter.paceTickPct !== undefined && <span class="capacity-meter-pace" style={{ left: `${meter.paceTickPct}%` }} />}
+      </span>
+      <span class="sr-only">{meter.tooltip}</span>
+    </span>
+  );
+}
+
+/**
  * The ledger row (rev-4 §2): the one 7-state bar (`StateBar`, bw-reme.3) drawn at each segment's attention level
- * with its count, the Sessions n/limit count, and the Sling... button. Replaces the dispatch bar, slot strip,
- * held strip and the seven standalone legend chips.
+ * with its count, the two capacity mini-meters (bw-hjrn.2), the Sessions n/limit count, and the Sling...
+ * button. Replaces the dispatch bar, slot strip, held strip and the seven standalone legend chips.
  */
 export function LedgerRow({
   stateBar,
+  capacityMeters,
   sessions,
   canSling,
   pinned,
@@ -41,6 +67,7 @@ export function LedgerRow({
   onGoTo,
 }: {
   stateBar: DispatchView['stateBar'];
+  capacityMeters: DispatchView['capacityMeters'];
   sessions: DispatchView['sessions'];
   canSling: boolean;
   /** The pinned state group, and the group currently shown (a hovered segment overrides the pinned one). */
@@ -63,6 +90,11 @@ export function LedgerRow({
         </button>
       )}
       <span class="spacer" />
+      <span class="capacity-meters">
+        {capacityMeters.map((m) => (
+          <CapacityMeter key={m.label} meter={m} />
+        ))}
+      </span>
       <span class="count-chip" title={`${sessions.used} of ${sessions.limit} sessions in use`}>
         <span class="codicon codicon-server-process" aria-hidden="true" />
         <span>Sessions</span>

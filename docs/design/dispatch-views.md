@@ -290,7 +290,7 @@ above every other group, because a live session is blocked on it:
   nothing**; the entry remains. Opening the same ask again reveals its tab. The tab closes by itself when the ask stops
   pending (answered or denied elsewhere, session gone). Permission asks use the same kind of tab (above).
 - **Counts:** the Needs You badge and the status bar count pending asks with the other needs-you entries; the status bar names
-  them in words: `$(pulse) 1/3 · 0 held · 2 need you (1 asking)`.
+  them in words: `$(pulse) Window 46% · Week 62% · 2 need you (1 asking)` (bw-hjrn.2; was `1/3 · 0 held · 2 need you (1 asking)`).
 
 Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the choices and the decisions sent),
 `askFormPanel.ts`/`askFormHtml.ts` (the question and permission forms),
@@ -411,10 +411,14 @@ the epic name, id, priority and counts). All geometry is one pure function,
   as the chips it replaced. Icon, colour and position are the non-hover channel (§5) and always show; the count and
   word are secondary detail, shown inline when the bar has room (`stateBarLabelsFit`, a pure function of the
   available width and the visible segments' label lengths) and moved to mouseover otherwise (§5's test, bw-reme.3).
-  Beside the bar: a **Sessions n/limit** count chip (`DispatchView.sessions`), an icon-only **Go to bead** button
+  Beside the bar: two **capacity mini-meters** (bw-hjrn.2, rev-4 §6 UI: `DispatchView.capacityMeters`), 128 px
+  each, label and value above a 6px bar — used (blue) fill, then projected-by-reset (a 35%-blue tint, always an
+  estimate), then a muted-border reserve zone at the right; the week meter alone also gets a 2px pace tick at
+  the elapsed fraction of the week. With no capacity reading yet, a meter reads "No reading" rather than a 0%
+  bar. Then a **Sessions n/limit** count chip (`DispatchView.sessions`), an icon-only **Go to bead** button
   (codicon search; accessible name and title "Go to bead (Ctrl+Alt+B)", bw-reme.1) and **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip and the epic-row mini bar reuse the same `StateBar`
-  component and bar model (bw-reme.4, bw-reme.5).
+  component and bar model (bw-reme.4, bw-reme.5); the capacity meters are the panel's own, not shared with the strip.
 - **Sidebar strip** (`webview/dispatch/strip.tsx`, model `StripView` in `src/views/dispatchStripModel.ts`,
   bw-reme.4): drops its own six segments (in session, held no session, eligible, gated, blocked 1, blocked 2+)
   for the shared `StateBar` at full (non-mini) size, fed `DispatchView.stateBar` so the strip can never disagree
@@ -662,7 +666,7 @@ layer-2 design inside the bead that builds it.
 | **DispatchStore** | holds the latest model + shared UI state (`selectedBeadId`, `focusEpicId`, `batch[]`). One event all surfaces subscribe to. Selection is shared across trees, webviews and QuickPicks | new | `src/dispatch/store.ts` |
 | **DispatchActions** | sling(ids[]) via `Launcher` (per-bead result), attach (`takeOver`), relaunch, hand back, answer (`answerQuestion`), reorder epic. The only writer | new, over built pieces | `src/dispatch/actions.ts` |
 | **Sidebar trees** | Needs you, Sessions, Queue, Epics. TreeItem label + description + codicon, `ThemeColor` for state icons, inline actions, `getParent` so Show Bead… can `reveal` | new | `src/views/dispatchTrees.ts` |
-| **Status bar + badge** | `$(pulse) n/cap · n held · n need you`, warning background when slots are idle while eligible work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
+| **Status bar + badge** | `$(pulse) Window n% · Week n% · n need you` (bw-hjrn.2; was `n/cap · n held`), warning background when the window is projected to go unused at this pace while ready work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
 | **Commands** | the handoff's 14 commands. Every bead argument resolves through a ranked QuickPick | new + existing | `src/views/dispatchCommands.ts` |
 | **Dispatch panel / strip** | webviews that render a *view model*. They never derive state and never call `bd` | new | `src/views/dispatchPanel.ts`, `webview/dispatch/` |
 
@@ -754,6 +758,24 @@ priority}` — the host accepts it only if `id` is one of the epics it last post
 five bands, never a requested order array (bw-1wr.8's permutation message is gone). Reset to suggested undoes
 this session's picker moves back to each epic's priority as first observed this session
 (`DispatchStore.epicBaselineMap`), not to some computed ideal order — there is no such concept.
+**Built (bw-hjrn.2):** the ledger row's two capacity mini-meters (rev-4 §6 UI: `DispatchView.capacityMeters`,
+`buildCapacityMeters` in `dispatchPanelModel.ts`, rendered by `CapacityMeter` in `components.tsx`), and the
+status bar's new text and warning rule (`needsYouModel.ts`'s `statusBarState`), both read-only off
+`model.capacity` (bw-hjrn.1) alone — no dispatcher behaviour changes, no new setting.
+
+**Why the projection, reserve and threshold are hardcoded, not settings.** The SDK's usage probe
+(`capacity.ts`) reports only a window's current `utilization` and `resetsAt`, never when the rolling window
+itself opened and no sampled history, so "projected by reset" (both the meter's second bar segment and the
+status bar's warning) is a linear extrapolation that assumes a fixed window length (5 hours; 7 days for week)
+and a steady burn rate since the window opened — always labelled "estimated" where it is shown
+(`projectedUtilization`, `dispatchPanelModel.ts`). The reserve shading uses README §6's own recommended
+defaults (15% of the window, a 10% weekly floor) as plain constants (`WINDOW_RESERVE_PCT`,
+`WEEK_RESERVE_PCT`), and the status bar's "going unused" warning fires once the window's projection falls 5
+points short of full (`UNUSED_WARNING_THRESHOLD_PCT`, `needsYouModel.ts`) and at least one bead is `ready`
+(`ledger.byState.ready`). None of these three is a setting the dispatcher itself enforces: that is bw-hjrn.5
+(the budget rule) and, for the reserve specifically, may also want bw-hjrn.4's pools first. Per
+`.claude/kit/DECISIONS.md`'s "never a decision" list (a single UI tuning value), they are plain constants here,
+revisited when a real setting exists.
 
 ## 10. Seams (contracts at layer 1)
 

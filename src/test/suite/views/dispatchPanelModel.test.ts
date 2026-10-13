@@ -525,3 +525,60 @@ suite('dispatch-submitted: a word and an icon, never only colour (bw-rdcs.19 AC4
     assert.strictEqual(held?.state, 'submitted');
   });
 });
+
+suite('capacity mini-meters (bw-hjrn.2, rev-4 §6 UI)', () => {
+  const windowReading = (utilization: number, remainingMs: number) => ({ utilization, resetsAt: new Date(NOW + remainingMs).toISOString() });
+  const baseReading = () => ({
+    window: windowReading(46, 2.5 * 60 * 60 * 1000), // half the 5h window elapsed
+    week: windowReading(62, 3.5 * 24 * 60 * 60 * 1000),
+    observedAt: new Date(NOW - 3 * 60 * 1000).toISOString(),
+    sessionId: 'probe-1',
+  });
+  const READING = (over: Partial<ReturnType<typeof baseReading>> = {}) => ({ ...baseReading(), ...over });
+
+  test('values come only from the snapshot\'s capacity reading: window then week, in order', () => {
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING() }, PREFS);
+    const [windowMeter, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    assert.strictEqual(windowMeter.label, 'Window');
+    assert.strictEqual(windowMeter.value, '46%');
+    assert.strictEqual(windowMeter.usedPct, 46);
+    assert.strictEqual(windowMeter.hasReading, true);
+    assert.strictEqual(windowMeter.paceTickPct, undefined, 'the pace tick is week-only');
+    assert.strictEqual(weekMeter.label, 'Week');
+    assert.strictEqual(weekMeter.value, '62%');
+    assert.strictEqual(weekMeter.usedPct, 62);
+    assert.ok(weekMeter.paceTickPct !== undefined);
+  });
+
+  test('with no reading, a meter says so instead of showing zero', () => {
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    for (const meter of buildDispatchView(m, undefined, undefined, NOW).capacityMeters) {
+      assert.strictEqual(meter.hasReading, false);
+      assert.strictEqual(meter.value, 'No reading');
+      assert.strictEqual(meter.usedPct, 0);
+      assert.match(meter.tooltip, /no capacity reading yet/);
+    }
+  });
+
+  test('a window missing from an otherwise-present reading also says so, not 0%', () => {
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: { ...READING(), week: undefined } }, PREFS);
+    const [windowMeter, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    assert.strictEqual(windowMeter.hasReading, true);
+    assert.strictEqual(weekMeter.hasReading, false);
+    assert.strictEqual(weekMeter.value, 'No reading');
+  });
+
+  test('projected is at least used, at most 100, and the reserve zone is the README default (15% window, 10% week)', () => {
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING() }, PREFS);
+    const [windowMeter, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    assert.strictEqual(windowMeter.projectedPct, 92); // 46 / 0.5 elapsed
+    assert.strictEqual(windowMeter.reservePct, 15);
+    assert.ok(weekMeter.projectedPct >= weekMeter.usedPct && weekMeter.projectedPct <= 100);
+    assert.strictEqual(weekMeter.reservePct, 10);
+    const saturated = deriveDispatch(
+      { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(96, 2.5 * 60 * 60 * 1000) }) },
+      PREFS,
+    );
+    assert.strictEqual(buildDispatchView(saturated, undefined, undefined, NOW).capacityMeters[0].projectedPct, 100);
+  });
+});
