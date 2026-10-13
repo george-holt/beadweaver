@@ -9,7 +9,10 @@ import { LABEL_DRAFT, isDispatchLabel } from '../dispatch/conventions';
 import { messageFor } from './issuesTree';
 import { claudeSessionOf } from './issuesListModel';
 
-export type IssueActionsBackend = Pick<IssueBackend, 'create' | 'setStatus' | 'setPriority' | 'close' | 'undefer' | 'addLabel' | 'removeLabel'>;
+export type IssueActionsBackend = Pick<
+  IssueBackend,
+  'create' | 'setStatus' | 'setPriority' | 'close' | 'undefer' | 'addLabel' | 'removeLabel' | 'setParent' | 'addDependency' | 'removeDependency'
+>;
 
 /** A label the dispatch lifecycle owns (`dispatch-*`, plus `draft`): package.json's and docs/design/conventions.md's "managed by Beadweaver" set. */
 export function isLifecycleLabel(label: string): boolean {
@@ -168,6 +171,26 @@ export class IssueActions {
       return Promise.resolve({ ok: false, reason: 'error', message: `${issue.id} is not deferred (status: ${issue.status})` });
     }
     return this.write(issue, `Undefer ${issue.id}`, () => this.deps.backend.undefer(issue.id));
+  }
+
+  /** A bead cannot be its own parent; refused here, before bd ever sees it (bw-yzwf.6). */
+  setParent(issue: Issue, parent: string | undefined): Promise<WriteResult> {
+    if (parent === issue.id) {
+      return Promise.resolve({ ok: false, reason: 'error', message: `${issue.id} cannot be its own parent` });
+    }
+    return this.write(issue, `Change ${issue.id}'s parent`, () => this.deps.backend.setParent(issue.id, parent));
+  }
+
+  /** A bead cannot depend on itself; refused here, before bd ever sees it (bw-yzwf.6). */
+  addDependency(issue: Issue, dependsOnId: string, type: string): Promise<WriteResult> {
+    if (dependsOnId === issue.id) {
+      return Promise.resolve({ ok: false, reason: 'error', message: `${issue.id} cannot depend on itself` });
+    }
+    return this.write(issue, `Add a dependency to ${issue.id}`, () => this.deps.backend.addDependency(issue.id, dependsOnId, type));
+  }
+
+  removeDependency(issue: Issue, dependsOnId: string): Promise<WriteResult> {
+    return this.write(issue, `Remove a dependency from ${issue.id}`, () => this.deps.backend.removeDependency(issue.id, dependsOnId));
   }
 
   /**

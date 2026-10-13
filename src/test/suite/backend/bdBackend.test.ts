@@ -51,6 +51,13 @@ suite('BdBackend', () => {
     assert.deepStrictEqual(issues[0].labels, ['team-x']);
   });
 
+  test("show's nested dependency shape (id/dependency_type, bd 1.3.1) parses the same as list's flat one (depends_on_id/type) (bw-yzwf.6)", async () => {
+    const nestedDep = { id: 'bw-0', title: 'Other', status: 'open', priority: 2, issue_type: 'task', dependency_type: 'blocks' };
+    const backend = new BdBackend(workspace(), fakeRunner(JSON.stringify([{ ...rawIssue, dependencies: [nestedDep] }])));
+    const issue = await backend.show('bw-1');
+    assert.deepStrictEqual(issue.dependencies, [{ dependsOnId: 'bw-0', type: 'blocks' }]);
+  });
+
   test('show returns the single issue from the array bd emits', async () => {
     const calls: string[][] = [];
     const backend = new BdBackend(workspace(), fakeRunner(JSON.stringify([rawIssue]), calls));
@@ -447,6 +454,58 @@ suite('BdBackend', () => {
       assert.deepStrictEqual(r.calls[0].args, ['update', 'bw-1', '--priority', '1', '--json']);
       await assert.rejects(new BdBackend(workspace(), recorder(issueResult({ priority: 2 })).run).setPriority('bw-1', 1), (e: BackendError) => e.kind === 'bad-output');
       await assert.rejects(new BdBackend(workspace(), recorder(issueResult({})).run).setPriority('bw-1', 5), (e: BackendError) => e.kind === 'command-failed');
+    });
+
+    test('setParent runs bd update --parent= (never a bare empty arg, bw-yzwf.6) and checks the parent read back via a fresh show', async () => {
+      const r = recorder(issueResult({ parent: 'bw-0' }));
+      await new BdBackend(workspace(), r.run).setParent('bw-1', 'bw-0');
+      assert.deepStrictEqual(r.calls[0].args, ['update', 'bw-1', '--parent=bw-0', '--json']);
+      assert.deepStrictEqual(r.calls[1].args, ['show', 'bw-1', '--json']);
+    });
+
+    test('setParent clears the parent with --parent= and checks it is gone on show', async () => {
+      const r = recorder(issueResult({ parent: undefined }));
+      await new BdBackend(workspace(), r.run).setParent('bw-1', undefined);
+      assert.deepStrictEqual(r.calls[0].args, ['update', 'bw-1', '--parent=', '--json']);
+    });
+
+    test('setParent is bad-output when the show read-back still carries the old parent (bd update --parent does not echo it)', async () => {
+      const r = recorder(issueResult({ parent: 'bw-5' }));
+      await assert.rejects(new BdBackend(workspace(), r.run).setParent('bw-1', 'bw-0'), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    test('addDependency runs bd dep add --type and checks the edge read back via a fresh show', async () => {
+      const r = recorder(issueResult({ dependencies: [{ depends_on_id: 'bw-0', type: 'blocks' }] }));
+      await new BdBackend(workspace(), r.run).addDependency('bw-1', 'bw-0', 'blocks');
+      assert.deepStrictEqual(r.calls[0].args, ['dep', 'add', 'bw-1', 'bw-0', '--type', 'blocks', '--json']);
+      assert.deepStrictEqual(r.calls[1].args, ['show', 'bw-1', '--json']);
+    });
+
+    test('addDependency is bad-output when the edge is missing from the show read-back', async () => {
+      const r = recorder(issueResult({ dependencies: [] }));
+      await assert.rejects(new BdBackend(workspace(), r.run).addDependency('bw-1', 'bw-0', 'blocks'), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    test("addDependency surfaces bd's own cycle/duplicate-type refusal verbatim (its {error} is on stdout, not stderr), not the generic exit-code message", async () => {
+      const run: BdRunner = async () => {
+        throw Object.assign(new Error('Command failed: bd dep add'), { stdout: JSON.stringify({ error: 'adding dependency would create a cycle' }), stderr: '' });
+      };
+      await assert.rejects(
+        new BdBackend(workspace(), run).addDependency('bw-1', 'bw-0', 'blocks'),
+        (e: BackendError) => e.kind === 'command-failed' && e.message === 'adding dependency would create a cycle',
+      );
+    });
+
+    test('removeDependency runs bd dep remove and checks the edge is gone on show', async () => {
+      const r = recorder(issueResult({ dependencies: [] }));
+      await new BdBackend(workspace(), r.run).removeDependency('bw-1', 'bw-0');
+      assert.deepStrictEqual(r.calls[0].args, ['dep', 'remove', 'bw-1', 'bw-0', '--json']);
+      assert.deepStrictEqual(r.calls[1].args, ['show', 'bw-1', '--json']);
+    });
+
+    test('removeDependency is bad-output when the edge is still there on the show read-back', async () => {
+      const r = recorder(issueResult({ dependencies: [{ depends_on_id: 'bw-0', type: 'blocks' }] }));
+      await assert.rejects(new BdBackend(workspace(), r.run).removeDependency('bw-1', 'bw-0'), (e: BackendError) => e.kind === 'bad-output');
     });
 
     test('close sends the reason on stdin, never on the command line', async () => {

@@ -60,6 +60,24 @@ class FakeBackend implements IssueActionsBackend {
       throw this.fail.error;
     }
   }
+  async setParent(id: string, parent: string | undefined): Promise<void> {
+    this.calls.push(`setParent ${id} ${parent ?? 'none'}`);
+    if (this.fail?.op === 'setParent') {
+      throw this.fail.error;
+    }
+  }
+  async addDependency(id: string, dependsOnId: string, type: string): Promise<void> {
+    this.calls.push(`addDependency ${id} ${dependsOnId} ${type}`);
+    if (this.fail?.op === 'addDependency') {
+      throw this.fail.error;
+    }
+  }
+  async removeDependency(id: string, dependsOnId: string): Promise<void> {
+    this.calls.push(`removeDependency ${id} ${dependsOnId}`);
+    if (this.fail?.op === 'removeDependency') {
+      throw this.fail.error;
+    }
+  }
 }
 
 function make() {
@@ -172,6 +190,85 @@ suite('IssueActions', () => {
     backend.fail = { op: 'undefer', error: new BackendError('command-failed', 'boom') };
     const r = await actions.undefer(issue('bw-1', { status: 'deferred' }));
     assert.ok(!r.ok && r.reason === 'error' && r.message.includes('boom'));
+  });
+
+  test('setParent writes through the backend and refreshes', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.setParent(issue('bw-1'), 'bw-0');
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['setParent bw-1 bw-0']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('setParent clears the parent when given undefined', async () => {
+    const { backend, actions } = make();
+    await actions.setParent(issue('bw-1'), undefined);
+    assert.deepStrictEqual(backend.calls, ['setParent bw-1 none']);
+  });
+
+  test('setParent refuses to make a bead its own parent, without calling the backend', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.setParent(issue('bw-1'), 'bw-1');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('own parent'));
+    assert.deepStrictEqual(backend.calls, []);
+    assert.strictEqual(refreshes(), 0);
+  });
+
+  test('setParent surfaces the backend error message', async () => {
+    const { backend, actions } = make();
+    backend.fail = { op: 'setParent', error: new BackendError('command-failed', 'boom') };
+    const r = await actions.setParent(issue('bw-1'), 'bw-0');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('boom'));
+  });
+
+  test('addDependency writes through the backend and refreshes', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.addDependency(issue('bw-1'), 'bw-0', 'blocks');
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['addDependency bw-1 bw-0 blocks']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('addDependency refuses a self-dependency, without calling the backend', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.addDependency(issue('bw-1'), 'bw-1', 'blocks');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('depend on itself'));
+    assert.deepStrictEqual(backend.calls, []);
+    assert.strictEqual(refreshes(), 0);
+  });
+
+  test('addDependency surfaces the backend error message (e.g. a cycle refusal)', async () => {
+    const { backend, actions } = make();
+    backend.fail = { op: 'addDependency', error: new BackendError('command-failed', 'adding dependency would create a cycle') };
+    const r = await actions.addDependency(issue('bw-1'), 'bw-0', 'blocks');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('adding dependency would create a cycle'));
+  });
+
+  test('removeDependency writes through the backend and refreshes', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.removeDependency(issue('bw-1'), 'bw-0');
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['removeDependency bw-1 bw-0']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('removeDependency surfaces the backend error message', async () => {
+    const { backend, actions } = make();
+    backend.fail = { op: 'removeDependency', error: new BackendError('command-failed', 'boom') };
+    const r = await actions.removeDependency(issue('bw-1'), 'bw-0');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('boom'));
+  });
+
+  test('setParent, addDependency and removeDependency are confirmed before writing when the bead is claimed by a live session', async () => {
+    const { backend, actions, asked, confirmAnswer } = make();
+    const claimed = issue('bw-1', { metadata: { claude_session_id: 'sess-1' } });
+
+    confirmAnswer.value = false;
+    assert.deepStrictEqual(await actions.setParent(claimed, 'bw-0'), { ok: false, reason: 'cancelled' });
+    assert.deepStrictEqual(await actions.addDependency(claimed, 'bw-0', 'blocks'), { ok: false, reason: 'cancelled' });
+    assert.deepStrictEqual(await actions.removeDependency(claimed, 'bw-0'), { ok: false, reason: 'cancelled' });
+    assert.deepStrictEqual(backend.calls, [], 'declined every time: nothing written');
+    assert.strictEqual(asked.length, 3);
   });
 });
 

@@ -24,6 +24,8 @@ export function issueIdOf(arg: IssueArg): string | undefined {
 const ISSUE_TYPES = ['task', 'feature', 'bug', 'chore', 'epic', 'decision'];
 const PRIORITIES = [0, 1, 2, 3, 4];
 const STATUSES = ['open', 'in_progress', 'blocked', 'deferred', 'pinned', 'hooked'];
+/** `bd dep add --help`'s type list, minus `parent-child`: that relationship goes through Set Parent… instead. */
+const DEPENDENCY_TYPES = ['blocks', 'tracks', 'related', 'discovered-from', 'until', 'caused-by', 'validates', 'relates-to', 'supersedes'];
 
 export interface IssueCommandDeps {
   getBackend(): IssueBackend | undefined;
@@ -194,6 +196,83 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
         return;
       }
       reportWriteResult(issue.id, await actions.setLabels(issue, targetLabels));
+    }),
+    reg('setIssueParent', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Set the parent of which issue?');
+      if (!issue) {
+        return;
+      }
+      let issues: Issue[];
+      try {
+        issues = await backend.list();
+      } catch (err) {
+        void vscode.window.showErrorMessage(messageFor(err));
+        return;
+      }
+      const candidates = issues.filter((i) => i.id !== issue.id);
+      // Epics first (issues more likely to be parents), then everything else, each alphabetically by id.
+      candidates.sort((a, b) => Number(a.issueType !== 'epic') - Number(b.issueType !== 'epic') || a.id.localeCompare(b.id));
+      const items = [
+        { label: 'No parent', description: issue.parent === undefined ? 'current' : undefined, parent: undefined as string | undefined },
+        ...candidates.map((i) => ({
+          label: `${i.id} ${i.title}`,
+          description: `${i.issueType === 'epic' ? 'epic · ' : ''}${i.status} · P${i.priority}${i.id === issue.parent ? ' · current' : ''}`,
+          parent: i.id as string | undefined,
+        })),
+      ];
+      const picked = await vscode.window.showQuickPick(items, { placeHolder: `Parent for ${issue.id} (currently ${issue.parent ?? 'none'})`, matchOnDescription: true });
+      if (!picked || picked.parent === issue.parent) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.setParent(issue, picked.parent));
+    }),
+    reg('addIssueDependency', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Add a dependency to which issue?');
+      if (!issue) {
+        return;
+      }
+      const type = await vscode.window.showQuickPick(DEPENDENCY_TYPES, { title: `Beadweaver: Add Dependency to ${issue.id}`, placeHolder: 'Dependency type', ignoreFocusOut: true });
+      if (!type) {
+        return;
+      }
+      const placeHolder = type === 'blocks' ? `${issue.id} is blocked by which issue?` : `Add a "${type}" dependency from ${issue.id} to which issue?`;
+      const target = await pickIssue(backend, placeHolder, (i) => i.id !== issue.id);
+      if (!target) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.addDependency(issue, target.id, type));
+    }),
+    reg('removeIssueDependency', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const hasRemovable = (i: Issue) => i.dependencies.some((d) => d.type !== 'parent-child');
+      const issue = await resolveIssue(arg, backend, 'Remove a dependency from which issue?', hasRemovable);
+      if (!issue) {
+        return;
+      }
+      const current = issue.dependencies.filter((d) => d.type !== 'parent-child');
+      if (current.length === 0) {
+        void vscode.window.showInformationMessage(`${issue.id} has no dependencies to remove.`);
+        return;
+      }
+      const picked = await vscode.window.showQuickPick(
+        current.map((d) => ({ label: d.dependsOnId, description: d.type, dependsOnId: d.dependsOnId })),
+        { placeHolder: `Remove which dependency from ${issue.id}?` },
+      );
+      if (!picked) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.removeDependency(issue, picked.dependsOnId));
     }),
   ];
 }

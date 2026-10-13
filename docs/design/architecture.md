@@ -186,6 +186,20 @@ for lite dispatch also live in this repo
   is the fake-runner unit coverage (args never carry the value, bad-output on a disagreeing
   read-back, command-failed for an unknown id or a blank title).
 
+- **`setParent`, `addDependency`, `removeDependency` (bw-yzwf.6, bd 1.3.1) resolve on a fresh
+  `show`, not the write's own echo.** `bd update --parent`'s echo never carries the new `parent`
+  at all, and `bd dep add`/`remove`'s echo confirms the edge but not the issue's full dependency
+  list, so each of the three re-reads the issue with `show` to confirm (`jsonError`, alongside
+  `createError`, surfaces bd's own `{error}` JSON on stdout verbatim — no prefix — for the cycle
+  and duplicate-type refusals `bd dep add` gives that way; `bd` allows at most one dependency type
+  per ordered `(id, dependsOnId)` pair, so `removeDependency` takes no type). Clearing a parent is
+  `--parent=` (one token), never a bare empty `''` argv entry: the Windows shell runner drops an
+  empty command-line argument, which silently shifted `--json` into `--parent`'s value and failed
+  with "issue --json not found". `bd show --json`'s `dependencies` nest the full target issue
+  (`id`/`dependency_type`), unlike `bd list --json`'s flat edge records (`depends_on_id`/`type`)
+  for the same edge; `toIssue` accepts either shape, since `show`'s is what the read-back above
+  parses. The self-parent/self-dependency case is refused in `IssueActions`, before bd ever sees it.
+
 - **`list` is not truncated at 50 (bw-anju, bd 1.2.2).** `bd list --help` says
   "default 50", but on a synthetic 5000-issue workspace `bd list --json` with no
   flags returned all 4468 non-closed issues; `--limit 50` returned 50, `--limit 0`

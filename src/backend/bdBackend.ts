@@ -269,6 +269,50 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'update --priority', (r) => r.priority === priority);
   }
 
+  /**
+   * `--parent=` (not a separate `''` argv entry): the shell runner drops an empty command-line
+   * argument on Windows, which silently shifted `--json` into `--parent`'s value and failed with
+   * "issue --json not found" (bw-yzwf.6). The update's own echo never carries the new `parent`
+   * either, so confirmation is a fresh `show` rather than the echo (unlike the other setters above).
+   */
+  async setParent(id: string, parent: string | undefined): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    if (parent !== undefined) {
+      inert(INERT_ID, 'parent id', parent);
+    }
+    await this.runWrite(['update', id, `--parent=${parent ?? ''}`, '--json']);
+    const after = await this.show(id);
+    if (after.parent !== parent) {
+      throw new BackendError('bad-output', `bd update --parent did not confirm the change (parent is now ${after.parent ?? 'none'})`);
+    }
+  }
+
+  /**
+   * `bd dep add`'s own echo confirms the edge but not the issue's full dependency list, so this
+   * reads the issue back instead. A second edge between the same ordered pair with a different type,
+   * or one that would close a cycle, is refused by bd itself; `jsonError` surfaces that refusal verbatim.
+   */
+  async addDependency(id: string, dependsOnId: string, type: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'dependency id', dependsOnId);
+    inert(INERT_WORD, 'dependency type', type);
+    await this.runWrite(['dep', 'add', id, dependsOnId, '--type', type, '--json']);
+    const after = await this.show(id);
+    if (!after.dependencies.some((d) => d.dependsOnId === dependsOnId && d.type === type)) {
+      throw new BackendError('bad-output', `bd dep add did not confirm the dependency (${id} -> ${dependsOnId}, ${type})`);
+    }
+  }
+
+  async removeDependency(id: string, dependsOnId: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'dependency id', dependsOnId);
+    await this.runWrite(['dep', 'remove', id, dependsOnId, '--json']);
+    const after = await this.show(id);
+    if (after.dependencies.some((d) => d.dependsOnId === dependsOnId)) {
+      throw new BackendError('bad-output', `bd dep remove did not confirm the removal (${id} -> ${dependsOnId})`);
+    }
+  }
+
   async appendNotes(id: string, text: string): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     const result = await this.write(['note', id, '--stdin', '--json'], text, true);
@@ -352,6 +396,23 @@ export class BdBackend implements IssueBackend {
     }
   }
 
+  /**
+   * A write whose own echo this class never reads (confirmation is a fresh `show` instead): runs
+   * bd, requiring only that the workspace exists and the command exits zero. `jsonError` prefers
+   * bd's own `{error}` JSON on stdout (cycle and duplicate-type refusals) over the generic exit-code
+   * mapping, surfaced verbatim rather than wrapped.
+   */
+  private async runWrite(args: string[]): Promise<void> {
+    if (!fs.existsSync(path.join(this.root, '.beads'))) {
+      throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
+    }
+    try {
+      await this.run(args, this.root, undefined, await this.env?.());
+    } catch (err) {
+      throw this.jsonError(err, args);
+    }
+  }
+
   /** bd exits 0 with `[]` for an unknown id on writes, so an empty result is a failure here. */
   private async write(args: string[], stdin?: string, bareObject = false): Promise<Record<string, unknown>> {
     const parsed = await this.exec(args, stdin, bareObject);
@@ -428,6 +489,26 @@ export class BdBackend implements IssueBackend {
     }
     return this.execError(err, args);
   }
+
+  /**
+   * `bd dep add` fails non-zero for a cycle or a duplicate-type refusal with its own `{error}` on
+   * stdout, not stderr; shown verbatim (no prefix), unlike `createError`'s wrapped message, per the
+   * bead's requirement that bd's cycle refusal is shown exactly as bd emits it.
+   */
+  private jsonError(err: unknown, args: string[]): BackendError {
+    const e = err as { stdout?: string };
+    if (typeof e.stdout === 'string') {
+      try {
+        const parsed = JSON.parse(e.stdout) as { error?: string };
+        if (parsed.error) {
+          return new BackendError('command-failed', parsed.error);
+        }
+      } catch {
+        // not JSON: fall through to the generic mapping
+      }
+    }
+    return this.execError(err, args);
+  }
 }
 
 /** Real runner: spawns bd (via the shell on Windows, where bd is a .cmd shim). Rejects with the execFile error (code, stderr). */
@@ -455,7 +536,20 @@ interface RawIssue {
   updated_at?: string;
   metadata?: Record<string, unknown>;
   labels?: string[];
-  dependencies?: { depends_on_id: string; type: string }[];
+  dependencies?: RawDependency[];
+}
+
+/**
+ * `bd list --json` emits dependencies as flat edge records (`depends_on_id`/`type`); `bd show
+ * --json` (bd 1.3.1) nests the full target issue instead (`id`/`dependency_type`) for the same
+ * edge. Both are read here so `show`'s dependency list — needed to confirm `addDependency` and
+ * `removeDependency` on read-back — parses the same as `list`'s (bw-yzwf.6).
+ */
+interface RawDependency {
+  depends_on_id?: string;
+  type?: string;
+  id?: string;
+  dependency_type?: string;
 }
 
 function toIssue(raw: RawIssue): Issue {
@@ -475,6 +569,6 @@ function toIssue(raw: RawIssue): Issue {
     updatedAt: raw.updated_at,
     metadata: raw.metadata,
     labels: raw.labels,
-    dependencies: (raw.dependencies ?? []).map((d) => ({ dependsOnId: d.depends_on_id, type: d.type })),
+    dependencies: (raw.dependencies ?? []).map((d) => ({ dependsOnId: d.depends_on_id ?? d.id ?? '', type: d.type ?? d.dependency_type ?? '' })),
   };
 }

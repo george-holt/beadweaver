@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
+import { BackendError } from '../../backend/types';
 import { decodeSling } from '../../dispatch/conventions';
 import { BeadWorkspace, BeadWorkspaces, Launcher, SessionTerminals } from '../../dispatch/launcher';
 import { retryFailedVerify } from '../../dispatch/retry';
@@ -128,5 +129,45 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
     const rec = decodeSling(String(after.metadata?.dispatch_sling));
     assert.ok(rec, 'sling record present and decodable, against real bd');
     assert.ok(Date.parse(rec.at) >= before && Date.parse(rec.at) <= Date.now());
+  });
+
+  test('contract: set then clear a parent, checked on bd show read-back (bw-yzwf.6)', async () => {
+    const parent = await backend.create({ title: 'parent', priority: 2, issueType: 'task' });
+    const child = await backend.create({ title: 'child', priority: 2, issueType: 'task' });
+
+    await backend.setParent(child.id, parent.id);
+    assert.strictEqual((await backend.show(child.id)).parent, parent.id);
+
+    await backend.setParent(child.id, undefined);
+    assert.strictEqual((await backend.show(child.id)).parent, undefined);
+  });
+
+  test('contract: add then remove a blocks dependency, checked on bd show read-back (bw-yzwf.6)', async () => {
+    const a = await backend.create({ title: 'depA', priority: 2, issueType: 'task' });
+    const b = await backend.create({ title: 'depB', priority: 2, issueType: 'task' });
+
+    await backend.addDependency(a.id, b.id, 'blocks');
+    assert.deepStrictEqual((await backend.show(a.id)).dependencies, [{ dependsOnId: b.id, type: 'blocks' }]);
+
+    await backend.removeDependency(a.id, b.id);
+    assert.deepStrictEqual((await backend.show(a.id)).dependencies, []);
+  });
+
+  test("contract: a dependency that would close a cycle rejects with bd's message, dependencies unchanged (bw-yzwf.6)", async () => {
+    const a = await backend.create({ title: 'cycleA', priority: 2, issueType: 'task' });
+    const b = await backend.create({ title: 'cycleB', priority: 2, issueType: 'task' });
+    await backend.addDependency(b.id, a.id, 'blocks');
+
+    await assert.rejects(
+      () => backend.addDependency(a.id, b.id, 'blocks'),
+      (err: unknown) => {
+        assert.ok(err instanceof BackendError);
+        assert.strictEqual(err.kind, 'command-failed');
+        assert.strictEqual(err.message, 'adding dependency would create a cycle');
+        return true;
+      },
+    );
+    assert.deepStrictEqual((await backend.show(a.id)).dependencies, []);
+    assert.deepStrictEqual((await backend.show(b.id)).dependencies, [{ dependsOnId: a.id, type: 'blocks' }]);
   });
 });

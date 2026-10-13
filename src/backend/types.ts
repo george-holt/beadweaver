@@ -73,6 +73,19 @@ export interface IssueBackend {
   undefer(id: string): Promise<void>;
   /** Sets the bead's bd priority (0 most urgent to 4); resolves only once bd's echo carries it. */
   setPriority(id: string, priority: number): Promise<void>;
+  /**
+   * Sets (or, `undefined`, clears) the bead's parent (`bd update --parent`). That write's own echo
+   * never carries the new `parent` (bd 1.3.1), so this resolves only once a fresh `show` confirms it.
+   */
+  setParent(id: string, parent: string | undefined): Promise<void>;
+  /**
+   * Adds a dependency edge (`bd dep add`, default type `blocks`): `id` depends on `dependsOnId`. A
+   * second edge between the same ordered pair with a different type is refused (bd's own message,
+   * verbatim); a cycle is refused the same way. Resolves only once a fresh `show` confirms the edge.
+   */
+  addDependency(id: string, dependsOnId: string, type: string): Promise<void>;
+  /** Removes a dependency edge (`bd dep remove`); resolves only once a fresh `show` no longer carries it. */
+  removeDependency(id: string, dependsOnId: string): Promise<void>;
   /** Appends free text to the bead's notes; the text travels on stdin, so any characters are safe. */
   appendNotes(id: string, text: string): Promise<void>;
   /**

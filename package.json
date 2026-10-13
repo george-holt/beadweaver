@@ -299,6 +299,18 @@
         "command": "beadweaver.editLabels",
         "title": "Beadweaver: Edit Labels…",
         "icon": "$(tag)"
+      },
+      {
+        "command": "beadweaver.setIssueParent",
+        "title": "Beadweaver: Set Issue Parent…"
+      },
+      {
+        "command": "beadweaver.addIssueDependency",
+        "title": "Beadweaver: Add Issue Dependency…"
+      },
+      {
+        "command": "beadweaver.removeIssueDependency",
+        "title": "Beadweaver: Remove Issue Dependency…"
       }
     ],
     "configuration": {
@@ -793,6 +805,21 @@
           "command": "beadweaver.editLabels",
           "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
           "group": "2_act@4"
+        },
+        {
+          "command": "beadweaver.setIssueParent",
+          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
+          "group": "2_act@5"
+        },
+        {
+          "command": "beadweaver.addIssueDependency",
+          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
+          "group": "2_act@6"
+        },
+        {
+          "command": "beadweaver.removeIssueDependency",
+          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
+          "group": "2_act@7"
         },
         {
           "command": "beadweaver.answerAsk",

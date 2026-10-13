@@ -21,6 +21,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | Issue detail panel | `bw-1vx.5` | 1vx.2 |
 | Create / update / close issues *(built)* | `bw-1vx.6` | 1vx.2 |
 | Demo of the user-visible result (epic rule) *(built: [docs/demos/beads-ui](../demos/beads-ui/walkthrough.md), `npm run demo:beads-ui`)* | `bw-1vx.7` | 1vx.3–1vx.6 |
+| Set Parent…, Add Dependency…, Remove Dependency… on an issue *(built)* | `bw-yzwf.6` | 1vx.6 |
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.
@@ -30,3 +31,12 @@ apply inside webviews, and `window.zoomLevel` scales the whole editor, not one p
 [src/views/zoom.ts](../../src/views/zoom.ts) holds one shared `installZoom` (Ctrl+wheel in 10%
 steps, Ctrl+0 resets, CSS `zoom` on the page root, clamped 50-200%), injected into the bead panel,
 Issues, Inbox and Drafts pages and imported by the Preact Dispatch page.
+
+Set Parent…, Add Dependency…, Remove Dependency… (bw-yzwf.6): three Issues-tree/palette commands
+over `IssueBackend.setParent`/`addDependency`/`removeDependency` — see
+[architecture.md](architecture.md) for the bd quirks they work around (`--parent=`, the
+show-vs-list dependency shape, bd's verbatim cycle refusal). The Issues-tree picker offers "No
+parent" to clear, epics first among the rest; Add Dependency… picks a type (`bd dep add`'s list,
+minus `parent-child`, which goes through Set Parent… instead) then the target bead; Remove
+Dependency… picks from the issue's current non-parent dependencies. A bead being made its own
+parent or dependency is refused in `IssueActions`, before bd ever sees it.
