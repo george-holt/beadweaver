@@ -81,6 +81,41 @@ function decide(bead) {
   };
 }
 
+/*
+ * Queue-only mode (bw-rdcs.11: BW_QUEUE_ONLY=1, default ON via .claude/settings.json). Gas Town's rule: only
+ * the merge queue advances main. The queue runs git itself in the extension host, never through a Claude
+ * hook, so denying Claude sessions cannot lock it out. Was default OFF while the coordinator's only
+ * sanctioned merge path was bd-merge.js + git push (itself a Claude session, which would have deadlocked);
+ * flipped on once manual beads got their own path to Ready to merge (Submit, bw-rdcs.19/.20).
+ */
+const QUEUE = 'Only the merge queue advances main (docs/decisions.md, bw-rdcs.11). ';
+const queueOnlyEnabled = (env) => (env || {}).BW_QUEUE_ONLY === '1';
+
+/** True when `git push` args (after `push`) could update main/master: bare, HEAD, --all/--mirror, or naming main/master. */
+function pushTouchesMain(args) {
+  if (args.includes('--all') || args.includes('--mirror')) return true;
+  const pos = args.filter((a) => !a.startsWith('-'));
+  const refs = pos.slice(1); // after the remote
+  if (refs.length === 0) return true;
+  return refs.some((r) => {
+    const dst = strip(r).replace(/^\+/, '').split(':').pop();
+    return dst === 'HEAD' || /^(refs\/heads\/)?(main|master)$/.test(dst);
+  });
+}
+
+/** Denial reason for a command under queue-only mode, else null. `bead` is the `bd show` of a `bd close` target, if known. */
+function queueOnlyReason(command, bead) {
+  for (const seg of (command || '').split(/[;&|\r\n]+/)) {
+    if (/^\s*node\s+\S*bd-merge\.js\b/i.test(seg)) return `${QUEUE}bd-merge.js is not available to Claude sessions; finish at Ready to merge and let the queue merge.`;
+    const g = /^\s*git\s+(?:-C\s+\S+\s+)?push\b(.*)$/i.exec(seg);
+    if (g && pushTouchesMain(g[1].trim().split(/\s+/).filter(Boolean))) return `${QUEUE}git push of main is not available to Claude sessions.`;
+    if (bead && /^\s*(?:(?:\S*[\\/])?bd(?:\.exe|\.cmd)?\s+close)\b/i.test(seg) && (bead.metadata || {}).git_branch) {
+      return `${QUEUE}${bead.id} has a bead branch, so it ends at Ready to merge (hand off with scripts/dispatch/handoff.js) and the queue closes it after merging.`;
+    }
+  }
+  return null;
+}
+
 function hookOutput(reason) {
   return JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
@@ -94,6 +129,13 @@ function main() {
   } catch {
     return 0;
   }
+  if (queueOnlyEnabled(process.env)) {
+    const r = queueOnlyReason(command, null);
+    if (r) {
+      process.stdout.write(hookOutput(r));
+      return 0;
+    }
+  }
   for (const id of targetIds(command)) {
     let bead;
     try {
@@ -102,6 +144,13 @@ function main() {
       continue;
     }
     if (!bead) continue;
+    if (queueOnlyEnabled(process.env)) {
+      const r = queueOnlyReason(command, bead);
+      if (r) {
+        process.stdout.write(hookOutput(r));
+        return 0;
+      }
+    }
     const d = decide(bead);
     if (!d.allow) {
       process.stdout.write(hookOutput(d.reason));
@@ -113,4 +162,4 @@ function main() {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { targetIds, decide, hookOutput };
+module.exports = { targetIds, decide, hookOutput, queueOnlyReason, queueOnlyEnabled };

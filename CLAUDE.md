@@ -28,45 +28,44 @@ bd close <id>         # Complete work
 
 The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
 
-**Active profile: Autonomous-local** (adopted 2026-10-01, bw-c5g, replacing the
-Conservative default `bd init` wrote here — see
-[docs/decisions/archive/process.md](docs/decisions/archive/process.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
-Agents commit, merge a finished bead branch into `main`, and push `main` as a normal part of
-closing out their own work, without stopping to ask first.
+**Active profile: Autonomous-local, with the merge queue as the only path onto `main`**
+(bw-c5g, amended bw-rdcs.11 — see
+[docs/decisions.md](docs/decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
+Agents commit freely on their own bead branch, in the bead's worktree, without asking first.
+**Agents do not merge into `main` and do not push `main`; the human does not push by hand
+either.** Finished work ends at **Ready to merge** (`dispatch-needs-merge`) and the merge queue
+(`src/dispatch/mergeQueue.ts`, the cockpit's Merge / Merge… verbs) squash-merges, pushes,
+records `merged_commit` and closes the bead. This applies to manual `/bead` sessions exactly
+as to dispatched ones (Gas Town's rule).
 
 **Forbidden regardless of profile, no exception, ever:**
 - force-pushing (`git push --force`, `--force-with-lease`) to any branch
 - rewriting history already pushed to `main`
 - deleting a remote branch ref without first confirming, per branch, that its tip commit is
-  reachable from `main` (`git merge-base --is-ancestor <branch> main`). For a squash-merged
-  branch the tip is never reachable: delete only after the bead's recorded merge commit
-  (`merged_commit` metadata) is confirmed on `main` (`git merge-base --is-ancestor <merged_commit> main`)
+  reachable from `main` (`git merge-base --is-ancestor <branch> main`)
 - changing the GitHub repo's visibility, or publishing the extension anywhere (VS Code
   Marketplace, Open VSX, a GitHub release), unless the user explicitly asks in the current
   conversation — the repo stays private
 - any git write action the current user message has withheld ("don't push yet," "hold off") —
   a live instruction in this conversation always overrides this default, for this session only
 
-### Merging a bead branch
+### Enforcement: `BW_QUEUE_ONLY` (default ON, set in `.claude/settings.json`)
 
-```bash
-node .claude/kit/hooks/bd-merge.js <bead-id>
-```
+`scripts/dispatch/merge-gate.js` (project `PreToolUse` hook) denies, to any Claude session in
+this repo, `git push` that could update `main` (bare, `HEAD`, `main`/`master`, `--all`),
+`bd-merge.js`, and `bd close` of a bead that has a bead branch — on by default now that
+[bw-rdcs.19/.20](docs/decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g) give
+manual `/bead` beads their own path to Ready to merge (Submit, `bd-submit.js`) alongside the
+dispatcher's. Turned off per-session only via `BW_QUEUE_ONLY=0` in that session's own
+`.claude/settings.local.json`. The queue itself runs git in the extension host, not through
+Claude hooks, so it is never blocked by this.
 
-Run it with cwd where `bd` queries work (this repo or the bead's worktree). It rebases the
-bead's branch onto `main`, then fast-forwards `main` (`--ff-only`, failing loudly if the branch
-has diverged rather than manufacturing a merge commit), and reports which conflict to resolve if
-the rebase fails. Don't run the rebase/merge as raw git commands: the claim guard denies commands
-in the main checkout while a bead is claimed. Retiring the bead's branch and worktree afterwards
-is automatic — the next `bd-claim.js` run sweeps closed, merged, clean bead workspaces.
+### Getting a bead onto `main`
 
-### Pushing
-
-Push `main` after it advances (a bead merge, a decisions entry), the same as any other commit —
-don't batch pushes to the end of a session. Bead branches are local, ephemeral workspaces and are
-not pushed. If a push is rejected as non-fast-forward because another session pushed first:
-`git fetch origin main`, re-run the merge procedure against the current `main`, push again. Never
-force-push to resolve it.
+The cockpit's Merge verb (dispatched and manual beads alike, via Submit) is the path for every
+bead with a branch. Commits that belong to no bead: see the decision entry (proposal, awaiting
+the human's confirmation) — until it's confirmed, `node .claude/kit/hooks/bd-merge.js <bead-id>`
+followed by `git push` remains the fallback for that narrow case only.
 
 ## Session Completion
 
@@ -74,24 +73,19 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 1. **File issues for remaining work** - Create beads for anything that needs follow-up
 2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **Handle git/sync under the active profile**:
-   ```bash
-   # Autonomous-local (default): merge (rebase, then --ff-only) and push main.
-   node .claude/kit/hooks/bd-merge.js <bead-id>
-   git push
-   git status
-
-   # Unless the current user message has withheld commit/push for this session --
-   # then report status and proposed commands instead, and wait.
-   ```
-5. **Hand off** - Summarize changes, validation, issue status, and any blocked sync/commit/push step
+3. **Commit on the bead branch** (clean worktree) and, if `main` moved, rebase onto it and rerun the gates
+4. **Hand off, then stop at Ready to merge**: a dispatched session runs
+   `node scripts/dispatch/handoff.js <bead-id> <handoff.json>`; a manual `/bead` session runs
+   `node .claude/kit/hooks/bd-submit.js <bead-id> <handoff.json>` (one `ac_evidence` per
+   acceptance criterion either way). Do **not** merge, push `main`, or `bd close` a bead that has
+   a branch: the queue merges it and closes it. If the work cannot finish, release it with
+   `bd-session-release.js`.
+5. **Summarize** changes, validation, issue status, and any blocked step
 
 **Critical rules:**
 - Explicit user or orchestrator instructions override this Beads block.
-- If a required sync or push is blocked, stop and report the exact command and error.
+- Never `git push` `main`; the queue pushes. A blocked step is reported with the exact command and error.
 - Force-push, history rewriting, visibility changes and publishing stay forbidden regardless of profile (see above).
-<!-- END BEADS INTEGRATION -->
 
 ## Read first
 

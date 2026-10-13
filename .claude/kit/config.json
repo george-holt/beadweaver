@@ -1,6 +1,7 @@
 {
   "idFormat": "bw",
   "dispatchHumanLabel": true,
+  "submit": true,
   "decisions": {
     "log": "docs/decisions.md",
     "archive": ["docs/decisions/archive/**"],

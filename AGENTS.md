@@ -96,12 +96,15 @@ bd close <id>         # Complete work
 
 The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
 
-**Active profile: Autonomous-local.** The git profile, the forbidden actions, the merge and
-push procedure, session completion, the bead workflow and the epic rules for this repo are
-defined once, in [CLAUDE.md](CLAUDE.md), and apply to every agent, not only Claude. Read it
-before working here. In short: agents commit, merge finished bead branches into `main` and push
-`main`; never force-push or rewrite pushed history; never change repo visibility or publish the
-extension unless the user explicitly asks; no outcome bead type.
+**Active profile: Autonomous-local, with the merge queue as the only path onto `main`.**
+The git profile, the forbidden actions, session completion, the bead workflow and the epic rules
+for this repo are defined once, in [CLAUDE.md](CLAUDE.md), and apply to every agent, not only
+Claude. Read it before working here. In short: agents commit on their own bead branch and end at
+Ready to merge (`node scripts/dispatch/handoff.js`, or Submit/`bd-submit.js` for a manual `/bead`
+session); they do not merge into `main` or push `main` (the merge queue does, enforced by default
+via `BW_QUEUE_ONLY` in `.claude/settings.json`); never force-push or rewrite pushed history;
+never change repo visibility or publish the extension unless the user explicitly asks; no outcome
+bead type.
 
 Also read first: [docs/design/](docs/design/index.md) (spec),
 [docs/decisions.md](docs/decisions.md) (rationale) and

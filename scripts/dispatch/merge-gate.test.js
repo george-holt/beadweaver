@@ -96,3 +96,48 @@ test('a dispatched bead with no [review] criteria needs no review_approval; a ne
   assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-needs-merge'], acceptance_criteria: '1. a\n2. b', metadata: { verify: passed } }).allow, true);
   assert.strictEqual(decide({ id: 'bw-abcd', labels: [], acceptance_criteria: '1. [review] x', metadata: {} }).allow, true);
 });
+
+// bw-rdcs.11: queue-only mode (opt-in, BW_QUEUE_ONLY=1). Only the merge queue advances main.
+const { queueOnlyReason, queueOnlyEnabled } = require('./merge-gate.js');
+const wt = { metadata: { git_branch: 'bead/bw-abcd' } };
+
+test('queueOnlyEnabled is off unless BW_QUEUE_ONLY is exactly 1', () => {
+  assert.strictEqual(queueOnlyEnabled({}), false);
+  assert.strictEqual(queueOnlyEnabled({ BW_QUEUE_ONLY: '0' }), false);
+  assert.strictEqual(queueOnlyEnabled({ BW_QUEUE_ONLY: '1' }), true);
+});
+
+test('queue-only denies git push that could advance main', () => {
+  for (const c of ['git push', 'git push origin', 'git push origin main', 'git push origin master', 'git push -u origin HEAD',
+    'git push origin HEAD:main', 'git push origin bead/bw-abcd:main', 'git -C /x push origin main', 'git add . && git push', 'git push --all',
+    'git push --force origin main', 'git push origin +main']) {
+    assert.match(queueOnlyReason(c, null) || '', /merge queue/, c);
+  }
+});
+
+test('queue-only allows pushes of other branches and non-push commands', () => {
+  for (const c of ['git push origin bead/bw-abcd', 'git push -u origin feature/x', 'git status', 'bd dolt push', 'git commit -m "git push origin main"',
+    'git log --oneline main']) {
+    assert.strictEqual(queueOnlyReason(c, null), null, c);
+  }
+});
+
+test('queue-only denies bd-merge.js', () => {
+  assert.match(queueOnlyReason('node .claude/kit/hooks/bd-merge.js bw-abcd', null) || '', /merge queue/);
+});
+
+test('queue-only denies bd close of a bead that has a bead branch, allows one without', () => {
+  assert.match(queueOnlyReason('bd close bw-abcd --reason=x', wt) || '', /Ready to merge/);
+  assert.strictEqual(queueOnlyReason('bd close bw-abcd --reason=x', { metadata: {} }), null);
+  assert.strictEqual(queueOnlyReason('bd close bw-abcd --reason=x', null), null);
+});
+
+test('the hook process denies git push only when BW_QUEUE_ONLY=1 (default off)', () => {
+  const { spawnSync } = require('node:child_process');
+  const run = (env) => spawnSync(process.execPath, [require.resolve('./merge-gate.js')], {
+    input: JSON.stringify({ tool_input: { command: 'git push origin main' } }),
+    env: { ...process.env, BW_QUEUE_ONLY: '', ...env }, encoding: 'utf8',
+  }).stdout;
+  assert.strictEqual(run({}), '');
+  assert.strictEqual(JSON.parse(run({ BW_QUEUE_ONLY: '1' })).hookSpecificOutput.permissionDecision, 'deny');
+});

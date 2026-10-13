@@ -1,4 +1,7 @@
 {
+  "env": {
+    "BW_QUEUE_ONLY": "1"
+  },
   "hooks": {
     "PreToolUse": [
       {

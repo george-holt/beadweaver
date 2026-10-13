@@ -890,7 +890,7 @@
   "scripts": {
     "compile": "tsc -p ./ --noEmit && tsc -p webview && node esbuild.js",
     "package": "npm run compile && vsce package",
-    "compile:tests": "tsc -p ./ --outDir out",
+    "compile:tests": "node scripts/clean-test-output.js && tsc -p ./ --outDir out",
     "watch": "node esbuild.js --watch",
     "pretest": "npm run compile:tests && tsc -p webview && node esbuild.js",
     "pretest:integration": "npm run pretest",
