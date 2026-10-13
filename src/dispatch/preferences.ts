@@ -31,6 +31,7 @@ export function readPreferences(read: SettingReader): Preferences {
     gateLabels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string' && l.trim() !== '') : [...DEFAULT_GATE_LABELS],
     staleAfterDays: positiveInt(read('dispatch.staleAfterDays'), DEFAULT_STALE_AFTER_DAYS),
     waitAlertMinutes: positiveInt(read('dispatch.waitAlertMinutes'), DEFAULT_WAIT_ALERT_MINUTES),
+    retryBudget: verifyRetries(read),
     terminalLocation: location === 'editor' ? 'editor' : 'panel',
   };
 }

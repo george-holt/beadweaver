@@ -11,6 +11,7 @@ suite('readPreferences', () => {
       gateLabels: ['needs-design', 'needs-decision'],
       staleAfterDays: 5,
       waitAlertMinutes: 120,
+      retryBudget: 1,
       terminalLocation: 'panel',
     });
   });
@@ -24,9 +25,10 @@ suite('readPreferences', () => {
         'dispatch.waitAlertMinutes': 30,
         'ranking.epicMode': 'priorityFirst',
         'sessions.terminalLocation': 'editor',
+        'lite.verifyRetries': 3,
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, waitAlertMinutes: 30, terminalLocation: 'editor' });
+    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, waitAlertMinutes: 30, retryBudget: 3, terminalLocation: 'editor' });
   });
 
   test('invalid values fall back to the defaults; non-string and blank gate labels are dropped', () => {
@@ -40,7 +42,7 @@ suite('readPreferences', () => {
         'sessions.terminalLocation': 'moon',
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 30, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, terminalLocation: 'panel' });
+    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 30, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, terminalLocation: 'panel' });
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 30);
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 50 })).cap, 50);
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
@@ -52,6 +54,12 @@ suite('readPreferences', () => {
     for (const bad of [0, -1, 1.5, 'x', null]) {
       assert.strictEqual(readPreferences(from({ 'dispatch.waitAlertMinutes': bad })).waitAlertMinutes, 120, String(bad));
     }
+  });
+
+  test('retryBudget (bw-vczt.12) mirrors lite.verifyRetries, including its 0-turns-retry-off default', () => {
+    assert.strictEqual(readPreferences(from({})).retryBudget, 1);
+    assert.strictEqual(readPreferences(from({ 'lite.verifyRetries': 3 })).retryBudget, 3);
+    assert.strictEqual(readPreferences(from({ 'lite.verifyRetries': 0 })).retryBudget, 0);
   });
 });
 

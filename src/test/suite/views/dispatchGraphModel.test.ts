@@ -18,6 +18,7 @@ import {
   cardLook,
   cardSpins,
   fitCamera,
+  formatDuration,
   MAX_FIT_SCALE,
   laneInputs,
   layoutLanes,
@@ -58,6 +59,70 @@ suite('cardLook: yours (bw-vsnu)', () => {
       cardLook({ state: 'ready', stale: false, stalled: false, working: false, mergedUnverified: false, unmet: [], firstFailedGate: undefined, gateLabels: [], manualClaim: true, sessionDead: true, session: 'x' }),
       { icon: 'circle-large-outline', word: 'Ready' },
     );
+  });
+});
+
+// bw-vczt.12: rev-4 §1's duration rule, pinned exactly.
+suite('formatDuration: the rev-4 §1 duration rule', () => {
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+
+  test('under 60m: plain minutes', () => {
+    assert.strictEqual(formatDuration(0), '0m');
+    assert.strictEqual(formatDuration(23 * MIN), '23m');
+    assert.strictEqual(formatDuration(59 * MIN), '59m');
+  });
+
+  test('60m and over, under 24h: hours and minutes', () => {
+    assert.strictEqual(formatDuration(60 * MIN), '1h 0m');
+    assert.strictEqual(formatDuration(3 * HOUR + 20 * MIN), '3h 20m');
+    assert.strictEqual(formatDuration(23 * HOUR + 59 * MIN), '23h 59m');
+  });
+
+  test('24h and over: whole days', () => {
+    assert.strictEqual(formatDuration(24 * HOUR), '1d');
+    assert.strictEqual(formatDuration(5 * DAY), '5d');
+  });
+});
+
+// bw-vczt.12: card words carry the age or count wherever a source exists.
+suite('cardLook: durations and counts', () => {
+  const BASE: Parameters<typeof cardLook>[0] = {
+    state: 'ready', stale: false, stalled: false, working: false, mergedUnverified: false, unmet: [],
+    firstFailedGate: undefined, gateLabels: [], manualClaim: false, sessionDead: false,
+  };
+
+  test('queued carries its age; a missing age falls back to the bare word', () => {
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'queued', queuedAgeMs: 2 * 60_000 }), { icon: 'clock', word: 'Queued 2m' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'queued' }), { icon: 'clock', word: 'Queued' });
+  });
+
+  test('working and stalled carry the session age; running (neither) never does', () => {
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'in-session', working: true, sessionAgeMs: 23 * 60_000 }), { icon: 'sync', word: 'Working 23m' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'in-session', stalled: true, sessionAgeMs: 34 * 60_000 }), { icon: 'watch', word: 'Stalled 34m' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'in-session', sessionAgeMs: 5 * 60_000 }), { icon: 'sync', word: 'Running' });
+  });
+
+  test('a missing session age falls back to the bare word', () => {
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'in-session', working: true }), { icon: 'sync', word: 'Working' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'in-session', stalled: true }), { icon: 'watch', word: 'Stalled' });
+  });
+
+  test('retrying carries attempt/budget; a missing count or budget falls back to the bare word', () => {
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'retrying', retryCount: 1, retryBudget: 1 }), { icon: 'refresh', word: 'Retry 1/1' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'retrying' }), { icon: 'refresh', word: 'Retry' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'retrying', retryCount: 1 }), { icon: 'refresh', word: 'Retry' });
+  });
+
+  test('yours+stale carries the touched age; a missing age falls back to the bare word', () => {
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', stale: true, touchedAgeMs: 5 * 24 * 60 * 60_000 }), { icon: 'person', word: 'Stale 5d' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', stale: true }), { icon: 'person', word: 'Stale' });
+  });
+
+  test('plain yours (not stale) and merging stay bare: no source for take-over time or a merge count', () => {
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', touchedAgeMs: 999 }), { icon: 'person', word: 'Yours' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'merging' }), { icon: 'git-merge', word: 'Merging' });
   });
 });
 

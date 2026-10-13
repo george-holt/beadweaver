@@ -27,6 +27,7 @@ import {
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
   META_MERGED_UNVERIFIED,
+  META_RETRY_COUNT,
   META_SESSION_LOG,
   META_SESSION_ID,
   META_SLING,
@@ -46,10 +47,15 @@ export interface DispatchPrefs {
   staleAfterDays: number;
   /** A `dispatch-queued` bead waiting longer than this joins Needs you (bw-hjrn.3, `beadweaver.dispatch.waitAlertMinutes`). Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_WAIT_ALERT_MINUTES` applies when unset. */
   waitAlertMinutes?: number;
+  /** `beadweaver.lite.verifyRetries` (the `m` in a Retry card's "n/m", bw-vczt.12): the budget `retryFailedVerify` checks against. Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_RETRY_BUDGET` applies when unset. */
+  retryBudget?: number;
 }
 
 /** `beadweaver.dispatch.waitAlertMinutes`'s own default (package.json); kept here too since `DispatchPrefs.waitAlertMinutes` is optional. */
 export const DEFAULT_WAIT_ALERT_MINUTES = 120;
+
+/** `beadweaver.lite.verifyRetries`'s own default (`preferences.ts`'s `DEFAULT_VERIFY_RETRIES`); kept here too since `DispatchPrefs.retryBudget` is optional. */
+export const DEFAULT_RETRY_BUDGET = 1;
 
 export interface DispatchSnapshot {
   /** Every bead including closed ones (`bd list --all`): closed beads feed the epics' done counts. */
@@ -271,6 +277,25 @@ export interface DispatchItem {
   queuedAt?: string;
   /** `queued`, `queuedAt` set, and waiting longer than `waitAlertMinutes`: joins Needs you (bw-hjrn.3). Always false for any other state. */
   queueStale: boolean;
+  /**
+   * Milliseconds since `dispatch_started_at` (bw-vczt.12, rev-4 §1's card durations), for the Working/Running/
+   * Stalled word's duration. Snapshot-accurate, not live (docs/design/dispatch-views.md's Why): a ms figure, not the
+   * raw stamp, since the model carries no clock past `derive`. Set only for `in-session`, and only when the stamp
+   * parses.
+   */
+  sessionAgeMs?: number;
+  /** Milliseconds since `queuedAt`, for the Queued word's duration. Set only when `queuedAt` is. */
+  queuedAgeMs?: number;
+  /**
+   * Milliseconds since this bead was last touched (`updatedAt`, falling back to `createdAt`) -- the same figure
+   * `stale` is judged against -- for the `yours`+stale card's "Stale 5d". Set whenever one of those timestamps
+   * parses, regardless of state; only the `yours` card word reads it.
+   */
+  touchedAgeMs?: number;
+  /** `dispatch_retry_count` (the `n` in a Retry card's "n/m"). Set only for `retrying`, and only when the metadata parses as a number. */
+  retryCount?: number;
+  /** `prefs.retryBudget` (the `m` in a Retry card's "n/m"), carried onto the item so `cardLook` stays a pure function of `DispatchItem`. Set only for `retrying`. */
+  retryBudget?: number;
   /** deps, label, criteria, in that order; empty for a held bead. */
   gates: GateResult[];
   firstFailedGate?: GateName;
@@ -429,6 +454,11 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const queueStale = state === 'queued' && !Number.isNaN(queuedMs) && queuedMs > (prefs.waitAlertMinutes ?? DEFAULT_WAIT_ALERT_MINUTES) * 60_000;
     const manualClaim = state === 'yours' && i.metadata?.[META_SLING] === undefined && i.metadata?.[META_DISPATCH_SESSION] === undefined;
     const sessionDead = manualClaim && !snapshot.liveSessions.has(i.id);
+    const sessionAgeMs = state === 'in-session' ? ageMsOf(i.metadata?.[META_DISPATCH_STARTED_AT], snapshot.now) : undefined;
+    const queuedAgeMs = Number.isNaN(queuedMs) ? undefined : queuedMs;
+    const touchedAgeMs = Number.isNaN(touched) ? undefined : Math.max(0, snapshot.now - touched);
+    const retryCount = state === 'retrying' ? asNumber(i.metadata?.[META_RETRY_COUNT]) : undefined;
+    const retryBudget = state === 'retrying' ? prefs.retryBudget ?? DEFAULT_RETRY_BUDGET : undefined;
     const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff, queueStale, sessionDead });
     const why = whyOf(state, i.metadata);
     const session = sessionOf(i.metadata);
@@ -464,6 +494,11 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(waitReason !== undefined ? { waitReason } : {}),
       ...(queuedAt !== undefined ? { queuedAt } : {}),
       queueStale,
+      ...(sessionAgeMs !== undefined ? { sessionAgeMs } : {}),
+      ...(queuedAgeMs !== undefined ? { queuedAgeMs } : {}),
+      ...(touchedAgeMs !== undefined ? { touchedAgeMs } : {}),
+      ...(retryCount !== undefined ? { retryCount } : {}),
+      ...(retryBudget !== undefined ? { retryBudget } : {}),
       gates,
       firstFailedGate: failed?.gate,
       gateLabels: (i.labels ?? []).filter((l) => prefs.gateLabels.includes(l)),
@@ -546,6 +581,18 @@ function hasMergedUnverified(i: Issue): boolean {
 
 function asText(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+}
+
+/** A metadata scalar as a number: bd stores a numeric-looking value as a JSON number (bw-rdcs.14), so a number or numeric string counts; anything else, or NaN, is undefined. */
+function asNumber(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim()) : NaN;
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** Milliseconds since an ISO metadata stamp; undefined when it is missing, unparsable, or in the future (bw-vczt.12). */
+function ageMsOf(raw: unknown, now: number): number | undefined {
+  const started = typeof raw === 'string' ? Date.parse(raw) : NaN;
+  return Number.isNaN(started) ? undefined : Math.max(0, now - started);
 }
 
 /** `dispatch_wait_reason` (bw-hjrn.3), read for display; undefined when absent or blank. */

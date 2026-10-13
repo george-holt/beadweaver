@@ -2,8 +2,8 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Issue } from '../../../../backend/types';
-import { DispatchItem, DispatchModel, DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../../dispatch/model/dispatch';
-import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from './fixture';
+import { DEFAULT_RETRY_BUDGET, DispatchItem, DispatchModel, DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../../dispatch/model/dispatch';
+import { bead, blocks, DAY, LIVE_SESSIONS, NOW, syntheticIssues } from './fixture';
 
 // Compiled to out/test/suite/dispatch/model; the fixture stays under src/ (tsc copies no JSON).
 const FIXTURES = path.resolve(__dirname, '../../../../../src/test/fixtures');
@@ -685,5 +685,82 @@ suite('deriveDispatch: reconcile offers and label conflicts in needsYou (bw-rzuv
   test('a bead with one dispatch-* label has no label-conflict entry', () => {
     const issues = [bead('bw-y', { status: 'in_progress', labels: ['dispatch-failed'] })];
     assert.ok(!kinds(deriveDispatch(snap({ issues }), PREFS)).some((k) => k.startsWith('label-conflict')));
+  });
+});
+
+// bw-vczt.12: durations and counts the card words carry, wherever a source exists.
+suite('durations and counts (bw-vczt.12)', () => {
+  const ago = (ms: number) => new Date(NOW - ms).toISOString();
+  const MIN = 60_000;
+
+  test('in-session carries sessionAgeMs from dispatch_started_at; a missing or unparsable stamp leaves it unset', () => {
+    const issues = [
+      bead('bw-s1', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_started_at: ago(23 * MIN) } }),
+      bead('bw-s2', { status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-s3', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_started_at: 'not-a-date' } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-s1', 'bw-s2', 'bw-s3']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-s1').state, 'in-session');
+    assert.strictEqual(item(m, 'bw-s1').sessionAgeMs, 23 * MIN);
+    assert.strictEqual(item(m, 'bw-s2').sessionAgeMs, undefined);
+    assert.strictEqual(item(m, 'bw-s3').sessionAgeMs, undefined);
+  });
+
+  test('sessionAgeMs is unset outside in-session, even with a dispatch_started_at stamp', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_started_at: ago(MIN) } })];
+    const m = deriveDispatch(snap({ issues }), PREFS);
+    assert.strictEqual(item(m, 'bw-q').sessionAgeMs, undefined);
+  });
+
+  test('queued carries queuedAgeMs, the same clock queuedAt is; no sling leaves it unset', () => {
+    const issues = [
+      bead('bw-q1', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_sling: ago(2 * MIN) } }),
+      bead('bw-q2', { status: 'in_progress', labels: ['dispatch-queued'] }),
+    ];
+    const m = deriveDispatch(snap({ issues }), PREFS);
+    assert.strictEqual(item(m, 'bw-q1').queuedAgeMs, 2 * MIN);
+    assert.strictEqual(item(m, 'bw-q2').queuedAgeMs, undefined);
+  });
+
+  test('yours+stale carries touchedAgeMs from updatedAt (falling back to createdAt)', () => {
+    const issues = [
+      bead('bw-y1', { status: 'in_progress', labels: ['dispatch-human'], updatedAt: ago(6 * DAY), metadata: { dispatch_sling: '2026-10-01T00:00:00Z', dispatch_session: 'd-y' } }),
+      bead('bw-y2', {
+        status: 'in_progress', labels: ['dispatch-human'], createdAt: ago(6 * DAY), updatedAt: undefined,
+        metadata: { dispatch_sling: '2026-10-01T00:00:00Z', dispatch_session: 'd-y' },
+      }),
+    ];
+    const m = deriveDispatch(snap({ issues }), PREFS);
+    assert.strictEqual(item(m, 'bw-y1').stale, true);
+    assert.strictEqual(item(m, 'bw-y1').touchedAgeMs, 6 * DAY);
+    assert.strictEqual(item(m, 'bw-y2').touchedAgeMs, 6 * DAY);
+  });
+
+  test('retrying carries retryCount from dispatch_retry_count and retryBudget from prefs; an unparsable count leaves retryCount unset', () => {
+    const issues = [
+      bead('bw-rt1', { status: 'in_progress', labels: ['dispatch-retrying'], metadata: { dispatch_retry_count: 1 } }),
+      bead('bw-rt2', { status: 'in_progress', labels: ['dispatch-retrying'] }),
+      bead('bw-rt3', { status: 'in_progress', labels: ['dispatch-retrying'], metadata: { dispatch_retry_count: 'nope' } }),
+    ];
+    const m = deriveDispatch(snap({ issues }), { ...PREFS, retryBudget: 2 });
+    assert.strictEqual(item(m, 'bw-rt1').retryCount, 1);
+    assert.strictEqual(item(m, 'bw-rt1').retryBudget, 2);
+    assert.strictEqual(item(m, 'bw-rt2').retryCount, undefined);
+    assert.strictEqual(item(m, 'bw-rt2').retryBudget, 2);
+    assert.strictEqual(item(m, 'bw-rt3').retryCount, undefined);
+  });
+
+  test('retrying falls back to DEFAULT_RETRY_BUDGET when prefs carries no retryBudget', () => {
+    const issues = [bead('bw-rt', { status: 'in_progress', labels: ['dispatch-retrying'], metadata: { dispatch_retry_count: 0 } })];
+    const m = deriveDispatch(snap({ issues }), PREFS);
+    assert.strictEqual(item(m, 'bw-rt').retryCount, 0);
+    assert.strictEqual(item(m, 'bw-rt').retryBudget, DEFAULT_RETRY_BUDGET);
+  });
+
+  test('retryCount/retryBudget are unset outside retrying', () => {
+    const issues = [bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { dispatch_retry_count: 1 } })];
+    const m = deriveDispatch(snap({ issues }), PREFS);
+    assert.strictEqual(item(m, 'bw-f').retryCount, undefined);
+    assert.strictEqual(item(m, 'bw-f').retryBudget, undefined);
   });
 });

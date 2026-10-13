@@ -318,9 +318,43 @@ export const NO_EPIC_LANE = 'none';
 /** A session id short enough to fit a card's word without crowding out its icon and id (bw-vsnu). */
 const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
 
-/** The codicon and sentence-case word a card leads with (rev-4 §1 "State → icon + word"), minus the durations the model does not carry. */
+/**
+ * rev-4 §1's duration rule: `<60m` -> plain minutes (`23m`); `<24h` -> hours and minutes (`3h 20m`); otherwise
+ * whole days (`5d`). Pure -- no clock, so a caller computes the elapsed ms itself (bw-vczt.12).
+ */
+export function formatDuration(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${hours}h ${minutes % 60}m`;
+  }
+  return `${Math.floor(hours / 24)}d`;
+}
+
+/** The codicon and sentence-case word a card leads with (rev-4 §1 "State → icon + word"), with the durations and counts the model carries (bw-vczt.12). */
 export function cardLook(
-  i: Pick<DispatchItem, 'state' | 'stale' | 'stalled' | 'working' | 'mergedUnverified' | 'unmet' | 'firstFailedGate' | 'gateLabels' | 'manualClaim' | 'sessionDead' | 'session'>,
+  i: Pick<
+    DispatchItem,
+    | 'state'
+    | 'stale'
+    | 'stalled'
+    | 'working'
+    | 'mergedUnverified'
+    | 'unmet'
+    | 'firstFailedGate'
+    | 'gateLabels'
+    | 'manualClaim'
+    | 'sessionDead'
+    | 'session'
+    | 'sessionAgeMs'
+    | 'queuedAgeMs'
+    | 'touchedAgeMs'
+    | 'retryCount'
+    | 'retryBudget'
+  >,
 ): { icon: string; word: string } {
   if (i.mergedUnverified) {
     return { icon: 'warning', word: 'Merged, unverified' };
@@ -337,14 +371,17 @@ export function cardLook(
     case 'deferred':
       return { icon: 'circle-slash', word: 'Deferred' };
     case 'queued':
-      return { icon: 'clock', word: 'Queued' };
-    case 'in-session':
-      return i.stalled ? { icon: 'watch', word: 'Stalled' } : i.working ? { icon: 'sync', word: 'Working' } : { icon: 'sync', word: 'Running' };
+      return { icon: 'clock', word: i.queuedAgeMs !== undefined ? `Queued ${formatDuration(i.queuedAgeMs)}` : 'Queued' };
+    case 'in-session': {
+      const age = i.sessionAgeMs !== undefined ? ` ${formatDuration(i.sessionAgeMs)}` : '';
+      return i.stalled ? { icon: 'watch', word: `Stalled${age}` } : i.working ? { icon: 'sync', word: `Working${age}` } : { icon: 'sync', word: 'Running' };
+    }
     case 'retrying':
-      return { icon: 'refresh', word: 'Retry' };
+      return { icon: 'refresh', word: i.retryCount !== undefined && i.retryBudget !== undefined ? `Retry ${i.retryCount}/${i.retryBudget}` : 'Retry' };
     case 'verifying':
       return { icon: 'beaker', word: 'Verifying' };
     case 'merging':
+      // No source for a merge attempt count (bw-vczt.12, docs/design/dispatch-views.md's Why): bare, like the handoff's own "Merging" absent a count.
       return { icon: 'git-merge', word: 'Merging' };
     case 'submitted':
       return { icon: 'cloud-upload', word: 'Submitted' };
@@ -364,7 +401,10 @@ export function cardLook(
       if (i.manualClaim) {
         return { icon: i.sessionDead ? 'debug-disconnect' : 'comment-discussion', word: `In chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` };
       }
-      return { icon: 'person', word: i.stale ? 'Stale' : 'Yours' };
+      // No source for time since take-over/claim (bw-vczt.12, docs/design/dispatch-views.md's Why): "Yours" stays bare.
+      return i.stale
+        ? { icon: 'person', word: i.touchedAgeMs !== undefined ? `Stale ${formatDuration(i.touchedAgeMs)}` : 'Stale' }
+        : { icon: 'person', word: 'Yours' };
     case 'outside':
       return { icon: 'link-external', word: 'Outside' };
   }

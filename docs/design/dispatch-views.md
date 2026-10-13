@@ -379,8 +379,30 @@ the epic name, id, priority and counts). All geometry is one pure function,
   vertically centred in the card. Weight from the
   model's `attention`: act = tinted red fill, 2 px red border, shadow; glance = surface fill, 1 px hue border (dashed for
   queued, dotted grey for outside); ignore = transparent, hairline `--bd2`, muted title (dashed for draft and gated).
-  Hue and icon follow the group; the state word is always present. The state words carry no durations yet (the model
-  has no session start time on `DispatchItem`), so "Working", not "Working 23m".
+  Hue and icon follow the group; the state word is always present. The word carries the age or count rev-4 §1 asks
+  for wherever a source exists -- `DispatchItem.sessionAgeMs` (Working/Running/Stalled, from `dispatch_started_at`),
+  `queuedAgeMs` (Queued, the sling time), `touchedAgeMs` (the `yours`+stale card's "Stale 5d", the same clock `stale`
+  is judged against) and `retryCount`/`retryBudget` (Retry n/m, from `dispatch_retry_count` and
+  `prefs.retryBudget`/`beadweaver.lite.verifyRetries`) -- formatted by `formatDuration`
+  (`<60m` -> `23m`; `<24h` -> `3h 20m`; else `Nd`, rev-4 §1). A missing or unparsable stamp falls back to the bare
+  word (`cardLook`, `src/views/dispatchGraphModel.ts`).
+
+  **Why no duration on plain "Yours" or "Merging" (bw-vczt.12).** Rev-4's handoff shows "Yours 3h 20m" (time since
+  take-over/claim) and "Merging 1/1" (an attempt count), but no code anywhere stamps either: a manual claim writes
+  no claim time, and the merge queue counts no attempt per bead. Adding a source for either is new instrumentation,
+  not a read of data the model already has like the other four words, so both stay bare pending a bead that adds the
+  stamp. The `running+stalled` word is "Stalled", not the rev-4 mockup's "Silent" -- already decided, unrelated to
+  durations (bw-vfgr, see [decision](../decisions/archive/product.md#the-runningstalled-card-word-is-stalled-not-the-rev-4-mockups-silent-2026-10-11-bw-vfgr)).
+
+  **Why snapshot-accurate, not a live ticking clock (bw-vczt.12).** Every duration is computed once, in `derive()`,
+  from `DispatchSnapshot.now`; nothing re-renders the graph between snapshots just to age a number up. A ticking
+  word would need either a webview timer (cost: a redraw tick never justified by anything else changing, on every
+  open panel) or the extension host re-deriving on a timer (cost: the same `deriveDispatch` work rev-4 already
+  warns `SLOW_DERIVE_MS` about, run for no state change). The model already treats "now" this way elsewhere --
+  `ageDays`, `stale`, `queueStale` are all snapshot-accurate -- so a ticking exception for these five words alone
+  would be its own source of visible skew between cards that do and don't tick. Revisit if the panel grows a
+  reason to re-render on an interval regardless (e.g. a live countdown elsewhere); then these words could ride
+  along for free.
 - **Ledger row** (replaces the dispatch bar, slot strip and held strip at the top of the panel): one proportional
   **7-state bar** (`StateBar`, `webview/dispatch/stateBar.tsx`, bw-reme.3; replaced the seven standalone legend chips),
   its seven segments in order (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), each drawn
