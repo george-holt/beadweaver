@@ -464,10 +464,23 @@ function clearWorkspaceMetadata(bead, repoRoot, cwd) {
   return true;
 }
 
-/* `git worktree remove`, after unlinking links so removal cannot delete through them. */
+/*
+ * `git worktree remove`, after unlinking links so removal cannot delete
+ * through them. `git worktree remove` can unregister the worktree while a
+ * Windows-locked file (AV scan, a lingering handle) keeps one of its files
+ * on disk, leaving a folder behind with no `.git` link inside it -- the same
+ * failure class src/dispatch/mergeGit.ts's gitQueueGit.removeWorktree fixed
+ * for the dispatcher's own merges (bw-ezvg). If anything is still there
+ * afterward, finish the job with a retrying fs.rmSync rather than leaving a
+ * caller (bd-abandon.js, the retirement sweep) to report removal as failed.
+ */
 function removeWorktree(repoRoot, worktreePath) {
   if (fs.existsSync(worktreePath)) unlinkLinksUnder(worktreePath);
   git(['-C', repoRoot, 'worktree', 'remove', worktreePath]);
+  if (fs.existsSync(worktreePath)) {
+    fs.rmSync(worktreePath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    git(['-C', repoRoot, 'worktree', 'prune']);
+  }
 }
 
 /*
