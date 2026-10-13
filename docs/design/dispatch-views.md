@@ -489,7 +489,10 @@ or the bead panel's header opens VS Code's native menu in the rev-4 README's fou
 
 **Not a native menu (bw-vczt.9).** Despite being called the "native" context menu above, this renders as a themed `.monaco-menu`/`[role="menu"]` DOM overlay in the outer workbench document (not inside the webview iframe, and not an Electron `Menu.popup()`) -- confirmed by an extest probe that right-clicks a card, switches back out of the graph's iframe, and finds the overlay there. The actual obstacle to screenshotting it was never the menu's nature: the plain extension-host mocha suite simply has no way to simulate a right click at all.
 
-Right-clicking a graph card also selects it. Not yet offered: Plan (bw-uhtd), Open handoff and Open terminal (bw-gdyv). The items are scoped by the `webviewId` context key (the bare view type or view id of the
+Right-clicking a graph card also selects it. Not yet offered: Plan (bw-uhtd). Open handoff and Open
+terminal were dropped, not deferred -- see the amended
+[verb contract](../decisions/archive/product.md#dispatch-graph-v4-design-handoff-rev-4-is-the-input-and-its-open-questions-are-settled-2026-10-07-bw-vczt1)
+(2026-10-12). The items are scoped by the `webviewId` context key (the bare view type or view id of the
 webview that was right-clicked) together with the row's `webviewSection` and `beadState`. Mechanism, state table and refusals: [decision](../decisions/archive/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp).
 New bead elements in the not-yet-built views adopt the same attribute (`beadContext.ts`).
 
