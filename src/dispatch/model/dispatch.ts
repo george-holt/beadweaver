@@ -235,7 +235,7 @@ export interface DispatchItem {
   depth: number;
   /** The session's question (needs-input) or the verify failure (failed), from the `verify` metadata record; unset otherwise, or with no usable record. */
   why?: string;
-  /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session`. */
+  /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session` or `retrying`. */
   working: boolean;
   /** In session with a registered session terminal, so Attach (take over) has something to focus (bw-zfkb.5). Only ever true for `in-session`. */
   terminal: boolean;
@@ -484,7 +484,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       depth: g.depth,
       ...(why !== undefined ? { why } : {}),
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
-      working: state === 'in-session' && (snapshot.workingSessions?.has(i.id) ?? false),
+      working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
       ...(session !== undefined ? { session } : {}),
       hasDispatchSession,
       ...(sessionLog !== undefined ? { sessionLog } : {}),

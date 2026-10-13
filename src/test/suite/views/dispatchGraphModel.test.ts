@@ -559,6 +559,16 @@ suite('breathes: which cards carry the Breathe layer', () => {
     assert.strictEqual(run.spinning, true);
     assert.deepStrictEqual(cards.filter((c) => c.breathing).map((c) => c.state).sort(), ['in-session']);
   });
+
+  test('a retrying bead with a busy live session breathes and spins too', () => {
+    const issues = [...syntheticIssues(), bead('bw-retry', { status: 'in_progress', labels: ['dispatch-retrying'] })];
+    const m = deriveDispatch({ issues, liveSessions: new Set([...LIVE_SESSIONS, 'bw-retry']), workingSessions: new Set(['bw-run', 'bw-retry']), now: NOW }, PREFS);
+    const cards = cardsOf(buildLanesView(m, {}));
+    const retry = cards.find((c) => c.id === 'bw-retry');
+    assert.ok(retry, 'bw-retry is on the canvas');
+    assert.strictEqual(retry.breathing, true);
+    assert.strictEqual(retry.spinning, true);
+  });
 });
 
 suite('dispatch.css: the motion layer', () => {

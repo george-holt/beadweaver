@@ -237,10 +237,25 @@ suite('deriveDispatch: working sessions', () => {
     assert.strictEqual(item(busy, 'bw-run').working, true);
   });
 
-  test('a bead that is not in-session is never working, even if its id is listed', () => {
+  test('a bead that is not in-session or retrying is never working, even if its id is listed', () => {
     const m = deriveDispatch(snap({ workingSessions: new Set(['bw-lost', 'bw-r1']) }), PREFS);
     assert.strictEqual(item(m, 'bw-lost').working, false);
     assert.strictEqual(item(m, 'bw-r1').working, false);
+  });
+
+  test('a retrying bead is working when its session is in workingSessions', () => {
+    const issues = [bead('bw-retry', { status: 'in_progress', labels: ['dispatch-retrying'] })];
+    const busy = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-retry']), workingSessions: new Set(['bw-retry']) }), PREFS);
+    assert.strictEqual(item(busy, 'bw-retry').state, 'retrying');
+    assert.strictEqual(item(busy, 'bw-retry').working, true);
+  });
+
+  test('a retrying bead with no live or no busy session is not working', () => {
+    const issues = [bead('bw-retry', { status: 'in_progress', labels: ['dispatch-retrying'] })];
+    const noLive = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(noLive, 'bw-retry').working, false);
+    const liveNotBusy = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-retry']), workingSessions: new Set() }), PREFS);
+    assert.strictEqual(item(liveNotBusy, 'bw-retry').working, false);
   });
 });
 

@@ -491,8 +491,9 @@ the epic name, id, priority and counts). All geometry is one pure function,
   −(epoch % 5s), taken once at page load). `breathes()` decides: running+working (not stalled), retrying+working, verifying,
   merging; never queued, quiet, stalled, waiting or act-now. The sync and refresh icons also spin, only then (`cardSpins`).
   Under `prefers-reduced-motion` the layer is a static 6% tint, nothing spins, and the word remains. The slot cell no longer
-  pulses. `retrying+working` is wired but the model sets `working` for `in-session` only (`dispatch.ts`), so it is inert until
-  a retrying bead's session activity is read. Planning (rev-4's fifth state) does not exist in the model yet.
+  pulses. `retrying+working`: the model sets `working` for `in-session` and `retrying` alike, from the same
+  `workingSessions` attribution (`dispatch.ts`), so a retrying bead whose relaunched session is busy breathes too.
+  Planning (rev-4's fifth state) does not exist in the model yet.
 
 **Demoing `working: true` without real Claude spend (bw-vczt.9).** `attributeSessions` reads `~/.claude/sessions/<pid>.json` from the real home directory with no override hook, and writing into that directory would be a shared-state write visible to every other running Beadweaver instance on the machine. The demo instead redirects `USERPROFILE`/`HOME` to a throwaway directory for only the one VS Code process it launches, gives the demo bead `dispatch-running` plus a `claude_session_id`, and backs the pid with a real, checkable `node -e 'setInterval(...)'` process and a session file under `<fakeHome>/.claude/sessions/<pid>.json` with `status: "busy"` -- no real sling, no real spend, and the real `~/.claude/sessions` is never touched.
 - **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); scrolling reaches the
