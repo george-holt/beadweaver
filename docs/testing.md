@@ -31,6 +31,29 @@ Verification **never** runs against `~/source/bw-demo` (manual use only), anothe
 | kit hooks, guards, the installer, workspace rules, with a real `claude -p` | integration, **off lane** | `node scripts/clean-install/run.js --permissions off --scenarios K1,K2,L1` (add `S3,S5a,S5b`) | temp workspace, empty Claude profile, fake home, permissions skipped |
 | permission rules, asks, the auto-mode classifier, allowed commands, with a real `claude -p` | integration, **launcher lane** | `node scripts/clean-install/run.js --scenarios S0,S1,S2,P1` (no `--scenarios`: every scenario the lane can run) | temp workspace, empty and polluted profiles, the dispatcher's own flags |
 | the extension in a real VS Code window | end-to-end | `npm run demo:*`, `npm run check:*` | `createDemoRun`: temp workspace, VS Code profile, free debug port |
+| the **packaged VSIX itself** activates (its own `node_modules`, not the repo's devDependencies) | end-to-end | `npm run check:package-activation` | `--extensions-dir`/`--user-data-dir` under the OS temp dir, no ancestor `node_modules` anywhere |
+
+**Why `npm run check:package-activation` exists and the other tiers cannot replace it (bw-jeuj).** Every other tier's
+`extensionTestsPath`/`extensionDevelopmentPath` is the repo root itself ([src/test/runTest.ts](../src/test/runTest.ts)), which
+always has the repo's own `node_modules` on disk (including devDependencies). A VSIX built by `npm run package`
+(`vsce package`) ships none of that -- `.vscodeignore` excludes `node_modules/**` outright -- so a runtime dependency that
+is `external` in [esbuild.js](../esbuild.js) (bundled as a plain `require()` rather than inlined) is only ever present when a
+developer's own checkout happens to provide it. bw-jeuj was exactly this: a static top-level `import` of
+`@anthropic-ai/claude-agent-sdk` in `src/extension.ts` crashed activation in every installed build
+(`Cannot find module '@anthropic-ai/claude-agent-sdk'` at the bundled `dist/extension.js`'s own require line) while
+`npm test`/`npm run test:all` stayed green, because the module really was on disk for those runs. The check
+([scripts/check-package-activation/run.js](../scripts/check-package-activation/run.js)) reproduces the real install
+path instead: `npm run compile && vsce package --no-dependencies` builds the real VSIX (`--no-dependencies` skips vsce's
+own `npm list --production` bundling check, which `.vscodeignore` already makes moot and which fails outright run from a
+bead worktree with no `node_modules` of its own), `code --install-extension <vsix> --extensions-dir=<tmp>
+--user-data-dir=<tmp>` installs it somewhere with no `node_modules` in its ancestry, and a throwaway probe extension
+(`scripts/check-package-activation/probe/`) activates it from inside that isolated profile and asserts
+`extensions.getExtension('george-holt.beadweaver').isActive`. Confirmed both ways on this host: reverting the bw-jeuj fix
+(the static import) reproduces the exact reported crash and the check exits 1; restoring the fix passes it (exit 0), with
+the full unit tier (1605 tests) still green either side of that revert/restore. **Clears `ELECTRON_RUN_AS_NODE`** before
+spawning any VS Code binary, for the same reason `runTest.ts` does: a VS Code-hosted terminal (true of this repo's own
+Claude sessions) sets it, and the downloaded binary then rejects every one of its own CLI flags with `bad option: --foo`,
+for every flag, not just the isolation ones -- easy to misread as a flag-syntax bug rather than an inherited env var.
 
 **Lanes** (`--permissions`, [scripts/clean-install/run.js](../scripts/clean-install/run.js)). `launcher` (default) runs `claude -p` with
 the dispatcher's own permission flags, for scenarios that are *about* permissions. `off` runs it under

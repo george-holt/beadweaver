@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { CapacityQuery, probeCapacity, RawUsageResponse, toCapacityReading, usageFromTranscript } from '../../../dispatch/capacity';
+import { CapacityQuery, makeCapacityQueryOpener, probeCapacity, RawUsageResponse, toCapacityReading, usageFromTranscript } from '../../../dispatch/capacity';
 
 // A real `cost-state` line (bw-hjrn.1 spike), captured from a live session's own transcript at
 // `<configDir>/projects/<worktree>/<session>.jsonl`. Interleaved with other real line types (assistant,
@@ -167,5 +167,39 @@ suite('probeCapacity (bw-hjrn.1)', () => {
     const reading = await probeCapacity(() => fakeQuery({ usage: () => new Promise(() => {}), closed }), () => new Date(), 20);
     assert.strictEqual(reading, undefined);
     assert.strictEqual(closed.count, 1);
+  });
+
+  test('an openQuery that returns undefined (the SDK could not be loaded) resolves to undefined, not a crash', async () => {
+    const reading = await probeCapacity(() => undefined);
+    assert.strictEqual(reading, undefined);
+  });
+});
+
+// bw-jeuj: a VSIX built by `npm run package` ships no node_modules, so `@anthropic-ai/claude-agent-sdk` (a
+// runtime dependency, external to the bundle) is not guaranteed to be there. `makeCapacityQueryOpener` must
+// never let that module being missing or broken propagate past a `require` into a top-level crash.
+suite('makeCapacityQueryOpener (bw-jeuj)', () => {
+  async function* noInput(): AsyncGenerator<unknown> {
+    await new Promise<never>(() => {});
+  }
+
+  test('a loadSdk that throws (module not found) yields an opener that returns undefined, never throws', () => {
+    const openQuery = makeCapacityQueryOpener(noInput, () => {
+      throw new Error("Cannot find module '@anthropic-ai/claude-agent-sdk'");
+    });
+    assert.strictEqual(openQuery(), undefined);
+  });
+
+  test('a working loadSdk yields an opener that calls query() with the given prompt and returns its result', () => {
+    const query = fakeQuery({});
+    let seenPrompt: AsyncGenerator<unknown> | undefined;
+    const openQuery = makeCapacityQueryOpener(noInput, () => ({
+      query: (opts) => {
+        seenPrompt = opts.prompt;
+        return query;
+      },
+    }));
+    assert.strictEqual(openQuery(), query);
+    assert.ok(seenPrompt, 'query() was called with a prompt');
   });
 });

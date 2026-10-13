@@ -177,13 +177,17 @@ const PROBE_TIMEOUT_MS = 20_000;
  * One capacity reading via the Agent SDK's experimental `/usage` control request. `openQuery` opens a `Query`
  * with no prompt (a never-yielding streaming-input generator: control requests need streaming input, but
  * nothing ever sends a turn, so no tokens are spent and no transcript is written); always closed afterward,
- * success or failure. Never throws: a missing method, a changed response shape, or a timeout all resolve to
- * undefined rather than reject, so a bad reading never fails a launch (this bead's own acceptance criteria).
+ * success or failure. Never throws: a missing method, a changed response shape, a timeout, or `openQuery`
+ * itself returning undefined (the SDK could not be loaded) all resolve to undefined rather than reject, so a
+ * bad reading never fails a launch (this bead's own acceptance criteria).
  */
-export async function probeCapacity(openQuery: () => CapacityQuery, now: () => Date = () => new Date(), timeoutMs: number = PROBE_TIMEOUT_MS): Promise<CapacityReading | undefined> {
+export async function probeCapacity(openQuery: () => CapacityQuery | undefined, now: () => Date = () => new Date(), timeoutMs: number = PROBE_TIMEOUT_MS): Promise<CapacityReading | undefined> {
   let q: CapacityQuery | undefined;
   try {
     q = openQuery();
+    if (!q) {
+      return undefined;
+    }
     const timeout = new Promise<never>((_, reject) => {
       setTimeout(() => reject(new Error('capacity probe timed out')), timeoutMs);
     });
@@ -201,7 +205,7 @@ export class CapacityStore {
   private current: CapacityReading | undefined;
 
   constructor(
-    private readonly openQuery: () => CapacityQuery,
+    private readonly openQuery: () => CapacityQuery | undefined,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -215,4 +219,28 @@ export class CapacityStore {
       this.current = reading;
     }
   }
+}
+
+/** The minimal shape this file needs from the Agent SDK module (`query()` returning a `CapacityQuery`). */
+export interface CapacityQueryModule {
+  query(opts: { prompt: AsyncGenerator<unknown> }): CapacityQuery;
+}
+
+/**
+ * Builds the `openQuery` function `CapacityStore` polls through, from a dynamic `require` of the Agent SDK
+ * rather than a static import (bw-jeuj): a VSIX built by `npm run package` ships no `node_modules`
+ * (`.vscodeignore`), so the SDK is only ever present when a developer's own `node_modules` provides it. A
+ * static top-level import throws at module load and blocks activation entirely; `require` inside this
+ * returned closure throws only when a probe actually runs, caught here, so a missing or broken SDK degrades
+ * only the capacity reading. `loadSdk` is injected so this is testable with a failing "module" with no need
+ * to uninstall the real one.
+ */
+export function makeCapacityQueryOpener(prompt: () => AsyncGenerator<unknown>, loadSdk: () => CapacityQueryModule = () => require('@anthropic-ai/claude-agent-sdk')): () => CapacityQuery | undefined {
+  return () => {
+    try {
+      return loadSdk().query({ prompt: prompt() });
+    } catch {
+      return undefined;
+    }
+  };
 }

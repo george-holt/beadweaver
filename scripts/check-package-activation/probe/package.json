@@ -1,0 +1,12 @@
+{
+  "name": "bw-packaging-probe",
+  "displayName": "Beadweaver packaging probe",
+  "description": "A throwaway Extension Development Host vessel used only to activate the real, packaged beadweaver VSIX and assert it activated (bw-jeuj). Never published.",
+  "version": "0.0.1",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": []
+}

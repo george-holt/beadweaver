@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * Packaging smoke check (bw-jeuj; docs/testing.md "Which tier verifies a change").
+ *
+ *   node scripts/check-package-activation/run.js [--keep]
+ *
+ * Builds the real VSIX the same way `npm run package` does (`npm run compile && vsce package`), installs it
+ * into an isolated --extensions-dir that has no repo node_modules anywhere in its ancestry, then activates it
+ * from a throwaway probe extension's Extension Development Host and asserts activation succeeded. This is the
+ * only check that exercises what a user's installed extension actually is: `npm test`'s own
+ * --extensionDevelopmentPath is the repo root, which always has devDependencies' node_modules on disk, so it
+ * cannot see a module that .vscodeignore excludes from the shipped VSIX (bw-jeuj: a top-level static import of
+ * `@anthropic-ai/claude-agent-sdk`, external to the esbuild bundle but excluded from the VSIX by
+ * `node_modules/**`, crashed activation in every installed build while every unit/integration run stayed green).
+ *
+ * --keep leaves the temp extensions-dir/user-data-dir/VSIX in place and prints their paths, for inspecting a
+ * failure by hand.
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { downloadAndUnzipVSCode, resolveCliPathFromVSCodeExecutablePath, runTests } = require('@vscode/test-electron');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const PROBE_DIR = path.join(__dirname, 'probe');
+
+function sh(cmd, args, cwd) {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', shell: process.platform === 'win32' });
+  if (r.status !== 0) {
+    throw new Error(`${cmd} ${args.join(' ')} failed in ${cwd}:\n${(r.stdout || '') + (r.stderr || '')}`);
+  }
+  return r.stdout;
+}
+
+async function main() {
+  // A VS Code-hosted terminal sets this, which makes the downloaded binary reject its own flags, printing
+  // "bad option: --foo" for every single one (src/test/runTest.ts has the same fix for the same reason).
+  delete process.env.ELECTRON_RUN_AS_NODE;
+  const keep = process.argv.includes('--keep');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-package-activation-'));
+  const extensionsDir = path.join(tmp, 'extensions');
+  const userDataDir = path.join(tmp, 'user-data');
+  fs.mkdirSync(extensionsDir, { recursive: true });
+  fs.mkdirSync(userDataDir, { recursive: true });
+
+  console.error('building the VSIX (npm run compile && vsce package --no-dependencies) ...');
+  sh('npm', ['run', 'compile'], ROOT);
+  const vsixPath = path.join(tmp, 'beadweaver.vsix');
+  // --no-dependencies: `.vscodeignore` already excludes node_modules/** outright, so vsce's own
+  // `npm list --production` dependency-bundling check is both unnecessary and (run from a bead worktree with
+  // no node_modules of its own) spuriously fails with ELSPROBLEMS.
+  sh('npx', ['vsce', 'package', '--no-dependencies', '--out', vsixPath], ROOT);
+  if (!fs.existsSync(vsixPath)) {
+    throw new Error(`vsce package did not produce ${vsixPath}`);
+  }
+
+  console.error('downloading/locating a VS Code test binary ...');
+  const vscodeExecutablePath = await downloadAndUnzipVSCode();
+  // Not resolveCliArgsFromVSCodeExecutablePath: it fills in its OWN default --extensions-dir/--user-data-dir
+  // (under the shared .vscode-test cache, nested under the repo's own ancestry) whenever those flags are not
+  // already present in the args array it is given, which is exactly the isolation this check cannot have.
+  const cli = resolveCliPathFromVSCodeExecutablePath(vscodeExecutablePath);
+
+  console.error(`installing the VSIX into an isolated --extensions-dir (${extensionsDir}) ...`);
+  const install = spawnSync(`"${cli}"`, ['--install-extension', vsixPath, `--extensions-dir=${extensionsDir}`, `--user-data-dir=${userDataDir}`], {
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+  });
+  if (install.status !== 0) {
+    throw new Error(`--install-extension failed:\n${install.stdout}${install.stderr}`);
+  }
+
+  try {
+    console.error('activating the installed VSIX inside a probe extension host ...');
+    await runTests({
+      vscodeExecutablePath,
+      extensionDevelopmentPath: PROBE_DIR,
+      extensionTestsPath: path.join(PROBE_DIR, 'test', 'index.js'),
+      launchArgs: [`--extensions-dir=${extensionsDir}`, `--user-data-dir=${userDataDir}`],
+    });
+  } finally {
+    if (!keep) {
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+    } else {
+      console.error(`--keep: left ${tmp}`);
+    }
+  }
+  console.log('RESULT: PASS (the packaged VSIX activated with no repo node_modules present)');
+}
+
+main().catch((err) => {
+  console.error('RESULT: FAIL');
+  console.error(err.message || err);
+  process.exit(1);
+});

@@ -1020,6 +1020,7 @@
     "demo:setup": "node scripts/demo/setup-demo-state.js",
     "demo:decisions-kit": "node scripts/demo/run-decisions-kit-demo.js",
     "check:clean-install": "node scripts/clean-install/run.js",
+    "check:package-activation": "node scripts/check-package-activation/run.js",
     "check:runner-comparison": "node scripts/clean-install/compare.js",
     "survival:snapshot": "node scripts/survival/snapshot.js snapshot",
     "survival:diff": "node scripts/survival/snapshot.js diff",
