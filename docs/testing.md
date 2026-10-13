@@ -498,42 +498,45 @@ node scripts/demo/run-lite-v0.js [path-to-bw-demo] [--keep] [--out <dir>]
 
 Test: `node --test scripts/demo-workspace.test.js`.
 
-### Choosing a monitor for the driven window (bw-jgbf)
+### Choosing a monitor for every launched window (bw-jgbf, bw-zdns)
 
 By default the driven window opens wherever VS Code puts a brand-new profile's first window (the primary
 monitor) and stays there: `window.newWindowDimensions` is set but does not apply to that first window, and
 neither do `window.moveTo`/`resizeTo` nor WebDriver's `manage().window().setRect()`/`maximize()` -- all three are
 confirmed to have **no effect** on an extest-launched VS Code window (bw-jkgc's `maximize()` failure is the same
-root cause: VS Code's Electron does not implement `Browser.getWindowForTarget`). To put the window on a
-different monitor instead -- so it does not cover your own VS Code window -- set `BW_DEMO_SCREEN` before a run
-whose walkthrough acts on it (today, only `demo:dispatch-layout`'s; other `run-extest.js`-based entry points pass
-the environment variable through but do not yet move their window):
+root cause: VS Code's Electron does not implement `Browser.getWindowForTarget`). bw-zdns made one project setting
+-- `DEFAULT_SCREEN_INDEX` in `scripts/demo/screen-helper.js` (today **3**, this user's third monitor) -- the
+single place that is configured, read by every way this repo launches VS Code, so a launched window does not,
+by default, land on top of the primary monitor you are working on. `BW_DEMO_SCREEN` still overrides it per run:
 
 ```powershell
 node scripts/demo/run-extest.js --list-screens    # prints each screen: 1-based index, size, position, scale, primary
-$env:BW_DEMO_SCREEN = "3"; npm run demo:dispatch-layout   # moves the window onto screen 3 and fills it
+npm run demo:dispatch-layout                      # no env needed: lands on the project default (screen 3)
+$env:BW_DEMO_SCREEN = "2"; npm run demo:dispatch-layout   # overrides it for this one run, onto screen 2
 ```
 
-In cmd.exe: `set BW_DEMO_SCREEN=3 && npm run demo:dispatch-layout`. **Not** PowerShell's own `set` (an alias for
-`Set-Variable`): `set BW_DEMO_SCREEN=3` silently creates a *local PowerShell variable* literally named
-`BW_DEMO_SCREEN=3` and leaves `$env:BW_DEMO_SCREEN` unset -- no error, the demo just runs with today's behaviour
-(window on the primary monitor), which is easy to mistake for success.
+In cmd.exe: `set BW_DEMO_SCREEN=2 && npm run demo:dispatch-layout`. **Not** PowerShell's own `set` (an alias for
+`Set-Variable`): `set BW_DEMO_SCREEN=2` silently creates a *local PowerShell variable* literally named
+`BW_DEMO_SCREEN=2` and leaves `$env:BW_DEMO_SCREEN` unset -- no error, the run just falls back to the project
+default, which is easy to mistake for the override having worked.
 
-- **`BW_DEMO_SCREEN`** is a 1-based index into `--list-screens`' own left-to-right order, or `primary`. An
-  unrecognised value (out of range, not a number, not `primary`) falls back to doing nothing -- the window opens
-  wherever it would today -- and prints a notice naming why.
-- **Nothing set**: unchanged from before this bead. The window opens on the primary monitor at its default size
-  (the old, confirmed-dead `window.moveTo`/`resizeTo` call has been removed, not kept: it never did anything, so
-  removing it changes nothing observable).
-- **Mechanism** (`scripts/demo/screen-helper.js`): a native Win32 `SetWindowPos` call on the window's own OS
-  handle, found by matching the run's extest storage path in the owning process's command line -- not a browser
-  API. It needs the screen list in *physical* pixels and each monitor's real scale factor, which requires asking
-  Windows as a Per-Monitor-V2 DPI *aware* process (`SetProcessDpiAwarenessContext`); a plain, DPI-unaware query
-  returns origins and sizes in inconsistent units and must not be used for this. Confirmed working moving onto
-  both a same-scale and a differently-scaled monitor: Windows sends the per-monitor DPI change and VS Code's
-  Electron re-renders at the new scale on its own, no extra handling needed.
-- **Verification**: `window.json` (written by the walkthrough) records `targetRect` (what was requested, in
-  physical pixels, plus the DIP rectangle the renderer is expected to report) alongside the observed `windowRect`
+- **`BW_DEMO_SCREEN`** is a 1-based index into `--list-screens`' own left-to-right order, or `primary`. Unset, it
+  resolves to `DEFAULT_SCREEN_INDEX`. An unrecognised value (out of range, not a number, not `primary`), a
+  non-Windows platform, or a failed screen query all fall back the same way: a console notice naming why, and the
+  window left wherever it opens -- never silently (`resolveScreenEnv`, `scripts/demo/screen-helper.js`).
+- **Mechanism**: `resolveScreenEnv()` is the one function every launch site calls to get the env vars for a run
+  (`BW_DEMO_SCREEN_RECT`, the target monitor's rect). Inside the launched window, `moveWindowFromEnv()` reads it
+  back, matched to the right window via `BW_DEMO_STORAGE` (the `--user-data-dir`/`--storage` that same launch
+  passed), and does a native Win32 `SetWindowPos` call on its own OS handle -- not a browser API. It needs the
+  screen list in *physical* pixels and each monitor's real scale factor, which requires asking Windows as a
+  Per-Monitor-V2 DPI *aware* process (`SetProcessDpiAwarenessContext`); a plain, DPI-unaware query returns
+  origins and sizes in inconsistent units and must not be used for this. Confirmed working moving onto both a
+  same-scale and a differently-scaled monitor: Windows sends the per-monitor DPI change and VS Code's Electron
+  re-renders at the new scale on its own, no extra handling needed. Both halves never throw: a run whose window
+  can't be found/moved still completes, with a console warning, not a failure.
+- **Verification**: `window.json` (written by `dispatch-layout-walkthrough.ts`, the one walkthrough with its own
+  richer verification) records `targetRect` (what was requested, in physical pixels, plus the DIP rectangle the
+  renderer is expected to report) alongside the observed `windowRect`
   (`screenX`/`screenY`/`outerWidth`/`outerHeight`/`devicePixelRatio`). The renderer's own coordinates are in
   Chromium's internal DIP screen-coordinate space, which lays monitors out by concatenating each one's own DIP
   size (physical size / that monitor's own scale) in left-to-right order -- *not* simply physical origin divided
@@ -542,8 +545,32 @@ In cmd.exe: `set BW_DEMO_SCREEN=3 && npm run demo:dispatch-layout`. **Not** Powe
   is not handled.
 - **Focus**: the `SetWindowPos` call itself does not steal focus or restack the window
   (`SWP_NOACTIVATE | SWP_NOZORDER`). It does **not** prevent the window's initial, brief appearance on the
-  primary monitor at launch, a second or two before the walkthrough moves it -- that first flash is VS Code's own
-  startup placement and nothing in this mechanism suppresses it.
+  primary monitor at launch, a second or two before it is moved -- that first flash is VS Code's own startup
+  placement and nothing in this mechanism suppresses it (bw-zdns looked again for a way to avoid it -- no
+  `launchArgs`/window-position setting in any of `--user-data-dir`'s settings or VS Code's own CLI flags
+  anticipates a window's position before its first paint -- and did not find one; still open, not worth the
+  further risk for this bead).
+- **Platforms**: Windows-only (the Win32 APIs above). `resolveScreenEnv()` checks `process.platform` itself and
+  falls back harmlessly elsewhere, so this is safe to leave wired into `npm test` even though CI
+  (`.github/workflows/ci.yml`) runs it on `ubuntu-latest`.
+
+**Audit of every way this repo launches VS Code** (bw-zdns; "launches" meaning a repo-owned script or config
+starts a new VS Code/Electron window -- not a developer's own daily-driver `code .` on this repo, which is
+deliberately never moved):
+
+| Launch site | Reads the setting? |
+| --- | --- |
+| `npm test` / `npm run test:coverage` (`src/test/runTest.ts`, `src/test/suite/index.ts:18`) | Yes. `runTest.ts` now passes its own `--user-data-dir` (not the shared, persistent `.vscode-test/user-data`) plus `resolveScreenEnv()`'s env; `suite/index.ts` calls `moveWindowFromEnv()` before the process guard goes active (it would otherwise throw on the `PowerShell` child process). |
+| `scripts/demo/run-extest.js:108` (shared by `demo:capture`, `demo:verify-graph`, `demo:verify-show-bead` and any ad hoc `--script` run) | Yes (already did, via `BW_DEMO_SCREEN` directly before this bead; now via `resolveScreenEnv()`). The walkthrough itself moves the window via the shared root hook below. |
+| `scripts/demo/run-dispatch-layout-demo.js:85` + `scripts/demo/dispatch-layout-walkthrough.ts:140-167` | Yes -- pre-existing (bw-jgbf), the one walkthrough with its own inline version (plus `window.json` verification), left as is. |
+| `scripts/demo/run-reliability-demo.js` (extest call) + `scripts/demo/reliability-demo.ts` | Yes (added by this bead): the launcher now sets `BW_DEMO_STORAGE`/`resolveScreenEnv()` on `process.env` before calling `extest()`; the walkthrough picks it up via the shared root hook. |
+| `scripts/demo/run-dispatch-graph-v4-demo.js:76-87` + `dispatch-graph-v4-walkthrough.ts` | Yes (added): same pattern as reliability. |
+| `scripts/demo/.mocharc.js` + `scripts/demo/screen-move-hook.js` (the shared root hook) | New in this bead: every extest-driven walkthrough above except `dispatch-layout-walkthrough.ts` (which already has its own) gets `moveWindowFromEnv()` for free via mocha's `require`. |
+| `scripts/demo/run-lite-v0.js`, `run-beads-ui-demo.js`, `run-ask-demo.js`, `run-review-demo.js`, `run-terminal-sessions-demo.js`, `run-unattended-demo.js` + `src/test/demo/index.ts:13` | Yes (added): each launcher adds `BW_DEMO_STORAGE: profile` and `resolveScreenEnv()` to `extensionTestsEnv`; the shared `run()` in `src/test/demo/index.ts` calls `moveWindowFromEnv()` before building its own Mocha instance. |
+| `scripts/spike/run-reload-spike.js` + `src/test/spike/index.ts:11` | Yes (added): same pattern. |
+| `scripts/demo-workspace.js` (`ensureVSCode()`) | N/A -- only downloads/caches the VS Code binary for the scripts above to launch; it never itself opens a window. |
+| `.vscode/launch.json`, `"Run Extension"` (F5, `type: extensionHost`) | **No -- documented exception.** Launched by the VS Code debugger UI with the developer's own real profile (no isolated `--user-data-dir`), on purpose, so their own extensions/settings are present in the Extension Development Host. `moveWindowFromEnv`'s match-by-storage-path can't distinguish that window from any other VS Code window on the machine, and forcing an isolated profile just to make it distinguishable would strip the very thing this config exists to keep. `launch.json` also has no way to compute a screen rect at launch time without a preLaunch task. |
+| `scripts/dev-host.js:67` (`code --extensionDevelopmentPath=<worktree> <demo>`, the "Run Extension from a bead worktree" launch config) | **No -- documented exception, same reason as F5.** It deliberately omits `--user-data-dir` so the Extension Development Host gets the developer's real profile (their other extensions, settings, themes); adding one only for window placement would be the same unwanted trade-off, and this is an interactive session where the developer is already at the keyboard. |
 
 Test: `node --test scripts/demo/screen-helper.test.js`.
 

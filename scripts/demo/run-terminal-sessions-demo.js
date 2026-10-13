@@ -20,6 +20,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
+const { resolveScreenEnv } = require('./screen-helper.js');
 
 const { recordFrames } = require('./recorder.js');
 
@@ -71,7 +72,7 @@ async function main() {
       extensionDevelopmentPath: ROOT,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
       launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],
-      extensionTestsEnv: { BW_DEMO_SCRIPT: 'terminalSessions.demo.js', BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_TERMINAL_SESSION_LOG: sessionLog, BW_DEMO_DEBUG_PORT: String(run.port) },
+      extensionTestsEnv: { BW_DEMO_SCRIPT: 'terminalSessions.demo.js', BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_TERMINAL_SESSION_LOG: sessionLog, BW_DEMO_DEBUG_PORT: String(run.port), BW_DEMO_STORAGE: profile, ...resolveScreenEnv() },
     });
   } catch (err) {
     failed = err;

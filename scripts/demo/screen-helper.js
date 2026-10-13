@@ -151,4 +151,66 @@ Write-Output (ConvertTo-Json @{ ok = [bool]$ok; pid = $target.Id; title = $targe
   return JSON.parse(stdout.trim().split('\n').pop());
 }
 
-module.exports = { getScreens, byX, expectedDipRect, pickTargetRect, screenEnvFor, formatScreenList, moveWindowToRect };
+/**
+ * The project's one default monitor (bw-zdns): every launch site that doesn't get an explicit BW_DEMO_SCREEN
+ * resolves to this instead of leaving the window wherever VS Code opens it. Change it here; nothing else names
+ * the number 3.
+ */
+const DEFAULT_SCREEN_INDEX = '3';
+
+/**
+ * The env vars to add for a VS Code launch (see `screenEnvFor`), resolving `choice` (BW_DEMO_SCREEN by default)
+ * against the real screen list, or DEFAULT_SCREEN_INDEX when `choice` is unset -- the single place every launch
+ * site asks "which monitor" (bw-zdns). Never throws: the native screen query is Windows-only (Win32
+ * SetWindowPos/DPI APIs via `getScreens`), so on any other platform, or if the query itself fails, this falls
+ * back the same way an invalid index does -- a console notice, `{}` returned, the window left where it opens.
+ * `screensFn`/`platform` are injectable so tests can exercise every branch without a real OS or PowerShell.
+ */
+function resolveScreenEnv({ choice = process.env.BW_DEMO_SCREEN, screensFn = getScreens, platform = process.platform } = {}) {
+  const resolved = choice ?? DEFAULT_SCREEN_INDEX;
+  if (platform !== 'win32') {
+    console.warn(`screen-helper: monitor placement is Windows-only (platform is "${platform}"); leaving the window where it opens`);
+    return {};
+  }
+  let screens;
+  try {
+    screens = screensFn();
+  } catch (err) {
+    console.warn(`screen-helper: could not query screens (${err.message}); leaving the window where it opens`);
+    return {};
+  }
+  return screenEnvFor(resolved, screens);
+}
+
+/**
+ * The inside-the-launched-window half of the mechanism: reads what `resolveScreenEnv` put in the environment
+ * (BW_DEMO_SCREEN_RECT, matched to the right window via BW_DEMO_STORAGE -- the --user-data-dir/--storage the
+ * launcher passed) and moves it, same as dispatch-layout-walkthrough.ts's own inline version. Never throws: a
+ * demo or test run whose window couldn't be found/moved should still run, not fail outright over placement.
+ * `moveFn` is injectable so tests can exercise this without a real window.
+ */
+function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect) {
+  if (!env.BW_DEMO_SCREEN_RECT) return;
+  if (!env.BW_DEMO_STORAGE) {
+    console.warn('screen-helper: BW_DEMO_SCREEN_RECT set without BW_DEMO_STORAGE; cannot find the window to move');
+    return;
+  }
+  let physical;
+  try {
+    physical = JSON.parse(env.BW_DEMO_SCREEN_RECT).physical;
+  } catch (err) {
+    console.warn(`screen-helper: BW_DEMO_SCREEN_RECT is not valid JSON (${err.message})`);
+    return;
+  }
+  try {
+    const moved = moveFn(env.BW_DEMO_STORAGE, physical);
+    if (!moved.ok) console.warn(`screen-helper: moveWindowToRect failed to find/move the window: ${JSON.stringify(moved)}`);
+  } catch (err) {
+    console.warn(`screen-helper: failed to move window: ${err.message}`);
+  }
+}
+
+module.exports = {
+  getScreens, byX, expectedDipRect, pickTargetRect, screenEnvFor, formatScreenList, moveWindowToRect,
+  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv,
+};

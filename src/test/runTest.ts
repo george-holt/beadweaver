@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import { runTests } from '@vscode/test-electron';
 
@@ -9,11 +10,19 @@ const testEnv = require('../../scripts/test-env.js') as {
   snapshotLeaks(): unknown;
   assertNoLeaks(before: unknown, opts: { ownWrites: string[] }): void;
 };
+// bw-zdns: so `npm test`'s window also lands on the project's default/overridden monitor.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { resolveScreenEnv } = require('../../scripts/demo/screen-helper.js') as {
+  resolveScreenEnv(opts?: { choice?: string }): Record<string, string>;
+};
 
 async function main(): Promise<void> {
   // bw-qhru.4: `--tier=unit|integration|all` (npm scripts cannot set env vars portably); BW_TEST_TIER also works; default unit.
   const tierArg = process.argv.find((a) => a.startsWith('--tier='))?.slice('--tier='.length);
   const tier = tierArg ?? process.env.BW_TEST_TIER ?? 'unit';
+  // BW_DEMO_SCREEN isn't in the sealed environment's own allowlist (it identifies nothing), so read it before
+  // sealing replaces process.env, or an override would silently be lost.
+  const screenChoice = process.env.BW_DEMO_SCREEN;
   // Snapshot the real machine before the environment is replaced (os.homedir() reads USERPROFILE).
   const before = testEnv.snapshotLeaks();
   const sealed = testEnv.createTestEnv();
@@ -26,7 +35,16 @@ async function main(): Promise<void> {
   try {
     const extensionDevelopmentPath = path.resolve(__dirname, '../../');
     const extensionTestsPath = path.resolve(__dirname, './suite/index');
-    await runTests({ extensionDevelopmentPath, extensionTestsPath });
+    // bw-zdns: our own --user-data-dir (not the default, shared .vscode-test/user-data) so moveWindowFromEnv,
+    // called from inside the extension host (suite/index.ts), can find this exact run's window.
+    const userDataDir = path.join(sealed.runDir, 'vscode-user-data');
+    fs.mkdirSync(userDataDir, { recursive: true });
+    await runTests({
+      extensionDevelopmentPath,
+      extensionTestsPath,
+      launchArgs: ['--user-data-dir', userDataDir],
+      extensionTestsEnv: { ...resolveScreenEnv({ choice: screenChoice }), BW_DEMO_STORAGE: userDataDir },
+    });
   } catch (e) {
     failure = e;
   } finally {

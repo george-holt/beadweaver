@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { resolveScreenEnv } = require('../demo/screen-helper.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -57,7 +58,7 @@ async function runOnce({ suite, dir, profile, workspace }) {
     extensionDevelopmentPath: ROOT,
     extensionTestsPath: path.join(ROOT, 'out', 'test', 'spike', 'index'),
     launchArgs: [workspace, '--user-data-dir', profile, '--disable-workspace-trust'],
-    extensionTestsEnv: { BW_SPIKE_SUITE: suite, BW_SPIKE_DIR: dir },
+    extensionTestsEnv: { BW_SPIKE_SUITE: suite, BW_SPIKE_DIR: dir, BW_DEMO_STORAGE: profile, ...resolveScreenEnv() },
   });
 }
 

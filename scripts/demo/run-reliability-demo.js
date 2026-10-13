@@ -22,6 +22,7 @@ const { spawnSync, execFileSync } = require('node:child_process');
 const { createDemoRun } = require('../demo-workspace.js');
 const { BD } = require('../seed-bw-demo.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
+const { resolveScreenEnv } = require('./screen-helper.js');
 const { encode } = require('./recorder.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -258,6 +259,9 @@ async function main() {
     ensureTemplate();
     fs.rmSync(run.storage, { recursive: true, force: true });
     fs.cpSync(path.join(os.tmpdir(), 'bw-extest-template'), run.storage, { recursive: true });
+    // bw-zdns: so the driven window lands on the project's default monitor (or BW_DEMO_SCREEN, when set),
+    // matched by this run's own --storage below.
+    Object.assign(process.env, { BW_DEMO_STORAGE: run.storage, ...resolveScreenEnv() });
     const scratch = path.dirname(run.storage);
     const logDir = path.join(scratch, 'session-logs');
     fs.mkdirSync(logDir, { recursive: true });

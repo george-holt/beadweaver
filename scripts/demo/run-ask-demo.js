@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
+const { resolveScreenEnv } = require('./screen-helper.js');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -68,7 +69,7 @@ async function main() {
       extensionDevelopmentPath: ROOT,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
       launchArgs: [demo, '--user-data-dir', profile, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],
-      extensionTestsEnv: { BW_DEMO_SCRIPT: 'askLive.demo.js', BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_ASK_LIVE_LOG: askLog, BW_DEMO_DEBUG_PORT: String(run.port) },
+      extensionTestsEnv: { BW_DEMO_SCRIPT: 'askLive.demo.js', BW_DEMO_PATH: demo, BW_DEMO_OUT: out, BW_ASK_LIVE_LOG: askLog, BW_DEMO_DEBUG_PORT: String(run.port), BW_DEMO_STORAGE: profile, ...resolveScreenEnv() },
     });
   } finally {
     run.cleanup();

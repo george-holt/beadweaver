@@ -12,6 +12,10 @@ import { installProcessGuard } from './processGuard';
 const DEFAULT_TEST_TIMEOUT_MS = 30000;
 
 export async function run(): Promise<void> {
+  // bw-zdns: before the process-child guard below goes active (it would throw on the PowerShell call this
+  // makes) -- the window already exists by the time this `run()` executes, so no race/retry is needed, same as
+  // src/test/demo/index.ts.
+  (require('../../../scripts/demo/screen-helper.js') as { moveWindowFromEnv(): void }).moveWindowFromEnv();
   // bw-snxn: record bw-* entries this extension host creates in the real temp dir (BW_LEAK_ROOT/BW_LEAK_LOG from
   // scripts/test-env.js), so runTest.ts's leak check fails on them but not on other sessions' entries.
   // eslint-disable-next-line @typescript-eslint/no-var-requires

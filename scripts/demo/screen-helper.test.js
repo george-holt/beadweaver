@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pickTargetRect, expectedDipRect, screenEnvFor, formatScreenList, byX } = require('./screen-helper.js');
+const {
+  pickTargetRect, expectedDipRect, screenEnvFor, formatScreenList, byX,
+  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv,
+} = require('./screen-helper.js');
 
 // This user's real three-monitor layout (bw-jgbf close reason): primary 4K@150% at x=0, a 1080p@100% screen at
 // x=3840, and a second 4K@150% screen (the "3rd screen") at x=5760.
@@ -88,4 +91,72 @@ test('formatScreenList: left-to-right order, 1-based index, marks PRIMARY', () =
 test('byX: sorts screens left-to-right by physical x', () => {
   const sorted = byX(SCREENS);
   assert.deepEqual(sorted.map((s) => s.x), [0, 3840, 5760]);
+});
+
+// bw-zdns: resolveScreenEnv is the one place every launch site asks "which monitor" -- it resolves
+// BW_DEMO_SCREEN (or the project default when unset) against a (possibly fake, for testability) screen
+// query, and never throws: an unsupported platform or a failed screen query falls back the same way an
+// invalid index does today.
+
+test('resolveScreenEnv: DEFAULT_SCREEN_INDEX is "3" (the project default monitor, bw-zdns)', () => {
+  assert.equal(DEFAULT_SCREEN_INDEX, '3');
+});
+
+test('resolveScreenEnv: no BW_DEMO_SCREEN -> picks the project default monitor (3rd screen)', () => {
+  const env = resolveScreenEnv({ choice: undefined, platform: 'win32', screensFn: () => SCREENS });
+  const parsed = JSON.parse(env.BW_DEMO_SCREEN_RECT);
+  assert.deepEqual(parsed.physical, { x: 5760, y: 0, width: 3840, height: 2100 });
+});
+
+test('resolveScreenEnv: BW_DEMO_SCREEN overrides the default', () => {
+  const env = resolveScreenEnv({ choice: '2', platform: 'win32', screensFn: () => SCREENS });
+  const parsed = JSON.parse(env.BW_DEMO_SCREEN_RECT);
+  assert.deepEqual(parsed.physical, { x: 3840, y: 0, width: 1920, height: 1040 });
+});
+
+test('resolveScreenEnv: an invalid override still falls back safely (no env, no throw)', () => {
+  assert.deepEqual(resolveScreenEnv({ choice: '9', platform: 'win32', screensFn: () => SCREENS }), {});
+});
+
+test('resolveScreenEnv: a non-win32 platform falls back without ever querying screens', () => {
+  const screensFn = () => { throw new Error('must not be called on a non-win32 platform'); };
+  assert.deepEqual(resolveScreenEnv({ choice: '3', platform: 'linux', screensFn }), {});
+});
+
+test('resolveScreenEnv: a failed screen query falls back safely instead of throwing', () => {
+  const screensFn = () => { throw new Error('no DISPLAY'); };
+  assert.deepEqual(resolveScreenEnv({ choice: '3', platform: 'win32', screensFn }), {});
+});
+
+// moveWindowFromEnv: the inside-the-launched-window half of the mechanism (mirrors dispatch-layout-walkthrough.ts's
+// pre-existing inline version). It reads what resolveScreenEnv put in the environment and never throws: a demo
+// whose window couldn't be found/moved should still run, not fail outright over window placement.
+
+test('moveWindowFromEnv: no BW_DEMO_SCREEN_RECT -> no-op, moveFn never called', () => {
+  let called = false;
+  moveWindowFromEnv({}, () => { called = true; });
+  assert.equal(called, false);
+});
+
+test('moveWindowFromEnv: BW_DEMO_SCREEN_RECT without BW_DEMO_STORAGE -> warns, moveFn never called', () => {
+  let called = false;
+  const rect = JSON.stringify({ physical: { x: 5760, y: 0, width: 3840, height: 2100 } });
+  moveWindowFromEnv({ BW_DEMO_SCREEN_RECT: rect }, () => { called = true; });
+  assert.equal(called, false);
+});
+
+test('moveWindowFromEnv: both set -> moveFn called with the storage path and physical rect', () => {
+  const physical = { x: 5760, y: 0, width: 3840, height: 2100 };
+  const calls = [];
+  moveWindowFromEnv(
+    { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical }), BW_DEMO_STORAGE: '/tmp/some-storage' },
+    (storagePath, rect) => { calls.push([storagePath, rect]); return { ok: true }; },
+  );
+  assert.deepEqual(calls, [['/tmp/some-storage', physical]]);
+});
+
+test('moveWindowFromEnv: moveFn returning not-ok, or throwing, does not throw out of moveWindowFromEnv', () => {
+  const env = { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical: { x: 0, y: 0, width: 1, height: 1 } }), BW_DEMO_STORAGE: '/tmp/x' };
+  assert.doesNotThrow(() => moveWindowFromEnv(env, () => ({ ok: false, reason: 'no window handle found' })));
+  assert.doesNotThrow(() => moveWindowFromEnv(env, () => { throw new Error('powershell exploded'); }));
 });

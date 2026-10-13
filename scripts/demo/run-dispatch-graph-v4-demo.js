@@ -25,6 +25,7 @@ const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
+const { resolveScreenEnv } = require('./screen-helper.js');
 const { BD } = require('../seed-bw-demo.js');
 
 const { recordFrames } = require('./recorder.js');
@@ -85,7 +86,7 @@ async function main() {
           // extest packages the extension to <repo>/beadweaver-<version>.vsix by default: one shared file that concurrent runs overwrite mid-install.
           '--package_options', JSON.stringify({ packagePath: path.join(path.dirname(run.storage), 'beadweaver.vsix').replace(/\\/g, '/') }),
         ],
-        { ...process.env, BW_DEMO_PATH: demo, BW_DEMO_OUT: out, USERPROFILE: fakeHome, HOME: fakeHome },
+        { ...process.env, BW_DEMO_PATH: demo, BW_DEMO_OUT: out, USERPROFILE: fakeHome, HOME: fakeHome, BW_DEMO_STORAGE: run.storage, ...resolveScreenEnv() },
       );
     } catch (err) {
       failed = err;
