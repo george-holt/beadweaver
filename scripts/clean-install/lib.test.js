@@ -181,3 +181,19 @@ test('scriptedAskUi has every method of the UI port, including the question form
   for (const m of ['warn', 'info', 'pickOne', 'pickMany', 'input', 'permissionForm', 'questionForm']) assert.strictEqual(typeof ui[m], 'function', m);
   assert.strictEqual(await ui.questionForm({}, []), undefined);
 });
+
+// bw-rasj: bw-kahf moved AskUserQuestion into one question form (AskUi.questionForm); the harness's fake UI closed it
+// unanswered because no scenario scripted one yet, so S7 (built on the old pickMany path) was expected to drift.
+test('scriptedAskUi answers a question form with the scenario\'s answerQuestions, passing the questions through and returning its answers untouched', async () => {
+  const questions = [{ question: 'Which colours do you like?', header: 'Colours', multiSelect: true, options: [{ label: 'red' }, { label: 'green' }, { label: 'blue' }] }];
+  const seen = [];
+  const ui = lib.scriptedAskUi({ choose: () => undefined, answerQuestions: (qs) => (seen.push(qs), { [qs[0].question]: 'red, green' }) }, { toasts: 0 });
+  const answers = await ui.questionForm({ toolName: 'AskUserQuestion' }, questions);
+  assert.deepStrictEqual(answers, { 'Which colours do you like?': 'red, green' });
+  assert.deepStrictEqual(seen, [questions]);
+});
+
+test('scriptedAskUi leaves the question form unanswered when the scenario scripts no answerQuestions', async () => {
+  const ui = lib.scriptedAskUi({ choose: () => undefined }, { toasts: 0 });
+  assert.strictEqual(await ui.questionForm({ toolName: 'AskUserQuestion' }, [{ question: 'x', multiSelect: false, options: [] }]), undefined);
+});

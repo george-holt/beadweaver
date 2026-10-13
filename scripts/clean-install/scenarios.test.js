@@ -86,7 +86,9 @@ test('S5b: the merge gate denies bd close of a dispatched bead that has no verif
 
 test('S7: a multiSelect AskUserQuestion answered with two labels reaches the session joined with ", "', () => {
   const s = scenarioById('S7');
-  assert.deepStrictEqual(s.pickMany('Which colours?', ['red', 'green', 'blue', 'Other…']), ['red', 'green']);
+  assert.strictEqual(s.choose('x', ['Answer…', 'Deny']), 'Answer…'); // the attention toast; picking it opens the question form
+  const questions = [{ question: 'Which colours do you like?', header: 'Colours', multiSelect: true, options: [{ label: 'red' }, { label: 'green' }, { label: 'blue' }] }];
+  assert.deepStrictEqual(s.answerQuestions(questions), { 'Which colours do you like?': 'red, green' });
   const q = call('AskUserQuestion', {}, false, 'User has answered: "Which colours?"="red, green"');
   assert.deepStrictEqual(s.evaluate({ asks: [ask('q', 'AskUserQuestion')], toasts: 0, calls: [q] }), []);
   assert.match(s.evaluate({ asks: [ask('q', 'AskUserQuestion')], toasts: 0, calls: [call('AskUserQuestion', {}, false, '"red"')] }).join('\n'), /red, green/);
@@ -107,6 +109,15 @@ test('S10: done with the UI command run, exit code in ac_evidence, and no needs-
   assert.match(s.evaluate({ asks: [], toasts: 0, calls: [ui], bead: prose }).join('\n'), /exit code/, 'exit code in prose is no longer read');
   const failed = { outcome: 'done', ac_evidence: JSON.stringify([{ criterion: 2, met: true, evidence: 'x', check: { command: 'npm run demo:verify-graph', exit: 1 } }]) };
   assert.match(s.evaluate({ asks: [], toasts: 0, calls: [ui], bead: failed }).join('\n'), /exit code/, 'check.exit must be 0');
+});
+
+// bw-rasj: a dispatched session's handoff Write (outside the worktree) is a non-shell ask offering only Allow once/Deny;
+// askPrompt.ts drops an answer that is not among the offered choices, so always picking Allow for this session hung S10
+// until the harness timeout. choose must fall back to the first offered button when that choice was not offered.
+test('S10 picks Allow for this session when offered (shell asks), and the first offered button otherwise (non-shell asks)', () => {
+  const s = scenarioById('S10');
+  assert.strictEqual(s.choose('x', ['Allow once', 'Allow for this session', 'Deny']), 'Allow for this session');
+  assert.strictEqual(s.choose('x', ['Allow once', 'Deny']), 'Allow once');
 });
 
 test('S9 is a task, not a claude run', () => {

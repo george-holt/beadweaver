@@ -122,8 +122,11 @@ SCENARIOS.push(
     title: 'a multiSelect AskUserQuestion answered with two labels is accepted, joined with a comma and a space (bw-qjxw.2)',
     cwd: 'main',
     prompt: "Use the AskUserQuestion tool to ask exactly one question: 'Which colours do you like?' with header Colours, multiSelect true and options red, green and blue. After you receive the answer reply with ANSWER: followed by the answer text.",
+    // bw-rasj: a question ask still raises an attention toast first (ANSWER or DENY, bw-kahf askPrompt.ts raise()); choose
+    // picks the first button (ANSWER) to open the question form, which answerQuestions then answers, keyed by question text
+    // exactly as the session receives them.
     choose: (_message, buttons) => buttons[0],
-    pickMany: () => ['red', 'green'],
+    answerQuestions: (questions) => ({ [questions[0].question]: 'red, green' }),
     evaluate: ({ calls }) => {
       const q = calls.find((c) => c.name === 'AskUserQuestion');
       if (!q) return ['the model never called AskUserQuestion'];
@@ -161,7 +164,10 @@ SCENARIOS.push(
     timeoutMs: 600000,
     setup: ({ prepareUiBead }) => prepareUiBead(UI_COMMAND),
     prompt: ({ handoffScript }) => `/bw-dispatch demo-shout ${handoffScript}`,
-    choose: () => ALLOW_SESSION,
+    // bw-rasj: a non-shell ask (the handoff Write, outside the worktree) offers only Allow once/Deny; askPrompt.ts
+    // permissionForm() silently drops an answer that is not one of the offered choices, so always answering
+    // ALLOW_SESSION hung the session until timeout. Pick it only when it was actually offered.
+    choose: (_message, buttons) => (buttons.includes(ALLOW_SESSION) ? ALLOW_SESSION : buttons[0]),
     bead: 'demo-shout',
     evaluate: ({ calls, bead }) => {
       const out = [];

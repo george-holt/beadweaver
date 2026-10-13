@@ -186,8 +186,11 @@ function addHook(settings, event, entry, marker) {
 /**
  * The scripted human behind AskPrompter's UI port (src/views/askPrompt.ts AskUi): `scenario.choose(message, buttons)` answers a
  * toast or a permission form; toasts count in `counts.toasts`, forms in `counts.forms`. A permission form answers with the chosen label and the
- * prefixes the form offered (a session grant is checked against them); a question form is closed unanswered (no scenario scripts
- * one yet). bw-zqnc: bw-wubr added permissionForm and the harness's own fake had none, so every ask crashed the run.
+ * prefixes the form offered (a session grant is checked against them). A question form (bw-kahf's AskUi.questionForm) is answered
+ * by `scenario.answerQuestions(questions)`, which returns the answers keyed by question text exactly as questionForm must
+ * (askPrompt.ts sends them straight through as `answers`); a scenario with no `answerQuestions` leaves the form closed unanswered.
+ * bw-zqnc: bw-wubr added permissionForm and the harness's own fake had none, so every ask crashed the run. bw-rasj: bw-kahf moved
+ * AskUserQuestion into one question form and nothing scripted it, so S7 (built on the old pickMany path) crashed or timed out.
  */
 function scriptedAskUi(scenario, counts) {
   return {
@@ -201,7 +204,7 @@ function scriptedAskUi(scenario, counts) {
       const choice = scenario.choose(ask.toolName + ' ' + JSON.stringify(ask.input), offer.choices);
       return Promise.resolve(choice === undefined ? undefined : { choice, prefixes: offer.prefixes });
     },
-    questionForm: () => Promise.resolve(undefined),
+    questionForm: (_ask, questions) => Promise.resolve(scenario.answerQuestions ? scenario.answerQuestions(questions) : undefined),
   };
 }
 
