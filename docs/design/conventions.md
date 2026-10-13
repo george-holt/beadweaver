@@ -82,7 +82,12 @@ only when it is stuck or a decision is theirs
   a session that reports itself blocked or asks a question is not retried; set to `0` by every sling). `dispatch_wait_reason` —
   why a `dispatch-queued` bead is still waiting ([Wait queue](#wait-queue-bw-hjrn3)): `sessions` (the session cap) or `blocked` (slung behind open blockers, bw-fuzw); stale
   once the bead leaves `dispatch-queued`, so readers key off the label, not this metadata's absence. `dispatch_exit_code` and `dispatch_session_log` — the exit status of the bead's last background session process and the file its stdout/stderr was saved to (extension storage, `sessions/<bead>.log`); written at every session end before push and verify, cleared by a terminal end; verify's "no handoff written" reason and the Needs You *Failed* row (tooltip, *View Session Log*) read them ([decision](../decisions/archive/process.md#a-background-sessions-output-is-saved-to-a-per-bead-log-and-its-exit-status-is-recorded-2026-10-09-bw-rdcs18-epic-bw-qygp)). `merged_commit` — the squash commit the merge queue
-  put on `main`; "is merged" checks accept it as well as branch reachability.
+  put on `main`; "is merged" checks accept it as well as branch reachability. `dispatch_usage` — the bead's
+  session spend (JSON `DispatchUsage`; [capacity.ts](../../src/dispatch/capacity.ts)): `total_cost_usd`,
+  input/output/cache tokens, and a per-model breakdown. Written best-effort at session end from the last
+  `cost-state` line in the session's own transcript ([sessionOutput.ts](../../src/views/sessionOutput.ts)
+  `transcriptPath`); absent when the transcript has none yet, and a missing or unreadable transcript never
+  fails the session end.
 
 **Relaunch (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
 bead that is `dispatch-running` with no live terminal; any other held bead is refused (an answered bead

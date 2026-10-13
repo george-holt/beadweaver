@@ -7,6 +7,7 @@
  */
 
 import { Issue } from '../../backend/types';
+import { CapacityReading } from '../capacity';
 import { checkEligibility } from '../eligibility';
 import {
   decodeSling,
@@ -73,6 +74,8 @@ export interface DispatchSnapshot {
    * Passed in as data so the model stays pure; a stale offer (the bead went live, or moved on) is ignored. Absent means none.
    */
   reconcileOffers?: ReadonlySet<string>;
+  /** The latest capacity reading (bw-hjrn.1), independent of any bead's session. Absent means none yet. */
+  capacity?: CapacityReading;
   now: number;
 }
 
@@ -374,6 +377,8 @@ export interface DispatchModel {
   /** The top of `queue`, one per free slot. */
   batch: string[];
   ledger: Ledger;
+  /** Passed through from the snapshot (bw-hjrn.1). Absent means no reading yet. */
+  capacity?: CapacityReading;
 }
 
 export interface DeriveOptions {
@@ -568,6 +573,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       needsYou: needsYou.length,
       noCriteria: items.filter((i) => i.gates.some((g) => g.gate === 'criteria' && !g.ok)).length,
     },
+    capacity: snapshot.capacity,
   };
 }
 

@@ -181,6 +181,12 @@ suite('deriveDispatch', () => {
     assert.strictEqual(deriveDispatch(snap(), { ...PREFS, cap: 1 }).ledger.free, 0);
   });
 
+  test('capacity is passed through from the snapshot unchanged (bw-hjrn.1); absent when the snapshot has none', () => {
+    assert.strictEqual(model.capacity, undefined);
+    const reading = { window: { utilization: 4, resetsAt: 'x' }, week: { utilization: 50, resetsAt: 'y' }, observedAt: 'z', sessionId: 'p' };
+    assert.deepStrictEqual(deriveDispatch(snap({ capacity: reading }), PREFS).capacity, reading);
+  });
+
   test('needs-you: session lost, failed, needs input, ready to merge, stale yours, gate-label; each bead once', () => {
     assert.deepStrictEqual(
       model.needsYou.map((n) => `${n.kind}:${n.id}`),

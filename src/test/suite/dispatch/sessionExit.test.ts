@@ -60,4 +60,25 @@ suite('finishSession (bw-rdcs.2)', () => {
     assert.deepStrictEqual(await finishSession('bw-a', deps), {});
     assert.deepStrictEqual(calls, ['verify']);
   });
+
+  test('recordUsage runs before verify (bw-hjrn.1)', async () => {
+    const { calls, deps } = make({});
+    const recorded: string[] = [];
+    await finishSession('bw-a', { ...deps, recordUsage: async (id: string) => { recorded.push(id); calls.push('usage'); } }, { code: 0 });
+    assert.deepStrictEqual(recorded, ['bw-a']);
+    assert.deepStrictEqual(calls, ['usage', 'verify']);
+  });
+
+  test('a recordUsage that fails is reported and verify still runs (bw-hjrn.1)', async () => {
+    const { calls, deps } = make({});
+    const r = await finishSession('bw-a', { ...deps, recordUsage: async () => { throw new Error('no transcript'); } }, { code: 0 });
+    assert.match(r.usageError ?? '', /no transcript/);
+    assert.deepStrictEqual(calls, ['verify']);
+  });
+
+  test('no recordUsage dependency: nothing is recorded, verify still runs (bw-hjrn.1)', async () => {
+    const { calls, deps } = make({});
+    assert.deepStrictEqual(await finishSession('bw-a', deps, { code: 0 }), {});
+    assert.deepStrictEqual(calls, ['verify']);
+  });
 });

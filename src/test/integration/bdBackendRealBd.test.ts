@@ -5,7 +5,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { BackendError } from '../../backend/types';
-import { decodeSling } from '../../dispatch/conventions';
+import { DispatchUsage } from '../../dispatch/capacity';
+import { decodeSling, META_DISPATCH_USAGE } from '../../dispatch/conventions';
 import { BeadWorkspace, BeadWorkspaces, Launcher, SessionTerminals } from '../../dispatch/launcher';
 import { retryFailedVerify } from '../../dispatch/retry';
 import { verifyBead, VerifyWorkspace } from '../../dispatch/verify';
@@ -169,5 +170,23 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
     );
     assert.deepStrictEqual((await backend.show(a.id)).dependencies, []);
     assert.deepStrictEqual((await backend.show(b.id)).dependencies, [{ dependsOnId: a.id, type: 'blocks' }]);
+  });
+
+  test('dispatch_usage (bw-hjrn.1) round-trips as the JSON string a session end would write', async () => {
+    const usage: DispatchUsage = {
+      total_cost_usd: 0.3059062,
+      input_tokens: 22,
+      output_tokens: 4184,
+      cache_read_input_tokens: 755671,
+      cache_creation_input_tokens: 28222,
+      per_model: {
+        'claude-sonnet-5': { input_tokens: 22, output_tokens: 4184, cache_read_input_tokens: 755671, cache_creation_input_tokens: 28222, cost_usd: 0.3059062 },
+      },
+    };
+    const bead = await backend.create({ title: 'usage', priority: 2, issueType: 'task' });
+    await backend.setMetadata(bead.id, META_DISPATCH_USAGE, JSON.stringify(usage));
+    const back = (await backend.show(bead.id)).metadata?.[META_DISPATCH_USAGE];
+    assert.strictEqual(typeof back, 'string');
+    assert.deepStrictEqual(JSON.parse(back as string), usage);
   });
 });

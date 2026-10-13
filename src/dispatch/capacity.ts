@@ -1,0 +1,218 @@
+/**
+ * Capacity (window/week rate-limit utilization) and per-bead spend (bw-hjrn.1). Dispatched sessions
+ * moved to visible interactive terminals (bw-zfkb), so there is no headless `claude -p
+ * --output-format stream-json` stdout left to parse `rate_limit_event` from; a spike (docs/decisions/process.md)
+ * found no replacement for that in any session transcript or `~/.claude` file. Two independent sources instead:
+ *
+ * - **Spend** (`usageFromTranscript`): `claude` appends a `cost-state` line to
+ *   `<configDir>/projects/<worktree>/<session>.jsonl` (views/sessionOutput.ts `transcriptPath`) each time it
+ *   recomputes cumulative cost; the last one in a bead's own transcript is that session's total.
+ * - **Capacity** (`probeCapacity`/`CapacityStore`): the Agent SDK's `Query` has an
+ *   EXPERIMENTAL control-request method, `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`,
+ *   that returns the claude.ai plan's current five_hour/seven_day rate-limit utilization and reset times --
+ *   the same two tiers this bead called "window" and "week" -- independent of any dispatched session.
+ *   Opening a `Query` with a never-yielding prompt (streaming input, so control requests are enabled, but no
+ *   turn is ever sent and no tokens are spent) reaches the method without running a real conversation.
+ *   The method's own name is Anthropic's warning that this is unstable: never assume the response shape
+ *   survives an SDK upgrade, and never let a probe failure affect anything else (see `probeCapacity`).
+ *
+ * No `vscode` import.
+ */
+
+import * as crypto from 'crypto';
+
+export interface DispatchUsagePerModel {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens: number;
+  cache_creation_input_tokens: number;
+  cost_usd: number;
+}
+
+/** Per-bead spend recorded as the `dispatch_usage` metadata JSON (docs/design/conventions.md). */
+export interface DispatchUsage {
+  total_cost_usd: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens: number;
+  cache_creation_input_tokens: number;
+  per_model: Record<string, DispatchUsagePerModel>;
+}
+
+interface ModelUsageRaw {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadInputTokens?: number;
+  cacheCreationInputTokens?: number;
+  costUSD?: number;
+}
+interface CostStateRow {
+  type?: string;
+  totalCostUSD?: number;
+  modelUsage?: Record<string, ModelUsageRaw>;
+}
+
+/**
+ * The last `cost-state` line in a session transcript, as a `DispatchUsage`; undefined when the text has none
+ * (a session that ended before its first cost-state write, or a transcript this build cannot parse). Never throws:
+ * an unparsable line is skipped rather than failing the whole read.
+ */
+export function usageFromTranscript(text: string): DispatchUsage | undefined {
+  let last: CostStateRow | undefined;
+  for (const raw of text.split('\n')) {
+    if (raw.trim() === '') {
+      continue;
+    }
+    let row: CostStateRow;
+    try {
+      row = JSON.parse(raw) as CostStateRow;
+    } catch {
+      continue;
+    }
+    if (row.type === 'cost-state' && typeof row.totalCostUSD === 'number') {
+      last = row;
+    }
+  }
+  if (last === undefined || last.totalCostUSD === undefined) {
+    return undefined;
+  }
+  const perModel: Record<string, DispatchUsagePerModel> = {};
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let cacheReadInputTokens = 0;
+  let cacheCreationInputTokens = 0;
+  for (const [model, u] of Object.entries(last.modelUsage ?? {})) {
+    const m: DispatchUsagePerModel = {
+      input_tokens: u.inputTokens ?? 0,
+      output_tokens: u.outputTokens ?? 0,
+      cache_read_input_tokens: u.cacheReadInputTokens ?? 0,
+      cache_creation_input_tokens: u.cacheCreationInputTokens ?? 0,
+      cost_usd: u.costUSD ?? 0,
+    };
+    perModel[model] = m;
+    inputTokens += m.input_tokens;
+    outputTokens += m.output_tokens;
+    cacheReadInputTokens += m.cache_read_input_tokens;
+    cacheCreationInputTokens += m.cache_creation_input_tokens;
+  }
+  return {
+    total_cost_usd: last.totalCostUSD,
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    cache_read_input_tokens: cacheReadInputTokens,
+    cache_creation_input_tokens: cacheCreationInputTokens,
+    per_model: perModel,
+  };
+}
+
+export interface CapacityWindow {
+  /** Percentage of the window used, 0-100. */
+  utilization: number;
+  /** ISO 8601 timestamp when the window resets. */
+  resetsAt: string;
+}
+
+/** One capacity reading: the claude.ai plan's rolling 5-hour window and 7-day week, as of `observedAt`. */
+export interface CapacityReading {
+  /** The rolling 5-hour rate-limit window; undefined when the SDK did not report one. */
+  window: CapacityWindow | undefined;
+  /** The rolling 7-day rate-limit window; undefined when the SDK did not report one. */
+  week: CapacityWindow | undefined;
+  observedAt: string;
+  /** The probe's own ephemeral SDK session id (not a dispatched bead's session: the probe is independent of any bead). */
+  sessionId: string;
+}
+
+interface RawCapacityWindow {
+  utilization?: number | null;
+  resets_at?: string | null;
+}
+
+/** The shape this build reads from `SDKControlGetUsageResponse`; every field is optional, since the API is explicitly unstable. */
+export interface RawUsageResponse {
+  rate_limits_available?: boolean;
+  rate_limits?: {
+    five_hour?: RawCapacityWindow | null;
+    seven_day?: RawCapacityWindow | null;
+  } | null;
+}
+
+function toWindow(raw: RawCapacityWindow | null | undefined): CapacityWindow | undefined {
+  if (!raw || typeof raw.utilization !== 'number' || typeof raw.resets_at !== 'string') {
+    return undefined;
+  }
+  return { utilization: raw.utilization, resetsAt: raw.resets_at };
+}
+
+/**
+ * A raw `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET()` response as a `CapacityReading`; undefined
+ * when plan rate limits do not apply (API key/Bedrock/Vertex sessions: `rate_limits_available` is false) or the
+ * response is not the shape this build expects (a future SDK changed it). Never throws.
+ */
+export function toCapacityReading(raw: RawUsageResponse | undefined, observedAt: string, sessionId: string): CapacityReading | undefined {
+  if (!raw || raw.rate_limits_available !== true || !raw.rate_limits) {
+    return undefined;
+  }
+  return {
+    window: toWindow(raw.rate_limits.five_hour),
+    week: toWindow(raw.rate_limits.seven_day),
+    observedAt,
+    sessionId,
+  };
+}
+
+/**
+ * The minimal shape `probeCapacity` needs from the Agent SDK's `Query` (a real `Query` from
+ * `@anthropic-ai/claude-agent-sdk`'s `query()` satisfies this structurally; the adapter lives in
+ * extension.ts, not here, so this file never imports the SDK and stays testable without it installed).
+ */
+export interface CapacityQuery {
+  usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(opts: { skipBehaviors: boolean }): Promise<unknown>;
+  close(): void;
+}
+
+const PROBE_TIMEOUT_MS = 20_000;
+
+/**
+ * One capacity reading via the Agent SDK's experimental `/usage` control request. `openQuery` opens a `Query`
+ * with no prompt (a never-yielding streaming-input generator: control requests need streaming input, but
+ * nothing ever sends a turn, so no tokens are spent and no transcript is written); always closed afterward,
+ * success or failure. Never throws: a missing method, a changed response shape, or a timeout all resolve to
+ * undefined rather than reject, so a bad reading never fails a launch (this bead's own acceptance criteria).
+ */
+export async function probeCapacity(openQuery: () => CapacityQuery, now: () => Date = () => new Date(), timeoutMs: number = PROBE_TIMEOUT_MS): Promise<CapacityReading | undefined> {
+  let q: CapacityQuery | undefined;
+  try {
+    q = openQuery();
+    const timeout = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error('capacity probe timed out')), timeoutMs);
+    });
+    const raw = await Promise.race([q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }), timeout]);
+    return toCapacityReading(raw as RawUsageResponse, now().toISOString(), crypto.randomUUID());
+  } catch {
+    return undefined;
+  } finally {
+    q?.close();
+  }
+}
+
+/** The latest capacity reading, refreshed by calling `refresh()` (extension.ts, on a timer). A failed probe keeps the last good reading rather than clearing it. */
+export class CapacityStore {
+  private current: CapacityReading | undefined;
+
+  constructor(
+    private readonly openQuery: () => CapacityQuery,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  latest(): CapacityReading | undefined {
+    return this.current;
+  }
+
+  async refresh(): Promise<void> {
+    const reading = await probeCapacity(this.openQuery, this.now);
+    if (reading) {
+      this.current = reading;
+    }
+  }
+}

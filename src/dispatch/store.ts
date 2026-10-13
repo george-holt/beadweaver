@@ -7,6 +7,7 @@
 
 import { Issue } from '../backend/types';
 import { PlanningModel, derivePlanning } from '../views/planningModel';
+import { CapacityReading } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { DispatchModel, DispatchPrefs, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 
@@ -69,6 +70,8 @@ export class DispatchStore {
     },
     /** The Reconciler's current offers, read fresh at each refresh (bw-rzuv.3). Absent means none. */
     private readonly reconcileOffers: () => ReadonlySet<string> = () => new Set(),
+    /** The `CapacityStore`'s latest reading, read fresh at each refresh (bw-hjrn.1). Absent means none yet. */
+    private readonly capacity: () => CapacityReading | undefined = () => undefined,
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -98,7 +101,16 @@ export class DispatchStore {
       const issues = await this.source.get();
       const files = attributeSessions(this.claude?.sessions() ?? [], issues);
       const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
-      const snapshot = { issues, liveSessions, workingSessions: files.working, terminalSessions: new Set(this.sessions.terminalSessions?.() ?? []), stalledIds: this.stalledIds(), reconcileOffers: this.reconcileOffers(), now: this.now() };
+      const snapshot = {
+        issues,
+        liveSessions,
+        workingSessions: files.working,
+        terminalSessions: new Set(this.sessions.terminalSessions?.() ?? []),
+        stalledIds: this.stalledIds(),
+        reconcileOffers: this.reconcileOffers(),
+        capacity: this.capacity(),
+        now: this.now(),
+      };
       model = deriveDispatch(snapshot, this.prefs());
       planning = derivePlanning(snapshot, model);
       graceLeft = Math.min(...issues.map((i) => startGraceLeftMs(i, liveSessions, snapshot.now)).filter((ms) => ms > 0));

@@ -13,6 +13,8 @@ import { EventLog } from './dispatch/events';
 import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
+import { CapacityQuery, CapacityStore, usageFromTranscript } from './dispatch/capacity';
+import { query as claudeAgentQuery, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { finishSession } from './dispatch/sessionExit';
@@ -29,7 +31,7 @@ import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
 import { SessionExit, SessionRegistry, TerminalWindow } from './dispatch/sessions';
-import { LABEL_FAILED, META_DISPATCH_STARTED_AT, META_EXIT_CODE, META_HANDOFF_AT, META_SESSION_LOG } from './dispatch/conventions';
+import { LABEL_FAILED, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_EXIT_CODE, META_HANDOFF_AT, META_SESSION_LOG } from './dispatch/conventions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
@@ -285,12 +287,32 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
             await (value === undefined ? backend.unsetMetadata(i, key) : backend.setMetadata(i, key, value));
           }
         };
-        const { pushError, recordError } = await finishSession(
+        // Per-bead spend (bw-hjrn.1): best-effort from the session's own transcript; silently does nothing
+        // without a recorded worktree/session or a transcript that has not written its first cost-state line yet.
+        const recordUsage = async (i: string) => {
+          const meta = (await backend.show(i)).metadata ?? {};
+          const worktree = meta.git_worktree_path;
+          const session = meta.dispatch_session;
+          if (typeof worktree !== 'string' || worktree === '' || typeof session !== 'string' || session === '') {
+            return;
+          }
+          let text: string;
+          try {
+            text = fs.readFileSync(transcriptPath(claudeConfigDir(), worktree, session), 'utf8');
+          } catch {
+            return;
+          }
+          const usage = usageFromTranscript(text);
+          if (usage) {
+            await backend.setMetadata(i, META_DISPATCH_USAGE, JSON.stringify(usage));
+          }
+        };
+        const { pushError, recordError, usageError } = await finishSession(
           id,
-          { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: verifySession, ...(ended ? { recordExit } : {}) },
+          { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: verifySession, ...(ended ? { recordExit, recordUsage } : {}) },
           ended?.exit,
         );
-        for (const problem of [pushError, recordError]) {
+        for (const problem of [pushError, recordError, usageError]) {
           if (problem) {
             void vscode.window.showWarningMessage(problem);
           }
@@ -461,6 +483,20 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   claudeSessions.refresh();
   const claudePoll = setInterval(() => claudeSessions.refresh(), 2000);
   context.subscriptions.push({ dispose: () => clearInterval(claudePoll) });
+  // Capacity (window/week rate-limit utilization, bw-hjrn.1): independent of any bead's session, via the Agent
+  // SDK's experimental usage control request. A never-yielding streaming-input generator opens the Query without
+  // ever sending a turn (no tokens spent, no transcript written) purely to reach that control method.
+  const CAPACITY_POLL_MS = 2 * 60 * 1000;
+  async function* noCapacityProbeInput(): AsyncGenerator<SDKUserMessage> {
+    await new Promise<never>(() => {});
+  }
+  const openCapacityProbeQuery = (): CapacityQuery => claudeAgentQuery({ prompt: noCapacityProbeInput() });
+  const capacityStore = new CapacityStore(openCapacityProbeQuery);
+  // The capacity reading changed, not the beads: redraw from the cached snapshot, no bd read (same as the stall monitor).
+  const refreshCapacity = () => void capacityStore.refresh().then(() => source.notify());
+  refreshCapacity();
+  const capacityPoll = setInterval(refreshCapacity, CAPACITY_POLL_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(capacityPoll) });
   const stallMonitor = new StallMonitor({
     now: () => Date.now(),
     stallAfterMinutes: stallMinutes,
@@ -486,6 +522,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     () => new Set(stallMonitor.stalled()),
     undefined,
     () => reconcilerOffers(),
+    () => capacityStore.latest(),
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Bring a bead's labels and status in line with its durable facts when an event was missed (docs/design/conventions.md#reconcile-lite).

@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
+import { CapacityReading } from '../../../dispatch/capacity';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { ClaudeSession } from '../../../dispatch/claudeSessions';
 import { DispatchStore } from '../../../dispatch/store';
@@ -221,5 +222,18 @@ suite('DispatchStore: reconcile offers (bw-rzuv.3)', () => {
     offers = new Set(['bw-e']);
     await store.refresh();
     assert.deepStrictEqual(store.model!.needsYou.map((n) => n.kind), ['ended-no-handoff']);
+  });
+});
+
+suite('DispatchStore: capacity (bw-hjrn.1)', () => {
+  test('the CapacityStore\'s latest reading is read fresh at each refresh and reaches the model as data', async () => {
+    const source = new FakeSource();
+    let capacity: CapacityReading | undefined;
+    const store = new DispatchStore(source, new FakeSessions(), () => PREFS, () => NOW, undefined, undefined, undefined, undefined, () => capacity);
+    await store.refresh();
+    assert.strictEqual(store.model!.capacity, undefined);
+    capacity = { window: { utilization: 4, resetsAt: 'x' }, week: { utilization: 50, resetsAt: 'y' }, observedAt: 'z', sessionId: 'p' };
+    await store.refresh();
+    assert.deepStrictEqual(store.model!.capacity, capacity);
   });
 });

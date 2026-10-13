@@ -12,11 +12,14 @@ export interface SessionExitDeps {
   verify(id: string): Promise<void>;
   /** Write (or, given undefined, clear) the exit status and log path on the bead, so verify can say why there is no handoff. Optional: no recording. */
   recordExit?(id: string, exit: SessionExit | undefined): Promise<void>;
+  /** Read the session's spend from its transcript and record it as `dispatch_usage` (bw-hjrn.1); best-effort. Optional: no recording. */
+  recordUsage?(id: string): Promise<void>;
 }
 
 export interface SessionExitResult {
   pushError?: string;
   recordError?: string;
+  usageError?: string;
 }
 
 export async function finishSession(id: string, deps: SessionExitDeps, exit?: SessionExit): Promise<SessionExitResult> {
@@ -25,6 +28,11 @@ export async function finishSession(id: string, deps: SessionExitDeps, exit?: Se
     await deps.recordExit?.(id, exit);
   } catch (err) {
     result.recordError = `exit of ${id} not recorded: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  try {
+    await deps.recordUsage?.(id);
+  } catch (err) {
+    result.usageError = `usage of ${id} not recorded: ${err instanceof Error ? err.message : String(err)}`;
   }
   try {
     const meta = (await deps.show(id)).metadata ?? {};

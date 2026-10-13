@@ -158,6 +158,13 @@ export const WAIT_REASON_SESSIONS = 'sessions';
 export const WAIT_REASON_BLOCKED = 'blocked';
 
 /**
+ * metadata key holding the bead's session spend (JSON `DispatchUsage`; dispatch/capacity.ts): total_cost_usd,
+ * input/output/cache tokens, and a per-model breakdown. Written best-effort at session end from the session's
+ * own transcript's last `cost-state` line (bw-hjrn.1); absent when the transcript has none yet.
+ */
+export const META_DISPATCH_USAGE = 'dispatch_usage';
+
+/**
  * The refusal for a bead with no usable `dispatch_session`. A bead with a sling record but no session was slung before
  * session tracking (bw-rdcs.2); say so and name the next step, instead of a bare "records no resumable session" (bw-buck).
  * A bead with no sling record at all was never dispatched: a manual `/bead` session's own id

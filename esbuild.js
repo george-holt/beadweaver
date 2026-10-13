@@ -4,12 +4,17 @@ const path = require('path');
 
 const watch = process.argv.includes('--watch');
 
-/** The extension host bundle (Node, CommonJS). */
+/**
+ * The extension host bundle (Node, CommonJS). `@anthropic-ai/claude-agent-sdk` stays external like `vscode`
+ * (bw-hjrn.1): like esbuild itself, it resolves a native CLI binary via `require.resolve` from its own
+ * package directory at runtime, which bundling would break — it needs to stay a real node_modules
+ * dependency, loaded with a plain `require()` from the installed extension.
+ */
 const extension = {
   entryPoints: ['src/extension.ts'],
   bundle: true,
   outfile: 'dist/extension.js',
-  external: ['vscode'],
+  external: ['vscode', '@anthropic-ai/claude-agent-sdk'],
   format: 'cjs',
   platform: 'node',
   target: 'node20',

@@ -1,0 +1,171 @@
+import * as assert from 'assert';
+import { CapacityQuery, probeCapacity, RawUsageResponse, toCapacityReading, usageFromTranscript } from '../../../dispatch/capacity';
+
+// A real `cost-state` line (bw-hjrn.1 spike), captured from a live session's own transcript at
+// `<configDir>/projects/<worktree>/<session>.jsonl`. Interleaved with other real line types (assistant,
+// user, mode) the way an actual transcript is: `usageFromTranscript` must skip everything but the last
+// `cost-state` line.
+const ASSISTANT_LINE = '{"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}}';
+const USER_LINE = '{"type":"user","message":{"content":"hi"}}';
+const firstCostState =
+  '{"type":"cost-state","sessionId":"s1","totalCostUSD":0.10,"modelUsage":{"claude-sonnet-5":{"inputTokens":10,"outputTokens":20,"cacheReadInputTokens":30,"cacheCreationInputTokens":40,"costUSD":0.10}}}';
+const lastCostState =
+  '{"type":"cost-state","sessionId":"s1","totalCostUSD":0.3059062,"totalAPIDuration":63957,"totalToolDuration":12072,"totalLinesAdded":19,"totalLinesRemoved":0,"totalDuration":1960582,"startTime":1791695911552,"modelUsage":{"claude-sonnet-5":{"inputTokens":22,"outputTokens":4184,"thinkingTokens":1739,"cacheReadInputTokens":755671,"cacheCreationInputTokens":28222,"webSearchRequests":0,"costUSD":0.3059062}},"hasUnknownModelCost":false}';
+
+suite('usageFromTranscript (bw-hjrn.1)', () => {
+  test('parses a real cost-state line into a DispatchUsage with the right totals and per-model breakdown', () => {
+    const text = [ASSISTANT_LINE, USER_LINE, firstCostState, ASSISTANT_LINE, lastCostState].join('\n');
+    assert.deepStrictEqual(usageFromTranscript(text), {
+      total_cost_usd: 0.3059062,
+      input_tokens: 22,
+      output_tokens: 4184,
+      cache_read_input_tokens: 755671,
+      cache_creation_input_tokens: 28222,
+      per_model: {
+        'claude-sonnet-5': {
+          input_tokens: 22,
+          output_tokens: 4184,
+          cache_read_input_tokens: 755671,
+          cache_creation_input_tokens: 28222,
+          cost_usd: 0.3059062,
+        },
+      },
+    });
+  });
+
+  test('takes the LAST cost-state line, not the first, when several accumulate in the file', () => {
+    const text = [firstCostState, lastCostState].join('\n');
+    assert.strictEqual(usageFromTranscript(text)?.total_cost_usd, 0.3059062);
+  });
+
+  test('sums per-model tokens across more than one model', () => {
+    const twoModels =
+      '{"type":"cost-state","totalCostUSD":1,"modelUsage":{"a":{"inputTokens":1,"outputTokens":2,"cacheReadInputTokens":3,"cacheCreationInputTokens":4,"costUSD":0.4},"b":{"inputTokens":10,"outputTokens":20,"cacheReadInputTokens":30,"cacheCreationInputTokens":40,"costUSD":0.6}}}';
+    const usage = usageFromTranscript(twoModels);
+    assert.strictEqual(usage?.input_tokens, 11);
+    assert.strictEqual(usage?.output_tokens, 22);
+    assert.strictEqual(usage?.cache_read_input_tokens, 33);
+    assert.strictEqual(usage?.cache_creation_input_tokens, 44);
+    assert.deepStrictEqual(Object.keys(usage?.per_model ?? {}), ['a', 'b']);
+  });
+
+  test('undefined for a transcript with no cost-state line', () => {
+    assert.strictEqual(usageFromTranscript([ASSISTANT_LINE, USER_LINE].join('\n')), undefined);
+  });
+
+  test('undefined for an empty transcript', () => {
+    assert.strictEqual(usageFromTranscript(''), undefined);
+  });
+
+  test('a malformed line never throws and is skipped: a trailing partial line is still written past', () => {
+    const text = [lastCostState, '{"type":"assistant","message":{"content":'].join('\n'); // truncated, still being written
+    assert.doesNotThrow(() => usageFromTranscript(text));
+    assert.strictEqual(usageFromTranscript(text)?.total_cost_usd, 0.3059062);
+  });
+
+  test('a cost-state line missing modelUsage still yields the total, with an empty breakdown', () => {
+    const text = '{"type":"cost-state","totalCostUSD":0.5}';
+    assert.deepStrictEqual(usageFromTranscript(text), {
+      total_cost_usd: 0.5,
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+      per_model: {},
+    });
+  });
+});
+
+// A real usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET() response (bw-hjrn.1, captured live via the
+// Agent SDK during the human-directed spike), trimmed to the fields toCapacityReading reads. The real response
+// carries many more fields (session cost, subscription_type, behaviors, extra_usage, limits[]...); the parser
+// must read only rate_limits_available/rate_limits.five_hour/seven_day and ignore the rest.
+const REAL_USAGE_RESPONSE: RawUsageResponse = {
+  rate_limits_available: true,
+  rate_limits: {
+    five_hour: { utilization: 4, resets_at: '2026-10-12T00:20:00.335436+00:00' },
+    seven_day: { utilization: 50, resets_at: '2026-10-14T15:00:00.335454+00:00' },
+  },
+};
+
+suite('toCapacityReading (bw-hjrn.1)', () => {
+  test('a real response parses into a CapacityReading with the right utilization and reset times', () => {
+    assert.deepStrictEqual(toCapacityReading(REAL_USAGE_RESPONSE, '2026-10-11T19:00:00.000Z', 'probe-1'), {
+      window: { utilization: 4, resetsAt: '2026-10-12T00:20:00.335436+00:00' },
+      week: { utilization: 50, resetsAt: '2026-10-14T15:00:00.335454+00:00' },
+      observedAt: '2026-10-11T19:00:00.000Z',
+      sessionId: 'probe-1',
+    });
+  });
+
+  test('undefined when rate_limits_available is false (API key / Bedrock / Vertex sessions)', () => {
+    assert.strictEqual(toCapacityReading({ rate_limits_available: false, rate_limits: null }, 'now', 'p'), undefined);
+  });
+
+  test('undefined for a missing or malformed response (a future SDK changed the shape)', () => {
+    assert.strictEqual(toCapacityReading(undefined, 'now', 'p'), undefined);
+    assert.strictEqual(toCapacityReading({}, 'now', 'p'), undefined);
+    assert.strictEqual(toCapacityReading({ rate_limits_available: true }, 'now', 'p'), undefined);
+  });
+
+  test('one window missing or null leaves only that side undefined', () => {
+    const reading = toCapacityReading({ rate_limits_available: true, rate_limits: { five_hour: null, seven_day: { utilization: 10, resets_at: 'x' } } }, 'now', 'p');
+    assert.strictEqual(reading?.window, undefined);
+    assert.deepStrictEqual(reading?.week, { utilization: 10, resetsAt: 'x' });
+  });
+
+  test('a window with utilization or resets_at null (not yet known) is undefined, not a reading with null fields', () => {
+    const reading = toCapacityReading({ rate_limits_available: true, rate_limits: { five_hour: { utilization: null, resets_at: 'x' } } }, 'now', 'p');
+    assert.strictEqual(reading?.window, undefined);
+  });
+});
+
+function fakeQuery(opts: { usage?: () => Promise<unknown>; closed?: { count: number } }): CapacityQuery {
+  return {
+    usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: opts.usage ?? (async () => REAL_USAGE_RESPONSE),
+    close: () => {
+      if (opts.closed) {
+        opts.closed.count++;
+      }
+    },
+  };
+}
+
+suite('probeCapacity (bw-hjrn.1)', () => {
+  test('a real response round-trips into a CapacityReading, and the query is always closed', async () => {
+    const closed = { count: 0 };
+    const reading = await probeCapacity(() => fakeQuery({ closed }), () => new Date('2026-10-11T19:00:00.000Z'));
+    assert.strictEqual(typeof reading?.sessionId, 'string');
+    assert.deepStrictEqual(
+      { ...reading, sessionId: undefined },
+      {
+        window: { utilization: 4, resetsAt: '2026-10-12T00:20:00.335436+00:00' },
+        week: { utilization: 50, resetsAt: '2026-10-14T15:00:00.335454+00:00' },
+        observedAt: '2026-10-11T19:00:00.000Z',
+        sessionId: undefined,
+      },
+    );
+    assert.strictEqual(closed.count, 1);
+  });
+
+  test('a throwing control request resolves to undefined, never rejects, and still closes the query', async () => {
+    const closed = { count: 0 };
+    const reading = await probeCapacity(() => fakeQuery({ usage: async () => { throw new Error('no CLI'); }, closed }));
+    assert.strictEqual(reading, undefined);
+    assert.strictEqual(closed.count, 1);
+  });
+
+  test('openQuery itself throwing (e.g. the SDK is not installed) resolves to undefined, not a rejection', async () => {
+    const reading = await probeCapacity(() => {
+      throw new Error('cannot spawn claude');
+    });
+    assert.strictEqual(reading, undefined);
+  });
+
+  test('a control request that never resolves times out to undefined rather than hanging', async () => {
+    const closed = { count: 0 };
+    const reading = await probeCapacity(() => fakeQuery({ usage: () => new Promise(() => {}), closed }), () => new Date(), 20);
+    assert.strictEqual(reading, undefined);
+    assert.strictEqual(closed.count, 1);
+  });
+});
