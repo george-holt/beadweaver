@@ -271,6 +271,43 @@ Windows Task Scheduler entry.
   (retirement/sweep, placement) do not depend on anything else and moved to their own file/sandbox/process (bw-jkmb).
 - **`--load`**: the docker-container buildx driver otherwise leaves the image only in the build cache.
 
+## Detecting a red main (bw-auda.4)
+
+GitHub CI is off (above), so nothing runs the tests on `main` automatically, and a failure found by
+whichever session happens to trip over it got filed (or re-filed) ad hoc: the `mergeGit` teardown
+EPERM was filed 4 times (bw-kpfc, bw-ekcg, bw-quyd, bw-tmsb), "viewsTree lists retired
+beadweaver.openGraph" 3 times (bw-wcap, bw-vech, bw-tcev), and bw-vkca was found only when the Linux
+lane happened to run.
+
+**Mechanism** (`scripts/dispatch/check-main-health.js`, `npm run check:main-health`): run a repo's
+build/test commands (default `npm run compile` then `npm test`; `--cmd` overrides, repeatable,
+stopping at the first failure) against its current checkout; on a failure, read `test-results/timings.json`
+(the format [the reporter](#test-reporter) writes, `state: 'failed'` entries) if it was written during
+this run, else file the failing command's own text as one synthetic test. For each distinct failing
+title (dedup'd by full test title, the same `fullTitle()` the reporter already records): an open bead
+already carrying metadata `red_main_test=<title>` is updated (`red_main_commit` moves to the new
+commit) rather than a second one being filed; otherwise a bead is created naming the test and the
+commit, with both as metadata for the next run to find. A green run (every command exits 0) files
+nothing. It closes nothing itself -- a filed bead is closed the normal way once the test is fixed.
+Verified against an isolated throwaway git+bd repo (never `bw-demo`, a real repo, or the live bead
+store, per [Which tier verifies a change](#which-tier-verifies-a-change-bw-zqnc)):
+`scripts/dispatch/check-main-health.test.js` (`node --test scripts/dispatch/check-main-health.test.js`).
+
+**Trigger.** Of the bead's three options -- a step after the merge queue's push, a local scheduled
+task, or the Linux lane -- the Linux lane is blocked today on bw-khpz/bw-cwgn/bw-arcu (it is red
+until those land), and a Windows Task Scheduler entry was already rejected for the adjacent
+`bw-demo` lane (above: "the lane stays on demand ... no Windows Task Scheduler entry"), for the same
+reason it would apply here: a background entry on one person's machine is not something the rest of
+the project can see or rely on. That leaves a step run after the merge queue's own push as the one
+option with no unmet prerequisite and a natural moment (`main` only moves there). **This script is
+deliberately not wired into `src/dispatch/mergeQueue.ts`/`extension.ts`**: that code runs for every
+workspace the installed extension opens, and this mechanism's defaults (`npm test`, the kit's
+`bw-` id convention) are specific to developing Beadweaver itself, not something to run against an
+arbitrary consumer's repo on every merge. Until a human confirms the choice above (recorded as a
+central decision per `.claude/kit/DECISIONS.md` -- a child bead's own call to make, not this one's,
+since it binds future work and a later agent could plausibly undo it without the reason here), the
+trigger is manual: run `npm run check:main-health` after a merge queue push to this repo's `main`.
+
 ## Fakes and contract tests
 
 Logic that depends on an interface is tested against an in-memory fake in the unit tier; the fake is kept honest by a **contract suite**

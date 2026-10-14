@@ -377,6 +377,15 @@ rationale before reversing anything.
 **Applies to.** `beadweaver.lite.sessionMode`, `src/dispatch/launcher.ts`, `src/dispatch/processRunner.ts`.
 **Revisit if.** Anthropic grants written approval for a distributed product to reuse claude.ai/subscription login via the Agent SDK; Beadweaver's distribution plans are dropped for good, removing the "other people's subscriptions" concern; or a future SDK version adds a detached/out-of-process execution mode so a session survives an extension-host reload the way `terminal`/`background` already do.
 
+## Detecting a red main runs manually for now, not wired into every workspace (2026-10-13, bw-auda.4)
+
+**Rule.** `scripts/dispatch/check-main-health.js` (`npm run check:main-health`) runs by hand, after a merge; it is not wired into the merge queue, a scheduled task, or the Linux lane.
+**Why.** The mechanisms we have for execution are either a poor match or are broken.
+**Rejected.** Wired into the merge queue (would run against every installed workspace, not just this one); a Windows scheduled task; the Linux lane (currently broken).
+**Kind.** outside constraint
+**Applies to.** `scripts/dispatch/check-main-health.js`, `docs/testing.md`.
+**Revisit if.** The Linux lane is finished, or Beadweaver can scope automation to one project instead of running it in every installed workspace.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones
