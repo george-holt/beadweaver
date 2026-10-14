@@ -20,19 +20,42 @@ export const DEFAULT_MAX_SESSIONS = 30;
 export const DEFAULT_GATE_LABELS: readonly string[] = ['needs-design', 'needs-decision'];
 export const DEFAULT_STALE_AFTER_DAYS = 5;
 
+/**
+ * `beadweaver.pools`: resource pool name -> max concurrent beads (bw-hjrn.4, rule 4). Default
+ * `{ sessions: cap }` -- the implicit whole-cockpit pool, kept readable alongside `lite.maxSessions`
+ * until the user decides whether to rename it (docs/design/conventions.md#eligibility); a bead
+ * never carries a `pool:sessions` label itself, so this entry never changes eligibility, only the
+ * ledger's pools chip. An entry that is not a positive integer is dropped; an invalid setting value
+ * (not an object) leaves only the default.
+ */
+export function readPools(read: SettingReader, cap: number): Readonly<Record<string, number>> {
+  const sizes: Record<string, number> = { sessions: cap };
+  const raw = read('pools');
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof value === 'number' && Number.isInteger(value) && value >= 1) {
+        sizes[name] = value;
+      }
+    }
+  }
+  return sizes;
+}
+
 const positiveInt = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : fallback);
 
 export function readPreferences(read: SettingReader): Preferences {
   const labels = read('dispatch.gateLabels');
   const location = read('sessions.terminalLocation');
+  const cap = positiveInt(read('lite.maxSessions'), DEFAULT_MAX_SESSIONS);
   return {
     rankMode: read('ranking.epicMode') === 'priorityFirst' ? 'priority' : 'epic',
-    cap: positiveInt(read('lite.maxSessions'), DEFAULT_MAX_SESSIONS),
+    cap,
     gateLabels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string' && l.trim() !== '') : [...DEFAULT_GATE_LABELS],
     staleAfterDays: positiveInt(read('dispatch.staleAfterDays'), DEFAULT_STALE_AFTER_DAYS),
     waitAlertMinutes: positiveInt(read('dispatch.waitAlertMinutes'), DEFAULT_WAIT_ALERT_MINUTES),
     retryBudget: verifyRetries(read),
     terminalLocation: location === 'editor' ? 'editor' : 'panel',
+    pools: readPools(read, cap),
   };
 }
 

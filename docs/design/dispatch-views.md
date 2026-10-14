@@ -151,7 +151,7 @@ as its own open `blocks` blockers plus its open parent's, transitively (parent v
 | label | `needs-design`, `needs-decision` (setting `gateLabels`) | `draft`, any `dispatch-*` | `draft` stays a hard lifecycle state with its own tile ("DRAFT · approve", linking to the Drafts view). `gateLabels` adds human-defined gates on top. **New eligibility rule** → conventions.md, Q4 |
 | footprint | shared *file* with a held bead; footprint optional (`requireFootprint` false) | glob overlap with any held bead; **footprint required** | **none.** Footprints are shelved (`bw-mafk`). The gate strip has three segments: deps, label, criteria |
 | criteria | `acceptance_criteria` present | rule 5 | same |
-| pools | — | rule 4, omitted in v0 | omitted |
+| pools | — | rule 4, built (bw-hjrn.4): `checkEligibility`'s `pool` reason, enforced at launch and the wait queue, not in the 3-segment gate strip | gate strip stays deps/label/criteria; a full pool is a wait (`dispatch-queued`), not a gate a card shows |
 
 The prototype records only the *first* failing gate. `checkEligibility` returns *all* of them.
 The tile shows the first, in the handoff's order. The 4-segment gate strip shows all of them.

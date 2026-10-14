@@ -229,12 +229,31 @@ All must hold ([v2 §Selection](source/technical-design-v2.md#selection-and-rank
 4. its resource pools (`pool:*` labels) have a free slot;
 5. has acceptance criteria — a bead without them is flagged for the human, not launched.
 
-Built: `checkEligibility(ready)` in `src/dispatch/eligibility.ts` — pure, rules 2 and 5
-(rule 1 is the caller's `bd ready` query; rule 3 is shelved; rule 4 is omitted, v0 has no pools).
-It returns `eligible` beads and, for each ineligible bead, *every* failed rule as a reason
-(`labelled`, `acceptance`). Missing acceptance criteria also sets `flagged`, so the queue can
-surface the bead instead of dropping it. It does not read `metadata.footprint`, and does not
-compare ready beads with each other.
+Built: `checkEligibility(ready, pools?)` in `src/dispatch/eligibility.ts` — pure, rules 2, 4 and 5
+(rule 1 is the caller's `bd ready` query; rule 3 is shelved). Rule 4 only runs when the caller
+passes `pools` (`{sizes, used}`, both name -> count); with none given, a `pool:<name>` label is
+ignored. It returns `eligible` beads and, for each ineligible bead, *every* failed rule as a
+reason (`labelled`, `pool`, `acceptance`; a `pool` reason also carries the pool's own `name`).
+Missing acceptance criteria also sets `flagged`, so the queue can surface the bead instead of
+dropping it. It does not read `metadata.footprint`, and does not compare ready beads with each
+other.
+
+**Resource pools (bw-hjrn.4).** `beadweaver.pools` (package.json; `preferences.ts`'s `readPools`)
+maps a pool name to its max concurrent beads, always including an implicit `sessions` entry sized
+to `lite.maxSessions` unless overridden (whether `lite.maxSessions` is renamed to the `sessions`
+pool stays the user's open decision; kept both readable until then, same as this file's intro
+says). A bead names the pools it needs with `pool:<name>` labels (`pool:local-model`, per
+[product.md](product.md)'s rollout table). At launch and at every wait-queue pass (`Launcher`'s
+`doLaunch`/`doStartQueued`, `src/dispatch/launcher.ts`), a full pool is a *wait*, not a refusal:
+the bead is queued the same way the session cap queues one, with `dispatch_wait_reason`
+`pool:<name>` (`waitReasonPool`/`poolFromWaitReason`, `conventions.ts`) instead of `sessions`. A
+bead ineligible for a full pool *and* another reason (a label, missing criteria) is refused as
+ineligible, never queued. `beadweaver.pools` names never declared are unconstrained: a `pool:<name>`
+label with no matching entry in `sizes` is ignored, so a pool must be declared to be enforced. The
+ledger's pools chip (`DispatchView.pools`, `components.tsx`'s `LedgerRow`) shows every declared pool
+but the implicit `sessions` one (already the Sessions n/limit chip) with its live usage, e.g.
+"Sessions 4/30, gpu 1/1"; usage counts slot-holding beads (`dispatch-running`/`dispatch-retrying`)
+carrying that pool's label, the same notion of "active" the cap itself uses.
 
 ## Launch and takeover
 
@@ -319,16 +338,19 @@ Built: `WaitQueue` in `src/dispatch/waitQueue.ts` (wired in `src/extension.ts`, 
 hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
 
 - **Queuing a sling** writes, in order: metadata `dispatch_wait_reason` (`sessions` for the cap, `blocked` for a bead
-  slung behind open blockers — see below; a pool or a budget window is later work, same metadata key, values
-  `pool:<name>`, `window:<resetISO>`, `week:<resetISO>`), the `dispatch-queued` label, status `in_progress`, then [the sling record](#launch-and-takeover)
-  as usual. The reason is stamped before the label for the same reason as `dispatch_started_at` before
-  `dispatch-running` (bw-aakp): the label never shows with no reason to give. No workspace or session exists yet.
+  slung behind open blockers — see below, `pool:<name>` for a full resource pool (bw-hjrn.4) — same metadata key;
+  a budget window is later work, values `window:<resetISO>`, `week:<resetISO>`), the `dispatch-queued` label, status
+  `in_progress`, then [the sling record](#launch-and-takeover) as usual. The reason is stamped before the label for
+  the same reason as `dispatch_started_at` before `dispatch-running` (bw-aakp): the label never shows with no reason
+  to give. No workspace or session exists yet.
 - **Starting it**: on every snapshot change (the same hook that drives the merge queue), the wait queue reads the
   `dispatch-queued` beads, oldest first by their sling record's own time (i.e. when each was queued, not when `bd`
   last touched it), and starts as many as the free slots allow. Before starting one, it **re-checks eligibility** —
   the bead's own `dispatch-queued` label is stripped first, since `checkEligibility` flags any `dispatch-*` label and
   every queued bead carries one by definition; a bead that lost its criteria or picked up a gate label while it
-  waited is skipped, left queued, not started. Starting swaps the label (`dispatch-running` added, then
+  waited is skipped, left queued, not started. A still-full pool (bw-hjrn.4) is checked separately, inside the
+  launcher's own `startQueued` (not `checkEligibility`, which the wait queue's re-check only uses for the labelled and
+  acceptance rules): the bead stays queued, its wait reason rewritten if it had named something else. Starting swaps the label (`dispatch-running` added, then
   `dispatch-queued` removed — add before remove, same as every other transition here) and does the rest of a normal
   launch (workspace, session id, metadata, the session itself) except the sling record, which is **not** rewritten:
   it still says when the bead was first slung, not when it finally started. A launcher refusal (lost a race for the

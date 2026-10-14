@@ -8,7 +8,7 @@
 
 import { Issue } from '../../backend/types';
 import { CapacityReading } from '../capacity';
-import { checkEligibility } from '../eligibility';
+import { checkEligibility, poolUsage } from '../eligibility';
 import {
   decodeSling,
   isDispatchLabel,
@@ -51,6 +51,19 @@ export interface DispatchPrefs {
   waitAlertMinutes?: number;
   /** `beadweaver.lite.verifyRetries` (the `m` in a Retry card's "n/m", bw-vczt.12): the budget `retryFailedVerify` checks against. Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_RETRY_BUDGET` applies when unset. */
   retryBudget?: number;
+  /**
+   * `beadweaver.pools` (bw-hjrn.4, rule 4): resource pool name -> max concurrent beads, including the
+   * implicit `sessions` entry (`preferences.ts`'s `readPools`). Optional so every existing `DispatchPrefs`
+   * literal still compiles; no pools chip beyond Sessions when unset.
+   */
+  pools?: Readonly<Record<string, number>>;
+}
+
+/** The ledger's pools chip (bw-hjrn.4): one entry per `beadweaver.pools` name other than the implicit `sessions` one (already shown via `Ledger.cap`/`slotsUsed`). */
+export interface PoolCount {
+  name: string;
+  size: number;
+  used: number;
 }
 
 /** `beadweaver.dispatch.waitAlertMinutes`'s own default (package.json); kept here too since `DispatchPrefs.waitAlertMinutes` is optional. */
@@ -363,6 +376,8 @@ export interface Ledger {
   needsYou: number;
   /** Open, unheld beads that fail the criteria gate. */
   noCriteria: number;
+  /** The pools chip (bw-hjrn.4): `prefs.pools` beyond the implicit `sessions` entry, sorted by name, each with its live usage. */
+  pools: PoolCount[];
 }
 
 export interface DispatchModel {
@@ -562,6 +577,16 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   const free = Math.max(0, prefs.cap - slotsUsed);
   const queue = ids[prefs.rankMode];
 
+  // The pools chip (bw-hjrn.4): every `beadweaver.pools` name but the implicit `sessions` one (already
+  // `cap`/`slotsUsed` above), paired with how many slot-holding beads currently carry its `pool:<name>` label.
+  const activeForPools = open.filter((i) => i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING));
+  const poolSizes = prefs.pools ?? {};
+  const poolUsed = poolUsage(activeForPools);
+  const pools: PoolCount[] = Object.keys(poolSizes)
+    .filter((name) => name !== 'sessions')
+    .sort()
+    .map((name) => ({ name, size: poolSizes[name], used: poolUsed[name] ?? 0 }));
+
   return {
     items,
     closedItems,
@@ -577,6 +602,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       free,
       needsYou: needsYou.length,
       noCriteria: items.filter((i) => i.gates.some((g) => g.gate === 'criteria' && !g.ok)).length,
+      pools,
     },
     capacity: snapshot.capacity,
   };

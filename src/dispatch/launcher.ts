@@ -34,8 +34,9 @@ import {
   SlingRecord,
   WAIT_REASON_BLOCKED,
   WAIT_REASON_SESSIONS,
+  waitReasonPool,
 } from './conventions';
-import { checkEligibility } from './eligibility';
+import { checkEligibility, fullPool, PoolAvailability, poolUsage } from './eligibility';
 import { openBlockers } from './epicSling';
 import type { EventSink } from './events';
 import type { SessionMode } from './preferences';
@@ -85,8 +86,8 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
 /** `recordError` is set when the launch happened but its sling record could not be written or read back. `queued` is set when the cap
  * left no slot: the bead is `dispatch-queued`, not started, and the wait queue starts it once a slot frees (bw-hjrn.3). */
 export type LaunchResult = { launched: true; recordError?: string; queued?: boolean } | { launched: false; reason: LaunchRefusal; message: string };
-/** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3). */
-export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked'; message: string };
+/** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3; `pool` added bw-hjrn.4). */
+export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool'; message: string };
 /** A relaunch writes no sling record: the bead keeps the one from its first launch. */
 export type RelaunchResult = { launched: true } | { launched: false; reason: RelaunchRefusal; message: string };
 export type ResumeKind = 'answer' | 'sendBack';
@@ -145,6 +146,8 @@ export class Launcher {
     private readonly events?: EventSink,
     /** Dependency self-healing (bw-ayun): checked, and repaired if needed, in the worktree right before each session start. */
     private readonly dependencyRepair: DependencyRepairCheck = async () => ({ repaired: false, ok: true }),
+    /** `beadweaver.pools` (name -> max concurrent beads), read at each launch (bw-hjrn.4, rule 4). No pools configured, no pool check. */
+    private readonly pools: () => Readonly<Record<string, number>> = () => ({}),
   ) {}
 
   /** Runs the dependency preflight in `worktree` and records an event when it had to repair anything; never throws. */
@@ -265,9 +268,16 @@ export class Launcher {
       }
       return refuse('not-ready', `${id} is not ready (not open, blocked, or unknown)`);
     }
-    const { ineligible } = checkEligibility([target]);
+    const { ineligible } = checkEligibility([target], this.poolAvailability(held));
     if (ineligible.length > 0) {
-      return refuse('ineligible', `${id} is not eligible: ${ineligible[0].reasons.map((r) => r.message).join('; ')}`);
+      const reasons = ineligible[0].reasons;
+      const hard = reasons.filter((r) => r.rule !== 'pool');
+      if (hard.length > 0) {
+        return refuse('ineligible', `${id} is not eligible: ${reasons.map((r) => r.message).join('; ')}`);
+      }
+      // bw-hjrn.4 (rule 4): every reason left is 'pool' -- a full resource pool waits, it is not refused.
+      const poolReason = reasons.find((r) => r.rule === 'pool')!;
+      return this.enqueue(id, target, context, waitReasonPool(poolReason.pool!));
     }
     const max = this.maxSessions();
     const running = held.filter((b) => usesSlot(b)).length;
@@ -353,11 +363,20 @@ export class Launcher {
       return { started: false, reason: 'blocked', message: `${id} is still blocked by ${blockers.join(', ')}` };
     }
     const held = all.filter(isHeld);
+    // bw-hjrn.4 (rule 4): a still-full pool keeps the bead queued, same as the cap, re-checked on every pass.
+    const poolReason = fullPool(before.labels ?? [], this.poolAvailability(held));
+    if (poolReason) {
+      const reason = waitReasonPool(poolReason.pool!);
+      if (before.metadata?.[META_DISPATCH_WAIT_REASON] !== reason) {
+        await this.backend.setMetadata(id, META_DISPATCH_WAIT_REASON, reason);
+      }
+      return { started: false, reason: 'pool', message: poolReason.message };
+    }
     const max = this.maxSessions();
     const running = held.filter((b) => usesSlot(b)).length;
     if (running >= max) {
-      // Unblocked now, so what it waits for is a slot: say so (bw-fuzw).
-      if (before.metadata?.[META_DISPATCH_WAIT_REASON] === WAIT_REASON_BLOCKED) {
+      // Unblocked (or freed from its pool) now, so what it waits for is a slot: say so (bw-fuzw).
+      if (before.metadata?.[META_DISPATCH_WAIT_REASON] !== WAIT_REASON_SESSIONS) {
         await this.backend.setMetadata(id, META_DISPATCH_WAIT_REASON, WAIT_REASON_SESSIONS);
       }
       return { started: false, reason: 'cap', message: `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)` };
@@ -575,6 +594,11 @@ export class Launcher {
     } else {
       await this.backend.unsetMetadata(id, META_DISPATCH_STARTED_AT);
     }
+  }
+
+  /** `beadweaver.pools`, plus how many of each are in use right now, counted off the slot-holding beads among `held` (bw-hjrn.4). */
+  private poolAvailability(held: readonly Issue[]): PoolAvailability {
+    return { sizes: this.pools(), used: poolUsage(held.filter(usesSlot)) };
   }
 
   private async doTakeover(id: string): Promise<TakeoverResult> {

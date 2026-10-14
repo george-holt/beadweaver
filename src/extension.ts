@@ -414,7 +414,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (root) {
         await checkStore(detectStorageProfile(root), execBd);
       }
-    }, () => sessionMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), events, ensureWorktreeDependencies) : undefined);
+    }, () => sessionMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), events, ensureWorktreeDependencies, () => prefs().pools ?? {}) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

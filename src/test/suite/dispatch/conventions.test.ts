@@ -14,7 +14,7 @@ import {
   META_SLING,
   noSessionMessage,
 } from '../../../dispatch/conventions';
-import { SlingRecord, decodeSling, encodeSling, isDispatchLabel } from '../../../dispatch/conventions';
+import { SlingRecord, decodeSling, encodeSling, isDispatchLabel, poolFromWaitReason, poolLabelName, waitReasonPool } from '../../../dispatch/conventions';
 
 suite('dispatch conventions', () => {
   test('v2 lifecycle labels and metadata keys (bw-dafz)', () => {
@@ -55,6 +55,16 @@ suite('dispatch conventions', () => {
     assert.strictEqual(isDispatchLabel('dispatch-future-state'), true);
     assert.strictEqual(isDispatchLabel('draft'), false);
     assert.strictEqual(isDispatchLabel('pool:gpu'), false);
+  });
+
+  test('pool wait reason: encode, decode, and the label name parser (bw-hjrn.4)', () => {
+    assert.strictEqual(waitReasonPool('gpu'), 'pool:gpu');
+    assert.strictEqual(poolFromWaitReason('pool:gpu'), 'gpu');
+    assert.strictEqual(poolFromWaitReason('sessions'), undefined);
+    assert.strictEqual(poolFromWaitReason('blocked'), undefined);
+    assert.strictEqual(poolFromWaitReason(undefined), undefined);
+    assert.strictEqual(poolLabelName('pool:local-model'), 'local-model');
+    assert.strictEqual(poolLabelName('draft'), undefined);
   });
 
   test('sling record: key name, and an encoding inside the adapter charset that round-trips', () => {

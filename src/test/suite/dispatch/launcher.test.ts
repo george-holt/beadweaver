@@ -163,12 +163,33 @@ class FakeWorkspaces implements BeadWorkspaces {
   }
 }
 
-function setup(beads: Issue[], max = 2, commandProblems: () => string[] = () => [], sessionCommand: () => string | undefined = () => undefined) {
+function setup(
+  beads: Issue[],
+  max = 2,
+  commandProblems: () => string[] = () => [],
+  sessionCommand: () => string | undefined = () => undefined,
+  pools: () => Readonly<Record<string, number>> = () => ({}),
+) {
   const backend = new FakeBackend(beads);
   const terminals = new FakeTerminals();
   const workspaces = new FakeWorkspaces();
   let n = 0;
-  const launcher = new Launcher(backend, terminals, () => max, commandProblems, sessionCommand, workspaces, () => `00000000-0000-4000-8000-00000000000${++n}`);
+  const launcher = new Launcher(
+    backend,
+    terminals,
+    () => max,
+    commandProblems,
+    sessionCommand,
+    workspaces,
+    () => `00000000-0000-4000-8000-00000000000${++n}`,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    pools,
+  );
   return { backend, terminals, workspaces, launcher };
 }
 
@@ -493,6 +514,56 @@ suite('Launcher.launch', () => {
     assert.deepStrictEqual(workspaces.ensured, []);
     assert.deepStrictEqual(terminals.started, []);
     assert.deepStrictEqual(terminals.opened, []);
+  });
+
+  suite('resource pools (rule 4, bw-hjrn.4)', () => {
+    test('a bead needing a full pool queues with wait reason pool:<name>, not refused', async () => {
+      const holder = bead('bw-g', { status: 'in_progress', labels: ['dispatch-running', 'pool:gpu'] });
+      const { backend, terminals, workspaces, launcher } = setup([holder, bead('bw-a', { labels: ['pool:gpu'] })], 5, undefined, undefined, () => ({ gpu: 1 }));
+      const result = await launcher.launch('bw-a');
+      assert.deepStrictEqual(result, { launched: true, queued: true });
+      const b = backend.beads.find((x) => x.id === 'bw-a')!;
+      assert.deepStrictEqual(b.labels, ['pool:gpu', 'dispatch-queued']);
+      assert.strictEqual(b.metadata?.dispatch_wait_reason, 'pool:gpu');
+      assert.deepStrictEqual(workspaces.ensured, []);
+      assert.deepStrictEqual(terminals.started, []);
+    });
+
+    test('a pool with room: launches normally', async () => {
+      const holder = bead('bw-g', { status: 'in_progress', labels: ['dispatch-running', 'pool:gpu'] });
+      const { terminals, launcher } = setup([holder, bead('bw-a', { labels: ['pool:gpu'] })], 5, undefined, undefined, () => ({ gpu: 2 }));
+      assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+      assert.strictEqual(terminals.started.length, 1);
+    });
+
+    test('a bead whose pool is full and also ineligible for another reason is refused as ineligible, not queued', async () => {
+      const holder = bead('bw-g', { status: 'in_progress', labels: ['dispatch-running', 'pool:gpu'] });
+      const { backend, launcher } = setup([holder, bead('bw-a', { labels: ['pool:gpu'], acceptanceCriteria: '' })], 5, undefined, undefined, () => ({ gpu: 1 }));
+      assert.strictEqual(reason(await launcher.launch('bw-a')), 'ineligible');
+      assert.deepStrictEqual(backend.writes, []);
+    });
+
+    test('the wait queue (startQueued) re-checks the pool: still queued while full, starts once a unit frees, rewriting the reason', async () => {
+      const holder = bead('bw-g', { status: 'in_progress', labels: ['dispatch-running', 'pool:gpu'] });
+      const queued = bead('bw-a', { status: 'in_progress', labels: ['dispatch-queued', 'pool:gpu'], metadata: { dispatch_wait_reason: 'pool:gpu', [META_SLING]: '2020-01-01T00:00:00.000Z' } });
+      let size = 1;
+      const { backend, terminals, launcher } = setup([holder, queued], 5, undefined, undefined, () => ({ gpu: size }));
+      const stillFull = await launcher.startQueued('bw-a');
+      assert.deepStrictEqual(stillFull, { started: false, reason: 'pool', message: 'pool "gpu" has no free unit (1/1 in use)' });
+      assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-a')!.labels, ['dispatch-queued', 'pool:gpu']);
+      size = 2;
+      assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: true });
+      assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-a')!.labels, ['pool:gpu', 'dispatch-running']);
+      assert.strictEqual(terminals.started.length, 1);
+    });
+
+    test('a pool bead unblocked by the cap once its pool frees has its wait reason moved to sessions', async () => {
+      const running = bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] });
+      const queued = bead('bw-a', { status: 'in_progress', labels: ['dispatch-queued', 'pool:gpu'], metadata: { dispatch_wait_reason: 'pool:gpu', [META_SLING]: '2020-01-01T00:00:00.000Z' } });
+      const { backend, launcher } = setup([running, queued], 1, undefined, undefined, () => ({ gpu: 5 }));
+      assert.strictEqual((await launcher.startQueued('bw-a')).started, false);
+      assert.strictEqual(backend.beads.find((b) => b.id === 'bw-a')!.metadata?.dispatch_wait_reason, 'sessions');
+    });
   });
 
   test('only dispatch-running counts towards the cap (not dispatch-human), and the cap is read at each launch', async () => {

@@ -370,6 +370,15 @@
           "minimum": 1,
           "description": "Most dispatched bead sessions (dispatch-running) allowed at once; a launch over the cap is refused."
         },
+        "beadweaver.pools": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "default": {},
+          "description": "Resource pool name -> max concurrent beads. A bead declares the pools it needs with pool:<name> labels; one with no free unit waits (dispatch-queued, dispatch_wait_reason pool:<name>) instead of starting. Always includes an implicit \"sessions\" entry sized to beadweaver.lite.maxSessions unless overridden here; no bead needs a pool:sessions label for that entry to show in the ledger's pools chip."
+        },
         "beadweaver.lite.verifyRetries": {
           "type": "integer",
           "default": 1,

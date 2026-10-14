@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { askTimeoutSeconds, readPreferences, sessionCommandOverride, sessionMode, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
+import { askTimeoutSeconds, readPools, readPreferences, sessionCommandOverride, sessionMode, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -13,6 +13,7 @@ suite('readPreferences', () => {
       waitAlertMinutes: 120,
       retryBudget: 1,
       terminalLocation: 'panel',
+      pools: { sessions: 30 },
     });
   });
 
@@ -28,7 +29,7 @@ suite('readPreferences', () => {
         'lite.verifyRetries': 3,
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, waitAlertMinutes: 30, retryBudget: 3, terminalLocation: 'editor' });
+    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, waitAlertMinutes: 30, retryBudget: 3, terminalLocation: 'editor', pools: { sessions: 4 } });
   });
 
   test('invalid values fall back to the defaults; non-string and blank gate labels are dropped', () => {
@@ -42,7 +43,7 @@ suite('readPreferences', () => {
         'sessions.terminalLocation': 'moon',
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 30, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, terminalLocation: 'panel' });
+    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 30, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, terminalLocation: 'panel', pools: { sessions: 30 } });
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 30);
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 50 })).cap, 50);
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
@@ -129,5 +130,27 @@ suite('sessionMode (bw-zfkb.2)', () => {
   test('background is honoured, and terminal explicitly', () => {
     assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'background' })), 'background');
     assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'terminal' })), 'terminal');
+  });
+});
+
+suite('readPools (bw-hjrn.4)', () => {
+  test('unset: just the implicit sessions pool, sized to the cap', () => {
+    assert.deepStrictEqual(readPools(from({}), 30), { sessions: 30 });
+  });
+
+  test('declared pools are added; sessions can be overridden too', () => {
+    assert.deepStrictEqual(readPools(from({ pools: { gpu: 1, 'local-model': 2 } }), 30), { sessions: 30, gpu: 1, 'local-model': 2 });
+    assert.deepStrictEqual(readPools(from({ pools: { sessions: 10 } }), 30), { sessions: 10 });
+  });
+
+  test('an invalid entry (not a positive integer) is dropped; an invalid setting value leaves only the default', () => {
+    assert.deepStrictEqual(readPools(from({ pools: { gpu: 0, cpu: -1, bad: 'x', ok: 2 } }), 5), { sessions: 5, ok: 2 });
+    for (const bad of [null, 'x', 7, ['gpu']]) {
+      assert.deepStrictEqual(readPools(from({ pools: bad }), 5), { sessions: 5 }, String(bad));
+    }
+  });
+
+  test('readPreferences wires it through', () => {
+    assert.deepStrictEqual(readPreferences(from({ 'lite.maxSessions': 10, pools: { gpu: 1 } })).pools, { sessions: 10, gpu: 1 });
   });
 });

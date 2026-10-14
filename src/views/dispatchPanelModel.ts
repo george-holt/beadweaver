@@ -6,8 +6,9 @@
  * can import its types.
  */
 
-import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group } from '../dispatch/model/dispatch';
+import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount } from '../dispatch/model/dispatch';
 import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
+import { poolFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, verbOffered } from './beadContext';
 import { LanesView, buildLanesView, formatDuration } from './dispatchGraphModel';
 
@@ -339,6 +340,8 @@ export interface DispatchView {
   sessions: { used: number; limit: number };
   /** The ledger row's two capacity mini-meters, window then week (bw-hjrn.2, rev-4 §6 UI). */
   capacityMeters: MiniMeter[];
+  /** The ledger row's pools chip beyond Sessions (bw-hjrn.4, rule 4): `model.ledger.pools`, unchanged. Empty when no extra pool is configured. */
+  pools: PoolCount[];
   epics: EpicRow[];
   epicMap: EpicCard[];
   /** The epic the cockpit is focused on (the store's `focusEpicId`), if it is still an open epic. */
@@ -545,6 +548,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     stateBar: STATE_BAR_GROUPS.map((c) => ({ ...c, count: model.items.filter((i) => i.group === c.group).length })),
     sessions: { used: ledger.slotsUsed, limit: ledger.cap },
     capacityMeters: buildCapacityMeters(model.capacity, now),
+    pools: ledger.pools,
     epics,
     epicMap: epicCards(model, epics),
     focusEpicId: focus,
@@ -664,12 +668,18 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return 'Handed to you';
     case 'outside':
       return 'In progress, but not started by the dispatcher';
-    case 'queued':
-      // bw-hjrn.3: `sessions` is the cap, `blocked` a bead slung behind open blockers (bw-fuzw); a pool or budget reason (bw-hjrn.1/.2/.4) names itself instead.
+    case 'queued': {
+      // bw-hjrn.3: `sessions` is the cap, `blocked` a bead slung behind open blockers (bw-fuzw); `pool:<name>`
+      // (bw-hjrn.4) names the full pool; a budget reason (bw-hjrn.1/.2) names itself instead.
       if (i.waitReason === 'blocked') {
         return 'Slung: waiting for its blockers to close';
       }
+      const pool = poolFromWaitReason(i.waitReason);
+      if (pool !== undefined) {
+        return `Slung: waiting for a free unit in pool "${pool}"`;
+      }
       return i.waitReason === undefined || i.waitReason === 'sessions' ? 'Slung: waiting for a session slot' : `Waiting for ${i.waitReason}`;
+    }
     case 'retrying':
       return 'A check failed: the failure was sent back to its session';
     case 'verifying':

@@ -49,13 +49,15 @@ function CapacityMeter({ meter }: { meter: MiniMeter }) {
 
 /**
  * The ledger row (rev-4 §2): the one 7-state bar (`StateBar`, bw-reme.3) drawn at each segment's attention level
- * with its count, the two capacity mini-meters (bw-hjrn.2), the Sessions n/limit count, and the Sling...
- * button. Replaces the dispatch bar, slot strip, held strip and the seven standalone legend chips.
+ * with its count, the two capacity mini-meters (bw-hjrn.2), the pools chip (Sessions n/limit, plus any
+ * `beadweaver.pools` beyond it, bw-hjrn.4), and the Sling... button. Replaces the dispatch bar, slot strip,
+ * held strip and the seven standalone legend chips.
  */
 export function LedgerRow({
   stateBar,
   capacityMeters,
   sessions,
+  pools,
   canSling,
   pinned,
   shown,
@@ -69,6 +71,8 @@ export function LedgerRow({
   stateBar: DispatchView['stateBar'];
   capacityMeters: DispatchView['capacityMeters'];
   sessions: DispatchView['sessions'];
+  /** Any resource pools beyond Sessions (bw-hjrn.4); empty when none is configured, so the chip reads just "Sessions n/limit" as before. */
+  pools: DispatchView['pools'];
   canSling: boolean;
   /** The pinned state group, and the group currently shown (a hovered segment overrides the pinned one). */
   pinned?: Group;
@@ -95,12 +99,23 @@ export function LedgerRow({
           <CapacityMeter key={m.label} meter={m} />
         ))}
       </span>
-      <span class="count-chip" title={`${sessions.used} of ${sessions.limit} sessions in use`}>
+      <span
+        class="count-chip"
+        title={[`${sessions.used} of ${sessions.limit} sessions in use`, ...pools.map((p) => `${p.used} of ${p.size} ${p.name} in use`)].join('; ')}
+      >
         <span class="codicon codicon-server-process" aria-hidden="true" />
         <span>Sessions</span>
         <b>
           {sessions.used}/{sessions.limit}
         </b>
+        {pools.map((p) => (
+          <span key={p.name} class="pool-count">
+            <span>{p.name}</span>
+            <b>
+              {p.used}/{p.size}
+            </b>
+          </span>
+        ))}
       </span>
       <button class="go-to-bead secondary" onClick={onGoTo} aria-label="Go to bead (Ctrl+Alt+B)" title="Go to bead (Ctrl+Alt+B)">
         <span class="codicon codicon-search" aria-hidden="true" />

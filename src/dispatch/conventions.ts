@@ -146,9 +146,10 @@ export const META_SLING = 'dispatch_sling';
 
 /**
  * metadata key holding why a `dispatch-queued` bead (bw-hjrn.3) is still waiting: `sessions` (the
- * session cap, `beadweaver.lite.maxSessions`) or `blocked` (slung while its blockers are open, bw-fuzw);
- * later `pool:<name>` (bw-hjrn.4), `window:<resetISO>` and `week:<resetISO>` (budget, bw-hjrn.1/.2). Stale
- * once the bead leaves `dispatch-queued`; readers key off the label, not the metadata's absence.
+ * session cap, `beadweaver.lite.maxSessions`), `blocked` (slung while its blockers are open, bw-fuzw)
+ * or `pool:<name>` (a full resource pool, bw-hjrn.4); later `window:<resetISO>` and `week:<resetISO>`
+ * (budget, bw-hjrn.1/.2). Stale once the bead leaves `dispatch-queued`; readers key off the label, not
+ * the metadata's absence.
  */
 export const META_DISPATCH_WAIT_REASON = 'dispatch_wait_reason';
 
@@ -156,6 +157,21 @@ export const META_DISPATCH_WAIT_REASON = 'dispatch_wait_reason';
 export const WAIT_REASON_SESSIONS = 'sessions';
 /** Slung while blocking deps were open (bw-fuzw): the wait queue starts it once they close. */
 export const WAIT_REASON_BLOCKED = 'blocked';
+/** Prefix of the `dispatch_wait_reason` value for a full resource pool (bw-hjrn.4): `pool:<name>`. */
+export const WAIT_REASON_POOL_PREFIX = 'pool:';
+/** The `dispatch_wait_reason` value for a bead waiting on pool `name` having no free unit. */
+export function waitReasonPool(name: string): string {
+  return `${WAIT_REASON_POOL_PREFIX}${name}`;
+}
+/** The pool name from a `dispatch_wait_reason` value, if it names a pool; undefined otherwise. */
+export function poolFromWaitReason(reason: string | undefined): string | undefined {
+  return reason?.startsWith(WAIT_REASON_POOL_PREFIX) ? reason.slice(WAIT_REASON_POOL_PREFIX.length) : undefined;
+}
+
+/** The pool name from a `pool:<name>` label, e.g. `pool:local-model` -> `local-model`; undefined for any other label. */
+export function poolLabelName(label: string): string | undefined {
+  return label.startsWith(WAIT_REASON_POOL_PREFIX) ? label.slice(WAIT_REASON_POOL_PREFIX.length) : undefined;
+}
 
 /**
  * metadata key holding the bead's session spend (JSON `DispatchUsage`; dispatch/capacity.ts): total_cost_usd,

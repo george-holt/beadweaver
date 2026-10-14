@@ -181,6 +181,10 @@ suite('deriveDispatch', () => {
     assert.strictEqual(deriveDispatch(snap(), { ...PREFS, cap: 1 }).ledger.free, 0);
   });
 
+  test('ledger.pools is empty with no beadweaver.pools setting (today\'s behaviour, bw-hjrn.4)', () => {
+    assert.deepStrictEqual(model.ledger.pools, []);
+  });
+
   test('capacity is passed through from the snapshot unchanged (bw-hjrn.1); absent when the snapshot has none', () => {
     assert.strictEqual(model.capacity, undefined);
     const reading = { window: { utilization: 4, resetsAt: 'x' }, week: { utilization: 50, resetsAt: 'y' }, observedAt: 'z', sessionId: 'p' };
@@ -783,5 +787,31 @@ suite('durations and counts (bw-vczt.12)', () => {
     const m = deriveDispatch(snap({ issues }), PREFS);
     assert.strictEqual(item(m, 'bw-f').retryCount, undefined);
     assert.strictEqual(item(m, 'bw-f').retryBudget, undefined);
+  });
+});
+
+suite('deriveDispatch: ledger.pools, the pools chip (bw-hjrn.4)', () => {
+  test('one entry per prefs.pools name, sorted, each with its live usage; the implicit "sessions" entry is left out (already Sessions n/limit)', () => {
+    const issues = [
+      bead('bw-g1', { status: 'in_progress', labels: ['dispatch-running', 'pool:gpu'] }),
+      bead('bw-g2', { status: 'in_progress', labels: ['dispatch-retrying', 'pool:gpu'] }),
+      bead('bw-c1', { status: 'in_progress', labels: ['dispatch-running', 'pool:cpu'] }),
+    ];
+    const m = deriveDispatch(snap({ issues }), { ...PREFS, pools: { sessions: 4, gpu: 2, cpu: 4 } });
+    assert.deepStrictEqual(m.ledger.pools, [
+      { name: 'cpu', size: 4, used: 1 },
+      { name: 'gpu', size: 2, used: 2 },
+    ]);
+  });
+
+  test('a pool:<name> label on a held bead that is not running/retrying (e.g. queued) does not count as usage', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued', 'pool:gpu'], metadata: { dispatch_wait_reason: 'pool:gpu' } })];
+    const m = deriveDispatch(snap({ issues }), { ...PREFS, pools: { sessions: 4, gpu: 1 } });
+    assert.deepStrictEqual(m.ledger.pools, [{ name: 'gpu', size: 1, used: 0 }]);
+  });
+
+  test('a declared pool with no bead using it shows used: 0', () => {
+    const m = deriveDispatch(snap(), { ...PREFS, pools: { sessions: 4, gpu: 3 } });
+    assert.deepStrictEqual(m.ledger.pools, [{ name: 'gpu', size: 3, used: 0 }]);
   });
 });

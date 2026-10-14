@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { checkEligibility } from '../../../dispatch/eligibility';
+import { checkEligibility, fullPool, poolUsage } from '../../../dispatch/eligibility';
 import { Issue } from '../../../backend/types';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
@@ -65,6 +65,53 @@ suite('checkEligibility', () => {
     const result = checkEligibility([ok1, bad, ok2]);
     assert.deepStrictEqual(result.eligible.map((i) => i.id), ['c', 'a']);
     assert.deepStrictEqual(result.ineligible[0].reasons.map((r) => r.rule), ['labelled', 'acceptance']);
+  });
+});
+
+suite('checkEligibility: resource pools (rule 4, bw-hjrn.4)', () => {
+  test('with no pools argument, a pool:<name> label is ignored (v0 behaviour unchanged)', () => {
+    const a = bead('a', { labels: ['pool:gpu'] });
+    assert.deepStrictEqual(checkEligibility([a]).eligible, [a]);
+  });
+
+  test('a full pool: ineligible, reason names the pool, rule is "pool"', () => {
+    const a = bead('a', { labels: ['pool:gpu'] });
+    const result = checkEligibility([a], { sizes: { gpu: 1 }, used: { gpu: 1 } });
+    assert.deepStrictEqual(result.eligible, []);
+    assert.strictEqual(result.ineligible.length, 1);
+    assert.strictEqual(result.ineligible[0].flagged, false);
+    assert.deepStrictEqual(result.ineligible[0].reasons.map((r) => r.rule), ['pool']);
+    assert.strictEqual(result.ineligible[0].reasons[0].pool, 'gpu');
+    assert.match(result.ineligible[0].reasons[0].message, /gpu/);
+  });
+
+  test('a pool with room: eligible', () => {
+    const a = bead('a', { labels: ['pool:gpu'] });
+    const result = checkEligibility([a], { sizes: { gpu: 2 }, used: { gpu: 1 } });
+    assert.deepStrictEqual(result.eligible, [a]);
+  });
+
+  test('a pool:<name> label naming an undeclared pool is unconstrained (not in beadweaver.pools)', () => {
+    const a = bead('a', { labels: ['pool:undeclared'] });
+    const result = checkEligibility([a], { sizes: { gpu: 1 }, used: { gpu: 1 } });
+    assert.deepStrictEqual(result.eligible, [a]);
+  });
+
+  test('a bead needing two pools, only one full: still ineligible, naming only the full one', () => {
+    const a = bead('a', { labels: ['pool:gpu', 'pool:cpu'] });
+    const result = checkEligibility([a], { sizes: { gpu: 1, cpu: 4 }, used: { gpu: 1, cpu: 1 } });
+    assert.deepStrictEqual(result.ineligible[0].reasons.map((r) => r.pool), ['gpu']);
+  });
+
+  test('fullPool: the pure building block checkEligibility uses', () => {
+    assert.strictEqual(fullPool(['pool:gpu'], { sizes: { gpu: 1 }, used: { gpu: 1 } })?.pool, 'gpu');
+    assert.strictEqual(fullPool(['pool:gpu'], { sizes: { gpu: 2 }, used: { gpu: 1 } }), undefined);
+    assert.strictEqual(fullPool(['draft'], { sizes: { gpu: 0 }, used: {} }), undefined);
+  });
+
+  test('poolUsage: counts active beads per pool:<name> label', () => {
+    const active = [bead('x', { labels: ['pool:gpu'] }), bead('y', { labels: ['pool:gpu', 'pool:cpu'] }), bead('z', { labels: ['draft'] })];
+    assert.deepStrictEqual(poolUsage(active), { gpu: 2, cpu: 1 });
   });
 });
 

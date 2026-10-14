@@ -148,6 +148,7 @@ function App() {
           stateBar={view.stateBar}
           capacityMeters={view.capacityMeters}
           sessions={view.sessions}
+          pools={view.pools}
           canSling={view.planner.candidates.length > 0}
           pinned={pinned}
           shown={spotGroup}

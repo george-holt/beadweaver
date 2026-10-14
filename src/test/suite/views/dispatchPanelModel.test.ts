@@ -137,6 +137,12 @@ suite('buildDispatchView: slot strip, held strip, state bar', () => {
     const m = model();
     assert.deepStrictEqual(buildDispatchView(m, undefined).sessions, { used: m.ledger.slotsUsed, limit: 3 });
   });
+
+  test('the pools chip carries the model ledger\'s live pool counts unchanged (bw-hjrn.4)', () => {
+    const m = model({ pools: { sessions: 3, gpu: 2 } });
+    assert.deepStrictEqual(buildDispatchView(m, undefined).pools, m.ledger.pools);
+    assert.deepStrictEqual(m.ledger.pools, [{ name: 'gpu', size: 2, used: 0 }]);
+  });
 });
 
 suite('stateBarLabelsFit: the bar segment label (count + word; icon, colour and position always show) moves to mouseover when there is no room', () => {
@@ -294,6 +300,12 @@ suite('buildDispatchView: bead column', () => {
     const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'blocked' } })];
     const m = deriveDispatch({ issues, liveSessions: new Set<string>(), now: NOW }, PREFS);
     assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Slung: waiting for its blockers to close');
+  });
+
+  test('a queued bead waiting on a full pool names it (bw-hjrn.4)', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued', 'pool:gpu'], metadata: { dispatch_wait_reason: 'pool:gpu' } })];
+    const m = deriveDispatch({ issues, liveSessions: new Set<string>(), now: NOW }, PREFS);
+    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Slung: waiting for a free unit in pool "gpu"');
   });
 
   test('the reason says why the bead is not simply startable', () => {
