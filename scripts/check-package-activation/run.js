@@ -47,8 +47,9 @@ async function main() {
   fs.mkdirSync(extensionsDir, { recursive: true });
   fs.mkdirSync(userDataDir, { recursive: true });
 
-  console.error('building the VSIX (npm run compile && vsce package --no-dependencies) ...');
+  console.error('building the VSIX (npm run compile && vendor-sdk && vsce package --no-dependencies) ...');
   sh('npm', ['run', 'compile'], ROOT);
+  sh('node', ['scripts/vendor-sdk/run.js'], ROOT);
   const vsixPath = path.join(tmp, 'beadweaver.vsix');
   // --no-dependencies: `.vscodeignore` already excludes node_modules/** outright, so vsce's own
   // `npm list --production` dependency-bundling check is both unnecessary and (run from a bead worktree with

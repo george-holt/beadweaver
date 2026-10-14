@@ -429,7 +429,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   async function* noCapacityProbeInput(): AsyncGenerator<SDKUserMessage> {
     await new Promise<never>(() => {});
   }
-  const capacityStore = new CapacityStore(makeCapacityQueryOpener(noCapacityProbeInput));
+  const capacityStore = new CapacityStore(makeCapacityQueryOpener(noCapacityProbeInput, context.extensionUri.fsPath));
   // The capacity reading changed, not the beads: redraw from the cached snapshot, no bd read (same as the stall monitor).
   const refreshCapacity = () => void capacityStore.refresh().then(() => source.notify());
   refreshCapacity();

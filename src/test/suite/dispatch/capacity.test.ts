@@ -1,4 +1,7 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { CapacityQuery, makeCapacityQueryOpener, probeCapacity, RawUsageResponse, toCapacityReading, usageFromTranscript } from '../../../dispatch/capacity';
 
 // A real `cost-state` line (bw-hjrn.1 spike), captured from a live session's own transcript at
@@ -184,7 +187,7 @@ suite('makeCapacityQueryOpener (bw-jeuj)', () => {
   }
 
   test('a loadSdk that throws (module not found) yields an opener that returns undefined, never throws', () => {
-    const openQuery = makeCapacityQueryOpener(noInput, () => {
+    const openQuery = makeCapacityQueryOpener(noInput, '/unused', () => {
       throw new Error("Cannot find module '@anthropic-ai/claude-agent-sdk'");
     });
     assert.strictEqual(openQuery(), undefined);
@@ -193,7 +196,7 @@ suite('makeCapacityQueryOpener (bw-jeuj)', () => {
   test('a working loadSdk yields an opener that calls query() with the given prompt and returns its result', () => {
     const query = fakeQuery({});
     let seenPrompt: AsyncGenerator<unknown> | undefined;
-    const openQuery = makeCapacityQueryOpener(noInput, () => ({
+    const openQuery = makeCapacityQueryOpener(noInput, '/unused', () => ({
       query: (opts) => {
         seenPrompt = opts.prompt;
         return query;
@@ -201,5 +204,46 @@ suite('makeCapacityQueryOpener (bw-jeuj)', () => {
     }));
     assert.strictEqual(openQuery(), query);
     assert.ok(seenPrompt, 'query() was called with a prompt');
+  });
+});
+
+// bw-etns: a VSIX built by `npm run package` now vendors the SDK's own runtime dependency closure into
+// `<extensionRoot>/vendor/node_modules/` (scripts/vendor-sdk/run.js) rather than relying on a developer's own
+// node_modules (which an installed VSIX never has, per bw-jeuj above). The default `loadSdk` must prefer that
+// vendored copy and only fall back to the bare specifier (a dev/F5 extension host's own node_modules) when
+// nothing is vendored.
+suite('makeCapacityQueryOpener default loadSdk (bw-etns)', () => {
+  async function* noInput(): AsyncGenerator<unknown> {
+    await new Promise<never>(() => {});
+  }
+
+  function writeFakeVendoredSdk(extensionRoot: string, markerQuery: () => unknown): void {
+    const sdkDir = path.join(extensionRoot, 'vendor', 'node_modules', '@anthropic-ai', 'claude-agent-sdk');
+    fs.mkdirSync(sdkDir, { recursive: true });
+    fs.writeFileSync(path.join(sdkDir, 'package.json'), JSON.stringify({ name: '@anthropic-ai/claude-agent-sdk', main: 'index.js' }));
+    fs.writeFileSync(path.join(sdkDir, 'index.js'), `module.exports = { query: () => (${markerQuery.toString()})() };`);
+  }
+
+  test('prefers the vendored copy under <extensionRoot>/vendor/node_modules when one is present', () => {
+    const extensionRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-etns-vendor-'));
+    try {
+      writeFakeVendoredSdk(extensionRoot, () => 'from-vendor');
+      const openQuery = makeCapacityQueryOpener(noInput, extensionRoot);
+      assert.strictEqual(openQuery(), 'from-vendor' as unknown as CapacityQuery);
+    } finally {
+      fs.rmSync(extensionRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('falls back to the bare specifier when nothing is vendored at <extensionRoot>/vendor/node_modules', () => {
+    const extensionRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-etns-vendor-'));
+    try {
+      // No vendor/ written here; this dev worktree's own node_modules has the real SDK installed, so the
+      // fallback `require('@anthropic-ai/claude-agent-sdk')` succeeds and returns a real, callable query().
+      const openQuery = makeCapacityQueryOpener(noInput, extensionRoot);
+      assert.notStrictEqual(openQuery(), undefined, 'fallback require() of the real installed SDK should not throw');
+    } finally {
+      fs.rmSync(extensionRoot, { recursive: true, force: true });
+    }
   });
 });

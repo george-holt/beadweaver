@@ -1023,7 +1023,8 @@
   },
   "scripts": {
     "compile": "tsc -p ./ --noEmit && tsc -p webview && node esbuild.js",
-    "package": "npm run compile && vsce package",
+    "vendor:sdk": "node scripts/vendor-sdk/run.js",
+    "package": "npm run compile && npm run vendor:sdk && vsce package",
     "compile:tests": "node scripts/clean-test-output.js && tsc -p ./ --outDir out",
     "watch": "node esbuild.js --watch",
     "pretest": "npm run compile:tests && tsc -p webview && node esbuild.js",

@@ -778,6 +778,22 @@ points short of full (`UNUSED_WARNING_THRESHOLD_PCT`, `needsYouModel.ts`) and at
 `.claude/kit/DECISIONS.md`'s "never a decision" list (a single UI tuning value), they are plain constants here,
 revisited when a real setting exists.
 
+**Why the Agent SDK is vendored into the VSIX rather than excluded or downloaded (bw-etns).** bw-jeuj made
+`capacity.ts`'s `require('@anthropic-ai/claude-agent-sdk')` lazy so a VSIX built with `.vscodeignore`'s blanket
+`node_modules/**` exclusion (needed for every other dependency) degrades to "No reading" instead of crashing
+activation -- but that meant the meters never got a real reading in any installed build, since the module was
+simply never there. The fix is not a runtime download (considered and rejected: the SDK is already a normal,
+version-pinned `package.json` dependency with `package-lock.json` integrity checking exactly like everything
+else this project installs; a runtime fetch would add a new supply-chain surface and a consent UX for no
+real benefit at this audience size, and would reintroduce version drift the lockfile already solves). Instead
+`scripts/vendor-sdk/run.js` copies the SDK's exact runtime dependency closure (walked from what `npm ci` already
+resolved on disk, not a hand-maintained list) into `vendor/node_modules/` as an `npm run package` step, and
+`capacity.ts`'s `makeCapacityQueryOpener` tries that vendored copy before the bare specifier. Platform-scoped:
+only copies whichever one of the SDK's eight per-OS/arch optional native packages npm actually resolved on the
+machine that runs `npm run package` (today, always win32-x64 -- this project is developed only on Windows,
+docs/decisions/archive/process.md's "Dev on Windows, city in WSL"). Mac and Linux installs still degrade to "No
+reading" until someone builds and tests the VSIX from that platform (tracked separately, not blocking here).
+
 ## 10. Seams (contracts at layer 1)
 
 - **Snapshot → model is pure and total.** `deriveDispatch(snapshot, prefs): DispatchModel`. No

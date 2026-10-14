@@ -9,6 +9,7 @@
 node_modules/
 out/
 dist/
+vendor/
 *.vsix
 .vscode-test/
 coverage/

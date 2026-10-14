@@ -20,6 +20,7 @@
  */
 
 import * as crypto from 'crypto';
+import * as path from 'path';
 
 export interface DispatchUsagePerModel {
   input_tokens: number;
@@ -229,13 +230,31 @@ export interface CapacityQueryModule {
 /**
  * Builds the `openQuery` function `CapacityStore` polls through, from a dynamic `require` of the Agent SDK
  * rather than a static import (bw-jeuj): a VSIX built by `npm run package` ships no `node_modules`
- * (`.vscodeignore`), so the SDK is only ever present when a developer's own `node_modules` provides it. A
- * static top-level import throws at module load and blocks activation entirely; `require` inside this
- * returned closure throws only when a probe actually runs, caught here, so a missing or broken SDK degrades
- * only the capacity reading. `loadSdk` is injected so this is testable with a failing "module" with no need
- * to uninstall the real one.
+ * (`.vscodeignore`), so a static top-level import throws at module load and blocks activation entirely.
+ * `require` inside this returned closure throws only when a probe actually runs, caught here, so a missing or
+ * broken SDK degrades only the capacity reading.
+ *
+ * `extensionRoot` (bw-etns) is `context.extensionUri.fsPath` in a real activation, passed in rather than
+ * resolved via `__dirname` so this stays testable without a real extension layout on disk. The packaged VSIX
+ * vendors the SDK's exact runtime dependency closure into `<extensionRoot>/vendor/node_modules/` (`npm run
+ * package`'s `vendor:sdk` step, `scripts/vendor-sdk/run.js`) -- bw-jeuj's fix made the missing-module case
+ * degrade gracefully, but `.vscodeignore` still excluded the SDK from every installed build outright, so the
+ * meters never got a real reading there (bw-etns). `loadSdk` tries that vendored copy first (what any
+ * installed VSIX has), then falls back to the bare specifier (what a dev/F5 extension host's own
+ * `node_modules` has, where nothing is vendored). `loadSdk` is injected so this is testable with a failing
+ * "module" with no need for either copy to really exist.
  */
-export function makeCapacityQueryOpener(prompt: () => AsyncGenerator<unknown>, loadSdk: () => CapacityQueryModule = () => require('@anthropic-ai/claude-agent-sdk')): () => CapacityQuery | undefined {
+export function makeCapacityQueryOpener(
+  prompt: () => AsyncGenerator<unknown>,
+  extensionRoot: string,
+  loadSdk: () => CapacityQueryModule = () => {
+    try {
+      return require(path.join(extensionRoot, 'vendor', 'node_modules', '@anthropic-ai', 'claude-agent-sdk'));
+    } catch {
+      return require('@anthropic-ai/claude-agent-sdk');
+    }
+  },
+): () => CapacityQuery | undefined {
   return () => {
     try {
       return loadSdk().query({ prompt: prompt() });
