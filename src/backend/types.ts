@@ -135,7 +135,11 @@ export type BackendErrorKind =
   // Store preflight (bw-chny): the store bd will use differs from the repo's declared one, or cannot be opened
   | 'store-mismatch'
   | 'engine-too-old'
-  | 'migration-pending';
+  | 'migration-pending'
+  // Gas City bridge (bw-hs8.3): wsl.exe or the city's own supervisor failed, distinct from `unreachable`
+  // (which is specific to a Dolt server's own stderr) so the UI can say "WSL is off" rather than
+  // "the Dolt server is down" (docs/design/gas-city-bridge.md section 5 item 4).
+  | 'city-unreachable';
 
 export class BackendError extends Error {
   constructor(
