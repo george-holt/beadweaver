@@ -509,7 +509,7 @@ suite('BdBackend', () => {
     });
 
     test('close sends the reason on stdin, never on the command line', async () => {
-      const r = recorder(issueResult({ status: 'closed', close_reason: 'a "b" & %PATH%' }));
+      const r = recorder(issueResult({ status: 'closed', close_reason: 'a "b" & %PATH%', metadata: {} }));
       await new BdBackend(workspace(), r.run).close('bw-1', 'a "b" & %PATH%');
       assert.deepStrictEqual(r.calls[0].args, ['close', 'bw-1', '--reason-file', '-', '--json']);
       assert.strictEqual(r.calls[0].stdin, 'a "b" & %PATH%');
@@ -518,6 +518,41 @@ suite('BdBackend', () => {
     test('close is bad-output when the issue did not end up closed', async () => {
       const r = recorder(issueResult({ status: 'open' }));
       await assert.rejects(new BdBackend(workspace(), r.run).close('bw-1', 'why'), (e: BackendError) => e.kind === 'bad-output');
+    });
+
+    test('close clears claude_session_id once the close lands, since bd close never does (bw-caxe)', async () => {
+      const calls: string[][] = [];
+      const run: BdRunner = async (args) => {
+        calls.push(args);
+        return {
+          stdout: args[0] === 'close'
+            ? issueResult({ status: 'closed', metadata: { claude_session_id: 'sess-1' } })
+            : issueResult({ status: 'closed', metadata: {} }),
+        };
+      };
+      await new BdBackend(workspace(), run).close('bw-1', 'done');
+      assert.deepStrictEqual(calls, [
+        ['close', 'bw-1', '--reason-file', '-', '--json'],
+        ['update', 'bw-1', '--unset-metadata', 'claude_session_id', '--json'],
+      ]);
+    });
+
+    test('close makes no follow-up call when the closed issue carries no claude_session_id', async () => {
+      const calls: string[][] = [];
+      const run: BdRunner = async (args) => {
+        calls.push(args);
+        return { stdout: issueResult({ status: 'closed', metadata: {} }) };
+      };
+      await new BdBackend(workspace(), run).close('bw-1', 'done');
+      assert.strictEqual(calls.length, 1, 'nothing to clear -- no --unset-metadata call');
+    });
+
+    test('close surfaces bad-output if clearing claude_session_id does not read back cleared', async () => {
+      const run: BdRunner = async (args) =>
+        args[0] === 'close'
+          ? { stdout: issueResult({ status: 'closed', metadata: { claude_session_id: 'sess-1' } }) }
+          : { stdout: issueResult({ status: 'closed', metadata: { claude_session_id: 'sess-1' } }) };
+      await assert.rejects(new BdBackend(workspace(), run).close('bw-1', 'done'), (e: BackendError) => e.kind === 'bad-output');
     });
 
     test('appendNotes sends the text on stdin and checks the notes read back end with it', async () => {

@@ -446,6 +446,16 @@ export class BdBackend implements IssueBackend {
     inert(INERT_ID, 'issue id', id);
     const result = await this.write(['close', id, '--reason-file', '-', '--json'], reason);
     this.expect(result, 'close', (r) => r.status === 'closed');
+    // `bd close` never clears claude_session_id itself -- only bd-session-release.js does,
+    // and kit/hooks/bd-close-cleanup.js mirrors that, but only for a close a Claude Code
+    // session runs through its own Bash tool. The dispatcher closes a merged bead by calling
+    // this method directly (mergeWatcher.ts), which that hook never sees, so without this the
+    // tag survives forever and the worktree/branch retirement sweep that gates on it skips the
+    // bead indefinitely (bw-caxe).
+    const metadata = result.metadata as Record<string, unknown> | undefined;
+    if (metadata && metadata.claude_session_id !== undefined) {
+      await this.unsetMetadata(id, 'claude_session_id');
+    }
   }
 
   /** The write's confirmation must match what was asked for; an echo that disagrees is not success. */
