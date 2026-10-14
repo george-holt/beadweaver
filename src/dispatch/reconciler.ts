@@ -65,6 +65,10 @@ export interface ReconcilerPorts {
   log(line: string): void;
   now(): number;
   graceMs(): number;
+  /** Longest `queue.retryCleanup` may run before the apply gives up on it and backs off (bw-ajmk: a worktree
+   * removal stuck on a locked file must not stall every other bead's reconcile in the same pass). Default
+   * `DEFAULT_RETRY_CLEANUP_TIMEOUT_MS`. */
+  retryCleanupTimeoutMs?(): number;
   /** Called when the set of offered beads changes (`offers()`), so the cockpit re-derives (bw-rzuv.3). */
   onOffersChanged?(): void;
   /** The cockpit event log (bw-vayz.3): a `reconcile` event for each repair applied. */
@@ -83,6 +87,29 @@ const defaultTimers: ReconcilerTimers = {
 
 const BACKOFF_FIRST_MS = 60_000;
 const BACKOFF_MAX_MS = 30 * 60_000;
+/** Default bound for `ReconcilerPorts.retryCleanupTimeoutMs` (bw-ajmk). */
+const DEFAULT_RETRY_CLEANUP_TIMEOUT_MS = 2 * 60_000;
+
+/**
+ * Races `promise` against a timer; on timeout rejects with `message` without abandoning `promise` — it is
+ * still awaited internally, so a late settle is handled, not an unhandled rejection (bw-ajmk: bounds a
+ * cleanup call whose underlying `fs` removal can hang indefinitely, so one stuck bead never stalls the pass).
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 interface Backoff {
   failures: number;
@@ -337,7 +364,11 @@ export class Reconciler {
           return;
         }
       } else if (proposal.kind === 'retry-cleanup') {
-        await this.ports.queue?.retryCleanup(id);
+        const queue = this.ports.queue;
+        if (queue) {
+          const timeoutMs = this.ports.retryCleanupTimeoutMs?.() ?? DEFAULT_RETRY_CLEANUP_TIMEOUT_MS;
+          await withTimeout(queue.retryCleanup(id), timeoutMs, `${id}: retry-cleanup did not finish within ${Math.round(timeoutMs / 1000)}s`);
+        }
       } else {
         await this.ports.setStatus(id, 'in_progress');
       }

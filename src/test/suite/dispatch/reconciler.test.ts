@@ -380,6 +380,26 @@ suite('Reconciler', () => {
       assert.match(logs.join('\n'), /bw-c: apply failed.*branch is locked/);
     });
 
+    test('a retry-cleanup that never settles is timed out into backoff, and a later bead in the same pass is still reconciled (bw-ajmk)', async () => {
+      const second = pending({ id: 'bw-d', metadata: { merged_commit: 'abc', git_worktree_path: 'C:/wt/bw-d' } });
+      const { rec, beads, logs } = withQueue([pending(), second], {
+        retryCleanup: async (id) => {
+          if (id === 'bw-c') {
+            return new Promise<void>(() => undefined); // a removal stuck on a locked file, never settles
+          }
+          const b = beads.find((x) => x.id === id) as Issue;
+          b.labels = (b.labels ?? []).filter((l) => l !== 'dispatch-cleanup-pending');
+        },
+      });
+      (rec as unknown as { ports: ReconcilerPorts }).ports.retryCleanupTimeoutMs = () => 10;
+
+      await rec.check();
+
+      assert.deepStrictEqual(beads.find((b) => b.id === 'bw-d')?.labels, [], 'bw-d, later in the pass, was still reconciled');
+      assert.deepStrictEqual(beads.find((b) => b.id === 'bw-c')?.labels, ['dispatch-cleanup-pending'], 'bw-c is left for backoff, not stuck mid-apply');
+      assert.match(logs.join('\n'), /bw-c: apply failed.*retry-cleanup did not finish/);
+    });
+
     test('a dispatch-merging bead is handed to the queue on every check, with no snapshot change', async () => {
       const { rec, qcalls } = withQueue([merging()]);
       await rec.check();

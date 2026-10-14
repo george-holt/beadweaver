@@ -16,6 +16,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { LandResult, QueueGit } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
+import { withoutAsar } from './noAsarFs';
 
 interface GitResult {
   code: number;
@@ -127,7 +128,7 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
         return { ok: true, commit };
       } finally {
         await run(repo, ['worktree', 'remove', '--force', dir]);
-        await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
         await run(repo, ['worktree', 'prune']);
       }
     },
@@ -152,7 +153,7 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
         await must(repo, ['worktree', 'remove', '--force', dir]);
       }
       if (await exists(dir)) {
-        await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
       }
       await run(repo, ['worktree', 'prune']);
     },

@@ -23,6 +23,7 @@ import * as path from 'path';
 import { Issue } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
 import { QueueBackend, QueueOutcome } from './mergeQueue';
+import { withoutAsar } from './noAsarFs';
 import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
 import { dependencyDir, runCommand } from './verifyWorkspace';
 
@@ -160,7 +161,7 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
     };
   } finally {
     await run(ctx.repo, ['worktree', 'remove', '--force', dir]);
-    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
     await run(ctx.repo, ['worktree', 'prune']);
   }
 }

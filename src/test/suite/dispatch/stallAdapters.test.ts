@@ -37,6 +37,14 @@ suite('dispatch/stallAdapters', () => {
     assert.strictEqual(await newestMtimeMs(dir, { includeDirs: false }), 1_000_000);
   });
 
+  test('newestMtimeMs does not descend into .vscode-test or stat any *.asar entry (bw-ajmk)', async () => {
+    touch('a.txt', 1_000_000);
+    touch('.vscode-test/vscode-win32-x64-archive/resources/app/node_modules.asar', 9_000_000);
+    touch('.vscode-test/other-file.txt', 9_000_000);
+    touch('top-level.asar', 9_000_000); // an asar need not live under .vscode-test to be dangerous
+    assert.strictEqual(await newestMtimeMs(dir, { includeDirs: false }), 1_000_000);
+  });
+
   test('newestMtimeMs is undefined for a missing directory', async () => {
     assert.strictEqual(await newestMtimeMs(path.join(dir, 'nope')), undefined);
   });

@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { gitMergeGit } from '../../dispatch/mergeGit';
+import { gitMergeGit, gitQueueGit } from '../../dispatch/mergeGit';
 
 /** A throwaway real repo on `main` with one root commit; deleted after each test. */
 let dir: string;
@@ -104,5 +104,44 @@ suite('gitMergeGit (real git)', () => {
   test('a branch name with shell metacharacters is data, not a command', async () => {
     assert.strictEqual(await gitMergeGit(dir).mergeCommit('x; echo pwned > pwned.txt'), undefined);
     assert.strictEqual(fs.existsSync(path.join(dir, 'pwned.txt')), false);
+  });
+});
+
+suite('gitQueueGit.removeWorktree and a .asar file (bw-ajmk)', () => {
+  let root: string;
+  setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-queuegit-')); });
+  teardown(() => removeRepo(root));
+
+  /**
+   * A plain directory with no `.git` of its own, holding a file named like Electron's packed VS Code
+   * (`node_modules.asar`): what a prior `git worktree remove` left behind when a lock stopped it partway
+   * (mergeGit.ts's own comment on `removeWorktree`). On real Electron that file is also what locks up: this
+   * proves (1) `removeWorktree` disables Electron's asar-aware `fs` (`process.noAsar`) for the removal, not
+   * only in code review, and (2) the leftover, `.asar` file included, is actually gone afterward.
+   */
+  test('a leftover folder holding a .asar file is removed with asar handling disabled for the removal', async () => {
+    const repo = path.join(root, 'repo');
+    fs.mkdirSync(repo);
+    execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: repo });
+    const leftover = path.join(root, 'leftover');
+    fs.mkdirSync(leftover);
+    fs.writeFileSync(path.join(leftover, 'node_modules.asar'), 'fake archive bytes');
+
+    const setTo: Array<boolean | undefined> = [];
+    let value: boolean | undefined;
+    const proc = process as NodeJS.Process & { noAsar?: boolean };
+    Object.defineProperty(proc, 'noAsar', {
+      configurable: true,
+      get: () => value,
+      set: (v: boolean | undefined) => { value = v; setTo.push(v); },
+    });
+    try {
+      await gitQueueGit(repo).removeWorktree(leftover);
+    } finally {
+      delete proc.noAsar;
+    }
+
+    assert.ok(!fs.existsSync(leftover), 'the leftover folder, asar file included, was removed');
+    assert.ok(setTo.includes(true), 'process.noAsar was set true during the removal');
   });
 });

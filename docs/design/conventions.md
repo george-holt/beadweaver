@@ -644,6 +644,10 @@ skipped, `dispatch-human is the human's`), and `dispatch-merging` never gets R1.
   once per distinct message, not once a minute. Cleanup facts are read only for cleanup-pending beads.
 - **Backoff.** An apply that leaves the bead `dispatch-running`, or throws, backs off per bead: 1 minute,
   doubling, to 30 minutes; any change to the bead's status, labels or metadata resets it.
+- **R3 is time-bounded (bw-ajmk).** `apply` races `queue.retryCleanup` against `retryCleanupTimeoutMs`
+  (default 2 minutes, `DEFAULT_RETRY_CLEANUP_TIMEOUT_MS`) rather than awaiting it unbounded: a worktree
+  removal stuck on a locked file (see the Merge queue's cleanup step above) times out into the normal backoff
+  instead of stalling every other bead's apply in the same pass, since the pass loop awaits each bead in turn.
 - **Observability.** The *Beadweaver* output channel logs a bead's proposal when its (kind, mode, reason)
   changes, each apply attempt and result, and each guard drop. An applied auto transition appends a bead note,
   `Reconciler <iso>: <rule> - <reason>`.
@@ -861,6 +865,24 @@ the extension would show that right after the toast saying it merged ([decision]
 4. **Clean up, after the confirmation.** The bead's worktree (`git_worktree_path`) is removed, then `bead/<id>` is
    deleted locally (`-D`: a squashed branch is not reachable) and on `origin`. If either fails the *closed* bead gets
    `dispatch-cleanup-pending` and Needs You lists it.
+
+**Why removal disables Electron's asar handling (bw-ajmk).** The extension host is an Electron process, and
+Electron's patched `fs` treats any path ending in `.asar` as a packed archive: `stat`/`readdir` on one opens
+it and keeps the handle open for the process's lifetime, which on Windows locks the file for good. A worktree
+that ran `npm test` downloads VS Code into `.vscode-test/`, which carries `node_modules.asar` — once anything
+stated that file, `git worktree remove --force`'s own leftover `fs.rm(dir, {recursive: true})` would walk
+into it on removal and hang on `EBUSY`, and because `Reconciler.apply` awaited that removal directly, one
+bead stuck this way stalled R3 for every other bead in the same pass (`Beadweaver.log` showed "applying
+retry-cleanup" as the last line for hours). Three changes close this: the stall walk
+([stallAdapters.ts](../../src/dispatch/stallAdapters.ts)) never stats `.vscode-test` or any `*.asar` entry,
+so the lock is never taken in the first place; worktree removal itself
+([mergeGit.ts](../../src/dispatch/mergeGit.ts), [mergeBatch.ts](../../src/dispatch/mergeBatch.ts),
+[verifyWorkspace.ts](../../src/dispatch/verifyWorkspace.ts)) runs its `fs.rm` with `process.noAsar` set
+(`withoutAsar`, [noAsarFs.ts](../../src/dispatch/noAsarFs.ts) — Electron's own switch to disable the patch for
+a call's duration, a no-op outside Electron) so a `.asar` file already locked some other way is still deleted
+as a plain file; and `Reconciler.apply`'s call to `queue.retryCleanup` is bounded
+(`retryCleanupTimeoutMs`, default 2 minutes) so a cleanup that still hangs times out into the normal backoff
+instead of stalling the pass, per [R3 below](#reconcile-lite-bw-rzuv1).
 
 A failure at step 1 or 2 puts the bead on `dispatch-failed` (Stuck) with `failure_reason` and, for a failed check,
 the `verify` record; nothing else changes. The one-retry rule (the failure goes back to the session first, [Retry](#retry-bw-rdcs5)) is

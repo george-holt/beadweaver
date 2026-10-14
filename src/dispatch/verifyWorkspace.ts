@@ -15,6 +15,7 @@ import * as path from 'path';
 import { Issue } from '../backend/types';
 import type { EventSink } from './events';
 import { LABEL_FAILED, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING, META_FAILURE_REASON, META_RETRY_COUNT } from './conventions';
+import { withoutAsar } from './noAsarFs';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -39,7 +40,7 @@ const DEFAULT_STALE_REMOVAL_TIMEOUT_MS = 5 * 1000;
 
 async function defaultRemoveDir(dir: string): Promise<void> {
   await fs.rmdir(path.join(dir, 'node_modules')).catch(() => undefined); // a junction; fails harmlessly on a real directory
-  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 }
 
 /** Resolves `true` if `work` finished in time, `false` on timeout; a rejection counts as not finished. */
@@ -403,7 +404,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
         await exec('git', ['worktree', 'remove', '--force', dir], worktree);
       } finally {
         // whatever git did (or could not), the directory goes and git's record of it is pruned
-        await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
         await exec('git', ['worktree', 'prune'], worktree).catch(() => undefined);
       }
     },

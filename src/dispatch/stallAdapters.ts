@@ -5,8 +5,8 @@ import * as path from 'path';
 import { Issue, IssueBackend } from '../backend/types';
 import { LABEL_RUNNING } from './conventions';
 
-/** Directories whose churn is not the agent's work (git bookkeeping, installed packages). */
-const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
+/** Directories whose churn is not the agent's work (git bookkeeping, installed packages, a downloaded VS Code for `npm test`). */
+const SKIPPED_DIRS = new Set(['.git', 'node_modules', '.vscode-test']);
 /** Bounds the walk of a huge worktree; the newest file is rarely deeper in the listing than this. */
 const MAX_ENTRIES = 20_000;
 
@@ -15,7 +15,14 @@ export interface NewestMtimeOptions {
   includeDirs?: boolean;
 }
 
-/** Newest modification time (ms) under `dir`, skipping `.git` and `node_modules`; undefined if `dir` is unreadable. */
+/**
+ * Newest modification time (ms) under `dir`, skipping `.git`, `node_modules` and `.vscode-test`, and never
+ * stating any `*.asar` entry; undefined if `dir` is unreadable. Electron's patched `fs` opens and keeps a
+ * handle on any path ending in `.asar` for the process's lifetime once it is stated, which on Windows locks
+ * the file for good (bw-ajmk) — a worktree that ran `npm test` carries a `node_modules.asar` nested under
+ * `.vscode-test`, and this walk ran on every stall tick, so skipping both here (not just removal) is what
+ * stops the lock from ever being taken.
+ */
 export async function newestMtimeMs(dir: string, options: NewestMtimeOptions = {}): Promise<number | undefined> {
   const includeDirs = options.includeDirs ?? true;
   let newest: number | undefined;
@@ -33,6 +40,9 @@ export async function newestMtimeMs(dir: string, options: NewestMtimeOptions = {
     for (const entry of entries) {
       if (++seen > MAX_ENTRIES) {
         return;
+      }
+      if (entry.name.endsWith('.asar')) {
+        continue; // never stat an asar archive: Electron's patched fs would open and lock it (bw-ajmk)
       }
       const full = path.join(d, entry.name);
       if (entry.isDirectory()) {
