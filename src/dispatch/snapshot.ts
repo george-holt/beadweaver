@@ -258,6 +258,8 @@ export function snapshotBackend(source: SnapshotSource, real: IssueBackend | und
     defer: (id, until) => then(real.defer(id, until)),
     undefer: (id) => then(real.undefer(id)),
     setPriority: (id, priority) => then(real.setPriority(id, priority)),
+    setIssueType: (id, issueType) => then(real.setIssueType(id, issueType)),
+    setAssignee: (id, assignee) => then(real.setAssignee(id, assignee)),
     setParent: (id, parent) => then(real.setParent(id, parent)),
     addDependency: (id, dependsOnId, type) => then(real.addDependency(id, dependsOnId, type)),
     removeDependency: (id, dependsOnId) => then(real.removeDependency(id, dependsOnId)),

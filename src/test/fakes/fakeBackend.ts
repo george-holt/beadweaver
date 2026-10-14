@@ -122,6 +122,14 @@ export class FakeIssueBackend implements IssueBackend {
     this.get(id).priority = priority;
   }
 
+  async setIssueType(id: string, issueType: string): Promise<void> {
+    this.get(id).issueType = issueType;
+  }
+
+  async setAssignee(id: string, assignee: string | undefined): Promise<void> {
+    this.get(id).assignee = assignee;
+  }
+
   async setParent(id: string, parent: string | undefined): Promise<void> {
     this.get(id).parent = parent;
   }

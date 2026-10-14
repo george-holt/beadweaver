@@ -79,6 +79,15 @@ export interface IssueBackend {
   undefer(id: string): Promise<void>;
   /** Sets the bead's bd priority (0 most urgent to 4); resolves only once bd's echo carries it. */
   setPriority(id: string, priority: number): Promise<void>;
+  /** Sets the bead's type (`bd update --type`); resolves only once bd's echo carries it. */
+  setIssueType(id: string, issueType: string): Promise<void>;
+  /**
+   * Sets (or, `undefined`, clears) the bead's assignee (`bd update --assignee`); resolves only
+   * once bd's echo confirms it. The value travels on bd's command line (bd has no stdin/file route
+   * for `--assignee`), so, unlike the free-text fields, it is restricted to characters safe there
+   * (no spaces or shell metacharacters) rather than accepted verbatim.
+   */
+  setAssignee(id: string, assignee: string | undefined): Promise<void>;
   /**
    * Sets (or, `undefined`, clears) the bead's parent (`bd update --parent`). That write's own echo
    * never carries the new `parent` (bd 1.3.1), so this resolves only once a fresh `show` confirms it.

@@ -4,11 +4,25 @@
  * argument quick-pick the issue, same convention as `dispatchCommands.ts`.
  */
 
+import { execFileSync } from 'child_process';
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
 import { EditableField } from './beadFieldDocs';
 import { collectCreateIssueInput, CreateIssuePrompts, IssueActions, isLifecycleLabel, isValidNewLabel } from './issueActions';
 import { messageFor } from './issuesTree';
+
+/** `git config user.name` in the given folder, for the Set Assignee… "you" entry; `undefined` if git or the config is missing. */
+function readGitUserName(cwd: string | undefined): string | undefined {
+  if (!cwd) {
+    return undefined;
+  }
+  try {
+    const name = execFileSync('git', ['config', 'user.name'], { cwd, encoding: 'utf8' }).trim();
+    return name === '' ? undefined : name;
+  } catch {
+    return undefined;
+  }
+}
 
 /** A command's issue argument: a tree node (`{issue: {id}}`), a bare id, or nothing (palette), in which case a QuickPick asks. */
 export type IssueArg = string | { id: string } | { issue: { id: string } } | undefined;
@@ -149,6 +163,60 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
         return;
       }
       reportWriteResult(issue.id, await actions.setStatus(issue, picked.label));
+    }),
+    reg('renameIssue', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Rename which issue?');
+      if (!issue) {
+        return;
+      }
+      const title = await vscode.window.showInputBox({
+        title: `Beadweaver: Rename ${issue.id}`,
+        prompt: 'Title',
+        value: issue.title,
+        ignoreFocusOut: true,
+        validateInput: (v) => (v.trim() === '' ? 'Title is required.' : undefined),
+      });
+      if (title === undefined || title === issue.title) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.rename(issue, title));
+    }),
+    reg('setIssueType', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Set the type of which issue?');
+      if (!issue) {
+        return;
+      }
+      const picked = await vscode.window.showQuickPick(
+        ISSUE_TYPES.map((t) => ({ label: t, description: t === issue.issueType ? 'current' : undefined })),
+        { placeHolder: `Type for ${issue.id} (currently ${issue.issueType})` },
+      );
+      if (!picked || picked.label === issue.issueType) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.setType(issue, picked.label));
+    }),
+    reg('setIssueAssignee', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Set the assignee of which issue?');
+      if (!issue) {
+        return;
+      }
+      const picked = await pickAssignee(backend, issue);
+      if (!picked || picked.assignee === issue.assignee) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.setAssignee(issue, picked.assignee));
     }),
     reg('setIssuePriority', async (arg?: IssueArg) => {
       const backend = requireBackend();
@@ -359,6 +427,42 @@ async function pickLabels(backend: IssueBackend, issue: Issue): Promise<string[]
     chosen.add(trimmed);
   }
   return [...chosen];
+}
+
+/**
+ * The Set Assignee… picker (bw-yzwf.2): "Unassign", "you" (`git config user.name`, when readable),
+ * every other assignee already in use across the store, and a free-text entry. `undefined` means
+ * cancelled; the chosen `assignee` may itself be `undefined` (Unassign, or a typed blank).
+ */
+async function pickAssignee(backend: IssueBackend, issue: Issue): Promise<{ assignee: string | undefined } | undefined> {
+  let issues: Issue[];
+  try {
+    issues = await backend.list();
+  } catch (err) {
+    void vscode.window.showErrorMessage(messageFor(err));
+    return undefined;
+  }
+  const you = readGitUserName(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
+  const known = [...new Set(issues.map((i) => i.assignee).filter((a): a is string => typeof a === 'string' && a !== '' && a !== you))].sort();
+  const toItem = (a: string | undefined, label: string) => ({ label, description: a === issue.assignee ? 'current' : undefined, assignee: a, typed: false });
+  const items: (vscode.QuickPickItem & { assignee?: string; typed: boolean })[] = [toItem(undefined, 'Unassign')];
+  if (you) {
+    items.push(toItem(you, you === issue.assignee ? you : `${you} (you)`));
+  }
+  items.push(...known.map((a) => toItem(a, a)), { label: 'Type a name…', typed: true });
+  const picked = await vscode.window.showQuickPick(items, { placeHolder: `Assignee for ${issue.id} (currently ${issue.assignee ?? 'unassigned'})`, ignoreFocusOut: true });
+  if (!picked) {
+    return undefined;
+  }
+  if (!picked.typed) {
+    return { assignee: picked.assignee };
+  }
+  const typed = await vscode.window.showInputBox({ title: `Beadweaver: Set Assignee for ${issue.id}`, prompt: 'Assignee', ignoreFocusOut: true });
+  if (typed === undefined) {
+    return undefined;
+  }
+  const trimmed = typed.trim();
+  return { assignee: trimmed === '' ? undefined : trimmed };
 }
 
 /** The one UI port `IssueActions` needs: confirmation before writing a bead a live session still owns. */

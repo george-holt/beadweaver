@@ -24,6 +24,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | Set Parent…, Add Dependency…, Remove Dependency… on an issue *(built)* | `bw-yzwf.6` | 1vx.6 |
 | Delete a bead (Delete Bead...): refused outright, no confirm offered, on a live Claude session or a recorded worktree; otherwise a confirm naming dependents/children and that it cannot be undone, then `IssueBackend.delete` (never `--cascade`) *(built)* | `bw-yzwf.7` | 1vx.6 |
 | Edit Description…/Edit Acceptance Criteria…/Edit Design…/Edit Notes…: each opens the field as its own editor-tab document (a `beadweaver-bead:` `FileSystemProvider`); Ctrl+S saves through `IssueActions.updateText`, refusing a stale save (offers Compare/Overwrite) and asking the same live-session confirm every other write does *(built)* | `bw-yzwf.3` | 1vx.6 |
+| Rename Bead…, Set Bead Type…, Set Assignee… *(built)* | `bw-yzwf.2` | 1vx.6 |
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.
@@ -54,3 +55,15 @@ Compare (a diff of stored vs. edited) or Overwrite. The write itself runs throug
 other write does. See
 [decisions.md](../decisions.md#description-acceptance-criteria-design-and-notes-open-as-editor-tab-documents-2026-10-12-bw-yzwf3)
 for why this is an editor tab and not a form in the bead panel.
+
+Rename Bead…, Set Bead Type…, Set Assignee… (bw-yzwf.2, from the Issues tree or the palette):
+Rename goes through `IssueActions.updateText`'s existing `title` field (`IssueActions.rename`),
+refusing a blank or whitespace-only title before bd ever sees it. Set Bead Type… quick-picks from
+the same type list Create Issue offers, over `IssueBackend.setIssueType` (`bd update --type`). Set
+Assignee… offers Unassign, "you" (`git config user.name`, when readable), every assignee already in
+use across the store, or a typed name, over `IssueBackend.setAssignee` (`bd update --assignee=`,
+cleared with an empty value) — unlike the free-text fields, the value travels on bd's command line
+(no stdin/file route for `--assignee`), so, as with labels and metadata keys, it is restricted to
+characters safe there rather than accepted verbatim (confirmed: embedding an assignee value with a
+space or shell metacharacter in that argument is unsafe through the Windows shell runner, so it is
+refused rather than risked). All three go through the same live-session confirm every other write does.

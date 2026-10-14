@@ -269,6 +269,27 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'update --priority', (r) => r.priority === priority);
   }
 
+  async setIssueType(id: string, issueType: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'issue type', issueType);
+    const result = await this.write(['update', id, '--type', issueType, '--json']);
+    this.expect(result, 'update --type', (r) => r.issue_type === issueType);
+  }
+
+  /**
+   * `--assignee=` (not a separate `''` argv entry): same empty-arg-dropped-on-Windows reason as
+   * `setParent`'s `--parent=`. Unlike `--parent`, bd's own echo does carry the new `assignee` (confirmed
+   * against real bd), so no extra `show` is needed here.
+   */
+  async setAssignee(id: string, assignee: string | undefined): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    if (assignee !== undefined) {
+      inert(INERT_VALUE, 'assignee', assignee);
+    }
+    const result = await this.write(['update', id, `--assignee=${assignee ?? ''}`, '--json']);
+    this.expect(result, 'update --assignee', (r) => (r.assignee as string | undefined) === assignee);
+  }
+
   /**
    * `--parent=` (not a separate `''` argv entry): the shell runner drops an empty command-line
    * argument on Windows, which silently shifted `--json` into `--parent`'s value and failed with

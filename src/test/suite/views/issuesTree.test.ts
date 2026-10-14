@@ -35,6 +35,8 @@ class FakeBackend implements IssueBackend {
   async defer(): Promise<void> {}
   async undefer(): Promise<void> {}
   async setPriority(): Promise<void> {}
+  async setIssueType(): Promise<void> {}
+  async setAssignee(): Promise<void> {}
   async setParent(): Promise<void> {}
   async addDependency(): Promise<void> {}
   async removeDependency(): Promise<void> {}

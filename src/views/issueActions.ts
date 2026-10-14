@@ -14,6 +14,8 @@ export type IssueActionsBackend = Pick<
   | 'create'
   | 'setStatus'
   | 'setPriority'
+  | 'setIssueType'
+  | 'setAssignee'
   | 'close'
   | 'undefer'
   | 'addLabel'
@@ -107,6 +109,27 @@ export class IssueActions {
 
   setPriority(issue: Issue, priority: number): Promise<WriteResult> {
     return this.write(issue, `Change ${issue.id}'s priority`, () => this.deps.backend.setPriority(issue.id, priority));
+  }
+
+  /**
+   * Renames a bead (bw-yzwf.2): `updateText`'s `title` field under the hood. A blank or
+   * whitespace-only title is refused here, before bd ever sees it -- bd would refuse it too
+   * (`updateText`'s own check), but this keeps the refusal message consistent with Create Issue's
+   * and avoids a round trip for a write that could never succeed.
+   */
+  rename(issue: Issue, title: string): Promise<WriteResult> {
+    if (title.trim() === '') {
+      return Promise.resolve({ ok: false, reason: 'error', message: 'Title is required' });
+    }
+    return this.write(issue, `Rename ${issue.id}`, () => this.deps.backend.updateText(issue.id, 'title', title));
+  }
+
+  setType(issue: Issue, issueType: string): Promise<WriteResult> {
+    return this.write(issue, `Change ${issue.id}'s type`, () => this.deps.backend.setIssueType(issue.id, issueType));
+  }
+
+  setAssignee(issue: Issue, assignee: string | undefined): Promise<WriteResult> {
+    return this.write(issue, `Change ${issue.id}'s assignee`, () => this.deps.backend.setAssignee(issue.id, assignee));
   }
 
   close(issue: Issue, reason: string): Promise<WriteResult> {

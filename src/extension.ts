@@ -579,6 +579,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     create: (input: CreateIssueInput) => requireRealBackend().create(input),
     setStatus: (id, status) => requireRealBackend().setStatus(id, status),
     setPriority: (id, priority) => requireRealBackend().setPriority(id, priority),
+    setIssueType: (id, issueType) => requireRealBackend().setIssueType(id, issueType),
+    setAssignee: (id, assignee) => requireRealBackend().setAssignee(id, assignee),
     close: (id, reason) => requireRealBackend().close(id, reason),
     undefer: (id) => requireRealBackend().undefer(id),
     addLabel: (id, label) => requireRealBackend().addLabel(id, label),

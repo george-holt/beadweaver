@@ -38,6 +38,18 @@ class FakeBackend implements IssueActionsBackend {
       throw this.fail.error;
     }
   }
+  async setIssueType(id: string, issueType: string): Promise<void> {
+    this.calls.push(`setIssueType ${id} ${issueType}`);
+    if (this.fail?.op === 'setIssueType') {
+      throw this.fail.error;
+    }
+  }
+  async setAssignee(id: string, assignee: string | undefined): Promise<void> {
+    this.calls.push(`setAssignee ${id} ${assignee ?? 'none'}`);
+    if (this.fail?.op === 'setAssignee') {
+      throw this.fail.error;
+    }
+  }
   async close(id: string, reason: string): Promise<void> {
     this.calls.push(`close ${id} ${reason}`);
     if (this.fail?.op === 'close') {
@@ -296,6 +308,129 @@ suite('IssueActions', () => {
   });
 });
 
+suite('IssueActions rename', () => {
+  test('writes through updateText and refreshes on success', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.rename(issue('bw-1'), 'New title');
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['updateText bw-1 title New title']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('refuses a blank or whitespace-only title without calling bd', async () => {
+    for (const bad of ['', '   ', '\t\n']) {
+      const { backend, actions, refreshes } = make();
+      const r = await actions.rename(issue('bw-1'), bad);
+      assert.ok(!r.ok && r.reason === 'error' && r.message.includes('Title is required'), JSON.stringify(bad));
+      assert.deepStrictEqual(backend.calls, [], JSON.stringify(bad));
+      assert.strictEqual(refreshes(), 0, JSON.stringify(bad));
+    }
+  });
+
+  test('is confirmed before writing when the bead is claimed by a live session; declining cancels and does not write', async () => {
+    const { backend, actions, refreshes, asked, confirmAnswer } = make();
+    const claimed = issue('bw-1', { metadata: { claude_session_id: 'sess-1' } });
+
+    confirmAnswer.value = false;
+    const declined = await actions.rename(claimed, 'New title');
+    assert.deepStrictEqual(declined, { ok: false, reason: 'cancelled' });
+    assert.deepStrictEqual(backend.calls, []);
+    assert.strictEqual(refreshes(), 0);
+    assert.ok(asked[0].includes('sess-1'));
+
+    confirmAnswer.value = true;
+    const accepted = await actions.rename(claimed, 'New title');
+    assert.deepStrictEqual(accepted, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['updateText bw-1 title New title']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('surfaces the backend error message', async () => {
+    const { backend, actions } = make();
+    backend.fail = { op: 'updateText', error: new BackendError('command-failed', 'boom') };
+    const r = await actions.rename(issue('bw-1'), 'New title');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('boom'));
+  });
+});
+
+suite('IssueActions setType', () => {
+  test('writes through the backend and refreshes on success', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.setType(issue('bw-1'), 'bug');
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['setIssueType bw-1 bug']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('is confirmed before writing when the bead is claimed by a live session; declining cancels and does not write', async () => {
+    const { backend, actions, refreshes, asked, confirmAnswer } = make();
+    const claimed = issue('bw-1', { metadata: { claude_session_id: 'sess-1' } });
+
+    confirmAnswer.value = false;
+    const declined = await actions.setType(claimed, 'bug');
+    assert.deepStrictEqual(declined, { ok: false, reason: 'cancelled' });
+    assert.deepStrictEqual(backend.calls, []);
+    assert.strictEqual(refreshes(), 0);
+    assert.ok(asked[0].includes('sess-1'));
+
+    confirmAnswer.value = true;
+    const accepted = await actions.setType(claimed, 'bug');
+    assert.deepStrictEqual(accepted, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['setIssueType bw-1 bug']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('surfaces the backend error message', async () => {
+    const { backend, actions } = make();
+    backend.fail = { op: 'setIssueType', error: new BackendError('command-failed', 'boom') };
+    const r = await actions.setType(issue('bw-1'), 'bug');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('boom'));
+  });
+});
+
+suite('IssueActions setAssignee', () => {
+  test('writes through the backend and refreshes on success', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.setAssignee(issue('bw-1'), 'alice');
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['setAssignee bw-1 alice']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('clearing the assignee (undefined) writes through the backend and refreshes', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.setAssignee(issue('bw-1', { assignee: 'alice' }), undefined);
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['setAssignee bw-1 none']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('is confirmed before writing when the bead is claimed by a live session; declining cancels and does not write', async () => {
+    const { backend, actions, refreshes, asked, confirmAnswer } = make();
+    const claimed = issue('bw-1', { metadata: { claude_session_id: 'sess-1' } });
+
+    confirmAnswer.value = false;
+    const declined = await actions.setAssignee(claimed, 'alice');
+    assert.deepStrictEqual(declined, { ok: false, reason: 'cancelled' });
+    assert.deepStrictEqual(backend.calls, []);
+    assert.strictEqual(refreshes(), 0);
+    assert.ok(asked[0].includes('sess-1'));
+
+    confirmAnswer.value = true;
+    const accepted = await actions.setAssignee(claimed, 'alice');
+    assert.deepStrictEqual(accepted, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['setAssignee bw-1 alice']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('surfaces the backend error message', async () => {
+    const { backend, actions } = make();
+    backend.fail = { op: 'setAssignee', error: new BackendError('command-failed', 'boom') };
+    const r = await actions.setAssignee(issue('bw-1'), 'alice');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('boom'));
+  });
+});
+
 suite('IssueActions setLabels', () => {
   test('from [a,b] to [b,c] calls exactly removeLabel(a) and addLabel(c)', async () => {
     const { backend, actions, refreshes } = make();
@@ -403,6 +538,27 @@ suite('issue menus', () => {
     const paletteEntries: { command: string; when?: string }[] = manifest.contributes.menus.commandPalette ?? [];
     const excluded = paletteEntries.find((e) => e.command === 'beadweaver.editLabels' && e.when === 'false');
     assert.strictEqual(excluded, undefined, 'beadweaver.editLabels must be reachable from the palette');
+  });
+
+  test('Rename Bead…, Set Bead Type… and Set Assignee… are declared, on every issue row of the Issues tree, and reachable from the palette', () => {
+    const commands: { command: string; title: string }[] = manifest.contributes.commands;
+    const itemEntries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
+    const paletteEntries: { command: string; when?: string }[] = manifest.contributes.menus.commandPalette ?? [];
+    for (const [command, titleFragment] of [
+      ['beadweaver.renameIssue', 'Rename Bead'],
+      ['beadweaver.setIssueType', 'Set Bead Type'],
+      ['beadweaver.setIssueAssignee', 'Set Assignee'],
+    ]) {
+      assert.ok(commands.some((c) => c.command === command && c.title.includes(titleFragment)), `${command} not declared with "${titleFragment}" in its title`);
+      const onIssues = itemEntries.filter((e) => e.command === command);
+      assert.ok(onIssues.length > 0, `no view/item/context entry for ${command}`);
+      for (const e of onIssues) {
+        assert.ok(e.when.includes('beadweaver.issues'), e.when);
+        assert.ok(/viewItem\s*=~\s*\/\^issue\\\.\//.test(e.when), `not scoped to the Issues tree's issue rows: ${e.when}`);
+      }
+      const excluded = paletteEntries.find((e) => e.command === command && e.when === 'false');
+      assert.strictEqual(excluded, undefined, `${command} must be reachable from the palette`);
+    }
   });
 });
 

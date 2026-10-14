@@ -19,6 +19,8 @@ function makeBackend(store: Store): { backend: IssueActionsBackend; docs: BeadFi
     },
     setStatus: async () => {},
     setPriority: async () => {},
+    setIssueType: async () => {},
+    setAssignee: async () => {},
     close: async () => {},
     undefer: async () => {},
     addLabel: async () => {},

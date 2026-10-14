@@ -123,6 +123,16 @@ export const backendScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'setAssignee then clearing it reads back with no assignee (bw-yzwf.2)',
+    run: async (backend) => {
+      const { id } = await backend.create({ title: 'assignee', priority: 2, issueType: 'task' });
+      await backend.setAssignee(id, 'alice');
+      assert.strictEqual((await backend.show(id)).assignee, 'alice');
+      await backend.setAssignee(id, undefined);
+      assert.strictEqual((await backend.show(id)).assignee, undefined);
+    },
+  },
+  {
     title: "list() is not truncated at bd's documented default of 50 (bw-anju)",
     run: async (backend) => {
       const created: string[] = [];
