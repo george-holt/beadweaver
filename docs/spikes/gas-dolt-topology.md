@@ -12,8 +12,9 @@ on hands-on install findings in [gas-install-findings.md](gas-install-findings.m
 cloned into `~/jwcu-src/` in the existing WSL Ubuntu distro (the one used by bw-nfjx). `bd 1.3.1`
 on Windows, release binaries `gc 1.5.0`/`gt 1.2.1`/`dolt 2.4.2` from bw-nfjx's `~/gas-exp/bin`
 (still present). Every citation below is a line in one of those two clones unless marked
-otherwise. **Not run in this session: any live cross-WSL/Windows Dolt connection test** — see
-"What could not be tested" below for why.
+otherwise. A live cross-WSL/Windows Dolt connection test was not run in the session that wrote
+this spike — see the NOTES section below — but was run in a follow-up session (bw-hs8.2,
+2026-10-13).
 
 ## Q1. Is Gas City's per-city Dolt server a bd shared-server, or its own managed server?
 
@@ -175,22 +176,54 @@ mirrored-networking fact ([bw-gesb.7](../decisions/archive/product.md#wsl-networ
    plain-`bd`, not-through-`gc` precedent this answer extrapolates from).
 
 All three readings are source-level inference plus an adjacent already-verified fact
-(mirrored networking), not a reproduced end-to-end result. **What could not be tested, and why**:
-exercising any of the three live requires either `bd init`/`dolt sql-server` with a real listener
-or editing a city's `.beads/metadata.json`/`config.yaml`, all of which this repo's
-`.claude/kit/hooks/bd-store-guard.js` (global `PreToolUse` hook, "Store-topology guard",
-`.claude/kit/POLICY.md`) denies without a live human typing `confirm bd init` (or the equivalent
-label) in this session — and a dispatched session does not seek a way around a denial
-([bw-dispatch rule](../../.claude/commands/bw-dispatch.md)). So: **UNVERIFIED — architecturally
-plausible from source and from the already-confirmed networking fact, no live cross-boundary
-connection attempted.** A follow-up session run interactively (so a human can type the `confirm`)
-is the natural next step if this question needs a definitive answer before bw-hs8 build-out
-depends on it; gas-city-bridge.md's current bridge design (copy-and-link, not native routing)
-does not need the answer either way (it says so explicitly), so this is not currently blocking.
+(mirrored networking), not a reproduced end-to-end result on their own. **Update (bw-hs8.2,
+2026-10-13): live-tested, interactively (human typed each store-topology-guard `confirm`) — a
+genuinely Windows-hosted Dolt server, reached from WSL via `gc`'s external/direct Dolt mode
+(mechanism 3's underlying connection path).** Method: a scratch `dolt sql-server --port 23308
+--host 127.0.0.1` started on Windows (a throwaway temp dir, never this repo's own store), with a
+scratch database `gcprobe2` created on it (`dolt --host 127.0.0.1 --port 23308 ... sql -q "create
+database gcprobe2"`). From WSL (`~/gas-exp/bin`, same `gc 1.5.0`/`bd 1.3.1`/`dolt 2.4.2` as the rest
+of this spike): confirmed reachability first (`exec 3<>/dev/tcp/127.0.0.1/23308` succeeded, same
+mirrored-networking fact as bw-gesb.7 but against this new port), then:
+
+```
+gc init --template gascity --default-provider claude --skip-provider-readiness --yes --no-start \
+  --beads-target external --beads-transport direct \
+  --dolt-host 127.0.0.1 --dolt-port 23308 --dolt-database gcprobe2 ~/bw-hs82-city
+```
+
+succeeded ("Next: cd ~/bw-hs82-city && gc start") and wrote the full ~30-table bd schema into
+`gcprobe2` (confirmed via `show tables` against the Windows server directly), with
+`~/bw-hs82-city/.beads/metadata.json` recording `dolt_server_host: "127.0.0.1"`, `dolt_server_port:
+23308`, `dolt_database: "gcprobe2"`. Then, from that WSL city directory, `bd create --id bw-zgaa
+--title "bw-hs8.2 cross-boundary probe" --force --json` (`--force` only to override the scratch
+database's own derived `bhc-` prefix check, unrelated to the cross-boundary question) succeeded,
+and a separate `dolt` client run directly on the Windows side (`dolt --host 127.0.0.1 --port 23308
+... sql -q "select id, title, status from issues where id='bw-zgaa'"`) showed the row — proving the
+write made by the WSL `bd` process landed on the Windows-hosted server, not some WSL-local
+fallback. Cleanup: `bd close bw-zgaa` from WSL, `rm -rf ~/bw-hs82-city`, the scratch `dolt
+sql-server` process stopped and its temp data directory removed; this repo's own live store
+(Windows `dolt.exe` PIDs unrelated to the scratch run) was never touched.
+
+This combines bw-gesb.8 (plain WSL `bd` reads/writes the live Windows-hosted store via a manually
+written `metadata.json`) with bw-gesb.9 (`gc`'s external-store mode works, but only tested against
+a WSL-local disposable Dolt) into the one combination neither spike reached on its own: `gc`
+itself, not just `bd`, driving a Windows-hosted server from WSL. This exercises the *city-level*
+`--dolt-host`/`--dolt-port` flags, not the narrower *per-rig* `RigConfig.DoltHost`/`DoltPort`
+override the NOTES question named — but both are the identical client-side mechanism
+(`BEADS_DOLT_SERVER_HOST`/`_PORT`, per `config.go:656-663`'s own doc comment cited above), so this
+result answers the underlying question (can gc's external-Dolt client path reach a Windows host
+from WSL) without needing a full rig-level setup to re-confirm the same wire path. **Still not
+established: the per-rig override specifically (a rig inside an otherwise-local city pointed at a
+different server than its city's own)** and the `.beads/redirect` absolute-path mechanism — neither
+was exercised, since the city-level result already answers the NOTES question's core yes/no and a
+human's live-session time is the scarce resource here, not the mechanism.
 
 ## Not established
 
-- The live cross-boundary bridging test above (UNVERIFIED, reason given).
+- The per-rig `DoltHost`/`DoltPort` override specifically, and the `.beads/redirect` absolute-path
+  mechanism — the NOTES update above confirmed the city-level external-Dolt path instead (same
+  underlying wire mechanism); neither of the other two was separately exercised.
 - `wsl.exe gc bd ...` call latency from a Windows extension host (gas-city-bridge.md §5 already
   lists this as not measured; unchanged here).
 - Whether a human operator could, in practice, end up with a Gas Town rig prefixed `bw` by
@@ -207,8 +240,9 @@ does not need the answer either way (it says so explicitly), so this is not curr
 - File under **bw-hs8**: teach `storageProfile.ts` to classify `dolt_mode: "proxied-server"` as
   non-`embedded` (today it silently falls into `embedded`, Q4) before any Gas City read path is
   built on top of it.
-- File under **bw-hs8**: the live cross-boundary bridge test (NOTES question) as a follow-up to
-  run in an interactive session, scoped to confirm/deny before it is relied on — currently
-  non-blocking since the accepted bridge design doesn't need the answer.
+- The live cross-boundary bridge test (NOTES question) is now done (bw-hs8.2) — no further
+  follow-up needed unless a future design wants native routing instead of copy-and-link, in which
+  case the per-rig override and `.beads/redirect` mechanisms (still unexercised, see "Not
+  established") would need their own live test.
 - No follow-up for Q3: the collision risk the bead asked about does not arise under the accepted
   bridge design; nothing to build.
