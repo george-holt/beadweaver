@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CapacityReading } from '../../../dispatch/capacity';
 import { DispatchPrefs, NeedsYouEntry, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { GroupNode, newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, statusBarState } from '../../../views/needsYouModel';
+import { GroupNode, NeedsYouChild, newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, statusBarState } from '../../../views/needsYouModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 
@@ -281,6 +281,29 @@ suite('needsYouNodes failed session (bw-rdcs.18)', () => {
     assert.ok(c);
     assert.strictEqual(c.sessionLog, undefined);
     assert.match(c.tooltip, /exited with status 1/, 'the reason is shown even with no log');
+  });
+});
+
+suite('needsYouNodes failed verify (bw-fgum)', () => {
+  const failedChild = (verify: Record<string, unknown>) => {
+    const i = bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: JSON.stringify(verify) } });
+    const m = deriveDispatch({ issues: [i], liveSessions: new Set(), now: NOW }, PREFS);
+    const g = needsYouNodes(m).find((n) => n.kind === 'group' && n.needsYouKind === 'failed');
+    return g?.kind === 'group' ? (g.children[0] as NeedsYouChild) : undefined;
+  };
+
+  test('a failed bead carries the path of the verify run\'s full-output log, and its tooltip names it', () => {
+    const c = failedChild({ reason: 'rerun failed', logPath: 'C:/repo/.git/beadweaver/verify-logs/bw-f/run.log' });
+    assert.ok(c, 'a failed group exists');
+    assert.strictEqual(c.verifyLog, 'C:/repo/.git/beadweaver/verify-logs/bw-f/run.log');
+    assert.match(c.tooltip, /Verify output: C:\/repo\/\.git\/beadweaver\/verify-logs\/bw-f\/run\.log/);
+  });
+
+  test('a failed bead whose verify record has no logPath carries none', () => {
+    const c = failedChild({ reason: 'rerun failed' });
+    assert.ok(c);
+    assert.strictEqual(c.verifyLog, undefined);
+    assert.doesNotMatch(c.tooltip, /Verify output/);
   });
 });
 

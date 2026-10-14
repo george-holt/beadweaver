@@ -823,6 +823,19 @@ suite('Launcher.resume (bw-rdcs.8)', () => {
     assert.ok(terminals.started[0].command.includes('ignore the flaky test'));
   });
 
+  test('bw-fgum: answering a failed-verify bead names the verify run\'s log path; a needs-input bead (no verify failure) names none', async () => {
+    const withLog = held(['dispatch-failed'], {
+      metadata: { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a', [META_VERIFY]: JSON.stringify({ reason: 'rerun failed', logPath: '/repo/.git/beadweaver/verify-logs/bw-a/run.log' }) },
+    });
+    const { terminals, launcher } = setupWith([withLog]);
+    await launcher.resume('bw-a', 'answer', 'ignore the flaky test');
+    assert.match(terminals.started[0].command, /Full output: \/repo\/\.git\/beadweaver\/verify-logs\/bw-a\/run\.log\./);
+
+    const { terminals: terminals2, launcher: launcher2 } = setupWith([held(['dispatch-needs-input'])]);
+    await launcher2.resume('bw-a', 'answer', 'x');
+    assert.doesNotMatch(terminals2.started[0].command, /Full output/);
+  });
+
   test('AC2: send back resumes a Ready-to-merge bead with the instructions (dispatch-needs-merge -> dispatch-running, so verify runs when the session exits)', async () => {
     const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-merge'])]);
     assert.deepStrictEqual(await launcher.resume('bw-a', 'sendBack', 'Also handle the empty list'), { resumed: true });

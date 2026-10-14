@@ -30,6 +30,7 @@ import {
   noSessionMessage,
   META_RETRY_COUNT,
   META_SLING,
+  META_VERIFY,
   SlingRecord,
   WAIT_REASON_BLOCKED,
   WAIT_REASON_SESSIONS,
@@ -39,6 +40,7 @@ import { openBlockers } from './epicSling';
 import type { EventSink } from './events';
 import type { SessionMode } from './preferences';
 import { inert, SESSION_ID } from './retry';
+import { verifyLogPathOf } from './verify';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'unsetMetadata' | 'setStatus'>;
 
@@ -543,7 +545,7 @@ export class Launcher {
     if (running >= max) {
       return refuseResume('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
     }
-    const prompt = promptFor(kind, from, said);
+    const prompt = promptFor(kind, from, said, from === LABEL_FAILED ? verifyLogPathOf(issue.metadata?.[META_VERIFY]) : undefined);
     await this.repairDependencies(id, found.cwd);
     // Add before removing: the bead is never briefly without a dispatch label.
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString()); // before the label (bw-aakp)
@@ -639,13 +641,14 @@ function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok:
   return { ok: true, session, cwd };
 }
 
-function promptFor(kind: ResumeKind, from: string, said: string): string {
+function promptFor(kind: ResumeKind, from: string, said: string, logPath?: string): string {
   const tail = 'Continue in this worktree, commit, and write the handoff again.';
   if (kind === 'sendBack') {
     return `The human reviewed your work and sent it back for rework. Instructions: ${said} ${tail}`;
   }
+  const logNote = logPath ? ` Full output: ${inert(logPath)}.` : '';
   return from === LABEL_FAILED
-    ? `Verification of this bead failed and the human has answered. Answer: ${said} ${tail}`
+    ? `Verification of this bead failed and the human has answered.${logNote} Answer: ${said} ${tail}`
     : `The human answered your question. Answer: ${said} ${tail}`;
 }
 

@@ -76,12 +76,15 @@ function verifySection(issue: Issue): string {
   }
   let shown = raw;
   try {
-    const parsed = JSON.parse(raw) as { passed?: unknown; reason?: unknown; at?: unknown };
+    const parsed = JSON.parse(raw) as { passed?: unknown; reason?: unknown; at?: unknown; logPath?: unknown };
     const when = typeof parsed.at === 'string' ? ` (${parsed.at})` : '';
     shown =
       parsed.passed === true
         ? `Verify: passed${when}`
         : `Verify: FAILED${when}${typeof parsed.reason === 'string' && parsed.reason !== '' ? `: ${parsed.reason}` : ''}`;
+    if (typeof parsed.logPath === 'string' && parsed.logPath !== '') {
+      shown += `\nLog: ${parsed.logPath}`;
+    }
   } catch {
     // not JSON: show the raw value as recorded
   }

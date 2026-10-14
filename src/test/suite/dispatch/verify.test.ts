@@ -199,6 +199,30 @@ suite('verifyBead', () => {
     assert.match(check(none, 'rerun').detail, /no build\/test commands configured/);
   });
 
+  test('bw-fgum: a failing command detail includes the tail of its output; a passing one does not', async () => {
+    const long = 'x'.repeat(3000) + 'TAIL-MARKER';
+    const runs = { 'npm test': { exitCode: 1, output: long } };
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ runs }), CMDS);
+    const detail = check(r, 'rerun').detail;
+    assert.match(detail, /TAIL-MARKER/);
+    assert.ok(!detail.includes('x'.repeat(3000)), 'the full output is not inlined, only its tail');
+    assert.ok(!detail.includes('npm run compile\n'), 'a passing command carries no output in the detail');
+  });
+
+  test('bw-fgum: ws.logPath() is recorded on the result and in the stored metadata, on a pass and on a failure', async () => {
+    const passIssue = bead();
+    const passWs: VerifyWorkspace = { ...fakeWorkspace(), async logPath() { return 'C:/repo/.git/beadweaver/verify-logs/bw-x/run.log'; } };
+    const pass = await verifyBead('bw-x', fakeBackend(passIssue), passWs, CMDS);
+    assert.strictEqual(pass.logPath, 'C:/repo/.git/beadweaver/verify-logs/bw-x/run.log');
+    assert.strictEqual(JSON.parse(passIssue.metadata?.verify as string).logPath, 'C:/repo/.git/beadweaver/verify-logs/bw-x/run.log');
+
+    const failIssue = bead();
+    const failWs: VerifyWorkspace = { ...fakeWorkspace({ runs: { 'npm test': { exitCode: 1, output: 'boom' } } }), async logPath() { return 'C:/repo/.git/beadweaver/verify-logs/bw-x/run2.log'; } };
+    const fail = await verifyBead('bw-x', fakeBackend(failIssue), failWs, CMDS);
+    assert.strictEqual(fail.logPath, 'C:/repo/.git/beadweaver/verify-logs/bw-x/run2.log');
+    assert.strictEqual(JSON.parse(failIssue.metadata?.verify as string).logPath, 'C:/repo/.git/beadweaver/verify-logs/bw-x/run2.log');
+  });
+
   test('test integrity: a deleted test file fails unless tests_touched names it with a reason', async () => {
     const files: ChangedFile[] = [{ path: 'src/test/suite/dispatch/old.test.ts', status: 'deleted' }];
     const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files }), CMDS);

@@ -50,6 +50,7 @@ export class FakeRepo implements ContractWorld {
   private readonly folders = new Set<string>();
   private readonly strays = new Set<string>();
   private pushesRejected = false;
+  private readonly verifyLogs = new Set<string>();
 
   constructor() {
     this.main = this.commit([], new Map([['root', 'root']]), 'add root');
@@ -95,6 +96,10 @@ export class FakeRepo implements ContractWorld {
     removeBranch: async (branch) => {
       this.branches.delete(branch);
       this.remoteBranches.delete(branch);
+    },
+
+    removeVerifyLogs: async (id) => {
+      this.verifyLogs.delete(id);
     },
   };
 
@@ -166,6 +171,9 @@ export class FakeRepo implements ContractWorld {
   };
   makeStray = (file: string): void => void this.strays.add(file);
   strayExists = (file: string): boolean => this.strays.has(file);
+  /** Pretends a verify run already left logs for `id` (bw-fgum), so a test can assert `removeVerifyLogs` clears them. */
+  makeVerifyLog = (id: string): void => void this.verifyLogs.add(id);
+  verifyLogExists = (id: string): boolean => this.verifyLogs.has(id);
   rejectPushesToMain = (): void => {
     this.pushesRejected = true;
   };

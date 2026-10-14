@@ -335,6 +335,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(log)), { preview: true });
     }),
+    // bw-fgum: a failed verify's full-output log, from its Needs You row (the row carries the path).
+    vscode.commands.registerCommand('beadweaver.viewVerifyLog', async (node?: { id?: string; verifyLog?: string }) => {
+      const log = node?.verifyLog;
+      if (!log || !fs.existsSync(log)) {
+        void vscode.window.showInformationMessage(`No saved verify output${node?.id ? ` for ${node.id}` : ''}${log ? ` (${log} is gone)` : ''}.`);
+        return;
+      }
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(log)), { preview: true });
+    }),
     vscode.commands.registerCommand('beadweaver.answerAsk', withAsk((ask) => asker.respond(ask))),
     vscode.commands.registerCommand('beadweaver.denyAsk', withAsk((ask) => asker.deny(ask))),
   );
@@ -608,10 +617,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       worktreeDirty: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').worktreeDirty(dir),
       removeWorktree: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeWorktree(dir),
       removeBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
+      removeVerifyLogs: (id) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeVerifyLogs(id),
     },
     workspaceFor: (issue) => {
       const wt = issue.metadata?.git_worktree_path;
-      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt) : undefined;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
     },
     get commands() {
       return verifyCommands();

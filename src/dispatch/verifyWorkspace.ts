@@ -34,6 +34,8 @@ export interface GitVerifyOptions {
   removeDir?: (dir: string) => Promise<void>;
   /** Called with each stale checkout that was skipped because removing it failed or timed out (bw-wdcn). */
   onStaleCheckoutSkipped?: (dir: string) => void;
+  /** The bead's id (bw-fgum): when given, `run` logs every command's full output and exit code to `verifyLogDir`; absent disables logging (no bead to key the log by). */
+  beadId?: string;
 }
 
 const DEFAULT_STALE_REMOVAL_TIMEOUT_MS = 5 * 1000;
@@ -278,6 +280,18 @@ function tailOf(output: string, max = 2000): string {
   return output.length > max ? output.slice(-max) : output;
 }
 
+/**
+ * `<git-common-dir>/beadweaver/verify-logs/<id>` (bw-fgum): where a verify run's rerun-command output is kept,
+ * outside the disposable refinery checkout, so a failure survives it. Forward-slashed so the path round-trips
+ * through the shell-safe `inert` filter a retry or resume prompt runs it through (`retry.ts`, `launcher.ts`).
+ * Removed, with the rest of the bead's workspace, when it is cleaned up after merge (`mergeQueue`'s `cleanup`,
+ * via `removeVerifyLogs` in `mergeGit.ts`); kept across runs until then.
+ */
+export async function verifyLogDir(cwd: string, id: string): Promise<string> {
+  const common = (await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim();
+  return path.join(common, 'beadweaver', 'verify-logs', id).split(path.sep).join('/');
+}
+
 export interface DependencyRepairResult {
   /** Whether `npm ci` was run (no candidate `node_modules` matched the lockfile, or none existed). */
   repaired: boolean;
@@ -328,6 +342,26 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   let linked = false;
   let prepared: Promise<Prepared> | undefined;
   let depsRepair: { ok: boolean; detail: string } | undefined;
+  let logFile: string | undefined;
+
+  /** Appends one rerun command's header, output, exit code and timing to this run's log (bw-fgum); opens the
+   * file (one per run, under the bead's log dir) on first use. A no-op without `options.beadId`. Best-effort:
+   * a write failure never fails the check it is logging. */
+  async function logRun(command: string, result: { exitCode: number; output: string }, durationMs: number): Promise<void> {
+    if (!options.beadId) {
+      return;
+    }
+    try {
+      if (!logFile) {
+        const dir = await verifyLogDir(worktree, options.beadId);
+        await fs.mkdir(dir, { recursive: true });
+        logFile = `${dir}/${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+      }
+      await fs.appendFile(logFile, `$ ${command}\n${result.output}\n[exit ${result.exitCode}, ${durationMs} ms]\n\n`);
+    } catch {
+      // logging is a convenience, not a check: never block or fail verify on it
+    }
+  }
 
   async function make(): Promise<Prepared> {
     const head = (await git(worktree, ['rev-parse', 'HEAD'])).trim();
@@ -434,7 +468,14 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     },
 
     async run(command) {
-      return runCommand(command, await root(), timeoutMs);
+      const start = Date.now();
+      const result = await runCommand(command, await root(), timeoutMs);
+      await logRun(command, result, Date.now() - start);
+      return result;
+    },
+
+    async logPath() {
+      return logFile;
     },
   };
 }

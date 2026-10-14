@@ -3,6 +3,7 @@
 import { IssueBackend } from '../backend/types';
 import type { SessionMode } from './preferences';
 import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, noSessionMessage, META_VERIFY } from './conventions';
+import { verifyLogPathOf } from './verify';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
 
@@ -73,7 +74,8 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
   if (cwd === '') {
     return refuse('no-worktree', `${id} records no git_worktree_path to resume in`);
   }
-  const prompt = `Verification of this bead failed. Fix the failure below in this worktree, commit, and write the handoff again. Failure: ${inert(failureReason(meta[META_VERIFY]))}`;
+  const log = verifyLogPathOf(meta[META_VERIFY]);
+  const prompt = `Verification of this bead failed. Fix the failure below in this worktree, commit, and write the handoff again. Failure: ${inert(failureReason(meta[META_VERIFY]))}${log ? ` Full output: ${inert(log)}.` : ''}`;
   const attempt = spent + 1;
   await deps.backend.setMetadata(id, META_RETRY_COUNT, String(attempt));
   await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());

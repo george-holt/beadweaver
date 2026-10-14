@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { gitMergeGit, gitQueueGit } from '../../dispatch/mergeGit';
+import { verifyLogDir } from '../../dispatch/verifyWorkspace';
 
 /** A throwaway real repo on `main` with one root commit; deleted after each test. */
 let dir: string;
@@ -143,5 +144,32 @@ suite('gitQueueGit.removeWorktree and a .asar file (bw-ajmk)', () => {
 
     assert.ok(!fs.existsSync(leftover), 'the leftover folder, asar file included, was removed');
     assert.ok(setTo.includes(true), 'process.noAsar was set true during the removal');
+  });
+});
+
+suite('gitQueueGit.removeVerifyLogs (bw-fgum)', () => {
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifylogs-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'T');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'commit.gpgsign', 'false');
+    commit('root');
+  });
+  teardown(() => removeRepo(dir));
+
+  test('removes a bead\'s verify-log directory and leaves other beads\' logs alone; a bead with none is fine', async () => {
+    const keep = await verifyLogDir(dir, 'bw-keep');
+    const gone = await verifyLogDir(dir, 'bw-gone');
+    fs.mkdirSync(keep, { recursive: true });
+    fs.writeFileSync(path.join(keep, 'a.log'), 'kept');
+    fs.mkdirSync(gone, { recursive: true });
+    fs.writeFileSync(path.join(gone, 'b.log'), 'removed');
+
+    await gitQueueGit(dir).removeVerifyLogs('bw-gone');
+
+    assert.ok(!fs.existsSync(gone), 'bw-gone logs removed');
+    assert.ok(fs.existsSync(keep), 'bw-keep logs untouched');
+    await gitQueueGit(dir).removeVerifyLogs('bw-never-logged'); // fine when there is nothing to remove
   });
 });

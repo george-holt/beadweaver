@@ -44,6 +44,12 @@ export interface VerifyWorkspace {
   addedLines(): Promise<{ path: string; text: string }[]>;
   /** Run a shell command in the worktree. */
   run(command: string): Promise<{ exitCode: number; output: string }>;
+  /**
+   * Path of this run's full-output log (bw-fgum: every rerun command's output and exit code, kept
+   * until the bead's workspace is cleaned up), once a rerun command has executed and the adapter
+   * wires logging; undefined otherwise (no commands ran, or the adapter does not log).
+   */
+  logPath?(): Promise<string | undefined>;
 }
 
 export interface VerifyOptions {
@@ -77,6 +83,26 @@ export interface VerifyResult {
   checks: CheckResult[];
   /** 1-based numbers of the [review] criteria a human still judges at Merge (bw-svkc); absent when there are none. */
   awaiting_review?: number[];
+  /** Path of the rerun's full-output log (bw-fgum), from `ws.logPath()`; absent when nothing was logged. */
+  logPath?: string;
+}
+
+/** The `logPath` a verify run recorded, if any (bw-fgum): parses the `verify` metadata JSON value (raw string or
+ * already-decoded). Used by the retry and resume prompts to tell a session, or the human, where the full output is. */
+export function verifyLogPathOf(raw: unknown): string | undefined {
+  let v: unknown = raw;
+  if (typeof v === 'string') {
+    if (v.trim() === '') {
+      return undefined;
+    }
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return undefined;
+    }
+  }
+  const logPath = (v as { logPath?: unknown } | null)?.logPath;
+  return typeof logPath === 'string' && logPath.trim() !== '' ? logPath.trim() : undefined;
 }
 
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
@@ -198,11 +224,17 @@ function counts(output: string): { passing?: number; failing?: number } {
   return found;
 }
 
-function describeRun(r: CommandRun): string {
+/** The end of `output`, for a failing command's check detail (bw-fgum): the full output lives in the run's log. */
+function tailOf(output: string, max = 2000): string {
+  return output.length > max ? `…${output.slice(-max)}` : output;
+}
+
+function describeRun(r: CommandRun, output: string): string {
   const c = [r.passing !== undefined ? `${r.passing} passing` : '', r.failing !== undefined ? `${r.failing} failing` : '']
     .filter(Boolean)
     .join(', ');
-  return `\`${r.command}\` exit ${r.exitCode}${c ? ` (${c})` : ''}`;
+  const base = `\`${r.command}\` exit ${r.exitCode}${c ? ` (${c})` : ''}`;
+  return r.exitCode === 0 ? base : `${base}\n${tailOf(output)}`;
 }
 
 async function checkRerun(ws: VerifyWorkspace, commands: readonly string[]): Promise<CheckResult> {
@@ -213,7 +245,7 @@ async function checkRerun(ws: VerifyWorkspace, commands: readonly string[]): Pro
       detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified',
     };
   }
-  const runs: CommandRun[] = [];
+  const pairs: { run: CommandRun; output: string }[] = [];
   for (const command of commands) {
     let exitCode: number;
     let output = '';
@@ -223,14 +255,14 @@ async function checkRerun(ws: VerifyWorkspace, commands: readonly string[]): Pro
       exitCode = -1;
       output = e instanceof Error ? e.message : String(e);
     }
-    runs.push({ command, exitCode, ...counts(output) });
+    pairs.push({ run: { command, exitCode, ...counts(output) }, output });
   }
-  const failed = runs.filter((r) => r.exitCode !== 0);
+  const failed = pairs.filter((p) => p.run.exitCode !== 0);
   return {
     name: 'rerun',
     ok: failed.length === 0,
-    detail: (failed.length === 0 ? runs : failed).map(describeRun).join('; '),
-    runs,
+    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; '),
+    runs: pairs.map((p) => p.run),
   };
 }
 
@@ -330,12 +362,14 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     } finally {
       await ws.dispose?.();
     }
+    // Read after dispose: the log lives outside the disposable checkout (bw-fgum), so it survives.
+    const logPath = await ws.logPath?.();
     const awaiting = reviewCriteriaOf(issue.acceptanceCriteria);
     const failed = checks.filter((c) => !c.ok);
     result =
       failed.length === 0
-        ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}) }
-        : { passed: false, label: LABEL_FAILED, reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '), checks };
+        ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}), ...(logPath ? { logPath } : {}) }
+        : { passed: false, label: LABEL_FAILED, reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '), checks, ...(logPath ? { logPath } : {}) };
   }
   return result;
 }

@@ -117,6 +117,19 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.match(started[0].command, /2 failing/);
   });
 
+  test('bw-fgum: a verify record with a logPath names the log in the prompt', async () => {
+    const meta = { [META_VERIFY]: JSON.stringify({ reason: '2 failing', logPath: 'C:/repo/.git/beadweaver/verify-logs/bw-a/2026-10-14T00-00-00-000Z.log' }) };
+    const { deps, started } = setup(failedBead({ meta }));
+    await retryFailedVerify('bw-a', deps);
+    assert.match(started[0].command, /Full output: C:\/repo\/\.git\/beadweaver\/verify-logs\/bw-a\/2026-10-14T00-00-00-000Z\.log\./);
+  });
+
+  test('bw-fgum: a verify record with no logPath mentions no "Full output"', async () => {
+    const { deps, started } = setup(failedBead());
+    await retryFailedVerify('bw-a', deps);
+    assert.doesNotMatch(started[0].command, /Full output/);
+  });
+
   test('AC1: the failure text cannot break out of the quoted shell argument', async () => {
     const reason = 'rerun: `npm test` failed "x" & del /q * | echo %PATH% $(whoami) ^ > out';
     const { deps, started } = setup(failedBead({ meta: { [META_VERIFY]: JSON.stringify({ reason }) } }));

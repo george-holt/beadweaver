@@ -133,6 +133,51 @@ suite('gitVerifyWorkspace (real git)', () => {
     assert.notStrictEqual(r.exitCode, 0);
     assert.ok(/timed out/i.test(r.output), r.output);
   });
+
+  test('run: with a beadId, every command is logged with its full output and exit code, in one file that survives dispose (bw-fgum)', async () => {
+    const ws = gitVerifyWorkspace(dir, { beadId: 'bw-log' });
+    const r1 = await ws.run('node -e "console.log(\'first output\')"');
+    const logPath = await ws.logPath!();
+    assert.ok(logPath, 'a log path is recorded once a command has run');
+    assert.ok(fs.existsSync(logPath as string), logPath);
+    let content = fs.readFileSync(logPath as string, 'utf8');
+    assert.match(content, /first output/);
+    assert.match(content, new RegExp(`exit ${r1.exitCode}`));
+
+    await ws.run('node -e "console.log(\'second output\'); process.exit(2)"');
+    content = fs.readFileSync(logPath as string, 'utf8');
+    assert.match(content, /first output/, 'earlier commands stay in the one log file');
+    assert.match(content, /second output/);
+    assert.match(content, /exit 2/);
+    assert.strictEqual(await ws.logPath!(), logPath, 'one log file per run, not per command');
+
+    await ws.dispose!();
+    assert.ok(fs.existsSync(logPath as string), 'the log survives dispose of the refinery checkout');
+  });
+
+  test('run: a later verify run (e.g. a retry) logs to a new file, keeping the earlier run\'s log rather than overwriting it (bw-fgum)', async () => {
+    const first = gitVerifyWorkspace(dir, { beadId: 'bw-log2' });
+    await first.run('node -e "console.log(\'attempt one\')"');
+    const firstPath = await first.logPath!();
+    await first.dispose!();
+
+    const second = gitVerifyWorkspace(dir, { beadId: 'bw-log2' });
+    await second.run('node -e "console.log(\'attempt two\')"');
+    const secondPath = await second.logPath!();
+    await second.dispose!();
+
+    assert.notStrictEqual(firstPath, secondPath, 'each run gets its own log file');
+    assert.ok(fs.existsSync(firstPath as string), 'the earlier run\'s log is kept, not overwritten');
+    assert.match(fs.readFileSync(firstPath as string, 'utf8'), /attempt one/);
+    assert.match(fs.readFileSync(secondPath as string, 'utf8'), /attempt two/);
+  });
+
+  test('run: without a beadId, nothing is logged', async () => {
+    const ws = gitVerifyWorkspace(dir);
+    await ws.run('node -e "console.log(1)"');
+    assert.strictEqual(await ws.logPath!(), undefined);
+    await ws.dispose!();
+  });
 });
 
 suite('gitVerifyWorkspace refinery checkout (real git)', () => {

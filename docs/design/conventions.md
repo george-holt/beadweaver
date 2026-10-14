@@ -498,10 +498,31 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
 - Test integrity: a deleted `*.test.*`/`*.spec.*` file, or an added `.skip`/`xit`-style marker, fails
   unless `tests_touched` names that file (path or path suffix) with a reason; `.only`/`fit` always
   fails; a `tests_touched` entry with no reason fails.
-- Recording: metadata `verify` is JSON `{passed, label, reason?, checks[], at}` (each check has
+- Recording: metadata `verify` is JSON `{passed, label, reason?, checks[], at, logPath?}` (each check has
   `ok`, `detail`, and for rerun the per-command exit code and counts). The new label is added
   before the old `dispatch-*` label is removed, so the bead is never outside a held state, and the
   bead is re-read: a result or label set that did not stick throws.
+- **Verify log (bw-fgum).** `checkRerun`'s detail used to keep only a failing command's exit code and
+  pass/fail counts, dropping its actual output when the refinery checkout (and its failure) was disposed —
+  a resumed session asked to "tell me more" had nothing to read and had to guess (misdiagnosed on bw-rdcs.11
+  as stale `out/`; the real cause, `npm run compile`'s "Cannot find module @vscode/codicons", was already
+  gone). Now `gitVerifyWorkspace.run` (given a `beadId`) appends every rerun command's header, full output,
+  exit code and timing to one log file per run, at `verifyLogDir(worktree, id)` =
+  `<git-common-dir>/beadweaver/verify-logs/<id>/<iso>.log` — outside the disposable checkout, so it survives
+  `dispose()`. `VerifyWorkspace.logPath()` reports the current run's path; `checkBead` reads it after
+  disposing the checkout and carries it as `logPath` on the `VerifyResult`, so it rides along in the `verify`
+  metadata on both a pass and a failure. The `rerun` check's own detail still carries only the *tail* of a
+  failing command's output (`tailOf`, last 2000 chars) — the full output is in the log, not the bead's
+  metadata. The retry prompt (`retry.ts`) and the human-answer resume prompt for a `dispatch-failed` bead
+  (`launcher.ts`'s `promptFor`) both name the log path (`verifyLogPathOf`), so a resumed session reads the
+  real failure instead of rerunning blind. The cockpit shows it too: a Needs You failed row carries
+  `verifyLog` (`DispatchItem.verifyLog`, `NeedsYouChild.verifyLog`) and offers *View Verify Log*
+  (`beadweaver.viewVerifyLog`), opening it read-only like *View Session Log*; the bead panel's Verify
+  section prints the path as text. Logs accumulate across retries (one file per run) and are deleted with
+  the rest of the bead's workspace when it is cleaned up after merge — `MergeQueue`'s `cleanup` (shared by
+  `finish` and `retryCleanup`) calls `QueueGit.removeVerifyLogs(id)` alongside `removeWorktree`/`removeBranch`
+  (`gitQueueGit`'s implementation just removes `verifyLogDir`); a bead that merges without ever having a
+  logged failure has nothing to remove.
 - **Verifying (bw-vczt.2).** Before the checks run, `verifyFinishedSession` adds `dispatch-verifying`
   and removes `dispatch-running`/`dispatch-retrying` (add before remove); the model shows this as
   Verifying (beaker). `verifyBead`'s own swap then removes it along with every other stray

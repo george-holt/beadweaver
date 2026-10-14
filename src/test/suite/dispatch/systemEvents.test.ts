@@ -281,6 +281,7 @@ suite('system events: merged (bw-vayz.3)', () => {
       worktreeDirty: async () => false,
       removeWorktree: async () => undefined,
       removeBranch: async () => undefined,
+      removeVerifyLogs: async () => undefined,
     };
     const queue = new MergeQueue({
       backend,

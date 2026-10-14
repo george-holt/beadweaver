@@ -227,6 +227,11 @@
         "icon": "$(output)"
       },
       {
+        "command": "beadweaver.viewVerifyLog",
+        "title": "Beadweaver: View Verify Log",
+        "icon": "$(output)"
+      },
+      {
         "command": "beadweaver.showBead",
         "title": "Beadweaver: Show Bead…",
         "icon": "$(search)"
@@ -529,6 +534,10 @@
       "commandPalette": [
         {
           "command": "beadweaver.viewSessionLog",
+          "when": "false"
+        },
+        {
+          "command": "beadweaver.viewVerifyLog",
           "when": "false"
         },
         {
@@ -956,6 +965,11 @@
           "command": "beadweaver.viewSessionLog",
           "when": "view == beadweaver.needsYou && viewItem == needsyou.failed",
           "group": "2_act@6.7"
+        },
+        {
+          "command": "beadweaver.viewVerifyLog",
+          "when": "view == beadweaver.needsYou && viewItem == needsyou.failed",
+          "group": "2_act@6.8"
         },
         {
           "command": "beadweaver.connectBead",

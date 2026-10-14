@@ -179,6 +179,16 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.strictEqual(repo.mainCommitCount(), 3);
   });
 
+  test('bw-fgum: a passing merge removes the bead\'s verify-run logs along with its worktree and branch', async () => {
+    const { dir: wt } = repo.makeBead('bw-v', 'v.txt');
+    repo.makeVerifyLog('bw-v');
+    const backend = memoryBackend([bead('bw-v', wt)]);
+    const out = await queueFor(backend).process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.strictEqual(repo.verifyLogExists('bw-v'), false);
+  });
+
   test('a cleanup failure after the merge labels the closed bead cleanup-pending, merged_commit kept', async () => {
     const { dir: wt } = repo.makeBead('bw-k', 'k.txt');
     const backend = memoryBackend([bead('bw-k', wt)]);
@@ -240,11 +250,13 @@ suite('MergeQueue (in-memory repo)', () => {
       return { q, backend, wt, id };
     }
 
-    test('removes the worktree and branch through the queue cleanup and drops the label', async () => {
+    test('removes the worktree, branch and verify-run logs through the queue cleanup and drops the label', async () => {
       const { q, backend, wt, id } = await pendingBead('bw-p');
+      repo.makeVerifyLog(id);
       await q.retryCleanup(id);
       assert.strictEqual(repo.folderExists(wt), false);
       assert.strictEqual(repo.localBranchExists(`bead/${id}`), false);
+      assert.strictEqual(repo.verifyLogExists(id), false);
       assert.deepStrictEqual((backend.all.get(id) as Issue).labels, []);
     });
 

@@ -17,6 +17,7 @@ import * as path from 'path';
 import { LandResult, QueueGit } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
 import { withoutAsar } from './noAsarFs';
+import { verifyLogDir } from './verifyWorkspace';
 
 interface GitResult {
   code: number;
@@ -165,6 +166,11 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
       if ((await hasOrigin()) && (await run(repo, ['ls-remote', '--exit-code', '--heads', 'origin', branch])).code === 0) {
         await must(repo, ['push', 'origin', '--delete', branch]);
       }
+    },
+
+    async removeVerifyLogs(id) {
+      const dir = await verifyLogDir(repo, id);
+      await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
     },
   };
 }

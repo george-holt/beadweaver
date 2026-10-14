@@ -34,6 +34,7 @@ import {
   META_SLING,
   META_VERIFY,
 } from '../conventions';
+import { verifyLogPathOf } from '../verify';
 import { computeFixPreview, computeGraph } from './graph';
 
 export type RankMode = 'epic' | 'priority';
@@ -241,6 +242,8 @@ export interface DispatchItem {
   terminal: boolean;
   /** Where the dispatcher saved the output of the bead's last background session (`dispatch_session_log`, bw-rdcs.18); unset when none was saved. */
   sessionLog?: string;
+  /** The full-output log of the verify run that failed this bead (`verify.logPath`, bw-fgum); unset when the failure recorded none. */
+  verifyLog?: string;
   /** The session id it records: the dispatched session (`dispatch_session`), else a manual `/bead` one (`claude_session_id`). Unset when neither. */
   session?: string;
   /**
@@ -470,6 +473,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const hasDispatchSession = String(i.metadata?.[META_DISPATCH_SESSION] ?? '').trim() !== '';
     const log = i.metadata?.[META_SESSION_LOG];
     const sessionLog = typeof log === 'string' && log.trim() !== '' ? log.trim() : undefined;
+    const verifyLog = state === 'failed' ? verifyLogPathOf(i.metadata?.[META_VERIFY]) : undefined;
     return {
       id: i.id,
       title: i.title,
@@ -488,6 +492,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(session !== undefined ? { session } : {}),
       hasDispatchSession,
       ...(sessionLog !== undefined ? { sessionLog } : {}),
+      ...(verifyLog !== undefined ? { verifyLog } : {}),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       endedNoHandoff,
       usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),

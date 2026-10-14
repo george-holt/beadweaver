@@ -135,9 +135,11 @@ export function needsYouNodes(model: DispatchModel, asks: readonly PendingAsk[] 
   return nodes;
 }
 
-/** A Needs-you bead row. `sessionLog` is the saved output of its last background session, when there is one (bw-rdcs.18). */
+/** A Needs-you bead row. `sessionLog` is the saved output of its last background session, when there is one
+ * (bw-rdcs.18); `verifyLog` is the full-output log of the verify run that failed it, when one was recorded (bw-fgum). */
 export interface NeedsYouChild extends BeadNode {
   sessionLog?: string;
+  verifyLog?: string;
 }
 
 /** A failed manual bead (no `dispatch_session`) cannot be resumed or connected to: tell the human to take over and start over (bw-rdcs.19 AC3). */
@@ -157,11 +159,12 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
     tooltip: `${item.id}: ${item.title}\n${hint}${entry.kind === 'label-conflict' ? `
 Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${entry.kind === 'failed' && item.why !== undefined ? `\n${item.why}` : ''}${
       entry.kind === 'failed' && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
-    }`,
+    }${entry.kind === 'failed' && item.verifyLog !== undefined ? `\nVerify output: ${item.verifyLog}` : ''}`,
     contextValue,
     icon: p.icon,
     color: p.color,
     ...(item.sessionLog !== undefined ? { sessionLog: item.sessionLog } : {}),
+    ...(item.verifyLog !== undefined ? { verifyLog: item.verifyLog } : {}),
   };
 }
 

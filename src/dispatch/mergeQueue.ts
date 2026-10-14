@@ -25,6 +25,8 @@ export interface QueueGit {
   removeWorktree(dir: string): Promise<void>;
   /** Delete the branch locally and on origin; absent branches are fine. */
   removeBranch(branch: string): Promise<void>;
+  /** Remove this bead's verify-run logs (`verifyLogDir`, bw-fgum); a bead with none is fine. */
+  removeVerifyLogs(id: string): Promise<void>;
 }
 
 export interface MergeQueueDeps {
@@ -129,7 +131,7 @@ export class MergeQueue {
     await backend.removeLabel(id, LABEL_CLEANUP_PENDING);
   }
 
-  /** Remove the bead's worktree and branch. The one implementation, shared by `finish` and `retryCleanup`. */
+  /** Remove the bead's worktree, branch and verify-run logs. The one implementation, shared by `finish` and `retryCleanup`. */
   private async cleanup(issue: Issue): Promise<void> {
     const { git } = this.deps;
     const dir = text(issue.metadata?.git_worktree_path);
@@ -138,6 +140,7 @@ export class MergeQueue {
       await git.removeWorktree(dir);
     }
     await git.removeBranch(branch);
+    await git.removeVerifyLogs(issue.id);
   }
 
   private async pass(issues: readonly Issue[], done: ReadonlySet<string>): Promise<QueueOutcome[]> {

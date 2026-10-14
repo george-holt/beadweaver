@@ -53,7 +53,7 @@ export interface SessionEndChainDeps {
 /** The real verify workspace for a bead's own worktree, if it has recorded one. */
 function workspaceFor(issue: Issue) {
   const wt = issue.metadata?.git_worktree_path;
-  return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt) : undefined;
+  return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
 }
 
 export class SessionEndChain {
