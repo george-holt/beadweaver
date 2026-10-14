@@ -617,12 +617,50 @@ suite('Launcher.takeover', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('a bead waiting on the human (question, stuck, ready to merge) is taken over with no terminal (bw-rdcs.9)', async () => {
+  test('a bead waiting on the human (question, stuck, ready to merge) is taken over and its label swap does not depend on a terminal (bw-rdcs.9)', async () => {
     for (const label of ['dispatch-needs-input', 'dispatch-failed', 'dispatch-needs-merge']) {
+      // No session metadata at all: Connect finds nothing resumable, but the takeover (label swap) still succeeds (bw-usvg AC3).
       const { backend, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: [label] })]);
       assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true }, label);
       assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-human', `remove bw-a ${label}`], label);
       assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human'], label);
+    }
+  });
+
+  test('bw-usvg AC1: taking over a waiting bead also connects (opens a Connect terminal in its worktree), reusing Launcher.connect()', async () => {
+    const meta = { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a' };
+    for (const label of ['dispatch-needs-input', 'dispatch-failed', 'dispatch-needs-merge']) {
+      const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: [label], metadata: { ...meta } })]);
+      assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true }, label);
+      assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human'], label);
+      assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: `claude --resume ${SID}`, cwd: '/wt/bw-a' }], label);
+    }
+  });
+
+  test('bw-usvg AC1: an already-open Connect terminal for a waiting bead is focused, not duplicated, by takeover', async () => {
+    const meta = { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a' };
+    const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { ...meta } })]);
+    assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
+    assert.strictEqual(terminals.connected.length, 1);
+    assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true });
+    assert.strictEqual(terminals.connected.length, 1, 'takeover focused the existing Connect terminal instead of opening a second one');
+    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human']);
+  });
+
+  test('bw-usvg AC3: a Connect failure (no resumable session, or the terminal throws) does not block or roll back the takeover', async () => {
+    // No session/worktree metadata: Connect refuses with no-session, but the label swap already happened.
+    {
+      const { backend, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: ['dispatch-failed'] })]);
+      assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true });
+      assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human']);
+    }
+    // Connect's terminal call throws: the takeover still reports success and the label swap stands.
+    {
+      const meta = { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a' };
+      const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-merge'], metadata: { ...meta } })]);
+      terminals.failOpen = true;
+      assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true });
+      assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human']);
     }
   });
 

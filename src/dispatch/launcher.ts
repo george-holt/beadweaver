@@ -602,6 +602,15 @@ export class Launcher {
     for (const label of labels) {
       await this.backend.removeLabel(id, label);
     }
+    if (waiting) {
+      // A waiting bead has no live terminal to focus, so give the human one (bw-usvg): best-effort, since the
+      // ownership transfer above has already succeeded and a dead session or missing worktree must not undo it.
+      try {
+        await this.connect(id);
+      } catch {
+        // swallow: Connect failing is not a reason to roll back the label swap.
+      }
+    }
     return { tookOver: true };
   }
 }
