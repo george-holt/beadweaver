@@ -253,6 +253,46 @@ each naming the file and the action the extension took or declined. No notice of
 global files; the only write the extension proposes is the workspace `.claude/commands` install, which
 already asks (`extension.ts:648-654`).
 
+## 6. Conflicts beyond Claude Code config: the kit's actual reach, git conventions, and undisclosed policy (bw-cgns)
+
+§5 is about the customer's **Claude Code** config (hooks, commands, `CLAUDE.md`) leaking into or being
+leaked into by a dispatched session. This section covers two things §5 doesn't: what of "Beadweaver's own
+rules, permissions and restrictions" actually reaches a customer repo at all, and conflicts with a
+customer's **git** conventions specifically (branch names, worktree layout, how work lands on `main`).
+
+**Correction to a premise worth recording up front.** `.claude/kit/` (`merge-gate.js`, `bd-claim-guard.js`
+and the rest of the bead-workflow kit this very repo runs on itself) is **not shipped to a customer repo at
+all**. `scripts/kit/install.js` — the only thing that writes it — is excluded from the extension's own VSIX
+by `.vscodeignore`'s blanket `scripts/**` (only `scripts/dispatch/handoff.js` and
+`scripts/dispatch/permission-server.js` are carved back in), and nothing under `src/` calls it (`grep -rn
+"kit/install\|installKit" src`: no hits, checked 2026-10-13). It is this project's own self-hosted dev
+tooling (decision: [the bead-workflow kit is project-owned and installed per repo](../decisions.md#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd),
+"installed per repo... not installed globally"), for *this* repository's bead workflow — not a mechanism
+Beadweaver installs into anyone else's project. A customer's actual installed surface, in full, is: the
+extension itself; two command files (`.claude/commands/bw-dispatch.md`, `bw-plan-epic-draft.md`), written
+only after the "Install Commands" warning (`extension.ts` `warnWithInstall`/`INSTALL_LABEL`), never
+silently, and only for files that are *missing or differ*; and launch-time CLI flags computed in memory
+per dispatch (`src/dispatch/permissions.ts`, `isolation.ts`) — nothing is ever written into the customer's
+own `.claude/settings.json`. So a bug report or a worry phrased as "Beadweaver installed merge-gate.js and
+kit hooks in my repo" should, on the evidence above, be read as this repo's own dev setup being inspected,
+not a customer-facing fact — and if it ever turns out *not* to be true (the kit does leak into a real
+install), that is a packaging regression, not a design gap this section was meant to close.
+
+| # | conflict | where it can bite | detected/mitigated today |
+|---|---|---|---|
+| 1 | branch naming: every dispatched bead gets `bead/<id>` (`src/dispatch/beadWorkspaces.ts:4`) | a repo whose branch-naming policy or CI trigger rules (e.g. only `feature/*` runs a pipeline) doesn't recognise `bead/*` | not detected. No preflight reads the repo's branch-protection rules or CI config |
+| 2 | worktree layout: `.beads/worktrees/<id>` (same file) | a repo already using that path for something else of its own collides silently | not detected |
+| 3 | bead ids: this repo's own `bw-` + 4-letter convention (`CLAUDE.md` "Bead ids") is *this project's* choice, not a default Beadweaver imposes | a customer repo that happened to opt into `idFormat: "bw"` in a kit config it doesn't actually have installed — moot today since the kit isn't shipped (above) | n/a in practice: `bdBackend.ts`'s `renameToConformantId` (`src/backend/bdBackend.ts:180`) only renames a freshly created issue onto a `bw-…` id when `.claude/kit/config.json` already says `idFormat: "bw"`; with no such file (every real customer repo today) it is a no-op and `bd`'s own id is kept, confirming §3's "ids, bd: customer's own" |
+| 4 | merge-queue-only pushing to `main`: the cockpit's Merge verb squash-merges and pushes `main` directly (`mergeQueue.ts`, `mergeGit.ts`) | a repo requiring pull requests ("Require a pull request before merging"), signed commits, a linear history, or specific status checks before a merge lands refuses the direct push | **detected only as a push failure after the fact** (`QueueGit contract`'s "land when origin rejects the push is ok:false naming the push" test) — nothing preflights the repo's branch-protection rules before Merge is offered |
+| 5 | the dispatch permission policy itself (git push/merge and `bd close` always refused; a fixed allowlist runs without asking; everything else asks) was never disclosed before a workspace's first dispatch, so a customer who already trusts their own coding agent with `git push` could be surprised by a silent refusal, or could wrongly assume Beadweaver's restrictions match their own global Claude Code policy | **fixed by this bead**: `confirmDispatchPolicy` (`src/dispatch/actions.ts`'s `sling`, text from `policyDisclosure` in `permissions.ts`) shows the policy once, as a modal, before an installation's first `sling`/`slingNext`/`slingBatch`/`slingEpic` launch, and declines the launch outright (never falling through to "ask per action" instead) if the human doesn't agree; `beadweaver.dispatchPolicyAcknowledged` (`context.globalState`) remembers the answer across windows and workspaces so it asks exactly once per installation, not per repo |
+| 6 | the merge queue assumes a reachable `origin`; a repo mirrored to multiple remotes or using `url.insteadOf` rewrites is untested | could push somewhere unexpected | not detected; a repo with *no* `origin` is an intentional no-op ([decision](../decisions/archive/product.md#a-repo-with-no-origin-remote-skips-the-session-exit-push-too-no-warning-2026-10-11-bw-hfhc)), but a *misconfigured* one is not distinguished from a correctly configured one |
+
+**Not attempted in this bead**: a preflight that reads the repo's actual branch-protection rules (GitHub API,
+or local-only heuristics) or CI config, to warn *before* Merge is clicked rather than after the push fails —
+rows 1, 2, 4 and 6 above all share that gap. Recommended as follow-up work; per this bead's own dispatch
+contract (never write a decision-log entry from a dispatched session), filing it and any decision about how
+far to take git-convention detection is left to the human — see the handoff.
+
 ## 7. Session runner comparison (bw-ucdc)
 
 **Goal.** One comparison harness, `scripts/clean-install/compare.js` *(built, bw-ucdc)*, that runs the same nine

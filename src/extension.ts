@@ -557,6 +557,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     setStatus: (id, status) => requireRealBackend().setStatus(id, status),
   });
   const refresh = () => void source.refresh();
+  // bw-cgns: dispatch's permission policy (git push/merge and bd close always refused; a fixed allowlist
+  // runs without asking; everything else asks) is disclosed once per installation, not silently assumed.
+  const DISPATCH_POLICY_ACK_KEY = 'beadweaver.dispatchPolicyAcknowledged';
   const actions = new DispatchActions({
     launcher,
     backend: freshBackend(),
@@ -568,6 +571,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     epicBaseline: () => store.epicBaselineMap(),
     // Sling epic (bw-fuzw) reads the epic's children and their blockers fresh, not from the last snapshot.
     listIssues: () => requireRealBackend().list(),
+    policyAcknowledged: () => context.globalState.get<boolean>(DISPATCH_POLICY_ACK_KEY, false),
+    acknowledgePolicy: () => void context.globalState.update(DISPATCH_POLICY_ACK_KEY, true),
   });
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {

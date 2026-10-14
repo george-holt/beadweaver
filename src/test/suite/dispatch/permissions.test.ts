@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { askConfigJson, askPipe, dispatchPermissionFlags, parseFlags } from '../../../dispatch/permissions';
+import { askConfigJson, askPipe, dispatchPermissionFlags, parseFlags, policyDisclosure } from '../../../dispatch/permissions';
 
 /** The rule lists the flags carry, for asserting on rules rather than on string layout. */
 function rules(flags: string) {
@@ -167,5 +167,18 @@ suite('ask config (bw-qjxw.1)', () => {
         },
       },
     });
+  });
+});
+
+suite('policyDisclosure (bw-cgns)', () => {
+  test('names every always-denied command, so the disclosure can\'t drift from the actual deny list', () => {
+    const text = policyDisclosure();
+    for (const denied of ['git push', 'git merge', 'bd close']) {
+      assert.ok(text.includes(denied), `${denied} missing from the disclosure`);
+    }
+  });
+
+  test('says everything else asks, so a declined disclosure is not mistaken for "nothing is restricted"', () => {
+    assert.match(policyDisclosure(), /asks you/);
   });
 });

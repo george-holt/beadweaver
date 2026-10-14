@@ -34,6 +34,7 @@ import { reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel } from './model/dispatch';
 import { epicSlingIds } from './epicSling';
+import { policyDisclosure } from './permissions';
 
 export interface ActionsLauncher {
   launch(id: string, context?: SlingContext): Promise<LaunchResult>;
@@ -62,6 +63,15 @@ export interface ActionsUi {
    * none of the other verbs need not implement it.
    */
   pickLabelToKeep?(beadId: string, labels: readonly string[]): Promise<string | undefined>;
+  /**
+   * Shown once, before this installation's first dispatch (bw-cgns): `message` is
+   * {@link policyDisclosure}, what a dispatched session may do without asking, what it can never
+   * do, and that everything else asks. Resolves to whether the human agreed to proceed. Optional
+   * so a fixture exercising none of the other verbs need not implement it; {@link sling} then
+   * proceeds without ever gating (only `policyAcknowledged` on {@link ActionsDeps} decides whether
+   * to gate at all).
+   */
+  confirmDispatchPolicy?(message: string): Promise<boolean>;
 }
 
 /** Resolve Label Conflict…'s outcome: `already-resolved` means the re-read found at most one `dispatch-*` label, so nothing was written or asked. */
@@ -85,11 +95,22 @@ export interface ActionsDeps {
   epicBaseline: () => ReadonlyMap<string, number>;
   /** A fresh `bd list` for Sling epic (bw-fuzw); absent, Sling epic slings nothing. */
   listIssues?: () => Promise<Issue[]>;
+  /**
+   * Whether this installation has already seen and agreed to the dispatch permission policy
+   * (bw-cgns), persisted across sessions and windows. Absent means never gate: a fixture
+   * exercising none of this feature need not implement it, and `sling` launches directly.
+   */
+  policyAcknowledged?: () => boolean;
+  /** Record that the human agreed, so later launches skip the disclosure. */
+  acknowledgePolicy?: () => void;
 }
 
-export type SlingResult = LaunchResult | { launched: false; reason: 'none-eligible'; message: string };
+/** A dispatch declined because the human did not agree to {@link policyDisclosure} when asked. */
+export type PolicyDeclinedResult = { launched: false; reason: 'declined'; message: string };
+export type SlingLaunchResult = LaunchResult | PolicyDeclinedResult;
+export type SlingResult = SlingLaunchResult | { launched: false; reason: 'none-eligible'; message: string };
 /** One bead's outcome in a batch sling: the launcher's own result, or `error` when it threw. */
-export type BatchSlingResult = { id: string } & (LaunchResult | { launched: false; reason: 'error'; message: string });
+export type BatchSlingResult = { id: string } & (SlingLaunchResult | { launched: false; reason: 'error'; message: string });
 export type HandBackResult =
   | { handedBack: true }
   | { handedBack: false; reason: 'not-taken-over' | 'not-dispatched' | 'no-worktree'; message: string };
@@ -120,8 +141,20 @@ export class DispatchActions {
     await this.deps.events?.record(id, { kind: 'verb', name, prompted });
   }
 
-  /** Launch `id`, recording its position in the queue as the sling's rank. A bead not in the queue is still passed on: the launcher decides. */
-  async sling(id: string): Promise<LaunchResult> {
+  /**
+   * Launch `id`, recording its position in the queue as the sling's rank. A bead not in the queue is still passed
+   * on: the launcher decides. First, if `policyAcknowledged` reports this installation has not yet agreed to the
+   * dispatch permission policy (bw-cgns), shows it via `confirmDispatchPolicy` and declines the launch outright on
+   * "no" rather than falling back to asking per action; agreeing is recorded so later launches skip the disclosure.
+   */
+  async sling(id: string): Promise<SlingLaunchResult> {
+    if (this.deps.policyAcknowledged && !this.deps.policyAcknowledged()) {
+      const agreed = (await this.deps.ui.confirmDispatchPolicy?.(policyDisclosure())) ?? true;
+      if (!agreed) {
+        return { launched: false, reason: 'declined', message: 'Dispatch was not started: the permission policy was not confirmed.' };
+      }
+      this.deps.acknowledgePolicy?.();
+    }
     const at = this.deps.model()?.queue.indexOf(id) ?? -1;
     return this.deps.launcher.launch(id, at >= 0 ? { rank: at + 1 } : {});
   }

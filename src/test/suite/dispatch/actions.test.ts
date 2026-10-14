@@ -206,6 +206,88 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(launcher.contexts, [{}]);
   });
 
+  /** A fresh DispatchActions wired for the dispatch-policy disclosure (bw-cgns), not provided by `make()`. */
+  function makePolicyGated(opts: { acknowledged?: boolean; confirm?: (message: string) => Promise<boolean> } = {}) {
+    const launcher = new FakeLauncher();
+    const m = model();
+    const confirmCalls: string[] = [];
+    let acknowledged = opts.acknowledged ?? false;
+    let acknowledgeCalls = 0;
+    const actions = new DispatchActions({
+      launcher,
+      backend: new FakeBackend(bead('x')),
+      ui: {
+        chooseSetAside: async () => undefined,
+        confirmDispatchPolicy: async (message: string) => {
+          confirmCalls.push(message);
+          return (opts.confirm ?? (async () => true))(message);
+        },
+      },
+      model: () => m,
+      verify: async () => {},
+      refresh: () => {},
+      epicBaseline: () => new Map(),
+      policyAcknowledged: () => acknowledged,
+      acknowledgePolicy: () => {
+        acknowledgeCalls++;
+        acknowledged = true;
+      },
+    });
+    return { launcher, actions, model: m, confirmCalls, acknowledgeCalls: () => acknowledgeCalls, acknowledged: () => acknowledged };
+  }
+
+  test('sling shows the dispatch policy disclosure before an unacknowledged installation\'s first launch (bw-cgns)', async () => {
+    const { launcher, actions, model: m, confirmCalls } = makePolicyGated();
+    await actions.sling(m.queue[0]);
+    assert.strictEqual(confirmCalls.length, 1);
+    assert.match(confirmCalls[0], /git push/);
+    assert.deepStrictEqual(launcher.calls, [`launch ${m.queue[0]}`]);
+  });
+
+  test('sling records the agreement so a later launch does not show the disclosure again (bw-cgns)', async () => {
+    const { launcher, actions, model: m, confirmCalls, acknowledgeCalls, acknowledged } = makePolicyGated();
+    await actions.sling(m.queue[0]);
+    assert.strictEqual(acknowledgeCalls(), 1);
+    assert.strictEqual(acknowledged(), true);
+    await actions.sling(m.queue[1]);
+    assert.strictEqual(confirmCalls.length, 1, 'the second launch did not ask again');
+    assert.deepStrictEqual(launcher.calls, [`launch ${m.queue[0]}`, `launch ${m.queue[1]}`]);
+  });
+
+  test('sling declines the launch outright when the human does not agree to the policy, and never shows it (bw-cgns)', async () => {
+    const { launcher, actions, model: m, acknowledgeCalls } = makePolicyGated({ confirm: async () => false });
+    const result = await actions.sling(m.queue[0]);
+    assert.deepStrictEqual(result, { launched: false, reason: 'declined', message: 'Dispatch was not started: the permission policy was not confirmed.' });
+    assert.deepStrictEqual(launcher.calls, [], 'declining never reaches the launcher');
+    assert.strictEqual(acknowledgeCalls(), 0);
+  });
+
+  test('sling never shows the disclosure once the installation already acknowledged it', async () => {
+    const { launcher, actions, model: m, confirmCalls } = makePolicyGated({ acknowledged: true });
+    await actions.sling(m.queue[0]);
+    assert.strictEqual(confirmCalls.length, 0);
+    assert.deepStrictEqual(launcher.calls, [`launch ${m.queue[0]}`]);
+  });
+
+  test('sling without `policyAcknowledged` on deps never gates (a fixture exercising none of this feature): same as make()\'s default', async () => {
+    // make() supplies neither policyAcknowledged nor confirmDispatchPolicy; existing sling tests above already
+    // launch straight through, which is the behaviour this test names explicitly.
+    const { launcher, actions, model: m } = make();
+    await actions.sling(m.queue[0]);
+    assert.deepStrictEqual(launcher.calls, [`launch ${m.queue[0]}`]);
+  });
+
+  test('slingBatch carries a decline through for its bead and goes on to the next (bw-cgns)', async () => {
+    const { launcher, actions, model: m } = makePolicyGated({ confirm: async () => false });
+    const [a, b] = m.queue;
+    const results = await actions.slingBatch([a, b]);
+    assert.deepStrictEqual(results, [
+      { id: a, launched: false, reason: 'declined', message: 'Dispatch was not started: the permission policy was not confirmed.' },
+      { id: b, launched: false, reason: 'declined', message: 'Dispatch was not started: the permission policy was not confirmed.' },
+    ]);
+    assert.deepStrictEqual(launcher.calls, []);
+  });
+
   test('slingNext launches the #1 bead with rank 1', async () => {
     const { launcher, actions, model: m } = make();
     await actions.slingNext();

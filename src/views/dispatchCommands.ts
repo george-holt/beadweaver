@@ -587,4 +587,9 @@ export const vscodeActionsUi = {
     });
     return reason === undefined ? undefined : { kind: 'never', reason: reason.trim() };
   },
+  /** Shown once, before this installation's first dispatch (bw-cgns): `message` is the full disclosure; a modal keeps it from being dismissed as a passing toast. */
+  async confirmDispatchPolicy(message: string): Promise<boolean> {
+    const pick = await vscode.window.showWarningMessage('Before Beadweaver starts its first AI session', { modal: true, detail: message }, 'Continue');
+    return pick === 'Continue';
+  },
 };

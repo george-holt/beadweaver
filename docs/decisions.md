@@ -248,6 +248,15 @@ rationale before reversing anything.
 **Applies to.** The planned Gas City bridge, `U.gas_city_bead`/`C.bw_origin` metadata, `merge-gate.js`, the dispatch model's city read path.
 **Revisit if.** bw-jwcu shows routing can bridge cleanly, the still-proposed lifecycle entry (bw-qygp.1) is rejected, or the rig-add spike shows the work can't reach a branch Windows can verify.
 
+## Show the dispatch permission policy once, before the first Sling (2026-10-13, bw-cgns)
+
+**Rule.** Before a Beadweaver installation's very first dispatch, show a popup explaining what a dispatched AI session can do without asking (everyday git/npm/build commands) and what it will never do on its own (git push, git merge, bd close) — everything else, it asks first. If you click away instead of Continue, the dispatch doesn't start. Once you've seen it and clicked Continue, it won't ask again.
+**Why.** This policy already existed and already governed every dispatched session, but nobody was ever told about it before it kicked in.
+**Rejected.** Showing it every time (needless, once you've already agreed); a settings toggle you'd have to find and turn on yourself (easy to miss, more setup than a popup).
+**Kind.** contract
+**Applies to.** `src/dispatch/actions.ts`, `src/dispatch/permissions.ts`, `src/extension.ts`, `src/views/dispatchCommands.ts`.
+**Revisit if.** The policy itself changes (a new always-allowed or always-refused command) in a way worth telling people about again.
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)

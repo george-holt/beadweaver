@@ -40,6 +40,21 @@ const ALLOWED = [
 const DEFAULT_COMMANDS = ['npm', 'node --test'];
 
 /**
+ * Plain-language disclosure of this policy (bw-cgns), shown once before a workspace's first dispatch so the
+ * permission set isn't just documented but actually surfaced to the person about to rely on it. Built from
+ * `DENIED`/`DEFAULT_COMMANDS` so the wording can't drift from the flags a launch actually passes.
+ */
+export function policyDisclosure(): string {
+  const denied = DENIED.map((d) => /^Bash\((\S+):\*\)$/.exec(d)?.[1] ?? d).join(', ');
+  return [
+    "Beadweaver is about to dispatch its first AI session on a bead in this installation.",
+    'It can read and edit files, and run everyday commands like git status, git commit, npm and build/test scripts, without asking you.',
+    `It will never ${denied} on its own -- those always need you.`,
+    'Anything else, it asks you first.',
+  ].join('\n\n');
+}
+
+/**
  * Whether a single command segment already runs without an ask under the launch rules that do not depend on
  * configuration (`ALLOWED`'s `Bash(<prefix>:*)` entries and `DEFAULT_COMMANDS`); a configured build command that
  * is not listed here only costs a redundant session rule (bw-avqu).
