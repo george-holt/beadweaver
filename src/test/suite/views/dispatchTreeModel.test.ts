@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { commandCandidates, epicBeadNodes, epicBands, queueNodes, sessionNodes, SESSION_STATES, STATE_PRESENTATION } from '../../../views/dispatchTreeModel';
+import { commandCandidates, epicBeadNodes, epicBands, pickItem, queueNodes, sessionNodes, SESSION_STATES, STATE_PRESENTATION } from '../../../views/dispatchTreeModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -162,6 +162,50 @@ suite('commandCandidates', () => {
     assert.strictEqual(new Set(all).size, all.length);
     assert.deepStrictEqual([...all].sort(), m.items.map((i) => i.id).sort());
     assert.ok(all.indexOf('bw-run') > m.queue.length - 1 && all.indexOf('bw-run') < all.indexOf('bw-draft'));
+  });
+});
+
+suite('pickItem: the picker mapping always leads with the bead id (bw-jdag)', () => {
+  test('a queued bead\'s item has a label that starts with its id, with rank and priority moved to the description', () => {
+    const m = model();
+    const node = queueNodes(m)[0];
+    const item = pickItem(node);
+    assert.ok(item.label.startsWith(node.id), item.label);
+    assert.match(item.description, /^#1 P\d+/);
+  });
+
+  test('the queue description keeps a risen bead\'s "via" note after the rank and priority', () => {
+    const m = model();
+    const risen = m.items.find((i) => i.priorityFrom !== undefined && i.state === 'ready')!;
+    const node = queueNodes(m).find((n) => n.id === risen.id)!;
+    const item = pickItem(node);
+    assert.match(item.description, new RegExp(`^#\\d+ P\\d+ · ↑ via ${risen.priorityFrom}$`));
+  });
+
+  test('a session or plain node already leads with the id, so its item is unchanged', () => {
+    const m = model();
+    const node = sessionNodes(m)[0];
+    const item = pickItem(node);
+    assert.strictEqual(item.label, node.label);
+    assert.strictEqual(item.description, node.description);
+  });
+
+  test('every commandCandidates row, from any tree, leads its label with the bead id', () => {
+    const m = model();
+    (['sling', 'show'] as const).forEach((kind) => {
+      commandCandidates(m, kind).forEach((n) => {
+        assert.ok(pickItem(n).label.startsWith(n.id), `${kind}: ${n.label}`);
+      });
+    });
+  });
+
+  test('queueNodes itself is unchanged: it still labels rows "#rank P<priority> title"', () => {
+    const m = model();
+    const nodes = queueNodes(m);
+    nodes.forEach((n, i) => {
+      const item = m.items.find((x) => x.id === n.id)!;
+      assert.strictEqual(n.label, `#${i + 1} P${item.effectivePriority} ${item.title}`);
+    });
   });
 });
 

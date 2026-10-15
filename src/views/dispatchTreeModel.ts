@@ -164,6 +164,26 @@ export const CONNECT_STATES: readonly DispatchState[] = ['session-lost', 'needs-
 /** The states with a session whose output can be read: running, lost, or being retried (bw-eekp). */
 export const VIEW_OUTPUT_STATES: readonly DispatchState[] = ['in-session', 'session-lost', 'retrying'];
 
+/** `#rank P<prio>` at the head of a Queue node's label (`queueNodes`), captured so `pickItem` can move it. */
+const QUEUE_RANK_PREFIX = /^(#\d+ P\d+) /;
+
+/**
+ * A QuickPick row for `n`, always headed by the bead id (bw-jdag): with a long title, VS Code
+ * truncates the label and pushes the description off the row, so a Queue node's `#rank P<prio>
+ * title` label (the id lives only in its description) can hide the id entirely. Session and plain
+ * nodes already lead with the id and pass through unchanged. `queueNodes` itself is untouched —
+ * only this picker mapping moves the rank and priority into the description.
+ */
+export function pickItem(n: BeadNode): { id: string; label: string; description: string; detail: string | undefined } {
+  const detail = n.tooltip.split('\n')[1];
+  const rank = QUEUE_RANK_PREFIX.exec(n.label);
+  if (rank && n.description.startsWith(n.id)) {
+    const title = n.label.slice(rank[0].length);
+    return { id: n.id, label: `${n.id} ${title}`, description: `${rank[1]}${n.description.slice(n.id.length)}`, detail };
+  }
+  return { id: n.id, label: n.label, description: n.description, detail };
+}
+
 /** The ranked QuickPick behind each command: only the beads the command can act on, best first. */
 export function commandCandidates(model: DispatchModel, kind: CandidateKind): BeadNode[] {
   const sessions = sessionNodes(model);

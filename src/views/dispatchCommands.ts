@@ -21,7 +21,7 @@ import { describeFailure } from './failureToast';
 import { mergeAfterReview } from './mergeReview';
 import { pickBead } from './showBeadPicker';
 import { inputNeededRequest, TextAnswerPanel, TextRequest } from './textAnswerPanel';
-import { BeadNode, CandidateKind, commandCandidates } from './dispatchTreeModel';
+import { CandidateKind, commandCandidates, pickItem } from './dispatchTreeModel';
 
 export interface CommandDeps {
   store: DispatchStore;
@@ -161,10 +161,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       void vscode.window.showInformationMessage(NOTHING[kind]);
       return undefined;
     }
-    const chosen = await vscode.window.showQuickPick(
-      candidates.map((n: BeadNode) => ({ label: n.label, description: n.description, detail: n.tooltip.split('\n')[1], id: n.id })),
-      { placeHolder, matchOnDescription: true },
-    );
+    const chosen = await vscode.window.showQuickPick(candidates.map(pickItem), { placeHolder, matchOnDescription: true });
     return chosen?.id;
   };
 
@@ -181,7 +178,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       return undefined;
     }
     return pickBead(
-      candidates.map((n: BeadNode) => ({ label: n.label, description: n.description, detail: n.tooltip.split('\n')[1], id: n.id })),
+      candidates.map(pickItem),
       model.items.map((i) => ({ id: i.id, title: i.title })),
       () => deps.readClipboard(),
       'Show which bead?',
