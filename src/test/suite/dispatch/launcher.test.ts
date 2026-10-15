@@ -774,9 +774,31 @@ suite('Launcher.relaunch', () => {
     const { backend, terminals, launcher } = setup([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a' } })]);
     assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
     const sid = '00000000-0000-4000-8000-000000000001';
-    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude --session-id ${sid} "/bw-dispatch bw-a"`, cwd: '/wt/bw-a' }]);
+    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id ${sid} "/bw-dispatch bw-a"`, cwd: '/wt/bw-a' }]);
     assert.deepStrictEqual(backend.writes, []);
     assert.deepStrictEqual(backend.metaWrites.sort(), ['bw-a dispatch_session', 'bw-a dispatch_started_at'], 'a relaunch is not a sling: the session id and start stamp are written, the original record stays');
+  });
+
+  test('bw-efpv: a background-mode relaunch carries the same deny list and --setting-sources isolation as a terminal relaunch', async () => {
+    const seen: Array<string | undefined> = [];
+    const flags = (id: string, session?: string) => (seen.push(session), `--PERMS:${id}:${session}`);
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(
+      new FakeBackend([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a' } })]),
+      terminals,
+      () => 2,
+      () => [],
+      () => undefined,
+      new FakeWorkspaces(),
+      () => '00000000-0000-4000-8000-000000000009',
+      flags,
+      () => undefined,
+      async () => undefined,
+      () => 'background',
+    );
+    await launcher.relaunch('bw-a');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a:undefined --session-id 00000000-0000-4000-8000-000000000009 "/bw-dispatch bw-a"');
+    assert.deepStrictEqual(seen, [undefined], 'asked for without a session id, same as a terminal relaunch: no ask config or prompt tool');
   });
 
   test('bw-qwbh: a relaunch passes a fresh --session-id and has recorded it as dispatch_session (read back) before the session starts, so the claim guard matches it', async () => {

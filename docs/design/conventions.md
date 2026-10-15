@@ -94,10 +94,13 @@ bead that is `dispatch-running` with no live terminal; any other held bead is re
 is resumed by *Input needed…*, [Resume and connect](#resume-and-connect-bw-rdcs8)).
 
 *Relaunch* stays interactive (no `-p`), but it is not anonymous: it generates a fresh session id, writes it to
-`dispatch_session` (read back) before the terminal opens, and runs `claude --session-id <id> "/bw-dispatch <id>"`.
-Without that the new session's id would not match `dispatch_session`, and the global claim guard would deny every
-command in the bead's worktree as "owns no Bead" (bw-qwbh). The previous `dispatch_session` is replaced, so only the
-latest session is resumable. If the id cannot be recorded, nothing starts.
+`dispatch_session` (read back) before the terminal opens, and runs `claude <permission flags> --session-id <id>
+"/bw-dispatch <id>"`. It always opens a real terminal to show the human, in either session mode, and so always
+carries the same deny list and isolation flags as a terminal-mode launch, asked for without a session id (no ask
+config or prompt tool: an interactive session asks in its own terminal) (bw-efpv). Without the session id match, the
+new session's id would not match `dispatch_session`, and the global claim guard would deny every command in the
+bead's worktree as "owns no Bead" (bw-qwbh). The previous `dispatch_session` is replaced, so only the latest session
+is resumable. If the id cannot be recorded, nothing starts.
 
 ## Ownership verbs: Take over, Hand back to system, Set aside… (bw-rdcs.9)
 
@@ -758,8 +761,9 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
 - `beadweaver.lite.sessionCommand` receives the flags only where it contains `{permissions}`.
 - Input needed… and Send back… resume with the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)), as
   does a verify retry; the interactive *Connect…* terminal carries none (a human is attached there). An interactive
-  *Relaunch* in `terminal` mode gets the rules without an ask config, so it asks in its own terminal (in `background`
-  mode a relaunch passes `--session-id` only, with no rules: bw-zfkb.2 did not change that).
+  *Relaunch* gets the rules without an ask config, so it asks in its own terminal, in either session mode: a relaunch
+  always opens a real terminal, so `background` mode carries the same deny list and `--setting-sources` isolation as
+  `terminal` mode (bw-efpv; bw-zfkb.2 only fixed terminal mode).
 
 ### Asking the human (bw-qjxw.1)
 

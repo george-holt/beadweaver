@@ -506,9 +506,10 @@ export class Launcher {
 
   /**
    * The session command line: the override with `{id}` (and `{session}`, `{permissions}`) substituted, else `claude` running
-   * /bw-dispatch under the chosen session id. Both are already safe. In terminal mode (bw-zfkb.2) it is interactive (no `-p`) and
-   * carries the permission flags, asked for without a session id: an interactive session asks in its own terminal, so it gets no
-   * ask config and no prompt tool. In background mode a relaunch (interactive, no `-p`) passes `--session-id` only; a launch is `claude -p`.
+   * /bw-dispatch under the chosen session id. Both are already safe. In terminal mode (bw-zfkb.2), or for any relaunch
+   * regardless of mode (bw-efpv: a relaunch always opens a real terminal), it is interactive (no `-p`) and carries the
+   * permission flags, asked for without a session id: an interactive session asks in its own terminal, so it gets no
+   * ask config and no prompt tool. A non-relaunch background-mode session is `claude -p` with the session-scoped flags.
    */
   private commandFor(id: string, sessionId?: string, interactive = false): string {
     const terminal = this.sessionMode() === 'terminal';
@@ -517,13 +518,11 @@ export class Launcher {
     if (override !== undefined) {
       return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags(id, flagSession)).split('{handoff}').join(this.handoffPath() ?? '');
     }
-    if (terminal && sessionId !== undefined) {
+    if ((terminal || interactive) && sessionId !== undefined) {
       return `claude ${this.permissionFlags(id)} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
     }
     return sessionId === undefined
       ? `claude "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`
-      : interactive
-      ? `claude --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`
       : `claude -p ${this.permissionFlags(id, sessionId)} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
   }
 
