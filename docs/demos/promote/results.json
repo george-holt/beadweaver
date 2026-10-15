@@ -1,0 +1,112 @@
+{
+  "steps": [
+    {
+      "key": "promote",
+      "title": "Promote: `npm run promote` installs origin/main's tip",
+      "body": "With no argument, `npm run promote` builds, tests and packages `origin/main`'s tip in a clean checkout, installs the VSIX, and records the commit in `tool.json`. Here `origin/main` is the fixture's only commit, so the tool starts up to date.",
+      "claim": "bw-jhhv.3: npm run promote installs a tested VSIX built from an origin/main commit.",
+      "startFrame": 0,
+      "endFrame": 5,
+      "shots": [
+        "screenshots/01-promote-up-to-date.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "npm run promote exits 0",
+          "detail": "tool install now at 67051fb13b28e158c91d493557138fa7ec0db591"
+        },
+        {
+          "ok": true,
+          "what": "tool.json records the installed commit",
+          "detail": "{\"commit\":\"67051fb13b28e158c91d493557138fa7ec0db591\"}"
+        },
+        {
+          "ok": true,
+          "what": "the stubbed code CLI was called to install the VSIX",
+          "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "the status bar shows the tool up to date at the installed commit",
+          "detail": "Window — · Week — · 0 need you · Tool 67051fb up to date"
+        }
+      ]
+    },
+    {
+      "key": "gap",
+      "title": "The gap: origin/main moves ahead, one commit under kit/",
+      "body": "Two more commits land on `origin/main` without a promote: one under `kit/` (a guardrail path), one elsewhere. The status bar now shows how far behind the installed tool is, and how much of that touches `kit/` or `pack/`.",
+      "claim": "bw-jhhv.4: the cockpit shows which commit the tool runs and how far main is ahead of it, calling out guardrail-touching commits.",
+      "startFrame": 5,
+      "endFrame": 10,
+      "shots": [
+        "screenshots/02-main-ahead-guardrail.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "the status bar shows 2 commits ahead, 1 of them a guardrail commit",
+          "detail": "Window — · Week — · 0 need you · Tool 67051fb, main 2 ahead (1 guardrail)"
+        }
+      ]
+    },
+    {
+      "key": "catch-up",
+      "title": "Promote again: catches up to the new tip",
+      "body": "`npm run promote` with no argument always means `origin/main`'s current tip, so promoting again installs the two commits that landed, and the previous commit becomes `tool.json`'s `previousCommit` -- what a rollback would reinstall.",
+      "claim": "bw-jhhv.3: promoting again installs origin/main's new tip and keeps the replaced commit for a rollback.",
+      "startFrame": 10,
+      "endFrame": 15,
+      "shots": [
+        "screenshots/03-promote-catches-up.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "npm run promote exits 0",
+          "detail": "tool install now at 93b504c68253f8368f3fc011e8507e2f392eb5ac (previous: 67051fb13b28e158c91d493557138fa7ec0db591)"
+        },
+        {
+          "ok": true,
+          "what": "tool.json records the new commit and the one it replaced",
+          "detail": "{\"commit\":\"93b504c68253f8368f3fc011e8507e2f392eb5ac\",\"previousCommit\":\"67051fb13b28e158c91d493557138fa7ec0db591\"}"
+        },
+        {
+          "ok": true,
+          "what": "the status bar shows the tool up to date at the new commit",
+          "detail": "Window — · Week — · 0 need you · Tool 93b504c up to date"
+        }
+      ]
+    },
+    {
+      "key": "rollback",
+      "title": "Roll back: the previous commit comes back, and so does the gap",
+      "body": "`npm run promote -- --rollback` reinstalls `tool.json`'s `previousCommit`, swapping it with the current one. The gap to `origin/main` reappears exactly as it was before the second promote.",
+      "claim": "bw-jhhv.3: npm run promote -- --rollback reinstalls the previously promoted commit.",
+      "startFrame": 15,
+      "endFrame": 20,
+      "shots": [
+        "screenshots/04-rollback-gap-returns.png"
+      ],
+      "checks": [
+        {
+          "ok": true,
+          "what": "npm run promote -- --rollback exits 0",
+          "detail": "tool install now at 67051fb13b28e158c91d493557138fa7ec0db591 (previous: 93b504c68253f8368f3fc011e8507e2f392eb5ac)"
+        },
+        {
+          "ok": true,
+          "what": "tool.json is swapped back: commit and previousCommit traded places",
+          "detail": "{\"commit\":\"67051fb13b28e158c91d493557138fa7ec0db591\",\"previousCommit\":\"93b504c68253f8368f3fc011e8507e2f392eb5ac\"}"
+        },
+        {
+          "ok": true,
+          "what": "the gap reappears: 2 ahead, 1 guardrail, same as before the second promote",
+          "detail": "Window — · Week — · 0 need you · Tool 67051fb, main 2 ahead (1 guardrail)"
+        }
+      ]
+    }
+  ],
+  "failed": []
+}

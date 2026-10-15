@@ -1118,6 +1118,7 @@
     "demo:dispatch-layout": "npm run compile && npm run compile:demo && node scripts/demo/run-dispatch-layout-demo.js",
     "demo:terminal-sessions": "npm run compile && npm run compile:tests && node scripts/demo/run-terminal-sessions-demo.js",
     "demo:verify-stop": "npm run compile && npm run compile:demo && node scripts/demo/run-verify-stop.js",
+    "demo:promote": "npm run compile && npm run compile:demo && node scripts/demo/run-promote-demo.js",
     "spike:reload": "npm run compile && npm run compile:tests && node scripts/spike/run-reload-spike.js"
   },
   "dependencies": {
