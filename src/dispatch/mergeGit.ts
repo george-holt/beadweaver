@@ -127,10 +127,15 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
             return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr}` };
           }
         }
-        // Local main follows: through the checkout when main is checked out there, else just the ref.
+        // Local main follows: through the checkout when main is checked out there, else just the ref. A
+        // push that already reached origin is a land; moving local main is best effort from here on, so a
+        // refused fast-forward (e.g. a dirty file the commit touches) is a warning, not a failure (bw-upxw).
         const head = await run(repo, ['symbolic-ref', '-q', 'HEAD']);
         if (head.stdout === `refs/heads/${mainRef}`) {
-          await must(repo, ['merge', '--ff-only', commit]);
+          const ff = await run(repo, ['merge', '--ff-only', commit]);
+          if (ff.code !== 0) {
+            return { ok: true, commit, warning: `origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})` };
+          }
         } else {
           await must(repo, ['update-ref', `refs/heads/${mainRef}`, commit]);
         }

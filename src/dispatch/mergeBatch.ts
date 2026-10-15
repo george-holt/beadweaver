@@ -200,7 +200,11 @@ async function resolve(ctx: BuildCtx & { report?(message: string): void }, base:
   return { tip: R.tip, landed: [...L.landed, ...R.landed], failed: [...built.excluded, ...L.failed, ...R.failed] };
 }
 
-async function landChain(repo: string, mainRef: string, tip: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+/**
+ * A push that reaches origin is already a land: moving local main is best effort from there, so a refused
+ * fast-forward (e.g. a dirty file the commit touches) is a warning, not a failure (bw-upxw).
+ */
+async function landChain(repo: string, mainRef: string, tip: string): Promise<{ ok: true; warning?: string } | { ok: false; reason: string }> {
   const hasOrigin = (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
   if (hasOrigin) {
     const push = await run(repo, ['push', 'origin', `${tip}:refs/heads/${mainRef}`]);
@@ -212,7 +216,7 @@ async function landChain(repo: string, mainRef: string, tip: string): Promise<{ 
   if (head.stdout === `refs/heads/${mainRef}`) {
     const ff = await run(repo, ['merge', '--ff-only', tip]);
     if (ff.code !== 0) {
-      return { ok: false, reason: `local ${mainRef} did not fast-forward: ${ff.stderr}` };
+      return { ok: true, warning: `origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})` };
     }
   } else {
     await must(repo, ['update-ref', `refs/heads/${mainRef}`, tip]);
@@ -305,7 +309,7 @@ export class MergeBatch {
       } else {
         for (const { id, commit } of landed) {
           await backend.setMetadata(id, META_MERGED_COMMIT, commit);
-          outcomes.push(await this.finish(byId.get(id) as Issue, commit));
+          outcomes.push(await this.finish(byId.get(id) as Issue, commit, land.warning));
         }
       }
     }
@@ -331,7 +335,7 @@ export class MergeBatch {
     }
   }
 
-  private async finish(issue: Issue, commit: string): Promise<QueueOutcome> {
+  private async finish(issue: Issue, commit: string, warning?: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
     const id = issue.id;
     if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
@@ -345,7 +349,7 @@ export class MergeBatch {
       await backend.addLabel(id, LABEL_CLEANUP_PENDING);
       return { kind: 'cleanup-pending', id, commit, message: e instanceof Error ? e.message : String(e) };
     }
-    return { kind: 'merged', id, commit };
+    return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
   }
 
   private async stuck(issue: Issue, reason: string): Promise<QueueOutcome> {

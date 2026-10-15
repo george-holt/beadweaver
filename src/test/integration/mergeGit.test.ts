@@ -173,3 +173,45 @@ suite('gitQueueGit.removeVerifyLogs (bw-fgum)', () => {
     await gitQueueGit(dir).removeVerifyLogs('bw-never-logged'); // fine when there is nothing to remove
   });
 });
+
+suite('gitQueueGit.land: push succeeds but local main cannot follow (bw-upxw)', () => {
+  let origin: string;
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-landgit-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'T');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'commit.gpgsign', 'false');
+    commit('root');
+    origin = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-landgit-origin-'));
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+    git('remote', 'add', 'origin', origin);
+    git('push', '-q', '-u', 'origin', 'main');
+  });
+  teardown(() => {
+    removeRepo(dir);
+    removeRepo(origin);
+  });
+
+  test('a dirty tracked file the squash touches refuses the local fast-forward: still ok:true, with a warning, origin already moved', async () => {
+    git('checkout', '-q', '-b', 'bead/bw-a');
+    fs.writeFileSync(path.join(dir, 'root'), 'from bead');
+    git('add', 'root');
+    git('commit', '-q', '-m', 'change root');
+    git('checkout', '-q', 'main');
+    fs.writeFileSync(path.join(dir, 'root'), 'local edit'); // uncommitted, in the file the squash also touches
+
+    const before = git('rev-parse', 'main');
+    const result = await gitQueueGit(dir).land('bead/bw-a', 'squash it');
+
+    assert.ok(result.ok, 'push already reached origin, so this is a land, not a failure');
+    assert.match(String((result as { warning?: string }).warning), /origin is ahead/);
+    assert.strictEqual(git('rev-parse', 'refs/remotes/origin/main'), (result as { commit: string }).commit, 'pushed to origin');
+    assert.strictEqual(git('rev-parse', 'main'), before, 'local main ref did not move: the ff-only was refused');
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'root'), 'utf8'), 'local edit', 'the uncommitted edit was not clobbered');
+  });
+
+  // bw-upxw AC2 (a rejected push still fails the land, main untouched everywhere) is unchanged behaviour,
+  // already covered for the real adapter by the "land when origin rejects the push" QueueGit contract
+  // scenario run against real git in src/test/contracts/queueGit.real.test.ts.
+});

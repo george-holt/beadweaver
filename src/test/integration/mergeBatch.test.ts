@@ -285,4 +285,21 @@ suite('MergeBatch (scratch repo + local bare origin, bw-bqxx)', function () {
     assert.strictEqual(git(repo, 'rev-parse', 'main'), before, 'local main untouched');
     assert.strictEqual(git(origin, 'rev-parse', 'main'), originBefore, 'origin untouched');
   });
+
+  test('bw-upxw: push succeeds but a dirty tracked file the squash touches refuses the local fast-forward: still merged, with a warning', async () => {
+    const wtA = makeBead('bw-a', 'root', 'from bead'); // touches the tracked file 'root', already on main
+    const backend = memoryBackend([bead('bw-a', wtA)]);
+    fs.writeFileSync(path.join(repo, 'root'), 'local edit'); // uncommitted, in the main checkout
+
+    const out = await batchFor({ backend, commands: ['node -e "process.exit(0)"'] }).process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged', 'landed, not stuck, although local main could not follow');
+    assert.match(String((out[0] as { warning?: string }).warning), /origin is ahead/);
+    const pushed = git(origin, 'rev-parse', 'main');
+    assert.notStrictEqual(pushed, git(repo, 'rev-parse', 'main'), 'origin moved; local main did not follow');
+    const b = backend.all.get('bw-a') as Issue;
+    assert.strictEqual(b.status, 'closed');
+    assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], pushed);
+    assert.strictEqual(fs.readFileSync(path.join(repo, 'root'), 'utf8'), 'local edit', 'the uncommitted edit was not clobbered');
+  });
 });

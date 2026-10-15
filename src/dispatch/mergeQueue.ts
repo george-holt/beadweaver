@@ -14,10 +14,15 @@ import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
 
 export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'close'>;
 
-export type LandResult = { ok: true; commit: string } | { ok: false; reason: string };
+export type LandResult = { ok: true; commit: string; warning?: string } | { ok: false; reason: string };
 
 export interface QueueGit {
-  /** Squash `branch` onto main with `message`, push main, and move local main; on `ok: false` main is untouched everywhere. */
+  /**
+   * Squash `branch` onto main with `message`, push main, and move local main; on `ok: false` main is
+   * untouched everywhere. A push that reaches origin is already a land: if moving the local main checkout
+   * then fails (e.g. a dirty file the commit touches refuses a fast-forward), that is `ok: true` with a
+   * `warning` describing it, never `ok: false` — the bead is not reverted by a local-only failure.
+   */
   land(branch: string, message: string): Promise<LandResult>;
   isOnMain(commit: string): Promise<boolean>;
   /** The checkout at `dir` has uncommitted or untracked changes (removeWorktree would discard them); false when `dir` is gone. */
@@ -42,7 +47,7 @@ export interface MergeQueueDeps {
 }
 
 export type QueueOutcome =
-  | { kind: 'merged'; id: string; commit: string }
+  | { kind: 'merged'; id: string; commit: string; warning?: string }
   | { kind: 'cleanup-pending'; id: string; commit: string; message: string }
   | { kind: 'stuck'; id: string; reason: string }
   | { kind: 'error'; id: string; message: string };
@@ -200,11 +205,11 @@ export class MergeQueue {
       throw new Error(`${id}: squash commit ${land.commit} is not on main after landing; branch and worktree kept`);
     }
     await backend.setMetadata(id, META_MERGED_COMMIT, land.commit);
-    return this.finish(issue, land.commit);
+    return this.finish(issue, land.commit, land.warning);
   }
 
   /** The commit is on main and recorded: close, then clean up. Cleanup failure only labels the closed bead. */
-  private async finish(issue: Issue, commit: string): Promise<QueueOutcome> {
+  private async finish(issue: Issue, commit: string, warning?: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
     const id = issue.id;
     if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
@@ -219,7 +224,7 @@ export class MergeQueue {
       await backend.addLabel(id, LABEL_CLEANUP_PENDING);
       return { kind: 'cleanup-pending', id, commit, message: e instanceof Error ? e.message : String(e) };
     }
-    return { kind: 'merged', id, commit };
+    return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
   }
 
   /** Needs-you: main is untouched; the reason is recorded, `dispatch-failed` replaces `dispatch-merging`. */
@@ -239,7 +244,7 @@ export class MergeQueue {
 function describe(o: QueueOutcome): string {
   switch (o.kind) {
     case 'merged':
-      return `${o.id}: merged to main in ${o.commit}.`;
+      return `${o.id}: merged to main in ${o.commit}.${o.warning === undefined ? '' : ` Warning: ${o.warning}`}`;
     case 'cleanup-pending':
       return `${o.id}: merged in ${o.commit}, but cleanup did not finish: ${o.message}`;
     case 'stuck':
