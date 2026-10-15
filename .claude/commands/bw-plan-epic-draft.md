@@ -171,12 +171,31 @@ child with footprint and acceptance criteria; every proposed `blocks` edge
 with its correctness justification; the demo bead or the recorded exemption;
 duplicate-check results. Ask once.
 
-Only then create — epic, then children, then edges:
+Only then create — epic, then children, then edges.
+
+**Which id convention applies is this repo's own choice, not this command's** — read
+`.claude/kit/config.json` (if present) before creating anything. Only a repo that sets
+`"idFormat": "bw"` there denies `bd create` without a conformant `--id` and ships
+`.claude/kit/hooks/bd-id.js` to generate one; that is this project's own convention
+(`.claude/kit/DECISIONS.md`), not a rule to carry into a different repo. A repo with no such
+config — no `.claude/kit/` at all (a clean install, or a customer repo this command was
+installed into on its own), or a kit present but not opted into `idFormat: "bw"` — has no bw-
+id rule, and `.claude/kit/hooks/bd-id.js` does not exist or refuses to run for it. There,
+create every bead with **no `--id`**: `bd` assigns its own default id in that repo's own
+prefix.
 
 ```bash
-# ids: this project denies `bd create` without a conformant --id
+# this repo sets "idFormat": "bw" in .claude/kit/config.json, so ids are generated and enforced
 bd create --id "$(node .claude/kit/hooks/bd-id.js)" --labels draft --type epic --title "<name>" --description "<...>"
 bd create --id "$(node .claude/kit/hooks/bd-id.js)" --labels draft --type task --parent <epic-id> --title "..." --description "..." --acceptance "..."
+#   ... one per child, demo bead last — every one with --labels draft ...
+bd dep add <later> <earlier> --type blocks
+```
+
+```bash
+# a repo with no idFormat: "bw" convention — bd assigns its own default ids, no --id passed
+bd create --labels draft --type epic --title "<name>" --description "<...>"
+bd create --labels draft --type task --parent <epic-id> --title "..." --description "..." --acceptance "..."
 #   ... one per child, demo bead last — every one with --labels draft ...
 bd dep add <later> <earlier> --type blocks
 ```
