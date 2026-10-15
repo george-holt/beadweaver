@@ -654,6 +654,26 @@ suite('Launcher.launch', () => {
   });
 });
 
+suite('bw-jhhv.1: --plugin-dir flows through launch and resume', () => {
+  const PLUGIN_FLAGS = () => '--PERMS --plugin-dir "/ext/plugin"';
+
+  test('a launch command carries --plugin-dir, named by the extension\'s own permission flags', async () => {
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', PLUGIN_FLAGS);
+    await launcher.launch('bw-a');
+    assert.ok(terminals.started[0].command.includes('--plugin-dir "/ext/plugin"'), terminals.started[0].command);
+  });
+
+  test('a resume command carries --plugin-dir, the same flags a launch gets', async () => {
+    const resumeSid = '22222222-3333-4444-8555-666666666666';
+    const held = bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { [META_DISPATCH_SESSION]: resumeSid, git_worktree_path: '/wt/bw-a' } });
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(new FakeBackend([held]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', PLUGIN_FLAGS);
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'go'), { resumed: true });
+    assert.ok(terminals.started[0].command.includes('--plugin-dir "/ext/plugin"'), terminals.started[0].command);
+  });
+});
+
 suite('Launcher.takeover', () => {
   const running = () => bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'] });
 

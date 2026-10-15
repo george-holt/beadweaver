@@ -137,6 +137,27 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
       assert.deepStrictEqual(rules(flags).disallowed, ['git push', 'git merge', 'bd close'].flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]));
     }
   });
+
+  test('bw-jhhv.1: a pluginDir names the extension-shipped plugin-dir, quoted', () => {
+    const flags = dispatchPermissionFlags([], undefined, undefined, [], undefined, 'manual', 'C:/ext/plugin');
+    assert.ok(flags.includes('--plugin-dir "C:/ext/plugin"'), flags);
+  });
+
+  test('bw-jhhv.1: no --plugin-dir when none is given (a dev checkout that has not built one)', () => {
+    assert.ok(!dispatchPermissionFlags([]).includes('--plugin-dir'));
+  });
+
+  test('bw-jhhv.1: an unusable plugin-dir path (spaces) is left out rather than quoted into the command line', () => {
+    const flags = dispatchPermissionFlags([], undefined, undefined, [], undefined, 'manual', 'C:/Program Files/ext/plugin');
+    assert.ok(!flags.includes('--plugin-dir'));
+  });
+
+  test('bw-jhhv.1: --plugin-dir sits with isolation, after --disallowedTools and before the prompt (the launcher gotcha)', () => {
+    const flags = dispatchPermissionFlags([], undefined, undefined, [], 'C:/s/iso.json', 'manual', 'C:/ext/plugin');
+    assert.ok(flags.indexOf('--disallowedTools') < flags.indexOf('--setting-sources'));
+    assert.ok(flags.indexOf('--setting-sources') < flags.indexOf('--plugin-dir'));
+    assert.ok(flags.trimEnd().endsWith('--plugin-dir "C:/ext/plugin"'), 'plugin-dir is the non-variadic tail');
+  });
 });
 
 suite('ask config (bw-qjxw.1)', () => {

@@ -98,9 +98,20 @@ export const ASK_TOOL = 'mcp__bw__approve';
  * bw-zfkb.1). The deny list applies in both. `manual`, not `dontAsk`: under `dontAsk` the prompt tool is never called (bw-pcvv E1). Build commands that are
  * not shell-inert are left out, i.e. asked, rather than quoted into the line. With `isolationSettings` (bw-ymry) the line ends
  * in `--setting-sources project,local --settings <file>`: user hooks, allow rules and CLAUDE.md stay out of the session, and a
- * non-variadic flag closes `--disallowedTools` before whatever follows (`--session-id`, `--resume`, the prompt).
+ * non-variadic flag closes `--disallowedTools` before whatever follows (`--session-id`, `--resume`, the prompt). With
+ * `pluginDir` (bw-jhhv.1) the line also carries `--plugin-dir <path>`, the extension's own shipped plugin
+ * (src/dispatch/pluginDir.ts) -- never a path inside the bead's worktree, so editing a worktree's `kit/` cannot
+ * change what the session loads.
  */
-export function dispatchPermissionFlags(buildCommands: string[], handoffScript?: string, askConfig?: string, allowedCommands: string[] = [], isolationSettings?: string, mode: 'manual' | 'auto' = 'manual'): string {
+export function dispatchPermissionFlags(
+  buildCommands: string[],
+  handoffScript?: string,
+  askConfig?: string,
+  allowedCommands: string[] = [],
+  isolationSettings?: string,
+  mode: 'manual' | 'auto' = 'manual',
+  pluginDir?: string,
+): string {
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
   const handoff = handoffScript !== undefined && SCRIPT_PATH.test(handoffScript) ? [`Bash(node ${handoffScript}:*)`] : [];
   const build = [...DEFAULT_COMMANDS, ...buildCommands, ...allowedCommands].map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
@@ -115,7 +126,11 @@ export function dispatchPermissionFlags(buildCommands: string[], handoffScript?:
     }
     ask = ` --mcp-config "${askConfig}" --strict-mcp-config --permission-prompt-tool ${ASK_TOOL}`;
   }
-  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${ask}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}`;
+  // Omitted rather than thrown on an unusable path (bw-jhhv.1): unlike the isolation settings file (always written
+  // by the extension itself), a plugin dir failing SCRIPT_PATH just means the install path has spaces -- the same
+  // "left out, i.e. asked" treatment handoffScript already gets.
+  const plugin = pluginDir !== undefined && SCRIPT_PATH.test(pluginDir) ? ` --plugin-dir "${pluginDir}"` : '';
+  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${ask}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}`;
 }
 
 export function parseFlags(flags: string): ParsedFlags {

@@ -21,6 +21,7 @@ import { SessionEndChain } from './dispatch/sessionEndChain';
 import { askTimeoutSeconds, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
+import { shippedPluginDir } from './dispatch/pluginDir';
 import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
 import { transcriptPath } from './views/sessionOutput';
@@ -280,15 +281,17 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     fs.writeFileSync(file, isolationSettingsJson(os.homedir()));
     return file.split(path.sep).join('/');
   };
+  /** The extension's own plugin/, built from kit/ (bw-jhhv.1); undefined in a dev checkout that has not run the plugin build. */
+  const pluginDir = (): string | undefined => shippedPluginDir(context.extensionUri.fsPath);
   const sessionPermissionFlags = (beadId: string, sessionId?: string): string => {
     const server = shippedPermissionServer();
     const isolation = isolationSettingsFile();
     if (sessionId === undefined) {
       // An interactive terminal session (bw-tcpd): auto mode, asked for without a session id.
-      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands(), isolation, 'auto');
+      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands(), isolation, 'auto', pluginDir());
     }
     if (server === undefined) {
-      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands(), isolation);
+      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands(), isolation, 'manual', pluginDir());
     }
     const pipe = pipeOf(sessionId);
     const config = askConfigOf(sessionId);
@@ -296,7 +299,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     fs.mkdirSync(path.dirname(config), { recursive: true });
     fs.writeFileSync(config, askConfigJson(server, pipe, deadlineMs));
     void broker.listen(beadId, sessionId);
-    return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), config.split(path.sep).join('/'), allowedCommands(), isolation);
+    return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), config.split(path.sep).join('/'), allowedCommands(), isolation, 'manual', pluginDir());
   };
   // Each pending ask raises one notification (the attention signal) and stands as a Needs You entry until answered or its
   // session is gone (bw-qjxw.2). Closing the notification answers nothing.
