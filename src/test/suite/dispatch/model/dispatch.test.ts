@@ -872,3 +872,52 @@ suite('deriveDispatch: ledger.pools, the pools chip (bw-hjrn.4)', () => {
     assert.deepStrictEqual(m.ledger.pools, [{ name: 'gpu', size: 3, used: 0 }]);
   });
 });
+
+suite('deriveDispatch: city join (bw-hs8.4, gas-city-bridge.md section 5 items 2-3)', () => {
+  test('AC1: a U with a matching C gets city facts attached to its item', () => {
+    const issues = [bead('bw-r1')];
+    const cityIssue: Issue = {
+      id: 'ci-1', title: 'City work order', status: 'in_progress', priority: 2, issueType: 'task',
+      assignee: 's-worker-1', dependencies: [], metadata: { bw_origin: 'bw-r1', 'gc.work_outcome': 'shipped' },
+    };
+    const m = deriveDispatch(snap({ issues, city: { issues: [cityIssue], readAt: NOW } }), PREFS);
+    assert.deepStrictEqual(item(m, 'bw-r1').city, { facts: { sessionId: 's-worker-1', activity: 'in_progress', claimedAt: undefined, outcome: 'shipped' } });
+  });
+
+  test('AC2: a U with no matching C carries no city field at all', () => {
+    const issues = [bead('bw-r1')];
+    const cityIssue: Issue = {
+      id: 'ci-1', title: 'City work order', status: 'open', priority: 2, issueType: 'task',
+      dependencies: [], metadata: { bw_origin: 'bw-other' },
+    };
+    const m = deriveDispatch(snap({ issues, city: { issues: [cityIssue], readAt: NOW } }), PREFS);
+    assert.strictEqual(item(m, 'bw-r1').city, undefined);
+  });
+
+  test('AC2: with no snapshot.city at all, no item ever carries a city field', () => {
+    const m = deriveDispatch(snap(), PREFS);
+    assert.ok(m.items.every((i) => i.city === undefined));
+  });
+
+  test('AC3: staleness surfaces on the item once the configured skew is exceeded', () => {
+    const issues = [bead('bw-r1')];
+    const cityIssue: Issue = {
+      id: 'ci-1', title: 'City work order', status: 'open', priority: 2, issueType: 'task',
+      dependencies: [], metadata: { bw_origin: 'bw-r1' },
+    };
+    const m = deriveDispatch(snap({ issues, userReadAt: NOW, city: { issues: [cityIssue], readAt: NOW - 10 * 60_000 } }), { ...PREFS, citySkewStaleMs: 5 * 60_000 });
+    assert.strictEqual(item(m, 'bw-r1').city?.stale, 'city');
+  });
+
+  test('AC4: the id on the item is always the U id, never the C id, even though a city bead was joined onto it', () => {
+    const issues = [bead('bw-r1')];
+    const cityIssue: Issue = {
+      id: 'ci-should-never-appear', title: 'City work order', status: 'open', priority: 2, issueType: 'task',
+      dependencies: [], metadata: { bw_origin: 'bw-r1' },
+    };
+    const m = deriveDispatch(snap({ issues, city: { issues: [cityIssue], readAt: NOW } }), PREFS);
+    const found = item(m, 'bw-r1');
+    assert.strictEqual(found.id, 'bw-r1');
+    assert.ok(!JSON.stringify(found).includes('ci-should-never-appear'));
+  });
+});

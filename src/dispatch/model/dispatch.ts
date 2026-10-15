@@ -9,6 +9,7 @@
 import { BackendChoice, beadBackend } from '../../backend/backendSelection';
 import { Issue } from '../../backend/types';
 import { CapacityReading } from '../capacity';
+import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolUsage } from '../eligibility';
 import {
   decodeSling,
@@ -58,6 +59,13 @@ export interface DispatchPrefs {
    * literal still compiles; no pools chip beyond Sessions when unset.
    */
   pools?: Readonly<Record<string, number>>;
+  /**
+   * `beadweaver.dispatch.citySkewStaleMs` (bw-hs8.4, gas-city-bridge.md section 5 item 3): a
+   * skew between the `U` and `C` store reads at or under this is tolerated and never reported;
+   * past it, the older store's read is flagged stale on every joined row. Optional so every
+   * existing `DispatchPrefs` literal still compiles; `DEFAULT_CITY_SKEW_STALE_MS` applies when unset.
+   */
+  citySkewStaleMs?: number;
 }
 
 /** The ledger's pools chip (bw-hjrn.4): one entry per `beadweaver.pools` name other than the implicit `sessions` one (already shown via `Ledger.cap`/`slotsUsed`). */
@@ -101,6 +109,18 @@ export interface DispatchSnapshot {
    * it runs natively, with no daemon to lose. Absent means none known unreachable.
    */
   unreachableBackends?: ReadonlySet<BackendChoice>;
+  /**
+   * Gas City beads read this pass (bw-hs8.4, gas-city-bridge.md section 5 items 2-3), each read via
+   * `CityStore.status()` (bw-hs8.3): those carrying `bw_origin` are joined onto the matching `U` row as
+   * `city` facts. Absent means no city backend is configured for this snapshot, so no row carries `city`.
+   */
+  city?: {
+    issues: readonly Issue[];
+    /** Epoch ms when `city.issues` was read; compared against `userReadAt` for per-store staleness. */
+    readAt: number;
+  };
+  /** Epoch ms when `issues` (the `U` store) was read, for the same comparison; defaults to `now` when `city` is set but this is omitted. Ignored when `city` is unset. */
+  userReadAt?: number;
   now: number;
 }
 
@@ -379,6 +399,12 @@ export interface DispatchItem {
   ageDays?: number;
   /** 1-based position among the ready beads in each mode; set only for a ready bead. */
   rank?: Record<RankMode, number>;
+  /**
+   * Facts joined from this `U` bead's matching Gas City bead `C` (bw-hs8.4, gas-city-bridge.md
+   * section 5 items 2-3): unset when no `C` points at this one, or `snapshot.city` was not given.
+   * `CityJoinRow` carries no city id -- "views keep seeing bw- ids only" holds by construction.
+   */
+  city?: CityJoinRow;
 }
 
 /** A closed work item, kept only for the bead graph's Show-done tiles (§9): its own `blocks` deps, open or closed. */
@@ -507,6 +533,15 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   }
   const graph = computeGraph(issues, (id) => heldState.has(id));
 
+  const cityFacts = snapshot.city
+    ? joinCityFacts({
+        cityIssues: snapshot.city.issues,
+        userReadAt: snapshot.userReadAt ?? snapshot.now,
+        cityReadAt: snapshot.city.readAt,
+        staleAfterMs: prefs.citySkewStaleMs ?? DEFAULT_CITY_SKEW_STALE_MS,
+      })
+    : undefined;
+
   const epicOf = (i: Issue): string | undefined => resolveEpic(i, known);
   const items: DispatchItem[] = open.map((i) => {
     // The graph covers open beads only: a closed bead (cleanup pending) has no dependents to free.
@@ -592,6 +627,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       opens: preview.opens,
       advances: preview.advances,
       ageDays: Number.isNaN(created) ? undefined : Math.max(0, Math.floor((snapshot.now - created) / DAY_MS)),
+      ...(cityFacts?.get(i.id) !== undefined ? { city: cityFacts.get(i.id) } : {}),
     };
   });
 
