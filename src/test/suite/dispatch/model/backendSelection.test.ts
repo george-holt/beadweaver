@@ -15,14 +15,17 @@ const item = (m: DispatchModel, id: string): DispatchItem => {
 };
 
 suite('backend selection (bw-hs8.6): a bead whose recorded backend is unreachable', () => {
-  test('AC4: dispatch-running, dispatch_backend=gasCity, gasCity unreachable -> runner-offline, not session-lost or in-session', () => {
-    const issues = [bead('bw-city', { status: 'in_progress', labels: ['dispatch-running'], metadata: { [META_DISPATCH_BACKEND]: 'gasCity' } })];
+  // bw-hs8.10: a gasCity-backend bead never carries a dispatch-* label (its held state comes from
+  // Gas City's own fields instead, cityHeldStateOf), so these fixtures use `gc.routed_to`, the
+  // native signal `in_progress` + routed would otherwise read as `in-session`/`session-lost`.
+  test('AC4: gc.routed_to set, dispatch_backend=gasCity, gasCity unreachable -> runner-offline, not session-lost or in-session', () => {
+    const issues = [bead('bw-city', { status: 'in_progress', metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.routed_to': 'agent-1' } })];
     const m = deriveDispatch(snap({ issues, unreachableBackends: new Set(['gasCity']) }), PREFS);
     assert.strictEqual(item(m, 'bw-city').state, 'runner-offline');
   });
 
   test('the same bead is in-session once its backend is reachable again, with no help from this derivation (no automatic relaunch: nothing here starts a session)', () => {
-    const issues = [bead('bw-city', { status: 'in_progress', labels: ['dispatch-running'], metadata: { [META_DISPATCH_BACKEND]: 'gasCity' } })];
+    const issues = [bead('bw-city', { status: 'in_progress', metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.routed_to': 'agent-1' } })];
     const reachable = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-city']), unreachableBackends: new Set() }), PREFS);
     assert.strictEqual(item(reachable, 'bw-city').state, 'in-session');
   });
@@ -39,14 +42,14 @@ suite('backend selection (bw-hs8.6): a bead whose recorded backend is unreachabl
     assert.strictEqual(item(m, 'bw-old').state, 'in-session');
   });
 
-  test('applies regardless of which held state the label names (e.g. dispatch-needs-input): the dispatcher cannot tell a question from mere unreachability', () => {
-    const issues = [bead('bw-city2', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { [META_DISPATCH_BACKEND]: 'gasCity' } })];
+  test('applies regardless of which native state Gas City reports (e.g. gc.work_outcome=blocked -> failed): the dispatcher cannot tell a question from mere unreachability', () => {
+    const issues = [bead('bw-city2', { status: 'in_progress', metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.work_outcome': 'blocked' } })];
     const m = deriveDispatch(snap({ issues, unreachableBackends: new Set(['gasCity']) }), PREFS);
     assert.strictEqual(item(m, 'bw-city2').state, 'runner-offline');
   });
 
   test('runner-offline joins Needs you, with its own kind', () => {
-    const issues = [bead('bw-city', { status: 'in_progress', labels: ['dispatch-running'], metadata: { [META_DISPATCH_BACKEND]: 'gasCity' } })];
+    const issues = [bead('bw-city', { status: 'in_progress', metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.routed_to': 'agent-1' } })];
     const m = deriveDispatch(snap({ issues, unreachableBackends: new Set(['gasCity']) }), PREFS);
     assert.deepStrictEqual(m.needsYou, [{ id: 'bw-city', kind: 'runner-offline' }]);
   });

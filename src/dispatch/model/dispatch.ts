@@ -154,6 +154,19 @@ export type DispatchState = (typeof STATES)[number];
 const HELD: ReadonlySet<DispatchState> = new Set([
   'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'submitted',
 ]);
+
+/**
+ * Gas City's own fields the held state comes from on that backend (docs/decisions.md "On Gas City,
+ * follow Gas City's model: pull work, read native state" bw-nqdy): never a `dispatch-*` label.
+ * `gc.routed_to` names the agent/session a bead is routed to; `gc.work_outcome` is set once Gas
+ * City's own run of it ends (`shipped`, `no-op`, `blocked` or `abandoned`); `hold:mayor`/
+ * `hold:external` mark a bead Gas City excludes from automatic pickup but still counts as owned
+ * (bw-dtsm research).
+ */
+export const META_GC_ROUTED_TO = 'gc.routed_to';
+export const META_GC_WORK_OUTCOME = 'gc.work_outcome';
+export const LABEL_HOLD_MAYOR = 'hold:mayor';
+export const LABEL_HOLD_EXTERNAL = 'hold:external';
 function sessionOf(metadata: Issue['metadata']): string | undefined {
   for (const key of [META_DISPATCH_SESSION, META_SESSION_ID]) {
     const v = String(metadata?.[key] ?? '').trim();
@@ -522,11 +535,13 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   // Pass 1: the held states need no graph. The graph's wait/tier rule needs to know what is held.
   const heldState = new Map<string, DispatchState>();
   for (const i of open) {
-    const s = heldStateOf(i, snapshot.liveSessions, snapshot.now);
+    const backend = beadBackend(i.metadata);
+    // bw-hs8.10: a Gas City-backend bead's held state comes from Gas City's own fields, never from
+    // a mirrored dispatch-* label (docs/decisions.md "On Gas City, follow Gas City's model").
+    const s = backend === 'gasCity' ? cityHeldStateOf(i, snapshot.liveSessions) : heldStateOf(i, snapshot.liveSessions, snapshot.now);
     if (s) {
       // bw-hs8.6: a held bead whose own recorded backend is unreachable shows Runner offline instead -- the
       // dispatcher cannot tell session-lost from merely offline when it cannot reach the backend at all.
-      const backend = beadBackend(i.metadata);
       const offline = backend !== 'lite' && (snapshot.unreachableBackends?.has(backend) ?? false);
       heldState.set(i.id, offline ? 'runner-offline' : s);
     }
@@ -772,6 +787,38 @@ function heldStateOf(i: Issue, live: ReadonlySet<string>, now: number): Dispatch
     return LABEL_STATE[label];
   }
   return i.status === 'in_progress' ? 'outside' : undefined;
+}
+
+/**
+ * The held state a Gas City-backend bead is in, read from Gas City's own fields alone (never a
+ * `dispatch-*` label, which only a Lite-launched bead ever carries): `hold:mayor`/`hold:external`
+ * outrank everything else (excluded from automatic pickup, but still owned -- `yours`, same as a
+ * human claim); `gc.work_outcome`, once Gas City's run ends, says whether the result is ready for
+ * Beadweaver's own verify (`shipped`/`no-op` -> `verifying`) or needs a human first (`blocked`/
+ * `abandoned` -> `failed`); otherwise `gc.routed_to` says whether anything has claimed the bead at
+ * all, and `live` -- standing in for Gas City's session-event stream -- says whether that claim
+ * still has a running session behind it.
+ */
+function cityHeldStateOf(i: Issue, live: ReadonlySet<string>): DispatchState | undefined {
+  if (i.status === 'closed') {
+    return undefined;
+  }
+  const labels = i.labels ?? [];
+  if (labels.includes(LABEL_HOLD_MAYOR) || labels.includes(LABEL_HOLD_EXTERNAL)) {
+    return 'yours';
+  }
+  const outcome = asText(i.metadata?.[META_GC_WORK_OUTCOME]);
+  if (outcome !== undefined) {
+    return outcome === 'shipped' || outcome === 'no-op' ? 'verifying' : 'failed';
+  }
+  const routedTo = asText(i.metadata?.[META_GC_ROUTED_TO]);
+  if (routedTo === undefined) {
+    return i.status === 'in_progress' ? 'outside' : undefined;
+  }
+  if (i.status !== 'in_progress') {
+    return 'queued';
+  }
+  return live.has(i.id) ? 'in-session' : 'session-lost';
 }
 
 function openStateOf(i: Issue, gates: readonly GateResult[], hasUnmet: boolean): DispatchState {
