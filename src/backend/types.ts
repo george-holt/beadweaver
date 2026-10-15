@@ -129,6 +129,32 @@ export interface IssueBackend {
   delete(id: string): Promise<void>;
 }
 
+export type InteractionKind = 'approval' | 'question';
+
+export interface InteractionOption {
+  label: string;
+}
+
+/**
+ * Gas City's pending/respond shape (`GET .../session/{id}/pending`, `POST .../respond`;
+ * docs/decisions.md#on-gas-city-follow-gas-citys-model-pull-work-read-native-state-one-interaction-shape-2026-10-14-bw-nqdy).
+ * Lite's permission broker (`toInteraction`, `src/dispatch/permissionBroker.ts`) maps every pending ask to this
+ * shape, so Needs You and a plain answer handle one shape for both backends; the detailed multi-question form
+ * still works from the ask's own tool input.
+ */
+export interface Interaction {
+  requestId: string;
+  session: { beadId: string; sessionId: string };
+  kind: InteractionKind;
+  prompt: string;
+  options: InteractionOption[];
+}
+
+/** What answers an interaction: the chosen option's label. Gas City's `respond` body names the field `action`. */
+export interface InteractionResponse {
+  action: string;
+}
+
 export type BackendErrorKind =
   | 'bd-missing'
   | 'no-workspace'

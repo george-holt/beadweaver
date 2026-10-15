@@ -7,8 +7,7 @@
 
 import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind } from '../dispatch/model/dispatch';
 import { CapacityWindow } from '../dispatch/capacity';
-import { PendingAsk } from '../dispatch/permissionBroker';
-import { askSubject } from './askPrompt';
+import { PendingAsk, toInteraction } from '../dispatch/permissionBroker';
 import { BeadNode, Icon, shownSuffix } from './dispatchTreeModel';
 import { WINDOW_DURATION_MS, projectedUtilization } from './dispatchPanelModel';
 
@@ -91,18 +90,21 @@ function askingGroup(asks: readonly PendingAsk[]): AskingGroupNode {
     label: `Asking (${asks.length})`,
     icon: 'comment-discussion',
     color: 'charts.yellow',
-    children: asks.map((a) => ({
-      id: a.beadId,
-      treeId: `needsyou.asking:${a.beadId}:${a.toolUseId}`,
-      ask: { beadId: a.beadId, toolUseId: a.toolUseId },
-      label: `${a.beadId} ${a.toolName}`,
-      description: askSubject(a),
-      tooltip: `${a.beadId} is waiting for you: ${a.toolName} ${askSubject(a)}
+    children: asks.map((a) => {
+      const interaction = toInteraction(a);
+      return {
+        id: a.beadId,
+        treeId: `needsyou.asking:${a.beadId}:${a.toolUseId}`,
+        ask: { beadId: a.beadId, toolUseId: a.toolUseId },
+        label: `${a.beadId} ${interaction.kind}`,
+        description: interaction.prompt,
+        tooltip: `${a.beadId} is waiting for you: ${interaction.kind} — ${interaction.prompt}
 Click to answer. A closed notification does not answer it.`,
-      contextValue: 'needsyou.asking',
-      icon: 'comment-discussion',
-      color: 'charts.yellow',
-    })),
+        contextValue: 'needsyou.asking',
+        icon: 'comment-discussion',
+        color: 'charts.yellow',
+      };
+    }),
   };
 }
 

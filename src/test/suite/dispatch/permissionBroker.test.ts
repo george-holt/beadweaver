@@ -5,7 +5,7 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { askPipe } from '../../../dispatch/permissions';
 import { Issue } from '../../../backend/types';
-import { AskDecision, denial, describeAsk, liveAskSessions, PendingAsk, PermissionBroker } from '../../../dispatch/permissionBroker';
+import { AskDecision, denial, describeAsk, fromInteractionResponse, liveAskSessions, PendingAsk, PermissionBroker, toInteraction } from '../../../dispatch/permissionBroker';
 
 // bw-qjxw.1: the extension-host side of a dispatched session's permission asks. The client is the shipped
 // permission-server.js itself, so the two ends are tested against each other.
@@ -194,5 +194,65 @@ suite('ask helpers (bw-qjxw.1)', () => {
       behavior: 'deny',
       message: 'The Beadweaver user denied Bash: node --test t.test.js. Do not retry it; hand off needs-input naming it if you cannot continue without it.',
     });
+  });
+});
+
+suite('interaction shape (bw-smgt.3)', () => {
+  const SESSION = '11111111-1111-1111-1111-111111111111';
+  const approvalAsk: PendingAsk = { beadId: 'bw-a', sessionId: SESSION, toolUseId: 't1', toolName: 'Bash', input: { command: 'npm test' } };
+  const QUESTION_INPUT = { questions: [{ question: 'Which approach?', header: 'Approach', multiSelect: false, options: [{ label: 'A' }, { label: 'B' }] }] };
+  const questionAsk: PendingAsk = { beadId: 'bw-q', sessionId: SESSION, toolUseId: 't2', toolName: 'AskUserQuestion', input: QUESTION_INPUT };
+
+  test('the broker maps an approval ask to the shape: request id, session, kind, prompt and plain Allow/Deny options', () => {
+    assert.deepStrictEqual(toInteraction(approvalAsk), {
+      requestId: 't1',
+      session: { beadId: 'bw-a', sessionId: SESSION },
+      kind: 'approval',
+      prompt: 'npm test',
+      options: [{ label: 'Allow' }, { label: 'Deny' }],
+    });
+  });
+
+  test('the broker maps a question ask to the shape: its first question and that question\'s own options', () => {
+    assert.deepStrictEqual(toInteraction(questionAsk), {
+      requestId: 't2',
+      session: { beadId: 'bw-q', sessionId: SESSION },
+      kind: 'question',
+      prompt: 'Which approach?',
+      options: [{ label: 'A' }, { label: 'B' }],
+    });
+  });
+
+  test('an approval answer round-trips to the session: Allow sends the original input back unchanged', async () => {
+    const broker = new PermissionBroker(pipeFor);
+    await broker.listen('bw-a', SESSION);
+    const answered = ask(SESSION, { tool_name: 'Bash', input: { command: 'npm test' }, tool_use_id: 't1' });
+    await until(() => broker.pending().length === 1, 'the ask');
+    const decision = fromInteractionResponse(broker.pending()[0], { action: 'Allow' });
+    assert.strictEqual(broker.answer('bw-a', 't1', decision), true);
+    assert.deepStrictEqual(await answered, { behavior: 'allow', updatedInput: { command: 'npm test' } });
+    broker.dispose();
+  });
+
+  test('a question answer round-trips to the session: the chosen option becomes the question\'s answer', async () => {
+    const broker = new PermissionBroker(pipeFor);
+    await broker.listen('bw-q', SESSION);
+    const answered = ask(SESSION, { tool_name: 'AskUserQuestion', input: QUESTION_INPUT, tool_use_id: 't2' });
+    await until(() => broker.pending().length === 1, 'the ask');
+    const decision = fromInteractionResponse(broker.pending()[0], { action: 'B' });
+    assert.strictEqual(broker.answer('bw-q', 't2', decision), true);
+    assert.deepStrictEqual(await answered, { behavior: 'allow', updatedInput: { ...QUESTION_INPUT, answers: { 'Which approach?': 'B' } } });
+    broker.dispose();
+  });
+
+  test('a Deny answer round-trips as a denial naming the ask, for either kind', async () => {
+    const broker = new PermissionBroker(pipeFor);
+    await broker.listen('bw-a', SESSION);
+    const answered = ask(SESSION, { tool_name: 'Bash', input: { command: 'npm test' }, tool_use_id: 't1' });
+    await until(() => broker.pending().length === 1, 'the ask');
+    broker.answer('bw-a', 't1', fromInteractionResponse(broker.pending()[0], { action: 'Deny' }));
+    const d = (await answered) as AskDecision;
+    assert.strictEqual(d.behavior, 'deny');
+    broker.dispose();
   });
 });

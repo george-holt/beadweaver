@@ -242,22 +242,31 @@ suite('Asking group (bw-qjxw.2)', () => {
   const bash = ask('bw-run', 't1', 'Bash', { command: 'node --test a.js' });
   const q = ask('bw-lost', 't2', 'AskUserQuestion', { questions: [{ question: 'Which database?', header: 'DB', multiSelect: false, options: [{ label: 'a', description: '' }] }] });
 
-  test('a pending ask appears under Asking with its bead id, tool and command, before every other group', () => {
+  test('a pending ask appears under Asking as an approval, with its bead id and command, before every other group (interaction shape, bw-smgt.3)', () => {
     const nodes = needsYouNodes(model(), [bash]);
     assert.strictEqual(nodes[0].kind, 'asking');
     const g = nodes[0] as Extract<(typeof nodes)[number], { kind: 'asking' }>;
     assert.strictEqual(g.label, 'Asking (1)');
     assert.strictEqual(g.children.length, 1);
-    assert.match(g.children[0].label, /^bw-run Bash$/);
+    assert.match(g.children[0].label, /^bw-run approval$/);
     assert.strictEqual(g.children[0].description, 'node --test a.js');
     assert.strictEqual(g.children[0].contextValue, 'needsyou.asking');
     assert.deepStrictEqual(g.children[0].ask, { beadId: 'bw-run', toolUseId: 't1' });
   });
 
-  test('a question shows its first question text', () => {
+  test('a question renders as a question, with its first question text (interaction shape, bw-smgt.3)', () => {
     const g = needsYouNodes(model(), [q])[0] as Extract<ReturnType<typeof needsYouNodes>[number], { kind: 'asking' }>;
     assert.strictEqual(g.children[0].description, 'Which database?');
-    assert.match(g.children[0].label, /^bw-lost AskUserQuestion$/);
+    assert.match(g.children[0].label, /^bw-lost question$/);
+  });
+
+  test('both kinds render side by side in the same Asking group (interaction shape, bw-smgt.3)', () => {
+    const g = needsYouNodes(model(), [bash, q])[0] as Extract<ReturnType<typeof needsYouNodes>[number], { kind: 'asking' }>;
+    assert.strictEqual(g.label, 'Asking (2)');
+    assert.deepStrictEqual(
+      g.children.map((c) => c.label),
+      ['bw-run approval', 'bw-lost question'],
+    );
   });
 
   test('it disappears when answered or when the session is gone: with no pending asks there is no Asking group', () => {

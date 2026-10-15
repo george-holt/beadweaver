@@ -7,7 +7,7 @@
  */
 
 import * as net from 'net';
-import { Issue } from '../backend/types';
+import { Interaction, InteractionResponse, Issue } from '../backend/types';
 import { LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_SESSION } from './conventions';
 import { SESSION_ID } from './retry';
 
@@ -204,11 +204,64 @@ export function liveAskSessions(issues: Issue[]): AskSession[] {
     .filter((s) => SESSION_ID.test(s.sessionId));
 }
 
-/** What the session wants to do, in one line: the tool and its command, else its file, else its input. */
-export function describeAsk(ask: PendingAsk): string {
+/** The ask's command, else its file, else its input, cut to 200 chars. */
+function askWhat(ask: PendingAsk): string {
   const { command, file_path: file } = ask.input;
   const what = typeof command === 'string' ? command : typeof file === 'string' ? file : JSON.stringify(ask.input);
-  return `${ask.toolName}: ${what.length > 200 ? `${what.slice(0, 199)}…` : what}`;
+  return what.length > 200 ? `${what.slice(0, 199)}…` : what;
+}
+
+/** What the session wants to do, in one line: the tool and its command, else its file, else its input. */
+export function describeAsk(ask: PendingAsk): string {
+  return `${ask.toolName}: ${askWhat(ask)}`;
+}
+
+/** An `AskUserQuestion` ask's first question and its option labels, or undefined when the input is not that shape. */
+function firstQuestion(input: Record<string, unknown>): { question: string; options: string[] } | undefined {
+  const qs = input.questions;
+  if (!Array.isArray(qs) || qs.length === 0) {
+    return undefined;
+  }
+  const q = qs[0] as Record<string, unknown>;
+  if (typeof q.question !== 'string') {
+    return undefined;
+  }
+  const options = Array.isArray(q.options)
+    ? (q.options as Array<Record<string, unknown>>).filter((o) => typeof o?.label === 'string').map((o) => o.label as string)
+    : [];
+  return { question: q.question, options };
+}
+
+/**
+ * Maps a pending ask to Gas City's interaction shape (bw-smgt.3): an `AskUserQuestion` ask is a `question`,
+ * named by its first question and that question's own options; everything else is an `approval`, named by its
+ * command or file, with a plain Allow/Deny. The detailed multi-question form (askPrompt.ts) still answers from
+ * the ask's own tool input; this is the uniform shape Needs You renders both kinds from.
+ */
+export function toInteraction(ask: PendingAsk): Interaction {
+  const session = { beadId: ask.beadId, sessionId: ask.sessionId };
+  const question = firstQuestion(ask.input);
+  if (question) {
+    return { requestId: ask.toolUseId, session, kind: 'question', prompt: question.question, options: question.options.map((label) => ({ label })) };
+  }
+  return { requestId: ask.toolUseId, session, kind: 'approval', prompt: askWhat(ask), options: [{ label: 'Allow' }, { label: 'Deny' }] };
+}
+
+/**
+ * Turns a response to an interaction back into a decision for `answer` — the generic round trip a plain answer
+ * uses. Deny, or an option that is not offered, is a denial; allow carries the chosen option back as the
+ * question's answer (keyed the same way the detailed form's `answersFrom` keys it) or, for an approval, the
+ * ask's own input unchanged.
+ */
+export function fromInteractionResponse(ask: PendingAsk, response: InteractionResponse): AskDecision {
+  const interaction = toInteraction(ask);
+  const picked = interaction.options.find((o) => o.label === response.action);
+  if (!picked || picked.label === 'Deny') {
+    return denial(ask, 'denied');
+  }
+  return interaction.kind === 'question'
+    ? { behavior: 'allow', updatedInput: { ...ask.input, answers: { [interaction.prompt]: picked.label } } }
+    : { behavior: 'allow', updatedInput: ask.input };
 }
 
 /** The answer to a refused ask: the model quotes it in its needs-input handoff instead of trying another way. */
