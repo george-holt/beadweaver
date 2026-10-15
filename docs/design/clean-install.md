@@ -75,7 +75,7 @@ Not inventoried (not read): `~/.claude/projects/*/memory`, `plugins/`, `chrome/`
 | user `CLAUDE.md` | generated settings file passed with `--settings`, `claudeMdExcludes: ["<homedir, forward slashes>/.claude/CLAUDE.md"]` (or `CLAUDE_CONFIG_DIR`) | §4 V5: **only the absolute forward-slash form worked**; `~/…` and backslashes did not |
 | permissions | keep `--permission-mode dontAsk --allowedTools … --disallowedTools …` | *(built)*; isolation makes it the whole story |
 | extension-owned hooks (e.g. merge-gate for customers) | `--settings <extension-owned file>`; its hooks add to project's | §4 V7 |
-| command delivery | keep workspace `.claude/commands` install. Alternative `--plugin-dir <extension>/plugin` resolves as `/bwplug:cmd` under isolation (§4 V9), which would end same-name shadowing and stop writing into the customer's repo — **not adopted yet**: unverified for resume, `sessionCommand` override and the interactive path. Spike bead | §4 V9 |
+| command delivery | keep workspace `.claude/commands` install. Alternative `--plugin-dir <extension>/plugin` resolves as `/bwplug:cmd` under isolation (§4 V9), which would end same-name shadowing and stop writing into the customer's repo — **evidence gathered, adopt/reject left to the human** (bw-ymxw): resume, `sessionCommand` override, interactive launch, plugin hooks under isolation and `.vsix` packaging all came back working, no blocker found | §4 V9, "Plugin-dir delivery: the five untested items" |
 | ids, `bd` | customer's own; Beadweaver never mints ids | — |
 | auth | never touched: `--bare` and an empty `CLAUDE_CONFIG_DIR` both log the user out (§4 V3, V4) → rejected | §4 |
 
@@ -227,6 +227,36 @@ matches the whitespace-free screen; the folder-trust prompt defaults to "No, exi
 table mislabelled the manual prompts as "refused" (the dialog arrived before the transcript held the tool call); the table in
 the decision was re-read from the saved `<session>.screen.txt` files and the script's classifier was fixed to attribute a dialog
 to the first command with no result yet.
+
+### Plugin-dir delivery: the five untested items (bw-ymxw, claude 2.1.299, `--model haiku`, Windows, 2026-10-14)
+
+V9 (above) showed a `--plugin-dir` command resolves under `--setting-sources project,local`, but left five things
+unverified (§3's "not adopted yet" note). Each was run live, ad hoc (throwaway scratch fixtures and probe scripts
+under a session scratchpad, not checked in — no `scripts/clean-install/` harness changes). All five came back
+positive; no blocker was found.
+
+| item | method | result |
+|---|---|---|
+| `--resume` | `claude -p --setting-sources project,local --plugin-dir <plug> --session-id <id> "/bwplug:zzp"`, then two follow-up `--resume <id>` turns (one repeating `--plugin-dir`, one omitting it) | all three turns returned `"result":"PLUGCMD"`, `is_error:false`, one session id throughout. Resolution survives `--resume` even when `--plugin-dir` is **not** repeated — the plugin registration rides with the session, not re-derived from flags each invocation |
+| `sessionCommand` override (`beadweaver.lite.sessionCommand`) | code reading, not a live run: `commandFor()` (`src/dispatch/launcher.ts:494-509`) substitutes `{permissions}` with `this.permissionFlags(...)` verbatim, for both launch and the `doResume`/"Send back..." resume paths (`launcher.ts:557,559`); a custom override with no `{permissions}` already drops every dispatch flag today (isolation, allow/deny lists), and `doResume` already refuses outright for any custom `sessionCommand` (`launcher.ts:527-528`, "cannot be resumed") | no new conflict: a future `--plugin-dir` flag would ride inside `{permissions}` exactly like the isolation flags do today, with the same pre-existing, already-documented limitation (an override without `{permissions}` loses it, same as it loses isolation) |
+| interactive launch (no `-p`) | real `claude.exe` (resolved beside the npm `claude.cmd` shim, matching `interactive.js`'s own resolution) under `node-pty`, `--setting-sources project,local --plugin-dir <plug> --session-id <id> "/bwplug:zzp"` passed as a positional launch argument (the shape `commandFor()`'s interactive branch uses, `launcher.ts:501-508`), folder-trust dialog accepted (Down, Enter) | `PLUGCMD` appeared on the terminal screen; resolves the same as `-p` |
+| plugin hooks under isolation | a plugin `hooks/hooks.json` (`PreToolUse`, matcher `Bash`) running `node "${CLAUDE_PLUGIN_ROOT}/hooks/deny.js"`, denying only a canary command (`permissionDecision: deny`, same hook-output shape as `scripts/dispatch/merge-gate.js`); run with `--setting-sources project,local --plugin-dir <plug>` | **fires and denies under full isolation**: `hook_started`/`hook_response` for `PreToolUse:Bash` recorded, canary command never ran, session result confirms the refusal. (First attempt had a wrong `${CLAUDE_PLUGIN_ROOT}` path — `MODULE_NOT_FOUND` — caught by an `--include-hook-events` run before the isolated one; not a product finding) |
+| packaging in the `.vsix` | `npx vsce ls --tree` after a throwaway `plugin/` dir (`.claude-plugin/plugin.json`, `commands/zzp.md`) plus a `!plugin/**` carve-out in `.vscodeignore` (same pattern already used for `scripts/dispatch/handoff.js`/`permission-server.js`); both reverted after (`git checkout -- .vscodeignore`, `rm -rf plugin`, confirmed clean). Separately, `--plugin-dir <absolute path>` was run from a cwd unrelated to both the plugin dir and the original test project (a third scratch directory), under full isolation | `vsce ls --tree` lists `plugin/.claude-plugin/plugin.json` and `plugin/commands/zzp.md` in the packaged tree, same mechanism as the two already-shipped files; the absolute-path run from an unrelated cwd returned `"result":"PLUGCMD"`. Together these confirm the pattern `shippedHandoffScript()` already uses for `handoff.js` (`src/extension.ts:257-258`, an absolute path built from `context.extensionUri.fsPath`, carved out of `.vscodeignore`) would carry over unchanged to a shipped `plugin/` directory |
+
+**Reading.** Every item V9 left open came back working, with no new conflict and no counter-evidence: `--resume`
+needs no extra flag, a custom `sessionCommand` composes the same way other dispatch flags already do, interactive
+launch resolves the same as `-p`, plugin hooks fire under the same isolation flags the launcher already uses, and
+the packaging mechanism is the one already shipping two other files. This directly answers
+[decisions.md](../decisions.md)'s "revisit if `bw-ymxw` shows plugins work under dispatch" and the archived
+[rejection](../decisions/archive/process.md#plugin-delivery-rejected-for-now) ("plugin *hooks* are untested
+[under isolation]" — now tested, and they work). Not re-tested here: the two things the archived rejection raised
+that this bead's own description didn't ask for a live check on — the marketplace path (still machine-specific;
+`--plugin-dir` is a local directory, not a marketplace install, so this is unaffected either way) and namespaced
+commands (`/bwplug:cmd`, unchanged, already known from V9). Adopting still means `installCommands.ts`, `launcher.ts`
+and `.vscodeignore` all change (§3's footprint note) — none of that was touched here (docs only, as the bead's own
+footprint line says). The adopt/reject call itself is a central decision (binds the customer-facing command-delivery
+mechanism, the reason lives only in this evidence, and a later agent could plausibly drop `--plugin-dir` without
+knowing why it was picked) and is left to the human, per this bead's own dispatch contract.
 
 ## 5. Conflict policy for the customer's global config
 
