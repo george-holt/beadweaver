@@ -29,7 +29,7 @@ import {
   META_SLING,
   META_VERIFY,
 } from './conventions';
-import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from './launcher';
+import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from './launcher';
 import { reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel } from './model/dispatch';
@@ -43,6 +43,7 @@ export interface ActionsLauncher {
   resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult>;
   connect(id: string): Promise<ConnectResult>;
   outputTarget(id: string): Promise<OutputTarget>;
+  stop(id: string): Promise<StopBeadResult>;
 }
 
 /** Fresh reads: the read-back after a write must not come from a cached snapshot. */
@@ -205,6 +206,21 @@ export class DispatchActions {
     const r = await this.deps.launcher.takeover(id, { connect: !shown });
     if (r.tookOver) {
       await this.stamp(id, 'take-over', prompted);
+    }
+    return r;
+  }
+
+  /**
+   * Stop (bw-vbvr): soft-cancel an In-session bead's session (`Launcher.stop` -> `SessionControl.stop`). Writes
+   * no bead field itself; the bead settles as Session lost (no live session, still `dispatch-running`), which
+   * *Set aside…* already accepts -- unlike a crash, no verify or retry runs, since nothing here calls `endSession`.
+   */
+  async stop(id: string): Promise<StopBeadResult> {
+    const prompted = this.promptedNow(id);
+    const r = await this.deps.launcher.stop(id);
+    if (r.stopped) {
+      await this.stamp(id, 'stop', prompted);
+      this.deps.refresh();
     }
     return r;
   }

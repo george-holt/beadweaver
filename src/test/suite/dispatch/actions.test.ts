@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { BackendError, Issue } from '../../../backend/types';
 import { InFlightGuard } from '../../../dispatch/reconciler';
 import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
-import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, TakeoverResult } from '../../../dispatch/launcher';
+import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from '../../../dispatch/launcher';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -39,6 +39,11 @@ class FakeLauncher {
   async takeover(id: string, opts?: { connect?: boolean }): Promise<TakeoverResult> {
     this.calls.push(opts?.connect === false ? `takeover ${id} (no connect)` : `takeover ${id}`);
     return { tookOver: true };
+  }
+  stopResult: StopBeadResult = { stopped: true };
+  async stop(id: string): Promise<StopBeadResult> {
+    this.calls.push(`stop ${id}`);
+    return this.stopResult;
   }
 }
 
@@ -404,6 +409,20 @@ suite('DispatchActions', () => {
     await actions.attach('bw-run');
     await actions.relaunch('bw-lost');
     assert.deepStrictEqual(launcher.calls, ['takeover bw-run', 'relaunch bw-lost']);
+  });
+
+  test('stop (bw-vbvr) delegates to the launcher and refreshes once it stops', async () => {
+    const { launcher, actions, refreshes } = make();
+    assert.deepStrictEqual(await actions.stop('bw-run'), { stopped: true });
+    assert.deepStrictEqual(launcher.calls, ['stop bw-run']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('stop reports a refusal and does not refresh', async () => {
+    const { launcher, actions, refreshes } = make();
+    launcher.stopResult = { stopped: false, reason: 'not-in-session', message: 'bw-run is not in session' };
+    assert.deepStrictEqual(await actions.stop('bw-run'), launcher.stopResult);
+    assert.strictEqual(refreshes(), 0);
   });
 
   const HELD = {

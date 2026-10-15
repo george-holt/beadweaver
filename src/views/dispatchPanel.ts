@@ -24,6 +24,7 @@ export interface DispatchPanelDeps {
 const COMMAND: Record<Exclude<ActionKind, 'select'>, { command: string; withId: boolean }> = {
   sling: { command: 'beadweaver.launchBead', withId: true },
   attach: { command: 'beadweaver.takeOverBead', withId: true },
+  stop: { command: 'beadweaver.stopBead', withId: true },
   relaunch: { command: 'beadweaver.relaunchBead', withId: true },
   verifyNow: { command: 'beadweaver.verifyNowBead', withId: true },
   handBackToSystem: { command: 'beadweaver.handBackToSystemBead', withId: true },

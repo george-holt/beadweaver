@@ -70,7 +70,7 @@ suite('menuFor: which items a bead in each state is offered', () => {
   test('state items appear only for their state, primary first', () => {
     const verbs = (s?: string) => offered(s).slice(0, -ALWAYS.length);
     assert.deepStrictEqual(verbs('ready'), ['launchBead']);
-    assert.deepStrictEqual(verbs('in-session'), ['viewOutputBead']);
+    assert.deepStrictEqual(verbs('in-session'), ['stopBead', 'viewOutputBead']);
     assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead']);
     assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead']);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Input needed… resumes the session itself.
@@ -294,7 +294,7 @@ suite('package.json: right-click menus in the tree views (not just inline icons)
   const rightClick = (command: string) => entries.filter((e) => e.command === command && !(e.group ?? '').startsWith('inline'));
 
   test('every bead action a webview menu offers is also on a tree row', () => {
-    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.relaunchBead', 'beadweaver.handBackToSystemBead', 'beadweaver.setAsideBead', 'beadweaver.answerQuestion', 'beadweaver.sendBackBead', 'beadweaver.connectBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead']) {
+    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.stopBead', 'beadweaver.relaunchBead', 'beadweaver.handBackToSystemBead', 'beadweaver.setAsideBead', 'beadweaver.answerQuestion', 'beadweaver.sendBackBead', 'beadweaver.connectBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead']) {
       assert.ok(rightClick(command).length > 0, `${command} has no right-click entry in view/item/context`);
     }
   });
@@ -361,6 +361,14 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
     assert.ok(offeredOn('beadweaver.relaunchBead', 'beadweaver.needsYou', 'needsyou.session-lost'));
     assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.sessions', 'session.needs-input'));
     assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.needsYou', 'needsyou.needs-input'));
+  });
+
+  test('Stop (bw-vbvr) is on every In-session Sessions row (terminal or not) and on a stalled Needs You row, never elsewhere', () => {
+    assert.ok(offeredOn('beadweaver.stopBead', 'beadweaver.sessions', 'session.in-session'));
+    assert.ok(offeredOn('beadweaver.stopBead', 'beadweaver.sessions', 'session.in-session-terminal'));
+    assert.ok(offeredOn('beadweaver.stopBead', 'beadweaver.needsYou', 'needsyou.stalled'));
+    assert.ok(!offeredOn('beadweaver.stopBead', 'beadweaver.sessions', 'session.session-lost'));
+    assert.ok(!offeredOn('beadweaver.stopBead', 'beadweaver.needsYou', 'needsyou.failed'));
   });
 });
 
@@ -515,15 +523,15 @@ suite('Take over and Attach for an In-session bead with a session terminal (bw-z
   const kindsOf = (terminal?: boolean) => verbsOf({ state: 'in-session', ...(terminal === undefined ? {} : { terminal }) }).map((a) => a.kind);
   const item = (terminal: boolean): DispatchItem => ({ id: 'bw-a', title: 't', state: 'in-session', terminal, dependencies: [], gates: [], unmet: [], gateLabels: [], opens: [] }) as unknown as DispatchItem;
 
-  test('Attach (takeOverBead) is a verb of an In-session bead only when a terminal is registered', () => {
-    assert.deepStrictEqual(kindsOf(true), ['attach']);
-    assert.deepStrictEqual(kindsOf(false), []);
-    assert.deepStrictEqual(kindsOf(), []);
+  test('Attach (takeOverBead) is a verb of an In-session bead only when a terminal is registered; Stop (bw-vbvr) is offered either way', () => {
+    assert.deepStrictEqual(kindsOf(true), ['attach', 'stop']);
+    assert.deepStrictEqual(kindsOf(false), ['stop']);
+    assert.deepStrictEqual(kindsOf(), ['stop']);
   });
 
-  test('the inspector labels it Attach and keeps View output; a background session offers View output alone', () => {
-    assert.deepStrictEqual(actionsOf(item(true)).map((a) => a.label), ['Attach', 'View output']);
-    assert.deepStrictEqual(actionsOf(item(false)).map((a) => a.label), ['View output']);
+  test('the inspector labels it Attach, Stop and keeps View output; a background session offers Stop and View output, no Attach', () => {
+    assert.deepStrictEqual(actionsOf(item(true)).map((a) => a.label), ['Attach', 'Stop', 'View output']);
+    assert.deepStrictEqual(actionsOf(item(false)).map((a) => a.label), ['Stop', 'View output']);
   });
 
   test('the webview menu offers takeOverBead on an In-session bead only with beadTerminal', () => {
@@ -597,6 +605,9 @@ suite('Take over and Attach for an In-session bead with a session terminal (bw-z
     assert.ok(on('beadweaver.viewOutputBead', 'session.in-session-terminal'));
     assert.ok(!on('beadweaver.setAsideBead', 'session.in-session-terminal'));
     assert.ok(!on('beadweaver.connectBead', 'session.in-session-terminal'));
+    // Stop (bw-vbvr): unlike Attach, offered on an In-session Sessions-tree row whether or not it has a terminal.
+    assert.ok(on('beadweaver.stopBead', 'session.in-session-terminal'));
+    assert.ok(on('beadweaver.stopBead', 'session.in-session'));
   });
 });
 

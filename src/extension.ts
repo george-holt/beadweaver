@@ -387,13 +387,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellProcessRunner, shellPids, path.join(context.globalStorageUri.fsPath, 'sessions'));
   // A session ended (its process exited, or a relaunched terminal's command finished or closed): push its branch, then verify.
-  terminals.onSessionEnded((id, exit) => {
+  terminals.onSessionEnded((id, exit, reason) => {
     // Its asks die with it; a verify retry or a resume writes a new config and listens again.
     for (const s of broker.listening().filter((l) => l.beadId === id)) {
       fs.rmSync(askConfigOf(s.sessionId), { force: true });
     }
     broker.close(id);
-    void endSession(id, { exit });
+    // reason 'stopped' (bw-vbvr): the human's Stop verb already ended this session; endSession is a no-op for it.
+    void endSession(id, { exit, reason });
   });
   // An interactive terminal session does not exit when it finishes: its handoff record is the end (bw-zfkb.3).
   const endHandedOffTerminals = () =>
@@ -575,6 +576,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     resume: (id, kind, text) => requireLauncher().resume(id, kind, text),
     connect: (id) => requireLauncher().connect(id),
     outputTarget: (id) => requireLauncher().outputTarget(id),
+    stop: (id) => requireLauncher().stop(id),
   };
   // The wait queue (waitQueue.ts, bw-hjrn.3): starts the oldest dispatch-queued bead once a session slot frees.
   // Resolved per call like the merge queue's git, since the workspace folder can change after activation.

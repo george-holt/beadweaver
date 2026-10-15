@@ -108,9 +108,18 @@ export class SessionEndChain {
     }
   };
 
-  /** `ended` is given when a session's own end triggers this (its exit, or undefined for a terminal end, is recorded first, bw-rdcs.18); a manual verify passes none and leaves the record alone. */
-  endSession = (id: string, ended?: { exit?: SessionExit }): Promise<void> =>
-    this.guard
+  /**
+   * `ended` is given when a session's own end triggers this (its exit, or undefined for a terminal end, is recorded
+   * first, bw-rdcs.18); a manual verify passes none and leaves the record alone. `ended.reason === 'stopped'`
+   * (bw-vbvr) means the human's Stop verb ended the session itself (`SessionControl.stop`): no push, no verify, no
+   * retry -- the bead is left exactly as Stop's own doc promises (no bead field touched), so this is a pure no-op.
+   */
+  endSession = (id: string, ended?: { exit?: SessionExit; reason?: 'stopped' }): Promise<void> => {
+    if (ended?.reason === 'stopped') {
+      this.deps.requestRefresh();
+      return Promise.resolve();
+    }
+    return this.guard
       .run(id, async () => {
         const backend = this.deps.backend();
         const root = this.deps.root();
@@ -156,4 +165,5 @@ export class SessionEndChain {
         }
       })
       .then(() => undefined);
+  };
 }

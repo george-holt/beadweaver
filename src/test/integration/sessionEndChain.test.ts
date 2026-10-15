@@ -213,7 +213,7 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       requestRefresh: () => undefined,
       log: () => undefined,
     });
-    terminals.onSessionEnded((id, exit) => void chain.endSession(id, { exit }));
+    terminals.onSessionEnded((id, exit, reason) => void chain.endSession(id, { exit, reason }));
 
     const noopTerminals: SessionTerminals = {
       open: (id, command, cwd) => terminals.open(id, command, cwd),
@@ -221,6 +221,7 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       connect: (id, command, cwd) => terminals.connect(id, command, cwd),
       focus: (id) => terminals.focus(id),
       isLive: (id) => terminals.isLive(id),
+      stop: (id) => terminals.stop(id),
     };
     launcher = new Launcher(
       backend,

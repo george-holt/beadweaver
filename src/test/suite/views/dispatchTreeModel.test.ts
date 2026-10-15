@@ -142,6 +142,10 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('relaunch'), ['bw-lost']);
   });
 
+  test('stop (bw-vbvr) offers only the in-session bead', () => {
+    assert.deepStrictEqual(ids('stop'), ['bw-run']);
+  });
+
   test('answer offers beads waiting on an answer and beads whose verify failed; send back only beads ready to merge; connect every state with a session to connect to', () => {
     assert.deepStrictEqual(ids('answer'), ['bw-input', 'bw-fail']);
     assert.deepStrictEqual(ids('sendBack'), ['bw-merge']);

@@ -265,6 +265,18 @@ suite('SessionRegistry background processes (bw-rdcs.2)', () => {
     });
   });
 
+  test('stop (bw-vbvr) reports the end with reason "stopped", so a caller can tell it apart from a real exit', () => {
+    const w = new FakeWindow();
+    const runner = new FakeRunner();
+    const r = new SessionRegistry(w, () => '/repo', runner);
+    const reasons: Array<[string, unknown]> = [];
+    r.onSessionEnded((id, exit, reason) => reasons.push([id, reason]));
+    r.startProcess('bw-a', 'c', '/wt');
+    return r.stop('bw-a').then(() => {
+      assert.deepStrictEqual(reasons, [['bw-a', 'stopped']]);
+    });
+  });
+
   test('attach (bw-smgt.4) refuses a background session as not-attachable: no terminal to bring forward', async () => {
     const { r } = makeBg();
     r.startProcess('bw-a', 'c', '/wt');
@@ -339,6 +351,18 @@ suite('SessionRegistry session control (bw-smgt.4): terminal sessions', () => {
   test('stop refuses a bead with no live session', async () => {
     const { r } = make(new FakeWindow());
     assert.deepStrictEqual(await r.stop('bw-none'), { stopped: false, reason: 'no-session', message: 'bw-none has no live session to stop' });
+  });
+
+  test('stop (bw-vbvr) reports the end with reason "stopped"; a real terminal close reports no reason', async () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    const reasons: Array<[string, unknown]> = [];
+    r.onSessionEnded((id, exit, reason) => reasons.push([id, reason]));
+    r.open('bw-a', 'claude x');
+    await r.stop('bw-a');
+    r.open('bw-b', 'claude x');
+    w.close(w.terminals[1]);
+    assert.deepStrictEqual(reasons, [['bw-a', 'stopped'], ['bw-b', undefined]]);
   });
 });
 

@@ -3,6 +3,7 @@ import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { BackendError, Issue } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
+import { StopResult } from '../../../backend/types';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
@@ -136,6 +137,15 @@ class FakeTerminals implements SessionTerminals {
   }
   isLive(id: string) {
     return this.live.has(id);
+  }
+  readonly stopped: string[] = [];
+  async stop(id: string): Promise<StopResult> {
+    this.stopped.push(id);
+    if (!this.live.has(id)) {
+      return { stopped: false, reason: 'no-session', message: `${id} has no live session to stop` };
+    }
+    this.live.delete(id);
+    return { stopped: true };
   }
 }
 
@@ -1308,5 +1318,44 @@ suite('dispatch_started_at stamp (bw-rzuv.2 AC1)', () => {
     bad.terminals.failOpen = true;
     await assert.rejects(bad.launcher.resume('bw-a', 'answer', 'yes'), /no shell/);
     assert.strictEqual(stamp(bad.backend.beads[0]), '2020-01-01T00:00:00.000Z');
+  });
+});
+
+suite('Launcher.stop (bw-vbvr)', () => {
+  const running = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-running'] });
+
+  test('stops an In-session bead: delegates to terminals.stop and reports stopped', async () => {
+    const { backend, terminals, launcher } = setup([running('bw-a')]);
+    terminals.live.add('bw-a');
+    assert.deepStrictEqual(await launcher.stop('bw-a'), { stopped: true });
+    assert.deepStrictEqual(terminals.stopped, ['bw-a']);
+    // Stop writes no bead field at all (conventions.md: "without touching any bead field").
+    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(backend.metaWrites, []);
+  });
+
+  test('refuses a bead with no live session (closed, no dispatch-running label, or not live) as not-in-session', async () => {
+    const { launcher: closedLauncher } = setup([{ ...running('bw-a'), status: 'closed' }]);
+    assert.strictEqual(reason(await closedLauncher.stop('bw-a')), 'not-in-session');
+
+    const { launcher: noLabel } = setup([bead('bw-a', { status: 'in_progress' })]);
+    assert.strictEqual(reason(await noLabel.stop('bw-a')), 'not-in-session');
+
+    const { terminals, launcher: notLive } = setup([running('bw-a')]);
+    assert.strictEqual(terminals.live.has('bw-a'), false);
+    assert.strictEqual(reason(await notLive.stop('bw-a')), 'not-in-session');
+    assert.deepStrictEqual(terminals.stopped, [], 'never reaches terminals.stop when the label/liveness check already refuses');
+  });
+
+  test('a race where the session ends between the liveness check and the call surfaces as no-session', async () => {
+    const { terminals, launcher } = setup([running('bw-a')]);
+    terminals.live.add('bw-a');
+    const realIsLive = terminals.isLive.bind(terminals);
+    terminals.isLive = (id: string) => {
+      const was = realIsLive(id);
+      terminals.live.delete(id); // gone by the time terminals.stop actually runs
+      return was;
+    };
+    assert.deepStrictEqual(await launcher.stop('bw-a'), { stopped: false, reason: 'no-session', message: 'bw-a has no live session to stop' });
   });
 });

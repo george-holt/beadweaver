@@ -102,6 +102,11 @@
         "icon": "$(debug-console)"
       },
       {
+        "command": "beadweaver.stopBead",
+        "title": "Beadweaver: Stop",
+        "icon": "$(debug-stop)"
+      },
+      {
         "command": "beadweaver.relaunchBead",
         "title": "Beadweaver: Relaunch…",
         "icon": "$(debug-restart)"
@@ -737,29 +742,34 @@
           "group": "1_state@9"
         },
         {
+          "command": "beadweaver.stopBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session)$/",
+          "group": "1_state@10"
+        },
+        {
           "command": "beadweaver.viewOutputBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|retrying)$/",
-          "group": "1_state@10"
+          "group": "1_state@11"
         },
         {
           "command": "beadweaver.connectBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(session-lost|needs-input|failed|awaiting-merge|retrying)$/",
-          "group": "1_state@11"
+          "group": "1_state@12"
         },
         {
           "command": "beadweaver.setAsideBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(session-lost|runner-offline|needs-input|failed|awaiting-merge|yours)$/",
-          "group": "1_state@12"
+          "group": "1_state@13"
         },
         {
           "command": "beadweaver.approveDraft",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(draft)$/",
-          "group": "1_state@13"
+          "group": "1_state@14"
         },
         {
           "command": "beadweaver.slingEpic",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadEpic",
-          "group": "1_state@14"
+          "group": "1_state@15"
         },
         {
           "command": "beadweaver.peekBead",
@@ -837,6 +847,11 @@
           "command": "beadweaver.takeOverBead",
           "when": "(view == beadweaver.sessions && viewItem =~ /^session.(needs-input|failed|awaiting-merge|yours|in-session-terminal)(\\.shown)?$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(needs-input|failed|blocked|awaiting-merge)(\\.shown)?$/)",
           "group": "2_act@2"
+        },
+        {
+          "command": "beadweaver.stopBead",
+          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(in-session|in-session-terminal)(\\.shown)?$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.stalled(\\.shown)?$/)",
+          "group": "2_act@3"
         },
         {
           "command": "beadweaver.diffBead",
@@ -1102,6 +1117,7 @@
     "demo:dispatch-graph-v4": "npm run compile && npm run compile:demo && node scripts/demo/run-dispatch-graph-v4-demo.js",
     "demo:dispatch-layout": "npm run compile && npm run compile:demo && node scripts/demo/run-dispatch-layout-demo.js",
     "demo:terminal-sessions": "npm run compile && npm run compile:tests && node scripts/demo/run-terminal-sessions-demo.js",
+    "demo:verify-stop": "npm run compile && npm run compile:demo && node scripts/demo/run-verify-stop.js",
     "spike:reload": "npm run compile && npm run compile:tests && node scripts/spike/run-reload-spike.js"
   },
   "dependencies": {

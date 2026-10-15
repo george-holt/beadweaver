@@ -15,7 +15,7 @@ suite('Beadweaver extension', () => {
     assert.ok(commands.includes('beadweaver.installCommands'));
     assert.ok(commands.includes('beadweaver.refreshIssues'));
     assert.ok(commands.includes('beadweaver.openIssuesList'));
-    for (const c of ['slingNext', 'launchBead', 'takeOverBead', 'relaunchBead', 'handBackToSystemBead', 'setAsideBead', 'mergeBead', 'mergeReviewBead', 'showBead', 'refreshDispatch', 'setEpicPriority', 'focusEpic', 'toggleRankingMode']) {
+    for (const c of ['slingNext', 'launchBead', 'takeOverBead', 'stopBead', 'relaunchBead', 'handBackToSystemBead', 'setAsideBead', 'mergeBead', 'mergeReviewBead', 'showBead', 'refreshDispatch', 'setEpicPriority', 'focusEpic', 'toggleRankingMode']) {
       assert.ok(commands.includes(`beadweaver.${c}`), c);
     }
     assert.ok(!commands.includes('beadweaver.handBackBead'), 'Hand Back to the queue is replaced by Set aside… (bw-rdcs.9)');

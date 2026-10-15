@@ -137,6 +137,8 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
   { command: 'beadweaver.answerQuestion', kind: 'answer', states: ['needs-input', 'failed'] },
   { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['needs-input', 'failed', 'awaiting-merge', 'yours'], terminalStates: ['in-session'], hideWhenManual: true },
+  // Stop (bw-vbvr): unlike Attach, works on an In-session bead whether or not it has a terminal (SessionControl.stop handles both).
+  { command: 'beadweaver.stopBead', kind: 'stop', states: ['in-session'] },
   { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
   { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'], endedStates: ['retrying'] },
 ];

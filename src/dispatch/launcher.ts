@@ -12,7 +12,7 @@
 
 import { randomUUID } from 'crypto';
 import { dispatchPermissionFlags, SCRIPT_PATH } from './permissions';
-import { BackendError, Issue, IssueBackend } from '../backend/types';
+import { BackendError, Issue, IssueBackend, StopResult } from '../backend/types';
 import {
   DISPATCH_COMMAND,
   encodeSling,
@@ -55,6 +55,8 @@ export interface SessionTerminals {
   focus(beadId: string): boolean;
   /** Whether the bead has a session terminal that has not ended. */
   isLive(beadId: string): boolean;
+  /** `SessionControl.stop` (bw-smgt.4): soft-cancel the bead's live session, touching no bead field. */
+  stop(beadId: string): Promise<StopResult>;
 }
 
 /** A bead's own branch and worktree (the git side of sling). */
@@ -94,6 +96,9 @@ export type ResumeResult = { resumed: true } | { resumed: false; reason: ResumeR
 export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'session-live' | 'session-shown' | 'no-session' | 'no-worktree'; message: string };
 export type OutputTarget = { ok: true; session: string; cwd: string } | { ok: false; reason: 'not-viewable' | 'no-session' | 'no-worktree'; message: string };
 export type TakeoverResult = { tookOver: true } | { tookOver: false; reason: TakeoverRefusal; message: string };
+export type StopRefusal = 'not-in-session' | 'no-session';
+/** Stop (bw-vbvr): the cockpit verb built on `SessionControl.stop`. */
+export type StopBeadResult = { stopped: true } | { stopped: false; reason: StopRefusal; message: string };
 
 /** What a dependency repair preflight (bw-ayun) reports: whether it had to act, and if so, whether the repair worked. */
 export type DependencyRepairResult = { repaired: boolean; ok: boolean; detail?: string };
@@ -228,6 +233,17 @@ export class Launcher {
   async startQueued(id: string): Promise<StartQueuedResult> {
     safeId(id);
     return this.serialized(() => this.doStartQueued(id));
+  }
+
+  /**
+   * Stop (bw-vbvr): soft-cancel an In-session bead's live session (`SessionControl.stop`). Writes no bead field --
+   * no push, no verify, so none of the usual verify retry starts (`sessionEndChain.ts` skips it for this reason,
+   * `reason: 'stopped'`). The bead stays `dispatch-running` with no live session: Session lost, which *Set aside…*
+   * already accepts, and its branch and worktree are kept, same as any Set aside.
+   */
+  async stop(id: string): Promise<StopBeadResult> {
+    safeId(id);
+    return this.serialized(() => this.doStop(id));
   }
 
   private serialized<T>(fn: () => Promise<T>): Promise<T> {
@@ -634,6 +650,16 @@ export class Launcher {
       }
     }
     return { tookOver: true };
+  }
+
+  /** In session (`dispatch-running`, a live session) only -- a different state (Retrying, Queued, …) has its own way off. */
+  private async doStop(id: string): Promise<StopBeadResult> {
+    const issue = await this.backend.show(id);
+    if (issue.status === 'closed' || !(issue.labels ?? []).includes(LABEL_RUNNING) || !this.terminals.isLive(id)) {
+      return { stopped: false, reason: 'not-in-session', message: `${id} is not in session (no live dispatch-running session to stop)` };
+    }
+    const r = await this.terminals.stop(id);
+    return r.stopped ? { stopped: true } : { stopped: false, reason: 'no-session', message: r.message };
   }
 }
 

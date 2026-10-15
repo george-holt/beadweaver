@@ -204,7 +204,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'attach' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
+export type ActionKind = 'sling' | 'attach' | 'stop' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -741,6 +741,7 @@ function fixLabel(b: DispatchItem): string | undefined {
 /** `VERB_TABLE`'s kind, per state, to the inspector's own wording; `attach`'s varies by state (`attachLabel`). */
 const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'attach' | 'viewOutput' | 'openDetails' | 'openDrafts' | 'select'>, string> = {
   sling: 'Sling now',
+  stop: 'Stop',
   merge: 'Merge',
   mergeReview: 'Merge…',
   openDiff: 'Open diff',

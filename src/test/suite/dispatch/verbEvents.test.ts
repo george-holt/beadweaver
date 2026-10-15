@@ -29,6 +29,7 @@ function rig(issue: Issue, opts: { live?: boolean; ended?: boolean; refuse?: boo
       resume: async () => (no ? { resumed: false, reason: 'cap', message: 'no' } : { resumed: true }),
       connect: async () => (no ? { connected: false, reason: 'cap', message: 'no' } : { connected: true }),
       outputTarget: async () => ({ ok: true, session: 's', cwd: '/w' }),
+      stop: async () => (no ? { stopped: false, reason: 'not-in-session', message: 'no' } : { stopped: true }),
     } as never,
     backend,
     ui: { chooseSetAside: async () => (opts.cancel ? undefined : { kind: 'later' }) },
@@ -91,6 +92,12 @@ suite('human verbs stamp one verb event (bw-vayz.2)', () => {
     assert.deepStrictEqual(recorded, [['bw-a', verb('take-over', false)]]);
   });
 
+  test('stop', async () => {
+    const { actions, recorded } = rig(held('bw-a', 'dispatch-running'), { live: true });
+    await actions.stop('bw-a');
+    assert.deepStrictEqual(recorded, [['bw-a', verb('stop', false)]]);
+  });
+
   test('hand back to system', async () => {
     const { actions, recorded } = rig(held('bw-a', 'dispatch-human', WT));
     await actions.handBackToSystem('bw-a');
@@ -128,6 +135,7 @@ suite('human verbs stamp one verb event (bw-vayz.2)', () => {
     await launcherRefusals.actions.relaunch('bw-a');
     await launcherRefusals.actions.connect('bw-a');
     await launcherRefusals.actions.attach('bw-a');
+    await launcherRefusals.actions.stop('bw-a');
     const notReady = rig(held('bw-b', 'dispatch-running'));
     await notReady.actions.merge('bw-b');
     await notReady.actions.handBackToSystem('bw-b');

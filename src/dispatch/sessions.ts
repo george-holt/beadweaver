@@ -77,7 +77,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
   closeGraceMs = 5000;
   /** Beads whose current session has been reported ended, so command-end then close fires once. */
   private readonly ended = new Set<string>();
-  private readonly endedListeners: Array<(beadId: string, exit?: SessionExit) => void> = [];
+  private readonly endedListeners: Array<(beadId: string, exit?: SessionExit, reason?: 'stopped') => void> = [];
   private readonly changeListeners: Array<() => void> = [];
   private readonly subscriptions: Unsubscribe[];
 
@@ -96,8 +96,12 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     ];
   }
 
-  /** Fires once per session, when its command finishes or its terminal closes. */
-  onSessionEnded(cb: (beadId: string, exit?: SessionExit) => void): void {
+  /**
+   * Fires once per session, when its command finishes, its terminal closes, or `stop` (bw-vbvr) soft-cancels it.
+   * `reason` is `'stopped'` only for the last of those: the caller must not re-run verify (and so the retry chain)
+   * for an end the human asked for, same as it does for every other end.
+   */
+  onSessionEnded(cb: (beadId: string, exit?: SessionExit, reason?: 'stopped') => void): void {
     this.endedListeners.push(cb);
   }
 
@@ -229,7 +233,9 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
    * `SessionControl.stop` (bw-smgt.4): soft-cancel the bead's live session -- disposes its terminal
    * or kills its background process -- without touching any bead field. Reports the session ended
    * itself rather than waiting on the close/exit callback, so the caller sees it at once; that
-   * callback, when it does arrive, is a no-op (`end` is idempotent).
+   * callback, when it does arrive, is a no-op (`end` is idempotent). Reported with reason `'stopped'`
+   * (bw-vbvr) so `onSessionEnded` listeners can tell this deliberate end apart from a real exit and
+   * skip the verify/retry chain that a lost session otherwise gets.
    */
   async stop(beadId: string): Promise<StopResult> {
     if (!this.isLive(beadId)) {
@@ -237,7 +243,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     }
     const terminal = this.byBead.get(beadId);
     const killer = this.processKillers.get(beadId);
-    this.end(beadId);
+    this.end(beadId, undefined, 'stopped');
     terminal?.dispose();
     killer?.kill();
     return { stopped: true };
@@ -292,11 +298,11 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     }
   }
 
-  private end(beadId: string, exit?: SessionExit): void {
+  private end(beadId: string, exit?: SessionExit, reason?: 'stopped'): void {
     if (!this.ended.has(beadId)) {
       this.ended.add(beadId);
       this.processKillers.delete(beadId);
-      this.endedListeners.forEach((cb) => cb(beadId, exit));
+      this.endedListeners.forEach((cb) => cb(beadId, exit, reason));
       this.changed();
     }
   }

@@ -161,7 +161,7 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show';
+export type CandidateKind = 'sling' | 'attach' | 'stop' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show';
 
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
 export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
@@ -209,6 +209,8 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
         const state = stateOf.get(n.id);
         return state === 'needs-input' || state === 'failed' || state === 'awaiting-merge' || (state === 'in-session' && model.items.find((i) => i.id === n.id)?.terminal === true);
       });
+    case 'stop':
+      return withState('in-session');
     case 'relaunch':
       return withState('session-lost');
     case 'verifyNow':

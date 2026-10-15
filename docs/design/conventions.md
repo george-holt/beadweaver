@@ -134,8 +134,8 @@ to the bead store.
 | `stop` | Soft-cancels the session — disposes its terminal or kills its background process — without touching any bead field, same as Gas City's `stop` ("leaves the session... untouched", gas-city-bridge.md). Reports the session ended at once rather than waiting on the close/exit callback. | `no-session` |
 | `message` | Sends text into the bead's live session, the same channel a human typing into it would use (Lite: terminal `sendText`). | `no-session`, `not-interactive` (live, but headless — no stdin channel) |
 
-`stop` and `message` are the mechanism, not a cockpit verb by themselves: the human-facing *Stop*
-verb (bw-vbvr) is built on top of `stop`, same as *Attach* above is built on `attach`/`focus`.
+`stop` and `message` are the mechanism: the human-facing *Stop* verb (bw-vbvr, below) is built on
+top of `stop`, same as *Attach* above is built on `attach`/`focus`.
 
 **Gas City's `attach` always refuses `not-attachable`.** Why: `stop` and `messages` are documented
 `/v0` routes (docs/spikes/gas-integration-surfaces.md section 1), but no bring-to-front route
@@ -149,9 +149,9 @@ governs both verbs — `GasCitySessionControl`'s own doc comment carries the ful
 tests write their own scenarios rather than reusing `sessionControl.contract.ts` unmodified for
 exactly this reason.
 
-## Ownership verbs: Take over, Hand back to system, Set aside… (bw-rdcs.9)
+## Ownership verbs: Take over, Stop, Hand back to system, Set aside… (bw-rdcs.9, bw-vbvr)
 
-*(Built: [launcher.ts](../../src/dispatch/launcher.ts) `takeover`, [actions.ts](../../src/dispatch/actions.ts)
+*(Built: [launcher.ts](../../src/dispatch/launcher.ts) `takeover` and `stop`, [actions.ts](../../src/dispatch/actions.ts)
 `handBackToSystem` and `setAside`, `BdBackend.defer`.)* **The old Hand Back-to-queue verb is gone**: it removed the
 labels and reopened the bead, so a bead the human did not want could be slung again
 ([decision](../decisions/archive/product.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-replace-hand-back-2026-10-07-bw-rdcs9)).
@@ -159,8 +159,20 @@ labels and reopened the bead, so a bead the human did not want could be slung ag
 | Verb | From | What it does |
 |---|---|---|
 | *Take over* (`takeOverBead`) | Needs input, Failed, Ready to merge (no terminal needed: the session has ended). In session **only with a registered `bead ‹id›` terminal** (shown as *Attach*: it focuses the terminal and adds `dispatch-human`; bw-zfkb.5, which reversed bw-jnxr's blanket "background process, no terminal" rule). A background-mode In-session bead has no terminal, so it is not offered *Take over* or *Attach*; its verb is *View output* | Adds `dispatch-human`, removes the other `dispatch-*` label. Refused for Queued, Retrying, Verifying, Merging, Submitted and Cleanup pending: the system still has the bead. For a bead with a real `dispatch_session`, best-effort opens a Connect terminal too (bw-usvg); a bead with none (the manual-submit path below) skips that attempt entirely, since it could only ever refuse (bw-seub). *Connect…* never changes ownership. |
+| *Stop* (`stopBead`) | In session only (`dispatch-running`, a live session, any session mode). | Ends the session's process tree via `SessionControl.stop` (`Launcher.stop`) and writes **no bead field**: no push, no verify, so the usual verify retry a lost session gets never starts (`sessionEndChain.endSession` short-circuits on the `reason: 'stopped'` the session registry reports, before it ever reaches the backend — this is what tells a deliberate Stop apart from a crash). The bead stays `dispatch-running` with no live session afterwards — Session lost — which *Set aside…* already accepts; its branch and worktree are kept, same as any Set aside. Refused as `not-in-session` for any other state. |
 | *Hand back to system* (`handBackToSystemBead`) | Human-owned, with a sling record or `dispatch_session` and a `git_worktree_path` | Adds `dispatch-running`, removes `dispatch-human`, pushes the branch and runs verify on the current worktree (the same path as a session's end, including the verify retry): the bead becomes Ready to merge, or Failed after its retry. Acts at once, no prompt. A manual `/bead` claim (no sling record) is refused. |
 | *Set aside…* (`setAsideBead`) | Session lost, Needs input, Failed, Ready to merge, Human-owned (not a live session, not Queued/Retrying/Verifying/Merging/Submitted) | The human **must choose**: *Later* runs `bd defer` (status `deferred`, optionally `--until` an ISO date or `+Nd`/`+Nh`/`+Nw`; without a date it is the indefinite icebox) or *Never wanted* runs `bd close` with reason `Won't do: <the human's reason>` (a reason is required). Both remove the `dispatch-*` label and `failure_reason`/`claude_session_id`, append a note and read the bead back. The bead is **never left `open`**, so nothing returns to the queue to be slung again. |
+
+**Stop vs. a lost session.** Every other way a session's process ends — the terminal closes, the background
+process exits, the window reloads and misses the event — runs the full session-end chain (push, then verify,
+with its retry): the system cannot tell a crash from a finished session any other way. Stop is the one path a
+human can use to cancel deliberately without paying for that: the session registry reports the end with
+`reason: 'stopped'` (vs. no reason for a real exit), and `SessionEndChain.endSession` treats that reason as a
+pure no-op. *Stop* is in `VERB_TABLE` (beadContext.ts) like every other ownership verb, so it is offered
+everywhere that table drives: the command palette, the webview context menu, the Dispatch inspector panel, the
+Sessions tree (an In-session row, terminal or not) and the Needs You stalled row — proved against a real window
+in [scripts/demo/verify-stop.ts](../../scripts/demo/verify-stop.ts) (`npm run demo:verify-stop`), not just the
+package.json consistency tests.
 
 **Branch and worktree on Set aside.** Nothing is deleted: the bead's branch and worktree may hold unmerged work. *Later* keeps
 both for when the bead is slung again; *Never wanted* leaves them in place, unmerged, and the bead's note names them so the

@@ -94,6 +94,7 @@ const RANK_KEY = 'ranking.epicMode';
 const NOTHING: Record<CandidateKind, string> = {
   sling: 'No eligible beads to sling.',
   attach: 'No bead has a session to attach to or a decision waiting to take over.',
+  stop: 'No bead is in session.',
   relaunch: 'No bead is session-lost.',
   verifyNow: 'No bead has ended without a handoff.',
   handBackToSystem: 'No bead is taken over.',
@@ -305,6 +306,15 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         await run('Not taken over:', id, async () => {
           const r = await actions.attach(id);
           return r.tookOver ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('stopBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'stop', 'Stop which bead?');
+      if (id) {
+        await run('Not stopped:', id, async () => {
+          const r = await actions.stop(id);
+          return r.stopped ? { ok: true } : { ok: false, message: r.message };
         });
       }
     }),

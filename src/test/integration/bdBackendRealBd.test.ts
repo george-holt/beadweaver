@@ -22,6 +22,9 @@ class NoopTerminals implements SessionTerminals {
   isLive() {
     return false;
   }
+  async stop() {
+    return { stopped: false, reason: 'no-session' as const, message: 'no-op' };
+  }
 }
 class NoopWorkspaces implements BeadWorkspaces {
   async ensure(id: string): Promise<BeadWorkspace> {
