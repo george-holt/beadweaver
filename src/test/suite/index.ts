@@ -4,6 +4,15 @@ import Mocha from 'mocha';
 import { TimingReporter } from './reporter';
 import { installProcessGuard } from './processGuard';
 
+// bw-auda.5: plain JS (not vscode-aware) so the same module appends the shared test-run log from every
+// tier/runner, including this vscode-hosted one. The extension host's own process.cwd() is not this repo
+// (VS Code's own install dir), so `cwd` is given explicitly, the same repo-root anchor `outFile` below uses.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const testLog = require('../../../scripts/test-log.js') as {
+  appendRun(entry: Record<string, unknown>, opts?: { cwd?: string }): void;
+};
+const REPO_ROOT = path.resolve(__dirname, '../../../');
+
 /**
  * Mocha defaults to 2 s, which the real-git suites (mergeGit, beadWorkspaces, verifyWorkspace,
  * mergeWatcher) exceed on a cold, loaded machine: bw-wxxb reproduced 7 timeouts under CPU load.
@@ -61,16 +70,44 @@ export async function run(): Promise<void> {
       }
     }
   }
-  await new Promise<void>((resolve, reject) => {
-    const runner = mocha.run((failures) => {
-      guard.restore();
-      if (failures > 0) reject(new Error(`${failures} tests failed.`));
-      else resolve();
+  const started = Date.now();
+  const counts = { passed: 0, failed: 0, skipped: 0 };
+  const failingTests: string[] = [];
+  let runFailure: unknown;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const runner = mocha.run((failures) => {
+        guard.restore();
+        if (failures > 0) reject(new Error(`${failures} tests failed.`));
+        else resolve();
+      });
+      runner.on('pass', () => counts.passed++);
+      runner.on('fail', (test: Mocha.Test) => {
+        counts.failed++;
+        failingTests.push(test.fullTitle());
+      });
+      runner.on('pending', () => counts.skipped++);
+      // Mocha sets suite.file on every suite but the root. Suites run one at a time, so the flag follows them.
+      const isIntegration = (file: string): boolean => path.resolve(file).startsWith(integrationRoot + path.sep) || file.endsWith('.real.test.js');
+      runner.on('suite', (suite) => {
+        if (suite.file) guard.setActive(!isIntegration(suite.file));
+      });
     });
-    // Mocha sets suite.file on every suite but the root. Suites run one at a time, so the flag follows them.
-    const isIntegration = (file: string): boolean => path.resolve(file).startsWith(integrationRoot + path.sep) || file.endsWith('.real.test.js');
-    runner.on('suite', (suite) => {
-      if (suite.file) guard.setActive(!isIntegration(suite.file));
-    });
-  });
+  } catch (e) {
+    runFailure = e;
+  } finally {
+    testLog.appendRun(
+      {
+        tier,
+        command: tier === 'all' ? 'npm run test:all' : tier === 'integration' ? 'node ./out/test/runTest.js --tier=integration' : 'npm test',
+        passed: counts.passed,
+        failed: counts.failed,
+        skipped: counts.skipped,
+        failingTests,
+        durationMs: Date.now() - started,
+      },
+      { cwd: REPO_ROOT },
+    );
+  }
+  if (runFailure) throw runFailure;
 }

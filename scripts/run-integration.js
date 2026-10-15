@@ -71,10 +71,11 @@ function run() {
       '--parallel',
       '--jobs', String(jobs),
       '--require', GUARD,
+      '--reporter', path.join(__dirname, 'mocha-run-log-reporter.js'),
       ...(process.env.BW_TEST_GREP ? ['--grep', process.env.BW_TEST_GREP] : []),
       ...files,
     ];
-    const r = spawnSync(process.execPath, args, { stdio: 'inherit', cwd: REPO_ROOT, env: sealed.nodeEnv });
+    const r = spawnSync(process.execPath, args, { stdio: 'inherit', cwd: REPO_ROOT, env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'integration', BW_RUN_LOG_COMMAND: 'npm run test:integration' } });
     status = r.status === null ? 1 : r.status;
   } finally {
     console.log(`integration tests: wall ${Date.now() - start}ms`);

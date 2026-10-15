@@ -447,6 +447,40 @@ Mocha prints a test only when it finishes, so a 20 s real-git test looked like a
 show where the run's time goes, so later speed-up beads can be measured against `timings.json` instead of guessed. The reporter swaps
 mocha's global `Base.consoleLog` for the run (to prefix elapsed seconds) and restores it on `end`.
 
+### The shared run log (bw-auda.5)
+
+Every tier appends one JSON line to `test-results/runs.jsonl` (gitignored) at the **main checkout's** `test-results/` directory -- not the
+invoking bead worktree's own (also gitignored) `test-results/` -- resolved from any worktree with `git rev-parse --path-format=absolute
+--git-common-dir` ([scripts/test-log.js](../scripts/test-log.js)'s `sharedLogFile()`), so a run from any bead worktree lands beside a run
+from `main` and beside every other bead's, in one file. Each line: `at`, `tier`, `command`, `commit`, `branch`, `bead` (parsed from
+`bead/<id>`, undefined off any other branch), `host`, `passed`, `failed`, `skipped`, `failingTests` (titles) and `durationMs`.
+
+Appended by:
+
+| Tier | Where |
+|---|---|
+| unit, unit+integration (`npm test`, `npm run test:all`) | [src/test/suite/index.ts](../src/test/suite/index.ts), from the mocha `Runner`'s own pass/fail/pending events -- not `TimingReporter`, which stays vscode-free and fake-clock-testable; a real shared-log append from inside its own unit test (`reporter.test.ts`) would pollute the real log every time that suite runs |
+| integration (`npm run test:integration`) | [scripts/mocha-run-log-reporter.js](../scripts/mocha-run-log-reporter.js), passed as plain-node mocha's `--reporter` (extends `Spec`, so console output is unchanged) |
+| script tests (`npm run test:scripts`) | [scripts/test-run-log-reporter.js](../scripts/test-run-log-reporter.js), a second `--test-reporter` alongside the built-in `spec` one. `node --test` drops its implicit default reporter once ANY `--test-reporter` is given, so `spec` must be named explicitly too; a custom reporter module must be a `file://` URL on Windows (a bare drive-letter path throws `ERR_UNSUPPORTED_ESM_URL_SCHEME`). Counts come from the run's own final `test:summary` event (the one with no `file`, i.e. every file combined), not from counting `test:pass` itself -- a skipped test also emits `test:pass`; `node:test` has no separate `test:skip` event |
+| kit tests (`npm run test:kit`) | a small self-contained block inside [kit/test/run-all.js](../kit/test/run-all.js) itself, not a `require` of `scripts/test-log.js` -- `kit/` is installed standalone into other repos (`.claude/kit/`, see `kit/POLICY.md` "Kit self-protection"), which have no `scripts/test-log.js` of their own; the same reasoning `scripts/kit/install.js` already gives for duplicating `kit-config.js`'s defaults rather than requiring the installed copy. Each `kit/test/test-*.js` file counts as one test, named by its filename |
+| clean-install harness (`npm run check:clean-install`) | the end of [scripts/clean-install/run.js](../scripts/clean-install/run.js)'s `main()`; each scenario+profile combination counts as one test |
+| end-to-end runs through `run-extest.js` (`npm run demo:capture`, `demo:verify-graph`, `demo:verify-show-bead`) | [scripts/demo/run-extest.js](../scripts/demo/run-extest.js); the whole extest run counts as one test, named by its `--label` |
+
+**Summarizer**: `npm run test:summary` ([scripts/test-summary.js](../scripts/test-summary.js)) reads the shared log and prints, per tier, run
+count, failure rate and median duration; the most frequently failing test titles; and flaky candidates -- a test that is in one run's
+`failingTests` and absent from another run's `failingTests`, both runs of the SAME commit (a different outcome with nothing about the code
+having changed; runs with no recorded commit cannot be compared this way). Tests: `node --test scripts/test-log.test.js`,
+`node --test scripts/test-summary.test.js`.
+
+#### Why
+
+"Where are our tests finding issues, and how much value do the integration and end-to-end tiers give" was not answerable (asked
+2026-10-12): `timings.json` is overwritten on every run and covers only the vscode-hosted tiers; every other runner printed to the console
+only, so a test that went red while a bead was being worked and was fixed there left no record anywhere, and bug beads record only escapes
+-- the most valuable catches (a test that caught a bug before it escaped) were invisible. The main checkout, not each bead worktree's own
+`test-results/`, was chosen as the shared location: every bead worktree already shares one git history with it (`--git-common-dir` finds it
+with no new coordination mechanism), and a worktree is deleted once its bead merges -- a log that lived only there would be deleted with it.
+
 # Manual test workspace
 
 Beadweaver needs a real folder with real beads to point the cockpit at while developing —

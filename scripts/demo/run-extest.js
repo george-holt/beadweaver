@@ -21,6 +21,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { getScreens, resolveScreenEnv, formatScreenList } = require('./screen-helper.js');
+const { appendRun } = require('../test-log.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
@@ -79,6 +80,7 @@ function main() {
   if (!label || !script || !settings) throw new Error('usage: run-extest.js --label <name> --script <file> --settings <file> [--scenario S] [--stage] [path] [--keep]');
   const args = parseRunArgs(argv);
 
+  const started = Date.now();
   return createDemoRun({ demo: args.demo, keep: args.keep, scenario, label }).then((run) => {
     try {
       if (stage) {
@@ -106,6 +108,11 @@ function main() {
         // extest packages the extension to <repo>/beadweaver-<version>.vsix by default: one shared file that concurrent runs overwrite mid-install.
         '--package_options', JSON.stringify({ packagePath: path.join(path.dirname(run.storage), 'beadweaver.vsix').replace(/\\/g, '/') }),
       ], { ...process.env, BW_DEMO_PATH: run.demo, BW_DEMO_STORAGE: run.storage, ...resolveScreenEnv(), ...(args.out ? { BW_DEMO_OUT: args.out } : {}) });
+      // bw-auda.5: one line per run, the whole extest run as a single pass/fail test named by --label.
+      appendRun({ tier: 'e2e', command: label, passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: Date.now() - started }, { cwd: ROOT });
+    } catch (e) {
+      appendRun({ tier: 'e2e', command: label, passed: 0, failed: 1, skipped: 0, failingTests: [`${label}: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
+      throw e;
     } finally {
       run.cleanup();
     }

@@ -18,7 +18,9 @@ function fixture(name, contents) {
 }
 
 function runWith(files, jobs) {
-  const env = { ...process.env, BW_INTEGRATION_FILES: files.join(','), BW_INTEGRATION_JOBS: String(jobs) };
+  // BW_TEST_LOG_DISABLE: these fixture files are not a real run of this repo's integration suite, so
+  // the RunLogReporter this script wires up must not append them to the shared test-run log.
+  const env = { ...process.env, BW_INTEGRATION_FILES: files.join(','), BW_INTEGRATION_JOBS: String(jobs), BW_TEST_LOG_DISABLE: '1' };
   return spawnSync(process.execPath, [SCRIPT], { env, encoding: 'utf8' });
 }
 

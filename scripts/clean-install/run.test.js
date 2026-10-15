@@ -13,7 +13,9 @@ test('run.js exits non-zero before launching anything when the demo carries a se
     fs.mkdirSync(path.join(demo, '.vscode'));
     const file = path.join(demo, '.vscode', 'settings.json');
     fs.writeFileSync(file, '{ "beadweaver.lite.sessionCommand": "node sleeper.js" }');
-    const r = spawnSync(process.execPath, [path.join(__dirname, 'run.js'), '--demo', demo, '--no-compile'], { encoding: 'utf8' });
+    // BW_TEST_LOG_DISABLE: this deliberately-failing fixture run is not a real clean-install run, so
+    // it must not append a bogus entry to the shared test-run log.
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'run.js'), '--demo', demo, '--no-compile'], { encoding: 'utf8', env: { ...process.env, BW_TEST_LOG_DISABLE: '1' } });
     assert.notStrictEqual(r.status, 0);
     assert.ok(r.stderr.includes(file), r.stderr);
     assert.ok(!/not signed in|claude/i.test(r.stderr.replace(file, '')), 'failed on something other than the preflight: ' + r.stderr);

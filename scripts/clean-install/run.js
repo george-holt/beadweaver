@@ -27,8 +27,10 @@ const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { acquire, lockPath } = require('../demo-lock.js');
 const { installKit, mergeHooks } = require('../kit/install.js');
 const { createDemoWorkspace } = require('../demo-workspace.js');
+const { appendRun } = require('../test-log.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
+const mainStart = Date.now(); // bw-auda.5: shared run log needs this run's own wall time, success or failure
 const fwd = (p) => p.replace(/\\/g, '/');
 const BEAD = 'demo-shout';
 const KIT_DIR = path.join(ROOT, 'kit');
@@ -311,10 +313,26 @@ async function main() {
   }
   console.log(`\nEvent streams: ${args.out}`);
   console.log(failed ? 'RESULT: FAIL' : 'RESULT: PASS');
+  appendRun(
+    {
+      tier: 'clean-install',
+      command: 'npm run check:clean-install',
+      passed: results.filter((r) => r.mismatches.length === 0).length,
+      failed: results.filter((r) => r.mismatches.length > 0).length,
+      skipped: 0,
+      failingTests: results.filter((r) => r.mismatches.length > 0).map((r) => `${r.scenario.id} ${r.profile}`),
+      durationMs: Date.now() - mainStart,
+    },
+    { cwd: ROOT },
+  );
   process.exit(failed ? 1 : 0);
 }
 
 main().catch((err) => {
   console.error('Clean-install check failed to run:', err.message);
+  appendRun(
+    { tier: 'clean-install', command: 'npm run check:clean-install', passed: 0, failed: 1, skipped: 0, failingTests: [`harness failed to start: ${err.message}`], durationMs: Date.now() - mainStart },
+    { cwd: ROOT },
+  );
   process.exit(2);
 });
