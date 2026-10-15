@@ -59,5 +59,6 @@ export const shellProcessRunner: ProcessRunner = {
       finish();
     });
     child.on('close', (code) => finish(code));
+    return { kill: () => void child.kill() };
   },
 };

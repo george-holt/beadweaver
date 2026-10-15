@@ -174,9 +174,11 @@ suite('SessionRegistry', () => {
 
 /** A background-process port whose processes exit when the test says so. */
 class FakeRunner implements ProcessRunner {
-  readonly spawned: { command: string; cwd: string; log?: string; exit: (code?: number) => void }[] = [];
+  readonly spawned: { command: string; cwd: string; log?: string; exit: (code?: number) => void; killed: boolean }[] = [];
   spawn(command: string, cwd: string, onExit: (code?: number) => void, log?: string) {
-    this.spawned.push({ command, cwd, log, exit: onExit });
+    const rec = { command, cwd, log, exit: onExit, killed: false };
+    this.spawned.push(rec);
+    return { kill: () => (rec.killed = true) };
   }
 }
 
@@ -248,6 +250,95 @@ suite('SessionRegistry background processes (bw-rdcs.2)', () => {
     const { r } = makeBg();
     r.startProcess('bw-a', 'c', '/wt');
     assert.strictEqual(r.focus('bw-a'), false);
+  });
+
+  test('stop (bw-smgt.4) kills a background session and reports it ended at once, with no further end on the later exit', () => {
+    const { runner, ended, r } = makeBg();
+    r.startProcess('bw-a', 'c', '/wt');
+    return r.stop('bw-a').then((result) => {
+      assert.deepStrictEqual(result, { stopped: true });
+      assert.strictEqual(runner.spawned[0].killed, true);
+      assert.deepStrictEqual(ended, ['bw-a']);
+      assert.strictEqual(r.isLive('bw-a'), false);
+      runner.spawned[0].exit(1); // the real kill's exit arrives later; must not report a second end
+      assert.deepStrictEqual(ended, ['bw-a']);
+    });
+  });
+
+  test('attach (bw-smgt.4) refuses a background session as not-attachable: no terminal to bring forward', async () => {
+    const { r } = makeBg();
+    r.startProcess('bw-a', 'c', '/wt');
+    assert.deepStrictEqual(await r.attach('bw-a'), {
+      attached: false,
+      reason: 'not-attachable',
+      message: "bw-a's session is running in the background, with no terminal to bring to the front",
+    });
+  });
+
+  test('message (bw-smgt.4) refuses a background session as not-interactive: no stdin channel to type into', async () => {
+    const { r } = makeBg();
+    r.startProcess('bw-a', 'c', '/wt');
+    assert.deepStrictEqual(await r.message('bw-a', 'hi'), {
+      sent: false,
+      reason: 'not-interactive',
+      message: "bw-a's session is running in the background, with no terminal to type into",
+    });
+  });
+
+  test('list (bw-smgt.4) reports a background session as not attachable', async () => {
+    const { r } = makeBg();
+    r.startProcess('bw-a', 'c', '/wt');
+    assert.deepStrictEqual(await r.list(), [{ beadId: 'bw-a', attachable: false }]);
+  });
+});
+
+suite('SessionRegistry session control (bw-smgt.4): terminal sessions', () => {
+  test('list reports a terminal session as attachable', async () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    r.open('bw-a', 'claude x');
+    assert.deepStrictEqual(await r.list(), [{ beadId: 'bw-a', attachable: true }]);
+  });
+
+  test('attach focuses the terminal, same as focus', async () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    r.open('bw-a', 'claude x'); // open() itself shows the terminal once
+    assert.deepStrictEqual(await r.attach('bw-a'), { attached: true });
+    assert.strictEqual(w.terminals[0].shown, 2);
+  });
+
+  test('attach refuses an unknown bead as no-session', async () => {
+    const { r } = make(new FakeWindow());
+    assert.deepStrictEqual(await r.attach('bw-none'), { attached: false, reason: 'no-session', message: 'bw-none has no live session to attach to' });
+  });
+
+  test('message types the text into the live terminal', async () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    r.open('bw-a', 'claude x');
+    assert.deepStrictEqual(await r.message('bw-a', 'hello'), { sent: true });
+    assert.deepStrictEqual(w.terminals[0].sent, ['claude x', 'hello']);
+  });
+
+  test('message refuses an unknown bead as no-session', async () => {
+    const { r } = make(new FakeWindow());
+    assert.deepStrictEqual(await r.message('bw-none', 'hi'), { sent: false, reason: 'no-session', message: 'bw-none has no live session to message' });
+  });
+
+  test('stop disposes the terminal, ends the session once, and drops it from list', async () => {
+    const w = new FakeWindow();
+    const { r, ended } = make(w);
+    r.open('bw-a', 'claude x');
+    assert.deepStrictEqual(await r.stop('bw-a'), { stopped: true });
+    assert.strictEqual(w.terminals[0].disposed, 1);
+    assert.deepStrictEqual(ended, ['bw-a']);
+    assert.deepStrictEqual(await r.list(), []);
+  });
+
+  test('stop refuses a bead with no live session', async () => {
+    const { r } = make(new FakeWindow());
+    assert.deepStrictEqual(await r.stop('bw-none'), { stopped: false, reason: 'no-session', message: 'bw-none has no live session to stop' });
   });
 });
 

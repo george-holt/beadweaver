@@ -114,6 +114,27 @@ new session's id would not match `dispatch_session`, and the global claim guard 
 bead's worktree as "owns no Bead" (bw-qwbh). The previous `dispatch_session` is replaced, so only the latest session
 is resumable. If the id cannot be recorded, nothing starts.
 
+## Session control: list, attach, stop, message (bw-smgt.4)
+
+*(Built: [backend/types.ts](../../src/backend/types.ts) `SessionControl`, implemented by
+[sessions.ts](../../src/dispatch/sessions.ts) `SessionRegistry`.)* The mechanism underneath the
+ownership verbs below and the cockpit's *Attach*: four verbs on a bead's live session, in a shape
+every backend can offer regardless of how it runs sessions. Lite implements them with its own
+terminals and background processes; a Gas City backend would offer the same four over its own
+session endpoints later (`stop`, `messages` — [gas-city-bridge.md](gas-city-bridge.md#2-status-one-writer-per-field)).
+Deliberately not part of `IssueBackend`: a session belongs to whichever backend is running it, not
+to the bead store.
+
+| Verb | Does | Refusals |
+|---|---|---|
+| `list` | Every bead with a session live right now, each flagged `attachable` (has a terminal) or not (headless/background). | — |
+| `attach` | Brings the bead's session to the front for the human to use directly (Lite: focuses its terminal). | `no-session` (nothing live), `not-attachable` (live, but headless — no terminal to bring forward) |
+| `stop` | Soft-cancels the session — disposes its terminal or kills its background process — without touching any bead field, same as Gas City's `stop` ("leaves the session... untouched", gas-city-bridge.md). Reports the session ended at once rather than waiting on the close/exit callback. | `no-session` |
+| `message` | Sends text into the bead's live session, the same channel a human typing into it would use (Lite: terminal `sendText`). | `no-session`, `not-interactive` (live, but headless — no stdin channel) |
+
+`stop` and `message` are the mechanism, not a cockpit verb by themselves: the human-facing *Stop*
+verb (bw-vbvr) is built on top of `stop`, same as *Attach* above is built on `attach`/`focus`.
+
 ## Ownership verbs: Take over, Hand back to system, Set aside… (bw-rdcs.9)
 
 *(Built: [launcher.ts](../../src/dispatch/launcher.ts) `takeover`, [actions.ts](../../src/dispatch/actions.ts)

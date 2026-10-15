@@ -6,6 +6,7 @@
  */
 
 import * as path from 'path';
+import { AttachResult, MessageResult, SessionControl, SessionInfo, StopResult } from '../backend/types';
 
 /** How a background session's process ended (bw-rdcs.18): its exit status and the file its output was saved to. Absent for a terminal end. */
 export interface SessionExit {
@@ -47,7 +48,11 @@ export interface TerminalWindow<T extends SessionTerminal = SessionTerminal> {
  * (undefined when the process never started or was killed by a signal). With `logFile` its stdout and stderr are saved there (bw-rdcs.18).
  */
 export interface ProcessRunner {
-  spawn(command: string, cwd: string, onExit: (code?: number) => void, logFile?: string): void;
+  /**
+   * The optional returned controller lets `stop` (bw-smgt.4) end the process early; a runner that
+   * cannot kill its own process (e.g. a minimal test double) returns none.
+   */
+  spawn(command: string, cwd: string, onExit: (code?: number) => void, logFile?: string): { kill(): void } | void;
 }
 
 const PREFIX = 'bead ';
@@ -61,10 +66,12 @@ export function beadIdOfTerminalName(name: string): string | undefined {
   return id !== '' && !/\s/.test(id) ? id : undefined;
 }
 
-export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
+export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implements SessionControl {
   private readonly byBead = new Map<string, T>();
   /** Beads with a background session (bw-rdcs.2), by start token: an exit from a superseded process is ignored. */
   private readonly processes = new Map<string, number>();
+  /** The current background process's own kill controller, if its runner offered one (bw-smgt.4 `stop`); replaced on each `startProcess`. */
+  private readonly processKillers = new Map<string, { kill(): void }>();
   private starts = 0;
   /** How long after `/exit` a handed-off terminal is left to wind down before it is disposed (bw-zfkb.3). */
   closeGraceMs = 5000;
@@ -156,7 +163,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     this.processes.set(beadId, token);
     this.ended.delete(beadId);
     const log = this.logDir === undefined ? undefined : path.join(this.logDir, `${beadId}.log`);
-    this.runner.spawn(
+    const handle = this.runner.spawn(
       command,
       cwd,
       (code) => {
@@ -166,6 +173,11 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
       },
       log,
     );
+    if (handle) {
+      this.processKillers.set(beadId, handle);
+    } else {
+      this.processKillers.delete(beadId);
+    }
     this.changed();
   }
 
@@ -195,6 +207,53 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
     const terminal = this.byBead.get(beadId);
     terminal?.show();
     return terminal !== undefined;
+  }
+
+  /** `SessionControl.list` (bw-smgt.4): every live session, attachable (has a terminal) or not. */
+  async list(): Promise<SessionInfo[]> {
+    return this.liveSessions().map((beadId) => ({ beadId, attachable: this.byBead.has(beadId) }));
+  }
+
+  /** `SessionControl.attach` (bw-smgt.4): focuses a registered terminal, same as `focus`, wrapped with a reason when there is nothing to bring forward. */
+  async attach(beadId: string): Promise<AttachResult> {
+    if (this.focus(beadId)) {
+      return { attached: true };
+    }
+    if (this.processes.has(beadId) && !this.ended.has(beadId)) {
+      return { attached: false, reason: 'not-attachable', message: `${beadId}'s session is running in the background, with no terminal to bring to the front` };
+    }
+    return { attached: false, reason: 'no-session', message: `${beadId} has no live session to attach to` };
+  }
+
+  /**
+   * `SessionControl.stop` (bw-smgt.4): soft-cancel the bead's live session -- disposes its terminal
+   * or kills its background process -- without touching any bead field. Reports the session ended
+   * itself rather than waiting on the close/exit callback, so the caller sees it at once; that
+   * callback, when it does arrive, is a no-op (`end` is idempotent).
+   */
+  async stop(beadId: string): Promise<StopResult> {
+    if (!this.isLive(beadId)) {
+      return { stopped: false, reason: 'no-session', message: `${beadId} has no live session to stop` };
+    }
+    const terminal = this.byBead.get(beadId);
+    const killer = this.processKillers.get(beadId);
+    this.end(beadId);
+    terminal?.dispose();
+    killer?.kill();
+    return { stopped: true };
+  }
+
+  /** `SessionControl.message` (bw-smgt.4): types `text` into the bead's live terminal; a background session has no stdin channel to use. */
+  async message(beadId: string, text: string): Promise<MessageResult> {
+    const terminal = this.byBead.get(beadId);
+    if (terminal !== undefined && !this.ended.has(beadId)) {
+      terminal.sendText(text);
+      return { sent: true };
+    }
+    if (this.processes.has(beadId) && !this.ended.has(beadId)) {
+      return { sent: false, reason: 'not-interactive', message: `${beadId}'s session is running in the background, with no terminal to type into` };
+    }
+    return { sent: false, reason: 'no-session', message: `${beadId} has no live session to message` };
   }
 
   /** Ids whose session has a terminal and has not ended. */
@@ -236,6 +295,7 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
   private end(beadId: string, exit?: SessionExit): void {
     if (!this.ended.has(beadId)) {
       this.ended.add(beadId);
+      this.processKillers.delete(beadId);
       this.endedListeners.forEach((cb) => cb(beadId, exit));
       this.changed();
     }

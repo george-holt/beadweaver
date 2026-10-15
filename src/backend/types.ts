@@ -155,6 +155,37 @@ export interface InteractionResponse {
   action: string;
 }
 
+/** One session a backend is currently running for a bead (bw-smgt.4). */
+export interface SessionInfo {
+  beadId: string;
+  /** Whether `attach`/`message` have anything to reach: false for a headless/background session with no terminal. */
+  attachable: boolean;
+}
+
+export type AttachResult = { attached: true } | { attached: false; reason: 'no-session' | 'not-attachable'; message: string };
+export type StopResult = { stopped: true } | { stopped: false; reason: 'no-session'; message: string };
+export type MessageResult = { sent: true } | { sent: false; reason: 'no-session' | 'not-interactive'; message: string };
+
+/**
+ * Session control (bw-smgt.4): the verbs a view needs on a bead's live session, in a shape every
+ * backend can offer regardless of how it runs sessions. Lite runs its own terminals and background
+ * processes (`SessionRegistry`, dispatch/sessions.ts, the only implementation today); a Gas City
+ * backend would offer the same four verbs over its own session endpoints later (`stop`, `messages`
+ * -- docs/design/gas-city-bridge.md section 2). Kept apart from `IssueBackend`: a session belongs to
+ * whichever backend is running it, not to the bead store, and Gas City's bridge already keeps those
+ * two concerns on different sides (the bridge writes `U`'s bead fields; the city runs the session).
+ */
+export interface SessionControl {
+  /** Every bead with a session live right now. */
+  list(): Promise<SessionInfo[]>;
+  /** Bring the bead's session to the front for the human to use directly. Refuses a bead with no live session (`no-session`) or a live session with no terminal to bring forward (`not-attachable`). */
+  attach(beadId: string): Promise<AttachResult>;
+  /** Soft-cancel: end the bead's session without touching the bead's own fields (gas-city-bridge.md: "stop leaves the session... untouched"). Refuses a bead with no live session. */
+  stop(beadId: string): Promise<StopResult>;
+  /** Send text into the bead's live session, the same channel a human typing into it would use. Refuses a bead with no live session (`no-session`) or a live session with no terminal to type into (`not-interactive`). */
+  message(beadId: string, text: string): Promise<MessageResult>;
+}
+
 export type BackendErrorKind =
   | 'bd-missing'
   | 'no-workspace'
