@@ -59,6 +59,13 @@ export function queueNodes(model: DispatchModel): BeadNode[] {
   });
 }
 
+/**
+ * `.shown` (bw-mzcx) on a row Connect is offered on, while the bead's own session is already running in a terminal or a
+ * VS Code Claude window: `beadweaver.connectBead`'s `enablement` reads it to gray Connect out. A tree row can tell a menu
+ * nothing but its contextValue, so the flag lives there; every other `when` clause on these rows accepts it.
+ */
+export const shownSuffix = (i: DispatchItem, connectOffered: boolean): string => (connectOffered && i.sessionShown ? '.shown' : '');
+
 /** Held beads and beads in progress outside the dispatcher, each with its state. */
 export function sessionNodes(model: DispatchModel): BeadNode[] {
   const order = (s: DispatchState): number => SESSION_STATES.indexOf(s as SessionState);
@@ -77,7 +84,7 @@ export function sessionNodes(model: DispatchModel): BeadNode[] {
         label: `${i.id} ${i.title}`,
         description: `${p.label}${manualNote}${i.stale ? ' · stale' : ''}`,
         tooltip: tooltip(i),
-        contextValue: i.terminal ? `session.${i.state}-terminal` : manual ? 'session.yours-manual' : `session.${i.state}`,
+        contextValue: `${i.terminal ? `session.${i.state}-terminal` : manual ? 'session.yours-manual' : `session.${i.state}`}${shownSuffix(i, CONNECT_STATES.includes(i.state))}`,
         icon: p.icon,
         color: p.color,
       };

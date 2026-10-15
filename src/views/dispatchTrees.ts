@@ -204,7 +204,9 @@ export class NeedsYouTreeProvider implements vscode.TreeDataProvider<NeedsYouTre
       return item;
     }
     const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
-    item.id = 'ask' in node ? node.treeId : `${node.contextValue}:${node.id}`;
+    // The `.shown` suffix (bw-mzcx) flips with the session, not the row's identity: stripped here so a row's tree
+    // item id, and the selection/expansion VS Code tracks by it, survive Connect going disabled and re-enabled.
+    item.id = 'ask' in node ? node.treeId : `${node.contextValue.replace(/\.shown$/, '')}:${node.id}`;
     item.description = node.description;
     item.tooltip = node.tooltip;
     item.contextValue = node.contextValue;

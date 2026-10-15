@@ -45,6 +45,17 @@ suite('needsYouNodes', () => {
     assert.strictEqual(groups.length, kinds.size);
   });
 
+  test('bw-mzcx: a row Connect is offered on gains a .shown suffix while its session is shown; every other row keeps its value', () => {
+    const connectRows = ['session-lost', 'ended-no-handoff', 'stalled', 'failed', 'needs-input', 'awaiting-merge'];
+    const issues = syntheticIssues();
+    const values = (m: ReturnType<typeof model>) =>
+      needsYouNodes(m).flatMap((g) => (g.kind === 'group' ? g.children.map((c) => [g.needsYouKind, c.id, c.contextValue] as const) : []));
+    const plain = values(model());
+    const shown = values(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, sessionShown: new Set(issues.map((i) => i.id)) }, PREFS));
+    assert.ok(plain.some(([kind]) => connectRows.includes(kind!)) && plain.some(([kind]) => !connectRows.includes(kind!)), 'the fixture has both kinds of row');
+    assert.deepStrictEqual(shown, plain.map(([kind, id, v]) => [kind, id, connectRows.includes(kind!) ? `${v}.shown` : v]));
+  });
+
   test('a needs-input child offers Answer; other kinds do not', () => {
     const groups = needsYouNodes(model()).filter((n) => n.kind === 'group');
     for (const g of groups) {

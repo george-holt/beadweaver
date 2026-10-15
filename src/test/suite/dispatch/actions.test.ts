@@ -36,8 +36,8 @@ class FakeLauncher {
     this.calls.push(`connect ${id}`);
     return { connected: true };
   }
-  async takeover(id: string): Promise<TakeoverResult> {
-    this.calls.push(`takeover ${id}`);
+  async takeover(id: string, opts?: { connect?: boolean }): Promise<TakeoverResult> {
+    this.calls.push(opts?.connect === false ? `takeover ${id} (no connect)` : `takeover ${id}`);
     return { tookOver: true };
   }
 }
@@ -671,6 +671,24 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(await actions.connect('bw-f'), { connected: true });
     assert.deepStrictEqual(launcher.calls, ['connect bw-f']);
     assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('bw-mzcx connect refuses a bead whose session is already shown, opening nothing and writing nothing', async () => {
+    const { launcher, backend, actions, model: m } = make();
+    const item = m.items.find((i) => i.id === 'bw-fail')!;
+    item.sessionShown = true;
+    const r = await actions.connect('bw-fail');
+    assert.ok(!r.connected && r.reason === 'session-shown', JSON.stringify(r));
+    assert.match(r.message, /already open/);
+    assert.deepStrictEqual(launcher.calls, []);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('bw-mzcx attach on a bead whose session is already shown takes over without opening a Connect terminal', async () => {
+    const { launcher, actions, model: m } = make();
+    m.items.find((i) => i.id === 'bw-fail')!.sessionShown = true;
+    await actions.attach('bw-fail');
+    assert.deepStrictEqual(launcher.calls, ['takeover bw-fail (no connect)']);
   });
 
   test('bw-rdcs.8 question: the session question for needs-input, the verify failure for failed', async () => {

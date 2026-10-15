@@ -106,6 +106,7 @@ export class DispatchStore {
         liveSessions,
         workingSessions: files.working,
         terminalSessions: new Set(this.sessions.terminalSessions?.() ?? []),
+        sessionShown: files.shown,
         stalledIds: this.stalledIds(),
         reconcileOffers: this.reconcileOffers(),
         capacity: this.capacity(),

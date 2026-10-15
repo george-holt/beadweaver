@@ -81,6 +81,8 @@ export interface DispatchSnapshot {
   workingSessions?: ReadonlySet<string>;
   /** Ids with a registered `bead ‹id›` terminal that has not ended (bw-zfkb.5): Attach is offered only to these. Absent means none. */
   terminalSessions?: ReadonlySet<string>;
+  /** Ids whose own `dispatch_session` is running in some terminal or VS Code Claude window (bw-mzcx): Connect is disabled for these. Absent means none. */
+  sessionShown?: ReadonlySet<string>;
   /** The StallMonitor's answer: `dispatch-running` beads with no worktree change or bead update within the stall window. Absent means none. */
   stalledIds?: ReadonlySet<string>;
   /**
@@ -253,6 +255,8 @@ export interface DispatchItem {
   working: boolean;
   /** In session with a registered session terminal, so Attach (take over) has something to focus (bw-zfkb.5). Only ever true for `in-session`. */
   terminal: boolean;
+  /** Its own `dispatch_session` is already running in a terminal or a VS Code Claude window (bw-mzcx), so Connect is disabled. */
+  sessionShown: boolean;
   /** Where the dispatcher saved the output of the bead's last background session (`dispatch_session_log`, bw-rdcs.18); unset when none was saved. */
   sessionLog?: string;
   /** The full-output log of the verify run that failed this bead (`verify.logPath`, bw-fgum); unset when the failure recorded none. */
@@ -512,6 +516,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       depth: g.depth,
       ...(why !== undefined ? { why } : {}),
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
+      sessionShown: snapshot.sessionShown?.has(i.id) ?? false,
       working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
       ...(session !== undefined ? { session } : {}),
       hasDispatchSession,

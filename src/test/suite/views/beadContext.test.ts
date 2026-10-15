@@ -2,10 +2,10 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { STATES } from '../../../dispatch/model/dispatch';
-import { BEAD_MENU, VERB_TABLE, beadContext, contextAttr, menuFor } from '../../../views/beadContext';
+import { BEAD_MENU, VERB_TABLE, beadContext, bindSessionShown, contextAttr, menuFor } from '../../../views/beadContext';
 import { idOf } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
-import { sessionNodes } from '../../../views/dispatchTreeModel';
+import { CONNECT_STATES, sessionNodes } from '../../../views/dispatchTreeModel';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import type { DispatchItem } from '../../../dispatch/model/dispatch';
 
@@ -364,6 +364,55 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
   });
 });
 
+suite('package.json: Connect is grayed out, not hidden, while its session is shown (bw-mzcx)', () => {
+  const entries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
+  const holds = (when: string, view: string, viewItem: string): boolean => {
+    const expr = when
+      .replace(/viewItem (==|!=) ([\w.-]+)/g, (_m, op: string, v: string) => String((op === '==') === (viewItem === v)))
+      .replace(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => String(new RegExp(re).test(viewItem)))
+      .replace(/\bview == ([\w.]+)/g, (_m, v: string) => String(v === view));
+    assert.ok(/^[\s()&|truefals!]+$/.test(expr), `unevaluated atoms left in: ${expr}`);
+    return Function(`return (${expr})`)() as boolean;
+  };
+  /** Every row value `shownSuffix` can put `.shown` on: a Sessions row in a Connect state, and each Needs You row Connect is on. */
+  const SHOWN_ROWS: [string, string][] = [
+    ...CONNECT_STATES.map((s): [string, string] => ['beadweaver.sessions', `session.${s}`]),
+    ...['session-lost', 'ended-no-handoff', 'ended-no-handoff-retrying', 'stalled', 'failed', 'needs-input', 'awaiting-merge'].map((k): [string, string] => ['beadweaver.needsYou', `needsyou.${k}`]),
+  ];
+  const connect = (manifest.contributes.commands as { command: string; enablement?: string }[]).find((c) => c.command === 'beadweaver.connectBead')!;
+  /** The enablement for a context: `viewItem` (a tree row), `id` (a webview bead), and the ids the extension lists in `beadweaver.sessionShown`. */
+  const enabled = (ctx: { viewItem?: string; webviewSection?: string; id?: string }, shownIds: string[] = []): boolean => {
+    const expr = connect
+      .enablement!.replace(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => String(ctx.viewItem !== undefined && new RegExp(re).test(ctx.viewItem)))
+      .replace(/webviewSection == '(\w+)'/g, (_m, v: string) => String(ctx.webviewSection === v))
+      .replace(/\bid in beadweaver\.sessionShown\b/g, () => String(ctx.id !== undefined && shownIds.includes(ctx.id)));
+    assert.ok(/^[\s()&|truefals!]+$/.test(expr), `unevaluated atoms left in: ${expr}`);
+    return Function(`return (${expr})`)() as boolean;
+  };
+
+  test('every tree menu item, Connect included, is offered on a .shown row exactly as on the plain row', () => {
+    for (const [view, row] of SHOWN_ROWS) {
+      for (const e of entries) {
+        assert.strictEqual(holds(e.when, view, `${row}.shown`), holds(e.when, view, row), `${e.command} on ${view} ${row}.shown: ${e.when}`);
+      }
+      assert.ok(entries.some((e) => e.command === 'beadweaver.connectBead' && holds(e.when, view, `${row}.shown`)), `Connect still listed on ${row}.shown`);
+    }
+  });
+
+  test('a tree row: Connect is disabled on .shown, enabled on the plain row', () => {
+    for (const [, row] of SHOWN_ROWS) {
+      assert.strictEqual(enabled({ viewItem: row }), true, row);
+      assert.strictEqual(enabled({ viewItem: `${row}.shown` }), false, `${row}.shown`);
+    }
+  });
+
+  test('a webview bead: Connect is disabled when its id is in beadweaver.sessionShown, enabled otherwise and in the palette', () => {
+    assert.strictEqual(enabled({ webviewSection: 'bead', id: 'bw-a' }, ['bw-a']), false);
+    assert.strictEqual(enabled({ webviewSection: 'bead', id: 'bw-b' }, ['bw-a']), true);
+    assert.strictEqual(enabled({}, ['bw-a']), true, 'the command palette has neither key');
+  });
+});
+
 suite('package.json: Take over, Hand back to system and Set aside… in the trees (bw-rdcs.9)', () => {
   const entries: { command: string; when: string; group?: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
   const holds = (when: string, view: string, viewItem: string): boolean => {
@@ -548,5 +597,23 @@ suite('Take over and Attach for an In-session bead with a session terminal (bw-z
     assert.ok(on('beadweaver.viewOutputBead', 'session.in-session-terminal'));
     assert.ok(!on('beadweaver.setAsideBead', 'session.in-session-terminal'));
     assert.ok(!on('beadweaver.connectBead', 'session.in-session-terminal'));
+  });
+});
+
+suite('bindSessionShown (bw-mzcx): the webview menus read beadweaver.sessionShown', () => {
+  test('sets the key to the shown bead ids now and on every model change, and to none with no model', () => {
+    const calls: [string, unknown][] = [];
+    const listeners: (() => void)[] = [];
+    const store: { model: { items: Pick<DispatchItem, 'id' | 'sessionShown'>[] } | undefined; onDidChange(cb: () => void): void } = {
+      model: { items: [{ id: 'bw-a', sessionShown: true }, { id: 'bw-b', sessionShown: false }] },
+      onDidChange: (cb) => void listeners.push(cb),
+    };
+    bindSessionShown(store, (key, value) => void calls.push([key, value]));
+    assert.deepStrictEqual(calls, [['beadweaver.sessionShown', ['bw-a']]]);
+    store.model = { items: [{ id: 'bw-a', sessionShown: false }, { id: 'bw-b', sessionShown: true }] };
+    listeners.forEach((cb) => cb());
+    store.model = undefined;
+    listeners.forEach((cb) => cb());
+    assert.deepStrictEqual(calls.slice(1), [['beadweaver.sessionShown', ['bw-b']], ['beadweaver.sessionShown', []]]);
   });
 });

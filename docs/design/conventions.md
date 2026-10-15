@@ -572,7 +572,7 @@ dispatch bar, Needs You; each is offered in the states below, enforced by `BEAD_
 | *Input needed…* (`answerQuestion`) | Needs input, Failed | Shows the session's whole `question` (or the verify failure) in an editor tab with a multi-line answer box (bw-wubr, `textAnswerPanel.ts`; a blank answer is refused, closing the tab sends nothing), takes the answer, resumes the recorded session with it; the bead goes to `dispatch-running`. The answer is appended to the notes (read back). |
 | *Send back…* (`sendBackBead`) | Ready to merge | Takes new instructions (the same kind of editor tab, bw-wubr) and resumes the session with them; the bead goes `dispatch-needs-merge` → `dispatch-running`, so verify runs again when the session exits. Instructions are noted too. |
 | *View output* (`viewOutputBead`) | In session, Session lost, Retrying (needs a `dispatch_session`) | Opens a read-only virtual document of the session transcript `<claude config dir>/projects/<worktree path, non-alphanumerics as `-`>/<dispatch_session>.jsonl`, one line per event (time, tool, its command or file, a short result, assistant text). It follows the file while the session runs, shows `waiting on <tool>` for a tool call with no result yet and `no activity for N min` after 5 quiet minutes. Starts no process and opens no terminal; changes nothing (bw-eekp). |
-| *Connect…* (`connectBead`) | Session lost, Needs input, Failed, Ready to merge, Retrying | Opens `claude --resume <dispatch_session>` in a visible terminal in the worktree, or, if that bead already has a Connect terminal open, focuses it instead and opens nothing new (bw-kpdn; `SessionRegistry.connectByBead`/`focusConnect`). Changes **no** label or status and is not a session: closing that terminal triggers no push or verify. **Refused while a live session is attributed to the bead** (a second process on the same transcript interleaves two conversations); the refusal names *View output*. Available once the session has ended (bw-eekp), so In session never carries it (bw-jnxr). |
+| *Connect…* (`connectBead`) | Session lost, Needs input, Failed, Ready to merge, Retrying | Opens `claude --resume <dispatch_session>` in a visible terminal in the worktree. Changes **no** label or status and is not a session: closing that terminal triggers no push or verify. **Refused while a live session is attributed to the bead** (a second process on the same transcript interleaves two conversations); the refusal names *View output*. **Disabled (grayed out, not hidden) while the bead's own `dispatch_session` is already running somewhere** — a terminal, a VS Code Claude window, anywhere Claude Code's own `~/.claude/sessions/<pid>.json` files say it is (bw-mzcx; `attributeSessions`' `shown` set, `DispatchItem.sessionShown`): the menus read it via `shownSuffix`'s `.shown` contextValue suffix (trees) and the `beadweaver.sessionShown` global context key (`bindSessionShown`, webview `enablement`); `Actions.connect` refuses it too, for the inspector button and the command palette, which have no `enablement` to read. Available once the session has ended (bw-eekp), so In session never carries it (bw-jnxr). |
 
 **Why a terminal, not a Claude Code editor tab (bw-nekn).** A static read of the Claude Code 2.1.296 extension bundle
 found its editor tab and session list are scoped to the workspace's *first* folder, not the bead's worktree
@@ -582,13 +582,15 @@ would open a blank conversation instead — and even if it resumed, the tab woul
 without the launcher's permission flags. Won't do, for now; revisit if Claude Code's session list gains an
 `includeWorktrees` option or its open command takes a cwd.
 
-**Dedup is scoped to terminals Beadweaver itself created (bw-kpdn).** `focusConnect` only knows about the
-`connect <id>` terminal `SessionRegistry.connect` created and tracked, by VS Code terminal handle; a session the
-human instead resumed by hand in some other terminal, or (per bw-nekn above) in a Claude Code editor tab or panel,
-has no handle Beadweaver holds, so there is nothing to detect or focus — Connect opens its own terminal regardless.
-This is the same limitation bw-nekn already found and accepted for the editor-tab case, now stated for terminals
-and panels generally; it does not meet the decision-record test on its own (no new rule, no new reason not already
-on record) so it is noted here rather than filed as a second entry.
+**Detection reads Claude Code's own session files, not a Beadweaver-held handle (bw-mzcx, superseding bw-kpdn's
+`SessionRegistry.connectByBead`/`focusConnect`).** bw-kpdn's first attempt only knew about the `connect <id>`
+terminal `SessionRegistry.connect` itself had created — a session the human resumed by hand in some other terminal,
+or in a Claude Code editor tab (bw-nekn), had no handle Beadweaver held, so there was nothing to detect; Connect
+opened a duplicate regardless. `ClaudeSessionReader` already polls `~/.claude/sessions/<pid>.json` for liveness
+(`attributeSessions`); `shown` is the same read, matched by `dispatch_session` rather than by terminal handle, so it
+sees a bead's session wherever Claude Code itself is running it — a terminal Beadweaver opened, one the human typed
+`claude --resume` into directly, or a VS Code Claude window/panel alike. This still only disables Connect; it does
+not resume *into* that window, which is bw-nekn's separate, still-standing finding.
 
 *Input needed…* and *Send back…* are `Launcher.resume`, which uses the retry mechanism ([Retry](#retry-bw-rdcs5)): in `terminal` mode (the default, bw-zfkb.4) the bead's terminal running `claude <permission flags> --resume <dispatch_session> "<prompt>"`, in `background` mode `claude -p
 <permission flags> --resume <dispatch_session> "<prompt>"` in `git_worktree_path`, running label added before the old one is removed

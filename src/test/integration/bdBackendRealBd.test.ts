@@ -16,9 +16,6 @@ class NoopTerminals implements SessionTerminals {
   open() {}
   startProcess() {}
   connect() {}
-  focusConnect() {
-    return false;
-  }
   focus() {
     return false;
   }

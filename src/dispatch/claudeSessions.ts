@@ -89,12 +89,19 @@ const normalizePath = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$
 /**
  * Which beads have a live Claude session, and which of those are working. A session belongs to the
  * open bead that carries its `claude_session_id`, else the one whose `git_worktree_path` is its cwd.
+ * `shown` (bw-mzcx): the beads whose own `dispatch_session` is running somewhere, in a terminal or a VS Code
+ * Claude window alike, so Connect (`claude --resume` of that id) would only open a second copy of it.
  */
-export function attributeSessions(sessions: readonly ClaudeSession[], issues: readonly Issue[]): { live: Set<string>; working: Set<string> } {
+export function attributeSessions(sessions: readonly ClaudeSession[], issues: readonly Issue[]): { live: Set<string>; working: Set<string>; shown: Set<string> } {
   const live = new Set<string>();
   const working = new Set<string>();
+  const shown = new Set<string>();
   const open = issues.filter((i) => i.status !== 'closed');
   for (const s of sessions) {
+    const own = open.find((i) => String(i.metadata?.dispatch_session ?? '').trim() === s.sessionId);
+    if (own) {
+      shown.add(own.id);
+    }
     const cwd = normalizePath(s.cwd);
     const bead =
       open.find((i) => i.metadata?.claude_session_id === s.sessionId) ??
@@ -106,5 +113,5 @@ export function attributeSessions(sessions: readonly ClaudeSession[], issues: re
       }
     }
   }
-  return { live, working };
+  return { live, working, shown };
 }

@@ -1,4 +1,4 @@
-import type { DispatchState } from '../dispatch/model/dispatch';
+import type { DispatchItem, DispatchState } from '../dispatch/model/dispatch';
 import type { ActionKind } from './dispatchPanelModel';
 import { esc } from './html';
 
@@ -43,6 +43,26 @@ export function beadContext(id: string, state: string | undefined, session?: str
 /** The attribute as a props object, for the Preact page to spread onto a bead's element. */
 export function contextProps(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false): { 'data-vscode-context': string } {
   return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal, manual, epic)) };
+}
+
+/** What `bindSessionShown` needs of the store: the model's items, and when a fresh one has been derived. */
+export interface SessionShownStore {
+  model: { items: readonly Pick<DispatchItem, 'id' | 'sessionShown'>[] } | undefined;
+  onDidChange(cb: () => void): void;
+}
+
+/**
+ * Connect (webview menus, bw-mzcx): a webview context menu's `enablement` can only test the clicked row's own
+ * context plus VS Code's global context keys, never a live list — so the ids whose session is already shown
+ * (a terminal or a VS Code Claude window) are published as one such key, `beadweaver.sessionShown`, which
+ * `beadweaver.connectBead`'s `enablement` (package.json) reads with `id in beadweaver.sessionShown`. Set now and
+ * again on every model change (including to none, with no model); an array, since VS Code's context store holds
+ * JSON-plain values, not Sets.
+ */
+export function bindSessionShown(store: SessionShownStore, setContext: (key: string, value: unknown) => void): void {
+  const push = (): void => setContext('beadweaver.sessionShown', store.model?.items.filter((i) => i.sessionShown).map((i) => i.id) ?? []);
+  push();
+  store.onDidChange(push);
 }
 
 /** The attribute for server-rendered pages. */

@@ -39,7 +39,7 @@ import { policyDisclosure } from './permissions';
 export interface ActionsLauncher {
   launch(id: string, context?: SlingContext): Promise<LaunchResult>;
   relaunch(id: string): Promise<RelaunchResult>;
-  takeover(id: string): Promise<TakeoverResult>;
+  takeover(id: string, opts?: { connect?: boolean }): Promise<TakeoverResult>;
   resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult>;
   connect(id: string): Promise<ConnectResult>;
   outputTarget(id: string): Promise<OutputTarget>;
@@ -200,7 +200,9 @@ export class DispatchActions {
   /** Attach is the take-over (docs/design/dispatch-views.md §4.6): a focused terminal accepts input, so the bead becomes human-owned. */
   async attach(id: string): Promise<TakeoverResult> {
     const prompted = this.promptedNow(id);
-    const r = await this.deps.launcher.takeover(id);
+    // Take over also opens a Connect terminal; skip it when the session is already shown (bw-mzcx).
+    const shown = this.deps.model()?.items.find((i) => i.id === id)?.sessionShown === true;
+    const r = await this.deps.launcher.takeover(id, { connect: !shown });
     if (r.tookOver) {
       await this.stamp(id, 'take-over', prompted);
     }
@@ -324,8 +326,16 @@ export class DispatchActions {
     return { verified: true };
   }
 
-  /** Connect…: a terminal in the bead's session; changes no label or status. */
+  /**
+   * Connect…: a terminal in the bead's session; changes no label or status. Refuses a bead whose own session is
+   * already shown in a terminal or a VS Code Claude window (bw-mzcx): the webview/tree menus disable Connect on
+   * these already (`beadContext.ts`'s `enablement`, `shownSuffix`), but the inspector button and the command
+   * palette have no `enablement` to read, so this is the one place every path goes through.
+   */
   async connect(id: string): Promise<ConnectResult> {
+    if (this.deps.model()?.items.find((i) => i.id === id)?.sessionShown) {
+      return { connected: false, reason: 'session-shown', message: `${id}'s session is already open in a terminal or a VS Code Claude window` };
+    }
     const prompted = this.promptedNow(id);
     const r = await this.deps.launcher.connect(id);
     if (r.connected) {

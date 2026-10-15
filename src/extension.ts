@@ -44,6 +44,7 @@ import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
 import { BackendError, CreateIssueInput } from './backend/types';
 import { BeadPanel } from './views/beadPanel';
+import { bindSessionShown } from './views/beadContext';
 import { DraftsPanel } from './views/draftsPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { IssuesTreeProvider } from './views/issuesTree';
@@ -463,6 +464,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     () => capacityStore.latest(),
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
+  // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.
+  bindSessionShown(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
   // Bring a bead's labels and status in line with its durable facts when an event was missed (docs/design/conventions.md#reconcile-lite).
   // Started after adopt() and the first claudeSessions.refresh(): the first pass is the first sighting, so nothing acts within the grace of activation.
   // The merge queue is built later (it needs the bead backend helpers below); the reconciler reaches it through this.
@@ -523,7 +526,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const launcher: ActionsLauncher = {
     launch: (id, ctx) => requireLauncher().launch(id, ctx),
     relaunch: (id) => requireLauncher().relaunch(id),
-    takeover: (id) => requireLauncher().takeover(id),
+    takeover: (id, opts) => requireLauncher().takeover(id, opts),
     resume: (id, kind, text) => requireLauncher().resume(id, kind, text),
     connect: (id) => requireLauncher().connect(id),
     outputTarget: (id) => requireLauncher().outputTarget(id),

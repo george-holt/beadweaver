@@ -120,6 +120,21 @@ suite('DispatchStore', () => {
     assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-run')?.state, 'session-lost', 'terminal-only liveness was dropped with the registry list');
   });
 
+  test('bw-mzcx: a live session file running a bead’s dispatch_session marks it sessionShown, and its end clears it', async () => {
+    const { source, claude, store } = make();
+    source.issues = [bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { dispatch_session: 's-f' } })];
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-f')?.sessionShown, false);
+    claude.list = [{ pid: 1, sessionId: 's-f', cwd: 'c:/anywhere', status: 'idle' }];
+    claude.fire();
+    await tick();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-f')?.sessionShown, true);
+    claude.list = [];
+    claude.fire();
+    await tick();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-f')?.sessionShown, false);
+  });
+
   test('preferences are read at each derivation, so a settings change applies on the next refresh', async () => {
     let prefs = PREFS;
     const { store } = make({ prefs: () => prefs });

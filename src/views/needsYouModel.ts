@@ -9,7 +9,7 @@ import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind } from '../dis
 import { CapacityWindow } from '../dispatch/capacity';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { askSubject } from './askPrompt';
-import { BeadNode, Icon } from './dispatchTreeModel';
+import { BeadNode, Icon, shownSuffix } from './dispatchTreeModel';
 import { WINDOW_DURATION_MS, projectedUtilization } from './dispatchPanelModel';
 
 export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
@@ -142,6 +142,9 @@ export interface NeedsYouChild extends BeadNode {
   verifyLog?: string;
 }
 
+/** The rows package.json offers Connect on (bw-rdcs.8, bw-rzuv.3). */
+const CONNECT_KINDS: readonly NeedsYouKind[] = ['session-lost', 'ended-no-handoff', 'stalled', 'failed', 'needs-input', 'awaiting-merge'];
+
 /** A failed manual bead (no `dispatch_session`) cannot be resumed or connected to: tell the human to take over and start over (bw-rdcs.19 AC3). */
 const NO_SESSION_FAILED_HINT = 'No session to resume: take over and run /bead again, then Submit.';
 
@@ -159,7 +162,8 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
   const hint = entry.kind === 'failed' && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
   const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : entry.kind === 'label-conflict' ? ` · ${(item.labelConflict ?? []).join(', ')}` : '';
   // Relaunch is for a running bead only, so a dead retrying one gets its own row kind in package.json's menus.
-  const contextValue = entry.kind === 'ended-no-handoff' && item.state === 'retrying' ? 'needsyou.ended-no-handoff-retrying' : `needsyou.${entry.kind}`;
+  const base = entry.kind === 'ended-no-handoff' && item.state === 'retrying' ? 'needsyou.ended-no-handoff-retrying' : `needsyou.${entry.kind}`;
+  const contextValue = `${base}${shownSuffix(item, CONNECT_KINDS.includes(entry.kind))}`;
   return {
     id: item.id,
     label: `${item.id} ${item.title}`,

@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { commandCandidates, epicBeadNodes, epicBands, pickItem, queueNodes, sessionNodes, SESSION_STATES, STATE_PRESENTATION } from '../../../views/dispatchTreeModel';
+import { commandCandidates, CONNECT_STATES, epicBeadNodes, epicBands, pickItem, queueNodes, sessionNodes, SESSION_STATES, STATE_PRESENTATION } from '../../../views/dispatchTreeModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -92,6 +92,18 @@ suite('sessionNodes', () => {
     assert.strictEqual(byId.get('bw-run'), 'session.in-session');
     assert.strictEqual(byId.get('bw-lost'), 'session.session-lost');
     assert.strictEqual(byId.get('bw-out'), 'session.outside');
+  });
+
+  test('bw-mzcx: a row Connect is offered on gains a .shown suffix while its session is shown; every other row keeps its value', () => {
+    const issues = syntheticIssues();
+    const plainValues = new Map(sessionNodes(model()).map((n) => [n.id, n.contextValue]));
+    const shown = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, sessionShown: new Set(issues.map((i) => i.id)) }, PREFS);
+    const nodes = sessionNodes(shown);
+    assert.ok(nodes.some((n) => CONNECT_STATES.includes(shown.items.find((i) => i.id === n.id)!.state)), 'the fixture has a Connect row');
+    for (const n of nodes) {
+      const state = shown.items.find((i) => i.id === n.id)!.state;
+      assert.strictEqual(n.contextValue, CONNECT_STATES.includes(state) ? `${plainValues.get(n.id)}.shown` : plainValues.get(n.id), `${n.id} (${state})`);
+    }
   });
 
   test('a manual claim (bw-vsnu) gets its own context value and description, naming the owning chat session; a dead one says so', () => {

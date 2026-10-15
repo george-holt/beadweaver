@@ -63,8 +63,6 @@ export function beadIdOfTerminalName(name: string): string | undefined {
 
 export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
   private readonly byBead = new Map<string, T>();
-  /** Connect… terminals (bw-kpdn), by bead id, so a second Connect finds and focuses the first instead of opening another. */
-  private readonly connectByBead = new Map<string, T>();
   /** Beads with a background session (bw-rdcs.2), by start token: an exit from a superseded process is ignored. */
   private readonly processes = new Map<string, number>();
   private starts = 0;
@@ -145,19 +143,8 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
    */
   connect(beadId: string, command: string, cwd: string): void {
     const terminal = this.window.create({ name: `connect ${beadId}`, cwd });
-    this.connectByBead.set(beadId, terminal);
     terminal.show();
     terminal.sendText(command);
-  }
-
-  /**
-   * Connect… (bw-kpdn): focuses the bead's already-open Connect terminal and returns true, opening nothing; returns
-   * false (nothing shown, nothing changed) when none is open, so the caller knows to call `connect`.
-   */
-  focusConnect(beadId: string): boolean {
-    const terminal = this.connectByBead.get(beadId);
-    terminal?.show();
-    return terminal !== undefined;
   }
 
   /** Run the session as a background process (no terminal); its exit reports the session ended. */
@@ -242,11 +229,6 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> {
         this.byBead.delete(id);
         this.end(id);
         this.changed();
-      }
-    }
-    for (const [id, t] of this.connectByBead) {
-      if (t === closed) {
-        this.connectByBead.delete(id);
       }
     }
   }

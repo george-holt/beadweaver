@@ -276,6 +276,16 @@ suite('deriveDispatch: Attach needs a registered session terminal (bw-zfkb.5)', 
   });
 });
 
+suite('deriveDispatch: Connect is disabled while the session is shown (bw-mzcx)', () => {
+  test('a bead is sessionShown exactly when its id is in sessionShown', () => {
+    const issues = [bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'] }), bead('bw-g', { status: 'in_progress', labels: ['dispatch-failed'] })];
+    const m = deriveDispatch(snap({ issues, sessionShown: new Set(['bw-f']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-f').sessionShown, true);
+    assert.strictEqual(item(m, 'bw-g').sessionShown, false);
+    assert.strictEqual(item(deriveDispatch(snap({ issues }), PREFS), 'bw-f').sessionShown, false, 'absent means none');
+  });
+});
+
 suite('deriveDispatch: stalled and merged-unverified in needsYou', () => {
   test('a live dispatch-running bead flagged by stalledIds is stalled and needs you', () => {
     const issues = [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] })];

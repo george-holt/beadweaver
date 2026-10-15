@@ -214,7 +214,8 @@
       {
         "command": "beadweaver.connectBead",
         "title": "Beadweaver: Connect to Session…",
-        "icon": "$(terminal)"
+        "icon": "$(terminal)",
+        "enablement": "!(viewItem =~ /\\.shown$/) && !(webviewSection == 'bead' && id in beadweaver.sessionShown)"
       },
       {
         "command": "beadweaver.viewOutputBead",
@@ -799,7 +800,7 @@
         },
         {
           "command": "beadweaver.setAsideBead",
-          "when": "(view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|awaiting-merge|session-dead)$/) || (view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|yours(-manual)?)$/)",
+          "when": "(view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|awaiting-merge|session-dead)(\\.shown)?$/) || (view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|yours(-manual)?)(\\.shown)?$/)",
           "group": "inline@3"
         },
         {
@@ -819,12 +820,12 @@
         },
         {
           "command": "beadweaver.takeOverBead",
-          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(needs-input|failed|awaiting-merge|yours|in-session-terminal)$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(needs-input|failed|awaiting-merge)$/)",
+          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(needs-input|failed|awaiting-merge|yours|in-session-terminal)(\\.shown)?$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(needs-input|failed|awaiting-merge)(\\.shown)?$/)",
           "group": "2_act@2"
         },
         {
           "command": "beadweaver.diffBead",
-          "when": "view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge",
+          "when": "(view == beadweaver.needsYou) && (viewItem == needsyou.awaiting-merge || viewItem == needsyou.awaiting-merge.shown)",
           "group": "2_act@4"
         },
         {
@@ -834,7 +835,7 @@
         },
         {
           "command": "beadweaver.setAsideBead",
-          "when": "(view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|awaiting-merge|session-dead)$/) || (view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|yours(-manual)?)$/)",
+          "when": "(view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|needs-input|failed|awaiting-merge|session-dead)(\\.shown)?$/) || (view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|yours(-manual)?)(\\.shown)?$/)",
           "group": "2_act@5"
         },
         {
@@ -939,12 +940,12 @@
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.ended-no-handoff(-retrying)?$/",
+          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.ended-no-handoff(-retrying)?(\\.shown)?$/",
           "group": "inline@1"
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.ended-no-handoff(-retrying)?$/",
+          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.ended-no-handoff(-retrying)?(\\.shown)?$/",
           "group": "2_act@2.5"
         },
         {
@@ -959,82 +960,82 @@
         },
         {
           "command": "beadweaver.answerQuestion",
-          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.(needs-input|failed)$/",
+          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.(needs-input|failed)(\\.shown)?$/",
           "group": "inline@1"
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff)$/",
+          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff)(\\.shown)?$/",
           "group": "inline@2"
         },
         {
           "command": "beadweaver.sendBackBead",
-          "when": "view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge",
+          "when": "(view == beadweaver.needsYou) && (viewItem == needsyou.awaiting-merge || viewItem == needsyou.awaiting-merge.shown)",
           "group": "inline@2"
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "view == beadweaver.sessions && viewItem == session.session-lost",
+          "when": "(view == beadweaver.sessions) && (viewItem == session.session-lost || viewItem == session.session-lost.shown)",
           "group": "inline@1"
         },
         {
           "command": "beadweaver.answerQuestion",
-          "when": "view == beadweaver.sessions && viewItem =~ /^session.(needs-input|failed)$/",
+          "when": "view == beadweaver.sessions && viewItem =~ /^session.(needs-input|failed)(\\.shown)?$/",
           "group": "inline@1"
         },
         {
           "command": "beadweaver.sendBackBead",
-          "when": "view == beadweaver.sessions && viewItem == session.awaiting-merge",
+          "when": "(view == beadweaver.sessions) && (viewItem == session.awaiting-merge || viewItem == session.awaiting-merge.shown)",
           "group": "inline@1"
         },
         {
           "command": "beadweaver.relaunchBead",
-          "when": "(view == beadweaver.sessions && viewItem == session.session-lost) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff)$/)",
+          "when": "(view == beadweaver.sessions && (viewItem == session.session-lost || viewItem == session.session-lost.shown)) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff)(\\.shown)?$/)",
           "group": "2_act@3"
         },
         {
           "command": "beadweaver.answerQuestion",
-          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(needs-input|failed)$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(needs-input|failed)$/)",
+          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(needs-input|failed)(\\.shown)?$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(needs-input|failed)(\\.shown)?$/)",
           "group": "2_act@4"
         },
         {
           "command": "beadweaver.sendBackBead",
-          "when": "(view == beadweaver.sessions && viewItem == session.awaiting-merge) || (view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge)",
+          "when": "(view == beadweaver.sessions && (viewItem == session.awaiting-merge || viewItem == session.awaiting-merge.shown)) || (view == beadweaver.needsYou && (viewItem == needsyou.awaiting-merge || viewItem == needsyou.awaiting-merge.shown))",
           "group": "2_act@6"
         },
         {
           "command": "beadweaver.viewOutputBead",
-          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(in-session|in-session-terminal|session-lost|retrying)$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|stalled)$/)",
+          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(in-session|in-session-terminal|session-lost|retrying)(\\.shown)?$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|stalled)(\\.shown)?$/)",
           "group": "2_act@6.5"
         },
         {
           "command": "beadweaver.viewSessionLog",
-          "when": "view == beadweaver.needsYou && viewItem == needsyou.failed",
+          "when": "(view == beadweaver.needsYou) && (viewItem == needsyou.failed || viewItem == needsyou.failed.shown)",
           "group": "2_act@6.7"
         },
         {
           "command": "beadweaver.viewVerifyLog",
-          "when": "view == beadweaver.needsYou && viewItem == needsyou.failed",
+          "when": "(view == beadweaver.needsYou) && (viewItem == needsyou.failed || viewItem == needsyou.failed.shown)",
           "group": "2_act@6.8"
         },
         {
           "command": "beadweaver.connectBead",
-          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|retrying)$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|stalled|failed|needs-input|awaiting-merge)$/)",
+          "when": "(view == beadweaver.sessions && viewItem =~ /^session.(session-lost|needs-input|failed|awaiting-merge|retrying)(\\.shown)?$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-retrying|stalled|failed|needs-input|awaiting-merge)(\\.shown)?$/)",
           "group": "2_act@7"
         },
         {
           "command": "beadweaver.mergeBead",
-          "when": "(view == beadweaver.sessions && viewItem == session.awaiting-merge) || (view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge)",
+          "when": "(view == beadweaver.sessions && (viewItem == session.awaiting-merge || viewItem == session.awaiting-merge.shown)) || (view == beadweaver.needsYou && (viewItem == needsyou.awaiting-merge || viewItem == needsyou.awaiting-merge.shown))",
           "group": "2_act@0"
         },
         {
           "command": "beadweaver.mergeReviewBead",
-          "when": "(view == beadweaver.sessions && viewItem == session.awaiting-merge) || (view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge)",
+          "when": "(view == beadweaver.sessions && (viewItem == session.awaiting-merge || viewItem == session.awaiting-merge.shown)) || (view == beadweaver.needsYou && (viewItem == needsyou.awaiting-merge || viewItem == needsyou.awaiting-merge.shown))",
           "group": "2_act@1"
         },
         {
           "command": "beadweaver.mergeReviewBead",
-          "when": "(view == beadweaver.sessions && viewItem == session.awaiting-merge) || (view == beadweaver.needsYou && viewItem == needsyou.awaiting-merge)",
+          "when": "(view == beadweaver.sessions && (viewItem == session.awaiting-merge || viewItem == session.awaiting-merge.shown)) || (view == beadweaver.needsYou && (viewItem == needsyou.awaiting-merge || viewItem == needsyou.awaiting-merge.shown))",
           "group": "inline@0"
         }
       ]

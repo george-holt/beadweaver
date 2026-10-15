@@ -68,3 +68,32 @@ suite('dispatch trees: no default open-bead click (bw-cuzr)', () => {
     }
   });
 });
+
+suite('dispatch trees: a shown session keeps the row’s identity (bw-mzcx)', () => {
+  test('a Needs-you row gains .shown in its contextValue but keeps its tree item id, so selection survives the flip', async () => {
+    const issues = syntheticIssues().map((i) => ({ ...i, metadata: { ...i.metadata, dispatch_session: `s-${i.id}` } }));
+    let open: { pid: number; sessionId: string; cwd: string }[] = [];
+    const store = new DispatchStore(
+      { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
+      { liveSessions: () => [...LIVE_SESSIONS], onDidChange: () => undefined },
+      () => PREFS,
+      undefined,
+      { sessions: () => open, onDidChange: () => undefined },
+    );
+    const tree = new NeedsYouTreeProvider(store, { pending: () => [], onDidChange: () => () => undefined });
+    const rows = () =>
+      tree
+        .getChildren()
+        .filter((n) => 'kind' in n && n.kind === 'group')
+        .flatMap((g) => tree.getChildren(g))
+        .map((c) => tree.getTreeItem(c))
+        .filter((t) => String(t.id).includes('bw-fail'));
+    await store.refresh();
+    const [before] = rows();
+    open = issues.map((i, n) => ({ pid: n + 1, sessionId: `s-${i.id}`, cwd: 'c:/x' }));
+    await store.refresh();
+    const [after] = rows();
+    assert.strictEqual(after.contextValue, `${before.contextValue}.shown`);
+    assert.strictEqual(after.id, before.id);
+  });
+});

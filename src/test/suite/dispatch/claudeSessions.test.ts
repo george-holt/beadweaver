@@ -110,6 +110,20 @@ suite('attributeSessions', () => {
     assert.deepStrictEqual([...r.working], [], 'waiting is not working');
   });
 
+  test('bw-mzcx: shown is the beads whose dispatch_session a live session is running, wherever it was opened', () => {
+    const issues = [
+      bead('bw-t', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { dispatch_session: 's-t' } }),
+      bead('bw-v', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { dispatch_session: ' s-v ' } }),
+      bead('bw-n', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { dispatch_session: 's-n', git_worktree_path: 'c:/wt/bw-n' } }),
+      bead('bw-c', { status: 'closed', metadata: { dispatch_session: 's-c' } }),
+    ];
+    // A terminal (`cli`) and a VS Code Claude window (`claude-vscode`) look the same here: a live file with the session id.
+    const r = attributeSessions([session({ sessionId: 's-t' }), session({ sessionId: 's-v' }), session({ sessionId: 'other', cwd: 'c:\\wt\\bw-n' }), session({ sessionId: 's-c' })], issues);
+    assert.deepStrictEqual([...r.shown].sort(), ['bw-t', 'bw-v']);
+    assert.ok(r.live.has('bw-n'), 'a different session in its worktree is live there');
+    assert.ok(!r.shown.has('bw-n'), 'but it is not the bead’s own session, so Connect would not duplicate it');
+  });
+
   test('a session that matches no bead, or only a closed one, attributes nothing', () => {
     const issues = [bead('bw-c', { status: 'closed', metadata: { claude_session_id: 's-c' } })];
     const r = attributeSessions([session({ sessionId: 's-c' }), session({ sessionId: 'nobody' })], issues);

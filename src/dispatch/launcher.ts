@@ -52,8 +52,6 @@ export interface SessionTerminals {
   startProcess(beadId: string, command: string, cwd: string): void;
   /** Open a plain, visible terminal running `command` in `cwd` (Connect, bw-rdcs.8): not a session, so its end triggers nothing. May throw. */
   connect(beadId: string, command: string, cwd: string): void;
-  /** Connect… (bw-kpdn): true and focuses the bead's already-open Connect terminal, opening nothing; false (nothing shown) when none is open. */
-  focusConnect(beadId: string): boolean;
   focus(beadId: string): boolean;
   /** Whether the bead has a session terminal that has not ended. */
   isLive(beadId: string): boolean;
@@ -93,7 +91,7 @@ export type RelaunchResult = { launched: true } | { launched: false; reason: Rel
 export type ResumeKind = 'answer' | 'sendBack';
 export type ResumeRefusal = 'not-resumable' | 'empty-text' | 'custom-command' | 'session-live' | 'no-session' | 'no-worktree' | 'cap';
 export type ResumeResult = { resumed: true } | { resumed: false; reason: ResumeRefusal; message: string };
-export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'session-live' | 'no-session' | 'no-worktree'; message: string };
+export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'session-live' | 'session-shown' | 'no-session' | 'no-worktree'; message: string };
 export type OutputTarget = { ok: true; session: string; cwd: string } | { ok: false; reason: 'not-viewable' | 'no-session' | 'no-worktree'; message: string };
 export type TakeoverResult = { tookOver: true } | { tookOver: false; reason: TakeoverRefusal; message: string };
 
@@ -185,7 +183,8 @@ export class Launcher {
 
   /**
    * Connect… (bw-rdcs.8): `claude --resume <session>` in a visible terminal in the bead's worktree; writes nothing.
-   * Idempotent (bw-kpdn): a bead whose Connect terminal is already open is focused, not duplicated.
+   * The caller (`Actions.connect`, bw-mzcx) refuses before reaching here when the bead's own session is already
+   * shown somewhere — a terminal or a VS Code Claude window alike — so this always opens a fresh terminal.
    */
   async connect(id: string): Promise<ConnectResult> {
     safeId(id);
@@ -196,9 +195,6 @@ export class Launcher {
     if (this.terminals.isLive(id)) {
       // bw-eekp: a second `claude --resume` on a running session interleaves two conversations in one transcript.
       return { connected: false, reason: 'session-live', message: `${id} has a live session: Connect would start a second process on its transcript. Use View output to watch it` };
-    }
-    if (this.terminals.focusConnect(id)) {
-      return { connected: true };
     }
     const found = resumable(issue);
     if (!found.ok) {
@@ -222,9 +218,10 @@ export class Launcher {
     return found.ok ? { ok: true, session: found.session, cwd: found.cwd } : { ok: false, reason: found.reason, message: found.message };
   }
 
-  async takeover(id: string): Promise<TakeoverResult> {
+  /** `connect: false` skips the best-effort Connect terminal (bw-usvg) because the bead's session is already shown elsewhere (bw-mzcx). */
+  async takeover(id: string, opts: { connect?: boolean } = {}): Promise<TakeoverResult> {
     safeId(id);
-    return this.serialized(() => this.doTakeover(id));
+    return this.serialized(() => this.doTakeover(id, opts.connect !== false));
   }
 
   /** The wait queue (waitQueue.ts): start a bead this launcher already left `dispatch-queued`, now that a slot is free. */
@@ -600,7 +597,7 @@ export class Launcher {
     return { sizes: this.pools(), used: poolUsage(held.filter(usesSlot)) };
   }
 
-  private async doTakeover(id: string): Promise<TakeoverResult> {
+  private async doTakeover(id: string, connectAfter: boolean): Promise<TakeoverResult> {
     const issue = await this.backend.show(id);
     const labels = (issue.labels ?? []).filter(isDispatchLabel);
     if (labels.length === 0) {
@@ -627,7 +624,7 @@ export class Launcher {
     }
     // A manual-submit bead (bw-rdcs.19/.20) never carries a dispatch_session, so connect() can only ever
     // refuse here (bw-seub AC1): skip the attempt instead of calling it only to swallow the refusal.
-    if (waiting && hasDispatchSessionMeta(issue)) {
+    if (connectAfter && waiting && hasDispatchSessionMeta(issue)) {
       // A waiting bead has no live terminal to focus, so give the human one (bw-usvg): best-effort, since the
       // ownership transfer above has already succeeded and a dead session or missing worktree must not undo it.
       try {
