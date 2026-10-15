@@ -8,7 +8,7 @@ import { execFileSync } from 'child_process';
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
 import { EditableField } from './beadFieldDocs';
-import { collectCreateIssueInput, CreateIssuePrompts, IssueActions, isLifecycleLabel, isValidNewLabel } from './issueActions';
+import { CollectCreateIssueOptions, collectCreateIssueInput, CreateIssuePrompts, CreateResult, IssueActions, isLifecycleLabel, isValidNewLabel } from './issueActions';
 import { messageFor } from './issuesTree';
 
 /** `git config user.name` in the given folder, for the Set Assignee… "you" entry; `undefined` if git or the config is missing. */
@@ -49,8 +49,9 @@ export interface IssueCommandDeps {
   docs: { open(id: string, field: EditableField): Promise<void> };
 }
 
-/** Real VS Code prompts for Create Issue, wired to `collectCreateIssueInput`. */
-const vscodeCreatePrompts: CreateIssuePrompts = {
+/** Real VS Code prompts for Create Issue, wired to `collectCreateIssueInput`. The `parent`/`labels`
+ * steps need `backend.list()`, so `createPrompts` composes them in per-call (bw-yzwf.8). */
+const vscodeBaseCreatePrompts: Pick<CreateIssuePrompts, 'title' | 'issueType' | 'priority' | 'description'> = {
   title: () => Promise.resolve(vscode.window.showInputBox({ title: 'Beadweaver: Create Issue', prompt: 'Title', ignoreFocusOut: true })),
   issueType: () => Promise.resolve(vscode.window.showQuickPick(ISSUE_TYPES, { title: 'Beadweaver: Create Issue', placeHolder: 'Issue type', ignoreFocusOut: true })),
   priority: async () => {
@@ -63,6 +64,99 @@ const vscodeCreatePrompts: CreateIssuePrompts = {
   description: () =>
     Promise.resolve(vscode.window.showInputBox({ title: 'Beadweaver: Create Issue', prompt: 'Description (optional); Enter with nothing to skip', ignoreFocusOut: true })),
 };
+
+/** The optional Parent step (bw-yzwf.8): "No parent" plus every issue, epics first (more likely parents), matching Set Parent…'s own ordering. */
+async function pickParentForCreate(backend: IssueBackend): Promise<{ parent: string | undefined } | undefined> {
+  let issues: Issue[];
+  try {
+    issues = await backend.list();
+  } catch (err) {
+    void vscode.window.showErrorMessage(messageFor(err));
+    return undefined;
+  }
+  const candidates = [...issues].sort((a, b) => Number(a.issueType !== 'epic') - Number(b.issueType !== 'epic') || a.id.localeCompare(b.id));
+  const items = [
+    { label: 'No parent', parent: undefined as string | undefined },
+    ...candidates.map((i) => ({
+      label: `${i.id} ${i.title}`,
+      description: `${i.issueType === 'epic' ? 'epic · ' : ''}${i.status} · P${i.priority}`,
+      parent: i.id as string | undefined,
+    })),
+  ];
+  const picked = await vscode.window.showQuickPick(items, { title: 'Beadweaver: Create Issue', placeHolder: 'Parent (optional)', ignoreFocusOut: true, matchOnDescription: true });
+  return picked ? { parent: picked.parent } : undefined;
+}
+
+/** The optional Labels step (bw-yzwf.8): every label across the store (`canPickMany`) plus one free-text entry, same convention as Edit Labels…'s picker. */
+async function pickLabelsForCreate(backend: IssueBackend): Promise<string[] | undefined> {
+  let issues: Issue[];
+  try {
+    issues = await backend.list();
+  } catch (err) {
+    void vscode.window.showErrorMessage(messageFor(err));
+    return undefined;
+  }
+  const allLabels = new Set<string>();
+  for (const i of issues) {
+    for (const l of i.labels ?? []) {
+      allLabels.add(l);
+    }
+  }
+  const picked = await vscode.window.showQuickPick(
+    [...allLabels].sort().map((l) => ({ label: l })),
+    { title: 'Beadweaver: Create Issue', placeHolder: 'Labels (optional)', canPickMany: true, ignoreFocusOut: true },
+  );
+  if (!picked) {
+    return undefined;
+  }
+  const chosen = new Set(picked.map((p) => p.label));
+  const extra = await vscode.window.showInputBox({
+    title: 'Beadweaver: Create Issue',
+    prompt: 'Add a new label (optional); Enter with nothing to skip',
+    ignoreFocusOut: true,
+    validateInput: (v) => (v.trim() !== '' && !isValidNewLabel(v.trim()) ? 'A label cannot contain whitespace or a comma.' : undefined),
+  });
+  if (extra === undefined) {
+    return undefined;
+  }
+  const trimmed = extra.trim();
+  if (trimmed !== '') {
+    chosen.add(trimmed);
+  }
+  return [...chosen];
+}
+
+/** `collectCreateIssueInput`'s full prompt set, backend-bound per call (bw-yzwf.8). */
+function createPrompts(backend: IssueBackend): CreateIssuePrompts {
+  return {
+    ...vscodeBaseCreatePrompts,
+    parent: () => pickParentForCreate(backend),
+    labels: () => pickLabelsForCreate(backend),
+  };
+}
+
+/**
+ * Create Issue and New Child Bead... share this (bw-yzwf.8): collect, create, then open the new
+ * bead's Description field as an editor-tab document (bw-yzwf.3) so its body is written in a real
+ * editor. Exported, and `prompts` passed in rather than built from `vscode.window` here, so a test
+ * can drive it with canned answers instead of real QuickPick/InputBox dialogs.
+ */
+export async function createIssueThenOpenDescription(
+  prompts: CreateIssuePrompts,
+  options: CollectCreateIssueOptions,
+  actions: IssueActions,
+  docs: { open(id: string, field: EditableField): Promise<void> },
+): Promise<CreateResult | undefined> {
+  const input = await collectCreateIssueInput(prompts, options);
+  if (!input) {
+    return undefined;
+  }
+  const r = await actions.create(input);
+  if (r.ok) {
+    await docs.open(r.issue.id, 'description');
+  }
+  return r;
+}
 
 export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable[] {
   const { actions, docs } = deps;
@@ -132,19 +226,31 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
     await docs.open(issue.id, field);
   };
 
+  const runCreate = async (options: CollectCreateIssueOptions, backend: IssueBackend): Promise<void> => {
+    const r = await createIssueThenOpenDescription(createPrompts(backend), options, actions, docs);
+    if (r && !r.ok) {
+      void vscode.window.showErrorMessage(`Not created: ${r.message}`);
+    }
+  };
+
   return [
     reg('createIssue', async () => {
-      if (!requireBackend()) {
+      const backend = requireBackend();
+      if (!backend) {
         return;
       }
-      const input = await collectCreateIssueInput(vscodeCreatePrompts);
-      if (!input) {
+      await runCreate({}, backend);
+    }),
+    reg('newChildBead', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
         return;
       }
-      const r = await actions.create(input);
-      if (!r.ok) {
-        void vscode.window.showErrorMessage(`Not created: ${r.message}`);
+      const epic = await resolveIssue(arg, backend, 'Add a child bead to which epic?', (i) => i.issueType === 'epic');
+      if (!epic) {
+        return;
       }
+      await runCreate({ parent: epic.id }, backend);
     }),
     reg('setIssueStatus', async (arg?: IssueArg) => {
       const backend = requireBackend();

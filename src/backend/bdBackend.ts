@@ -120,8 +120,9 @@ export class BdBackend implements IssueBackend {
   /**
    * `bd create` has no stdin/file route for its title (unlike description), and on Windows the
    * shell runner does not safely quote command-line args (confirmed: `&`/`"` in a title corrupts
-   * or splits the command). So title and description go in a `--graph` plan file instead, inert
-   * on the command line; `bd create --graph` creates from that file untouched by shell quoting.
+   * or splits the command). So title, description, acceptance criteria, parent and labels all go
+   * in a `--graph` plan file instead, inert on the command line; `bd create --graph` creates from
+   * that file untouched by shell quoting.
    */
   async create(input: CreateIssueInput): Promise<Issue> {
     const title = input.title.trim();
@@ -141,6 +142,18 @@ export class BdBackend implements IssueBackend {
       const description = input.description?.trim();
       if (description) {
         node.description = description;
+      }
+      const acceptanceCriteria = input.acceptanceCriteria?.trim();
+      if (acceptanceCriteria) {
+        node.acceptance_criteria = acceptanceCriteria;
+      }
+      // `parent_id` (an existing issue id, not a plan-local key like `parent_key`/its `parent` alias) per the
+      // graph plan schema embedded in `bd create --help`'s long form.
+      if (input.parent) {
+        node.parent_id = input.parent;
+      }
+      if (input.labels && input.labels.length > 0) {
+        node.labels = input.labels;
       }
       fs.writeFileSync(file, JSON.stringify({ nodes: [node] }));
       let stdout: string;
@@ -176,6 +189,12 @@ export class BdBackend implements IssueBackend {
    * elsewhere (no kit, or a different idFormat) this is a no-op and bd's id is kept unchanged.
    * Best-effort: a collision retries with a new candidate, and any other rename failure (or no kit
    * config at all) just keeps the original id rather than failing the create that already succeeded.
+   *
+   * `bd rename` ignores `--json` (confirmed against real bd: it always prints a plain `Renamed
+   * <old> -> <new>` line on stdout, never JSON, `--json` or not), so a zero exit is the only
+   * success signal available here, the same contract `runWrite` already gives every other write
+   * whose own echo this class does not read; `create`'s own follow-up `show(candidate)` is this
+   * rename's fresh-read confirmation.
    */
   private async renameToConformantId(mintedId: string): Promise<string | null> {
     if (readIdFormat(this.root) !== 'bw') {
@@ -184,10 +203,8 @@ export class BdBackend implements IssueBackend {
     for (let attempt = 0; attempt < 20; attempt++) {
       const candidate = randomBwId();
       try {
-        const renamed = await this.write(['rename', mintedId, candidate, '--json']);
-        if (renamed.id === candidate) {
-          return candidate;
-        }
+        await this.runWrite(['rename', mintedId, candidate]);
+        return candidate;
       } catch {
         // Collision or other rename failure: try another candidate.
       }

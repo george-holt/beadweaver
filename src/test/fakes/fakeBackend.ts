@@ -70,10 +70,12 @@ export class FakeIssueBackend implements IssueBackend {
       id: `fx-${String(this.counter).padStart(4, '0')}`,
       title: input.title,
       description: input.description,
+      acceptanceCriteria: input.acceptanceCriteria,
       status: 'open',
       priority: input.priority,
       issueType: input.issueType,
-      labels: [],
+      parent: input.parent,
+      labels: input.labels ?? [],
       dependencies: [],
     };
     this.store.set(issue.id, issue);

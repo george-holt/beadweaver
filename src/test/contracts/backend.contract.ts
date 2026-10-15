@@ -76,6 +76,26 @@ export const backendScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'create with a parent, labels and acceptance criteria reads back every field (bw-yzwf.8)',
+    run: async (backend) => {
+      const parent = await backend.create({ title: 'create-fields parent', priority: 2, issueType: 'epic' });
+      const { id } = await backend.create({
+        title: 'create-fields child',
+        priority: 1,
+        issueType: 'task',
+        description: 'create-fields description',
+        parent: parent.id,
+        labels: ['create-fields-a', 'create-fields-b'],
+        acceptanceCriteria: '1. it works',
+      });
+      const issue = await backend.show(id);
+      assert.strictEqual(issue.parent, parent.id, 'parent');
+      assert.deepStrictEqual([...(issue.labels ?? [])].sort(), ['create-fields-a', 'create-fields-b'], 'labels');
+      assert.strictEqual(issue.acceptanceCriteria, '1. it works', 'acceptance criteria');
+      assert.strictEqual(issue.description, 'create-fields description', 'description, still set alongside the new fields');
+    },
+  },
+  {
     title: 'status transitions dispatch uses: open -> in_progress -> open, defer -> undefer, then close',
     run: async (backend) => {
       const { id } = await backend.create({ title: 'status', priority: 2, issueType: 'task' });

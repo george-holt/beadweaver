@@ -112,6 +112,23 @@ suite('IssuesTreeProvider', () => {
     assert.strictEqual(i.collapsibleState, vscode.TreeItemCollapsibleState.None);
   });
 
+  test('contextValue carries status plus a `.epic` suffix for epic issues only (bw-yzwf.8, gates New Child Bead…)', async () => {
+    const cases: [string, string, string][] = [
+      ['open', 'task', 'issue.open'],
+      ['closed', 'task', 'issue.closed'],
+      ['deferred', 'task', 'issue.deferred'],
+      ['open', 'epic', 'issue.open.epic'],
+      ['closed', 'epic', 'issue.closed.epic'],
+      ['deferred', 'epic', 'issue.deferred.epic'],
+    ];
+    for (const [status, issueType, expected] of cases) {
+      const p = provider(() => new FakeBackend([issue('bw-1', status, { issueType })]));
+      const [group] = await p.getChildren();
+      const [kid] = await p.getChildren(group);
+      assert.strictEqual(p.getTreeItem(kid).contextValue, expected, `${status}/${issueType}`);
+    }
+  });
+
   test('no backend (no folder open) yields an explanatory message node', async () => {
     const p = provider(() => undefined);
     const roots = await p.getChildren();

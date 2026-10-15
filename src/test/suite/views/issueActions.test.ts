@@ -672,13 +672,15 @@ suite('collectCreateIssueInput', () => {
       issueType: async () => 'task',
       priority: async () => 2,
       description: async () => '',
+      parent: async () => ({ parent: undefined }),
+      labels: async () => [],
       ...over,
     };
   }
 
   test('collects every answer into a CreateIssueInput, trimming title and dropping a blank description', async () => {
     const r = await collectCreateIssueInput(prompts({ title: async () => '  A title  ', description: async () => '  ' }));
-    assert.deepStrictEqual(r, { title: 'A title', issueType: 'task', priority: 2, description: undefined });
+    assert.deepStrictEqual(r, { title: 'A title', issueType: 'task', priority: 2, description: undefined, parent: undefined, labels: undefined });
   });
 
   test('keeps a non-blank description', async () => {
@@ -698,9 +700,53 @@ suite('collectCreateIssueInput', () => {
     assert.strictEqual(typeAsked, false, 'the flow stops at the blank title');
   });
 
-  test('cancelling issueType, priority or description creates nothing', async () => {
-    assert.strictEqual(await collectCreateIssueInput(prompts({ issueType: async () => undefined })), undefined);
-    assert.strictEqual(await collectCreateIssueInput(prompts({ priority: async () => undefined })), undefined);
-    assert.strictEqual(await collectCreateIssueInput(prompts({ description: async () => undefined })), undefined);
+  test('cancelling issueType, priority or description creates nothing, without prompting for parent or labels', async () => {
+    let parentAsked = false;
+    const askParent = async () => ((parentAsked = true), { parent: undefined });
+    assert.strictEqual(await collectCreateIssueInput(prompts({ issueType: async () => undefined, parent: askParent })), undefined);
+    assert.strictEqual(await collectCreateIssueInput(prompts({ priority: async () => undefined, parent: askParent })), undefined);
+    assert.strictEqual(await collectCreateIssueInput(prompts({ description: async () => undefined, parent: askParent })), undefined);
+    assert.strictEqual(parentAsked, false, 'the flow never reaches the parent step on an earlier cancel');
+  });
+
+  test('a cancelled parent step (undefined) creates nothing, without prompting for labels', async () => {
+    let labelsAsked = false;
+    const r = await collectCreateIssueInput(prompts({ parent: async () => undefined, labels: async () => ((labelsAsked = true), []) }));
+    assert.strictEqual(r, undefined);
+    assert.strictEqual(labelsAsked, false, 'the flow stops at the cancelled parent step');
+  });
+
+  test('explicitly choosing "No parent" (parent: undefined) still continues to the labels step', async () => {
+    let labelsAsked = false;
+    const r = await collectCreateIssueInput(prompts({ parent: async () => ({ parent: undefined }), labels: async () => ((labelsAsked = true), []) }));
+    assert.strictEqual(r?.parent, undefined);
+    assert.strictEqual(labelsAsked, true);
+  });
+
+  test('a chosen parent is carried onto the result', async () => {
+    const r = await collectCreateIssueInput(prompts({ parent: async () => ({ parent: 'bw-epic' }) }));
+    assert.strictEqual(r?.parent, 'bw-epic');
+  });
+
+  test('a cancelled labels step (undefined) creates nothing', async () => {
+    const r = await collectCreateIssueInput(prompts({ labels: async () => undefined }));
+    assert.strictEqual(r, undefined);
+  });
+
+  test('confirming the labels step with none picked creates the issue with no labels', async () => {
+    const r = await collectCreateIssueInput(prompts({ labels: async () => [] }));
+    assert.strictEqual(r?.labels, undefined);
+  });
+
+  test('chosen labels are carried onto the result', async () => {
+    const r = await collectCreateIssueInput(prompts({ labels: async () => ['bug', 'p0'] }));
+    assert.deepStrictEqual(r?.labels, ['bug', 'p0']);
+  });
+
+  test('a preset parent (New Child Bead…) skips the parent step entirely', async () => {
+    let parentAsked = false;
+    const r = await collectCreateIssueInput(prompts({ parent: async () => ((parentAsked = true), { parent: undefined }) }), { parent: 'bw-epic' });
+    assert.strictEqual(r?.parent, 'bw-epic');
+    assert.strictEqual(parentAsked, false, 'the parent step is never called once a parent is preset');
   });
 });

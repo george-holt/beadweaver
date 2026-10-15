@@ -243,7 +243,12 @@ suite('BdBackend', () => {
         return dir;
       }
 
-      /** `show` always echoes back whatever id it was asked for; `rename` replays `renameOutcomes` in order, 'fail' once exhausted. */
+      /**
+       * `show` always echoes back whatever id it was asked for; `rename` replays `renameOutcomes`
+       * in order, 'fail' once exhausted. `bd rename` ignores `--json` and always prints a plain
+       * `Renamed <old> -> <new>` line on success (confirmed against real bd, bw-yzwf.8), so success
+       * here is a zero-exit with non-JSON stdout, not a parsed echo.
+       */
       function recorderWithRename(renameOutcomes: ('ok' | 'fail')[]) {
         const calls: { args: string[] }[] = [];
         let renameIndex = 0;
@@ -259,22 +264,24 @@ suite('BdBackend', () => {
             const outcome = renameOutcomes[renameIndex] ?? 'fail';
             renameIndex += 1;
             if (outcome === 'ok') {
-              return { stdout: JSON.stringify([{ ...rawIssue, id: args[2] }]) };
+              return { stdout: `Renamed ${args[1]} -> ${args[2]}\n` };
             }
-            throw Object.assign(new Error('exit 1'), { code: 1, stderr: 'already exists' });
+            throw Object.assign(new Error('exit 1'), { code: 1, stderr: `Error: issue ${args[2]} already exists` });
           }
           throw new Error(`recorderWithRename: unexpected args ${args.join(' ')}`);
         };
         return { calls, run };
       }
 
-      test('renames the newly created issue to a conformant id', async () => {
+      test('renames the newly created issue to a conformant id, without a `--json` flag bd ignores on rename', async () => {
         const r = recorderWithRename(['ok']);
         const issue = await new BdBackend(kitWorkspace('bw'), r.run).create({ title: 'x', issueType: 'task', priority: 2 });
         const rename = r.calls.find((c) => c.args[0] === 'rename');
         assert.ok(rename, 'rename was called');
+        assert.deepStrictEqual(rename?.args.slice(0, 1), ['rename']);
         assert.strictEqual(rename?.args[1], 'bw-9');
         assert.match(rename?.args[2] ?? '', /^bw-[abcdefghjkmnpqrstuvwxyz]{4}$/);
+        assert.strictEqual(rename?.args.length, 3, `expected exactly [rename, old, new], no --json: ${rename?.args.join(' ')}`);
         assert.strictEqual(issue.id, rename?.args[2]);
       });
 

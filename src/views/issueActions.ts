@@ -59,13 +59,29 @@ export interface CreateIssuePrompts {
   issueType(): Promise<string | undefined>;
   priority(): Promise<number | undefined>;
   description(): Promise<string | undefined>;
+  /**
+   * Optional step (bw-yzwf.8): plain `undefined` cancels the whole flow; `{ parent }` confirms a
+   * choice, where `parent: undefined` is "No parent" explicitly picked.
+   */
+  parent(): Promise<{ parent: string | undefined } | undefined>;
+  /** Optional step (bw-yzwf.8, `canPickMany`): `undefined` cancels the whole flow; an array (possibly empty) confirms the chosen labels. */
+  labels(): Promise<string[] | undefined>;
+}
+
+export interface CollectCreateIssueOptions {
+  /** Pre-fills the parent and skips `prompts.parent()` (New Child Bead… on an epic, bw-yzwf.8). */
+  parent?: string;
 }
 
 /**
- * The Create Issue prompt sequence (bw-1vx.6 AC1/AC3): any cancelled step, or a blank title, ends
- * the flow with `undefined` and nothing is created. Dependency-free so it is unit-testable without `vscode`.
+ * The Create Issue prompt sequence (bw-1vx.6 AC1/AC3, extended bw-yzwf.8 with optional parent and
+ * labels steps): any cancelled step, or a blank title, ends the flow with `undefined` and nothing
+ * is created. Dependency-free so it is unit-testable without `vscode`.
  */
-export async function collectCreateIssueInput(prompts: CreateIssuePrompts): Promise<CreateIssueInput | undefined> {
+export async function collectCreateIssueInput(
+  prompts: CreateIssuePrompts,
+  options: CollectCreateIssueOptions = {},
+): Promise<CreateIssueInput | undefined> {
   const rawTitle = await prompts.title();
   if (rawTitle === undefined) {
     return undefined;
@@ -87,7 +103,26 @@ export async function collectCreateIssueInput(prompts: CreateIssuePrompts): Prom
     return undefined;
   }
   const description = rawDescription.trim();
-  return { title, issueType, priority, description: description === '' ? undefined : description };
+  let parent = options.parent;
+  if (parent === undefined) {
+    const pickedParent = await prompts.parent();
+    if (pickedParent === undefined) {
+      return undefined;
+    }
+    parent = pickedParent.parent;
+  }
+  const labels = await prompts.labels();
+  if (labels === undefined) {
+    return undefined;
+  }
+  return {
+    title,
+    issueType,
+    priority,
+    description: description === '' ? undefined : description,
+    parent,
+    labels: labels.length > 0 ? labels : undefined,
+  };
 }
 
 export class IssueActions {

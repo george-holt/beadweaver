@@ -1,6 +1,11 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as vscode from 'vscode';
+import { Issue } from '../../../backend/types';
+import { BeadFieldDocs, BeadFieldDocsBackend, BeadFieldDocsUi, beadFieldUri } from '../../../views/beadFieldDocs';
+import { createIssueThenOpenDescription } from '../../../views/issueCommands';
+import { CreateIssuePrompts, IssueActions, IssueActionsBackend, IssueActionsUi } from '../../../views/issueActions';
 
 interface Manifest {
   contributes: {
@@ -54,5 +59,98 @@ suite('issue menus', () => {
       !paletteExclusions.some((m) => m.command === 'beadweaver.deleteIssue' && m.when === 'false'),
       'no commandPalette entry hides beadweaver.deleteIssue, so it stays visible there',
     );
+  });
+
+  test('New Child Bead... is a contributed command', () => {
+    const command = manifest.contributes.commands.find((c) => c.command === 'beadweaver.newChildBead');
+    assert.ok(command, 'beadweaver.newChildBead is in contributes.commands');
+  });
+
+  test('New Child Bead... is contributed on epic items only', () => {
+    const itemMenu = manifest.contributes.menus['view/item/context'];
+    const entry = itemMenu.find((m) => m.command === 'beadweaver.newChildBead');
+    assert.ok(entry, 'beadweaver.newChildBead is in view/item/context');
+    assert.ok(entry!.when.includes('beadweaver.issues'), entry!.when);
+    // Extract the `viewItem =~ /PATTERN/` regex and check it against the contextValue strings
+    // issuesTree.ts actually produces (`issue.<status>` plain, `issue.<status>.epic` for epics).
+    const match = entry!.when.match(/viewItem\s*=~\s*\/(.*)\//);
+    assert.ok(match, `expected a viewItem =~ /.../ regex clause: ${entry!.when}`);
+    const pattern = new RegExp(match![1]);
+    for (const status of ['open', 'closed', 'deferred']) {
+      assert.ok(!pattern.test(`issue.${status}`), `must not match a plain issue.${status} row`);
+      assert.ok(pattern.test(`issue.${status}.epic`), `must match an epic's issue.${status}.epic row`);
+    }
+  });
+
+  test('Close Issue and Undefer Issue still match an epic row (the `.epic` contextValue suffix does not hide them)', () => {
+    const itemMenu = manifest.contributes.menus['view/item/context'];
+    const close = itemMenu.find((m) => m.command === 'beadweaver.closeIssue');
+    const undefer = itemMenu.find((m) => m.command === 'beadweaver.undeferIssue');
+    assert.ok(close && undefer, 'both entries exist');
+    const closePattern = new RegExp(close!.when.match(/viewItem\s*=~\s*\/(.*)\//)![1]);
+    const undeferPattern = new RegExp(undefer!.when.match(/viewItem\s*=~\s*\/(.*)\//)![1]);
+    assert.ok(closePattern.test('issue.open') && closePattern.test('issue.open.epic'));
+    assert.ok(!closePattern.test('issue.closed') && !closePattern.test('issue.deferred'));
+    assert.ok(undeferPattern.test('issue.deferred') && undeferPattern.test('issue.deferred.epic'));
+    assert.ok(!undeferPattern.test('issue.open') && !undeferPattern.test('issue.closed'));
+  });
+});
+
+/** A fresh scheme per test: a scheme can only be registered once, and the real extension (also active in this host) already owns `beadweaver-bead`. */
+let schemeCounter = 0;
+const nextScheme = () => `bw-test-create-issue-${++schemeCounter}`;
+
+const stubPrompts: CreateIssuePrompts = {
+  title: async () => 'A new bead',
+  issueType: async () => 'task',
+  priority: async () => 2,
+  description: async () => '',
+  parent: async () => ({ parent: undefined }),
+  labels: async () => [],
+};
+
+function fakeIssueActionsBackend(created: Issue): { backend: IssueActionsBackend; show: BeadFieldDocsBackend } {
+  const backend: IssueActionsBackend = {
+    create: async () => created,
+    setStatus: async () => {},
+    setPriority: async () => {},
+    setIssueType: async () => {},
+    setAssignee: async () => {},
+    close: async () => {},
+    undefer: async () => {},
+    addLabel: async () => {},
+    removeLabel: async () => {},
+    setParent: async () => {},
+    addDependency: async () => {},
+    removeDependency: async () => {},
+    dependents: async () => [],
+    delete: async () => {},
+    updateText: async () => {},
+  };
+  const show: BeadFieldDocsBackend = { show: async (id) => (id === created.id ? created : Promise.reject(new Error(`not found: ${id}`))) };
+  return { backend, show };
+}
+
+suite('createIssue', () => {
+  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+  teardown(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+
+  test('after create, the new bead\'s Description field document is the active editor', async () => {
+    const created: Issue = { id: 'bw-new1', title: 'A new bead', status: 'open', priority: 2, issueType: 'task', dependencies: [] };
+    const { backend, show } = fakeIssueActionsBackend(created);
+    const ui: IssueActionsUi = { confirm: async () => true };
+    const actions = new IssueActions({ backend, ui, refresh: () => {} });
+    const docsUi: BeadFieldDocsUi = { resolveConflict: async () => 'cancel', showDiff: async () => {}, showError: () => {} };
+    const scheme = nextScheme();
+    const provider = new BeadFieldDocs(show, actions, docsUi, scheme);
+    const registration = vscode.workspace.registerFileSystemProvider(scheme, provider);
+    try {
+      const r = await createIssueThenOpenDescription(stubPrompts, {}, actions, provider);
+      assert.deepStrictEqual(r, { ok: true, issue: created });
+      const expectedUri = beadFieldUri(created.id, 'description', scheme);
+      assert.strictEqual(vscode.window.activeTextEditor?.document.uri.toString(), expectedUri.toString());
+    } finally {
+      registration.dispose();
+    }
   });
 });

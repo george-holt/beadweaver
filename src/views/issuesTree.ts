@@ -83,7 +83,10 @@ export class IssuesTreeProvider implements vscode.TreeDataProvider<IssueNode> {
         item.description = [`P${issue.priority}`, issue.issueType, issue.assignee].filter(Boolean).join(' · ');
         item.tooltip = `${issue.id}: ${issue.title}\n${issue.status} · P${issue.priority} · ${issue.issueType}`;
         // Distinguishes status for package.json's `when` clauses (e.g. hiding Close Issue on a closed issue, offering Undefer only on a deferred one).
-        item.contextValue = issue.status === 'closed' ? 'issue.closed' : issue.status === 'deferred' ? 'issue.deferred' : 'issue.open';
+        const statusValue = issue.status === 'closed' ? 'issue.closed' : issue.status === 'deferred' ? 'issue.deferred' : 'issue.open';
+        // `.epic` suffix (bw-yzwf.8) gates New Child Bead... to epic rows; every existing `=~ /^issue\./` when-clause
+        // still matches, but an exact `viewItem == issue.open`/`issue.deferred` match needs its own `(\.epic)?` allowance.
+        item.contextValue = issue.issueType === 'epic' ? `${statusValue}.epic` : statusValue;
         return item;
       }
       case 'message':

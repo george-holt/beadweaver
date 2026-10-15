@@ -25,6 +25,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | Delete a bead (Delete Bead...): refused outright, no confirm offered, on a live Claude session or a recorded worktree; otherwise a confirm naming dependents/children and that it cannot be undone, then `IssueBackend.delete` (never `--cascade`) *(built)* | `bw-yzwf.7` | 1vx.6 |
 | Edit Description…/Edit Acceptance Criteria…/Edit Design…/Edit Notes…: each opens the field as its own editor-tab document (a `beadweaver-bead:` `FileSystemProvider`); Ctrl+S saves through `IssueActions.updateText`, refusing a stale save (offers Compare/Overwrite) and asking the same live-session confirm every other write does *(built)* | `bw-yzwf.3` | 1vx.6 |
 | Rename Bead…, Set Bead Type…, Set Assignee… *(built)* | `bw-yzwf.2` | 1vx.6 |
+| Create Issue: optional Parent and Labels steps; New Child Bead… on epics pre-fills and skips the Parent step; the new bead's Description opens as an editor tab right after create; a workspace whose `.claude/kit/config.json` sets `idFormat: "bw"` gets a conformant id the same way any other extension-created bead does (bw-dvjz) *(built)* | `bw-yzwf.8` | 1vx.6, yzwf.3 |
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.
@@ -67,3 +68,17 @@ cleared with an empty value) — unlike the free-text fields, the value travels 
 characters safe there rather than accepted verbatim (confirmed: embedding an assignee value with a
 space or shell metacharacter in that argument is unsafe through the Windows shell runner, so it is
 refused rather than risked). All three go through the same live-session confirm every other write does.
+
+Create Issue, extended (bw-yzwf.8): `collectCreateIssueInput` gained two optional steps after
+Description — Parent (the Set Parent… picker's own "No parent" + epics-first ordering) and Labels
+(`canPickMany` over every label in the store, plus a free-text entry) — either cancellable on its
+own, same as every earlier step. New Child Bead… (epic rows of the Issues tree only, gated by the
+`.epic` suffix `issuesTree.ts` adds to an epic's `contextValue`) pre-fills the clicked epic as the
+parent and skips the Parent step entirely, rather than offering a redundant picker. Parent, labels
+and acceptance criteria all travel in the same `--graph` plan file `bd create` already used for
+title/description (`bdBackend.ts`'s `create`): `parent_id` (an *existing* issue id — the plan's own
+`parent`/`parent_key` fields name a *plan-local* node instead, so they would not do here),
+`labels`, and `acceptance_criteria`, per the field-name table `bd create --help`'s long form prints
+under "Graph plan schema". After a successful create (Create Issue or New Child Bead…), the new
+bead's Description field opens as its own editor tab (`BeadFieldDocs`, bw-yzwf.3) so the body is
+written there rather than in a one-line input box.
