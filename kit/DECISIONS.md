@@ -8,11 +8,28 @@ test and every planning and working command point here. Decisions happen a few t
 
 A **central decision** is a choice that meets all three:
 
-1. it **binds future work** (later beads must respect it);
+1. it **binds future work** (later beads must respect it) **in a way that is not obvious to a
+   capable agent reading only the code or the spec** — such an agent could plausibly act against
+   the binding without even realizing a binding exists, not merely without knowing why;
 2. it has a **reason not recoverable from the code or the spec**;
 3. a **capable agent would plausibly undo it** without being told the reason.
 
 If any of the three fails, it is not a decision record.
+
+Binding future behavior — including customer-facing behavior — is not sufficient by itself:
+almost every code change does that. Criterion 1 is about whether the binding itself is visible
+to the next reader, not about how far its consequences reach. If the code or spec a future agent
+would actually read already makes the constraint plain (a type, a guard, a name, a doc section
+that states it), criterion 1 fails even though the choice is consequential.
+
+## Prefer a mechanism over a decision record
+
+Before writing a decision-log entry, consider whether a code-level mechanism — a guard, an
+assertion, a type constraint, a lint rule, a loud failure, or a name/comment at the point of use
+— can make the constraint self-evident instead. Such a mechanism satisfies criterion 1 above
+by construction: it puts the binding in the code or spec a future agent would read, so the
+binding is no longer invisible. Write the decision log only when no such mechanism is reasonably
+achievable, and say in the entry why not.
 
 ## Kind
 
@@ -92,3 +109,4 @@ From beadweaver's 28 most recent entries (2026-10-09..11), classified:
 | Connect stays a terminal (bw-nekn) | move to spec "Why" | a finding, expensive to rediscover, not a binding choice |
 | Bead splits and outcomes (bw-rcxh.4/.6/.7) | close reason only | bead bookkeeping |
 | Allow-list pruning (bw-xsaz) | close reason only | one-off operation |
+| Adopt --plugin-dir for command delivery (bw-ymxw) | move to spec "Why" (not a decision) | fails the sharpened criterion 1: docs/design/clean-install.md already states clean install as the goal, and installCommands.ts calling --plugin-dir makes the delivery mechanism self-evident to the next reader — the binding is consequential but not hidden, so binding future customer-facing behavior alone doesn't make it a decision |
