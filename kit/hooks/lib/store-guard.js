@@ -3,7 +3,8 @@
 /*
  * Classification for bd-store-guard.js (bw-qtch): which commands and file
  * edits change the bead store's topology (where it lives, which Dolt server
- * serves it, which engine version reads it). Pure functions, no I/O.
+ * serves it, which engine version reads it). Pure functions except
+ * isProtectedTarget's config read and governingRoot's git call, both cached.
  *
  * Pattern-based, not a full shell parse, same trade-off as bd-claim-guard.js:
  * a false positive is a denial with a pointer to the confirm command; a false
@@ -14,6 +15,27 @@
  * form and the PowerShell forms classify like the plain ones. Matching is
  * case-insensitive and skips flag values (`bd --db x dolt stop`).
  *
+ * bw-wxbb: a verb like `bd init` or `bd dolt stop` is classified regardless
+ * of which store it would actually touch -- originally deliberate (the
+ * incident this guard exists for, bw-akka, was about the one store every
+ * concurrent session shares), but that made it deny identically against a
+ * disposable scratch rig/city built for a hands-on spike, which is not the
+ * resource this guard protects. classifyCommand now tracks the command's
+ * effective target directory (a leading `cd <path>` per segment, plus bd's
+ * own `-C`/`--directory` flag) and asks isProtectedTarget whether that
+ * directory is actually one of this guard's protected roots -- this repo
+ * (main checkout or any worktree), the user's home-level default store
+ * (~/.claude, ~/.beads), or a root the repo's own config.json declares
+ * (storeGuard.additionalProtectedRoots, e.g. a manual test workspace like
+ * bw-demo -- never guessed at a hardcoded path). A target this guard cannot
+ * resolve with confidence -- an unreliable nav target ($VAR, a backtick), or
+ * a command that hops across a `wsl` boundary onto a different filesystem --
+ * is NOT exempted: the hit stands exactly as before. Only a verb/path
+ * combination PROVEN to land outside every protected root is let through;
+ * classifyInstall's hits (winget/npm/... of dolt or @beads/bd) are never
+ * gated by a directory at all, since installing the shared binary affects
+ * every session on the machine regardless of cwd.
+ *
  * Each classification returns { label, what }: `label` is the unit a human
  * confirms (and what the confirm script records), `what` is the prose for the
  * denial.
@@ -21,10 +43,20 @@
 
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
+const { repoRootOrNull, normalizePath, isPathInside } = require('./git-workspace');
+const { readKitConfig, storeGuardConfig } = require('./kit-config');
 
 const SHELL_WRAPPER = /^(?:\S*[\\/])?(?:bash|sh|zsh|pwsh|powershell|cmd)(?:\.exe)?\s+(?:-\S+\s+)*(?:-\w*c|-Command|\/c)\s+(.+)$/i;
 const EVALUATOR = /^(?:eval|iex|invoke-expression)\s+(.+)$/i;
 const NAV = /^(cd|chdir|pushd|popd|Set-Location|sl|Push-Location|Pop-Location)(\s|$)/i;
+// The subset of NAV that actually names a target (bw-wxbb) -- popd/Pop-Location
+// restore a prior directory this guard cannot know, so they are never trusted.
+const NAV_WITH_TARGET = /^(?:cd|chdir|pushd|Set-Location|sl|Push-Location)\s+(?:-(?:Path|LiteralPath)\s+)?(\S.*)$/i;
+// A nav target this guard will not trust: an env/shell expansion could resolve
+// to anywhere, including back into a protected root, so the ambient cwd is
+// kept instead of silently relocating to an unverifiable path (fail-safe).
+const UNRELIABLE_TARGET = /[$%`]/;
 const CONTROL_WORD = /^(?:if|then|else|elif|do|while|until|fi|done|!)\s+/i;
 const PREFIX_WORD = /^(?:command|sudo|nohup|time|exec|builtin)\s+(?:-\S+\s+)*/i;
 const WRITE_SQL = /\b(insert|update|delete|drop|alter|create|truncate|replace|rename|grant|revoke|call|set|load)\b|dolt_(commit|reset|checkout|merge|push|pull|branch|remote|gc|clean|add)/i;
@@ -40,6 +72,92 @@ const WRITE_PROGRAMS = new Set([
 const REMOVING_PROGRAMS = new Set(['rm', 'mv', 'remove-item', 'move-item', 'rd', 'rmdir', 'del', 'ri', 'mi']);
 const STORE_FILE_TARGET = /\.beads[\\/](config\.yaml|metadata\.json|dolt)\b/i;
 const STORE_DIR_TARGET = /\.beads(?=\s|$|['"])/i;
+
+// This guard's own installed location is always the main checkout (run.js's
+// guarantee), so repoRootOrNull(__dirname) names the one repo it protects.
+// Memoized: it shells out to git, and the guard runs on every tool call.
+let governingRootMemo;
+const governingRoot = () => (governingRootMemo === undefined ? (governingRootMemo = repoRootOrNull(__dirname)) : governingRootMemo);
+
+/* storeGuard.additionalProtectedRoots from this repo's own config.json (bw-wxbb),
+ * read from the governing root -- not from whatever directory is being judged,
+ * since "which roots this guard protects" is a property of the repo the guard
+ * belongs to, not of the target under test. */
+function additionalProtectedRoots() {
+  const start = governingRoot() || process.cwd();
+  return storeGuardConfig(readKitConfig(start)).additionalProtectedRoots;
+}
+
+/*
+ * True if `dir` is somewhere this guard actually needs to protect: this
+ * repo's main checkout or any of its worktrees, the user's home-level
+ * default store (~/.claude, ~/.beads), or a root the repo's own config.json
+ * declares. Anywhere else is not protected, even if it happens to be its own
+ * git repo -- a scratch rig/city usually is one, with nothing in common with
+ * this repo. This is deliberately NOT bd-claim-guard.js's governsPath: that
+ * predicate answers a different question ("could this possibly be this kit's
+ * OWN path, under another name") and is fail-safe the other way -- a path
+ * with no repo of its own defaults to governed there. Here, no repo of its
+ * own (or a different repo entirely) means not protected: that is the whole
+ * point of exempting a scratch target.
+ *
+ * `dir` may be a directory (an effective cwd) or a file-shaped path (a
+ * resolved .beads-config token) that may not exist yet -- a brand-new
+ * scratch rig's config.yaml, whose containing .beads/ may not exist either
+ * (two levels: the file, then its directory). git cannot run inside a file,
+ * so the probe walks up from `dir` to the nearest directory that actually
+ * exists, capped at two hops -- enough for that file-two-levels-deep case
+ * without walking so far that an entirely fabricated path still finds a
+ * real ancestor (a filesystem/drive root always exists eventually; capping
+ * the walk keeps that from masquerading as a confirmed target). If nothing
+ * within that bound exists, the target cannot be confirmed to be anything
+ * in particular, so it stays protected (fail-safe) rather than defaulting
+ * to exempt.
+ */
+function nearestExistingDir(p, maxHops = 2) {
+  let dir = path.resolve(p);
+  for (let hop = 0; hop <= maxHops; hop += 1) {
+    let isDir = false;
+    try {
+      isDir = fs.statSync(dir).isDirectory();
+    } catch {
+      /* doesn't exist; keep walking up, within the hop budget */
+    }
+    // A filesystem/drive root always exists trivially, so reaching one
+    // proves nothing about `p` -- it is not accepted as a confirming probe.
+    if (isDir && dir !== path.parse(dir).root) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+  return null;
+}
+
+function isProtectedTarget(dir) {
+  const probe = nearestExistingDir(dir);
+  if (!probe) return true;
+  const governing = governingRoot();
+  if (governing) {
+    const root = repoRootOrNull(probe);
+    if (root && normalizePath(root) === normalizePath(governing)) return true;
+  }
+  const home = normalize(os.homedir());
+  if (isPathInside(`${home}/.claude`, probe) || isPathInside(`${home}/.beads`, probe)) return true;
+  return additionalProtectedRoots().some((root) => isPathInside(root, probe));
+}
+
+// bd's own `-C`/`--directory` global flag (its CLI help: "-C, --directory ...
+// Change to this directory before running the command, like git -C"). Only
+// meaningful on a `bd` invocation; dolt's own flags are not resolved here.
+function bdDirectoryFlag(toks) {
+  for (let i = 1; i < toks.length; i += 1) {
+    const w = stripQuotes(toks[i]);
+    if (/^(?:-C|--directory)$/i.test(w) && toks[i + 1] !== undefined) return stripQuotes(toks[i + 1]);
+    const eq = /^--directory=(.+)$/i.exec(w);
+    if (eq) return stripQuotes(eq[1]);
+  }
+  return null;
+}
 
 function stripQuotes(s) {
   return s.replace(/^['"]+|['"]+$/g, '');
@@ -60,27 +178,45 @@ function splitSegments(command) {
     .filter(Boolean);
 }
 
-/* Peel wrappers off one segment; returns { skip }, { inner } (a whole command
- * string to classify recursively) or { segment }. */
+/* Peel wrappers off one segment; returns { skip, navTarget? }, { inner, crossFs? }
+ * (a whole command string to classify recursively) or { segment, crossFs? }.
+ * navTarget (bw-wxbb): the raw target of a leading-style nav segment, trusted
+ * only when NAV_WITH_TARGET matches and the target isn't UNRELIABLE_TARGET.
+ * crossFs (bw-wxbb): true once a `wsl` prefix was stripped -- the rest of this
+ * segment (or an inner wrapper it resolves to) runs on a different filesystem
+ * this guard cannot map a Windows cwd onto, so isProtectedTarget is never
+ * asked about it; the hit stands as it did before this directory-awareness. */
 function peel(segment) {
   let s = segment;
-  if (NAV.test(s)) return { skip: true };
+  if (NAV.test(s)) {
+    const m = NAV_WITH_TARGET.exec(s);
+    if (!m) return { skip: true };
+    let target = stripQuotes(m[1].trim());
+    if (UNRELIABLE_TARGET.test(target)) return { skip: true };
+    const drive = /^\/([a-zA-Z])\/(.*)$/.exec(target);
+    if (drive) target = `${drive[1].toUpperCase()}:/${drive[2]}`;
+    return { skip: true, navTarget: target };
+  }
+  let crossFs = false;
   for (let guard = 0; guard < 12; guard += 1) {
     const before = s;
     s = s.replace(CONTROL_WORD, '').replace(PREFIX_WORD, '');
     const env = /^(?:env\s+(?:-\S+\s+)*)?[A-Za-z_][A-Za-z0-9_]*=\S*\s+(.*)$/.exec(s) || /^env\s+(?:-\S+\s+)*(.+)$/i.exec(s);
     if (env) s = env[1];
     const wsl = /^wsl(?:\.exe)?\s+(?:-\S+\s+(?!bd\b|dolt\b)\S+\s+|-\S+\s+)*(?:--\s+)?(.+)$/i.exec(s);
-    if (wsl) s = wsl[1];
+    if (wsl) {
+      s = wsl[1];
+      crossFs = true;
+    }
     const npx = /^npx(?:\.cmd)?\s+(?:-\S+\s+)*(.+)$/i.exec(s);
     if (npx) s = npx[1].replace(/^@beads\/bd(?:@\S+)?/i, 'bd');
     if (s === before) break;
   }
   const evaluator = EVALUATOR.exec(s);
-  if (evaluator) return { inner: stripQuotes(evaluator[1].trim()) };
+  if (evaluator) return { inner: stripQuotes(evaluator[1].trim()), crossFs };
   const wrapper = SHELL_WRAPPER.exec(s);
-  if (wrapper) return { inner: stripQuotes(wrapper[1].trim()) };
-  return { segment: s };
+  if (wrapper) return { inner: stripQuotes(wrapper[1].trim()), crossFs };
+  return { segment: s, crossFs };
 }
 
 function tokens(segment) {
@@ -162,35 +298,65 @@ function classifyInstall(program, toks) {
 }
 
 /* A shell command that writes to, moves or deletes a store config file or the
- * store directory itself. Reads (cat, grep) are not matched. */
-function classifyShellWrite(program, segment) {
+ * store directory itself. Reads (cat, grep) are not matched. effectiveDir is
+ * null for a cross-filesystem (wsl-crossed) segment -- then the old, ungated
+ * text-only match is used, since there is no real path to resolve against
+ * (bw-wxbb); otherwise the actual matched .beads-path TOKEN (not just the
+ * ambient directory) is resolved and that resolved path is what is judged --
+ * a literal absolute path argument elsewhere is still judged correctly even
+ * when the ambient cwd differs from it. */
+function classifyShellWrite(program, segment, effectiveDir) {
   const stripped = dropQuotedSpans(segment).replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
   const writes = WRITE_PROGRAMS.has(program) || /(?:^|[^<>])>/.test(stripped);
   if (!writes) return null;
-  const touches = STORE_FILE_TARGET.test(segment) || (REMOVING_PROGRAMS.has(program) && STORE_DIR_TARGET.test(segment));
-  if (!touches) return null;
-  return { label: 'shell write to .beads store', what: 'this command writes to, moves or deletes the bead store config or data directory' };
+  const hit = { label: 'shell write to .beads store', what: 'this command writes to, moves or deletes the bead store config or data directory' };
+  if (effectiveDir === null) {
+    const touches = STORE_FILE_TARGET.test(segment) || (REMOVING_PROGRAMS.has(program) && STORE_DIR_TARGET.test(segment));
+    return touches ? hit : null;
+  }
+  const storeToken = tokens(segment).find((t) => STORE_FILE_TARGET.test(t) || (REMOVING_PROGRAMS.has(program) && STORE_DIR_TARGET.test(t)));
+  if (!storeToken) return null;
+  const resolved = path.resolve(effectiveDir, stripQuotes(storeToken));
+  return isProtectedTarget(resolved) ? hit : null;
 }
 
-/* Classify one command string; returns [{label, what, afterMigrate?}, ...]. */
-function classifyCommand(command, depth = 0) {
+/* Classify one command string; returns [{label, what, afterMigrate?}, ...].
+ * cwd (bw-wxbb) is the command's starting effective directory; it tracks a
+ * leading `cd <path>` per segment (peel's navTarget) as the directory moves,
+ * and is null once a segment crossed a `wsl` boundary (see peel's crossFs). */
+function classifyCommand(command, cwd, depth = 0) {
   const found = [];
   if (!command || depth > 3) return found;
+  let currentDir = cwd;
   for (const raw of splitSegments(command)) {
     const peeled = peel(raw);
-    if (peeled.skip) continue;
+    if (peeled.skip) {
+      if (peeled.navTarget && currentDir !== null) currentDir = path.resolve(currentDir, peeled.navTarget);
+      continue;
+    }
+    const dirForGating = peeled.crossFs ? null : currentDir;
     if (peeled.inner !== undefined) {
-      found.push(...classifyCommand(peeled.inner, depth + 1));
+      found.push(...classifyCommand(peeled.inner, dirForGating, depth + 1));
       continue;
     }
     const toks = tokens(peeled.segment);
     if (toks.length === 0) continue;
     const program = baseName(toks[0]);
     let hit = null;
-    if (program === 'bd') hit = classifyBd(toks);
-    else if (program === 'dolt') hit = classifyDolt(toks, command);
-    else hit = classifyInstall(program, toks);
-    if (!hit) hit = classifyShellWrite(program, peeled.segment);
+    if (program === 'bd') {
+      hit = classifyBd(toks);
+      if (hit && dirForGating !== null) {
+        const dirFlag = bdDirectoryFlag(toks);
+        const target = dirFlag != null ? path.resolve(dirForGating, dirFlag) : dirForGating;
+        if (!isProtectedTarget(target)) hit = null;
+      }
+    } else if (program === 'dolt') {
+      hit = classifyDolt(toks, command);
+      if (hit && dirForGating !== null && !isProtectedTarget(dirForGating)) hit = null;
+    } else {
+      hit = classifyInstall(program, toks); // never gated: a machine-wide binary, not a store
+    }
+    if (!hit) hit = classifyShellWrite(program, peeled.segment, dirForGating);
     if (hit) found.push(hit);
   }
   return found;
@@ -220,11 +386,13 @@ function normalize(p) {
   return path.resolve(p).replace(/\\/g, '/');
 }
 
-/* Edit/Write targets: the store's config files. */
+/* Edit/Write targets: the store's config files. bw-wxbb: gated by
+ * isProtectedTarget too, so an Edit of a scratch rig's own .beads/config.yaml
+ * is exempt the same way a shell command against it would be. */
 function classifyEditPath(filePath) {
   if (!filePath) return null;
   const n = normalize(filePath);
-  if (/\/\.beads\/(config\.yaml|metadata\.json)$/i.test(n)) {
+  if (/\/\.beads\/(config\.yaml|metadata\.json)$/i.test(n) && isProtectedTarget(n)) {
     return { label: `edit ${n}`, what: `${n} decides where the bead store lives and which Dolt server serves it` };
   }
   return null;
