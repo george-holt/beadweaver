@@ -22,6 +22,18 @@ const extension = {
   logLevel: 'info',
 };
 
+/** The headless `bw` command-line tool (bw-smgt.2): `node dist/bw.js verify|land|eligible ...`, no VS Code. */
+const bw = {
+  entryPoints: ['src/cli/bw.ts'],
+  bundle: true,
+  outfile: 'dist/bw.js',
+  format: 'cjs',
+  platform: 'node',
+  target: 'node20',
+  sourcemap: true,
+  logLevel: 'info',
+};
+
 /** The Dispatch panel's, the sidebar strip's, the Planning panel's and the slot planner's pages (browser, Preact): dist/webview/{dispatch,strip,planning,planner}.js, plus the .css each imports. */
 const dispatchWebview = {
   entryPoints: { dispatch: 'webview/dispatch/index.tsx', strip: 'webview/dispatch/strip.tsx', planning: 'webview/planning/index.tsx', planner: 'webview/planner/index.tsx' },
@@ -45,7 +57,7 @@ function copyCodicons() {
   }
 }
 
-Promise.all([extension, dispatchWebview].map((options) => esbuild.context(options)))
+Promise.all([extension, bw, dispatchWebview].map((options) => esbuild.context(options)))
   .then(async (contexts) => {
     copyCodicons();
     if (watch) {

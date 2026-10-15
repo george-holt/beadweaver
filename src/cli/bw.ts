@@ -1,0 +1,117 @@
+/**
+ * Headless entry point to the gate, for a Gas City exec order or a plain shell script to call with
+ * VS Code closed (docs/decisions.md "On Gas City, follow Gas City's model"; bw-smgt.2): `bw verify
+ * <id>`, `bw land [--batch]` and `bw eligible --json`. Wraps verify.ts, mergeQueue.ts,
+ * mergeBatch.ts and eligibility.ts; no new gate logic lives here.
+ *
+ * `runCli` takes its backend, git and workspace ports injected, so a test can run the same
+ * argv-parsing and dispatch in-process against a fixture repo and store and compare the result to
+ * calling those modules directly. `main` below is the only part that wires the real ports (bd,
+ * git, the project's own settings file) and is never exercised by the unit suite.
+ */
+
+import * as path from 'path';
+import { execBd, BdBackend } from '../backend/bdBackend';
+import { Issue, IssueBackend } from '../backend/types';
+import { checkEligibility } from '../dispatch/eligibility';
+import { MergeBatch } from '../dispatch/mergeBatch';
+import { gitQueueGit } from '../dispatch/mergeGit';
+import { MergeQueue, QueueGit } from '../dispatch/mergeQueue';
+import { verifyBead, VerifyWorkspace } from '../dispatch/verify';
+import { gitVerifyWorkspace } from '../dispatch/verifyWorkspace';
+import { beadweaverHome, migrateProjectSettings, projectName, readProjectSettings } from '../settings/projectSettings';
+
+export interface CliDeps {
+  backend: IssueBackend;
+  workspaceFor(issue: Issue): VerifyWorkspace | undefined;
+  commands: readonly string[];
+  git: QueueGit;
+  /** The main checkout, for `land --batch`'s own git calls (mergeBatch.ts has no git port). */
+  repo: string;
+}
+
+export interface CliResult {
+  exitCode: number;
+  stdout: string;
+}
+
+function printed(value: unknown): CliResult {
+  return { exitCode: 0, stdout: `${JSON.stringify(value)}\n` };
+}
+
+function usage(message: string): CliResult {
+  return { exitCode: 2, stdout: `${message}\n` };
+}
+
+async function cmdVerify(id: string | undefined, deps: CliDeps): Promise<CliResult> {
+  if (!id) {
+    return usage('usage: bw verify <id>');
+  }
+  const issue = await deps.backend.show(id);
+  const ws = deps.workspaceFor(issue);
+  if (!ws) {
+    throw new Error(`${id} records no git_worktree_path, so there is no worktree to verify in`);
+  }
+  const result = await verifyBead(id, deps.backend, ws, { commands: deps.commands });
+  return printed(result);
+}
+
+async function cmdLand(batch: boolean, deps: CliDeps): Promise<CliResult> {
+  const issues = await deps.backend.list();
+  const outcomes = batch
+    ? await new MergeBatch({ backend: deps.backend, repo: deps.repo, workspaceFor: deps.workspaceFor, commands: deps.commands }).process(issues)
+    : await new MergeQueue({ backend: deps.backend, git: deps.git, workspaceFor: deps.workspaceFor, commands: deps.commands }).process(issues);
+  return printed(outcomes);
+}
+
+async function cmdEligible(deps: CliDeps): Promise<CliResult> {
+  const ready = await deps.backend.ready();
+  return printed(checkEligibility(ready).eligible);
+}
+
+/** The argv-parsing and dispatch shared by `main` and the unit suite (bw-smgt.2 AC1): same verbs, same output shape. */
+export async function runCli(argv: readonly string[], deps: CliDeps): Promise<CliResult> {
+  const [verb, ...rest] = argv;
+  switch (verb) {
+    case 'verify':
+      return cmdVerify(rest[0], deps);
+    case 'land':
+      return cmdLand(rest.includes('--batch'), deps);
+    case 'eligible':
+      return cmdEligible(deps);
+    default:
+      return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json');
+  }
+}
+
+/** The real ports: `bd` over child_process, real git, and the project's own settings file (shared with the extension, src/settings/projectSettings.ts). */
+function realDeps(repo: string): CliDeps {
+  const home = beadweaverHome();
+  const name = projectName(repo);
+  migrateProjectSettings(home, name, path.join(repo, '.vscode', 'settings.json'));
+  return {
+    backend: new BdBackend(repo, execBd),
+    workspaceFor: (issue) => {
+      const wt = issue.metadata?.git_worktree_path;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
+    },
+    commands: readProjectSettings(home, name).gateCommands,
+    git: gitQueueGit(repo),
+    repo,
+  };
+}
+
+/* istanbul ignore next -- exercises a real process; covered by running the built CLI, not the unit suite */
+async function main(): Promise<void> {
+  const { exitCode, stdout } = await runCli(process.argv.slice(2), realDeps(process.cwd()));
+  process.stdout.write(stdout);
+  process.exitCode = exitCode;
+}
+
+/* istanbul ignore next */
+if (require.main === module) {
+  main().catch((e) => {
+    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+    process.exitCode = 1;
+  });
+}
