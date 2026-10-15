@@ -12,6 +12,10 @@ export interface ContractWorld {
   makeBead(id: string, file: string, content?: string): { branch: string; dir: string };
   /** A new commit on main, local and origin. */
   commitMain(file: string, content?: string): string;
+  /** A new commit on origin's main only, local main left behind (another push reaching origin first). */
+  advanceOrigin(file: string, content?: string): string;
+  /** From now on, fetching origin fails (e.g. unreachable). */
+  breakOrigin(): void;
   mainSha(): string;
   originMainSha(): string;
   /** Number of commits reachable from main. */

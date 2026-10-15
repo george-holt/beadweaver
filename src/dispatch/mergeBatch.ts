@@ -272,7 +272,21 @@ export class MergeBatch {
       return outcomes;
     }
 
-    const base = (await must(this.deps.repo, ['rev-parse', mainRef])).trim();
+    const hasOrigin = (await run(this.deps.repo, ['remote', 'get-url', 'origin'])).code === 0;
+    let base: string;
+    if (hasOrigin) {
+      const fetch = await run(this.deps.repo, ['fetch', 'origin', mainRef]);
+      if (fetch.code !== 0) {
+        const reason = `merge queue could not fetch origin: ${fetch.stderr || fetch.stdout}`;
+        for (const c of candidates) {
+          outcomes.push(await this.stuck(byId.get(c.id) as Issue, reason));
+        }
+        return outcomes;
+      }
+      base = (await must(this.deps.repo, ['rev-parse', 'FETCH_HEAD'])).trim();
+    } else {
+      base = (await must(this.deps.repo, ['rev-parse', mainRef])).trim();
+    }
     const ctx: BuildCtx & { report?(message: string): void } = {
       repo: this.deps.repo,
       tmpDir: this.deps.tmpDir ?? os.tmpdir(),

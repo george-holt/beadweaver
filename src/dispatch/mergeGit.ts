@@ -103,7 +103,15 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
     async land(branch, message): Promise<LandResult> {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
       try {
-        await must(repo, ['worktree', 'add', '--detach', dir, mainRef]);
+        let base = mainRef;
+        if (await hasOrigin()) {
+          const fetch = await run(repo, ['fetch', 'origin', mainRef]);
+          if (fetch.code !== 0) {
+            return { ok: false, reason: `fetch of origin failed: ${fetch.stderr || fetch.stdout}` };
+          }
+          base = await must(repo, ['rev-parse', 'FETCH_HEAD']);
+        }
+        await must(repo, ['worktree', 'add', '--detach', dir, base]);
         const merge = await run(dir, ['merge', '--squash', branch]);
         if (merge.code !== 0) {
           return { ok: false, reason: `squash of ${branch} onto ${mainRef} failed: ${merge.stderr || merge.stdout}` };

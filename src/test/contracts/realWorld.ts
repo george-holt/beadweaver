@@ -71,6 +71,19 @@ export function realWorld(): ContractWorld {
       git(repo, 'push', '-q', 'origin', 'main');
       return sha;
     },
+    advanceOrigin(file, content = file) {
+      const side = fs.mkdtempSync(path.join(root, 'side-'));
+      git(root, 'clone', '-q', origin, side);
+      git(side, 'config', 'user.name', 'T');
+      git(side, 'config', 'user.email', 't@example.com');
+      git(side, 'config', 'commit.gpgsign', 'false');
+      const sha = commitIn(side, file, content);
+      git(side, 'push', '-q', 'origin', 'main');
+      return sha;
+    },
+    breakOrigin() {
+      git(repo, 'remote', 'set-url', 'origin', path.join(root, 'no-such-origin.git'));
+    },
     mainSha: () => git(repo, 'rev-parse', 'main'),
     originMainSha: () => git(origin, 'rev-parse', 'main'),
     mainCommitCount: () => Number(git(repo, 'rev-list', '--count', 'main')),

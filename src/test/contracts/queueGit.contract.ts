@@ -101,6 +101,36 @@ export const queueGitScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'land fetches origin first: a local main left behind by another push still lands on top of origin\'s tip',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-s', 's.txt');
+      const ahead = w.advanceOrigin('ahead.txt', 'ahead'); // origin moves on without local main
+      const before = w.mainSha();
+      const r = await w.git.land(branch, 'x');
+      assert.ok(r.ok);
+      assert.strictEqual(w.parentOf(r.commit), ahead, 'squashed onto origin\'s tip, not the stale local one');
+      assert.strictEqual(w.originMainSha(), r.commit, 'pushed');
+      assert.strictEqual(w.mainSha(), r.commit, 'local main caught up');
+      assert.notStrictEqual(w.mainSha(), before);
+      assert.strictEqual(w.mainFile('ahead.txt'), 'ahead');
+      assert.strictEqual(w.mainFile('s.txt'), 's.txt');
+    },
+  },
+  {
+    title: 'a fetch failure (origin unreachable) fails the land with a clear reason and leaves main untouched, local and remote',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-f', 'f.txt');
+      w.breakOrigin();
+      const before = w.mainSha();
+      const originBefore = w.originMainSha();
+      const r = await w.git.land(branch, 'x');
+      assert.strictEqual(r.ok, false);
+      assert.match((r as { reason: string }).reason, /fetch/);
+      assert.strictEqual(w.mainSha(), before);
+      assert.strictEqual(w.originMainSha(), originBefore);
+    },
+  },
+  {
     title: 'isOnMain: true for a commit on main, false for a branch commit not landed and for an unknown commit',
     run: async (w) => {
       const { branch } = w.makeBead('bw-o', 'o.txt');

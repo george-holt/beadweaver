@@ -898,11 +898,16 @@ the extension would show that right after the toast saying it merged ([decision]
 1. **Re-check against current main, always.** The refinery check ([Verify](#verify): `checkBead`, the same four
    checks in a fresh checkout rebased on current `main`) runs again whatever verify said before. A rebase conflict
    or any failing check stops here.
-2. **Squash.** In a temporary detached worktree of `main`: `git merge --squash bead/<id>`, one commit whose
-   message is `<title> (<id>)` plus the handoff `summary` as the body. **Push** it to `origin/main`
-   (`<sha>:refs/heads/main`, never forced; a repo with no `origin` skips the push), and only then move local
-   `main` (fast-forward through the checkout when `main` is checked out there, else the ref). A conflict, an
-   empty squash or a rejected push leaves `main`, local and remote, exactly as it was.
+2. **Fetch, then squash.** A repo with an `origin` fetches it first and builds on `origin/main`'s just-fetched tip,
+   never the local `main` ref directly: local `main` falls behind whenever a fast-forward after a push failed
+   (bw-upxw) or another path landed work, and squashing onto a stale local `main` makes the push below
+   non-fast-forward every time after (bw-dath). A fetch failure (origin unreachable) fails the
+   land with that reason and leaves `main` untouched, local and remote; a repo with no `origin` squashes onto
+   local `main` as before. In a temporary detached worktree of that base: `git merge --squash bead/<id>`, one
+   commit whose message is `<title> (<id>)` plus the handoff `summary` as the body. **Push** it to `origin/main`
+   (`<sha>:refs/heads/main`, never forced), and only then move local `main` (fast-forward through the checkout
+   when `main` is checked out there, else the ref). A conflict, an empty squash or a rejected push leaves `main`,
+   local and remote, exactly as it was.
 3. **Confirm, record, close.** The commit must be reachable from `main`; then `merged_commit` is set on the bead, the
    bead is closed ("Merged to main in <sha> by the merge queue (squash)") and `dispatch-merging` removed.
 4. **Clean up, after the confirmation.** The bead's worktree (`git_worktree_path`) is removed, then `bead/<id>` is
@@ -951,8 +956,11 @@ direction, since a false "merged" would close a bead wrongly.
 
 `MergeBatch` ([src/dispatch/mergeBatch.ts](../../src/dispatch/mergeBatch.ts)) checks several `dispatch-merging`
 beads together instead of one rerun per bead: each candidate first passes the cheap per-bead checks (handoff,
-acceptance, rebase onto main, test-integrity — `checkBead` with `skipRerun`), then the survivors are squash-merged
-onto one staging chain in a temporary worktree and the configured build/test commands run **once** against its tip.
+acceptance, rebase onto main, test-integrity — `checkBead` with `skipRerun`). A repo with an `origin` is fetched
+before the chain's base is taken (same reason as the plain queue's step 2 above: a stale local `main` makes the
+eventual push non-fast-forward); a fetch failure stucks every candidate with that reason, touching nothing. The
+survivors are then squash-merged onto one staging chain in a temporary worktree and the configured build/test
+commands run **once** against its tip.
 On pass the whole chain lands as one push, each bead keeping its own squash commit as `merged_commit`. On failure it
 bisects: a shrinking sub-chain is retested, a passing sub-chain becomes the base for the next, and a subset with no
 bad bead in it always passes its first check — so one bad bead among `n` costs about `2*log2(n)+1` checks and ends

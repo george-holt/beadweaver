@@ -49,6 +49,18 @@ function makeBead(id: string, file: string, content = file): string {
   return wt;
 }
 
+/** A commit landed on origin's main directly (a clone pushed straight there), local `repo`'s main left behind. */
+function advanceOrigin(file: string, content = file): string {
+  const side = fs.mkdtempSync(path.join(root, 'side-'));
+  git(root, 'clone', '-q', origin, side);
+  git(side, 'config', 'user.name', 'T');
+  git(side, 'config', 'user.email', 't@example.com');
+  git(side, 'config', 'commit.gpgsign', 'false');
+  const sha = commitIn(side, file, content);
+  git(side, 'push', '-q', 'origin', 'main');
+  return sha;
+}
+
 function bead(id: string, wt: string, over: Partial<Issue> = {}): Issue {
   return {
     id,
@@ -232,5 +244,45 @@ suite('MergeBatch (scratch repo + local bare origin, bw-bqxx)', function () {
     const backend = memoryBackend([bead('bw-n', wt, { labels: ['dispatch-needs-merge'] })]);
     const out = await batchFor({ backend }).process([...backend.all.values()]);
     assert.deepStrictEqual(out, []);
+  });
+
+  test('bw-dath AC1 (batch path): local main behind origin still lands, squashed onto origin\'s tip', async () => {
+    const counter = path.join(root, 'counter.txt');
+    const wtA = makeBead('bw-a', 'a.txt');
+    const before = git(repo, 'rev-parse', 'main');
+    const ahead = advanceOrigin('ahead.txt', 'ahead'); // origin moves on without local main
+    const backend = memoryBackend([bead('bw-a', wtA)]);
+
+    const out = await batchFor({ backend, commands: [countingCommand(counter)] }).process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged']);
+    assert.strictEqual(git(repo, 'rev-parse', 'main^'), ahead, 'squashed onto origin\'s tip, not the stale local main');
+    assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'main'), 'pushed');
+    assert.notStrictEqual(git(repo, 'rev-parse', 'main'), before);
+    assert.ok(fs.existsSync(path.join(repo, 'ahead.txt')), 'origin\'s own commit landed too');
+    assert.ok(fs.existsSync(path.join(repo, 'a.txt')));
+  });
+
+  test('bw-dath AC2 (batch path): a fetch failure stucks every queued bead with a clear reason and touches nothing', async () => {
+    const wtA = makeBead('bw-a', 'a.txt');
+    const wtB = makeBead('bw-b', 'b.txt');
+    const before = git(repo, 'rev-parse', 'main');
+    const originBefore = git(origin, 'rev-parse', 'main');
+    git(repo, 'remote', 'set-url', 'origin', path.join(root, 'no-such-origin.git'));
+    const backend = memoryBackend([bead('bw-a', wtA), bead('bw-b', wtB)]);
+
+    const out = await batchFor({ backend }).process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['stuck', 'stuck']);
+    for (const o of out) {
+      assert.match(String((o as { reason: string }).reason), /fetch/);
+    }
+    for (const id of ['bw-a', 'bw-b']) {
+      const b = backend.all.get(id) as Issue;
+      assert.strictEqual(b.status, 'in_progress', `${id} stays open`);
+      assert.ok(fs.existsSync(path.join(repo, '.beads', 'worktrees', id)), `${id} worktree untouched`);
+    }
+    assert.strictEqual(git(repo, 'rev-parse', 'main'), before, 'local main untouched');
+    assert.strictEqual(git(origin, 'rev-parse', 'main'), originBefore, 'origin untouched');
   });
 });

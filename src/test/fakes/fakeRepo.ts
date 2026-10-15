@@ -50,6 +50,7 @@ export class FakeRepo implements ContractWorld {
   private readonly folders = new Set<string>();
   private readonly strays = new Set<string>();
   private pushesRejected = false;
+  private fetchesBlocked = false;
   private readonly verifyLogs = new Set<string>();
 
   constructor() {
@@ -61,21 +62,25 @@ export class FakeRepo implements ContractWorld {
 
   readonly git: QueueGit = {
     land: async (branch, message): Promise<LandResult> => {
+      if (this.fetchesBlocked) {
+        return { ok: false, reason: 'fetch of origin failed: could not reach origin' };
+      }
       const tip = this.branches.get(branch);
       if (tip === undefined) {
         return { ok: false, reason: `squash of ${branch} onto main failed: unknown branch` };
       }
-      const merged = this.threeWay(tip, this.main);
+      const base = this.origin; // a fetch always runs first, so the squash builds on origin's tip, not a stale local main
+      const merged = this.threeWay(tip, base);
       if (merged.conflicts.length > 0) {
         return { ok: false, reason: `squash of ${branch} onto main failed: merge conflict in ${merged.conflicts.join(', ')}` };
       }
-      if (sameFiles(merged.files, this.files(this.main))) {
+      if (sameFiles(merged.files, this.files(base))) {
         return { ok: false, reason: `${branch} adds nothing to main` };
       }
       if (this.pushesRejected) {
         return { ok: false, reason: 'push of main failed: remote rejected (pre-receive hook declined)' };
       }
-      const commit = this.commit([this.main], merged.files, message);
+      const commit = this.commit([base], merged.files, message);
       this.origin = commit;
       this.main = commit;
       return { ok: true, commit };
@@ -146,6 +151,15 @@ export class FakeRepo implements ContractWorld {
     this.main = this.commit([this.main], new Map(this.files(this.main)).set(file, content), `add ${file}`);
     this.origin = this.main;
     return this.main;
+  }
+
+  advanceOrigin(file: string, content = file): string {
+    this.origin = this.commit([this.origin], new Map(this.files(this.origin)).set(file, content), `add ${file}`);
+    return this.origin;
+  }
+
+  breakOrigin(): void {
+    this.fetchesBlocked = true;
   }
 
   mainSha = (): string => this.main;
