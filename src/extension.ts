@@ -14,6 +14,7 @@ import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, makeCapacityQueryOpener } from './dispatch/capacity';
+import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
@@ -452,6 +453,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   refreshCapacity();
   const capacityPoll = setInterval(refreshCapacity, CAPACITY_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(capacityPoll) });
+  // Tool-version gap (bw-jhhv.4): how far origin/main has moved past the commit `npm run promote` last
+  // installed, read from ~/.beadweaver/tool.json via a couple of `git rev-list` calls. Independent of any
+  // bead's session, so it is polled the same way capacity is, off the current workspace's repo root.
+  const TOOL_VERSION_POLL_MS = 5 * 60 * 1000;
+  let toolVersionGap: ToolVersionGap | undefined;
+  const refreshToolVersion = () => {
+    const root = beadsFolder()?.uri.fsPath;
+    toolVersionGap = root ? readToolVersionGap(root) : undefined;
+    source.notify();
+  };
+  refreshToolVersion();
+  const toolVersionPoll = setInterval(refreshToolVersion, TOOL_VERSION_POLL_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(toolVersionPoll) });
   const stallMonitor = new StallMonitor({
     now: () => Date.now(),
     stallAfterMinutes: stallMinutes,
@@ -817,6 +831,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       setBadge: (badge) => (needsYouView.badge = badge),
       notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
       notify: (message) => void vscode.window.showInformationMessage(message),
+      toolVersion: () => toolVersionGap,
     }),
     needsYouProvider,
     needsYouView,

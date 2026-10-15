@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { DispatchModel, NeedsYouEntry } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
+import { ToolVersionGap, toolVersionText, toolVersionTooltip } from '../dispatch/toolVersion';
 import { AskSource } from './dispatchTrees';
 import { needsYouBadge, newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
 
@@ -16,6 +17,8 @@ export interface StatusDeps {
   notify(message: string, entry: NeedsYouEntry): void;
   /** Pending asks of dispatched sessions: counted in the badge and the status bar (bw-qjxw.2). */
   asks?: AskSource;
+  /** The tool's gap to `origin/main` (bw-jhhv.4), read fresh at each render; absent or `undefined` means never promoted. */
+  toolVersion?(): ToolVersionGap | undefined;
 }
 
 /** The status bar item, the badge and the notifications, all re-derived from the store's model on each change. */
@@ -34,9 +37,11 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     }
     const asking = deps.asks?.pending().length ?? 0;
     const s = statusBarState(model, asking);
-    item.text = s.text;
-    item.tooltip = s.tooltip;
-    item.backgroundColor = s.warning ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+    const gap = deps.toolVersion?.();
+    const toolText = toolVersionText(gap);
+    item.text = toolText ? `${s.text} · ${toolText}` : s.text;
+    item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}`;
+    item.backgroundColor = s.warning || (gap?.guardrailCount ?? 0) > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
     const n = needsYouBadge(model, asking);
     deps.setBadge(n > 0 ? { value: n, tooltip: `${n} bead${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} you${asking > 0 ? ` (${asking} asking)` : ''}` } : undefined);
