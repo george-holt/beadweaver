@@ -131,6 +131,13 @@ rationale before reversing anything.
 **Applies to.** `kit/`, `.claude/kit/` in every installed repo, `scripts/kit/install.js`, `.claude/kit/config.json` (`idFormat`, `dispatchHumanLabel`).
 **Revisit if.** `bw-ymxw` demonstrates plugin hooks work under `--setting-sources project,local`, making plugin delivery viable.
 *Superseded in part 2026-10-14 (bw-nqdy, "Tool and workpiece"): the kit stays project-owned with its source in `kit/`, but sessions will load it from a pinned tool install, not from a tracked `.claude/kit/` copy in each repo. Until that install exists, this rule stands. bw-rcxh closed on 2026-10-14 with install drift and the missing `POLICY.md` import deliberately left unfixed, for this reason.*
+*Revisit condition met; plugin delivery adopted 2026-10-14 (bw-nmde, the user's decision on bw-ymxw's evidence). bw-ymxw live-tested five things and none was a blocker:
+- `--resume`;
+- a custom session command;
+- interactive launch;
+- the plugin's own `PreToolUse` hook firing and denying under `--setting-sources project,local`;
+- a `plugin/` directory packaging into the `.vsix` and resolving by absolute path (`docs/design/clean-install.md`, branch `bead/bw-ymxw`, not yet merged).
+So the kit reaches sessions Beadweaver launches as an extension-bundled plugin loaded with `--plugin-dir`, and the "pinned tool install" of "Tool and workpiece" is that plugin inside the installed VSIX. Limit: only sessions Beadweaver starts get `--plugin-dir`. Manual sessions keep the in-repo `.claude/kit/` until they are retired, which the user intends.*
 
 ## Decision logs merge with git's `union` driver (2026-10-11, bw-xxru)
 
@@ -368,6 +375,7 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Kind.** one-way door
 **Applies to.** `kit/`; `.claude/kit/` (to become install output, no longer tracked); `scripts/kit/install.js`; `scripts/dispatch/merge-gate.js` and its hook entry; a promote script (not built); `pack/` (not built); per-project settings (today VS Code settings such as `beadweaver.lite.verifyCommands`).
 **Revisit if.** Waiting for a promotion (for example, a guard fix that can't apply until then) proves costlier than the self-modification risk; or Claude Code plugin delivery (bw-ymxw) offers a pinned-load mechanism that replaces the tool install.
+*Refined 2026-10-14 (bw-nmde): the second condition is met and adopted. The tool install is the installed VSIX, with the kit and the merge gate bundled as a Claude Code plugin that sessions load with `--plugin-dir` (evidence: bw-ymxw, five live tests, no blocker). Promoting means installing a new VSIX built from an `origin/main` commit; rolling back means reinstalling the previous one. On Gas City, the agents' provider args load the same plugin, and the pack-import pin still moves with each promotion. Only sessions Beadweaver starts load the plugin. Manual sessions keep the in-repo kit until they are retired.*
 
 ## Beadweaver owns the guardrails where work becomes durable; in-session hooks shrink to what can't be undone (2026-10-14, bw-nqdy)
 
