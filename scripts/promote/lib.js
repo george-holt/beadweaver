@@ -1,0 +1,139 @@
+'use strict';
+
+/**
+ * Promote and roll back the pinned Beadweaver tool install
+ * (docs/decisions.md#tool-and-workpiece-the-running-beadweaver-is-a-pinned-install-the-repo-is-only-what-it-works-on-2026-10-14-bw-nqdy):
+ * build, test and package an `origin/main` commit in a clean temporary checkout (never the
+ * working tree), install the resulting VSIX, and record it in `home`'s tool.json. No `vscode`
+ * import, so this runs as a plain `node` script outside the extension host.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync, spawnSync } = require('child_process');
+
+const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_BUFFER = 64 * 1024 * 1024;
+
+/** `BEADWEAVER_HOME`, else `~/.beadweaver` -- same convention as src/settings/projectSettings.ts. */
+function defaultHome() {
+  const set = process.env.BEADWEAVER_HOME;
+  return set && set !== '' ? set : path.join(os.homedir(), '.beadweaver');
+}
+
+function toolJsonPath(home) {
+  return path.join(home, 'tool.json');
+}
+
+/** `{}` when the file is missing or unreadable -- promoting for the first time has no previous commit. */
+function readToolJson(home) {
+  try {
+    return JSON.parse(fs.readFileSync(toolJsonPath(home), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function writeToolJson(home, data) {
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(toolJsonPath(home), JSON.stringify(data, null, 2));
+}
+
+function git(repoDir, args) {
+  return execFileSync('git', ['-C', repoDir, ...args], { encoding: 'utf8' }).trim();
+}
+
+/** Runs `command` (a full shell command line) in `cwd`; never throws for a failing command, only for one that cannot be spawned at all. */
+function run(command, cwd, timeoutMs) {
+  const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer: MAX_BUFFER });
+  if (r.error) {
+    throw r.error;
+  }
+  return { exitCode: r.status ?? -1, output: (r.stdout || '') + (r.stderr || '') };
+}
+
+/** Throws unless `commit` resolves to a commit reachable from `origin/main`; returns its full sha. */
+function requireOnOriginMain(repoDir, commit) {
+  const sha = git(repoDir, ['rev-parse', commit]);
+  const check = spawnSync('git', ['-C', repoDir, 'merge-base', '--is-ancestor', sha, 'origin/main'], { encoding: 'utf8' });
+  if (check.status !== 0) {
+    throw new Error(`${commit} (${sha}) is not on origin/main`);
+  }
+  return sha;
+}
+
+function makeCheckout(repoDir, sha) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-promote-'));
+  git(repoDir, ['worktree', 'add', '--detach', dir, sha]);
+  return dir;
+}
+
+function removeCheckout(repoDir, dir) {
+  try {
+    spawnSync('git', ['-C', repoDir, 'worktree', 'remove', '--force', dir], { encoding: 'utf8' });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    spawnSync('git', ['-C', repoDir, 'worktree', 'prune'], { encoding: 'utf8' });
+  }
+}
+
+/** The one `.vsix` file `npm run package` produced directly in `dir`. */
+function findVsix(dir) {
+  const hit = fs.readdirSync(dir).find((n) => n.endsWith('.vsix'));
+  return hit ? path.join(dir, hit) : undefined;
+}
+
+/**
+ * Builds, tests and packages `commit` (must be on `origin/main`) in a clean temporary checkout of
+ * `repoDir`, installs the resulting VSIX with `codeCommand`, and records it in `home`'s tool.json
+ * as the current commit -- the commit it replaces (if any) becomes `previousCommit`. Throws,
+ * installing nothing, if the commit is off `origin/main` or any step (compile, test, package,
+ * install) fails; the temporary checkout is always removed.
+ */
+function promoteTo(repoDir, home, commit, { codeCommand = 'code', timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  const sha = requireOnOriginMain(repoDir, commit);
+  const dir = makeCheckout(repoDir, sha);
+  try {
+    for (const script of ['compile', 'test', 'package']) {
+      const r = run(`npm run ${script}`, dir, timeoutMs);
+      if (r.exitCode !== 0) {
+        throw new Error(`npm run ${script} failed (exit ${r.exitCode}) in the clean checkout of ${sha}:\n${r.output}`);
+      }
+    }
+    const vsix = findVsix(dir);
+    if (!vsix) {
+      throw new Error(`npm run package produced no .vsix file in ${dir}`);
+    }
+    const install = run(`"${codeCommand}" --install-extension "${vsix}"`, dir, timeoutMs);
+    if (install.exitCode !== 0) {
+      throw new Error(`${codeCommand} --install-extension failed (exit ${install.exitCode}):\n${install.output}`);
+    }
+    const previousCommit = readToolJson(home).commit;
+    const record = { commit: sha, previousCommit };
+    writeToolJson(home, record);
+    return record;
+  } finally {
+    removeCheckout(repoDir, dir);
+  }
+}
+
+/** Reinstalls `home`'s tool.json `previousCommit`, swapping it with the current commit. Throws if none is recorded. */
+function rollback(repoDir, home, options) {
+  const tool = readToolJson(home);
+  if (!tool.previousCommit) {
+    throw new Error(`no previous commit recorded in ${toolJsonPath(home)}; nothing to roll back to`);
+  }
+  return promoteTo(repoDir, home, tool.previousCommit, options);
+}
+
+module.exports = {
+  defaultHome,
+  toolJsonPath,
+  readToolJson,
+  writeToolJson,
+  requireOnOriginMain,
+  promoteTo,
+  rollback,
+  findVsix,
+};

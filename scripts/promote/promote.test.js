@@ -1,0 +1,190 @@
+'use strict';
+// Run: node --test scripts/promote/promote.test.js
+// Builds a throwaway git repo per docs/testing.md ("never against bw-demo, a real repo, or the live
+// bead store"), with a stubbed `code` CLI (a script that just logs its arguments) and a fixture
+// BEADWEAVER_HOME, and runs the real promote/rollback logic end to end against it.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const { defaultHome, readToolJson, promoteTo, rollback } = require('./lib');
+
+function git(args, cwd) {
+  return execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+}
+
+const FIXTURE_PACKAGE_JSON = JSON.stringify(
+  {
+    name: 'fixture',
+    version: '0.0.1',
+    scripts: {
+      compile: `node -e "process.exit(process.env.FIXTURE_COMPILE_FAIL === '1' ? 1 : 0)"`,
+      test: `node -e "process.exit(process.env.FIXTURE_TEST_FAIL === '1' ? 1 : 0)"`,
+      package: `node -e "require('fs').writeFileSync('fixture-0.0.1.vsix', 'stub')"`,
+    },
+  },
+  null,
+  2,
+);
+
+/** A repo with one commit on `main`, `origin/main` pointing at it (no real remote needed). Returns { repoDir, commitA }. */
+function setupRepo() {
+  const repoDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-fixture-'));
+  git(['init', '-q', '-b', 'main'], repoDir);
+  fs.writeFileSync(path.join(repoDir, 'package.json'), FIXTURE_PACKAGE_JSON);
+  git(['add', '.'], repoDir);
+  git(['commit', '-q', '-m', 'init'], repoDir);
+  const commitA = git(['rev-parse', 'HEAD'], repoDir);
+  git(['update-ref', 'refs/remotes/origin/main', commitA], repoDir);
+  return { repoDir, commitA };
+}
+
+/** A second commit on `main`, with `origin/main` moved up to it. */
+function addCommit(repoDir, name) {
+  fs.writeFileSync(path.join(repoDir, name), name);
+  git(['add', '.'], repoDir);
+  git(['commit', '-q', '-m', name], repoDir);
+  const sha = git(['rev-parse', 'HEAD'], repoDir);
+  git(['update-ref', 'refs/remotes/origin/main', sha], repoDir);
+  return sha;
+}
+
+/** A directory holding a stubbed `code` CLI that appends its arguments to `log` and exits 0. Returns its absolute path. */
+function codeStub(log) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-code-'));
+  if (process.platform === 'win32') {
+    const file = path.join(dir, 'code.cmd');
+    fs.writeFileSync(file, `@echo off\r\necho %* >> "${log}"\r\n`);
+    return file;
+  }
+  const file = path.join(dir, 'code');
+  fs.writeFileSync(file, `#!/bin/sh\necho "$@" >> "${log}"\n`);
+  fs.chmodSync(file, 0o755);
+  return file;
+}
+
+function setupHome() {
+  return fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-home-'));
+}
+
+function rm(dir) {
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+
+test('defaultHome follows BEADWEAVER_HOME, else ~/.beadweaver', () => {
+  const previous = process.env.BEADWEAVER_HOME;
+  try {
+    process.env.BEADWEAVER_HOME = '/tmp/fixture-home';
+    assert.strictEqual(defaultHome(), '/tmp/fixture-home');
+    delete process.env.BEADWEAVER_HOME;
+    assert.strictEqual(defaultHome(), path.join(os.homedir(), '.beadweaver'));
+  } finally {
+    if (previous === undefined) delete process.env.BEADWEAVER_HOME;
+    else process.env.BEADWEAVER_HOME = previous;
+  }
+});
+
+test('AC1: refuses a commit that is not on origin/main', () => {
+  const { repoDir } = setupRepo();
+  const home = setupHome();
+  const log = path.join(home, 'code.log');
+  try {
+    // A commit on a branch never merged into origin/main.
+    git(['checkout', '-q', '-b', 'other'], repoDir);
+    fs.writeFileSync(path.join(repoDir, 'off-main.txt'), 'x');
+    git(['add', '.'], repoDir);
+    git(['commit', '-q', '-m', 'off main'], repoDir);
+    const offMain = git(['rev-parse', 'HEAD'], repoDir);
+    git(['checkout', '-q', 'main'], repoDir);
+
+    assert.throws(() => promoteTo(repoDir, home, offMain, { codeCommand: codeStub(log) }), /not on origin\/main/);
+    assert.deepStrictEqual(readToolJson(home), {}, 'tool.json must stay unwritten');
+    assert.strictEqual(fs.existsSync(log), false, 'code must never be invoked');
+  } finally {
+    rm(repoDir);
+    rm(home);
+  }
+});
+
+test('AC2: refuses (installs nothing) when compile fails', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const log = path.join(home, 'code.log');
+  process.env.FIXTURE_COMPILE_FAIL = '1';
+  try {
+    assert.throws(() => promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) }), /npm run compile failed/);
+    assert.deepStrictEqual(readToolJson(home), {});
+    assert.strictEqual(fs.existsSync(log), false);
+  } finally {
+    delete process.env.FIXTURE_COMPILE_FAIL;
+    rm(repoDir);
+    rm(home);
+  }
+});
+
+test('AC2: refuses (installs nothing) when test fails', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const log = path.join(home, 'code.log');
+  process.env.FIXTURE_TEST_FAIL = '1';
+  try {
+    assert.throws(() => promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) }), /npm run test failed/);
+    assert.deepStrictEqual(readToolJson(home), {});
+    assert.strictEqual(fs.existsSync(log), false);
+  } finally {
+    delete process.env.FIXTURE_TEST_FAIL;
+    rm(repoDir);
+    rm(home);
+  }
+});
+
+test('AC3: on success it records the commit in tool.json and installs the packaged vsix', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const log = path.join(home, 'code.log');
+  try {
+    const record = promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) });
+    assert.strictEqual(record.commit, commitA);
+    assert.strictEqual(record.previousCommit, undefined);
+    assert.deepStrictEqual(readToolJson(home), { commit: commitA });
+    const installed = fs.readFileSync(log, 'utf8');
+    assert.match(installed, /--install-extension/);
+    assert.match(installed, /\.vsix/);
+  } finally {
+    rm(repoDir);
+    rm(home);
+  }
+});
+
+test('AC4: --rollback reinstalls and records the previous commit', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const log = path.join(home, 'code.log');
+  try {
+    promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) });
+    const commitB = addCommit(repoDir, 'second.txt');
+    promoteTo(repoDir, home, commitB, { codeCommand: codeStub(log) });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitB, previousCommit: commitA });
+
+    const back = rollback(repoDir, home, { codeCommand: codeStub(log) });
+    assert.strictEqual(back.commit, commitA);
+    assert.strictEqual(back.previousCommit, commitB);
+    assert.deepStrictEqual(readToolJson(home), { commit: commitA, previousCommit: commitB });
+  } finally {
+    rm(repoDir);
+    rm(home);
+  }
+});
+
+test('rollback refuses when tool.json has no previous commit', () => {
+  const home = setupHome();
+  try {
+    assert.throws(() => rollback('irrelevant', home), /no previous commit recorded/);
+  } finally {
+    rm(home);
+  }
+});
