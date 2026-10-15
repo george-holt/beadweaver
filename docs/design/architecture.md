@@ -31,9 +31,11 @@ VS Code cockpit  (views, commands, webviews)
    (not built)                        (not built)
 ```
 
-Both backends read and write the same bead conventions ([conventions.md](conventions.md)). The
-extension picks Gas City when a city's supervisor is reachable, else lite, with a setting to
-force either *(not built)*. A **Gas Town** backend *(not built, `bw-n4c`)* sits beside them: first the Gastown pack on Gas City (the
+Both backends read and write the same bead conventions ([conventions.md](conventions.md)). Which
+backend runs new beads is a per-project choice the user makes; a reachable city only prompts a
+suggestion to switch, and each bead finishes on the backend that launched it *(not built;
+[decision](../decisions.md#backend-choice-is-explicit-a-bead-finishes-on-the-backend-that-launched-it-2026-10-14-bw-nqdy),
+superseding v2's auto-pick by reachability)*. A **Gas Town** backend *(not built, `bw-n4c`)* sits beside them: first the Gastown pack on Gas City (the
 Gas City backend plus a pack-aware agent-naming layer, turn-key for pack users); a standalone-`gt` CLI adapter is
 deferred ([decision](../decisions/archive/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)). The interface today ([src/backend/types.ts](../../src/backend/types.ts)) is read-only
 (`list`, `show`, `ready`); Lite v0 extends it with label/metadata writes and session control,

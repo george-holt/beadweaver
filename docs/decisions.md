@@ -63,6 +63,7 @@ rationale before reversing anything.
 **Kind.** contract
 **Applies to.** `src/dispatch/reconcile.ts`, `conventions.md#reconcile-lite-bw-rzuv1`.
 **Revisit if.** `claude -p` is shown to write session files (weak evidence could become strong); a dead retrying bead needs Relaunch; the double-land is shown to produce a second commit.
+*Refined 2026-10-14 (bw-nqdy): on the Gas City backend, the same deterministic verify and land run as a Gas City exec order (see "One gate, two runners" below). The rejection of a Gas-City-owned lifecycle still stands: Gas City triggers the run, and the decision logic stays Beadweaver's code.*
 
 ## A session's questions are answered in one editor-tab form, never a quick pick (2026-10-11, bw-kahf, bw-wubr)
 
@@ -110,6 +111,7 @@ rationale before reversing anything.
 **Kind.** contract
 **Applies to.** `.claude/kit/hooks/*`, `.beads/metadata.json` vs `~/.beads/config.yaml`, the extension's preflight checks.
 **Revisit if.** A new namespace is added (e.g. a new orchestrator), or a protection is found declared in two places at once.
+*Direction set 2026-10-14 (bw-nqdy, "Beadweaver owns the guardrails where work becomes durable"): lifecycle protections move from project Claude hooks to the extension and orchestrator as their verbs move.*
 
 ## Clean install: isolate dispatched sessions from `~/.claude`, detect the rest (2026-10-07, bw-jmec)
 
@@ -128,6 +130,7 @@ rationale before reversing anything.
 **Kind.** contract
 **Applies to.** `kit/`, `.claude/kit/` in every installed repo, `scripts/kit/install.js`, `.claude/kit/config.json` (`idFormat`, `dispatchHumanLabel`).
 **Revisit if.** `bw-ymxw` demonstrates plugin hooks work under `--setting-sources project,local`, making plugin delivery viable.
+*Superseded in part 2026-10-14 (bw-nqdy, "Tool and workpiece"): the kit stays project-owned with its source in `kit/`, but sessions will load it from a pinned tool install, not from a tracked `.claude/kit/` copy in each repo. Until that install exists, this rule stands. bw-rcxh closed on 2026-10-14 with install drift and the missing `POLICY.md` import deliberately left unfixed, for this reason.*
 
 ## Decision logs merge with git's `union` driver (2026-10-11, bw-xxru)
 
@@ -247,6 +250,7 @@ rationale before reversing anything.
 **Kind.** contract
 **Applies to.** The planned Gas City bridge, `U.gas_city_bead`/`C.bw_origin` metadata, `merge-gate.js`, the dispatch model's city read path.
 **Revisit if.** bw-jwcu shows routing can bridge cleanly, the still-proposed lifecycle entry (bw-qygp.1) is rejected, or the rig-add spike shows the work can't reach a branch Windows can verify.
+*Under test 2026-10-14: bw-dtsm checks whether one canonical store per project (the Gas City-managed rig store) can replace this bridge. The user is open to dropping separate stores if it passes. Not decided.*
 
 ## Show the dispatch permission policy once, before the first Sling (2026-10-13, bw-cgns)
 
@@ -256,6 +260,66 @@ rationale before reversing anything.
 **Kind.** contract
 **Applies to.** `src/dispatch/actions.ts`, `src/dispatch/permissions.ts`, `src/extension.ts`, `src/views/dispatchCommands.ts`.
 **Revisit if.** The policy itself changes (a new always-allowed or always-refused command) in a way worth telling people about again.
+
+## One gate, two runners: verify and land are deterministic code with a headless entry point (2026-10-14, bw-nqdy)
+
+*Flagged for human review: written by a standalone bead (bw-nqdy), not by `/plan-epic`.*
+
+**Rule.** Verify (rerun the gate commands, check the handoff's evidence) and land (squash onto `origin/main`, push, record `merged_commit`, close) are deterministic code that can run without VS Code. Lite's extension host calls them in-process, and stays the lifecycle owner while VS Code is open (bw-pswy). On Gas City, an exec order on the controller calls the same entry point. The merge path is a per-project setting: the local queue (the default) or a pull request (Gas City's `mr` strategy plus CI). No LLM decides whether work lands.
+**Why.** Gas City's stock gate is an LLM, the Gastown pack's refinery:
+- When no gate commands are configured, it reads them from `CLAUDE.md` in the branch under test.
+- When tests fail, it decides by agent judgment whether the branch caused it, and merges anyway if it calls the failure pre-existing.
+- It spends an LLM turn every time it wakes while idle.
+Gas City orders can instead run a plain script on the controller with no session. So one implementation can serve both backends, rather than two gates that drift apart. Evidence: bw-dtsm's design field (gascity-packs `gastown/formulas/mol-refinery-patrol.toml`, gascity `internal/orders/`).
+**Rejected.** The refinery as the gate (above). `mol-review-quorum` (two LLM reviewers plus an LLM synthesis step, described upstream as a scaffold). A second, Gas City-only implementation. A detached owner process for Lite (declined, bw-pswy).
+**Kind.** contract
+**Applies to.** `src/dispatch/verify.ts`, `src/dispatch/verifyWorkspace.ts`, `src/dispatch/mergeQueue.ts`, `src/dispatch/mergeBatch.ts`, `src/dispatch/mergeGit.ts`, `src/extension.ts` (wiring), and the future pack's orders. Refines "Reconcile from durable facts" above.
+**Revisit if.** Gas City ships a configurable deterministic landing gate; or the order runner's limits (no event payload, 300 s default timeout, no retries) can't fit a full verify.
+
+## Backend choice is explicit; a bead finishes on the backend that launched it (2026-10-14, bw-nqdy)
+
+*Flagged for human review: written by a standalone bead (bw-nqdy), not by `/plan-epic`.*
+
+**Rule.** Which backend runs a project's new beads is a setting the user chooses. Detecting a reachable city only suggests a switch: one notice, with Switch and Not now. Each bead records the backend that launched it and finishes there. Switching sends new work to the new backend while running work finishes on the old one. A bead whose backend is unreachable shows as "Runner offline", with Wait or Retry here, and is never relaunched elsewhere automatically. Views, states and verbs are the same on both backends.
+**Why.** User direction (2026-10-14): moving between Lite and Gas City must be smooth, quick, and make sense to customers. Picking by reachability is smooth but silent. Stopping WSL would change who runs beads with nothing shown, and customers couldn't explain why a bead behaved differently.
+**Rejected.** The v2 spec's auto-pick, "Gas City when a supervisor is reachable, else lite" (`docs/design/source/technical-design-v2.md:112`), superseded here. Moving running beads between backends (a session can't move; Retry, from the bead's pushed branch, is the explicit verb).
+**Kind.** contract
+**Applies to.** `docs/design/architecture.md`, `docs/design/product.md`, bw-hs8.6, `src/dispatch/preferences.ts`, and the dispatch model (a per-bead backend field, not built).
+**Revisit if.** Users show they want automatic failover and accept its surprises.
+
+## On Gas City, follow Gas City's model: pull work, read native state, one interaction shape (2026-10-14, bw-nqdy)
+
+*Flagged for human review: written by a standalone bead (bw-nqdy), not by `/plan-epic`.*
+
+**Rule.** On the Gas City backend, Beadweaver shapes what agents may pick up rather than pushing each bead:
+- Eligibility and budget are a pack `work_query` and `scale_check`. Both are needed: `work_query` filters only at claim time, and `scale_check` drives how many sessions start.
+- The cockpit derives its states from Gas City's own fields, `/v0` API and event stream, instead of mirroring them into `dispatch-*` labels.
+- Permission prompts and questions use Gas City's pending-interaction shape (request id, kind, prompt, options; answered with `respond`). Lite's permission broker adopts the same shape, so Needs You handles one shape for both backends.
+Beadweaver's own logic ships as a pack (prompt, formula, orders, scripts), never as a patch to Gas City.
+**Why.** Fighting Gas City's pull model and duplicating its state is what makes a bridge need two writers per field. The research for bw-dtsm found a native home for each piece: `work_query` parsing in gascity `cmd/gc/cmd_hook.go`, and the pending-interaction API in `internal/api/`, which Gas City's own dashboard uses. This also matches the standing view that Beadweaver's value is UX and policy, not orchestration.
+**Rejected.** Slinging each bead from the cockpit and mirroring state into labels (the bw-puhq bridge's write side, now held behind bw-dtsm). A Beadweaver-only ask channel for Gas City sessions.
+**Kind.** contract
+**Applies to.** `src/backend/types.ts` (session control and pending interactions join the interface), `src/dispatch/permissionBroker.ts`, `src/dispatch/model/dispatch.ts` (state derivation per backend), `pack/` (not built), bw-hs8.4, bw-hs8.5.
+**Revisit if.** bw-dtsm shows the store must stay split (the bridge's write side then returns, for the store only, not for state); or free-text questions, which Gas City's tmux runtime doesn't detect, need a channel of their own.
+
+## On Lite, match Gas City where it doesn't block our desired workflow (2026-10-14, bw-nqdy)
+
+*Flagged for human review: written by a standalone bead (bw-nqdy), not by `/plan-epic`. Added at the user's request (2026-10-14).*
+
+**Rule.** When Lite needs a concept Gas City already has (a data shape, a name, a state, a config key, a lifecycle step, an output format), Lite adopts Gas City's version. It diverges only where matching would block a workflow Beadweaver deliberately wants, such as:
+- Lite running natively on Windows with no daemon (bw-pswy);
+- the deterministic gate rather than an LLM refinery;
+- explicit backend choice;
+- the human approving at Merge.
+Each divergence is explained where the divergent thing is defined.
+**Why.** User direction (2026-10-14): moving a project from Lite to Gas City should be smooth and make sense. Every concept Lite names or shapes differently is something a customer relearns at the switch, and something the Gas City backend must translate. Matching costs little when it's chosen while building, and avoids a second vocabulary that drifts. Already chosen this way:
+- Gas City's pending-interaction shape for Lite's permission broker;
+- `work_query`'s output format for `bw eligible`;
+- pack-import pinning as the model for promotion.
+**Rejected.** Designing Lite independently and translating at the Gas City boundary (two vocabularies, and two writers per field wherever state crosses). Copying Gas City wholesale, including where it blocks the desired workflow (the cases listed above).
+**Kind.** contract
+**Applies to.** Lite's dispatch conventions (`docs/design/conventions.md`), new shapes and names in `src/dispatch/` and `src/backend/types.ts`, and new settings. It is the Lite-side counterpart of "On Gas City, follow Gas City's model".
+**Revisit if.** Gas City changes a shape Lite adopted in a way that would churn Lite users; or a Gas City concept fits Lite badly enough that matching costs more than translating.
 
 ## One-way door
 
@@ -287,6 +351,34 @@ rationale before reversing anything.
 **Kind.** one-way door
 **Applies to.** `kit/hooks/bd-claim-guard.js`, `kit/hooks/run.js`, `kit/hooks/bd-confirm-prompt.js`, `kit/settings.fragment.json`.
 **Revisit if.** `kit/test/test-kit-protection.js` finds a new bypass shape, or an already-installed repo's matcher drifts from `kit/settings.fragment.json` (filed as bw-pnpy).
+*Direction changed 2026-10-14 (bw-nqdy, "Tool and workpiece"): once guards load from the pinned tool install, an agent's edits to `kit/` change no running guard, and the typed confirmation is needed only to change the tool install itself. Until then this rule stands.*
+
+## Tool and workpiece: the running Beadweaver is a pinned install; the repo is only what it works on (2026-10-14, bw-nqdy)
+
+*Flagged for human review: written by a standalone bead (bw-nqdy), not by `/plan-epic`.*
+
+**Rule.** Everything that runs or constrains a session loads from a tool install pinned to one commit on `origin/main`, outside every repo and worktree. That covers the extension, the kit's hooks, policy and commands, the merge gate, the Gas City pack, and each project's settings (gate commands, merge path, id prefix, session cap). The repo, including `kit/`, `pack/` and `scripts/dispatch/merge-gate.js`, is only source. A change to it takes effect when the human promotes it: build from a clean checkout of an `origin/main` commit, test, install, and record the commit. Rolling back means pointing at the previous commit. On Gas City, promotion is bumping the pack import's `version = "sha:<hex>"` and running `gc import install`.
+**Why.** Today the same files are both the tool and the work, and on 2026-10-14 that caused four separate problems:
+- A dirty main checkout (the human's own edits) blocked the queue's fast-forward. That left local `main` behind and failed five beads (bw-hjrn.4, bw-bsks, bw-efpv, bw-smgf, bw-yzwf.8).
+- `merge-gate.js` loads from `$CLAUDE_PROJECT_DIR`, the agent's own worktree, so an agent can edit the gate that checks it.
+- A merged kit change swaps the live guards at once, which is why kit edits need typed confirmations (bw-thas).
+- An agent tried to hand-edit bw-demo's settings (bw-rdcs.22).
+Building Beadweaver with Beadweaver needs the tool to be immune to the work, the way a compiler bootstraps from a pinned earlier build. Gas City gets this for free: `gc` is a compiled binary, and rig config lives in `city.toml`, outside the rig.
+**Rejected.** Keeping the tracked `.claude/kit` copy as the live guard (the failures above). Per-edit confirmations as the protection (friction on every kit change, and they protect only the kit). Promoting from a worktree or from the main checkout (could promote unmerged or dirty code).
+**Kind.** one-way door
+**Applies to.** `kit/`; `.claude/kit/` (to become install output, no longer tracked); `scripts/kit/install.js`; `scripts/dispatch/merge-gate.js` and its hook entry; a promote script (not built); `pack/` (not built); per-project settings (today VS Code settings such as `beadweaver.lite.verifyCommands`).
+**Revisit if.** Waiting for a promotion (for example, a guard fix that can't apply until then) proves costlier than the self-modification risk; or Claude Code plugin delivery (bw-ymxw) offers a pinned-load mechanism that replaces the tool install.
+
+## Beadweaver owns the guardrails where work becomes durable; in-session hooks shrink to what can't be undone (2026-10-14, bw-nqdy)
+
+*Flagged for human review: written by a standalone bead (bw-nqdy), not by `/plan-epic`.*
+
+**Rule.** The trust boundary is what reaches `main` and what is written to the bead store. Beadweaver enforces both deterministically (verify, the merge queue, and its own store writes), and an agent is given no command for lifecycle steps (claim, close, merge, pushing `main`) rather than a hook that forbids them. Prevention inside a session is kept only for actions outside git that can't be undone later: writing the shared store or its config, pushing, editing `~/.claude`, writing outside the worktree. That prevention comes from the launch environment Beadweaver sets (working directory, deny list, setting sources, later a sandbox), plus a check at verify that nothing outside the branch changed.
+**Why.** Hooks inside Claude intercept one command at a time, and agents can read, edit or route around them. The 2026-10-14 investigation found two guard layers (global and kit) that had to agree. The kit's lifecycle hooks exist mostly because agents hold commands they shouldn't need. Gas City's model ("the controller drives all SDK infrastructure operations; user agents execute work") makes the same split, and under it most kit hooks become unnecessary for dispatched work.
+**Rejected.** More and stricter Claude hooks (each adds a bypass surface and an agreement problem). Checking only after the fact (too late for irreversible actions).
+**Kind.** one-way door
+**Applies to.** `kit/hooks/*` (the claim, close, stop and merge guards shrink as their commands move), `src/dispatch/launcher.ts`, `src/dispatch/permissions.ts`, `src/dispatch/verify.ts`, `src/dispatch/mergeQueue.ts`. Consistent with the permission-broker entry above: the deny list stays the launch-time trust boundary.
+**Revisit if.** Manual `/bead` sessions can't be started by Beadweaver and turn out to need the hooks permanently (then the hooks stay, for manual sessions only).
 
 ## Webviews treat the page as untrusted input; diff reads the bead, not the message (2026-10-03, bw-wmkt)
 
@@ -367,6 +459,7 @@ rationale before reversing anything.
 **Kind.** outside constraint
 **Applies to.** Dev environment setup, the WSL city, networking mode.
 **Revisit if.** bw-jwcu shows routing can bridge to a Windows-hosted store, bw-puhq's bridge proves unworkable, bw-gesb.9 passes and gives a reason to want one store, or `/mnt/c` rig slowness becomes a blocker.
+*Under test 2026-10-14: bw-dtsm checks one canonical store per project (the Gas City-managed rig store), including whether Windows `bd` can reach it and whether it can sync to a git remote. The user is open to it if it passes. Not decided.*
 
 ## Gas Town backend target: the Gastown pack on Gas City first (2026-10-10, bw-vshv)
 
