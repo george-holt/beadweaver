@@ -3,7 +3,15 @@
 
 /*
  * PreToolUse hook (matcher: Bash|PowerShell): denies a merge or close of a dispatched bead unless
- * verify passed. Contract: docs/design/conventions.md#merge-mode. Wired in .claude/settings.json.
+ * verify passed. Contract: docs/design/conventions.md#merge-mode.
+ *
+ * Wired twice: in .claude/settings.json, loaded from $CLAUDE_PROJECT_DIR (a bead's own worktree --
+ * kept for manual sessions started without going through the extension, which carry no
+ * --plugin-dir); and, since bw-jhhv.2, in plugin/hooks/hooks.json, copied unmodified into
+ * plugin/hooks/merge-gate.js by scripts/kit/build-plugin.js and loaded from
+ * ${CLAUDE_PLUGIN_ROOT} -- the extension's own pinned install, never a worktree, so a bead can no
+ * longer edit the gate its own dispatched session runs under (docs/decisions.md "Tool and
+ * workpiece", bw-nqdy/bw-nmde).
  *
  * A bead is dispatched when it has a `dispatch_sling` record (bw-zywh.3) or any `dispatch-*` label
  * other than `dispatch-human` (src/dispatch/conventions.ts). `dispatch-human` alone is what a manual

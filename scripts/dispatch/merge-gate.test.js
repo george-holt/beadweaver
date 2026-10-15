@@ -2,6 +2,8 @@
 // Run: node --test scripts/dispatch/merge-gate.test.js
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const { targetIds, decide, hookOutput } = require('./merge-gate.js');
 
 const passed = JSON.stringify({ passed: true, label: 'dispatch-needs-merge', checks: [], at: 'x' });
@@ -140,4 +142,23 @@ test('the hook process denies git push only when BW_QUEUE_ONLY=1 (default off)',
   }).stdout;
   assert.strictEqual(run({}), '');
   assert.strictEqual(JSON.parse(run({ BW_QUEUE_ONLY: '1' })).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+// bw-jhhv.2: the gate loaded from the plugin (plugin/hooks/hooks.json, ${CLAUDE_PLUGIN_ROOT}) is the same
+// script, denying the same way, once it is copied there by scripts/kit/build-plugin.js.
+test('the gate loaded from the plugin denies git push main', () => {
+  const { buildPlugin } = require('../kit/build-plugin.js');
+  const { spawnSync } = require('node:child_process');
+  buildPlugin(); // real kit/ and scripts/dispatch/, written to the repo's own plugin/ (gitignored build artifact)
+  const gatePath = path.join(__dirname, '..', '..', 'plugin', 'hooks', 'merge-gate.js');
+  assert.ok(fs.existsSync(gatePath), `${gatePath} should exist after buildPlugin()`);
+
+  const run = (env) => spawnSync(process.execPath, [gatePath], {
+    input: JSON.stringify({ tool_input: { command: 'git push origin main' } }),
+    env: { ...process.env, BW_QUEUE_ONLY: '', ...env }, encoding: 'utf8',
+  }).stdout;
+  assert.strictEqual(run({}), '');
+  const denied = JSON.parse(run({ BW_QUEUE_ONLY: '1' }));
+  assert.strictEqual(denied.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(denied.hookSpecificOutput.permissionDecisionReason, /merge queue/);
 });
