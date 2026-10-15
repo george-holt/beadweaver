@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { askTimeoutSeconds, readPools, readPreferences, sessionCommandOverride, sessionMode, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
+import { askTimeoutSeconds, currentBackend, readPools, readPreferences, sessionCommandOverride, sessionMode, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -130,6 +130,14 @@ suite('sessionMode (bw-zfkb.2)', () => {
   test('background is honoured, and terminal explicitly', () => {
     assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'background' })), 'background');
     assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'terminal' })), 'terminal');
+  });
+});
+
+suite('currentBackend (bw-hs8.6, backend selection AC1)', () => {
+  test('unset reads as lite; a configured backend is honoured', () => {
+    assert.strictEqual(currentBackend(from({})), 'lite');
+    assert.strictEqual(currentBackend(from({ backend: 'gasCity' })), 'gasCity');
+    assert.strictEqual(currentBackend(from({ backend: 'bogus' })), 'lite');
   });
 });
 

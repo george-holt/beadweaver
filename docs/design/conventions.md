@@ -70,10 +70,19 @@ only when it is stuck or a decision is theirs
   relabelling meanwhile — was reproduced with a fake backend that relabels mid-checks; the production event that
   actually triggers an overlapping verify was not pinned down).
 - **Needs You** lists the beads waiting on the human: needs input, failed, ready to merge, session lost,
-  cleanup pending, stale, gate label. Queued, running, retrying, verifying, merging and submitted are the system's and never appear —
+  runner offline, cleanup pending, stale, gate label. Queued, running, retrying, verifying, merging and submitted are the system's and never appear —
   **except a Queued bead waiting longer than `beadweaver.dispatch.waitAlertMinutes`** (default 120), which joins it as
   "still queued" ([Wait queue](#wait-queue-bw-hjrn3)): the cap (or, later, a pool or budget) is apparently not clearing,
   which is the human's to fix (raise `beadweaver.lite.maxSessions`, or set the bead aside).
+- **Backend choice (bw-hs8.6).** `beadweaver.backend` (`lite`, the default, or `gasCity`) is read fresh at
+  each sling: it decides only where the *next* dispatch goes. Every bead the dispatcher starts records the
+  backend it got in metadata `dispatch_backend` (`lite`/`gasCity`; absent on a bead launched before this
+  existed counts as `lite`), and it finishes there regardless of a later setting change — a switch never
+  moves a bead already running. When a bead's own recorded backend is unreachable, whatever held state its
+  label would otherwise name is shown as **Runner offline** instead (the dispatcher cannot tell session-lost
+  from merely unreachable when it cannot reach the backend at all): *Set aside…* applies, same as to a
+  session-lost bead; Lite itself is never Runner offline, since it runs natively with no daemon to lose.
+  There is no automatic relaunch elsewhere. [Decision](../decisions.md#backend-choice-is-explicit-a-bead-finishes-on-the-backend-that-launched-it-2026-10-14-bw-nqdy).
 - **Metadata keys:** `dispatch_session` — the id the launcher chose for the dispatched session
   (`claude --session-id`); nothing clears it before close, because resume needs it. It is deliberately not
   `claude_session_id`, the kit hooks' ownership tag (claim stamps it, release clears it, the stop guard
@@ -87,7 +96,10 @@ only when it is stuck or a decision is theirs
   input/output/cache tokens, and a per-model breakdown. Written best-effort at session end from the last
   `cost-state` line in the session's own transcript ([sessionOutput.ts](../../src/views/sessionOutput.ts)
   `transcriptPath`); absent when the transcript has none yet, and a missing or unreadable transcript never
-  fails the session end.
+  fails the session end. `dispatch_backend` — which backend (`lite`/`gasCity`) launched this bead
+  ([backendSelection.ts](../../src/backend/backendSelection.ts)); stamped once, at launch, from
+  `beadweaver.backend` as it read then — never rewritten by a later setting change, so the bead finishes on
+  the backend it started with (see "Backend choice" above).
 
 **Relaunch (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
 bead that is `dispatch-running` with no live terminal; any other held bead is refused (an answered bead

@@ -13,6 +13,7 @@ import { WINDOW_DURATION_MS, projectedUtilization } from './dispatchPanelModel';
 
 export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'session-lost',
+  'runner-offline',
   'ended-no-handoff',
   'stalled',
   'failed',
@@ -29,6 +30,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
 
 const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
   'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: relaunch or set it aside', icon: 'debug-disconnect', color: 'charts.yellow' },
+  'runner-offline': { label: 'Runner offline', hint: 'Its backend is unreachable right now: wait for it to come back, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or relaunch, connect, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
   failed: { label: 'Failed', hint: 'Verify failed or the session failed: answer questions to resume its session, or connect', icon: 'error', color: 'errorForeground' },
@@ -44,7 +46,7 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work. */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'ended-no-handoff', 'failed', 'needs-input', 'awaiting-merge', 'session-dead'];
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'failed', 'needs-input', 'awaiting-merge', 'session-dead'];
 
 export interface GroupNode {
   kind: 'group';

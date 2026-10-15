@@ -4,6 +4,7 @@
  * default rather than failing, so a bad setting never takes the cockpit down.
  */
 
+import { BackendChoice, readBackendSetting } from '../backend/backendSelection';
 import { DEFAULT_WAIT_ALERT_MINUTES, DispatchPrefs } from './model/dispatch';
 
 export type TerminalLocation = 'panel' | 'editor';
@@ -84,6 +85,11 @@ export const DEFAULT_VERIFY_RETRIES = 1;
 export function verifyRetries(read: SettingReader): number {
   const v = read('lite.verifyRetries');
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : DEFAULT_VERIFY_RETRIES;
+}
+
+/** `beadweaver.backend` (bw-hs8.6): which backend a sling right now goes to. Read fresh at each sling, so Switch takes effect on the next dispatch only; a bead already running keeps the backend it was launched with (its own `dispatch_backend` metadata, not this). */
+export function currentBackend(read: SettingReader): BackendChoice {
+  return readBackendSetting(read);
 }
 
 export const DEFAULT_ASK_TIMEOUT_SECONDS = 120;

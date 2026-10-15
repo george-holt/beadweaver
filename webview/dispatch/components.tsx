@@ -328,7 +328,7 @@ export function EpicPicker({
 
 const GROUPS: Array<{ title: string; of: (b: BeadRow) => boolean }> = [
   { title: 'Eligible', of: (b) => b.state === 'ready' },
-  { title: 'In flight', of: (b) => ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside'].includes(b.state) },
+  { title: 'In flight', of: (b) => ['in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside'].includes(b.state) },
   { title: 'Gated', of: (b) => b.state === 'gated' },
   { title: 'Blocked', of: (b) => b.state === 'waiting' },
   { title: 'Draft and deferred', of: (b) => b.state === 'draft' || b.state === 'deferred' },

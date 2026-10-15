@@ -23,13 +23,14 @@ export interface BeadNode extends Partial<Icon> {
 }
 
 /** Held and unmanaged states, in the order the Sessions tree lists them. */
-export const SESSION_STATES = ['in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside'] as const satisfies readonly DispatchState[];
+export const SESSION_STATES = ['in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside'] as const satisfies readonly DispatchState[];
 export type SessionState = (typeof SESSION_STATES)[number];
 
 /** The §4.1 tile label for each state, with the codicon and theme colour that stand in for the handoff's visual grammar. */
 export const STATE_PRESENTATION: Record<SessionState, { label: string } & Icon> = {
   'in-session': { label: 'In session', icon: 'pulse', color: 'charts.blue' },
   'session-lost': { label: 'Session lost', icon: 'debug-disconnect', color: 'charts.yellow' },
+  'runner-offline': { label: 'Runner offline', icon: 'debug-disconnect', color: 'charts.orange' },
   'needs-input': { label: 'Needs input', icon: 'question', color: 'charts.yellow' },
   failed: { label: 'Failed', icon: 'error', color: 'errorForeground' },
   'awaiting-merge': { label: 'Ready to merge', icon: 'git-merge', color: 'charts.purple' },
@@ -163,7 +164,7 @@ function tooltip(i: DispatchItem): string {
 export type CandidateKind = 'sling' | 'attach' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show';
 
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
-export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
+export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
 
 /** The states whose bead has an ended session a human can connect to (bw-rdcs.8); never in-session, where Connect refuses a live one (bw-eekp, bw-jnxr). */
 export const CONNECT_STATES: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'];

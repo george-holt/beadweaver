@@ -138,7 +138,7 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.answerQuestion', kind: 'answer', states: ['needs-input', 'failed'] },
   { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['needs-input', 'failed', 'awaiting-merge', 'yours'], terminalStates: ['in-session'], hideWhenManual: true },
   { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
-  { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'], endedStates: ['retrying'] },
+  { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'], endedStates: ['retrying'] },
 ];
 
 /** The rows of `VERB_TABLE` the state-keyed webview menu can show. */

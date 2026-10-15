@@ -32,8 +32,12 @@ VS Code cockpit  (views, commands, webviews)
 ```
 
 Both backends read and write the same bead conventions ([conventions.md](conventions.md)). Which
-backend runs new beads is a per-project choice the user makes; a reachable city only prompts a
-suggestion to switch, and each bead finishes on the backend that launched it *(not built;
+backend runs new beads is a per-project choice the user makes (`beadweaver.backend`); a reachable
+city only prompts a suggestion to switch, and each bead finishes on the backend that launched it
+(its own `dispatch_backend` metadata; unreachable shows Runner offline) *(the setting, the
+per-bead record and Runner offline are built, bw-hs8.6 -- see "Backend choice" in
+[conventions.md](conventions.md#lifecycle); the suggestion's reachability probe is not yet wired
+to a real city -- that needs a configured city address, a later bead;
 [decision](../decisions.md#backend-choice-is-explicit-a-bead-finishes-on-the-backend-that-launched-it-2026-10-14-bw-nqdy),
 superseding v2's auto-pick by reachability)*. A **Gas Town** backend *(not built, `bw-n4c`)* sits beside them: first the Gastown pack on Gas City (the
 Gas City backend plus a pack-aware agent-naming layer, turn-key for pack users); a standalone-`gt` CLI adapter is

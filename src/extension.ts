@@ -18,8 +18,9 @@ import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { SessionEndChain } from './dispatch/sessionEndChain';
-import { askTimeoutSeconds, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
+import { askTimeoutSeconds, currentBackend, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
+import { META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
 import { shippedPluginDir } from './dispatch/pluginDir';
@@ -538,8 +539,23 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     return l;
   };
+  // bw-hs8.6: the backend chosen right now, stamped on a bead the moment it is slung -- it finishes there even if
+  // Switch changes beadweaver.backend before this session ends. Never touched by relaunch/resume/startQueued: those
+  // act on a bead that already carries its own record.
+  const stampLaunchBackend = async (id: string): Promise<void> => {
+    const backend = getRealBackend();
+    if (backend) {
+      await backend.setMetadata(id, META_DISPATCH_BACKEND, currentBackend((key) => vscode.workspace.getConfiguration('beadweaver').get(key))).catch(() => undefined);
+    }
+  };
   const launcher: ActionsLauncher = {
-    launch: (id, ctx) => requireLauncher().launch(id, ctx),
+    launch: async (id, ctx) => {
+      const result = await requireLauncher().launch(id, ctx);
+      if (result.launched) {
+        await stampLaunchBackend(id);
+      }
+      return result;
+    },
     relaunch: (id) => requireLauncher().relaunch(id),
     takeover: (id, opts) => requireLauncher().takeover(id, opts),
     resume: (id, kind, text) => requireLauncher().resume(id, kind, text),

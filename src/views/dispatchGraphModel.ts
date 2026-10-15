@@ -387,6 +387,8 @@ export function cardLook(
       return { icon: 'cloud-upload', word: 'Submitted' };
     case 'session-lost':
       return { icon: 'debug-disconnect', word: 'Session lost' };
+    case 'runner-offline':
+      return { icon: 'debug-disconnect', word: 'Runner offline' };
     case 'needs-input':
       return { icon: 'question', word: 'Question' };
     case 'failed':

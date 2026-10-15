@@ -19,13 +19,14 @@ import { LanesView, buildLanesView, formatDuration } from './dispatchGraphModel'
  * hold a slot), and verifying is the refinery checkout's checks running after the session that
  * made the branch has already exited.
  */
-const HATCHED: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'submitted', 'cleanup-pending'];
+const HATCHED: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'submitted', 'cleanup-pending'];
 const HELD: readonly DispatchState[] = ['in-session', ...HATCHED, 'outside'];
 
 /** The tile label for every state (§4.1 for the held ones). */
 export const STATE_LABEL: Record<DispatchState, string> = {
   'in-session': 'In session',
   'session-lost': 'Session lost',
+  'runner-offline': 'Runner offline',
   'needs-input': 'Needs input',
   failed: 'Failed',
   'awaiting-merge': 'Ready to merge',
@@ -48,6 +49,7 @@ export const STATE_LABEL: Record<DispatchState, string> = {
 export const STATE_MEANING: Record<DispatchState, string> = {
   'in-session': 'a live session is working on it',
   'session-lost': 'marked running, but its terminal is gone — needs you',
+  'runner-offline': 'its backend is unreachable right now — Wait, or Retry once it is back',
   'needs-input': 'the session stopped to ask a question — needs you',
   failed: 'the session ended without finishing — needs you',
   'awaiting-merge': 'finished and verified, waiting on a human to merge — needs you',
@@ -75,6 +77,7 @@ export const STATE_MEANING: Record<DispatchState, string> = {
 export function needsAttention(state: DispatchState, stale: boolean, sessionDead = false): boolean {
   switch (state) {
     case 'session-lost':
+    case 'runner-offline':
     case 'needs-input':
     case 'failed':
     case 'awaiting-merge':
@@ -655,6 +658,8 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return 'A session is working on it';
     case 'session-lost':
       return 'Marked running, but its terminal is gone';
+    case 'runner-offline':
+      return 'Its backend is unreachable right now; Wait, or Retry once it is back';
     case 'needs-input':
       return i.why ?? 'The session stopped to ask a question';
     case 'failed':
@@ -780,6 +785,10 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
     case 'awaiting-merge':
     case 'yours':
     case 'ready':
+    // Wait (doing nothing) or Set aside; its backend being unreachable is exactly what makes Connect and View
+    // output (both Lite-specific: a local session file) and Relaunch (would start a local claude process for what
+    // may be a gasCity bead) unsafe to offer here (bw-hs8.6).
+    case 'runner-offline':
       return verbsOf(i);
     case 'failed':
       return [{ kind: 'openDetails', label: 'Open handoff' }, ...verbsOf(i)];

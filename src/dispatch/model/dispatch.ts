@@ -6,6 +6,7 @@
  * effective priority, unblock count, age and id.
  */
 
+import { BackendChoice, beadBackend } from '../../backend/backendSelection';
 import { Issue } from '../../backend/types';
 import { CapacityReading } from '../capacity';
 import { checkEligibility, poolUsage } from '../eligibility';
@@ -92,6 +93,14 @@ export interface DispatchSnapshot {
   reconcileOffers?: ReadonlySet<string>;
   /** The latest capacity reading (bw-hjrn.1), independent of any bead's session. Absent means none yet. */
   capacity?: CapacityReading;
+  /**
+   * Backends known unreachable right now (bw-hs8.6): a held bead whose own `dispatch_backend` is one of
+   * these shows `runner-offline` instead of whatever its label would otherwise say -- unreachable means the
+   * dispatcher cannot tell session-lost from merely offline, so it says neither. `lite` is never in here
+   * (docs/decisions.md#backend-choice-is-explicit-a-bead-finishes-on-the-backend-that-launched-it-2026-10-14-bw-nqdy):
+   * it runs natively, with no daemon to lose. Absent means none known unreachable.
+   */
+  unreachableBackends?: ReadonlySet<BackendChoice>;
   now: number;
 }
 
@@ -101,6 +110,7 @@ export const SESSION_START_GRACE_MS = 30_000;
 export const STATES = [
   'in-session',
   'session-lost',
+  'runner-offline',
   'needs-input',
   'failed',
   'awaiting-merge',
@@ -122,7 +132,7 @@ export type DispatchState = (typeof STATES)[number];
 
 /** Held: someone or something owns the bead's work. */
 const HELD: ReadonlySet<DispatchState> = new Set([
-  'in-session', 'session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'submitted',
+  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'submitted',
 ]);
 function sessionOf(metadata: Issue['metadata']): string | undefined {
   for (const key of [META_DISPATCH_SESSION, META_SESSION_ID]) {
@@ -166,6 +176,7 @@ export type Group = 'you' | 'system' | 'queue' | 'yours' | 'ready' | 'blocked' |
 const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Group }> = {
   'in-session': { attention: 'glance', group: 'system' },
   'session-lost': { attention: 'act', group: 'you' },
+  'runner-offline': { attention: 'act', group: 'you' },
   'needs-input': { attention: 'act', group: 'you' },
   failed: { attention: 'act', group: 'you' },
   'awaiting-merge': { attention: 'act', group: 'you' },
@@ -373,7 +384,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
 
 export interface NeedsYouEntry {
   id: string;
@@ -423,6 +434,7 @@ const WORK_TYPES: ReadonlySet<string> = new Set(['task', 'bug', 'feature', 'chor
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'session-lost',
+  'runner-offline',
   'ended-no-handoff',
   'stalled',
   'failed',
@@ -462,7 +474,11 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   for (const i of open) {
     const s = heldStateOf(i, snapshot.liveSessions, snapshot.now);
     if (s) {
-      heldState.set(i.id, s);
+      // bw-hs8.6: a held bead whose own recorded backend is unreachable shows Runner offline instead -- the
+      // dispatcher cannot tell session-lost from merely offline when it cannot reach the backend at all.
+      const backend = beadBackend(i.metadata);
+      const offline = backend !== 'lite' && (snapshot.unreachableBackends?.has(backend) ?? false);
+      heldState.set(i.id, offline ? 'runner-offline' : s);
     }
   }
   const graph = computeGraph(issues, (id) => heldState.has(id));
@@ -786,7 +802,7 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       out.push({ id: i.id, kind: 'merged-unverified' });
     } else if (i.endedNoHandoff) {
       out.push({ id: i.id, kind: 'ended-no-handoff' });
-    } else if (i.state === 'session-lost' || i.state === 'failed' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'cleanup-pending') {
+    } else if (i.state === 'session-lost' || i.state === 'runner-offline' || i.state === 'failed' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'cleanup-pending') {
       out.push({ id: i.id, kind: i.state });
     } else if (i.state === 'in-session' && i.stalled) {
       out.push({ id: i.id, kind: 'stalled' });

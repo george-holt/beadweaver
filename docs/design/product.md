@@ -22,9 +22,12 @@ conventions ([conventions.md](conventions.md)), plus a turn-key Gas Town backend
   ([decision](../decisions/archive/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv); earlier turn-key wording:
   [bw-wurv](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
 
-The user chooses which backend runs a project's new beads; when a city becomes reachable the
-extension suggests switching but never switches by itself, and a running bead finishes on the
-backend that launched it *(not built;
+The user chooses which backend runs a project's new beads (`beadweaver.backend`); when a city
+becomes reachable the extension suggests switching but never switches by itself, and a running
+bead finishes on the backend that launched it *(the setting and the per-bead record are built,
+bw-hs8.6 -- see "Backend choice" in [conventions.md](conventions.md#lifecycle); the suggestion's
+reachability probe is not yet wired to a real city -- that needs a configured city address, a
+later bead;
 [decision](../decisions.md#backend-choice-is-explicit-a-bead-finishes-on-the-backend-that-launched-it-2026-10-14-bw-nqdy),
 superseding v2's "Gas City when a supervisor is reachable")*.
 

@@ -167,7 +167,7 @@ suite('deriveDispatch', () => {
 
   test('ledger: counts per state, slots, free slots, needs-you and missing criteria', () => {
     assert.deepStrictEqual(model.ledger.byState, {
-      'in-session': 1, 'session-lost': 1, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
+      'in-session': 1, 'session-lost': 1, 'runner-offline': 0, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
       queued: 0, retrying: 0, verifying: 0, merging: 0, submitted: 0, 'cleanup-pending': 0,
       draft: 1, deferred: 1, waiting: 3, gated: 2, ready: 7,
     });
