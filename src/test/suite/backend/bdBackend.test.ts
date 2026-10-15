@@ -555,6 +555,32 @@ suite('BdBackend', () => {
       await assert.rejects(new BdBackend(workspace(), run).close('bw-1', 'done'), (e: BackendError) => e.kind === 'bad-output');
     });
 
+    test('close strips stale dispatch-* labels once the close lands, since bd close never does either (bw-smgf)', async () => {
+      const calls: string[][] = [];
+      const run: BdRunner = async (args) => {
+        calls.push(args);
+        if (args[0] === 'close') {
+          return { stdout: issueResult({ status: 'closed', metadata: {}, labels: ['dispatch-running', 'dispatch-cleanup-pending', 'team-x'] }) };
+        }
+        return { stdout: JSON.stringify([{ issue_id: 'bw-1', label: args[3], status: 'removed' }]) };
+      };
+      await new BdBackend(workspace(), run).close('bw-1', 'done');
+      assert.deepStrictEqual(calls, [
+        ['close', 'bw-1', '--reason-file', '-', '--json'],
+        ['label', 'remove', 'bw-1', 'dispatch-running', '--json'],
+      ]);
+    });
+
+    test('close makes no label-remove call when the closed issue carries no stale dispatch-* label', async () => {
+      const calls: string[][] = [];
+      const run: BdRunner = async (args) => {
+        calls.push(args);
+        return { stdout: issueResult({ status: 'closed', metadata: {}, labels: ['dispatch-cleanup-pending', 'team-x'] }) };
+      };
+      await new BdBackend(workspace(), run).close('bw-1', 'done');
+      assert.strictEqual(calls.length, 1, 'nothing stale to strip -- no label remove call, and dispatch-cleanup-pending survives');
+    });
+
     test('appendNotes sends the text on stdin and checks the notes read back end with it', async () => {
       const text = 'Use port "8080" & keep %PATH%';
       // `bd note --json` emits a bare object, not the one-element array `bd update --json` does.

@@ -477,6 +477,14 @@ export class BdBackend implements IssueBackend {
     if (metadata && metadata.claude_session_id !== undefined) {
       await this.unsetMetadata(id, 'claude_session_id');
     }
+    // Same gap, the label half (bw-smgf): kit/hooks/bd-close-cleanup.js also strips stale
+    // dispatch-* labels (except dispatch-cleanup-pending, which still means something about a
+    // closed bead) once a close it sees lands, but it never sees this method's own close either.
+    const labels = (result.labels as string[] | undefined) ?? [];
+    const staleLabels = labels.filter((l) => l.startsWith('dispatch-') && l !== 'dispatch-cleanup-pending');
+    for (const label of staleLabels) {
+      await this.removeLabel(id, label);
+    }
   }
 
   /** The write's confirmation must match what was asked for; an echo that disagrees is not success. */
