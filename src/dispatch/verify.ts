@@ -80,6 +80,10 @@ export interface VerifyResult {
   passed: boolean;
   label: typeof LABEL_NEEDS_MERGE | typeof LABEL_FAILED | typeof LABEL_NEEDS_INPUT;
   reason?: string;
+  /** `label` is `dispatch-failed` for a well-formed `outcome: blocked` handoff too (conventions.md#verify), but
+   * that is a human decision point, not a crash: set so the cockpit's Needs You panel can tell them apart
+   * (bw-fdpq) without changing the label itself. Absent for every other case. */
+  blocked?: true;
   checks: CheckResult[];
   /** 1-based numbers of the [review] criteria a human still judges at Merge (bw-svkc); absent when there are none. */
   awaiting_review?: number[];
@@ -307,6 +311,7 @@ async function checkIntegrity(ws: VerifyWorkspace, h: Handoff): Promise<CheckRes
 /** Result when the handoff is not a finished `done`: no point rerunning anything. */
 function unfinished(read: ReadHandoff): VerifyResult {
   let label: VerifyResult['label'] = LABEL_FAILED;
+  let blocked: true | undefined;
   let detail: string;
   if (!read.ok) {
     detail = read.detail;
@@ -315,10 +320,13 @@ function unfinished(read: ReadHandoff): VerifyResult {
     detail = `session asked: ${read.handoff.question}`;
   } else if (read.handoff.outcome === 'needs-input') {
     detail = 'outcome needs-input but no question was given';
+  } else if (read.handoff.outcome === 'blocked') {
+    blocked = true;
+    detail = `outcome is blocked: ${read.handoff.summary}`;
   } else {
     detail = `outcome is ${read.handoff.outcome}: ${read.handoff.summary}`;
   }
-  return { passed: false, label, reason: `handoff: ${detail}`, checks: [{ name: 'handoff', ok: false, detail }] };
+  return { passed: false, label, reason: `handoff: ${detail}`, checks: [{ name: 'handoff', ok: false, detail }], ...(blocked ? { blocked } : {}) };
 }
 
 /**

@@ -652,6 +652,35 @@ suite('why (bw-vczt.2): the question or the verify failure, for needs-input and 
   });
 });
 
+suite('blocked (bw-fdpq): a failed bead whose handoff outcome was a well-formed blocked, not a crash', () => {
+  const verifyRecord = (over: Record<string, unknown>) => JSON.stringify({ passed: false, label: 'dispatch-failed', checks: [], at: '2026-10-15T00:00:00Z', ...over });
+
+  test('set from the verify record\'s own blocked flag, and only for a failed bead', () => {
+    const issues = [
+      bead('bw-blk', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: verifyRecord({ reason: 'handoff: outcome is blocked: pick one', blocked: true }) } }),
+      bead('bw-crash', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: verifyRecord({ reason: 'handoff: no handoff: metadata `outcome` is missing' }) } }),
+      bead('bw-ni', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { verify: JSON.stringify({ passed: false, label: 'dispatch-needs-input', reason: 'handoff: session asked: "Which port?"', checks: [], at: '2026-10-15T00:00:00Z', blocked: true }) } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-blk').blocked, true);
+    assert.strictEqual(item(m, 'bw-crash').blocked, false);
+    // A stray `blocked` on a non-failed record is ignored: `blocked` means something only for `failed`.
+    assert.strictEqual(item(m, 'bw-ni').blocked, false);
+  });
+
+  test('a needsYou entry for a blocked bead is kind blocked, not failed; every other failed bead stays failed', () => {
+    const issues = [
+      bead('bw-blk', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: verifyRecord({ reason: 'handoff: outcome is blocked: pick one', blocked: true }) } }),
+      bead('bw-crash', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: verifyRecord({ reason: 'crashed' }) } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.deepStrictEqual(
+      m.needsYou.filter((e) => e.id === 'bw-blk' || e.id === 'bw-crash'),
+      [{ id: 'bw-crash', kind: 'failed' }, { id: 'bw-blk', kind: 'blocked' }],
+    );
+  });
+});
+
 suite('session (bw-vczt.7): the session id a bead records, for Copy session ID and the Peek session line', () => {
   const derive = (metadata: Record<string, unknown>) =>
     item(deriveDispatch({ issues: [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'], metadata })], liveSessions: new Set(), now: NOW }, PREFS), 'bw-s');

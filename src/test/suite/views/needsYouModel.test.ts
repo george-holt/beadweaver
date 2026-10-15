@@ -151,7 +151,7 @@ suite('newNeedsYou / parseNotifyOn', () => {
 
   test('parseNotifyOn keeps known kinds, defaults on a bad value', () => {
     assert.deepStrictEqual([...parseNotifyOn(['failed', 'bogus', 7])], ['failed']);
-    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'ended-no-handoff', 'failed', 'needs-input', 'runner-offline', 'session-dead', 'session-lost']);
+    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'ended-no-handoff', 'failed', 'needs-input', 'runner-offline', 'session-dead', 'session-lost']);
     assert.deepStrictEqual([...parseNotifyOn([])], []);
   });
 
@@ -340,6 +340,58 @@ suite('needsYouNodes failed verify (bw-fgum)', () => {
     assert.ok(c);
     assert.strictEqual(c.verifyLog, undefined);
     assert.doesNotMatch(c.tooltip, /Verify output/);
+  });
+});
+
+suite('needsYouNodes blocked (bw-fdpq): a well-formed `blocked` handoff reads as a decision point, not a crash', () => {
+  const verify = (over: Record<string, unknown>) => ({ reason: 'handoff: no handoff written: the session exited with status 1 without writing one', ...over });
+  const child = (verifyOver: Record<string, unknown>, kind: 'failed' | 'blocked') => {
+    const i = bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: JSON.stringify(verify(verifyOver)) } });
+    const m = deriveDispatch({ issues: [i], liveSessions: new Set(), now: NOW }, PREFS);
+    const g = needsYouNodes(m).find((n) => n.kind === 'group' && n.needsYouKind === kind);
+    return g?.kind === 'group' ? g.children[0] : undefined;
+  };
+
+  test('blocked: true on the verify record puts the bead in its own blocked group, with the handoff summary surfaced', () => {
+    const blocked = child({ reason: 'handoff: outcome is blocked: confirm the guard phrases, or file follow-ups', blocked: true }, 'blocked');
+    assert.ok(blocked, 'a blocked group exists');
+    assert.match(blocked.tooltip, /confirm the guard phrases, or file follow-ups/);
+    assert.match(blocked.contextValue, /^needsyou\.blocked/);
+    assert.ok(!child({ reason: 'handoff: outcome is blocked: x', blocked: true }, 'failed'), 'a well-formed blocked handoff does not also land in the failed group');
+
+    const crash = child({}, 'failed');
+    assert.ok(crash, 'a genuine crash is still a failed group');
+    assert.ok(!child({}, 'blocked'), 'a genuine crash is never read as blocked');
+  });
+
+  test('blocked and failed carry a different label, and blocked is never the crash colour', () => {
+    const i = bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: JSON.stringify(verify({ blocked: true })) } });
+    const m = deriveDispatch({ issues: [i], liveSessions: new Set(), now: NOW }, PREFS);
+    const groups = needsYouNodes(m).filter((n): n is GroupNode => n.kind === 'group');
+    const blockedGroup = groups.find((g) => g.needsYouKind === 'blocked');
+    assert.ok(blockedGroup);
+    assert.match(blockedGroup.label, /^Blocked \(\d+\)$/);
+    assert.notStrictEqual(blockedGroup.color, 'errorForeground', 'blocked is a decision point, not red like a crash');
+  });
+
+  test('a blocked bead gets the same needsYou menu commands as a failed one (bw-fdpq)', () => {
+    const menus = manifest.contributes.menus['view/item/context'] as { command: string; when: string }[];
+    const needsYouMenus = menus.filter((m) => m.when.includes('beadweaver.needsYou'));
+    const matches = (when: string, kind: string): boolean => {
+      const part = when.split('||').find((p) => p.includes('beadweaver.needsYou')) ?? when;
+      if (part.includes(`viewItem == needsyou.${kind}`)) {
+        return true;
+      }
+      const re = /viewItem =~ \/\^needsyou\.\(([^)]+)\)/.exec(part);
+      return re ? re[1].split('|').includes(kind) : false;
+    };
+    for (const cmd of ['beadweaver.answerQuestion', 'beadweaver.takeOverBead', 'beadweaver.connectBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', 'beadweaver.setAsideBead']) {
+      const entries = needsYouMenus.filter((m) => m.command === cmd);
+      assert.ok(entries.length > 0, `${cmd} has no needsYou menu entry`);
+      for (const e of entries) {
+        assert.strictEqual(matches(e.when, 'blocked'), matches(e.when, 'failed'), `${cmd}: ${e.when}`);
+      }
+    }
   });
 });
 

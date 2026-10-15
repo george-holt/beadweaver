@@ -17,6 +17,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'ended-no-handoff',
   'stalled',
   'failed',
+  'blocked',
   'needs-input',
   'awaiting-merge',
   'merged-unverified',
@@ -34,6 +35,7 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or relaunch, connect, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
   failed: { label: 'Failed', hint: 'Verify failed or the session failed: answer questions to resume its session, or connect', icon: 'error', color: 'errorForeground' },
+  blocked: { label: 'Blocked', hint: "The session reported it's blocked on a decision, not a crash: answer questions to resume its session with your choice, or connect", icon: 'question', color: 'charts.yellow' },
   'needs-input': { label: 'Needs input', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },
   'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge, or send it back with new instructions', icon: 'git-merge', color: 'charts.purple' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed', icon: 'git-merge', color: 'charts.orange' },
@@ -46,7 +48,7 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work. */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'failed', 'needs-input', 'awaiting-merge', 'session-dead'];
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead'];
 
 export interface GroupNode {
   kind: 'group';
@@ -147,7 +149,7 @@ export interface NeedsYouChild extends BeadNode {
 }
 
 /** The rows package.json offers Connect on (bw-rdcs.8, bw-rzuv.3). */
-const CONNECT_KINDS: readonly NeedsYouKind[] = ['session-lost', 'ended-no-handoff', 'stalled', 'failed', 'needs-input', 'awaiting-merge'];
+const CONNECT_KINDS: readonly NeedsYouKind[] = ['session-lost', 'ended-no-handoff', 'stalled', 'failed', 'blocked', 'needs-input', 'awaiting-merge'];
 
 /** A failed manual bead (no `dispatch_session`) cannot be resumed or connected to: tell the human to take over and start over (bw-rdcs.19 AC3). */
 const NO_SESSION_FAILED_HINT = 'No session to resume: take over and run /bead again, then Submit.';
@@ -161,9 +163,14 @@ const NO_SESSION_FAILED_HINT = 'No session to resume: take over and run /bead ag
  */
 const NEVER_CLAIMED_HINT = NO_SESSION_FAILED_HINT;
 
+/** `failed` and `blocked` are the same underlying `dispatch-failed` state (bw-fdpq): a `blocked` bead carries the
+ * same `why`/session log/verify log, and the same no-session hint, as a `failed` one. */
+const FAILED_LIKE_KINDS: readonly NeedsYouKind[] = ['failed', 'blocked'];
+
 function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
   const p = PRESENTATION[entry.kind];
-  const hint = entry.kind === 'failed' && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
+  const failedLike = FAILED_LIKE_KINDS.includes(entry.kind);
+  const hint = failedLike && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
   const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : entry.kind === 'label-conflict' ? ` · ${(item.labelConflict ?? []).join(', ')}` : '';
   // Relaunch is for a running bead only, so a dead retrying one gets its own row kind in package.json's menus.
   const base = entry.kind === 'ended-no-handoff' && item.state === 'retrying' ? 'needsyou.ended-no-handoff-retrying' : `needsyou.${entry.kind}`;
@@ -172,11 +179,12 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
     id: item.id,
     label: `${item.id} ${item.title}`,
     description: `P${item.priority}${note}`,
-    // A failed bead says what is known: why (the verify reason, which names the exit status when there was no handoff) and where the output is.
+    // A failed or blocked bead says what is known: why (the verify reason, or the handoff's own summary when
+    // blocked, which names the exit status when there was no handoff) and where the output is.
     tooltip: `${item.id}: ${item.title}\n${hint}${entry.kind === 'label-conflict' ? `
-Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${entry.kind === 'failed' && item.why !== undefined ? `\n${item.why}` : ''}${
-      entry.kind === 'failed' && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
-    }${entry.kind === 'failed' && item.verifyLog !== undefined ? `\nVerify output: ${item.verifyLog}` : ''}`,
+Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${failedLike && item.why !== undefined ? `\n${item.why}` : ''}${
+      failedLike && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
+    }${failedLike && item.verifyLog !== undefined ? `\nVerify output: ${item.verifyLog}` : ''}`,
     contextValue,
     icon: p.icon,
     color: p.color,

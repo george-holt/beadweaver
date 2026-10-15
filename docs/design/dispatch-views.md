@@ -117,6 +117,23 @@ process, via the same `liveSessions` set `attributeSessions` already builds) mov
 you at once as its own kind (`session-dead`) rather than waiting on `staleAfterDays`. Set aside…
 is the one verb left on a manual claim, and is how its claim is released.
 
+**Built (bw-fdpq):** `dispatch-failed` is one label for two different things too — a session that
+crashed or wrote a malformed handoff, and one that finished a well-formed handoff with
+`outcome: blocked` (conventions.md#verify: both set `dispatch-failed`, since a blocked session is
+not retried either). Both showed as plain "Failed" with the red error icon, so a session that had
+correctly stopped to ask the human to pick between two valid next steps read exactly like a crash.
+Fix, UI-only (the label and every retry/merge rule that reads it are unchanged): `verify.ts`'s
+`unfinished()` sets a `blocked: true` flag on the `VerifyResult` (and so in the `verify` metadata
+record) only for a parsed, well-formed `outcome: blocked` handoff — never for a missing or
+unparseable one. `model/dispatch.ts`'s `blockedOf` reads that flag back for a `failed` bead
+(`DispatchItem.blocked`), and `needsYouOf` gives it its own `NeedsYouKind`, `'blocked'`, instead of
+`'failed'`. `blocked`'s presentation (`needsYouModel.ts`) keeps the `failed` group's hint, session
+log, verify log and no-session wording (same underlying state), but a `question`-icon and the
+`charts.yellow` colour used for `needs-input`, not red, plus its own "Blocked" label — a decision
+point, not a crash. Every needsYou-scoped package.json menu entry for `failed` (Answer, Take over,
+Connect, Set aside, View session/verify log) was extended to `blocked` too, since the two act on
+the same bead the same way.
+
 ### 4.2 Concurrency cap: live sessions (handoff) vs `dispatch-running` labels (built)
 
 The handoff computes `free = cap − inSession`. The build counts `dispatch-running` labels

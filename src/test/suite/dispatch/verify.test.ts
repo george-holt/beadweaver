@@ -115,6 +115,21 @@ suite('verifyBead', () => {
     }
   });
 
+  test('handoff outcome blocked: dispatch-failed like any other non-done outcome, but the result flags it blocked (bw-fdpq): the cockpit tells it apart from a crash', async () => {
+    const issue = bead({ outcome: 'blocked', summary: 'picked an approach, needs a human call on two follow-ups' });
+    const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace(), CMDS);
+    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.blocked, true);
+    assert.match(r.reason ?? '', /outcome is blocked: picked an approach, needs a human call on two follow-ups/);
+    assert.strictEqual(JSON.parse(issue.metadata?.verify as string).blocked, true);
+
+    for (const meta of [{ outcome: undefined }, { outcome: 'finished' }]) {
+      const crash = await verifyBead('bw-x', fakeBackend(bead(meta)), fakeWorkspace(), CMDS);
+      assert.strictEqual(crash.label, 'dispatch-failed');
+      assert.strictEqual(crash.blocked, undefined, JSON.stringify(meta));
+    }
+  });
+
   test('handoff: a missing outcome after a recorded session exit names the exit status, that no handoff was written, and the log (bw-rdcs.18)', async () => {
     const meta = { outcome: undefined, dispatch_exit_code: '1', dispatch_session_log: 'C:/store/sessions/bw-x.log' };
     const r = await verifyBead('bw-x', fakeBackend(bead(meta)), fakeWorkspace(), CMDS);

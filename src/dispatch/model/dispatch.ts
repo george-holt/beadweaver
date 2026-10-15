@@ -230,6 +230,24 @@ function whyOf(state: DispatchState, metadata: Record<string, unknown> | undefin
   }
 }
 
+/** The `verify` metadata record's own `blocked` flag (bw-fdpq): true only for a `failed` bead whose handoff
+ * `outcome` was a well-formed `blocked`, never for a crash or a malformed handoff. False for every other state
+ * or with no usable record. */
+function blockedOf(state: DispatchState, metadata: Record<string, unknown> | undefined): boolean {
+  if (state !== 'failed') {
+    return false;
+  }
+  const raw = metadata?.[META_VERIFY];
+  if (typeof raw !== 'string' || raw.trim() === '') {
+    return false;
+  }
+  try {
+    return (JSON.parse(raw) as { blocked?: unknown }).blocked === true;
+  } catch {
+    return false;
+  }
+}
+
 export type GateName = 'deps' | 'label' | 'criteria';
 
 export interface GateResult {
@@ -262,6 +280,11 @@ export interface DispatchItem {
   depth: number;
   /** The session's question (needs-input) or the verify failure (failed), from the `verify` metadata record; unset otherwise, or with no usable record. */
   why?: string;
+  /** `state === 'failed'` whose handoff `outcome` was a well-formed `blocked` (a human decision point, not a
+   * crash or a malformed handoff), from the `verify` metadata record's own `blocked` flag (bw-fdpq). The bead
+   * still carries `dispatch-failed` (conventions.md#verify is unchanged); this only lets the Needs You panel
+   * tell the two apart. Always false for every other state. */
+  blocked: boolean;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session` or `retrying`. */
   working: boolean;
   /** In session with a registered session terminal, so Attach (take over) has something to focus (bw-zfkb.5). Only ever true for `in-session`. */
@@ -384,7 +407,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'failed' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
 
 export interface NeedsYouEntry {
   id: string;
@@ -438,6 +461,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'ended-no-handoff',
   'stalled',
   'failed',
+  'blocked',
   'needs-input',
   'awaiting-merge',
   'merged-unverified',
@@ -513,6 +537,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const retryBudget = state === 'retrying' ? prefs.retryBudget ?? DEFAULT_RETRY_BUDGET : undefined;
     const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff, queueStale, sessionDead });
     const why = whyOf(state, i.metadata);
+    const blocked = blockedOf(state, i.metadata);
     const session = sessionOf(i.metadata);
     const hasDispatchSession = String(i.metadata?.[META_DISPATCH_SESSION] ?? '').trim() !== '';
     const log = i.metadata?.[META_SESSION_LOG];
@@ -531,6 +556,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       group,
       depth: g.depth,
       ...(why !== undefined ? { why } : {}),
+      blocked,
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
       sessionShown: snapshot.sessionShown?.has(i.id) ?? false,
       working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
@@ -802,7 +828,10 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       out.push({ id: i.id, kind: 'merged-unverified' });
     } else if (i.endedNoHandoff) {
       out.push({ id: i.id, kind: 'ended-no-handoff' });
-    } else if (i.state === 'session-lost' || i.state === 'runner-offline' || i.state === 'failed' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'cleanup-pending') {
+    } else if (i.state === 'failed') {
+      // Well-formed `outcome: blocked` is a human decision point, not a crash: its own kind (bw-fdpq), same `dispatch-failed` label.
+      out.push({ id: i.id, kind: i.blocked ? 'blocked' : 'failed' });
+    } else if (i.state === 'session-lost' || i.state === 'runner-offline' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'cleanup-pending') {
       out.push({ id: i.id, kind: i.state });
     } else if (i.state === 'in-session' && i.stalled) {
       out.push({ id: i.id, kind: 'stalled' });
