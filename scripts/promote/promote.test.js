@@ -17,12 +17,17 @@ function git(args, cwd) {
   return execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
 }
 
+// A `file:` dependency so `npm ci` has something real to install (a symlink/junction into fixture-dep/) without
+// any network access, letting the compile fixture below detect whether `npm ci` ran (bw-qsvx AC1).
 const FIXTURE_PACKAGE_JSON = JSON.stringify(
   {
     name: 'fixture',
     version: '0.0.1',
+    dependencies: { 'fixture-dep': 'file:./fixture-dep' },
     scripts: {
-      compile: `node -e "process.exit(process.env.FIXTURE_COMPILE_FAIL === '1' ? 1 : 0)"`,
+      // Exit 2 (distinct from the FIXTURE_COMPILE_FAIL case) if npm ci's install is missing, so a promoteTo
+      // that skipped `npm ci` fails here instead of silently passing.
+      compile: `node -e "process.exit(process.env.FIXTURE_COMPILE_FAIL === '1' ? 1 : (require('fs').existsSync('node_modules/fixture-dep/package.json') ? 0 : 2))"`,
       test: `node -e "process.exit(process.env.FIXTURE_TEST_FAIL === '1' ? 1 : 0)"`,
       package: `node -e "require('fs').writeFileSync('fixture-0.0.1.vsix', 'stub')"`,
     },
@@ -31,11 +36,20 @@ const FIXTURE_PACKAGE_JSON = JSON.stringify(
   2,
 );
 
+const FIXTURE_DEP_PACKAGE_JSON = JSON.stringify({ name: 'fixture-dep', version: '1.0.0' }, null, 2);
+
 /** A repo with one commit on `main`, `origin/main` pointing at it (no real remote needed). Returns { repoDir, commitA }. */
-function setupRepo() {
+function setupRepo({ lockfile = true } = {}) {
   const repoDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-fixture-'));
   git(['init', '-q', '-b', 'main'], repoDir);
   fs.writeFileSync(path.join(repoDir, 'package.json'), FIXTURE_PACKAGE_JSON);
+  fs.mkdirSync(path.join(repoDir, 'fixture-dep'), { recursive: true });
+  fs.writeFileSync(path.join(repoDir, 'fixture-dep', 'package.json'), FIXTURE_DEP_PACKAGE_JSON);
+  if (lockfile) {
+    // Generated for real (offline: the only dependency is the local fixture-dep/ path), not hand-authored, so it
+    // always matches the package.json above.
+    execFileSync('npm', ['install', '--package-lock-only'], { cwd: repoDir, encoding: 'utf8', shell: true });
+  }
   git(['add', '.'], repoDir);
   git(['commit', '-q', '-m', 'init'], repoDir);
   const commitA = git(['rev-parse', 'HEAD'], repoDir);
@@ -104,6 +118,35 @@ test('AC1: refuses a commit that is not on origin/main', () => {
     assert.throws(() => promoteTo(repoDir, home, offMain, { codeCommand: codeStub(log) }), /not on origin\/main/);
     assert.deepStrictEqual(readToolJson(home), {}, 'tool.json must stay unwritten');
     assert.strictEqual(fs.existsSync(log), false, 'code must never be invoked');
+  } finally {
+    rm(repoDir);
+    rm(home);
+  }
+});
+
+test('bw-qsvx AC1: refuses (installs nothing) when npm ci fails', () => {
+  const { repoDir, commitA } = setupRepo({ lockfile: false });
+  const home = setupHome();
+  const log = path.join(home, 'code.log');
+  try {
+    // No package-lock.json: `npm ci` refuses outright, offline and deterministically.
+    assert.throws(() => promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) }), /npm ci failed/);
+    assert.deepStrictEqual(readToolJson(home), {}, 'tool.json must stay unwritten');
+    assert.strictEqual(fs.existsSync(log), false, 'code must never be invoked');
+  } finally {
+    rm(repoDir);
+    rm(home);
+  }
+});
+
+test('bw-qsvx AC1: npm ci installs dependencies before compile runs', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const log = path.join(home, 'code.log');
+  try {
+    // The fixture's compile script exits 2 if node_modules is missing, so this only passes if npm ci ran first.
+    const record = promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) });
+    assert.strictEqual(record.commit, commitA);
   } finally {
     rm(repoDir);
     rm(home);

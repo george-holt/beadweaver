@@ -45,8 +45,9 @@ function git(repoDir, args) {
 }
 
 /** Runs `command` (a full shell command line) in `cwd`; never throws for a failing command, only for one that cannot be spawned at all. */
-function run(command, cwd, timeoutMs) {
-  const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer: MAX_BUFFER });
+function run(command, cwd, timeoutMs, extraEnv) {
+  const env = extraEnv ? { ...process.env, ...extraEnv } : undefined;
+  const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer: MAX_BUFFER, env });
   if (r.error) {
     throw r.error;
   }
@@ -95,8 +96,16 @@ function promoteTo(repoDir, home, commit, { codeCommand = 'code', timeoutMs = DE
   const sha = requireOnOriginMain(repoDir, commit);
   const dir = makeCheckout(repoDir, sha);
   try {
+    // A worktree checkout shares no node_modules with repoDir, so dependencies must be installed here first.
+    const ci = run('npm ci', dir, timeoutMs);
+    if (ci.exitCode !== 0) {
+      throw new Error(`npm ci failed (exit ${ci.exitCode}) in the clean checkout of ${sha}:\n${ci.output}`);
+    }
     for (const script of ['compile', 'test', 'package']) {
-      const r = run(`npm run ${script}`, dir, timeoutMs);
+      // bw-qsvx: runTest.ts's VS Code test download defaults to cwd/.vscode-test, which would otherwise be
+      // downloaded fresh into every throwaway checkout and then deleted with it.
+      const extraEnv = script === 'test' ? { BW_VSCODE_TEST_CACHE: path.join(home, 'vscode-test-cache') } : undefined;
+      const r = run(`npm run ${script}`, dir, timeoutMs, extraEnv);
       if (r.exitCode !== 0) {
         throw new Error(`npm run ${script} failed (exit ${r.exitCode}) in the clean checkout of ${sha}:\n${r.output}`);
       }

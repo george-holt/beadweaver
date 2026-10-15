@@ -23,6 +23,9 @@ async function main(): Promise<void> {
   // BW_DEMO_SCREEN isn't in the sealed environment's own allowlist (it identifies nothing), so read it before
   // sealing replaces process.env, or an override would silently be lost.
   const screenChoice = process.env.BW_DEMO_SCREEN;
+  // Same reasoning: read before the seal, so scripts/promote/lib.js can point the download at a cache outside
+  // its throwaway checkout (bw-qsvx) without it needing to survive the sealed environment's allowlist.
+  const cachePath = process.env.BW_VSCODE_TEST_CACHE;
   // Snapshot the real machine before the environment is replaced (os.homedir() reads USERPROFILE).
   const before = testEnv.snapshotLeaks();
   const sealed = testEnv.createTestEnv();
@@ -44,6 +47,7 @@ async function main(): Promise<void> {
       extensionTestsPath,
       launchArgs: ['--user-data-dir', userDataDir],
       extensionTestsEnv: { ...resolveScreenEnv({ choice: screenChoice }), BW_DEMO_STORAGE: userDataDir },
+      ...(cachePath ? { cachePath } : {}),
     });
   } catch (e) {
     failure = e;
