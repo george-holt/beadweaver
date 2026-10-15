@@ -524,7 +524,11 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   that does not parse, sets `dispatch-failed` — and nothing is rerun for a session that did not
   finish. On `done`, checks 2–5 all run and every failure is reported, not just the first. The `rebase` check sits between acceptance and rerun; a conflict skips rerun
   and test integrity.
-- Rerun commands come from `beadweaver.lite.verifyCommands` (default empty). **No commands
+- Rerun commands come from `beadweaver.lite.verifyCommands` (default empty), migrated once out of the
+  repo's committed `.vscode/settings.json` into the project's own settings file outside every repo
+  (`~/.beadweaver/projects/<name>.json`'s `gateCommands`, `src/settings/projectSettings.ts`, bw-smgt.1):
+  once migrated, editing the setting in `.vscode/settings.json` changes nothing the gate runs ("Tool and
+  workpiece", docs/decisions.md). **No commands
   configured fails the rerun check**: nothing was rerun, so nothing is verified. Pass/fail counts
   are read from `N passing` / `N failing` (mocha-style) in the output when present; the exit code
   is what decides.

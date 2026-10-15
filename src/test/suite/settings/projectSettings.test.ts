@@ -1,0 +1,132 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { beadweaverHome, migrateProjectSettings, projectName, projectSettingsPath, readProjectSettings } from '../../../settings/projectSettings';
+
+function fixtureHome(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'bw-settings-home-'));
+}
+
+/** Stands in for a repo's committed `.vscode/settings.json`. */
+function fixtureVscodeSettings(initial: Record<string, unknown>): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-settings-repo-'));
+  const file = path.join(dir, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify(initial));
+  return file;
+}
+
+suite('project settings (bw-smgt.1)', () => {
+  test('readProjectSettings gives the documented defaults when the file is missing', () => {
+    assert.deepStrictEqual(readProjectSettings(fixtureHome(), 'anything'), {
+      gateCommands: [],
+      allowedCommands: [],
+      mergePath: 'queue',
+      idPrefix: '',
+      sessionCap: 30,
+    });
+  });
+
+  test('an unreadable or invalid file falls back to the defaults, never throws', () => {
+    const home = fixtureHome();
+    const name = 'bad';
+    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.writeFileSync(projectSettingsPath(home, name), 'not json');
+    assert.deepStrictEqual(readProjectSettings(home, name), readProjectSettings(fixtureHome(), 'anything'));
+
+    fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(['an', 'array', 'not', 'an', 'object']));
+    assert.deepStrictEqual(readProjectSettings(home, name), readProjectSettings(fixtureHome(), 'anything'));
+  });
+
+  test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
+    const home = fixtureHome();
+    const name = 'demo-project';
+    const settings = { gateCommands: ['npm test'], allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7 };
+    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
+
+    const previous = process.env.BEADWEAVER_HOME;
+    process.env.BEADWEAVER_HOME = home;
+    try {
+      // The extension resolves the home directory from its own process via beadweaverHome() (extension.ts's
+      // currentProjectSettings); the bw CLI (bw-smgt.2) will do the same from its own process. Both then feed
+      // it, plus the project's own directory name, to the same exported readProjectSettings -- so a fixture
+      // home set once (BEADWEAVER_HOME) gives both callers the identical directory and the identical values.
+      const asTheExtensionWouldReadIt = readProjectSettings(beadweaverHome(), projectName(path.join('C:', 'repos', name)));
+      const asTheCliWouldReadIt = readProjectSettings(beadweaverHome(), name);
+      assert.deepStrictEqual(asTheExtensionWouldReadIt, asTheCliWouldReadIt);
+      assert.deepStrictEqual(asTheExtensionWouldReadIt, settings);
+    } finally {
+      if (previous === undefined) {
+        delete process.env.BEADWEAVER_HOME;
+      } else {
+        process.env.BEADWEAVER_HOME = previous;
+      }
+    }
+  });
+
+  suite('the gate (bw-smgt.1 AC2)', () => {
+    test('once migrated, editing the repo\'s .vscode/settings.json changes nothing the gate runs', () => {
+      const home = fixtureHome();
+      const name = 'demo-project';
+      const vscodeSettings = fixtureVscodeSettings({ 'beadweaver.lite.verifyCommands': ['npm test'] });
+
+      const first = migrateProjectSettings(home, name, vscodeSettings);
+      assert.strictEqual(first.migrated, true);
+      assert.deepStrictEqual(readProjectSettings(home, name).gateCommands, ['npm test']);
+
+      // A branch edits the repo's .vscode/settings.json after the project's own file already exists.
+      fs.writeFileSync(vscodeSettings, JSON.stringify({ 'beadweaver.lite.verifyCommands': ['edited after migration'] }));
+
+      const second = migrateProjectSettings(home, name, vscodeSettings);
+      assert.strictEqual(second.migrated, false, 'migration runs at most once per project');
+      assert.deepStrictEqual(readProjectSettings(home, name).gateCommands, ['npm test'], 'the gate still runs the originally migrated commands, not the edit');
+    });
+  });
+});
+
+suite('project settings migration (bw-smgt.1 AC3)', () => {
+  test('values are copied once and the source .vscode/settings.json is left alone', () => {
+    const home = fixtureHome();
+    const name = 'demo-project';
+    const vscodeSettings = fixtureVscodeSettings({
+      'beadweaver.lite.verifyCommands': ['npm run compile', 'npm test'],
+      'beadweaver.lite.allowedCommands': ['node scripts/check.js'],
+      'beadweaver.lite.maxSessions': 12,
+      'files.exclude': { '.beads/worktrees': true },
+    });
+    const before = fs.readFileSync(vscodeSettings, 'utf8');
+
+    const result = migrateProjectSettings(home, name, vscodeSettings);
+    assert.strictEqual(result.migrated, true);
+    assert.deepStrictEqual(readProjectSettings(home, name), {
+      gateCommands: ['npm run compile', 'npm test'],
+      allowedCommands: ['node scripts/check.js'],
+      mergePath: 'queue',
+      idPrefix: '',
+      sessionCap: 12,
+    });
+    assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before, 'the source file is byte-for-byte unchanged');
+
+    // Running it again (e.g. on a later activation) changes nothing: already migrated.
+    const again = migrateProjectSettings(home, name, vscodeSettings);
+    assert.strictEqual(again.migrated, false);
+    assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before);
+  });
+
+  test('nothing to migrate: no settings file is created, and the source is untouched', () => {
+    const home = fixtureHome();
+    const vscodeSettings = fixtureVscodeSettings({ 'files.exclude': {} });
+    const before = fs.readFileSync(vscodeSettings, 'utf8');
+
+    const result = migrateProjectSettings(home, 'demo', vscodeSettings);
+    assert.strictEqual(result.migrated, false);
+    assert.ok(!fs.existsSync(projectSettingsPath(home, 'demo')));
+    assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before);
+  });
+
+  test('a missing .vscode/settings.json is a no-op, not a throw', () => {
+    const home = fixtureHome();
+    assert.deepStrictEqual(migrateProjectSettings(home, 'demo', path.join(home, 'no-such-file.json')), { migrated: false });
+  });
+});

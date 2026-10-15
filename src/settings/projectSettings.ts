@@ -1,0 +1,121 @@
+/**
+ * Per-project settings kept outside every repo (docs/decisions.md, "Tool and workpiece": a project's
+ * gate commands, allowed commands, merge path, id prefix and session cap belong to the tool install, not
+ * the workpiece): `~/.beadweaver/projects/<name>.json`. Pure, no `vscode` import, so the extension and the
+ * `bw` command-line tool (bw-smgt.2) share this one implementation and read identical values.
+ */
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+export type MergePath = 'queue' | 'pr';
+
+export interface ProjectSettings {
+  /** Build and test commands the gate reruns during verify (was `beadweaver.lite.verifyCommands`). */
+  gateCommands: string[];
+  /** Extra commands a dispatched session may run beyond the defaults (was `beadweaver.lite.allowedCommands`). */
+  allowedCommands: string[];
+  /** How a bead reaches `main`: Beadweaver's merge queue, or a plain GitHub PR. */
+  mergePath: MergePath;
+  /** The bead-id prefix this project enforces (the kit's `idFormat`), or '' for none. */
+  idPrefix: string;
+  /** Most dispatched sessions allowed at once (was `beadweaver.lite.maxSessions`). */
+  sessionCap: number;
+}
+
+export const DEFAULT_SESSION_CAP = 30;
+
+export function defaultProjectSettings(): ProjectSettings {
+  return { gateCommands: [], allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP };
+}
+
+/** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
+export function beadweaverHome(): string {
+  const set = process.env.BEADWEAVER_HOME;
+  return set && set !== '' ? set : path.join(os.homedir(), '.beadweaver');
+}
+
+/** The project name a settings file is keyed by: its repo root's own directory name. */
+export function projectName(repoRoot: string): string {
+  return path.basename(repoRoot);
+}
+
+/** Where `name`'s settings file lives under `home`. */
+export function projectSettingsPath(home: string, name: string): string {
+  return path.join(home, 'projects', `${name}.json`);
+}
+
+function stringArray(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && s.trim() !== '') : [];
+}
+
+function positiveInt(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : fallback;
+}
+
+/**
+ * Reads `home`'s settings file for `name`. A missing file, unreadable JSON, a non-object, or any single
+ * invalid field falls back to the default for that field (or the whole default, for a missing/bad file) --
+ * never throws, so a bad file never takes the gate down.
+ */
+export function readProjectSettings(home: string, name: string): ProjectSettings {
+  const defaults = defaultProjectSettings();
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(projectSettingsPath(home, name), 'utf8'));
+  } catch {
+    return defaults;
+  }
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return defaults;
+  }
+  const r = raw as Record<string, unknown>;
+  return {
+    gateCommands: stringArray(r.gateCommands),
+    allowedCommands: stringArray(r.allowedCommands),
+    mergePath: r.mergePath === 'pr' ? 'pr' : 'queue',
+    idPrefix: typeof r.idPrefix === 'string' ? r.idPrefix : '',
+    sessionCap: positiveInt(r.sessionCap, DEFAULT_SESSION_CAP),
+  };
+}
+
+/**
+ * Migrates the `beadweaver.lite.*` values out of the repo's committed `vscodeSettingsPath` (its
+ * `.vscode/settings.json`) into `home`'s settings file for `name`, once: if that file already exists, this
+ * reads nothing and returns `migrated: false`. The source file is only ever read here, never written, so a
+ * later edit to it -- on this branch or any other -- changes nothing the gate runs. A source with none of
+ * the three keys set also leaves no settings file (nothing to migrate).
+ */
+export function migrateProjectSettings(home: string, name: string, vscodeSettingsPath: string): { migrated: boolean } {
+  const dest = projectSettingsPath(home, name);
+  if (fs.existsSync(dest)) {
+    return { migrated: false };
+  }
+  let vscodeSettings: unknown;
+  try {
+    vscodeSettings = JSON.parse(fs.readFileSync(vscodeSettingsPath, 'utf8'));
+  } catch {
+    return { migrated: false };
+  }
+  if (vscodeSettings === null || typeof vscodeSettings !== 'object' || Array.isArray(vscodeSettings)) {
+    return { migrated: false };
+  }
+  const v = vscodeSettings as Record<string, unknown>;
+  const gateCommands = stringArray(v['beadweaver.lite.verifyCommands']);
+  const allowedCommands = stringArray(v['beadweaver.lite.allowedCommands']);
+  const sessionCapRaw = v['beadweaver.lite.maxSessions'];
+  const hasSessionCap = typeof sessionCapRaw === 'number' && Number.isInteger(sessionCapRaw) && sessionCapRaw >= 1;
+  if (gateCommands.length === 0 && allowedCommands.length === 0 && !hasSessionCap) {
+    return { migrated: false };
+  }
+  const settings: ProjectSettings = {
+    ...defaultProjectSettings(),
+    gateCommands,
+    allowedCommands,
+    sessionCap: hasSessionCap ? (sessionCapRaw as number) : DEFAULT_SESSION_CAP,
+  };
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify(settings, null, 2) + '\n');
+  return { migrated: true };
+}

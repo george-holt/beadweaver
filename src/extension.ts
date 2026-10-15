@@ -19,6 +19,7 @@ import { Launcher } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { SessionEndChain } from './dispatch/sessionEndChain';
 import { askTimeoutSeconds, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
+import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
 import { shippedPluginDir } from './dispatch/pluginDir';
@@ -99,19 +100,30 @@ const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {
   onDidEndCommand: (cb) => vscode.window.onDidEndTerminalShellExecution((e) => cb(e.terminal)),
 };
 
-/** `beadweaver.lite.verifyCommands`, read per verify; non-string entries and blanks are dropped. */
+/**
+ * The open workspace's project settings (src/settings/projectSettings.ts), migrated out of its
+ * `.vscode/settings.json` the first time they're needed, then read fresh from `~/.beadweaver/projects/<name>.json`
+ * each call so a hand edit of that file applies without a restart. No workspace folder: the defaults.
+ */
+function currentProjectSettings(): ProjectSettings {
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!workspace) {
+    return defaultProjectSettings();
+  }
+  const home = beadweaverHome();
+  const name = projectName(workspace);
+  migrateProjectSettings(home, name, path.join(workspace, '.vscode', 'settings.json'));
+  return readProjectSettings(home, name);
+}
+
+/** `beadweaver.lite.verifyCommands`, migrated once into the per-user project settings file (docs/decisions.md, "Tool and workpiece"). */
 function verifyCommands(): string[] {
-  return commandList('verifyCommands');
+  return currentProjectSettings().gateCommands;
 }
 
-/** `beadweaver.lite.allowedCommands`: commands a dispatched session may run beyond the defaults (bw-urfw). */
+/** `beadweaver.lite.allowedCommands`: commands a dispatched session may run beyond the defaults (bw-urfw), migrated the same way. */
 function allowedCommands(): string[] {
-  return commandList('allowedCommands');
-}
-
-function commandList(key: string): string[] {
-  const v = vscode.workspace.getConfiguration('beadweaver.lite').get<unknown>(key, []);
-  return Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string' && c.trim() !== '') : [];
+  return currentProjectSettings().allowedCommands;
 }
 
 const DEFAULT_STALL_MINUTES = 30;
