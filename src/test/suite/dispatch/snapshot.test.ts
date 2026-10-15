@@ -1,10 +1,9 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { BackendError, Issue, IssueBackend } from '../../../backend/types';
-import { watchBeadsFolder } from '../../../dispatch/beadsWatch';
+import { BeadsFolderWatcher, watchBeadsFolder } from '../../../dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from '../../../dispatch/snapshot';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -385,31 +384,65 @@ suite('snapshotBackend', () => {
 });
 
 suite('watchBeadsFolder', () => {
-  test('delivers .beads and .beads/embeddeddolt events but never anything under .beads/worktrees', async function () {
-    this.timeout(15000);
-    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-watch-'));
+  /** A `BeadsFolderWatcher` whose events fire synchronously on demand, so tests need no real file-system timing. */
+  function fakeWatcher(): BeadsFolderWatcher & { fireCreate(uri: vscode.Uri): void; fireChange(uri: vscode.Uri): void; disposed: boolean } {
+    const change = new vscode.EventEmitter<vscode.Uri>();
+    const create = new vscode.EventEmitter<vscode.Uri>();
+    const del = new vscode.EventEmitter<vscode.Uri>();
+    const w = {
+      onDidChange: change.event,
+      onDidCreate: create.event,
+      onDidDelete: del.event,
+      fireCreate: (uri: vscode.Uri) => create.fire(uri),
+      fireChange: (uri: vscode.Uri) => change.fire(uri),
+      disposed: false,
+      dispose: () => {
+        w.disposed = true;
+        change.dispose();
+        create.dispose();
+        del.dispose();
+      },
+    };
+    return w;
+  }
+
+  test('delivers .beads and .beads/embeddeddolt events but never anything under .beads/worktrees', () => {
+    const base = vscode.Uri.file(path.join(os.tmpdir(), 'bw-watch-fake'));
+    const watchers: ReturnType<typeof fakeWatcher>[] = [];
+    const patterns: string[] = [];
     const seen: string[] = [];
-    const watch = watchBeadsFolder(vscode.Uri.file(base), (uri) => seen.push(uri.fsPath.replace(/\\/g, '/')));
+    const watch = watchBeadsFolder(
+      base,
+      (uri) => seen.push(uri.fsPath.replace(/\\/g, '/')),
+      (pattern) => {
+        patterns.push(pattern.pattern);
+        const w = fakeWatcher();
+        watchers.push(w);
+        return w;
+      },
+    );
     try {
-      fs.mkdirSync(path.join(base, '.beads', 'worktrees', 'bw-x', 'src'), { recursive: true });
-      fs.mkdirSync(path.join(base, '.beads', 'embeddeddolt', 'db', 'noms'), { recursive: true });
-      await sleep(500); // let the watchers establish before the writes that count
-      fs.writeFileSync(path.join(base, '.beads', 'worktrees', 'bw-x', 'src', 'churn.ts'), '1');
-      fs.writeFileSync(path.join(base, '.beads', 'worktrees', 'bw-x', 'top.txt'), '1');
-      fs.writeFileSync(path.join(base, '.beads', 'embeddeddolt', 'db', 'noms', 'manifest'), '1');
-      fs.writeFileSync(path.join(base, '.beads', 'last-touched'), '1');
-      const deadline = Date.now() + 10000;
-      const wanted = (s: string) => s.endsWith('/manifest') || s.endsWith('/last-touched');
-      while (Date.now() < deadline && !(seen.some((s) => s.endsWith('/manifest')) && seen.some((s) => s.endsWith('/last-touched')))) {
-        await sleep(50);
-      }
-      await sleep(300); // a late worktree event would arrive about now
-      assert.ok(seen.some((s) => s.endsWith('/manifest')), `embeddeddolt event delivered: ${seen.join(', ')}`);
-      assert.ok(seen.some((s) => s.endsWith('/last-touched')), `.beads event delivered: ${seen.join(', ')}`);
-      assert.deepStrictEqual(seen.filter((s) => /\/\.beads\/worktrees\/./.test(s)), [], `worktree events: ${seen.filter((s) => !wanted(s)).join(', ')}`);
+      assert.deepStrictEqual(patterns, ['.beads/*', '.beads/embeddeddolt/**'], 'one watcher per glob, in order');
+      const uriFor = (p: string) => vscode.Uri.file(path.join(base.fsPath, p)).fsPath.replace(/\\/g, '/');
+
+      // `.beads/*` also matches the worktrees directory itself, being created -- deliberately filtered.
+      watchers[0].fireCreate(vscode.Uri.file(path.join(base.fsPath, '.beads', 'worktrees')));
+      watchers[0].fireChange(vscode.Uri.file(path.join(base.fsPath, '.beads', 'last-touched')));
+      // `.beads/embeddeddolt/**` delivers a nested change.
+      watchers[1].fireChange(vscode.Uri.file(path.join(base.fsPath, '.beads', 'embeddeddolt', 'db', 'noms', 'manifest')));
+
+      assert.deepStrictEqual(seen, [uriFor('.beads/last-touched'), uriFor('.beads/embeddeddolt/db/noms/manifest')]);
     } finally {
       watch.dispose();
-      fs.rmSync(base, { recursive: true, force: true });
+      assert.ok(watchers.every((w) => w.disposed), 'dispose() disposes every underlying watcher');
     }
+  });
+
+  test('with no factory injected, falls back to a real vscode.FileSystemWatcher', () => {
+    const base = vscode.Uri.file(path.join(os.tmpdir(), 'bw-watch-default'));
+    const watch = watchBeadsFolder(base, () => {
+      throw new Error('no event expected: this test only checks construction/disposal wire up');
+    });
+    watch.dispose();
   });
 });

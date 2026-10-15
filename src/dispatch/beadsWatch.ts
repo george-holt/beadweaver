@@ -8,9 +8,25 @@ import * as vscode from 'vscode';
  */
 export const BEADS_WATCH_GLOBS = ['.beads/*', '.beads/embeddeddolt/**'] as const;
 
-/** Calls `onEvent` for each create/change/delete under the globs above in `folder`. */
-export function watchBeadsFolder(folder: vscode.Uri, onEvent: (uri: vscode.Uri) => void): vscode.Disposable {
-  const watchers = BEADS_WATCH_GLOBS.map((glob) => vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, glob)));
+/** The slice of `vscode.FileSystemWatcher` that `watchBeadsFolder` needs; a test can inject a fake. */
+export interface BeadsFolderWatcher {
+  onDidChange: vscode.Event<vscode.Uri>;
+  onDidCreate: vscode.Event<vscode.Uri>;
+  onDidDelete: vscode.Event<vscode.Uri>;
+  dispose(): void;
+}
+
+/**
+ * Calls `onEvent` for each create/change/delete under the globs above in `folder`. `createWatcher`
+ * defaults to the real `vscode.workspace.createFileSystemWatcher`; tests inject a deterministic fake
+ * instead of depending on real file-system watcher timing.
+ */
+export function watchBeadsFolder(
+  folder: vscode.Uri,
+  onEvent: (uri: vscode.Uri) => void,
+  createWatcher: (pattern: vscode.RelativePattern) => BeadsFolderWatcher = (pattern) => vscode.workspace.createFileSystemWatcher(pattern),
+): vscode.Disposable {
+  const watchers = BEADS_WATCH_GLOBS.map((glob) => createWatcher(new vscode.RelativePattern(folder, glob)));
   // `.beads/*` also matches the `worktrees` directory itself, being created or removed.
   const deliver = (uri: vscode.Uri) => {
     if (!/[\\/]\.beads[\\/]worktrees$/.test(uri.fsPath)) {
