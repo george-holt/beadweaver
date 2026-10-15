@@ -1,0 +1,10 @@
+# Cooldown sweep: the local deterministic merge queue (bw-dtsm option 5), run mechanically via
+# `bw land` -- not the gastown pack's refinery. Interval matches bw-verify's own period loosely;
+# timeout raised above the 300s engine default (bw-hs8.8) for the same reason (a squash merge plus
+# whatever the merge queue's own refinery check reruns).
+[order]
+description = "Run `bw land` to squash-merge every dispatch-merging bead in this rig onto main"
+trigger = "cooldown"
+interval = "30s"
+exec = "$PACK_DIR/assets/scripts/bw-land.sh"
+timeout = "600s"

@@ -1,0 +1,23 @@
+# Rig-scoped worker. Works directly in the rig's own checkout (bw-* beads
+# manage their own branch/worktree under .beads/worktrees/<id>, same as Lite),
+# not a gc-managed worktree -- so work_dir is the rig root itself.
+#
+# work_query and scale_check replace the default routed_to tiers entirely:
+# eligibility and budget are a pull filter driven by `bw eligible --json`
+# (bw-dtsm option 3), not a per-bead sling. A plain `gc sling <this
+# agent> <bead> --no-formula` (or nothing at all -- eligibility alone is
+# enough to wake a session) routes the raw bead; `prompt.template.md` is what
+# runs the /bw-dispatch contract on whatever `gc hook --claim` then hands
+# back. `default_sling_formula` below is for the other path: a human who
+# wants mol-bw-work's own per-step tracking of one specific bead sends
+# `gc sling <this agent> <bead>` (no `--no-formula`), which pours the formula
+# instead.
+scope = "rig"
+work_dir = "{{.RigRoot}}"
+work_query = "node {{.RigRoot}}/dist/bw.js eligible --json"
+scale_check = "node {{.RigRoot}}/dist/bw.js eligible --json | jq 'length'"
+default_sling_formula = "mol-bw-work"
+nudge = "Run gc hook --claim --drain-ack --json now; if it returns work, follow your prompt's contract on the claimed bead immediately."
+idle_timeout = "2h"
+min_active_sessions = 0
+max_active_sessions = 1

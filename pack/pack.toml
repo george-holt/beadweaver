@@ -1,0 +1,23 @@
+# Beadweaver's own Gas City-native pack (bw-hs8.8). Imported rig-scoped
+# (`gc rig add <path> --include <this-pack>`), it lets a Gas City rig dispatch
+# `bw-*` beads the same way Beadweaver's Lite backend does, with the gate kept
+# deterministic and controller-side (docs/design/decisions.md "On Gas City,
+# follow Gas City's model"):
+#
+# - agents/bw-worker: a rig-scoped agent whose work_query and scale_check call
+#   `bw eligible --json` (bw-smgt.2) instead of the default routed_to tiers --
+#   eligibility and budget are a pull filter, not a per-bead sling (bw-dtsm
+#   option 3).
+# - formulas/mol-bw-work: the formula the worker runs once it claims a bead.
+#   Its prompt is the /bw-dispatch contract (.claude/commands/bw-dispatch.md)
+#   verbatim, so a Gas City-launched session follows the exact same rules,
+#   steps and handoff format as a Lite-launched one.
+# - orders/bw-verify (event, bead.updated) and orders/bw-land (cooldown): the
+#   mechanical gate, run via `gc` exec (no LLM), calling `bw verify`/`bw land`
+#   (dist/bw.js) exactly as Lite's reconciler would -- this is "our bw-land
+#   order", not the gastown pack's refinery (bw-hs8.8's own description).
+[pack]
+name = "beadweaver"
+version = "0.1.0"
+schema = 2
+description = "Beadweaver's Gas City-native worker, formula and exec orders: dispatches bw-* beads with the gate (verify/land) kept mechanical and controller-side, eligibility driven by `bw eligible --json`."

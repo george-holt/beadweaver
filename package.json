@@ -1089,6 +1089,7 @@
     "test:summary": "node scripts/test-summary.js",
     "test:linux": "node scripts/linux/run.js",
     "metrics": "node scripts/metrics/report.js",
+    "pack:smoke": "npm run compile && node scripts/pack/smoke.js",
     "test:coverage": "npm run pretest && c8 node ./out/test/runTest.js --tier=all",
     "compile:demo": "tsc -p tsconfig.demo.json",
     "demo:lite-v0": "npm run compile && npm run compile:tests && node scripts/demo/run-lite-v0.js",

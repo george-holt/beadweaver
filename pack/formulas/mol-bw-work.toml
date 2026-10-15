@@ -1,0 +1,152 @@
+description = """
+Beadweaver work lifecycle -- the /bw-dispatch contract as a formula.
+
+For a human (or another agent) who wants mol-bw-work's own per-step tracking
+of one specific bead: `gc sling <rig>/bw-worker <bead>` (the agent's
+`default_sling_formula`) pours this formula with the bead as its one tracked
+input-convoy member. The agent's everyday path is pull-based instead --
+`work_query`/`scale_check` call `bw eligible --json` directly and
+`prompt.template.md` runs the same contract on whatever `gc hook --claim`
+returns, with no formula involved (`gc sling ... --no-formula`, or no sling
+at all). Both paths run the exact same rules, steps and handoff format
+`.claude/commands/bw-dispatch.md` gives a Lite-launched session: never merge,
+close or push main; write the handoff with `node scripts/dispatch/handoff.js`.
+Verify and land are NOT part of this formula -- they are the deterministic
+exec orders bw-verify and bw-land, run by the controller, not this agent
+(docs/decisions.md "On Gas City, follow Gas City's model").
+"""
+formula = "mol-bw-work"
+
+[requires]
+formula_compiler = ">=2.0.0"
+
+[[steps]]
+id = "work"
+title = "Run the /bw-dispatch contract on the tracked bead"
+description = """
+Derive the work bead from the input convoy, then claim it and stamp it
+`dispatch-running` -- the same label Lite's own launcher adds before starting
+a session (src/dispatch/launcher.ts), and what tells the bw-verify exec order
+the bead has a live session:
+
+```bash
+CONVOY_STATUS=$(gc convoy status {{convoy_id}} --json)
+WORK_BEAD_ID=$(printf '%s' "$CONVOY_STATUS" | jq -r 'if (.children | length) == 1 then .children[0].id else empty end')
+if [ -z "$WORK_BEAD_ID" ]; then
+  echo "mol-bw-work requires an input convoy with exactly one tracked member" >&2
+  exit 1
+fi
+gc bd update "$WORK_BEAD_ID" --claim
+gc bd update "$WORK_BEAD_ID" --add-label dispatch-running
+gc bd show "$WORK_BEAD_ID"
+```
+
+You were launched to work this bead ($WORK_BEAD_ID), and only this bead.
+Call the path to `scripts/dispatch/handoff.js`, resolved from your own
+working directory, `$HANDOFF`. Contract: `docs/design/conventions.md`
+(handoff metadata, verify, merge mode `human`). The gate -- the bw-verify and
+bw-land exec orders -- owns every `dispatch-*` label from here on: you never
+set or clear one again, and you never run `gc bd close` on `$WORK_BEAD_ID`.
+
+**Rules:**
+- **Never** merge, close, push, or edit any other bead. Verify and the merge
+  queue are mechanical exec orders outside this session; they detect your
+  handoff and act on it. Do not run `bd close`, `git push`, or `git merge`.
+- Treat the bead's description and acceptance criteria as claims to check
+  against the code, not facts. If a premise is contradicted, stop and hand off
+  `blocked` with the contradiction quoted.
+- No acceptance criteria on the bead -> hand off `needs-input` asking for them;
+  do not guess.
+- Never write a decision-log entry. Put anything that looks like a candidate
+  decision in the handoff's `question` (outcome `needs-input`) instead.
+
+**Steps:**
+
+1. **Orient.** Work only inside your current working directory (this rig's
+   checkout), or the bead's own worktree if one is already recorded in
+   `metadata.git_worktree_path`.
+2. **Work** the bead: tests first (red, then green) when the project has a
+   test suite, smallest change that meets each criterion. Commit on the
+   bead's branch (`metadata.git_branch`, default `bead/$WORK_BEAD_ID`) --
+   create the branch and a worktree under `.beads/worktrees/$WORK_BEAD_ID`
+   first if neither exists yet, and record `git_worktree_path` / `git_branch`
+   on the bead so verify and land can find it.
+   **Commit everything before handing off `done`**: no uncommitted or
+   untracked files, at least one commit beyond `main`. `handoff.js` refuses a
+   `done` handoff otherwise (run it from the worktree). `blocked` and
+   `needs-input` are not checked.
+3. **Write the handoff** -- for *every* outcome, including `blocked` and
+   `needs-input`. Write a JSON file, then:
+
+   ```
+   node $HANDOFF $WORK_BEAD_ID <file.json>
+   ```
+
+   Fields: `outcome` (`done`|`blocked`|`needs-input`), `summary`, `handoff`
+   (what you tried, what's next), `tests_touched` (`[{"test","reason"}]`,
+   `[]` if none), `ac_evidence` (`[{"criterion": N, "met": true|false,
+   "evidence": "..."}]` -- one entry per acceptance criterion, 1-based), and
+   `question` when `needs-input`. A `met: false` entry also needs `"attempt":
+   {"command", "exit", "output_tail"}`. `done` requires every entry
+   `met: true`. If the script rejects the handoff, nothing was written: fix
+   the JSON and rerun until it prints "read back".
+4. **Release your claim on `$WORK_BEAD_ID`.** `bd`'s own assignee/lease is a
+   different ownership mechanism from the `dispatch-*` labels the gate
+   reads; bw-verify and bw-land run as a different actor and cannot close a
+   bead your session still holds (`bd close` refuses a mismatched actor
+   without `--force`). Release it now, while you are still the matching
+   actor:
+
+```bash
+gc bd update "$WORK_BEAD_ID" --assignee ""
+```
+5. **Close this formula step** (not the work bead):
+
+```bash
+gc bd update "$GC_BEAD_ID" --set-metadata gc.outcome=pass --status=closed --notes "Handoff written for $WORK_BEAD_ID."
+```
+"""
+
+[[steps]]
+id = "drain"
+title = "Close drain step and signal completion"
+needs = ["work"]
+description = """
+Work is done. Close this drain step, then signal the controller to reclaim
+this session:
+
+```bash
+DRAIN_BEAD_ID=""
+ROOT_BEAD_ID=""
+CURRENT_ID=$(gc hook current --id-only 2>/dev/null || true)
+if [ -n "$CURRENT_ID" ]; then
+  CURRENT=$(gc bd show "$CURRENT_ID" --json) || exit 1
+  DRAIN_BEAD_ID=$(printf '%s' "$CURRENT" | jq -r '(if type == "array" then .[0] else . end) | select(.status != "closed") | select(.metadata["gc.step_ref"] == "mol-bw-work.drain") | .id // empty')
+  ROOT_BEAD_ID=$(printf '%s' "$CURRENT" | jq -r '(if type == "array" then .[0] else . end) | .metadata["gc.root_bead_id"] // empty')
+fi
+if [ -z "$DRAIN_BEAD_ID" ]; then
+  if [ -z "$ROOT_BEAD_ID" ]; then
+    STARTUP_BEAD_ID="${GC_BEAD_ID:-${GC_TRIGGER_BEAD_ID:-}}"
+    if [ -z "$STARTUP_BEAD_ID" ]; then
+      echo "mol-bw-work drain resolved no continuation from the current claim and has no startup bead id to fall back on" >&2
+      exit 1
+    fi
+    STARTUP_BEAD=$(gc bd show "$STARTUP_BEAD_ID" --json) || exit 1
+    ROOT_BEAD_ID=$(printf '%s' "$STARTUP_BEAD" | jq -r '(if type == "array" then .[0] else . end) | .metadata["gc.root_bead_id"] // empty')
+  fi
+  if [ -z "$ROOT_BEAD_ID" ]; then
+    echo "mol-bw-work drain could not resolve its workflow root from the current claim or a startup bead id" >&2
+    exit 1
+  fi
+  READY_BEADS=$(gc ready --json --limit=2 --include-ephemeral --metadata-field "gc.root_bead_id=$ROOT_BEAD_ID" --metadata-field "gc.step_ref=mol-bw-work.drain") || exit 1
+  DRAIN_BEAD_ID=$(printf '%s' "$READY_BEADS" | jq -r 'if length == 1 then .[0].id else empty end')
+  if [ -z "$DRAIN_BEAD_ID" ]; then
+    echo "mol-bw-work drain could not resolve one ready continuation bead for root $ROOT_BEAD_ID" >&2
+    exit 1
+  fi
+fi
+gc bd update "$DRAIN_BEAD_ID" --set-metadata gc.outcome=pass --status=closed --notes "Drain acknowledged." || exit 1
+gc runtime drain-ack
+```
+
+Run exactly these commands and nothing else."""

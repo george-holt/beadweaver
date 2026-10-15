@@ -1,0 +1,13 @@
+# Fires on every bead update, with no payload or bead id (confirmed,
+# docs/spikes/gas-city-native-alignment.md section 4): bw-verify.sh re-scans every
+# dispatch-running bead in the rig rather than acting on "the" bead that changed. `bw verify`
+# itself is cheap and idempotent per bead (it reads the bead's own handoff metadata), so a sweep
+# per firing is the simplest correct behavior, not a performance concern worth a payload filter
+# this event type does not offer. Timeout raised above the 300s engine default (bw-hs8.8) to fit a
+# full verify rerun (build + test), not just the sweep's own bd/node overhead.
+[order]
+description = "Run `bw verify` on every dispatch-running bead in this rig"
+trigger = "event"
+on = "bead.updated"
+exec = "$PACK_DIR/assets/scripts/bw-verify.sh"
+timeout = "600s"
