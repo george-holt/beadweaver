@@ -19,9 +19,40 @@ function depsFor(repo: FakeRepo, backend: MemoryBackend): CliDeps {
   return { backend, workspaceFor: repo.workspaceFor, commands: ['pass'], git: repo.git, repo: '/fake/repo' };
 }
 
+/** The bead with the `at` stamp dropped from its stored `verify` record. */
+function withoutVerifyAt(issue: Issue | undefined): unknown {
+  const verify = JSON.parse(issue?.metadata?.verify as string) as { at?: string };
+  delete verify.at;
+  return { ...issue, metadata: { ...issue?.metadata, verify } };
+}
+
+/** Make every `new Date()` land one millisecond after the last: the adjacent-millisecond case, on demand (bw-mdrs). */
+function tickingClock(): () => void {
+  const RealDate = Date;
+  let t = RealDate.UTC(2026, 9, 15);
+  class Ticking extends RealDate {
+    constructor(...args: unknown[]) {
+      super(...((args.length ? args : [t++]) as [number]));
+    }
+  }
+  (globalThis as { Date: DateConstructor }).Date = Ticking as unknown as DateConstructor;
+  return () => {
+    (globalThis as { Date: DateConstructor }).Date = RealDate;
+  };
+}
+
 suite('bw cli', () => {
   suite('verify', () => {
     test('AC1: the printed result equals calling verifyBead directly, and the bead ends up relabelled the same way', async () => {
+      const restoreClock = tickingClock();
+      try {
+        await verifyAc1();
+      } finally {
+        restoreClock();
+      }
+    });
+
+    async function verifyAc1(): Promise<void> {
       const repo = new FakeRepo();
       const { dir: wt } = repo.makeBead('bw-x', 'x.txt');
       const cliBackend = new MemoryBackend([queuedBead('bw-x', wt)]);
@@ -35,9 +66,11 @@ suite('bw cli', () => {
       const direct = await verifyBead('bw-x', directBackend, repo.workspaceFor(issue) as VerifyWorkspace, { commands: ['pass'] });
 
       assert.deepStrictEqual(printed, direct);
-      assert.deepStrictEqual(cliBackend.all.get('bw-x'), directBackend.all.get('bw-x'));
+      // The stored verify record carries a wall-clock `at` that each call stamps itself (verify.ts), so it
+      // can never agree to the millisecond (bw-mdrs); everything else in the bead must.
+      assert.deepStrictEqual(withoutVerifyAt(cliBackend.all.get('bw-x')), withoutVerifyAt(directBackend.all.get('bw-x')));
       assert.strictEqual(direct.label, 'dispatch-needs-merge');
-    });
+    }
 
     test('usage: no id prints usage and exits 2 without touching the backend', async () => {
       const repo = new FakeRepo();
