@@ -626,7 +626,9 @@ export class Launcher {
     for (const label of labels) {
       await this.backend.removeLabel(id, label);
     }
-    if (waiting) {
+    // A manual-submit bead (bw-rdcs.19/.20) never carries a dispatch_session, so connect() can only ever
+    // refuse here (bw-seub AC1): skip the attempt instead of calling it only to swallow the refusal.
+    if (waiting && hasDispatchSessionMeta(issue)) {
       // A waiting bead has no live terminal to focus, so give the human one (bw-usvg): best-effort, since the
       // ownership transfer above has already succeeded and a dead session or missing worktree must not undo it.
       try {
@@ -662,6 +664,11 @@ function refuseRelaunch(reason: RelaunchRefusal, message: string): RelaunchResul
 const RESUME_FROM: Record<ResumeKind, string[]> = { answer: [LABEL_NEEDS_INPUT, LABEL_FAILED], sendBack: [LABEL_NEEDS_MERGE] };
 
 /** The recorded session id and worktree of a bead, if it has usable ones. The id goes into a command line: only a UUID is accepted. */
+/** Whether `b` carries a non-blank `dispatch_session` (matching the model's own `hasDispatchSession`, dispatch.ts): the manual-submit path never does, so `doTakeover` knows a best-effort `connect()` could not succeed. */
+function hasDispatchSessionMeta(b: Issue): boolean {
+  return String(b.metadata?.[META_DISPATCH_SESSION] ?? '').trim() !== '';
+}
+
 function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok: false; reason: 'no-session' | 'no-worktree'; message: string } {
   const session = String(b.metadata?.[META_DISPATCH_SESSION] ?? '').trim();
   if (!SESSION_ID.test(session)) {

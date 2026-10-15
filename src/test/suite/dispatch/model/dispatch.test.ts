@@ -359,6 +359,24 @@ suite('deriveDispatch: manual claims and their session liveness (bw-vsnu)', () =
     assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), ['session-dead:bw-dead']);
   });
 
+  test('neverClaimed distinguishes a genuinely dead claim from Take over on a never-claimed manual-submit bead (bw-seub)', () => {
+    const issues = [
+      manual('bw-dead', { metadata: { claude_session_id: 'chat-dead' } }),
+      manual('bw-takeover-only'),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-dead').sessionDead, true);
+    assert.strictEqual(item(m, 'bw-dead').neverClaimed, false, 'claude_session_id was stamped: a real claim that died');
+    assert.strictEqual(item(m, 'bw-takeover-only').sessionDead, true);
+    assert.strictEqual(item(m, 'bw-takeover-only').neverClaimed, true, 'no claude_session_id was ever stamped: nothing actually took it over');
+  });
+
+  test('neverClaimed is always false outside sessionDead', () => {
+    const m = deriveDispatch(snap(), PREFS);
+    assert.strictEqual(item(m, 'bw-run').neverClaimed, false);
+    assert.strictEqual(item(m, 'bw-r1').neverClaimed, false);
+  });
+
   test('a manual claim with a live session is a quiet Yours, same as a fresh takeover', () => {
     const issues = [manual('bw-live', { metadata: { claude_session_id: 'chat-live' } })];
     const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-live']) }), PREFS);

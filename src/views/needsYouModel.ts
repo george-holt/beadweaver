@@ -145,9 +145,18 @@ export interface NeedsYouChild extends BeadNode {
 /** A failed manual bead (no `dispatch_session`) cannot be resumed or connected to: tell the human to take over and start over (bw-rdcs.19 AC3). */
 const NO_SESSION_FAILED_HINT = 'No session to resume: take over and run /bead again, then Submit.';
 
+/**
+ * A `session-dead` bead that Take over relabelled `dispatch-human` without anything ever actually claiming
+ * it (bw-seub): the manual-submit path's failed bead has no `dispatch_session` for Take over's best-effort
+ * connect to resume, so it stays genuinely unclaimed. Reuses `NO_SESSION_FAILED_HINT`'s wording (same next
+ * step) rather than the default hint's "set it aside", which would only discard the finished work already
+ * on the branch.
+ */
+const NEVER_CLAIMED_HINT = NO_SESSION_FAILED_HINT;
+
 function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
   const p = PRESENTATION[entry.kind];
-  const hint = entry.kind === 'failed' && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : p.hint;
+  const hint = entry.kind === 'failed' && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
   const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : entry.kind === 'label-conflict' ? ` · ${(item.labelConflict ?? []).join(', ')}` : '';
   // Relaunch is for a running bead only, so a dead retrying one gets its own row kind in package.json's menus.
   const contextValue = entry.kind === 'ended-no-handoff' && item.state === 'retrying' ? 'needsyou.ended-no-handoff-retrying' : `needsyou.${entry.kind}`;

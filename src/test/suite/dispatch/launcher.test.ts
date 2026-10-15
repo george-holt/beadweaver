@@ -735,6 +735,14 @@ suite('Launcher.takeover', () => {
     }
   });
 
+  test('bw-seub AC1: taking over a dispatch-failed bead with no dispatch_session never attempts connect (a manual-submit bead has none to resume)', async () => {
+    const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: ['dispatch-failed'] })]);
+    assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true });
+    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human']);
+    assert.deepStrictEqual(terminals.connected, [], 'no Connect terminal opened');
+    assert.deepStrictEqual(terminals.connectFocused, [], 'no Connect terminal even looked for');
+  });
+
   test('a bead the system still has (queued, retrying, merging, cleanup pending, submitted) cannot be taken over (bw-rdcs.9, bw-rdcs.19 AC4)', async () => {
     for (const label of ['dispatch-queued', 'dispatch-retrying', 'dispatch-merging', 'dispatch-cleanup-pending', 'dispatch-submitted']) {
       const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: [label] })]);

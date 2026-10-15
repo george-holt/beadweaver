@@ -210,6 +210,22 @@ suite('needsYouNodes: a manual claim with no live process (bw-vsnu)', () => {
   });
 });
 
+suite('needsYouNodes: Take over on a never-claimed manual-submit bead (bw-seub)', () => {
+  const genuineDeadClaim = [bead('bw-dead', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-1' } })];
+  const neverClaimed = [bead('bw-takeover-only', { status: 'in_progress', labels: ['dispatch-human'] })];
+
+  test('both group under session-dead, but only the never-claimed one gets the /bead + Submit hint', () => {
+    const dead = deriveDispatch({ issues: genuineDeadClaim, liveSessions: new Set(), now: NOW }, PREFS);
+    const never = deriveDispatch({ issues: neverClaimed, liveSessions: new Set(), now: NOW }, PREFS);
+    const deadChild = (needsYouNodes(dead).find((n) => n.kind === 'group') as GroupNode).children[0];
+    const neverChild = (needsYouNodes(never).find((n) => n.kind === 'group') as GroupNode).children[0];
+    assert.match(deadChild.tooltip, /set it aside to release the claim/);
+    assert.doesNotMatch(deadChild.tooltip, /run \/bead/);
+    assert.match(neverChild.tooltip, /run \/bead again, then Submit/);
+    assert.doesNotMatch(neverChild.tooltip, /set it aside to release the claim/);
+  });
+});
+
 suite('Asking group (bw-qjxw.2)', () => {
   const ask = (beadId: string, toolUseId: string, toolName: string, input: Record<string, unknown>): PendingAsk => ({ beadId, sessionId: 's', toolUseId, toolName, input });
   const bash = ask('bw-run', 't1', 'Bash', { command: 'node --test a.js' });

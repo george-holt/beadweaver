@@ -108,7 +108,7 @@ labels and reopened the bead, so a bead the human did not want could be slung ag
 
 | Verb | From | What it does |
 |---|---|---|
-| *Take over* (`takeOverBead`) | Needs input, Failed, Ready to merge (no terminal needed: the session has ended). In session **only with a registered `bead ‹id›` terminal** (shown as *Attach*: it focuses the terminal and adds `dispatch-human`; bw-zfkb.5, which reversed bw-jnxr's blanket "background process, no terminal" rule). A background-mode In-session bead has no terminal, so it is not offered *Take over* or *Attach*; its verb is *View output* | Adds `dispatch-human`, removes the other `dispatch-*` label. Refused for Queued, Retrying, Verifying, Merging, Submitted and Cleanup pending: the system still has the bead. *Connect…* never changes ownership. |
+| *Take over* (`takeOverBead`) | Needs input, Failed, Ready to merge (no terminal needed: the session has ended). In session **only with a registered `bead ‹id›` terminal** (shown as *Attach*: it focuses the terminal and adds `dispatch-human`; bw-zfkb.5, which reversed bw-jnxr's blanket "background process, no terminal" rule). A background-mode In-session bead has no terminal, so it is not offered *Take over* or *Attach*; its verb is *View output* | Adds `dispatch-human`, removes the other `dispatch-*` label. Refused for Queued, Retrying, Verifying, Merging, Submitted and Cleanup pending: the system still has the bead. For a bead with a real `dispatch_session`, best-effort opens a Connect terminal too (bw-usvg); a bead with none (the manual-submit path below) skips that attempt entirely, since it could only ever refuse (bw-seub). *Connect…* never changes ownership. |
 | *Hand back to system* (`handBackToSystemBead`) | Human-owned, with a sling record or `dispatch_session` and a `git_worktree_path` | Adds `dispatch-running`, removes `dispatch-human`, pushes the branch and runs verify on the current worktree (the same path as a session's end, including the verify retry): the bead becomes Ready to merge, or Failed after its retry. Acts at once, no prompt. A manual `/bead` claim (no sling record) is refused. |
 | *Set aside…* (`setAsideBead`) | Session lost, Needs input, Failed, Ready to merge, Human-owned (not a live session, not Queued/Retrying/Verifying/Merging/Submitted) | The human **must choose**: *Later* runs `bd defer` (status `deferred`, optionally `--until` an ISO date or `+Nd`/`+Nh`/`+Nw`; without a date it is the indefinite icebox) or *Never wanted* runs `bd close` with reason `Won't do: <the human's reason>` (a reason is required). Both remove the `dispatch-*` label and `failure_reason`/`claude_session_id`, append a note and read the bead back. The bead is **never left `open`**, so nothing returns to the queue to be slung again. |
 
@@ -181,6 +181,14 @@ session slot (the Lifecycle table's second exception to "set only by the dispatc
   in, [decision bw-nekn](../decisions/archive/product.md)), and retry already refuses a bead with no usable
   `dispatch_session`. A failed manual bead's Needs You row, and the refusals of *Send back…* and *Input
   needed…*, say what to do: take it over and run `/bead <id>` again, then Submit.
+- **Take over on a failed manual bead claims nothing by itself (bw-seub).** `bd-submit.js` clears
+  `claude_session_id` on its way to `dispatch-submitted` (see above), so a bead that failed from the manual-submit
+  path already carries neither `claude_session_id` nor `dispatch_session` — *Take over* only relabels it
+  `dispatch-human`; nothing has actually claimed it until a human runs `/bead <id>`. The dispatch model's
+  `neverClaimed` (true only within `sessionDead`, `src/dispatch/model/dispatch.ts`) tells this apart from a
+  genuine dead claim (a real `/bead` session whose `claude_session_id` is stamped but whose process died):
+  Needs You's "Session ended" row for a `neverClaimed` bead points at `/bead <id>` then Submit, not at *Set
+  aside…* — *Set aside…* would only defer or close the bead, losing the finished work already on its branch.
 - **Submitted is held and system-owned.** *Take over* and *Set aside…* refuse it (not Queued/Retrying/
   Verifying/Merging/Submitted/Cleanup pending; the system still has the bead). Reconcile's R2
   (`status-matches-label`) includes `dispatch-submitted` among the dispatcher-owned labels it fixes to

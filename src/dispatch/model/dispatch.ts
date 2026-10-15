@@ -286,6 +286,14 @@ export interface DispatchItem {
    * outside `manualClaim`, since a taken-over bead's liveness is tracked by its dispatcher session instead.
    */
   sessionDead: boolean;
+  /**
+   * `sessionDead` with no `claude_session_id` ever stamped (bw-seub): Take over on a failed manual-submit
+   * bead (no `dispatch_session`) relabels it `dispatch-human` without anything actually claiming it, which
+   * looks identical to a genuine dead claim except for this. Needs You must tell the human to run `/bead
+   * <id>` and Submit again, not to set it aside -- that would only lose the finished work already on the
+   * branch. Always false outside `sessionDead`.
+   */
+  neverClaimed: boolean;
   /** In session, per the StallMonitor, with no worktree change or bead update within the stall window. */
   stalled: boolean;
   /** Carries `META_MERGED_UNVERIFIED`: its branch reached main, but it was not `dispatch-needs-merge` so verify never ran. */
@@ -477,6 +485,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const queueStale = state === 'queued' && !Number.isNaN(queuedMs) && queuedMs > (prefs.waitAlertMinutes ?? DEFAULT_WAIT_ALERT_MINUTES) * 60_000;
     const manualClaim = state === 'yours' && i.metadata?.[META_SLING] === undefined && i.metadata?.[META_DISPATCH_SESSION] === undefined;
     const sessionDead = manualClaim && !snapshot.liveSessions.has(i.id);
+    const neverClaimed = sessionDead && String(i.metadata?.[META_SESSION_ID] ?? '').trim() === '';
     const sessionAgeMs = state === 'in-session' ? ageMsOf(i.metadata?.[META_DISPATCH_STARTED_AT], snapshot.now) : undefined;
     const queuedAgeMs = Number.isNaN(queuedMs) ? undefined : queuedMs;
     const touchedAgeMs = Number.isNaN(touched) ? undefined : Math.max(0, snapshot.now - touched);
@@ -514,6 +523,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       stale,
       manualClaim,
       sessionDead,
+      neverClaimed,
       stalled,
       mergedUnverified,
       ...(waitReason !== undefined ? { waitReason } : {}),
