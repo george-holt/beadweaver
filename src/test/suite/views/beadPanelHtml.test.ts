@@ -121,6 +121,50 @@ suite('renderBeadPanel', () => {
     assert.match(failed, /Verify: FAILED.*tests red/);
   });
 
+  test('verify summary line (bw-jmqz.2): the beadPanel Verify section names each check and how it ended', () => {
+    const passing = render(
+      issue({
+        metadata: {
+          verify: JSON.stringify({
+            passed: true,
+            at: '2026-10-16T00:00:00Z',
+            checks: [
+              { name: 'handoff', ok: true, detail: 'outcome done: built it' },
+              { name: 'acceptance', ok: true, detail: '2 criteria, all with evidence' },
+              { name: 'rerun', ok: true, detail: '`npm test` exit 0 (10 passing)' },
+              { name: 'test-integrity', ok: true, detail: 'no deleted tests' },
+            ],
+          }),
+        },
+      }),
+    );
+    assert.ok(passing.includes('Verified: handoff, evidence, rerun, integrity (4 of 4)'));
+
+    const failing = render(
+      issue({
+        metadata: {
+          verify: JSON.stringify({
+            passed: false,
+            reason: 'test-integrity: a.test.ts deleted without a tests_touched entry',
+            checks: [
+              { name: 'handoff', ok: true, detail: 'outcome done: built it' },
+              { name: 'acceptance', ok: true, detail: '2 criteria, all with evidence' },
+              { name: 'rerun', ok: true, detail: '`npm test` exit 0 (10 passing)' },
+              { name: 'test-integrity', ok: false, detail: 'a.test.ts deleted without a tests_touched entry' },
+            ],
+          }),
+        },
+      }),
+    );
+    assert.ok(failing.includes('Verified: handoff, evidence, rerun, integrity: a.test.ts deleted without a tests_touched entry (3 of 4)'));
+  });
+
+  test('verify with no checks recorded (bw-jmqz.2): the passed/failed line still shows, with no summary line added', () => {
+    const html = render(issue({ metadata: { verify: JSON.stringify({ passed: true, at: '2026-10-07T00:00:00Z' }) } }));
+    assert.ok(html.includes('Verify: passed (2026-10-07T00:00:00Z)'));
+    assert.ok(!html.includes('Verified:'));
+  });
+
   test('[review] criteria show an Awaiting your review section with each review pointer (bw-dwhr)', () => {
     const html = render(
       issue({

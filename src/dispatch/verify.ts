@@ -76,6 +76,39 @@ export interface CheckResult {
   runs?: CommandRun[];
 }
 
+const CHECK_LABEL: Record<CheckResult['name'], string> = {
+  handoff: 'handoff',
+  acceptance: 'evidence',
+  rebase: 'rebase',
+  rerun: 'rerun',
+  'test-integrity': 'integrity',
+};
+
+/**
+ * One-line summary of which verify checks ran and how they ended, from `checks` (bw-jmqz.2), e.g.
+ * "Verified: handoff, evidence, rerun, integrity (4 of 4)" when every check passes. A passed
+ * check is named alone; a failed one is named with its detail. The rerun check's two
+ * configuration states -- no commands configured, or skipped for a batch merge -- are named as
+ * such rather than with their full detail, which is a configuration hint, not a defect.
+ */
+export function checkSummary(checks: CheckResult[]): string {
+  if (checks.length === 0) {
+    return 'Verified: no checks ran';
+  }
+  const passed = checks.filter((c) => c.ok).length;
+  const named = checks.map((c) => {
+    const label = CHECK_LABEL[c.name] ?? c.name;
+    if (c.ok) {
+      return label;
+    }
+    if (c.name === 'rerun' && /no build\/test commands configured/.test(c.detail)) {
+      return `${label}: no verify commands configured`;
+    }
+    return `${label}: ${c.detail.split(/\r?\n/)[0]}`;
+  });
+  return `Verified: ${named.join(', ')} (${passed} of ${checks.length})`;
+}
+
 export interface VerifyResult {
   passed: boolean;
   label: typeof LABEL_NEEDS_MERGE | typeof LABEL_FAILED | typeof LABEL_NEEDS_INPUT;

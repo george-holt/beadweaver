@@ -3,8 +3,19 @@
  * hovered or focused card, when Peek opens and closes, and where it goes. The page wires events to these.
  */
 
+import { CheckResult, checkSummary } from '../dispatch/verify';
+
 /** Peek's width (rev-4 §3) and the card's (§2 card anatomy). */
 export const PEEK_W = 340;
+
+/**
+ * The one-line verify summary (bw-jmqz.2) Peek shows beneath its reason, once a verify result recorded
+ * which checks ran: "Verified: rerun, handoff, evidence, integrity (4 of 4)". Undefined when there is
+ * nothing to show, so the caller adds no extra line.
+ */
+export function peekVerifySummary(checks: CheckResult[] | undefined): string | undefined {
+  return checks && checks.length > 0 ? checkSummary(checks) : undefined;
+}
 
 export type CardKeyAction = 'sling' | 'togglePeek' | 'open' | 'close';
 

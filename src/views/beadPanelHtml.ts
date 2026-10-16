@@ -1,7 +1,7 @@
 import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf } from '../dispatch/bill';
 import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY } from '../dispatch/conventions';
-import { reviewCriteriaOf } from '../dispatch/verify';
+import { CheckResult, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
 import { dispatchLabelOf, readHandoff } from './beadPanelModel';
 import type { EditableField } from './beadFieldDocs';
 import { contextAttr, fieldContextAttr } from './beadContext';
@@ -100,6 +100,11 @@ function handoffSection(issue: Issue): string {
   return section('Handoff', parts.join('\n'));
 }
 
+const isCheckResult = (e: unknown): e is CheckResult => {
+  const c = e as CheckResult | null;
+  return !!c && typeof c.name === 'string' && typeof c.ok === 'boolean' && typeof c.detail === 'string';
+};
+
 function verifySection(issue: Issue): string {
   const v = issue.metadata?.[META_VERIFY];
   const raw = typeof v === 'string' ? v : v === undefined ? '' : JSON.stringify(v);
@@ -108,12 +113,18 @@ function verifySection(issue: Issue): string {
   }
   let shown = raw;
   try {
-    const parsed = JSON.parse(raw) as { passed?: unknown; reason?: unknown; at?: unknown; logPath?: unknown };
+    const parsed = JSON.parse(raw) as { passed?: unknown; reason?: unknown; at?: unknown; logPath?: unknown; checks?: unknown };
     const when = typeof parsed.at === 'string' ? ` (${parsed.at})` : '';
     shown =
       parsed.passed === true
         ? `Verify: passed${when}`
         : `Verify: FAILED${when}${typeof parsed.reason === 'string' && parsed.reason !== '' ? `: ${parsed.reason}` : ''}`;
+    // Which checks ran and how they ended (bw-jmqz.2), e.g. "Verified: rerun, handoff, evidence, integrity
+    // (4 of 4)": lets a customer who switched a check off see a green state that is not a full one.
+    const checks = Array.isArray(parsed.checks) ? parsed.checks.filter(isCheckResult) : [];
+    if (checks.length > 0) {
+      shown += `\n${checkSummary(checks)}`;
+    }
     if (typeof parsed.logPath === 'string' && parsed.logPath !== '') {
       shown += `\nLog: ${parsed.logPath}`;
     }

@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile } from '../../../dispatch/verify';
+import { verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
 import { retryFailedVerify } from '../../../dispatch/retry';
 
@@ -382,6 +382,55 @@ suite('verifyBead', () => {
     assert.deepStrictEqual(ran, ['npm run compile', 'npm test']);
     assert.match(check(r, 'rerun').detail, /^dependencies repaired \(ran npm ci\)/);
     assert.match(check(r, 'rerun').detail, /9 passing/);
+  });
+});
+
+suite('checkSummary (bw-jmqz.2): a one-line summary of which verify checks ran and how they ended', () => {
+  const ALL_PASS: CheckResult[] = [
+    { name: 'handoff', ok: true, detail: 'outcome done: built it' },
+    { name: 'acceptance', ok: true, detail: '2 criteria, all with evidence' },
+    { name: 'rerun', ok: true, detail: '`npm test` exit 0 (10 passing)' },
+    { name: 'test-integrity', ok: true, detail: 'no deleted tests, no new skip/only markers, every tests_touched entry has a reason' },
+  ];
+
+  test('all passed: every check named alone, count is N of N', () => {
+    assert.strictEqual(checkSummary(ALL_PASS), 'Verified: handoff, evidence, rerun, integrity (4 of 4)');
+  });
+
+  test('one failed: named with its detail; passed ones stay bare; count drops', () => {
+    const checks = ALL_PASS.map((c) => (c.name === 'test-integrity' ? { ...c, ok: false, detail: 'a.test.ts deleted without a tests_touched entry' } : c));
+    assert.strictEqual(checkSummary(checks), 'Verified: handoff, evidence, rerun, integrity: a.test.ts deleted without a tests_touched entry (3 of 4)');
+  });
+
+  test('rerun skipped (batch merge): named as such, with its detail, not treated as a generic failure', () => {
+    const checks = ALL_PASS.map((c) => (c.name === 'rerun' ? { ...c, ok: false, detail: 'skipped (batch)' } : c));
+    assert.strictEqual(checkSummary(checks), 'Verified: handoff, evidence, rerun: skipped (batch), integrity (3 of 4)');
+  });
+
+  test('rerun unconfigured: named as a short configuration hint, not the full detail', () => {
+    const checks = ALL_PASS.map((c) =>
+      c.name === 'rerun' ? { ...c, ok: false, detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified' } : c,
+    );
+    const summary = checkSummary(checks);
+    assert.strictEqual(summary, 'Verified: handoff, evidence, rerun: no verify commands configured, integrity (3 of 4)');
+    assert.ok(!summary.includes('beadweaver.lite.verifyCommands'), 'the long configuration detail is not inlined');
+  });
+
+  test('a multi-line detail (bw-fgum tail output) stays on one line: only the first line is shown', () => {
+    const checks = ALL_PASS.map((c) => (c.name === 'rerun' ? { ...c, ok: false, detail: '`npm test` exit 1 (3 failing)\n  1) a thing\n     AssertionError' } : c));
+    const summary = checkSummary(checks);
+    assert.ok(summary.includes('rerun: `npm test` exit 1 (3 failing)'));
+    assert.ok(!summary.includes('AssertionError'));
+    assert.ok(!summary.includes('\n'), 'the summary is one line');
+  });
+
+  test('no checks at all: says so rather than an empty parenthesis', () => {
+    assert.strictEqual(checkSummary([]), 'Verified: no checks ran');
+  });
+
+  test('a real verifyBead run: checkSummary(result.checks) reads back from the all-pass fixture', async () => {
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace(), CMDS);
+    assert.strictEqual(checkSummary(r.checks), 'Verified: handoff, evidence, rerun, integrity (4 of 4)');
   });
 });
 
