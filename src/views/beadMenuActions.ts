@@ -1,9 +1,54 @@
 import { execFile } from 'child_process';
-import { IssueBackend } from '../backend/types';
+import { Issue, IssueBackend } from '../backend/types';
 import { LABEL_DRAFT, LABEL_NEEDS_MERGE } from '../dispatch/conventions';
 import type { Group } from '../dispatch/model/dispatch';
 import { approveDraft } from './draftsApprove';
 import type { SpotlightRequest } from './dispatchPanelModel';
+
+export interface HubItem {
+  label: string;
+  command: string;
+}
+
+/**
+ * Edit Bead…'s quick-pick items (bw-yzwf.9): every field action, in the order a user is most
+ * likely to reach for it. A closed bead offers Reopen Issue… in place of Close Issue… -- closing an
+ * already-closed bead is never useful, and reopening only makes sense on one that is.
+ */
+export function hubItemsFor(issue: Pick<Issue, 'status'>): HubItem[] {
+  return [
+    { label: 'Rename Bead…', command: 'beadweaver.renameIssue' },
+    { label: 'Set Bead Type…', command: 'beadweaver.setIssueType' },
+    { label: 'Set Issue Priority…', command: 'beadweaver.setIssuePriority' },
+    { label: 'Set Issue Status…', command: 'beadweaver.setIssueStatus' },
+    { label: 'Set Assignee…', command: 'beadweaver.setIssueAssignee' },
+    { label: 'Edit Labels…', command: 'beadweaver.editLabels' },
+    { label: 'Edit Description…', command: 'beadweaver.editIssueDescription' },
+    { label: 'Edit Acceptance Criteria…', command: 'beadweaver.editAcceptanceCriteria' },
+    { label: 'Edit Design…', command: 'beadweaver.editIssueDesign' },
+    { label: 'Edit Notes…', command: 'beadweaver.editIssueNotes' },
+    { label: 'Set Issue Parent…', command: 'beadweaver.setIssueParent' },
+    { label: 'Add Issue Dependency…', command: 'beadweaver.addIssueDependency' },
+    { label: 'Remove Issue Dependency…', command: 'beadweaver.removeIssueDependency' },
+    { label: 'Add Comment…', command: 'beadweaver.addIssueComment' },
+    issue.status === 'closed' ? { label: 'Reopen Issue…', command: 'beadweaver.reopenIssue' } : { label: 'Close Issue…', command: 'beadweaver.closeIssue' },
+    { label: 'Delete Bead…', command: 'beadweaver.deleteIssue' },
+  ];
+}
+
+/**
+ * Edit Bead…'s own flow, vscode-free so it is unit-testable without stubbing `vscode.window`
+ * (bw-yzwf.9): `pick` shows `hubItemsFor(issue)` and resolves the chosen item (or `undefined`,
+ * cancelled); `run` is handed the chosen command and the bead's id, matching every other command's
+ * `IssueArg` convention.
+ */
+export async function runEditBeadHub(issue: Issue, pick: (items: HubItem[]) => Promise<HubItem | undefined>, run: (command: string, id: string) => Promise<void>): Promise<void> {
+  const picked = await pick(hubItemsFor(issue));
+  if (!picked) {
+    return;
+  }
+  await run(picked.command, issue.id);
+}
 
 /** `git diff main...<branch>` as text. A branch name that could be read as an option is refused. */
 export function gitBranchDiff(cwd: string): (branch: string) => Promise<string | undefined> {

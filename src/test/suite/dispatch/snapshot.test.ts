@@ -295,6 +295,7 @@ suite('snapshotBackend', () => {
       setStatus: async () => {},
       defer: async () => {},
       undefer: async () => {},
+      reopen: async () => {},
       setPriority: async () => {},
       setIssueType: async () => {},
       setAssignee: async () => {},

@@ -62,6 +62,18 @@ class FakeBackend implements IssueActionsBackend {
       throw this.fail.error;
     }
   }
+  async reopen(id: string): Promise<void> {
+    this.calls.push(`reopen ${id}`);
+    if (this.fail?.op === 'reopen') {
+      throw this.fail.error;
+    }
+  }
+  async addComment(id: string, text: string): Promise<void> {
+    this.calls.push(`addComment ${id} ${text}`);
+    if (this.fail?.op === 'addComment') {
+      throw this.fail.error;
+    }
+  }
   async addLabel(id: string, label: string): Promise<void> {
     this.calls.push(`addLabel ${id} ${label}`);
     if (this.fail?.op === `addLabel:${label}`) {
@@ -217,6 +229,38 @@ suite('IssueActions', () => {
     const { backend, actions, refreshes } = make();
     const r = await actions.undefer(issue('bw-1', { status: 'open' }));
     assert.ok(!r.ok && r.reason === 'error' && r.message.includes('not deferred'));
+    assert.deepStrictEqual(backend.calls, []);
+    assert.strictEqual(refreshes(), 0);
+  });
+
+  test('reopen writes through the backend and refreshes for a closed issue', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.reopen(issue('bw-1', { status: 'closed' }));
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['reopen bw-1']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('reopen refuses an issue that is not closed, without writing', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.reopen(issue('bw-1', { status: 'open' }));
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('not closed'));
+    assert.deepStrictEqual(backend.calls, []);
+    assert.strictEqual(refreshes(), 0);
+  });
+
+  test('addComment writes through the backend and refreshes', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.addComment(issue('bw-1'), 'a note');
+    assert.deepStrictEqual(r, { ok: true });
+    assert.deepStrictEqual(backend.calls, ['addComment bw-1 a note']);
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('addComment refuses a blank comment, without writing', async () => {
+    const { backend, actions, refreshes } = make();
+    const r = await actions.addComment(issue('bw-1'), '   ');
+    assert.ok(!r.ok && r.reason === 'error' && r.message.includes('required'));
     assert.deepStrictEqual(backend.calls, []);
     assert.strictEqual(refreshes(), 0);
   });

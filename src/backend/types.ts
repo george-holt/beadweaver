@@ -85,6 +85,8 @@ export interface IssueBackend {
   defer(id: string, until?: string): Promise<void>;
   /** `bd undefer`: brings a deferred bead back to open; resolves only once bd's echo carries `status: open`. */
   undefer(id: string): Promise<void>;
+  /** `bd reopen`: brings a closed bead back to open (distinct from `setStatus`: clears `closed_at` and emits a Reopened event); resolves only once bd's echo carries `status: open`. */
+  reopen(id: string): Promise<void>;
   /** Sets the bead's bd priority (0 most urgent to 4); resolves only once bd's echo carries it. */
   setPriority(id: string, priority: number): Promise<void>;
   /** Sets the bead's type (`bd update --type`); resolves only once bd's echo carries it. */

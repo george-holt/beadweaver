@@ -23,6 +23,8 @@ function makeBackend(store: Store): { backend: IssueActionsBackend; docs: BeadFi
     setAssignee: async () => {},
     close: async () => {},
     undefer: async () => {},
+    reopen: async () => {},
+    addComment: async () => {},
     addLabel: async () => {},
     removeLabel: async () => {},
     setParent: async () => {},

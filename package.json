@@ -365,6 +365,19 @@
       {
         "command": "beadweaver.editIssueNotes",
         "title": "Beadweaver: Edit Notes…"
+      },
+      {
+        "command": "beadweaver.reopenIssue",
+        "title": "Beadweaver: Reopen Issue…"
+      },
+      {
+        "command": "beadweaver.addIssueComment",
+        "title": "Beadweaver: Add Comment…"
+      },
+      {
+        "command": "beadweaver.editBead",
+        "title": "Beadweaver: Edit Bead…",
+        "icon": "$(edit)"
       }
     ],
     "configuration": {
@@ -818,6 +831,31 @@
           "command": "beadweaver.copySessionId",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadSession",
           "group": "4_copy@2"
+        },
+        {
+          "command": "beadweaver.editBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead'",
+          "group": "5_edit@1"
+        },
+        {
+          "command": "beadweaver.editIssueDescription",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'beadField' && field == 'description'",
+          "group": "1_field@1"
+        },
+        {
+          "command": "beadweaver.editAcceptanceCriteria",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'beadField' && field == 'acceptanceCriteria'",
+          "group": "1_field@1"
+        },
+        {
+          "command": "beadweaver.editIssueDesign",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'beadField' && field == 'design'",
+          "group": "1_field@1"
+        },
+        {
+          "command": "beadweaver.editIssueNotes",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'beadField' && field == 'notes'",
+          "group": "1_field@1"
         }
       ],
       "view/item/context": [
@@ -890,6 +928,11 @@
           "command": "beadweaver.copyBeadId",
           "when": "(view == beadweaver.queue || view == beadweaver.sessions || view == beadweaver.epics || view == beadweaver.issues || view == beadweaver.needsYou) && viewItem != epicBand && viewItem != statusGroup",
           "group": "9_copy@1"
+        },
+        {
+          "command": "beadweaver.editBead",
+          "when": "(view == beadweaver.queue || view == beadweaver.sessions || view == beadweaver.epics || view == beadweaver.issues || view == beadweaver.needsYou) && viewItem != epicBand && viewItem != statusGroup",
+          "group": "9_edit@1"
         },
         {
           "command": "beadweaver.setIssueStatus",
@@ -1085,6 +1128,13 @@
           "command": "beadweaver.mergeReviewBead",
           "when": "(view == beadweaver.sessions && (viewItem == session.awaiting-merge || viewItem == session.awaiting-merge.shown)) || (view == beadweaver.needsYou && (viewItem == needsyou.awaiting-merge || viewItem == needsyou.awaiting-merge.shown))",
           "group": "inline@0"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "beadweaver.editBead",
+          "when": "activeWebviewPanelId == 'beadweaver.bead'",
+          "group": "navigation"
         }
       ]
     }

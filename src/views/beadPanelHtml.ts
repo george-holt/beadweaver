@@ -1,13 +1,14 @@
-import { Issue } from '../backend/types';
+import { BeadComment, Dependent, Issue } from '../backend/types';
 import { HANDOFF_KEYS, META_VERIFY } from '../dispatch/conventions';
 import { reviewCriteriaOf } from '../dispatch/verify';
 import { dispatchLabelOf, readHandoff } from './beadPanelModel';
-import { contextAttr } from './beadContext';
+import type { EditableField } from './beadFieldDocs';
+import { contextAttr, fieldContextAttr } from './beadContext';
 import { esc, ZOOM_SOURCE } from './html';
 import type { StateOf } from './issuesListHtml';
 
 export type BeadPanelState =
-  | { kind: 'bead'; issue: Issue }
+  | { kind: 'bead'; issue: Issue; comments?: BeadComment[]; dependents?: Dependent[] }
   | { kind: 'message'; text: string };
 
 const STYLE = `
@@ -28,6 +29,35 @@ const STYLE = `
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
 const empty = (text: string): string => `<p class="muted">${esc(text)}</p>`;
 const textBlock = (value: string | undefined, none: string): string => (value?.trim() ? `<pre>${esc(value)}</pre>` : empty(none));
+
+/**
+ * Description, Acceptance criteria, Design and Notes (bw-yzwf.9): each wrapped so a right-click
+ * offers only its own Edit <field>… (`fieldContextAttr`), whether or not it currently has a value --
+ * reach matters most on an empty field, since that is exactly when a person needs to fill it in.
+ */
+const fieldSection = (title: string, field: EditableField, id: string, value: string | undefined, none: string): string =>
+  `<div${fieldContextAttr(id, field)}>${section(title, textBlock(value, none))}</div>`;
+
+function commentsSection(comments: BeadComment[]): string {
+  if (comments.length === 0) {
+    return section('Comments', empty('No comments.'));
+  }
+  const rows = comments
+    .map((c) => `<p>${c.author ? `<strong>${esc(c.author)}</strong> ` : ''}${c.createdAt ? `<span class="muted">${esc(c.createdAt)}</span>` : ''}<br>${esc(c.text)}</p>`)
+    .join('');
+  return section('Comments', rows);
+}
+
+/** Children (`parent-child` dependents) and other dependents, in both directions alongside `dependenciesSection`'s "blocked by" (bw-yzwf.9). */
+function childrenSection(dependents: Dependent[]): string {
+  const children = dependents.filter((d) => d.type === 'parent-child');
+  return children.length ? section('Children', `<table>${children.map((c) => `<tr><td>${esc(c.id)}</td></tr>`).join('')}</table>`) : '';
+}
+
+function dependentsSection(dependents: Dependent[]): string {
+  const others = dependents.filter((d) => d.type !== 'parent-child');
+  return others.length ? section('Dependents', `<table>${others.map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.type)}</td></tr>`).join('')}</table>`) : '';
+}
 
 function handoffSection(issue: Issue): string {
   const h = readHandoff(issue);
@@ -109,16 +139,20 @@ function dependenciesSection(issue: Issue): string {
   return rows.length ? section('Dependencies', `<table>${rows.join('')}</table>`) : '';
 }
 
-function bead(issue: Issue, stateOf: StateOf): string {
+function bead(issue: Issue, comments: BeadComment[], dependents: Dependent[], stateOf: StateOf): string {
   const dispatch = dispatchLabelOf(issue);
   const others = (issue.labels ?? []).filter((l) => l !== dispatch);
   return `<header${contextAttr(issue.id, stateOf(issue.id), undefined, issue.issueType === 'epic')}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
-<p class="meta"><span>${esc(issue.status)}</span><span>P${esc(issue.priority)}</span><span>${esc(issue.issueType)}</span>${issue.assignee ? `<span>${esc(issue.assignee)}</span>` : ''}</p>
+<p class="meta"><span>${esc(issue.status)}</span><span>P${esc(issue.priority)}</span><span>${esc(issue.issueType)}</span>${issue.assignee ? `<span>${esc(issue.assignee)}</span>` : ''}${issue.createdAt ? `<span>Created ${esc(issue.createdAt)}</span>` : ''}${issue.updatedAt ? `<span>Updated ${esc(issue.updatedAt)}</span>` : ''}</p>
 <p>${dispatch ? `<span class="badge" title="Dispatch state">${esc(dispatch)}</span>` : ''}${others.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p></header>
-${section('Description', textBlock(issue.description, 'No description.'))}
-${section('Acceptance criteria', textBlock(issue.acceptanceCriteria, 'No acceptance criteria.'))}
-${issue.notes?.trim() ? section('Notes', textBlock(issue.notes, '')) : ''}
+${fieldSection('Description', 'description', issue.id, issue.description, 'No description.')}
+${fieldSection('Acceptance criteria', 'acceptanceCriteria', issue.id, issue.acceptanceCriteria, 'No acceptance criteria.')}
+${fieldSection('Design', 'design', issue.id, issue.design, 'No design notes.')}
+${fieldSection('Notes', 'notes', issue.id, issue.notes, 'No notes.')}
 ${dependenciesSection(issue)}
+${childrenSection(dependents)}
+${dependentsSection(dependents)}
+${commentsSection(comments)}
 ${handoffSection(issue)}
 ${verifySection(issue)}
 ${otherMetadata(issue)}`;
@@ -137,7 +171,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
 <title>${esc(title)}</title>
 <style>${STYLE}</style></head>
 <body>
-${state.kind === 'bead' ? bead(state.issue, stateOf) : `<p class="muted">${esc(state.text)}</p>`}
+${state.kind === 'bead' ? bead(state.issue, state.comments ?? [], state.dependents ?? [], stateOf) : `<p class="muted">${esc(state.text)}</p>`}
 ${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}</script>` : ''}
 </body></html>`;
 }

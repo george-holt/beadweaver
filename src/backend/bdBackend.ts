@@ -277,6 +277,12 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'undefer', (r) => r.status === 'open');
   }
 
+  async reopen(id: string): Promise<void> {
+    inert(INERT_ID, 'issue id', id);
+    const result = await this.write(['reopen', id, '--json']);
+    this.expect(result, 'reopen', (r) => r.status === 'open');
+  }
+
   async setPriority(id: string, priority: number): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     if (!Number.isInteger(priority) || priority < 0 || priority > 4) {

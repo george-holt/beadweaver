@@ -1,8 +1,10 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import { Issue } from '../../../backend/types';
 import { STATES } from '../../../dispatch/model/dispatch';
 import { BEAD_MENU, VERB_TABLE, beadContext, bindSessionShown, contextAttr, menuFor } from '../../../views/beadContext';
+import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { idOf } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
 import { CONNECT_STATES, sessionNodes } from '../../../views/dispatchTreeModel';
@@ -12,6 +14,10 @@ import type { DispatchItem } from '../../../dispatch/model/dispatch';
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+
+function issue(id: string, over: Partial<Issue> = {}): Issue {
+  return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
+}
 
 suite('beadContext: the data-vscode-context a bead row carries', () => {
   test('names the section, the bead and its state, and keeps the editor-style default items off', () => {
@@ -58,10 +64,10 @@ suite('BEAD_MENU and the inspector agree (bw-vczt.2): both derive from VERB_TABL
 suite('menuFor: which items a bead in each state is offered', () => {
   const offered = (state?: string) => menuFor(state).map((m) => m.command.replace('beadweaver.', ''));
 
-  /** The groups every bead gets after its state verbs (bw-vczt.7), less Copy session ID, which needs a session. */
-  const ALWAYS = ['peekBead', 'openBead', 'spotlightEpic', 'spotlightState', 'copyBeadId'];
+  /** The groups every bead gets after its state verbs (bw-vczt.7, plus Edit Bead… bw-yzwf.9), less Copy session ID, which needs a session. */
+  const ALWAYS = ['peekBead', 'openBead', 'spotlightEpic', 'spotlightState', 'copyBeadId', 'editBead'];
 
-  test('every bead is offered Peek, Open Bead, both Spotlights and Copy ID, after its state verbs', () => {
+  test('every bead is offered Peek, Open Bead, both Spotlights, Copy ID and Edit Bead, after its state verbs', () => {
     for (const s of [...STATES, undefined]) {
       assert.deepStrictEqual(offered(s).slice(-ALWAYS.length), ALWAYS, String(s));
     }
@@ -135,14 +141,15 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3)", () => {
   const inspector = (state: string): string[] =>
     actionsOf({ state, gates: [], gateLabels: [], unmet: [] } as unknown as DispatchItem).flatMap((a) => (KIND_TO_COMMAND.has(a.kind) ? [KIND_TO_COMMAND.get(a.kind)!] : []));
 
-  test('state verbs, then Peek and Open bead, then Spotlight epic and state, then Copy bead ID and Copy session ID', () => {
+  test('state verbs, then Peek and Open bead, then Spotlight epic and state, then Copy bead ID and Copy session ID, then Edit Bead… (bw-yzwf.9)', () => {
     const groups = BEAD_MENU.map((m) => m.group);
-    assert.deepStrictEqual([...new Set(groups)], ['1_state', '2_peek', '3_spotlight', '4_copy']);
+    assert.deepStrictEqual([...new Set(groups)], ['1_state', '2_peek', '3_spotlight', '4_copy', '5_edit']);
     assert.deepStrictEqual(groups, [...groups].sort(), 'each group is contiguous, in order');
     assert.ok(BEAD_MENU.filter((m) => m.group === '1_state').every((m) => m.states !== undefined || m.epic === true), 'the state group is only state verbs, or the epic-gated Sling Epic');
     assert.deepStrictEqual(inGroup('2_peek'), ['beadweaver.peekBead', 'beadweaver.openBead']);
     assert.deepStrictEqual(inGroup('3_spotlight'), ['beadweaver.spotlightEpic', 'beadweaver.spotlightState']);
     assert.deepStrictEqual(inGroup('4_copy'), ['beadweaver.copyBeadId', 'beadweaver.copySessionId']);
+    assert.deepStrictEqual(inGroup('5_edit'), ['beadweaver.editBead']);
   });
 
   test('for every state in the verb table: exactly its verbs (plus the bespoke View output and Approve), first verb primary', () => {
@@ -170,7 +177,11 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3)", () => {
 });
 
 suite('package.json: webview/context mirrors BEAD_MENU', () => {
-  const entries: { command: string; when: string; group?: string }[] = manifest.contributes.menus['webview/context'] ?? [];
+  // webview/context also carries the beadField entries (bw-yzwf.9, its own suite below); BEAD_MENU only covers
+  // the bead-row ('webviewSection == \'bead\'') entries, so every assertion here is scoped to those.
+  const entries: { command: string; when: string; group?: string }[] = (manifest.contributes.menus['webview/context'] ?? []).filter((e: { when: string }) =>
+    e.when.includes("webviewSection == 'bead'"),
+  );
 
   test('one entry per menu item, each scoped to bead rows of Beadweaver webviews', () => {
     assert.deepStrictEqual(entries.map((e) => e.command).sort(), BEAD_MENU.map((m) => m.command).sort());
@@ -245,6 +256,42 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
     const declared = new Set((manifest.contributes.commands as { command: string }[]).map((c) => c.command));
     for (const item of BEAD_MENU) {
       assert.ok(declared.has(item.command), `${item.command} is not in contributes.commands`);
+    }
+  });
+});
+
+suite('beadContext: each long-text field section carries webviewSection "beadField" and its field (bw-yzwf.9)', () => {
+  const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+  test('description, acceptance criteria, design and notes are each tagged for their own Edit <field>…', () => {
+    const html = unescape(renderBeadPanel({ kind: 'bead', issue: issue('bw-1', { description: 'd', acceptanceCriteria: 'ac', design: 'de', notes: 'n' }) }));
+    for (const field of ['description', 'acceptanceCriteria', 'design', 'notes']) {
+      assert.ok(html.includes(`"field":"${field}"`), field);
+    }
+    assert.ok(html.includes('"webviewSection":"beadField"'));
+  });
+});
+
+suite('package.json: webview/context offers each Edit <field>… only on its own beadField section (bw-yzwf.9)', () => {
+  const entries: { command: string; when: string; group?: string }[] = (manifest.contributes.menus['webview/context'] ?? []).filter((e: { when: string }) =>
+    e.when.includes("webviewSection == 'beadField'"),
+  );
+  const FIELD_COMMAND: Record<string, string> = {
+    description: 'beadweaver.editIssueDescription',
+    acceptanceCriteria: 'beadweaver.editAcceptanceCriteria',
+    design: 'beadweaver.editIssueDesign',
+    notes: 'beadweaver.editIssueNotes',
+  };
+
+  test('one entry per field, each scoped to webviewSection beadField and its own field value, and declared', () => {
+    const declared = new Set((manifest.contributes.commands as { command: string }[]).map((c) => c.command));
+    assert.deepStrictEqual(entries.map((e) => e.command).sort(), Object.values(FIELD_COMMAND).sort());
+    for (const [field, command] of Object.entries(FIELD_COMMAND)) {
+      const e = entries.find((x) => x.command === command);
+      assert.ok(e, `${command}: no beadField entry`);
+      assert.ok(e!.when.includes("webviewSection == 'beadField'"), e!.when);
+      assert.ok(e!.when.includes(`field == '${field}'`), e!.when);
+      assert.ok(declared.has(command), `${command} is not in contributes.commands`);
     }
   });
 });

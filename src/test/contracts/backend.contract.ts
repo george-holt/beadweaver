@@ -96,7 +96,7 @@ export const backendScenarios: ContractScenario[] = [
     },
   },
   {
-    title: 'status transitions dispatch uses: open -> in_progress -> open, defer -> undefer, then close',
+    title: 'status transitions dispatch uses: open -> in_progress -> open, defer -> undefer, then close -> reopen',
     run: async (backend) => {
       const { id } = await backend.create({ title: 'status', priority: 2, issueType: 'task' });
       assert.strictEqual((await backend.show(id)).status, 'open');
@@ -110,6 +110,8 @@ export const backendScenarios: ContractScenario[] = [
       assert.strictEqual((await backend.show(id)).status, 'open');
       await backend.close(id, 'done');
       assert.strictEqual((await backend.show(id)).status, 'closed');
+      await backend.reopen(id);
+      assert.strictEqual((await backend.show(id)).status, 'open', 'reopen (bw-yzwf.9) brings a closed bead back to open');
     },
   },
   {

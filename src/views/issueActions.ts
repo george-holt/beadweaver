@@ -18,6 +18,8 @@ export type IssueActionsBackend = Pick<
   | 'setAssignee'
   | 'close'
   | 'undefer'
+  | 'reopen'
+  | 'addComment'
   | 'addLabel'
   | 'removeLabel'
   | 'setParent'
@@ -251,6 +253,22 @@ export class IssueActions {
       return Promise.resolve({ ok: false, reason: 'error', message: `${issue.id} is not deferred (status: ${issue.status})` });
     }
     return this.write(issue, `Undefer ${issue.id}`, () => this.deps.backend.undefer(issue.id));
+  }
+
+  /** Reopen: only a `closed` bead qualifies (bw-yzwf.9) -- `bd reopen`, distinct from `setStatus`. */
+  reopen(issue: Issue): Promise<WriteResult> {
+    if (issue.status !== 'closed') {
+      return Promise.resolve({ ok: false, reason: 'error', message: `${issue.id} is not closed (status: ${issue.status})` });
+    }
+    return this.write(issue, `Reopen ${issue.id}`, () => this.deps.backend.reopen(issue.id));
+  }
+
+  /** Add Comment… (bw-yzwf.9): a blank comment is refused before bd ever sees it. */
+  addComment(issue: Issue, text: string): Promise<WriteResult> {
+    if (text.trim() === '') {
+      return Promise.resolve({ ok: false, reason: 'error', message: 'Comment is required' });
+    }
+    return this.write(issue, `Add a comment to ${issue.id}`, () => this.deps.backend.addComment(issue.id, text));
   }
 
   /** A bead cannot be its own parent; refused here, before bd ever sees it (bw-yzwf.6). */

@@ -1,4 +1,5 @@
 import type { DispatchItem, DispatchState } from '../dispatch/model/dispatch';
+import type { EditableField } from './beadFieldDocs';
 import type { ActionKind } from './dispatchPanelModel';
 import { esc } from './html';
 
@@ -70,8 +71,26 @@ export function contextAttr(id: string, state: string | undefined, session?: str
   return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, false, false, epic)))}"`;
 }
 
+/**
+ * What the bead panel's long-text sections (Description, Acceptance criteria, Design, Notes) tell
+ * VS Code's `webview/context` menu (bw-yzwf.9): a section right-clicked this way offers only its own
+ * Edit <field>… command (package.json's `field == '<name>'` clause), never another field's.
+ */
+export interface BeadFieldContext {
+  webviewSection: 'beadField';
+  id: string;
+  field: EditableField;
+  preventDefaultContextMenuItems: true;
+}
+
+/** The attribute for a field section of a server-rendered bead panel. */
+export function fieldContextAttr(id: string, field: EditableField): string {
+  const c: BeadFieldContext = { webviewSection: 'beadField', id, field, preventDefaultContextMenuItems: true };
+  return ` data-vscode-context="${esc(JSON.stringify(c))}"`;
+}
+
 /** The README's four menu groups (rev-4 §3), in order; the names are package.json's `webview/context` groups. */
-export type MenuGroup = '1_state' | '2_peek' | '3_spotlight' | '4_copy';
+export type MenuGroup = '1_state' | '2_peek' | '3_spotlight' | '4_copy' | '5_edit';
 
 export interface BeadMenuItem {
   command: string;
@@ -167,16 +186,17 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
 });
 
 /**
- * The menu, in the README's four groups (rev-4 §3, bw-vczt.7) and in display order: package.json's
- * `webview/context` entries follow it (tested). 1, state verbs: `VERB_TABLE`'s lifecycle verbs, in its order so
- * each state's primary (the inspector's first button) comes first, plus three bespoke items deliberately not
- * shared with the inspector (see `VERB_TABLE`): `approveDraft` (this menu approves at once; the inspector's draft
- * button opens Drafts), `viewOutputBead` (bw-eekp: also offered on `retrying` here, which the inspector's
- * primary-button list omits) and `slingEpic` (bw-acng: gated on bead type via `beadEpic`, not on `states`, since an
- * epic row never carries a dispatch state — it is grouped with the state verbs because, like Launch, it is a
- * lifecycle verb that starts work). 2, Peek and Open bead; 3, Spotlight epic and state; 4, Copy bead ID,
- * and Copy session ID when the bead records a session. The Needs-you and Sessions tree menus in package.json, and
- * its `webview/context` `when` clauses, must list the same states (tested).
+ * The menu, in the README's groups (rev-4 §3, bw-vczt.7, plus `5_edit` added bw-yzwf.9) and in display order:
+ * package.json's `webview/context` entries follow it (tested). 1, state verbs: `VERB_TABLE`'s lifecycle verbs, in
+ * its order so each state's primary (the inspector's first button) comes first, plus three bespoke items
+ * deliberately not shared with the inspector (see `VERB_TABLE`): `approveDraft` (this menu approves at once; the
+ * inspector's draft button opens Drafts), `viewOutputBead` (bw-eekp: also offered on `retrying` here, which the
+ * inspector's primary-button list omits) and `slingEpic` (bw-acng: gated on bead type via `beadEpic`, not on
+ * `states`, since an epic row never carries a dispatch state — it is grouped with the state verbs because, like
+ * Launch, it is a lifecycle verb that starts work). 2, Peek and Open bead; 3, Spotlight epic and state; 4, Copy bead
+ * ID, and Copy session ID when the bead records a session; 5, Edit Bead… (bw-yzwf.9: the field-action hub),
+ * offered on every bead regardless of state. The Needs-you and Sessions tree menus in package.json, and its
+ * `webview/context` `when` clauses, must list the same states (tested).
  */
 export const BEAD_MENU: readonly BeadMenuItem[] = [
   ...MENU_VERBS.slice(0, CONNECT_INDEX).map(stateVerb),
@@ -190,6 +210,8 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.spotlightState', group: '3_spotlight' },
   { command: 'beadweaver.copyBeadId', group: '4_copy' },
   { command: 'beadweaver.copySessionId', group: '4_copy', session: true },
+  // Edit Bead… (bw-yzwf.9): a hub quick pick of every field action, offered on every bead regardless of state.
+  { command: 'beadweaver.editBead', group: '5_edit' },
 ];
 
 /** The items offered a bead in `state` (undefined: untracked), with or without a recorded session, terminal, manual claim or epic type. */

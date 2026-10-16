@@ -26,6 +26,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | Edit Description…/Edit Acceptance Criteria…/Edit Design…/Edit Notes…: each opens the field as its own editor-tab document (a `beadweaver-bead:` `FileSystemProvider`); Ctrl+S saves through `IssueActions.updateText`, refusing a stale save (offers Compare/Overwrite) and asking the same live-session confirm every other write does *(built)* | `bw-yzwf.3` | 1vx.6 |
 | Rename Bead…, Set Bead Type…, Set Assignee… *(built)* | `bw-yzwf.2` | 1vx.6 |
 | Create Issue: optional Parent and Labels steps; New Child Bead… on epics pre-fills and skips the Parent step; the new bead's Description opens as an editor tab right after create; a workspace whose `.claude/kit/config.json` sets `idFormat: "bw"` gets a conformant id the same way any other extension-created bead does (bw-dvjz) *(built)* | `bw-yzwf.8` | 1vx.6, yzwf.3 |
+| Read and reach: the bead panel also shows design, created/updated, comments and both dependency directions; every surface reaches every field action *(built)* | `bw-yzwf.9` | yzwf.2–yzwf.7 |
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.
@@ -82,3 +83,22 @@ title/description (`bdBackend.ts`'s `create`): `parent_id` (an *existing* issue 
 under "Graph plan schema". After a successful create (Create Issue or New Child Bead…), the new
 bead's Description field opens as its own editor tab (`BeadFieldDocs`, bw-yzwf.3) so the body is
 written there rather than in a one-line input box.
+
+Read and reach (bw-yzwf.9): the bead panel (`beadPanelHtml.ts`) now also shows Design (alongside
+Description/Acceptance criteria/Notes, every one of the four rendered even when empty), created/
+updated timestamps, Comments (`IssueBackend.comments`, fetched by `beadPanel.ts` alongside `show`)
+and, beyond the existing Dependencies ("blocked by"), the up direction from `IssueBackend.dependents`
+split into Children (`parent-child` edges) and Dependents (everything else — what this bead itself
+blocks). The page still posts nothing (bw-wmkt): each of the four long-text sections carries
+`data-vscode-context` with `webviewSection: 'beadField'` and its `field` (`beadContext.ts`'s
+`fieldContextAttr`), so right-clicking Description offers only Edit Description…, never another
+field's command — package.json's `webview/context` gates each `Edit <field>…` entry on
+`field == '<name>'`. **Edit Bead…** (`beadweaver.editBead`, `beadMenuActions.ts`'s `hubItemsFor`/
+`runEditBeadHub`) is a quick-pick hub of every field action — rename, type, priority, status,
+assignee, labels, the four text fields, parent, dependencies, Add Comment… (new:
+`IssueActions.addComment` over the existing `IssueBackend.addComment`) and Close Issue… (Reopen
+Issue… instead, new: `IssueActions.reopen`/`IssueBackend.reopen` over `bd reopen`, on a closed
+bead) or Delete Bead… — reachable everywhere a bead appears: the Issues tree, Needs You, Sessions,
+Queue/Epics trees and the Issues list (`view/item/context`, the same `when` Copy Bead ID uses),
+every Beadweaver webview's right-click menu (`BEAD_MENU`'s new `5_edit` group) and an `editor/title`
+button on the bead panel's own tab (`activeWebviewPanelId == 'beadweaver.bead'`).

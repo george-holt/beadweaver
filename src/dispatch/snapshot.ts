@@ -257,6 +257,7 @@ export function snapshotBackend(source: SnapshotSource, real: IssueBackend | und
     setStatus: (id, status) => then(real.setStatus(id, status)),
     defer: (id, until) => then(real.defer(id, until)),
     undefer: (id) => then(real.undefer(id)),
+    reopen: (id) => then(real.reopen(id)),
     setPriority: (id, priority) => then(real.setPriority(id, priority)),
     setIssueType: (id, issueType) => then(real.setIssueType(id, issueType)),
     setAssignee: (id, assignee) => then(real.setAssignee(id, assignee)),

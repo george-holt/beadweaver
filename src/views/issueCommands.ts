@@ -8,6 +8,7 @@ import { execFileSync } from 'child_process';
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
 import { EditableField } from './beadFieldDocs';
+import { runEditBeadHub } from './beadMenuActions';
 import { CollectCreateIssueOptions, collectCreateIssueInput, CreateIssuePrompts, CreateResult, IssueActions, isLifecycleLabel, isValidNewLabel } from './issueActions';
 import { messageFor } from './issuesTree';
 
@@ -479,6 +480,53 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
     reg('editAcceptanceCriteria', (arg?: IssueArg) => openField(arg, 'acceptanceCriteria', 'Edit the acceptance criteria of which issue?')),
     reg('editIssueDesign', (arg?: IssueArg) => openField(arg, 'design', 'Edit the design of which issue?')),
     reg('editIssueNotes', (arg?: IssueArg) => openField(arg, 'notes', 'Edit the notes of which issue?')),
+    reg('reopenIssue', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Reopen which issue?', (i) => i.status === 'closed');
+      if (!issue) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.reopen(issue));
+    }),
+    reg('addIssueComment', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Add a comment to which issue?');
+      if (!issue) {
+        return;
+      }
+      const text = await vscode.window.showInputBox({
+        title: `Beadweaver: Add Comment to ${issue.id}`,
+        prompt: 'Comment',
+        ignoreFocusOut: true,
+        validateInput: (v) => (v.trim() === '' ? 'Comment is required.' : undefined),
+      });
+      if (text === undefined) {
+        return;
+      }
+      reportWriteResult(issue.id, await actions.addComment(issue, text));
+    }),
+    // Edit Bead… (bw-yzwf.9): a hub quick pick of every field action, reached from every surface a bead appears on.
+    reg('editBead', async (arg?: IssueArg) => {
+      const backend = requireBackend();
+      if (!backend) {
+        return;
+      }
+      const issue = await resolveIssue(arg, backend, 'Edit which bead?');
+      if (!issue) {
+        return;
+      }
+      await runEditBeadHub(
+        issue,
+        (items) => Promise.resolve(vscode.window.showQuickPick(items, { title: `Beadweaver: Edit ${issue.id}`, placeHolder: 'Choose a field to edit', ignoreFocusOut: true })),
+        async (command, id) => void (await vscode.commands.executeCommand(command, id)),
+      );
+    }),
   ];
 }
 

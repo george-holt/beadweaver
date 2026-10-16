@@ -165,3 +165,47 @@ suite('renderBeadPanel', () => {
     assert.ok(!/https?:\/\//.test(html));
   });
 });
+
+suite('renderBeadPanel (beadPanelHtml, bw-yzwf.9): design, assignee, created/updated, comments, children and dependents', () => {
+  const fixture = issue({ assignee: 'Ann', design: 'DESIGN TEXT', createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
+
+  test('a fixture bead renders design, assignee, created/updated, comments, children and dependents; every value is escaped', () => {
+    const html = renderBeadPanel({
+      kind: 'bead',
+      issue: fixture,
+      comments: [{ author: EVIL, text: EVIL, createdAt: '2026-10-03T00:00:00Z' }],
+      dependents: [{ id: EVIL, type: 'parent-child' }, { id: 'bw-dep', type: EVIL }],
+    });
+    for (const want of ['Ann', 'DESIGN TEXT', '2026-10-01T00:00:00Z', '2026-10-02T00:00:00Z', '2026-10-03T00:00:00Z', 'bw-dep']) {
+      assert.ok(html.includes(want), `html contains ${want}`);
+    }
+    assert.ok(!html.includes('<img'), 'no raw tag anywhere');
+    assert.ok(!html.includes('onerror=alert(1)>'), 'no unescaped handler');
+  });
+
+  test('no comments or dependents: each section says so rather than breaking', () => {
+    const html = render(fixture);
+    assert.ok(html.includes('No comments.'));
+    assert.ok(!html.includes('undefined') && !html.includes('null'));
+  });
+
+  test('Children and Dependents are only shown when there is one of that kind', () => {
+    const withChild = renderBeadPanel({ kind: 'bead', issue: fixture, dependents: [{ id: 'bw-child', type: 'parent-child' }] });
+    assert.ok(withChild.includes('Children') && withChild.includes('bw-child'));
+    assert.ok(!withChild.includes('Dependents'));
+    const withDependent = renderBeadPanel({ kind: 'bead', issue: fixture, dependents: [{ id: 'bw-other', type: 'blocks' }] });
+    assert.ok(withDependent.includes('Dependents') && withDependent.includes('bw-other'));
+    assert.ok(!withDependent.includes('Children'));
+  });
+
+  test('the page script still contains no postMessage, for any amount of comments and dependents', () => {
+    const html = renderBeadPanel({
+      kind: 'bead',
+      issue: fixture,
+      comments: [{ text: 'c1' }, { text: 'c2' }],
+      dependents: [{ id: 'bw-child', type: 'parent-child' }, { id: 'bw-dep', type: 'blocks' }],
+    });
+    assert.ok(!html.includes('postMessage'));
+    assert.ok(!/<script/.test(html));
+  });
+});

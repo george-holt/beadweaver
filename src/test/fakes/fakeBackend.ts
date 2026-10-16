@@ -120,6 +120,10 @@ export class FakeIssueBackend implements IssueBackend {
     this.get(id).status = 'open';
   }
 
+  async reopen(id: string): Promise<void> {
+    this.get(id).status = 'open';
+  }
+
   async setPriority(id: string, priority: number): Promise<void> {
     this.get(id).priority = priority;
   }

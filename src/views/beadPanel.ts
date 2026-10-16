@@ -52,8 +52,12 @@ export class BeadPanel {
       if (!backend) {
         throw new Error('No folder is open');
       }
-      const issue = await backend.show(this.id);
-      state = { kind: 'bead', issue };
+      const [issue, comments, dependents] = await Promise.all([
+        backend.show(this.id),
+        backend.comments(this.id).catch(() => []),
+        backend.dependents(this.id).catch(() => []),
+      ]);
+      state = { kind: 'bead', issue, comments, dependents };
     } catch (err) {
       // `show` only ever asks bd for this one id, so a command-failed here means bd could not find
       // it — deleted (bw-yzwf.7) or never existed — rather than some other command failure.

@@ -519,8 +519,8 @@ the epic name, id, priority and counts). All geometry is one pure function,
 ### Context menus on beads
 
 Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (list, graph cards, Peek, planner)
-or the bead panel's header opens VS Code's native menu in the rev-4 README's four groups (bw-vczt.7, `BEAD_MENU` in
-`src/views/beadContext.ts`; package.json follows its order, tested):
+or the bead panel's header opens VS Code's native menu in the rev-4 README's groups, plus `5_edit` added bw-yzwf.9
+(bw-vczt.7, `BEAD_MENU` in `src/views/beadContext.ts`; package.json follows its order, tested):
 
 1. **State verbs**: the bead's state's verbs from `VERB_TABLE` (Sling; Merge, Merge..., Open Diff, Send Back...; Hand Back
    to System; Relaunch; Input Needed...; Take Over; Connect...; Set Aside...), plus View output (in session, session lost,
@@ -530,6 +530,15 @@ or the bead panel's header opens VS Code's native menu in the rev-4 README's fou
 2. **Peek** and **Open Bead**.
 3. **Spotlight Epic** and **Spotlight State** (the card's legend group); both open the Dispatch graph.
 4. **Copy Bead ID**, and **Copy Session ID** when the bead records a session (`beadSession` in its context).
+5. **Edit Bead…** (bw-yzwf.9): the field-action hub (see "Read and reach", [bd-ui.md](bd-ui.md)), offered on every
+   bead regardless of state.
+
+Edit Bead… is also reached on the Issues, Needs You, Sessions, Queue and Epics tree rows (`view/item/context`, the
+same `when` as Copy Bead ID, excluding `epicBand`/`statusGroup` group rows) and as an `editor/title` button on the
+bead panel's own tab. The bead panel's four long-text sections (Description, Acceptance criteria, Design, Notes)
+carry their own, narrower right-click menu -- `webviewSection: 'beadField'` plus the section's `field`, offering
+only that field's own `Edit <field>…` (`fieldContextAttr` in `beadContext.ts`) -- not part of `BEAD_MENU`, which is
+keyed on `webviewSection: 'bead'` instead.
 
 **Not a native menu (bw-vczt.9).** Despite being called the "native" context menu above, this renders as a themed `.monaco-menu`/`[role="menu"]` DOM overlay in the outer workbench document (not inside the webview iframe, and not an Electron `Menu.popup()`) -- confirmed by an extest probe that right-clicks a card, switches back out of the graph's iframe, and finds the overlay there. The actual obstacle to screenshotting it was never the menu's nature: the plain extension-host mocha suite simply has no way to simulate a right click at all.
 

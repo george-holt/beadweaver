@@ -731,6 +731,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     setAssignee: (id, assignee) => requireRealBackend().setAssignee(id, assignee),
     close: (id, reason) => requireRealBackend().close(id, reason),
     undefer: (id) => requireRealBackend().undefer(id),
+    reopen: (id) => requireRealBackend().reopen(id),
+    addComment: (id, text) => requireRealBackend().addComment(id, text),
     addLabel: (id, label) => requireRealBackend().addLabel(id, label),
     removeLabel: (id, label) => requireRealBackend().removeLabel(id, label),
     setParent: (id, parent) => requireRealBackend().setParent(id, parent),

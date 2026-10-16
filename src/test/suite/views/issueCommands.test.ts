@@ -13,6 +13,8 @@ interface Manifest {
     menus: {
       commandPalette?: { command: string; when?: string }[];
       'view/item/context': { command: string; when: string; group: string }[];
+      'webview/context'?: { command: string; when: string; group?: string }[];
+      'editor/title'?: { command: string; when: string; group?: string }[];
     };
   };
 }
@@ -94,6 +96,49 @@ suite('issue menus', () => {
     assert.ok(undeferPattern.test('issue.deferred') && undeferPattern.test('issue.deferred.epic'));
     assert.ok(!undeferPattern.test('issue.open') && !undeferPattern.test('issue.closed'));
   });
+
+  test('Edit Bead… (bw-yzwf.9) is a contributed command, reachable from the palette', () => {
+    const command = manifest.contributes.commands.find((c) => c.command === 'beadweaver.editBead');
+    assert.ok(command, 'beadweaver.editBead is in contributes.commands');
+    const excluded = (manifest.contributes.menus.commandPalette ?? []).find((m) => m.command === 'beadweaver.editBead' && m.when === 'false');
+    assert.strictEqual(excluded, undefined, 'beadweaver.editBead must be reachable from the palette');
+  });
+
+  test('Edit Bead… is offered on Issues, Needs You, Sessions, Queue and Epics bead items, not on their group rows', () => {
+    const itemMenu = manifest.contributes.menus['view/item/context'];
+    const entry = itemMenu.find((m) => m.command === 'beadweaver.editBead');
+    assert.ok(entry, 'beadweaver.editBead is in view/item/context');
+    for (const view of ['beadweaver.issues', 'beadweaver.needsYou', 'beadweaver.sessions', 'beadweaver.queue', 'beadweaver.epics']) {
+      assert.ok(entry!.when.includes(view), `${entry!.when} does not mention ${view}`);
+    }
+    assert.ok(entry!.when.includes('viewItem != epicBand') && entry!.when.includes('viewItem != statusGroup'), 'group rows (epicBand, statusGroup) are excluded');
+  });
+
+  test('Edit Bead… is offered on Issues list rows, the Dispatch panel and every other Beadweaver webview (webview/context)', () => {
+    const entries = manifest.contributes.menus['webview/context'] ?? [];
+    const entry = entries.find((m) => m.command === 'beadweaver.editBead');
+    assert.ok(entry, 'beadweaver.editBead is in webview/context');
+    assert.ok(entry!.when.includes("webviewSection == 'bead'"), entry!.when);
+    const rx = new RegExp(/webviewId =~ \/(.+?)\/ &&/.exec(entry!.when)![1]);
+    for (const id of ['beadweaver.issuesList', 'beadweaver.dispatch', 'beadweaver.dispatchStrip', 'beadweaver.bead', 'beadweaver.drafts', 'beadweaver.planning']) {
+      assert.ok(rx.test(id), `${entry!.when} does not match ${id}`);
+    }
+  });
+
+  test('Edit Bead… is an editor/title button on the bead panel tab', () => {
+    const entries = manifest.contributes.menus['editor/title'] ?? [];
+    const entry = entries.find((m) => m.command === 'beadweaver.editBead');
+    assert.ok(entry, 'beadweaver.editBead is in editor/title');
+    assert.strictEqual(entry!.when, "activeWebviewPanelId == 'beadweaver.bead'");
+  });
+
+  test('Reopen Issue… and Add Comment… (bw-yzwf.9) are contributed commands, reachable from the palette', () => {
+    for (const command of ['beadweaver.reopenIssue', 'beadweaver.addIssueComment']) {
+      assert.ok(manifest.contributes.commands.some((c) => c.command === command), `${command} is in contributes.commands`);
+      const excluded = (manifest.contributes.menus.commandPalette ?? []).find((m) => m.command === command && m.when === 'false');
+      assert.strictEqual(excluded, undefined, `${command} must be reachable from the palette`);
+    }
+  });
 });
 
 /** A fresh scheme per test: a scheme can only be registered once, and the real extension (also active in this host) already owns `beadweaver-bead`. */
@@ -118,6 +163,8 @@ function fakeIssueActionsBackend(created: Issue): { backend: IssueActionsBackend
     setAssignee: async () => {},
     close: async () => {},
     undefer: async () => {},
+    reopen: async () => {},
+    addComment: async () => {},
     addLabel: async () => {},
     removeLabel: async () => {},
     setParent: async () => {},
