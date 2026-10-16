@@ -38,6 +38,13 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   Everything else goes in the commit message and the handoff.
 - Treat the bead's description as claims to check against the code, not facts. If a premise is
   contradicted, stop and hand off `blocked` with the contradiction quoted.
+- **Demo evidence for a `user-facing` bead.** If the bead carries the label `user-facing`, before
+  writing the handoff leave `docs/demos/<bead-id>/` on this branch: a recording or a few
+  screenshots of the change, using the existing recorder under `scripts/demo/` (frame-to-video
+  encoding, the GIF fallback, or plain screenshots dropped in directly — whichever fits what you
+  built; it need not be a full extest-driven runner). Commit it with everything else. Point any
+  `[review]` criterion's `review` field at it by path, not only in prose
+  (`docs/design/conventions.md` "Demo evidence for a `[review]` criterion").
 
 ## Steps
 

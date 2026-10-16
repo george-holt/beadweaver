@@ -496,6 +496,18 @@ non-blank lines of the bead's acceptance criteria (list markers stripped; a one-
 one criterion) and `criterion` is the 1-based line number; every criterion needs exactly one entry,
 and `outcome: done` requires all `met: true` (a `[review]` entry is `met: true` with `review`: the scripted part is met, the judgement is the human's). A bead with no acceptance criteria cannot be handed off.
 
+**Demo evidence for a `[review]` criterion (bw-jmqz.4).** A bead the author labels `user-facing`
+is told by `/bw-dispatch` (`.claude/commands/bw-dispatch.md`) to leave `docs/demos/<bead-id>/` on
+its own branch — a recording or screenshots, built with the existing recorder under
+`scripts/demo/` — and to point its `review` field there, instead of only prose. `demoMediaOf`
+(`src/dispatch/demoMedia.ts`) finds that directory's mp4/png/gif files, recursively, for a viewer
+to show *(not built: the decision screen, bw-jmqz.5, is `demoMediaOf`'s first reader)*; a bead
+with no such directory, or with none of these three extensions in it, gets an empty result, not
+an error, and the viewer falls back to showing the `review` field as text — it never waits on the
+recorder. `user-facing` is a convention read only by the dispatch contract text, not an
+eligibility gate or a `dispatch-*` label: it carries no enforcement, unlike those (`CONTRACT`
+stays 5 — this adds an instruction, not a handoff field).
+
 **A `done` claim is the branch alone** (as `gt done`): run from the bead's worktree, `handoff.js`
 refuses `outcome: done` while `git status --porcelain` is non-empty (naming the files) or the
 branch has no commits beyond its merge base with `main`. `blocked` and `needs-input` are unaffected.
