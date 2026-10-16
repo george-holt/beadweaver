@@ -6,8 +6,26 @@
     "outerHeight": 1400,
     "outerWidth": 2560,
     "screenHeight": 1440,
-    "screenWidth": 2560
+    "screenWidth": 2560,
+    "screenX": 4480,
+    "screenY": 0
   },
   "screenshotWidth": 3840,
-  "screenshotHeight": 2100
+  "screenshotHeight": 2100,
+  "targetRect": {
+    "physical": {
+      "x": 5760,
+      "y": 0,
+      "width": 3840,
+      "height": 2100
+    },
+    "dip": {
+      "x": 4480,
+      "y": 0,
+      "width": 2560,
+      "height": 1400
+    },
+    "scale": 1.5,
+    "index": 1
+  }
 }

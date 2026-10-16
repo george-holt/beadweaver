@@ -7,10 +7,28 @@
       "outerHeight": 1400,
       "outerWidth": 2560,
       "screenHeight": 1440,
-      "screenWidth": 2560
+      "screenWidth": 2560,
+      "screenX": 4480,
+      "screenY": 0
     },
     "screenshotWidth": 3840,
-    "screenshotHeight": 2100
+    "screenshotHeight": 2100,
+    "targetRect": {
+      "physical": {
+        "x": 5760,
+        "y": 0,
+        "width": 3840,
+        "height": 2100
+      },
+      "dip": {
+        "x": 4480,
+        "y": 0,
+        "width": 2560,
+        "height": 1400
+      },
+      "scale": 1.5,
+      "index": 1
+    }
   },
   "steps": [
     {
@@ -38,6 +56,21 @@
           "ok": true,
           "what": "the graph shows bead cards",
           "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "the graph box, its canvas and a card title are measurable",
+          "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "the Graph content spans its box: margins at most 12 px a side",
+          "detail": "{\"box\":1730.3333740234375,\"font\":13,\"left\":8,\"right\":8.3333740234375,\"scale\":1.67383}"
+        },
+        {
+          "ok": true,
+          "what": "card text is at least 13 px on screen (computed font size x camera scale) in a box 1040 px or wider",
+          "detail": "{\"box\":1730.3333740234375,\"font\":13,\"left\":8,\"right\":8.3333740234375,\"scale\":1.67383}"
         }
       ]
     },
@@ -88,7 +121,7 @@
         {
           "ok": true,
           "what": "the bar leaves labelled mode when it runs out of room",
-          "detail": "after 5 zoom step(s)"
+          "detail": "after 4 zoom step(s)"
         },
         {
           "ok": true,
@@ -98,7 +131,7 @@
         {
           "ok": true,
           "what": "the graph still draws its bead cards at this width",
-          "detail": "77 cards; {\"vw\":680,\"lanes\":12,\"cards\":77,\"canvas\":[642,2701]}"
+          "detail": "77 cards; {\"vw\":886,\"lanes\":12,\"cards\":77,\"canvas\":[847,4215]}"
         },
         {
           "ok": true,
