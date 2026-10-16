@@ -21,7 +21,7 @@ import { shellProcessRunner } from './dispatch/processRunner';
 import { SessionEndChain } from './dispatch/sessionEndChain';
 import { askTimeoutSeconds, currentBackend, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
-import { beadBackend, META_DISPATCH_BACKEND } from './backend/backendSelection';
+import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
 import { shippedPluginDir } from './dispatch/pluginDir';
@@ -711,13 +711,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
    * whether a launch reaches this at all.
    */
   const gasCitySlingAction = async (id: string): Promise<LaunchResult> => {
-    const config = gasCityConfig();
-    if (!config) {
-      return { launched: false, reason: 'not-ready', message: 'Gas City is not configured: set beadweaver.gasCity.path and beadweaver.gasCity.gcHome first.' };
+    // bw-hs8.17: refuses by name (the setting, or "start WSL and its supervisor / switch backend")
+    // before ever attempting gasCitySling, rather than only finding out from whatever create/sling throws.
+    const gate = await gasCitySlingGate(gasCityConfig(), (config) => new CityStore(config, execWsl).status().then(() => true));
+    if (!gate.ok) {
+      return { launched: false, reason: 'not-ready', message: gate.message };
     }
     const backend = requireRealBackend();
     try {
-      await gasCitySling(id, gasCityAgent(), { ...gasCityBridgeDeps(config), addLabel: (bid, label) => backend.addLabel(bid, label) });
+      await gasCitySling(id, gasCityAgent(), { ...gasCityBridgeDeps(gate.config), addLabel: (bid, label) => backend.addLabel(bid, label) });
       return { launched: true };
     } catch (err) {
       return { launched: false, reason: 'store-unsafe', message: err instanceof Error ? err.message : String(err) };

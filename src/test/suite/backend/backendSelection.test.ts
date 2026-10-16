@@ -4,11 +4,13 @@ import {
   checkCityReachable,
   checkCitySuggestion,
   EMPTY_SUGGESTION_STATE,
+  gasCitySlingGate,
   META_DISPATCH_BACKEND,
   pollCitySuggestion,
   readBackendSetting,
   runnerStateFor,
 } from '../../../backend/backendSelection';
+import { CityConfig } from '../../../backend/cityStore';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -125,6 +127,41 @@ suite('backend selection', () => {
       assert.strictEqual(second.show, false);
       const third = await pollCitySuggestion('lite', 'scratch', sometimesThrows, second.state);
       assert.strictEqual(third.show, true); // false -> true again: the thrown check reset it to unreachable
+    });
+  });
+
+  suite('gasCitySlingGate (bw-hs8.17: sling refuses, naming the fix, rather than only surfacing whatever the city write eventually throws)', () => {
+    const okConfig: CityConfig = { path: '/home/george/gas-ci-1/city', gcHome: '/wherever' };
+
+    test('no city configured (undefined): refuses naming both settings, and never probes reachability', async () => {
+      let probed = false;
+      const result = await gasCitySlingGate(undefined, async () => {
+        probed = true;
+        return true;
+      });
+      assert.strictEqual(result.ok, false);
+      assert.ok(!result.ok && result.message.includes('beadweaver.gasCity.path') && result.message.includes('beadweaver.gasCity.gcHome'), result.ok ? '' : result.message);
+      assert.strictEqual(probed, false);
+    });
+
+    test('configured but the supervisor is unreachable (probe resolves false): refuses, naming the setting and the fix', async () => {
+      const result = await gasCitySlingGate(okConfig, async () => false);
+      assert.strictEqual(result.ok, false);
+      assert.ok(!result.ok && result.message.includes('beadweaver.gasCity.path'), result.ok ? '' : result.message);
+      assert.ok(!result.ok && /start WSL and its supervisor/.test(result.message), result.ok ? '' : result.message);
+      assert.ok(!result.ok && /switch beadweaver\.backend to lite/.test(result.message), result.ok ? '' : result.message);
+    });
+
+    test('configured but the probe throws (wsl.exe missing): refuses, not a crash', async () => {
+      const result = await gasCitySlingGate(okConfig, async () => {
+        throw new Error('wsl.exe is not on PATH');
+      });
+      assert.strictEqual(result.ok, false);
+    });
+
+    test('configured and reachable: goes ahead, handing back the resolved config', async () => {
+      const result = await gasCitySlingGate(okConfig, async () => true);
+      assert.deepStrictEqual(result, { ok: true, config: okConfig });
     });
   });
 });

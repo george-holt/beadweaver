@@ -397,7 +397,7 @@
           "default": "lite",
           "enumDescriptions": [
             "New beads run natively on Windows, with no daemon (Lite).",
-            "New beads run on a reachable Gas City (WSL 2)."
+            "New beads run on a Gas City (WSL 2); requires beadweaver.gasCity.path and beadweaver.gasCity.gcHome to be set and the city's WSL/supervisor to be reachable, or sling refuses rather than falling back to Lite."
           ],
           "description": "Which backend a bead slung from now on runs on. Read at each dispatch: a bead already running keeps the backend it started with (its own dispatch_backend), so switching here never moves running work."
         },

@@ -6,6 +6,8 @@
  * inject, so this is unit-tested without a real city.
  */
 
+import { CityConfig } from './cityStore';
+
 export type BackendChoice = 'lite' | 'gasCity';
 
 /** `beadweaver.backend`: `lite` (the default, and for any unrecognised value) or `gasCity`. */
@@ -45,6 +47,31 @@ export async function checkCityReachable(probe: CityProbe): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** What {@link gasCitySlingGate} decided: the resolved `config` to sling with, or a refusal message. */
+export type GasCitySlingGate = { ok: true; config: CityConfig } | { ok: false; message: string };
+
+/**
+ * The sling-time gate for `gasCity` (bw-hs8.17): names the fix, rather than only surfacing
+ * whatever `gasCitySling`/the city writer eventually throws, for the two cases that are knowable
+ * before any city write is attempted -- `config` is `undefined` (not configured: the extension's
+ * own `gasCityConfig()` already turns `CityNotConfiguredError` into this) or its supervisor is not
+ * reachable (`probe` rejects or resolves false). A later failure inside the sling attempt itself
+ * (city reachable but the write fails) is still the caller's own `catch`, not this gate's job.
+ */
+export async function gasCitySlingGate(config: CityConfig | undefined, probe: (config: CityConfig) => Promise<boolean>): Promise<GasCitySlingGate> {
+  if (!config) {
+    return { ok: false, message: 'Gas City is not configured: set beadweaver.gasCity.path and beadweaver.gasCity.gcHome first.' };
+  }
+  const reachable = await checkCityReachable(() => probe(config));
+  if (!reachable) {
+    return {
+      ok: false,
+      message: `Gas City (beadweaver.gasCity.path: ${config.path}) is not reachable: start WSL and its supervisor, or switch beadweaver.backend to lite.`,
+    };
+  }
+  return { ok: true, config };
 }
 
 /** Per-city memory of whether the last check saw it reachable, so a suggestion fires once per false -> true transition. */
