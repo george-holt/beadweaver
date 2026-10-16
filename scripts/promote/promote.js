@@ -9,17 +9,28 @@
  * installs it with `code --install-extension`, and records the commit -- and the one it replaces
  * -- in ~/.beadweaver/tool.json (or BEADWEAVER_HOME's). See scripts/promote/lib.js and
  * docs/decisions.md, "Tool and workpiece".
+ *
+ * BEADWEAVER_CITY, when set, is a Gas City city directory (one with a city.toml): the same commit
+ * also gets pinned there, as `imports.beadweaver`'s `version = "sha:<commit>"`, applied with
+ * `gc import install` (bw-hs8.11) -- so one promote updates both backends. Unset, that step is
+ * skipped; Lite-only installs have no city to pin.
  */
 
 const { defaultHome, promoteTo, rollback } = require('./lib');
+
+function cityOptions() {
+  const cityDir = process.env.BEADWEAVER_CITY;
+  return cityDir ? { cityDir } : {};
+}
 
 function main() {
   const argv = process.argv.slice(2);
   const repoDir = process.cwd();
   const home = defaultHome();
+  const options = cityOptions();
   const record = argv.includes('--rollback')
-    ? rollback(repoDir, home)
-    : promoteTo(repoDir, home, argv.find((a) => !a.startsWith('-')) ?? 'origin/main');
+    ? rollback(repoDir, home, options)
+    : promoteTo(repoDir, home, argv.find((a) => !a.startsWith('-')) ?? 'origin/main', options);
   console.log(`tool install now at ${record.commit}${record.previousCommit ? ` (previous: ${record.previousCommit})` : ''}`);
 }
 

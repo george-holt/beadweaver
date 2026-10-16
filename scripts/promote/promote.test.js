@@ -11,7 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { defaultHome, readToolJson, promoteTo, rollback } = require('./lib');
+const { defaultHome, readToolJson, promoteTo, rollback, readPackVersion } = require('./lib');
 
 function git(args, cwd) {
   return execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
@@ -67,18 +67,34 @@ function addCommit(repoDir, name) {
   return sha;
 }
 
-/** A directory holding a stubbed `code` CLI that appends its arguments to `log` and exits 0. Returns its absolute path. */
-function codeStub(log) {
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-code-'));
+/** A directory holding a stubbed CLI named `name` that appends its arguments to `log` and exits 0. Returns its absolute path. */
+function commandStub(name, log) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), `bw-promote-${name}-`));
   if (process.platform === 'win32') {
-    const file = path.join(dir, 'code.cmd');
+    const file = path.join(dir, `${name}.cmd`);
     fs.writeFileSync(file, `@echo off\r\necho %* >> "${log}"\r\n`);
     return file;
   }
-  const file = path.join(dir, 'code');
+  const file = path.join(dir, name);
   fs.writeFileSync(file, `#!/bin/sh\necho "$@" >> "${log}"\n`);
   fs.chmodSync(file, 0o755);
   return file;
+}
+
+function codeStub(log) {
+  return commandStub('code', log);
+}
+
+/** A stubbed `gc` CLI (bw-hs8.11): same shape as codeStub, logging its args (`import install`) instead of installing anything. */
+function gcStub(log) {
+  return commandStub('gc', log);
+}
+
+/** A directory with a fixture city.toml that already imports the beadweaver pack, pinned to `initialVersion`. */
+function setupCity(initialVersion) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-city-'));
+  fs.writeFileSync(path.join(dir, 'city.toml'), `[imports.beadweaver]\nversion = "${initialVersion}"\n`);
+  return dir;
 }
 
 function setupHome() {
@@ -229,5 +245,108 @@ test('rollback refuses when tool.json has no previous commit', () => {
     assert.throws(() => rollback('irrelevant', home), /no previous commit recorded/);
   } finally {
     rm(home);
+  }
+});
+
+test('bw-hs8.11 AC1: a cityDir gets imports.beadweaver pinned to the promoted sha and a stubbed gc import install runs', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const cityDir = setupCity('sha:0000000000000000000000000000000000000000');
+  const log = path.join(home, 'code.log');
+  const gcLog = path.join(home, 'gc.log');
+  try {
+    const record = promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log), cityDir, gcCommand: gcStub(gcLog) });
+    assert.strictEqual(record.commit, commitA);
+    assert.strictEqual(readPackVersion(cityDir, 'beadweaver'), `sha:${commitA}`);
+    const invoked = fs.readFileSync(gcLog, 'utf8');
+    assert.match(invoked, /import install/);
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(cityDir);
+  }
+});
+
+test('bw-hs8.11: with no cityDir, promoting never touches a city.toml or invokes gc', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const cityDir = setupCity('sha:0000000000000000000000000000000000000000');
+  const log = path.join(home, 'code.log');
+  const gcLog = path.join(home, 'gc.log');
+  try {
+    promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log), gcCommand: gcStub(gcLog) });
+    assert.strictEqual(readPackVersion(cityDir, 'beadweaver'), 'sha:0000000000000000000000000000000000000000');
+    assert.strictEqual(fs.existsSync(gcLog), false);
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(cityDir);
+  }
+});
+
+test('bw-hs8.11: refuses (tool.json unwritten) when the city has not imported the pack', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const cityDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-city-'));
+  fs.writeFileSync(path.join(cityDir, 'city.toml'), '[other]\nkey = "value"\n');
+  const log = path.join(home, 'code.log');
+  try {
+    assert.throws(
+      () => promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log), cityDir }),
+      /no imports\.beadweaver version pin found/,
+    );
+    assert.deepStrictEqual(readToolJson(home), {}, 'tool.json must stay unwritten');
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(cityDir);
+  }
+});
+
+test('bw-hs8.11: refuses (tool.json unwritten) when gc import install fails', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const cityDir = setupCity('sha:0000000000000000000000000000000000000000');
+  const log = path.join(home, 'code.log');
+  const failingGc = commandStub('gc', path.join(home, 'gc.log'));
+  fs.writeFileSync(failingGc, process.platform === 'win32' ? '@echo off\r\nexit /b 1\r\n' : '#!/bin/sh\nexit 1\n');
+  try {
+    assert.throws(
+      () => promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log), cityDir, gcCommand: failingGc }),
+      /import install failed/,
+    );
+    assert.deepStrictEqual(readToolJson(home), {}, 'tool.json must stay unwritten');
+    assert.strictEqual(
+      readPackVersion(cityDir, 'beadweaver'),
+      'sha:0000000000000000000000000000000000000000',
+      'a failed gc import install must revert the pin, not leave it pointing at a sha that was never applied',
+    );
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(cityDir);
+  }
+});
+
+test('bw-hs8.11 AC2: --rollback restores the previous pack pin', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const cityDir = setupCity('sha:0000000000000000000000000000000000000000');
+  const log = path.join(home, 'code.log');
+  const gcLog = path.join(home, 'gc.log');
+  try {
+    const options = { codeCommand: codeStub(log), cityDir, gcCommand: gcStub(gcLog) };
+    promoteTo(repoDir, home, commitA, options);
+    const commitB = addCommit(repoDir, 'second.txt');
+    promoteTo(repoDir, home, commitB, options);
+    assert.strictEqual(readPackVersion(cityDir, 'beadweaver'), `sha:${commitB}`);
+
+    const back = rollback(repoDir, home, options);
+    assert.strictEqual(back.commit, commitA);
+    assert.strictEqual(readPackVersion(cityDir, 'beadweaver'), `sha:${commitA}`);
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(cityDir);
   }
 });

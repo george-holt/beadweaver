@@ -15,6 +15,7 @@ const { execFileSync, spawnSync } = require('child_process');
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_BUFFER = 64 * 1024 * 1024;
+const BEADWEAVER_PACK_NAME = 'beadweaver';
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver` -- same convention as src/settings/projectSettings.ts. */
 function defaultHome() {
@@ -85,14 +86,70 @@ function findVsix(dir) {
   return hit ? path.join(dir, hit) : undefined;
 }
 
+function cityTomlPath(cityDir) {
+  return path.join(cityDir, 'city.toml');
+}
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Matches `city.toml`'s `imports.<packName>` table however deep its dotted path (bare
+ * `[imports.beadweaver]` or nested, e.g. `[defaults.rig.imports.beadweaver]`, the shape seen for
+ * the gastown pack in docs/spikes/gas-install-findings.md), capturing its `version = "..."` value.
+ */
+function packVersionRegex(packName) {
+  return new RegExp(`(\\[[\\w.]*imports\\.${escapeRegExp(packName)}\\][^[]*?version\\s*=\\s*")([^"]*)(")`);
+}
+
+/** The pinned `version` of `<cityDir>/city.toml`'s `imports.<packName>` table. Throws if the file
+ * or that table/field is missing -- a city that has never imported the pack has nothing to pin. */
+function readPackVersion(cityDir, packName) {
+  const file = cityTomlPath(cityDir);
+  const text = fs.readFileSync(file, 'utf8');
+  const match = packVersionRegex(packName).exec(text);
+  if (!match) {
+    throw new Error(`no imports.${packName} version pin found in ${file}`);
+  }
+  return match[2];
+}
+
+function writePackVersion(cityDir, packName, version) {
+  const file = cityTomlPath(cityDir);
+  const text = fs.readFileSync(file, 'utf8');
+  const regex = packVersionRegex(packName);
+  if (!regex.test(text)) {
+    throw new Error(`no imports.${packName} version pin found in ${file}`);
+  }
+  fs.writeFileSync(file, text.replace(regex, (_m, pre, _old, post) => `${pre}${version}${post}`));
+}
+
+/**
+ * Pins `cityDir`'s `imports.beadweaver` to `sha:<sha>` and re-applies it with `gc import install`.
+ * Reverts the pin to what it was if `gc import install` fails, so a failed apply never leaves
+ * city.toml pointing at a pin that was never actually installed.
+ */
+function pinPack(cityDir, sha, { gcCommand = 'gc', timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  const previous = readPackVersion(cityDir, BEADWEAVER_PACK_NAME);
+  writePackVersion(cityDir, BEADWEAVER_PACK_NAME, `sha:${sha}`);
+  const r = run(`"${gcCommand}" import install`, cityDir, timeoutMs);
+  if (r.exitCode !== 0) {
+    writePackVersion(cityDir, BEADWEAVER_PACK_NAME, previous);
+    throw new Error(`${gcCommand} import install failed (exit ${r.exitCode}) in ${cityDir}:\n${r.output}`);
+  }
+}
+
 /**
  * Builds, tests and packages `commit` (must be on `origin/main`) in a clean temporary checkout of
  * `repoDir`, installs the resulting VSIX with `codeCommand`, and records it in `home`'s tool.json
- * as the current commit -- the commit it replaces (if any) becomes `previousCommit`. Throws,
- * installing nothing, if the commit is off `origin/main` or any step (compile, test, package,
- * install) fails; the temporary checkout is always removed.
+ * as the current commit -- the commit it replaces (if any) becomes `previousCommit`. When
+ * `cityDir` is given, also bumps its `city.toml` `imports.beadweaver` pin to this commit's sha and
+ * runs `gcCommand import install`, so one promote updates the Gas City backend's pack pin along
+ * with the Lite VSIX. Throws, installing nothing, if the commit is off `origin/main` or any step
+ * (compile, test, package, install, pack pin) fails; the temporary checkout is always removed.
  */
-function promoteTo(repoDir, home, commit, { codeCommand = 'code', timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+function promoteTo(repoDir, home, commit, { codeCommand = 'code', gcCommand = 'gc', cityDir, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   const sha = requireOnOriginMain(repoDir, commit);
   const dir = makeCheckout(repoDir, sha);
   try {
@@ -117,6 +174,9 @@ function promoteTo(repoDir, home, commit, { codeCommand = 'code', timeoutMs = DE
     const install = run(`"${codeCommand}" --install-extension "${vsix}"`, dir, timeoutMs);
     if (install.exitCode !== 0) {
       throw new Error(`${codeCommand} --install-extension failed (exit ${install.exitCode}):\n${install.output}`);
+    }
+    if (cityDir) {
+      pinPack(cityDir, sha, { gcCommand, timeoutMs });
     }
     const previousCommit = readToolJson(home).commit;
     const record = { commit: sha, previousCommit };
@@ -145,4 +205,7 @@ module.exports = {
   promoteTo,
   rollback,
   findVsix,
+  cityTomlPath,
+  readPackVersion,
+  writePackVersion,
 };
