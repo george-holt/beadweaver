@@ -10,6 +10,10 @@
  *   submit             true makes /bead end a bead with bd-submit.js, handing it to the system (bw-rdcs.20); absent or
  *                       anything else keeps the bd-merge.js ending. Opt-in because a repo without Beadweaver has
  *                       nothing that verifies a submitted bead.
+ *   storeGuard.additionalProtectedRoots  [path, ...] -- directories bd-store-guard.js treats as the live
+ *                       store too, alongside this repo (main checkout + worktrees) and ~/.claude/~/.beads
+ *                       (bw-wxbb). For a site-specific target like a manual test workspace (e.g. bw-demo),
+ *                       which has no fixed path the kit could assume; absent = [] (declared, never guessed).
  * A missing, unreadable or non-object file is {} -- the kit enforces nothing it was not told to.
  */
 
@@ -72,4 +76,14 @@ function endingFor(cwd) {
   return readKitConfig(cwd).submit === true ? 'submit' : 'merge';
 }
 
-module.exports = { readKitConfig, decisionsConfig, componentsConfig, endingFor };
+/** storeGuard.additionalProtectedRoots (default []). Throws naming the bad key. */
+function storeGuardConfig(config) {
+  const sg = (config || {}).storeGuard;
+  if (sg === undefined) return { additionalProtectedRoots: [] };
+  if (!sg || typeof sg !== 'object' || Array.isArray(sg)) throw new Error('kit config: storeGuard must be an object');
+  const roots = sg.additionalProtectedRoots === undefined ? [] : sg.additionalProtectedRoots;
+  if (!isStringList(roots)) throw new Error('kit config: storeGuard.additionalProtectedRoots must be a list of path strings');
+  return { additionalProtectedRoots: roots };
+}
+
+module.exports = { readKitConfig, decisionsConfig, componentsConfig, endingFor, storeGuardConfig };

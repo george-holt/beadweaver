@@ -52,6 +52,21 @@ export function isDispatchLabel(label: string): boolean {
   return label.startsWith('dispatch-');
 }
 
+/**
+ * The `Customer value:` label opening an epic description's first paragraph (bw-ermd):
+ * `/plan-epic` and `bw-plan-epic-draft` write it there (who the epic is for and what they
+ * cannot do today, or `none -- <reason>` when there genuinely is none) so it can be read back
+ * without scanning the whole description. First paragraph only, like `description.split(/\n\s*\n/)[0]`.
+ */
+const CUSTOMER_VALUE_LABEL = /^Customer value:\s*([\s\S]*)$/;
+
+/** The description's `Customer value:` text, if its first paragraph opens with that label; undefined for a bead without one (bw-ermd). */
+export function customerValueOf(description: string | undefined): string | undefined {
+  const firstParagraph = (description ?? '').trim().split(/\n\s*\n/, 1)[0] ?? '';
+  const value = CUSTOMER_VALUE_LABEL.exec(firstParagraph.trim())?.[1]?.trim();
+  return value ? value : undefined;
+}
+
 /** metadata key holding the footprint (a JSON array of path globs, see footprint.ts). */
 export const META_FOOTPRINT = 'footprint';
 

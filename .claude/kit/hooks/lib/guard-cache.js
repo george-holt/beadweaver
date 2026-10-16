@@ -37,6 +37,27 @@
  * any exception falls through to a live bd query -- callers in
  * bd-claim-guard.js are unchanged in that regard. This module never decides
  * allow/deny; it only decides whether checkEditPath needs to ask bd again.
+ *
+ * bw-jyfg: the invalidation stamp and the data cache it guards are keyed by
+ * workspaceDir, but the SAME workspaceDir is read and bumped by processes
+ * running from several different physical copies of this file -- the main
+ * checkout's `.claude/kit/hooks/lib/guard-cache.js` and every bead worktree's
+ * own copy of it (each worktree gets its own checkout of `.claude/kit/`).
+ * Anchoring their state directory to `__dirname` therefore gave each copy its
+ * own, unshared stamp/data files: a release run with cwd inside a worktree
+ * bumped that worktree's copy of guard-stamp-*.json, never the main
+ * checkout's, so the main checkout's guard kept answering from its own
+ * unbumped cache until DATA_TTL_MS expired it. Fixed by deriving the shared
+ * state directory from workspaceDir itself instead of __dirname:
+ * workspaceDir is bd's own resolved `.beads` directory, physically the same
+ * directory on disk no matter which checkout's `bd` resolved it (a bead
+ * worktree lives AT `<repoRoot>/.beads/worktrees/<id>`, i.e. nested inside
+ * that same `.beads`, per beadWorktreePath in lib/git-workspace.js) -- so
+ * `dirname(workspaceDir)` is always the one true repoRoot, and every copy of
+ * this file, wherever it runs from, agrees on where the stamp/data files
+ * live. The cwd->workspaceDir cache below is unaffected: it is never read by
+ * any copy other than the one that wrote it (a process only ever looks up
+ * its OWN cwd), so there is nothing to share and it stays __dirname-anchored.
  */
 
 const fs = require('fs');
@@ -47,6 +68,15 @@ const { normalizePath } = require('./git-workspace');
 const STATE_DIR = path.join(__dirname, '..', 'state');
 const CWD_TTL_MS = 30 * 60 * 1000; // structural (directory layout); long-lived
 const DATA_TTL_MS = 5 * 60 * 1000; // belt-and-braces cap for ownership/worktree data
+
+/* The directory this file's OWN checkout happens to live under is not safe to
+ * share across checkouts -- see the module comment above. The ownership/
+ * worktree data cache (stamp + data files) instead lives under the repoRoot
+ * recovered from workspaceDir, which is the same physical directory regardless
+ * of which checkout's copy of this module is asking. */
+function sharedStateDir(workspaceDir) {
+  return path.join(path.dirname(path.resolve(workspaceDir)), '.claude', 'kit', 'hooks', 'state');
+}
 
 function hashKey(s) {
   return crypto.createHash('sha1').update(s).digest('hex').slice(0, 16);
@@ -92,11 +122,11 @@ function setCachedWorkspaceResolution(cwd, workspaceDir) {
 /* --- workspaceDir -> ownership/worktree data, stamp-invalidated --- */
 
 function stampFile(workspaceDir) {
-  return path.join(STATE_DIR, `guard-stamp-${hashKey(normalizePath(workspaceDir))}.json`);
+  return path.join(sharedStateDir(workspaceDir), `guard-stamp-${hashKey(normalizePath(workspaceDir))}.json`);
 }
 
 function dataCacheFile(workspaceDir) {
-  return path.join(STATE_DIR, `guard-data-${hashKey(normalizePath(workspaceDir))}.json`);
+  return path.join(sharedStateDir(workspaceDir), `guard-data-${hashKey(normalizePath(workspaceDir))}.json`);
 }
 
 /* Current invalidation stamp for workspaceDir, or 0 if none has ever been

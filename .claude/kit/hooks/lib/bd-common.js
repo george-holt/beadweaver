@@ -47,6 +47,34 @@ function getSessionId(input) {
 }
 
 /*
+ * Bead owner id (bw-tbxz, porting ~/.claude's bw-pmty). Subagents inherit
+ * the parent's session id, so the bare session id alone cannot tell
+ * parallel subagent workers apart. The main agent's owner is the bare
+ * session id; a subagent's is `<session>:<agent_id>`. A PreToolUse hook
+ * (bd-claim-guard.js) reads agent_id from its stdin JSON (getOwnerId); the
+ * wrapper scripts it invokes, which only see the environment, read
+ * BD_AGENT_ID (ownerFromEnv) -- bd-claim-guard.js's ownerInjection() is what
+ * sets that env var on a subagent's wrapper command.
+ */
+function getOwnerId(input) {
+  const session = getSessionId(input);
+  const agent = input && input.agent_id;
+  return session && agent ? `${session}:${agent}` : session;
+}
+
+function ownerFromEnv(env = process.env) {
+  const session = env.CLAUDE_CODE_SESSION_ID || '';
+  const agent = env.BD_AGENT_ID || '';
+  return session && agent ? `${session}:${agent}` : session;
+}
+
+/* The session part of an owner id (everything before the first ':'). */
+function ownerSession(owner) {
+  const i = (owner || '').indexOf(':');
+  return i < 0 ? owner || '' : owner.slice(0, i);
+}
+
+/*
  * Is `cwd` inside a Beads workspace, and if so, which one? Delegates to `bd
  * where`, bd's own authoritative discovery, rather than re-implementing it (a
  * naive walk-up looking for any `.beads` directory false-positives on
@@ -156,6 +184,9 @@ module.exports = {
   findBdExe,
   readStdinJson,
   getSessionId,
+  getOwnerId,
+  ownerFromEnv,
+  ownerSession,
   checkWorkspace,
   resolveWorkspace,
   runBd,

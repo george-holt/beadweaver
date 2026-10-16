@@ -124,6 +124,10 @@ function setup(tmpPrefix) {
   git(['init', '-q', '-b', 'master', sandbox]);
   git(['-C', sandbox, 'config', 'user.email', 'test@example.com']);
   git(['-C', sandbox, 'config', 'user.name', 'Test']);
+  // bw-uqpg: a real bd workspace has beads.role set (this repo's own .git/config does); an
+  // unset-role sandbox is the one way this suite's throwaway repo differs from every real one bd
+  // runs against, so set it rather than leave that gap for a future bd version to start minding.
+  git(['-C', sandbox, 'config', 'beads.role', 'contributor']);
   fs.writeFileSync(path.join(sandbox, 'README.md'), 'sandbox\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);

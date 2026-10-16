@@ -17,6 +17,11 @@
  * migration in the session). Known limit: a shell write to a store config file
  * (sed -i, echo >) is not caught, only the Edit/Write tools are.
  *
+ * bw-wxbb: classifyCommand/classifyEditPath are also given the command's cwd
+ * (input.cwd for Bash/PowerShell, the Edit/Write file_path itself) so a hit
+ * whose actual target is proven to be outside every protected root -- a
+ * scratch rig/city, not the live store -- is exempt; see lib/store-guard.js.
+ *
  * See .claude/kit/POLICY.md, "Store-topology guard".
  */
 
@@ -44,7 +49,7 @@ function main() {
   const sessionId = getSessionId(input);
 
   let hits = [];
-  if (tool === 'Bash' || tool === 'PowerShell') hits = classifyCommand(toolInput.command);
+  if (tool === 'Bash' || tool === 'PowerShell') hits = classifyCommand(toolInput.command, input.cwd || process.cwd());
   else if (tool === 'Edit' || tool === 'Write') {
     const hit = classifyEditPath(toolInput.file_path);
     if (hit) hits = [hit];

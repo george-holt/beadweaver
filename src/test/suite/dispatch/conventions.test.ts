@@ -12,6 +12,7 @@ import {
   META_RETRY_COUNT,
   META_SESSION_ID,
   META_SLING,
+  customerValueOf,
   noSessionMessage,
 } from '../../../dispatch/conventions';
 import { SlingRecord, decodeSling, encodeSling, isDispatchLabel, poolFromWaitReason, poolLabelName, waitReasonPool } from '../../../dispatch/conventions';
@@ -94,6 +95,18 @@ suite('dispatch conventions', () => {
     assert.strictEqual(decodeSling('garbage'), undefined);
     assert.strictEqual(decodeSling(''), undefined);
     assert.strictEqual(decodeSling(undefined), undefined);
+  });
+
+  test('customerValueOf: reads the `Customer value:` label when it opens the description\'s first paragraph; undefined otherwise (bw-ermd)', () => {
+    assert.strictEqual(
+      customerValueOf('Customer value: a developer who runs agents, so they can see who work is for.\n\nMore detail here.'),
+      'a developer who runs agents, so they can see who work is for.',
+    );
+    assert.strictEqual(customerValueOf('Customer value: none -- internal dispatcher mechanics, no end user touches it.'), 'none -- internal dispatcher mechanics, no end user touches it.');
+    assert.strictEqual(customerValueOf('From a conversation: no label on this one.\n\nCustomer value: too late, not the first paragraph.'), undefined);
+    assert.strictEqual(customerValueOf('Customer value:'), undefined);
+    assert.strictEqual(customerValueOf(''), undefined);
+    assert.strictEqual(customerValueOf(undefined), undefined);
   });
 
   test('noSessionMessage: a never-dispatched (manual) bead is told to take over and run /bead again; a legacy-slung one to relaunch; any other bead gets the plain message (bw-rdcs.19 AC3)', () => {

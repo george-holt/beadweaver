@@ -26,10 +26,30 @@ are stricter than this command, they win.
 
 !`echo "--- open epics ---"; bd list --type epic --json 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{for(const e of JSON.parse(d||'[]'))console.log(e.id+'  '+e.title)}catch(e){console.log('(could not list epics)')}})"`
 
-## Step 1 — Footprint and conflict set
+## Step 1 — Customer framing, footprint and conflict set
 
-Ask which files and directories the epic will touch. Be concrete — module
-paths, not areas.
+Before footprint: ask **who is this epic for, and what can they not do today
+that it fixes?** Record the answer in the epic's description, as its
+**first paragraph**, under a fixed, parseable label — the same way
+`Untracked paths:` is recorded in Step 2, but first so `customerValueOf()`
+(`src/dispatch/conventions.ts`), and anything built on it (the sling preview,
+the decision screen), can read it without scanning the whole description:
+
+```
+Customer value: <who it's for, and what they can't do today that this fixes>
+```
+
+If this epic genuinely has no customer-facing problem (internal tooling,
+dispatcher mechanics, a process change with no end-user-visible effect),
+still open the description with the label, but say why there is none —
+not a bare assertion:
+
+```
+Customer value: none -- <why there is no customer-facing problem here>.
+```
+
+Then ask which files and directories the epic will touch. Be concrete —
+module paths, not areas.
 
 Compare that footprint against the other open epics above (their
 descriptions and their children's recorded footprints). Report the new
@@ -116,17 +136,25 @@ adding, one removing), keep them separate.
 **The last child is a bead producing a user-point-of-view demo of the
 user-visible change** — a script, screenshots, a short recording, or a
 walkthrough showing what a user can now do that they could not before. A
-test is not a demo; a metric is not a demo. It is blocked by the children
-whose work it demonstrates.
+test is not a demo; a metric is not a demo; **a demo that only shows the UI
+working, with no stated customer problem it resolves, does not satisfy this
+rule.** The demo bead's own acceptance criterion names the customer problem
+it shows solved — the one recorded in the epic's `Customer value:` line
+(Step 1), not a new or vaguer restatement of it. It is blocked by the
+children whose work it demonstrates.
 
 **Exemption:** an epic with no user-visible change (internal tooling). When
-exempt, **record the exemption on the epic** in its description:
+exempt, **record the exemption on the epic** in its description, stating why
+there is no customer-facing problem being solved — not just "internal
+tooling" with no reasoning:
 
 ```
-Demo-artifact rule: EXEMPT -- <reason>.
+Demo-artifact rule: EXEMPT -- <why there is no customer-facing problem here, not just "internal tooling">.
 ```
 
-so a human closing the epic later sees why no demo bead exists rather than
+This normally restates or extends the epic's own `Customer value: none --
+<reason>` line from Step 1, rather than inventing a different reason, so a
+human closing the epic later sees why no demo bead exists rather than
 assuming one was forgotten.
 
 ## Decisions for this epic

@@ -278,6 +278,52 @@ function main() {
       const result = runGuard('session-owner-2', sandbox, path.join(outside, 'nothing-to-do-with-this.txt'));
       assert.strictEqual(result.stdout, '');
     });
+
+    record(
+      '8. a release run from a SEPARATE physical copy of the hooks (a bead worktree\'s own ' +
+        '.claude/kit, a different __dirname) still invalidates the cache the primary copy reads ' +
+        'immediately, not after the TTL (bw-jyfg)',
+      () => {
+        // session-owner-2 owns bead1 since scenario 5; warm its cache first.
+        runGuard('session-owner-2', sandbox, path.join(bead1Wt, 'work.txt'));
+
+        // A second, independent checkout of hooks/ -- stands in for a bead
+        // worktree's own copy of .claude/kit/hooks, which has a different
+        // __dirname from HOOKS_DIR but resolves the exact same workspaceDir.
+        const secondCopy = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-guard-cache-copy-'));
+        try {
+          fs.cpSync(HOOKS_DIR, secondCopy, { recursive: true });
+
+          // Release from that SECOND copy -- exactly what bd-session-release.js
+          // run with cwd inside a bead worktree does.
+          execFileSync(
+            'node',
+            [
+              path.join(secondCopy, 'bd-session-release.js'),
+              bead1,
+              '--done=x',
+              '--remaining=y',
+              '--verification=z',
+              '--blocker=w',
+            ],
+            { cwd: sandbox, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-owner-2' } }
+          );
+
+          // The PRIMARY copy's guard (HOOKS_DIR) must see the invalidation on
+          // its very next call -- not a stale ALLOW/deny-as-owner carried over
+          // from before the release, and not dependent on DATA_TTL_MS expiring.
+          const result = runGuard('session-owner-2', sandbox, path.join(bead1Wt, 'work.txt'));
+          assert.ok(
+            isDenied(result),
+            'a release from a second physical copy of the hooks must invalidate the cache the primary copy reads immediately'
+          );
+          assert.ok(denyReason(result).includes(bead1));
+          assert.ok(denyReason(result).includes('This session owns no Bead'), denyReason(result));
+        } finally {
+          fs.rmSync(secondCopy, { recursive: true, force: true });
+        }
+      }
+    );
   } finally {
     teardown();
   }

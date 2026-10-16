@@ -22,11 +22,11 @@ const stateFile = path.join(stateDir, 'state.json');
 const BASE_ENV = { ...process.env, BD_STORE_GUARD_STATE: stateFile };
 delete BASE_ENV.CLAUDE_CODE_SESSION_ID;
 
-function run(toolName, toolInput, session = 'session-A') {
+function run(toolName, toolInput, session = 'session-A', cwd) {
   try {
     return execFileSync('node', [path.join(HOOKS_DIR, 'bd-store-guard.js')], {
       encoding: 'utf8',
-      input: JSON.stringify({ tool_name: toolName, tool_input: toolInput, session_id: session }),
+      input: JSON.stringify({ tool_name: toolName, tool_input: toolInput, session_id: session, cwd }),
       stdio: ['pipe', 'pipe', 'pipe'],
       env: BASE_ENV,
     });
@@ -34,8 +34,8 @@ function run(toolName, toolInput, session = 'session-A') {
     return e.stdout || '';
   }
 }
-const bash = (command, session) => run('Bash', { command }, session);
-const pwsh = (command, session) => run('PowerShell', { command }, session);
+const bash = (command, session, cwd) => run('Bash', { command }, session, cwd);
+const pwsh = (command, session, cwd) => run('PowerShell', { command }, session, cwd);
 
 function denial(out) {
   assert.notStrictEqual(out, '', 'expected a denial, got none');
@@ -133,6 +133,7 @@ const DENIED_COMMANDS = [
   ['echo x > .beads/metadata.json', 'shell redirect to store config'],
   ['cp x ~/.beads/config.yaml', 'shell cp onto store config'],
   ['rm -rf .beads/dolt', 'rm of the dolt data dir'],
+  ['bd close bw-1 --reason done > .beads/config.yaml', 'unquoted redirect to store config, after an unrelated bd command'],
 ];
 for (const [cmd, label] of DENIED_COMMANDS) {
   record(`denied (Bash): ${label}`, () => denial(bash(cmd)));
@@ -165,6 +166,7 @@ const ALLOWED_COMMANDS = [
   'cat .beads/config.yaml', 'grep dolt .beads/config.yaml', 'bd dolt status --json', 'dolt sql -q "SELECT 1"', 'dolt status', 'dolt log',
   'npm install', 'npm install -g typescript', 'winget install Git.Git',
   'git commit -m "document bd migrate and bd dolt stop"', 'echo bd migrate', 'node hooks/bd-claim.js bw-1',
+  'bd close bw-1 --reason "fixed by rewording ~/.beads/config.yaml -> plain text, no path"',
 ];
 for (const cmd of ALLOWED_COMMANDS) {
   record(`allowed: ${cmd}`, () => allowed(bash(cmd), 'read-only/unrelated'));
@@ -225,6 +227,42 @@ record('confirm: bd dolt push is allowed until this session confirms a migrate, 
 record('confirm: refuses a missing label', () => {
   assert.throws(() => confirm('', 'session-J'));
 });
+
+// --- bw-wxbb: a target proven to be outside every protected root is exempt ---
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const scratchDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'store-guard-scratch-'));
+
+record('allowed: bd init with a leading cd into a scratch dir outside every protected root', () =>
+  allowed(bash(`cd ${scratchDir} && bd init`, 'session-K'), 'scratch cd target'));
+record('allowed: bd dolt remote add with a leading cd into a scratch dir', () =>
+  allowed(bash(`cd ${scratchDir} && bd dolt remote add origin file:///x`, 'session-K'), 'scratch cd target'));
+record('allowed: bd dolt stop with -C pointing at a scratch dir', () =>
+  allowed(bash(`bd -C ${scratchDir} dolt stop`, 'session-K'), 'scratch -C target'));
+record('allowed: dolt push with a leading cd into a scratch dir', () =>
+  allowed(bash(`cd ${scratchDir} && dolt push origin main`, 'session-K'), 'scratch cd target'));
+record("allowed: shell rm of a scratch rig's own .beads dir", () =>
+  allowed(bash(`rm -rf ${scratchDir}/.beads`, 'session-K'), 'scratch target, resolved file token'));
+record('allowed: Edit of a scratch rig\'s own .beads/config.yaml', () =>
+  allowed(run('Edit', { file_path: `${scratchDir}/.beads/config.yaml` }, 'session-K'), 'scratch target'));
+
+record('denied: bd init with a leading cd into this repo', () =>
+  denial(bash(`cd ${REPO_ROOT} && bd init`, 'session-L')));
+record('denied: bd init with a leading cd into ~/.claude', () =>
+  denial(bash(`cd ${home}/.claude && bd init`, 'session-L')));
+record('denied: bd init, no cd at all (bare cwd defaults to process.cwd(), inside this repo)', () =>
+  denial(bash('bd init', 'session-L')));
+record('denied: bd dolt remote with -C pointing back inside this repo', () =>
+  denial(bash(`bd -C ${REPO_ROOT} dolt remote add origin file:///x`, 'session-L')));
+record('denied: bd init with an unresolvable cd target (env var), fail-safe', () =>
+  denial(bash('cd "$SOME_VAR" && bd init', 'session-L')));
+record('denied: bd init with a leading cd into a nonexistent, unverifiable path, fail-safe', () =>
+  denial(bash('cd C:\\nonexistent\\made\\up\\path && bd init', 'session-L')));
+record('denied: shell rm of .beads resolved inside this repo via a leading cd', () =>
+  denial(bash(`cd ${REPO_ROOT} && rm -rf .beads/dolt`, 'session-L')));
+record('denied: bd dolt stop after a cd into a scratch dir, then crossing a wsl boundary', () =>
+  denial(bash(`cd ${scratchDir} && wsl -- bd dolt stop`, 'session-L')));
+
+fs.rmSync(scratchDir, { recursive: true, force: true });
 
 fs.rmSync(stateDir, { recursive: true, force: true });
 const failed = results.filter((r) => !r.ok);

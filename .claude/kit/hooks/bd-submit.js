@@ -22,7 +22,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { resolveWorkspace, runBd, showBead } = require('./lib/bd-common');
+const { resolveWorkspace, runBd, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
 const { HUMAN_LABEL } = require('./lib/dispatch-label');
 const { resolveIntegrationBranch } = require('./lib/git-workspace');
@@ -46,7 +46,7 @@ function main() {
   if (!id || id.startsWith('-') || !src) {
     fail('Usage: node bd-submit.js <bead-id> <handoff.json | ->');
   }
-  const sessionId = process.env.CLAUDE_CODE_SESSION_ID || '';
+  const sessionId = ownerFromEnv();
   if (!sessionId) fail('CLAUDE_CODE_SESSION_ID is not set -- cannot establish who owns the bead.');
 
   const cwd = process.cwd();

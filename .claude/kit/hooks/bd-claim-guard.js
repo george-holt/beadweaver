@@ -89,7 +89,19 @@
  *    rejected as brittle; cwd confinement is the same mechanism bgIsolation
  *    uses and is what's practically enforceable without one.
  *
- * 3. Kit self-protection (bw-rcxh.3), for every tool and independent of bead ownership: Edit/Write
+ * 3. Subagent ownership tagging (bw-tbxz, porting ~/.claude's bw-pmty/bw-tewe): a subagent inherits
+ *    its parent's CLAUDE_CODE_SESSION_ID, so a bead wrapper (bd-claim.js, bd-session-release.js,
+ *    bd-abandon.js, bd-merge.js, bd-start.js, bd-submit.js) run by a subagent would stamp or check
+ *    ownership under the PARENT's id, not its own. The hook input carries `agent_id` for a
+ *    subagent's tool calls (readable here); the wrapper scripts, which see only the environment,
+ *    read BD_AGENT_ID instead (lib/bd-common.js's ownerFromEnv). ownerInjection() below rewrites a
+ *    Bash/PowerShell/Monitor command invoking one of those wrappers to set BD_AGENT_ID from
+ *    `agent_id` first, via the PreToolUse `updatedInput` rewrite mechanism (see allow()); it denies
+ *    outright rather than rewriting when the command already sets BD_AGENT_ID itself (would spoof
+ *    another subagent's identity) or when the rewrite cannot be done safely (shell escapes, an
+ *    unusual agent id).
+ *
+ * 4. Kit self-protection (bw-rcxh.3), for every tool and independent of bead ownership: Edit/Write
  *    of anything under .claude/kit/, of the kit's hook entries in .claude/settings.json, and a
  *    shell write to either, is denied unless the human confirmed it for this session. This guard
  *    runs from the main checkout (hooks/run.js), so a dispatched session cannot edit the guards
@@ -187,6 +199,25 @@ const DIR_CHANGING_SEGMENT = /^(cd|chdir|pushd|popd|Set-Location|sl|Push-Locatio
 function splitSegments(command) {
   return command
     .split(/&&|;|(?<!&)&(?!&)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/*
+ * bw-tcee: like splitSegments, but also splits on `|`/`||` -- found missing by an independent
+ * check against this bead's own fix. splitSegments deliberately does NOT split on pipe: its other
+ * callers (isNavigationOnly, isBdQueryOnly, leadingNavigationTarget) rely on a pipe anywhere
+ * disqualifying the WHOLE command via HAS_SHELL_ESCAPE, never on treating the piped halves as
+ * separate segments. The real-path write-target scan below has the opposite need: a write-ish
+ * program reached after a pipe (`cat x | Out-File <link>/evil.js`) is exactly as much a write as
+ * one at the start of a command, and lib/store-guard.js's OWN splitSegments (used by the
+ * text-only writesMatching check) already splits on pipe for the same reason -- this scan was
+ * missing that, which let a piped write through a link bypass it entirely (no deny at all, not
+ * even the old text check, since the link's path text never names .claude/kit).
+ */
+function splitPipelineSegments(command) {
+  return command
+    .split(/&&|\|\||\||;|(?<!&)&(?!&)/)
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -305,7 +336,24 @@ function isClaimWrapper(command) {
   return CLAIM_WRAPPER.test(command.trim());
 }
 
+// Set by ownerInjection() (bw-tbxz) when the current command invokes a bead wrapper on a
+// subagent's behalf -- carried through to allow() so the rewrite reaches Claude Code even though
+// several checks above return/deny before main() would otherwise compute it.
+let pendingRewrite = null;
+
 function allow() {
+  if (pendingRewrite) {
+    process.stdout.write(
+      JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'allow',
+          permissionDecisionReason: 'bd-claim-guard: tagged with the subagent owner id (bw-tbxz)',
+          updatedInput: pendingRewrite,
+        },
+      })
+    );
+  }
   process.exit(0);
 }
 
@@ -564,6 +612,53 @@ function programOf(segment) {
     .replace(/\.(exe|cmd|bat)$/, '');
 }
 
+function stripQuotesLocal(s) {
+  return s.replace(/^['"]|['"]$/g, '');
+}
+
+/*
+ * bw-tcee: every potential write-target path a write-ish segment names -- a redirect's target, and
+ * (for a recognized write-ish program) every non-flag argument, source and destination alike. The
+ * second half is deliberately wide: treating a read-FROM-kit the same as a write-TO-kit is this
+ * guard's existing fail-safe stance (writesMatching below already denies on the WRITE program's
+ * mere presence plus a text match anywhere in the segment, not on which argument is the
+ * destination), so widening the candidate list here changes no existing allow/deny outcome -- it
+ * only adds candidates for the realpath check below to resolve.
+ */
+function writeTargetPaths(segment) {
+  const targets = [];
+  const redirRe = /(?:^|[^<>])>{1,2}\s*("[^"]*"|'[^']*'|[^\s"'<>|;&]+)/g;
+  let m;
+  while ((m = redirRe.exec(segment))) targets.push(stripQuotesLocal(m[1]));
+  const trimmed = segment.trim();
+  if (WRITE_ISH_PROGRAM.test(trimmed)) {
+    const toks = trimmed.match(/"[^"]*"|'[^']*'|\S+/g) || [];
+    for (const t of toks.slice(1)) {
+      const w = stripQuotesLocal(t);
+      if (!w.startsWith('-')) targets.push(w);
+    }
+  }
+  return targets;
+}
+
+/*
+ * bw-tcee: the real (link-resolved) canonical form of `rawTarget` (resolved against `cwd`, same as
+ * the shell itself would) if it lands inside the governing kit directory or at its settings.json --
+ * or null otherwise. Unlike writesMatching/kitPathsAllElsewhere (text match on the command string
+ * only), this runs the SAME realpath step the Edit/Write check uses (canonicalizeFsPath), so a
+ * junction or symlink whose own path text never names .claude/kit or .claude/settings.json (the
+ * documented residual this closes, docs/decisions/archive/process.md "Refined: only the governing
+ * kit is protected") still resolves to where it actually points.
+ */
+function kitRealTarget(rawTarget, cwd) {
+  if (!rawTarget) return null;
+  const abs = path.resolve(cwd, rawTarget);
+  const canonical = canonicalizeFsPath(abs);
+  if (!KIT_PATH.test(canonical) && !SETTINGS_PATH.test(canonical)) return null;
+  if (!governsPath(abs, cwd)) return null;
+  return canonical;
+}
+
 /*
  * bw-tsvv: writesMatching() in lib/store-guard.js only catches a write whose OWN segment text
  * names .claude/kit or .claude/settings.json -- it has no notion of the command's EFFECTIVE cwd, so
@@ -581,6 +676,24 @@ function checkKitShell(input) {
 
   const nav = leadingNavigationTarget(command, cwd);
   const effectiveCwd = nav && !nav.laterNavigation ? nav.target : cwd;
+
+  // bw-tcee: resolve every write-ish segment's candidate target(s) through the real filesystem path
+  // before the text-only checks below -- catches a link (junction/symlink) whose own path text never
+  // names .claude/kit or .claude/settings.json, which writesMatching/kitPathsAllElsewhere cannot.
+  for (const seg of splitPipelineSegments(command)) {
+    for (const target of writeTargetPaths(seg)) {
+      const canonical = kitRealTarget(target, effectiveCwd);
+      if (canonical) {
+        denyKitEdit(
+          input,
+          effectiveCwd,
+          `this command writes to ${target}, which resolves (through a link) to ${canonical}, part of ` +
+            'the installed kit (.claude/kit/**) or .claude/settings.json -- its own path text never names either'
+        );
+        return;
+      }
+    }
+  }
 
   if (writesMatching(command, KIT_SHELL_TARGET) && !kitPathsAllElsewhere(command, effectiveCwd)) {
     denyKitEdit(input, cwd, 'this command writes to .claude/kit/** or .claude/settings.json');
@@ -1015,6 +1128,65 @@ function checkBashCwd(input) {
   });
 }
 
+// The six kit wrapper scripts BD_AGENT_ID injection applies to (bw-tbxz): claim, release, abandon,
+// merge, start, submit. `.` between `hooks` and `bd-` matches either path separator, same idiom as
+// MERGE_WRAPPER/CLAIM_WRAPPER above.
+const BEAD_WRAPPER = /hooks.bd-(claim|session-release|abandon|merge|start|submit)[.]js([^A-Za-z0-9_-]|$)/i;
+const SAFE_AGENT_ID = /^[A-Za-z0-9_-]+$/;
+
+// A nested shell/eval could re-interpret a quoted string as code, so quoted text is kept (not
+// blanked) before testing AGENT_ID_ASSIGNED when one of these is present; SetEnvironmentVariable's
+// name argument is itself a quoted string, so that call is always treated as an assignment outright.
+const NESTED_SHELL = /\b(?:bash|sh|zsh|cmd|pwsh|powershell)(?:\.exe)?\s+(?:\S+\s+)*?(?:-c|-command|\/c)\b|\beval\b|\biex\b|Invoke-Expression/i;
+const AGENT_ID_ASSIGNED =
+  /\bBD_AGENT_ID\s*=|\b(?:export|set|setx|declare|typeset|unset|env)\s+(?:-\S+\s+)*BD_AGENT_ID\b|\benv:BD_AGENT_ID\b/i;
+
+/*
+ * True when `command` assigns BD_AGENT_ID itself, not merely mentions it in, say, a free-text
+ * description argument. Quoted strings are blanked first so a mention inside one (e.g. `bd create
+ * --description "...BD_AGENT_ID..."`) is not mistaken for an assignment -- unless the command runs
+ * a nested shell/eval (the quoted text may then be code) or calls SetEnvironmentVariable, in which
+ * case the text is kept as-is.
+ */
+function assignsAgentId(command) {
+  if (!/BD_AGENT_ID/.test(command)) return false;
+  if (/SetEnvironmentVariable/i.test(command)) return true;
+  const text = NESTED_SHELL.test(command) ? command : command.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
+  return AGENT_ID_ASSIGNED.test(text);
+}
+
+/*
+ * The rewritten tool_input for a subagent's bead wrapper command (bw-tbxz), or null when this
+ * command is not a bead wrapper invocation, is not from a subagent (no agent_id on the hook
+ * input -- the main agent's own calls are untouched), or already carries BD_AGENT_ID (ownership
+ * then stays stamped under the bare session id, same as before this bead -- the stop guard only
+ * ever looks for that bare id anyway, see bd-stop-guard.js). Denies outright, never rewrites, when
+ * the command sets BD_AGENT_ID itself (spoofing another subagent's identity) or when the agent id
+ * or command shape can't be tagged safely.
+ */
+function ownerInjection(input) {
+  const command = input.tool_input && input.tool_input.command;
+  if (typeof command !== 'string' || !BEAD_WRAPPER.test(command)) return null;
+  if (assignsAgentId(command)) {
+    deny(
+      'BD_AGENT_ID is set by the claim guard from the hook input, not by the command itself -- setting it ' +
+        'in a bead wrapper command is not allowed.'
+    );
+  }
+  const agentId = input.agent_id;
+  if (!agentId) return null;
+  if (!SAFE_AGENT_ID.test(agentId) || HAS_SHELL_ESCAPE.test(command)) {
+    deny(
+      `This subagent bead wrapper command (${command.slice(0, 80)}) cannot be tagged with the subagent ` +
+        'identity safely (pipes, redirects, substitutions or an unusual agent id). Run the bare ' +
+        '`node .claude/kit/hooks/bd-*.js ...` command on its own, so ownership is stamped per subagent ' +
+        'rather than under the parent session.'
+    );
+  }
+  const prefix = input.tool_name === 'PowerShell' ? `$env:BD_AGENT_ID='${agentId}'; ` : `export BD_AGENT_ID='${agentId}'; `;
+  return { ...input.tool_input, command: prefix + command };
+}
+
 function main() {
   const input = readStdinJson();
 
@@ -1026,6 +1198,7 @@ function main() {
     checkBdCommand(input.tool_input && input.tool_input.command);
     checkKitShell(input);
     checkBashCwd(input);
+    pendingRewrite = ownerInjection(input);
   } else if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {
     // bw-tsvv: MultiEdit/NotebookEdit carry the same kit-edit risk as Edit/Write (a file_path or
     // notebook_path target) but were missing from both this dispatch and the hook's own matcher in
