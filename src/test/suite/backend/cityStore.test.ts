@@ -113,6 +113,29 @@ suite('cityConfigFromSettings: CityConfig built from beadweaver.gasCity.* settin
   });
 });
 
+suite('CityStore: reachable() probes the supervisor itself, not gc bd (bw-hs8.14)', () => {
+  test('a response (even an error status) from GET <supervisor>/v0/cities counts as reachable', async () => {
+    const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };
+    const store = new CityStore(config, fakeRunner('[]'));
+    const calls: string[] = [];
+    const fakeFetch = (async (url: string) => {
+      calls.push(url);
+      return { status: 404 } as Response;
+    }) as typeof fetch;
+    assert.strictEqual(await store.reachable(fakeFetch), true);
+    assert.strictEqual(calls[0], `${supervisorUrl(config)}/v0/cities`);
+  });
+
+  test('a rejecting fetch (supervisor or wsl.exe loopback forwarding down) is the only false, and it never throws', async () => {
+    const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };
+    const store = new CityStore(config, fakeRunner('[]'));
+    const fakeFetch = (async () => {
+      throw new Error('ECONNREFUSED');
+    }) as typeof fetch;
+    assert.strictEqual(await store.reachable(fakeFetch), false);
+  });
+});
+
 suite('CityStore: a wsl.exe/supervisor failure is city-unreachable, distinct from unreachable', () => {
   test('wsl.exe itself failing (e.g. WSL is off) rejects with kind city-unreachable', async () => {
     const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };

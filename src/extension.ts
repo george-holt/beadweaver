@@ -47,7 +47,7 @@ import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
-import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, execWsl, supervisorUrl } from './backend/cityStore';
+import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
 import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
 import { answerCityAsk, BridgeDeps, cityAskTargets, gasCityAbandon, gasCityCancel, GasCityAskPoller, gasCityMessage, gasCitySling, routeByBackend } from './dispatch/cityBridge';
 import { BeadPanel } from './views/beadPanel';
@@ -546,6 +546,49 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
   });
   stallMonitor.start();
+  // bw-hs8.13: this machine's Gas City config, read fresh at each call (the setting can change without
+  // a restart); undefined, never thrown, when it is not configured -- every caller below turns that into
+  // its own refusal message rather than an exception. Shared by sling/cancel/abandon (below) and, since
+  // bw-hs8.14, the dispatch snapshot's city feed: a bead launched on gasCity keeps finishing there even
+  // after beadweaver.backend is switched back to lite (bw-hs8.6), so this is never gated on the current
+  // backend choice, only on whether beadweaver.gasCity.* is actually set.
+  const gasCityConfig = (): CityConfig | undefined => {
+    try {
+      return cityConfigFromSettings((key) => vscode.workspace.getConfiguration('beadweaver').get(key));
+    } catch (err) {
+      if (err instanceof CityNotConfiguredError) {
+        return undefined;
+      }
+      throw err;
+    }
+  };
+  // bw-hs8.14: CityStore.status()/reachable(), read fresh at each refresh through the same gasCityConfig.
+  const cityStatus = (): Promise<readonly Issue[]> | undefined => {
+    const config = gasCityConfig();
+    return config && new CityStore(config, execWsl).status();
+  };
+  const cityReachable = (): Promise<boolean> | undefined => {
+    const config = gasCityConfig();
+    return config && new CityStore(config, execWsl).reachable();
+  };
+  // Where the return copy (cityBridge.ts's returnHandoff) writes `U`: resolved lazily on each call, since
+  // the real backend can come and go with the open workspace.
+  const cityUser = {
+    show: async (id: string) => {
+      const backend = getBackend();
+      if (!backend) {
+        throw new Error('no bead store is open');
+      }
+      return backend.show(id);
+    },
+    setMetadata: async (id: string, key: string, value: string) => {
+      const backend = getBackend();
+      if (!backend) {
+        throw new Error('no bead store is open');
+      }
+      await backend.setMetadata(id, key, value);
+    },
+  };
   // The reconciler is built after the store (it needs the store's change events); the store reads its offers through this.
   let reconcilerOffers: () => ReadonlySet<string> = () => new Set();
   const store = new DispatchStore(
@@ -558,6 +601,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     undefined,
     () => reconcilerOffers(),
     () => capacityStore.latest(),
+    cityStatus,
+    cityReachable,
+    cityUser,
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.
@@ -629,9 +675,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   // bw-hs8.12: construction only -- builds this machine's Gas City config from beadweaver.gasCity.* in
-  // production code (not only in tests). `gasCityConfig` below is the same construction, reused by
-  // sling/cancel/abandon (bw-hs8.13); this call is only the one-time activation log, so a misconfigured
-  // setting is visible without having to sling a bead.
+  // production code (not only in tests). `gasCityConfig` above is the same construction, reused by
+  // sling/cancel/abandon (bw-hs8.13) and the dispatch snapshot's city feed (bw-hs8.14); this call is
+  // only the one-time activation log, so a misconfigured setting is visible without having to sling a bead.
   if (currentBackend((key) => vscode.workspace.getConfiguration('beadweaver').get(key)) === 'gasCity') {
     try {
       const config = cityConfigFromSettings((key) => vscode.workspace.getConfiguration('beadweaver').get(key));
@@ -644,19 +690,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
     }
   }
-  // bw-hs8.13: this machine's Gas City config, read fresh at each call (the setting can change without
-  // a restart); undefined, never thrown, when it is not configured -- every caller below turns that into
-  // its own refusal message rather than an exception.
-  const gasCityConfig = (): CityConfig | undefined => {
-    try {
-      return cityConfigFromSettings((key) => vscode.workspace.getConfiguration('beadweaver').get(key));
-    } catch (err) {
-      if (err instanceof CityNotConfiguredError) {
-        return undefined;
-      }
-      throw err;
-    }
-  };
   // `gc sling`'s target (agent, or rig/agent); beadweaver.gasCity.agent, default 'worker' (gas-lifecycle.md's
   // own demo target -- a rig-scoped agent like the Beadweaver pack's bw-worker needs 'rig/bw-worker' here).
   const gasCityAgent = (): string => {

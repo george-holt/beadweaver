@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { CapacityReading } from '../../../dispatch/capacity';
+import { BridgeUserBackend } from '../../../dispatch/cityBridge';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { ClaudeSession } from '../../../dispatch/claudeSessions';
 import { DispatchStore } from '../../../dispatch/store';
@@ -59,11 +60,31 @@ class FakeClaude {
   }
 }
 
-function make(over: { prefs?: () => DispatchPrefs } = {}) {
+function make(
+  over: {
+    prefs?: () => DispatchPrefs;
+    cityStatus?: () => Promise<Issue[]> | undefined;
+    cityReachable?: () => Promise<boolean> | undefined;
+    cityUser?: BridgeUserBackend;
+  } = {},
+) {
   const source = new FakeSource();
   const sessions = new FakeSessions();
   const claude = new FakeClaude();
-  const store = new DispatchStore(source, sessions, over.prefs ?? (() => PREFS), () => NOW, claude);
+  const store = new DispatchStore(
+    source,
+    sessions,
+    over.prefs ?? (() => PREFS),
+    () => NOW,
+    claude,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    over.cityStatus,
+    over.cityReachable,
+    over.cityUser,
+  );
   let changes = 0;
   store.onDidChange(() => changes++);
   return { source, sessions, claude, store, changes: () => changes };
@@ -250,5 +271,125 @@ suite('DispatchStore: capacity (bw-hjrn.1)', () => {
     capacity = { window: { utilization: 4, resetsAt: 'x' }, week: { utilization: 50, resetsAt: 'y' }, observedAt: 'z', sessionId: 'p' };
     await store.refresh();
     assert.deepStrictEqual(store.model!.capacity, capacity);
+  });
+});
+
+suite('DispatchStore: Gas City feed (bw-hs8.14 AC1)', () => {
+  test('a configured city\'s issues and readAt reach the snapshot, joined onto the matching user bead', async () => {
+    const cityIssue: Issue = {
+      id: 'ci-1',
+      title: 'City work order',
+      status: 'in_progress',
+      priority: 2,
+      issueType: 'task',
+      assignee: 's-worker-1',
+      dependencies: [],
+      metadata: { bw_origin: 'bw-r1', 'gc.work_outcome': 'shipped' },
+    };
+    const { source, store } = make({ cityStatus: () => Promise.resolve([cityIssue]) });
+    source.issues = [bead('bw-r1')];
+    await store.refresh();
+    assert.deepStrictEqual(store.model!.items.find((i) => i.id === 'bw-r1')?.city, {
+      facts: { sessionId: 's-worker-1', activity: 'in_progress', claimedAt: undefined, outcome: 'shipped' },
+    });
+  });
+
+  test('a Lite-only setup (no city port given) is unchanged: no item ever carries a city field', async () => {
+    const { store } = make();
+    await store.refresh();
+    assert.ok(store.model!.items.every((i) => i.city === undefined));
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-run')?.state, 'in-session');
+  });
+
+  test('the supervisor probe resolves false: a held gasCity-backend bead shows runner-offline', async () => {
+    const { source, store } = make({ cityReachable: () => Promise.resolve(false) });
+    source.issues = [bead('bw-city', { status: 'in_progress', metadata: { dispatch_backend: 'gasCity', 'gc.routed_to': 'worker' } })];
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-city')?.state, 'runner-offline');
+  });
+
+  test('a rejecting probe counts as unreachable, same as a resolved false', async () => {
+    const { source, store } = make({ cityReachable: () => Promise.reject(new Error('ECONNREFUSED')) });
+    source.issues = [bead('bw-city', { status: 'in_progress', metadata: { dispatch_backend: 'gasCity', 'gc.routed_to': 'worker' } })];
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-city')?.state, 'runner-offline');
+  });
+
+  test('the supervisor probe resolves true: the same held bead is not marked offline', async () => {
+    const { source, store } = make({ cityReachable: () => Promise.resolve(true) });
+    source.issues = [bead('bw-city', { status: 'in_progress', metadata: { dispatch_backend: 'gasCity', 'gc.routed_to': 'worker' } })];
+    await store.refresh();
+    assert.notStrictEqual(store.model!.items.find((i) => i.id === 'bw-city')?.state, 'runner-offline');
+  });
+
+  test('no city port given at all: unreachableBackends stays unset, same as resolves-true', async () => {
+    const { source, store } = make();
+    source.issues = [bead('bw-city', { status: 'in_progress', metadata: { dispatch_backend: 'gasCity', 'gc.routed_to': 'worker' } })];
+    await store.refresh();
+    assert.notStrictEqual(store.model!.items.find((i) => i.id === 'bw-city')?.state, 'runner-offline');
+  });
+
+  test('a rejecting city read is caught here: the Lite part of the refresh still succeeds', async () => {
+    const { store } = make({ cityStatus: () => Promise.reject(new Error('wsl.exe failed')) });
+    await store.refresh();
+    assert.ok(store.model, 'the Lite model was still derived');
+    assert.strictEqual(store.error, undefined);
+  });
+});
+
+suite('DispatchStore: Gas City return copy (bw-hs8.14 AC2)', () => {
+  test('a closed city bead with gc.work_outcome=shipped triggers returnHandoff onto its user bead exactly once', async () => {
+    let writes = 0;
+    const cityIssue: Issue = {
+      id: 'ci-1',
+      title: 'City work order',
+      status: 'closed',
+      priority: 2,
+      issueType: 'task',
+      dependencies: [],
+      metadata: { bw_origin: 'bw-r1', 'gc.work_outcome': 'shipped', outcome: 'done', summary: 'did the thing', handoff_at: '2026-10-15T00:00:00Z' },
+    };
+    const userBead = bead('bw-r1', { metadata: { gas_city_bead: 'ci-1' } });
+    const cityUser: BridgeUserBackend = {
+      show: async (id) => {
+        assert.strictEqual(id, 'bw-r1');
+        return userBead;
+      },
+      setMetadata: async (id, key, value) => {
+        assert.strictEqual(id, 'bw-r1');
+        writes++;
+        userBead.metadata = { ...userBead.metadata, [key]: value };
+      },
+    };
+    const { source, store } = make({ cityStatus: () => Promise.resolve([cityIssue]), cityUser });
+    source.issues = [userBead];
+    await store.refresh();
+    const writesAfterFirstPass = writes;
+    assert.ok(writesAfterFirstPass > 0, 'returnHandoff copied at least one handoff key');
+    await store.refresh();
+    assert.strictEqual(writes, writesAfterFirstPass, 'a second refresh over the same closed city bead does not copy again');
+  });
+
+  test('no match on the user side (no U points at this C): never written, never counted as handled', async () => {
+    let writes = 0;
+    const cityIssue: Issue = {
+      id: 'ci-1',
+      title: 'City work order',
+      status: 'closed',
+      priority: 2,
+      issueType: 'task',
+      dependencies: [],
+      metadata: { bw_origin: 'bw-missing', 'gc.work_outcome': 'shipped', outcome: 'done' },
+    };
+    const cityUser: BridgeUserBackend = {
+      show: async (id) => bead(id),
+      setMetadata: async () => {
+        writes++;
+      },
+    };
+    const { source, store } = make({ cityStatus: () => Promise.resolve([cityIssue]), cityUser });
+    source.issues = [bead('bw-r1')];
+    await store.refresh();
+    assert.strictEqual(writes, 0);
   });
 });

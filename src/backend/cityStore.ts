@@ -144,6 +144,25 @@ export class CityStore {
   }
 
   /**
+   * Whether this city's own supervisor answers at all right now (bw-hs8.14): `GET <supervisor>/v0/cities`,
+   * unscoped by city name (docs/spikes/gas-integration-surfaces.md:187,196, observed `200 {"items":[...],"total":N}`),
+   * used purely as a liveness probe here -- a `fetchImpl` rejection (the supervisor process or `wsl.exe`'s mirrored-
+   * loopback forwarding is down) is the only `false`; any HTTP response, even an error status, still means the port
+   * is listening. Deliberately NOT `status()`: confirmed live against a real scratch city that `gc bd` keeps
+   * answering straight from the city's own Dolt store even with the supervisor process stopped (bw-hs8.14 AC3), so
+   * `status()`'s success can never stand in for "the supervisor is up" -- only this probe can. Never throws
+   * (backendSelection.ts's `CityProbe` shape).
+   */
+  async reachable(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+    try {
+      await fetchImpl(`${this.supervisorUrl}/v0/cities`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * `gc bd list --json` run inside the city via `wsl.exe`. A `wsl.exe` or city-side `gc`/`bd`
    * failure is `BackendError('city-unreachable', ...)` -- distinct from `unreachable`
    * (storageProfile.ts's `classifyBdFailure`, which is specific to a Dolt server's own stderr), so

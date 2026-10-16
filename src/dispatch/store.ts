@@ -5,10 +5,12 @@
  * No `vscode` import: the source and the session list are ports.
  */
 
+import { BackendChoice } from '../backend/backendSelection';
 import { Issue } from '../backend/types';
 import { PlanningModel, derivePlanning } from '../views/planningModel';
 import { CapacityReading } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
+import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
 import { DispatchModel, DispatchPrefs, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 
 export interface Unsubscribe {
@@ -48,6 +50,8 @@ export class DispatchStore {
 
   /** Each epic's priority as first observed this session: Reset to suggested (bw-1wr.8) undoes picker moves back to this. */
   private readonly epicBaseline = new Map<string, number>();
+  /** City bead ids the return copy has already been applied to (bw-hs8.14): never re-applied, even though a still-closed `C` keeps satisfying `shouldCopyHandoff`. */
+  private readonly handoffsReturned = new Set<string>();
   private readonly listeners: Array<() => void> = [];
   private readonly subscription: Unsubscribe;
   private seq = 0;
@@ -72,6 +76,28 @@ export class DispatchStore {
     private readonly reconcileOffers: () => ReadonlySet<string> = () => new Set(),
     /** The `CapacityStore`'s latest reading, read fresh at each refresh (bw-hjrn.1). Absent means none yet. */
     private readonly capacity: () => CapacityReading | undefined = () => undefined,
+    /**
+     * `CityStore.status()` (bw-hs8.14, gas-city-bridge.md section 5 items 1-3), read fresh at each
+     * refresh: a returned `undefined` means no city is configured right now, same as a Lite-only
+     * setup -- no `snapshot.city`, no return-copy pass. A rejection is caught here, not thrown: it
+     * is treated as nothing new this pass, so a slow or failed city read never delays or breaks the
+     * Lite part of the refresh.
+     */
+    private readonly cityStatus: () => Promise<readonly Issue[]> | undefined = () => undefined,
+    /**
+     * The configured city's own supervisor reachability this pass (bw-hs8.14: a probe over the
+     * `/v0` session route, backendSelection.ts's `CityProbe` shape -- distinct from `cityStatus`,
+     * which reads city beads straight from its store and keeps working even while the supervisor
+     * itself is down). `undefined` means no city is configured (`unreachableBackends` stays unset,
+     * same as Lite-only); `false` or a rejection both mark `gasCity` unreachable.
+     */
+    private readonly cityReachable: () => Promise<boolean> | undefined = () => undefined,
+    /**
+     * Where the return copy (cityBridge.ts's `returnHandoff`) writes `U` (bw-hs8.14): absent means
+     * it is never applied. Writes are tracked per city bead id so a given closed `C` triggers the
+     * copy exactly once per store instance, even though `shouldCopyHandoff` keeps saying yes.
+     */
+    private readonly cityUser?: BridgeUserBackend,
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -98,9 +124,20 @@ export class DispatchStore {
     let error: unknown;
     let graceLeft = Infinity;
     try {
-      const issues = await this.source.get();
+      const cityRead = this.cityStatus();
+      const reachableRead = this.cityReachable();
+      // The city read and reachability probe run alongside the Lite read, not after it, and neither's
+      // rejection is allowed to reach this Promise.all: a slow or failed city read never delays or
+      // breaks the Lite part of the refresh (bw-hs8.14).
+      const [issues, cityIssues, reachable] = await Promise.all([
+        this.source.get(),
+        cityRead ? cityRead.then((v): readonly Issue[] | undefined => v, () => undefined) : Promise.resolve(undefined),
+        reachableRead ? reachableRead.then((v) => v, () => false) : Promise.resolve(undefined),
+      ]);
       const files = attributeSessions(this.claude?.sessions() ?? [], issues);
       const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
+      const city = cityIssues ? { issues: cityIssues, readAt: this.now() } : undefined;
+      const unreachableBackends = reachable === false ? new Set<BackendChoice>(['gasCity']) : undefined;
       const snapshot = {
         issues,
         liveSessions,
@@ -110,11 +147,16 @@ export class DispatchStore {
         stalledIds: this.stalledIds(),
         reconcileOffers: this.reconcileOffers(),
         capacity: this.capacity(),
+        unreachableBackends,
+        city,
         now: this.now(),
       };
       model = deriveDispatch(snapshot, this.prefs());
       planning = derivePlanning(snapshot, model);
       graceLeft = Math.min(...issues.map((i) => startGraceLeftMs(i, liveSessions, snapshot.now)).filter((ms) => ms > 0));
+      if (city) {
+        await this.applyCityHandoffs(city.issues, issues);
+      }
     } catch (err) {
       error = err;
     }
@@ -135,6 +177,37 @@ export class DispatchStore {
       }
     }
     this.fire();
+  }
+
+  /**
+   * The return copy (bw-hs8.14, gas-city-bridge.md section 2 "The return copy"): a closed city bead
+   * whose outcome is ready to copy (`shouldCopyHandoff`) gets its handoff keys written onto the `U`
+   * it was slung from, exactly once per store instance -- `handoffsReturned` is checked and set
+   * before the write even starts, so a bead already in flight is never picked up twice, and a
+   * matching `U` that was itself removed (deleted, or its own pointer field missing) is skipped.
+   * A failed copy un-marks the id so the next pass retries it.
+   */
+  private async applyCityHandoffs(cityIssues: readonly Issue[], userIssues: readonly Issue[]): Promise<void> {
+    const user = this.cityUser;
+    if (!user) {
+      return;
+    }
+    for (const c of cityIssues) {
+      if (this.handoffsReturned.has(c.id) || !shouldCopyHandoff(c)) {
+        continue;
+      }
+      const origin = c.metadata?.[META_BW_ORIGIN];
+      const u = typeof origin === 'string' ? userIssues.find((i) => i.id === origin) : undefined;
+      if (!u) {
+        continue;
+      }
+      this.handoffsReturned.add(c.id);
+      try {
+        await returnHandoff(c, u, user);
+      } catch {
+        this.handoffsReturned.delete(c.id);
+      }
+    }
   }
 
   epicBaselineMap(): ReadonlyMap<string, number> {
