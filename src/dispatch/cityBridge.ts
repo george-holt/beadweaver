@@ -17,8 +17,8 @@ export const META_GAS_CITY_BEAD = 'gas_city_bead';
 export const META_BW_ORIGIN = 'bw_origin';
 /** On `C`: the city's own outcome vocabulary (shipped/no-op/blocked/abandoned), distinct from the handoff's own `outcome` key. */
 export const META_WORK_OUTCOME = 'gc.work_outcome';
-/** On `C`: the session the city routed the work to, read to drive cancel/abandon. */
-export const META_CITY_SESSION_ID = 'session_id';
+/** On `C`: the session the city routed the work to, read to drive cancel/abandon (`gc.session_id`, confirmed against a real scratch city -- not `session_id`). */
+export const META_CITY_SESSION_ID = 'gc.session_id';
 
 export const WORK_OUTCOME_ABANDONED = 'abandoned';
 /** `gc.work_outcome` values that trigger the return copy (design doc §2's table row). */
@@ -206,4 +206,68 @@ export async function applyOrphanDecisions(decisions: readonly OrphanDecision[],
       await abandonCity(d.cId, metaString(c.metadata, META_CITY_SESSION_ID), deps);
     }
   }
+}
+
+/**
+ * Which launcher a verb goes through, given the backend chosen right now (bw-hs8.6's per-bead
+ * record, or the live setting at sling time): `gasCity` routes through `city`, anything else keeps
+ * the existing (today, Lite) path in `lite` untouched (bw-hs8.13 AC1). A thin, pure dispatch -- the
+ * two thunks are the only I/O -- so extension.ts's own backend-specific wiring is unit-testable
+ * without a `vscode` import.
+ */
+export async function routeByBackend<T>(backend: string, opts: { lite: () => Promise<T>; city: () => Promise<T> }): Promise<T> {
+  return backend === 'gasCity' ? opts.city() : opts.lite();
+}
+
+/** Addressable-`addLabel` plus the bridge's own deps: what {@link gasCitySling} needs. */
+export type GasCitySlingDeps = BridgeDeps & { addLabel: (id: string, label: string) => Promise<void> };
+
+/**
+ * Sling to the city (bw-hs8.13, §2): `dispatch-queued` first -- before {@link slingToCity} creates
+ * `C` -- so a crash between creating `C` and stamping `gas_city_bead` still leaves `U` matching
+ * {@link reconcileOrphanCityBeads}'s own precondition (a queued `U` with no pointer yet), the same
+ * ordering the Lite launcher uses for its own label write.
+ */
+export async function gasCitySling(id: string, agent: string, deps: GasCitySlingDeps): Promise<{ cId: string }> {
+  await deps.addLabel(id, LABEL_QUEUED);
+  const u = await deps.user.show(id);
+  return slingToCity(u, agent, deps);
+}
+
+export type GasCityStopResult = { stopped: true } | { stopped: false; reason: 'no-session'; message: string };
+
+/**
+ * Cancel (bw-hs8.13 AC3, §2's "soft cancel" row): resolves `U`'s current `C`, reads its session id
+ * off {@link META_CITY_SESSION_ID}, and runs {@link cancelCity}. `no-session` covers both "never
+ * slung to the city" (no {@link META_GAS_CITY_BEAD}) and "not claimed yet" (no session id on `C`).
+ */
+export async function gasCityCancel(u: Pick<Issue, 'metadata'>, deps: BridgeDeps): Promise<GasCityStopResult> {
+  const cId = metaString(u.metadata, META_GAS_CITY_BEAD);
+  if (cId === undefined) {
+    return { stopped: false, reason: 'no-session', message: 'No city work order to stop (never slung to the city)' };
+  }
+  const c = await deps.city.show(cId);
+  const sessionId = metaString(c.metadata, META_CITY_SESSION_ID);
+  if (sessionId === undefined) {
+    return { stopped: false, reason: 'no-session', message: `${cId} has no live session to stop` };
+  }
+  await cancelCity(sessionId, deps);
+  return { stopped: true };
+}
+
+/**
+ * Abandon (bw-hs8.13 AC3, §4's "`U` closed, deferred or set aside while `C` runs" row): a no-op when
+ * `U` has no `C`, or `C` is already closed -- nothing left to abandon. Otherwise runs
+ * {@link abandonCity}, whose own `sessionId` may be undefined for a `C` that was never claimed.
+ */
+export async function gasCityAbandon(u: Pick<Issue, 'metadata'>, deps: BridgeDeps): Promise<void> {
+  const cId = metaString(u.metadata, META_GAS_CITY_BEAD);
+  if (cId === undefined) {
+    return;
+  }
+  const c = await deps.city.show(cId);
+  if (c.status === 'closed') {
+    return;
+  }
+  await abandonCity(cId, metaString(c.metadata, META_CITY_SESSION_ID), deps);
 }

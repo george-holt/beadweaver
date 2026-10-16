@@ -104,6 +104,14 @@ export interface ActionsDeps {
   policyAcknowledged?: () => boolean;
   /** Record that the human agreed, so later launches skip the disclosure. */
   acknowledgePolicy?: () => void;
+  /**
+   * Gas City's abandon sequence (bw-hs8.13, docs/design/gas-city-bridge.md section 4, "`U` closed,
+   * deferred or set aside while `C` runs"): called after Set aside… closes or defers a bead that is
+   * gas-city-backed with a live `C`. Best effort -- never rejects and never blocks the human's own
+   * write to `U`, the canonical record; absent for a fixture exercising none of this, or when `id`
+   * is not gas-city-backed (the implementation decides that, not this call site).
+   */
+  cityAbandon?: (id: string) => Promise<void>;
 }
 
 /** A dispatch declined because the human did not agree to {@link policyDisclosure} when asked. */
@@ -441,6 +449,8 @@ export class DispatchActions {
     } else {
       await backend.defer(id, choice.until);
     }
+    // Gas City's abandon sequence (bw-hs8.13): best effort, and after U's own write, which is what matters here.
+    await this.deps.cityAbandon?.(id).catch(() => undefined);
     for (const label of labels) {
       await backend.removeLabel(id, label);
     }

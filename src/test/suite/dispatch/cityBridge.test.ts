@@ -6,12 +6,16 @@ import {
   BridgeDeps,
   cancelCity,
   CityWriter,
+  gasCityAbandon,
+  gasCityCancel,
+  gasCitySling,
   META_BW_ORIGIN,
   META_CITY_SESSION_ID,
   META_GAS_CITY_BEAD,
   META_WORK_OUTCOME,
   reconcileOrphanCityBeads,
   returnHandoff,
+  routeByBackend,
   shouldCopyHandoff,
   slingToCity,
   WORK_OUTCOME_ABANDONED,
@@ -281,5 +285,145 @@ suite('city bridge: orphan crash recovery', () => {
     assert.strictEqual(abandoned.status, 'closed');
     assert.strictEqual(abandoned.metadata?.[META_WORK_OUTCOME], WORK_OUTCOME_ABANDONED);
     assert.deepStrictEqual(session.calls, ['close sess-orphan']);
+  });
+});
+
+suite('routeByBackend: gasCity routes to the city, everything else keeps the existing (Lite) path (bw-hs8.13 AC1)', () => {
+  test('backend gasCity: calls city, never lite', async () => {
+    const calls: string[] = [];
+    const result = await routeByBackend('gasCity', {
+      lite: async () => {
+        calls.push('lite');
+        return 'lite-result';
+      },
+      city: async () => {
+        calls.push('city');
+        return 'city-result';
+      },
+    });
+    assert.deepStrictEqual(calls, ['city']);
+    assert.strictEqual(result, 'city-result');
+  });
+
+  test("backend lite: calls lite, never city -- Lite's own path is unchanged", async () => {
+    const calls: string[] = [];
+    const result = await routeByBackend('lite', {
+      lite: async () => {
+        calls.push('lite');
+        return 'lite-result';
+      },
+      city: async () => {
+        calls.push('city');
+        return 'city-result';
+      },
+    });
+    assert.deepStrictEqual(calls, ['lite']);
+    assert.strictEqual(result, 'lite-result');
+  });
+
+  test('an unrecognised backend string falls back to lite, same as readBackendSetting/beadBackend', async () => {
+    const calls: string[] = [];
+    await routeByBackend('something-else', {
+      lite: async () => calls.push('lite'),
+      city: async () => calls.push('city'),
+    });
+    assert.deepStrictEqual(calls, ['lite']);
+  });
+});
+
+suite('gasCitySling: dispatch-queued first, then slingToCity (bw-hs8.13 AC1/AC2)', () => {
+  test('addLabel(dispatch-queued) runs before slingToCity creates C and stamps U', async () => {
+    const city = new FakeCityWriter();
+    const user = new FakeIssueBackend();
+    const session = new FakeSessionController();
+    const u = userBead();
+    user.seed(u);
+    const calls: string[] = [];
+    const addLabel = async (id: string, label: string) => {
+      calls.push(`addLabel ${label}`);
+      await user.addLabel(id, label);
+    };
+
+    const { cId } = await gasCitySling(u.id, 'worker', { ...deps(city, user, session), addLabel });
+
+    assert.deepStrictEqual(calls, ['addLabel dispatch-queued']);
+    const uAfter = await user.show(u.id);
+    assert.ok((uAfter.labels ?? []).includes('dispatch-queued'));
+    assert.strictEqual(uAfter.metadata?.[META_GAS_CITY_BEAD], cId);
+  });
+});
+
+suite('gasCityCancel / gasCityAbandon: the cockpit-facing wrappers over cancelCity/abandonCity (bw-hs8.13 AC3)', () => {
+  test('gasCityCancel: U with a live C calls stop with its session id', async () => {
+    const city = new FakeCityWriter();
+    const session = new FakeSessionController();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    await city.setMetadata(c.id, META_CITY_SESSION_ID, 'sess-1');
+    const u = userBead({ metadata: { [META_GAS_CITY_BEAD]: c.id } });
+
+    const result = await gasCityCancel(u, { city, user: new FakeIssueBackend(), session });
+
+    assert.deepStrictEqual(result, { stopped: true });
+    assert.deepStrictEqual(session.calls, ['stop sess-1']);
+  });
+
+  test('gasCityCancel: U with no gas_city_bead refuses no-session, calls nothing', async () => {
+    const city = new FakeCityWriter();
+    const session = new FakeSessionController();
+    const u = userBead();
+
+    const result = await gasCityCancel(u, { city, user: new FakeIssueBackend(), session });
+
+    assert.deepStrictEqual(result, { stopped: false, reason: 'no-session', message: 'No city work order to stop (never slung to the city)' });
+    assert.deepStrictEqual(session.calls, []);
+  });
+
+  test('gasCityCancel: C not yet claimed (no session id) refuses no-session', async () => {
+    const city = new FakeCityWriter();
+    const session = new FakeSessionController();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    const u = userBead({ metadata: { [META_GAS_CITY_BEAD]: c.id } });
+
+    const result = await gasCityCancel(u, { city, user: new FakeIssueBackend(), session });
+
+    assert.strictEqual(result.stopped, false);
+    assert.deepStrictEqual(session.calls, []);
+  });
+
+  test('gasCityAbandon: U with a live, unclaimed C sets gc.work_outcome=abandoned and closes C, no session.close', async () => {
+    const city = new FakeCityWriter();
+    const session = new FakeSessionController();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    const u = userBead({ metadata: { [META_GAS_CITY_BEAD]: c.id } });
+
+    await gasCityAbandon(u, { city, user: new FakeIssueBackend(), session });
+
+    const after = await city.show(c.id);
+    assert.strictEqual(after.status, 'closed');
+    assert.strictEqual(after.metadata?.[META_WORK_OUTCOME], WORK_OUTCOME_ABANDONED);
+    assert.deepStrictEqual(session.calls, []);
+  });
+
+  test('gasCityAbandon: U with no gas_city_bead is a no-op', async () => {
+    const city = new FakeCityWriter();
+    const session = new FakeSessionController();
+    const u = userBead();
+
+    await gasCityAbandon(u, { city, user: new FakeIssueBackend(), session });
+
+    assert.deepStrictEqual(session.calls, []);
+  });
+
+  test('gasCityAbandon: C already closed is left alone (no second close, no session.close)', async () => {
+    const city = new FakeCityWriter();
+    const session = new FakeSessionController();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    await city.close(c.id, 'shipped');
+    const u = userBead({ metadata: { [META_GAS_CITY_BEAD]: c.id } });
+
+    await gasCityAbandon(u, { city, user: new FakeIssueBackend(), session });
+
+    assert.deepStrictEqual(session.calls, []);
+    assert.strictEqual((await city.show(c.id)).metadata?.[META_WORK_OUTCOME], undefined);
   });
 });

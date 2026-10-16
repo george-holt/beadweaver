@@ -400,6 +400,12 @@
           "default": "",
           "description": "That city's GC_HOME, as a path this machine can read directly (e.g. \\\\wsl.localhost\\Ubuntu\\home\\george\\gas-ci-1\\gc-home) -- where supervisor.toml lives. Read when beadweaver.backend is gasCity."
         },
+        "beadweaver.gasCity.agent": {
+          "type": "string",
+          "scope": "machine",
+          "default": "worker",
+          "description": "The gc sling target (agent, or rig/agent) a gasCity sling routes to, e.g. worker or a rig's bw-worker. Read when beadweaver.backend is gasCity."
+        },
         "beadweaver.lite.maxSessions": {
           "type": "integer",
           "default": 30,

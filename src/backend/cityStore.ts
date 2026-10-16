@@ -176,8 +176,16 @@ export class CityStore {
   }
 }
 
-/** Real runner: spawns `wsl.exe`. Rejects with the execFile error (code, stderr), same shape `execBd` rejects with. */
-export const execWsl: WslRunner = (args, cwd) =>
+/**
+ * Real runner: spawns `wsl.exe`. `cwd` (the signature `WslRunner` shares with `BdRunner`) is a WSL-side
+ * path -- never a valid Windows directory, confirmed against a real scratch city: `execFile` rejects
+ * with `ENOENT` the moment its own `cwd` option is set to one (Windows looks for that directory on
+ * Windows, finds nothing). `wsl.exe --cd <path>` (already in every caller's `args`) is what actually
+ * places the command inside the city; this runner's own process keeps Node's own cwd, which is
+ * irrelevant to where `-e` runs. Rejects with the execFile error (code, stderr), same shape `execBd`
+ * rejects with.
+ */
+export const execWsl: WslRunner = (args) =>
   new Promise((resolve, reject) => {
-    execFile('wsl.exe', args, { cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stderr, stdout })) : resolve({ stdout })));
+    execFile('wsl.exe', args, { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stderr, stdout })) : resolve({ stdout })));
   });

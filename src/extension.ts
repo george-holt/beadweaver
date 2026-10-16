@@ -16,12 +16,12 @@ import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, makeCapacityQueryOpener } from './dispatch/capacity';
 import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { Launcher } from './dispatch/launcher';
+import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { SessionEndChain } from './dispatch/sessionEndChain';
 import { askTimeoutSeconds, currentBackend, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
-import { META_DISPATCH_BACKEND } from './backend/backendSelection';
+import { beadBackend, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
 import { shippedPluginDir } from './dispatch/pluginDir';
@@ -46,8 +46,10 @@ import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
-import { BackendError, CreateIssueInput } from './backend/types';
-import { CityNotConfiguredError, cityConfigFromSettings, supervisorUrl } from './backend/cityStore';
+import { BackendError, CreateIssueInput, Issue } from './backend/types';
+import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, execWsl, supervisorUrl } from './backend/cityStore';
+import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
+import { BridgeDeps, gasCityAbandon, gasCityCancel, gasCitySling, routeByBackend } from './dispatch/cityBridge';
 import { BeadPanel } from './views/beadPanel';
 import { bindSessionShown } from './views/beadContext';
 import { DraftsPanel } from './views/draftsPanel';
@@ -565,8 +567,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   // bw-hs8.12: construction only -- builds this machine's Gas City config from beadweaver.gasCity.* in
-  // production code (not only in tests), logged once at activation so a misconfigured setting is visible
-  // without having to sling a bead. Launch/sling behaviour is unchanged here (bw-hs8.13/.17 wire that).
+  // production code (not only in tests). `gasCityConfig` below is the same construction, reused by
+  // sling/cancel/abandon (bw-hs8.13); this call is only the one-time activation log, so a misconfigured
+  // setting is visible without having to sling a bead.
   if (currentBackend((key) => vscode.workspace.getConfiguration('beadweaver').get(key)) === 'gasCity') {
     try {
       const config = cityConfigFromSettings((key) => vscode.workspace.getConfiguration('beadweaver').get(key));
@@ -579,9 +582,81 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
     }
   }
+  // bw-hs8.13: this machine's Gas City config, read fresh at each call (the setting can change without
+  // a restart); undefined, never thrown, when it is not configured -- every caller below turns that into
+  // its own refusal message rather than an exception.
+  const gasCityConfig = (): CityConfig | undefined => {
+    try {
+      return cityConfigFromSettings((key) => vscode.workspace.getConfiguration('beadweaver').get(key));
+    } catch (err) {
+      if (err instanceof CityNotConfiguredError) {
+        return undefined;
+      }
+      throw err;
+    }
+  };
+  // `gc sling`'s target (agent, or rig/agent); beadweaver.gasCity.agent, default 'worker' (gas-lifecycle.md's
+  // own demo target -- a rig-scoped agent like the Beadweaver pack's bw-worker needs 'rig/bw-worker' here).
+  const gasCityAgent = (): string => {
+    const raw = vscode.workspace.getConfiguration('beadweaver').get('gasCity.agent');
+    return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : 'worker';
+  };
+  const gasCityBridgeDeps = (config: CityConfig): BridgeDeps => ({
+    city: createGasCityWriter(config, execWsl),
+    user: {
+      show: (id) => requireRealBackend().show(id),
+      setMetadata: (id, key, value) => requireRealBackend().setMetadata(id, key, value),
+    },
+    session: createGasCitySessionController(config, cityNameOf(config)),
+  });
+  /**
+   * Sling to the city (bw-hs8.13): `not-ready` (no sling attempted) when the setting is missing;
+   * `store-unsafe` wraps whatever `gasCitySling`/`slingToCity` threw (a `BackendError` from the
+   * writer, or the read-back mismatch check). `routeByBackend` (below) is what actually decides
+   * whether a launch reaches this at all.
+   */
+  const gasCitySlingAction = async (id: string): Promise<LaunchResult> => {
+    const config = gasCityConfig();
+    if (!config) {
+      return { launched: false, reason: 'not-ready', message: 'Gas City is not configured: set beadweaver.gasCity.path and beadweaver.gasCity.gcHome first.' };
+    }
+    const backend = requireRealBackend();
+    try {
+      await gasCitySling(id, gasCityAgent(), { ...gasCityBridgeDeps(config), addLabel: (bid, label) => backend.addLabel(bid, label) });
+      return { launched: true };
+    } catch (err) {
+      return { launched: false, reason: 'store-unsafe', message: err instanceof Error ? err.message : String(err) };
+    }
+  };
+  /** Cancel on a city-backed bead (bw-hs8.13 AC3): `gasCityCancel` (cityBridge.ts) does the real work; this only supplies its deps. */
+  const gasCityStopAction = async (id: string, u: Issue): Promise<StopBeadResult> => {
+    const config = gasCityConfig();
+    if (!config) {
+      return { stopped: false, reason: 'no-session', message: `${id}'s Gas City is not configured` };
+    }
+    return gasCityCancel(u, gasCityBridgeDeps(config));
+  };
+  /**
+   * Abandon (bw-hs8.13, Set aside… call site in actions.ts): a no-op for a Lite bead (not
+   * gas-city-backed) -- `gasCityAbandon` itself covers "no C" and "C already closed".
+   */
+  const gasCityAbandonFor = async (id: string): Promise<void> => {
+    const config = gasCityConfig();
+    if (!config) {
+      return;
+    }
+    const u = await requireRealBackend().show(id);
+    if (beadBackend(u.metadata) !== 'gasCity') {
+      return;
+    }
+    await gasCityAbandon(u, gasCityBridgeDeps(config));
+  };
   const launcher: ActionsLauncher = {
     launch: async (id, ctx) => {
-      const result = await requireLauncher().launch(id, ctx);
+      const result = await routeByBackend(currentBackend((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), {
+        city: () => gasCitySlingAction(id),
+        lite: () => requireLauncher().launch(id, ctx),
+      });
       if (result.launched) {
         await stampLaunchBackend(id);
       }
@@ -592,7 +667,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     resume: (id, kind, text) => requireLauncher().resume(id, kind, text),
     connect: (id) => requireLauncher().connect(id),
     outputTarget: (id) => requireLauncher().outputTarget(id),
-    stop: (id) => requireLauncher().stop(id),
+    stop: async (id) => {
+      const u = await requireRealBackend().show(id);
+      return routeByBackend(beadBackend(u.metadata), {
+        city: () => gasCityStopAction(id, u),
+        lite: () => requireLauncher().stop(id),
+      });
+    },
   };
   // The wait queue (waitQueue.ts, bw-hjrn.3): starts the oldest dispatch-queued bead once a session slot frees.
   // Resolved per call like the merge queue's git, since the workspace folder can change after activation.
@@ -639,6 +720,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     listIssues: () => requireRealBackend().list(),
     policyAcknowledged: () => context.globalState.get<boolean>(DISPATCH_POLICY_ACK_KEY, false),
     acknowledgePolicy: () => void context.globalState.update(DISPATCH_POLICY_ACK_KEY, true),
+    cityAbandon: gasCityAbandonFor,
   });
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {

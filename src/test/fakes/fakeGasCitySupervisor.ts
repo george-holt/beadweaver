@@ -34,6 +34,7 @@ export class FakeGasCitySupervisor {
   private readonly sent = new Map<string, string[]>();
   private readonly responded = new Map<string, { request_id: string; action: string }[]>();
   private readonly stopped = new Set<string>();
+  private readonly closed = new Set<string>();
 
   seedSession(id: string, activeBead?: string): void {
     this.sessions.set(id, { id, activeBead });
@@ -59,6 +60,11 @@ export class FakeGasCitySupervisor {
     return this.stopped.has(sessionId);
   }
 
+  /** `POST .../session/{id}/close` (bw-hs8.13's `createGasCitySessionController`; not in the run-2 fixture this file otherwise records from -- its 200 `{"status":"ok"}` shape is docs/spikes/gas-integration-surfaces.md:153). */
+  wasClosed(sessionId: string): boolean {
+    return this.closed.has(sessionId);
+  }
+
   readonly fetch: GasCityFetch = async (input, init) => {
     const url = String(input);
     const method = (init?.method ?? 'GET').toUpperCase();
@@ -78,6 +84,17 @@ export class FakeGasCitySupervisor {
       this.sessions.delete(id);
       this.stopped.add(id);
       return json(200, { status: 'ok', id });
+    }
+
+    const close = /\/session\/([^/]+)\/close$/.exec(url);
+    if (method === 'POST' && close) {
+      const id = close[1];
+      if (!this.sessions.has(id)) {
+        return problem(404, 'not-found', `no such session ${id}`);
+      }
+      this.sessions.delete(id);
+      this.closed.add(id);
+      return json(200, { status: 'ok' });
     }
 
     const messages = /\/session\/([^/]+)\/messages$/.exec(url);
