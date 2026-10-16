@@ -182,5 +182,8 @@ export function createGasCitySessionController(config: CityConfig, cityName: str
     async close(sessionId: string): Promise<void> {
       assertOk(await gcFetch(fetchImpl, sessionUrl(config, cityName, sessionId, '/close'), 'POST'), `close session ${sessionId}`);
     },
+    async message(sessionId: string, text: string): Promise<void> {
+      assertOk(await gcFetch(fetchImpl, sessionUrl(config, cityName, sessionId, '/messages'), 'POST', { message: text }), `message session ${sessionId}`);
+    },
   };
 }

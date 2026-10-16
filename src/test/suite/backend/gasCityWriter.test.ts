@@ -169,4 +169,21 @@ suite('createGasCitySessionController: the supervisor stop/close routes cityBrid
 
     await assert.rejects(controller.stop('ci-no-such-session'), (e: BackendError) => e.kind === 'bad-output');
   });
+
+  test('message (bw-hs8.15): posts to .../session/{id}/messages with the text as the body\'s message field', async () => {
+    const supervisor = new FakeGasCitySupervisor();
+    supervisor.seedSession('ci-wisp-07pc8', 'ci-xdt');
+    const controller = createGasCitySessionController(config, 'city', supervisor.fetch);
+
+    await controller.message('ci-wisp-07pc8', 'hello from the cockpit');
+
+    assert.deepStrictEqual(supervisor.sentTo('ci-wisp-07pc8'), ['hello from the cockpit']);
+  });
+
+  test('messaging an unknown session rejects bad-output rather than silently succeeding', async () => {
+    const supervisor = new FakeGasCitySupervisor();
+    const controller = createGasCitySessionController(config, 'city', supervisor.fetch);
+
+    await assert.rejects(controller.message('ci-no-such-session', 'hi'), (e: BackendError) => e.kind === 'bad-output');
+  });
 });

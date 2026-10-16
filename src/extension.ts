@@ -16,7 +16,7 @@ import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, makeCapacityQueryOpener } from './dispatch/capacity';
 import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
+import { Launcher, LaunchResult, ResumeResult, StopBeadResult } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { SessionEndChain } from './dispatch/sessionEndChain';
 import { askTimeoutSeconds, currentBackend, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
@@ -29,7 +29,7 @@ import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permis
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
 import { transcriptPath } from './views/sessionOutput';
 import { AskFormPanel } from './views/askFormPanel';
-import { AskPrompter, AskUi } from './views/askPrompt';
+import { AskAnswerer, AskPrompter, AskUi } from './views/askPrompt';
 import { DispatchStore } from './dispatch/store';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
@@ -49,7 +49,7 @@ import { ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verif
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, execWsl, supervisorUrl } from './backend/cityStore';
 import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
-import { BridgeDeps, gasCityAbandon, gasCityCancel, gasCitySling, routeByBackend } from './dispatch/cityBridge';
+import { answerCityAsk, BridgeDeps, cityAskTargets, gasCityAbandon, gasCityCancel, GasCityAskPoller, gasCityMessage, gasCitySling, routeByBackend } from './dispatch/cityBridge';
 import { BeadPanel } from './views/beadPanel';
 import { bindSessionShown } from './views/beadContext';
 import { DraftsPanel } from './views/draftsPanel';
@@ -61,7 +61,7 @@ import { PlanningPanel } from './views/planningPanel';
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
-import { epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
+import { AskSource, epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { mergeConfirmText, reviewIfAwaitingMerge } from './views/mergeReview';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
@@ -286,6 +286,33 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const pipeOf = (session: string) => askPipe(session, process.platform, os.tmpdir());
   const broker = new PermissionBroker(pipeOf);
   context.subscriptions.push({ dispose: () => broker.dispose() });
+  // A gasCity-backed bead's pending interaction (bw-hs8.15 AC2): polled, not pushed like the Lite broker above --
+  // `pollCityAsks` (below, once `requireRealBackend`/`gasCityConfig` exist) drives it on a timer.
+  const cityAskPoller = new GasCityAskPoller();
+  /** Shaped to fit `AskPrompter`'s existing AskUserQuestion-form machinery (bw-kahf) unchanged: every Gas City
+   * interaction, approval or question alike, is framed as one question with its own options -- a faithful
+   * mapping (an approval already IS a question with options), not a repurposing of Lite's shell-prefix/session-grant
+   * semantics, which never fire here since `toolName` is never a shell tool. */
+  const cityAskToPendingAsk = (ask: ReturnType<GasCityAskPoller['pending']>[number]): PendingAsk => ({
+    beadId: ask.beadId,
+    sessionId: ask.sessionId,
+    toolUseId: ask.interaction.requestId,
+    toolName: 'AskUserQuestion',
+    input: { questions: [{ question: ask.interaction.prompt, options: ask.interaction.options.map((o) => ({ label: o.label })) }] },
+  });
+  // Needs You and the ask notifications see one list either way (bw-nqdy's "one interaction shape for both backends"); only
+  // `combinedAskAnswerer` (below) tells a Lite ask from a city one apart.
+  const combinedAsks: AskSource = {
+    pending: () => [...broker.pending(), ...cityAskPoller.pending().map(cityAskToPendingAsk)],
+    onDidChange: (cb) => {
+      const un1 = broker.onDidChange(cb);
+      const un2 = cityAskPoller.onDidChange(cb);
+      return () => {
+        un1();
+        un2();
+      };
+    },
+  };
   const askConfigOf = (session: string) => path.join(context.globalStorageUri.fsPath, 'ask', `${session}.json`);
   /**
    * The permission flags for a bead's session. With a session id (a background `claude -p`), its ask config is written
@@ -328,15 +355,50 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-wubr: a permission ask's choices and session prefixes in the same tab, not a pick list and an input box.
     permissionForm: (ask, offer) => AskFormPanel.showPermission(ask, offer),
   };
-  const asker = new AskPrompter(broker, askUi);
-  const unsubscribeAsks = broker.onDidChange(() => {
-    asker.sync(broker.pending());
-    AskFormPanel.closeGone(broker.pending());
+  /**
+   * `AskPrompter`'s single `answer` call, split by source (bw-hs8.15): a Lite ask is the real `broker`'s own
+   * all-or-nothing `answer`; a city one is picked out of `cityAskPoller` by the picked option's own label (the
+   * only shape a Gas City `respond` takes -- there is no free-text "deny", so a bare deny with no option picked
+   * returns `false`, same as an ask no longer pending, and `AskPrompter` says so). The actual `POST .../respond`
+   * runs in the background: `take` already removed it optimistically, and a failed respond is reported directly
+   * rather than through `AskPrompter`'s synchronous contract, which has no room for an async failure.
+   */
+  const combinedAskAnswerer: AskAnswerer = {
+    answer: (beadId, toolUseId, decision) => {
+      if (broker.answer(beadId, toolUseId, decision)) {
+        return true;
+      }
+      if (decision.behavior !== 'allow') {
+        return false;
+      }
+      const answers = (decision.updatedInput as { answers?: Record<string, string> } | undefined)?.answers;
+      const label = answers ? Object.values(answers)[0] : undefined;
+      if (label === undefined) {
+        return false;
+      }
+      const held = cityAskPoller.take(beadId, toolUseId);
+      if (!held) {
+        return false;
+      }
+      const config = gasCityConfig();
+      if (!config) {
+        return false;
+      }
+      void answerCityAsk(held, { action: label }, config, cityNameOf(config)).catch((err) => {
+        void vscode.window.showErrorMessage(`${beadId}: could not send the answer to Gas City: ${err instanceof Error ? err.message : String(err)}`);
+      });
+      return true;
+    },
+  };
+  const asker = new AskPrompter(combinedAskAnswerer, askUi);
+  const unsubscribeAsks = combinedAsks.onDidChange(() => {
+    asker.sync(combinedAsks.pending());
+    AskFormPanel.closeGone(combinedAsks.pending());
   });
   context.subscriptions.push({ dispose: unsubscribeAsks }, { dispose: () => AskFormPanel.disposeAll() });
   const pendingAsk = (a: unknown, b?: unknown): PendingAsk | undefined => {
     const ref = typeof a === 'string' ? { beadId: a, toolUseId: String(b) } : (a as { ask?: { beadId: string; toolUseId: string } } | undefined)?.ask;
-    return broker.pending().find((p) => p.beadId === ref?.beadId && p.toolUseId === ref?.toolUseId);
+    return combinedAsks.pending().find((p) => p.beadId === ref?.beadId && p.toolUseId === ref?.toolUseId);
   };
   const withAsk = (act: (ask: PendingAsk) => Promise<void>) => async (a?: unknown, b?: unknown) => {
     const ask = pendingAsk(a, b);
@@ -636,6 +698,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     return gasCityCancel(u, gasCityBridgeDeps(config));
   };
+  /** Nudge/answer on a city-backed bead (bw-hs8.15): `gasCityMessage` (cityBridge.ts) does the real work; this only supplies its deps. One path for both "nudge" (mid-session) and "answer" (resuming a needs-input bead), matching Gas City's own single messages endpoint for both. */
+  const gasCityResumeAction = async (u: Issue, text: string): Promise<ResumeResult> => {
+    const config = gasCityConfig();
+    if (!config) {
+      return { resumed: false, reason: 'no-session', message: `${u.id}'s Gas City is not configured` };
+    }
+    const r = await gasCityMessage(u, text, gasCityBridgeDeps(config));
+    return r.sent ? { resumed: true } : { resumed: false, reason: 'no-session', message: r.message };
+  };
   /**
    * Abandon (bw-hs8.13, Set aside… call site in actions.ts): a no-op for a Lite bead (not
    * gas-city-backed) -- `gasCityAbandon` itself covers "no C" and "C already closed".
@@ -664,7 +735,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
     relaunch: (id) => requireLauncher().relaunch(id),
     takeover: (id, opts) => requireLauncher().takeover(id, opts),
-    resume: (id, kind, text) => requireLauncher().resume(id, kind, text),
+    resume: async (id, kind, text) => {
+      const u = await requireRealBackend().show(id);
+      return routeByBackend(beadBackend(u.metadata), {
+        city: () => gasCityResumeAction(u, text),
+        lite: () => requireLauncher().resume(id, kind, text),
+      });
+    },
     connect: (id) => requireLauncher().connect(id),
     outputTarget: (id) => requireLauncher().outputTarget(id),
     stop: async (id) => {
@@ -675,6 +752,26 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       });
     },
   };
+  // Polls every held city bead's session for a pending interaction (bw-hs8.15 AC2): a timer, not a push,
+  // since the supervisor has no event stream the extension reads yet. Best-effort -- a down city or a bead
+  // read failing never throws out of the timer; `cityAskPoller.poll` itself already skips a single bad read.
+  const CITY_ASK_POLL_MS = 5000;
+  const pollCityAsks = async (): Promise<void> => {
+    const config = gasCityConfig();
+    if (!config) {
+      return;
+    }
+    let issues: Issue[];
+    try {
+      issues = await requireRealBackend().list();
+    } catch {
+      return;
+    }
+    await cityAskPoller.poll(cityAskTargets(issues), gasCityBridgeDeps(config), config, cityNameOf(config));
+  };
+  const cityAskTimer = setInterval(() => void pollCityAsks(), CITY_ASK_POLL_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(cityAskTimer) });
+  void pollCityAsks();
   // The wait queue (waitQueue.ts, bw-hjrn.3): starts the oldest dispatch-queued bead once a session slot frees.
   // Resolved per call like the merge queue's git, since the workspace folder can change after activation.
   const waitQueue = new WaitQueue({
@@ -823,7 +920,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   checkCollisions();
   const queueProvider = queueTree(store);
   const sessionsProvider = sessionsTree(store);
-  const needsYouProvider = new NeedsYouTreeProvider(store, broker);
+  const needsYouProvider = new NeedsYouTreeProvider(store, combinedAsks);
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
   const needsYouView = vscode.window.createTreeView(NEEDS_YOU_VIEW_ID, { treeDataProvider: needsYouProvider });
   const queueView = vscode.window.createTreeView(QUEUE_VIEW_ID, { treeDataProvider: queueProvider });

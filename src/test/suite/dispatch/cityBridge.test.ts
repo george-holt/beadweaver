@@ -1,13 +1,19 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
+import { CityConfig } from '../../../backend/cityStore';
+import { FakeGasCitySupervisor } from '../../fakes/fakeGasCitySupervisor';
 import {
   abandonCity,
+  answerCityAsk,
   applyOrphanDecisions,
   BridgeDeps,
   cancelCity,
   CityWriter,
+  cityAskTargets,
   gasCityAbandon,
   gasCityCancel,
+  GasCityAskPoller,
+  gasCityMessage,
   gasCitySling,
   META_BW_ORIGIN,
   META_CITY_SESSION_ID,
@@ -38,6 +44,9 @@ class FakeSessionController {
   }
   async close(sessionId: string): Promise<void> {
     this.calls.push(`close ${sessionId}`);
+  }
+  async message(sessionId: string, text: string): Promise<void> {
+    this.calls.push(`message ${sessionId} ${text}`);
   }
 }
 
@@ -425,5 +434,187 @@ suite('gasCityCancel / gasCityAbandon: the cockpit-facing wrappers over cancelCi
 
     assert.deepStrictEqual(session.calls, []);
     assert.strictEqual((await city.show(c.id)).metadata?.[META_WORK_OUTCOME], undefined);
+  });
+});
+
+suite('gasCityMessage: nudge/answer over the city session (bw-hs8.15 AC1)', () => {
+  test('U with a live C calls message with its session id and the text', async () => {
+    const city = new FakeCityWriter();
+    const session = new FakeSessionController();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    await city.setMetadata(c.id, META_CITY_SESSION_ID, 'sess-1');
+    const u = userBead({ metadata: { [META_GAS_CITY_BEAD]: c.id } });
+
+    const result = await gasCityMessage(u, 'please try the other test', { city, user: new FakeIssueBackend(), session });
+
+    assert.deepStrictEqual(result, { sent: true });
+    assert.deepStrictEqual(session.calls, ['message sess-1 please try the other test']);
+  });
+
+  test('U with no gas_city_bead refuses no-session, calls nothing', async () => {
+    const city = new FakeCityWriter();
+    const session = new FakeSessionController();
+    const u = userBead();
+
+    const result = await gasCityMessage(u, 'hi', { city, user: new FakeIssueBackend(), session });
+
+    assert.deepStrictEqual(result, { sent: false, reason: 'no-session', message: 'No city work order to nudge (never slung to the city)' });
+    assert.deepStrictEqual(session.calls, []);
+  });
+
+  test('C not yet claimed (no session id) refuses no-session, calls nothing', async () => {
+    const city = new FakeCityWriter();
+    const session = new FakeSessionController();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    const u = userBead({ metadata: { [META_GAS_CITY_BEAD]: c.id } });
+
+    const result = await gasCityMessage(u, 'hi', { city, user: new FakeIssueBackend(), session });
+
+    assert.strictEqual(result.sent, false);
+    assert.deepStrictEqual(session.calls, []);
+  });
+});
+
+suite('cityAskTargets: which held U beads to poll for a pending interaction (bw-hs8.15 AC2)', () => {
+  test('a not-closed bead with gas_city_bead is a target', () => {
+    const u = userBead({ status: 'open', metadata: { [META_GAS_CITY_BEAD]: 'ci-xdt' } });
+
+    assert.deepStrictEqual(cityAskTargets([u]), [{ beadId: u.id, cId: 'ci-xdt' }]);
+  });
+
+  test('a closed bead is never a target, even with gas_city_bead', () => {
+    const u = userBead({ status: 'closed', metadata: { [META_GAS_CITY_BEAD]: 'ci-xdt' } });
+
+    assert.deepStrictEqual(cityAskTargets([u]), []);
+  });
+
+  test('a bead with no gas_city_bead (never slung) is never a target', () => {
+    const u = userBead({ status: 'open' });
+
+    assert.deepStrictEqual(cityAskTargets([u]), []);
+  });
+});
+
+const cityConfig: CityConfig = { path: '/home/george/city', gcHome: '/home/george/city/.gc-home-does-not-exist' };
+
+suite('GasCityAskPoller: polling a live city session for a pending interaction (bw-hs8.15 AC2)', () => {
+  test('poll finds a pending interaction for a target whose C has a live session', async () => {
+    const city = new FakeCityWriter();
+    const supervisor = new FakeGasCitySupervisor();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    await city.setMetadata(c.id, META_CITY_SESSION_ID, 'sess-1');
+    supervisor.seedSession('sess-1');
+    supervisor.seedPending('sess-1', { request_id: 'req-1', kind: 'question', prompt: 'Which branch?', options: [{ label: 'main' }, { label: 'dev' }] });
+    const poller = new GasCityAskPoller();
+    let fired = 0;
+    poller.onDidChange(() => fired++);
+
+    await poller.poll([{ beadId: 'bw-abcd', cId: c.id }], { city }, cityConfig, 'city', supervisor.fetch);
+
+    assert.strictEqual(fired, 1);
+    assert.deepStrictEqual(poller.pending(), [
+      { beadId: 'bw-abcd', cId: c.id, sessionId: 'sess-1', interaction: { requestId: 'req-1', session: { beadId: 'bw-abcd', sessionId: 'sess-1' }, kind: 'question', prompt: 'Which branch?', options: [{ label: 'main' }, { label: 'dev' }] } },
+    ]);
+  });
+
+  test('a target whose C has no session id yet is skipped, not an error', async () => {
+    const city = new FakeCityWriter();
+    const supervisor = new FakeGasCitySupervisor();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    const poller = new GasCityAskPoller();
+
+    await poller.poll([{ beadId: 'bw-abcd', cId: c.id }], { city }, cityConfig, 'city', supervisor.fetch);
+
+    assert.deepStrictEqual(poller.pending(), []);
+  });
+
+  test('once the city has answered it (respond clears the fake\'s own pending), the next poll drops the held ask and fires once', async () => {
+    const city = new FakeCityWriter();
+    const supervisor = new FakeGasCitySupervisor();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    await city.setMetadata(c.id, META_CITY_SESSION_ID, 'sess-1');
+    supervisor.seedSession('sess-1');
+    supervisor.seedPending('sess-1', { request_id: 'req-1', kind: 'approval', prompt: 'run it?', options: [{ label: 'Allow' }, { label: 'Deny' }] });
+    const poller = new GasCityAskPoller();
+    await poller.poll([{ beadId: 'bw-abcd', cId: c.id }], { city }, cityConfig, 'city', supervisor.fetch);
+    assert.strictEqual(poller.pending().length, 1);
+    await answerCityAsk(poller.pending()[0], { action: 'Allow' }, cityConfig, 'city', supervisor.fetch);
+    assert.deepStrictEqual(supervisor.respondedWith('sess-1'), [{ request_id: 'req-1', action: 'Allow' }]);
+
+    let fired = 0;
+    poller.onDidChange(() => fired++);
+    await poller.poll([{ beadId: 'bw-abcd', cId: c.id }], { city }, cityConfig, 'city', supervisor.fetch);
+
+    assert.strictEqual(fired, 1);
+    assert.deepStrictEqual(poller.pending(), []);
+  });
+
+  test('a session with nothing ever pending never fires and never shows up in pending', async () => {
+    const city = new FakeCityWriter();
+    const supervisor = new FakeGasCitySupervisor();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    await city.setMetadata(c.id, META_CITY_SESSION_ID, 'sess-1');
+    supervisor.seedSession('sess-1'); // nothing seeded as pending
+    const poller = new GasCityAskPoller();
+    let fired = 0;
+    poller.onDidChange(() => fired++);
+
+    await poller.poll([{ beadId: 'bw-abcd', cId: c.id }], { city }, cityConfig, 'city', supervisor.fetch);
+
+    assert.strictEqual(fired, 0);
+    assert.deepStrictEqual(poller.pending(), []);
+  });
+
+  test('a bead no longer in the target list is dropped from pending', async () => {
+    const city = new FakeCityWriter();
+    const supervisor = new FakeGasCitySupervisor();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    await city.setMetadata(c.id, META_CITY_SESSION_ID, 'sess-1');
+    supervisor.seedSession('sess-1');
+    supervisor.seedPending('sess-1', { request_id: 'req-1', kind: 'question', prompt: 'q', options: [] });
+    const poller = new GasCityAskPoller();
+    await poller.poll([{ beadId: 'bw-abcd', cId: c.id }], { city }, cityConfig, 'city', supervisor.fetch);
+    assert.strictEqual(poller.pending().length, 1);
+
+    await poller.poll([], { city }, cityConfig, 'city', supervisor.fetch);
+
+    assert.deepStrictEqual(poller.pending(), []);
+  });
+
+  test('take removes a held ask only when requestId still matches, firing once; a stale or missing one returns undefined and fires nothing', async () => {
+    const city = new FakeCityWriter();
+    const supervisor = new FakeGasCitySupervisor();
+    const c = await city.create({ title: 'work order', issueType: 'task', priority: 2 });
+    await city.setMetadata(c.id, META_CITY_SESSION_ID, 'sess-1');
+    supervisor.seedSession('sess-1');
+    supervisor.seedPending('sess-1', { request_id: 'req-1', kind: 'question', prompt: 'q', options: [{ label: 'yes' }] });
+    const poller = new GasCityAskPoller();
+    await poller.poll([{ beadId: 'bw-abcd', cId: c.id }], { city }, cityConfig, 'city', supervisor.fetch);
+
+    assert.strictEqual(poller.take('bw-abcd', 'req-wrong'), undefined);
+    assert.strictEqual(poller.take('bw-nope', 'req-1'), undefined);
+    assert.strictEqual(poller.pending().length, 1);
+
+    let fired = 0;
+    poller.onDidChange(() => fired++);
+    const taken = poller.take('bw-abcd', 'req-1');
+
+    assert.strictEqual(taken?.sessionId, 'sess-1');
+    assert.strictEqual(fired, 1);
+    assert.deepStrictEqual(poller.pending(), []);
+    assert.strictEqual(poller.take('bw-abcd', 'req-1'), undefined);
+  });
+});
+
+suite('answerCityAsk: POST .../respond with the taken ask (bw-hs8.15 AC2)', () => {
+  test('sends the picked option label against the ask\'s own session and request id', async () => {
+    const supervisor = new FakeGasCitySupervisor();
+    supervisor.seedSession('sess-1');
+    supervisor.seedPending('sess-1', { request_id: 'req-1', kind: 'question', prompt: 'q', options: [{ label: 'yes' }, { label: 'no' }] });
+    const interaction = { requestId: 'req-1', session: { beadId: 'bw-abcd', sessionId: 'sess-1' }, kind: 'question' as const, prompt: 'q', options: [{ label: 'yes' }, { label: 'no' }] };
+
+    await answerCityAsk({ sessionId: 'sess-1', interaction }, { action: 'yes' }, cityConfig, 'city', supervisor.fetch);
+
+    assert.deepStrictEqual(supervisor.respondedWith('sess-1'), [{ request_id: 'req-1', action: 'yes' }]);
   });
 });

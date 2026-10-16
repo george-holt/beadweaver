@@ -8,7 +8,10 @@
  * (`CityStore`'s write side, the supervisor HTTP client).
  */
 
-import { BackendError, CreateIssueInput, Issue, IssueBackend } from '../backend/types';
+import { BackendError, CreateIssueInput, Interaction, InteractionResponse, Issue, IssueBackend } from '../backend/types';
+import { CityConfig } from '../backend/cityStore';
+import { GasCityFetch } from '../backend/gasCityClient';
+import { fetchPending, respond as respondToInteraction } from '../backend/gasCityInteraction';
 import { HANDOFF_KEYS, LABEL_QUEUED, META_HANDOFF_AT } from './conventions';
 
 /** On `U`: points at its current city work order. */
@@ -54,6 +57,8 @@ export interface SessionController {
   stop(sessionId: string): Promise<void>;
   /** Closes the session outright, the first step of the abandon sequence (§2, §4). */
   close(sessionId: string): Promise<void>;
+  /** `POST .../session/{id}/messages` (bw-hs8.15, §2's "answer / nudge" row): types `text` into the session, the same call for both a mid-session nudge and resuming a needs-input bead with an answer. */
+  message(sessionId: string, text: string): Promise<void>;
 }
 
 export interface BridgeDeps {
@@ -255,6 +260,29 @@ export async function gasCityCancel(u: Pick<Issue, 'metadata'>, deps: BridgeDeps
   return { stopped: true };
 }
 
+export type GasCityMessageResult = { sent: true } | { sent: false; reason: 'no-session'; message: string };
+
+/**
+ * Nudge/answer (bw-hs8.15, §2's "answer / nudge" row): resolves `U`'s current `C` and its live session
+ * the same way {@link gasCityCancel} does (`gc.session_id`), then types `text` into it. Confirmed against
+ * a real scratch city that this is the key the supervisor's `/messages` route needs -- a session's own
+ * `active_bead` field (what `backend/gasCitySessionControl.ts`'s class assumed) is never populated live.
+ * `no-session` covers the same two cases as `gasCityCancel`'s.
+ */
+export async function gasCityMessage(u: Pick<Issue, 'metadata'>, text: string, deps: BridgeDeps): Promise<GasCityMessageResult> {
+  const cId = metaString(u.metadata, META_GAS_CITY_BEAD);
+  if (cId === undefined) {
+    return { sent: false, reason: 'no-session', message: 'No city work order to nudge (never slung to the city)' };
+  }
+  const c = await deps.city.show(cId);
+  const sessionId = metaString(c.metadata, META_CITY_SESSION_ID);
+  if (sessionId === undefined) {
+    return { sent: false, reason: 'no-session', message: `${cId} has no live session to nudge` };
+  }
+  await deps.session.message(sessionId, text);
+  return { sent: true };
+}
+
 /**
  * Abandon (bw-hs8.13 AC3, §4's "`U` closed, deferred or set aside while `C` runs" row): a no-op when
  * `U` has no `C`, or `C` is already closed -- nothing left to abandon. Otherwise runs
@@ -270,4 +298,133 @@ export async function gasCityAbandon(u: Pick<Issue, 'metadata'>, deps: BridgeDep
     return;
   }
   await abandonCity(cId, metaString(c.metadata, META_CITY_SESSION_ID), deps);
+}
+
+/** One held `U` worth polling for a pending interaction (bw-hs8.15 AC2): its own id, and its current `C`'s. */
+export interface CityAskTarget {
+  beadId: string;
+  cId: string;
+}
+
+/**
+ * Which held `U`s to poll (bw-hs8.15 AC2): a not-closed bead with a {@link META_GAS_CITY_BEAD} pointer --
+ * the same precondition {@link gasCityCancel}/{@link gasCityMessage} check, not `dispatch_backend` (which
+ * may have changed since sling). Pure: the caller supplies the issue list it already has.
+ */
+export function cityAskTargets(issues: readonly Pick<Issue, 'id' | 'status' | 'metadata'>[]): CityAskTarget[] {
+  const out: CityAskTarget[] = [];
+  for (const u of issues) {
+    if (u.status === 'closed') {
+      continue;
+    }
+    const cId = metaString(u.metadata, META_GAS_CITY_BEAD);
+    if (cId !== undefined) {
+      out.push({ beadId: u.id, cId });
+    }
+  }
+  return out;
+}
+
+/** A held `U` with a pending interaction, and the live session it came from. */
+export interface PendingCityAsk extends CityAskTarget {
+  sessionId: string;
+  interaction: Interaction;
+}
+
+/**
+ * Polls every held `U`'s city session for a pending interaction (bw-hs8.15 AC2; gas-integration-surfaces.md's
+ * "Answer a pending prompt" row: `GET .../pending`, `POST .../respond`). Finds `C`'s live session the same
+ * way {@link gasCityCancel} does (`gc.session_id`, confirmed against a real scratch city), not via
+ * `backend/gasCitySessionControl.ts`'s `active_bead` matching (never populated live). A bead whose `C` has
+ * no session yet, or whose read fails, is skipped for that pass, not an error -- a slow or down city never
+ * throws out of {@link poll}.
+ */
+export class GasCityAskPoller {
+  private readonly held = new Map<string, PendingCityAsk>();
+  private readonly changed = new Set<() => void>();
+
+  /** Called whenever the set of pending asks changes. Returns an unsubscribe. */
+  onDidChange(cb: () => void): () => void {
+    this.changed.add(cb);
+    return () => this.changed.delete(cb);
+  }
+
+  pending(): PendingCityAsk[] {
+    return [...this.held.values()];
+  }
+
+  /** One poll pass over `targets`. */
+  async poll(targets: readonly CityAskTarget[], deps: Pick<BridgeDeps, 'city'>, config: CityConfig, cityName: string, fetchImpl: GasCityFetch = fetch): Promise<void> {
+    const live = new Set(targets.map((t) => t.beadId));
+    let changed = false;
+    for (const beadId of [...this.held.keys()]) {
+      if (!live.has(beadId)) {
+        this.held.delete(beadId);
+        changed = true;
+      }
+    }
+    for (const t of targets) {
+      let sessionId: string | undefined;
+      try {
+        const c = await deps.city.show(t.cId);
+        sessionId = metaString(c.metadata, META_CITY_SESSION_ID);
+      } catch {
+        sessionId = undefined;
+      }
+      if (sessionId === undefined) {
+        if (this.held.delete(t.beadId)) {
+          changed = true;
+        }
+        continue;
+      }
+      let interaction: Interaction | undefined;
+      try {
+        interaction = await fetchPending(config, cityName, t.beadId, sessionId, fetchImpl);
+      } catch {
+        interaction = undefined;
+      }
+      const existing = this.held.get(t.beadId);
+      if (!interaction) {
+        if (existing) {
+          this.held.delete(t.beadId);
+          changed = true;
+        }
+        continue;
+      }
+      if (existing?.interaction.requestId !== interaction.requestId || existing.sessionId !== sessionId) {
+        this.held.set(t.beadId, { beadId: t.beadId, cId: t.cId, sessionId, interaction });
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.fire();
+    }
+  }
+
+  /**
+   * Takes the held ask for `beadId` if `requestId` still matches it (bw-hs8.15): removes it and fires,
+   * `undefined` otherwise (already answered, or gone) -- the same all-or-nothing contract
+   * `PermissionBroker.answer` gives Lite's asks. The caller sends the actual `respond` call; this only
+   * guards against answering a stale or already-gone interaction twice.
+   */
+  take(beadId: string, requestId: string): PendingCityAsk | undefined {
+    const ask = this.held.get(beadId);
+    if (!ask || ask.interaction.requestId !== requestId) {
+      return undefined;
+    }
+    this.held.delete(beadId);
+    this.fire();
+    return ask;
+  }
+
+  private fire(): void {
+    for (const cb of [...this.changed]) {
+      cb();
+    }
+  }
+}
+
+/** Answers a held city ask (bw-hs8.15 AC2): `POST .../respond`. The caller (extension.ts) already took it off {@link GasCityAskPoller} via `take`. */
+export async function answerCityAsk(ask: Pick<PendingCityAsk, 'sessionId' | 'interaction'>, response: InteractionResponse, config: CityConfig, cityName: string, fetchImpl: GasCityFetch = fetch): Promise<void> {
+  await respondToInteraction(config, cityName, ask.sessionId, ask.interaction, response, fetchImpl);
 }
