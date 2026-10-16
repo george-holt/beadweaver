@@ -834,6 +834,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     setPriority: (id, priority) => requireRealBackend().setPriority(id, priority),
     appendNotes: (id, text) => requireRealBackend().appendNotes(id, text),
     setStatus: (id, status) => requireRealBackend().setStatus(id, status),
+    create: (input) => requireRealBackend().create(input),
   });
   const refresh = () => void source.refresh();
   // bw-cgns: dispatch's permission policy (git push/merge and bd close always refused; a fixed allowlist

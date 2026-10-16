@@ -9,6 +9,7 @@ import * as os from 'os';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
 import { answerQuestion, recordHumanNote, SEND_BACK_HEADING } from '../views/inboxAnswer';
 import {
+  customerValueFor,
   isDispatchLabel,
   LABEL_CLEANUP_PENDING,
   LABEL_FAILED,
@@ -24,13 +25,15 @@ import {
   META_DISPATCH_SESSION,
   META_FAILURE_REASON,
   META_REVIEW_APPROVAL,
+  META_REVIEW_REJECTION,
   unapprovedReviewCriteria,
   META_SESSION_ID,
   META_SLING,
   META_VERIFY,
 } from './conventions';
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from './launcher';
-import { reviewCriteriaOf } from './verify';
+import { createFollowUp } from './followUp';
+import { criteriaOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel } from './model/dispatch';
 import { epicSlingIds } from './epicSling';
@@ -49,7 +52,7 @@ export interface ActionsLauncher {
 /** Fresh reads: the read-back after a write must not come from a cached snapshot. */
 export type ActionsBackend = Pick<
   IssueBackend,
-  'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus' | 'defer' | 'close'
+  'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus' | 'defer' | 'close' | 'create'
 >;
 
 /** What the human decided in Set aside…: `later` (optionally until a date: ISO `YYYY-MM-DD` or `+Nd`) or `never` wanted, with a reason. */
@@ -124,6 +127,11 @@ export type HandBackResult =
   | { handedBack: true }
   | { handedBack: false; reason: 'not-taken-over' | 'not-dispatched' | 'no-worktree'; message: string };
 export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready'; message: string };
+/** Reject with reason… (bw-jmqz.5): reuses `ResumeResult` (its own `empty-text` refusal covers the required reason). */
+export type RejectResult = ResumeResult;
+export type AcceptAndDeferResult =
+  | { queued: true; followUpId: string }
+  | { queued: false; reason: 'reason-required' | 'no-criteria' | 'not-ready'; message: string };
 export type VerifyNowResult = { verified: true } | { verified: false; reason: 'not-running' | 'not-offered'; message: string };
 export type SetAsideResult =
   | { setAside: true; kind: 'later' | 'never' }
@@ -318,6 +326,104 @@ export class DispatchActions {
     }
     await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);
     return { queued: true };
+  }
+
+  /**
+   * Reject with reason… (the decision screen, bw-jmqz.5): records `review_rejection` (the bead's
+   * [review] criteria, the reason, who and when) before resuming the session, so a rejection is
+   * recorded, not only sent back (amends "One gate, two runners", bw-nqdy). An empty reason is
+   * refused before anything is written. Resuming is the same path as Send back…: the session's own
+   * `sendBack` resume, which only a `dispatch-needs-merge` bead offers.
+   */
+  async reject(id: string, reason: string): Promise<RejectResult> {
+    const { backend } = this.deps;
+    const prompted = this.promptedNow(id);
+    const trimmed = reason.trim();
+    if (trimmed === '') {
+      return { resumed: false, reason: 'empty-text', message: 'Reject needs a reason' };
+    }
+    const before = await backend.show(id);
+    const criteria = reviewCriteriaOf(before.acceptanceCriteria);
+    const by = this.deps.reviewer?.() ?? os.userInfo().username;
+    const at = new Date().toISOString();
+    await backend.setMetadata(id, META_REVIEW_REJECTION, JSON.stringify({ criteria, reason: trimmed, by, at }));
+    const stored = (await backend.show(id)).metadata?.[META_REVIEW_REJECTION];
+    let readBack: { reason?: unknown; by?: unknown; at?: unknown } = {};
+    try {
+      readBack = JSON.parse(String(stored));
+    } catch {
+      // falls through to the mismatch check below
+    }
+    if (readBack.reason !== trimmed || typeof readBack.by !== 'string' || typeof readBack.at !== 'string') {
+      throw new BackendError('bad-output', `${id} has no ${META_REVIEW_REJECTION} read back after Reject`);
+    }
+    const r = await this.deps.launcher.resume(id, 'sendBack', trimmed);
+    if (r.resumed) {
+      this.deps.refresh();
+      await recordHumanNote(this.deps.backend, id, SEND_BACK_HEADING, trimmed, 'instructions');
+      await this.stamp(id, 'reject', prompted);
+    }
+    return r;
+  }
+
+  /**
+   * Accept and defer… (the decision screen, bw-jmqz.5): the human marks one or more of the bead's
+   * [review] criteria unsatisfied rather than waiving them. One follow-up bead (`followUp.ts`) is
+   * created under the same epic, covering all of them; `review_approval` then lists every [review]
+   * criterion (Merge still approves them all) plus `deferred`, mapping each deferred criterion
+   * number to the new bead's id. Queuing for merge then follows the same add-before-remove,
+   * read-back-or-throw shape as `merge`. A reason is required; a bead with no matching [review]
+   * criterion to defer is refused before anything is written.
+   */
+  async acceptAndDefer(id: string, deferredCriteria: readonly number[], reason: string): Promise<AcceptAndDeferResult> {
+    const { backend } = this.deps;
+    const prompted = this.promptedNow(id);
+    const trimmed = reason.trim();
+    if (trimmed === '') {
+      return { queued: false, reason: 'reason-required', message: 'Accept and defer needs a reason' };
+    }
+    const before = await backend.show(id);
+    if (!(before.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
+      return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so nothing was deferred` };
+    }
+    const review = reviewCriteriaOf(before.acceptanceCriteria);
+    const deferred = [...new Set(deferredCriteria)].filter((n) => review.includes(n));
+    if (deferred.length === 0) {
+      return { queued: false, reason: 'no-criteria', message: `${id} has no [review] criteria marked unsatisfied to defer` };
+    }
+    const criteriaText = criteriaOf(before.acceptanceCriteria);
+    const epic = before.parent ? await backend.show(before.parent).catch(() => undefined) : undefined;
+    const follow = await createFollowUp(backend, {
+      beadId: id,
+      epicId: before.parent,
+      priority: before.priority,
+      customerValue: customerValueFor(before, epic),
+      reason: trimmed,
+      criteria: deferred.map((n) => ({ n, text: criteriaText[n - 1] ?? '' })),
+    });
+    const by = this.deps.reviewer?.() ?? os.userInfo().username;
+    const at = new Date().toISOString();
+    const deferredMap: Record<string, string> = {};
+    for (const n of deferred) {
+      deferredMap[String(n)] = follow.id;
+    }
+    await backend.setMetadata(id, META_REVIEW_APPROVAL, JSON.stringify({ criteria: review, by, at, deferred: deferredMap }));
+    const storedApproval = (await backend.show(id)).metadata?.[META_REVIEW_APPROVAL];
+    if (unapprovedReviewCriteria(review, storedApproval).length > 0) {
+      throw new BackendError(
+        'bad-output',
+        `${id} has no ${META_REVIEW_APPROVAL} covering its [review] criteria when read back after Accept and defer, so it was not queued`,
+      );
+    }
+    await backend.addLabel(id, LABEL_MERGING);
+    await backend.removeLabel(id, LABEL_NEEDS_MERGE);
+    this.deps.refresh();
+    const after = (await backend.show(id)).labels ?? [];
+    if (!after.includes(LABEL_MERGING) || after.includes(LABEL_NEEDS_MERGE)) {
+      throw new BackendError('bad-output', `${id} is not queued for merge when read back after Accept and defer`);
+    }
+    await this.stamp(id, 'accept-and-defer', prompted);
+    return { queued: true, followUpId: follow.id };
   }
 
   /** View output: the transcript to read for the bead's session; changes nothing. */

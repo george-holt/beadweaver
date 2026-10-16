@@ -145,7 +145,7 @@ export function verifyLogPathOf(raw: unknown): string | undefined {
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 
 /** Same rule as scripts/dispatch/handoff.js `criteriaOf`: non-blank lines, list markers stripped. */
-function criteriaOf(text: string | undefined): string[] {
+export function criteriaOf(text: string | undefined): string[] {
   return (text ?? '')
     .split(/\r?\n/)
     .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())

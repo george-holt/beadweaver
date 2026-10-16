@@ -67,6 +67,14 @@ export function customerValueOf(description: string | undefined): string | undef
   return value ? value : undefined;
 }
 
+/**
+ * The customer value shown on the decision screen (bw-jmqz.5): `issue`'s own `customerValueOf`,
+ * falling back to its epic's when the bead carries none itself.
+ */
+export function customerValueFor(issue: { description?: string }, epic?: { description?: string }): string | undefined {
+  return customerValueOf(issue.description) ?? (epic ? customerValueOf(epic.description) : undefined);
+}
+
 /** metadata key holding the footprint (a JSON array of path globs, see footprint.ts). */
 export const META_FOOTPRINT = 'footprint';
 
@@ -155,6 +163,15 @@ export function unapprovedReviewCriteria(required: readonly number[], raw: unkno
   const approved = new Set(approvedReviewCriteria(raw));
   return required.filter((n) => !approved.has(n));
 }
+
+/**
+ * metadata key holding the human's rejection of a bead at the decision screen (Reject with reason,
+ * bw-jmqz.5): a JSON string `{"criteria":[N...],"reason":"...","by":"...","at":"<iso>"}`, `criteria`
+ * being the bead's own [review] criteria numbers at the time of rejection. Recorded before the
+ * session is resumed with the reason, so a rejection is recorded, not only sent back; never read by
+ * the merge gate, which only ever sees a rejected bead back in its session, not `dispatch-needs-merge`.
+ */
+export const META_REVIEW_REJECTION = 'review_rejection';
 
 /** metadata key holding the sling record: when a launch happened, and its rank and score breakdown. */
 export const META_SLING = 'dispatch_sling';

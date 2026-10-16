@@ -561,6 +561,16 @@ them the right-click menu repeats the row's inline actions by `viewItem` (Sling 
 on Sessions and Needs you; Open Diff on a Needs-you merge row; Answer on a question) -- inline icons alone never
 appear in the right-click menu.
 
+**Why one screen at two points (bw-jmqz.5).** *Merge…*'s bead-panel-plus-modal and a Failed bead's menu verbs
+(*Retry*, *Send back…*, *Take over*, *Set aside…*) show the same facts -- customer value, demo media, checks, the
+bill, every criterion's evidence -- but a human reads them at two different moments of the same question, "is this
+bead's work actually done." One component (`decisionHtml.ts`/`decisionPanel.ts`) that renders both states, rather
+than a Ready-to-merge-only review panel plus a separate Failed-only verb set reading the same bead fields twice,
+keeps that question's evidence in one place as the states it covers grow (bw-jmqz.6's mid-work Scope ask opens the
+same screen). The two states still diverge on what can be *done* about the evidence -- only Ready to merge offers
+*Merge*, *Reject with reason…* and *Accept and defer*; only Failed offers the retry-or-escalate verbs -- so the
+actions section, not the evidence sections, is what tells them apart.
+
 ## 6. Concerns
 
 - **C1 — Built footprint enforcement must come out first.** Today the launcher refuses any bead

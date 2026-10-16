@@ -705,6 +705,36 @@ The key is the human's alone: the merge queue and the merge gate require it ([Me
 The queue picks up `dispatch-merging` (not `dispatch-queued`, which is "waiting for a session slot"). Both verbs refuse a bead
 that is no longer Ready to merge when clicked, so a stale menu cannot queue a bead that was sent back or already queued.
 
+### Decision screen (bw-jmqz.5) *(built as a module; not yet wired into `mergeReviewBead` or a Stuck command)*
+
+One panel ([src/views/decisionHtml.ts](../../src/views/decisionHtml.ts) renders, [src/views/decisionPanel.ts](../../src/views/decisionPanel.ts)
+owns the webview) meant to replace the bead-panel-plus-modal combo above at **Merge…**, and to show the same shape at **Stuck**
+(`dispatch-failed`): customer value (the bead's, then its epic's, `customerValueFor`), demo media (`demoMediaOf`) or the
+`[review]` criteria's own review pointers as text when there is none, the checks line (`checkSummary`) with every check named
+and a failing one's full detail, the bill (`billOf`), and every criterion with its `ac_evidence`, `[review]` ones first. A
+Ready-to-merge bead offers *Merge* (one confirm when no `[review]` criterion is ticked "unsatisfied" on the page), *Reject with
+reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed bead offers *Retry*, *Send back…*, *Take over* and
+*Set aside…*, never *Merge*.
+
+- **Reject with reason…** (`DispatchActions.reject`) records metadata `review_rejection` — `{"criteria":[N...],"reason":"...",
+  "by":"...","at":"<iso>"}`, the bead's own `[review]` criteria numbers at the time — **before** resuming the session with the
+  reason (the same `sendBack` resume kind as *Send back…*), so a rejection is recorded, not only sent back. An empty reason is
+  refused before anything is written.
+- **Accept and defer** (`DispatchActions.acceptAndDefer`) is for when the human marks one or more `[review]` criteria
+  unsatisfied rather than waiving them: one follow-up bead ([src/dispatch/followUp.ts](../../src/dispatch/followUp.ts)) is
+  created under the bead's own epic, carrying the epic's customer value (falling back to the bead's own) and "Deferred from
+  `<id>` at Merge: `<reason>`" plus the deferred criteria's text. `review_approval` then lists **every** `[review]` criterion
+  (Merge still approves them all) plus `deferred`, mapping each deferred criterion number to the new bead's id; the bead is
+  then queued exactly like *Merge*. A reason is required, and a bead with no matching `[review]` criterion to defer is refused,
+  writing nothing either way.
+
+This amends "One gate, two runners" (bw-nqdy): the decision screen shows every check result (a deterministic check failing
+still blocks *Merge* being offered at all — relaxing that is a lifecycle setting, not a screen change); *Accept and defer*
+moves a `[review]` criterion to a follow-up bead and never waives it; a rejection is recorded, not only sent back. *(That
+amendment's wording is the epic's to add to [docs/decisions.md](../decisions.md): a child bead records a candidate decision's
+text here, in its own spec page, rather than writing the log itself — see
+[.claude/kit/DECISIONS.md](../../.claude/kit/DECISIONS.md) "Who writes".)*
+
 ### Retry (bw-rdcs.5)
 
 A failed verify is stuck, but the system first sends the failure back to the session that did the work

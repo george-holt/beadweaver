@@ -582,6 +582,87 @@ suite('DispatchActions', () => {
     await assert.rejects(actions.merge('bw-m'), /read back/);
   });
 
+  test('Reject with an empty reason is refused and writes nothing (bw-jmqz.5)', async () => {
+    const { backend, launcher, actions } = make(bead('bw-m', READY));
+    const r = await actions.reject('bw-m', '   ');
+    assert.deepStrictEqual(r, { resumed: false, reason: 'empty-text', message: 'Reject needs a reason' });
+    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(launcher.calls, []);
+  });
+
+  test('Reject with a reason records review_rejection {criteria, reason, by, at}, read back, then resumes the session with it (bw-jmqz.5)', async () => {
+    const { launcher, backend, actions } = make(bead('bw-m', { ...READY, acceptanceCriteria: '1. it works\n2. [review] looks right' }));
+    const r = await actions.reject('bw-m', '  The badge is wrong  ');
+    assert.deepStrictEqual(r, { resumed: true });
+    assert.deepStrictEqual(launcher.calls, ['resume bw-m sendBack The badge is wrong']);
+    const rec = JSON.parse(String(backend.issue.metadata?.review_rejection));
+    assert.deepStrictEqual(rec.criteria, [2]);
+    assert.strictEqual(rec.reason, 'The badge is wrong');
+    assert.ok(typeof rec.by === 'string' && rec.by !== '');
+    assert.ok(!Number.isNaN(Date.parse(rec.at)));
+    assert.ok(/sent back/i.test(backend.issue.notes ?? '') && backend.issue.notes!.includes('The badge is wrong'));
+  });
+
+  test('a Reject whose review_rejection does not read back is an error, not a resume', async () => {
+    const { backend, launcher, actions } = make(bead('bw-m', READY));
+    backend.setMetadata = async () => void backend.writes.push('meta review_rejection');
+    await assert.rejects(actions.reject('bw-m', 'x'), /review_rejection/);
+    assert.deepStrictEqual(launcher.calls, []);
+  });
+
+  const REVIEW_READY = { ...READY, parent: 'bw-epic', acceptanceCriteria: '1. it works\n2. [review] looks right\n3. [review] reads well' };
+
+  test('Accept-and-defer with an empty reason is refused and writes nothing (bw-jmqz.5)', async () => {
+    const { backend, actions } = make(bead('bw-m', REVIEW_READY));
+    const r = await actions.acceptAndDefer('bw-m', [2], '   ');
+    assert.deepStrictEqual(r, { queued: false, reason: 'reason-required', message: 'Accept and defer needs a reason' });
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('Accept-and-defer with no [review] criteria marked unsatisfied is refused, writing nothing', async () => {
+    const { backend, actions } = make(bead('bw-m', REVIEW_READY));
+    const r = await actions.acceptAndDefer('bw-m', [], 'skip it');
+    assert.deepStrictEqual(r, { queued: false, reason: 'no-criteria', message: 'bw-m has no [review] criteria marked unsatisfied to defer' });
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('Accept-and-defer refuses a bead that is not Ready to merge, writing nothing', async () => {
+    const { backend, actions } = make(bead('bw-m', { ...REVIEW_READY, labels: ['dispatch-failed'] }));
+    const r = await actions.acceptAndDefer('bw-m', [2], 'skip it');
+    assert.deepStrictEqual(r, { queued: false, reason: 'not-ready', message: 'bw-m is not ready to merge (no dispatch-needs-merge label), so nothing was deferred' });
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test(
+    'Accept-and-defer creates a follow-up under the same epic, carrying the customer value and "Deferred from <id> at Merge: <reason>"; ' +
+      'review_approval lists all [review] criteria with the deferred map; the bead is queued (bw-jmqz.5)',
+    async () => {
+      const { backend, actions } = make(bead('bw-m', REVIEW_READY));
+      backend.seed(bead('bw-epic', { issueType: 'epic', description: 'Customer value: Faster merges.\n\nSome epic body.' }));
+      const r = await actions.acceptAndDefer('bw-m', [2], 'needs a second pass');
+      assert.ok(r.queued, JSON.stringify(r));
+      const followUpId = (r as { followUpId: string }).followUpId;
+      const follow = await backend.show(followUpId);
+      assert.strictEqual(follow.parent, 'bw-epic');
+      assert.ok(follow.description?.includes('Customer value: Faster merges.'));
+      assert.ok(follow.description?.includes('Deferred from bw-m at Merge: needs a second pass'));
+      const rec = JSON.parse(String(backend.issue.metadata?.review_approval));
+      assert.deepStrictEqual(rec.criteria, [2, 3]);
+      assert.deepStrictEqual(rec.deferred, { '2': followUpId });
+      assert.ok(typeof rec.by === 'string' && rec.by !== '');
+      assert.deepStrictEqual(backend.writes, ['meta review_approval', 'add dispatch-merging', 'remove dispatch-needs-merge']);
+      assert.deepStrictEqual(backend.issue.labels, ['dispatch-merging']);
+    },
+  );
+
+  test('a Accept-and-defer whose review_approval does not read back is an error before dispatch-merging', async () => {
+    const { backend, actions } = make(bead('bw-m', REVIEW_READY));
+    backend.seed(bead('bw-epic', { issueType: 'epic' }));
+    backend.setMetadata = async () => void backend.writes.push('meta review_approval');
+    await assert.rejects(actions.acceptAndDefer('bw-m', [2], 'x'), /review_approval/);
+    assert.ok(!backend.writes.includes('add dispatch-merging'));
+  });
+
   test('the defer date the prompt accepts is empty, an ISO date or +N<d|h|w>, nothing a shell could misread', () => {
     for (const ok of ['', '2026-11-01', '+7d', '+12h', '+2w']) {
       assert.ok(DEFER_UNTIL.test(ok), ok);
