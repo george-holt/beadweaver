@@ -820,6 +820,17 @@ machine that runs `npm run package` (today, always win32-x64 -- this project is 
 docs/decisions/archive/process.md's "Dev on Windows, city in WSL"). Mac and Linux installs still degrade to "No
 reading" until someone builds and tests the VSIX from that platform (tracked separately, not blocking here).
 
+**Why the meters still read through the Agent SDK, not the bare `claude` CLI (bw-wczf).** A spike checked every
+non-SDK route the installed `claude` CLI (2.1.301) offers for the same `five_hour`/`seven_day` utilization and
+reset times: no subcommand (`auth status`, `doctor`; `usage`/`status` don't exist), flag, or `--output-format`
+field carries it. A static, read-only scan of the installed CLI binary found the right field shapes are also
+built for the `statusLine` hook's JSON payload -- but only while a live interactive/background session is
+actually rendering a status line, which needs a running `claude` process just like today's probe and carries
+the same claude.ai-login-reuse exposure docs/decisions.md's bw-fmrd flagged for dispatched sessions (which that
+decision didn't itself cover, being scoped to a dispatched session's own `query()` loop, not this one-shot,
+prompt-less control request). See docs/decisions.md's "The capacity-meter SDK probe stays despite bw-fmrd's
+login-reuse concern" for the resulting call: keep the probe and the vendored SDK.
+
 ## 10. Seams (contracts at layer 1)
 
 - **Snapshot → model is pure and total.** `deriveDispatch(snapshot, prefs): DispatchModel`. No
