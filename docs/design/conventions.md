@@ -117,13 +117,21 @@ is resumable. If the id cannot be recorded, nothing starts.
 ## Session control: list, attach, stop, message (bw-smgt.4)
 
 *(Built: [backend/types.ts](../../src/backend/types.ts) `SessionControl`, implemented by
-[sessions.ts](../../src/dispatch/sessions.ts) `SessionRegistry`
-and, over Gas City's `/v0` API, [gasCitySessionControl.ts](../../src/backend/gasCitySessionControl.ts)
-`GasCitySessionControl` (bw-hs8.9).)* The mechanism underneath the
+[sessions.ts](../../src/dispatch/sessions.ts) `SessionRegistry` — Lite's own terminals and
+background processes, the only implementation today. A `GasCitySessionControl` was built
+(bw-hs8.9) keyed on a session's `active_bead`, but bw-hs8.18 found that field never appears on a
+real session (`GET /v0/city/<name>/sessions` returns `template`/`title`/`work_dir`/`state`/
+`activity` instead, with no back-reference to a bead) and deleted it as dead code with no
+production importer; the real link from a bead to its Gas City session is `C`'s own
+`gc.session_id` metadata, which [gasCityWriter.ts](../../src/backend/gasCityWriter.ts)
+`createGasCitySessionController` (session-id-keyed, a different, narrower interface covering only
+`stop`/`close`/`message`) and [cityBridge.ts](../../src/dispatch/cityBridge.ts) already use
+correctly.)* The mechanism underneath the
 ownership verbs below and the cockpit's *Attach*: four verbs on a bead's live session, in a shape
 every backend can offer regardless of how it runs sessions. Lite implements them with its own
-terminals and background processes; the Gas City backend offers the same four over its own
-session endpoints (`stop`, `messages` — [gas-city-bridge.md](gas-city-bridge.md#2-status-one-writer-per-field)).
+terminals and background processes; a Gas City `SessionControl` (bead-id-keyed `list`/`attach`,
+not just session-id-keyed `stop`/`message`) remains unbuilt — see
+[gas-city-bridge.md](gas-city-bridge.md#2-status-one-writer-per-field) for the routes it would need.
 Deliberately not part of `IssueBackend`: a session belongs to whichever backend is running it, not
 to the bead store.
 
@@ -137,17 +145,20 @@ to the bead store.
 `stop` and `message` are the mechanism: the human-facing *Stop* verb (bw-vbvr, below) is built on
 top of `stop`, same as *Attach* above is built on `attach`/`focus`.
 
-**Gas City's `attach` always refuses `not-attachable`.** Why: `stop` and `messages` are documented
-`/v0` routes (docs/spikes/gas-integration-surfaces.md section 1), but no bring-to-front route
-exists for a session there — a Gas City session is a WSL tmux pane the Windows cockpit has no way
-to bring to the front over HTTP today (same spike, section 5, never found one live either). So,
-only for this backend, `list`'s `attachable` flag (false for every session) governs `attach`
-alone, not `message` too: nudging a session ("equivalent to typing the message into the session's
-terminal", cli.md:4271-4272 via the same spike) is a plain HTTP call that works regardless of
-whether Windows can show that terminal. This is a deliberate divergence from Lite, where one flag
-governs both verbs — `GasCitySessionControl`'s own doc comment carries the full reasoning, and its
-tests write their own scenarios rather than reusing `sessionControl.contract.ts` unmodified for
-exactly this reason.
+**A Gas City `SessionControl`'s `attach` would always have to refuse `not-attachable`.** Why, for
+whoever builds one next: `stop` and `messages` are documented `/v0` routes
+(docs/spikes/gas-integration-surfaces.md section 1), but no bring-to-front route exists for a
+session there — a Gas City session is a WSL tmux pane the Windows cockpit has no way to bring to
+the front over HTTP today (same spike, section 5, never found one live either). So, only for this
+backend, `list`'s `attachable` flag (false for every session) would govern `attach` alone, not
+`message` too: nudging a session ("equivalent to typing the message into the session's terminal",
+cli.md:4271-4272 via the same spike) is a plain HTTP call that works regardless of whether Windows
+can show that terminal — a deliberate divergence from Lite, where one flag governs both verbs. A
+first attempt at this (`GasCitySessionControl`, bw-hs8.9) carried exactly this reasoning and wrote
+its own test scenarios rather than reusing `sessionControl.contract.ts` unmodified for the same
+reason, but keyed `list`/`attach` on a session's `active_bead`, a field bw-hs8.18 found never
+appears on a real session; it was deleted as dead code with no production importer rather than
+fixed, since nothing yet needs a bead-id-keyed Gas City `SessionControl` (see above).
 
 ## Ownership verbs: Take over, Stop, Hand back to system, Set aside… (bw-rdcs.9, bw-vbvr)
 

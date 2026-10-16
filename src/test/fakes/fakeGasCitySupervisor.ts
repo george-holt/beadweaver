@@ -23,11 +23,14 @@ function problem(status: number, code: string, detail: string): Response {
 
 /**
  * A stateful double for one Gas City supervisor's `/v0` session routes (bw-hs8.9), backing
- * `GasCitySessionControl` and the interaction round-trip in tests. The routes it answers and their
- * success bodies are the ones recorded live (docs/spikes/gas-integration-surfaces.md section 5, run
- * 2); `active_bead` on a session and a populated `pending.interaction` were never observed live
- * (that section's own "not exercised" / "not recorded" notes) and are reconstructed from the
- * documented shape -- see `gasCityInteraction.ts`'s doc comment for exactly which.
+ * `createGasCitySessionController` (gasCityWriter.ts) and the interaction round-trip in tests. The
+ * routes it answers and their success bodies are the ones recorded live
+ * (docs/spikes/gas-integration-surfaces.md section 5, run 2); `active_bead` on a session and a
+ * populated `pending.interaction` were never observed live (that section's own "not exercised" /
+ * "not recorded" notes) and are reconstructed from the documented shape -- see
+ * `gasCityInteraction.ts`'s doc comment for exactly which. (`active_bead` itself was later found to
+ * never appear on a real session at all -- bw-hs8.18 -- so `seedSession`'s `activeBead` param now
+ * backs only this file's own reconstructed-shape tests, not any production code path.)
  */
 export class FakeGasCitySupervisor {
   private readonly sessions = new Map<string, FakeSession>();

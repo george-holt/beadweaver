@@ -159,8 +159,9 @@ export function createGasCityWriter(config: CityConfig, run: WslRunner): CityWri
  * The production `SessionController` (cityBridge.ts): `POST .../session/{id}/stop` and
  * `.../session/{id}/close` on the city's supervisor, reusing `gasCityClient.ts`'s `gcFetch` (the
  * CSRF header, the `city-unreachable`/`bad-output` split) -- the session id is already known to the
- * caller (read off `C`'s own metadata), unlike `GasCitySessionControl` (`gasCitySessionControl.ts`),
- * which looks a session up by its active bead id instead and has no `close`.
+ * caller (read off `C`'s own metadata). A bead-id-keyed `GasCitySessionControl` was tried instead
+ * (bw-hs8.9) but deleted as dead code (bw-hs8.18): it looked a session up by its `active_bead`
+ * field, which never appears on a real session.
  */
 export function createGasCitySessionController(config: CityConfig, cityName: string, fetchImpl: GasCityFetch = fetch): SessionController {
   return {
