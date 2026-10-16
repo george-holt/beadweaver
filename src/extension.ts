@@ -47,6 +47,7 @@ import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
 import { BackendError, CreateIssueInput } from './backend/types';
+import { CityNotConfiguredError, cityConfigFromSettings, supervisorUrl } from './backend/cityStore';
 import { BeadPanel } from './views/beadPanel';
 import { bindSessionShown } from './views/beadContext';
 import { DraftsPanel } from './views/draftsPanel';
@@ -563,6 +564,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       await backend.setMetadata(id, META_DISPATCH_BACKEND, currentBackend((key) => vscode.workspace.getConfiguration('beadweaver').get(key))).catch(() => undefined);
     }
   };
+  // bw-hs8.12: construction only -- builds this machine's Gas City config from beadweaver.gasCity.* in
+  // production code (not only in tests), logged once at activation so a misconfigured setting is visible
+  // without having to sling a bead. Launch/sling behaviour is unchanged here (bw-hs8.13/.17 wire that).
+  if (currentBackend((key) => vscode.workspace.getConfiguration('beadweaver').get(key)) === 'gasCity') {
+    try {
+      const config = cityConfigFromSettings((key) => vscode.workspace.getConfiguration('beadweaver').get(key));
+      output.info(`Gas City configured: ${config.path} (supervisor ${supervisorUrl(config)})`);
+    } catch (err) {
+      if (err instanceof CityNotConfiguredError) {
+        output.info(err.message);
+      } else {
+        throw err;
+      }
+    }
+  }
   const launcher: ActionsLauncher = {
     launch: async (id, ctx) => {
       const result = await requireLauncher().launch(id, ctx);

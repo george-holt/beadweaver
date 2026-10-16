@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { CityConfig, CityStore, readSupervisorPort, supervisorUrl, WslRunner } from '../../../backend/cityStore';
+import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, readSupervisorPort, supervisorUrl, WslRunner } from '../../../backend/cityStore';
 import { BackendError } from '../../../backend/types';
 
 const rawIssue = {
@@ -75,6 +75,41 @@ suite('CityStore: status via an injectable fake runner (no real WSL needed)', ()
     const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };
     const store = new CityStore(config, fakeRunner('not json'));
     await assert.rejects(store.status(), (e: BackendError) => e.kind === 'bad-output');
+  });
+});
+
+suite('cityConfigFromSettings: CityConfig built from beadweaver.gasCity.* settings', () => {
+  function reader(values: Record<string, unknown>): (key: string) => unknown {
+    return (key) => values[key];
+  }
+
+  test('builds a CityConfig from the setting values, and its supervisor URL uses the fixture supervisor.toml port', () => {
+    const home = gcHome('[supervisor]\nport = 40455\n');
+    const config = cityConfigFromSettings(reader({ 'gasCity.path': '/home/george/gas-ci-1/city', 'gasCity.gcHome': home }));
+    assert.deepStrictEqual(config, { path: '/home/george/gas-ci-1/city', gcHome: home });
+    assert.strictEqual(supervisorUrl(config), 'http://127.0.0.1:40455');
+  });
+
+  test('both settings empty: throws CityNotConfiguredError naming beadweaver.gasCity.path', () => {
+    assert.throws(
+      () => cityConfigFromSettings(reader({})),
+      (e: Error) => e instanceof CityNotConfiguredError && e.message.includes('beadweaver.gasCity.path'),
+    );
+  });
+
+  test('path set but gcHome empty: throws CityNotConfiguredError naming beadweaver.gasCity.gcHome', () => {
+    assert.throws(
+      () => cityConfigFromSettings(reader({ 'gasCity.path': '/home/george/gas-ci-1/city', 'gasCity.gcHome': '   ' })),
+      (e: Error) => e instanceof CityNotConfiguredError && e.message.includes('beadweaver.gasCity.gcHome'),
+    );
+  });
+
+  test('gcHome points at a missing directory: throws CityNotConfiguredError naming beadweaver.gasCity.gcHome, not city-unreachable', () => {
+    const missing = path.join(os.tmpdir(), 'bw-no-such-gc-home-' + Date.now());
+    assert.throws(
+      () => cityConfigFromSettings(reader({ 'gasCity.path': '/home/george/gas-ci-1/city', 'gasCity.gcHome': missing })),
+      (e: Error) => e instanceof CityNotConfiguredError && e.message.includes('beadweaver.gasCity.gcHome') && e.message.includes(missing),
+    );
   });
 });
 

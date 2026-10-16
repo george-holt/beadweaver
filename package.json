@@ -388,6 +388,18 @@
           ],
           "description": "Which backend a bead slung from now on runs on. Read at each dispatch: a bead already running keeps the backend it started with (its own dispatch_backend), so switching here never moves running work."
         },
+        "beadweaver.gasCity.path": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "The Gas City directory this machine's wsl.exe --cd takes (e.g. /home/george/gas-ci-1/city). Read when beadweaver.backend is gasCity."
+        },
+        "beadweaver.gasCity.gcHome": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "That city's GC_HOME, as a path this machine can read directly (e.g. \\\\wsl.localhost\\Ubuntu\\home\\george\\gas-ci-1\\gc-home) -- where supervisor.toml lives. Read when beadweaver.backend is gasCity."
+        },
         "beadweaver.lite.maxSessions": {
           "type": "integer",
           "default": 30,

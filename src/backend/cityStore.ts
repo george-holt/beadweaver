@@ -40,6 +40,52 @@ export function supervisorUrl(config: CityConfig): string {
   return `http://127.0.0.1:${readSupervisorPort(config.gcHome)}`;
 }
 
+/**
+ * Thrown by `cityConfigFromSettings` when `beadweaver.gasCity.path`/`.gcHome` is empty or invalid --
+ * deliberately not a `BackendError`, and never `'city-unreachable'`: that kind means a configured city's
+ * `wsl.exe`/supervisor failed, which is a different problem from "nothing is configured yet" (bw-hs8.12).
+ */
+export class CityNotConfiguredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CityNotConfiguredError';
+  }
+}
+
+const nonBlank = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined);
+
+const isReadableDirectory = (p: string): boolean => {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * `CityConfig` from `beadweaver.gasCity.path` (the directory `wsl.exe --cd` takes) and
+ * `beadweaver.gasCity.gcHome` (that city's `GC_HOME`, as a path this machine can read directly, e.g. a
+ * `\\wsl.localhost\<distro>\...` UNC path) -- package.json's `contributes.configuration`. `read` takes the
+ * bare key under `beadweaver.` (`gasCity.path`, `gasCity.gcHome`), the same shape every other setting reader
+ * in this codebase uses. Either setting empty, or `gcHome` not a directory this machine can read, throws
+ * `CityNotConfiguredError` naming the exact setting to fix -- manual config only for now (bw-zhdd writes it
+ * automatically later).
+ */
+export function cityConfigFromSettings(read: (key: string) => unknown): CityConfig {
+  const cityPath = nonBlank(read('gasCity.path'));
+  if (!cityPath) {
+    throw new CityNotConfiguredError('Gas City is not configured: set beadweaver.gasCity.path to the city directory (the path wsl.exe --cd takes).');
+  }
+  const gcHome = nonBlank(read('gasCity.gcHome'));
+  if (!gcHome) {
+    throw new CityNotConfiguredError("Gas City is not configured: set beadweaver.gasCity.gcHome to that city's GC_HOME.");
+  }
+  if (!isReadableDirectory(gcHome)) {
+    throw new CityNotConfiguredError(`Gas City is not configured: beadweaver.gasCity.gcHome (${gcHome}) is not a directory this machine can read.`);
+  }
+  return { path: cityPath, gcHome };
+}
+
 /** Mirrors `BdRunner` (bdBackend.ts), but for `wsl.exe --cd <city> -e gc bd ...` rather than a local `bd`. */
 export type WslRunner = (args: string[], cwd: string) => Promise<{ stdout: string }>;
 
