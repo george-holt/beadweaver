@@ -551,6 +551,19 @@ keeps meaning "just the demo app" for the automated runs, which build a fresh wo
 kit into it themselves (scenarios K1-K3) — unaffected either way. A workspace that never had the kit stays kit-free. Test:
 `node --test scripts/seed-bw-demo.test.js`.
 
+### bw-demo's merge gate is wired by hand, not by the kit installer (bw-rdcs.22)
+
+`bw-demo`'s project Claude settings have, in addition to the kit's six guard hooks above, a
+`PreToolUse` hook group invoking this checkout's `scripts/dispatch/merge-gate.js` by absolute
+path, plus `BW_QUEUE_ONLY=1` in `env` — mirroring beadweaver's own `.claude/settings.json` so
+`bw-demo` actually denies `bd-merge.js`/`git push` of main the way beadweaver itself does. This
+is a one-off manual edit, not something `scripts/kit/install.js` does (`merge-gate.js` lives only
+in this repo's `scripts/dispatch/`, outside the kit's `settings-fragment.json`), so unlike the kit
+hooks it does **not** survive a reseed or a reinstall of the kit — `seed-bw-demo.js` only restores
+the kit's own fragment. If `bw-demo`'s merge-gate group or `BW_QUEUE_ONLY` are missing (e.g. after
+a reset to `seed-baseline`), re-add them by hand per bw-rdcs.22's handoff, pointing at this stable
+checkout's `scripts/dispatch/merge-gate.js` (not an ephemeral bead worktree, which gets removed).
+
 ### Parallel runs: a fresh workspace per run (bw-evtx)
 
 Automated runs do **not** use `~/source/bw-demo`. Each builds its own (`scripts/demo-workspace.js`,
