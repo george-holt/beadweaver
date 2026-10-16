@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, readSupervisorPort, supervisorUrl, WslRunner } from '../../../backend/cityStore';
+import { CityConfig, CityNotConfiguredError, binDirOf, cityConfigFromSettings, CityStore, readSupervisorPort, supervisorUrl, wslArgs, WslRunner } from '../../../backend/cityStore';
 import { BackendError } from '../../../backend/types';
 
 const rawIssue = {
@@ -58,13 +58,39 @@ suite('CityStore: supervisor port from the city\'s own config', () => {
   });
 });
 
+suite('wslArgs: wraps a city command so gc is found without being on wsl.exe -e\'s bare PATH (bw-fxdj)', () => {
+  test('binDirOf swaps the city path\'s last segment for bin, the sibling scripts/gas/setup-city.sh installs into', () => {
+    assert.strictEqual(binDirOf({ path: '/home/george/gas-ci-1/city', gcHome: '/irrelevant' }), '/home/george/gas-ci-1/bin');
+  });
+
+  test('wraps the real command in a bash -c PATH-exporting script, passing the bin dir, city path and command as argv -- never interpolated', () => {
+    const config: CityConfig = { path: '/home/george/gas-ci-1/city', gcHome: '/irrelevant' };
+    const args = wslArgs(config, ['gc', 'bd', 'list', '--json']);
+    assert.deepStrictEqual(args, [
+      '--cd',
+      '/home/george/gas-ci-1/city',
+      '-e',
+      'bash',
+      '-c',
+      'export PATH="$1:$HOME/.local/bin:$PATH"; cd "$2" || exit 1; shift 2; exec "$@"',
+      'bash',
+      '/home/george/gas-ci-1/bin',
+      '/home/george/gas-ci-1/city',
+      'gc',
+      'bd',
+      'list',
+      '--json',
+    ]);
+  });
+});
+
 suite('CityStore: status via an injectable fake runner (no real WSL needed)', () => {
-  test('status() runs gc bd list --json inside the city via wsl.exe --cd, and parses the issues', async () => {
+  test('status() runs gc bd list --json inside the city via wsl.exe --cd, wrapped so gc is found on PATH (bw-fxdj), and parses the issues', async () => {
     const calls: string[][] = [];
     const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };
     const store = new CityStore(config, fakeRunner(JSON.stringify([rawIssue]), calls));
     const issues = await store.status();
-    assert.deepStrictEqual(calls[0], ['--cd', '/home/george/city1', '-e', 'gc', 'bd', 'list', '--json']);
+    assert.deepStrictEqual(calls[0], wslArgs(config, ['gc', 'bd', 'list', '--json']));
     assert.strictEqual(issues.length, 1);
     assert.strictEqual(issues[0].id, 'ci-1');
     assert.strictEqual(issues[0].status, 'in_progress');

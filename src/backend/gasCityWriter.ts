@@ -8,8 +8,9 @@
  *   never sources `.bashrc`/`.profile` -- `gc` is not on that bare `PATH` (confirmed: `-e gc bd
  *   list --json` fails `ENOENT`-equivalent, exit 127). `scripts/gas/land-hello.sh` works around
  *   this the same way every scratch-city script does: `export PATH="<city>/../bin:...")` by hand.
- *   {@link wslArgs} does the same, through a fixed, argument-free `bash -c` script whose own
- *   `$1`/`$2`/`$@` are the bin directory, the city path and the real command -- never string
+ *   `wslArgs` (cityStore.ts, shared with its own `status()` since bw-fxdj, which hit the identical
+ *   problem on the read side) does the same, through a fixed, argument-free `bash -c` script whose
+ *   own `$1`/`$2`/`$@` are the bin directory, the city path and the real command -- never string
  *   interpolation, so a title or description can hold any character without shell-quoting it.
  * - `gc bd show`/`gc bd list --json` sometimes (not always; not reproduced on every call) print one
  *   non-JSON line first ("gc bd: answering from the city store") on the same stream as the JSON.
@@ -22,7 +23,7 @@
  */
 
 import { BackendError, CreateIssueInput, Issue } from './types';
-import { CityConfig } from './cityStore';
+import { CityConfig, wslArgs } from './cityStore';
 import { assertOk, gcFetch, GasCityFetch, sessionUrl } from './gasCityClient';
 import { CityWriter, SessionController } from '../dispatch/cityBridge';
 import { extractJson } from './cityJson';
@@ -62,23 +63,6 @@ function toIssue(raw: RawCityIssue): Issue {
 export function cityNameOf(config: CityConfig): string {
   const parts = config.path.split('/').filter((p) => p !== '');
   return parts[parts.length - 1] ?? config.path;
-}
-
-/** `scripts/gas/setup-city.sh`'s own layout: the pinned `gc`/`bd`/`dolt`/`jq` binaries live in `bin/`, next to (not inside) the city directory. */
-function binDirOf(config: CityConfig): string {
-  const parts = config.path.split('/');
-  parts[parts.length - 1] = 'bin';
-  return parts.join('/');
-}
-
-/**
- * `$1` is the bin directory, `$2` the city path, everything after is the real command -- all passed
- * as separate `execFile` arguments, never interpolated into this fixed script string.
- */
-const PATH_WRAPPER_SCRIPT = 'export PATH="$1:$HOME/.local/bin:$PATH"; cd "$2" || exit 1; shift 2; exec "$@"';
-
-function wslArgs(config: CityConfig, command: readonly string[]): string[] {
-  return ['--cd', config.path, '-e', 'bash', '-c', PATH_WRAPPER_SCRIPT, 'bash', binDirOf(config), config.path, ...command];
 }
 
 function cityUnreachable(err: unknown): BackendError {

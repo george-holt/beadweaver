@@ -90,6 +90,32 @@ export function cityConfigFromSettings(read: (key: string) => unknown): CityConf
 /** Mirrors `BdRunner` (bdBackend.ts), but for `wsl.exe --cd <city> -e gc bd ...` rather than a local `bd`. */
 export type WslRunner = (args: string[], cwd: string) => Promise<{ stdout: string }>;
 
+/** `scripts/gas/setup-city.sh`'s own layout: the pinned `gc`/`bd`/`dolt`/`jq` binaries live in `bin/`, next to (not inside) the city directory. */
+export function binDirOf(config: CityConfig): string {
+  const parts = config.path.split('/');
+  parts[parts.length - 1] = 'bin';
+  return parts.join('/');
+}
+
+/** `$1` is the bin directory, `$2` the city path, everything after is the real command -- all passed as separate `execFile` arguments, never interpolated into this fixed script string. */
+const PATH_WRAPPER_SCRIPT = 'export PATH="$1:$HOME/.local/bin:$PATH"; cd "$2" || exit 1; shift 2; exec "$@"';
+
+/**
+ * `wsl.exe --cd <city> -e <program> ...` execs `<program>` directly with no login shell, so it never
+ * sources `.bashrc`/`.profile` -- `gc` is not on that bare `PATH` (confirmed against a real scratch
+ * city, bw-fxdj: `-e gc bd list --json` fails `execvpe(gc) failed: No such file or directory`, and a
+ * login shell -- `-e bash -lc 'gc ...'` -- fails the same way, since `setup-city.sh` never writes to
+ * `.bashrc`/`.profile`, only to its own `env.sh`). Picked over sourcing that `env.sh`: this needs no
+ * Windows-to-WSL path translation for a second file, and is already proven against a real city on the
+ * write side (`gasCityWriter.ts`, bw-hs8.13), which hit and fixed the identical problem first. Wraps
+ * `command` in a fixed, argument-free `bash -c` script whose own positional params are the bin
+ * directory, the city path, and the real command -- never string interpolation, so a title or
+ * description can hold any character without shell-quoting it.
+ */
+export function wslArgs(config: CityConfig, command: readonly string[]): string[] {
+  return ['--cd', config.path, '-e', 'bash', '-c', PATH_WRAPPER_SCRIPT, 'bash', binDirOf(config), config.path, ...command];
+}
+
 /** `gc bd ... --json`'s shape: the same fields `bd`'s own `--json` emits (gc wraps bd untouched). */
 interface RawCityIssue {
   id: string;
@@ -164,7 +190,8 @@ export class CityStore {
   }
 
   /**
-   * `gc bd list --json` run inside the city via `wsl.exe`. A `wsl.exe` or city-side `gc`/`bd`
+   * `gc bd list --json` run inside the city via `wsl.exe`, through {@link wslArgs} so `gc` is found
+   * without being on the bare `wsl.exe -e` `PATH` (bw-fxdj). A `wsl.exe` or city-side `gc`/`bd`
    * failure is `BackendError('city-unreachable', ...)` -- distinct from `unreachable`
    * (storageProfile.ts's `classifyBdFailure`, which is specific to a Dolt server's own stderr), so
    * the UI can say "WSL is off" rather than "the Dolt server is down" (gas-city-bridge.md section 5
@@ -175,7 +202,7 @@ export class CityStore {
   async status(): Promise<Issue[]> {
     let stdout: string;
     try {
-      ({ stdout } = await this.run(['--cd', this.config.path, '-e', 'gc', 'bd', 'list', '--json'], this.config.path));
+      ({ stdout } = await this.run(wslArgs(this.config, ['gc', 'bd', 'list', '--json']), this.config.path));
     } catch (err) {
       throw this.cityUnreachable(err);
     }

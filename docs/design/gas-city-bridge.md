@@ -152,6 +152,14 @@ What the Gas City backend must add (**design**; none exists):
    ([bw-ddnm](../decisions/archive/process.md#scratch-cities-run-their-own-supervisor-not-the-machines-gascity-supervisor-unit-2026-10-10-bw-ddnm)).
    The bridge therefore cannot hardcode 8372 for an arbitrary city — it must read the port the target city was actually
    set up with.
+   `wsl.exe --cd <city> -e gc ...` execs `gc` directly with no login shell, so it is never on that bare `PATH`
+   (confirmed against a real scratch city, bw-fxdj): `gc`/`bd`/`dolt`/`jq` live only in
+   `scripts/gas/setup-city.sh`'s own `<target>/bin`, next to (not inside) the city directory, and a login shell
+   (`-e bash -lc 'gc ...'`) fails the same way, since that script never writes to `.bashrc`/`.profile`, only to its own
+   `env.sh`. Both the read side (`CityStore.status()`) and the write side (`gasCityWriter.ts`, bw-hs8.13, which hit this
+   first) go through the same `wslArgs` helper (`cityStore.ts`): a fixed, argument-free `bash -c` script that puts the
+   city's own `bin/` on `PATH` before `cd`-ing into the city and exec-ing the real command, with the bin directory, city
+   path and command passed as separate argv entries, never string-interpolated.
 2. **Join at the model, not in the views.** The dispatch model takes `U` beads plus `C` beads (those with `bw_origin`) and
    exposes city facts as fields on the `U` row (session id, activity, claimed-at, outcome). Views keep seeing `bw-` ids only.
 3. **Two read times.** Each store's read carries its own timestamp; the join tolerates skew (a `C` newer than its `U` is
