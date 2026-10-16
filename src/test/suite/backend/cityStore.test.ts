@@ -76,6 +76,28 @@ suite('CityStore: status via an injectable fake runner (no real WSL needed)', ()
     const store = new CityStore(config, fakeRunner('not json'));
     await assert.rejects(store.status(), (e: BackendError) => e.kind === 'bad-output');
   });
+
+  test('status() skips a stray non-JSON line before the JSON (gc bd list --json, bw-pfyt)', async () => {
+    const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };
+    const stdout = 'gc bd: answering from the city store\n' + JSON.stringify([rawIssue]);
+    const store = new CityStore(config, fakeRunner(stdout));
+    const issues = await store.status();
+    assert.strictEqual(issues.length, 1);
+    assert.strictEqual(issues[0].id, 'ci-1');
+  });
+
+  test('status() parses an empty-array answer with no stray line', async () => {
+    const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };
+    const store = new CityStore(config, fakeRunner('[]'));
+    assert.deepStrictEqual(await store.status(), []);
+  });
+
+  test('status() rejects with bad-output when the stray line is followed by invalid JSON', async () => {
+    const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };
+    const stdout = 'gc bd: answering from the city store\n[not valid json';
+    const store = new CityStore(config, fakeRunner(stdout));
+    await assert.rejects(store.status(), (e: BackendError) => e.kind === 'bad-output');
+  });
 });
 
 suite('cityConfigFromSettings: CityConfig built from beadweaver.gasCity.* settings', () => {

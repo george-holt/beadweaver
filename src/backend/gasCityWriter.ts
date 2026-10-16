@@ -25,6 +25,7 @@ import { BackendError, CreateIssueInput, Issue } from './types';
 import { CityConfig } from './cityStore';
 import { assertOk, gcFetch, GasCityFetch, sessionUrl } from './gasCityClient';
 import { CityWriter, SessionController } from '../dispatch/cityBridge';
+import { extractJson } from './cityJson';
 
 /** Mirrors `WslRunner` (cityStore.ts): kept separate so this file never has to import a concrete runner. */
 export type WslRunner = (args: string[], cwd: string) => Promise<{ stdout: string }>;
@@ -83,19 +84,6 @@ function wslArgs(config: CityConfig, command: readonly string[]): string[] {
 function cityUnreachable(err: unknown): BackendError {
   const e = err as { message?: string; stderr?: string };
   return new BackendError('city-unreachable', `City unreachable (wsl.exe or its supervisor failed): ${e.stderr || e.message || String(err)}`);
-}
-
-/** Skips to the first `[`/`{`: `gc bd show`/`list --json` sometimes print one non-JSON line before the JSON (see file comment). */
-function extractJson(stdout: string, what: string): unknown {
-  const start = stdout.search(/[[{]/);
-  if (start === -1) {
-    throw new BackendError('bad-output', `${what} did not emit JSON`);
-  }
-  try {
-    return JSON.parse(stdout.slice(start));
-  } catch {
-    throw new BackendError('bad-output', `${what} did not emit valid JSON`);
-  }
 }
 
 /** `gc bd create --json` answers with the bare issue; `update`/`close`/`show --json` with a one-element array of it. */

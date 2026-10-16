@@ -2,6 +2,7 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { BackendError, Dependency, Issue } from './types';
+import { extractJson } from './cityJson';
 
 /**
  * A Gas City's own supervisor port, before anything is read: the *machine's* default
@@ -167,7 +168,9 @@ export class CityStore {
    * failure is `BackendError('city-unreachable', ...)` -- distinct from `unreachable`
    * (storageProfile.ts's `classifyBdFailure`, which is specific to a Dolt server's own stderr), so
    * the UI can say "WSL is off" rather than "the Dolt server is down" (gas-city-bridge.md section 5
-   * item 4).
+   * item 4). `gc bd list --json` sometimes prints one non-JSON line before the JSON (bw-pfyt);
+   * `extractJson` (shared with `gasCityWriter.ts`) skips to the first `[`/`{` rather than assuming
+   * stdout is pure JSON.
    */
   async status(): Promise<Issue[]> {
     let stdout: string;
@@ -176,12 +179,7 @@ export class CityStore {
     } catch (err) {
       throw this.cityUnreachable(err);
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(stdout);
-    } catch {
-      throw new BackendError('bad-output', 'gc bd list did not emit JSON');
-    }
+    const parsed = extractJson(stdout, 'gc bd list');
     if (!Array.isArray(parsed)) {
       throw new BackendError('bad-output', 'gc bd list did not emit a JSON array');
     }
