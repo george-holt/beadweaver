@@ -30,6 +30,7 @@ import { SessionRegistry, SessionTerminal, TerminalWindow } from '../../dispatch
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const FAKE_CLAUDE = path.join(REPO_ROOT, 'scripts', 'demo', 'fake-claude.js');
+const FAKE_SESSION = path.join(REPO_ROOT, 'scripts', 'demo', 'fake-session.js');
 const RELIABILITY_CHECK = path.join(REPO_ROOT, 'scripts', 'demo', 'reliability-check.js');
 const ACCEPTANCE = '1. A note file is committed on the bead branch\n2. The note says what it is for';
 /** A throwaway embedded bd store needs no shared Dolt server (same as src/test/integration/bdBackendRealBd.test.ts). */
@@ -151,6 +152,46 @@ class UnusedTerminalWindow implements TerminalWindow<SessionTerminal> {
   }
   onDidEndCommand() {
     return { dispose() {} };
+  }
+}
+
+/**
+ * A controllable `bead <id>` terminal for the terminal-mode case (bw-mrta): `sendText` only records what was sent,
+ * and nothing closes it on its own -- same as a real interactive `claude`, which stays at its prompt once
+ * `/bw-dispatch` finishes. Only the test's own `window.close(...)` simulates the real terminal honouring `/exit`.
+ */
+class FakeTerminal implements SessionTerminal {
+  readonly sent: string[] = [];
+  disposed = 0;
+  readonly processId: PromiseLike<number | undefined> = Promise.resolve(undefined);
+  constructor(readonly name: string) {}
+  show(): void {}
+  sendText(text: string): void {
+    this.sent.push(text);
+  }
+  dispose(): void {
+    this.disposed++;
+  }
+}
+
+class FakeTerminalWindow implements TerminalWindow<FakeTerminal> {
+  readonly terminals: FakeTerminal[] = [];
+  private readonly closeListeners: Array<(t: FakeTerminal) => void> = [];
+  create(options: { name: string; cwd?: string }): FakeTerminal {
+    const t = new FakeTerminal(options.name);
+    this.terminals.push(t);
+    return t;
+  }
+  onDidClose(cb: (t: FakeTerminal) => void) {
+    this.closeListeners.push(cb);
+    return { dispose() {} };
+  }
+  onDidEndCommand() {
+    return { dispose() {} };
+  }
+  /** The real terminal's process ending (here: the test simulating that `/exit` was honoured). */
+  close(t: FakeTerminal): void {
+    this.closeListeners.forEach((cb) => cb(t));
   }
 }
 
@@ -316,5 +357,105 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       const verify = JSON.parse(String(issue.metadata?.[META_VERIFY]));
       assert.strictEqual(verify.passed, false);
     });
+  });
+
+  /**
+   * Terminal mode (bw-zfkb.3, docs/design/conventions.md#reconcile-lite): an interactive `claude` stays at its
+   * prompt once `/bw-dispatch` finishes, so its handoff record -- not a process exit -- is what the extension
+   * treats as the session's end (`SessionRegistry.handoffWritten`, driven from the snapshot change in
+   * extension.ts's `endHandedOffTerminals`). This drives that exact path end to end: a real bd store, a real git
+   * worktree and a real `handoff.js` run, with the terminal itself left open throughout (no process ever exits
+   * here -- that is the point). Replaces bw-mrta's own repro (a terminal-mode session that sat idle after `done`)
+   * as integration-tier evidence that the chosen alternative resolves it, and that the real terminal later closing
+   * (honouring the `/exit` `handoffWritten` sent) does not trigger a second verify.
+   */
+  test('terminal mode: a handoff recorded while the session is still alive ends it once; the terminal closing afterward does not verify again (bw-mrta)', async () => {
+    const id = await makeBead('terminal handoff while alive');
+    const window = new FakeTerminalWindow();
+    const termRegistry = new SessionRegistry(window, () => undefined);
+    termRegistry.closeGraceMs = 0;
+    const endedIds: string[] = [];
+    const events = new EventLog(backend, { log: () => undefined, now: () => Date.now() });
+    const chain = new SessionEndChain({
+      backend: () => backend,
+      root: () => main,
+      read: (key) => ({ 'lite.verifyRetries': 1, 'lite.sessionMode': 'terminal' } as Record<string, unknown>)[key],
+      verifyCommands: () => [`node "${RELIABILITY_CHECK}"`],
+      permissionFlags: () => '',
+      startProcess: () => {
+        throw new Error('not used: this test only slings in terminal mode');
+      },
+      openTerminal: (bid, command, cwd) => termRegistry.open(bid, command, cwd),
+      events,
+      notify: { info: () => undefined, warning: () => undefined, error: (m) => chainErrors.push(m) },
+      requestRefresh: () => undefined,
+      log: () => undefined,
+    });
+    termRegistry.onSessionEnded((bid, exit, reason) => {
+      endedIds.push(bid);
+      void chain.endSession(bid, { exit, reason });
+    });
+    const termTerminals: SessionTerminals = {
+      open: (bid, command, cwd) => termRegistry.open(bid, command, cwd),
+      startProcess: () => {
+        throw new Error('not used: this test only slings in terminal mode');
+      },
+      connect: () => {
+        throw new Error('not used: this test only slings in terminal mode');
+      },
+      focus: (bid) => termRegistry.focus(bid),
+      isLive: (bid) => termRegistry.isLive(bid),
+      stop: (bid) => termRegistry.stop(bid),
+    };
+    const termLauncher = new Launcher(
+      backend,
+      termTerminals,
+      () => 10,
+      () => [],
+      () => undefined,
+      gitBeadWorkspaces(main),
+      undefined,
+      () => '',
+      () => undefined,
+      async () => undefined,
+      () => 'terminal',
+      events,
+    );
+
+    const result = await termLauncher.launch(id);
+    assert.strictEqual(result.launched, true, JSON.stringify(result));
+    assert.strictEqual(termRegistry.isLive(id), true, 'the interactive terminal is open and live right after launch');
+
+    const launched = await backend.show(id);
+    const startedAt = String(launched.metadata?.dispatch_started_at);
+    const worktree = String(launched.metadata?.git_worktree_path);
+
+    // The interactive session itself: commits its work and writes a `done` handoff through the real handoff.js,
+    // exactly as a real `claude` session's /bw-dispatch run would -- but nothing here ends a process or closes the
+    // terminal, same as the real one staying at its prompt (bw-mrta's repro).
+    const session = spawnSync(process.execPath, [FAKE_SESSION, id], { cwd: worktree, encoding: 'utf8', env: { ...process.env, ...BD_ENV } });
+    assert.strictEqual(session.status, 0, session.stderr || session.stdout);
+    assert.strictEqual(termRegistry.isLive(id), true, 'the terminal is still open: an interactive session does not exit on its own');
+    assert.deepStrictEqual(endedIds, [], 'writing the handoff alone ends nothing yet');
+
+    const handedOff = await backend.show(id);
+    const handoffAt = String(handedOff.metadata?.handoff_at);
+    assert.notStrictEqual(handoffAt, 'undefined');
+
+    // The extension's own poll (`endHandedOffTerminals`, extension.ts) would next call exactly this.
+    assert.strictEqual(termRegistry.handoffWritten(id, handoffAt, startedAt), true);
+    const merged = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 30000, 'reach dispatch-needs-merge from the handoff-written end');
+    assert.deepStrictEqual(endedIds, [id], 'the session ended exactly once');
+    assert.deepStrictEqual(window.terminals[0].sent.slice(-1), ['/exit'], 'handoffWritten told the real terminal to exit');
+    const verifyAfterFirstEnd = String(merged.metadata?.[META_VERIFY]);
+
+    // The real claude process honours that `/exit` and the terminal closes for real some time later. The registry's
+    // own idempotent `ended` guard (sessions.ts) must stop this from reaching the chain a second time.
+    window.close(window.terminals[0]);
+    await sleep(500);
+    assert.deepStrictEqual(endedIds, [id], 'the terminal closing afterward does not end the session a second time');
+    const after = await backend.show(id);
+    assert.strictEqual(settled(after, LABEL_NEEDS_MERGE), true, 'still exactly dispatch-needs-merge');
+    assert.strictEqual(String(after.metadata?.[META_VERIFY]), verifyAfterFirstEnd, 'verify did not run again');
   });
 });
