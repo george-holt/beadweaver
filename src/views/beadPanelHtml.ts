@@ -1,9 +1,11 @@
 import { BeadComment, Dependent, Issue } from '../backend/types';
-import { HANDOFF_KEYS, META_VERIFY } from '../dispatch/conventions';
+import { billOf } from '../dispatch/bill';
+import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY } from '../dispatch/conventions';
 import { reviewCriteriaOf } from '../dispatch/verify';
 import { dispatchLabelOf, readHandoff } from './beadPanelModel';
 import type { EditableField } from './beadFieldDocs';
 import { contextAttr, fieldContextAttr } from './beadContext';
+import { formatDuration } from './dispatchGraphModel';
 import { esc, ZOOM_SOURCE } from './html';
 import type { StateOf } from './issuesListHtml';
 
@@ -121,8 +123,30 @@ function verifySection(issue: Issue): string {
   return section('Verify', textBlock(shown, ''));
 }
 
+/**
+ * What a dispatched bead cost (bw-jmqz.3): wall-clock, retries, human interactions, tokens and dollars, each
+ * shown only when `billOf` recorded it (human interactions is the exception: always shown, 0 when there were none).
+ */
+function billSection(issue: Issue): string {
+  const bill = billOf(issue);
+  const rows: string[] = [];
+  if (bill.wallClockMs !== undefined) {
+    rows.push(`<tr><th>Wall-clock</th><td>${esc(formatDuration(bill.wallClockMs))}</td></tr>`);
+  }
+  if (bill.retries !== undefined) {
+    rows.push(`<tr><th>Retries</th><td>${esc(String(bill.retries))}</td></tr>`);
+  }
+  rows.push(`<tr><th>Human interactions</th><td>${esc(String(bill.humanInteractions))}</td></tr>`);
+  if (bill.usage) {
+    const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
+    rows.push(`<tr><th>Cost</th><td>$${esc(bill.usage.total_cost_usd.toFixed(2))}</td></tr>`);
+    rows.push(`<tr><th>Tokens</th><td>${esc(tokens.toLocaleString())}</td></tr>`);
+  }
+  return section('Bill', `<table>${rows.join('')}</table>`);
+}
+
 function otherMetadata(issue: Issue): string {
-  const hidden = new Set<string>([...HANDOFF_KEYS, META_VERIFY]);
+  const hidden = new Set<string>([...HANDOFF_KEYS, META_VERIFY, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_RETRY_COUNT, META_DISPATCH_USAGE]);
   const rows = Object.entries(issue.metadata ?? {}).filter(([k]) => !hidden.has(k));
   if (!rows.length) {
     return '';
@@ -155,6 +179,7 @@ ${dependentsSection(dependents)}
 ${commentsSection(comments)}
 ${handoffSection(issue)}
 ${verifySection(issue)}
+${billSection(issue)}
 ${otherMetadata(issue)}`;
 }
 

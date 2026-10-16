@@ -7,7 +7,7 @@
 
 import * as os from 'os';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
-import { answerQuestion, recordHumanNote } from '../views/inboxAnswer';
+import { answerQuestion, recordHumanNote, SEND_BACK_HEADING } from '../views/inboxAnswer';
 import {
   isDispatchLabel,
   LABEL_CLEANUP_PENDING,
@@ -281,7 +281,7 @@ export class DispatchActions {
     const r = await this.deps.launcher.resume(id, 'sendBack', text.trim());
     if (r.resumed) {
       this.deps.refresh();
-      await recordHumanNote(this.deps.backend, id, 'Sent back by the human for rework:', text, 'instructions');
+      await recordHumanNote(this.deps.backend, id, SEND_BACK_HEADING, text, 'instructions');
       await this.stamp(id, 'send-back', prompted);
     }
     return r;

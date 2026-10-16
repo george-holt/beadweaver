@@ -153,6 +153,65 @@ suite('renderBeadPanel', () => {
     assert.ok(!html.includes('Awaiting your review'));
   });
 
+  test('the Bill section on the beadPanel renders only the fields present (bw-jmqz.3): full metadata shows wall-clock, retries, human interactions, tokens and dollars', () => {
+    const html = render(
+      issue({
+        notes: "Answer to the session's question (from the human):\nUse port 8080\n\nSent back by the human for rework:\nHandle the empty list",
+        metadata: {
+          dispatch_started_at: '2026-10-16T20:00:00.000Z',
+          handoff_at: '2026-10-16T20:30:00.000Z',
+          dispatch_retry_count: '1',
+          dispatch_usage: JSON.stringify({
+            total_cost_usd: 0.42,
+            input_tokens: 10,
+            output_tokens: 20,
+            cache_read_input_tokens: 30,
+            cache_creation_input_tokens: 40,
+            per_model: {},
+          }),
+        },
+      }),
+    );
+    assert.ok(html.includes('Bill'));
+    assert.ok(html.includes('30m'), 'wall-clock');
+    assert.ok(html.includes('>1<'), 'retries');
+    assert.ok(html.includes('>2<'), 'human interactions');
+    assert.ok(html.includes('$0.42'), 'dollars');
+    assert.ok(html.includes('<td>100</td>'), 'tokens (10+20+30+40)');
+  });
+
+  test('the beadPanel Bill section with no metadata or notes shows only human interactions, as 0, not undefined', () => {
+    const html = render(issue());
+    assert.ok(html.includes('Bill') && html.includes('Human interactions'));
+    assert.ok(!html.includes('Wall-clock'), 'no wall-clock when unrecorded');
+    assert.ok(!html.includes('Retries'), 'no retries when unrecorded');
+    assert.ok(!html.includes('Cost') && !html.includes('Tokens'), 'no cost or tokens when unrecorded');
+    assert.ok(!html.includes('undefined') && !html.includes('null'));
+  });
+
+  test('the beadPanel Bill section omits tokens and dollars when dispatch_usage is absent, even with other bill fields present', () => {
+    const html = render(issue({ metadata: { dispatch_started_at: '2026-10-16T20:00:00.000Z', handoff_at: '2026-10-16T20:30:00.000Z' } }));
+    assert.ok(html.includes('Wall-clock'));
+    assert.ok(!html.includes('Cost') && !html.includes('Tokens'));
+  });
+
+  test('bill-related metadata keys do not also appear in the generic Metadata section on the beadPanel', () => {
+    const html = render(
+      issue({
+        metadata: {
+          dispatch_started_at: '2026-10-16T20:00:00.000Z',
+          handoff_at: '2026-10-16T20:30:00.000Z',
+          dispatch_retry_count: '0',
+          dispatch_usage: JSON.stringify({ total_cost_usd: 0.1, input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} }),
+          other_key: 'kept',
+        },
+      }),
+    );
+    assert.ok(html.includes('other_key'), 'an unrelated key still shows in Metadata');
+    const metadataTable = html.slice(html.indexOf('<h2>Metadata</h2>'));
+    assert.ok(!metadataTable.includes('dispatch_started_at') && !metadataTable.includes('dispatch_retry_count') && !metadataTable.includes('dispatch_usage'));
+  });
+
   test('a message state renders only the message, escaped', () => {
     const html = renderBeadPanel({ kind: 'message', text: EVIL });
     assert.ok(html.includes(ESCAPED) && !html.includes('<img'));

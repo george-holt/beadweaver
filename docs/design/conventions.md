@@ -720,6 +720,33 @@ Not covered: the merge queue's failed re-check still goes straight to Stuck (it 
 contract is unchanged). Limit: the retry is issued by the extension host, so a session that ends while VS Code is closed
 is verified, and retried, only when the bead is next seen by a running extension.
 
+## Bill (bw-jmqz.3)
+
+`billOf(issue)` ([bill.ts](../../src/dispatch/bill.ts)) assembles what a dispatched bead cost from metadata and
+notes already recorded elsewhere — it collects nothing new. Every field but `humanInteractions` is absent when its
+source is absent; `humanInteractions` always has a value (0 when there were none), since it is a count over the
+notes field rather than a separate metadata key that can itself be missing.
+
+- **Wall-clock**: `handoff_at` minus `dispatch_started_at` (both ISO UTC); absent when either is missing or
+  unparsable, so a bead with no handoff yet, or slung before either stamp existed, shows no wall-clock rather than
+  a wrong one.
+- **Retries**: `dispatch_retry_count`; absent when the metadata key itself is missing (a bead that predates it) or
+  is not a number.
+- **Human interactions**: a count of the notes [`recordHumanNote`](../../src/views/inboxAnswer.ts) wrote under
+  the Answer and Send back verbs, by heading (`ANSWER_HEADING`, `SEND_BACK_HEADING`) — not a separate counter, so
+  it can never fall out of sync with what the notes actually say.
+- **Tokens and dollars**: `dispatch_usage` ([capacity.ts](../../src/dispatch/capacity.ts) `DispatchUsage`), parsed;
+  absent when the metadata key is missing or not well-formed JSON. Shown whenever recorded, including on a bead
+  that finished (`done`) before any further usage was written — it is the last cost-state the session reported,
+  not a running total that keeps changing after handoff.
+
+The bead panel shows this as a **Bill** section ([beadPanelHtml.ts](../../src/views/beadPanelHtml.ts)), one row
+per field that has a value (Human interactions always shown); the metadata keys it draws on
+(`dispatch_started_at`, `handoff_at`, `dispatch_retry_count`, `dispatch_usage`) are hidden from the panel's generic
+Metadata table so the same number is never shown twice under two different labels. This is the per-bead row of
+the outcome log `docs/drafts/merge-gate-narrowing.md` (sections 2 and 7) argues for, and the input the sling
+preview's estimate will read from *(not built)*.
+
 ## Reconcile (lite) (bw-rzuv.1)
 
 *(Built: R1 and R2 below, with the freshness stamps (bw-rzuv.2), the first offer, bw-rzuv.3, the system-owned dead ends, bw-rzuv.4, and R4, a verify cut off mid-run, bw-rzuv.5.)*
