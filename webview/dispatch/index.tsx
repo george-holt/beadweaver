@@ -7,6 +7,7 @@ import { CENTRE_VIEWS, Centre, opensFocusOnEnter, restoreCentre } from '../../sr
 import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicColumnWidth } from '../../src/views/epicColumn';
 import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
 import { BeadGraph, type PeekRequest } from './graph';
+import { Matrix } from './matrix';
 import { installZoom, keepZoom } from '../../src/views/zoom';
 import './dispatch.css';
 
@@ -240,8 +241,13 @@ function App() {
               onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
             />
             </>
+          ) : centre === 'matrix' ? (
+            <>
+            {views}
+            <Matrix matrix={view.matrix} epics={view.epics} selected={view.selected} onSelect={select} />
+            </>
           ) : (
-            // Dependencies (bw-uczr.4/.5), Focus (bw-uczr.7) and Matrix (bw-uczr.10): placeholders until their own bead lands.
+            // Dependencies (bw-uczr.4/.5) and Focus (bw-uczr.7): placeholders until their own bead lands.
             <>
             {views}
             <p class="note">{CENTRE_VIEWS.find((v) => v.id === centre)?.label} view: not built yet.</p>

@@ -1,0 +1,233 @@
+/* The dependency matrix (bw-uczr.10, docs/design/dependency-graph.md option E). Shares :root's tokens with
+   dispatch.css (one bundle, dist/webview/dispatch.css); no tokens are redefined here. */
+
+.matrix-view {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.matrix-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 72vh;
+  overflow: auto;
+  border: 1px solid var(--bd2);
+  border-radius: var(--r-card);
+  background: var(--canvas);
+}
+
+.matrix-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 11px;
+  table-layout: fixed;
+}
+
+.matrix-grid th,
+.matrix-grid td {
+  padding: 0;
+  white-space: nowrap;
+}
+
+/* Sticky headers: the epic band, the per-bead column head, and the row head all stay in view while scrolling. */
+.matrix-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--canvas);
+}
+
+.matrix-grid .corner {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--canvas);
+}
+
+.matrix-grid .row-head {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--canvas);
+  text-align: left;
+  font-weight: var(--fw-regular);
+  max-width: 260px;
+  min-width: 160px;
+  padding: 2px 8px 2px 4px;
+  border-right: 1px solid var(--bd2);
+  border-bottom: 1px solid var(--bd);
+  cursor: pointer;
+}
+
+.matrix-grid .row-head:hover {
+  background: var(--surface);
+}
+
+.matrix-grid .row-head.hi,
+.matrix-grid .col-head.hi {
+  background: var(--surface);
+  font-weight: var(--fw-semibold);
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.matrix-grid .row-head .codicon {
+  font-size: 12px;
+  margin-right: 3px;
+}
+
+.matrix-grid .row-id {
+  color: var(--mut);
+}
+
+.matrix-grid .row-title {
+  color: var(--fg);
+}
+
+/* Per-bead column head: a narrow, rotated id. Full id + title is the title attribute. */
+.matrix-grid .col-head {
+  width: 16px;
+  max-width: 16px;
+  height: 90px;
+  vertical-align: bottom;
+  border-bottom: 1px solid var(--bd2);
+  padding-bottom: 3px;
+}
+
+.matrix-grid .col-head span {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: var(--mut);
+}
+
+/* The epic band: a thick, coloured underline plus the epic's own name -- the colour is a cue, the text
+   carries the meaning (colour-never-the-only-signal). */
+.matrix-grid .epic-band {
+  text-align: left;
+  padding: 2px 4px;
+  font-weight: var(--fw-semibold);
+  border-bottom: 3px solid var(--blocked);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.matrix-grid .epic-band.stripe-orange {
+  border-bottom-color: var(--vscode-charts-orange);
+}
+
+.matrix-grid .epic-band.stripe-purple {
+  border-bottom-color: var(--vscode-charts-purple);
+}
+
+.matrix-grid .epic-band.stripe-neutral {
+  border-bottom-color: var(--blocked);
+}
+
+/* A full-width divider row naming the epic block, between the previous epic's rows and this one's -- the
+   same role as the Beads list's section headers. */
+.matrix-grid .epic-row-label {
+  background: var(--surface);
+}
+
+.matrix-grid .epic-row-label th {
+  position: static;
+  text-align: left;
+  padding: 3px 8px;
+  font-weight: var(--fw-semibold);
+  border-left: 4px solid var(--blocked);
+  border-bottom: 1px solid var(--bd2);
+}
+
+.matrix-grid .epic-row-label.stripe-orange th {
+  border-left-color: var(--vscode-charts-orange);
+}
+
+.matrix-grid .epic-row-label.stripe-purple th {
+  border-left-color: var(--vscode-charts-purple);
+}
+
+/* Cells. Outlined epic blocks (the square where a row and column share the same epic): a 2px edge on the
+   block's four sides, drawn per-cell since the block need not be contiguous with the viewport edge. */
+.matrix-grid .cell {
+  width: 16px;
+  height: 16px;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  text-align: center;
+}
+
+.matrix-grid .cell.diag {
+  background: var(--surface);
+}
+
+.matrix-grid .cell.hi {
+  background: color-mix(in srgb, var(--vscode-focusBorder) 12%, transparent);
+}
+
+.matrix-grid .cell.edge-t {
+  border-top: 2px solid var(--fg);
+}
+
+.matrix-grid .cell.edge-b {
+  border-bottom: 2px solid var(--fg);
+}
+
+.matrix-grid .cell.edge-l {
+  border-left: 2px solid var(--fg);
+}
+
+.matrix-grid .cell.edge-r {
+  border-right: 2px solid var(--fg);
+}
+
+/* A whole-epic wait: a grey hatch bar across the waited-on epic's columns, the same pattern the ledger's
+   held states use -- a pattern, not a flat tint, so it reads without colour. Against the order adds a
+   dashed red ring instead of changing the fill alone. */
+.matrix-grid .cell.wait {
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--grey) 55%, transparent) 0 3px, transparent 3px 6px);
+}
+
+.matrix-grid .cell.wait.against {
+  outline: 1px dashed var(--gated);
+  outline-offset: -1px;
+}
+
+/* A dependency mark: a filled square for a within-epic dependency, a filled circle for a cross-epic one --
+   shape carries the distinction, not colour alone. Against the order adds a dashed ring. */
+.matrix-grid .mark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--fg);
+}
+
+.matrix-grid .mark.within {
+  border-radius: 1px;
+}
+
+.matrix-grid .mark.cross {
+  border-radius: 50%;
+  background: var(--downstream);
+}
+
+.matrix-grid .mark.against {
+  outline: 2px dashed var(--gated);
+  outline-offset: 1px;
+}
+
+.matrix-detail {
+  flex: 0 0 320px;
+  max-width: 320px;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--r-popover);
+  background: var(--raised);
+}
+
+.matrix-detail h3 {
+  margin: 0 0 2px;
+  font-size: var(--fs-title);
+}

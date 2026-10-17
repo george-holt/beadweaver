@@ -12,6 +12,7 @@ import { poolFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, verbOffered } from './beadContext';
 import { DependencyView, buildDependencyView } from './dependencyViewModel';
 import { LanesView, buildLanesView, formatDuration } from './dispatchGraphModel';
+import { MatrixView, buildMatrixView } from './matrixModel';
 
 /**
  * The held states with no live session: the handoff's "in flight, no session" (§4.1). Also the
@@ -355,6 +356,8 @@ export interface DispatchView {
   lanes: LanesView;
   /** The Dependencies/Focus/Matrix views' shared slice (bw-uczr.3): every open bead with its look and epic group, and the blocks edges between them. */
   dependencies: DependencyView;
+  /** The Matrix view (bw-uczr.10), built from `dependencies`: every open bead as both a row and a column. */
+  matrix: MatrixView;
   planner: PlannerView;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
   ids: string[];
@@ -540,6 +543,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
   const focus = epics.some((e) => e.id === focusEpicId) ? focusEpicId : undefined;
   const idle = Math.max(0, ledger.cap - ledger.slotsUsed);
   const heldNoSession = HATCHED.reduce((n, s) => n + ledger.byState[s], 0);
+  const dependencies = buildDependencyView(model);
   return {
     bar: {
       inSession: ledger.byState['in-session'],
@@ -560,7 +564,8 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     focusEpicId: focus,
     beads,
     lanes: buildLanesView(model, { scopeEpicId: focus, selectedId }),
-    dependencies: buildDependencyView(model),
+    dependencies,
+    matrix: buildMatrixView(dependencies),
     planner: {
       candidates: model.queue.slice(0, Math.max(CANDIDATE_LIMIT, model.batch.length)).map((id, n): Candidate => {
         const i = items.get(id)!;

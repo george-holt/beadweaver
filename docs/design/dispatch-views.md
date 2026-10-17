@@ -897,8 +897,8 @@ slice.** `Centre` (`src/views/centreView.ts`, new) is now `'graph' | 'dependenci
 index.tsx`), so the rendered buttons and the model can never disagree. `restoreCentre` is the pure restore
 rule: a saved, still-known id is kept, anything else (missing, unknown, malformed) falls back to Graph —
 unchanged in spirit from epicColumn.ts's `restoreEpicColumnWidth` pattern. Today's lanes graph (`'graph'`)
-and the bead list (`'list'`, labelled Beads) are unchanged; Dependencies, Focus and Matrix are placeholders
-until their own bead lands (bw-uczr.4/.5, .7, .10). The shared selection: a plain Enter (no modifiers, a
+and the bead list (`'list'`, labelled Beads) are unchanged; Dependencies and Focus are placeholders
+until their own bead lands (bw-uczr.4/.5, .7); Matrix is built (bw-uczr.10, below). The shared selection: a plain Enter (no modifiers, a
 selection present, focus not already claimed by an input, a button, a link or a graph card — whose own
 Enter already opens the bead, rev-4 §3) switches to Focus from any other view (`opensFocusOnEnter`, same
 module). `DispatchView` gains `dependencies` (`src/views/dependencyViewModel.ts`, new,
@@ -914,6 +914,35 @@ the extest script it drives, light and dark PNGs to `docs/demos/dep-views/screen
 CLI and output shape later view beads' `[review]` criteria point at; `--level`/`--bead`/`--minimap` are
 accepted now and read by env var (`BW_DEP_LEVEL`/`BW_DEP_BEAD`/`BW_DEP_MINIMAP`) but have no visible effect
 on a placeholder view.
+
+**Built (bw-uczr.10): the matrix (dependency-graph.md option E).** New pure `src/views/matrixModel.ts`,
+`buildMatrixView(dependencies: DependencyView): MatrixView`, built from the shared slice (above) rather
+than `DispatchModel` directly, so Dependencies/Focus/Matrix can never disagree about which bead belongs to
+which epic or which line exists. Every open bead is both a row and a column: epics in a topological sort of
+the epic dependency graph (an edge from the blocker's epic to the dependent's epic, for every cross-epic
+line and every whole-epic wait; `OTHER_GROUP_ID` is pinned last and never part of the sort, matching
+`buildDependencyView`'s own treatment of beads with no epic), then within an epic by `steps` ascending
+(uncapped, bw-uczr.1) -- since `steps(dependent) > steps(blocker)` always holds for an acyclic edge, that
+ordering alone puts every non-cyclic dependency below the diagonal, cross-epic included, without the matrix
+needing its own notion of "position." A dependency the chosen order could not satisfy either way -- almost
+always one side of a cycle (dependency-graph.md §3.1, "a cycle is its own reason") -- is reported
+`againstOrder: true` rather than hidden or crashing. A whole-epic wait (a bead's `unmet` naming an open epic
+directly, not one of its beads -- common here, since a child inherits its parent epic's own blockers,
+bw-mmvr) is a separate `MatrixEpicWait` spanning that epic's whole column block, not a single cell.
+`webview/dispatch/matrix.tsx`/`matrix.css`: a sticky-header table, one row/column per bead, an epic band
+above the columns and a section-header row above each epic's rows (both coloured by the epic's own stripe,
+§5); outlined epic blocks (a 2px edge on the square where a row and column share an epic); a within-epic
+mark is a filled square, a cross-epic mark a filled circle (shape, not colour, carries the distinction,
+§5); a whole-epic wait is the same hatch pattern the ledger's held states use; `againstOrder` adds a dashed
+ring to either kind of mark. Selecting a row (click, or Up/Down once a row is selected) highlights its row
+and column and opens `BeadWhy` (reused from the Beads list and Peek) in a side panel, so "what it waits on
+and what waits on it" reads the same way in every view. Tested against the complex bw-demo scenario
+(`scripts/seed-bw-demo-complex.js`, converted to `Issue[]` the same way the elkjs spike does,
+`scripts/spike/elk-layout/compare.ts`): every within-epic dependency sits below the diagonal, the cross-epic
+and whole-epic-wait counts match an independent count over the same shared slice, and (the complex
+scenario's own epic graph being acyclic) nothing in it is flagged against the order; a pair of small
+hand-built cyclic fixtures separately pins that `againstOrder` actually triggers, on exactly one side of the
+cycle, for both a bead-to-bead and a whole-epic-wait edge (`src/test/suite/views/matrixModel.test.ts`).
 
 ## 10. Seams (contracts at layer 1)
 
