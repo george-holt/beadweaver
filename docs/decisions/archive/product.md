@@ -1445,6 +1445,10 @@ Revisit if Peek (bw-vczt.7) lands and the popover duplicates it, or if users wan
 
 ## Peek replaces the graph popover; the bead menu in four groups; S, Space, Enter and Esc on the hovered card (2026-10-09, bw-vczt.7)
 
+**Superseded in part (2026-10-17, bw-pwtv).** "No verb buttons" still holds for Peek, but not for the Focus view's
+trace panel, which gives each root cause its verb as a button: see
+[Root causes are acted on where they are listed](../../decisions.md#root-causes-are-acted-on-where-they-are-listed-2026-10-17-bw-pwtv).
+
 **Peek replaces bw-pqcq's popover (human, 2026-10-09).** The rev-4 README's Peek is a second popover beside a card with
 nearly the content bw-pqcq's selection popover already had, plus verb buttons. Options shown: Peek replaces the popover
 without verb buttons; the same with verb buttons (reversing bw-pqcq's "buttons not needed"); keep both. **Chosen: replace,

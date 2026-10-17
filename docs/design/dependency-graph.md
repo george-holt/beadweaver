@@ -1,0 +1,276 @@
+# Showing what blocks what: options for the Dispatch graph
+
+*(options page, not built; bw-pwtv.)* **Decided 2026-10-17:** the user picked the iteration-2 set from the
+[design canvas](https://claude.ai/artifact/3ah5ACHvw4wACm9DD299Rm): A.1 (this page's option B without a separate plan
+level: a dependency graph with no state columns, at an epics and a beads level of detail, with chain folding), the
+focus view (D) with the trace (B's third level) and a mini-map, and the matrix (E), built **beside** today's lanes
+graph. C was dropped; F and G were not taken forward. Planned as epic **bw-uczr**; decisions in
+[decisions.md](../decisions.md#dependency-views-position-shows-structure-state-rides-on-the-card-2026-10-17-bw-pwtv).
+The rest of this page is the options as they were reviewed.
+
+The Dispatch graph uses position for **state**: four fixed columns (Ready, In flight, Next, Later) inside one lane
+per epic ([dispatch-views.md, "The graph canvas"](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4)). It barely
+answers *what to do next*. It doesn't answer *why is this stuck* or *what is the shape of the plan*. This page sets
+out **seven different ways** to fix that, each with a sketch, what it is good and bad at, and what it would cost, so
+the user can choose a direction, or a combination, before anything is prototyped.
+
+## 1. The problem
+
+- **Why a bead is blocked takes many clicks** to find, and today the sidebar is the only place to work it out (user,
+  2026-10-17).
+- **"2+ steps" is one column, so long chains collapse into it.** The model's `depth` is capped at 2
+  (`Math.min(2, d + 1)` in [graph.ts](../../src/dispatch/model/graph.ts), although its doc comment says "uncapped"),
+  so nothing past "2+" is even computed. The true step count is `wait`, or the longest chain of open blockers
+  (Release ladder: 17 steps). On
+  `bw-demo`, Release ladder puts all 18 beads in Later. Every line between them joins two cards in the same column,
+  so the router loops each one out and back through the same two gutters
+  ([dispatchEdges.ts](../../src/views/dispatchEdges.ts), `backward()`). The loops merge into what looks like a box
+  around the column: 49 overlapping line pairs in spike bw-zahq
+  ([findings](../../scripts/spike/elk-layout/README.md)).
+- **Position repeats what the card already says.** Every card leads with a state icon and word, and the ledger bar and
+  Beads list show state again. Position is the strongest visual channel, and it's spent on the repetition.
+
+## 2. What a good answer must do
+
+Each option below is scored against these:
+
+| | Criterion | Why |
+|---|---|---|
+| Q1 | **What to do next**: which move frees the most work | the graph's job today, done barely |
+| Q2 | **Why is X stuck**: from a blocked bead to the move that frees it, in one step | the user's biggest friction |
+| Q3 | **Shape of the plan**: chains, bottlenecks, links between epics, progress | not answered at all today |
+| F | **Few clicks, act in place** from the cause | user's direction, 2026-10-17 |
+| Z | **Zoom with agility** between all three | user's direction |
+| S | **Stable**: a state change doesn't move things | a live cockpit reshuffling under you loses your place |
+| N | **Scale**: largest epic 18 open, No epic 101, about 300 open overall ([§13](dispatch-views.md#13-scale-measurements-and-design-rules)) | |
+| C | **Cost** to build, and what it replaces | |
+
+## 3. Parts every option shares
+
+These don't depend on the option chosen. Any option can use them.
+
+### 3.1 The blocker trace: what counts as a reason
+
+Walk a bead's unmet blockers (`unmet`) transitively. A **root cause** is an upstream open bead with no unmet blockers of
+its own: the place where the chain can move. Group roots by **whose move it is**, from states and attention levels the
+model already has:
+
+| Group | States (model) | Says | Verb (first in the [verb contract](../decisions/archive/product.md#dispatch-graph-v4-design-handoff-rev-4-is-the-input-and-its-open-questions-are-settled-2026-10-07-bw-vczt1)) |
+|---|---|---|---|
+| **Waiting on you** | needs input, failed, awaiting merge, session lost, running+stalled, yours+stale | "rel06 has a question for you (2h)" | Input needed…, Merge…, Relaunch, Connect… |
+| **Not ready to start** | draft, gated (no criteria, needs-design, needs-decision), deferred | "rel03 is a draft" | Approve, Plan, Open bead |
+| **Nobody has started it** | ready | "rel02 is ready and not slung" | Sling |
+| **The system has it** | running, retrying, verifying, merging, queued, waiting for capacity | "rel05 is being worked on (23m)" | none; it clears on its own |
+| **Yours, in progress** | yours | "You're working on rel04" | Open terminal |
+
+A headline names the fastest way forward ("rel14 is 8 steps from starting; fastest unblock: answer rel06's question").
+A **cycle** is its own reason ("rel08 and rel09 wait on each other"; today the depth guard quietly files it under Later).
+Intermediate "Blocked by 1" beads are links, never causes.
+
+### 3.2 Leverage: *unlocks N*
+
+`unblockCount`, the number of open beads waiting on a bead directly or through others, is already in the model
+([graph.ts](../../src/dispatch/model/graph.ts)). Shown as "unlocks 7", it turns *what to do next* into reading a
+number.
+
+### 3.3 Acting in place
+
+Wherever a root cause is listed, its verb is a button. **This amends a decision:** Peek was chosen *without* verb
+buttons because the context menu had them
+([bw-vczt.7](../decisions/archive/product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7);
+[bw-pqcq](../decisions/archive/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq)
+said to revisit "if users want verbs in the popover after all"). A root cause is several steps upstream and often off
+screen, so reaching its context menu *is* the click-hunt.
+
+## 4. The options
+
+### A. Fix the columns (the smallest change)
+
+Keep today's layout and fix what breaks: one column per step instead of stopping at "2+", lines on their own tracks
+(elkjs, as in the spike), and a **trace panel** (§3.1) beside the graph when a blocked bead is selected.
+
+```
+ Ready    In flight   Next      2 steps   3 steps   4 steps …        ┌ Trace: rel14 ─────────────────┐
+ [○ r02]  [⟳ r05]    [⊘ r07]──▶[⊘ r08]──▶[⊘ r09]──▶ …                │ 8 steps from starting          │
+          [? r06]──▶ ┘                                               │ You: rel06 Question [Input…]   │
+```
+
+- **Q1** as today, plus "unlocks N". **Q2** good, via the panel. **Q3** weak: lanes per epic, no plan view. **Z**
+  zoom is only scale. **S** poor: slinging still moves a card from Ready to In flight.
+- **Cost:** low. Replaces the router and the "2+" cap; keeps lanes, the band and the rev-4 geometry.
+- **Risk:** an 18-step chain is 18 columns wide; the spike showed wrapping it reads as boxes.
+
+### B. Dependency canvas with semantic zoom
+
+Position means *steps until it can start* (column = `depth`; done fades at the left). The card alone carries state.
+One canvas, three levels: **plan** (epics as nodes, with counted lines between them), **epic** (beads; epics open in
+place), **trace** (select a bead and its upstream lights up, with the panel and its buttons).
+
+```
+ PLAN                          EPIC                                       TRACE
+ [Greeting engine ▓▓░]──3──┐   done│ 0 now     1 step    2 steps        ░░│[? rel06]──▶[⊘ rel07]──▶ … ▶[rel14]
+                           ▼   ░░░─┼▶[○ Ready]─▶[⊘ by 1]─▶ …             ░░│ rel14 is 8 steps from starting
+ [CLI polish]────▶[Release ladder] │ [⟳ Work.]─▶[chain · 13 steps]          │ You: rel06 Question [Input needed…]
+                    needs you 1    │  unlocks 7
+```
+
+- **Q1** good (column 0 plus "unlocks N"). **Q2** good. **Q3** good (the plan level). **Z** strong. **S** strong:
+  only structure moves cards. **N** good: epics collapse, long chains collapse into "chain · 13 steps".
+- **Cost:** high. A new layout engine (elkjs, 470 KB gzipped, lazy-loaded), zoom levels, animation, and the trace.
+  Replaces lanes, columns, the band and the router.
+- **Risk:** Ready and In flight share column 0, told apart by the card alone. A canvas you zoom through takes some
+  learning.
+
+### C. Unblock list: causes first, graph second
+
+Not a picture: a **ranked list of moves**. Every blocked bead is filed under the root cause(s) holding it (§3.1), and
+causes are ranked by how much they unlock. The graph becomes a secondary view.
+
+```
+ WAITING ON YOU
+ ▸ ? rel06  Question (2h)        unlocks 12   [Input needed…]   ▾ rel07, rel08 … rel22 (Release ladder), cli4
+ ▸ ⇄ eng4   Ready to merge       unlocks 5    [Merge…]
+ NOBODY HAS STARTED IT
+ ▸ ○ doc2   Ready                unlocks 4    [Sling]
+ NOT READY TO START
+ ▸ ✎ rel03  Draft                unlocks 3    [Approve]
+ THE SYSTEM HAS IT
+ ▸ ⟳ rel05  Working 23m          unlocks 2
+```
+
+- **Q1** excellent: the top row *is* the answer. **Q2** good in reverse: find a bead under its cause (a search or
+  click jumps to it). **Q3** none. **F** excellent: one click per move. **S** good: rows move only when the ranking does.
+  **N** excellent.
+- **Cost:** low to medium. A list webview or native tree; the model has every number already.
+- **Risk:** it answers "what do I do" so well that nobody sees the plan; it needs a partner for Q3.
+
+### D. Focus view: one bead at a time
+
+Like a family tree or a "related items" view. The selected bead sits in the middle, **what it waits on to the left,
+what it unlocks to the right**, N hops each way (default 2). Click any neighbour to recentre on it. No full graph is
+ever drawn.
+
+```
+   waits on                          this                         unlocks
+ [? rel06 Question]──▶[⊘ rel07]──▶ ┏━━━━━━━━━━━━━━━┓ ──▶[⊘ rel15]──▶ [⊘ rel16] …(+6)
+ [⟳ rel05 Working]──▶────────────▶ ┃ ⊘ rel14       ┃ ──▶[⊘ cli7 · CLI polish]
+                                   ┃ 8 steps away   ┃
+                                   ┗━━━━━━━━━━━━━━━┛
+```
+
+- **Q2** excellent: a bead's whole context in one view, roots marked with their buttons. **Q1** fair (with "unlocks
+  N"). **Q3** poor. **N** excellent: it never draws more than a neighbourhood. **S** fine.
+- **Cost:** medium. A small layered layout per selection, which is cheap even without elkjs.
+- **Risk:** you can't see what you don't select; it's for investigating, not overseeing.
+
+### E. Dependency matrix (DSM)
+
+Engineers use this for large systems. Beads (or epics) are both rows and columns; a mark at (row, column) means the
+row waits on the column. Sorted by dependency, everything sits on one side of the diagonal. Clusters show as
+blocks, links between epics as marks outside them, and cycles as marks on the wrong side.
+
+```
+           e1 e2 e3 r1 r2 r3 c1
+ eng1      ·
+ eng2      ■  ·
+ eng3         ■  ·
+ rel1         ■     ·            ← Release ladder waits on Greeting engine
+ rel2                ■  ·
+ cli1                      ·
+```
+
+- **Q3** excellent at scale: hundreds of beads on one screen, links between epics and bottlenecks (a full column) at a
+  glance. **Q1** and **Q2** fair. **F** poor. **S** excellent: order changes only with structure.
+- **Cost:** low to draw, high to learn. Matrices are unfamiliar to most users.
+- **Risk:** most people won't read it without teaching. Best as an expert or plan-level view, never the default.
+
+### F. Projected timeline
+
+Like a Gantt chart, but drawn from the dispatcher's own model. x is **projected time**: when each bead can start
+and finish, given the dependencies, the session cap and capacity. Rows are epics. The critical path is the chain that
+sets the finish date.
+
+```
+            now        +2h        +4h        +6h       +8h
+ Greeting   [eng3 ████]──[eng4 ██]
+ Release              ? rel06 waits on you ··········▶[rel07 ███]──[rel08 ███]── … ── finish ~+9h
+ CLI        [cli2 ███]  [cli3 ██]
+```
+
+- **Q3** excellent, and it adds *when*: "the release finishes around +9h, and rel06's question costs 2h of that".
+  **Q1** good: moving the critical path moves the date. **Q2** fair. **S** poor: projections shift as work moves.
+- **Cost:** high. Needs duration estimates per bead (the Sling preview has an estimate basis,
+  bw-jmqz.1 in [dispatch-views.md](dispatch-views.md); how many beads have a usable estimate is unknown) and a scheduler.
+- **Risk:** estimates for agent work are rough. A precise-looking chart built on rough numbers misleads.
+
+### G. Outline trees: why and what-next in the sidebar
+
+Two native VS Code tree views, no canvas. **Why blocked:** each blocked bead expands into what it waits on, down to
+its roots. **Unlocks:** each startable bead expands into what it frees.
+
+```
+ WHY BLOCKED                              UNLOCKS
+ ▾ ⊘ rel14  8 steps                      ▾ ? rel06 Question     unlocks 12
+   ▾ ⊘ rel13                               ▾ ⊘ rel07
+     ▸ … 5 more                              ▾ ⊘ rel08 …
+       ? rel06 Question  [Input needed…]   ▸ ○ doc2 Ready        unlocks 4
+```
+
+- **Q2** good. **Q1** good. **Q3** none. **F** good: inline actions on rows. **N** good. **S** excellent.
+- **Cost:** low. Native trees already exist in the extension; this is two more.
+- **Risk:** deep chains mean deep indentation; it lives in the sidebar the user wants to rely on *less*.
+
+## 5. Side by side
+
+| | A Fix columns | B Canvas + zoom | C Unblock list | D Focus | E Matrix | F Timeline | G Trees |
+|---|---|---|---|---|---|---|---|
+| Q1 what next | fair | good | **best** | fair | fair | good | good |
+| Q2 why stuck | good | good | good | **best** | fair | fair | good |
+| Q3 plan shape | weak | good | none | poor | **best** | **best** | none |
+| Few clicks | good | good | **best** | good | poor | fair | good |
+| Zoom | scale only | **best** | — | by hops | dense | by time | by expanding |
+| Stable | poor | good | good | good | **best** | poor | **best** |
+| Scale | fair | good | **best** | **best** | **best** | fair | good |
+| Cost | **low** | high | low–med | medium | low (+teaching) | high | **low** |
+
+No single option is best at all three questions. **B** comes closest; **C** and **D** are each best at one question
+for far less.
+
+## 6. Combinations worth considering
+
+1. **C + D, then B later.** The unblock list answers *what to do next*, and selecting any bead opens it in the focus
+   view to answer *why stuck*. Both are small, ship soon and remove most of the clicks. The canvas (B) follows for
+   plan shape, informed by how the first two are used.
+2. **B with C as its side panel.** The canvas is the main view; the unblock list sits beside it as the ranked list of
+   moves; selecting a row zooms to that cause's trace. Most complete, most expensive.
+3. **A + C.** The cheapest real improvement: fix today's columns and add the unblock list. Leaves plan shape for later.
+4. **E or F as a fourth tab** next to Graph / Beads, for plan-level questions, whatever the main view becomes.
+
+**Recommendation: combination 1.** The user's sharpest pain is the click-hunt for *why* (Q2) and *what next* (Q1).
+C and D remove it at low to medium cost, need no new layout engine, and share §3.1 and §3.2, which B would need anyway.
+Plan shape (Q3) is real but the least urgent, and B is the best answer to it. Building C and D first means B is
+designed from observed use instead of guesswork.
+
+## 7. Questions for the user
+
+1. Which options, or which combination, should go to a clickable prototype?
+2. Is any option ruled out on sight (the matrix's learning curve, the timeline's estimates)?
+3. Should the answer live in the Dispatch panel's centre, in the sidebar, or both?
+4. Acting in place: buttons only where a root cause is listed (§3.3), or in Peek too?
+
+## 8. What it would replace, and next steps
+
+Options A and B replace parts of [dispatch-views.md, "The graph canvas"](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4):
+the columns and lanes, the Needs planning band, the edge router
+([bw-vczt.4](../decisions/archive/product.md#graph-v4-canvas-lanes-and-columns-from-the-model-ledger-chips-capstone-box-retired-2026-10-09-bw-vczt4),
+[bw-vczt.5](../decisions/archive/product.md#edge-routing-a-pure-router-in-srcviews-a-steep-s-for-the-14-px-gutter-2026-10-09-bw-vczt5)).
+B also amends rev 4's channel for position
+([rev-4 §1](source/dispatch-views-rev4/README.md#1-the-visual-system-applies-everywhere)): position still means *when*,
+but as an exact number of steps. C, D, E, F and G add views and replace nothing. Any option with buttons amends
+bw-vczt.7 (§3.3).
+
+Once the user picks:
+1. A **clickable browser prototype** of the chosen options on the `bw-demo` complex scenario (the spike's harness,
+   extended), so the interaction is judged by using it.
+2. Re-scope bw-kntj into an epic with `/plan-epic`; its last child is the user-point-of-view demo.
+3. Fold the chosen design into [dispatch-views.md](dispatch-views.md) and log the decisions above.

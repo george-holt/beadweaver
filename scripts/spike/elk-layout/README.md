@@ -40,3 +40,18 @@ Gotcha: `elk.layered.wrapping.strategy: MULTI_EDGE` crashed ELK 0.9.3 (`Cannot r
    `hierarchyHandling: INCLUDE_CHILDREN`), and keeping Ready / In flight in queue order (try
    `considerModelOrder` / `crossingMinimization.forceNodeModelOrder`). Both belong in the adoption bead.
 4. Load ELK in the webview only, and lazily or in a worker, given its size. The extension host doesn't need it.
+
+## Sketch data for bw-pwtv (2026-10-17)
+
+`node scripts/spike/elk-layout/run.js --entry export-views.ts out/views-data.json` writes the data behind the
+iteration-2 design sketches: every open bead of the complex scenario with its state look and its true step count, the
+groups (epics plus Other), and two elkjs layouts without state columns: epics only, and beads inside epic boxes
+(`hierarchyHandling: INCLUDE_CHILDREN`).
+
+Two findings:
+- **ELK gotcha:** with `INCLUDE_CHILDREN`, an edge's points are relative to the lowest common ancestor of its two ends,
+  even when the edge is declared at the root. An edge inside one epic box is relative to that box. Before the export
+  corrected for it, 50 of the 60 bead-level edges were drawn in the wrong place.
+- **The model's `depth` is capped at 2** (`Math.min(2, d + 1)` in `src/dispatch/model/graph.ts`), although its doc
+  comment says "uncapped beyond that". The export counts steps itself (the longest chain of open blockers). Release
+  ladder's longest chain is 17 steps.

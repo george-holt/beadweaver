@@ -505,6 +505,24 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** `src/dispatch/capacity.ts`, `scripts/vendor-sdk/run.js`, the capacity meters (`src/extension.ts` ~448-456).
 **Revisit if.** Anthropic's docs change what a distributed product's one-shot, prompt-less `query()` may read from a user's own claude.ai login; a future `claude` CLI version exposes the same five_hour/seven_day fields through a documented non-interactive route; or bw-fmrd's own concern is resolved (written approval, or Beadweaver's distribution plans drop for good).
 
+## Dependency views: position shows structure; state rides on the card (2026-10-17, bw-pwtv)
+
+**Rule.** In the Dependencies, Focus and Matrix views (epic bw-uczr), a bead's position comes only from its dependencies (and, in the matrix, epic order); its state is carried by the card's icon, word, weight and line style, never by a column or lane.
+**Why.** The user's direction after reviewing seven options ([docs/design/dependency-graph.md](design/dependency-graph.md), the bw-pwtv canvas): position is the strongest visual channel and the card already says state, so spending position on state repeated it and crushed long chains into one "Later" column, where their lines looped into what looked like a box.
+**Rejected.** Uncapped state columns (option A; today's lanes graph keeps its columns); state lanes inside the dependency graph.
+**Kind.** outside constraint
+**Applies to.** `webview/dispatch/{depGraph,focus,matrix}`, `src/views/dependencyLayout.ts`. Amends rev 4 §1's Position row ([source](design/source/dispatch-views-rev4/README.md#1-the-visual-system-applies-everywhere)) for these views only; the lanes graph keeps it.
+**Revisit if.** Users can't find "what can I start now" in these views without the columns.
+
+## Root causes are acted on where they are listed (2026-10-17, bw-pwtv)
+
+**Rule.** The Focus view's trace panel gives each root cause its state's first verb as a button; Peek stays without verb buttons.
+**Why.** The cause is usually several steps upstream and off screen, so reaching its context menu is the click-hunt the view exists to remove (user, 2026-10-17: act "right there").
+**Rejected.** Context menu only (bw-vczt.7's reasoning, which assumed the bead you act on is the one you selected); buttons in Peek too (not asked for).
+**Kind.** outside constraint
+**Applies to.** `webview/dispatch/trace.tsx`, `src/views/dispatchPanel.ts` (verb routing). Supersedes in part bw-vczt.7's "no verb buttons" ([archived](decisions/archive/product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7)) for the trace panel only.
+**Revisit if.** A button acts on a different bead from the one its row names, or users ask for verbs in Peek as well.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones
