@@ -313,6 +313,97 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 `askFormPanel.ts`/`askFormHtml.ts` (the question and permission forms),
 `dispatchTrees.ts` (the tree), `dispatchStatus.ts` (badge, status bar).
 
+### 4.12 The attention hierarchy: one table for the graph and the sidebar (bw-fvas)
+
+The graph groups beads by rev-4's attention weight (act/glance/ignore) and 7 legend groups
+(`Attention`/`Group`, [dispatch.ts:196-198](../../src/dispatch/model/dispatch.ts)); the sidebar
+groups them by whether they have a session (Needs you / Queue / Sessions / Epics trees,
+[dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts)). This is the single source-of-truth
+analysis both are meant to share, done once so bw-xuxj implements rather than re-derives it.
+
+**Method.** For every `DispatchState` ([dispatch.ts:130-150](../../src/dispatch/model/dispatch.ts))
+and every override `attentionGroupOf` applies
+([dispatch.ts:209-245](../../src/dispatch/model/dispatch.ts)): who moves next, whether something
+is executing on it *right now*, its session (live/ended/none), the cost of missing it and how
+often it occurs, and the attention level the code gives it today, with the reason. A row is
+flagged where this derivation disagrees with the code.
+
+| State / override | Who moves next | Active now? | Session | Urgency · frequency | Attention (code) | Flag |
+|---|---|---|---|---|---|---|
+| `in-session` (quiet or working) | system | yes (process runs; `working` flag distinguishes spinner from static icon, line 618 — a sub-state inside Active, not a group of its own) | live | low · very common | glance / system | — |
+| `in-session` + `stalled` | you | ambiguous: process is live but producing nothing (`StallMonitor`, bw-aujf) | live | high (silent burn) · rare | **act / you** (override, line 241) | note: "active" can't mean "a process exists" — it must mean "producing observable progress," or stalled reads as Active when it is the opposite |
+| `session-lost` | you (relaunch / hand back) | no | ended | medium-high (idle slot) · occasional, **but see flag** | act / you | the *reported* frequency is much higher than the *true* one: `DispatchStore.refresh()` re-derives on the `SessionRegistry`'s own change event, which fires the instant a session ends — before `verifyFinishedSession`'s label swap to `dispatch-verifying` lands (store.ts:102-104, extension.ts:456-464, verifyWorkspace.ts:529-532). `heldStateOf` has a start-side grace (`SESSION_START_GRACE_MS`) but no end-side one, so almost every normal session end is misread as `session-lost` for one refresh and notifies (it's in `DEFAULT_NOTIFY_ON`) before correcting itself. `Reconciler` already tracks `notLiveSince`/`verifyInFlight` for its own grace logic (reconciler.ts:148,167-169; reconcile.ts:132,142,164) but neither reaches the model. Filed as [bw-nagq](#), P0 (user-reported, 2026-10-17) — not implemented here. |
+| `session-lost`/`retrying` + `endedNoHandoff` | you (Verify now / relaunch / connect / set aside) | no (process is actually dead; `retrying`'s base state implies system is working) | ended | high (unseen outcome) · rare | **act / you** (override; for `retrying` this jumps two levels from the base glance) | this is bw-xuxj's bug cited verbatim: a dead `retrying` bead is correctly in `model.needsYou`, but `retrying` is not in `SESSION_STATES` ([dispatchTreeModel.ts:26](../../src/views/dispatchTreeModel.ts)), so it has no Sessions-tree row at all — invisible there, right there in Needs you |
+| `runner-offline` | you (wait, or set aside — no fix is actually executable) | no, but "no" undersells it: the dispatcher can't observe the backend at all | **neither** live, ended, nor none — "unknown, backend unreachable" | low-medium · rare (non-`lite` backends only) | act / you | the live/ended/none session badge bw-xuxj plans has no slot for this; needs a 4th value |
+| `needs-input` | you (Answer) | no | ended | high · common | act / you | — |
+| `failed` (crash, or structural retry refusal) | you (Take over / Connect / Set aside) — already past the system's one automatic retry (`retryFailedVerify`, [retry.ts](../../src/dispatch/retry.ts); [sessionEndChain.ts:81-93](../../src/dispatch/sessionEndChain.ts)) | no | ended | high · occasional | act / you | — |
+| `failed` + `blocked` (well-formed `outcome: blocked`) | you (pick between two valid paths the session named) | no | ended | high · rare | act / you (same base state) | naming collision, not a logic bug: `NeedsYouKind` `'blocked'` means "a failed session asked you to choose"; `DispatchState` `'waiting'` (below) is rev-4's informal "Blocked" — two unrelated things share the word. Risky if a sidebar group is ever literally named "Blocked" |
+| `awaiting-merge` | you (Merge / Merge… / Send back) | no | ended | medium (finished value idle) · common | act / you | — |
+| `yours` (fresh, taken-over) | you, by hand, in a VS Code session already running | dispatcher can't see your keystrokes — reads as "no" by any observable signal | live (your terminal) | low · common | glance / yours | — |
+| `yours` (fresh, manual claim, no sling record) | you, by hand | same as above | **none** (no dispatcher terminal at all, [dispatchTreeModel.ts:81](../../src/views/dispatchTreeModel.ts)'s `manual` split) | low · occasional | glance / yours | — |
+| `yours` + `stale` | you (a nudge: did you forget this?) | no | live or none, now plausibly abandoned | medium · occasional | **act / you** (override; rev-4 README:64) | — |
+| `yours` + `sessionDead` (manual claim, claimed chat ended) | you (release the claim or take over again) | no | ended, with a *definite* signal (no `staleAfterDays` wait needed) | high (claim is orphaned) · rare | **act / you** (override) | — |
+| `outside` (`in_progress`, no `dispatch-*` label) | human, entirely outside the dispatcher's awareness | not tracked (not "no" — the dispatcher has no opinion) | none | none from the dispatcher's side · varies | glance / yours | pre-flagged by the code itself ([dispatch.ts:231-234](../../src/dispatch/model/dispatch.ts)) as a judgment call, not a rev-4 entry; lumping it with fresh `yours` is defensible today (same attention) but the two diverge over time (fresh `yours` can go stale; `outside` never will) — a sidebar badge, not a group split, is enough to say so |
+| `queued` | system (waiting for a slot/pool/window) | no | none | low · common | glance / queue | — |
+| `queued` + `queueStale` (> `waitAlertMinutes`, default 120m) | you (raise cap/pool, or set aside) | no | none | medium · rare | **act / you** (override; rev-4 README §5) | — |
+| `retrying` (not dead) | system (resuming the same session) | yes | live | low · occasional | glance / system | — |
+| `verifying` | system (the refinery's own check, not the bead's agent) | yes (Motion channel, rev-4 §4) | **ended** — the agent's own session already exited; this is the dispatcher's post-process step | low · common | glance / system | the session badge should read "ended" here even while the *system* is visibly active — session liveness and system motion are different channels (rev-4 keeps them separate: session vs Motion) |
+| `merging` | system (merge queue) | yes (Motion) | none (no agent session involved) | low · common | glance / system | — |
+| `submitted` (manual `/bead` session, Submit, awaiting verify pickup) | system | no — waits its turn, same as `queued`, but has no Motion | ended (the manual session already finished) | low · occasional | glance / system | `submitted` sits in the `system` *group* but is not Active — the group conflates "system owns it" with "system is visibly doing it right now" (see "Active" below). It also has no stale/age escape hatch the way `queued` does: a wedged verify pipeline leaves a `submitted` bead with no path into Needs you at all — filed as [bw-zafh](#) |
+| `cleanup-pending` (closed, worktree/branch not yet gone) | system first (`reconcile.ts`'s `retryCleanup`), you if it keeps failing | no (bead is closed; "active" doesn't really apply to housekeeping on finished work) | none | low (cosmetic/disk, not blocking) but deliberately **act / you** per rev-4 README:60 · common (every merge) | act / you | low perceived urgency vs. the handoff's own deliberate Act-now placement; not a disagreement, since the handoff explicitly lists it, but it is the most common Act-now entry the Needs-you tree will ever show, worth naming as a noise risk |
+| `draft` | you (Approve, or Plan) | no | none | low · common | ignore / plan | — |
+| `gated` (no criteria / gate label) | you (write criteria, clear the gate label) | no | none | low (nothing is running; a gate costs nothing by being missed today) · common | ignore / plan | — |
+| `gated`/`ready`/any non-held, non-draft state + `gateLabels.length > 0` (`NeedsYouKind` `'gate-label'`) | you | no | none | low-medium · occasional | **ignore / plan (unchanged)** — `attentionGroupOf` never reads `gateLabels` | **Disagreement #1.** The same bead is "ignore" weight on its card and simultaneously an entry in `model.needsYou` ([dispatch.ts:933](../../src/dispatch/model/dispatch.ts)). Today's Needs-you tree and the graph's card weight disagree about the same bead at the same instant. |
+| any state + `labelConflict` (`NeedsYouKind` `'label-conflict'`) | you (Resolve Label Conflict…) | whatever the base state says | whatever the base state says | medium (a convention violation) · rare | **unchanged from the base state** — pushed as a *second*, additive `needsYou` entry ([dispatch.ts:936-939](../../src/dispatch/model/dispatch.ts)), never promoted | **Disagreement #3**, same shape as #1: a `ready` bead with a label conflict stays "ignore" on its card while also sitting in Needs you. |
+| `waiting` (blocked on an open dependency; rev-4's informal "Blocked") | nobody, until the blocker closes | no | none | none right now, by definition · very common | ignore / blocked | **Disagreement #2** (naming, not logic): see `failed`+`blocked` above — the model's `'blocked'` `NeedsYouKind` and rev-4's "Blocked" legend group (which this state belongs to) are unrelated. Filed as [bw-uwrt](#). |
+| `deferred` | you, later, by your own earlier choice (not "nobody" — you parked it on purpose) | no | none | none (deliberate) · rare | ignore / blocked (judgment call, [dispatch.ts:231-234](../../src/dispatch/model/dispatch.ts), no rev-4 entry) | semantic nuance only: "chose not to act" (`deferred`) and "cannot act yet" (`waiting`) share a group though they arrived differently; the attention *level* is right either way (nothing to do), so not reopened here |
+| `ready` | system (eligible for the next Sling) | no | none | none immediately (a human noticing "there's ready work" is a throughput concern, not an attention one) · common | ignore / ready | — |
+| any state + `mergedUnverified` | you (the branch reached `main` unverified — check it regardless of what label the bead still carries) | no, typically (post-merge) | usually none | highest — overrides every other kind ([dispatch.ts:916](../../src/dispatch/model/dispatch.ts)) · rare | **act / you**, regardless of base state | — |
+
+**"Active now" cannot be read off `DispatchState` alone.** It needs the override chain above
+(`mergedUnverified`/`endedNoHandoff` first, then `stalled`/`stale`/`sessionDead`/`queueStale`, else
+the base state) *and*, within `in-session`, the separate `working` flag for the working-vs-quiet
+icon distinction — never a second top-level group, since both are still "a process is attached to
+this bead right now."
+
+**Disagreements found: three**, all the same shape (a `needsYou` kind that never changes
+`attention`/`group`): #1 `gate-label`, #2 a naming collision between `NeedsYouKind.blocked` and
+the `waiting`/"Blocked" legend group, #3 `label-conflict`. None need a model change — §4.12's
+proposed grouping below resolves #1 and #3 with a badge, not a group move, so a bead is never
+silently two different things in two views; #2 is a rename, filed as its own bead since it touches
+vocabulary other code already matches on.
+
+#### Proposed sidebar grouping
+
+Primary split, per the user's direction: **Active** (something is executing on the bead *right
+now*) vs. **not active** — then, since a flat 19-state list under "not active" would be unscannable
+the way a 7-chip legend is not, the same 6 remaining groups rev-4 already validates for the graph.
+Session (live/ended/none, **plus `unknown`** for `runner-offline` — flagged above) becomes a badge
+on every row, never a category; `gate-label`/`label-conflict` become a non-colour badge on the
+row's true group, never a second home for the same bead.
+
+| Group | States (by override priority, same order as `attentionGroupOf`) | Relation to the graph's legend |
+|---|---|---|
+| **Active** | `mergedUnverified`/`endedNoHandoff` beads first move to **Needs you** below (checked before this group, same as the model); then `in-session` (not stalled), `retrying` (not dead), `verifying`, `merging` | **New — not one of rev-4's 7.** The graph never needed a textual bucket for "active" because Motion animates the card directly; its closest analogue, legend chip "System working" (`group: 'system'`), also contains `submitted`, which is not active. The sidebar is a tree with no animation, so "Active" must mean what it says: the motion-eligible slice of `system`, not the whole group. |
+| **Needs you** | `model.needsYou`'s primary entries, unchanged: `session-lost`, `runner-offline`, `needs-input`, `failed`/`blocked`, `awaiting-merge`, `cleanup-pending`, plus the stale/dead/queue-stale/merged-unverified/ended-no-handoff overrides wherever they land | Same as the graph's "Needs you" chip. |
+| **Queued** | `queued` (not stale), `submitted` | Same states as the graph's "Queued" chip, **plus `submitted`** — not in rev-4's vocabulary at all (it postdates the handoff, bw-rdcs.19/.20's manual-submit path); placed here, not in Active, as the closest analogue: waiting its turn for a system step, not executing one. |
+| **Yours** | `yours` (fresh), `outside` | Same as the graph's "Yours" chip. |
+| **Ready** | `ready` | Same as the graph's "Ready" chip. |
+| **Blocked** | `waiting`, `deferred` | Same as the graph's "Blocked" chip. |
+| **Needs planning** | `draft`, `gated` | Same as the graph's "Needs planning" chip. |
+
+Every `DispatchState` appears in exactly one group by this function (instance-level, same as
+`attentionGroupOf`'s own override chain — a bead's *group* depends on its overrides, not its state
+alone, exactly as its *attention* already does): 4 states feed Active (absent an override),
+6 feed Needs you as their primary home, 2 Queued, 2 Yours, 1 Ready, 2 Blocked, 2 Needs planning —
+19 states, 19 homes. Six of the seven groups are *identical* to the graph's legend groups by name
+and membership; only Active is new, for the stated reason above, and `submitted`'s placement in
+Queued is a modest, stated addition to rev-4 rather than a mechanical carry-over.
+
+**Model-table corrections, filed as beads, not made here:** `submitted`'s missing stale/age escape
+hatch ([bw-zafh](#)); the `NeedsYouKind.blocked` / "Blocked"-group naming collision
+([bw-uwrt](#)).
+
 ## 5. Design-level adjustments for VS Code
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
