@@ -1035,6 +1035,44 @@ scenario's own epic graph being acyclic) nothing in it is flagged against the or
 hand-built cyclic fixtures separately pins that `againstOrder` actually triggers, on exactly one side of the
 cycle, for both a bead-to-bead and a whole-epic-wait edge (`src/test/suite/views/matrixModel.test.ts`).
 
+**Built (bw-uczr.4): the Dependencies view's epics level.** `webview/dispatch/depGraph.tsx` (new) replaces
+the Dependencies placeholder: one box per `dependencies.groups` entry (`DepGraph`, laid out by
+`dependencyLayout.ts`'s `layoutEpics`), each with its mini state bar (`EpicRow.stateBar`, shared `StateBar`
+component), `N open · M done`, its longest open-blocker chain (`Math.max` of `DependencyBead.steps` over
+that group's own beads) and, only while its `you` state-bar segment is non-zero, a red border plus a
+`bell-dot` flag badge naming the count (icon and number, never colour alone). Other is dashed, never a
+state-bar colour. Clicking a box sets a local `level` state to `'beads'`; the beads level itself (drawing
+every bead inside its box, the level switch, the Ctrl+wheel zoom threshold) is bw-uczr.5's placeholder to
+fill in the same file.
+
+`buildDependencyView` (`dependencyViewModel.ts`) gained two things used only here so far: `groups` now
+excludes an epic with zero open and zero done beads (`e.open + e.done > 0`; on the complex fixture this
+drops `demo-a11y` and `demo-telem`, which have no children yet, leaving 9 epics + Other) and a new
+`groupLines: GroupLine[]`, one counted line per ordered pair of *different* groups with a concrete
+bead-to-bead `blocks` dependency crossing them (`demo-eng` → `demo-i18n` = 2 on the complex fixture: `i18n3`
+waits on `eng4`, `i18n6` waits on `eng5`; the `i18n1` → `eng2` edge from the seed script is already met,
+since `eng2` is closed). **Why a whole-epic wait (`epicWaits`) is left out of `groupLines`:** `computeGraph`'s
+`effective()` inherits a parent epic's own blockers onto every one of its children, so the epic-to-epic
+`blocks` edges the seed script declares directly (`ENG -> I18N`, `DOC -> REL`, `CLI -> REL`) would otherwise
+be counted once per child of the blocked epic — 7 times for `i18n`'s `ENG -> I18N` wait alone — turning one
+epic-level fact into a number with no obvious meaning. `groupLines` only aggregates a `DependencyLine` whose
+both ends are concrete beads (present in the bead→group map); dependencyLayout.test.ts's own `scenario()`
+helper (bw-uczr.2) already built this aggregation the same way, inline, for its own tests.
+
+**Why elkjs is still loaded lazily, by hand, rather than imported (bw-uczr.4).** bw-uczr.2 built
+`dependencyLayout.ts` as its own 3.5 MB webview chunk precisely so no page pays for elkjs unless it actually
+opens a dependency view; a plain `import` of it from `depGraph.tsx` would pull it straight into
+`dist/webview/dispatch.js` regardless (checked: `grep -c "org.eclipse.elk" dist/webview/dispatch.js` is 0
+after this bead's build, `dist/webview/dependencyLayout.js`'s is 19). `depGraph.tsx` instead injects
+`<script src="…/dependencyLayout.js">` itself, the first time `DepGraph` renders, reading the chunk's URL off
+this page's *own* already-loaded script (same directory, filename swapped) rather than from a value the
+host would otherwise have to thread through `dispatchPanel.ts`'s HTML. The page's CSP is `script-src
+'nonce-<n>'` with no host allow-list, so a script inserted by JavaScript must carry that same nonce to run;
+the nonce *content attribute* is stripped from the DOM once the browser has checked it, but the *IDL
+property* (`scriptElement.nonce`) keeps the value for the life of that element, which is what a dynamically
+inserted, nonce-authenticated script is for. The captured script element and its chunk-loading promise are
+cached at module scope, so a second open of the view does not re-fetch or re-append the `<script>`.
+
 ## 10. Seams (contracts at layer 1)
 
 - **Snapshot → model is pure and total.** `deriveDispatch(snapshot, prefs): DispatchModel`. No

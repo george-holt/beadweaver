@@ -1,0 +1,139 @@
+/*
+ * The Dependencies view (bw-uczr.4): colours come only from dispatch.css's own variables (loaded on the same
+ * page) or --vscode-* theme variables, same rule as dispatch.css itself. An epic box's state is carried by its
+ * mini state bar (icon, word, colour, position: StateBar's own rule) and by the "need you" flag's icon and
+ * count; Other is drawn dashed, never by colour alone.
+ */
+
+.dep-graph {
+  position: relative;
+}
+
+.dep-canvas {
+  position: relative;
+}
+
+.dep-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.dep-edge {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1.5px;
+}
+
+.dep-edge-dot {
+  fill: var(--edge);
+}
+
+.dep-edge-label {
+  fill: var(--mut);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  text-anchor: middle;
+  dominant-baseline: middle;
+  paint-order: stroke;
+  stroke: var(--canvas);
+  stroke-width: 3px;
+}
+
+.dep-box {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+  padding: 6px 8px;
+  border: 1px solid var(--bd2);
+  border-left-width: 4px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.dep-box.other {
+  border-style: dashed;
+}
+
+.dep-box.act {
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red);
+}
+
+.dep-box-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+
+.dep-box-title:hover {
+  text-decoration: underline;
+}
+
+.dep-box-title:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.dep-box-title .title {
+  overflow: hidden;
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dep-box-title .flag {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  color: var(--red);
+}
+
+.dep-box-title .flag .codicon {
+  font-size: 13px;
+}
+
+.dep-box .state-bar.mini {
+  flex: none;
+}
+
+.dep-box-meta {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.dep-box-meta .chain {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dep-box-meta .codicon {
+  font-size: 12px;
+}
+
+.dep-level-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.dep-level-head h3 {
+  margin: 0;
+}
