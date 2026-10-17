@@ -141,6 +141,38 @@ suite('verifyBead', () => {
     assert.match(bare.reason ?? '', /no handoff: metadata `outcome` is missing/, 'without an exit record the old wording stays');
   });
 
+  test('bw-krsy: a re-slung bead is verified against the previous attempt\'s handoff: handoff_at not later than dispatch_started_at is treated as no handoff, not the old outcome', async () => {
+    const stale = await verifyBead(
+      'bw-x',
+      fakeBackend(bead({ outcome: 'done', handoff_at: '2026-10-17T10:00:00.000Z', dispatch_started_at: '2026-10-17T11:00:00.000Z' })),
+      fakeWorkspace(),
+      CMDS,
+    );
+    assert.strictEqual(stale.label, 'dispatch-failed');
+    assert.strictEqual(check(stale, 'handoff').ok, false);
+    assert.match(stale.reason ?? '', /no handoff/);
+    assert.match(stale.reason ?? '', /earlier attempt/);
+
+    // No handoff_at at all (an attempt from before handoff_at was tracked, or a stripped record) is just as stale.
+    const noHandoffAt = await verifyBead('bw-x', fakeBackend(bead({ outcome: 'done', dispatch_started_at: '2026-10-17T11:00:00.000Z' })), fakeWorkspace(), CMDS);
+    assert.strictEqual(noHandoffAt.label, 'dispatch-failed');
+    assert.match(check(noHandoffAt, 'handoff').detail, /earlier attempt/);
+  });
+
+  test('bw-krsy: a handoff written after this session started (or no dispatch_started_at to compare against) verifies normally', async () => {
+    const fresh = await verifyBead(
+      'bw-x',
+      fakeBackend(bead({ dispatch_started_at: '2026-10-17T11:00:00.000Z', handoff_at: '2026-10-17T11:05:00.000Z' })),
+      fakeWorkspace(),
+      CMDS,
+    );
+    assert.strictEqual(fresh.label, 'dispatch-needs-merge');
+
+    // No dispatch_started_at at all (a manual /bead session, never slung): nothing to compare against, so no staleness check.
+    const manual = await verifyBead('bw-x', fakeBackend(bead({ handoff_at: '2026-10-17T11:05:00.000Z' })), fakeWorkspace(), CMDS);
+    assert.strictEqual(manual.label, 'dispatch-needs-merge');
+  });
+
   test('handoff outcome needs-input: dispatch-needs-input, question carried, nothing rerun', async () => {
     const issue = bead({ outcome: 'needs-input', question: 'Which glob syntax?' });
     const ran: string[] = [];

@@ -11,7 +11,9 @@ import {
   LABEL_FAILED,
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
+  META_DISPATCH_STARTED_AT,
   META_EXIT_CODE,
+  META_HANDOFF_AT,
   META_SESSION_LOG,
   META_VERIFY,
 } from './conventions';
@@ -196,7 +198,37 @@ function missingHandoff(meta: Record<string, unknown>): string {
   return `no handoff written: the session exited with status ${code} without writing one${log === '' ? '' : `; its output is in ${log}`}`;
 }
 
+/**
+ * Why the handoff on `meta` is a previous attempt's, not this session's (bw-krsy): a re-slung bead's
+ * sling and every relaunch path (launcher.ts, retry.ts) stamp `dispatch_started_at` fresh before the
+ * new session starts, so a handoff whose `handoff_at` does not postdate it was written before this
+ * session existed. Undefined when there is nothing to compare against (`dispatch_started_at` absent,
+ * e.g. a manual `/bead` session, which is never slung) or the handoff postdates it.
+ */
+function staleHandoff(meta: Record<string, unknown>): string | undefined {
+  const startedAt = text(meta[META_DISPATCH_STARTED_AT]);
+  if (startedAt === '') {
+    return undefined;
+  }
+  const started = Date.parse(startedAt);
+  if (Number.isNaN(started)) {
+    return undefined;
+  }
+  const handoffAt = text(meta[META_HANDOFF_AT]);
+  const written = handoffAt === '' ? NaN : Date.parse(handoffAt);
+  if (!Number.isNaN(written) && written > started) {
+    return undefined;
+  }
+  return handoffAt === ''
+    ? `no handoff: this session (started ${startedAt}) wrote none; the outcome on the bead is from an earlier attempt`
+    : `no handoff: the recorded handoff (written ${handoffAt}) predates this session's start (${startedAt}) -- it is from an earlier attempt`;
+}
+
 function readHandoff(meta: Record<string, unknown>): ReadHandoff {
+  const stale = staleHandoff(meta);
+  if (stale !== undefined) {
+    return { ok: false, detail: stale };
+  }
   const outcome = text(meta.outcome);
   if (outcome === '') {
     return { ok: false, detail: missingHandoff(meta) };
