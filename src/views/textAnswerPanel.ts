@@ -12,11 +12,12 @@ export interface TextRequest {
   hint: string;
 }
 
-/** Input needed… for `id`: the session's whole question or failed-verify text (an input box prompt cut it at 600 characters). */
+/** Input needed… for `id`: the session's whole question, blocked criteria, or failed-verify text (an input box prompt cut it at 600 characters). */
 export function inputNeededRequest(id: string, asked: { kind: string; text: string }): TextRequest {
+  const label = asked.kind === 'question' ? 'The session asks' : asked.kind === 'blocked' ? 'Blocked — your call' : 'Verify failed';
   return {
     title: `Input needed: ${id}`,
-    label: asked.kind === 'question' ? 'The session asks' : 'Verify failed',
+    label,
     body: asked.text === '' ? '(the session left no text)' : asked.text,
     hint: 'Your answer resumes the same session in its worktree.',
   };

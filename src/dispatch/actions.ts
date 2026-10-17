@@ -35,7 +35,7 @@ import {
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
-import { criteriaOf, reviewCriteriaOf } from './verify';
+import { blockedInputText, criteriaOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel } from './model/dispatch';
 import { epicSlingIds } from './epicSling';
@@ -273,8 +273,12 @@ export class DispatchActions {
     return r;
   }
 
-  /** What Input needed… shows (bw-rdcs.8): the session's question for a bead waiting on one, the verify failure for a failed bead; undefined for any other. */
-  async question(id: string): Promise<{ kind: 'question' | 'verify'; text: string } | undefined> {
+  /**
+   * What Input needed… shows (bw-rdcs.8): the session's question for a bead waiting on one, the
+   * unmet criteria and what the session tried for a blocked bead (bw-rqxu), the verify failure for
+   * any other failed bead; undefined for any other state.
+   */
+  async question(id: string): Promise<{ kind: 'question' | 'blocked' | 'verify'; text: string } | undefined> {
     const issue = await this.deps.backend.show(id);
     const labels = issue.labels ?? [];
     const meta = issue.metadata ?? {};
@@ -283,13 +287,16 @@ export class DispatchActions {
       return { kind: 'question', text: str(meta.question) || str(meta.summary) };
     }
     if (labels.includes(LABEL_FAILED)) {
-      let reason = '';
+      let verify: { reason?: unknown; blocked?: unknown } = {};
       try {
-        reason = str((JSON.parse(str(meta[META_VERIFY])) as { reason?: unknown }).reason);
+        verify = JSON.parse(str(meta[META_VERIFY])) as { reason?: unknown; blocked?: unknown };
       } catch {
         // no usable verify record: fall back to failure_reason
       }
-      return { kind: 'verify', text: reason || str(meta[META_FAILURE_REASON]) };
+      if (verify.blocked === true) {
+        return { kind: 'blocked', text: blockedInputText(issue, meta) };
+      }
+      return { kind: 'verify', text: str(verify.reason) || str(meta[META_FAILURE_REASON]) };
     }
     return undefined;
   }

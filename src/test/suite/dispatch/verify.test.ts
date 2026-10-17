@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary } from '../../../dispatch/verify';
+import { verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
 import { retryFailedVerify } from '../../../dispatch/retry';
 
@@ -128,6 +128,36 @@ suite('verifyBead', () => {
       assert.strictEqual(crash.label, 'dispatch-failed');
       assert.strictEqual(crash.blocked, undefined, JSON.stringify(meta));
     }
+  });
+
+  test('bw-rqxu: blockedInputText leads with the unmet criteria (text, evidence, attempt), then what the session tried, then the summary', () => {
+    const issue = { acceptanceCriteria: 'First criterion\nSecond criterion' } as unknown as Issue;
+    const meta = {
+      outcome: 'blocked',
+      summary: 'picked an approach, needs a human call',
+      handoff: 'tried X, then Y; stuck on the second criterion',
+      ac_evidence: JSON.stringify([
+        { criterion: 1, met: true, evidence: 'fine' },
+        { criterion: 2, met: false, evidence: 'could not satisfy it', attempt: { command: 'npm test', exit: 1, output_tail: '1 failing' } },
+      ]),
+    };
+    const text = blockedInputText(issue, meta);
+    assert.doesNotMatch(text, /handoff: outcome is blocked/, 'the internal reason prefix never reaches the human');
+    const criterion = text.indexOf('Criterion 2: Second criterion');
+    const notMet = text.indexOf('Not met: could not satisfy it');
+    const attempt = text.indexOf('Attempt: `npm test` — exit 1');
+    const outputTail = text.indexOf('1 failing');
+    const triedNext = text.indexOf('What the session tried:\ntried X, then Y; stuck on the second criterion');
+    const summary = text.indexOf('Summary: picked an approach, needs a human call');
+    assert.ok(criterion >= 0 && notMet > criterion && attempt > notMet && outputTail > attempt, text);
+    assert.ok(triedNext > outputTail, text);
+    assert.ok(summary > triedNext, 'summary comes last');
+  });
+
+  test('bw-rqxu: blockedInputText with no ac_evidence or handoff text falls back to the summary alone', () => {
+    const issue = { acceptanceCriteria: 'does the thing' } as unknown as Issue;
+    assert.strictEqual(blockedInputText(issue, { summary: 'only this much is known' }), 'Summary: only this much is known');
+    assert.strictEqual(blockedInputText(issue, {}), '');
   });
 
   test('handoff: a missing outcome after a recorded session exit names the exit status, that no handoff was written, and the log (bw-rdcs.18)', async () => {

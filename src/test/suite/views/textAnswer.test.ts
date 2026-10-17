@@ -20,6 +20,13 @@ suite('inputNeededRequest (bw-wubr)', () => {
     assert.strictEqual(inputNeededRequest('bw-f', { kind: 'failed', text: 'pytest: 2 failed' }).label, 'Verify failed');
     assert.strictEqual(inputNeededRequest('bw-f', { kind: 'question', text: '' }).body, '(the session left no text)');
   });
+
+  test('bw-rqxu: a blocked bead gets its own label, not "Verify failed"', () => {
+    const text = 'Criterion 1: does the thing\nNot met: ambiguous spec';
+    const r = inputNeededRequest('bw-f', { kind: 'blocked', text });
+    assert.strictEqual(r.label, 'Blocked — your call');
+    assert.strictEqual(r.body, text);
+  });
 });
 
 suite('renderTextAnswer (bw-wubr)', () => {

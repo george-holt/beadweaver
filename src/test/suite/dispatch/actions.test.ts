@@ -810,6 +810,28 @@ suite('DispatchActions', () => {
     assert.strictEqual(await neither.actions.question('bw-x'), undefined);
   });
 
+  test('bw-rqxu question: a blocked bead gets the unmet criteria and what the session tried, not the one-line "handoff: outcome is blocked" reason', async () => {
+    const blocked = make(
+      bead('bw-f', {
+        labels: ['dispatch-failed'],
+        acceptanceCriteria: 'does the thing',
+        metadata: {
+          verify: JSON.stringify({ reason: 'handoff: outcome is blocked: picked an approach, needs a human call', blocked: true }),
+          summary: 'picked an approach, needs a human call',
+          handoff: 'tried the obvious fix; stuck on which library to use',
+          ac_evidence: JSON.stringify([{ criterion: 1, met: false, evidence: 'ambiguous spec', attempt: { command: 'npm test', exit: 1, output_tail: '1 failing' } }]),
+        },
+      }),
+    );
+    const r = await blocked.actions.question('bw-f');
+    assert.strictEqual(r?.kind, 'blocked');
+    assert.doesNotMatch(r?.text ?? '', /handoff: outcome is blocked/);
+    assert.match(r?.text ?? '', /Criterion 1: does the thing/);
+    assert.match(r?.text ?? '', /Not met: ambiguous spec/);
+    assert.match(r?.text ?? '', /Attempt: `npm test`/);
+    assert.match(r?.text ?? '', /tried the obvious fix/);
+  });
+
 });
 
 suite('DispatchActions: resolve label conflict (bw-yzwf.5)', () => {

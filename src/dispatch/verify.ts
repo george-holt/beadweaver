@@ -159,6 +159,59 @@ export function reviewCriteriaOf(text: string | undefined): number[] {
   return criteriaOf(text).flatMap((c, i) => (/^\[review\]/i.test(c) ? [i + 1] : []));
 }
 
+interface BlockedEvidenceEntry {
+  criterion: number;
+  met: boolean;
+  evidence: string;
+  attempt?: { command: string; exit: number; output_tail: string };
+}
+
+const isBlockedEvidenceEntry = (e: unknown): e is BlockedEvidenceEntry => {
+  const c = e as BlockedEvidenceEntry | null;
+  return !!c && typeof c.criterion === 'number' && typeof c.evidence === 'string';
+};
+
+/**
+ * What Input needed… shows for a blocked bead (bw-rqxu): the unmet criteria first -- each with its
+ * criterion text, the session's evidence and its last attempt (command, exit, output tail) -- then
+ * what the session tried, with the summary last. Previously the panel showed `verify`'s one-line
+ * `reason`, which is `handoff: outcome is blocked: ${summary}`: the wrong field (the blocker and
+ * next step are in `handoff`, the decision is in the met:false ac_evidence entries) with a prefix
+ * never meant for a human to read.
+ */
+export function blockedInputText(issue: Issue, meta: Record<string, unknown>): string {
+  const criteria = criteriaOf(issue.acceptanceCriteria);
+  const summary = text(meta.summary);
+  const handoffText = text(meta.handoff);
+  let evidenceRaw: unknown[] = [];
+  try {
+    const parsed = typeof meta.ac_evidence === 'string' ? JSON.parse(meta.ac_evidence) : meta.ac_evidence;
+    if (Array.isArray(parsed)) {
+      evidenceRaw = parsed;
+    }
+  } catch {
+    // no usable ac_evidence: fall through with none
+  }
+  const unmet = evidenceRaw.filter(isBlockedEvidenceEntry).filter((e) => !e.met);
+  const parts = unmet.map((e) => {
+    const lines = [`Criterion ${e.criterion}: ${criteria[e.criterion - 1] ?? '(criterion text not found)'}`, `Not met: ${e.evidence}`];
+    if (e.attempt) {
+      lines.push(`Attempt: \`${e.attempt.command}\` — exit ${e.attempt.exit}`);
+      if (text(e.attempt.output_tail)) {
+        lines.push(e.attempt.output_tail);
+      }
+    }
+    return lines.join('\n');
+  });
+  if (handoffText) {
+    parts.push(`What the session tried:\n${handoffText}`);
+  }
+  if (summary) {
+    parts.push(`Summary: ${summary}`);
+  }
+  return parts.length > 0 ? parts.join('\n\n') : summary;
+}
+
 /** bd metadata values are strings; accept an already-decoded value too. */
 function decode(raw: unknown): { ok: true; value: unknown } | { ok: false } {
   if (typeof raw !== 'string') {

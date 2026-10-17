@@ -116,4 +116,37 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test('bw-rqxu: paragraph breaks in summary and handoff survive the round trip to metadata (the writer does not flatten them to spaces)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-handoff-nl-'));
+    try {
+      const fakeBd = path.join(root, 'fake-bd.js');
+      const store = path.join(root, 'store.json');
+      fs.writeFileSync(store, JSON.stringify({ acceptance_criteria: '1. It works.', metadata: {} }));
+      fs.writeFileSync(fakeBd, [
+        "const fs=require('fs');const s=JSON.parse(fs.readFileSync(process.env.BW_FAKE_STORE));",
+        "const a=process.argv.slice(2);",
+        "if(a[0]==='update'){for(let i=2;i<a.length;i+=2){const kv=a[i+1];const j=kv.indexOf('=');s.metadata[kv.slice(0,j)]=kv.slice(j+1);}fs.writeFileSync(process.env.BW_FAKE_STORE,JSON.stringify(s));}",
+        "else{process.stdout.write(JSON.stringify([s]));}",
+      ].join('\n'));
+      const summary = 'First paragraph.\n\nSecond paragraph, on its own line.';
+      const handoff = 'Tried A.\nThen tried B.\nStuck on C.';
+      const json = path.join(root, 'h.json');
+      fs.writeFileSync(
+        json,
+        JSON.stringify({ outcome: 'blocked', summary, handoff, tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: { command: 'npm test', exit: 1, output_tail: 'x' } }] }),
+      );
+      const r = spawnSync(process.execPath, [path.join(repo, 'scripts', 'dispatch', 'handoff.js'), 'bw-x', json], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, BW_HANDOFF_BD: fakeBd, BW_FAKE_STORE: store },
+      });
+      assert.strictEqual(r.status, 0, r.stderr);
+      const written = JSON.parse(fs.readFileSync(store, 'utf8')).metadata;
+      assert.strictEqual(written.summary, summary, 'the blank line between paragraphs is not flattened to a space');
+      assert.strictEqual(written.handoff, handoff);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
