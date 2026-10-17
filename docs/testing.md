@@ -908,6 +908,42 @@ To verify a recording's track without a player: `ffprobe -show_streams` lists th
 Only dispatch-layout has captions so far; the other runners pick the module up on their next normal run and get captions
 when their steps are given claims.
 
+### Speeding up a recording's waits (bw-whtk)
+
+A human-driven take spends most of its length waiting on an agent (take-8 of
+`docs/demos/flagship/`: ~330s of its 430s near-static, per freezedetect). Rather than hand-ramp
+every take in an editor, `scripts/demo/speedup.js` does it in three steps -- detect suggests, a
+human decides, render applies, never silently (a compressed wait that looks untouched would
+misrepresent how slow agents really are, per `docs/demos/flagship/script.md`):
+
+1. **detect**: `node scripts/demo/speedup.js detect <input.mp4> [--out <segments.json>] [--speed N]
+   [--noise N] [--min-duration N] [--merge-gap N]`. Runs ffmpeg's `freezedetect` filter (`n`/`d`
+   default `0.003`/`3`, the values that found take-8's waits -- Claude's own animated spinner does
+   not break a freeze, but slow typing and reading also register as frozen, so detection alone
+   cannot decide what should stay live), merges freezes separated by at most `--merge-gap` seconds
+   (default 10) and writes a segments file beside the input by default: a JSON array of
+   `{ start, end, speed }` (seconds on the original timeline), each defaulting to speed 8.
+2. **A human edits the segments file.** A listed segment plays sped up at its `speed`; set it to 1
+   to play that part live instead (typing the prompt, reading a doc, hovering in Dispatch), or add
+   `"cut": true` to remove it outright. Anything not listed plays live.
+3. **render**: `node scripts/demo/speedup.js render <input.mp4> <segments.json> --out <output.mp4>
+   [--srt-in <recording.srt> --srt-out <sped.srt>] [--font <path to a .ttf>]`. Fills the gaps
+   between listed segments with implicit speed-1 segments, then builds one `filter_complex` (no
+   intermediate files): every non-cut segment is trimmed, re-timed to its own speed (video via
+   `setpts`; audio via a chain of `atempo` filters, each kept inside ffmpeg's own `[0.5, 2.0]`
+   range) and, only when its speed is not 1, gets a visible `N×` badge (`drawtext`) -- so a sped
+   stretch never passes as real time. `--srt-in`/`--srt-out` remap an existing `.srt`
+   (`recorder.js`'s `parseSrt`/`toSrt`) onto the new timeline the same way the video is: a cue
+   inside a cut segment clamps to where the cut begins rather than running past the end or landing
+   out of order.
+
+`--font` must point at a real file (`C:/Windows/Fonts/arial.ttf` by default): fontconfig segfaults
+here under Git Bash with no font loaded ("Fontconfig error: Cannot load default config file"), and
+an explicit `fontfile=` sidesteps it. Unit tests (the merge and remap logic, pure) and
+ffmpeg/ffprobe-gated tests (a real detect and render against a short synthetic fixture, checking
+the rendered duration and that the badge shows on a sped still and not on a normal one) are in
+`scripts/demo/speedup.test.js`, covered by `npm run test:scripts`.
+
 ## The clean-install check
 
 `npm run check:clean-install` (bw-qjzn; [design/clean-install.md](design/clean-install.md) §1, results in §4) starts a real
