@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Group } from '../../src/dispatch/model/dispatch';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
+import { CENTRE_VIEWS, Centre, opensFocusOnEnter, restoreCentre } from '../../src/views/centreView';
 import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicColumnWidth } from '../../src/views/epicColumn';
 import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
 import { BeadGraph, type PeekRequest } from './graph';
@@ -14,13 +15,12 @@ declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getS
 const vscode = acquireVsCodeApi();
 installZoom(vscode, window, document);
 
-type Centre = 'list' | 'graph';
 /** `showGraph`, `peek` and `spotlight` are handled as nudges, never stored as the page's message. */
 type RenderMessage = Extract<HostMessage, { type: 'model' | 'message' }>;
 
 function App() {
   const [message, setMessage] = useState<RenderMessage | undefined>();
-  const [centre, setCentre] = useState<Centre>(() => ((vscode.getState() as { centre?: Centre } | undefined)?.centre === 'list' ? 'list' : 'graph'));
+  const [centre, setCentre] = useState<Centre>(() => restoreCentre((vscode.getState() as { centre?: unknown } | undefined)?.centre));
   const choose = (next: Centre) => {
     // The other view starts at its top, not wherever the pane was scrolled in this one (bw-gptn).
     if (next !== centre) {
@@ -103,6 +103,21 @@ function App() {
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
+  // The shared selection (bw-uczr.3): made in any view, then a plain Enter opens it in Focus.
+  const hasSelection = message?.type === 'model' && message.view.selected !== undefined;
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const active = document.activeElement as HTMLElement | null;
+      const info = active ? { tagName: active.tagName, isContentEditable: active.isContentEditable, closesCard: active.closest('.card') !== null } : null;
+      if (opensFocusOnEnter(e, info, hasSelection, centre)) {
+        e.preventDefault();
+        choose('focus');
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [centre, hasSelection]);
+
   // Selection and the epic focus are shared with the trees, so the host owns both; the page only asks.
   const focus = (id: string | undefined) => vscode.postMessage({ type: 'focusEpic', id });
   const select = (id: string) => vscode.postMessage({ type: 'select', id });
@@ -130,15 +145,14 @@ function App() {
     setHover(undefined);
     setEpicSpot(undefined);
   };
-  // The graph puts this in its frozen header (bw-gptn); the list puts it above itself.
+  // The graph puts this in its frozen header (bw-gptn); the other views put it above themselves.
   const views = (
     <div class="views" role="group" aria-label="Centre view">
-      <button aria-pressed={centre === 'graph'} onClick={() => choose('graph')}>
-        Graph
-      </button>
-      <button aria-pressed={centre === 'list'} onClick={() => choose('list')}>
-        Beads
-      </button>
+      {CENTRE_VIEWS.map((v) => (
+        <button key={v.id} aria-pressed={centre === v.id} onClick={() => choose(v.id)}>
+          {v.label}
+        </button>
+      ))}
     </div>
   );
   return (
@@ -213,7 +227,7 @@ function App() {
               peekRequest={peekRequest}
               reveal={{ request: revealRequest, handled: revealHandled, done: setRevealHandled }}
             />
-          ) : (
+          ) : centre === 'list' ? (
             <>
             {views}
             <BeadList
@@ -225,6 +239,12 @@ function App() {
               onAction={(kind, id) => vscode.postMessage({ type: 'action', kind, id })}
               onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
             />
+            </>
+          ) : (
+            // Dependencies (bw-uczr.4/.5), Focus (bw-uczr.7) and Matrix (bw-uczr.10): placeholders until their own bead lands.
+            <>
+            {views}
+            <p class="note">{CENTRE_VIEWS.find((v) => v.id === centre)?.label} view: not built yet.</p>
             </>
           )}
         </div>

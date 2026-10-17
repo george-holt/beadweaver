@@ -1,0 +1,106 @@
+/**
+ * Screenshot capture for the Dispatch centre toggle's new views (bw-uczr.3): light and dark PNGs of
+ * whichever view `--view` asks for, against a real VS Code Extension Development Host window (the
+ * same mechanism verify-bead-graph.ts and verify-graph-head-theme.ts use). Dependencies, Focus and
+ * Matrix are placeholders until their own bead lands (bw-uczr.4/.5, .7, .10); this script's CLI and
+ * output shape are the contract those beads' own `[review]` criteria point at, so it does not change
+ * once they add real content.
+ *
+ * Run via: npm run demo:dep-views -- --view <graph|dependencies|focus|matrix|beads> [--level epics|beads] [--bead <id>] [--minimap map|list]
+ * (scripts/demo/run-dep-views-demo.js parses the CLI and seeds the complex bw-demo scenario.)
+ * Writes docs/demos/dep-views/screenshots/<view>-<light|dark>.png
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import { VSBrowser, Workbench, WebView, By, InputBox, until } from 'vscode-extension-tester';
+
+const OUT = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'screenshots') : path.resolve(__dirname, '../../docs/demos/dep-views/screenshots');
+const VIEW = process.env.BW_DEP_VIEW ?? 'dependencies';
+// Accepted now, for the views that add them (bw-uczr.5's level, bw-uczr.7's bead, bw-uczr.9's minimap); unused by a placeholder.
+const BEAD = process.env.BW_DEP_BEAD;
+const SETTLE = 1000;
+const LONG_SETTLE = 3500;
+
+/** The toggle's button label for each centre id (webview/dispatch/index.tsx's `CENTRE_VIEWS`). */
+const VIEW_LABEL: Record<string, string> = {
+  graph: 'Graph',
+  dependencies: 'Dependencies',
+  focus: 'Focus',
+  matrix: 'Matrix',
+  beads: 'Beads',
+};
+
+function ensureDir(): void {
+  fs.mkdirSync(OUT, { recursive: true });
+}
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
+  this.timeout(10 * 60_000);
+  let view: WebView;
+  const driver = () => VSBrowser.instance.driver;
+
+  async function shot(themeKey: string): Promise<void> {
+    await sleep(500);
+    const img = await driver().takeScreenshot();
+    fs.writeFileSync(path.join(OUT, `${VIEW}-${themeKey}.png`), Buffer.from(img, 'base64'));
+    console.log(`  Captured: ${VIEW}-${themeKey}.png`);
+  }
+
+  async function openView(): Promise<void> {
+    view = new WebView();
+    await view.switchToFrame(20_000);
+    const label = VIEW_LABEL[VIEW] ?? 'Graph';
+    const toggle = await driver().wait(until.elementLocated(By.xpath(`.//div[@class='views']//button[normalize-space(text())='${label}']`)), 20_000);
+    await toggle.click();
+    await sleep(SETTLE);
+    if (BEAD) {
+      const rows = await view.findWebElements(By.xpath(`.//button[contains(@class,'row')][.//span[@class='meta'][contains(., '${BEAD}')]]`));
+      if (rows.length > 0) {
+        await rows[0].click();
+        await sleep(SETTLE);
+      }
+    }
+  }
+
+  async function setTheme(name: string): Promise<void> {
+    await view.switchBack();
+    await new Workbench().executeCommand('Preferences: Color Theme');
+    const input = await InputBox.create();
+    await input.setText(name);
+    await input.confirm();
+    await sleep(LONG_SETTLE);
+    await openView();
+  }
+
+  suiteSetup(async function () {
+    this.timeout(90_000);
+    ensureDir();
+    await VSBrowser.instance.waitForWorkbench();
+    await sleep(LONG_SETTLE);
+    await new Workbench().executeCommand('Beadweaver: Open Dispatch');
+    await sleep(LONG_SETTLE);
+    await openView();
+  });
+
+  suiteTeardown(async function () {
+    if (view) {
+      await view.switchBack();
+    }
+  });
+
+  const THEMES: Array<{ name: string; key: string }> = [
+    { name: 'Light Modern', key: 'light' },
+    { name: 'Dark Modern', key: 'dark' },
+  ];
+
+  for (const theme of THEMES) {
+    test(`${VIEW} view: ${theme.name}`, async function () {
+      await setTheme(theme.name);
+      await shot(theme.key);
+    });
+  }
+});

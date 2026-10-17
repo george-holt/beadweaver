@@ -852,6 +852,30 @@ decision didn't itself cover, being scoped to a dispatched session's own `query(
 prompt-less control request). See docs/decisions.md's "The capacity-meter SDK probe stays despite bw-fmrd's
 login-reuse concern" for the resulting call: keep the probe and the vendored SDK.
 
+**Built (bw-uczr.3): the centre toggle grows from Graph/Beads to five views, and a shared dependency
+slice.** `Centre` (`src/views/centreView.ts`, new) is now `'graph' | 'dependencies' | 'focus' | 'matrix' |
+'list'`; `CENTRE_VIEWS` is the ordered (id, label) list the toggle renders from (`webview/dispatch/
+index.tsx`), so the rendered buttons and the model can never disagree. `restoreCentre` is the pure restore
+rule: a saved, still-known id is kept, anything else (missing, unknown, malformed) falls back to Graph —
+unchanged in spirit from epicColumn.ts's `restoreEpicColumnWidth` pattern. Today's lanes graph (`'graph'`)
+and the bead list (`'list'`, labelled Beads) are unchanged; Dependencies, Focus and Matrix are placeholders
+until their own bead lands (bw-uczr.4/.5, .7, .10). The shared selection: a plain Enter (no modifiers, a
+selection present, focus not already claimed by an input, a button, a link or a graph card — whose own
+Enter already opens the bead, rev-4 §3) switches to Focus from any other view (`opensFocusOnEnter`, same
+module). `DispatchView` gains `dependencies` (`src/views/dependencyViewModel.ts`, new,
+`buildDependencyView`): every open bead once, with its card look (`cardLook`, reused from
+`dispatchGraphModel.ts`) and the epic it groups under (a bead with no epic, or whose epic the model does
+not carry — e.g. closed — goes in `OTHER_GROUP_ID`/"Other"), plus `lines` (blocker → waiter, same direction
+as `GraphEdge`). Each bead is the *whole* `DispatchItem`, spread rather than hand-picked, so a field a later
+bead adds to `DispatchItem` (e.g. bw-uczr.1's `steps`/`epicWaits`) reaches the Dependencies/Focus/Matrix
+views without an edit here. `npm run demo:dep-views -- --view <v> [--level epics|beads] [--bead <id>]
+[--minimap map|list]` (`scripts/demo/run-dep-views-demo.js` parses the CLI itself, since
+`demo-workspace.js`'s generic `parseRunArgs` refuses unknown flags; `scripts/demo/capture-dep-views.ts` is
+the extest script it drives, light and dark PNGs to `docs/demos/dep-views/screenshots/`) establishes the
+CLI and output shape later view beads' `[review]` criteria point at; `--level`/`--bead`/`--minimap` are
+accepted now and read by env var (`BW_DEP_LEVEL`/`BW_DEP_BEAD`/`BW_DEP_MINIMAP`) but have no visible effect
+on a placeholder view.
+
 ## 10. Seams (contracts at layer 1)
 
 - **Snapshot → model is pure and total.** `deriveDispatch(snapshot, prefs): DispatchModel`. No

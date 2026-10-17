@@ -331,11 +331,10 @@ suite('the Dispatch page: layout pass (bw-reme.1)', () => {
     assert.match(row, /P\{e\.priority\}/);
   });
 
-  test('bw-reme.1: Graph comes before Beads in the centre toggle, and the centre defaults to graph', () => {
+  test('bw-reme.1: Graph comes before Beads in the centre toggle, and the centre defaults to graph (grown to five views, bw-uczr.3)', () => {
     const idx = src('index.tsx');
-    const views = idx.slice(idx.indexOf('aria-label="Centre view"'));
-    assert.ok(views.indexOf("choose('graph')") > 0 && views.indexOf("choose('graph')") < views.indexOf("choose('list')"), 'Graph button first');
-    assert.match(idx, /centre\s*===\s*'list'\s*\?\s*'list'\s*:\s*'graph'/, 'only a saved list choice yields the list');
+    assert.match(idx, /CENTRE_VIEWS\.map\(/, 'the toggle is built from CENTRE_VIEWS');
+    assert.match(idx, /restoreCentre\(/, 'the initial choice is restored through the pure, unit-tested rule (src/views/centreView.ts)');
   });
 
   test('bw-reme.1: Go to bead is an icon button with the search codicon and the shortcut in its name and title', () => {

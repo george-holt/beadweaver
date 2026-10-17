@@ -10,6 +10,7 @@ import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group,
 import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
 import { poolFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, verbOffered } from './beadContext';
+import { DependencyView, buildDependencyView } from './dependencyViewModel';
 import { LanesView, buildLanesView, formatDuration } from './dispatchGraphModel';
 
 /**
@@ -352,6 +353,8 @@ export interface DispatchView {
   beads: BeadRow[];
   /** The canvas: a lane per epic then No epic, or the focused epic alone, with the selected bead's unblock path. */
   lanes: LanesView;
+  /** The Dependencies/Focus/Matrix views' shared slice (bw-uczr.3): every open bead with its look and epic group, and the blocks edges between them. */
+  dependencies: DependencyView;
   planner: PlannerView;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
   ids: string[];
@@ -557,6 +560,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     focusEpicId: focus,
     beads,
     lanes: buildLanesView(model, { scopeEpicId: focus, selectedId }),
+    dependencies: buildDependencyView(model),
     planner: {
       candidates: model.queue.slice(0, Math.max(CANDIDATE_LIMIT, model.batch.length)).map((id, n): Candidate => {
         const i = items.get(id)!;
