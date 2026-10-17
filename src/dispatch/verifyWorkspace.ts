@@ -13,6 +13,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
+import { beadweaverHome } from '../settings/projectSettings';
 import type { EventSink } from './events';
 import { LABEL_FAILED, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING, META_FAILURE_REASON, META_RETRY_COUNT } from './conventions';
 import { withoutAsar } from './noAsarFs';
@@ -148,10 +149,24 @@ function killTree(pid: number | undefined): void {
   }
 }
 
+/**
+ * Persistent cache directory for `@vscode/test-electron`'s VS Code download (bw-ndws), outside any
+ * temporary checkout: a refinery or batch-staging checkout is removed after the run that used it, so
+ * without this a download into it happens again on every verify. Same convention as
+ * `scripts/promote/lib.js`'s own `BW_VSCODE_TEST_CACHE` (bw-qsvx): both point at `<home>/vscode-test-cache`.
+ */
+export function vscodeTestCacheDir(): string {
+  return path.join(beadweaverHome(), 'vscode-test-cache');
+}
+
 /** Also used directly by the batch merge queue (bw-bqxx) to run its once-per-batch check. */
 export function runCommand(command: string, cwd: string, timeoutMs: number): Promise<{ exitCode: number; output: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, { cwd, shell: true, windowsHide: true, detached: process.platform !== 'win32' });
+    // bw-ndws: a command's own env wins if it already set this (e.g. a test pinning it elsewhere);
+    // otherwise every verify/batch-check command gets the same persistent cache, so concurrent
+    // verifies of different beads share one VS Code download instead of each fetching their own.
+    const env = { ...process.env, BW_VSCODE_TEST_CACHE: process.env.BW_VSCODE_TEST_CACHE ?? vscodeTestCacheDir() };
+    const child = spawn(command, { cwd, shell: true, windowsHide: true, detached: process.platform !== 'win32', env });
     let output = '';
     let timedOut = false;
     const collect = (d: Buffer) => {

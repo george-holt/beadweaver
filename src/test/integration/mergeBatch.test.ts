@@ -7,7 +7,7 @@ import { Issue } from '../../backend/types';
 import { META_MERGED_COMMIT } from '../../dispatch/conventions';
 import { BatchDeps, MergeBatch } from '../../dispatch/mergeBatch';
 import { QueueBackend } from '../../dispatch/mergeQueue';
-import { gitVerifyWorkspace } from '../../dispatch/verifyWorkspace';
+import { gitVerifyWorkspace, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
 
 /** The scratch repo: `main` with a local bare `origin`; bead branches live in .beads/worktrees like the launcher's. */
 let root: string;
@@ -129,6 +129,12 @@ function invocations(counter: string): number {
   return fs.existsSync(counter) ? fs.readFileSync(counter, 'utf8').split('\n').filter(Boolean).length : 0;
 }
 
+/** A command that writes its own `BW_VSCODE_TEST_CACHE` to `outFile` (bw-ndws). */
+function envCaptureCommand(outFile: string): string {
+  const o = outFile.replace(/\\/g, '/');
+  return `node -e "require('fs').writeFileSync('${o}', process.env.BW_VSCODE_TEST_CACHE || '')"`;
+}
+
 function batchFor(deps: Partial<BatchDeps> & { backend: QueueBackend }): MergeBatch {
   return new MergeBatch({
     repo,
@@ -182,6 +188,17 @@ suite('MergeBatch (scratch repo + local bare origin, bw-bqxx)', function () {
     for (const f of ['a.txt', 'b.txt', 'c.txt']) {
       assert.ok(fs.existsSync(path.join(repo, f)), `${f} landed on main`);
     }
+  });
+
+  test('bw-ndws: the batch check command runs with BW_VSCODE_TEST_CACHE set to the same persistent cache gitVerifyWorkspace uses', async () => {
+    const envFile = path.join(root, 'env.txt');
+    const wtA = makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wtA)]);
+
+    const out = await batchFor({ backend, commands: [envCaptureCommand(envFile)] }).process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged']);
+    assert.strictEqual(fs.readFileSync(envFile, 'utf8'), vscodeTestCacheDir());
   });
 
   test('AC2: bisection isolates the one failing bead among several; the rest merge', async () => {

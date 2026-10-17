@@ -6,7 +6,7 @@ import * as path from 'path';
 import { Issue } from '../../backend/types';
 import { retryFailedVerify } from '../../dispatch/retry';
 import { VerifyBackend } from '../../dispatch/verify';
-import { ensureWorktreeDependencies, gitVerifyWorkspace, verifyFinishedSession } from '../../dispatch/verifyWorkspace';
+import { ensureWorktreeDependencies, gitVerifyWorkspace, verifyFinishedSession, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
 
 /** A throwaway repo on `main` with a bead branch checked out; deleted after each test. */
 let dir: string;
@@ -170,6 +170,75 @@ suite('gitVerifyWorkspace (real git)', () => {
     assert.ok(fs.existsSync(firstPath as string), 'the earlier run\'s log is kept, not overwritten');
     assert.match(fs.readFileSync(firstPath as string, 'utf8'), /attempt one/);
     assert.match(fs.readFileSync(secondPath as string, 'utf8'), /attempt two/);
+  });
+
+  test('run: BW_VSCODE_TEST_CACHE is set to a directory outside the temporary checkout, and the same directory across two workspaces (bw-ndws)', async () => {
+    const ws1 = gitVerifyWorkspace(dir);
+    const r1 = await ws1.run('node -e "console.log(process.env.BW_VSCODE_TEST_CACHE)"');
+    const checkout1 = await ws1.run('node -e "console.log(process.cwd())"');
+    const checkoutDir = fs.realpathSync(checkout1.output.trim());
+    await ws1.dispose!();
+
+    git('checkout', '-q', '-b', 'bead/bw-y');
+    const ws2 = gitVerifyWorkspace(dir);
+    const r2 = await ws2.run('node -e "console.log(process.env.BW_VSCODE_TEST_CACHE)"');
+    await ws2.dispose!();
+
+    const cache1 = r1.output.trim();
+    const cache2 = r2.output.trim();
+    assert.strictEqual(cache1, vscodeTestCacheDir());
+    assert.strictEqual(cache1, cache2, 'the same cache directory is used across workspaces');
+    assert.ok(!path.resolve(cache1).startsWith(checkoutDir + path.sep), `cache dir ${cache1} is inside the temporary checkout ${checkoutDir}`);
+  });
+
+  test('AC3 (bw-ndws): two different-bead verifies, run back to back, do not re-download VS Code once the shared cache is warm (real @vscode/test-electron, no network: a completed download is faked, never fetched)', async function () {
+    this.timeout(30000);
+    // Proves the shared-cache mechanism with the real library, with no network and no dependency on this
+    // machine's own state (the sealed test environment fakes HOME, so the real ~/.beadweaver is unreachable
+    // here by design -- docs/testing.md "Sealed-off test environment"): the point under test is that two
+    // different throwaway checkouts (gitVerifyWorkspace's own, one per verify) see the same
+    // BW_VSCODE_TEST_CACHE and both resolve against it instead of each getting its own empty, torn-down cache
+    // (the bug: bw-ndws). `download()`'s cache-hit path only checks for an `is-complete` marker and builds an
+    // executable path string -- it never opens the binary -- so faking a "completed download" (no real VS
+    // Code bytes) is a faithful, offline exercise of exactly that path.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { systemDefaultPlatform } = require('@vscode/test-electron/out/util.js') as { systemDefaultPlatform: string };
+    const version = '1.0.0'; // a fake "already downloaded" stable version; download() never validates it against the network once its cache dir exists
+    const archiveDirName = `vscode-${systemDefaultPlatform}-${version}`;
+    const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-vscodehome-'));
+    const tempCache = path.join(tempHome, 'vscode-test-cache');
+    fs.mkdirSync(path.join(tempCache, archiveDirName), { recursive: true });
+    fs.writeFileSync(path.join(tempCache, archiveDirName, 'is-complete'), ''); // the marker a real completed download leaves
+    const prevHome = process.env.BEADWEAVER_HOME;
+    process.env.BEADWEAVER_HOME = tempHome;
+    // Single-quoted JS literals, forward-slashed path, no embedded double quotes: survives the outer
+    // double-quoted `-e` shell argument on Windows (same reasoning as mergeBatch.test.ts's countingCommand).
+    const testElectronPath = require.resolve('@vscode/test-electron').replace(/\\/g, '/');
+    const script = `const { download } = require('${testElectronPath}'); download({ version: '${version}', cachePath: process.env.BW_VSCODE_TEST_CACHE }).then((p) => console.log('RESOLVED ' + p)).catch((e) => { console.error(e); process.exitCode = 1; });`;
+    const command = `node -e "${script}"`;
+    try {
+      const wsA = gitVerifyWorkspace(dir); // bead A's verify, its own throwaway checkout
+      const a = await wsA.run(command);
+      await wsA.dispose!();
+      assert.strictEqual(a.exitCode, 0, a.output);
+
+      git('checkout', '-q', '-b', 'bead/bw-z');
+      const wsB = gitVerifyWorkspace(dir); // bead B's verify, a different throwaway checkout
+      const b = await wsB.run(command);
+      await wsB.dispose!();
+      assert.strictEqual(b.exitCode, 0, b.output);
+
+      assert.ok(a.output.includes('RESOLVED'), a.output);
+      assert.ok(!/Downloading/i.test(b.output), `second verify re-downloaded VS Code: ${b.output}`);
+      assert.ok(b.output.includes('RESOLVED'), b.output);
+    } finally {
+      if (prevHome === undefined) {
+        delete process.env.BEADWEAVER_HOME;
+      } else {
+        process.env.BEADWEAVER_HOME = prevHome;
+      }
+      fs.rmSync(tempHome, { recursive: true, force: true });
+    }
   });
 
   test('run: without a beadId, nothing is logged', async () => {
