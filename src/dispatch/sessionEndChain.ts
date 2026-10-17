@@ -68,6 +68,11 @@ export class SessionEndChain {
     return this.guard.has(id);
   }
 
+  /** Every id with a session end in flight right now (bw-nagq): what DispatchStore reads each refresh. */
+  inFlightIds(): ReadonlySet<string> {
+    return this.guard.all();
+  }
+
   /** A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running). */
   verifySession = async (id: string): Promise<void> => {
     const backend = this.deps.backend();

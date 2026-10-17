@@ -121,6 +121,15 @@ export interface DispatchSnapshot {
   };
   /** Epoch ms when `issues` (the `U` store) was read, for the same comparison; defaults to `now` when `city` is set but this is omitted. Ignored when `city` is unset. */
   userReadAt?: number;
+  /**
+   * Ids whose session-end verify is running right now (bw-nagq), straight from `sessionEndChain`'s
+   * `InFlightGuard` (`SessionEndChain.inFlightIds`, the same signal the Reconciler already reads via
+   * `ReconcileFacts.verifyInFlight`). A session ending fires `SessionRegistry`'s own change event, which
+   * triggers a refresh, before the real label swap to `dispatch-verifying` lands on disk; without this, that
+   * refresh sees "still dispatch-running, not live" and reads it as `session-lost`, moments before the swap
+   * lands and it moves on -- the spurious notification this fixes. Absent means none in flight.
+   */
+  verifyInFlight?: ReadonlySet<string>;
   now: number;
 }
 
@@ -542,7 +551,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const backend = beadBackend(i.metadata);
     // bw-hs8.10: a Gas City-backend bead's held state comes from Gas City's own fields, never from
     // a mirrored dispatch-* label (docs/decisions.md "On Gas City, follow Gas City's model").
-    const s = backend === 'gasCity' ? cityHeldStateOf(i, snapshot.liveSessions) : heldStateOf(i, snapshot.liveSessions, snapshot.now);
+    const s = backend === 'gasCity' ? cityHeldStateOf(i, snapshot.liveSessions) : heldStateOf(i, snapshot.liveSessions, snapshot.now, snapshot.verifyInFlight);
     if (s) {
       // bw-hs8.6: a held bead whose own recorded backend is unreachable shows Runner offline instead -- the
       // dispatcher cannot tell session-lost from merely offline when it cannot reach the backend at all.
@@ -774,7 +783,7 @@ export function startGraceLeftMs(i: Issue, live: ReadonlySet<string>, now: numbe
 }
 
 /** The held state a bead is in, or undefined if it is not held. A `dispatch-*` label decides; else in_progress alone is "outside". */
-function heldStateOf(i: Issue, live: ReadonlySet<string>, now: number): DispatchState | undefined {
+function heldStateOf(i: Issue, live: ReadonlySet<string>, now: number, verifyInFlight: ReadonlySet<string> | undefined): DispatchState | undefined {
   if (i.status === 'closed') {
     return undefined;
   }
@@ -786,7 +795,12 @@ function heldStateOf(i: Issue, live: ReadonlySet<string>, now: number): Dispatch
   }
   if (labels.includes(LABEL_RUNNING)) {
     // The launcher labels the bead before the session is registered: inside the grace it is starting, not lost (bw-aakp).
-    return live.has(i.id) || startGraceLeftMs(i, live, now) > 0 ? 'in-session' : 'session-lost';
+    if (live.has(i.id) || startGraceLeftMs(i, live, now) > 0) {
+      return 'in-session';
+    }
+    // bw-nagq: a verify for this bead is already running -- the session really did end, and the label swap
+    // to dispatch-verifying just has not landed yet. Show that instead of guessing the session is lost.
+    return verifyInFlight?.has(i.id) ? 'verifying' : 'session-lost';
   }
   const label = Object.keys(LABEL_STATE).find((l) => labels.includes(l));
   if (label) {

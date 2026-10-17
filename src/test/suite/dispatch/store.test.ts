@@ -4,6 +4,7 @@ import { CapacityReading } from '../../../dispatch/capacity';
 import { BridgeUserBackend } from '../../../dispatch/cityBridge';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { ClaudeSession } from '../../../dispatch/claudeSessions';
+import { InFlightGuard, Reconciler, ReconcilerPorts } from '../../../dispatch/reconciler';
 import { DispatchStore } from '../../../dispatch/store';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
 
@@ -66,6 +67,7 @@ function make(
     cityStatus?: () => Promise<Issue[]> | undefined;
     cityReachable?: () => Promise<boolean> | undefined;
     cityUser?: BridgeUserBackend;
+    verifyInFlight?: () => ReadonlySet<string>;
   } = {},
 ) {
   const source = new FakeSource();
@@ -84,6 +86,7 @@ function make(
     over.cityStatus,
     over.cityReachable,
     over.cityUser,
+    over.verifyInFlight,
   );
   let changes = 0;
   store.onDidChange(() => changes++);
@@ -258,6 +261,123 @@ suite('DispatchStore: reconcile offers (bw-rzuv.3)', () => {
     offers = new Set(['bw-e']);
     await store.refresh();
     assert.deepStrictEqual(store.model!.needsYou.map((n) => n.kind), ['ended-no-handoff']);
+  });
+});
+
+suite('DispatchStore: verify in flight (bw-nagq)', () => {
+  test('the in-flight set is read fresh at each refresh: a not-live dispatch-running bead it names reads verifying, not session-lost', async () => {
+    let inFlight = new Set<string>();
+    const { source, store } = make({ verifyInFlight: () => inFlight });
+    source.issues = [bead('bw-e', { status: 'in_progress', labels: ['dispatch-running'] })];
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-e')?.state, 'session-lost');
+    assert.deepStrictEqual(store.model!.needsYou.map((n) => n.kind), ['session-lost']);
+    inFlight = new Set(['bw-e']);
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-e')?.state, 'verifying');
+    assert.deepStrictEqual(store.model!.needsYou, []);
+  });
+
+  /**
+   * The actual bug (bw-nagq): a session ending fires SessionRegistry's own change event -- and so a store
+   * refresh -- before the real label swap to dispatch-verifying lands on disk. This drives a session end
+   * through the real InFlightGuard and Reconciler (not a stub of either), and reads the model through a
+   * real DispatchStore wired to the same guard, exactly as extension.ts wires SessionEndChain.inFlightIds()
+   * into it: the fix is this wiring, so the regression test has to exercise it, not deriveDispatch alone.
+   */
+  test('a session end driven through the real Reconciler never shows session-lost in the model while its verify is in flight', async () => {
+    class FakeBackend {
+      issues: Issue[];
+      constructor(initial: Issue[]) {
+        this.issues = initial;
+      }
+      async get(): Promise<Issue[]> {
+        return this.issues;
+      }
+      async list(): Promise<Issue[]> {
+        return this.issues;
+      }
+      async show(id: string): Promise<Issue> {
+        const found = this.issues.find((i) => i.id === id);
+        if (!found) {
+          throw new Error(`no such bead: ${id}`);
+        }
+        return found;
+      }
+      onDidChange() {
+        return { dispose: () => undefined };
+      }
+      setLabels(id: string, labels: string[]) {
+        this.issues = this.issues.map((i) => (i.id === id ? { ...i, labels } : i));
+      }
+    }
+
+    const backend = new FakeBackend([
+      bead('bw-e', {
+        status: 'in_progress',
+        labels: ['dispatch-running'],
+        metadata: {
+          dispatch_started_at: new Date(NOW - 5 * 60_000).toISOString(),
+          outcome: 'done',
+          handoff_at: new Date(NOW - 1_000).toISOString(),
+          git_worktree_path: 'c:/wt',
+        },
+      }),
+    ]);
+    const guard = new InFlightGuard(() => undefined);
+    let started = false;
+    let resolvePending: () => void = () => undefined;
+    const pending = new Promise<void>((r) => (resolvePending = r));
+    const ports: ReconcilerPorts = {
+      list: () => backend.list(),
+      show: (id) => backend.show(id),
+      live: () => new Set<string>(),
+      isInFlight: (id) => guard.has(id),
+      endSession: (id) =>
+        guard
+          .run(id, async () => {
+            started = true;
+            await pending;
+            backend.setLabels(id, ['dispatch-needs-merge']);
+          })
+          .then(() => undefined),
+      setStatus: async () => undefined,
+      appendNotes: async () => undefined,
+      log: () => undefined,
+      now: () => NOW,
+      graceMs: () => 0,
+    };
+    const reconciler = new Reconciler(ports);
+    const store = new DispatchStore(
+      backend,
+      new FakeSessions(),
+      () => PREFS,
+      () => NOW,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => guard.all(),
+    );
+
+    const checking = reconciler.check();
+    for (let i = 0; i < 20 && !started; i++) {
+      await tick();
+    }
+    assert.ok(started, 'the reconciler never reached the fake endSession');
+
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-e')?.state, 'verifying', 'not live, but a verify is already in flight');
+    assert.deepStrictEqual(store.model!.needsYou, [], 'no session-lost notification while the verify is in flight');
+
+    resolvePending();
+    await checking;
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-e')?.state, 'awaiting-merge', 'the real label swap has now landed');
   });
 });
 

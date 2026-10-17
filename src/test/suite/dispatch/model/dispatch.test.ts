@@ -310,6 +310,27 @@ suite('deriveDispatch: stalled and merged-unverified in needsYou', () => {
     assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), ['session-lost:bw-s']);
   });
 
+  test('bw-nagq: a not-live dispatch-running bead with a verify already in flight reads as verifying, not session-lost, and never notifies', () => {
+    const issues = [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const m = deriveDispatch(snap({ issues, verifyInFlight: new Set(['bw-s']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-s').state, 'verifying');
+    assert.deepStrictEqual(m.needsYou, []);
+  });
+
+  test('bw-nagq: verifyInFlight naming another bead does not spare this one -- it still reads session-lost', () => {
+    const issues = [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const m = deriveDispatch(snap({ issues, verifyInFlight: new Set(['bw-other']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-s').state, 'session-lost');
+    assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), ['session-lost:bw-s']);
+  });
+
+  test('bw-nagq: a genuinely lost session (verifyInFlight absent) still reaches session-lost and still notifies', () => {
+    const issues = [bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const m = deriveDispatch(snap({ issues }), PREFS);
+    assert.strictEqual(item(m, 'bw-s').state, 'session-lost');
+    assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), ['session-lost:bw-s']);
+  });
+
   test('a held bead whose branch merged without verify is flagged merged-unverified, ahead of its own label state', () => {
     const issues = [bead('bw-m', { status: 'in_progress', labels: ['dispatch-human'], metadata: { merged_unverified: 'abc123' } })];
     const m = deriveDispatch(snap({ issues }), PREFS);

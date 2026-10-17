@@ -606,6 +606,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     cityStatus,
     cityReachable,
     cityUser,
+    () => sessionEndChain.inFlightIds(),
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.

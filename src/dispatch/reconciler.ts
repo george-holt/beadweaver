@@ -26,6 +26,13 @@ export class InFlightGuard {
     return this.ids.has(id);
   }
 
+  /** Every id with a session end in flight right now (bw-nagq): DispatchStore reads this each refresh so a
+   * not-live dispatch-running bead with a verify already in flight shows `verifying`, not `session-lost`,
+   * until the real label swap lands. */
+  all(): ReadonlySet<string> {
+    return this.ids;
+  }
+
   /** Runs `fn` unless `id` is already in flight. Resolves true if it ran, false if it was dropped. */
   async run(id: string, fn: () => Promise<void>): Promise<boolean> {
     if (this.ids.has(id)) {

@@ -98,6 +98,12 @@ export class DispatchStore {
      * copy exactly once per store instance, even though `shouldCopyHandoff` keeps saying yes.
      */
     private readonly cityUser?: BridgeUserBackend,
+    /**
+     * `SessionEndChain.inFlightIds()` (bw-nagq), read fresh at each refresh: the ids whose session-end
+     * verify is running right now, so a not-live `dispatch-running` bead with one in flight reads as
+     * `verifying` instead of `session-lost` until the real label swap lands. Absent means none in flight.
+     */
+    private readonly verifyInFlight: () => ReadonlySet<string> = () => new Set(),
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -146,6 +152,7 @@ export class DispatchStore {
         sessionShown: files.shown,
         stalledIds: this.stalledIds(),
         reconcileOffers: this.reconcileOffers(),
+        verifyInFlight: this.verifyInFlight(),
         capacity: this.capacity(),
         unreachableBackends,
         city,
