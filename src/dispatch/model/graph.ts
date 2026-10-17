@@ -28,12 +28,21 @@ export interface GraphMetrics {
   priorityFrom?: string;
   /**
    * The graph-v4 column depth (rev-4 §2): 0 for a held bead or one with no unmet blocker (Ready or
-   * In flight); 1 when every unmet blocker is depth 0 (Next); 2 otherwise (Later, uncapped beyond
-   * that — the UI has no column past "2+"). `depth(b) = 1 + max(depth(blocker))` over open blockers,
-   * memoized; a cycle or a chain past 20 steps is guarded by returning 2 (Later) rather than recursing
-   * forever.
+   * In flight); 1 when every unmet blocker is depth 0 (Next); 2 otherwise (Later — the UI has no
+   * column past "2+", so depth does not distinguish how much further below 2 the chain actually
+   * runs; `steps` carries that). `depth(b) = 1 + max(depth(blocker))` over open blockers, memoized;
+   * a cycle or a chain past 20 steps is guarded by returning 2 (Later) rather than recursing forever.
    */
   depth: number;
+  /**
+   * The longest chain of open blockers behind this bead, uncapped: 0 with nothing unmet; otherwise
+   * 1 + max(steps(blocker)) over open blockers. Cycle-guarded like `wait` (a cycle contributes no
+   * extra length to its own members) but never capped the way `depth` is — this is the figure the
+   * lanes graph's "Later" column collapses away.
+   */
+  steps: number;
+  /** The members of `unmet` that are themselves whole open epics, rather than a concrete blocking bead. */
+  epicWaits: string[];
 }
 
 /**
@@ -148,6 +157,26 @@ export function computeGraph(issues: readonly Issue[], isHeld: (id: string) => b
     return result;
   };
 
+  const steps = new Map<string, number>();
+  const stepsVisiting = new Set<string>();
+  const stepsOf = (id: string): number => {
+    const known = steps.get(id);
+    if (known !== undefined) {
+      return known;
+    }
+    if (stepsVisiting.has(id)) {
+      return 0; // a cycle contributes no extra length to its own members (same rule as `wait`).
+    }
+    stepsVisiting.add(id);
+    let s = 0;
+    for (const dep of unmet.get(id)!) {
+      s = Math.max(s, stepsOf(dep) + 1);
+    }
+    stepsVisiting.delete(id);
+    steps.set(id, s);
+    return s;
+  };
+
   const out = new Map<string, GraphMetrics>();
   for (const b of open.values()) {
     const unblocks = reach(b.id, waiters);
@@ -161,8 +190,9 @@ export function computeGraph(issues: readonly Issue[], isHeld: (id: string) => b
       }
     }
     const wait = waitOf(b.id);
+    const mine = unmet.get(b.id)!;
     out.set(b.id, {
-      unmet: unmet.get(b.id)!,
+      unmet: mine,
       wait,
       tier: isHeld(b.id) ? 0 : Math.min(3, 1 + wait),
       blockerCount: reach(b.id, unmet).length,
@@ -171,6 +201,8 @@ export function computeGraph(issues: readonly Issue[], isHeld: (id: string) => b
       effectivePriority,
       priorityFrom,
       depth: depthOf(b.id),
+      steps: stepsOf(b.id),
+      epicWaits: mine.filter((id) => open.get(id)?.issueType === 'epic'),
     });
   }
   return out;

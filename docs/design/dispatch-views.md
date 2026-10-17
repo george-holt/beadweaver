@@ -791,6 +791,20 @@ bead marked closed, so a dependent dominated by a *different*, still-open blocke
 selected bead's detail (row expansion or card popover) shows its own OPENS/ADVANCES/REACH counts; each in-flight blocker in its unblock path names its own
 fix action with the count it would free, e.g. "Open diff, frees 3" (`src/views/dispatchPanelModel.ts`'s
 `fixLabel`).
+**Built (bw-uczr.1):** `GraphMetrics.steps` (`graph.ts`), the longest chain of open blockers behind a bead,
+uncapped and cycle-guarded like `wait` — unlike `depth`, which this bead's finding (bw-pwtv: the Release
+ladder's longest chain is 17) showed was undocumented as the capped-at-2 figure it already was; `depth`'s own
+doc comment is corrected to say so and to point at `steps` for the true length, with no change to its
+behaviour (the lanes graph's Later column still depends on the cap). Also `GraphMetrics.epicWaits`, the
+members of `unmet` that are a whole open epic rather than a concrete blocking bead, threaded onto
+`DispatchItem` alongside `steps`. New `src/views/rootCause.ts`: `rootCauses(model, id)` walks a bead's `unmet`
+chains to the upstream beads with none of their own, grouped by whose move each is (`you`, `nobody`,
+`not-ready`, `system`, `outside` — a judgement-call partition of every `DispatchState`, not a handoff table),
+each with its hop count and the first `VERB_TABLE` row offered in its state. An `epicWaits` entry expands to
+that epic's own startable beads (no unmet of their own) rather than being a node itself — a blocked member of
+the epic is not walked into, so acting on a whole-epic wait means acting on whatever in it can be started now.
+A path that revisits a bead already on it is a cycle, reported once by the id that closes the loop rather than
+folded into any whose-move group.
 **Built (bw-1wr.8, superseded by bw-reme.6):** the epic picker groups epics by priority band, one header per band
 P0–P4 (only non-empty bands normally; all five while a drag is in progress, so an empty band is still a drop
 target). Epic order is still purely derived (Q11: priority, created_at, id; no `epic_rank` metadata) — within a

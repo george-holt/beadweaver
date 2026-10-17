@@ -71,6 +71,35 @@ suite('computeGraph', () => {
     assert.deepStrictEqual([g.get('bw-o')!.effectivePriority, g.get('bw-o')!.priorityFrom], [1, undefined]);
   });
 
+  test('steps is the longest chain of open blockers, uncapped: a 17-step chain keeps depth at 2 but reports steps 17', () => {
+    const chain: ReturnType<typeof bead>[] = [bead('bw-0')];
+    for (let n = 1; n <= 17; n++) {
+      chain.push(bead(`bw-${n}`, { dependencies: blocks(`bw-${n - 1}`) }));
+    }
+    const g = computeGraph(chain, none);
+    assert.strictEqual(g.get('bw-17')!.steps, 17);
+    assert.strictEqual(g.get('bw-17')!.depth, 2);
+    assert.strictEqual(g.get('bw-2')!.depth, 2, 'depth already caps at the third link');
+    assert.strictEqual(g.get('bw-2')!.steps, 2, 'steps still reports the true, shorter length here');
+  });
+
+  test('a dependency cycle terminates steps too, with a finite (if approximate) value for every member', () => {
+    const a = bead('bw-a', { dependencies: blocks('bw-b') });
+    const b = bead('bw-b', { dependencies: blocks('bw-a') });
+    const g = computeGraph([a, b], none);
+    assert.ok(Number.isFinite(g.get('bw-a')!.steps));
+    assert.ok(Number.isFinite(g.get('bw-b')!.steps));
+  });
+
+  test('epicWaits is the subset of unmet that is a whole open epic, not a concrete blocker', () => {
+    const epic = bead('bw-epic', { issueType: 'epic' });
+    const task = bead('bw-task');
+    const x = bead('bw-x', { dependencies: blocks('bw-epic', 'bw-task') });
+    const g = computeGraph([epic, task, x], none);
+    assert.deepStrictEqual(g.get('bw-x')!.unmet, ['bw-epic', 'bw-task']);
+    assert.deepStrictEqual(g.get('bw-x')!.epicWaits, ['bw-epic']);
+  });
+
   test('a dependency cycle terminates; every member still gets metrics', () => {
     const a = bead('bw-a', { dependencies: blocks('bw-b') });
     const b = bead('bw-b', { dependencies: blocks('bw-a') });

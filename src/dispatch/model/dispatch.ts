@@ -311,6 +311,10 @@ export interface DispatchItem {
    * measure for one.
    */
   depth: number;
+  /** `GraphMetrics.steps`: the longest chain of open blockers behind this bead, uncapped and cycle-guarded. */
+  steps: number;
+  /** `GraphMetrics.epicWaits`: the members of `unmet` that are themselves whole open epics rather than a concrete blocking bead. */
+  epicWaits: string[];
   /** The session's question (needs-input) or the verify failure (failed), from the `verify` metadata record; unset otherwise, or with no usable record. */
   why?: string;
   /** `state === 'failed'` whose handoff `outcome` was a well-formed `blocked` (a human decision point, not a
@@ -561,7 +565,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   const items: DispatchItem[] = open.map((i) => {
     // The graph covers open beads only: a closed bead (cleanup pending) has no dependents to free.
     const closed = i.status === 'closed';
-    const g = graph.get(i.id) ?? { unmet: [], wait: 0, tier: 0, blockerCount: 0, unblocks: [], unblockCount: 0, effectivePriority: i.priority, depth: 0 };
+    const g = graph.get(i.id) ?? { unmet: [], wait: 0, tier: 0, blockerCount: 0, unblocks: [], unblockCount: 0, effectivePriority: i.priority, depth: 0, steps: 0, epicWaits: [] };
     const preview = closed ? { opens: [], advances: [] } : computeFixPreview(issues, (id) => heldState.has(id), i.id);
     const gates = heldState.has(i.id) || i.status === 'closed' ? [] : gatesOf(i, g.unmet, prefs.gateLabels);
     const failed = gates.find((x) => !x.ok);
@@ -605,6 +609,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       attention,
       group,
       depth: g.depth,
+      steps: g.steps,
+      epicWaits: g.epicWaits,
       ...(why !== undefined ? { why } : {}),
       blocked,
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
