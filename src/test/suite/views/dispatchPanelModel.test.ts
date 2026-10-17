@@ -1,6 +1,16 @@
 import * as assert from 'assert';
 import { DispatchPrefs, DispatchState, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { ActionKind, buildDispatchView, editBatch, filterEpicCards, needsAttention, stateBarLabelsFit } from '../../../views/dispatchPanelModel';
+import {
+  ActionKind,
+  WEEK_DURATION_MS,
+  WINDOW_DURATION_MS,
+  buildDispatchView,
+  editBatch,
+  filterEpicCards,
+  formatPaceDuration,
+  needsAttention,
+  stateBarLabelsFit,
+} from '../../../views/dispatchPanelModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -538,7 +548,27 @@ suite('dispatch-submitted: a word and an icon, never only colour (bw-rdcs.19 AC4
   });
 });
 
-suite('capacity mini-meters (bw-hjrn.2, rev-4 §6 UI)', () => {
+suite('formatPaceDuration (bw-rnhf): <60m plain minutes; <24h hours+minutes, 0m dropped; >=24h days+hours, rounded', () => {
+  test('under an hour: plain minutes', () => {
+    assert.strictEqual(formatPaceDuration(45 * 60_000), '45m');
+    assert.strictEqual(formatPaceDuration(0), '0m');
+  });
+
+  test('under a day: hours and minutes, minutes dropped when exactly 0', () => {
+    assert.strictEqual(formatPaceDuration((2 * 60 + 10) * 60_000), '2h 10m');
+    assert.strictEqual(formatPaceDuration(3 * 60 * 60_000), '3h');
+  });
+
+  test('a day or more: rounded to whole hours first, then days and hours, hours dropped when 0', () => {
+    // 53h20m -> rounds to the nearest whole hour (53h) before splitting into days+hours.
+    assert.strictEqual(formatPaceDuration((2 * 24 + 5) * 60 * 60_000 + 20 * 60_000), '2d 5h');
+    assert.strictEqual(formatPaceDuration(4 * 24 * 60 * 60_000), '4d');
+    // 24h30m rounds to 25h -> 1d 1h, not 1d 0h.
+    assert.strictEqual(formatPaceDuration(24 * 60 * 60_000 + 30 * 60_000), '1d 1h');
+  });
+});
+
+suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', () => {
   const windowReading = (utilization: number, remainingMs: number) => ({ utilization, resetsAt: new Date(NOW + remainingMs).toISOString() });
   const baseReading = () => ({
     window: windowReading(46, 2.5 * 60 * 60 * 1000), // half the 5h window elapsed
@@ -552,22 +582,21 @@ suite('capacity mini-meters (bw-hjrn.2, rev-4 §6 UI)', () => {
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING() }, PREFS);
     const [windowMeter, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
     assert.strictEqual(windowMeter.label, 'Window');
-    assert.strictEqual(windowMeter.value, '46%');
     assert.strictEqual(windowMeter.usedPct, 46);
+    assert.strictEqual(windowMeter.usedLabel, '46% used');
     assert.strictEqual(windowMeter.hasReading, true);
-    assert.strictEqual(windowMeter.paceTickPct, undefined, 'the pace tick is week-only');
     assert.strictEqual(weekMeter.label, 'Week');
-    assert.strictEqual(weekMeter.value, '62%');
     assert.strictEqual(weekMeter.usedPct, 62);
-    assert.ok(weekMeter.paceTickPct !== undefined);
+    assert.strictEqual(weekMeter.usedLabel, '62% used');
   });
 
-  test('with no reading, a meter says so instead of showing zero', () => {
+  test('with no reading, a meter says so in words instead of showing a 0% bar', () => {
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     for (const meter of buildDispatchView(m, undefined, undefined, NOW).capacityMeters) {
       assert.strictEqual(meter.hasReading, false);
-      assert.strictEqual(meter.value, 'No reading');
+      assert.strictEqual(meter.usedLabel, 'No reading');
       assert.strictEqual(meter.usedPct, 0);
+      assert.strictEqual(meter.projection, undefined);
       assert.match(meter.tooltip, /no capacity reading yet/);
     }
   });
@@ -577,20 +606,72 @@ suite('capacity mini-meters (bw-hjrn.2, rev-4 §6 UI)', () => {
     const [windowMeter, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
     assert.strictEqual(windowMeter.hasReading, true);
     assert.strictEqual(weekMeter.hasReading, false);
-    assert.strictEqual(weekMeter.value, 'No reading');
+    assert.strictEqual(weekMeter.usedLabel, 'No reading');
   });
 
-  test('projected is at least used, at most 100, and the reserve zone is the README default (15% window, 10% week)', () => {
-    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING() }, PREFS);
-    const [windowMeter, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
-    assert.strictEqual(windowMeter.projectedPct, 92); // 46 / 0.5 elapsed
-    assert.strictEqual(windowMeter.reservePct, 15);
-    assert.ok(weekMeter.projectedPct >= weekMeter.usedPct && weekMeter.projectedPct <= 100);
-    assert.strictEqual(weekMeter.reservePct, 10);
-    const saturated = deriveDispatch(
-      { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(96, 2.5 * 60 * 60 * 1000) }) },
+  test('no projection before 5% of the period has elapsed: only the used mark shows', () => {
+    const m = deriveDispatch(
+      { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(3, WINDOW_DURATION_MS * 0.96) }) }, // 4% elapsed
       PREFS,
     );
-    assert.strictEqual(buildDispatchView(saturated, undefined, undefined, NOW).capacityMeters[0].projectedPct, 100);
+    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    assert.strictEqual(windowMeter.hasReading, true);
+    assert.strictEqual(windowMeter.usedPct, 3);
+    assert.strictEqual(windowMeter.projection, undefined);
+    assert.match(windowMeter.tooltip, /too early to project/);
+  });
+
+  test('under pace: p = round(used/elapsed), capped display at 100, label "{p}% at reset" in the blue accent state', () => {
+    const m = deriveDispatch(
+      { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(46, WINDOW_DURATION_MS * 0.5) }) }, // 50% elapsed
+      PREFS,
+    );
+    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    assert.strictEqual(windowMeter.projection?.over, false);
+    assert.strictEqual(windowMeter.projection?.pct, 92); // round(46 / 0.5) = 92
+    assert.strictEqual(windowMeter.projection?.label, '92% at reset');
+
+    const saturated = deriveDispatch(
+      { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(96, WINDOW_DURATION_MS * 0.5) }) },
+      PREFS,
+    );
+    const [satMeter] = buildDispatchView(saturated, undefined, undefined, NOW).capacityMeters;
+    assert.strictEqual(satMeter.projection?.over, true, 'round(96 / 0.5) = 192 > 100');
+    assert.strictEqual(satMeter.projection?.pct, 100, 'the bar position is capped at 100 even though p is unclamped');
+  });
+
+  test('over pace: projected to exceed the cap, label "runs out in {t}" in the over accent state', () => {
+    // 80% used at 50% elapsed -> p = round(80/0.5) = 160, over. runsOutIn = (0.5*100/80 - 0.5) * period = 0.125 * period.
+    const m = deriveDispatch(
+      { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(80, WINDOW_DURATION_MS * 0.5) }) },
+      PREFS,
+    );
+    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    assert.strictEqual(windowMeter.projection?.over, true);
+    assert.strictEqual(windowMeter.projection?.pct, 100);
+    assert.strictEqual(windowMeter.projection?.label, `runs out in ${formatPaceDuration(WINDOW_DURATION_MS * 0.125)}`);
+  });
+
+  test('tooltip: "{long name} · {u}% used · resets {clock} (in {timeLeft}) · {pace text}"', () => {
+    // 46% used, half the 5h window elapsed: p = round(46/0.5) = 92% at reset, 2h30m left.
+    const remainingMs = WINDOW_DURATION_MS * 0.5;
+    const m = deriveDispatch(
+      { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ window: windowReading(46, remainingMs) }) },
+      PREFS,
+    );
+    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    const resetDate = new Date(NOW + remainingMs);
+    const clock = `${String(resetDate.getHours()).padStart(2, '0')}:${String(resetDate.getMinutes()).padStart(2, '0')}`;
+    assert.strictEqual(windowMeter.tooltip, `5-hour window · 46% used · resets ${clock} (in 2h 30m) · on pace for 92%`);
+  });
+
+  test('tooltip over pace names "running out in {t}"; week meter names a "7-day window"', () => {
+    const m = deriveDispatch(
+      { issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING({ week: windowReading(80, WEEK_DURATION_MS * 0.5) }) },
+      PREFS,
+    );
+    const [, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    assert.match(weekMeter.tooltip, /^7-day window · 80% used/);
+    assert.match(weekMeter.tooltip, /running out in /);
   });
 });

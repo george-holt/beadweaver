@@ -11,7 +11,7 @@ import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
 import { poolFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, verbOffered } from './beadContext';
 import { DependencyView, buildDependencyView } from './dependencyViewModel';
-import { LanesView, buildLanesView, formatDuration } from './dispatchGraphModel';
+import { LanesView, buildLanesView } from './dispatchGraphModel';
 import { MatrixView, buildMatrixView } from './matrixModel';
 
 /**
@@ -388,19 +388,15 @@ export interface SpotlightRequest {
 }
 
 /**
- * The ledger's two capacity mini-meters (bw-hjrn.2, rev-4 §6 UI): window (5-hour rolling) and week (7-day
- * rolling), 128px each, from `model.capacity` (bw-hjrn.1) alone -- no new backend reads, no dispatcher change.
+ * The ledger's two capacity mini-meters (bw-hjrn.2, bw-rnhf's pace-projection redesign): window (5-hour
+ * rolling) and week (7-day rolling), from `model.capacity` (bw-hjrn.1) alone -- no new backend reads, no
+ * dispatcher change.
  */
 export const WINDOW_DURATION_MS = 5 * 60 * 60 * 1000;
 export const WEEK_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
-/**
- * README §6 "Reserve defaults (recommended)": 15% of each window, a 10% weekly floor. Hardcoded here, not a
- * setting: there is no reserve the dispatcher itself enforces yet (that is bw-hjrn.5, the budget rule), so
- * these only shade the meter, matching the recommended defaults until a real setting replaces them.
- */
-export const WINDOW_RESERVE_PCT = 15;
-export const WEEK_RESERVE_PCT = 10;
+/** No projection before this much of the period has elapsed: one reading is too noisy to extrapolate from. */
+export const PROJECTION_MIN_ELAPSED = 0.05;
 
 /**
  * The fraction of `durationMs` already elapsed, inferred from `resetsAt` alone: the SDK's experimental usage
@@ -419,8 +415,9 @@ function elapsedFraction(resetsAt: string, durationMs: number, now: number): num
 /**
  * The utilization a window is on pace to reach by its own reset, assuming the burn rate since it opened holds
  * steady: one reading is all there is (no sampled history), so this is a linear extrapolation, always labelled
- * "estimated" where it is shown. Never below what is already used, never above 100; a window at its very start
- * (elapsed ~0) projects to its own `utilization` rather than spiking on a near-zero divisor.
+ * "estimated" where it is shown. Unclamped above 100 (bw-rnhf): the pace-projection meter needs to tell over
+ * pace from under pace, which a clamp to 100 would erase. Never below what is already used; a window at its
+ * very start (elapsed ~0) projects to its own `utilization` rather than spiking on a near-zero divisor.
  */
 export function projectedUtilization(w: CapacityWindow, durationMs: number, now: number): number {
   const used = Math.max(0, Math.min(100, w.utilization));
@@ -428,58 +425,116 @@ export function projectedUtilization(w: CapacityWindow, durationMs: number, now:
   if (frac <= 0) {
     return used;
   }
-  return Math.min(100, Math.max(used, used / frac));
+  return Math.max(used, used / frac);
 }
 
-/** One 128px mini-meter (rev-4 §6 UI): label/value row above a 6px bar. `hasReading` false means the snapshot
- * carries no capacity reading for this window yet (AC: "with no reading the meters say so instead of showing
- * zero") -- every percentage is then 0 and unused, since the page must not draw a bar implying 0% used. */
+/**
+ * The spec's own duration rule (bw-rnhf): `<60m` -> plain minutes (`45m`); `<24h` -> hours, with minutes
+ * dropped when they are 0 (`2h 10m` / `3h`); else the total rounded to whole hours first, then days and
+ * hours, with hours dropped when 0 (`2d 5h` / `4d`). A clock-style duration, not `dispatchGraphModel`'s own
+ * `formatDuration` (whole days only past 24h) -- the two have never needed to agree.
+ */
+export function formatPaceDuration(ms: number): string {
+  const totalMinutes = Math.floor(ms / 60_000);
+  if (totalMinutes < 60) {
+    return `${totalMinutes}m`;
+  }
+  const totalHoursExact = ms / 3_600_000;
+  if (totalHoursExact < 24) {
+    const hours = Math.floor(totalHoursExact);
+    const minutes = totalMinutes - hours * 60;
+    return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+  }
+  const roundedHours = Math.round(totalHoursExact);
+  const days = Math.floor(roundedHours / 24);
+  const hours = roundedHours % 24;
+  return hours === 0 ? `${days}d` : `${days}d ${hours}h`;
+}
+
+/** `HH:MM`, the viewer's own local clock -- the tooltip names the wall-clock time a window resets. */
+function formatClockTime(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * One pace-projection mini-meter (bw-rnhf, replacing bw-hjrn.2's reserve-zone design): a label/value row above
+ * a 6px bar showing used and projected-by-reset. `hasReading` false means the snapshot carries no capacity
+ * reading for this window yet (AC: "with no reading the meters say so instead of showing zero").
+ * `projection` is absent before `PROJECTION_MIN_ELAPSED` of the period has elapsed -- a reading that young is
+ * too noisy to extrapolate from, so only the used mark shows.
+ */
 export interface MiniMeter {
   label: string;
-  value: string;
   hasReading: boolean;
   usedPct: number;
-  projectedPct: number;
-  reservePct: number;
-  /** Week only (rev-4 §6 UI: "pace tick, week only"): where the elapsed fraction of the period sits, 0-100. */
-  paceTickPct?: number;
+  /** Row 2: "{u}% used" when there is a reading, "No reading" otherwise. */
+  usedLabel: string;
+  /** Row 1, right: "{timeLeft} left"; empty when there is no reading. */
+  timeLeftLabel: string;
+  projection?: {
+    /** `pc` in the spec: min(p, 100), the projected mark/segment's position, 0-100. */
+    pct: number;
+    /** `p > 100`: the window is on pace to exceed its cap before it resets. */
+    over: boolean;
+    /** Row 4: "{p}% at reset" under pace, "runs out in {t}" over pace. */
+    label: string;
+  };
   tooltip: string;
 }
 
-function miniMeter(label: string, w: CapacityWindow | undefined, durationMs: number, reservePct: number, withPace: boolean, observedAt: string | undefined, now: number): MiniMeter {
+function paceMeter(label: string, longName: string, w: CapacityWindow | undefined, durationMs: number, now: number): MiniMeter {
   if (!w) {
     return {
       label,
-      value: 'No reading',
       hasReading: false,
       usedPct: 0,
-      projectedPct: 0,
-      reservePct: 0,
-      tooltip: `${label}: no capacity reading yet. One appears once a dispatched session makes its first API call.`,
+      usedLabel: 'No reading',
+      timeLeftLabel: '',
+      tooltip: `${longName}: no capacity reading yet. One appears once a dispatched session makes its first API call.`,
     };
   }
   const used = Math.max(0, Math.min(100, w.utilization));
-  const projected = projectedUtilization(w, durationMs, now);
-  const resetIn = formatDuration(Math.max(0, Date.parse(w.resetsAt) - now));
-  const asOf = observedAt !== undefined && Number.isFinite(Date.parse(observedAt)) ? `${formatDuration(Math.max(0, now - Date.parse(observedAt)))} ago` : 'unknown';
-  const paceTickPct = withPace ? Math.round(elapsedFraction(w.resetsAt, durationMs, now) * 100) : undefined;
+  const frac = elapsedFraction(w.resetsAt, durationMs, now);
+  const timeLeftMs = Math.max(0, durationMs - frac * durationMs);
+  const timeLeftText = formatPaceDuration(timeLeftMs);
+  const resetClock = formatClockTime(Date.parse(w.resetsAt));
+
+  let projection: MiniMeter['projection'];
+  let paceText: string;
+  if (frac >= PROJECTION_MIN_ELAPSED) {
+    const p = Math.round(projectedUtilization(w, durationMs, now));
+    const pc = Math.min(p, 100);
+    const over = p > 100;
+    if (over) {
+      const runsOutInMs = Math.max(0, ((frac * 100) / used - frac) * durationMs);
+      const runsOutInText = formatPaceDuration(runsOutInMs);
+      projection = { pct: pc, over: true, label: `runs out in ${runsOutInText}` };
+      paceText = `running out in ${runsOutInText}`;
+    } else {
+      projection = { pct: pc, over: false, label: `${p}% at reset` };
+      paceText = `on pace for ${p}%`;
+    }
+  } else {
+    paceText = 'too early to project';
+  }
+
   return {
     label,
-    value: `${Math.round(used)}%`,
     hasReading: true,
     usedPct: used,
-    projectedPct: projected,
-    reservePct,
-    ...(paceTickPct !== undefined ? { paceTickPct } : {}),
-    tooltip: `${label}: ${Math.round(used)}% used, projected ${Math.round(projected)}% by reset in ${resetIn} (estimated), ${reservePct}% reserved. As of ${asOf}.`,
+    usedLabel: `${Math.round(used)}% used`,
+    timeLeftLabel: `${timeLeftText} left`,
+    ...(projection ? { projection } : {}),
+    tooltip: `${longName} · ${Math.round(used)}% used · resets ${resetClock} (in ${timeLeftText}) · ${paceText}`,
   };
 }
 
-/** The ledger row's two meters, in order: window then week (rev-4 §6 UI). */
+/** The ledger row's two meters, in order: window then week (bw-rnhf). */
 export function buildCapacityMeters(capacity: CapacityReading | undefined, now: number): MiniMeter[] {
   return [
-    miniMeter('Window', capacity?.window, WINDOW_DURATION_MS, WINDOW_RESERVE_PCT, false, capacity?.observedAt, now),
-    miniMeter('Week', capacity?.week, WEEK_DURATION_MS, WEEK_RESERVE_PCT, true, capacity?.observedAt, now),
+    paceMeter('Window', '5-hour window', capacity?.window, WINDOW_DURATION_MS, now),
+    paceMeter('Week', '7-day window', capacity?.week, WEEK_DURATION_MS, now),
   ];
 }
 

@@ -370,8 +370,10 @@ If a percentage isn't readable, estimate it from measured spend and label it "es
 
 ### UI
 
-**Ledger, compact.** Two mini-meters, each 128 wide:
-- the label (11px muted) and the value (11/600) above a 6px bar, radius 3;
+**Ledger, compact** (superseded bw-rnhf; see that bead's pace-projection spec for the current design — no
+reserve zone, no pace tick, 176px wide, a four-row stack with a used mark and a projected mark on the bar).
+Original rev-4 design, kept for history:
+- two mini-meters, each 128 wide: the label (11px muted) and the value (11/600) above a 6px bar, radius 3;
 - **used** fill blue;
 - then **projected**, `color-mix(blue 35%, track)`;
 - **reserve** at the right end: background = bg, `2px` muted left border;

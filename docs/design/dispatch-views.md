@@ -519,11 +519,18 @@ the epic name, id, priority and counts). All geometry is one pure function,
   as the chips it replaced. Icon, colour and position are the non-hover channel (§5) and always show; the count and
   word are secondary detail, shown inline when the bar has room (`stateBarLabelsFit`, a pure function of the
   available width and the visible segments' label lengths) and moved to mouseover otherwise (§5's test, bw-reme.3).
-  Beside the bar: two **capacity mini-meters** (bw-hjrn.2, rev-4 §6 UI: `DispatchView.capacityMeters`), 128 px
-  each, label and value above a 6px bar — used (blue) fill, then projected-by-reset (a 35%-blue tint, always an
-  estimate), then a muted-border reserve zone at the right; the week meter alone also gets a 2px pace tick at
-  the elapsed fraction of the week. With no capacity reading yet, a meter reads "No reading" rather than a 0%
-  bar. Then a **Sessions n/limit** count chip (`DispatchView.sessions`), an icon-only **Go to bead** button
+  Beside the bar: two **capacity mini-meters** (bw-hjrn.2, pace-projection redesign bw-rnhf:
+  `DispatchView.capacityMeters`), 176 px each, a four-row stack over a 6px bar — label and time-left, the
+  "{u}% used" value, the bar (used fill, then the projected-by-reset segment at 35% opacity, always an
+  estimate), then the projection label. Under pace reads in the theme's blue with "{p}% at reset"; projected to
+  exceed the cap before reset (over pace) reads in warning yellow with the projected segment filling to the
+  end and "runs out in {t}" in a lighter warning tone for text contrast — colour is never the only signal (§5):
+  the wording and the solid-vs-dotted tick also carry the distinction. No reserve zone and no pace tick (the
+  rev-4 §6 UI design this replaced had both; dropped here since the new design's projected mark already
+  carries what the pace tick showed, and there is no reserve the dispatcher itself enforces yet — that is
+  bw-hjrn.5, the budget rule, which may want reserve shading back once it exists). With no capacity reading
+  yet, or before 5% of the period has elapsed (too noisy to extrapolate from), a meter says so in words rather
+  than drawing a bar that implies a reading. Then a **Sessions n/limit** count chip (`DispatchView.sessions`), an icon-only **Go to bead** button
   (codicon search; accessible name and title "Go to bead (Ctrl+Alt+B)", bw-reme.1) and **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip and the epic-row mini bar reuse the same `StateBar`
   component and bar model (bw-reme.4, bw-reme.5); the capacity meters are the panel's own, not shared with the strip.
@@ -936,24 +943,30 @@ priority}` — the host accepts it only if `id` is one of the epics it last post
 five bands, never a requested order array (bw-1wr.8's permutation message is gone). Reset to suggested undoes
 this session's picker moves back to each epic's priority as first observed this session
 (`DispatchStore.epicBaselineMap`), not to some computed ideal order — there is no such concept.
-**Built (bw-hjrn.2):** the ledger row's two capacity mini-meters (rev-4 §6 UI: `DispatchView.capacityMeters`,
-`buildCapacityMeters` in `dispatchPanelModel.ts`, rendered by `CapacityMeter` in `components.tsx`), and the
-status bar's new text and warning rule (`needsYouModel.ts`'s `statusBarState`), both read-only off
-`model.capacity` (bw-hjrn.1) alone — no dispatcher behaviour changes, no new setting.
+**Built (bw-hjrn.2; redesigned bw-rnhf):** the ledger row's two capacity mini-meters
+(`DispatchView.capacityMeters`, `buildCapacityMeters`/`paceMeter` in `dispatchPanelModel.ts`, rendered by
+`CapacityMeter` in `components.tsx`), and the status bar's new text and warning rule (`needsYouModel.ts`'s
+`statusBarState`), both read-only off `model.capacity` (bw-hjrn.1) alone — no dispatcher behaviour changes, no
+new setting.
 
-**Why the projection, reserve and threshold are hardcoded, not settings.** The SDK's usage probe
-(`capacity.ts`) reports only a window's current `utilization` and `resetsAt`, never when the rolling window
-itself opened and no sampled history, so "projected by reset" (both the meter's second bar segment and the
-status bar's warning) is a linear extrapolation that assumes a fixed window length (5 hours; 7 days for week)
-and a steady burn rate since the window opened — always labelled "estimated" where it is shown
-(`projectedUtilization`, `dispatchPanelModel.ts`). The reserve shading uses README §6's own recommended
-defaults (15% of the window, a 10% weekly floor) as plain constants (`WINDOW_RESERVE_PCT`,
-`WEEK_RESERVE_PCT`), and the status bar's "going unused" warning fires once the window's projection falls 5
-points short of full (`UNUSED_WARNING_THRESHOLD_PCT`, `needsYouModel.ts`) and at least one bead is `ready`
-(`ledger.byState.ready`). None of these three is a setting the dispatcher itself enforces: that is bw-hjrn.5
-(the budget rule) and, for the reserve specifically, may also want bw-hjrn.4's pools first. Per
-`.claude/kit/DECISIONS.md`'s "never a decision" list (a single UI tuning value), they are plain constants here,
-revisited when a real setting exists.
+**Why the projection and threshold are hardcoded, not settings.** The SDK's usage probe (`capacity.ts`)
+reports only a window's current `utilization` and `resetsAt`, never when the rolling window itself opened and
+no sampled history, so the projection (both the meter's projected mark/segment and the status bar's warning)
+is a linear extrapolation that assumes a fixed window length (5 hours; 7 days for week) and a steady burn rate
+since the window opened — always labelled "estimated" where it is shown (`projectedUtilization`,
+`dispatchPanelModel.ts`), and withheld entirely below `PROJECTION_MIN_ELAPSED` (5% of the period), too early
+for one reading to extrapolate from meaningfully. The status bar's "going unused" warning fires once the
+window's projection falls 5 points short of full (`UNUSED_WARNING_THRESHOLD_PCT`, `needsYouModel.ts`) and at
+least one bead is `ready` (`ledger.byState.ready`). Neither is a setting the dispatcher itself enforces: that
+is bw-hjrn.5 (the budget rule). Per `.claude/kit/DECISIONS.md`'s "never a decision" list (a single UI tuning
+value), they are plain constants here, revisited when a real setting exists.
+
+**The mini-meter's reserve zone and week pace tick are gone (bw-rnhf).** The pasted pace-projection spec this
+bead built from has neither: the projected mark now carries what the pace tick showed (where the current
+burn rate is heading), and there is no reserve the dispatcher itself enforces yet to shade (`WINDOW_RESERVE_PCT`/
+`WEEK_RESERVE_PCT` and the `.capacity-meter-reserve`/`.capacity-meter-pace` CSS are removed, not just hidden).
+Reserve shading can come back once bw-hjrn.5 (the budget rule) or bw-hjrn.4 (pools) gives it something real to
+show against, rather than README §6's recommended-default constants standing in for an enforced rule.
 
 **Why the Agent SDK is vendored into the VSIX rather than excluded or downloaded (bw-etns).** bw-jeuj made
 `capacity.ts`'s `require('@anthropic-ai/claude-agent-sdk')` lazy so a VSIX built with `.vscodeignore`'s blanket
