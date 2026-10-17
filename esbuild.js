@@ -74,9 +74,19 @@ function copyCodicons() {
   }
 }
 
+/** The BeadweaverMark wordmark font (beadweaverMark.css's @font-face is `url(../../resources/fonts/...)`), copied next to the page scripts so the webview CSP can serve it. */
+function copyFonts() {
+  const dest = 'dist/webview/resources/fonts';
+  fs.mkdirSync(dest, { recursive: true });
+  for (const name of ['IBMPlexSans-SemiBold.woff2', 'LICENSE.txt']) {
+    fs.copyFileSync(path.join('resources/fonts', name), path.join(dest, name));
+  }
+}
+
 Promise.all([extension, bw, dispatchWebview, dependencyLayoutWebview].map((options) => esbuild.context(options)))
   .then(async (contexts) => {
     copyCodicons();
+    copyFonts();
     if (watch) {
       await Promise.all(contexts.map((ctx) => ctx.watch()));
     } else {

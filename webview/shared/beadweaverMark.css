@@ -1,0 +1,86 @@
+/* BeadweaverMark (docs/design/source/logo/README.md §4, §6). Threads and the rest/at-rest bead
+   state use the theme's foreground; the lit bead colour is overridable via --beadweaver-bead and
+   swaps to the high-contrast active-border colour under .vscode-high-contrast. Background is
+   transparent: the gaps are real holes cut by the mask. */
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-weight: 600;
+  src: url('../../resources/fonts/IBMPlexSans-SemiBold.woff2') format('woff2');
+}
+
+.bw-mark {
+  display: block;
+  flex-shrink: 0;
+}
+
+.bw-mark .bw-thread {
+  fill: var(--vscode-foreground);
+}
+
+.bw-mark .bw-bead,
+.bw-mark .bw-bead-lit {
+  fill: var(--beadweaver-bead, #2971c6);
+}
+
+.vscode-high-contrast .bw-mark .bw-bead,
+.vscode-high-contrast .bw-mark .bw-bead-lit {
+  fill: var(--vscode-contrastActiveBorder);
+}
+
+.bw-mark .bw-bead-rest {
+  fill: var(--vscode-foreground);
+  opacity: 0.28;
+}
+
+.bw-mark .bw-bead-lit {
+  opacity: 0;
+  animation: bw-bead-pulse 2s ease-in-out infinite;
+}
+
+.bw-mark .bw-bead-lit-centre {
+  animation-name: bw-centre-pulse;
+}
+
+@keyframes bw-bead-pulse {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes bw-centre-pulse {
+  0% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-mark .bw-bead-rest {
+    display: none;
+  }
+  .bw-mark .bw-bead-lit {
+    opacity: 1;
+    animation: none;
+  }
+}
