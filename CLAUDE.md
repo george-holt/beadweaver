@@ -53,7 +53,8 @@ as to dispatched ones (Gas Town's rule).
 
 `scripts/dispatch/merge-gate.js` (project `PreToolUse` hook) denies, to any Claude session in
 this repo, `git push` that could update `main` (bare, `HEAD`, `main`/`master`, `--all`),
-`bd-merge.js`, and `bd close` of a bead that has a bead branch — on by default now that
+`bd-merge.js`, and `bd close` of a bead whose bead branch has commits beyond main or an unclean
+worktree (a branch with neither closes directly — nothing for the queue to merge) — on by default now that
 [bw-rdcs.19/.20](docs/decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g) give
 manual `/bead` beads their own path to Ready to merge (Submit, `bd-submit.js`) alongside the
 dispatcher's. Turned off per-session only via `BW_QUEUE_ONLY=0` in that session's own

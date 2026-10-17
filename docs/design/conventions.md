@@ -1034,9 +1034,11 @@ metadata ([Merge verbs](#merge-verbs-bw-rdcs10), bw-puwb.1), even after verify p
 All three modes use the same labels; switching changes behaviour, not data.
 
 Queue-only enforcement (bw-rdcs.11): with `BW_QUEUE_ONLY=1` the same hook also denies, to any Claude session, `git push`
-that could update `main`, `bd-merge.js`, and `bd close` of a bead that has a bead branch, so a manual `/bead` session cannot
-advance `main` either; default ON now that manual beads have a path to Ready to merge (Submit, bw-rdcs.19/.20)
-([decision](../decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
+that could update `main`, `bd-merge.js`, and `bd close` of a bead that has a bead branch with commits beyond main or
+an unclean worktree, so a manual `/bead` session cannot advance `main` either; default ON now that manual beads have
+a path to Ready to merge (Submit, bw-rdcs.19/.20) ([decision](../decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
+A bead whose branch has zero commits beyond main and a clean worktree closes directly instead: there is nothing for
+the queue to merge, and bd-close-guard's own merged+clean checks already hold (bw-vbmx).
 
 ### Merge queue (bw-rdcs.6)
 

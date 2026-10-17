@@ -24,6 +24,8 @@
  * denial blocks legitimate work with no way round it, and a false allow is today's behaviour.
  */
 
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
 const { bd, reviewCriteriaOf } = require('./handoff.js');
 
 const HUMAN = 'dispatch-human';
@@ -111,6 +113,42 @@ function pushTouchesMain(args) {
   });
 }
 
+/** Runs git in `cwd`; its stdout on exit 0, else null (not found, bad ref, no git) -- never throws. */
+function gitOrNull(cwd, args) {
+  const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true });
+  return r.status === 0 ? r.stdout : null;
+}
+
+/** 'master' if it exists, else 'main', else null. Mirrors bd-close-guard.js's resolveIntegrationBranch
+ * (kept independent rather than imported: the plugin build ships this file with only handoff.js
+ * alongside it, bw-jhhv.2, so merge-gate.js stays dependency-free of the rest of kit/hooks/lib). */
+function resolveIntegrationBranch(cwd) {
+  for (const candidate of ['master', 'main']) {
+    if (gitOrNull(cwd, ['rev-parse', '--verify', '--quiet', `refs/heads/${candidate}`]) !== null) return candidate;
+  }
+  return null;
+}
+
+/**
+ * True when the bead's branch is at or behind its integration branch -- zero commits beyond it --
+ * and its worktree has no uncommitted changes: bd-close-guard's own merged+clean checks already
+ * hold, so there is nothing for the queue to merge. False, never throws, on any ambiguity (no
+ * recorded worktree/branch, worktree missing on disk, unreadable git state) -- the existing
+ * queue-only denial then stands (today's behaviour); a false allow here would let a bead with
+ * real, unmerged work close without ever reaching the queue.
+ */
+function branchHasNoWorkBeyondMain(bead) {
+  const meta = (bead && bead.metadata) || {};
+  const worktreePath = meta.git_worktree_path;
+  const branch = meta.git_branch;
+  if (!worktreePath || !branch || !fs.existsSync(worktreePath)) return false;
+  const baseRef = resolveIntegrationBranch(worktreePath);
+  if (!baseRef) return false;
+  if (gitOrNull(worktreePath, ['merge-base', '--is-ancestor', branch, baseRef]) === null) return false;
+  const status = gitOrNull(worktreePath, ['status', '--porcelain']);
+  return status !== null && status.trim() === '';
+}
+
 /** Denial reason for a command under queue-only mode, else null. `bead` is the `bd show` of a `bd close` target, if known. */
 function queueOnlyReason(command, bead) {
   for (const seg of (command || '').split(/[;&|\r\n]+/)) {
@@ -118,6 +156,7 @@ function queueOnlyReason(command, bead) {
     const g = /^\s*git\s+(?:-C\s+\S+\s+)?push\b(.*)$/i.exec(seg);
     if (g && pushTouchesMain(g[1].trim().split(/\s+/).filter(Boolean))) return `${QUEUE}git push of main is not available to Claude sessions.`;
     if (bead && /^\s*(?:(?:\S*[\\/])?bd(?:\.exe|\.cmd)?\s+close)\b/i.test(seg) && (bead.metadata || {}).git_branch) {
+      if (branchHasNoWorkBeyondMain(bead)) continue;
       return `${QUEUE}${bead.id} has a bead branch, so it ends at Ready to merge (hand off with scripts/dispatch/handoff.js) and the queue closes it after merging.`;
     }
   }
@@ -170,4 +209,4 @@ function main() {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { targetIds, decide, hookOutput, queueOnlyReason, queueOnlyEnabled };
+module.exports = { targetIds, decide, hookOutput, queueOnlyReason, queueOnlyEnabled, branchHasNoWorkBeyondMain };

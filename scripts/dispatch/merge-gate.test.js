@@ -134,6 +134,55 @@ test('queue-only denies bd close of a bead that has a bead branch, allows one wi
   assert.strictEqual(queueOnlyReason('bd close bw-abcd --reason=x', null), null);
 });
 
+// bw-vbmx: a bead whose branch never diverged from main (a read-only /bead session, or one whose
+// squash-merge landed before the gate existed) has nothing for the queue to merge; bd-close-guard's
+// own merged+clean checks already hold then, so queue-only must not block it at Ready to merge.
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
+
+function git(args, cwd) {
+  return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true });
+}
+
+function makeRepoWithWorktree(branch) {
+  const repoRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-merge-gate-test-')).replace(/\\/g, '/');
+  git(['init', '-q', '-b', 'main'], repoRoot);
+  git(['config', 'user.email', 'test@example.com'], repoRoot);
+  git(['config', 'user.name', 'Test'], repoRoot);
+  fs.writeFileSync(path.join(repoRoot, 'README.md'), 'x');
+  git(['add', '.'], repoRoot);
+  git(['commit', '-q', '-m', 'init'], repoRoot);
+  const worktreePath = `${repoRoot}-wt`;
+  git(['worktree', 'add', '-q', '-b', branch, worktreePath, 'main'], repoRoot);
+  return { repoRoot, worktreePath: worktreePath.replace(/\\/g, '/') };
+}
+
+function removeRepoWithWorktree({ repoRoot, worktreePath }) {
+  try { fs.rmSync(worktreePath, { recursive: true, force: true }); } catch { /* best effort */ }
+  try { fs.rmSync(repoRoot, { recursive: true, force: true }); } catch { /* best effort */ }
+}
+
+test('queue-only allows bd close for a bead whose branch has zero commits beyond main and a clean worktree, denies once it has commits or is dirty', () => {
+  const branch = 'bead/bw-abcd';
+  const repo = makeRepoWithWorktree(branch);
+  try {
+    const bead = { id: 'bw-abcd', metadata: { git_repo_root: repo.repoRoot, git_worktree_path: repo.worktreePath, git_branch: branch } };
+
+    assert.strictEqual(queueOnlyReason('bd close bw-abcd --reason=x', bead), null, 'zero commits beyond main, clean worktree');
+
+    fs.writeFileSync(path.join(repo.worktreePath, 'untracked.txt'), 'wip');
+    assert.match(queueOnlyReason('bd close bw-abcd --reason=x', bead) || '', /Ready to merge/, 'zero commits but dirty worktree');
+    fs.rmSync(path.join(repo.worktreePath, 'untracked.txt'));
+
+    fs.writeFileSync(path.join(repo.worktreePath, 'work.txt'), 'done');
+    git(['add', '.'], repo.worktreePath);
+    git(['commit', '-q', '-m', 'work'], repo.worktreePath);
+    assert.match(queueOnlyReason('bd close bw-abcd --reason=x', bead) || '', /Ready to merge/, 'has commits beyond main');
+  } finally {
+    removeRepoWithWorktree(repo);
+  }
+});
+
 test('the hook process denies git push only when BW_QUEUE_ONLY=1 (default off)', () => {
   const { spawnSync } = require('node:child_process');
   const run = (env) => spawnSync(process.execPath, [require.resolve('./merge-gate.js')], {
