@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
@@ -60,6 +61,14 @@ suite('DispatchPanel', () => {
     assert.strictEqual(DispatchPanel.show(h.deps), a);
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => (t.input as { viewType?: string })?.viewType?.endsWith(DISPATCH_VIEW_TYPE));
     assert.strictEqual(await settledAt(() => tabs().length, 1), 1);
+  });
+
+  test('iconPath is {light, dark} with the 16 px colour SVGs', () => {
+    const { deps } = harness();
+    const panel = DispatchPanel.show(deps);
+    const iconPath = panel.panel.iconPath as { light: vscode.Uri; dark: vscode.Uri };
+    assert.ok(iconPath.light.fsPath.endsWith(path.join('resources', 'logo', 'beadweaver-16-color-light.svg')));
+    assert.ok(iconPath.dark.fsPath.endsWith(path.join('resources', 'logo', 'beadweaver-16-color-dark.svg')));
   });
 
   test('its page is a nonce-guarded script from the extension, with no inline script or remote URL', async () => {

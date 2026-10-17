@@ -6,6 +6,7 @@
   "private": true,
   "license": "MIT",
   "publisher": "george-holt",
+  "icon": "resources/logo/icon-blue-256.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/george-holt/beadweaver.git"
@@ -26,7 +27,7 @@
         {
           "id": "beadweaver",
           "title": "Beadweaver",
-          "icon": "resources/beadweaver.svg"
+          "icon": "resources/logo/beadweaver-24-mono.svg"
         }
       ]
     },

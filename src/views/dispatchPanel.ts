@@ -96,6 +96,10 @@ export class DispatchPanel {
       retainContextWhenHidden: true,
       localResourceRoots: [root],
     });
+    this.panel.iconPath = {
+      light: vscode.Uri.joinPath(deps.extensionUri, 'resources', 'logo', 'beadweaver-16-color-light.svg'),
+      dark: vscode.Uri.joinPath(deps.extensionUri, 'resources', 'logo', 'beadweaver-16-color-dark.svg'),
+    };
     this.panel.webview.html = this.html(root);
     this.subscription = deps.store.onDidChange(() => this.post());
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));

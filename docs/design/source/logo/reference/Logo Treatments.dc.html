@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:0;background:oklch(0.955 0.005 80);color:oklch(0.22 0.01 80);font-family:'IBM Plex Sans',sans-serif}a{color:oklch(0.42 0.11 250)}@keyframes bwDraw{0%{stroke-dashoffset:100;opacity:1}60%{stroke-dashoffset:0;opacity:1}85%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}@keyframes bwRun{from{stroke-dashoffset:0}to{stroke-dashoffset:-100}}@keyframes bwPulse{0%{opacity:0}10%{opacity:1}30%{opacity:1}50%{opacity:0}100%{opacity:0}}@keyframes bwSlide{0%{transform:translate(var(--dx),var(--dy));opacity:0}10%{opacity:1}35%{transform:translate(0px,0px);opacity:1}80%{transform:translate(0px,0px);opacity:1}100%{transform:translate(0px,0px);opacity:0}}a:hover{color:oklch(0.3 0.11 250)}</style>
+</helmet>
+<section id="turn-8" data-screen-label="Working animations" style="padding:56px;display:flex;flex-direction:column;gap:32px;width:1880px;box-sizing:border-box;border-bottom:1px solid oklch(0.86 0.006 80)">
+  <div style="display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:56px;align-items:end">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">BEADWEAVER · LOGO · TURN 8 · WORKING ANIMATION</span>
+      <h1 style="margin:0;font:600 38px/1.1 'IBM Plex Sans';letter-spacing:-.02em;text-wrap:pretty">Five ways to string the threads through the beads, one after another.</h1>
+    </div>
+    <div style="font:400 14px/1.5 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Every option goes round in the same order: top, right, bottom, left. That's a clockwise loop once the mark is turned. Over-under crossings are kept the whole time, because each animation reveals the finished weave rather than drawing over it. In the activity bar the animation is single colour, like the static icon. It would play only while an agent is spending tokens, matching the motion rule in the cockpit.</div>
+  </div>
+  <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:stretch">
+    <sc-for list="{{anims}}" as="a" hint-placeholder-count="5">
+      <div id="{{a.id}}" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px;width:330px;box-sizing:border-box">
+        <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">{{a.id}}</span><span style="font:600 14px 'IBM Plex Sans'">{{a.name}}</span></div>
+        <div style="display:flex;justify-content:center;padding:6px 0">{{ a.big }}</div>
+        <div style="display:flex;gap:12px;align-items:flex-end">
+          <div style="padding:10px;background:oklch(0.2 0.01 80);border-radius:10px;display:flex">{{ a.dark }}</div>
+          <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="display:flex">
+            <div style="width:48px;padding:10px 0;background:#f8f8f8;border:1px solid #e5e5e5;display:flex;justify-content:center;border-left:2px solid #005fb8;box-sizing:border-box">{{ a.barL }}</div>
+            <div style="width:48px;padding:10px 0;background:#181818;display:flex;justify-content:center;border-left:2px solid #0078d4;box-sizing:border-box">{{ a.barD }}</div>
+          </div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">ACTIVITY BAR · 24PX</span></div>
+        </div>
+        <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">{{a.note}}</span>
+        <span style="font:400 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{a.spec}}</span>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+<section id="turn-7" data-screen-label="6d system" style="padding:56px;display:flex;flex-direction:column;gap:32px;width:1880px;box-sizing:border-box;border-bottom:1px solid oklch(0.86 0.006 80)">
+  <div style="display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:56px;align-items:end">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">BEADWEAVER · LOGO · TURN 7 · 6D SYSTEM</span>
+      <h1 style="margin:0;font:600 38px/1.1 'IBM Plex Sans';letter-spacing:-.02em;text-wrap:pretty"><a href="#6d">6d</a>: the mark, the wordmark and the lockups.</h1>
+    </div>
+    <div style="font:400 14px/1.5 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Four 8-wide threads in the bias weave, with an oblong bead across the middle of each thread, an open centre and no gaps around the beads. The 32px and 24px drawings are scaled down from the 96 grid, with a minimum thread width of 2 at 24px. At 16px, the four beads become a single round bead in the centre.</div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">MARK ON ITS OWN</span>
+    <div style="display:flex;gap:20px;flex-wrap:wrap">
+      <sc-for list="{{b7.marks}}" as="k" hint-placeholder-count="4">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="padding:28px;border-radius:14px;border:1px solid oklch(0.88 0.006 80);background:{{k.bg}};display:flex">{{ k.el }}</div>
+          <span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">{{k.n}}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">LOCKUPS · MARK + WORDMARK</span>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto auto;gap:20px;align-items:stretch">
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:28px 32px;display:flex;align-items:center;gap:18px;flex:1">{{ b7.lockL }}<span style="font:600 44px 'IBM Plex Sans';letter-spacing:-.025em">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">HORIZONTAL · LIGHT · MARK = CAP HEIGHT × 1.9, GAP = ¼ MARK</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.2 0.01 80);border-radius:14px;padding:28px 32px;display:flex;align-items:center;gap:18px;flex:1">{{ b7.lockD }}<span style="font:600 44px 'IBM Plex Sans';letter-spacing:-.025em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">HORIZONTAL · DARK</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:24px 32px;display:flex;flex-direction:column;align-items:center;gap:10px">{{ b7.stackL }}<span style="font:600 26px 'IBM Plex Sans';letter-spacing:-.02em">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">STACKED · LIGHT</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.2 0.01 80);border-radius:14px;padding:24px 32px;display:flex;flex-direction:column;align-items:center;gap:10px">{{ b7.stackD }}<span style="font:600 26px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">STACKED · DARK</span></div>
+    </div>
+    <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:stretch">
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:14px 18px;display:flex;align-items:center;gap:8px">{{ b7.smallL }}<span style="font:600 15px 'IBM Plex Sans';letter-spacing:-.01em">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">SMALL LOCKUP · 24PX DRAWING</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.2 0.01 80);border-radius:14px;padding:14px 18px;display:flex;align-items:center;gap:8px">{{ b7.smallD }}<span style="font:600 15px 'IBM Plex Sans';letter-spacing:-.01em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">SMALL LOCKUP · DARK</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:14px 18px;display:flex;align-items:center;gap:8px">{{ b7.smallM }}<span style="font:600 15px 'IBM Plex Sans';letter-spacing:-.01em">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">SINGLE COLOUR</span></div>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">APP TILES · 128PX</span>
+      <div style="display:flex;gap:16px">
+        <sc-for list="{{b7.tiles}}" as="k" hint-placeholder-count="3">
+          <div style="display:flex;flex-direction:column;gap:8px;align-items:center"><div style="width:128px;height:128px;border-radius:24px;overflow:hidden;border:1px solid oklch(0.88 0.006 80)">{{ k.el }}</div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">{{k.n}}</span></div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">IN THE PRODUCT</span>
+      <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+        <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:0">
+          <div style="width:48px;padding:10px 0;background:#f8f8f8;border:1px solid #e5e5e5;display:flex;flex-direction:column;align-items:center;gap:14px"><span style="width:20px;height:16px;border-radius:3px;background:#c8c8c8"></span><span style="border-left:2px solid #005fb8;width:46px;box-sizing:border-box;display:flex;justify-content:center">{{ b7.barL }}</span><span style="width:18px;height:18px;border-radius:50%;background:#c8c8c8"></span></div>
+          <div style="width:48px;padding:10px 0;background:#181818;display:flex;flex-direction:column;align-items:center;gap:14px"><span style="width:20px;height:16px;border-radius:3px;background:#555"></span><span style="border-left:2px solid #0078d4;width:46px;box-sizing:border-box;display:flex;justify-content:center">{{ b7.barD }}</span><span style="width:18px;height:18px;border-radius:50%;background:#555"></span></div>
+        </div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">ACTIVITY BAR · 24PX</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;border:1px solid #e5e5e5"><div style="height:35px;padding:0 12px;display:flex;align-items:center;gap:6px;background:#ffffff;border-top:1px solid #005fb8;font:400 13px 'IBM Plex Sans';color:#3b3b3b">{{ b7.tab16 }}Dispatch</div><div style="height:35px;padding:0 12px;display:flex;align-items:center;gap:6px;background:#f8f8f8;font:400 13px 'IBM Plex Sans';color:#868686">{{ b7.tab16m }}bead bw-42</div></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">EDITOR TAB · 16PX</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:#dee1e6;border-radius:8px 8px 0 0;font:400 12px 'IBM Plex Sans';color:#3b3b3b">{{ b7.fav }}BeadWeaver docs</div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">FAVICON · 16PX</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#ffffff;border:1px solid #e5e5e5;border-radius:6px;font:400 13px 'IBM Plex Sans';color:#3b3b3b">{{ b7.note }}<span style="display:flex;flex-direction:column"><b style="font-weight:600">BeadWeaver</b><span style="color:#616161">bw-42 needs your input</span></span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">NOTIFICATION · 32PX</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:22px 26px;display:flex;flex-direction:column;gap:16px">
+    <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">SIZE LADDER · LIGHT, DARK, SINGLE COLOUR</span>
+    <div style="display:flex;gap:28px;align-items:flex-end;flex-wrap:wrap">
+      <sc-for list="{{b7.sizes}}" as="z" hint-placeholder-count="7">
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+          <div style="display:flex;gap:8px;align-items:flex-end">
+            <div style="padding:6px;border:1px solid oklch(0.92 0.005 80);border-radius:6px">{{ z.l }}</div>
+            <div style="padding:6px;background:oklch(0.2 0.01 80);border-radius:6px">{{ z.d }}</div>
+            <div style="padding:6px;border:1px solid oklch(0.92 0.005 80);border-radius:6px">{{ z.m }}</div>
+          </div>
+          <span style="font:600 12px 'IBM Plex Mono'">{{z.px}}</span>
+          <span style="font:400 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{z.src}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;gap:28px;align-items:flex-end;padding-top:14px;border-top:1px solid oklch(0.93 0.005 80);flex-wrap:wrap">
+      <sc-for list="{{b7.zooms}}" as="z" hint-placeholder-count="3">
+        <div style="display:flex;flex-direction:column;gap:6px"><div style="border:1px solid oklch(0.85 0.006 80);display:flex;align-self:flex-start">{{ z.el }}</div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">{{z.n}}</span></div>
+      </sc-for>
+      <div style="flex:1;min-width:280px;font:400 13px/1.5 'IBM Plex Sans';color:oklch(0.38 0.01 80);text-wrap:pretty">Use the large drawing at 48px and up, and the 32px, 24px and 16px drawings at exactly those sizes. Never scale between them. The VS Code activity bar and the JetBrains tool window get single colour only; the blue bead is for the marketplace, README, docs and webview header. Clear space around the mark is half its width on every side.</div>
+    </div>
+  </div>
+</section>
+
+<section id="turn-6" data-screen-label="Beads on threads" style="padding:56px;display:flex;flex-direction:column;gap:32px;width:1880px;box-sizing:border-box;border-bottom:1px solid oklch(0.86 0.006 80)">
+  <div style="display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:56px;align-items:end">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">BEADWEAVER · LOGO · TURN 6 · BEADS ON THE THREADS</span>
+      <h1 style="margin:0;font:600 38px/1.1 'IBM Plex Sans';letter-spacing:-.02em;text-wrap:pretty">The 5a threads, with a bead halfway along each thread and an empty centre.</h1>
+    </div>
+    <div style="font:400 14px/1.5 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">All three options use the 5a threads, 8 wide with 40 between them. Each bead sits on the stretch of thread between two crossings and is wider than the thread, so it reads as threaded on. The centre is left open. The options differ in bead shape and colour. <a href="#5a">5a</a> is shown first for comparison.</div>
+  </div>
+  <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:stretch">
+    <sc-for list="{{ob6}}" as="o" hint-placeholder-count="4">
+      <div id="{{o.id}}" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px;width:400px;box-sizing:border-box">
+        <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:{{o.badgeBg}};color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">{{o.id}}</span><span style="font:600 14px 'IBM Plex Sans'">{{o.name}}</span></div>
+        <div style="display:flex;justify-content:center;padding:8px 0">{{ o.large }}</div>
+        <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px">{{ o.lock }}<span style="font:600 22px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+        <div style="display:flex;gap:14px;align-items:flex-end">
+          <sc-for list="{{o.sm}}" as="z"><div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="display:flex;gap:6px;align-items:flex-end"><div style="padding:5px;border:1px solid oklch(0.92 0.005 80);border-radius:6px;display:flex">{{ z.l }}</div><div style="padding:5px;background:#181818;border-radius:6px;display:flex">{{ z.m }}</div></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">{{z.n}}</span></div></sc-for>
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-end"><div style="display:flex;border:1px solid oklch(0.85 0.006 80)">{{ o.zoom }}</div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">24PX · 4×</span><sc-if value="{{o.hasZ32}}"><div style="display:flex;border:1px solid oklch(0.85 0.006 80)">{{ o.zoom32 }}</div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">48PX · 3× · 1PX GAP</span></sc-if></div>
+        <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">{{o.note}}</span>
+        <span style="font:400 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{o.spec}}</span>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+<section id="turn-5" data-screen-label="Oblong bead" style="padding:56px;display:flex;flex-direction:column;gap:32px;width:1880px;box-sizing:border-box;border-bottom:1px solid oklch(0.86 0.006 80)">
+  <div style="display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:56px;align-items:end">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">BEADWEAVER · LOGO · TURN 5 · OBLONG BEAD</span>
+      <h1 style="margin:0;font:600 38px/1.1 'IBM Plex Sans';letter-spacing:-.02em;text-wrap:pretty">Thinner threads, a wider opening, and an upright oblong bead.</h1>
+    </div>
+    <div style="font:400 14px/1.5 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">All three options use thinner threads set further apart, so the opening in the middle is bigger. The bead runs along the opening's long diagonal, so it stands upright once the mark is turned 45°, like a bead hanging on a thread. The options differ in bead shape and how thin the threads are. Turn 4's bias weave is shown first for comparison.</div>
+  </div>
+  <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:stretch">
+    <sc-for list="{{ob}}" as="o" hint-placeholder-count="4">
+      <div id="{{o.id}}" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px;width:400px;box-sizing:border-box">
+        <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:{{o.badgeBg}};color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">{{o.id}}</span><span style="font:600 14px 'IBM Plex Sans'">{{o.name}}</span></div>
+        <div style="display:flex;justify-content:center;padding:8px 0">{{ o.large }}</div>
+        <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px">{{ o.lock }}<span style="font:600 22px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+        <div style="display:flex;gap:14px;align-items:flex-end">
+          <sc-for list="{{o.sm}}" as="z"><div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="display:flex;gap:6px;align-items:flex-end"><div style="padding:5px;border:1px solid oklch(0.92 0.005 80);border-radius:6px;display:flex">{{ z.l }}</div><div style="padding:5px;background:#181818;border-radius:6px;display:flex">{{ z.m }}</div></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">{{z.n}}</span></div></sc-for>
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-end"><div style="display:flex;border:1px solid oklch(0.85 0.006 80)">{{ o.zoom }}</div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">24PX · 4×</span></div>
+        <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">{{o.note}}</span>
+        <span style="font:400 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{o.spec}}</span>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+<section id="turn-4" data-screen-label="Bias weave system" style="padding:56px;display:flex;flex-direction:column;gap:32px;width:1880px;box-sizing:border-box;border-bottom:1px solid oklch(0.86 0.006 80)">
+  <div style="display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:56px;align-items:end">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">BEADWEAVER · LOGO · TURN 4 · BIAS WEAVE</span>
+      <h1 style="margin:0;font:600 38px/1.1 'IBM Plex Sans';letter-spacing:-.02em;text-wrap:pretty">The bias weave, with equal threads at every size.</h1>
+    </div>
+    <div style="font:400 14px/1.5 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Within each drawing, all four threads are the same width. Each drawing is rotated 45° and scaled to 92% so its corners stay inside the square. The edges are anti-aliased, not pixel-snapped, so no thread can round to a different width. There are four drawings: large (96 grid, 48px and up), 32px, 24px and 16px.</div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">MARK ON ITS OWN</span>
+    <div style="display:flex;gap:20px;flex-wrap:wrap">
+      <sc-for list="{{b4.marks}}" as="k" hint-placeholder-count="4">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="padding:28px;border-radius:14px;border:1px solid oklch(0.88 0.006 80);background:{{k.bg}};display:flex">{{ k.el }}</div>
+          <span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">{{k.n}}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">LOCKUPS · MARK + WORDMARK</span>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto auto;gap:20px;align-items:stretch">
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:28px 32px;display:flex;align-items:center;gap:18px;flex:1">{{ b4.lockL }}<span style="font:600 44px 'IBM Plex Sans';letter-spacing:-.025em">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">HORIZONTAL · LIGHT · MARK = CAP HEIGHT × 1.9, GAP = ¼ MARK</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.2 0.01 80);border-radius:14px;padding:28px 32px;display:flex;align-items:center;gap:18px;flex:1">{{ b4.lockD }}<span style="font:600 44px 'IBM Plex Sans';letter-spacing:-.025em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">HORIZONTAL · DARK</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:24px 32px;display:flex;flex-direction:column;align-items:center;gap:10px">{{ b4.stackL }}<span style="font:600 26px 'IBM Plex Sans';letter-spacing:-.02em">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">STACKED · LIGHT</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.2 0.01 80);border-radius:14px;padding:24px 32px;display:flex;flex-direction:column;align-items:center;gap:10px">{{ b4.stackD }}<span style="font:600 26px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">STACKED · DARK</span></div>
+    </div>
+    <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:stretch">
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:14px 18px;display:flex;align-items:center;gap:8px">{{ b4.smallL }}<span style="font:600 15px 'IBM Plex Sans';letter-spacing:-.01em">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">SMALL LOCKUP · 24PX DRAWING</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.2 0.01 80);border-radius:14px;padding:14px 18px;display:flex;align-items:center;gap:8px">{{ b4.smallD }}<span style="font:600 15px 'IBM Plex Sans';letter-spacing:-.01em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">SMALL LOCKUP · DARK</span></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:14px 18px;display:flex;align-items:center;gap:8px">{{ b4.smallM }}<span style="font:600 15px 'IBM Plex Sans';letter-spacing:-.01em">BeadWeaver</span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">SINGLE COLOUR</span></div>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">APP TILES · 128PX</span>
+      <div style="display:flex;gap:16px">
+        <sc-for list="{{b4.tiles}}" as="k" hint-placeholder-count="3">
+          <div style="display:flex;flex-direction:column;gap:8px;align-items:center"><div style="width:128px;height:128px;border-radius:24px;overflow:hidden;border:1px solid oklch(0.88 0.006 80)">{{ k.el }}</div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">{{k.n}}</span></div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">IN THE PRODUCT</span>
+      <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+        <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:0">
+          <div style="width:48px;padding:10px 0;background:#f8f8f8;border:1px solid #e5e5e5;display:flex;flex-direction:column;align-items:center;gap:14px"><span style="width:20px;height:16px;border-radius:3px;background:#c8c8c8"></span><span style="border-left:2px solid #005fb8;width:46px;box-sizing:border-box;display:flex;justify-content:center">{{ b4.barL }}</span><span style="width:18px;height:18px;border-radius:50%;background:#c8c8c8"></span></div>
+          <div style="width:48px;padding:10px 0;background:#181818;display:flex;flex-direction:column;align-items:center;gap:14px"><span style="width:20px;height:16px;border-radius:3px;background:#555"></span><span style="border-left:2px solid #0078d4;width:46px;box-sizing:border-box;display:flex;justify-content:center">{{ b4.barD }}</span><span style="width:18px;height:18px;border-radius:50%;background:#555"></span></div>
+        </div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">ACTIVITY BAR · 24PX</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;border:1px solid #e5e5e5"><div style="height:35px;padding:0 12px;display:flex;align-items:center;gap:6px;background:#ffffff;border-top:1px solid #005fb8;font:400 13px 'IBM Plex Sans';color:#3b3b3b">{{ b4.tab16 }}Dispatch</div><div style="height:35px;padding:0 12px;display:flex;align-items:center;gap:6px;background:#f8f8f8;font:400 13px 'IBM Plex Sans';color:#868686">{{ b4.tab16m }}bead bw-42</div></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">EDITOR TAB · 16PX</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:#dee1e6;border-radius:8px 8px 0 0;font:400 12px 'IBM Plex Sans';color:#3b3b3b">{{ b4.fav }}BeadWeaver docs</div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">FAVICON · 16PX</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#ffffff;border:1px solid #e5e5e5;border-radius:6px;font:400 13px 'IBM Plex Sans';color:#3b3b3b">{{ b4.note }}<span style="display:flex;flex-direction:column"><b style="font-weight:600">BeadWeaver</b><span style="color:#616161">bw-42 needs your input</span></span></div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">NOTIFICATION · 32PX</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:22px 26px;display:flex;flex-direction:column;gap:16px">
+    <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">SIZE LADDER · LIGHT, DARK, SINGLE COLOUR</span>
+    <div style="display:flex;gap:28px;align-items:flex-end;flex-wrap:wrap">
+      <sc-for list="{{b4.sizes}}" as="z" hint-placeholder-count="7">
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+          <div style="display:flex;gap:8px;align-items:flex-end">
+            <div style="padding:6px;border:1px solid oklch(0.92 0.005 80);border-radius:6px">{{ z.l }}</div>
+            <div style="padding:6px;background:oklch(0.2 0.01 80);border-radius:6px">{{ z.d }}</div>
+            <div style="padding:6px;border:1px solid oklch(0.92 0.005 80);border-radius:6px">{{ z.m }}</div>
+          </div>
+          <span style="font:600 12px 'IBM Plex Mono'">{{z.px}}</span>
+          <span style="font:400 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{z.src}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;gap:28px;align-items:flex-end;padding-top:14px;border-top:1px solid oklch(0.93 0.005 80);flex-wrap:wrap">
+      <sc-for list="{{b4.zooms}}" as="z" hint-placeholder-count="3">
+        <div style="display:flex;flex-direction:column;gap:6px"><div style="border:1px solid oklch(0.85 0.006 80);display:flex;align-self:flex-start">{{ z.el }}</div><span style="font:500 10px 'IBM Plex Mono';letter-spacing:.04em;color:oklch(0.5 0.01 80)">{{z.n}}</span></div>
+      </sc-for>
+      <div style="flex:1;min-width:280px;font:400 13px/1.5 'IBM Plex Sans';color:oklch(0.38 0.01 80);text-wrap:pretty">Use the large drawing at 48px and up, and the 32px, 24px and 16px drawings at exactly those sizes. Never scale between them. The VS Code activity bar and the JetBrains tool window get single colour only; the blue bead is for the marketplace, README, docs and webview header. Clear space around the mark is half its width on every side.</div>
+    </div>
+  </div>
+</section>
+
+<section id="turn-3" data-screen-label="Chosen logo system" style="padding:56px;display:flex;flex-direction:column;gap:32px;width:1880px;box-sizing:border-box;border-bottom:1px solid oklch(0.86 0.006 80)">
+  <div style="display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:56px;align-items:end">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">BEADWEAVER · LOGO · TURN 3 · CHOSEN SYSTEM</span>
+      <h1 style="margin:0;font:600 38px/1.1 'IBM Plex Sans';letter-spacing:-.02em;text-wrap:pretty"><a href="#2a">2a</a> large and medium, <a href="#2b">2b</a> small, with a blue bead.</h1>
+    </div>
+    <div style="font:400 14px/1.5 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Four drawings make one mark: the 96-grid large drawing (2a) for 48px and up, pixel-snapped 32px and 24px drawings (2a), and a 16px drawing with heavier 3px threads (2b). The bead is <b style="color:oklch(0.55 0.15 255)">blue, oklch(0.55 0.15 255)</b>, the same hue as "in session" in the cockpit, so the logo's bead reads as "work in session". In single colour it becomes a plain pixel.</div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:24px;align-items:stretch">
+    <div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:24px;display:flex;align-items:center;justify-content:center">{{ fin.hero }}</div>
+    <div style="background:oklch(0.2 0.01 80);border-radius:14px;padding:24px;display:flex;align-items:center;justify-content:center">{{ fin.heroDark }}</div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:22px 26px;display:flex;align-items:center;gap:16px">{{ fin.lockL }}<span style="font:600 40px 'IBM Plex Sans';letter-spacing:-.025em">BeadWeaver</span></div>
+      <div style="background:oklch(0.2 0.01 80);border-radius:14px;padding:22px 26px;display:flex;align-items:center;gap:16px">{{ fin.lockD }}<span style="font:600 40px 'IBM Plex Sans';letter-spacing:-.025em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <div style="display:flex;gap:16px;align-items:center">
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:128px;height:128px;border-radius:24px;overflow:hidden;border:1px solid oklch(0.88 0.006 80)">{{ fin.tileInk }}</div><span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">MARKETPLACE · LIGHT</span></div>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:128px;height:128px;border-radius:24px;overflow:hidden">{{ fin.tileBlue }}</div><span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">MARKETPLACE · BLUE TILE</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:12px">
+          <span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">IN AN ACTIVITY BAR (SINGLE COLOUR)</span>
+          <div style="display:flex;gap:10px">
+            <sc-for list="{{fin.bar}}" as="b">
+              <div style="display:flex;flex-direction:column;gap:6px;align-items:center">
+                <div style="width:48px;padding:10px 0;background:#f8f8f8;border:1px solid #e5e5e5;display:flex;flex-direction:column;align-items:center;gap:14px"><span style="width:20px;height:16px;border-radius:3px;background:#c8c8c8"></span><span style="padding-left:0;border-left:2px solid #005fb8;width:46px;display:flex;justify-content:center">{{ b.iconL }}</span><span style="width:18px;height:18px;border-radius:50%;background:#c8c8c8"></span></div>
+                <div style="width:48px;padding:10px 0;background:#181818;display:flex;flex-direction:column;align-items:center;gap:14px"><span style="width:20px;height:16px;border-radius:3px;background:#555"></span><span style="width:46px;display:flex;justify-content:center;border-left:2px solid #0078d4">{{ b.icon }}</span><span style="width:18px;height:18px;border-radius:50%;background:#555"></span></div>
+                <span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{b.n}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:22px 26px;display:flex;flex-direction:column;gap:16px">
+    <span style="font:600 11px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">SIZE LADDER · EACH SIZE USES ITS OWN DRAWING</span>
+    <div style="display:flex;gap:28px;align-items:flex-end;flex-wrap:wrap">
+      <sc-for list="{{fin.sizes}}" as="z" hint-placeholder-count="6">
+        <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+          <div style="display:flex;gap:8px;align-items:flex-end">
+            <div style="padding:6px;border:1px solid oklch(0.92 0.005 80);border-radius:6px">{{ z.l }}</div>
+            <div style="padding:6px;background:oklch(0.2 0.01 80);border-radius:6px">{{ z.d }}</div>
+            <div style="padding:6px;background:oklch(0.2 0.01 80);border-radius:6px">{{ z.m }}</div>
+          </div>
+          <span style="font:600 12px 'IBM Plex Mono'">{{z.px}}</span>
+          <span style="font:400 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{z.src}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;gap:28px;align-items:flex-end;padding-top:14px;border-top:1px solid oklch(0.93 0.005 80);flex-wrap:wrap">
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="position:relative;width:128px;height:128px;border:1px solid oklch(0.85 0.006 80)">{{ fin.zoom32 }}<div style="position:absolute;inset:0;background-image:linear-gradient(to right, oklch(0.5 0.01 80 / .16) 1px, transparent 1px),linear-gradient(to bottom, oklch(0.5 0.01 80 / .16) 1px, transparent 1px);background-size:4px 4px;pointer-events:none"></div></div><span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">32PX · 4× · t4 g1 bead 4</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="position:relative;width:96px;height:96px;border:1px solid oklch(0.85 0.006 80)">{{ fin.zoom24 }}<div style="position:absolute;inset:0;background-image:linear-gradient(to right, oklch(0.5 0.01 80 / .16) 1px, transparent 1px),linear-gradient(to bottom, oklch(0.5 0.01 80 / .16) 1px, transparent 1px);background-size:4px 4px;pointer-events:none"></div></div><span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">24PX · 4× · t3 g1 bead 4</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="position:relative;width:128px;height:128px;border:1px solid oklch(0.85 0.006 80)">{{ fin.zoom16 }}<div style="position:absolute;inset:0;background-image:linear-gradient(to right, oklch(0.5 0.01 80 / .16) 1px, transparent 1px),linear-gradient(to bottom, oklch(0.5 0.01 80 / .16) 1px, transparent 1px);background-size:8px 8px;pointer-events:none"></div></div><span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">16PX · 8× · t3 g1 bead 2</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="position:relative;width:128px;height:128px">{{ fin.zoom16m }}<div style="position:absolute;inset:0;background-image:linear-gradient(to right, oklch(0.9 0.01 80 / .16) 1px, transparent 1px),linear-gradient(to bottom, oklch(0.9 0.01 80 / .16) 1px, transparent 1px);background-size:8px 8px;pointer-events:none"></div></div><span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">16PX SINGLE COLOUR · 8×</span></div>
+      <div style="flex:1;min-width:280px;font:400 13px/1.5 'IBM Plex Sans';color:oklch(0.38 0.01 80);text-wrap:pretty">From 48px up the 96-grid drawing scales freely. Below that, use the pixel drawings and never scale between them. In VS Code, the activity bar icon must be single colour. The product icon theme draws it with the foreground colour, so the blue bead only appears in the marketplace icon, the README and the webview header. JetBrains wants a 16×16 tool-window SVG plus a 40×40 plugin icon, so use the 16px drawing and the large drawing.</div>
+    </div>
+  </div>
+</section>
+
+<section id="turn-2" data-screen-label="1b variations" style="padding:56px;display:flex;flex-direction:column;gap:32px;width:1880px;box-sizing:border-box;border-bottom:1px solid oklch(0.86 0.006 80)">
+  <div style="display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:56px;align-items:end">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">BEADWEAVER · LOGO · TURN 2 · <a href="#1b">1b</a> OVER-UNDER</span>
+      <h1 style="margin:0;font:600 38px/1.1 'IBM Plex Sans';letter-spacing:-.02em;text-wrap:pretty">Five ways to push the weave, each with its own small drawings.</h1>
+    </div>
+    <div style="font:400 14px/1.5 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Each variant has three separate drawings, not one drawing scaled: a 96-unit large mark, a 24px drawing and a 16px drawing. The small ones are snapped to whole pixels, with thread and gap widths re-chosen for each size. The 8× zoom shows the actual pixel grid. The amber bead becomes a plain pixel on the single-colour dark tile, as the activity bar needs.</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <sc-for list="{{variants}}" as="v" hint-placeholder-count="5">
+      <div id="{{v.id}}" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:20px 24px;display:grid;grid-template-columns:260px 200px 120px 200px 240px minmax(0,1fr);gap:28px;align-items:center">
+        <div style="display:flex;flex-direction:column;gap:8px;align-self:start">
+          <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">{{v.id}}</span><span style="font:600 16px 'IBM Plex Sans'">{{v.name}}</span></div>
+          <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.38 0.01 80);text-wrap:pretty">{{v.tests}}</span>
+          <span style="font:500 11px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">{{v.spec}}</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="border:1px solid oklch(0.92 0.005 80);border-radius:8px;overflow:hidden">{{ v.large }}</div><span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">LARGE · 96 GRID</span></div>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="border-radius:12px;overflow:hidden">{{ v.largeDark }}</div><span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">LARGE ON DARK</span></div>
+        <div style="display:flex;flex-direction:column;gap:10px;align-items:center">
+          <div style="display:flex;gap:14px;align-items:center"><div style="padding:8px;border:1px solid oklch(0.92 0.005 80);border-radius:6px">{{ v.s24 }}</div><div style="padding:8px;background:oklch(0.2 0.01 80);border-radius:6px">{{ v.s24d }}</div><div style="border:1px solid oklch(0.92 0.005 80)">{{ v.s24z }}</div></div>
+          <span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">24PX DRAWING · 1× · DARK · 4×</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;align-items:center">
+          <div style="display:flex;gap:14px;align-items:center">
+            <div style="display:flex;flex-direction:column;gap:10px"><div style="padding:8px;border:1px solid oklch(0.92 0.005 80);border-radius:6px">{{ v.s16 }}</div><div style="padding:8px;background:oklch(0.2 0.01 80);border-radius:6px">{{ v.s16d }}</div></div>
+            <div style="position:relative;width:128px;height:128px;border:1px solid oklch(0.85 0.006 80)">{{ v.s16z }}<div style="position:absolute;inset:0;background-image:linear-gradient(to right, oklch(0.5 0.01 80 / .18) 1px, transparent 1px),linear-gradient(to bottom, oklch(0.5 0.01 80 / .18) 1px, transparent 1px);background-size:8px 8px;pointer-events:none"></div></div>
+          </div>
+          <span style="font:500 10px 'IBM Plex Mono';color:oklch(0.5 0.01 80)">16PX DRAWING · 1× · DARK · 8× PIXEL GRID</span>
+        </div>
+        <div></div>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding-top:20px;border-top:1px solid oklch(0.88 0.006 80);font:400 13px/1.5 'IBM Plex Sans';color:oklch(0.35 0.01 80);text-wrap:pretty">
+    <div style="display:flex;flex-direction:column;gap:4px"><b style="font:600 12px 'IBM Plex Mono';color:oklch(0.22 0.01 80)">WHAT SEEMS TO MAKE IT PLEASING</b><span>A ribbon-to-gap ratio of about 3:1, and a bead about as wide as a ribbon. When the gap is too thin (<a href="#2b">2b</a>) it reads as one block; too wide (<a href="#2c">2c</a>) and the threads come apart.</span></div>
+    <div style="display:flex;flex-direction:column;gap:4px"><b style="font:600 12px 'IBM Plex Mono';color:oklch(0.22 0.01 80)">THE 16PX RULE</b><span>Two threads, each 2–4px wide, with a 1px gap, on whole pixels. Three threads (<a href="#2d">2d</a>) or diagonals (<a href="#2e">2e</a>) are fine at large sizes, but the small drawing should fall back to the 2×2 straight version.</span></div>
+    <div style="display:flex;flex-direction:column;gap:4px"><b style="font:600 12px 'IBM Plex Mono';color:oklch(0.22 0.01 80)">A LIKELY COMBINATION</b><span><a href="#2a">2a</a> or <a href="#2e">2e</a> as the large mark, with <a href="#2b">2b</a>'s heavier ribbons for the 16px drawing. Thicker strokes at small sizes is standard for icon families, and it keeps the shape recognisable.</span></div>
+  </div>
+</section>
+
+<section id="turn-1" data-screen-label="Logo treatments" style="padding:56px;display:flex;flex-direction:column;gap:36px;width:1880px;box-sizing:border-box">
+  <div style="display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:56px;align-items:end">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <span style="font:500 12px 'IBM Plex Mono';letter-spacing:.05em;color:oklch(0.5 0.01 80)">BEADWEAVER · LOGO · TEN TREATMENTS</span>
+      <h1 style="margin:0;font:600 38px/1.1 'IBM Plex Sans';letter-spacing:-.02em;text-wrap:pretty">Beads on a thread, woven into parallel work.</h1>
+    </div>
+    <div style="font:400 14px/1.5 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Each mark sits on a 96-unit grid with strokes of at least 6 units and no detail smaller than about 1/12 of the frame. That way it holds up at 16px (VS Code activity bar, JetBrains tool window) as well as here. Each one also works in a single colour, which the activity bar requires. Amber is the one accent and can be dropped. Shown large on light and as a single colour on dark.</div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px">
+
+    <div id="1a" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1a</span><span style="font:600 14px 'IBM Plex Sans'">Strand</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><line x1="14" y1="82" x2="82" y2="14" stroke="oklch(0.22 0.01 80)" stroke-width="6" stroke-linecap="round"></line><circle cx="28" cy="68" r="12" fill="oklch(0.22 0.01 80)"></circle><circle cx="48" cy="48" r="12" fill="oklch(0.22 0.01 80)"></circle><circle cx="68" cy="28" r="12" fill="oklch(0.68 0.14 75)"></circle></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><line x1="14" y1="82" x2="82" y2="14" stroke="oklch(0.96 0.003 80)" stroke-width="6" stroke-linecap="round"></line><circle cx="28" cy="68" r="12" fill="oklch(0.96 0.003 80)"></circle><circle cx="48" cy="48" r="12" fill="oklch(0.96 0.003 80)"></circle><circle cx="68" cy="28" r="12" fill="oklch(0.96 0.003 80)"></circle></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">The most literal version: work strung in order, with the next bead lit. At 16px it becomes three dots on a diagonal, which stays clear.</span>
+    </div>
+
+    <div id="1b" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1b</span><span style="font:600 14px 'IBM Plex Sans'">Over-under</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><g stroke-linecap="round" stroke-width="10"><line x1="32" y1="14" x2="32" y2="82" stroke="oklch(0.22 0.01 80)"></line><line x1="64" y1="14" x2="64" y2="82" stroke="oklch(0.22 0.01 80)"></line><line x1="14" y1="32" x2="82" y2="32" stroke="oklch(0.99 0.003 80)" stroke-width="20"></line><line x1="14" y1="32" x2="82" y2="32" stroke="oklch(0.22 0.01 80)"></line><line x1="14" y1="64" x2="82" y2="64" stroke="oklch(0.99 0.003 80)" stroke-width="20"></line><line x1="14" y1="64" x2="82" y2="64" stroke="oklch(0.22 0.01 80)"></line><line x1="64" y1="24" x2="64" y2="40" stroke="oklch(0.99 0.003 80)" stroke-width="20" stroke-linecap="butt"></line><line x1="64" y1="20" x2="64" y2="44" stroke="oklch(0.22 0.01 80)"></line><line x1="32" y1="56" x2="32" y2="72" stroke="oklch(0.99 0.003 80)" stroke-width="20" stroke-linecap="butt"></line><line x1="32" y1="52" x2="32" y2="76" stroke="oklch(0.22 0.01 80)"></line></g><circle cx="48" cy="48" r="7" fill="oklch(0.68 0.14 75)"></circle></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><g stroke-linecap="round" stroke-width="10"><line x1="32" y1="14" x2="32" y2="82" stroke="oklch(0.96 0.003 80)"></line><line x1="64" y1="14" x2="64" y2="82" stroke="oklch(0.96 0.003 80)"></line><line x1="14" y1="32" x2="82" y2="32" stroke="oklch(0.2 0.01 80)" stroke-width="20"></line><line x1="14" y1="32" x2="82" y2="32" stroke="oklch(0.96 0.003 80)"></line><line x1="14" y1="64" x2="82" y2="64" stroke="oklch(0.2 0.01 80)" stroke-width="20"></line><line x1="14" y1="64" x2="82" y2="64" stroke="oklch(0.96 0.003 80)"></line><line x1="64" y1="24" x2="64" y2="40" stroke="oklch(0.2 0.01 80)" stroke-width="20" stroke-linecap="butt"></line><line x1="64" y1="20" x2="64" y2="44" stroke="oklch(0.96 0.003 80)"></line><line x1="32" y1="56" x2="32" y2="72" stroke="oklch(0.2 0.01 80)" stroke-width="20" stroke-linecap="butt"></line><line x1="32" y1="52" x2="32" y2="76" stroke="oklch(0.96 0.003 80)"></line></g><circle cx="48" cy="48" r="7" fill="oklch(0.96 0.003 80)"></circle></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">A 2×2 weave with a bead caught in the middle: parallel threads that don't collide. At 16px the gaps where threads cross under each other need about 2px, so it needs hand-tuning.</span>
+    </div>
+
+    <div id="1c" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1c</span><span style="font:600 14px 'IBM Plex Sans'">Abacus</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><g stroke="oklch(0.22 0.01 80)" stroke-width="5" stroke-linecap="round"><line x1="10" y1="26" x2="86" y2="26"></line><line x1="10" y1="48" x2="86" y2="48"></line><line x1="10" y1="70" x2="86" y2="70"></line></g><circle cx="28" cy="26" r="10" fill="oklch(0.22 0.01 80)"></circle><circle cx="50" cy="26" r="10" fill="oklch(0.22 0.01 80)"></circle><circle cx="28" cy="48" r="10" fill="oklch(0.22 0.01 80)"></circle><circle cx="72" cy="48" r="10" fill="oklch(0.68 0.14 75)"></circle><circle cx="28" cy="70" r="10" fill="oklch(0.22 0.01 80)"></circle><circle cx="50" cy="70" r="10" fill="oklch(0.22 0.01 80)"></circle></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><g stroke="oklch(0.96 0.003 80)" stroke-width="5" stroke-linecap="round"><line x1="10" y1="26" x2="86" y2="26"></line><line x1="10" y1="48" x2="86" y2="48"></line><line x1="10" y1="70" x2="86" y2="70"></line></g><g fill="oklch(0.96 0.003 80)"><circle cx="28" cy="26" r="10"></circle><circle cx="50" cy="26" r="10"></circle><circle cx="28" cy="48" r="10"></circle><circle cx="72" cy="48" r="10"></circle><circle cx="28" cy="70" r="10"></circle><circle cx="50" cy="70" r="10"></circle></g></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Parallel lanes, each with a queue, and one bead pushed out: dispatched. The idea is counting and capacity. At 16px it drops to three rows of dots, which still reads.</span>
+    </div>
+
+    <div id="1d" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1d</span><span style="font:600 14px 'IBM Plex Sans'">Bead B</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><rect x="20" y="12" width="13" height="72" rx="6.5" fill="oklch(0.22 0.01 80)"></rect><circle cx="49" cy="31" r="15" fill="none" stroke="oklch(0.22 0.01 80)" stroke-width="12"></circle><circle cx="52" cy="63" r="17" fill="none" stroke="oklch(0.68 0.14 75)" stroke-width="12"></circle></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><rect x="20" y="12" width="13" height="72" rx="6.5" fill="oklch(0.96 0.003 80)"></rect><circle cx="49" cy="31" r="15" fill="none" stroke="oklch(0.96 0.003 80)" stroke-width="12"></circle><circle cx="52" cy="63" r="17" fill="none" stroke="oklch(0.96 0.003 80)" stroke-width="12"></circle></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">A monogram: two bead rings threaded on a stem make a B. Easy to own and very strong as an app icon. It reads as "B" before it reads as "beads".</span>
+    </div>
+
+    <div id="1e" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1e</span><span style="font:600 14px 'IBM Plex Sans'">Shuttle</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><line x1="4" y1="48" x2="92" y2="48" stroke="oklch(0.68 0.14 75)" stroke-width="5" stroke-linecap="round"></line><path d="M14 48 C30 22 66 22 82 48 C66 74 30 74 14 48 Z" fill="oklch(0.22 0.01 80)"></path><circle cx="48" cy="48" r="10" fill="oklch(0.68 0.14 75)"></circle></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><line x1="4" y1="48" x2="92" y2="48" stroke="oklch(0.96 0.003 80)" stroke-width="5" stroke-linecap="round"></line><path d="M14 48 C30 22 66 22 82 48 C66 74 30 74 14 48 Z" fill="oklch(0.96 0.003 80)"></path><circle cx="48" cy="48" r="10" fill="oklch(0.2 0.01 80)"></circle></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">A loom shuttle carrying a bead along the weft: the dispatcher moving work across. One solid shape, so it's the most robust at 16px.</span>
+    </div>
+
+    <div id="1f" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1f</span><span style="font:600 14px 'IBM Plex Sans'">Merge</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><path d="M26 26 C50 26 46 48 70 48 M26 70 C50 70 46 48 70 48" fill="none" stroke="oklch(0.22 0.01 80)" stroke-width="7" stroke-linecap="round"></path><circle cx="24" cy="26" r="13" fill="oklch(0.22 0.01 80)"></circle><circle cx="24" cy="70" r="13" fill="oklch(0.22 0.01 80)"></circle><circle cx="72" cy="48" r="15" fill="oklch(0.68 0.14 75)"></circle></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><path d="M26 26 C50 26 46 48 70 48 M26 70 C50 70 46 48 70 48" fill="none" stroke="oklch(0.96 0.003 80)" stroke-width="7" stroke-linecap="round"></path><g fill="oklch(0.96 0.003 80)"><circle cx="24" cy="26" r="13"></circle><circle cx="24" cy="70" r="13"></circle><circle cx="72" cy="48" r="15"></circle></g></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Two blockers feed one bead: the dependency graph in three nodes. Clear at any size. The risk is that it looks too much like the generic git-merge icon next to the Source Control icon.</span>
+    </div>
+
+    <div id="1g" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1g</span><span style="font:600 14px 'IBM Plex Sans'">Interlock</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><circle cx="58" cy="48" r="22" fill="none" stroke="oklch(0.68 0.14 75)" stroke-width="10"></circle><circle cx="38" cy="48" r="22" fill="none" stroke="oklch(0.22 0.01 80)" stroke-width="10"></circle><path d="M41.65 33.28 A22 22 0 0 1 56.08 26.09" fill="none" stroke="oklch(0.99 0.003 80)" stroke-width="16"></path><path d="M41.65 33.28 A22 22 0 0 1 56.08 26.09" fill="none" stroke="oklch(0.68 0.14 75)" stroke-width="10"></path></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><circle cx="58" cy="48" r="22" fill="none" stroke="oklch(0.96 0.003 80)" stroke-width="10"></circle><circle cx="38" cy="48" r="22" fill="none" stroke="oklch(0.96 0.003 80)" stroke-width="10"></circle><path d="M41.65 33.28 A22 22 0 0 1 56.08 26.09" fill="none" stroke="oklch(0.2 0.01 80)" stroke-width="16"></path><path d="M41.65 33.28 A22 22 0 0 1 56.08 26.09" fill="none" stroke="oklch(0.96 0.003 80)" stroke-width="10"></path></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Two bead-rings linked over and under: the human-and-agent handoff, two threads joined. Elegant when large. At 16px the over-under detail is lost and it becomes "two rings".</span>
+    </div>
+
+    <div id="1h" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1h</span><span style="font:600 14px 'IBM Plex Sans'">Bracelet</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><circle cx="48" cy="48" r="30" fill="none" stroke="oklch(0.22 0.01 80)" stroke-width="4"></circle><g fill="oklch(0.22 0.01 80)"><circle cx="48" cy="18" r="10"></circle><circle cx="74" cy="33" r="10"></circle><circle cx="74" cy="63" r="10"></circle><circle cx="48" cy="78" r="10"></circle><circle cx="22" cy="63" r="10"></circle></g><circle cx="22" cy="33" r="10" fill="oklch(0.68 0.14 75)"></circle></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><circle cx="48" cy="48" r="30" fill="none" stroke="oklch(0.96 0.003 80)" stroke-width="4"></circle><g fill="oklch(0.96 0.003 80)"><circle cx="48" cy="18" r="10"></circle><circle cx="74" cy="33" r="10"></circle><circle cx="74" cy="63" r="10"></circle><circle cx="48" cy="78" r="10"></circle><circle cx="22" cy="63" r="10"></circle><circle cx="22" cy="33" r="10"></circle></g></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">An epic as a closed loop of beads, with one lit. Friendly and badge-like. At 16px six beads is the most it can hold, and it can drift toward a "loading" or "settings" icon.</span>
+    </div>
+
+    <div id="1i" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1i</span><span style="font:600 14px 'IBM Plex Sans'">Warp &amp; weft</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><rect x="38" y="12" width="13" height="72" rx="6.5" fill="oklch(0.22 0.01 80)"></rect><rect x="6" y="42" width="78" height="12" rx="6" fill="oklch(0.68 0.14 75)"></rect><rect x="14" y="10" width="17" height="76" rx="8.5" fill="oklch(0.99 0.003 80)"></rect><rect x="16" y="12" width="13" height="72" rx="6.5" fill="oklch(0.22 0.01 80)"></rect><rect x="58" y="10" width="17" height="76" rx="8.5" fill="oklch(0.99 0.003 80)"></rect><rect x="60" y="12" width="13" height="72" rx="6.5" fill="oklch(0.22 0.01 80)"></rect><circle cx="86" cy="48" r="8" fill="oklch(0.68 0.14 75)"></circle></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><rect x="38" y="12" width="13" height="72" rx="6.5" fill="oklch(0.96 0.003 80)"></rect><rect x="6" y="42" width="78" height="12" rx="6" fill="oklch(0.96 0.003 80)"></rect><rect x="14" y="10" width="17" height="76" rx="8.5" fill="oklch(0.2 0.01 80)"></rect><rect x="16" y="12" width="13" height="72" rx="6.5" fill="oklch(0.96 0.003 80)"></rect><rect x="58" y="10" width="17" height="76" rx="8.5" fill="oklch(0.2 0.01 80)"></rect><rect x="60" y="12" width="13" height="72" rx="6.5" fill="oklch(0.96 0.003 80)"></rect><circle cx="86" cy="48" r="8" fill="oklch(0.96 0.003 80)"></circle></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">Three warp threads stand for three sessions, with one weft carrying a bead through them. It's the closest to "parallel work without collisions". Built from thick bars, so it's crisp at 16px.</span>
+    </div>
+
+    <div id="1j" style="background:oklch(0.99 0.003 80);border:1px solid oklch(0.88 0.006 80);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font:600 11px 'IBM Plex Mono';background:oklch(0.22 0.01 80);color:oklch(0.99 0.003 80);padding:2px 7px;border-radius:999px">1j</span><span style="font:600 14px 'IBM Plex Sans'">Hex bead</span></div>
+      <div style="display:flex;justify-content:center;padding:18px 0"><svg viewBox="0 0 96 96" width="200" height="200"><line x1="4" y1="48" x2="92" y2="48" stroke="oklch(0.68 0.14 75)" stroke-width="6" stroke-linecap="round"></line><polygon points="48,10 81,29 81,67 48,86 15,67 15,29" fill="oklch(0.22 0.01 80)"></polygon><circle cx="48" cy="48" r="13" fill="oklch(0.99 0.003 80)"></circle><line x1="35" y1="48" x2="61" y2="48" stroke="oklch(0.68 0.14 75)" stroke-width="6"></line></svg></div>
+      <div style="display:flex;align-items:center;gap:12px;background:oklch(0.2 0.01 80);border-radius:10px;padding:12px 14px"><svg viewBox="0 0 96 96" width="44" height="44"><line x1="4" y1="48" x2="92" y2="48" stroke="oklch(0.96 0.003 80)" stroke-width="6" stroke-linecap="round"></line><polygon points="48,10 81,29 81,67 48,86 15,67 15,29" fill="oklch(0.96 0.003 80)"></polygon><circle cx="48" cy="48" r="13" fill="oklch(0.2 0.01 80)"></circle><line x1="35" y1="48" x2="61" y2="48" stroke="oklch(0.96 0.003 80)" stroke-width="6"></line></svg><span style="font:600 20px 'IBM Plex Sans';letter-spacing:-.02em;color:oklch(0.96 0.003 80)">BeadWeaver</span></div>
+      <span style="font:400 13px/1.45 'IBM Plex Sans';color:oklch(0.4 0.01 80);text-wrap:pretty">A single faceted bead threaded through its hole. Solid and badge-ready, with a nod to a nut on a bolt, which suits engineering tooling. Next to 1e, the boldest at 16px.</span>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding-top:24px;border-top:1px solid oklch(0.86 0.006 80);font:400 13px/1.5 'IBM Plex Sans';color:oklch(0.35 0.01 80);text-wrap:pretty">
+    <div style="display:flex;flex-direction:column;gap:4px"><b style="font:600 12px 'IBM Plex Mono';color:oklch(0.22 0.01 80)">STRONGEST AT 16PX</b><span><a href="#1e">1e</a> Shuttle, <a href="#1j">1j</a> Hex bead, <a href="#1i">1i</a> Warp &amp; weft and <a href="#1a">1a</a> Strand. They're solid shapes or thick bars with one idea each.</span></div>
+    <div style="display:flex;flex-direction:column;gap:4px"><b style="font:600 12px 'IBM Plex Mono';color:oklch(0.22 0.01 80)">NEED A SEPARATE SMALL DRAWING</b><span><a href="#1b">1b</a> and <a href="#1g">1g</a>. Their over-under gaps vanish below 24px, so they'd need a simplified small version drawn separately.</span></div>
+    <div style="display:flex;flex-direction:column;gap:4px"><b style="font:600 12px 'IBM Plex Mono';color:oklch(0.22 0.01 80)">WATCH FOR CONFUSION</b><span><a href="#1f">1f</a> could pass for git merge, and <a href="#1h">1h</a> for a spinner or settings icon. Both sit near Source Control and other built-in icons in the activity bar.</span></div>
+  </div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+const INK='oklch(0.22 0.01 80)',PAPER='oklch(0.99 0.003 80)',DARK='oklch(0.2 0.01 80)',LIGHT='oklch(0.96 0.003 80)',AMB='oklch(0.68 0.14 75)';
+const LT={fg:INK,bg:PAPER,bead:AMB},DK={fg:LIGHT,bg:DARK,bead:LIGHT},DKA={fg:LIGHT,bg:DARK,bead:AMB};
+const V=[
+ {id:'2a',name:'Balanced',tests:'The reference point: ribbons and gaps in a calm ratio. Ribbon width ≈ ⅛ of the frame, gap ≈ ⅓ of the ribbon, bead ≈ the ribbon width.',
+  L:{S:96,n:2,a:28,p:28,t:12,g:4,m:14,b:12,rx:6},s24:{S:24,n:2,a:6,p:9,t:3,g:1,m:3,b:4,px:1},s16:{S:16,n:2,a:4,p:6,t:2,g:1,m:1,b:2,px:1},
+  spec:'large t12 g4 · 24px t3 g1 · 16px t2 g1'},
+ {id:'2b',name:'Heavy ribbon',tests:'Pushes thickness: wide ribbons with hairline gaps, like basketweave. It reads as one solid shape and holds best at 16px, but the "thread" idea starts to fade.',
+  L:{S:96,n:2,a:16,p:42,t:22,g:3,m:10,b:12,rx:4},s24:{S:24,n:2,a:3,p:12,t:6,g:1,m:0,b:4,px:1},s16:{S:16,n:2,a:3,p:7,t:3,g:1,m:0,b:2,px:1},
+  spec:'large t22 g3 · 24px t6 g1 · 16px t3 g1'},
+ {id:'2c',name:'Fine thread',tests:'Pushes thinness: hairline threads, wide gaps and a big bead. Elegant when large. At 16px a 1px thread is the limit; it goes grey and faint on many displays.',
+  L:{S:96,n:2,a:26,p:38,t:6,g:6,m:12,b:22,rx:3},s24:{S:24,n:2,a:6,p:10,t:2,g:2,m:2,b:6,px:1},s16:{S:16,n:2,a:4,p:7,t:1,g:1,m:1,b:4,px:1},
+  spec:'large t6 g6 · 24px t2 g2 · 16px t1 g1'},
+ {id:'2d',name:'3 × 3 cloth',tests:'Pushes density: nine crossings with the bead caught in the middle one. Rich texture at large sizes. At 16px the cells shrink to 3px and it turns into a grid or hash sign.',
+  L:{S:96,n:3,a:17,p:26,t:10,g:3,m:8,b:14,rx:5,mode:'x'},s24:{S:24,n:3,a:3,p:7,t:4,g:1,m:0,b:4,px:1,mode:'x'},s16:{S:16,n:3,a:3,p:4,t:2,g:1,m:0,b:2,px:1,mode:'x'},
+  spec:'large t10 g3 · 24px t4 g1 · 16px t2 g1'},
+ {id:'2e',name:'Bias weave',tests:'Pushes orientation: 2a turned 45°. It looks more dynamic and less like a hash sign. Diagonals can\'t snap to pixels, so the 16px version always blurs.',
+  L:{S:96,n:2,a:28,p:28,t:12,g:4,m:14,b:12,rx:6,rot:45,sc:0.92},s24:{S:24,n:2,a:6,p:9,t:3,g:1,m:3,b:4,rot:45,sc:0.92},s16:{S:16,n:2,a:4,p:6,t:2,g:1,m:1,b:2,rot:45,sc:0.92},
+  spec:'large t12 g4 · 24px t3 g1 · 16px t2 g1, rotated'}];
+function weave(c,col,px){
+  const h=React.createElement,els=[];let k=0;const {S,n,a,p,t,g,m,b,rx=0,mode='cell',rot=0,sc=1}=c;
+  const R=(x,y,w,hh,f,r)=>els.push(h('rect',{key:k++,x,y,width:w,height:hh,rx:r||0,fill:f}));
+  const st=Array.from({length:n},(_,i)=>a+i*p),mid=(n-1)/2;
+  st.forEach(s=>R(m,s,S-2*m,t,col.fg,rx));st.forEach(s=>R(s,m,t,S-2*m,col.fg,rx));
+  st.forEach((sx,i)=>st.forEach((sy,j)=>{if(mode==='x'&&i===mid&&j===mid)return;
+    const o=c.px?0:1;
+    if((i+j)%2===0){R(sx-o,sy-g,t+2*o,t+2*g,col.bg);R(sx-g,sy,t+2*g,t,col.fg);}else{R(sx-g,sy-o,t+2*g,t+2*o,col.bg);R(sx,sy-g,t,t+2*g,col.fg);}}));
+  const cx=S/2;
+  if(mode==='x'){const s=st[mid];R(s-g,s-g,t+2*g,t+2*g,col.bg);}
+  if(c.tb){st.forEach((s,i)=>{const cc=s+t/2,f=(c.one&&i+0!==0)?col.fg:col.bead,f2=c.one?col.fg:col.bead,hl=c.halo||0;
+    [[cx,cc,c.bl,c.bt,f],[cc,cx,c.bt,c.bl,f2]].forEach(([x,y,w,hh,ff])=>{if(hl)els.push(h('rect',{key:k++,x:x-w/2-hl,y:y-hh/2-hl,width:w+2*hl,height:hh+2*hl,rx:Math.min(w,hh)/2+hl,fill:col.bg}));els.push(h('rect',{key:k++,x:x-w/2,y:y-hh/2,width:w,height:hh,rx:Math.min(w,hh)/2,fill:ff}));});});}
+  else if(c.bw){const bt=rot?`rotate(${-rot} ${cx} ${cx})`:undefined;els.push(c.bshape==='ellipse'?h('ellipse',{key:k++,cx,cy:cx,rx:c.bw/2,ry:c.bh/2,fill:col.bead,transform:bt}):h('rect',{key:k++,x:cx-c.bw/2,y:cx-c.bh/2,width:c.bw,height:c.bh,rx:c.bw/2,fill:col.bead,transform:bt}));}
+  else if(c.px)R(cx-b/2,cx-b/2,b,b,col.bead);else els.push(h('circle',{key:k++,cx,cy:cx,r:b/2,fill:col.bead}));
+  const tr=rot?`translate(${cx} ${cx}) rotate(${rot}) scale(${sc}) translate(${-cx} ${-cx})`:undefined;
+  return h('svg',{viewBox:`0 0 ${S} ${S}`,width:px,height:px,shapeRendering:c.px&&!rot?'crispEdges':'geometricPrecision',style:{display:'block'}},h('rect',{x:0,y:0,width:S,height:S,fill:col.bg}),h('g',{transform:tr},...els));
+}
+const BLUE='oklch(0.55 0.15 255)',BLUET='oklch(0.62 0.15 255)';
+const F={L:V[0].L,m32:{S:32,n:2,a:9,p:10,t:4,g:1,m:3,b:4,px:1},m24:V[0].s24,s16:V[1].s16};
+const LB={fg:INK,bg:PAPER,bead:BLUE},DB={fg:LIGHT,bg:DARK,bead:BLUET},DM={fg:LIGHT,bg:DARK,bead:LIGHT},LM={fg:INK,bg:PAPER,bead:INK},TILE={fg:PAPER,bg:BLUE,bead:PAPER};
+const BR={rot:45,sc:0.92};
+const G={L:{...V[0].L,...BR},m32:{S:32,n:2,a:7,p:14,t:4,g:2,m:3,b:5,...BR},m24:{S:24,n:2,a:5.5,p:10,t:3,g:1.5,m:2.5,b:4,...BR},s16:{S:16,n:2,a:4,p:6,t:2,g:1,m:1.5,b:2.5,...BR}};
+const pick=n=>n>=48?G.L:n>=32?G.m32:n>=24?G.m24:G.s16;
+const OB=[
+ {id:'5a',name:'Slim pill',note:'The thread width drops from 12 to 8, and the gap between threads widens from 28 to 40. The pill is 3:1, with clear space all round. It reads most clearly as "a bead on a thread".',L:{S:96,n:2,a:24,p:40,t:8,g:4,m:12,rx:4,bw:8,bh:24,...BR}},
+ {id:'5b',name:'Seed',note:'Same threads as 5a, but with a 2:1 ellipse bead. It\'s softer and more like a grain or seed. The bead has more weight, so it still holds up at 16px.',L:{S:96,n:2,a:24,p:40,t:8,g:4,m:12,rx:4,bw:12,bh:24,bshape:'ellipse',...BR}},
+ {id:'5c',name:'Fine thread, long bead',note:'The thinnest threads (6) and a 4.5:1 bead that nearly spans the opening. It\'s the most elegant at large sizes, but at 16px the threads get close to hairline.',L:{S:96,n:2,a:24,p:42,t:6,g:4,m:12,rx:3,bw:7,bh:30,...BR}}];
+const TH={S:96,n:2,a:24,p:40,t:8,g:4,m:12,rx:4,...BR};
+const OB6=[
+ {id:'6a',name:'Oblong beads',note:'Four 18×14 pills, each set along its thread. The empty centre becomes part of the shape, so the mark reads as a frame with four beads on it.',L:{...TH,tb:1,bl:18,bt:14}},
+ {id:'6b',name:'Round beads',note:'Four round 14px beads. The calmest and most symmetric, but it\'s closer to a dice or domino pattern than a weave.',L:{...TH,tb:1,bl:14,bt:14}},
+ {id:'6c',name:'One in session',note:'Oblong beads with a thin gap around each, so the thread visibly runs into them. Only one bead is blue, which links back to "one bead in session" in the cockpit. In single colour all four match.',L:{...TH,tb:1,bl:18,bt:14,halo:2.5,one:1}},
+ {id:'6d',name:'Oblong beads, across',note:'6a with each bead turned 90°: 14 along the thread and 18 across it. The beads now stick out past the threads, which gives a rounder, more beaded outline. At 16px, four beads are too small to see, so it switches to a single round bead in the open centre.',L:{...TH,tb:1,bl:14,bt:18}}];
+const scl=(c,S,tmin)=>{const f=S/96,o={...c,S};['a','p','t','g','m','rx','bw','bh','bl','bt','halo'].forEach(k=>{if(c[k]!=null)o[k]=c[k]*f;});if(tmin&&o.t<tmin){const d=(tmin-o.t)/2;o.a-=d;o.t=tmin;}return o;};
+const L6={...TH,tb:1,bl:14,bt:18};
+const G7={L:L6,m32:scl(L6,32),m24:scl(L6,24,2),s16:{...scl(L6,16,1.5),tb:0,b:3.5}};
+const pick7=n=>n>=48?G7.L:n>=32?G7.m32:n>=24?G7.m24:G7.s16;
+let AID=0;
+const BEADS=[[48,28,14,18,-30,0],[68,48,18,14,0,-30],[48,68,14,18,30,0],[28,48,18,14,0,30]];
+function anim(kind,px,pal){
+  const h=React.createElement,id='bwm'+(AID++),tr='translate(48 48) rotate(45) scale(0.92) translate(-48 -48)';
+  const g=(c,col)=>weave(c,col,96).props.children[1],nb={...L6,tb:0,b:0};
+  const kids=[h('rect',{key:'bg',x:0,y:0,width:96,height:96,fill:pal.bg})];
+  const beads=(st,fill)=>h('g',{key:'b',transform:tr},...BEADS.map(([x,y,w,hh,dx,dy],i)=>h('rect',{key:i,x:x-w/2,y:y-hh/2,width:w,height:hh,rx:7,fill,style:st(i,dx,dy)})));
+  const masked=(src,st)=>{kids.push(h('defs',{key:'d'},h('mask',{id,maskUnits:'userSpaceOnUse',x:0,y:0,width:96,height:96},h('path',{d:'M12 28 H84 M68 12 V84 M84 68 H12 M28 84 V12',pathLength:100,transform:tr,fill:'none',stroke:'#fff',strokeWidth:22,style:st}))));kids.push(h('g',{key:'i',mask:'url(#'+id+')'},src));};
+  const draw={strokeDasharray:'100 100',animation:'bwDraw 3.2s linear infinite'};
+  if(kind==='draw'){kids.push(h('g',{key:'p'},g(L6,{fg:pal.pale,bg:pal.bg,bead:pal.pale})));masked(g(L6,{fg:pal.ink,bg:pal.bg,bead:pal.bead}),draw);}
+  if(kind==='through'){kids.push(h('g',{key:'p'},g(nb,{fg:pal.pale,bg:pal.bg,bead:pal.bg})));masked(g(nb,{fg:pal.ink,bg:pal.bg,bead:pal.bg}),draw);kids.push(beads(()=>({}),pal.bead));}
+  if(kind==='run'){kids.push(h('g',{key:'p'},g(L6,{fg:pal.pale,bg:pal.bg,bead:pal.pale})));masked(g(L6,{fg:pal.ink,bg:pal.bg,bead:pal.bead}),{strokeDasharray:'18 82',animation:'bwRun 2.4s linear infinite'});}
+  if(kind==='pulse'){kids.push(h('g',{key:'p'},g(L6,{fg:pal.ink,bg:pal.bg,bead:pal.pale})));kids.push(beads(i=>({opacity:0,animation:'bwPulse 2s ease-in-out '+(i*0.5)+'s infinite'}),pal.bead));}
+  if(kind==='slide'){kids.push(h('g',{key:'p'},g(nb,{fg:pal.ink,bg:pal.bg,bead:pal.bg})));kids.push(beads((i,dx,dy)=>({opacity:0,'--dx':dx+'px','--dy':dy+'px',animation:'bwSlide 3.6s ease-in-out '+(i*0.35)+'s infinite'}),pal.bead));}
+  return h('svg',{viewBox:'0 0 96 96',width:px,height:px,style:{display:'block'}},...kids);
+}
+const ANIMS=[
+ ['8a','Thread by thread','draw','Each thread is woven in from end to end, top, right, bottom, then left, and each bead turns blue as its thread passes through it. When all four are done it holds, then fades and starts again. It reads as "building".','3.2s loop · 2s draw · hold · fade'],
+ ['8b','Through waiting beads','through','The beads are already in place, and the thread runs through them one after another. It shows the work being strung together, not the beads arriving.','3.2s loop · beads fixed'],
+ ['8c','Shuttle','run','A short stretch of bright thread circles the weave forever, lighting each bead as it passes. Nothing builds up or resets, so it suits long-running work.','2.4s per lap · continuous'],
+ ['8d','Bead by bead','pulse','The threads stay still and the beads light up one after another, like a loading ring. It\'s the calmest option and works best at 24px, since only the beads change.','2s loop · 0.5s step'],
+ ['8e','Stringing on','slide','Each bead slides in along its thread from the end, settles in the middle, then all four fade together. It\'s the most literal take on stringing beads, and the busiest.','3.6s loop · 0.35s stagger']];
+class Component extends DCLogic {
+  renderVals(){
+    const sizes=[['256','large drawing',F.L,256],['128','large drawing',F.L,128],['48','large drawing',F.L,48],['32','32px drawing (2a)',F.m32,32],['24','24px drawing (2a)',F.m24,24],['16','16px drawing (2b)',F.s16,16]];
+    const fin={hero:weave(F.L,LB,320),heroDark:weave(F.L,DB,320),tileInk:weave(F.L,LB,128),tileBlue:weave(F.L,TILE,128),
+      lockL:weave(F.L,LB,56),lockD:weave(F.L,DB,56),
+      sizes:sizes.map(([px,src,c,n])=>({px:px+'px',src,l:weave(c,LB,n),d:weave(c,DB,n),m:weave(c,DM,n)})),
+      zoom16:weave(F.s16,LB,128),zoom16m:weave(F.s16,DM,128),zoom24:weave(F.m24,LB,96),zoom32:weave(F.m32,LB,128),
+      bar:[16,24].map(n=>({n:n+'px',icon:weave(n===16?F.s16:F.m24,DM,n),iconL:weave(n===16?F.s16:F.m24,LM,n)}))};
+    const VL={fg:'#3b3b3b',bg:'#f8f8f8',bead:'#3b3b3b'},VD={fg:'#d7d7d7',bg:'#181818',bead:'#d7d7d7'},TAB={fg:'#3b3b3b',bg:'#ffffff',bead:BLUE},TABM={fg:'#868686',bg:'#f8f8f8',bead:'#868686'};
+    const b4={marks:[['FULL COLOUR · LIGHT',LB,PAPER],['FULL COLOUR · DARK',DB,DARK],['SINGLE COLOUR · LIGHT',LM,PAPER],['SINGLE COLOUR · DARK',DM,DARK]].map(([n,c,bg])=>({n,bg,el:weave(G.L,c,200)})),
+      lockL:weave(G.L,LB,64),lockD:weave(G.L,DB,64),stackL:weave(G.L,LB,88),stackD:weave(G.L,DB,88),
+      smallL:weave(G.m24,{...LB,bg:PAPER},24),smallD:weave(G.m24,DB,24),smallM:weave(G.m24,LM,24),
+      tiles:[['LIGHT',LB],['DARK',DB],['BLUE',TILE]].map(([n,c])=>({n,el:weave(G.L,c,128)})),
+      barL:weave(G.m24,VL,24),barD:weave(G.m24,VD,24),tab16:weave(G.s16,TAB,16),tab16m:weave(G.s16,TABM,16),
+      fav:weave(G.s16,{fg:INK,bg:'#dee1e6',bead:BLUE},16),note:weave(G.m32,{fg:INK,bg:'#ffffff',bead:BLUE},32),
+      sizes:[256,128,64,48,32,24,16].map(n=>({px:n+'px',src:n>=48?'large drawing':n+'px drawing',l:weave(pick(n),LB,n),d:weave(pick(n),DB,n),m:weave(pick(n),LM,n)})),
+      zooms:[[G.m32,128,'32PX · 4× · t4 g2 bead 5'],[G.m24,96,'24PX · 4× · t3 g1.5 bead 4'],[G.s16,128,'16PX · 8× · t2 g1 bead 2.5']].map(([c,n,l])=>({n:l,el:weave(c,LB,n)}))};
+    const b7={marks:[['FULL COLOUR · LIGHT',LB,PAPER],['FULL COLOUR · DARK',DB,DARK],['SINGLE COLOUR · LIGHT',LM,PAPER],['SINGLE COLOUR · DARK',DM,DARK]].map(([n,c,bg])=>({n,bg,el:weave(G7.L,c,200)})),
+      lockL:weave(G7.L,LB,64),lockD:weave(G7.L,DB,64),stackL:weave(G7.L,LB,88),stackD:weave(G7.L,DB,88),
+      smallL:weave(G7.m24,{...LB,bg:PAPER},24),smallD:weave(G7.m24,DB,24),smallM:weave(G7.m24,LM,24),
+      tiles:[['LIGHT',LB],['DARK',DB],['BLUE',TILE]].map(([n,c])=>({n,el:weave(G7.L,c,128)})),
+      barL:weave(G7.m24,VL,24),barD:weave(G7.m24,VD,24),tab16:weave(G7.s16,TAB,16),tab16m:weave(G7.s16,TABM,16),
+      fav:weave(G7.s16,{fg:INK,bg:'#dee1e6',bead:BLUE},16),note:weave(G7.m32,{fg:INK,bg:'#ffffff',bead:BLUE},32),
+      sizes:[256,128,64,48,32,24,16].map(n=>({px:n+'px',src:n>=48?'large drawing':n+'px drawing',l:weave(pick7(n),LB,n),d:weave(pick7(n),DB,n),m:weave(pick7(n),LM,n)})),
+      zooms:[[G7.m32,128,'32PX · 4×'],[G7.m24,96,'24PX · 4× · t2'],[G7.s16,128,'16PX · 8× · centre bead']].map(([c,n,l])=>({n:l,el:weave(c,LB,n)}))};
+    const PL={bg:PAPER,pale:'oklch(0.89 0.006 80)',ink:INK,bead:BLUE},PD={bg:DARK,pale:'oklch(0.33 0.01 80)',ink:LIGHT,bead:BLUET},BL={bg:'#f8f8f8',pale:'#d6d6d6',ink:'#3b3b3b',bead:'#3b3b3b'},BD={bg:'#181818',pale:'#3a3a3a',ink:'#d7d7d7',bead:'#d7d7d7'};
+    const anims=ANIMS.map(([id,name,k,note,spec])=>({id,name,note,spec,big:anim(k,180,PL),dark:anim(k,72,PD),barL:anim(k,24,BL),barD:anim(k,24,BD)}));
+    const obs=[{id:'4',name:'Turn 4 · current',note:'For comparison: threads 12 wide, gaps between threads 28, round bead 12.',L:G.L,ref:1},...OB];
+    const ob=obs.map(o=>{const d=n=>o.ref?pick(n):n>=48?o.L:scl(o.L,n,n===16?1.5:n===24?2:0);
+      return {id:o.id,name:o.name,note:o.note,badgeBg:o.ref?'oklch(0.55 0.01 80)':'oklch(0.22 0.01 80)',spec:o.ref?'large t12 · bead ⌀12':`large t${o.L.t} · bead ${o.L.bw}×${o.L.bh}${o.L.bshape?' ellipse':' pill'}`,
+        large:weave(o.L,LB,180),lock:weave(o.L,DB,44),zoom:weave(d(24),LB,96),
+        sm:[32,24,16].map(n=>({n:n+'PX',l:weave(d(n),LB,n),m:weave(d(n),VD,n)}))};});
+    const ob6=[{...OB[0],id:'5a',name:'5a · for comparison',ref:0},...OB6].map((o,i)=>{const d=n=>n>=48?o.L:(o.id==='6d'&&n===16)?{...scl(o.L,16,1.5),tb:0,b:3.5}:scl(o.L,n,n===16?1.5:n===24?2:0);
+      return {id:i?o.id:'5a·',name:o.name,note:o.note,badgeBg:i?'oklch(0.22 0.01 80)':'oklch(0.55 0.01 80)',spec:o.L.tb?`large t${o.L.t} · beads ${o.L.bl}×${o.L.bt}${o.L.halo?' · gap '+o.L.halo:''}`:'large t8 · bead 8×24 pill',
+        large:weave(o.L,LB,180),lock:weave(o.L,DB,44),zoom:weave(d(24),LB,96),hasZ32:false,zoom32:null,sm:[32,24,16].map(n=>({n:n+'PX',l:weave(d(n),LB,n),m:weave(d(n),VD,n)}))};});
+    return {anims,b7,ob6,ob,b4,fin,variants:V.map(v=>({id:v.id,name:v.name,tests:v.tests,spec:v.spec,
+      large:weave(v.L,LT,200),largeDark:weave(v.L,DKA,72),
+      s24:weave(v.s24,LT,24),s24d:weave(v.s24,DK,24),s24z:weave(v.s24,LT,96),
+      s16:weave(v.s16,LT,16),s16d:weave(v.s16,DK,16),s16z:weave(v.s16,LT,128)}))};
+  }
+}
+</script>
+</body>
+</html>
