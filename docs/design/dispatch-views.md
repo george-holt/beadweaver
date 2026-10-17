@@ -769,6 +769,17 @@ by wave with no further sling. Each bead still stops at Ready to merge for the h
 and frees the next wave. It is Gas Town's convoy stage + launch with the Deacon's feed folded into the wait queue;
 there is no auto-merge. The queued bead's reason reads "Slung: waiting for its blockers to close".
 *(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
+
+**Built (bw-jmqz.1): Sling Epic…'s preview.** Clicking Sling Epic… no longer slings at once: it opens a preview, in its
+own editor tab (`src/views/slingPreview.ts` + `slingPreviewHtml.ts`, `./html.ts`'s plain webview helpers, not the
+Dispatch webview), of exactly what the confirm would do -- the epic's customer value (`customerValueOf`, bw-ermd), its
+children in start order by blocker tier (`epicSlingIds`/`openBlockers`, `epicSling.ts`), each child's own `[review]`
+criterion count and what it still waits on, the concurrent-session cap (`DispatchPrefs.cap`), and an estimate
+(`src/dispatch/estimate.ts`) over this project's own merged beads -- median wall-clock, retries, tokens and dollars,
+computed from `billOf` (bw-jmqz.3). Confirm calls the existing `DispatchActions.slingEpic` exactly once; Cancel
+disposes the tab without ever calling it. *Why the estimate always states its basis:* a median with no stated sample
+size invites reading it as a promise; `estimateOf` reports `basisCount` (0 is "no history yet", not a guessed number)
+precisely so the page can say "based on N merged beads" instead of implying more certainty than N data points support.
 The sidebar strip (under the Views tree), the first-run walkthrough and `repository.path` are built (bw-bhmc.11)
 ([architecture.md](architecture.md#sidebar-strip-first-run-walkthrough-and-repositorypath-bw-bhmc11)).
 **Built (bw-1wr.9):** `computeFixPreview` in `graph.ts`, answering what closing a given bead would do to the

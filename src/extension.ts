@@ -65,7 +65,8 @@ import { AskSource, epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreePro
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { mergeConfirmText, reviewIfAwaitingMerge } from './views/mergeReview';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
-import { idOf, registerDispatchCommands, vscodeActionsUi } from './views/dispatchCommands';
+import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
+import { SlingPreviewPanel } from './views/slingPreview';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
 import { registerIssueCommands, vscodeIssueActionsUi } from './views/issueCommands';
 import { BEAD_FIELD_SCHEME, BeadFieldDocs, vscodeBeadFieldDocsUi } from './views/beadFieldDocs';
@@ -1140,6 +1141,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       readClipboard: () => vscode.env.clipboard.readText(),
       peek: (id) => openDispatch().peek(id),
       spotlight: (request) => openDispatch().spotlight(request),
+      openSlingPreview: async (epicId) => {
+        await SlingPreviewPanel.open(epicId, {
+          listIssues: () => requireRealBackend().list(),
+          cap: () => prefs().cap,
+          slingEpic: (id) => actions.slingEpic(id),
+          showError: (m) => void vscode.window.showErrorMessage(m),
+          onConfirmed: (id, results) => {
+            reportSlingEpic(id, results);
+            refresh();
+          },
+        });
+      },
     }),
     sessionOutputs,
     vscode.workspace.registerFileSystemProvider(BEAD_FIELD_SCHEME, beadFieldDocs),

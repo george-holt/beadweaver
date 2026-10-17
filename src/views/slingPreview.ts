@@ -1,0 +1,140 @@
+/**
+ * Sling preview (bw-jmqz.1): what Sling Epic… will get, before anything launches. Shows the epic's
+ * customer value (customerValueOf, bw-ermd), its children in start order by blocker tier
+ * (epicSlingIds/openBlockers, epicSling.ts), how many run at once under the concurrency cap, which
+ * criteria are [review] and will need a human, and the estimate (estimate.ts) over this project's own
+ * merged beads. Confirm calls the existing `DispatchActions.slingEpic` once; Cancel launches nothing.
+ * Its own panel (slingPreviewHtml.ts, ./html.ts), not the Dispatch webview.
+ */
+
+import * as crypto from 'crypto';
+import * as vscode from 'vscode';
+import { Issue } from '../backend/types';
+import { BatchSlingResult } from '../dispatch/actions';
+import { customerValueOf } from '../dispatch/conventions';
+import { Estimate, estimateOf } from '../dispatch/estimate';
+import { epicSlingIds, openBlockers } from '../dispatch/epicSling';
+import { reviewCriteriaOf } from '../dispatch/verify';
+import { esc } from './html';
+import { renderSlingPreview } from './slingPreviewHtml';
+
+export interface SlingPreviewChild {
+  id: string;
+  title: string;
+  /** Wave index within this sling: 0 starts at once; n waits for every earlier tier to close first. */
+  tier: number;
+  reviewCriteria: number;
+  /** Ids this child still waits on, restricted to others in this same sling -- an already-closed or outside blocker never shows here, since it does not delay the sling. */
+  blockedBy: readonly string[];
+}
+
+export interface SlingPreview {
+  epicId: string;
+  epicTitle: string;
+  customerValue?: string;
+  /** In start order (epicSlingIds): blockers before the beads they block. */
+  children: SlingPreviewChild[];
+  /** Total [review] criteria across every child: what Merge will approve on the human's behalf, eventually. */
+  reviewCount: number;
+  /** The concurrent-session cap (DispatchPrefs.cap); how many of `children` start at once versus queue. */
+  cap: number;
+  estimate: Estimate;
+}
+
+/** The preview Sling Epic shows before it launches anything; undefined when `epicId` names no known issue. */
+export function buildSlingPreview(all: readonly Issue[], epicId: string, cap: number): SlingPreview | undefined {
+  const epic = all.find((i) => i.id === epicId);
+  if (!epic) {
+    return undefined;
+  }
+  const order = epicSlingIds(all, epicId);
+  const byId = new Map(all.map((i): [string, Issue] => [i.id, i]));
+  const tierOf = new Map<string, number>();
+  const children: SlingPreviewChild[] = order.map((id) => {
+    const issue = byId.get(id)!;
+    const blockedBy = openBlockers(issue, all).filter((b) => order.includes(b));
+    const tier = blockedBy.length === 0 ? 0 : 1 + Math.max(...blockedBy.map((b) => tierOf.get(b) ?? 0));
+    tierOf.set(id, tier);
+    return { id, title: issue.title, tier, reviewCriteria: reviewCriteriaOf(issue.acceptanceCriteria).length, blockedBy };
+  });
+  return {
+    epicId,
+    epicTitle: epic.title,
+    customerValue: customerValueOf(epic.description),
+    children,
+    reviewCount: children.reduce((n, c) => n + c.reviewCriteria, 0),
+    cap,
+    estimate: estimateOf(all),
+  };
+}
+
+export const SLING_PREVIEW_VIEW_TYPE = 'beadweaver.slingPreview';
+
+/** Everything the panel touches outside itself, so tests can substitute each. */
+export interface SlingPreviewDeps {
+  listIssues: () => Promise<Issue[]>;
+  cap: () => number;
+  /** Confirm's single call (docs/design/conventions.md); Cancel never reaches this. */
+  slingEpic: (epicId: string) => Promise<BatchSlingResult[]>;
+  showError: (message: string) => void;
+  /** After a confirm actually ran `slingEpic`, so the caller can report what was slung and refresh. */
+  onConfirmed?: (epicId: string, results: BatchSlingResult[]) => void;
+}
+
+/** Sling Epic…'s preview, in its own editor tab: Confirm calls `slingEpic` once; Cancel disposes without calling it. */
+export class SlingPreviewPanel {
+  readonly panel: vscode.WebviewPanel;
+  private preview: SlingPreview | undefined;
+  private confirmed = false;
+
+  static async open(epicId: string, deps: SlingPreviewDeps): Promise<SlingPreviewPanel> {
+    const p = new SlingPreviewPanel(epicId, deps);
+    await p.render();
+    return p;
+  }
+
+  private constructor(
+    private readonly epicId: string,
+    private readonly deps: SlingPreviewDeps,
+  ) {
+    this.panel = vscode.window.createWebviewPanel(SLING_PREVIEW_VIEW_TYPE, `Sling preview: ${epicId}`, vscode.ViewColumn.Active, {
+      enableScripts: true,
+    });
+    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+  }
+
+  /** Public for tests: a webview cannot be driven from the extension host. */
+  async handleMessage(message: unknown): Promise<void> {
+    const type = (message as { type?: unknown } | undefined)?.type;
+    if (type === 'cancel') {
+      this.panel.dispose();
+      return;
+    }
+    if (type !== 'confirm' || this.confirmed || !this.preview) {
+      return;
+    }
+    this.confirmed = true;
+    try {
+      const results = await this.deps.slingEpic(this.epicId);
+      this.deps.onConfirmed?.(this.epicId, results);
+    } catch (err) {
+      this.deps.showError(`Could not sling ${this.epicId}: ${(err as Error).message}`);
+    }
+    this.panel.dispose();
+  }
+
+  private async render(): Promise<void> {
+    let text = '';
+    try {
+      this.preview = buildSlingPreview(await this.deps.listIssues(), this.epicId, this.deps.cap());
+      if (!this.preview) {
+        text = `${this.epicId} is not a known epic.`;
+      }
+    } catch (err) {
+      text = (err as Error).message;
+    }
+    this.panel.webview.html = this.preview
+      ? renderSlingPreview(this.preview, crypto.randomBytes(16).toString('hex'))
+      : `<!DOCTYPE html><html><body style="font-family: var(--vscode-font-family); color: var(--vscode-foreground)"><p>${esc(text)}</p></body></html>`;
+  }
+}

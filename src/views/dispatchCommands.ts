@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
+import { BatchSlingResult, DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
 import {
   LABEL_CLEANUP_PENDING,
   LABEL_FAILED,
@@ -55,6 +55,32 @@ export interface CommandDeps {
   peek(id: string): void;
   /** Open the Dispatch graph with this spotlight (`spotlightEpic`, `spotlightState`). */
   spotlight(request: SpotlightRequest): void;
+  /**
+   * Sling Epic…'s preview (bw-jmqz.1): shows the children in start order, the [review] count and the
+   * concurrency cap before anything launches; Confirm calls `DispatchActions.slingEpic` once, Cancel
+   * launches nothing (`src/views/slingPreview.ts`, its own panel, not the Dispatch webview).
+   */
+  openSlingPreview(epicId: string): Promise<void>;
+}
+
+/** Sling Epic's result report, shared by the direct path and the preview's Confirm (slingPreview.ts): a warning per bead not launched or not recorded, then one summary line naming how many started now versus queued behind blockers or the session cap. */
+export function reportSlingEpic(epicId: string, results: readonly BatchSlingResult[]): void {
+  if (results.length === 0) {
+    void vscode.window.showInformationMessage(`${epicId}: no open child to sling`);
+    return;
+  }
+  for (const r of results) {
+    if (!r.launched) {
+      void vscode.window.showWarningMessage(`Not slung ${r.id}: ${r.message}`);
+    } else if (r.recordError) {
+      void vscode.window.showWarningMessage(`Slung ${r.id}, but ${r.recordError}`);
+    }
+  }
+  const slung = results.filter((r) => r.launched);
+  const queued = slung.filter((r) => 'queued' in r && r.queued).length;
+  void vscode.window.showInformationMessage(
+    `${epicId}: slung ${slung.length} of ${results.length} (${slung.length - queued} started, ${queued} queued behind blockers or the session cap)`,
+  );
 }
 
 /**
@@ -272,27 +298,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       if (!epicId) {
         return;
       }
-      try {
-        const results = await actions.slingEpic(epicId);
-        if (results.length === 0) {
-          void vscode.window.showInformationMessage(`${epicId}: no open child to sling`);
-          return;
-        }
-        for (const r of results) {
-          if (!r.launched) {
-            void vscode.window.showWarningMessage(`Not slung ${r.id}: ${r.message}`);
-          } else if (r.recordError) {
-            void vscode.window.showWarningMessage(`Slung ${r.id}, but ${r.recordError}`);
-          }
-        }
-        const slung = results.filter((r) => r.launched);
-        const queued = slung.filter((r) => 'queued' in r && r.queued).length;
-        void vscode.window.showInformationMessage(
-          `${epicId}: slung ${slung.length} of ${results.length} (${slung.length - queued} started, ${queued} queued behind blockers or the session cap)`,
-        );
-      } finally {
-        deps.refresh();
-      }
+      await deps.openSlingPreview(epicId);
     }),
     reg('launchBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'sling', 'Sling which bead? (ranked)');
