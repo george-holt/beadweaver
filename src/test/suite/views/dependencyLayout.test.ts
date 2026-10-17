@@ -1,0 +1,167 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import { Issue } from '../../../backend/types';
+import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { Box, LayoutGroup, Pt, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
+
+// Compiled to out/test/suite/views; the repo root is 4 levels up (as mergeGatePlugin.test.ts's require of
+// scripts/kit/build-plugin.js does from the same depth).
+const ROOT = path.resolve(__dirname, '../../../..');
+
+// Same fixture as the design spike's data export (scripts/spike/elk-layout/export-views.ts, bw-pwtv):
+// 908-bead-shaped scenario with cross-epic chains, a join of two epics and a nested epic.
+const { complexScenario } = require('../../../../scripts/seed-bw-demo-complex.js') as {
+  complexScenario(): {
+    beads: { id: string; title: string; type: string; epic?: string; status?: string; priority: string; labels?: string[]; acceptance?: string }[];
+    deps: { id: string; on: string; type: string }[];
+  };
+};
+
+const OTHER = 'other';
+const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
+const NOW = Date.parse('2026-10-16T00:00:00Z');
+
+function issues(): Issue[] {
+  const { beads, deps } = complexScenario();
+  return beads.map(
+    (b) =>
+      ({
+        id: b.id,
+        title: b.title,
+        status: b.status ?? 'open',
+        priority: Number(b.priority),
+        issueType: b.type,
+        acceptanceCriteria: b.acceptance ?? '',
+        createdAt: '2026-10-09T00:00:00Z',
+        updatedAt: '2026-10-09T00:00:00Z',
+        ...(b.epic ? { parent: b.epic } : {}),
+        ...(b.labels ? { labels: b.labels } : {}),
+        dependencies: deps.filter((d) => d.id === b.id).map((d) => ({ dependsOnId: d.on, type: d.type })),
+      }) as Issue,
+  );
+}
+
+/** The complex-scenario fixture's open beads, grouped by epic ("other" for none), and the bead-level
+ * dependency edges between open beads -- the shape `dependencyViewModel.ts` (a later bead) will build
+ * from the dispatch model, done inline here so this adapter can be tested on its own. */
+function scenario() {
+  const model = deriveDispatch({ issues: issues(), liveSessions: new Set(), now: NOW }, PREFS);
+  const epicIds = new Set(model.epics.map((e) => e.id));
+  const groupOf = (epicId?: string) => (epicId && epicIds.has(epicId) ? epicId : OTHER);
+
+  const groups: LayoutGroup[] = [
+    ...model.epics.filter((e) => e.open + e.done > 0).map((e) => ({ id: e.id, title: e.title })),
+    { id: OTHER, title: 'Other (no epic)' },
+  ];
+  const beads = model.items.map((i) => ({ id: i.id, epic: groupOf(i.epicId) }));
+  const ids = new Set(beads.map((b) => b.id));
+  const edges = beads.flatMap((b) => model.items.find((i) => i.id === b.id)!.unmet.filter((u) => ids.has(u)).map((u) => ({ from: u, to: b.id })));
+
+  const aggregated = new Map<string, { from: string; to: string; count: number }>();
+  for (const e of edges) {
+    const [from, to] = [beads.find((b) => b.id === e.from)!.epic, beads.find((b) => b.id === e.to)!.epic];
+    if (from === to) continue;
+    const key = `${from}>${to}`;
+    const existing = aggregated.get(key);
+    if (existing) existing.count++;
+    else aggregated.set(key, { from, to, count: 1 });
+  }
+
+  return { groups, beads, edges, epicEdges: [...aggregated.values()] };
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+function assertNoOverlaps(boxes: Box[]) {
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      assert.ok(!overlaps(boxes[i], boxes[j]), `${boxes[i].id} and ${boxes[j].id} overlap`);
+    }
+  }
+}
+
+/** Within 1px: ELK reports integer section points, this module rounds, and `w`/`h` are the fixed box size. */
+function onBox(p: Pt, box: Box): boolean {
+  return p.x >= box.x - 1 && p.x <= box.x + box.w + 1 && p.y >= box.y - 1 && p.y <= box.y + box.h + 1;
+}
+
+suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () => {
+  test('layoutEpics: every line lands on its two group boxes, on the complex-scenario fixture', async () => {
+    const { groups, epicEdges } = scenario();
+    assert.strictEqual(groups.length, 10, 'premise: the fixture has 10 groups (9 epics + Other)');
+    assert.strictEqual(epicEdges.length, 9, 'premise: 9 distinct cross-epic group pairs');
+
+    const layout = await layoutEpics(groups, epicEdges);
+    const boxAt = new Map(layout.groups.map((b) => [b.id, b]));
+
+    let ok = 0;
+    for (const e of layout.edges) {
+      const [from, to] = [boxAt.get(e.from)!, boxAt.get(e.to)!];
+      if (onBox(e.points[0], from) && onBox(e.points[e.points.length - 1], to)) ok++;
+    }
+    assert.strictEqual(ok, 9, `expected 9/9 lines to land on their boxes, got ${ok}/${layout.edges.length}`);
+    assertNoOverlaps(layout.groups);
+  });
+
+  test('layoutEpics: an aggregated line keeps the count the caller attached (eng to i18n = 2)', async () => {
+    const { groups, epicEdges } = scenario();
+    const layout = await layoutEpics(groups, epicEdges);
+    const engToI18n = layout.edges.find((e) => e.from === 'demo-eng' && e.to === 'demo-i18n');
+    assert.strictEqual(engToI18n?.count, 2);
+  });
+
+  test('layoutBeads: every line lands on its two bead boxes, on the complex-scenario fixture', async () => {
+    const { groups, beads, edges } = scenario();
+    assert.strictEqual(beads.length, 77, 'premise: 77 open beads in the fixture');
+    assert.strictEqual(edges.length, 60, 'premise: 60 open-to-open dependency edges');
+
+    const layout = await layoutBeads(groups, beads, edges);
+    const boxAt = new Map(layout.nodes.map((b) => [b.id, b]));
+
+    let ok = 0;
+    for (const e of layout.edges) {
+      const [from, to] = [boxAt.get(e.from)!, boxAt.get(e.to)!];
+      if (onBox(e.points[0], from) && onBox(e.points[e.points.length - 1], to)) ok++;
+    }
+    assert.strictEqual(ok, 60, `expected 60/60 lines to land on their boxes, got ${ok}/${layout.edges.length}`);
+    assertNoOverlaps(layout.nodes);
+    assertNoOverlaps(layout.groups);
+  });
+
+  test('layoutBeads: every bead lands inside its own group box', async () => {
+    const { groups, beads, edges } = scenario();
+    const layout = await layoutBeads(groups, beads, edges);
+    const groupBox = new Map(layout.groups.map((b) => [b.id, b]));
+    const nodeAt = new Map(layout.nodes.map((n) => [n.id, n]));
+    for (const b of beads) {
+      const [node, box] = [nodeAt.get(b.id)!, groupBox.get(b.epic)!];
+      assert.ok(node.x >= box.x && node.x + node.w <= box.x + box.w, `${b.id} sits outside ${b.epic}'s box on x`);
+      assert.ok(node.y >= box.y && node.y + node.h <= box.y + box.h, `${b.id} sits outside ${b.epic}'s box on y`);
+    }
+  });
+
+  test('layoutBeads: a group with no open beads is left out', async () => {
+    const { groups, beads, edges } = scenario();
+    const layout = await layoutBeads(groups, beads, edges);
+    const ownedIds = new Set(beads.map((b) => b.epic));
+    for (const g of groups) assert.strictEqual(layout.groups.some((b) => b.id === g.id), ownedIds.has(g.id));
+  });
+});
+
+// A marker string unique to elkjs's bundled source (its Java-package-derived identifiers), absent from
+// dist/extension.js and present in dist/webview/dependencyLayout.js once `npm run compile` has run.
+const ELK_MARKER = 'org.eclipse.elk';
+
+suite('elk bundle: elkjs stays out of the extension host (bw-uczr.2)', () => {
+  test('dist/extension.js contains no elkjs; the separate webview chunk exists and does', () => {
+    const extensionJs = fs.readFileSync(path.join(ROOT, 'dist', 'extension.js'), 'utf8');
+    assert.ok(!extensionJs.includes(ELK_MARKER), 'dist/extension.js pulled elkjs into the extension host');
+
+    const chunkPath = path.join(ROOT, 'dist', 'webview', 'dependencyLayout.js');
+    assert.ok(fs.existsSync(chunkPath), 'dist/webview/dependencyLayout.js is missing');
+    assert.ok(fs.readFileSync(chunkPath, 'utf8').includes(ELK_MARKER), 'the webview chunk does not actually contain elkjs');
+  });
+});

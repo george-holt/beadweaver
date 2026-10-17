@@ -516,6 +516,31 @@ the epic name, id, priority and counts). All geometry is one pure function,
 - **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); scrolling reaches the
   rest. "Every open bead appears exactly once" (unit test) is the rule.
 
+### Dependency views: the elkjs layout adapter (bw-uczr.2)
+
+The new dependency views (epics level, beads level, Focus, Matrix -- `docs/design/dependency-graph.md`'s A.1,
+beside today's lanes graph) are laid out with elkjs (`layered`, direction RIGHT, `ORTHOGONAL` routing,
+`NETWORK_SIMPLEX` node placement), not the hand-rolled `layoutLanes`/`routeEdge` pair the lanes graph uses.
+`src/views/dependencyLayout.ts` wraps it in two pure functions, `layoutEpics(groups, edges)` and
+`layoutBeads(groups, beads, edges)`, returning absolute positions for every box and line; callers decide what
+counts as one edge (e.g. aggregating bead-level dependencies into one line per group pair with a count) before
+calling in. Checked on the complex bw-demo scenario (`scripts/seed-bw-demo-complex.js`, `BW_TEST_GREP="dependencyLayout" npm test`): every line's two ends land on its two boxes at both levels (9/9 group-level, 60/60
+bead-level) and no two boxes overlap.
+
+**Why elkjs is a runtime dependency, loaded only in the webview, as its own chunk (bw-uczr.2).** elkjs ships
+code that runs in the user's VS Code at runtime (the layout itself), so it belongs in `package.json`'s
+`dependencies`, the same reasoning as `preact`, not in `devDependencies` where the spike first put it
+(scripts/spike/elk-layout/README.md's recommendation 4). `esbuild.js` bundles `src/views/dependencyLayout.ts`
+as its own entry, `dist/webview/dependencyLayout.js` -- a separate esbuild context from the one that builds
+`dispatch.js`/`strip.js`/`planning.js`/`planner.js`, so none of those pull elkjs in. The extension-host bundle
+(`dist/extension.js`) never imports this module at all, so it never sees elkjs either (checked:
+`BW_TEST_GREP="elk bundle" npm test` greps the built files for a marker string unique to elkjs's bundled
+source). The chunk is **3.5 MB unminified, 563 KB gzipped** (measured 2026-10-17; the project does not minify
+any bundle today) -- too large to ride along in a page every panel loads, which is why a future bead's panel
+code must load `dependencyLayout.js` with its own `<script nonce="...">` tag only when a dependency view
+actually opens, the same way `dispatch.js` is loaded today (`dispatchPanel.ts`), rather than importing it from
+`webview/dispatch/index.tsx`.
+
 ### Context menus on beads
 
 Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (list, graph cards, Peek, planner)

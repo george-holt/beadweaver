@@ -48,6 +48,23 @@ const dispatchWebview = {
   logLevel: 'info',
 };
 
+/**
+ * The dependency-views layout adapter (src/views/dependencyLayout.ts), bundled as its own webview chunk,
+ * dist/webview/dependencyLayout.js, so elkjs (1.6 MB minified) never rides along in dispatch.js: a panel
+ * loads this script with its own <script> tag only when a dependency view opens (bw-uczr.2).
+ */
+const dependencyLayoutWebview = {
+  entryPoints: { dependencyLayout: 'src/views/dependencyLayout.ts' },
+  bundle: true,
+  outdir: 'dist/webview',
+  format: 'iife',
+  globalName: 'BwDependencyLayout',
+  platform: 'browser',
+  target: 'es2022',
+  sourcemap: true,
+  logLevel: 'info',
+};
+
 /** The codicon font and its stylesheet (its @font-face is `url(./codicon.ttf)`), copied next to the page scripts so the webview CSP can serve them. Resolved via Node's module resolution (not a path.join off __dirname) so this also works from a bead worktree, which has no node_modules of its own. */
 function copyCodicons() {
   const from = path.dirname(require.resolve('@vscode/codicons/package.json')) + '/dist';
@@ -57,7 +74,7 @@ function copyCodicons() {
   }
 }
 
-Promise.all([extension, bw, dispatchWebview].map((options) => esbuild.context(options)))
+Promise.all([extension, bw, dispatchWebview, dependencyLayoutWebview].map((options) => esbuild.context(options)))
   .then(async (contexts) => {
     copyCodicons();
     if (watch) {
