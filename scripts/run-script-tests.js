@@ -10,6 +10,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const { createTestEnv, snapshotLeaks, assertNoLeaks } = require('./test-env.js');
+const { gitStatusLines, newGitStatusLines } = require('./git-status-check.js');
 
 function find(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -24,6 +25,10 @@ console.log(`running ${files.length} script test files`);
 // Sealed-off run (bw-qhru.2): allowlisted env, per-run HOME/TEMP, leak check afterwards.
 const before = snapshotLeaks();
 const sealed = createTestEnv();
+// bw-gdkz: a run once left a stray file (an empty `{}`) in this repo's own working directory --
+// never pinned down which test wrote it. Catch a repeat by diffing `git status` around the run.
+const repoRoot = path.join(__dirname, '..');
+const gitStatusBefore = gitStatusLines(repoRoot);
 // A custom --test-reporter must be a file:// URL on Windows (a bare drive-letter path throws
 // ERR_UNSUPPORTED_ESM_URL_SCHEME); run alongside the built-in `spec` reporter -- naming any
 // --test-reporter drops node's own implicit default (bw-auda.5), so spec must be named explicitly
@@ -42,5 +47,13 @@ try {
 } catch (e) {
   console.error(e.message);
   status = 1;
+}
+const gitStatusAfter = gitStatusLines(repoRoot);
+const strayFiles = newGitStatusLines(gitStatusBefore, gitStatusAfter);
+if (strayFiles.length) {
+  console.error(`git status changed in ${repoRoot} during the run (${strayFiles.length}):\n  ${strayFiles.join('\n  ')}`);
+  status = 1;
+} else {
+  console.log(`git status in ${repoRoot}: unchanged before and after the run`);
 }
 process.exit(status);

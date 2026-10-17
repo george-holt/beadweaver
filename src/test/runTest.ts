@@ -47,6 +47,10 @@ async function main(): Promise<void> {
       extensionTestsPath,
       launchArgs: ['--user-data-dir', userDataDir],
       extensionTestsEnv: { ...resolveScreenEnv({ choice: screenChoice }), BW_DEMO_STORAGE: userDataDir },
+      // @vscode/test-electron's own default (15s) is an idle timeout on the VS Code archive download, not a
+      // total one (it resets on every chunk); a throwaway checkout with no cachePath downloads 300+MB fresh
+      // every run, and a brief stall on an otherwise-fine connection was enough to exhaust its 3 retries.
+      timeout: 120_000,
       ...(cachePath ? { cachePath } : {}),
     });
   } catch (e) {
