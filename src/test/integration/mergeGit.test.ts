@@ -215,3 +215,76 @@ suite('gitQueueGit.land: push succeeds but local main cannot follow (bw-upxw)', 
   // already covered for the real adapter by the "land when origin rejects the push" QueueGit contract
   // scenario run against real git in src/test/contracts/queueGit.real.test.ts.
 });
+
+suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, real git)', () => {
+  let origin: string;
+  let wt: string;
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-rebasegit-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'T');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'commit.gpgsign', 'false');
+    commit('root');
+    origin = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-rebasegit-origin-'));
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+    git('remote', 'add', 'origin', origin);
+    git('push', '-q', '-u', 'origin', 'main');
+    wt = path.join(dir, 'wt');
+    git('worktree', 'add', '-q', '-b', 'bead/bw-a', wt, 'main');
+  });
+  teardown(() => {
+    removeRepo(dir);
+    removeRepo(origin);
+  });
+
+  test('behind main, no overlap: rebases cleanly in place, advancing the branch, worktree left clean', async () => {
+    fs.writeFileSync(path.join(wt, 'a.txt'), 'a');
+    execFileSync('git', ['add', 'a.txt'], { cwd: wt });
+    execFileSync('git', ['commit', '-q', '-m', 'add a.txt'], { cwd: wt });
+    fs.writeFileSync(path.join(dir, 'unrelated.txt'), 'unrelated');
+    git('add', 'unrelated.txt');
+    git('commit', '-q', '-m', 'add unrelated.txt'); // main moves on, local only
+    git('push', '-q', 'origin', 'main'); // ... and reaches origin
+
+    const before = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
+    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+
+    assert.deepStrictEqual(result, { ok: true });
+    const after = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
+    assert.notStrictEqual(after, before, 'the branch tip moved');
+    const mergeBase = execFileSync('git', ['merge-base', 'bead/bw-a', 'origin/main'], { cwd: wt, encoding: 'utf8' }).trim();
+    assert.strictEqual(mergeBase, execFileSync('git', ['rev-parse', 'origin/main'], { cwd: wt, encoding: 'utf8' }).trim(), 'rebased on top of origin main');
+    assert.strictEqual(fs.readFileSync(path.join(wt, 'a.txt'), 'utf8'), 'a');
+    assert.strictEqual(fs.readFileSync(path.join(wt, 'unrelated.txt'), 'utf8'), 'unrelated');
+    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
+  });
+
+  test('a real content conflict is left paused (not aborted), named; abortRebase then restores the branch and leaves the worktree clean', async () => {
+    fs.writeFileSync(path.join(wt, 'root'), 'branch edit');
+    execFileSync('git', ['commit', '-q', '-am', 'branch edit'], { cwd: wt });
+    fs.writeFileSync(path.join(dir, 'root'), 'main edit');
+    git('commit', '-q', '-am', 'main edit');
+    git('push', '-q', 'origin', 'main');
+    const before = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
+
+    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    assert.strictEqual(result.ok, false);
+    assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, ['root']);
+    assert.match((result as { reason: string }).reason, /conflicts in: root/);
+    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), true, 'left paused, not aborted');
+
+    await gitQueueGit(dir).abortRebase(wt);
+    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
+    assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch restored to its pre-rebase tip');
+    assert.strictEqual(execFileSync('git', ['status', '--porcelain'], { cwd: wt, encoding: 'utf8' }).trim(), '', 'worktree clean');
+  });
+
+  test('a dirty worktree refuses rather than rebasing over uncommitted changes', async () => {
+    fs.writeFileSync(path.join(wt, 'scratch.txt'), 'uncommitted');
+    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    assert.strictEqual(result.ok, false);
+    assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, []);
+    assert.match((result as { reason: string }).reason, /not clean/);
+  });
+});

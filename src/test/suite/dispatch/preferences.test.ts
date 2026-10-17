@@ -1,5 +1,17 @@
 import * as assert from 'assert';
-import { askTimeoutSeconds, currentBackend, readPools, readPreferences, sessionCommandOverride, sessionMode, toggledRankSetting, verifyRetries } from '../../../dispatch/preferences';
+import {
+  askTimeoutSeconds,
+  conflictResolutionEffort,
+  conflictResolutionModel,
+  currentBackend,
+  mergeLandRetries,
+  readPools,
+  readPreferences,
+  sessionCommandOverride,
+  sessionMode,
+  toggledRankSetting,
+  verifyRetries,
+} from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
 
@@ -160,5 +172,41 @@ suite('readPools (bw-hjrn.4)', () => {
 
   test('readPreferences wires it through', () => {
     assert.deepStrictEqual(readPreferences(from({ 'lite.maxSessions': 10, pools: { gpu: 1 } })).pools, { sessions: 10, gpu: 1 });
+  });
+});
+
+suite('mergeLandRetries (bw-hvjk AC1)', () => {
+  test('unset: the default of 3', () => {
+    assert.strictEqual(mergeLandRetries(from({})), 3);
+  });
+
+  test('a valid cap is used; under 1 falls back to the default', () => {
+    assert.strictEqual(mergeLandRetries(from({ 'lite.mergeLandRetries': 5 })), 5);
+    for (const bad of [0, -1, 1.5, 'x', null]) {
+      assert.strictEqual(mergeLandRetries(from({ 'lite.mergeLandRetries': bad })), 3, String(bad));
+    }
+  });
+});
+
+suite('conflictResolutionModel / conflictResolutionEffort (bw-hvjk AC3)', () => {
+  test('unset: the documented defaults (sonnet, medium)', () => {
+    assert.strictEqual(conflictResolutionModel(from({})), 'sonnet');
+    assert.strictEqual(conflictResolutionEffort(from({})), 'medium');
+  });
+
+  test('a configured model is used as given; blank or non-string falls back', () => {
+    assert.strictEqual(conflictResolutionModel(from({ 'lite.conflictResolutionModel': 'opus' })), 'opus');
+    for (const bad of ['', '   ', 7, null]) {
+      assert.strictEqual(conflictResolutionModel(from({ 'lite.conflictResolutionModel': bad })), 'sonnet', String(bad));
+    }
+  });
+
+  test('effort is restricted to the known levels; anything else falls back', () => {
+    for (const level of ['low', 'medium', 'high', 'xhigh', 'max']) {
+      assert.strictEqual(conflictResolutionEffort(from({ 'lite.conflictResolutionEffort': level })), level);
+    }
+    for (const bad of ['ultra', '', 7, null]) {
+      assert.strictEqual(conflictResolutionEffort(from({ 'lite.conflictResolutionEffort': bad })), 'medium', String(bad));
+    }
   });
 });

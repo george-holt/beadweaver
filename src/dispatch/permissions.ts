@@ -133,6 +133,33 @@ export function dispatchPermissionFlags(
   return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${ask}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}`;
 }
 
+/**
+ * Allowed for the rebase conflict-resolution session the merge queue launches (bw-hvjk, AC3): investigate with
+ * read-only git, resolve the conflicting files a paused `git rebase` left open for editing, then continue it
+ * itself. No `Edit` scope restriction (unlike a dispatched session's `Edit(./**)`) because this session's own
+ * prompt already names the files it was launched for, and the conflicting files are the only ones a paused
+ * rebase leaves dirty.
+ */
+const CONFLICT_ALLOWED = ['Read', 'Glob', 'Grep', 'Edit', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git add:*)', 'Bash(git rebase --continue)'];
+
+/**
+ * Denied whatever else is allowed, same reasoning as the dispatched session's own `DENIED` (a deny always
+ * wins): never push, merge or close a bead, and never abort the rebase itself -- giving up is the merge queue's
+ * call, made by re-checking `git.rebaseInProgress` after this session exits, not this session's own.
+ */
+const CONFLICT_DENIED = ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git commit:*)', 'Bash(git rebase --abort:*)', 'Bash(bd close:*)'];
+
+/**
+ * Permission flags for the one-shot `claude -p` conflict-resolution session (bw-hvjk, AC3): `manual` mode with
+ * no `askConfig` (unlike a dispatched session), since a headless one-shot process launched by the queue, not a
+ * human, has nowhere to ask -- anything outside `CONFLICT_ALLOWED` is refused outright, not asked.
+ */
+export function conflictResolutionPermissionFlags(): string {
+  const twinned = (rules: string[]) => rules.flatMap((r) => (r.startsWith('Bash(') ? [r, r.replace(/^Bash\(/, 'PowerShell(')] : [r]));
+  const quote = (rules: string[]) => rules.map((r) => `"${r}"`).join(' ');
+  return `--permission-mode manual --allowedTools ${quote(twinned(CONFLICT_ALLOWED))} --disallowedTools ${quote(twinned(CONFLICT_DENIED))}`;
+}
+
 export function parseFlags(flags: string): ParsedFlags {
   const out: ParsedFlags = { mode: '', allowed: [], disallowed: [] };
   let target: 'allowed' | 'disallowed' | undefined;

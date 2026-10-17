@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { askConfigJson, askPipe, dispatchPermissionFlags, parseFlags, policyDisclosure } from '../../../dispatch/permissions';
+import { askConfigJson, askPipe, conflictResolutionPermissionFlags, dispatchPermissionFlags, parseFlags, policyDisclosure } from '../../../dispatch/permissions';
 
 /** The rule lists the flags carry, for asserting on rules rather than on string layout. */
 function rules(flags: string) {
@@ -201,5 +201,29 @@ suite('policyDisclosure (bw-cgns)', () => {
 
   test('says everything else asks, so a declined disclosure is not mistaken for "nothing is restricted"', () => {
     assert.match(policyDisclosure(), /asks you/);
+  });
+});
+
+suite('conflictResolutionPermissionFlags (bw-hvjk)', () => {
+  test('manual mode, no mcp-config: unlisted actions are refused outright, never asked', () => {
+    const flags = conflictResolutionPermissionFlags();
+    const r = rules(flags);
+    assert.strictEqual(r.mode, 'manual');
+    assert.ok(!flags.includes('--mcp-config') && !flags.includes('--permission-prompt-tool'), flags);
+  });
+
+  test('git push, git merge, git commit, git rebase --abort and bd close are denied, with PowerShell twins', () => {
+    const r = rules(conflictResolutionPermissionFlags());
+    for (const rule of ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git commit:*)', 'Bash(git rebase --abort:*)', 'Bash(bd close:*)']) {
+      assert.ok(r.disallowed.includes(rule), `${rule} missing from disallowed: ${r.disallowed.join(' | ')}`);
+      assert.ok(r.disallowed.includes(rule.replace(/^Bash\(/, 'PowerShell(')), `${rule} missing its PowerShell twin`);
+    }
+  });
+
+  test('git add and git rebase --continue are allowed (what resolving a conflict and finishing the rebase need)', () => {
+    const r = rules(conflictResolutionPermissionFlags());
+    for (const rule of ['Read', 'Glob', 'Grep', 'Edit', 'Bash(git add:*)', 'Bash(git rebase --continue)', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)']) {
+      assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
+    }
   });
 });

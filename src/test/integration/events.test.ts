@@ -17,6 +17,7 @@ const EVERY_KIND: BeadEvent[] = [
   { kind: 'state', to: 'failed' },
   { kind: 'state', to: 'needs-input' },
   { kind: 'state', to: 'merged' },
+  { kind: 'conflict-resolved', files: ['a.ts', 'b.ts'] },
 ];
 
 suite('bead events (bw-vayz.1)', () => {

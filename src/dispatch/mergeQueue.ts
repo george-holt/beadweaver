@@ -8,13 +8,21 @@
  */
 
 import { Issue, IssueBackend } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, META_VERIFY, unapprovedReviewCriteria } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_AUTO_RESOLVED_CONFLICT, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, META_VERIFY, unapprovedReviewCriteria } from './conventions';
 import type { EventSink } from './events';
 import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
 
 export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'close'>;
 
 export type LandResult = { ok: true; commit: string; warning?: string } | { ok: false; reason: string };
+
+/**
+ * `rebaseOntoMain`'s outcome (bw-hvjk). `ok: false` with a non-empty `conflicts` means the rebase is left paused
+ * there, git's own conflict markers in place, for a resolution session to finish -- it is deliberately not
+ * aborted. `ok: false` with no conflicts is some other failure (a dirty worktree, a failed fetch, or the rebase
+ * itself erroring for a reason that leaves no conflict markers); nothing is left in progress.
+ */
+export type RebaseResult = { ok: true } | { ok: false; reason: string; conflicts: string[] };
 
 export interface QueueGit {
   /**
@@ -32,6 +40,17 @@ export interface QueueGit {
   removeBranch(branch: string): Promise<void>;
   /** Remove this bead's verify-run logs (`verifyLogDir`, bw-fgum); a bead with none is fine. */
   removeVerifyLogs(id: string): Promise<void>;
+  /**
+   * Land recovery (bw-hvjk, AC2/AC3): rebase `branch`'s own worktree (`dir`, must be clean) onto freshly fetched
+   * origin main, in place -- the branch's tip moves to carry its commits replayed on current main. Called when
+   * `land` failed because the squash itself conflicted (a plain sequential rebase can succeed where a single
+   * whole-diff squash merge does not): the next `land` call sees the rebased tip.
+   */
+  rebaseOntoMain(branch: string, dir: string): Promise<RebaseResult>;
+  /** Whether `dir` is still paused mid-rebase (unresolved conflicts left by `rebaseOntoMain`, or a resolution session that did not finish). */
+  rebaseInProgress(dir: string): Promise<boolean>;
+  /** Abort a rebase paused in `dir`, restoring its branch to the tip it had before `rebaseOntoMain`; a no-op if none is in progress. */
+  abortRebase(dir: string): Promise<void>;
 }
 
 export interface MergeQueueDeps {
@@ -42,8 +61,23 @@ export interface MergeQueueDeps {
   commands: readonly string[];
   /** Called with a line for each bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
-  /** The cockpit event log (bw-vayz.3): a `state` event when a bead is merged or stuck. */
+  /** The cockpit event log (bw-vayz.3): a `state` event when a bead is merged or stuck, and `conflict-resolved` for AC5. */
   events?: EventSink;
+  /**
+   * How many times a land rejected because `main` moved is retried (bw-hvjk, AC1); default 3
+   * (`preferences.ts` `DEFAULT_MERGE_LAND_RETRIES`). Read fresh at each land attempt.
+   */
+  landRetries?(): number;
+  /**
+   * Launch one resolution session scoped to `conflicts`, in `dir`, and wait for it to exit (bw-hvjk, AC3): it
+   * investigates both sides (the bead's own description and handoff summary are its intent; `git log`/`git
+   * show` on main covers the other side), resolves the conflicting files, `git add`s them and runs `git rebase
+   * --continue` itself -- repeating if a later commit then conflicts too. Never pushes, merges or closes (its
+   * own narrower permission set, independent of the bead session's). Never throws (best effort): the queue
+   * decides whether it worked by re-checking `git.rebaseInProgress` afterward, not this call's return.
+   * Undefined: a rebase conflict always goes straight to Stuck (no auto-resolution configured).
+   */
+  resolveConflict?(issue: Issue, conflicts: readonly string[], dir: string): Promise<void>;
 }
 
 export type QueueOutcome =
@@ -53,6 +87,13 @@ export type QueueOutcome =
   | { kind: 'error'; id: string; message: string };
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/** Matches `QueueGit.land`'s own `push of <mainRef> failed: ...` reason (mergeGit.ts, and the fake's equivalent): a land whose squash reached a fresh fetch cleanly but whose push was then rejected -- main moved again between this land's own fetch and its push (bw-hvjk, AC1). */
+const PUSH_RACE_FAILURE = /^push of .+ failed:/;
+/** Matches `QueueGit.land`'s own `squash of <branch> onto <mainRef> failed: ...<conflict>...` reason: the squash itself conflicted against the freshly fetched base (bw-hvjk, AC2/AC3), as opposed to an unrelated squash failure (an unknown branch, a fetch error surfaced the same way). */
+const SQUASH_CONFLICT_FAILURE = /^squash of .+ failed:.*conflict/i;
+
+const DEFAULT_LAND_RETRIES = 3; // keep in sync with preferences.ts DEFAULT_MERGE_LAND_RETRIES
 
 export class MergeQueue {
   private running: Promise<QueueOutcome[]> | undefined;
@@ -197,15 +238,91 @@ export class MergeQueue {
 
     const branch = text(meta.git_branch) || `bead/${id}`;
     const summary = text(meta.summary);
-    const land = await git.land(branch, `${issue.title} (${id})${summary === '' ? '' : `\n\n${summary}`}`);
-    if (!land.ok) {
-      return this.stuck(issue, `merge queue could not land ${id}: ${land.reason}`);
+    const message = `${issue.title} (${id})${summary === '' ? '' : `\n\n${summary}`}`;
+    const dir = text(meta.git_worktree_path);
+    const landing = await this.landWithRecovery(issue, branch, message, ws, dir);
+    if (!landing.landed) {
+      return this.stuck(issue, `merge queue could not land ${id}: ${landing.reason}`);
     }
-    if (!(await git.isOnMain(land.commit))) {
-      throw new Error(`${id}: squash commit ${land.commit} is not on main after landing; branch and worktree kept`);
+    if (!(await git.isOnMain(landing.commit))) {
+      throw new Error(`${id}: squash commit ${landing.commit} is not on main after landing; branch and worktree kept`);
     }
-    await backend.setMetadata(id, META_MERGED_COMMIT, land.commit);
-    return this.finish(issue, land.commit, land.warning);
+    await backend.setMetadata(id, META_MERGED_COMMIT, landing.commit);
+    if (landing.autoResolvedConflicts) {
+      await backend.setMetadata(id, META_AUTO_RESOLVED_CONFLICT, JSON.stringify({ files: landing.autoResolvedConflicts, at: new Date().toISOString() }));
+      await this.deps.events?.record(id, { kind: 'conflict-resolved', files: landing.autoResolvedConflicts });
+    }
+    return this.finish(issue, landing.commit, landing.warning);
+  }
+
+  /**
+   * `git.land`, retried and recovered from, up to the point the bead actually merges or is given up on (bw-hvjk):
+   *
+   * - A push rejected because `main` moved (AC1): retried -- a fresh `land` call re-fetches, re-squashes and
+   *   re-pushes from scratch -- up to `landRetries` (default 3) attempts total, in this call.
+   * - A squash that conflicted against the freshly fetched base (AC2/AC3): the bead's real branch is rebased in
+   *   its own worktree (at most once per call) and, on success, re-verified before `land` is tried again -- the
+   *   rebased tip is what verify checks, not the pre-rebase one. A rebase that itself conflicts launches one
+   *   resolution session (`resolveConflict`, if configured); if that finishes the rebase (no longer
+   *   `rebaseInProgress`), the result is re-verified the same way and `autoResolvedConflicts` names the files.
+   * - Anything else (a fetch failure, an empty squash, no `resolveConflict` configured, a rebase or resolution
+   *   that did not finish, or a post-rebase/-resolution reverify failing): `landed: false` with the reason: `main`
+   *   untouched, and a paused rebase is aborted first so the worktree and branch are left clean.
+   */
+  private async landWithRecovery(
+    issue: Issue,
+    branch: string,
+    message: string,
+    ws: VerifyWorkspace,
+    dir: string,
+  ): Promise<{ landed: true; commit: string; warning?: string; autoResolvedConflicts?: string[] } | { landed: false; reason: string }> {
+    const { git } = this.deps;
+    const cap = Math.max(1, this.deps.landRetries?.() ?? DEFAULT_LAND_RETRIES);
+    let rebaseAttempted = false; // at most one real-worktree rebase (and one resolution session) per call
+    let autoResolvedConflicts: string[] | undefined;
+
+    for (let attempt = 1; ; attempt++) {
+      const land = await git.land(branch, message);
+      if (land.ok) {
+        return { landed: true, commit: land.commit, warning: land.warning, ...(autoResolvedConflicts ? { autoResolvedConflicts } : {}) };
+      }
+      if (PUSH_RACE_FAILURE.test(land.reason)) {
+        if (attempt < cap) {
+          continue; // land() re-fetches, re-squashes and re-pushes from scratch
+        }
+        return { landed: false, reason: `${land.reason} (after ${attempt} attempts)` };
+      }
+      if (!SQUASH_CONFLICT_FAILURE.test(land.reason) || dir === '' || rebaseAttempted) {
+        return { landed: false, reason: land.reason };
+      }
+      rebaseAttempted = true;
+      const rebase = await git.rebaseOntoMain(branch, dir);
+      if (rebase.ok) {
+        const reverify = await checkBead(issue, ws, { commands: this.deps.commands });
+        if (!reverify.passed) {
+          return { landed: false, reason: `rebased onto main but verify failed: ${reverify.reason ?? reverify.label}` };
+        }
+        continue; // land again on the rebased tip
+      }
+      if (rebase.conflicts.length === 0) {
+        return { landed: false, reason: rebase.reason };
+      }
+      if (!this.deps.resolveConflict) {
+        await git.abortRebase(dir);
+        return { landed: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}` };
+      }
+      await this.deps.resolveConflict(issue, rebase.conflicts, dir);
+      if (await git.rebaseInProgress(dir)) {
+        await git.abortRebase(dir);
+        return { landed: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}; auto-resolution attempted` };
+      }
+      const reverify = await checkBead(issue, ws, { commands: this.deps.commands });
+      if (!reverify.passed) {
+        return { landed: false, reason: `auto-resolved rebase conflicts in: ${rebase.conflicts.join(', ')}, but verify failed afterward: ${reverify.reason ?? reverify.label}` };
+      }
+      autoResolvedConflicts = [...rebase.conflicts];
+      continue;
+    }
   }
 
   /** The commit is on main and recorded: close, then clean up. Cleanup failure only labels the closed bead. */

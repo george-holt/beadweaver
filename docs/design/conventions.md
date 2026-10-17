@@ -1092,10 +1092,59 @@ as a plain file; and `Reconciler.apply`'s call to `queue.retryCleanup` is bounde
 instead of stalling the pass, per [R3 below](#reconcile-lite-bw-rzuv1).
 
 A failure at step 1 or 2 puts the bead on `dispatch-failed` (Stuck) with `failure_reason` and, for a failed check,
-the `verify` record; nothing else changes. The one-retry rule (the failure goes back to the session first, [Retry](#retry-bw-rdcs5)) is
-not applied here: a queue failure goes straight to Stuck. A queue pass that died after pushing but
+the `verify` record; nothing else changes, **except for the land recovery below**. The one-retry rule (the
+failure goes back to the session first, [Retry](#retry-bw-rdcs5)) is not applied here: a queue failure goes
+straight to Stuck, once recovery (if any) has been tried. A queue pass that died after pushing but
 before closing is recovered: a bead whose `merged_commit` is already on `main` is closed and cleaned up, never
 squashed twice.
+
+#### Land recovery: retry, rebase, auto-resolve (bw-hvjk)
+
+Before step 2's failure reaches Stuck, `MergeQueue.landWithRecovery` ([mergeQueue.ts](../../src/dispatch/mergeQueue.ts))
+tries, in order, within the one `one()` call that is landing this bead:
+
+1. **A push rejected because `main` moved again (`push of <mainRef> failed: ...`).** Retried: a fresh `git.land`
+   call re-fetches, re-squashes and re-pushes from scratch, since the race is between *this* land's own fetch and
+   its push, not anything stale in the bead's own worktree. Up to `beadweaver.lite.mergeLandRetries` (default 3)
+   attempts total; still rejected after that, Stuck with the final reason naming the attempt count.
+2. **The squash itself conflicted against the freshly fetched base (`squash of <branch> onto <mainRef> failed:
+   ...conflict...`).** A plain sequential rebase of the branch's own commits can succeed where a single
+   whole-diff squash merge does not (each replayed commit's smaller diff can match context the combined diff
+   does not); `git.rebaseOntoMain(branch, dir)` tries exactly that, in the bead's own worktree (`dir`,
+   `git_worktree_path`), fetching fresh origin main first. On success the refinery check (step 1) reruns against
+   the *rebased* tip before `land` is retried — the rebased tip is what verify checks, never the pre-rebase one.
+   At most one rebase attempt per `one()` call.
+3. **The rebase itself conflicts.** Left paused exactly as git leaves it (conflict markers in the worktree,
+   `REBASE_HEAD` set), not aborted, for one resolution session: a headless `claude -p` process
+   ([conflictResolution.ts](../../src/dispatch/conflictResolution.ts)), model and effort configurable
+   (`beadweaver.lite.conflictResolutionModel` / `conflictResolutionEffort`, default `sonnet` / `medium`), scoped
+   by its own narrower, ask-less permission set ([permissions.ts](../../src/dispatch/permissions.ts)
+   `conflictResolutionPermissionFlags`: read-only git plus `git add` and `git rebase --continue`; never `git
+   push`, `git merge`, `git commit` or `git rebase --abort`, same as the merge-gate's own prohibitions). Its
+   prompt carries the bead's own intent (description, handoff summary) and the conflicting file names; it
+   investigates main's own side itself (`git log`/`git diff`/`git show`, already in its allowed tools) rather
+   than have that pre-computed for it. It resolves, `git add`s and runs `git rebase --continue` itself, repeating
+   if a later commit then conflicts too.
+4. **After the resolution session exits**, the queue — not the session — decides whether it worked, by
+   re-checking `git.rebaseInProgress`: still paused means it did not finish (gave up, or a conflict remains), the
+   rebase is aborted (git restores the branch to its pre-rebase tip) and the bead is Stuck naming the conflicting
+   files plus "auto-resolution attempted". Finished (no longer paused) means the refinery check reruns against
+   that resolved tip, same as step 2's success path; a failure there (the resolution compiles but breaks a test,
+   say) is also Stuck, naming the files **and** that verify failed afterward — an auto-resolved conflict is never
+   landed on the strength of having compiled alone.
+5. **Landed with an auto-resolved conflict** (step 3/4 succeeded, not just a plain rebase in step 2): `merged_commit`
+   is set as usual, plus `auto_resolved_conflict` metadata (`{"files": [...], "at": "<iso>"}`) and a
+   `conflict-resolved` event ([Event log](#event-log-bw-vayz1)) naming the files — a resolved conflict is an
+   unreviewed semantic change, even though it passed the same independent verify as everything else the queue
+   lands, so it stays visible after the fact rather than looking identical to a conflict-free merge. No
+   additional human approval gates the land itself: AC3 already says the bead "lands via the queue" once verify
+   reruns clean, so the one incremental safety net beyond ordinary verify is this visible marker, not a second
+   gate. (Candidate follow-up, not decided here: a stronger gate — e.g. treating an auto-resolved land the way an
+   unapproved `[review]` criterion is treated — is left to a human to ask for once there is a track record to
+   judge it against.)
+
+Anything else at step 2 (a fetch failure, an empty squash, a rebase failure that leaves no conflict markers, or a
+conflict with no `resolveConflict` configured at all) goes straight to Stuck as before, `main` untouched.
 
 **Merge watcher and the queue.** The squash commit is not reachable from the bead branch, so reachability cannot see a
 queue merge; the watcher keys on `merged_commit` (it must be on `main`) and, for a bead the queue landed but did not
@@ -1148,13 +1197,16 @@ overwritten per verify and stripped at close (bw-wcph).
   - `verify`: `attempt` (number, 1-based), `passed` (boolean), `failed` (names of the failed checks, empty when passed).
   - `sling`: no further fields; the launcher started a session for the bead (also when the sling only queued it behind the cap).
   - `state`: `to`, one of `needs-merge`, `failed`, `needs-input`, `merged`.
+  - `conflict-resolved` (bw-hvjk): `files` (the conflicting paths a rebase conflict's resolution session resolved before the bead landed; see [Land recovery](#land-recovery-retry-rebase-auto-resolve-bw-hvjk)).
 - **Who writes system events (bw-vayz.3):** `sling` by `Launcher` (launcher.ts); `reconcile` by `Reconciler` once a repair
   has been applied, never for a proposal that was only evaluated, skipped or failed; `verify` by `verifyFinishedSession`
   (verifyWorkspace.ts), one per attempt (`attempt` = retries spent + 1), `failed` = names of the checks that failed;
   `state` to `needs-merge` / `needs-input` right after the verify event, to `failed` by the session-end handler in
   extension.ts only when the failure is not sent back for a retry (so fail, fail, pass is three verify events and one
   state event), to `failed` also when the merge queue marks a bead stuck, and to `merged` by `MergeQueue` when it lands a
-  bead and by the merge watcher when it closes one whose branch reached `main`.
+  bead and by the merge watcher when it closes one whose branch reached `main`; `conflict-resolved` by `MergeQueue`,
+  right before the `merged` state event, only when landing this bead needed a resolution session that finished the rebase
+  (not for a plain rebase with no conflict, which lands with no extra event).
 - **Writer:** `EventLog.record(id, event)` in src/dispatch/events.ts, built once in src/extension.ts. It never
   rejects or throws: a failed comment write is logged to the Beadweaver output channel and the action it
   records proceeds unchanged. Call sites await it (or `void` it) and need no try/catch.

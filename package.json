@@ -440,6 +440,29 @@
           "minimum": 0,
           "description": "How many times a bead whose verify failed is sent back to its own session (claude -p --resume, with the failure details) before it is Stuck and waits in Needs You. 0 turns the retry off. A session that reported itself blocked or asked a question is never retried, and a custom beadweaver.lite.sessionCommand is never resumed. The count is kept on the bead (dispatch_retry_count) and reset when the bead is slung again."
         },
+        "beadweaver.lite.mergeLandRetries": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 1,
+          "description": "How many times the merge queue retries landing a bead whose push was rejected because main moved between its fetch and its push (re-fetch, re-squash, re-push from scratch each time) before the bead is Stuck with the final reason."
+        },
+        "beadweaver.lite.conflictResolutionModel": {
+          "type": "string",
+          "default": "sonnet",
+          "description": "The model (claude -p --model) the merge queue launches to resolve a rebase conflict found while landing a bead, after a plain rebase of its branch onto current main does not come back clean. The session is scoped to the conflicting files only and never pushes, merges or closes."
+        },
+        "beadweaver.lite.conflictResolutionEffort": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default": "medium",
+          "description": "That conflict-resolution session's reasoning effort (claude -p --effort)."
+        },
         "beadweaver.lite.askTimeoutSeconds": {
           "type": "number",
           "default": 120,

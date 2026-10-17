@@ -14,10 +14,10 @@ import { execFile } from 'child_process';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { LandResult, QueueGit } from './mergeQueue';
+import { LandResult, QueueGit, RebaseResult } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
 import { withoutAsar } from './noAsarFs';
-import { verifyLogDir } from './verifyWorkspace';
+import { REBASE_IDENTITY, verifyLogDir } from './verifyWorkspace';
 
 interface GitResult {
   code: number;
@@ -184,6 +184,41 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
     async removeVerifyLogs(id) {
       const dir = await verifyLogDir(repo, id);
       await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+    },
+
+    async rebaseOntoMain(branch, dir): Promise<RebaseResult> {
+      const status = await run(dir, ['status', '--porcelain', '--untracked-files=all']);
+      if (status.code !== 0 || status.stdout !== '') {
+        return { ok: false, reason: `${dir} is not clean: cannot rebase it onto ${mainRef} there`, conflicts: [] };
+      }
+      let onto = mainRef;
+      if (await hasOrigin()) {
+        const fetch = await run(dir, ['fetch', 'origin', mainRef]);
+        if (fetch.code !== 0) {
+          return { ok: false, reason: `fetch of origin failed: ${fetch.stderr || fetch.stdout}`, conflicts: [] };
+        }
+        onto = 'FETCH_HEAD';
+      }
+      const rebase = await run(dir, [...REBASE_IDENTITY, 'rebase', onto]);
+      if (rebase.code === 0) {
+        return { ok: true };
+      }
+      // Left exactly as the failed rebase leaves it (paused, conflict markers in place) when it is a real
+      // content conflict, so a resolution session can finish it; aborted and reported for anything else.
+      const conflicts = (await run(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).stdout.split('\0').filter(Boolean);
+      if (conflicts.length === 0) {
+        await run(dir, ['rebase', '--abort']);
+        return { ok: false, reason: `git rebase ${onto} failed in ${dir}: ${rebase.stderr.trim() || rebase.stdout.trim() || `exit ${rebase.code}`}`, conflicts: [] };
+      }
+      return { ok: false, reason: `rebase conflicts in: ${conflicts.join(', ')}`, conflicts };
+    },
+
+    async rebaseInProgress(dir) {
+      return (await run(dir, ['rev-parse', '-q', '--verify', 'REBASE_HEAD'])).code === 0;
+    },
+
+    async abortRebase(dir) {
+      await run(dir, ['rebase', '--abort']);
     },
   };
 }

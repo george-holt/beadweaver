@@ -321,8 +321,9 @@ export async function ensureWorktreeDependencies(worktree: string, timeoutMs: nu
     : { repaired: true, ok: false, detail: `node_modules did not match package-lock.json; npm ci failed (exit ${exitCode}): ${tailOf(output)}` };
 }
 
-/** Identity for the rebase's replayed commits: the temporary checkout need not have one. */
-const REBASE_IDENTITY = ['-c', 'user.name=beadweaver', '-c', 'user.email=beadweaver@localhost', '-c', 'commit.gpgsign=false'];
+/** Identity for a rebase's replayed commits: a temporary checkout need not have one, and the bead's own worktree (mergeGit.ts's
+ * `rebaseOntoMain`, bw-hvjk) may be running somewhere (CI, a scratch repo) with no global git identity configured either. */
+export const REBASE_IDENTITY = ['-c', 'user.name=beadweaver', '-c', 'user.email=beadweaver@localhost', '-c', 'commit.gpgsign=false'];
 
 type Prepared = { ok: true } | { ok: false; conflicts: string[] };
 

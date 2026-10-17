@@ -1,2 +1,8 @@
 [features]
 hooks = true
+
+[shell_environment_policy]
+inherit = "core"
+
+[shell_environment_policy.set]
+BW_QUEUE_ONLY = "1"

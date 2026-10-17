@@ -19,7 +19,7 @@ import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, ResumeResult, StopBeadResult } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { SessionEndChain } from './dispatch/sessionEndChain';
-import { askTimeoutSeconds, currentBackend, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
+import { askTimeoutSeconds, conflictResolutionEffort, conflictResolutionModel, currentBackend, mergeLandRetries, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
@@ -40,6 +40,7 @@ import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snap
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
 import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
+import { resolveConflictWithAgent } from './dispatch/conflictResolution';
 import { gitMergeGit, gitQueueGit } from './dispatch/mergeGit';
 import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
@@ -908,6 +909,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       removeWorktree: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeWorktree(dir),
       removeBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
       removeVerifyLogs: (id) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeVerifyLogs(id),
+      rebaseOntoMain: (branch, dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').rebaseOntoMain(branch, dir),
+      rebaseInProgress: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').rebaseInProgress(dir),
+      abortRebase: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').abortRebase(dir),
     },
     workspaceFor: (issue) => {
       const wt = issue.metadata?.git_worktree_path;
@@ -917,6 +921,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return verifyCommands();
     },
     events,
+    // bw-hvjk AC1: how many times a land rejected because main moved is retried before the bead is Stuck.
+    landRetries: () => mergeLandRetries((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
+    // bw-hvjk AC3: the one resolution session a rebase conflict found while landing gets, scoped to the conflicting files.
+    resolveConflict: (issue, conflicts, dir) =>
+      resolveConflictWithAgent(
+        { id: issue.id, title: issue.title, description: issue.description, handoffSummary: typeof issue.metadata?.summary === 'string' ? issue.metadata.summary : '' },
+        conflicts,
+        dir,
+        {
+          model: conflictResolutionModel((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
+          effort: conflictResolutionEffort((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
+        },
+      ),
     // The reconciler re-runs a failed pass every tick (bw-rzuv.4): tell the human about a failure once, not every minute.
     report: (m) => {
       if (m.startsWith('Merge queue:')) {

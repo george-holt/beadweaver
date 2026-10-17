@@ -1,5 +1,5 @@
 import { Issue } from '../../backend/types';
-import { LandResult, QueueGit } from '../../dispatch/mergeQueue';
+import { LandResult, QueueGit, RebaseResult } from '../../dispatch/mergeQueue';
 import { ChangedFile, VerifyWorkspace } from '../../dispatch/verify';
 import { ContractWorld } from '../contracts/world';
 
@@ -24,6 +24,8 @@ interface Worktree {
   /** False for an orphan: git forgot the worktree (no `.git` link), the folder and its files remain. */
   linked: boolean;
   untracked: Set<string>;
+  /** Non-undefined while a `rebaseOntoMain` conflict sits unresolved (bw-hvjk): the files it conflicted in. */
+  rebasing?: string[];
 }
 
 /** Decides a verify command's exit code from the files the check would see. Default: pass, fail, absent:<file>. */
@@ -49,9 +51,12 @@ export class FakeRepo implements ContractWorld {
   private readonly worktrees = new Map<string, Worktree>();
   private readonly folders = new Set<string>();
   private readonly strays = new Set<string>();
-  private pushesRejected = false;
+  /** Remaining pushes to main that fail before they start succeeding again; `Infinity` is "forever" (bw-hvjk). */
+  private pushesRejectedRemaining = 0;
   private fetchesBlocked = false;
   private readonly verifyLogs = new Set<string>();
+  /** Branches `rebaseOntoMain` resolves cleanly regardless of the threeWay model (bw-hvjk test seam, see `forceRebaseResolves`). */
+  private readonly rebaseForced = new Set<string>();
 
   constructor() {
     this.main = this.commit([], new Map([['root', 'root']]), 'add root');
@@ -77,7 +82,8 @@ export class FakeRepo implements ContractWorld {
       if (sameFiles(merged.files, this.files(base))) {
         return { ok: false, reason: `${branch} adds nothing to main` };
       }
-      if (this.pushesRejected) {
+      if (this.pushesRejectedRemaining > 0) {
+        this.pushesRejectedRemaining -= 1;
         return { ok: false, reason: 'push of main failed: remote rejected (pre-receive hook declined)' };
       }
       const commit = this.commit([base], merged.files, message);
@@ -105,6 +111,49 @@ export class FakeRepo implements ContractWorld {
 
     removeVerifyLogs: async (id) => {
       this.verifyLogs.delete(id);
+    },
+
+    // bw-hvjk: land recovery. Simplified relative to real git -- see `forceRebaseResolves`'s own comment for why
+    // this does not try to model the real rebase/squash conflict asymmetry, only the orchestration around it.
+    rebaseOntoMain: async (branch, dir): Promise<RebaseResult> => {
+      const w = this.worktrees.get(dir);
+      if (!w || w.branch !== branch) {
+        return { ok: false, reason: `rebaseOntoMain: no worktree for ${branch} at ${dir}`, conflicts: [] };
+      }
+      if (w.untracked.size > 0) {
+        return { ok: false, reason: `${dir} is not clean: cannot rebase it there`, conflicts: [] };
+      }
+      const tip = this.branches.get(branch);
+      if (tip === undefined) {
+        return { ok: false, reason: `rebaseOntoMain: unknown branch ${branch}`, conflicts: [] };
+      }
+      let files: Map<string, string>;
+      let conflicts: string[];
+      if (this.rebaseForced.has(branch)) {
+        // Models a sequential rebase succeeding where a single whole-diff squash conflicted: the branch's
+        // own content for any path it touched wins outright, no conflict check.
+        files = new Map(this.files(this.origin));
+        for (const [f, v] of this.files(tip)) files.set(f, v);
+        conflicts = [];
+      } else {
+        ({ files, conflicts } = this.threeWay(tip, this.origin));
+      }
+      if (conflicts.length > 0) {
+        w.rebasing = conflicts;
+        return { ok: false, reason: `rebase conflicts in: ${conflicts.join(', ')}`, conflicts };
+      }
+      const newTip = this.commit([this.origin], files, `${this.get(tip).message} (rebased)`);
+      this.branches.set(branch, newTip);
+      return { ok: true };
+    },
+
+    rebaseInProgress: async (dir) => this.worktrees.get(dir)?.rebasing !== undefined,
+
+    abortRebase: async (dir) => {
+      const w = this.worktrees.get(dir);
+      if (w) {
+        w.rebasing = undefined;
+      }
     },
   };
 
@@ -188,9 +237,43 @@ export class FakeRepo implements ContractWorld {
   /** Pretends a verify run already left logs for `id` (bw-fgum), so a test can assert `removeVerifyLogs` clears them. */
   makeVerifyLog = (id: string): void => void this.verifyLogs.add(id);
   verifyLogExists = (id: string): boolean => this.verifyLogs.has(id);
-  rejectPushesToMain = (): void => {
-    this.pushesRejected = true;
+  /** From now on, the next `times` pushes to main fail before they start succeeding again; no argument means forever (bw-hvjk). */
+  rejectPushesToMain = (times: number = Infinity): void => {
+    this.pushesRejectedRemaining = times;
   };
+
+  /**
+   * Test seam (bw-hvjk): marks `branch` so `git.rebaseOntoMain` succeeds cleanly even where `git.land`'s squash
+   * would conflict for it. Real git's sequential rebase (each of the branch's own commits replayed in turn
+   * against the advancing base) and a single whole-diff `git merge --squash` can genuinely disagree about a
+   * conflict for the same branch and base; the simplified `threeWay` model here applies one algorithm to both,
+   * so it cannot reproduce that difference on its own. This lets a test construct the case the real asymmetry
+   * produces (squash conflicts, rebase does not) without trying to model the asymmetry itself.
+   */
+  forceRebaseResolves(branch: string): void {
+    this.rebaseForced.add(branch);
+  }
+
+  /**
+   * Test seam (bw-hvjk): simulates a resolution session finishing the rebase `git.rebaseOntoMain` left paused in
+   * `dir` -- resolving in favour of the branch's own content for each conflicting path, `git add`ing it and
+   * running `git rebase --continue` to a clean finish. A no-op if nothing is paused there.
+   */
+  finishPausedRebase(dir: string): void {
+    const w = this.worktrees.get(dir);
+    if (!w || w.rebasing === undefined) {
+      return;
+    }
+    const tip = this.branches.get(w.branch);
+    if (tip === undefined) {
+      return;
+    }
+    const files = new Map(this.files(this.origin));
+    for (const [f, v] of this.files(tip)) files.set(f, v);
+    const newTip = this.commit([this.origin], files, `${this.get(tip).message} (rebased, conflicts resolved)`);
+    this.branches.set(w.branch, newTip);
+    w.rebasing = undefined;
+  }
 
   dispose(): void {
     // nothing to release: all state is in memory

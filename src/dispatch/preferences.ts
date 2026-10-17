@@ -92,6 +92,37 @@ export function currentBackend(read: SettingReader): BackendChoice {
   return readBackendSetting(read);
 }
 
+export const DEFAULT_MERGE_LAND_RETRIES = 3;
+
+/**
+ * `beadweaver.lite.mergeLandRetries`: how many times the merge queue retries a land rejected because `main` moved
+ * between its fetch and its push (bw-hvjk) -- re-fetching, re-squashing and re-pushing from scratch each time --
+ * before the bead goes Stuck with the final reason. At least 1 (a value under that falls back to the default).
+ */
+export function mergeLandRetries(read: SettingReader): number {
+  return positiveInt(read('lite.mergeLandRetries'), DEFAULT_MERGE_LAND_RETRIES);
+}
+
+export const DEFAULT_CONFLICT_RESOLUTION_MODEL = 'sonnet';
+export const DEFAULT_CONFLICT_RESOLUTION_EFFORT = 'medium';
+const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/**
+ * `beadweaver.lite.conflictResolutionModel`: the model the merge queue launches (`claude -p --model <model>`) to
+ * resolve a rebase conflict found while landing (bw-hvjk, AC3). Any non-blank setting is forwarded as given;
+ * `conflictResolution.ts` falls back to the default itself if the value is not safe on a command line.
+ */
+export function conflictResolutionModel(read: SettingReader): string {
+  const v = read('lite.conflictResolutionModel');
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : DEFAULT_CONFLICT_RESOLUTION_MODEL;
+}
+
+/** `beadweaver.lite.conflictResolutionEffort`: that session's `--effort`. An unknown level falls back to the default. */
+export function conflictResolutionEffort(read: SettingReader): string {
+  const v = read('lite.conflictResolutionEffort');
+  return typeof v === 'string' && EFFORT_LEVELS.includes(v) ? v : DEFAULT_CONFLICT_RESOLUTION_EFFORT;
+}
+
 export const DEFAULT_ASK_TIMEOUT_SECONDS = 120;
 
 /** `beadweaver.lite.askTimeoutSeconds`: how long a dispatched session's pending ask waits for VS Code to come back (a reload, a quit) before it is denied (bw-qjxw.1). */

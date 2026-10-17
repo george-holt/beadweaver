@@ -138,6 +138,13 @@ export const META_MERGED_COMMIT = 'merged_commit';
 export const META_MERGED_UNVERIFIED = 'merged_unverified';
 
 /**
+ * metadata key recording that the merge queue auto-resolved a rebase conflict before landing this bead (bw-hvjk):
+ * JSON `{"files": [...], "at": "<iso>"}`. Absent on a bead that landed without one. A companion `conflict-resolved`
+ * event (events.ts) carries the same files, so the cockpit can show it happened without parsing this metadata.
+ */
+export const META_AUTO_RESOLVED_CONFLICT = 'auto_resolved_conflict';
+
+/**
  * metadata key holding the human's approval of the bead's [review] criteria, recorded by Merge (bw-puwb.1): a JSON
  * string `{"criteria":[N...],"by":"...","at":"<iso>"}`. The merge queue and the merge gate refuse a bead whose
  * [review] criteria are not all listed. Absent on a bead with no [review] criteria.

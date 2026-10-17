@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_MERGED_COMMIT } from '../../../dispatch/conventions';
-import { MergeQueue, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
+import { META_AUTO_RESOLVED_CONFLICT, META_MERGED_COMMIT } from '../../../dispatch/conventions';
+import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { memoryBackend, queuedBead as bead } from '../../fakes/memoryBackend';
 
@@ -303,6 +303,97 @@ suite('MergeQueue (in-memory repo)', () => {
       assert.strictEqual(repo.localBranchExists(`bead/${id}`), false);
       assert.deepStrictEqual((backend.all.get(id) as Issue).labels, []);
       assert.ok(repo.strayExists('stray.txt'), 'the main checkout is untouched');
+    });
+  });
+
+  suite('bw-hvjk: land recovery (retry, rebase, auto-resolve)', () => {
+    function queueWith(backend: QueueBackend, over: Partial<MergeQueueDeps> = {}): MergeQueue {
+      return new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, ...over });
+    }
+
+    test('AC1: a push rejected because main moved is retried (re-fetch, re-squash, re-push), landing once it stops being rejected', async () => {
+      const { dir: wt } = repo.makeBead('bw-r1', 'r1.txt');
+      repo.rejectPushesToMain(2); // red, red, then green -- within the default cap of 3
+      const backend = memoryBackend([bead('bw-r1', wt)]);
+      const out = await queueWith(backend).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'merged');
+    });
+
+    test('AC1: still rejected once the cap is spent goes Stuck with the final reason, main untouched', async () => {
+      const { dir: wt } = repo.makeBead('bw-r2', 'r2.txt');
+      repo.rejectPushesToMain(); // forever
+      const before = repo.mainSha();
+      const backend = memoryBackend([bead('bw-r2', wt)]);
+      const out = await queueWith(backend, { landRetries: () => 2 }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'stuck');
+      assert.match((out[0] as { reason: string }).reason, /push.*after 2 attempts/s);
+      assert.strictEqual(repo.mainSha(), before);
+      assert.strictEqual(repo.originMainSha(), before);
+    });
+
+    test('AC2: a squash conflict that a real rebase resolves cleanly lands via the queue, never Stuck, with the rebased tip verified', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-r3', 'root', 'branch edit');
+      repo.commitMain('root', 'main edit'); // the squash would conflict
+      repo.forceRebaseResolves(branch); // a real rebase would not (bw-hvjk test seam)
+      const backend = memoryBackend([bead('bw-r3', wt)]);
+      const out = await queueWith(backend).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'merged');
+      const done = backend.all.get('bw-r3') as Issue;
+      assert.strictEqual(done.metadata?.[META_AUTO_RESOLVED_CONFLICT], undefined, 'a plain rebase, not a resolution session, so nothing to mark');
+    });
+
+    test('AC3/AC5: a rebase conflict a plain rebase could not resolve launches one resolution session; on success it lands and is marked auto-resolved', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-r4', 'root', 'branch edit');
+      repo.commitMain('root', 'main edit');
+      const before = repo.mainSha();
+      const calls: { conflicts: readonly string[]; dir: string }[] = [];
+      const backend = memoryBackend([bead('bw-r4', wt)]);
+      const out = await queueWith(backend, {
+        resolveConflict: async (_issue, conflicts, dir) => {
+          calls.push({ conflicts, dir });
+          repo.finishPausedRebase(dir);
+        },
+      }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.strictEqual(calls.length, 1, 'exactly one resolution session');
+      assert.deepStrictEqual(calls[0].conflicts, ['root']);
+      assert.strictEqual(calls[0].dir, wt);
+      assert.notStrictEqual(repo.mainSha(), before);
+      const done = backend.all.get('bw-r4') as Issue;
+      assert.match(String(done.metadata?.[META_AUTO_RESOLVED_CONFLICT]), /root/);
+    });
+
+    test('AC4: a resolution session that does not finish the rebase aborts it and goes Stuck naming the files, main untouched, worktree clean', async () => {
+      const { dir: wt } = repo.makeBead('bw-r5', 'root', 'branch edit');
+      repo.commitMain('root', 'main edit');
+      const before = repo.mainSha();
+      const backend = memoryBackend([bead('bw-r5', wt)]);
+      const out = await queueWith(backend, { resolveConflict: async () => undefined /* gives up */ }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'stuck');
+      assert.match((out[0] as { reason: string }).reason, /conflicts in: root.*auto-resolution attempted/s);
+      assert.strictEqual(repo.mainSha(), before);
+      assert.strictEqual(repo.originMainSha(), before);
+      assert.strictEqual(await repo.git.rebaseInProgress(wt), false, 'aborted, not left mid-rebase');
+      const b = backend.all.get('bw-r5') as Issue;
+      assert.strictEqual(b.metadata?.[META_AUTO_RESOLVED_CONFLICT], undefined);
+    });
+
+    test('AC4: a rebase conflict with no resolveConflict configured aborts it and goes Stuck immediately, main untouched', async () => {
+      const { dir: wt } = repo.makeBead('bw-r6', 'root', 'branch edit');
+      repo.commitMain('root', 'main edit');
+      const before = repo.mainSha();
+      const backend = memoryBackend([bead('bw-r6', wt)]);
+      const out = await queueWith(backend).process([...backend.all.values()]); // no resolveConflict dep
+
+      assert.strictEqual(out[0].kind, 'stuck');
+      assert.match((out[0] as { reason: string }).reason, /conflicts in: root/);
+      assert.strictEqual(repo.mainSha(), before);
+      assert.strictEqual(await repo.git.rebaseInProgress(wt), false);
     });
   });
 });

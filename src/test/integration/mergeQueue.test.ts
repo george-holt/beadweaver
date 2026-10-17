@@ -84,4 +84,46 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     assert.strictEqual(git(repo, 'branch', '--list', 'bead/bw-a'), '');
     assert.ok(!fs.existsSync(wt), 'worktree removed');
   });
+
+  test('bw-hvjk AC1: a push rejected by a racing push to origin is retried (re-fetch, re-squash, re-push) and lands once the race stops', async () => {
+    const origin = path.join(root, 'origin.git');
+    const repo = path.join(root, 'repo');
+    git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.name', 'T');
+    git(repo, 'config', 'user.email', 't@example.com');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    git(repo, 'remote', 'add', 'origin', origin);
+    fs.writeFileSync(path.join(repo, 'root'), 'root');
+    git(repo, 'add', 'root');
+    git(repo, 'commit', '-q', '-m', 'add root');
+    git(repo, 'push', '-q', '-u', 'origin', 'main'); // the setup push: establishes origin before the hook engages
+    // A pre-receive hook on the bare origin, installed only now: rejects the first two pushes to main (simulating
+    // another push winning the race each time), then lets the third through -- red, red, green.
+    fs.mkdirSync(path.join(origin, 'hooks'), { recursive: true });
+    const counter = path.join(origin, 'reject-count').split(path.sep).join('/');
+    fs.writeFileSync(
+      path.join(origin, 'hooks', 'pre-receive'),
+      `#!/bin/sh\ncounter="${counter}"\n[ -f "$counter" ] || echo 0 > "$counter"\nn=$(cat "$counter")\nif [ "$n" -lt 2 ]; then\n  echo $((n + 1)) > "$counter"\n  exit 1\nfi\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+    const wt = path.join(repo, '.beads', 'worktrees', 'bw-r');
+    git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-r', wt, 'main');
+    fs.writeFileSync(path.join(wt, 'r.txt'), 'r');
+    git(wt, 'add', 'r.txt');
+    git(wt, 'commit', '-q', '-m', 'add r.txt');
+
+    const backend = memoryBackend([queuedBead('bw-r', wt)]);
+    const queue = new MergeQueue({
+      backend,
+      git: gitQueueGit(repo),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: ['node -e "process.exit(0)"'],
+    });
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'main'), 'pushed on the third attempt');
+  });
 });
