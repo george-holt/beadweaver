@@ -1,4 +1,7 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, SESSION_START_GRACE_MS } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
@@ -78,5 +81,32 @@ suite('dispatch status: sling gap (bw-aakp)', () => {
       assert.strictEqual(t.timers.length, 0);
       t.dispose();
     }
+  });
+});
+
+suite('dispatch status: status bar mark (bw-ctkn.4)', () => {
+  test("the status bar item's text starts with the beadweaver-mark icon, contributed by package.json", async () => {
+    const originalCreate = vscode.window.createStatusBarItem;
+    let captured: vscode.StatusBarItem | undefined;
+    (vscode.window as unknown as { createStatusBarItem: (...args: unknown[]) => vscode.StatusBarItem }).createStatusBarItem = (
+      ...args: unknown[]
+    ) => {
+      captured = (originalCreate as (...a: unknown[]) => vscode.StatusBarItem).apply(vscode.window, args);
+      return captured;
+    };
+    const t = setup();
+    (vscode.window as unknown as { createStatusBarItem: typeof originalCreate }).createStatusBarItem = originalCreate;
+
+    await t.store.refresh();
+    assert.ok(captured, 'registerDispatchStatus creates a status bar item');
+    assert.match(captured!.text, /^\$\(beadweaver-mark\)/);
+    t.dispose();
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../package.json'), 'utf8'));
+    const icon = pkg.contributes.icons?.['beadweaver-mark'];
+    assert.ok(icon, "package.json contributes.icons has a 'beadweaver-mark' entry");
+    const fontPath = path.join(__dirname, '../../../../', icon.default.fontPath);
+    assert.ok(fs.existsSync(fontPath), `fontPath ${icon.default.fontPath} should point at an existing file`);
+    assert.ok(icon.default.fontCharacter, 'fontCharacter is set');
   });
 });

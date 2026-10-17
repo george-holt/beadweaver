@@ -65,6 +65,15 @@
         }
       ]
     },
+    "icons": {
+      "beadweaver-mark": {
+        "description": "Beadweaver mark",
+        "default": {
+          "fontPath": "resources/logo/beadweaver-mark.woff",
+          "fontCharacter": "\\F101"
+        }
+      }
+    },
     "commands": [
       {
         "command": "beadweaver.ping",

@@ -39,7 +39,8 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     const s = statusBarState(model, asking);
     const gap = deps.toolVersion?.();
     const toolText = toolVersionText(gap);
-    item.text = toolText ? `${s.text} · ${toolText}` : s.text;
+    const text = `$(beadweaver-mark) ${s.text}`;
+    item.text = toolText ? `${text} · ${toolText}` : text;
     item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}`;
     item.backgroundColor = s.warning || (gap?.guardrailCount ?? 0) > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
