@@ -36,6 +36,14 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 - **Decisions.** Never write a decision-log entry. The criteria are in `.claude/kit/DECISIONS.md`;
   if this bead meets a candidate decision, hand off `needs-input` with a `question` stating it.
   Everything else goes in the commit message and the handoff.
+- **Waiting is never a model turn (bw-mfqw).** When something is running in the background
+  (a Monitor, a background Bash task, `npm test`/`npm run demo:*`) and it is going to wake this
+  session when it finishes or matches, end the turn and let that completion do the waking — do
+  not poll it with repeated status checks, `tail`, or extra tool calls in the meantime. Call
+  `ReadNotifications` only when a system notice says notifications are pending; it is not a way
+  to check whether a watched task has finished yet, and polling it (or anything else) on a tight
+  loop is enforced with exponential backoff by a kit hook (`bd-no-progress-guard.js`) rather than
+  left to this skill's wording alone.
 - Treat the bead's description as claims to check against the code, not facts. If a premise is
   contradicted, stop and hand off `blocked` with the contradiction quoted.
 - **Demo evidence for a `user-facing` bead.** If the bead carries the label `user-facing`, before

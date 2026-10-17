@@ -88,6 +88,39 @@ The bead store is one resource shared by every concurrent session, and any agent
 
 Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same mechanism as the repo guard: on the human's yes they type `confirm <label from the denial>`; it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.
 
+#### No-progress backoff
+
+An AI turn must never be the thing doing the waiting (user, 2026-10-14, bw-mfqw). A dispatched
+session for bw-dasy polled `ReadNotifications` 1,429 times while a Monitor it already had running
+was going to wake it anyway -- median gap 1.8s, re-sending 500k-765k tokens of context on every
+empty poll, about 82% of that day's usage. `bd-no-progress-guard.js` (`PreToolUse`/`PostToolUse`,
+matcher `""` -- every tool) enforces the fix deterministically rather than leaving it to a skill's
+wording: `PostToolUse` keys each call by `(tool_name, tool_input)` and remembers its result's
+fingerprint; a call is no-progress when that same key was called before and the result is
+unchanged. This is sticky *per key*, not a single "have I seen this fingerprint anywhere recently"
+window, specifically so alternating between two different no-op checks (poll, `tail`, poll) can't
+reset the detector just by varying which useless call runs next -- each key's own staleness memory
+persists regardless of what else ran in between. A key whose result keeps changing (a growing log,
+a re-run whose output differs) is never flagged, by the same mechanism.
+
+While a key is flagged no-progress, `PreToolUse` sleeps synchronously (`Atomics.wait`, no child
+process) before letting the next call through, for a delay that doubles each step (2, 4, 8, ...
+512s) then the remainder up to a 30-minute cumulative cap per streak; any call whose result
+changes resets the streak's delay back to nothing. At the cap, the hook emits `continue: false`
+with a `stopReason` naming the repeated call, ending the session instead of sleeping again --
+Beadweaver's dispatcher surfaces a stopped session as Needs You, not a silent death. State is
+per-session, in `hooks/state/no-progress.json` (gitignored, same convention as
+`store-guard-state.js`).
+
+Deliberately kit-only, not also duplicated into the user's global `~/.claude/hooks`: the
+triggering incident was a dispatched session running this kit, which is the asset that ships to
+every Beadweaver user and is testable here (`kit/test/test-no-progress-*.js`, the clean-install K1
+scenario); a global copy would throttle tool calls in the user's unrelated projects with no
+review harness guarding regressions there. Revisit if the user wants the same protection in
+projects that don't run the Beadweaver kit. Tests: `node kit/test/test-no-progress-detector.js`,
+`test-no-progress-backoff.js`, `test-no-progress-giveup.js`; real run:
+`node scripts/clean-install/run.js --scenarios K1,K2`.
+
 #### Kit self-protection
 
 The guards run from the main checkout, not a bead worktree: each kit hook entry in `.claude/settings.json` goes through

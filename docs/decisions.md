@@ -523,6 +523,15 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** `webview/dispatch/trace.tsx`, `src/views/dispatchPanel.ts` (verb routing). Supersedes in part bw-vczt.7's "no verb buttons" ([archived](decisions/archive/product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7)) for the trace panel only.
 **Revisit if.** A button acts on a different bead from the one its row names, or users ask for verbs in Peek as well.
 
+## No-progress backoff lives in the kit, not globally (2026-10-17, bw-mfqw)
+
+**Rule.** The no-progress/backoff guard (`kit/hooks/bd-no-progress-guard.js`) ships only in the in-repo kit; it is not duplicated into the user's global `~/.claude/hooks`.
+**Why.** The triggering incident (bw-dasy, 2026-10-14) was a dispatched session running Beadweaver's own kit — the asset that ships to every Beadweaver user and every dispatched/`/bead` session — and it's the only copy with a test harness here (`kit/test/test-no-progress-*.js`, clean-install K1/K2) guarding against regressions. A global copy would throttle tool calls in the user's unrelated projects with no review harness there.
+**Rejected.** A global `~/.claude/hooks` copy alongside the kit one (the bead's own "and/or" framing): deferred, not ruled out — it has no test harness in this repo, and a bug there would affect every other project, not just Beadweaver's.
+**Kind.** outside constraint
+**Applies to.** kit (process component).
+**Revisit if.** The user wants the same protection in projects that don't run the Beadweaver kit, or wants this extracted into a standalone reusable hook package.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones
