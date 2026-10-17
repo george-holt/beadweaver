@@ -856,6 +856,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     policyAcknowledged: () => context.globalState.get<boolean>(DISPATCH_POLICY_ACK_KEY, false),
     acknowledgePolicy: () => void context.globalState.update(DISPATCH_POLICY_ACK_KEY, true),
     cityAbandon: gasCityAbandonFor,
+    mergeRecoveryGit: {
+      findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
+    },
   });
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {
@@ -912,6 +915,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       rebaseOntoMain: (branch, dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').rebaseOntoMain(branch, dir),
       rebaseInProgress: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').rebaseInProgress(dir),
       abortRebase: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').abortRebase(dir),
+      findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
     },
     workspaceFor: (issue) => {
       const wt = issue.metadata?.git_worktree_path;

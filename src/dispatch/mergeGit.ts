@@ -220,5 +220,18 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
     async abortRebase(dir) {
       await run(dir, ['rebase', '--abort']);
     },
+
+    async findCommitsByMessage(subject) {
+      const log = await run(repo, ['log', mainRef, '--format=%H%x1f%s']);
+      if (log.code !== 0) {
+        return [];
+      }
+      return log.stdout
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.split('\x1f'))
+        .filter(([, s]) => s === subject)
+        .map(([h]) => h);
+    },
   };
 }

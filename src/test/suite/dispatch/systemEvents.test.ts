@@ -285,6 +285,7 @@ suite('system events: merged (bw-vayz.3)', () => {
       rebaseOntoMain: async () => ({ ok: true }),
       rebaseInProgress: async () => false,
       abortRebase: async () => undefined,
+      findCommitsByMessage: async () => [],
     };
     const queue = new MergeQueue({
       backend,

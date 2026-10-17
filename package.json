@@ -132,6 +132,11 @@
         "icon": "$(tag)"
       },
       {
+        "command": "beadweaver.confirmAlreadyMergedBead",
+        "title": "Beadweaver: Confirm Already Merged…",
+        "icon": "$(git-merge)"
+      },
+      {
         "command": "beadweaver.copyBeadId",
         "title": "Beadweaver: Copy Bead ID",
         "icon": "$(copy)"
@@ -1131,6 +1136,11 @@
           "command": "beadweaver.viewVerifyLog",
           "when": "(view == beadweaver.needsYou) && (viewItem =~ /^needsyou.(failed|blocked)(\\.shown)?$/)",
           "group": "2_act@6.8"
+        },
+        {
+          "command": "beadweaver.confirmAlreadyMergedBead",
+          "when": "(view == beadweaver.sessions && viewItem =~ /^session.yours(-manual)?(\\.shown)?$/) || (view == beadweaver.needsYou && viewItem =~ /^needsyou.(failed|blocked)(\\.shown)?$/)",
+          "group": "2_act@6.9"
         },
         {
           "command": "beadweaver.connectBead",

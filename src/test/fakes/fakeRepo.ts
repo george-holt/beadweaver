@@ -155,6 +155,11 @@ export class FakeRepo implements ContractWorld {
         w.rebasing = undefined;
       }
     },
+
+    findCommitsByMessage: async (subject) =>
+      [...this.ancestors(this.main)]
+        .filter((sha) => this.get(sha).message.split('\n')[0] === subject)
+        .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)), // shas are serial, zero-padded: lexicographic descending is newest first
   };
 
   // --- the merge queue's view of a bead's checkout ----------------------------------------------------------

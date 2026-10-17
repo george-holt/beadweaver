@@ -24,6 +24,7 @@ import {
   LABEL_VERIFYING,
   META_DISPATCH_SESSION,
   META_FAILURE_REASON,
+  META_MERGED_COMMIT,
   META_REVIEW_APPROVAL,
   META_REVIEW_REJECTION,
   unapprovedReviewCriteria,
@@ -32,6 +33,7 @@ import {
   META_VERIFY,
 } from './conventions';
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from './launcher';
+import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
 import { criteriaOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
@@ -68,6 +70,16 @@ export interface ActionsUi {
    */
   pickLabelToKeep?(beadId: string, labels: readonly string[]): Promise<string | undefined>;
   /**
+   * Confirm Already Merged… (bw-buqh): asks the human to confirm `beadId`'s work is already on `main`
+   * before the system stamps `merged_commit` and closes it -- the escape hatch for a bead the merge
+   * queue's own auto-recovery (`mergeQueue.ts` `one()`) could not confidently resolve by itself. `commits`
+   * are the candidate squash commits found by matching the bead's own land message, newest first: exactly
+   * one when there is a confident match, more when it is ambiguous and the human must pick. Resolves to the
+   * commit to stamp, or undefined when cancelled. Optional so a fixture exercising none of this need not
+   * implement it.
+   */
+  confirmAlreadyMerged?(beadId: string, commits: readonly string[]): Promise<string | undefined>;
+  /**
    * Shown once, before this installation's first dispatch (bw-cgns): `message` is
    * {@link policyDisclosure}, what a dispatched session may do without asking, what it can never
    * do, and that everything else asks. Resolves to whether the human agreed to proceed. Optional
@@ -80,6 +92,11 @@ export interface ActionsUi {
 
 /** Resolve Label Conflict…'s outcome: `already-resolved` means the re-read found at most one `dispatch-*` label, so nothing was written or asked. */
 export type ResolveLabelConflictResult = { resolved: true } | { resolved: false; reason: 'already-resolved' | 'cancelled'; message: string };
+
+/** Confirm Already Merged…'s outcome (bw-buqh). `not-found` means no commit on main matched the bead's own squash message. */
+export type ConfirmAlreadyMergedResult =
+  | { confirmed: true; commit: string }
+  | { confirmed: false; reason: 'not-eligible' | 'not-found' | 'cancelled'; message: string };
 
 export interface ActionsDeps {
   launcher: ActionsLauncher;
@@ -115,6 +132,12 @@ export interface ActionsDeps {
    * is not gas-city-backed (the implementation decides that, not this call site).
    */
   cityAbandon?: (id: string) => Promise<void>;
+  /**
+   * The merge queue's own commit search (bw-buqh), reused by Confirm Already Merged… so the manual escape
+   * hatch finds candidates the same way the automatic recovery in `mergeQueue.ts` `one()` does. Absent: the
+   * verb always reports `not-found` (a fixture exercising none of this need not implement it).
+   */
+  mergeRecoveryGit?: Pick<QueueGit, 'findCommitsByMessage'>;
 }
 
 /** A dispatch declined because the human did not agree to {@link policyDisclosure} when asked. */
@@ -620,6 +643,45 @@ export class DispatchActions {
     }
     await this.stamp(id, 'resolve-label-conflict', prompted);
     return { resolved: true };
+  }
+
+  /**
+   * Confirm Already Merged… (bw-buqh): the manual escape hatch for a `dispatch-failed` or `dispatch-human`
+   * bead whose branch has already landed on `main` but that the merge queue's own auto-recovery could not
+   * confidently resolve by itself (zero or several commits matched its squash message, e.g. a rewritten
+   * history or a genuine coincidence). Searches the same way that recovery does, asks the human to confirm
+   * or, when more than one commit matches, pick which one, then stamps `merged_commit` and closes -- no bd
+   * CLI or hand-edited metadata. Refuses outright when no commit matches at all: that is not confidence for
+   * a human to override, just a wrong premise.
+   */
+  async confirmAlreadyMerged(id: string): Promise<ConfirmAlreadyMergedResult> {
+    const { backend, ui, mergeRecoveryGit } = this.deps;
+    const prompted = this.promptedNow(id);
+    const before = await backend.show(id);
+    const labels = before.labels ?? [];
+    if (!labels.includes(LABEL_FAILED) && !labels.includes(LABEL_HUMAN)) {
+      return { confirmed: false, reason: 'not-eligible', message: `${id} is not dispatch-failed or dispatch-human` };
+    }
+    const subject = `${before.title} (${id})`;
+    const matches = (await mergeRecoveryGit?.findCommitsByMessage(subject)) ?? [];
+    if (matches.length === 0) {
+      return { confirmed: false, reason: 'not-found', message: `No commit on main matches "${subject}"; ${id} may not actually be merged` };
+    }
+    const chosen = await ui.confirmAlreadyMerged?.(id, matches);
+    if (chosen === undefined) {
+      return { confirmed: false, reason: 'cancelled', message: 'Confirm already merged cancelled' };
+    }
+    await backend.setMetadata(id, META_MERGED_COMMIT, chosen);
+    await backend.close(id, `Merged to main in ${chosen}; confirmed already merged by the human.`);
+    for (const label of [LABEL_FAILED, LABEL_HUMAN, LABEL_MERGING]) {
+      if (labels.includes(label)) {
+        await backend.removeLabel(id, label);
+      }
+    }
+    await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
+    this.deps.refresh();
+    await this.stamp(id, 'confirm-already-merged', prompted);
+    return { confirmed: true, commit: chosen };
   }
 
   /**

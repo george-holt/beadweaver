@@ -133,6 +133,7 @@ const NOTHING: Record<CandidateKind, string> = {
   diff: 'No bead is ready to merge.',
   approve: 'No drafts to approve.',
   show: 'No beads.',
+  confirmAlreadyMerged: 'No dispatch-failed or dispatch-human bead to confirm.',
 };
 
 /**
@@ -558,6 +559,15 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
       }
     }),
+    reg('confirmAlreadyMergedBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'confirmAlreadyMerged', 'Confirm already merged which bead?');
+      if (id) {
+        await run('Not confirmed:', id, async () => {
+          const r = await actions.confirmAlreadyMerged(id);
+          return r.confirmed ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
     reg('refreshDispatch', () => deps.refresh()),
   ];
 }
@@ -599,6 +609,27 @@ export const vscodeActionsUi = {
       ignoreFocusOut: true,
     });
     return reason === undefined ? undefined : { kind: 'never', reason: reason.trim() };
+  },
+  /**
+   * Confirm Already Merged… (bw-buqh): a modal confirm when the search found exactly one candidate
+   * commit, a QuickPick to choose among them when it found more than one (ambiguous -- the human
+   * disambiguates since the system would not guess).
+   */
+  async confirmAlreadyMerged(beadId: string, commits: readonly string[]): Promise<string | undefined> {
+    if (commits.length === 1) {
+      const commit = commits[0];
+      const picked = await vscode.window.showWarningMessage(
+        `Mark ${beadId} merged in ${commit.slice(0, 12)}?`,
+        { modal: true, detail: 'This stamps merged_commit and closes the bead, with no further check. Only confirm after checking that commit on main really is this bead\'s own work.' },
+        'Confirm',
+      );
+      return picked === 'Confirm' ? commit : undefined;
+    }
+    const chosen = await vscode.window.showQuickPick(
+      commits.map((c) => ({ label: c.slice(0, 12), description: c })),
+      { title: `Confirm already merged: ${beadId}`, placeHolder: `${commits.length} commits match ${beadId}'s squash message; which is it?`, ignoreFocusOut: true },
+    );
+    return chosen?.description;
   },
   /** Shown once, before this installation's first dispatch (bw-cgns): `message` is the full disclosure; a modal keeps it from being dismissed as a passing toast. */
   async confirmDispatchPolicy(message: string): Promise<boolean> {

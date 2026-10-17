@@ -216,6 +216,40 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.strictEqual((backend.all.get('bw-r') as Issue).status, 'closed');
   });
 
+  test('bw-buqh: a crash between land() landing the squash and the merged_commit write is recovered -- a fresh pass finds the already-landed commit by its exact message and closes the bead without squashing twice', async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    // The crash: `one()` would land with this exact message (Title of bw-a / Summary of bw-a, per `queuedBead`); here
+    // it already landed and pushed to main, but the process died before `setMetadata(merged_commit, ...)` ran, so the
+    // bead still has no merged_commit when the next pass reads it.
+    const landed = await repo.git.land('bead/bw-a', 'Title of bw-a (bw-a)\n\nSummary of bw-a');
+    assert.ok(landed.ok);
+    const before = repo.mainSha();
+
+    const out = await queueFor(backend).process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.strictEqual(repo.mainSha(), before, 'no second squash: the crash-landed commit was reused, not re-landed');
+    const done = backend.all.get('bw-a') as Issue;
+    assert.strictEqual(done.metadata?.[META_MERGED_COMMIT], (landed as { commit: string }).commit);
+    assert.strictEqual(done.status, 'closed');
+    assert.deepStrictEqual(done.labels, []);
+  });
+
+  test('bw-buqh: a land that adds nothing to main for an unrelated reason (not a crashed recovery) still reports stuck, since no commit matches the bead\'s own message', async () => {
+    const { dir: wt } = repo.makeBead('bw-z', 'z.txt');
+    repo.commitMain('z.txt'); // coincidentally identical content lands on main through some other commit
+    const backend = memoryBackend([bead('bw-z', wt)]);
+
+    const out = await queueFor(backend).process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'stuck');
+    assert.match((out[0] as { reason: string }).reason, /adds nothing/);
+    const b = backend.all.get('bw-z') as Issue;
+    assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], undefined);
+    assert.deepStrictEqual(b.labels, ['dispatch-failed']);
+  });
+
   test('a trailing pass queued with a snapshot read before the first pass finished never re-reports an already-merged bead (bw-hfhc)', async () => {
     const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
     const backend = memoryBackend([bead('bw-a', wt)]);

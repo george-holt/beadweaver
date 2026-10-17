@@ -178,6 +178,27 @@ export const queueGitScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'findCommitsByMessage finds the squash by its message\'s first line, [] when nothing matches (bw-buqh)',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-m', 'm.txt');
+      const r = await w.git.land(branch, 'Title of bw-m (bw-m)\n\nSummary of bw-m');
+      assert.ok(r.ok);
+      assert.deepStrictEqual(await w.git.findCommitsByMessage('Title of bw-m (bw-m)'), [r.commit]);
+      assert.deepStrictEqual(await w.git.findCommitsByMessage('No such commit (bw-m)'), []);
+    },
+  },
+  {
+    title: 'findCommitsByMessage lists every commit whose message repeats, newest first (bw-buqh)',
+    run: async (w) => {
+      const a = w.makeBead('bw-1', 'one.txt');
+      const b = w.makeBead('bw-2', 'two.txt');
+      const r1 = await w.git.land(a.branch, 'Same title (bw-x)');
+      const r2 = await w.git.land(b.branch, 'Same title (bw-x)');
+      assert.ok(r1.ok && r2.ok);
+      assert.deepStrictEqual(await w.git.findCommitsByMessage('Same title (bw-x)'), [r2.commit, r1.commit]);
+    },
+  },
+  {
     title: 'removeBranch deletes the branch locally and on origin, and absent branches are fine',
     run: async (w) => {
       const { branch, dir } = w.makeBead('bw-b', 'b.txt');

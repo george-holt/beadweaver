@@ -1096,7 +1096,17 @@ the `verify` record; nothing else changes, **except for the land recovery below*
 failure goes back to the session first, [Retry](#retry-bw-rdcs5)) is not applied here: a queue failure goes
 straight to Stuck, once recovery (if any) has been tried. A queue pass that died after pushing but
 before closing is recovered: a bead whose `merged_commit` is already on `main` is closed and cleaned up, never
-squashed twice.
+squashed twice. A pass that died *earlier* — `land()` pushed the squash but the process never reached the
+`merged_commit` write at all — is also recovered (bw-buqh): a retried `land()` of the same branch then
+correctly reports "adds nothing to `main`" (the content is already there), and with no `merged_commit`
+recorded yet, `one()` searches `main` for a commit whose message's first line exactly matches this land's own
+subject (`QueueGit.findCommitsByMessage`). Exactly one match self-heals the same way; zero or several matches
+(a genuine coincidence, or a rewritten history) falls through to Stuck unchanged — this is confidence for the
+system to act alone on, not a guess. For that unresolved case, **Confirm Already Merged…**
+(`DispatchActions.confirmAlreadyMerged`, `beadweaver.confirmAlreadyMergedBead`) is the human's own escape
+hatch, reachable from a `dispatch-failed`/blocked Needs You row or a `dispatch-human` Sessions row: it runs the
+same search, refuses outright with no match, asks a plain confirm for one match, or lets the human pick among
+several, then stamps `merged_commit` and closes — no `bd` CLI, no hand-edited metadata.
 
 #### Land recovery: retry, rebase, auto-resolve (bw-hvjk)
 

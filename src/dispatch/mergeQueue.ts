@@ -51,6 +51,14 @@ export interface QueueGit {
   rebaseInProgress(dir: string): Promise<boolean>;
   /** Abort a rebase paused in `dir`, restoring its branch to the tip it had before `rebaseOntoMain`; a no-op if none is in progress. */
   abortRebase(dir: string): Promise<void>;
+  /**
+   * Commits on main whose message's first line equals `subject` exactly, newest first; `[]` when none match
+   * (bw-buqh). Used to recover a bead whose squash landed and pushed but whose `merged_commit` metadata write
+   * never happened (a crash between `land()` returning and that write): a retried `land()` of the same branch
+   * then correctly reports "adds nothing to main" (the content is already there), and this is how `one()`
+   * finds which commit that was.
+   */
+  findCommitsByMessage(subject: string): Promise<string[]>;
 }
 
 export interface MergeQueueDeps {
@@ -238,10 +246,21 @@ export class MergeQueue {
 
     const branch = text(meta.git_branch) || `bead/${id}`;
     const summary = text(meta.summary);
-    const message = `${issue.title} (${id})${summary === '' ? '' : `\n\n${summary}`}`;
+    const subject = `${issue.title} (${id})`;
+    const message = `${subject}${summary === '' ? '' : `\n\n${summary}`}`;
     const dir = text(meta.git_worktree_path);
     const landing = await this.landWithRecovery(issue, branch, message, ws, dir);
     if (!landing.landed) {
+      // Recovery (bw-buqh): "adds nothing to main" with no merged_commit recorded means either this exact
+      // branch already landed and crashed before the stamp, or (rarely) something else put identical content
+      // on main under a different message. Only a single commit whose message matches this land's own exact
+      // subject is confident enough to self-heal; zero or several matches falls through to stuck, same as today.
+      if (landed === '' && /adds nothing to/.test(landing.reason)) {
+        const matches = await git.findCommitsByMessage(subject);
+        if (matches.length === 1) {
+          return this.finish(issue, matches[0]);
+        }
+      }
       return this.stuck(issue, `merge queue could not land ${id}: ${landing.reason}`);
     }
     if (!(await git.isOnMain(landing.commit))) {

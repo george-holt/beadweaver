@@ -514,6 +514,16 @@ suite('package.json: Take over, Hand back to system and Set aside… in the tree
   test('a session-dead Needs You row (bw-vsnu) gets Set aside', () => {
     assert.ok(offeredOn('beadweaver.setAsideBead', 'beadweaver.needsYou', 'needsyou.session-dead'));
   });
+
+  test('Confirm Already Merged… is reachable from a dispatch-failed/blocked Needs You row and a dispatch-human Sessions row, nowhere else (bw-buqh)', () => {
+    for (const state of ['failed', 'blocked']) {
+      assert.ok(offeredOn('beadweaver.confirmAlreadyMergedBead', 'beadweaver.needsYou', `needsyou.${state}`), state);
+    }
+    assert.ok(offeredOn('beadweaver.confirmAlreadyMergedBead', 'beadweaver.sessions', 'session.yours'));
+    assert.ok(offeredOn('beadweaver.confirmAlreadyMergedBead', 'beadweaver.sessions', 'session.yours-manual'));
+    assert.ok(!offeredOn('beadweaver.confirmAlreadyMergedBead', 'beadweaver.sessions', 'session.failed'));
+    assert.ok(!offeredOn('beadweaver.confirmAlreadyMergedBead', 'beadweaver.needsYou', 'needsyou.awaiting-merge'));
+  });
 });
 
 suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {

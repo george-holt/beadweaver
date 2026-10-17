@@ -119,7 +119,13 @@ class FakeBackend extends FakeIssueBackend implements ActionsBackend {
   }
 }
 
-function make(issue: Issue = bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { failure_reason: 'boom' } })) {
+function make(
+  issue: Issue = bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { failure_reason: 'boom' } }),
+  opts: {
+    mergeRecoveryGit?: { findCommitsByMessage(subject: string): Promise<string[]> };
+    confirmAlreadyMerged?: (beadId: string, commits: readonly string[]) => Promise<string | undefined>;
+  } = {},
+) {
   const launcher = new FakeLauncher();
   const backend = new FakeBackend(issue);
   const asked: string[] = [];
@@ -130,6 +136,7 @@ function make(issue: Issue = bead('bw-f', { status: 'in_progress', labels: ['dis
       return ui.choice;
     },
     pickLabelToKeep: async () => ui.keep,
+    confirmAlreadyMerged: opts.confirmAlreadyMerged,
   };
   let refreshes = 0;
   const verified: string[][] = [];
@@ -142,6 +149,7 @@ function make(issue: Issue = bead('bw-f', { status: 'in_progress', labels: ['dis
     refresh: () => void refreshes++,
     epicBaseline: () => new Map(),
     verify: async (id) => void verified.push([id, ...(backend.issue.labels ?? [])]),
+    mergeRecoveryGit: opts.mergeRecoveryGit,
   });
   return { launcher, backend, ui, asked, verified, actions, refreshes: () => refreshes, model: m };
 }
@@ -837,6 +845,86 @@ suite('DispatchActions: resolve label conflict (bw-yzwf.5)', () => {
     ui.keep = 'dispatch-failed';
     backend.ignore = 'label';
     await assert.rejects(actions.resolveLabelConflict('bw-both'), /read back/);
+  });
+});
+
+suite('DispatchActions.confirmAlreadyMerged (bw-buqh)', () => {
+  test('not dispatch-failed or dispatch-human: refused as not-eligible, nothing searched or written', async () => {
+    const { backend, actions } = make(bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] }), {
+      mergeRecoveryGit: { findCommitsByMessage: async () => ['sha1'] },
+    });
+    const r = await actions.confirmAlreadyMerged('bw-r');
+    assert.deepStrictEqual(r, { confirmed: false, reason: 'not-eligible', message: 'bw-r is not dispatch-failed or dispatch-human' });
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('no commit on main matches the squash message: not-found, the human is never asked', async () => {
+    let asked = false;
+    const { backend, actions } = make(bead('bw-f', { status: 'in_progress', title: 'Title of bw-f', labels: ['dispatch-failed'] }), {
+      mergeRecoveryGit: { findCommitsByMessage: async () => [] },
+      confirmAlreadyMerged: async () => {
+        asked = true;
+        return 'sha1';
+      },
+    });
+    const r = await actions.confirmAlreadyMerged('bw-f');
+    assert.deepStrictEqual(r, { confirmed: false, reason: 'not-found', message: 'No commit on main matches "Title of bw-f (bw-f)"; bw-f may not actually be merged' });
+    assert.strictEqual(asked, false);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('one matching commit, confirmed: merged_commit is stamped, the bead closed and its dispatch-failed label removed', async () => {
+    const { backend, actions } = make(bead('bw-f', { status: 'in_progress', title: 'Title of bw-f', labels: ['dispatch-failed'] }), {
+      mergeRecoveryGit: { findCommitsByMessage: async (subject) => (subject === 'Title of bw-f (bw-f)' ? ['sha1'] : []) },
+      confirmAlreadyMerged: async (_id, commits) => {
+        assert.deepStrictEqual(commits, ['sha1']);
+        return 'sha1';
+      },
+    });
+    const r = await actions.confirmAlreadyMerged('bw-f');
+    assert.deepStrictEqual(r, { confirmed: true, commit: 'sha1' });
+    assert.deepStrictEqual(backend.writes, ['meta merged_commit', 'close Merged to main in sha1; confirmed already merged by the human.', 'remove dispatch-failed']);
+    assert.strictEqual(backend.issue.status, 'closed');
+    assert.deepStrictEqual(backend.issue.labels, []);
+  });
+
+  test('a dispatch-human bead: dispatch-human is the label removed, not dispatch-failed', async () => {
+    const { backend, actions } = make(bead('bw-h', { status: 'in_progress', title: 'Title of bw-h', labels: ['dispatch-human'] }), {
+      mergeRecoveryGit: { findCommitsByMessage: async () => ['sha1'] },
+      confirmAlreadyMerged: async () => 'sha1',
+    });
+    assert.deepStrictEqual(await actions.confirmAlreadyMerged('bw-h'), { confirmed: true, commit: 'sha1' });
+    assert.deepStrictEqual(backend.writes, ['meta merged_commit', 'close Merged to main in sha1; confirmed already merged by the human.', 'remove dispatch-human']);
+  });
+
+  test('several commits match (ambiguous): all are offered to the human, and the one picked is stamped', async () => {
+    const { backend, actions } = make(bead('bw-f', { status: 'in_progress', title: 'Title of bw-f', labels: ['dispatch-failed'] }), {
+      mergeRecoveryGit: { findCommitsByMessage: async () => ['sha2', 'sha1'] },
+      confirmAlreadyMerged: async (_id, commits) => {
+        assert.deepStrictEqual(commits, ['sha2', 'sha1']);
+        return 'sha1';
+      },
+    });
+    assert.deepStrictEqual(await actions.confirmAlreadyMerged('bw-f'), { confirmed: true, commit: 'sha1' });
+    assert.strictEqual(backend.issue.metadata?.merged_commit, 'sha1');
+  });
+
+  test('cancelling the confirm (or pick) writes nothing', async () => {
+    const { backend, actions } = make(bead('bw-f', { status: 'in_progress', title: 'Title of bw-f', labels: ['dispatch-failed'] }), {
+      mergeRecoveryGit: { findCommitsByMessage: async () => ['sha1'] },
+      confirmAlreadyMerged: async () => undefined,
+    });
+    const r = await actions.confirmAlreadyMerged('bw-f');
+    assert.deepStrictEqual(r, { confirmed: false, reason: 'cancelled', message: 'Confirm already merged cancelled' });
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('no mergeRecoveryGit configured: not-found, same as no match', async () => {
+    const { backend, actions } = make(bead('bw-f', { status: 'in_progress', title: 'Title of bw-f', labels: ['dispatch-failed'] }));
+    const r = await actions.confirmAlreadyMerged('bw-f');
+    assert.strictEqual(r.confirmed, false);
+    assert.strictEqual((r as { reason: string }).reason, 'not-found');
+    assert.deepStrictEqual(backend.writes, []);
   });
 });
 
