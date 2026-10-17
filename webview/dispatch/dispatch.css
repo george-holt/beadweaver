@@ -897,12 +897,27 @@ ul {
 
 .critical-toggle {
   padding: 2px 10px;
+  border: 1px solid transparent;
   border-radius: 10px;
+  color: var(--button-secondary-fg);
+  background: var(--button-secondary);
 }
 
+.critical-toggle:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.critical-toggle:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+/* Pressed carries a non-colour channel too (border + weight), not colour alone (colour-never-the-only-signal). */
 .critical-toggle[aria-pressed='true'] {
   color: var(--vscode-button-foreground);
   background: var(--critical);
+  border-color: var(--critical);
+  font-weight: var(--fw-semibold);
 }
 
 main.graph {
@@ -936,6 +951,20 @@ main.graph {
 
 .graph-head .fit {
   margin-left: auto;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-button);
+  color: var(--button-secondary-fg);
+  background: var(--button-secondary);
+}
+
+.graph-head .fit:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.graph-head .fit:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
 }
 
 /* bw-gptn: the toggle and the graph's own header stay at the top of the pane while the graph scrolls under them. */
