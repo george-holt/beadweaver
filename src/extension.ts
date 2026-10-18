@@ -67,7 +67,8 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { selectRepository } from './views/selectRepository';
 import { AskSource, epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
-import { mergeConfirmText, reviewIfAwaitingMerge } from './views/mergeReview';
+import { mergeConfirmText } from './views/mergeReview';
+import { DecisionPanel } from './views/decisionPanel';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
 import { SlingPreviewPanel } from './views/slingPreview';
@@ -881,6 +882,22 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
     },
   });
+  // The decision screen (bw-btfj): Merge… and the Failed/Stuck Needs-you row both open it directly.
+  const openDecision = (id: string) =>
+    DecisionPanel.show(
+      id,
+      {
+        backend: { show: (beadId) => requireRealBackend().show(beadId) },
+        actions,
+        confirmMerge: async (beadId, reviewCount) =>
+          (await vscode.window.showInformationMessage(mergeConfirmText(beadId, reviewCount), { modal: true }, 'Merge')) === 'Merge',
+        report: (message) => {
+          void (message.startsWith('Not ') ? vscode.window.showWarningMessage(message) : vscode.window.showInformationMessage(message));
+          refresh();
+        },
+      },
+      stateChanged.event,
+    );
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {
     create: (input: CreateIssueInput) => requireRealBackend().create(input),
@@ -1175,22 +1192,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'diff', content: r.diff === '' ? `No changes on ${r.branch} relative to main.` : r.diff }));
         return { ok: true };
       },
-      reviewMerge: async (id) => {
-        const backend = getRealBackend();
-        if (!backend) {
-          throw new Error('No folder is open');
-        }
-        return reviewIfAwaitingMerge(backend, id);
-      },
-      openBead: (id) => {
-        openBead(id);
-      },
       showReview: async (text) => {
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'markdown', content: text }), { preview: false });
       },
-      confirmMerge: async (id, reviewCount) => {
-        const pick = await vscode.window.showInformationMessage(mergeConfirmText(id, reviewCount), { modal: true }, 'Merge', 'Send back...');
-        return pick === 'Merge' ? 'merge' : pick === 'Send back...' ? 'sendBack' : undefined;
+      openDecision: (id) => {
+        openDecision(id);
       },
       openOutput: (id, session, cwd) => sessionOutputs.open(id, transcriptPath(claudeConfigDir(), cwd, session)),
       copy: (text) => vscode.env.clipboard.writeText(text),

@@ -81,7 +81,7 @@ suite('menuFor: which items a bead in each state is offered', () => {
     assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead']);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Input needed… resumes the session itself.
     assert.deepStrictEqual(verbs('needs-input'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(verbs('failed'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
+    assert.deepStrictEqual(verbs('failed'), ['viewDecisionBead', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
     assert.deepStrictEqual(verbs('yours'), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead']);
     assert.deepStrictEqual(verbs('retrying'), ['viewOutputBead', 'connectBead']);
     assert.deepStrictEqual(verbs('draft'), ['approveDraft']);

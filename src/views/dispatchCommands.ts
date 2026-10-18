@@ -18,7 +18,6 @@ import { DispatchStore } from '../dispatch/store';
 import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
 import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
-import { mergeAfterReview } from './mergeReview';
 import { pickBead } from './showBeadPicker';
 import { inputNeededRequest, TextAnswerPanel, TextRequest } from './textAnswerPanel';
 import { CandidateKind, commandCandidates, pickItem } from './dispatchTreeModel';
@@ -37,14 +36,10 @@ export interface CommandDeps {
   approve(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /** Show the diff of the branch `id` records now, if a fresh read still shows it ready to merge (`diffBead`). */
   openDiff(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
-  /** A fresh read of `id`; not ok when it is no longer ready to merge (`mergeReviewBead`). */
-  reviewMerge(id: string): Promise<{ ok: true; reviewCount: number } | { ok: false; message: string }>;
-  /** Open or focus the bead panel for reading (`mergeReviewBead`'s review step). */
-  openBead(id: string): void;
   /** Open text for reading (long failure messages). */
   showReview(text: string): Promise<void>;
-  /** The confirmation before Merge… queues `id` (names the [review] count); 'sendBack' when declined to Send back..., undefined when dismissed. */
-  confirmMerge(id: string, reviewCount: number): Promise<'merge' | 'sendBack' | undefined>;
+  /** Open or focus the decision screen for `id` (bw-btfj): `mergeReviewBead` (Merge…) and `openDecisionBead` (the Failed/Stuck Needs-you row) both go through this. */
+  openDecision(id: string): void;
   /** Open the read-only output view of a session's transcript (`viewOutputBead`). */
   openOutput(id: string, session: string, cwd: string): Promise<void>;
   /** Put `text` on the clipboard (`copyBeadId`, `copySessionId`). */
@@ -132,6 +127,7 @@ const NOTHING: Record<CandidateKind, string> = {
   answer: 'No bead is waiting on an answer or has a failed verify.',
   sendBack: 'No bead is ready to merge.',
   merge: 'No bead is ready to merge.',
+  viewDecision: 'No bead is failed or blocked.',
   connect: 'No bead has a session to connect to.',
   viewOutput: 'No bead has a session whose output can be viewed.',
   diff: 'No bead is ready to merge.',
@@ -482,16 +478,13 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('mergeReviewBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'merge', 'Review and merge which bead?');
       if (id) {
-        await run('Not merged:', id, () =>
-          mergeAfterReview(id, {
-            review: deps.reviewMerge,
-            show: (b) => Promise.resolve(deps.openBead(b)),
-            confirm: deps.confirmMerge,
-            askNote: (b) => TextAnswerPanel.show(sendBackRequest(b)),
-            sendBack: (b, t) => actions.sendBack(b, t),
-            merge: (b) => actions.merge(b, { review: true }),
-          }),
-        );
+        deps.openDecision(id);
+      }
+    }),
+    reg('viewDecisionBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'viewDecision', 'View the decision for which bead?');
+      if (id) {
+        deps.openDecision(id);
       }
     }),
     reg('connectBead', async (arg?: BeadArg) => {

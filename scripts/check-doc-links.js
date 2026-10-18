@@ -3,7 +3,7 @@
 /**
  * Checks every relative markdown link under docs/ resolves: the target file exists, and if the
  * link has a #anchor, some heading in the target file slugs to it (GitHub's algorithm: lowercase,
- * strip anything not alnum/space/hyphen/underscore, spaces -> hyphens; a repeated slug gets -1, -2, ...).
+ * strip anything not alnum/space/hyphen/underscore, each space -> a hyphen; a repeated slug gets -1, -2, ...).
  * Skips http(s) links, mailto:, and bare "#anchor" same-file links (not requested, cheap to add later).
  *
  *   node scripts/check-doc-links.js [dir]   (default dir: docs)
@@ -30,7 +30,7 @@ function slugify(heading) {
     .trim()
     .toLowerCase()
     .replace(/[^\w\s-]/g, '')
-    .replace(/\s+/g, '-');
+    .replace(/\s/g, '-');
 }
 
 /** Every heading's slug in `content`, deduped per GitHub's -1/-2 suffix rule. */

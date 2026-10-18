@@ -1,6 +1,6 @@
 # Flagship video: as-is script (what the extension does today, 2026-10-16)
 
-The same five sections as [flagship-video-script.md](../../drafts/flagship-video-script.md), rewritten so that
+The same five sections as the original flagship-video-script draft (no longer in the repo), rewritten so that
 every beat is a real command, view or verb that exists on `main` today, run against a brand-new
 project (`trip-split`, the shared trip expenses app) with an empty bead store: everything on screen
 is planned in section 2, on camera. Nothing from epic bw-jmqz (decision screen, bill, preview)

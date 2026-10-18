@@ -2260,7 +2260,7 @@ gives a manual claim (it currently relies on `staleAfterDays` alone, same as bef
 **Context.** bw-reme.3 built `StateBar` (`webview/dispatch/stateBar.tsx`): a proportional bar whose segments are much
 narrower than the standalone legend chips they replaced, so a segment's count and word do not always fit the space.
 The bead's own description asked for a scoped "exception" naming this one component, to "tooltips do not count"
-(`colour-never-the-only-signal`, [dispatch-views.md](../design/dispatch-views.md) §5). Put to the user as a
+(`colour-never-the-only-signal`, [dispatch-views.md](../../design/dispatch-views.md) §5). Put to the user as a
 needs-input question, the answer was: don't carve a named exception. "Hover is always technically available" is true
 of every piece of text, so a growing list of named exceptions would eventually let any component hide anything. The
 actual dividing line is whether hiding a given piece of text costs the viewer something they needed at a glance —

@@ -193,7 +193,7 @@ flags; WSL/Gas City homes; macOS/Linux.
 `--auto` swaps `--permission-mode manual` for `--permission-mode auto --permission-prompts host`; a scenario's `autoMode`
 object is merged into the generated isolation settings file. Scenarios R1 to R5 are new; S0, S1, S3, S10 are the
 existing ones. Both profiles (empty, polluted) unless stated; they were identical in every run. The decision is in
-[process.md](../decisions/archive/process.md#auto-mode-for-dispatched-sessions-recommendation-is-to-stay-on-manual-the-read-only-allowlist-is-not-needed-2026-10-10-bw-dejk--proposed-for-the-human-to-decide).
+[process.md](../decisions/archive/process.md#auto-mode-for-dispatched-sessions-recommendation-is-to-stay-on-manual-the-read-only-allowlist-is-not-needed-2026-10-10-bw-dejk--superseded-by-the-humans-terminal-decision-bw-zfkb).
 
 | question | scenario (auto) | session ids (empty / polluted) | result |
 |---|---|---|---|
@@ -248,7 +248,7 @@ needs no extra flag, a custom `sessionCommand` composes the same way other dispa
 launch resolves the same as `-p`, plugin hooks fire under the same isolation flags the launcher already uses, and
 the packaging mechanism is the one already shipping two other files. This directly answers
 [decisions.md](../decisions.md)'s "revisit if `bw-ymxw` shows plugins work under dispatch" and the archived
-[rejection](../decisions/archive/process.md#plugin-delivery-rejected-for-now) ("plugin *hooks* are untested
+[rejection](../decisions/archive/process.md#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd) ("plugin *hooks* are untested
 [under isolation]" — now tested, and they work). Not re-tested here: the two things the archived rejection raised
 that this bead's own description didn't ask for a live check on — the marketplace path (still machine-specific;
 `--plugin-dir` is a local directory, not a marketplace install, so this is unaffected either way) and namespaced

@@ -135,6 +135,10 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.handBackToSystemBead', kind: 'handBackToSystem', states: ['yours'], hideWhenManual: true },
   { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: [], endedStates: ['session-lost', 'retrying'] },
   { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
+  // View decision… (bw-btfj): the decision screen (bw-jmqz.5) for a Failed/Stuck bead, same screen Merge… opens
+  // for a Ready-to-merge one -- its own recovery verbs (Retry, Send back, Take over, Set aside) were otherwise
+  // unreachable (DecisionPanel was built, never wired to a command).
+  { command: 'beadweaver.viewDecisionBead', kind: 'viewDecision', states: ['failed'] },
   { command: 'beadweaver.answerQuestion', kind: 'answer', states: ['needs-input', 'failed'] },
   { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['needs-input', 'failed', 'awaiting-merge', 'yours'], terminalStates: ['in-session'], hideWhenManual: true },
   // Stop (bw-vbvr): unlike Attach, works on an In-session bead whether or not it has a terminal (SessionControl.stop handles both).

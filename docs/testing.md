@@ -569,7 +569,7 @@ checkout's `scripts/dispatch/merge-gate.js` (not an ephemeral bead worktree, whi
 Automated runs do **not** use `~/source/bw-demo`. Each builds its own (`scripts/demo-workspace.js`,
 `createDemoWorkspace({ scenario })`): `<tmp>/bw-demo-<run-id>/bw-demo` (the folder is still named `bw-demo`, so
 window titles and screenshots say so), made by `git init`, the baseline files in
-[scripts/demo/fixture/](../scripts/demo/fixture/) (the 11 non-`.beads` files of the `seed-baseline` tree), a
+[scripts/demo/fixture/](../scripts/demo/fixture/README.md) (the non-`.beads` files of the `seed-baseline` tree), a
 demo-prefixed beads store, the `seed-baseline` tag, then `seed()`. Nothing is copied from a shared workspace. Building
 one takes about 15 seconds (the beads store init dominates).
 
@@ -799,7 +799,7 @@ The script does this for you. Test: `node --test scripts/dev-host.test.js`.
 
 `npm run demo:capture` drives a real VS Code instance with the extension installed, opened on
 `bw-demo`, to recapture the walkthrough screenshots under
-[docs/demos/dispatch-cockpit/screenshots/](demos/dispatch-cockpit/screenshots/)
+[docs/demos/dispatch-cockpit/screenshots/](demos/dispatch-cockpit/screenshots/01-status-bar-and-badge.png)
 (driven by [scripts/demo/capture-cockpit.ts](../scripts/demo/capture-cockpit.ts) via
 `vscode-extension-tester`/`extest`). Verified against **extest 8.28.1**:
 
@@ -810,7 +810,7 @@ extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode \
 ```
 
 (the `npm run demo:capture` script runs all of this in one step). Notes, from fixing it
-([decision](decisions/archive/process.md#demo-capture-fixed-for-extest-8281-no---ext-path-tdd-mocha-hooks-vscodeignore-exclusion-2026-10-06-bw-zywh6)):
+([decision](decisions/archive/process.md#democapture-fixed-for-extest-8281-no---ext-path-tdd-mocha-hooks-vscodeignore-exclusion-2026-10-06-bw-zywh6)):
 
 - `extest setup-and-run` in 8.28.1 no longer takes `--ext-path`/`--workspace`: it packages the
   extension from cwd with `vsce` automatically and opens resources with `-r`/`--open_resource`.

@@ -41,9 +41,9 @@ and its prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.
 
 | handoff | built / spec |
 |---|---|
-| held = has a `dispatch-*` label ("target") | the held-state query: not closed and any `dispatch-*` label ([queueModel.ts:44](../../src/views/queueModel.ts)) |
-| unblock count = transitive open dependents; eff = min priority over bead + dependents, "↑ via X" | `buildQueue` effectivePriority / priorityFrom / unblocks ([queueModel.ts:56-76](../../src/views/queueModel.ts)) |
-| only `blocks` deps count; `related` / `discovered-from` ignored | same ([queueModel.ts:35](../../src/views/queueModel.ts), [graphModel.ts:54](../../src/views/graphModel.ts)) |
+| held = has a `dispatch-*` label ("target") | `heldStateOf`, the held-state query ([dispatch.ts:885](../../src/dispatch/model/dispatch.ts)) |
+| unblock count = transitive open dependents; eff = min priority over bead + dependents, "↑ via X" | `computeGraph`'s effectivePriority / unblocks, surfaced as `DispatchItem.priorityFrom` ([graph.ts:54-188](../../src/dispatch/model/graph.ts)) |
+| only `blocks` deps count; `related` / `discovered-from` ignored | the `BLOCKS` constant ([graph.ts:11](../../src/dispatch/model/graph.ts)) |
 | acceptance-criteria gate | eligibility rule 5, with `flagged` ([conventions.md:62-68](conventions.md)) |
 | score formula; value / flywheel default 3, "unjudged" | v2 §Selection and ranking, the same text |
 | sessions are terminals named `bead ‹id›`; Attach focuses the terminal | `VsCodeTerminals` ([extension.ts:39-61](../../src/extension.ts)); `takeOverBead` |
@@ -218,7 +218,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   did not want could be slung again. Now *Hand back to system* returns a taken-over bead to the dispatcher and
   verifies it, and *Set aside…* makes the human choose *later* (`bd defer`) or *never wanted* (closed as won't do); a bead
   never drops back into the queue
-  ([conventions.md](conventions.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-bw-rdcs9)).
+  ([conventions.md](conventions.md#ownership-verbs-take-over-stop-hand-back-to-system-set-aside-bw-rdcs9-bw-vbvr)).
   Needs a confirmation step (Q7).
 - **Relaunch / Resume** after an answer or a lost session is not built (the inbox notes the
   relaunch-after-answer gap). What command does a relaunch run? Q8.
@@ -720,7 +720,7 @@ them the right-click menu repeats the row's inline actions by `viewItem` (Sling 
 on Sessions and Needs you; Open Diff on a Needs-you merge row; Answer on a question) -- inline icons alone never
 appear in the right-click menu.
 
-**Why one screen at two points (bw-jmqz.5).** *Merge…*'s bead-panel-plus-modal and a Failed bead's menu verbs
+**Why one screen at two points (bw-jmqz.5).** *Merge…*'s review and a Failed bead's menu verbs
 (*Retry*, *Send back…*, *Take over*, *Set aside…*) show the same facts -- customer value, demo media, checks, the
 bill, every criterion's evidence -- but a human reads them at two different moments of the same question, "is this
 bead's work actually done." One component (`decisionHtml.ts`/`decisionPanel.ts`) that renders both states, rather
@@ -729,6 +729,30 @@ keeps that question's evidence in one place as the states it covers grow (bw-jmq
 same screen). The two states still diverge on what can be *done* about the evidence -- only Ready to merge offers
 *Merge*, *Reject with reason…* and *Accept and defer*; only Failed offers the retry-or-escalate verbs -- so the
 actions section, not the evidence sections, is what tells them apart.
+
+**Every entry point, and only two (bw-btfj).** `DecisionPanel.show` is reached exactly two ways, both through
+`CommandDeps.openDecision` (`dispatchCommands.ts`, wired in `extension.ts`), never by constructing it directly:
+
+- ***Merge…*** (`beadweaver.mergeReviewBead`, `VERB_TABLE`'s `mergeReview` verb, `states: ['awaiting-merge']`) --
+  offered everywhere a Ready-to-merge bead's menu is drawn (webview cards, the Needs You and Sessions trees, the
+  Dispatch inspector's primary button). It now opens the decision screen directly; the bead-panel-plus-modal combo
+  it used to open (`mergeAfterReview` in `mergeReview.ts`) is gone, so there is no second review surface competing
+  with the bead panel's own editable form (bw-yzwf.11) for this moment.
+- ***View Decision…*** (`beadweaver.viewDecisionBead`, the `viewDecision` verb, `states: ['failed']`) -- the
+  Failed/Stuck counterpart, added by this bead because none of *Retry*, *Send back…*, *Take over* or *Set aside…*
+  ever opened the screen that already rendered them (`decisionPanel.test.ts`'s Failed-state assertions passed
+  against a panel no production code constructed). It sits first among `failed`'s verbs (right after the
+  bespoke *Open handoff*), on the Needs You row's inline icon and context menu, and on the webview card menu,
+  the same reach `mergeReviewBead` gets for `awaiting-merge`.
+
+**Plain *Merge* stays, and skips the screen on purpose.** `beadweaver.mergeBead` (`VERB_TABLE`'s `merge` verb)
+queues a Ready-to-merge bead with one lightweight confirm (`mergeConfirmText`, no decision screen) -- the fast
+path for a bead with nothing to review a second time. *Merge…* is the deliberately slower path: open every
+section of evidence first, then decide. Both still queue through `DispatchActions.merge`/the merge queue exactly
+once; neither bypasses it. The bead panel itself (`beadweaver.openBead`) is not a third entry point -- it stays
+the editable record (status, labels, notes, fields), not a decision surface, for both a dispatched bead and one
+a manual `/bead` session carried to Ready to merge via Submit: `DecisionPanel`'s own fresh read
+(`IssueBackend.show`) and its `git_worktree_path`-keyed demo media (`demoMediaFor`) do not distinguish the two.
 
 ### Pending sling (bw-xuhh)
 
@@ -1375,10 +1399,12 @@ Windows; 908 issues, 295 open work items, 74 open `blocks` edges, 65 bead worktr
 | slim view model (id, title, priority, type, status, labels, parent) | 0.06 MB (1×), 0.64 MB (10×) | one full post per change is fine. Never ship descriptions in it |
 | largest graph to draw | "No epic" = 101 open items. The largest real epic is 18 | the per-epic graph is bounded. "No epic" needs grouping or paging |
 
-**What the current build does per `.beads` change, with every panel open** (verified in code):
+**What the build did per `.beads` change, with every panel open, before the Dispatch store
+consolidation** (verified in code at the time; the Queue and Graph panels it names,
+`queuePanel.ts`/`graphPanel.ts`, no longer exist as separate files -- both now share one
+`DispatchStore` read, `store.ts`/`snapshot.ts`, and are not re-measured here):
 the Issues tree, Issues list, Inbox and Drafts each call `list` through the provider. The Queue
-calls `ready` + `list`, and the Graph calls `list`, both directly on the backend
-([queuePanel.ts:54](../../src/views/queuePanel.ts), [graphPanel.ts:52](../../src/views/graphPanel.ts)).
+calls `ready` + `list`, and the Graph calls `list`, both directly on the backend.
 Each open bead tab calls `show` ([beadPanel.ts:69](../../src/views/beadPanel.ts)). That is
 **7 + (open bead tabs)** `bd` calls, about 4–6 s of serialized wall time at machineTranslate
 size. Separately, the provider **drops** file events while one of its reads is in flight and for

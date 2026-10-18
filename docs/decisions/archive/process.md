@@ -346,7 +346,7 @@ Verified end-to-end after the fix: `extest setup-and-run out/demo/capture-cockpi
 $USERPROFILE/source/bw-demo` packaged `beadweaver-0.0.1.vsix` at 100.98 KB (21 files), installed
 it into a real downloaded VS Code 1.140.0 instance, opened it on `bw-demo`, and ran all 8 demo
 steps in `capture-cockpit.ts` (`8 passing (2m)`, exit code 0), recapturing every screenshot under
-[docs/demos/dispatch-cockpit/screenshots/](../../demos/dispatch-cockpit/screenshots/).
+[docs/demos/dispatch-cockpit/screenshots/](../../demos/dispatch-cockpit/screenshots/01-status-bar-and-badge.png).
 
 ## Dispatcher merge mode gains `ask`: confirm, but the agent types the commands (2026-10-06, bw-xbqu)
 
@@ -1294,7 +1294,7 @@ workspace or a fixed port), `scripts/demo-lock.test.js`.
 **Would reverse** the "`manual`, not `dontAsk`" choice of bw-pcvv ([above](#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv))
 and bw-qjxw.1: that choice keeps every action that is neither allowed nor denied an *ask* that reaches the human through
 `mcp__bw__approve`. **Status: superseded (see Resolution). Nothing in `src/` changed.** The evidence is in
-[clean-install.md section 4](../../design/clean-install.md#auto-mode-evaluation-bw-dejk-2026-10-10).
+[clean-install.md section 4](../../design/clean-install.md#auto-mode-evaluation-bw-dejk-node-scriptsclean-installrunjs---auto---scenarios--claude-21295---model-haiku-2026-10-10).
 
 **Question.** The human asked (2026-10-08) for "the same behavior as Auto mode" for dispatched sessions, because
 dispatched sessions were said to ask for routine commands. Harness runs of `claude -p --permission-mode auto

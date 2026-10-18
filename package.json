@@ -227,6 +227,11 @@
         "icon": "$(git-pull-request)"
       },
       {
+        "command": "beadweaver.viewDecisionBead",
+        "title": "Beadweaver: View Decision…",
+        "icon": "$(eye)"
+      },
+      {
         "command": "beadweaver.sendBackBead",
         "title": "Beadweaver: Send Back…",
         "icon": "$(debug-reverse-continue)"
@@ -748,6 +753,11 @@
           "group": "1_state@7"
         },
         {
+          "command": "beadweaver.viewDecisionBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(failed)$/",
+          "group": "1_state@7.5"
+        },
+        {
           "command": "beadweaver.answerQuestion",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(needs-input|failed)$/",
           "group": "1_state@8"
@@ -955,6 +965,11 @@
           "group": "inline@1"
         },
         {
+          "command": "beadweaver.viewDecisionBead",
+          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.(failed|blocked)(\\.shown)?$/",
+          "group": "inline@2"
+        },
+        {
           "command": "beadweaver.relaunchBead",
           "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff)(\\.shown)?$/",
           "group": "inline@2"
@@ -968,6 +983,11 @@
           "command": "beadweaver.relaunchBead",
           "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.(session-lost|ended-no-handoff)(\\.shown)?$/",
           "group": "2_act@3"
+        },
+        {
+          "command": "beadweaver.viewDecisionBead",
+          "when": "view == beadweaver.needsYou && viewItem =~ /^needsyou.(failed|blocked)(\\.shown)?$/",
+          "group": "2_act@3.5"
         },
         {
           "command": "beadweaver.answerQuestion",

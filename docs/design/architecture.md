@@ -463,7 +463,7 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   [conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
 - **Hand back (to the queue) no longer exists** (bw-rdcs.9): *Hand back to system* returns a taken-over bead to the
   dispatcher and verifies it, and *Set aside…* makes the human choose later (`bd defer`) or never wanted (closed as won't do); see
-  [conventions.md](conventions.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-bw-rdcs9).
+  [conventions.md](conventions.md#ownership-verbs-take-over-stop-hand-back-to-system-set-aside-bw-rdcs9-bw-vbvr).
 
 The Queue editor tab (`beadweaver.openQueue`, `QueuePanel`, `renderQueue`) and `buildQueue` are
 retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R5) and a score.
@@ -501,7 +501,7 @@ opens one editor tab, [dispatchPanel.ts](../../src/views/dispatchPanel.ts), over
 `DispatchStore`. Like the trees it never calls `bd`: the pure
 [dispatchPanelModel.ts](../../src/views/dispatchPanelModel.ts) turns the `DispatchModel` and the selected
 bead into a `DispatchView`, and the host posts all of it on every store change. The page is Preact
-([webview/dispatch/](../../webview/dispatch/)), bundled by a second esbuild entry to
+([webview/dispatch/index.tsx](../../webview/dispatch/index.tsx)), bundled by a second esbuild entry to
 `dist/webview/dispatch.{js,css}`; `npm run compile` also typechecks it (`webview/tsconfig.json`).
 
 - **Top:** the dispatch bar (in session · held, no session · eligible · gated · blocked 1 · blocked 2+,
@@ -517,7 +517,7 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   questions…, Take over, Connect…, Set aside…; Ready to merge → Merge, Merge…, Open diff, Send back…, Take over, Connect…, Set aside…; Yours → Hand back to system, Open terminal, Set aside…; eligible → Sling now; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
 - **Width:** two columns (epic list, centre); one below about 1100 px, where the epic list becomes a dropdown
-  (bw-pqcq; see [dispatch-views.md §5](dispatch-views.md#5-design-level-adjustments-for-vs-code)).
+  (bw-pqcq; see [dispatch-views.md's "Proposed sidebar grouping"](dispatch-views.md#proposed-sidebar-grouping)).
 - **Trust:** the host acts on a bead id only if it is in the model it last posted, and on an action only if
   the selected bead's column offered it. Selection is `DispatchStore.selectedBeadId`, so the trees and the
   panel select each other's beads. See the

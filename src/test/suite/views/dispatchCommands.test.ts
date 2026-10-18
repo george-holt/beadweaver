@@ -6,6 +6,7 @@ import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeResult
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
 import { CommandDeps, registerDispatchCommands } from '../../../views/dispatchCommands';
+import { DecisionPanel } from '../../../views/decisionPanel';
 import { bead } from '../dispatch/model/fixture';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
@@ -109,10 +110,9 @@ async function harness(issues: Issue[]) {
     refresh: () => void refreshes++,
     approve: async () => ({ ok: true }),
     openDiff: async () => ({ ok: true }),
-    reviewMerge: async () => ({ ok: true, reviewCount: 0 }),
-    openBead: () => undefined,
     showReview: async () => undefined,
-    confirmMerge: async () => undefined,
+    openDecision: (id) =>
+      void DecisionPanel.show(id, { backend, actions, confirmMerge: async () => true, report: () => undefined }, new vscode.EventEmitter<void>().event),
     openOutput: async () => undefined,
     copy: async () => undefined,
     readClipboard: async () => '',
@@ -273,5 +273,24 @@ suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
       restoreInfo();
     }
     assert.deepStrictEqual(h.launcher.calls, ['bw-a', 'bw-b'], 'bw-a launched once (launchBead); the batch never re-launched it for bw-a, only bw-b');
+  });
+});
+
+suite('decision screen reachable (bw-btfj): Merge… and the Failed/Stuck row action both open it', () => {
+  teardown(() => {
+    DecisionPanel.of('bw-m')?.panel.dispose();
+    DecisionPanel.of('bw-f')?.panel.dispose();
+  });
+
+  test('Merge… on a Ready-to-merge bead opens a DecisionPanel for that bead id, through the registered command', async () => {
+    const h = await harness([bead('bw-m', { labels: ['dispatch-needs-merge'] })]);
+    await h.run('beadweaver.mergeReviewBead')('bw-m');
+    assert.ok(DecisionPanel.of('bw-m'), 'bw-m has an open DecisionPanel');
+  });
+
+  test('the Failed/Stuck row action (View decision…) opens a DecisionPanel for that bead id, through the registered command', async () => {
+    const h = await harness([bead('bw-f', { labels: ['dispatch-failed'] })]);
+    await h.run('beadweaver.viewDecisionBead')('bw-f');
+    assert.ok(DecisionPanel.of('bw-f'), 'bw-f has an open DecisionPanel');
   });
 });

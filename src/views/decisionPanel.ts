@@ -1,8 +1,10 @@
 /**
- * The decision screen (bw-jmqz.5, docs/design/dispatch-views.md): one panel shown both at Merge (a
- * Ready-to-merge bead) and at Stuck (a Failed one), replacing the old bead-panel-plus-modal combo in
- * mergeReview.ts. Rendering is pure (decisionHtml.ts); this class owns the webview, the fresh read
- * that decides which state to show, and the button messages the page posts back.
+ * The decision screen (bw-jmqz.5, bw-btfj, docs/design/dispatch-views.md): one panel shown both at Merge (a
+ * Ready-to-merge bead) and at Stuck (a Failed one). Reached from `beadweaver.mergeReviewBead` (Merge…, everywhere
+ * it is offered) and from `beadweaver.openDecisionBead` (the Failed/Stuck Needs-you row's click), both calling
+ * `DecisionPanel.show` through `CommandDeps.openDecision` (dispatchCommands.ts, extension.ts) rather than the old
+ * bead-panel-plus-modal combo (removed from mergeReview.ts). Rendering is pure (decisionHtml.ts); this class owns
+ * the webview, the fresh read that decides which state to show, and the button messages the page posts back.
  */
 
 import * as crypto from 'crypto';

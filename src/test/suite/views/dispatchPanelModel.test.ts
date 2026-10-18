@@ -262,7 +262,7 @@ suite('buildDispatchView: bead column', () => {
     assert.deepStrictEqual(kinds('bw-run'), ['stop', 'viewOutput']);
     assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'viewOutput', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-input'), ['answer', 'attach', 'connect', 'setAside']);
-    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'answer', 'attach', 'connect', 'setAside']);
+    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'viewDecision', 'answer', 'attach', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-merge'), ['merge', 'mergeReview', 'openDiff', 'sendBack', 'attach', 'connect', 'setAside']);
     assert.deepStrictEqual(kinds('bw-yours'), ['handBackToSystem', 'attach', 'setAside']);
     assert.deepStrictEqual(kinds('bw-out'), []);
