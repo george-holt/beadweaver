@@ -35,6 +35,7 @@ proves what the design intends, never what the system does.
 | [planning-views.md](planning-views.md) | *(partly built)* the Planning panel: epic progress today, with the readiness board, swimlanes, burn-up and goal-back views still to come |
 | [progress.md](progress.md) | *(mostly not built, bw-ajwn)* every phase, test pass and step a bead goes through, with durations: reported vs. observed, `<AC>.<behavior>` numbering, the three surfaces it feeds |
 | [gas-city-bridge.md](gas-city-bridge.md) | *(design, not built)* the Gas City backend's bridge between the user's store and the city's stores: identity, status, closure, failure, and what the read path must expose |
+| [delivery-metrics.md](delivery-metrics.md) | *(partly built, epic bw-zttx)* the honesty layer every delivery metric prints through — definition, data gaps, speed/quality pairs, frozen weeks — plus deploy log, flow, DORA, experience rating and thresholds as each child bead lands |
 
 ## How to maintain this spec
 

@@ -36,6 +36,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { readFiles } = require('./transcripts.js');
+const frame = require('./frame.js');
+
+/** docs/metrics/delivery-weeks.jsonl, relative to this file's location in scripts/metrics/. */
+const DELIVERY_WEEKS_DOCS_FILE = path.join(__dirname, '..', '..', 'docs', 'metrics', 'delivery-weeks.jsonl');
 
 const EVENT_PREFIX = 'bw-event ';
 const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state']);
@@ -151,6 +155,8 @@ function summarise(week, pathName, items) {
   for (const i of landed) if (i.cause) causes[i.cause] = (causes[i.cause] || 0) + 1;
   const causeText = Object.keys(causes).sort().map((c) => `${c}:${causes[c]}`).join(' ');
 
+  const hToClosedSamples = landed.map((i) => i.hToClosed).filter((n) => n !== null);
+
   return {
     week,
     path: pathName,
@@ -163,17 +169,55 @@ function summarise(week, pathName, items) {
     'land rate': disp ? `${Math.round((100 * landed.length) / items.length)}%` : NO_DATA,
     'verify fails': disp && evs.some((e) => e.kind === 'verify') ? failText || 'none' : NO_DATA,
     'h to ready': fixed(median(landed.map((i) => i.hToReady).filter((n) => n !== null)), 1),
-    'h to closed': fixed(median(landed.map((i) => i.hToClosed).filter((n) => n !== null)), 1),
+    'h to closed': fixed(median(hToClosedSamples), 1),
     'denials/bead': fixed(mean(withWins.map((i) => i.denials)), 1),
     'stalls/bead': fixed(mean(withWins.map((i) => i.stalls)), 1),
     'zero-turn': windowCount ? `${Math.round((100 * sum(withWins.map((i) => i.zeroWindows))) / windowCount)}%` : NO_DATA,
     'reset causes': disp ? causeText || 'none' : NO_DATA,
     'cost/bead': cost === null ? NO_DATA : cost.toFixed(2) + (costed.some((i) => i.approx) ? '~' : ''),
+    // frame metadata (bw-mjrs): sample sizes behind 'land rate' and 'h to closed', for frameRowsFor.
+    _landRateN: items.length,
+    _landRateCount: landed.length,
+    _hToClosedN: hToClosedSamples.length,
   };
 }
 
-/** The table for one repo: {beads: bd list rows, comments: {id: [comment text]}, windows: transcript windows}. */
-function report({ beads, comments = {}, windows = [] }) {
+/** The AI-agent weekly rows (bw-vayz, bw-vzgs) carried onto the report frame (bw-mjrs): 'land
+ * rate' (quality) beside 'h to closed' (speed), one pair per dispatched week. `kind: 'raw'` passes
+ * through the values already computed above unchanged -- this report predates the frame's n < 5
+ * count-vs-percentage rule, and moving its existing columns onto the frame must not change what they
+ * already print (see bw-mjrs's acceptance criteria). */
+function frameRowsFor(row) {
+  if (row.path !== 'dispatched') return [];
+  return [
+    {
+      key: 'ai.land_rate',
+      label: 'land rate',
+      window: row.week,
+      kind: 'raw',
+      value: row['land rate'],
+      n: row._landRateN,
+      count: row._landRateCount,
+      of: row._landRateN,
+      definition: 'landed dispatched beads of the week / all dispatched beads of the week',
+      gaps: ['the manual path tracks every started bead to completion, so it has no land rate'],
+      pairKey: 'ai.h_to_closed',
+    },
+    {
+      key: 'ai.h_to_closed',
+      label: 'h to closed',
+      window: row.week,
+      kind: 'raw',
+      value: row['h to closed'],
+      n: row._hToClosedN,
+      definition: 'median hours from sling (or claim) to bead close, over landed dispatched beads with a known start',
+      gaps: ['a landed bead with no transcript window and no sling/started_at timestamp contributes no sample'],
+    },
+  ];
+}
+
+/** Per-(week, path) analysed beads, grouped the same way for the report table and for the frame rows. */
+function weeklyGroups({ beads, comments = {}, windows = [] }) {
   const winsOf = new Map();
   for (const w of windows) winsOf.set(w.beadId, (winsOf.get(w.beadId) || []).concat(w));
   const groups = new Map();
@@ -183,6 +227,22 @@ function report({ beads, comments = {}, windows = [] }) {
     const key = `${a.week}\t${a.dispatched ? 'dispatched' : 'manual'}`;
     groups.set(key, (groups.get(key) || []).concat(a));
   }
+  return groups;
+}
+
+/** The AI-agent frame rows (bw-mjrs) for every dispatched week found in this data -- 'land rate'
+ * paired with 'h to closed', unchanged from what `report()` already prints for that week. */
+function aiFrameRows(data) {
+  const groups = weeklyGroups(data);
+  return [...groups.keys()]
+    .sort()
+    .map((k) => summarise(...k.split('\t'), groups.get(k)))
+    .flatMap(frameRowsFor);
+}
+
+/** The table for one repo: {beads: bd list rows, comments: {id: [comment text]}, windows: transcript windows}. */
+function report(data) {
+  const groups = weeklyGroups(data);
   const rows = [...groups.keys()].sort().map((k) => summarise(...k.split('\t'), groups.get(k)));
   if (!rows.length) return 'no beads\n';
 
@@ -235,22 +295,31 @@ function loadRepo(repo) {
   return { beads, comments, windows: readFiles(transcriptFiles(repo)) };
 }
 
+// The frame row shapes above (frameRowsFor) haven't changed since this bead introduced them;
+// bump this when their definition changes, so already-frozen weeks keep the version they froze under.
+const AI_FRAME_DEFINITION_VERSION = 1;
+
 if (require.main === module) {
   const argv = process.argv.slice(2);
   if (argv.includes('--guards')) {
     const { guardsReport, parseArgs } = require('./guards.js');
     const { dirs, home } = parseArgs(argv.filter((a) => a !== '--guards'));
     console.log(guardsReport(dirs.length ? dirs : [process.cwd()], { home }).text);
+  } else if (argv.includes('--checkpoint')) {
+    const { added, file } = frame.checkpoint(frame.defaultHome(), DELIVERY_WEEKS_DOCS_FILE);
+    console.log(added ? `checkpointed ${added} frozen week(s) into ${file}` : `${file} already has every frozen week`);
   } else {
     const repos = argv;
     if (!repos.length) {
-      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...)');
+      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint)');
       process.exit(2);
     }
     for (const repo of repos) {
-      console.log(`${path.resolve(repo)}\n${report(loadRepo(repo))}`);
+      const data = loadRepo(repo);
+      console.log(`${path.resolve(repo)}\n${report(data)}`);
+      frame.freezeWeek(frame.defaultHome(), aiFrameRows(data), AI_FRAME_DEFINITION_VERSION);
     }
   }
 }
 
-module.exports = { report, parseEvent, isoWeek };
+module.exports = { report, parseEvent, isoWeek, frameRowsFor, aiFrameRows };

@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
 const { readFiles } = require('./transcripts.js');
-const { report, parseEvent, isoWeek } = require('./report.js');
+const { report, parseEvent, isoWeek, aiFrameRows } = require('./report.js');
+const { formatValue, renderFrame } = require('./frame.js');
 
 const fx = (n) => path.join(__dirname, 'fixtures', n);
 const windows = () => readFiles(['single', 'two', 'resume1', 'resume2', 'stalls'].map((n) => fx(n + '.jsonl')));
@@ -149,6 +150,30 @@ test('by-path summary and per-bead dispatched table, keyed by bead', () => {
   assert.deepEqual(beads.map((r) => r.bead), ['bw-bbbb', 'bw-cccc', 'bw-eeee']);
   assert.deepEqual({ ...beads[0] }, { bead: 'bw-bbbb', landed: 'yes', attempts: '4', retries: '2', releases: '1', stalls: '0', denials: '1', 'human turns': '2' });
   assert.equal(beads[1].landed, 'no');
+});
+
+test('the AI-agent rows (bw-vayz, bw-vzgs) render through the frame with unchanged values', () => {
+  const out = report({ ...store(), windows: windows() });
+  const disp = row(out, 'dispatched');
+  const rows = aiFrameRows({ ...store(), windows: windows() });
+
+  const landRate = rows.find((r) => r.key === 'ai.land_rate');
+  const hToClosed = rows.find((r) => r.key === 'ai.h_to_closed');
+  assert.ok(landRate && hToClosed, 'both frame rows are produced for a dispatched week');
+  assert.equal(formatValue(landRate), disp['land rate'], 'land rate through the frame matches the printed table');
+  assert.equal(formatValue(hToClosed), disp['h to closed'], 'h to closed through the frame matches the printed table');
+
+  // paired adjacency and the definition/gap lines the frame promises
+  const framed = renderFrame(rows);
+  const blocks = framed.trim().split('\n\n');
+  const landBlock = blocks.find((b) => b.startsWith('land rate:'));
+  const idx = blocks.indexOf(landBlock);
+  assert.ok(blocks[idx + 1].startsWith('h to closed:'), 'h to closed renders directly beside its paired land rate');
+  assert.match(landBlock, /definition: landed dispatched beads/);
+  assert.match(landBlock, /gap: the manual path/);
+
+  // a manual-only store produces no AI-agent frame rows (land rate is a dispatched-path metric)
+  assert.deepEqual(aiFrameRows({ beads: [], comments: {}, windows: [] }), []);
 });
 
 test('reset causes bucket failure_reason into rebase, push, rerun, other and never print the text', () => {
