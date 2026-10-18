@@ -14,6 +14,7 @@ import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, makeCapacityQueryOpener } from './dispatch/capacity';
+import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, ResumeResult, StopBeadResult } from './dispatch/launcher';
@@ -518,7 +519,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   async function* noCapacityProbeInput(): AsyncGenerator<SDKUserMessage> {
     await new Promise<never>(() => {});
   }
-  const capacityStore = new CapacityStore(makeCapacityQueryOpener(noCapacityProbeInput, context.extensionUri.fsPath));
+  const capacityStore = new CapacityStore(makeCapacityQueryOpener(noCapacityProbeInput, context.extensionUri.fsPath, resolveClaudeExecutable()));
   // The capacity reading changed, not the beads: redraw from the cached snapshot, no bd read (same as the stall monitor).
   const refreshCapacity = () => void capacityStore.refresh().then(() => source.notify());
   refreshCapacity();

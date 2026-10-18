@@ -187,7 +187,7 @@ suite('makeCapacityQueryOpener (bw-jeuj)', () => {
   }
 
   test('a loadSdk that throws (module not found) yields an opener that returns undefined, never throws', () => {
-    const openQuery = makeCapacityQueryOpener(noInput, '/unused', () => {
+    const openQuery = makeCapacityQueryOpener(noInput, '/unused', undefined, () => {
       throw new Error("Cannot find module '@anthropic-ai/claude-agent-sdk'");
     });
     assert.strictEqual(openQuery(), undefined);
@@ -196,7 +196,7 @@ suite('makeCapacityQueryOpener (bw-jeuj)', () => {
   test('a working loadSdk yields an opener that calls query() with the given prompt and returns its result', () => {
     const query = fakeQuery({});
     let seenPrompt: AsyncGenerator<unknown> | undefined;
-    const openQuery = makeCapacityQueryOpener(noInput, '/unused', () => ({
+    const openQuery = makeCapacityQueryOpener(noInput, '/unused', undefined, () => ({
       query: (opts) => {
         seenPrompt = opts.prompt;
         return query;
@@ -204,6 +204,41 @@ suite('makeCapacityQueryOpener (bw-jeuj)', () => {
     }));
     assert.strictEqual(openQuery(), query);
     assert.ok(seenPrompt, 'query() was called with a prompt');
+  });
+});
+
+// bw-cmys: the probe passes the user's own installed `claude` (resolveClaudeExecutable) as
+// pathToClaudeCodeExecutable, so the SDK spawns that instead of its bundled platform-native binary --
+// the vendored closure no longer ships one (scripts/vendor-sdk/run.js).
+suite('makeCapacityQueryOpener pathToClaudeCodeExecutable (bw-cmys)', () => {
+  async function* noInput(): AsyncGenerator<unknown> {
+    await new Promise<never>(() => {});
+  }
+
+  test('a given claudeExecutablePath is passed through as options.pathToClaudeCodeExecutable', () => {
+    const query = fakeQuery({});
+    let seenOptions: { pathToClaudeCodeExecutable?: string } | undefined;
+    const openQuery = makeCapacityQueryOpener(noInput, '/unused', '/real/claude.exe', () => ({
+      query: (opts) => {
+        seenOptions = opts.options;
+        return query;
+      },
+    }));
+    assert.strictEqual(openQuery(), query);
+    assert.deepStrictEqual(seenOptions, { pathToClaudeCodeExecutable: '/real/claude.exe' });
+  });
+
+  test('undefined claudeExecutablePath (claude not found) omits options entirely, no crash', () => {
+    const query = fakeQuery({});
+    let seenOptions: { pathToClaudeCodeExecutable?: string } | undefined = { pathToClaudeCodeExecutable: 'sentinel' };
+    const openQuery = makeCapacityQueryOpener(noInput, '/unused', undefined, () => ({
+      query: (opts) => {
+        seenOptions = opts.options;
+        return query;
+      },
+    }));
+    assert.strictEqual(openQuery(), query);
+    assert.strictEqual(seenOptions, undefined);
   });
 });
 
@@ -228,7 +263,7 @@ suite('makeCapacityQueryOpener default loadSdk (bw-etns)', () => {
     const extensionRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-etns-vendor-'));
     try {
       writeFakeVendoredSdk(extensionRoot, () => 'from-vendor');
-      const openQuery = makeCapacityQueryOpener(noInput, extensionRoot);
+      const openQuery = makeCapacityQueryOpener(noInput, extensionRoot, undefined);
       assert.strictEqual(openQuery(), 'from-vendor' as unknown as CapacityQuery);
     } finally {
       fs.rmSync(extensionRoot, { recursive: true, force: true });
@@ -240,7 +275,7 @@ suite('makeCapacityQueryOpener default loadSdk (bw-etns)', () => {
     try {
       // No vendor/ written here; this dev worktree's own node_modules has the real SDK installed, so the
       // fallback `require('@anthropic-ai/claude-agent-sdk')` succeeds and returns a real, callable query().
-      const openQuery = makeCapacityQueryOpener(noInput, extensionRoot);
+      const openQuery = makeCapacityQueryOpener(noInput, extensionRoot, undefined);
       assert.notStrictEqual(openQuery(), undefined, 'fallback require() of the real installed SDK should not throw');
     } finally {
       fs.rmSync(extensionRoot, { recursive: true, force: true });

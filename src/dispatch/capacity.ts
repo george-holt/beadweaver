@@ -224,7 +224,7 @@ export class CapacityStore {
 
 /** The minimal shape this file needs from the Agent SDK module (`query()` returning a `CapacityQuery`). */
 export interface CapacityQueryModule {
-  query(opts: { prompt: AsyncGenerator<unknown> }): CapacityQuery;
+  query(opts: { prompt: AsyncGenerator<unknown>; options?: { pathToClaudeCodeExecutable?: string } }): CapacityQuery;
 }
 
 /**
@@ -243,10 +243,17 @@ export interface CapacityQueryModule {
  * installed VSIX has), then falls back to the bare specifier (what a dev/F5 extension host's own
  * `node_modules` has, where nothing is vendored). `loadSdk` is injected so this is testable with a failing
  * "module" with no need for either copy to really exist.
+ *
+ * `claudeExecutablePath` (bw-cmys, `resolveClaudeExecutable`) is passed through as the SDK's
+ * `pathToClaudeCodeExecutable`, so the probe spawns the user's own installed `claude` instead of the
+ * SDK's bundled platform-native binary -- the vendored closure no longer ships one. Undefined (claude not
+ * found on PATH) omits the option, same as before this bead: the SDK's own fallback resolution runs, finds
+ * nothing vendored, and the probe degrades (caught below), never crashing activation.
  */
 export function makeCapacityQueryOpener(
   prompt: () => AsyncGenerator<unknown>,
   extensionRoot: string,
+  claudeExecutablePath: string | undefined,
   loadSdk: () => CapacityQueryModule = () => {
     try {
       return require(path.join(extensionRoot, 'vendor', 'node_modules', '@anthropic-ai', 'claude-agent-sdk'));
@@ -257,7 +264,10 @@ export function makeCapacityQueryOpener(
 ): () => CapacityQuery | undefined {
   return () => {
     try {
-      return loadSdk().query({ prompt: prompt() });
+      return loadSdk().query({
+        prompt: prompt(),
+        options: claudeExecutablePath ? { pathToClaudeCodeExecutable: claudeExecutablePath } : undefined,
+      });
     } catch {
       return undefined;
     }
