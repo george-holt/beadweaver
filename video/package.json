@@ -12,7 +12,9 @@
     "render:hiring-1440p": "remotion render src/index.ts HiringCut out/hiring-1440p.mp4 --width=2560 --height=1440",
     "render:hiring-1080p": "remotion render src/index.ts HiringCut out/hiring-1080p.mp4 --width=1920 --height=1080",
     "render:hiring-square": "remotion render src/index.ts HiringCut out/hiring-square.mp4 --width=1080 --height=1080",
-    "render:gif": "remotion render src/index.ts ProductCut out/timelapse.gif --codec=gif --frames=900-1200"
+    "render:gif": "remotion render src/index.ts ProductCut out/timelapse.gif --codec=gif --frames=900-1200",
+    "still:gallery-16x9": "remotion still src/index.ts Gallery out/gallery-16x9.png",
+    "still:gallery-1x1": "remotion still src/index.ts Gallery out/gallery-1x1.png --width=1080 --height=1080"
   },
   "dependencies": {
     "@remotion/cli": "4.0.536",

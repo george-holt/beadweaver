@@ -1,6 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, AnyZodObject, Composition, staticFile } from 'remotion';
 import { FPS, HEIGHT, WIDTH } from './config';
+import { Gallery, GALLERY_DURATION_FRAMES } from './Gallery';
 import { ProductCut, PRODUCT_DURATION_FRAMES } from './ProductCut';
 import { HiringCut, HIRING_DURATION_FRAMES } from './HiringCut';
 import { Music } from './components/Music';
@@ -56,6 +57,14 @@ export const RemotionRoot: React.FC = () => (
       id="MusicSmokeTest"
       component={MusicSmokeTest}
       durationInFrames={MUSIC_SMOKE_TEST_DURATION_FRAMES}
+      fps={FPS}
+      width={WIDTH}
+      height={HEIGHT}
+    />
+    <Composition
+      id="Gallery"
+      component={Gallery}
+      durationInFrames={GALLERY_DURATION_FRAMES}
       fps={FPS}
       width={WIDTH}
       height={HEIGHT}
