@@ -25,7 +25,7 @@ const SHIM_TARGET_PATTERN = /node_modules[\\/]@anthropic-ai[\\/]claude-code[\\/]
 function defaultLookupOnPath(): string[] {
   try {
     const output =
-      process.platform === 'win32' ? execFileSync('where', ['claude'], { encoding: 'utf8', windowsHide: true }) : execFileSync('which', ['claude'], { encoding: 'utf8' });
+      process.platform === 'win32' ? execFileSync('where', ['claude'], { encoding: 'utf8', windowsHide: true }) : execFileSync('which', ['claude'], { encoding: 'utf8', windowsHide: true });
     return output
       .split(/\r?\n/)
       .map((line) => line.trim())

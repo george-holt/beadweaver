@@ -21,7 +21,7 @@ export interface ToolVersionGap {
 }
 
 function git(repoRoot: string, args: string[]): string {
-  return execFileSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8' }).trim();
+  return execFileSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', windowsHide: true }).trim();
 }
 
 /** `tool.json`'s recorded commit, or undefined: the file is missing/unreadable, or has no `commit` string -- the tool was never promoted. */

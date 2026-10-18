@@ -12,7 +12,7 @@ export function gitBranchDiff(cwd: string): (branch: string) => Promise<string |
       if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(branch)) {
         return resolve(undefined);
       }
-      execFile('git', ['diff', `main...${branch}`, '--'], { cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout) => resolve(err ? undefined : stdout));
+      execFile('git', ['diff', `main...${branch}`, '--'], { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout) => resolve(err ? undefined : stdout));
     });
 }
 

@@ -635,7 +635,7 @@ export class BdBackend implements IssueBackend {
 /** Real runner: spawns bd (via the shell on Windows, where bd is a .cmd shim). Rejects with the execFile error (code, stderr). */
 export const execBd: BdRunner = (args, cwd, stdin, env) =>
   new Promise((resolve, reject) => {
-    const child = execFile('bd', args, { cwd, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: env ? { ...process.env, ...env } : process.env }, (err, stdout, stderr) =>
+    const child = execFile('bd', args, { cwd, maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', windowsHide: true, env: env ? { ...process.env, ...env } : process.env }, (err, stdout, stderr) =>
       err ? reject(Object.assign(err, { stderr, stdout })) : resolve({ stdout }),
     );
     child.stdin?.end(stdin ?? '');

@@ -231,5 +231,5 @@ export class CityStore {
  */
 export const execWsl: WslRunner = (args) =>
   new Promise((resolve, reject) => {
-    execFile('wsl.exe', args, { maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stderr, stdout })) : resolve({ stdout })));
+    execFile('wsl.exe', args, { maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stderr, stdout })) : resolve({ stdout })));
   });
