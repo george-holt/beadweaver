@@ -4,6 +4,7 @@
  * Weekly attention report (bw-vayz.5): manual (/bead) and dispatched beads side by side, per ISO week.
  *
  *   npm run metrics -- <repo>...
+ *   npm run metrics -- --guards <transcript-dir>...   (guard-friction report; see scripts/metrics/guards.js)
  *
  * Reads each repo's store (`bd list --all --json`; `bd comments` only for beads with comment_count > 0),
  * the bw-event comments (docs/design/conventions.md "Event log") and the transcript windows of
@@ -235,13 +236,20 @@ function loadRepo(repo) {
 }
 
 if (require.main === module) {
-  const repos = process.argv.slice(2);
-  if (!repos.length) {
-    console.error('usage: npm run metrics -- <repo>...');
-    process.exit(2);
-  }
-  for (const repo of repos) {
-    console.log(`${path.resolve(repo)}\n${report(loadRepo(repo))}`);
+  const argv = process.argv.slice(2);
+  if (argv.includes('--guards')) {
+    const { guardsReport, parseArgs } = require('./guards.js');
+    const { dirs, home } = parseArgs(argv.filter((a) => a !== '--guards'));
+    console.log(guardsReport(dirs.length ? dirs : [process.cwd()], { home }).text);
+  } else {
+    const repos = argv;
+    if (!repos.length) {
+      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...)');
+      process.exit(2);
+    }
+    for (const repo of repos) {
+      console.log(`${path.resolve(repo)}\n${report(loadRepo(repo))}`);
+    }
   }
 }
 
