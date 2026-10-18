@@ -30,3 +30,7 @@ out/demo/
 
 # Test reporter timings (bw-qhru.3)
 test-results/
+
+# Promo video renders and raw footage (bw-vzhd.1)
+video/out/
+docs/demos/promo/**/recording.mp4

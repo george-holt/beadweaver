@@ -1,0 +1,29 @@
+{
+  "name": "beadweaver-promo-video",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "render:product-1440p": "remotion render src/index.ts ProductCut out/product-1440p.mp4 --width=2560 --height=1440",
+    "render:product-1080p": "remotion render src/index.ts ProductCut out/product-1080p.mp4 --width=1920 --height=1080",
+    "render:product-square": "remotion render src/index.ts ProductCut out/product-square.mp4 --width=1080 --height=1080",
+    "render:hiring-1440p": "remotion render src/index.ts HiringCut out/hiring-1440p.mp4 --width=2560 --height=1440",
+    "render:hiring-1080p": "remotion render src/index.ts HiringCut out/hiring-1080p.mp4 --width=1920 --height=1080",
+    "render:hiring-square": "remotion render src/index.ts HiringCut out/hiring-square.mp4 --width=1080 --height=1080",
+    "render:gif": "remotion render src/index.ts ProductCut out/timelapse.gif --codec=gif --frames=900-1200"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.536",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.536"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "typescript": "5.6.3",
+    "vitest": "2.1.5"
+  }
+}
