@@ -560,6 +560,35 @@ suite('the Dispatch page: pending sling marks the webview state synchronously, b
   });
 });
 
+suite('the dispatcher ledger: no Sessions used/limit chip (bw-hxxz)', () => {
+  const src = (f: string) => fs.readFileSync(path.join(PAGE, f), 'utf8');
+
+  test('LedgerRow renders no "Sessions" label or icon, and takes no `sessions` prop any more', () => {
+    const tsx = src('components.tsx');
+    assert.doesNotMatch(tsx, /<span>Sessions<\/span>/);
+    assert.doesNotMatch(tsx, /codicon-server-process/);
+    assert.doesNotMatch(tsx, /\bsessions\b/, 'no remaining reference to a sessions prop or field');
+  });
+
+  test('the count-chip renders only when there are pools, wrapping every pool entry and nothing else', () => {
+    const tsx = src('components.tsx');
+    const i = tsx.indexOf('class="count-chip"');
+    assert.ok(i > 0, 'found the count-chip element');
+    const guardStart = tsx.lastIndexOf('{pools.length > 0 && (', i);
+    assert.ok(guardStart > 0 && guardStart < i, 'the count-chip is gated on pools.length > 0, so it never renders with no pools');
+  });
+
+  test('index.tsx no longer passes a `sessions` prop to LedgerRow', () => {
+    const tsx = src('index.tsx');
+    assert.doesNotMatch(tsx, /sessions=\{view\.sessions\}/);
+  });
+
+  test('DispatchView carries no `sessions` field: nothing built it to read any more', () => {
+    const model = fs.readFileSync(path.join(ROOT, 'src', 'views', 'dispatchPanelModel.ts'), 'utf8');
+    assert.doesNotMatch(model, /sessions:\s*\{\s*used:\s*number;\s*limit:\s*number\s*\}/);
+  });
+});
+
 suite('Dispatch header lockup (bw-ctkn.3: the small lockup, animated while any session is working)', () => {
   /**
    * Compiles `components.tsx` to an in-memory CommonJS module and loads it, resolving bare imports

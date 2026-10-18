@@ -66,7 +66,7 @@ function App() {
   if (message.type === 'message') {
     return <p class="note">{message.text}</p>;
   }
-  const { stateBar, slots, text, next } = message.view;
+  const { stateBar, text, next } = message.view;
   const sling = () => {
     if (pendingId !== undefined || next === undefined) {
       return; // already slinging #1, or nothing to sling: a repeat click is a no-op (AC3).
@@ -83,13 +83,6 @@ function App() {
         {announcement}
       </div>
       <StateBar segments={stateBar} onPin={() => undefined} onHover={() => undefined} />
-      <div class="sessions" title={`${slots.used} of ${slots.cap} sessions in use`}>
-        <span class="codicon codicon-server-process" aria-hidden="true" />
-        <span>Sessions</span>
-        <b>
-          {slots.used}/{slots.cap}
-        </b>
-      </div>
       <p class="text">{text}</p>
       <div class="buttons">
         <button class={pendingId !== undefined ? 'pending-sling' : ''} aria-disabled={pendingId !== undefined || next === undefined} aria-busy={pendingId !== undefined} onClick={sling}>

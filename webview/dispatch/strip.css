@@ -141,19 +141,6 @@ body {
   --hue: var(--mut);
 }
 
-.sessions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  color: var(--muted);
-}
-
-.sessions b {
-  color: var(--vscode-foreground);
-  font-weight: 600;
-}
-
 .buttons {
   display: flex;
   gap: 6px;

@@ -1,8 +1,8 @@
 /**
  * What the sidebar dispatch strip renders (handoff surface 2.1, bw-reme.4): the panel's own 7-state bar
- * segments and slot cells, the "n/cap sessions · n need you · n ready" line, and the bead the Sling button
- * launches. Built from `buildDispatchView`, so the strip's bar cannot disagree with the panel's. No `vscode`
- * import.
+ * segments and slot cells, the "n running · n need you · n ready" line (bw-hxxz: the session cap itself
+ * shows only in the slot planner, never here), and the bead the Sling button launches. Built from
+ * `buildDispatchView`, so the strip's bar cannot disagree with the panel's. No `vscode` import.
  */
 
 import { DispatchModel } from '../dispatch/model/dispatch';
@@ -27,7 +27,7 @@ export function buildStripView(model: DispatchModel): StripView {
   return {
     stateBar,
     slots,
-    text: `${slots.used}/${slots.cap} sessions · ${need} need you · ${ready} ready`,
+    text: `${slots.used} running · ${need} need you · ${ready} ready`,
     next: model.queue[0],
   };
 }

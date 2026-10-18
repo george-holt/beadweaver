@@ -153,8 +153,9 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     for (const al of segLabels.map((l) => l ?? "")) {
       assert.ok(labels.some((label) => al.endsWith(label)), `segment should name one of ${labels.join(', ')}, got "${al}"`);
     }
-    const sessions = await view.findWebElement(By.css('.ledger .count-chip'));
-    assert.ok(/Sessions\s*\d+\/\d+/.test((await sessions.getText()).replace(/\s+/g, ' ')), `the Sessions n/limit count, got "${await sessions.getText()}"`);
+    // bw-hxxz: the session cap no longer shows in the ledger; with no `beadweaver.pools` configured on bw-demo,
+    // the count-chip itself is absent (it renders only for pool entries beyond the implicit session cap).
+    assert.strictEqual((await view.findWebElements(By.css('.ledger .count-chip'))).length, 0, 'no count-chip with no pools configured');
     const sling = await view.findWebElement(By.css('.ledger .sling'));
     assert.strictEqual((await sling.getText()).replace(/\s/g, ''), 'Sling…');
     for (const gone of ['header.top .bar', 'header.top .strip', 'header.top .slots', '.headline', '.subline', '.legend-chip']) {

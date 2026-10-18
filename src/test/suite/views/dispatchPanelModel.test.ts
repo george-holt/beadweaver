@@ -163,11 +163,6 @@ suite('buildDispatchView: slot strip, held strip, state bar', () => {
     assert.deepStrictEqual(levels, { you: 'act', system: 'glance', queue: 'glance', yours: 'glance', ready: 'ignore', blocked: 'ignore', plan: 'ignore' });
   });
 
-  test('the sessions count is slots used over the cap', () => {
-    const m = model();
-    assert.deepStrictEqual(buildDispatchView(m, undefined).sessions, { used: m.ledger.slotsUsed, limit: 3 });
-  });
-
   test('the pools chip carries the model ledger\'s live pool counts unchanged (bw-hjrn.4)', () => {
     const m = model({ pools: { sessions: 3, gpu: 2 } });
     assert.deepStrictEqual(buildDispatchView(m, undefined).pools, m.ledger.pools);

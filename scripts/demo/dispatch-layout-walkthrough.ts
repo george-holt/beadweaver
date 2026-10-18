@@ -282,7 +282,8 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     check((await pinnedSeg.getAttribute('aria-pressed')) === 'true', `the ${group} segment is pressed`);
     const dimmedSegs = (await cssAll('.ledger .state-bar .seg.dimmed')).length;
     check(dimmedSegs >= 1, 'the other segments dim while the group is pinned', dimmedSegs + ' dimmed');
-    await driver().actions().move({ origin: await css('.ledger .count-chip') }).perform();
+    // bw-hxxz: the count-chip only renders with `beadweaver.pools` configured, so move to the always-present Sling button instead.
+    await driver().actions().move({ origin: await css('.ledger .sling') }).perform();
     await shot('segment-spotlight');
     await hold(2.5);
     const clear = await cssAll('.ledger .clear-spotlight');
@@ -475,7 +476,7 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     await leavePanel();
 
     // 10 -- sidebar strip
-    begin('strip', 'The sidebar strip shows the same bar', 'Open the Beadweaver activity-bar view: its Dispatch strip carries the same 7-state bar (same segments, same counts) as the panel, above the Sessions count and the Sling button.');
+    begin('strip', 'The sidebar strip shows the same bar', 'Open the Beadweaver activity-bar view: its Dispatch strip carries the same 7-state bar (same segments, same counts) as the panel, above the running/need-you/ready line and the Sling button.');
     const panelCounts = await (async () => {
       await enterPanel();
       const c = await Promise.all((await cssAll('.ledger .state-bar .seg')).map((s) => s.getAttribute('aria-label')));

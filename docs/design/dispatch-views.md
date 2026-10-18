@@ -566,7 +566,10 @@ the epic name, id, priority and counts). All geometry is one pure function,
   carries what the pace tick showed, and there is no reserve the dispatcher itself enforces yet — that is
   bw-hjrn.5, the budget rule, which may want reserve shading back once it exists). With no capacity reading
   yet, or before 5% of the period has elapsed (too noisy to extrapolate from), a meter says so in words rather
-  than drawing a bar that implies a reading. Then a **Sessions n/limit** count chip (`DispatchView.sessions`), an icon-only **Go to bead** button
+  than drawing a bar that implies a reading. Then, only when `beadweaver.pools` names any pools beyond the
+  implicit session cap (`DispatchView.pools`, bw-hjrn.4), a **pools** count chip, each pool's own used/size —
+  with no pools configured the chip is absent; the session cap itself shows only in the slot planner's "N free
+  of cap" (`webview/dispatch/planner.tsx`), never here (bw-hxxz). Then an icon-only **Go to bead** button
   (codicon search; accessible name and title "Go to bead (Ctrl+Alt+B)", bw-reme.1) and **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip and the epic-row mini bar reuse the same `StateBar`
   component and bar model (bw-reme.4, bw-reme.5); the capacity meters are the panel's own, not shared with the strip.
@@ -576,9 +579,10 @@ the epic name, id, priority and counts). All geometry is one pure function,
   with the panel's ledger row; its own `ResizeObserver` decides label-vs-icon-only the same way
   (`stateBarLabelsFit`). The strip has no canvas to spotlight a group on, so its segments are plain buttons with
   no-op pin/hover (`onPin`/`onHover` do nothing) rather than real affordances. The text line below it reads
-  `"n/cap sessions · n need you · n ready"`, pulling the two counts straight from the bar's `you` and `ready`
+  `"n running · n need you · n ready"`, pulling the two counts straight from the bar's `you` and `ready`
   groups rather than the old held/eligible sums (so the strip's wording matches the panel's state-bar group
-  names, not its own). Sessions n/cap, Sling #1 and Open are unchanged.
+  names, not its own); it carries no session-cap value (bw-hxxz) — the cap shows only in the slot planner.
+  Sling #1 and Open are unchanged.
 - **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
 - **Edges** (bw-vczt.5, `routeEdge` in `src/views/dispatchEdges.ts`, pure) run from the blocker's right edge, mid-height, to

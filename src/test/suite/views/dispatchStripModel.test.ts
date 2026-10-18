@@ -18,13 +18,14 @@ suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state
     assert.deepStrictEqual(strip.slots, panel.slots);
   });
 
-  test('the text line is "n/cap sessions · n need you · n ready", using the bar’s own group counts', () => {
+  test('the text line is "n running · n need you · n ready", with no cap value (bw-hxxz)', () => {
     const m = model();
     const { stateBar, slots } = buildDispatchView(m, undefined);
     const strip = buildStripView(m);
     const need = stateBar.find((s) => s.group === 'you')!.count;
     const ready = stateBar.find((s) => s.group === 'ready')!.count;
-    assert.strictEqual(strip.text, `${slots.used}/${slots.cap} sessions · ${need} need you · ${ready} ready`);
+    assert.strictEqual(strip.text, `${slots.used} running · ${need} need you · ${ready} ready`);
+    assert.ok(!strip.text.includes('/cap') && !strip.text.includes(`/${slots.cap}`), 'no cap value in the strip text');
   });
 
   test('the Sling button names the top-ranked bead, the one slingNext launches', () => {
@@ -37,7 +38,16 @@ suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state
     const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);
     const strip = buildStripView(empty);
     assert.strictEqual(strip.next, undefined);
-    assert.strictEqual(strip.text, '0/3 sessions · 0 need you · 0 ready');
+    assert.strictEqual(strip.text, '0 running · 0 need you · 0 ready');
+  });
+});
+
+suite('the sidebar strip: no session-cap readout (bw-hxxz)', () => {
+  test('strip.tsx renders no "sessions" row or class', () => {
+    const file = path.resolve(__dirname, '..', '..', '..', '..', 'webview', 'dispatch', 'strip.tsx');
+    const text = fs.readFileSync(file, 'utf8');
+    assert.ok(!/class="sessions"/.test(text), 'strip.tsx still renders a sessions row');
+    assert.ok(!/codicon-server-process/.test(text), 'strip.tsx still renders the sessions icon');
   });
 });
 

@@ -1623,14 +1623,15 @@ main.graph {
   font-size: 14px;
 }
 
-/* Extra `beadweaver.pools` entries beyond Sessions in the pools chip (bw-hjrn.4), e.g. "Sessions 4/30, gpu 1/1". */
+/* `beadweaver.pools` entries in the pools chip (bw-hjrn.4), e.g. "gpu 1/1, db 0/2". The session cap itself
+   shows only in the slot planner, never here (bw-hxxz). */
 .count-chip .pool-count {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.count-chip .pool-count::before {
+.count-chip .pool-count:not(:first-child)::before {
   content: ',';
   opacity: 0.6;
 }

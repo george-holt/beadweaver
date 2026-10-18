@@ -328,8 +328,6 @@ export interface DispatchView {
   held: HeldCell[];
   /** rev-4 §2 ledger row: the seven state-bar segments, each drawn at its attention level. */
   stateBar: StateBarSegment[];
-  /** The Sessions n/limit count chip (and the sidebar strip's count). */
-  sessions: { used: number; limit: number };
   /** The ledger row's two capacity mini-meters, window then week (bw-hjrn.2, rev-4 §6 UI). */
   capacityMeters: MiniMeter[];
   /** The ledger row's pools chip beyond Sessions (bw-hjrn.4, rule 4): `model.ledger.pools`, unchanged. Empty when no extra pool is configured. */
@@ -627,7 +625,6 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     slots: { cap: ledger.cap, used: ledger.slotsUsed, free: idle, cells },
     held,
     stateBar: STATE_BAR_GROUPS.map((c) => ({ ...c, count: model.items.filter((i) => i.group === c.group).length })),
-    sessions: { used: ledger.slotsUsed, limit: ledger.cap },
     capacityMeters: buildCapacityMeters(model.capacity, now),
     pools: ledger.pools,
     epics,
