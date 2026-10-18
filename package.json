@@ -1077,6 +1077,7 @@
     "demo:beads-ui": "npm run compile && npm run compile:tests && node scripts/demo/run-beads-ui-demo.js",
     "demo:review": "npm run compile && npm run compile:tests && node scripts/demo/run-review-demo.js",
     "demo:merge-cleanup": "npm run compile && npm run compile:tests && node scripts/demo/run-merge-cleanup-demo.js",
+    "demo:sling-preview": "npm run compile && npm run compile:tests && node scripts/demo/run-sling-preview-demo.js",
     "demo:decision": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-demo.js",
     "demo:reliability": "npm run compile && npm run compile:demo && node scripts/demo/run-reliability-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",
