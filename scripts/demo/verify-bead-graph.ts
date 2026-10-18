@@ -144,7 +144,9 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
 
   test('the ledger row replaces the bar, slot strip and held strip: one 7-state bar, a Sessions count and Sling... (bw-reme.3)', async function () {
     await screenshot('01-all-epics-canvas');
-    const segs = await view.findWebElements(By.css('.state-bar .seg'));
+    // Scoped to the ledger's own bar: `.state-bar .seg` alone also matches every epic row's mini bar
+    // (bw-reme.5), which draws the same seven groups again and inflates the segment-count sum below.
+    const segs = await view.findWebElements(By.css('.ledger .state-bar .seg'));
     // aria-label, not getText: the word moves to mouseover (hidden text) whenever the bar has no room for it.
     const segLabels = await Promise.all(segs.map((c) => c.getAttribute('aria-label')));
     const labels = ['Needs you', 'System working', 'Queued', 'Yours', 'Ready', 'Blocked', 'Needs planning'];
@@ -169,7 +171,8 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
 
   test('the canvas reaches at least the epic list bottom, so no gap above the rule (bw-msjk); it grows past it with the graph (bw-gptn)', async function () {
     const vp = await rectOf(await view.findWebElement(By.css('.tree-viewport')));
-    const ls = await rectOf(await view.findWebElement(By.css('ul.epic-list')));
+    // The epic list became a <div> (grouped by priority band, bw-reme.6), no longer a <ul>.
+    const ls = await rectOf(await view.findWebElement(By.css('.epic-list')));
     console.log('  viewport', JSON.stringify(vp), 'epic list', JSON.stringify(ls));
     await screenshot('msjk-aligned');
     const gap = vp.y + vp.height - (ls.y + ls.height);
@@ -437,7 +440,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.strictEqual(await dimCount(), total - lit, 'the pinned spotlight is back when the hover ends');
 
     // An epic row combines with the state (AND).
-    await (await view.findWebElement(By.xpath(`.//ul[@class='epic-list']//button[contains(@class,'epic ') and contains(., '${EPIC_ID}')]`))).click();
+    await (await view.findWebElement(By.xpath(`.//*[@class='epic-list']//button[contains(@class,'epic ') and contains(., '${EPIC_ID}')]`))).click();
     await sleep(SETTLE);
     await screenshot('vczt6-02-spotlight-epic-and-ready');
     const both = (await view.findWebElements(By.css('.card:not(.dim)'))).length;
@@ -459,9 +462,9 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.strictEqual(await dimCount(), 0, 'a second click unpins');
 
     // Epic rows carry the mini 7-state bar on their second line (bw-reme.5), not the four counts.
-    const mini = await view.findWebElements(By.css('ul.epic-list .epic-row .state-bar.mini'));
+    const mini = await view.findWebElements(By.css('.epic-list .epic-row .state-bar.mini'));
     assert.ok(mini.length > 0, 'each epic row has a mini state bar');
-    assert.strictEqual((await view.findWebElements(By.css('ul.epic-list .epic-row .counts'))).length, 0, 'and the old counts line is gone');
+    assert.strictEqual((await view.findWebElements(By.css('.epic-list .epic-row .counts'))).length, 0, 'and the old counts line is gone');
 
     // The selection path is drawn over the default edges, in the foreground colour at 2px.
     const blocked = await view.findWebElement(By.css('.card.grp-blocked'));
@@ -482,10 +485,11 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     console.log('  selection path edges:', order.path, 'stroke', pathColour);
   });
 
-  test('no inspector column: two grid columns, the centre takes the width the inspector had (bw-pqcq)', async function () {
+  test('no inspector column: two grid columns and a splitter track between them (bw-reme.2), the centre takes the width the inspector had (bw-pqcq)', async function () {
     const cols = await view.findWebElement(By.css('.cols'));
     const tracks = await cols.getCssValue('grid-template-columns');
-    assert.strictEqual(tracks.trim().split(/\s+/).length, 2, `two tracks, got "${tracks}"`);
+    // Epic list, 1px splitter (bw-reme.2), centre: three tracks, not the two from before the splitter existed.
+    assert.strictEqual(tracks.trim().split(/\s+/).length, 3, `three tracks, got "${tracks}"`);
     assert.strictEqual((await view.findWebElements(By.css('aside.column'))).length, 0, 'no inspector aside');
     const c = await rectOf(cols);
     const centre = await rectOf(await view.findWebElement(By.css('.centre')));
