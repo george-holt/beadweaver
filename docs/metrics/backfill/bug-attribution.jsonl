@@ -1,0 +1,148 @@
+{"bug":"bw-ndws","caused_by":"bw-qsvx","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-uczr.4, bw-uczr.7, bw-fvas, bw-qsvx], no causal language; chose the first that had already landed"}
+{"bug":"bw-nagq","caused_by":"bw-fvas","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-jeuj","caused_by":"bw-hjrn.1","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-yfkk","caused_by":"bw-hjrn.1","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-hjrn.1, bw-rdcs.12], no causal language; chose the first that had already landed"}
+{"bug":"bw-rdcs.15","caused_by":"bw-rdcs.2","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-rdcs.12, bw-rdcs.2, bw-napf, bw-akka, bw-rdcs.7], no causal language; chose the first that had already landed"}
+{"bug":"bw-rdcs.14","caused_by":"bw-rdcs.12","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-eekz","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-vwgq.1","caused_by":"bw-buqh","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-hxca, bw-buqh, bw-hvjk, bw-ndws], no causal language; chose the first that had already landed"}
+{"bug":"bw-yjqx","caused_by":"bw-uczr.5","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-tugd","caused_by":"bw-ctkn.5","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-ctkn.5, bw-ctkn.7], no causal language; chose the first that had already landed"}
+{"bug":"bw-hxca","caused_by":"bw-buqh","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-buqh, bw-ndws], no causal language; chose the first that had already landed"}
+{"bug":"bw-tmhq","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-kunh","caused_by":"bw-cwgn","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-qsvx","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-upxw","caused_by":"bw-hjrn.4","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-hjrn.4, bw-dath], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-dath","caused_by":"bw-bsks","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-bsks, bw-efpv, bw-smgf, bw-yzwf.8, bw-hjrn.4, bw-upxw, bw-vdcy], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-aszm","caused_by":"bw-hjrn.1","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-auda.1, bw-hjrn.1, bw-jeuj], no causal language; chose the first that had already landed"}
+{"bug":"bw-ayun","caused_by":"bw-rdcs.11","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-rdcs.11, bw-fgum], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-ajmk","caused_by":"bw-rdcs.19","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-rdcs.19, bw-ooj, bw-dvjz, bw-ezvg, bw-acng], no causal language; chose the first that had already landed"}
+{"bug":"bw-gevr","caused_by":"bw-rdcs.11","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-rdcs.11, bw-rdcs], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-favj","caused_by":"bw-rdcs.2","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-rdcs.2, bw-zfkb.2, bw-rcxh.5], no causal language; chose the first that had already landed"}
+{"bug":"bw-xwcv","caused_by":"bw-tvqe.6","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-tvqe.9, bw-tvqe.6], no causal language; chose the first that had already landed"}
+{"bug":"bw-kyqc","caused_by":"bw-exbx","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-reme, bw-exbx, bw-reme.5, bw-reme.4, bw-reme.7], no causal language; chose the first that had already landed"}
+{"bug":"bw-vdcy","caused_by":"bw-tvqe.3","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-fajz","caused_by":"bw-tvqe.1","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-tvqe.1, bw-tvqe.2, bw-pmty, bw-fuzw], no causal language; chose the first that had already landed"}
+{"bug":"bw-rcxh.11","caused_by":"bw-tsvv","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-xxru","caused_by":"bw-hfhc","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-hfhc, bw-qbea, bw-tsvv, bw-bqxx, bw-vsnu, bw-ucdc, bw-setq, bw-vfgr, bw-hjrn.1], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-pnpy","caused_by":"bw-ncrj","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-ncrj, bw-setq, bw-zfkb.1, bw-zfkb.3, bw-rcxh.4, bw-wcph, bw-tvqe.5], no causal language; chose the first that had already landed"}
+{"bug":"bw-uxwc","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-phxb.10","caused_by":"bw-pnct","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-phxb.5, bw-pnct], no causal language; chose the first that had already landed"}
+{"bug":"bw-rzuv.6","caused_by":"bw-zfsz","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-zfsz, bw-rzuv.2], no causal language; chose the first that had already landed"}
+{"bug":"bw-zsxb","caused_by":"bw-phxb.2","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-avqu","caused_by":"bw-zfsz","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-awzr","caused_by":"bw-rdcs.16","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-qjxw.1, bw-rdcs.16], no causal language; chose the first that had already landed"}
+{"bug":"bw-hkcn","caused_by":"bw-qjxw.1","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-wnss","caused_by":"bw-jxcp","confidence":"high","found_after_landing":true,"reason":"single candidate, causal language nearby"}
+{"bug":"bw-urfw","caused_by":"bw-rdcs.15","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-rdcs.15, bw-pnct, bw-napf, bw-rdcs.18, bw-vczt.2], no causal language; chose the first that had already landed"}
+{"bug":"bw-rdcs.16","caused_by":"bw-rdcs.12","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-vpwn","caused_by":"bw-jxcp","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-wcap","caused_by":"bw-bhmc.8","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-bhmc.8, bw-bhmc.11], no causal language; chose the first that had already landed"}
+{"bug":"bw-mxyp","caused_by":"bw-zywh.4","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-zywh.4, bw-rfyv], no causal language; chose the first that had already landed"}
+{"bug":"bw-nwcg","caused_by":"bw-zywh.3","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-zywh.3, bw-zywh], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-kpfc","caused_by":"bw-zywh.1","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-anju","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-eras","caused_by":"bw-vzhd.3","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-vzhd, bw-vzhd.3, bw-vzhd.11, bw-vayz.1], no causal language; chose the first that had already landed"}
+{"bug":"bw-etzv","caused_by":"bw-zttx","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-zttx, bw-hubz, bw-jmqz.7, bw-jmqz], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-fzbt","caused_by":"bw-rdcs.5","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-vwgq.1, bw-rdcs.5], no causal language; chose the first that had already landed"}
+{"bug":"bw-btfj","caused_by":"bw-jmqz.5","confidence":"high","found_after_landing":true,"reason":"single candidate, causal language nearby"}
+{"bug":"bw-vwgq.4","caused_by":"bw-xxru","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-ggse","caused_by":"bw-krsy","confidence":"high","found_after_landing":true,"reason":"single candidate, causal language nearby"}
+{"bug":"bw-qmhd","caused_by":"bw-ctkn","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-ctkn, bw-vzgs], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-rqxu","caused_by":"bw-cwgn","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-exma","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-majd","caused_by":"bw-tbxz","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-ermd, bw-tbxz], no causal language; chose the first that had already landed"}
+{"bug":"bw-mrta","caused_by":"bw-fxdj","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-buqh","caused_by":"bw-hs8.16","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-hs8.16, bw-yzwf, bw-yzwf.9], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-vbmx","caused_by":"bw-sjse","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-cwcq","caused_by":"bw-wxbb","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-wxbb, bw-rzhr], no causal language; chose the first that had already landed"}
+{"bug":"bw-tbvr","caused_by":"bw-evtx","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-evtx, bw-dtsm, bw-yzwf.2, bw-bbmc], no causal language; chose the first that had already landed"}
+{"bug":"bw-fdpq","caused_by":"bw-dtsm","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-kqwm","caused_by":"bw-uegt","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-seub, bw-uegt], no causal language; chose the first that had already landed"}
+{"bug":"bw-jdag","caused_by":"bw-dath","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-dath, bw-hete, bw-hs8.7], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-uegt","caused_by":"bw-seub","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-seub, bw-mzcx, bw-akcd], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-xuhh","caused_by":"bw-ayun","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-seub","caused_by":"bw-rdcs.19","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-mzcx, bw-rdcs.19, bw-vsnu, bw-usvg], no causal language; chose the first that had already landed"}
+{"bug":"bw-etns","caused_by":"bw-jeuj","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-mzcx","caused_by":"bw-kpdn","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-kpdn, bw-yrka], no causal language; chose the first that had already landed"}
+{"bug":"bw-bafz","caused_by":"bw-rdcs.12","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-kpdn","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-auda.1","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-mkhm","caused_by":"bw-1wr.2","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-1wr.2, bw-1wr.6, bw-bhmc.12, bw-wcph, bw-ajmk], no causal language; chose the first that had already landed"}
+{"bug":"bw-jvwf","caused_by":"bw-vsnu","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-yyag","caused_by":"bw-rcxh.5","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-rcxh.5, bw-yzwf.5], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-wnbc","caused_by":"bw-reme.1","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-reme.7, bw-reme, bw-reme.1], no causal language; chose the first that had already landed"}
+{"bug":"bw-vkca","caused_by":"bw-rdcs.20","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-qhru.7, bw-rdcs.20], no causal language; chose the first that had already landed"}
+{"bug":"bw-hkwv","caused_by":"bw-rdcs.20","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-rssg","caused_by":"bw-ywxu","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-ywxu, bw-kbgz], no causal language; chose the first that had already landed"}
+{"bug":"bw-qyfp","caused_by":"bw-bqxx","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-bqxx, bw-vayz.3], no causal language; chose the first that had already landed"}
+{"bug":"bw-krsy","caused_by":"bw-rdcs.12","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-snxn","caused_by":"bw-qhru.2","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-skdg","caused_by":"bw-xxru","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-xxru, bw-favj], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-cbtx","caused_by":"bw-pmty","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-pmty, bw-nekn, bw-kahf], no causal language; chose the first that had already landed"}
+{"bug":"bw-ezvg","caused_by":"bw-dwhr","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-dwhr, bw-cuzr, bw-mjxz, bw-zfkb.6, bw-hjrn.3, bw-vczt.10, bw-vafr], no causal language; chose the first that had already landed"}
+{"bug":"bw-vsnu","caused_by":"bw-uupd","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-mjxz","caused_by":"bw-rdcs.9","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-rdcs.9, bw-kbgz], no causal language; chose the first that had already landed"}
+{"bug":"bw-setq","caused_by":"bw-zfkb.1","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-zfkb.1, bw-zfkb.3], no causal language; chose the first that had already landed"}
+{"bug":"bw-wdcn","caused_by":"bw-qygp.2","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-qygp.2, bw-qygp], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-kvpa","caused_by":"bw-wxxb","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-gptn, bw-wxxb], no causal language; chose the first that had already landed"}
+{"bug":"bw-kbgz","caused_by":"bw-vczt.6","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-pmty","caused_by":"bw-qygp","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-hvct","caused_by":"bw-hahj","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-hahj, bw-qygp, bw-rdef, bw-pwkn, bw-qygp.2, bw-evtx, bw-rcxh.4], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-qygp.3","caused_by":"bw-dejk","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-mmvr","caused_by":"bw-bhmc.13","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-hahj, bw-bhmc.13, bw-qygp, bw-qntb, bw-qygp.3, bw-rdcs.18, bw-aakp], no causal language; chose the first that had already landed"}
+{"bug":"bw-dejk","caused_by":"bw-vkwn","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-qygp, bw-qygp.3, bw-vkwn, bw-zfsz, bw-svkc, bw-ymry, bw-pcvv, bw-rzjr, bw-qgqy, bw-zfkb, bw-zfkb.1, bw-srhs, bw-zfkb.5, bw-hjrn.1], no causal language; chose the first that had already landed"}
+{"bug":"bw-qwbh","caused_by":"bw-rdcs.8","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-jhqc, bw-rdcs.8, bw-rdef], no causal language; chose the first that had already landed"}
+{"bug":"bw-zfsz","caused_by":"bw-urfw","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-rzuv.2, bw-urfw, bw-pwkn, bw-phxb.4], no causal language; chose the first that had already landed"}
+{"bug":"bw-avdy","caused_by":"bw-gjbv","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-gjbv, bw-rzuv.1, bw-pnct, bw-phxb.4], no causal language; chose the first that had already landed"}
+{"bug":"bw-jnxr","caused_by":"bw-gjbv","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-gjbv, bw-rzuv, bw-pnct], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-tsjs","caused_by":"bw-gjbv","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-gjbv, bw-rdcs.15], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-rdcs.18","caused_by":"bw-rdcs.2","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-rdcs.12, bw-rdcs.2, bw-qygp, bw-hahj], no causal language; chose the first that had already landed"}
+{"bug":"bw-rdcs.17","caused_by":"bw-rdcs.12","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-wxxb","caused_by":"bw-rdcs.5","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-rdcs, bw-rdcs.5, bw-rdcs.10, bw-rdcs.1, bw-rdcs.4, bw-rdcs.16, bw-rdcs.17], no causal language; chose the first that had already landed"}
+{"bug":"bw-dkrz","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-ncrj","caused_by":"bw-rdcs.1","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-rdcs, bw-rdcs.1, bw-akka, bw-rcxh, bw-rcxh.1], no causal language; chose the first that had already landed"}
+{"bug":"bw-mgcq","caused_by":"bw-akka","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-gtnn","caused_by":"bw-zywh.5","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-vech","caused_by":"bw-bhmc.8","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-bhmc.8, bw-bhmc.9], no causal language; chose the first that had already landed"}
+{"bug":"bw-tcev","caused_by":"bw-bjxn","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-bjxn, bw-bhmc.8], no causal language; chose the first that had already landed"}
+{"bug":"bw-ekcg","caused_by":"bw-1vx.4","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-6b0","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-fxl","caused_by":"bw-wurv","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-zsrb","caused_by":"bw-vzhd.2","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-vzhd.2, bw-vzhd.3, bw-vzhd.5, bw-vzhd.4], no causal language; chose the first that had already landed"}
+{"bug":"bw-nfvq","caused_by":"bw-vzgs.3","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-deqa","caused_by":"bw-reme.10","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-ermd, bw-reme.10], no causal language; chose the first that had already landed"}
+{"bug":"bw-dwhu","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-gqts","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-jdjp","caused_by":"bw-qhru.7","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-jyfg, bw-qhru.7], no causal language; chose the first that had already landed"}
+{"bug":"bw-vkvf","caused_by":"bw-favj","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-suxd.1","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-hkwm","caused_by":"bw-reme.10","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-jkgc","caused_by":"bw-zssc","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-zssc, bw-wnbc], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-eybk","caused_by":"bw-zfsz","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-zssc, bw-zfsz], no causal language; chose the first that had already landed"}
+{"bug":"bw-sfku","caused_by":"bw-exbx","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-exbx, bw-rdcs.20], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-khpz","caused_by":"bw-qbea","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-qhru.7, bw-qbea], no causal language; chose the first that had already landed"}
+{"bug":"bw-cwgn","caused_by":"bw-qbea","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-qhru.7, bw-qbea], no causal language; chose the first that had already landed"}
+{"bug":"bw-arcu","caused_by":"bw-qhru.7","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-tcee","caused_by":"bw-rcxh.9","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-gdjt","caused_by":"bw-rdcs.20","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-gduy","caused_by":"bw-rcxh.11","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-gdkz","caused_by":"bw-qhru.2","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-jyfg","caused_by":"bw-qhru.1","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-qhru.1, bw-qhru.7], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-pmxd","caused_by":"bw-evtx","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-uupd, bw-evtx], no causal language; chose the first that had already landed"}
+{"bug":"bw-efpv","caused_by":"bw-zfkb.2","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-hfhc","caused_by":"bw-hahj","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-hahj, bw-aakp], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-bbmc","caused_by":"bw-pztf","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-pztf, bw-rcxh.4], no causal language; chose the first that had already landed"}
+{"bug":"bw-srhs","caused_by":"bw-jnxr","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-jnxr, bw-zfkb.5], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-phxb.6","caused_by":"bw-phxb.9","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-phxb.9, bw-phxb.5], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-ewts","caused_by":"bw-yvkc","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-yvkc, bw-udye, bw-rzhr], no causal language; chose the first that had already landed"}
+{"bug":"bw-aakp","caused_by":"bw-qjxw.3","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-qjxw.3, bw-qygp, bw-hahj, bw-hfhc], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-buck","caused_by":"bw-rdcs.2","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-gjbv, bw-rdcs.2], no causal language; chose the first that had already landed"}
+{"bug":"bw-rzhr","caused_by":"bw-ftxd","confidence":"low","found_after_landing":true,"reason":"multiple candidates [bw-ftxd, bw-rcxh, bw-rcxh.1], no causal language; chose the first that had already landed"}
+{"bug":"bw-azay","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-fnjd","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-quyd","caused_by":"bw-mewp","confidence":"medium","found_after_landing":true,"reason":"single candidate, no causal language"}
+{"bug":"bw-tmsb","caused_by":"bw-yvkd","confidence":"medium","found_after_landing":false,"reason":"single candidate, no causal language"}
+{"bug":"bw-6wh","caused_by":null,"confidence":"none","found_after_landing":null,"reason":"no bead referenced in the bug text"}
+{"bug":"bw-x97","caused_by":"bw-rcxh","confidence":"low","found_after_landing":false,"reason":"multiple candidates [bw-rcxh, bw-rcxh.1], none landed before this bug and none with causal language; chose the first mentioned"}
+{"bug":"bw-ugmk","caused_by":"bw-fxl","confidence":"high","found_after_landing":true,"reason":"single candidate, causal language nearby"}
