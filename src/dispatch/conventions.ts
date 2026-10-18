@@ -212,6 +212,15 @@ export function unapprovedReviewCriteria(required: readonly number[], raw: unkno
  */
 export const META_REVIEW_REJECTION = 'review_rejection';
 
+/**
+ * metadata keys holding the human's experience rating of a merge (bw-gmcr): `dx_rating` a 1-5
+ * integer (as a string), `dx_note` free text, both written by `DispatchActions.merge` only when
+ * the decision screen's Merge button carried a rating; skipping it writes neither. Optional on
+ * every merge -- absent on a bead merged before this existed, or whenever the human skipped it.
+ */
+export const META_DX_RATING = 'dx_rating';
+export const META_DX_NOTE = 'dx_note';
+
 /** metadata key holding the sling record: when a launch happened, and its rank and score breakdown. */
 export const META_SLING = 'dispatch_sling';
 

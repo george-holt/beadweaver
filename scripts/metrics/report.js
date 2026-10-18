@@ -30,6 +30,10 @@
  * Manual touches = human turns inside the window plus those since the previous window closed (or session
  * start) before the claim. Zero-turn = share of windows with no human turn in or before them. Besides the
  * weekly table, "by path" sums all weeks and "dispatched beads" lists every dispatched bead by id.
+ *
+ * bw-gmcr addition: "experience rating" prints, per ISO week of close, the `dx_rating` distribution and
+ * `dx_note` text of every bead that actually landed through the merge queue (carries `merged_commit`); a
+ * merge with no rating counts as a gap rather than being dropped. See `ratingReport`.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -49,6 +53,7 @@ const NO_DATA = 'no data';
 const COLUMNS = ['week', 'path', 'landed', 'touches/bead', 'unprompted', 'stuck', 'releases', 'attempts/bead', 'land rate', 'verify fails', 'h to ready', 'h to closed', 'denials/bead', 'stalls/bead', 'zero-turn', 'cost/bead'];
 const PATH_COLUMNS = ['path', 'landed', 'attempts/bead', 'stalls/bead', 'denials/bead', 'zero-turn', 'touches/bead', 'reset causes'];
 const BEAD_COLUMNS = ['bead', 'landed', 'attempts', 'retries', 'releases', 'stalls', 'denials', 'human turns'];
+const RATING_COLUMNS = ['week', 'merges', 'rated', 'avg', '1', '2', '3', '4', '5', 'unrated'];
 
 /** Bucket of a failure_reason (free text, never printed): what kind of reset it records. */
 function causeOf(reason) {
@@ -269,6 +274,51 @@ function latestAlertMetrics(data) {
   return alertMetricsFor(summarise(...latest.split('\t'), groups.get(latest)));
 }
 
+/**
+ * Experience rating (bw-gmcr): per ISO week of close, every bead carrying `merged_commit` (so only
+ * an actual merge-queue landing counts, not a close by any other path) groups its `dx_rating`
+ * (1-5, optional) into a distribution, with its own `dx_note` (optional free text, printed as-is --
+ * unlike the rest of this report, the note is written by the human for this report to show, not
+ * transcript or bead-description text) listed underneath. A merge with no `dx_rating` is counted as
+ * `unrated`, a data gap rather than a dropped sample (docs/design/delivery-metrics.md "Honesty layer").
+ */
+function ratingWeeks(beads) {
+  const weeks = new Map();
+  for (const b of beads) {
+    const meta = b.metadata || {};
+    if (b.status !== 'closed' || !b.closed_at || !meta.merged_commit) continue;
+    const week = isoWeek(b.closed_at);
+    const entry = weeks.get(week) || { merges: 0, counts: [0, 0, 0, 0, 0], notes: [] };
+    entry.merges += 1;
+    const rating = Number(meta.dx_rating);
+    if (Number.isInteger(rating) && rating >= 1 && rating <= 5) entry.counts[rating - 1] += 1;
+    const note = typeof meta.dx_note === 'string' ? meta.dx_note.trim() : '';
+    if (note) entry.notes.push(`${b.id}: ${note}`);
+    weeks.set(week, entry);
+  }
+  return weeks;
+}
+
+function ratingReport(beads) {
+  const weeks = ratingWeeks(beads);
+  if (!weeks.size) return 'experience rating\nno merges\n';
+  const weekKeys = [...weeks.keys()].sort();
+  const rows = weekKeys.map((week) => {
+    const { merges, counts } = weeks.get(week);
+    const rated = sum(counts);
+    const avg = rated ? (sum(counts.map((c, i) => c * (i + 1))) / rated).toFixed(1) : NO_DATA;
+    const r = { week, merges: String(merges), rated: String(rated), avg, unrated: String(merges - rated) };
+    counts.forEach((c, i) => (r[String(i + 1)] = String(c)));
+    return r;
+  });
+  const gaps = weekKeys.filter((week) => weeks.get(week).merges > sum(weeks.get(week).counts)).map((week) => {
+    const { merges, counts } = weeks.get(week);
+    return `  gap: ${merges - sum(counts)} of ${merges} merge(s) in ${week} have no rating`;
+  });
+  const notes = weekKeys.flatMap((week) => weeks.get(week).notes.map((n) => `  ${week} ${n}`));
+  return ['experience rating', render(RATING_COLUMNS, rows), ...gaps, 'notes', notes.length ? notes.join('\n') : '  (none)'].join('\n') + '\n';
+}
+
 /** The table for one repo: {beads: bd list rows, comments: {id: [comment text]}, windows: transcript windows}. */
 function report(data) {
   const groups = weeklyGroups(data);
@@ -291,6 +341,7 @@ function report(data) {
     render(PATH_COLUMNS, byPath),
     'dispatched beads',
     render(BEAD_COLUMNS, perBead),
+    ratingReport(data.beads),
   ].join('\n');
 }
 
@@ -393,4 +444,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { report, parseEvent, isoWeek, frameRowsFor, aiFrameRows, alertMetricsFor, latestAlertMetrics };
+module.exports = { report, parseEvent, isoWeek, frameRowsFor, aiFrameRows, alertMetricsFor, latestAlertMetrics, ratingReport };

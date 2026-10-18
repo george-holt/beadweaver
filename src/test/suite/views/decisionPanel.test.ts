@@ -41,8 +41,8 @@ function fakeActions(): DecisionActions & { calls: string[] } {
   const calls: string[] = [];
   return {
     calls,
-    async merge(id): Promise<MergeResult> {
-      calls.push(`merge ${id}`);
+    async merge(id, opts): Promise<MergeResult> {
+      calls.push(opts?.rating !== undefined ? `merge ${id} rating=${opts.rating} note=${JSON.stringify(opts.note)}` : `merge ${id}`);
       return { queued: true };
     },
     async reject(id, reason): Promise<RejectResult> {
@@ -114,6 +114,9 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.ok(html.includes('id="btn-reject"'), 'Reject offered');
     assert.ok(html.includes('id="btn-defer"'), 'Accept and defer offered');
     assert.ok(!html.includes('id="btn-retry"'), 'no Failed-state actions');
+    assert.ok(html.includes('name="dx-rating" value="1"'), 'rating control offered');
+    assert.ok(html.includes('name="dx-rating" value="5"'), 'rating goes up to 5');
+    assert.ok(html.includes('id="dx-note"'), 'note field offered');
   });
 
   test('a Failed bead renders the failed check with its detail, offers Retry, Send back, Take over and Set aside, and offers no Merge action', async () => {
@@ -152,6 +155,22 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     await p2.handleMessage({ type: 'merge' });
     assert.deepStrictEqual(actions2.calls, []);
     assert.ok(r2.some((r) => /did not confirm/.test(r)));
+  });
+
+  test('Merge with a rating and note writes them through to DispatchActions.merge; Merge without one sends neither', async () => {
+    const actions = fakeActions();
+    const { panel, reports } = open(issue('bw-m', READY), actions);
+    await sleep(80);
+    await panel.handleMessage({ type: 'merge', rating: 5, note: 'smooth merge' });
+    assert.deepStrictEqual(actions.calls, ['merge bw-m rating=5 note="smooth merge"']);
+    assert.ok(reports.some((r) => r.includes('queued')));
+
+    const actions2 = fakeActions();
+    const { panel: p2, reports: r2 } = open(issue('bw-m2', READY), actions2);
+    await sleep(80);
+    await p2.handleMessage({ type: 'merge' });
+    assert.deepStrictEqual(actions2.calls, ['merge bw-m2']);
+    assert.ok(r2.some((r) => r.includes('queued')));
   });
 
   test('Reject posts the reason to DispatchActions.reject', async () => {

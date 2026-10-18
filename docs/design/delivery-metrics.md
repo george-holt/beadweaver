@@ -167,7 +167,28 @@ yet (still open) has no time-to-restore value — it is in progress, not zero an
 
 ## Experience rating (bw-gmcr)
 
-*(not yet landed on this branch)*
+A 1-5 rating and a free-text note, asked on the decision screen's *Merge* button
+([src/views/decisionHtml.ts](../../src/views/decisionHtml.ts),
+[src/views/decisionPanel.ts](../../src/views/decisionPanel.ts)) — the same screen for a manual
+`/bead` session (reached via Submit) and a dispatched one, so the signal is not biased toward
+either path. Picking a rating is one click (a row of five radio buttons, not a dropdown) and is
+never required: leaving it blank merges exactly as before. `DispatchActions.merge`
+([src/dispatch/actions.ts](../../src/dispatch/actions.ts)) writes metadata `dx_rating` (the
+chosen 1-5 integer, as a string) and `dx_note` (the note, trimmed) only when a rating was given,
+and reads `dx_rating` back before queuing the merge; skipping the rating writes neither key. A
+bead merged before this existed, or whose human skipped the rating, carries neither.
+
+`npm run metrics` ([scripts/metrics/report.js](../../scripts/metrics/report.js) `ratingReport`)
+prints an "experience rating" section: per ISO week of `closed_at`, every bead that actually
+landed through the merge queue (carries `merged_commit` — a close by any other path never asked
+for a rating, so it is excluded rather than silently counted as unrated) groups into a 1-5
+distribution with its average, and each bead's own `dx_note` is listed underneath, by id, as-is —
+unlike the rest of this report, the note is written by the human for this report to show, not
+transcript or bead-description text. A merge with no `dx_rating` counts as **unrated**, printed as
+a gap line rather than being dropped from the sample (the same Honesty-layer principle as the
+"Honesty layer" section above, though this section does not yet render through
+[frame.js](../../scripts/metrics/frame.js): a distribution, not a single value with a
+speed/quality counterpart, doesn't fit that row shape).
 
 ## Thresholds and breaches (bw-bfgh)
 

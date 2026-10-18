@@ -4,6 +4,10 @@
  * the Needs You tree row, through the registered commands (`beadweaver.mergeReviewBead`,
  * `beadweaver.viewDecisionBead`) -- not `DecisionPanel.show` called directly.
  *
+ * bw-gmcr addition (AC3): after opening the Ready-to-merge screen, clicks the "5" experience
+ * rating radio (one click) and screenshots that state, so the rating control and its one-click
+ * selection are visible evidence, not just prose; the Merge button stays right there, unchanged.
+ *
  * Run via: node scripts/demo/run-extest.js --label demo:decision-screen \
  *   --script out/demo/decisionScreenEntryPoints.js --capture --scenario complex --stage \
  *   --out docs/demos/bw-btfj
@@ -16,7 +20,7 @@
 import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { VSBrowser, Workbench, ActivityBar, SideBarView, CustomTreeSection, CustomTreeItem } from 'vscode-extension-tester';
+import { VSBrowser, Workbench, ActivityBar, SideBarView, CustomTreeSection, CustomTreeItem, WebView, By } from 'vscode-extension-tester';
 
 const SCREENSHOTS_DIR = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'screenshots') : path.resolve(__dirname, '../../docs/demos/bw-btfj/screenshots');
 const SETTLE = 2500;
@@ -100,6 +104,20 @@ suite('Decision screen entry points (bw-btfj)', function () {
     await sleep(LONG_SETTLE);
     await rightClickNeedsYouRow(view, 'demo-play2', 'Beadweaver: Merge…', '01');
     await screenshot('01-merge-review-decision-screen');
+
+    // bw-gmcr AC3: the experience rating is one click and never blocks Merge -- show both in one screenshot.
+    const webview = new WebView();
+    await webview.switchToFrame(20_000);
+    const rating5 = await webview.findWebElement(By.css('input[name="dx-rating"][value="5"]'));
+    await rating5.click();
+    await sleep(500);
+    const mergeStillThere = (await webview.findWebElements(By.id('btn-merge'))).length === 1;
+    await webview.switchBack();
+    if (!mergeStillThere) {
+      throw new Error('Merge button disappeared after picking a rating');
+    }
+    await screenshot('01b-rating-picked-one-click-merge-unblocked');
+
     await workbench.executeCommand('workbench.action.closeActiveEditor');
     await sleep(500);
   });

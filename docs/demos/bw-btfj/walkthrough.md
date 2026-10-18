@@ -31,3 +31,11 @@ Right-clicking `demo-play3` (Needs You → Failed) and choosing **Beadweaver: Vi
 the entry point this bead adds -- opens the same component in its Failed state: the same evidence
 sections, with Retry, Send back…, Take over and Set aside… as the actions, now reachable for the
 first time.
+
+## 3. Experience rating at Merge (bw-gmcr addition)
+
+![One click picks a rating; Merge stays right there](screenshots/01b-rating-picked-one-click-merge-unblocked.png)
+
+The same Ready-to-merge screen now also carries an optional experience rating: five radio buttons
+(one click, no dropdown) plus a note field, directly above Merge. Picking "5" here leaves Merge
+and Reject with reason… exactly where they were -- the rating never blocks or delays merging.

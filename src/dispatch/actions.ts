@@ -23,6 +23,8 @@ import {
   LABEL_SUBMITTED,
   LABEL_VERIFYING,
   META_DISPATCH_SESSION,
+  META_DX_NOTE,
+  META_DX_RATING,
   META_FAILURE_REASON,
   META_MERGED_COMMIT,
   META_MERGED_UNVERIFIED,
@@ -352,8 +354,10 @@ export class DispatchActions {
    * Merge (bw-rdcs.10): hand a Ready-to-merge bead to the merge queue, which does the rest (re-check, squash, push,
    * close, clean up). Re-reads the bead at the click; only `dispatch-needs-merge` qualifies. `dispatch-merging` is
    * added before `dispatch-needs-merge` is removed, so the bead is never unlabelled; reads back and throws on a mismatch.
+   * `opts.rating` (bw-gmcr), when given by the decision screen's Merge button, writes `dx_rating`/`dx_note` before
+   * the bead is queued; skipping it (the common case, since the rating is never required) writes neither.
    */
-  async merge(id: string, opts: { review?: boolean } = {}): Promise<MergeResult> {
+  async merge(id: string, opts: { review?: boolean; rating?: number; note?: string } = {}): Promise<MergeResult> {
     const { backend } = this.deps;
     const prompted = this.promptedNow(id);
     const before = await backend.show(id);
@@ -368,6 +372,14 @@ export class DispatchActions {
       const stored = (await backend.show(id)).metadata?.[META_REVIEW_APPROVAL];
       if (unapprovedReviewCriteria(review, stored).length > 0) {
         throw new BackendError('bad-output', `${id} has no ${META_REVIEW_APPROVAL} covering its [review] criteria when read back after Merge, so it was not queued`);
+      }
+    }
+    if (opts.rating !== undefined) {
+      await backend.setMetadata(id, META_DX_RATING, String(opts.rating));
+      await backend.setMetadata(id, META_DX_NOTE, (opts.note ?? '').trim());
+      const stored = (await backend.show(id)).metadata ?? {};
+      if (stored[META_DX_RATING] !== String(opts.rating)) {
+        throw new BackendError('bad-output', `${id}'s ${META_DX_RATING} did not read back after Merge, so it was not queued`);
       }
     }
     await backend.addLabel(id, LABEL_MERGING);

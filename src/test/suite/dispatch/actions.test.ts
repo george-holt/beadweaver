@@ -651,6 +651,22 @@ suite('DispatchActions', () => {
     assert.ok(!backend.writes.includes('add dispatch-merging'));
   });
 
+  test('Merge with a rating and note writes dx_rating and dx_note, read back (bw-gmcr)', async () => {
+    const { backend, actions } = make(bead('bw-m', READY));
+    assert.deepStrictEqual(await actions.merge('bw-m', { rating: 4, note: 'went smoothly' }), { queued: true });
+    assert.deepStrictEqual(backend.writes, ['meta dx_rating', 'meta dx_note', 'add dispatch-merging', 'remove dispatch-needs-merge']);
+    assert.strictEqual(backend.issue.metadata?.dx_rating, '4');
+    assert.strictEqual(backend.issue.metadata?.dx_note, 'went smoothly');
+  });
+
+  test('Merge without a rating writes neither dx_rating nor dx_note, and merges exactly as before (bw-gmcr)', async () => {
+    const { backend, actions } = make(bead('bw-m', READY));
+    assert.deepStrictEqual(await actions.merge('bw-m'), { queued: true });
+    assert.deepStrictEqual(backend.writes, ['add dispatch-merging', 'remove dispatch-needs-merge']);
+    assert.strictEqual(backend.issue.metadata?.dx_rating, undefined);
+    assert.strictEqual(backend.issue.metadata?.dx_note, undefined);
+  });
+
   test('Merge refuses a bead that is not Ready to merge (re-read at the click), an already queued one included; no write', async () => {
     for (const labels of [['dispatch-failed'], ['dispatch-merging'], ['dispatch-human'], []]) {
       const { backend, actions } = make(bead('bw-m', { ...READY, labels }));

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
 const { readFiles } = require('./transcripts.js');
-const { report, parseEvent, isoWeek, aiFrameRows } = require('./report.js');
+const { report, parseEvent, isoWeek, aiFrameRows, ratingReport } = require('./report.js');
 const { formatValue, renderFrame } = require('./frame.js');
 
 const fx = (n) => path.join(__dirname, 'fixtures', n);
@@ -181,4 +181,30 @@ test('reset causes bucket failure_reason into rebase, push, rerun, other and nev
   const out = report({ beads: [mk('bw-ffff', 'SECRET git push rejected'), mk('bw-gggg', 'SECRET rebase conflict'), mk('bw-hhhh', 'SECRET gibberish'), mk('bw-jjjj', 'SECRET verify rerun needed')], comments: {}, windows: [] });
   assert.equal(section(out, 'path  ').find((r) => r.path === 'dispatched')['reset causes'], 'other:1 push:1 rebase:1 rerun:1');
   assert.ok(!/SECRET/.test(out));
+});
+
+test('experience rating: weekly distribution of dx_rating, dx_note listed per week, unrated merges counted as a gap (bw-gmcr)', () => {
+  const merged = (id, rating, note) =>
+    bead(id, { closed_at: '2026-10-03T10:00:00Z', metadata: { merged_commit: 'abc123', ...(rating !== undefined ? { dx_rating: String(rating) } : {}), ...(note !== undefined ? { dx_note: note } : {}) } });
+  const beads = [
+    merged('bw-r1', 5, 'went great'),
+    merged('bw-r2', 4),
+    merged('bw-r3'), // skipped the rating entirely
+  ];
+  const out = ratingReport(beads);
+  const rows = section(out, 'week  ');
+  assert.deepEqual(rows[0], { week: '2026-W40', merges: '3', rated: '2', avg: '4.5', 1: '0', 2: '0', 3: '0', 4: '1', 5: '1', unrated: '1' });
+  assert.match(out, /gap: 1 of 3 merge\(s\) in 2026-W40 have no rating/);
+  assert.match(out, /bw-r1: went great/);
+  assert.ok(!/bw-r2:/.test(out), 'a merge with no note prints no note line');
+});
+
+test('experience rating: a bead closed without merged_commit (not a merge-queue landing) is excluded', () => {
+  const out = ratingReport([bead('bw-s1', { closed_at: '2026-10-03T10:00:00Z', metadata: { dx_rating: '3' } })]);
+  assert.equal(out, 'experience rating\nno merges\n');
+});
+
+test('experience rating: with no merges at all, report() still prints the section as a gap, not silently', () => {
+  const out = report({ beads: [bead('bw-plain', { closed_at: '2026-10-03T10:00:00Z' })], comments: {}, windows: [] });
+  assert.ok(out.includes('experience rating\nno merges'));
 });

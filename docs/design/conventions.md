@@ -99,7 +99,12 @@ only when it is stuck or a decision is theirs
   fails the session end. `dispatch_backend` — which backend (`lite`/`gasCity`) launched this bead
   ([backendSelection.ts](../../src/backend/backendSelection.ts)); stamped once, at launch, from
   `beadweaver.backend` as it read then — never rewritten by a later setting change, so the bead finishes on
-  the backend it started with (see "Backend choice" above).
+  the backend it started with (see "Backend choice" above). `dx_rating`/`dx_note` — the human's experience
+  rating of a merge (bw-gmcr): a 1-5 integer (as a string) and a free-text note, written by
+  `DispatchActions.merge` only when the decision screen's Merge button carried a rating (see
+  [Decision screen](#decision-screen-bw-jmqz5)); skipping it writes neither, and a bead merged before this
+  existed carries neither either. Read by `scripts/metrics/report.js`'s "experience rating" section
+  (docs/design/delivery-metrics.md "Experience rating").
 
 **Relaunch (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
 bead that is `dispatch-running` with no live terminal; any other held bead is refused (an answered bead
@@ -757,7 +762,9 @@ owns the webview) meant to replace the bead-panel-plus-modal combo above at **Me
 and a failing one's full detail, the bill (`billOf`), and every criterion with its `ac_evidence`, `[review]` ones first. A
 Ready-to-merge bead offers *Merge* (one confirm when no `[review]` criterion is ticked "unsatisfied" on the page), *Reject with
 reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed bead offers *Retry*, *Send back…*, *Take over* and
-*Set aside…*, never *Merge*.
+*Set aside…*, never *Merge*. A Ready-to-merge bead's *Merge* also carries an optional experience rating (bw-gmcr): five radio
+buttons (one click, never a dropdown) plus a note field, both optional and never a reason to block *Merge*; `DecisionPanel`
+passes whatever was picked (or nothing) straight to `DispatchActions.merge`'s `rating`/`note` opts.
 
 - **Reject with reason…** (`DispatchActions.reject`) records metadata `review_rejection` — `{"criteria":[N...],"reason":"...",
   "by":"...","at":"<iso>"}`, the bead's own `[review]` criteria numbers at the time — **before** resuming the session with the

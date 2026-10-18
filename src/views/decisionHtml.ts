@@ -164,9 +164,12 @@ function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string 
 <p id="hint" class="muted"></p>`,
     );
   }
+  const ratingLabels = [1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="dx-rating" value="${n}"> ${n}</label>`).join(' ');
   return section(
     'Decide',
-    `<textarea id="reason" placeholder="Reason (for Reject with reason or Accept and defer)"></textarea>
+    `<p id="dx-rating-row">Experience rating (optional, one click, never blocks Merge): ${ratingLabels}</p>
+<textarea id="dx-note" placeholder="Note on this merge (optional)"></textarea>
+<textarea id="reason" placeholder="Reason (for Reject with reason or Accept and defer)"></textarea>
 <p>
 <button id="btn-merge">Merge</button>
 <button id="btn-reject">Reject with reason...</button>
@@ -203,7 +206,10 @@ document.getElementById('btn-merge')?.addEventListener('click', () => {
     if (hint) { hint.textContent = 'Criteria are marked unsatisfied: use Accept and defer instead of Merge.'; }
     return;
   }
-  vscode.postMessage({ type: 'merge' });
+  const checkedRating = document.querySelector('input[name="dx-rating"]:checked');
+  const msg = { type: 'merge', note: (document.getElementById('dx-note') || {}).value || '' };
+  if (checkedRating) { msg.rating = Number(checkedRating.value); }
+  vscode.postMessage(msg);
 });
 document.getElementById('btn-reject')?.addEventListener('click', () => vscode.postMessage({ type: 'reject', reason: reasonOf() }));
 document.getElementById('btn-defer')?.addEventListener('click', () => vscode.postMessage({ type: 'acceptAndDefer', deferred: unsatisfied(), reason: reasonOf() }));

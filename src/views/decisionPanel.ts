@@ -22,7 +22,7 @@ export const DECISION_PANEL_VIEW_TYPE = 'beadweaver.decision';
 
 /** What the decision screen's buttons call; a subset of `DispatchActions` kept narrow for testing. */
 export interface DecisionActions {
-  merge(id: string, opts?: { review?: boolean }): Promise<MergeResult>;
+  merge(id: string, opts?: { review?: boolean; rating?: number; note?: string }): Promise<MergeResult>;
   reject(id: string, reason: string): Promise<RejectResult>;
   acceptAndDefer(id: string, deferred: readonly number[], reason: string): Promise<AcceptAndDeferResult>;
   relaunch(id: string): Promise<RelaunchResult>;
@@ -127,7 +127,7 @@ export class DecisionPanel {
 
   /** Public for tests: a webview page cannot be driven from the extension host (same as `AskFormPanel`). */
   async handleMessage(message: unknown): Promise<void> {
-    const m = message as { type?: unknown; reason?: unknown; deferred?: unknown } | undefined;
+    const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown } | undefined;
     const reason = typeof m?.reason === 'string' ? m.reason : '';
     const deferred = Array.isArray(m?.deferred) ? m.deferred.filter((n): n is number => Number.isInteger(n)) : [];
     switch (m?.type) {
@@ -138,7 +138,10 @@ export class DecisionPanel {
           this.deps.report(`Not merged: you did not confirm`);
           break;
         }
-        const r = await this.deps.actions.merge(this.id, { review: true });
+        // The rating is optional (bw-gmcr): a skipped radio leaves `m.rating` out of the posted message entirely.
+        const rating = typeof m?.rating === 'number' && Number.isInteger(m.rating) && m.rating >= 1 && m.rating <= 5 ? m.rating : undefined;
+        const note = typeof m?.note === 'string' ? m.note : '';
+        const r = await this.deps.actions.merge(this.id, { review: true, rating, note });
         this.deps.report(r.queued ? `${this.id} queued for merge.` : `Not merged: ${r.message}`);
         break;
       }
