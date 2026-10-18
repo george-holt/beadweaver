@@ -18,6 +18,13 @@ const { acquire } = require('./demo-lock.js');
 const FIXTURE = path.join(__dirname, 'demo', 'fixture');
 const GIT_ID = ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost'];
 
+// The two commands beadweaver.installCommands ships (src/dispatch/conventions.ts DISPATCH_COMMAND, PLAN_DRAFT_COMMAND;
+// src/extension.ts's INSTALL_COMMANDS names list). Without them a fresh workspace's activation warns "Beadweaver
+// commands may not run as shipped" (bw-jbdn) -- seeded here, once, for every demo driver, instead of each one
+// copying its own ad-hoc subset.
+const SHIPPED_COMMANDS_SOURCE = path.join(__dirname, '..', '.claude', 'commands');
+const SHIPPED_COMMAND_NAMES = ['bw-dispatch', 'bw-plan-epic-draft'];
+
 const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const rmDir = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
 
@@ -28,6 +35,14 @@ function copyTree(from, to) {
     const dst = path.join(to, e.name);
     if (e.isDirectory()) copyTree(src, dst);
     else fs.copyFileSync(src, dst);
+  }
+}
+
+/** Copies the shipped commands (SHIPPED_COMMAND_NAMES) into `dir`'s `.claude/commands`, overwriting any already there. */
+function installShippedCommands(dir) {
+  fs.mkdirSync(path.join(dir, '.claude', 'commands'), { recursive: true });
+  for (const name of SHIPPED_COMMAND_NAMES) {
+    fs.copyFileSync(path.join(SHIPPED_COMMANDS_SOURCE, `${name}.md`), path.join(dir, '.claude', 'commands', `${name}.md`));
   }
 }
 
@@ -43,6 +58,7 @@ function createDemoWorkspace({ scenario = 'basic' } = {}) {
   const cleanup = () => rmDir(root);
   try {
     copyTree(FIXTURE, dir);
+    installShippedCommands(dir);
     sh(dir, 'git', ['init', '-q', '-b', 'main']);
     sh(dir, 'git', ['add', '-A']);
     sh(dir, 'git', [...GIT_ID, 'commit', '-q', '-m', 'seed baseline']);
@@ -51,7 +67,14 @@ function createDemoWorkspace({ scenario = 'basic' } = {}) {
     // merge a demo makes (demo:capture's slung sessions timed out waiting on them in a fresh workspace, bw-evtx).
     sh(dir, 'git', ['config', '--local', '--unset', 'core.hooksPath']);
     // Bead worktrees live in .beads/worktrees; the shared bw-demo excludes them, so its main checkout stays clean.
-    fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\n.beads/worktrees/\n');
+    // .beads/issues.jsonl (below) is export.auto's own output, never meant to be committed by a demo run.
+    fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), '\n.beads/worktrees/\n.beads/issues.jsonl\n');
+    // The same snapshot-reads opt-in the "Enable" button on the startup prompt sets (src/backend/snapshotFile.ts
+    // enableExport), so a fresh demo workspace never raises that prompt (bw-jbdn).
+    sh(dir, BD, ['config', 'set', 'export.auto', 'true']);
+    sh(dir, BD, ['config', 'set', 'export.interval', '1s']);
+    sh(dir, 'git', ['add', '-A']);
+    sh(dir, 'git', [...GIT_ID, 'commit', '-q', '-m', 'enable snapshot reads']);
     sh(dir, 'git', ['tag', 'seed-baseline']); // after the store exists, so the tag includes .beads/
     seed(dir, scenario);
   } catch (e) {
@@ -169,4 +192,4 @@ function ensureVSCode() {
   return withExclusive(path.join(os.tmpdir(), 'bw-evtx-vscode-download.lock'), () => downloadAndUnzipVSCode());
 }
 
-module.exports = { createDemoWorkspace, createDemoRun, freePort, parseRunArgs, withExclusive, ensureVSCode };
+module.exports = { createDemoWorkspace, createDemoRun, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };

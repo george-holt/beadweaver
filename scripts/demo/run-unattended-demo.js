@@ -21,7 +21,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
-const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
+const { createDemoRun, parseRunArgs, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES } = require('../demo-workspace.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
 const { execFileSync } = require('node:child_process');
 const { recordFrames } = require('./recorder.js');
@@ -41,11 +41,12 @@ function addUiBead(demo) {
   fs.writeFileSync(path.join(demo, 'ui-standin.js'), "console.log('UI TEST PASS (stand-in for a suite that drives a UI)');\n");
   fs.writeFileSync(path.join(demo, 'package.json'), JSON.stringify({ name: 'bw-demo', private: true, scripts: { 'test:ui': 'node ui-standin.js' } }, null, 2) + '\n');
   // The real session runs `/bw-dispatch`, which the workspace must have (the extension refuses to launch without it
-  // and offers "Install Commands"). Committed, so bead worktrees cut from main carry it too.
-  fs.mkdirSync(path.join(demo, '.claude', 'commands'), { recursive: true });
-  fs.copyFileSync(path.join(ROOT, '.claude', 'commands', 'bw-dispatch.md'), path.join(demo, '.claude', 'commands', 'bw-dispatch.md'));
-  git(demo, 'add', 'ui-standin.js', 'package.json', '.claude/commands/bw-dispatch.md');
-  git(demo, 'commit', '-q', '-m', 'UI-test stand-in and /bw-dispatch for the unattended demo');
+  // and offers "Install Commands"). createDemoWorkspace already seeds a fresh workspace with it (bw-jbdn); this
+  // call is only load-bearing for an explicit `--demo <path>` run against a workspace whose own baseline predates
+  // that fix (e.g. the shared, manually-maintained bw-demo).
+  installShippedCommands(demo);
+  git(demo, 'add', 'ui-standin.js', 'package.json', ...SHIPPED_COMMAND_NAMES.map((n) => `.claude/commands/${n}.md`));
+  git(demo, 'commit', '-q', '-m', 'UI-test stand-in and the shipped commands for the unattended demo');
   execFileSync(
     BD,
     [

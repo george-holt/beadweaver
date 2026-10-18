@@ -27,6 +27,22 @@ test('createDemoWorkspace builds a fresh seeded workspace named bw-demo, and cle
   assert.ok(!fs.existsSync(ws.root), 'the run directory is removed');
 });
 
+test('createDemoWorkspace ships every command Install Commands ships, and enables snapshot reads the same way the Enable button does (bw-jbdn)', () => {
+  const ws = createDemoWorkspace();
+  try {
+    for (const name of ['bw-dispatch', 'bw-plan-epic-draft']) {
+      assert.ok(fs.existsSync(path.join(ws.path, '.claude', 'commands', `${name}.md`)), `${name}.md`);
+    }
+    const config = fs.readFileSync(path.join(ws.path, '.beads', 'config.yaml'), 'utf8');
+    assert.match(config, /export:\s*\n(?:.*\n)*?\s*auto:\s*true/);
+    // Committed into the baseline, so a reseed (git reset --hard to seed-baseline) keeps both.
+    assert.strictEqual(sh(ws.path, 'git', ['status', '--porcelain']).trim(), '');
+    assert.strictEqual(sh(ws.path, 'git', ['rev-parse', 'seed-baseline']), sh(ws.path, 'git', ['rev-parse', 'HEAD']));
+  } finally {
+    ws.cleanup();
+  }
+});
+
 test('createDemoWorkspace is unique per call and honours the scenario', () => {
   const a = createDemoWorkspace();
   const b = createDemoWorkspace({ scenario: 'complex' });

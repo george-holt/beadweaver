@@ -573,6 +573,15 @@ window titles and screenshots say so), made by `git init`, the baseline files in
 demo-prefixed beads store, the `seed-baseline` tag, then `seed()`. Nothing is copied from a shared workspace. Building
 one takes about 15 seconds (the beads store init dominates).
 
+It also ships `.claude/commands/bw-dispatch.md` and `bw-plan-epic-draft.md` (`installShippedCommands`, the same pair
+`beadweaver.installCommands` writes) and turns on snapshot reads (`bd config set export.auto true` +
+`export.interval 1s`, the same two settings the startup prompt's "Enable" button sets), both committed into the
+`seed-baseline` tag so a reseed keeps them (bw-jbdn). Without them a freshly opened workspace raised two startup
+toasts -- "Beadweaver commands may not run as shipped" and the snapshot-reads prompt -- that showed up in demo
+videos and screenshots; `node --test scripts/demo-workspace.test.js` checks both are there. `.beads/issues.jsonl`
+(export.auto's own output) is excluded in `.git/info/exclude`, not committed: it is not meant to be tracked, only
+present and fresh.
+
 `createDemoRun()` gives a run everything it must not share: that workspace, a free debug port (never a fixed one),
 a VS Code profile and an extest storage directory. All are removed on exit unless `--keep`, which leaves them and
 prints the workspace path.
@@ -604,6 +613,18 @@ node scripts/demo/run-lite-v0.js [path-to-bw-demo] [--keep] [--out <dir>]
   not start several first runs at once.
 
 Test: `node --test scripts/demo-workspace.test.js`.
+
+### The pre-recording/capture check: never record over a startup toast (bw-jbdn)
+
+`src/test/demo/index.ts`'s `run()` -- the shared entry point every `npm run demo:lite-v0`/`demo:ask`/`demo:beads-ui`/
+`demo:unattended`/`demo:review`/`demo:terminal-sessions` driver calls before handing off to its mocha suite -- clears
+VS Code's notifications (`notifications.clearAll`), waits briefly, then reads whatever is still showing over the
+DevTools protocol (`BW_DEMO_DEBUG_PORT`, the same remote-debugging port `liteV0.demo.ts`'s own `capture()` uses) and
+refuses to go on if anything is (`scripts/demo/notification-check.js`'s `assertNoNotifications`, non-zero exit,
+the message naming the notification). This runs once, before the suite's first frame or screenshot, so a toast the
+seeding fix above missed fails the run loudly instead of silently landing in a demo video. Test:
+`node --test scripts/demo/notification-check.test.js` (the pure "refuse if non-empty" half; the DevTools query
+itself is exercised live by every `demo:*` run).
 
 ### Choosing a monitor for every launched window (bw-jgbf, bw-zdns)
 
