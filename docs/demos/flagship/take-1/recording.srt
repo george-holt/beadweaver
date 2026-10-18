@@ -1,0 +1,15 @@
+1
+00:00:00,500 --> 00:00:08,500
+Step 1/3
+Beadweaver: a cockpit for running agents
+
+2
+00:00:08,500 --> 00:00:30,000
+Step 2/3
+Agents propose; a human approves
+
+3
+00:00:30,000 --> 00:04:17,500
+Step 3/3
+Sling, answer, verify, merge
+

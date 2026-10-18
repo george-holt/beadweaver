@@ -1,0 +1,19 @@
+1
+00:00:02,000 --> 00:00:08,000
+Planning starts as a conversation.
+
+2
+00:01:00,000 --> 00:01:20,000
+The agent asks who it's for before it asks what to build, and it suggests defaults so I only answer what matters.
+
+3
+00:02:10,000 --> 00:02:30,000
+The requirements land in markdown, where I can read them, and the cuts land in a decision log, so the next agent doesn't helpfully add them back.
+
+4
+00:02:45,000 --> 00:02:58,000
+Then the work gets structure: beads, with real dependencies.
+
+5
+00:06:20,000 --> 00:06:38,000
+This bar is the epic's state at a glance, and the same bar appears in the sidebar strip and in every epic row, drawn from one model, so they can never disagree.
