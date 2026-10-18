@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/beadweaver-lockup-horizontal-dark.svg">
+  <img src="docs/images/beadweaver-lockup-horizontal-light.svg" alt="BeadWeaver">
+</picture>
+
 # Beadweaver
 
 A VS Code cockpit for running [Beads](https://github.com/steveyegge/beads) (`bd`) work
