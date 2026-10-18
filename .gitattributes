@@ -13,4 +13,7 @@
 *.ico binary
 
 # Append-only decision logs: concurrent beads each add an entry at the end; keep both (bw-xxru).
-docs/decisions/*.md merge=union
+# Moved under docs/decisions/archive/ (bw-vwgq.4); scripts/decisions-merge-attr.test.js fails if a
+# future move drops a decision file from this pattern again. docs/decisions.md (curated reference)
+# and spec pages are deliberately not covered.
+docs/decisions/**/*.md merge=union
