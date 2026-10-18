@@ -1115,6 +1115,14 @@ branch itself took, and step 4 deletes it, so step 3 reads it off the branch one
 (`QueueGit.branchStats`). A failure to compute them (the branch already gone, or a git error) leaves them absent;
 it never blocks the merge.
 
+**Bug attribution: `caused_by` (bw-fukq, bw-ypgw).** A bug bead may carry a `caused_by:<bead>` metadata value naming
+the bead whose change introduced it (`bd update <bug> --set-metadata caused_by=<bead>`,
+[scripts/metrics/backfill/check-attribution.js](../../scripts/metrics/backfill/check-attribution.js) `--apply`).
+This is how [delivery metrics](delivery-metrics.md#caused_by)'s change-failure rate tells a regression apart from a
+bug that was always there, or one some other change caused — without the link every bug would have to be guessed
+attributable or not, which would make the rate a story about filing habits rather than delivery. A bug with no
+`caused_by` is **unattributed**: a data gap, never silently counted as a non-failure.
+
 **Why removal disables Electron's asar handling (bw-ajmk).** The extension host is an Electron process, and
 Electron's patched `fs` treats any path ending in `.asar` as a packed archive: `stat`/`readdir` on one opens
 it and keeps the handle open for the process's lifetime, which on Windows locks the file for good. A worktree

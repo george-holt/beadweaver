@@ -336,10 +336,18 @@ if (require.main === module) {
   } else if (argv.includes('--checkpoint')) {
     const { added, file } = frame.checkpoint(frame.defaultHome(), DELIVERY_WEEKS_DOCS_FILE);
     console.log(added ? `checkpointed ${added} frozen week(s) into ${file}` : `${file} already has every frozen week`);
+  } else if (argv.includes('--dora')) {
+    const dora = require('./dora.js');
+    const idx = argv.indexOf('--dora');
+    const repoDir = argv[idx + 1] || process.cwd();
+    const deployLogFile = argv[idx + 2] || path.join(frame.defaultHome(), 'deploys.jsonl');
+    const beads = bd(repoDir, ['list', '--all', '--json', '--limit', '0']);
+    const deploys = dora.loadDeployLog(deployLogFile);
+    console.log(dora.renderReport(dora.report({ deploys, beads, repoDir })));
   } else {
     const repos = argv;
     if (!repos.length) {
-      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint)');
+      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl])');
       process.exit(2);
     }
     const home = frame.defaultHome();

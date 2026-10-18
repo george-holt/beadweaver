@@ -95,9 +95,16 @@ to merge — flow is what catches that.
 
 ## DORA four (bw-ypgw)
 
-*(definitions only — not yet built)* Google's _Accelerate_ research ties four measures to delivery
-performance; this project narrows each to what the deploy log and the merge queue can actually
-derive, rather than adopting them unexamined:
+Google's _Accelerate_ research ties four measures to delivery performance; this project narrows
+each to what the deploy log and the merge queue can actually derive, rather than adopting them
+unexamined. Computed by [scripts/metrics/dora.js](../../scripts/metrics/dora.js) (`report()`) over
+a deploy log, the bead store and the git repo the commits live in; read-only, no writes.
+`npm run metrics -- --dora <repo> [deploy-log.jsonl]` prints it (`renderReport()`); the deploy log
+defaults to `<home>/deploys.jsonl`. `frameRows()` builds the paired frame rows below for a caller to
+feed through [scripts/metrics/frame.js](../../scripts/metrics/frame.js) — not yet wired into the
+weekly freeze (`report.js`'s `--checkpoint` path) the way the AI-agent rows are (bw-mjrs); that
+wiring is future work, once there is a weekly-scoped DORA window to freeze rather than a
+whole-history one.
 
 - **Deploy frequency** — a count of deploy-log entries (any `source`) per week.
 - **Lead time for changes** — from a bead branch's first commit (`first_commit_at`, not yet
