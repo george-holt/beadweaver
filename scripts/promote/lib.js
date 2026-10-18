@@ -41,6 +41,16 @@ function writeToolJson(home, data) {
   fs.writeFileSync(toolJsonPath(home), JSON.stringify(data, null, 2));
 }
 
+function deployLogPath(home) {
+  return path.join(home, 'deploys.jsonl');
+}
+
+/** Appends one line to `home`'s deploy log (src/metrics/deployLog.ts writes the same file for `activation` entries). */
+function appendDeployLog(home, entry) {
+  fs.mkdirSync(home, { recursive: true });
+  fs.appendFileSync(deployLogPath(home), `${JSON.stringify(entry)}\n`);
+}
+
 function git(repoDir, args) {
   return execFileSync('git', ['-C', repoDir, ...args], { encoding: 'utf8' }).trim();
 }
@@ -148,8 +158,11 @@ function pinPack(cityDir, sha, { gcCommand = 'gc', timeoutMs = DEFAULT_TIMEOUT_M
  * runs `gcCommand import install`, so one promote updates the Gas City backend's pack pin along
  * with the Lite VSIX. Throws, installing nothing, if the commit is off `origin/main` or any step
  * (compile, test, package, install, pack pin) fails; the temporary checkout is always removed.
+ * On success also appends a `{at, commit, replaces, source}` line to `home`'s deploy log
+ * (bw-rnja, docs/design/delivery-metrics.md#deploy) -- `source` is `'rollback'` when called
+ * through {@link rollback}, `'promote'` otherwise.
  */
-function promoteTo(repoDir, home, commit, { codeCommand = 'code', gcCommand = 'gc', cityDir, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+function promoteTo(repoDir, home, commit, { codeCommand = 'code', gcCommand = 'gc', cityDir, timeoutMs = DEFAULT_TIMEOUT_MS, source = 'promote' } = {}) {
   const sha = requireOnOriginMain(repoDir, commit);
   const dir = makeCheckout(repoDir, sha);
   try {
@@ -181,6 +194,7 @@ function promoteTo(repoDir, home, commit, { codeCommand = 'code', gcCommand = 'g
     const previousCommit = readToolJson(home).commit;
     const record = { commit: sha, previousCommit };
     writeToolJson(home, record);
+    appendDeployLog(home, { at: new Date().toISOString(), commit: sha, replaces: previousCommit, source });
     return record;
   } finally {
     removeCheckout(repoDir, dir);
@@ -193,7 +207,7 @@ function rollback(repoDir, home, options) {
   if (!tool.previousCommit) {
     throw new Error(`no previous commit recorded in ${toolJsonPath(home)}; nothing to roll back to`);
   }
-  return promoteTo(repoDir, home, tool.previousCommit, options);
+  return promoteTo(repoDir, home, tool.previousCommit, { ...options, source: 'rollback' });
 }
 
 module.exports = {
@@ -201,6 +215,7 @@ module.exports = {
   toolJsonPath,
   readToolJson,
   writeToolJson,
+  deployLogPath,
   requireOnOriginMain,
   promoteTo,
   rollback,

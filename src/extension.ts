@@ -10,6 +10,7 @@ import { checkStore, detectStorageProfile, ensureReady, setDoltPassword, workspa
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { EventLog } from './dispatch/events';
+import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
@@ -245,6 +246,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
   const output = vscode.window.createOutputChannel('Beadweaver', { log: true });
   context.subscriptions.push(output);
+  // The deploy log (bw-rnja, docs/design/delivery-metrics.md#deploy): one line per installed build that
+  // starts running, in production mode only -- development (F5) and the test host never log a deploy.
+  const identity = buildIdentity();
+  if (identity) {
+    recordActivation(
+      beadweaverHome(),
+      context.extensionMode === vscode.ExtensionMode.Production,
+      identity,
+      () => new Date().toISOString(),
+      (line) => output.info(line),
+    );
+  }
   // The cockpit event log (events.ts, bw-vayz.1): `events.record(id, event)` never rejects, so a call site just awaits (or voids) it.
   // Resolved per call against the real backend, since the workspace folder can change after activation.
   const events = new EventLog(

@@ -11,7 +11,19 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { defaultHome, readToolJson, promoteTo, rollback, readPackVersion } = require('./lib');
+const { defaultHome, readToolJson, promoteTo, rollback, readPackVersion, deployLogPath } = require('./lib');
+
+/** Every parsed line of `home`'s deploy log, in order; `[]` if the file does not exist. */
+function readDeployLog(home) {
+  if (!fs.existsSync(deployLogPath(home))) {
+    return [];
+  }
+  return fs
+    .readFileSync(deployLogPath(home), 'utf8')
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((l) => JSON.parse(l));
+}
 
 function git(args, cwd) {
   return execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
@@ -233,6 +245,39 @@ test('AC4: --rollback reinstalls and records the previous commit', () => {
     assert.strictEqual(back.commit, commitA);
     assert.strictEqual(back.previousCommit, commitB);
     assert.deepStrictEqual(readToolJson(home), { commit: commitA, previousCommit: commitB });
+  } finally {
+    rm(repoDir);
+    rm(home);
+  }
+});
+
+test('bw-rnja AC3: promote and rollback append {at, commit, replaces, source} to the deploy log', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const log = path.join(home, 'code.log');
+  try {
+    promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) });
+    let entries = readDeployLog(home);
+    assert.strictEqual(entries.length, 1);
+    assert.strictEqual(entries[0].commit, commitA);
+    assert.strictEqual(entries[0].replaces, undefined);
+    assert.strictEqual(entries[0].source, 'promote');
+    assert.strictEqual(typeof entries[0].at, 'string');
+
+    const commitB = addCommit(repoDir, 'second.txt');
+    promoteTo(repoDir, home, commitB, { codeCommand: codeStub(log) });
+    entries = readDeployLog(home);
+    assert.strictEqual(entries.length, 2);
+    assert.strictEqual(entries[1].commit, commitB);
+    assert.strictEqual(entries[1].replaces, commitA);
+    assert.strictEqual(entries[1].source, 'promote');
+
+    rollback(repoDir, home, { codeCommand: codeStub(log) });
+    entries = readDeployLog(home);
+    assert.strictEqual(entries.length, 3);
+    assert.strictEqual(entries[2].commit, commitA);
+    assert.strictEqual(entries[2].replaces, commitB);
+    assert.strictEqual(entries[2].source, 'rollback');
   } finally {
     rm(repoDir);
     rm(home);

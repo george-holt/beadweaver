@@ -1,8 +1,40 @@
 const esbuild = require('esbuild');
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const watch = process.argv.includes('--watch');
+
+/**
+ * The commit hash and dirty flag this build is stamped with (bw-rnja, docs/design/delivery-metrics.md#deploy):
+ * `package.json`'s version has stayed 0.0.1 since the scaffold, so the running commit -- read back
+ * at activation by src/metrics/deployLog.ts's `buildIdentity()` -- is the extension's real build
+ * identity. Never throws: a checkout with no git history (a packaged tarball with `.git` stripped)
+ * still produces a bundle, just with an empty commit and `dirty: false`.
+ */
+function buildIdentity() {
+  try {
+    const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', cwd: __dirname }).trim();
+    const dirty = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8', cwd: __dirname }).trim() !== '';
+    return { commit, dirty };
+  } catch {
+    return { commit: '', dirty: false };
+  }
+}
+
+// Computed once (not re-derived per build config) so the `define` below and the sidecar file
+// written alongside dist/extension.js agree even if the working tree changes mid-build.
+const identity = buildIdentity();
+
+/**
+ * `identity` written next to dist/extension.js, readable with plain `fs` -- the unit test for
+ * AC1 (src/test/suite/metrics/deployLog.test.ts) cross-checks it against the bundle without
+ * itself running git, since the unit tier may not start processes (bw-qhru.4).
+ */
+function writeBuildIdentityFile() {
+  fs.mkdirSync('dist', { recursive: true });
+  fs.writeFileSync('dist/build-identity.json', JSON.stringify(identity, null, 2));
+}
 
 /**
  * The extension host bundle (Node, CommonJS). `@anthropic-ai/claude-agent-sdk` stays external like `vscode`
@@ -20,6 +52,7 @@ const extension = {
   target: 'node20',
   sourcemap: true,
   logLevel: 'info',
+  define: { __BW_BUILD__: JSON.stringify(identity) },
 };
 
 /** The headless `bw` command-line tool (bw-smgt.2): `node dist/bw.js verify|land|eligible ...`, no VS Code. */
@@ -91,6 +124,7 @@ Promise.all([extension, bw, dispatchWebview, dependencyLayoutWebview].map((optio
   .then(async (contexts) => {
     copyCodicons();
     copyFonts();
+    writeBuildIdentityFile();
     if (watch) {
       await Promise.all(contexts.map((ctx) => ctx.watch()));
     } else {
