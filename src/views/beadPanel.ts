@@ -1,45 +1,105 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
-import { BackendError, IssueBackend } from '../backend/types';
+import { BackendError, CreateIssueInput, Issue, IssueBackend } from '../backend/types';
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
+import { BeadFormMode } from './beadForm';
+import { BeadFormFields, fieldsOf, planBeadSave, PlannedWrite } from './beadFormModel';
+import { IssueActions, IssueActionsBackend, IssueActionsUi, WriteResult } from './issueActions';
 import type { StateOf } from './issuesListHtml';
 import { messageFor } from './issuesTree';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
 
-/** One bead in an editor tab. One tab per bead id; showing again focuses it. Re-reads on every change event. */
+/** What the panel needs to build its own `IssueActions` instance; `ui` is the panel's own webview-bridged confirm (bw-yzwf.11). */
+export interface BeadPanelActionsDeps {
+  backend: IssueActionsBackend;
+  refresh(): void;
+}
+
+type Mode = { kind: 'edit'; id: string } | (BeadFormMode & { kind: 'create' });
+
+/**
+ * One bead in an editor tab (bw-yzwf.9), now a single editable form (bw-yzwf.11): every field is
+ * edited in place and Save posts one message, applied through `IssueActions` against a fresh
+ * read (see `beadFormModel.ts`'s `planBeadSave` and docs/decisions.md "The bead panel is a single
+ * editable form and posts messages" for the trust boundary). One tab per bead id; showing again
+ * focuses it. Re-reads on every change event unless the form has unsaved edits (`editing`), in
+ * which case the re-render is deferred so it never silently overwrites what the user is typing;
+ * the next Save re-reads fresh anyway, so nothing stale is ever written.
+ */
 export class BeadPanel {
   private static readonly open = new Map<string, BeadPanel>();
   readonly panel: vscode.WebviewPanel;
   private readonly listener: vscode.Disposable;
+  private readonly actions: IssueActions;
   private renderSeq = 0;
+  private hasRenderedOnce = false;
+  private editing = false;
+  private lastRenderedFields: BeadFormFields | undefined;
+  private mode: Mode;
+  private confirmBatch = false;
+  private confirmSeq = 0;
+  private readonly pendingConfirms = new Map<number, (confirmed: boolean) => void>();
 
-  static show(
-    id: string,
-    getBackend: () => IssueBackend | undefined,
-    onChange: vscode.Event<void>,
-    stateOf?: StateOf,
-  ): BeadPanel {
+  static show(id: string, getBackend: () => IssueBackend | undefined, onChange: vscode.Event<void>, actionsDeps: BeadPanelActionsDeps, stateOf?: StateOf): BeadPanel {
     const existing = BeadPanel.open.get(id);
     if (existing) {
       existing.panel.reveal();
       return existing;
     }
-    return new BeadPanel(id, getBackend, onChange, stateOf);
+    return new BeadPanel({ kind: 'edit', id }, getBackend, onChange, actionsDeps, stateOf);
+  }
+
+  /** Create Issue / New Child Bead… (bw-yzwf.8/.11): a fresh panel in create mode; never deduped (there is no id yet). */
+  static showCreate(
+    getBackend: () => IssueBackend | undefined,
+    onChange: vscode.Event<void>,
+    actionsDeps: BeadPanelActionsDeps,
+    options: { parent?: string; parentLocked?: boolean },
+    stateOf?: StateOf,
+  ): BeadPanel {
+    return new BeadPanel({ kind: 'create', ...options }, getBackend, onChange, actionsDeps, stateOf);
   }
 
   private constructor(
-    private readonly id: string,
+    mode: Mode,
     private readonly getBackend: () => IssueBackend | undefined,
     onChange: vscode.Event<void>,
+    actionsDeps: BeadPanelActionsDeps,
     private readonly stateOf?: StateOf,
   ) {
-    this.panel = vscode.window.createWebviewPanel(BEAD_PANEL_VIEW_TYPE, id, vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
-    BeadPanel.open.set(id, this);
+    this.mode = mode;
+    this.panel = vscode.window.createWebviewPanel(BEAD_PANEL_VIEW_TYPE, mode.kind === 'edit' ? mode.id : 'New Bead', vscode.ViewColumn.Active, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+    });
+    const ui: IssueActionsUi = {
+      confirm: async (message, actionLabel = 'Continue') => {
+        if (this.confirmBatch) {
+          return true;
+        }
+        const requestId = ++this.confirmSeq;
+        const result = await new Promise<boolean>((resolve) => {
+          this.pendingConfirms.set(requestId, resolve);
+          void this.panel.webview.postMessage({ type: 'confirm', requestId, message, actionLabel });
+        });
+        if (result) {
+          this.confirmBatch = true;
+        }
+        return result;
+      },
+    };
+    this.actions = new IssueActions({ backend: actionsDeps.backend, ui, refresh: actionsDeps.refresh });
+    if (mode.kind === 'edit') {
+      BeadPanel.open.set(mode.id, this);
+    }
     this.listener = onChange(() => void this.render());
+    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
     this.panel.onDidDispose(() => {
       this.listener.dispose();
-      BeadPanel.open.delete(id);
+      if (this.mode.kind === 'edit') {
+        BeadPanel.open.delete(this.mode.id);
+      }
     });
     void this.render();
   }
@@ -47,26 +107,237 @@ export class BeadPanel {
   private async render(): Promise<void> {
     const seq = ++this.renderSeq;
     let state: BeadPanelState;
-    try {
-      const backend = this.getBackend();
-      if (!backend) {
-        throw new Error('No folder is open');
+    let fields: BeadFormFields | undefined;
+    if (this.mode.kind === 'create') {
+      state = { kind: 'create', mode: this.mode };
+    } else {
+      const id = this.mode.id;
+      try {
+        const backend = this.getBackend();
+        if (!backend) {
+          throw new Error('No folder is open');
+        }
+        const [issue, comments, dependents] = await Promise.all([backend.show(id), backend.comments(id).catch(() => []), backend.dependents(id).catch(() => [])]);
+        state = { kind: 'bead', issue, comments, dependents };
+        fields = fieldsOf(issue);
+      } catch (err) {
+        // `show` only ever asks bd for this one id, so a command-failed here means bd could not find
+        // it — deleted (bw-yzwf.7) or never existed — rather than some other command failure.
+        state = { kind: 'message', text: err instanceof BackendError && err.kind === 'command-failed' ? `${id} was deleted.` : messageFor(err) };
       }
-      const [issue, comments, dependents] = await Promise.all([
-        backend.show(this.id),
-        backend.comments(this.id).catch(() => []),
-        backend.dependents(this.id).catch(() => []),
-      ]);
-      state = { kind: 'bead', issue, comments, dependents };
-    } catch (err) {
-      // `show` only ever asks bd for this one id, so a command-failed here means bd could not find
-      // it — deleted (bw-yzwf.7) or never existed — rather than some other command failure.
-      state = { kind: 'message', text: err instanceof BackendError && err.kind === 'command-failed' ? `${this.id} was deleted.` : messageFor(err) };
     }
     // A slower, older read must not overwrite a newer one, nor write into a closed tab.
-    if (seq === this.renderSeq && BeadPanel.open.get(this.id) === this) {
-      this.panel.title = state.kind === 'bead' ? state.issue.id : this.id;
-      this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf);
+    if (seq !== this.renderSeq || (this.mode.kind === 'edit' && BeadPanel.open.get(this.mode.id) !== this)) {
+      return;
+    }
+    if (this.editing && this.hasRenderedOnce) {
+      // Unsaved edits are in the open form; never overwrite them silently. Save always re-reads fresh anyway.
+      void this.panel.webview.postMessage({ type: 'updated' });
+      return;
+    }
+    this.hasRenderedOnce = true;
+    this.lastRenderedFields = fields;
+    this.panel.title = state.kind === 'bead' ? state.issue.id : this.mode.kind === 'edit' ? this.mode.id : 'New Bead';
+    this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf);
+  }
+
+  private post(message: unknown): void {
+    void this.panel.webview.postMessage(message);
+  }
+
+  /** Public for tests: a webview cannot be driven from the extension host. */
+  async handleMessage(message: unknown): Promise<void> {
+    const m = message as { type?: unknown } | null | undefined;
+    if (!m || typeof m !== 'object') {
+      return;
+    }
+    if (m.type === 'confirmResult') {
+      const requestId = (m as { requestId?: unknown }).requestId;
+      const resolve = typeof requestId === 'number' ? this.pendingConfirms.get(requestId) : undefined;
+      if (resolve) {
+        this.pendingConfirms.delete(requestId as number);
+        resolve((m as { confirmed?: unknown }).confirmed === true);
+      }
+      return;
+    }
+    if (m.type === 'editing') {
+      this.editing = (m as { editing?: unknown }).editing === true;
+      return;
+    }
+    if (m.type === 'reload') {
+      this.editing = false;
+      await this.render();
+      return;
+    }
+    if (m.type === 'save') {
+      await this.handleSave(m as { id?: unknown; mode?: unknown; fields?: unknown });
+      return;
+    }
+    if (m.type === 'delete') {
+      await this.handleDelete(m as { id?: unknown });
     }
   }
+
+  private async handleSave(m: { id?: unknown; mode?: unknown; fields?: unknown }): Promise<void> {
+    const fields = isFields(m.fields) ? m.fields : undefined;
+    if (!fields) {
+      return;
+    }
+    const backend = this.getBackend();
+    if (!backend) {
+      this.post({ type: 'error', message: 'No folder is open.' });
+      return;
+    }
+    this.confirmBatch = false;
+    if (this.mode.kind === 'create') {
+      if (m.mode !== 'create') {
+        return;
+      }
+      await this.handleCreate(fields);
+      return;
+    }
+    if (m.id !== this.mode.id || !this.lastRenderedFields) {
+      return;
+    }
+    const id = this.mode.id;
+    let fresh: Issue;
+    try {
+      fresh = await backend.show(id);
+    } catch (err) {
+      this.post({ type: 'error', message: messageFor(err) });
+      return;
+    }
+    const plan = planBeadSave(this.lastRenderedFields, fieldsOf(fresh), fields);
+    const failures: { field: string; message: string }[] = [];
+    for (const write of plan.writes) {
+      const result = await this.applyWrite(fresh, write);
+      if (!result.ok) {
+        if (result.reason === 'cancelled') {
+          break;
+        }
+        failures.push({ field: write.field, message: result.message });
+      }
+    }
+    this.editing = false;
+    await this.render();
+    this.post({ type: 'saveResult', conflicts: plan.conflicts, failures });
+  }
+
+  private async handleCreate(fields: BeadFormFields): Promise<void> {
+    const title = fields.title.trim();
+    if (title === '') {
+      this.post({ type: 'error', message: 'Title is required.' });
+      return;
+    }
+    const mode = this.mode as BeadFormMode & { kind: 'create' };
+    const input: CreateIssueInput = {
+      title,
+      issueType: fields.issueType,
+      priority: fields.priority,
+      description: fields.description.trim() === '' ? undefined : fields.description,
+      parent: mode.parentLocked ? mode.parent : fields.parent.trim() === '' ? undefined : fields.parent,
+      labels: fields.labels.length > 0 ? fields.labels : undefined,
+      acceptanceCriteria: fields.acceptanceCriteria.trim() === '' ? undefined : fields.acceptanceCriteria,
+    };
+    const r = await this.actions.create(input);
+    if (!r.ok) {
+      this.post({ type: 'error', message: r.message });
+      return;
+    }
+    this.mode = { kind: 'edit', id: r.issue.id };
+    BeadPanel.open.set(r.issue.id, this);
+    this.editing = false;
+    await this.render();
+    this.post({ type: 'saveResult', conflicts: [], failures: [] });
+  }
+
+  private applyWrite(issue: Issue, write: PlannedWrite): Promise<WriteResult> {
+    switch (write.field) {
+      case 'title':
+        return this.actions.rename(issue, write.value);
+      case 'issueType':
+        return this.actions.setType(issue, write.value);
+      case 'priority':
+        return this.actions.setPriority(issue, write.value);
+      case 'status':
+        return this.actions.setStatus(issue, write.value);
+      case 'assignee':
+        return this.actions.setAssignee(issue, write.value);
+      case 'parent':
+        return this.actions.setParent(issue, write.value);
+      case 'description':
+      case 'acceptanceCriteria':
+      case 'design':
+      case 'notes':
+        return this.actions.updateText(issue, write.field, write.value);
+      case 'labels':
+        return this.actions.setLabels(issue, write.value);
+      case 'dependencies':
+        return this.applyDependencies(issue, write.add, write.remove);
+    }
+  }
+
+  private async applyDependencies(issue: Issue, add: { dependsOnId: string; type: string }[], remove: { dependsOnId: string }[]): Promise<WriteResult> {
+    for (const r of remove) {
+      const result = await this.actions.removeDependency(issue, r.dependsOnId);
+      if (!result.ok) {
+        return result;
+      }
+    }
+    for (const a of add) {
+      const result = await this.actions.addDependency(issue, a.dependsOnId, a.type);
+      if (!result.ok) {
+        return result;
+      }
+    }
+    return { ok: true };
+  }
+
+  private async handleDelete(m: { id?: unknown }): Promise<void> {
+    if (this.mode.kind !== 'edit' || m.id !== this.mode.id) {
+      return;
+    }
+    const backend = this.getBackend();
+    if (!backend) {
+      this.post({ type: 'error', message: 'No folder is open.' });
+      return;
+    }
+    this.confirmBatch = false;
+    let issue: Issue;
+    try {
+      issue = await backend.show(this.mode.id);
+    } catch (err) {
+      this.post({ type: 'error', message: messageFor(err) });
+      return;
+    }
+    const r = await this.actions.delete(issue);
+    if (!r.ok) {
+      if (r.reason === 'error') {
+        this.post({ type: 'error', message: r.message });
+      }
+      return;
+    }
+    this.post({ type: 'deleted' });
+    this.panel.dispose();
+  }
+}
+
+function isFields(v: unknown): v is BeadFormFields {
+  const f = v as Partial<BeadFormFields> | null;
+  return (
+    !!f &&
+    typeof f === 'object' &&
+    typeof f.title === 'string' &&
+    typeof f.issueType === 'string' &&
+    typeof f.priority === 'number' &&
+    typeof f.status === 'string' &&
+    typeof f.assignee === 'string' &&
+    typeof f.description === 'string' &&
+    typeof f.acceptanceCriteria === 'string' &&
+    typeof f.design === 'string' &&
+    typeof f.notes === 'string' &&
+    Array.isArray(f.labels) &&
+    typeof f.parent === 'string' &&
+    Array.isArray(f.dependencies)
+  );
 }

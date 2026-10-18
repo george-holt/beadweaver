@@ -57,10 +57,10 @@ suite('renderBeadPanel', () => {
     assert.ok(!html.includes('undefined') && !html.includes('null'));
   });
 
-  test('missing description, criteria and notes render as nothing rather than "undefined"', () => {
+  test('missing description, criteria and notes render as empty form fields, not "undefined"', () => {
     const html = render(issue());
     assert.ok(!html.includes('undefined'));
-    assert.ok(html.includes('No acceptance criteria'));
+    assert.ok(html.includes('id="bf-acceptanceCriteria"'));
   });
 
   test('handoff: outcome, summary, handoff text, tests touched and per-criterion evidence', () => {

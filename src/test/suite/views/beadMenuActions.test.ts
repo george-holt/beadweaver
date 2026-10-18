@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff, graphFocusFor, hubItemsFor, runEditBeadHub, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
+import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff, graphFocusFor, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 const bead = (id: string, labels: string[], metadata?: Record<string, unknown>): Issue => ({
@@ -165,66 +165,5 @@ suite('Show Bead… keeps the bead on the graph: the epic focus it needs (bw-twj
   test('a bead not on the board, or no model yet, leaves the focus as it is', () => {
     assert.strictEqual(graphFocusFor(model, 'bw-ep', 'bw-x'), 'bw-ep');
     assert.strictEqual(graphFocusFor(undefined, 'bw-ep', 'bw-a'), 'bw-ep');
-  });
-});
-
-suite('Edit Bead… hub (bw-yzwf.9): every field action, Reopen instead of Close on a closed bead', () => {
-  const COMMANDS = [
-    'beadweaver.renameIssue',
-    'beadweaver.setIssueType',
-    'beadweaver.setIssuePriority',
-    'beadweaver.setIssueStatus',
-    'beadweaver.setIssueAssignee',
-    'beadweaver.editLabels',
-    'beadweaver.editIssueDescription',
-    'beadweaver.editAcceptanceCriteria',
-    'beadweaver.editIssueDesign',
-    'beadweaver.editIssueNotes',
-    'beadweaver.setIssueParent',
-    'beadweaver.addIssueDependency',
-    'beadweaver.removeIssueDependency',
-    'beadweaver.addIssueComment',
-    'beadweaver.deleteIssue',
-  ];
-
-  test('an open bead lists rename, type, priority, status, assignee, labels, the four text fields, parent, dependencies, add comment, Close and delete', () => {
-    const commands = hubItemsFor(bead('bw-1', [])).map((i) => i.command);
-    for (const c of [...COMMANDS, 'beadweaver.closeIssue']) {
-      assert.ok(commands.includes(c), c);
-    }
-    assert.ok(!commands.includes('beadweaver.reopenIssue'), 'an open bead offers Close, not Reopen');
-  });
-
-  test('a closed bead offers Reopen Issue… instead of Close Issue…', () => {
-    const commands = hubItemsFor({ ...bead('bw-1', []), status: 'closed' }).map((i) => i.command);
-    for (const c of COMMANDS) {
-      assert.ok(commands.includes(c), c);
-    }
-    assert.ok(commands.includes('beadweaver.reopenIssue'));
-    assert.ok(!commands.includes('beadweaver.closeIssue'));
-  });
-
-  test('runEditBeadHub shows hubItemsFor(issue) and runs the chosen command with the bead id', async () => {
-    const issue = bead('bw-1', []);
-    const runCalls: [string, string][] = [];
-    await runEditBeadHub(
-      issue,
-      async (items) => {
-        assert.deepStrictEqual(items, hubItemsFor(issue));
-        return items.find((i) => i.command === 'beadweaver.setIssueAssignee');
-      },
-      async (command, id) => void runCalls.push([command, id]),
-    );
-    assert.deepStrictEqual(runCalls, [['beadweaver.setIssueAssignee', 'bw-1']]);
-  });
-
-  test('runEditBeadHub does nothing when the pick is cancelled', async () => {
-    const runCalls: unknown[] = [];
-    await runEditBeadHub(
-      bead('bw-1', []),
-      async () => undefined,
-      async (...args) => void runCalls.push(args),
-    );
-    assert.deepStrictEqual(runCalls, []);
   });
 });

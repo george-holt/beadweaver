@@ -1,5 +1,4 @@
 import type { DispatchItem, DispatchState } from '../dispatch/model/dispatch';
-import type { EditableField } from './beadFieldDocs';
 import type { ActionKind } from './dispatchPanelModel';
 import { esc } from './html';
 
@@ -69,24 +68,6 @@ export function bindSessionShown(store: SessionShownStore, setContext: (key: str
 /** The attribute for server-rendered pages. */
 export function contextAttr(id: string, state: string | undefined, session?: string, epic = false): string {
   return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, false, false, epic)))}"`;
-}
-
-/**
- * What the bead panel's long-text sections (Description, Acceptance criteria, Design, Notes) tell
- * VS Code's `webview/context` menu (bw-yzwf.9): a section right-clicked this way offers only its own
- * Edit <field>… command (package.json's `field == '<name>'` clause), never another field's.
- */
-export interface BeadFieldContext {
-  webviewSection: 'beadField';
-  id: string;
-  field: EditableField;
-  preventDefaultContextMenuItems: true;
-}
-
-/** The attribute for a field section of a server-rendered bead panel. */
-export function fieldContextAttr(id: string, field: EditableField): string {
-  const c: BeadFieldContext = { webviewSection: 'beadField', id, field, preventDefaultContextMenuItems: true };
-  return ` data-vscode-context="${esc(JSON.stringify(c))}"`;
 }
 
 /** The README's four menu groups (rev-4 §3), in order; the names are package.json's `webview/context` groups. */
@@ -210,7 +191,7 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.spotlightState', group: '3_spotlight' },
   { command: 'beadweaver.copyBeadId', group: '4_copy' },
   { command: 'beadweaver.copySessionId', group: '4_copy', session: true },
-  // Edit Bead… (bw-yzwf.9): a hub quick pick of every field action, offered on every bead regardless of state.
+  // Edit Bead… (bw-yzwf.9, now the single-form bead panel: bw-yzwf.11): offered on every bead regardless of state.
   { command: 'beadweaver.editBead', group: '5_edit' },
 ];
 

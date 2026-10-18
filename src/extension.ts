@@ -70,7 +70,6 @@ import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from
 import { SlingPreviewPanel } from './views/slingPreview';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
 import { registerIssueCommands, vscodeIssueActionsUi } from './views/issueCommands';
-import { BEAD_FIELD_SCHEME, BeadFieldDocs, vscodeBeadFieldDocsUi } from './views/beadFieldDocs';
 
 /** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
 function rootOf(folder: vscode.WorkspaceFolder): vscode.Uri {
@@ -227,7 +226,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Pages that show the menu re-draw when the cockpit's derived state moves too: it re-derives after the snapshot, so a page drawn on the snapshot alone would carry the old state.
   const stateChanged = new vscode.EventEmitter<void>();
   const openIssuesList = () => IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf);
-  const openBead = (id: string) => BeadPanel.show(id, getBackend, stateChanged.event, stateOf);
+  // `issueActionsBackend` and `refresh` are declared further down this function but assigned well before
+  // any of these closures can actually be called (a user action, after activation finishes) -- fine in JS.
+  const openBead = (id: string) => BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, stateOf);
+  const openCreateForm = (options: { parent?: string; parentLocked?: boolean }) =>
+    BeadPanel.showCreate(getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, options, stateOf);
   const openDrafts = () =>
     DraftsPanel.show({
       load: () => source.get(),
@@ -882,8 +885,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     updateText: (id, field, value) => requireRealBackend().updateText(id, field, value),
   };
   const issueActions = new IssueActions({ backend: issueActionsBackend, ui: vscodeIssueActionsUi, refresh });
-  // Description/acceptance criteria/design/notes as editor-tab documents (bw-yzwf.3).
-  const beadFieldDocs = new BeadFieldDocs({ show: (id) => requireRealBackend().show(id) }, issueActions, vscodeBeadFieldDocsUi);
   // Merge watcher: each snapshot change (the .beads watcher and the safety poll both feed it) checks held beads' branches against main.
   const mergeWatch = new MergeWatch(
     getBackend,
@@ -1177,8 +1178,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       },
     }),
     sessionOutputs,
-    vscode.workspace.registerFileSystemProvider(BEAD_FIELD_SCHEME, beadFieldDocs),
-    ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions, docs: beadFieldDocs }),
+    ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions, openBead, openCreateForm }),
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(rebind),
     vscode.workspace.onDidChangeConfiguration((e) => {

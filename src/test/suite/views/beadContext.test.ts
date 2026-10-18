@@ -260,42 +260,6 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
   });
 });
 
-suite('beadContext: each long-text field section carries webviewSection "beadField" and its field (bw-yzwf.9)', () => {
-  const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-
-  test('description, acceptance criteria, design and notes are each tagged for their own Edit <field>…', () => {
-    const html = unescape(renderBeadPanel({ kind: 'bead', issue: issue('bw-1', { description: 'd', acceptanceCriteria: 'ac', design: 'de', notes: 'n' }) }));
-    for (const field of ['description', 'acceptanceCriteria', 'design', 'notes']) {
-      assert.ok(html.includes(`"field":"${field}"`), field);
-    }
-    assert.ok(html.includes('"webviewSection":"beadField"'));
-  });
-});
-
-suite('package.json: webview/context offers each Edit <field>… only on its own beadField section (bw-yzwf.9)', () => {
-  const entries: { command: string; when: string; group?: string }[] = (manifest.contributes.menus['webview/context'] ?? []).filter((e: { when: string }) =>
-    e.when.includes("webviewSection == 'beadField'"),
-  );
-  const FIELD_COMMAND: Record<string, string> = {
-    description: 'beadweaver.editIssueDescription',
-    acceptanceCriteria: 'beadweaver.editAcceptanceCriteria',
-    design: 'beadweaver.editIssueDesign',
-    notes: 'beadweaver.editIssueNotes',
-  };
-
-  test('one entry per field, each scoped to webviewSection beadField and its own field value, and declared', () => {
-    const declared = new Set((manifest.contributes.commands as { command: string }[]).map((c) => c.command));
-    assert.deepStrictEqual(entries.map((e) => e.command).sort(), Object.values(FIELD_COMMAND).sort());
-    for (const [field, command] of Object.entries(FIELD_COMMAND)) {
-      const e = entries.find((x) => x.command === command);
-      assert.ok(e, `${command}: no beadField entry`);
-      assert.ok(e!.when.includes("webviewSection == 'beadField'"), e!.when);
-      assert.ok(e!.when.includes(`field == '${field}'`), e!.when);
-      assert.ok(declared.has(command), `${command} is not in contributes.commands`);
-    }
-  });
-});
-
 suite('package.json: Copy Bead ID in the tree views', () => {
   const entries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
   const copy = entries.filter((e) => e.command === 'beadweaver.copyBeadId');

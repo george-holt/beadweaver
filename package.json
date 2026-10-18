@@ -314,26 +314,6 @@
         "icon": "$(add)"
       },
       {
-        "command": "beadweaver.setIssueStatus",
-        "title": "Beadweaver: Set Issue Status…"
-      },
-      {
-        "command": "beadweaver.setIssuePriority",
-        "title": "Beadweaver: Set Issue Priority…"
-      },
-      {
-        "command": "beadweaver.renameIssue",
-        "title": "Beadweaver: Rename Bead…"
-      },
-      {
-        "command": "beadweaver.setIssueType",
-        "title": "Beadweaver: Set Bead Type…"
-      },
-      {
-        "command": "beadweaver.setIssueAssignee",
-        "title": "Beadweaver: Set Assignee…"
-      },
-      {
         "command": "beadweaver.closeIssue",
         "title": "Beadweaver: Close Issue…",
         "icon": "$(check)"
@@ -344,42 +324,9 @@
         "icon": "$(history)"
       },
       {
-        "command": "beadweaver.editLabels",
-        "title": "Beadweaver: Edit Labels…",
-        "icon": "$(tag)"
-      },
-      {
-        "command": "beadweaver.setIssueParent",
-        "title": "Beadweaver: Set Issue Parent…"
-      },
-      {
-        "command": "beadweaver.addIssueDependency",
-        "title": "Beadweaver: Add Issue Dependency…"
-      },
-      {
-        "command": "beadweaver.removeIssueDependency",
-        "title": "Beadweaver: Remove Issue Dependency…"
-      },
-      {
         "command": "beadweaver.deleteIssue",
         "title": "Beadweaver: Delete Bead…",
         "icon": "$(trash)"
-      },
-      {
-        "command": "beadweaver.editIssueDescription",
-        "title": "Beadweaver: Edit Description…"
-      },
-      {
-        "command": "beadweaver.editAcceptanceCriteria",
-        "title": "Beadweaver: Edit Acceptance Criteria…"
-      },
-      {
-        "command": "beadweaver.editIssueDesign",
-        "title": "Beadweaver: Edit Design…"
-      },
-      {
-        "command": "beadweaver.editIssueNotes",
-        "title": "Beadweaver: Edit Notes…"
       },
       {
         "command": "beadweaver.reopenIssue",
@@ -874,26 +821,6 @@
           "command": "beadweaver.editBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead'",
           "group": "5_edit@1"
-        },
-        {
-          "command": "beadweaver.editIssueDescription",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'beadField' && field == 'description'",
-          "group": "1_field@1"
-        },
-        {
-          "command": "beadweaver.editAcceptanceCriteria",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'beadField' && field == 'acceptanceCriteria'",
-          "group": "1_field@1"
-        },
-        {
-          "command": "beadweaver.editIssueDesign",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'beadField' && field == 'design'",
-          "group": "1_field@1"
-        },
-        {
-          "command": "beadweaver.editIssueNotes",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'beadField' && field == 'notes'",
-          "group": "1_field@1"
         }
       ],
       "view/item/context": [
@@ -973,26 +900,6 @@
           "group": "9_edit@1"
         },
         {
-          "command": "beadweaver.setIssueStatus",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@1"
-        },
-        {
-          "command": "beadweaver.setIssuePriority",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@2"
-        },
-        {
-          "command": "beadweaver.renameIssue",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@3"
-        },
-        {
-          "command": "beadweaver.setIssueType",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@4"
-        },
-        {
           "command": "beadweaver.closeIssue",
           "when": "view == beadweaver.issues && viewItem =~ /^issue\\.open(\\.epic)?$/",
           "group": "2_act@5"
@@ -1006,51 +913,6 @@
           "command": "beadweaver.newChildBead",
           "when": "view == beadweaver.issues && viewItem =~ /\\.epic$/",
           "group": "2_act@6"
-        },
-        {
-          "command": "beadweaver.editLabels",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@7"
-        },
-        {
-          "command": "beadweaver.setIssueParent",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@8"
-        },
-        {
-          "command": "beadweaver.setIssueAssignee",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@9"
-        },
-        {
-          "command": "beadweaver.addIssueDependency",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@10"
-        },
-        {
-          "command": "beadweaver.removeIssueDependency",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@11"
-        },
-        {
-          "command": "beadweaver.editIssueDescription",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@12"
-        },
-        {
-          "command": "beadweaver.editAcceptanceCriteria",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@13"
-        },
-        {
-          "command": "beadweaver.editIssueDesign",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@14"
-        },
-        {
-          "command": "beadweaver.editIssueNotes",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
-          "group": "2_act@15"
         },
         {
           "command": "beadweaver.deleteIssue",

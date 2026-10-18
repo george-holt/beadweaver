@@ -4,12 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, BdRunner } from '../../../backend/bdBackend';
 import { BackendError, CreateIssueInput, Dependent, Issue, TextField } from '../../../backend/types';
-import { collectCreateIssueInput, CreateIssuePrompts, IssueActions, IssueActionsBackend, IssueActionsUi, isLifecycleLabel, isValidNewLabel } from '../../../views/issueActions';
+import { IssueActions, IssueActionsBackend, IssueActionsUi, isLifecycleLabel, isValidNewLabel } from '../../../views/issueActions';
 import { DISPATCH_LABELS, LABEL_DRAFT } from '../../../dispatch/conventions';
-
-/** The repo root, from `out/test/suite/views/`. */
-const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -562,50 +558,6 @@ suite('isLifecycleLabel and isValidNewLabel', () => {
   });
 });
 
-suite('issue menus', () => {
-  test('package.json declares beadweaver.editLabels', () => {
-    const commands: { command: string; title: string }[] = manifest.contributes.commands;
-    assert.ok(commands.some((c) => c.command === 'beadweaver.editLabels' && c.title.includes('Edit Labels')));
-  });
-
-  test('Edit Labels… is on every issue row of the Issues tree', () => {
-    const entries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
-    const onIssues = entries.filter((e) => e.command === 'beadweaver.editLabels');
-    assert.ok(onIssues.length > 0, 'no view/item/context entry for beadweaver.editLabels');
-    for (const e of onIssues) {
-      assert.ok(e.when.includes('beadweaver.issues'), e.when);
-      assert.ok(/viewItem\s*=~\s*\/\^issue\\\.\//.test(e.when) || e.when.includes('issue.open') || e.when.includes('issue.deferred'), `not scoped to the Issues tree's issue rows: ${e.when}`);
-    }
-  });
-
-  test('beadweaver.editLabels is not excluded from the command palette', () => {
-    const paletteEntries: { command: string; when?: string }[] = manifest.contributes.menus.commandPalette ?? [];
-    const excluded = paletteEntries.find((e) => e.command === 'beadweaver.editLabels' && e.when === 'false');
-    assert.strictEqual(excluded, undefined, 'beadweaver.editLabels must be reachable from the palette');
-  });
-
-  test('Rename Bead…, Set Bead Type… and Set Assignee… are declared, on every issue row of the Issues tree, and reachable from the palette', () => {
-    const commands: { command: string; title: string }[] = manifest.contributes.commands;
-    const itemEntries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];
-    const paletteEntries: { command: string; when?: string }[] = manifest.contributes.menus.commandPalette ?? [];
-    for (const [command, titleFragment] of [
-      ['beadweaver.renameIssue', 'Rename Bead'],
-      ['beadweaver.setIssueType', 'Set Bead Type'],
-      ['beadweaver.setIssueAssignee', 'Set Assignee'],
-    ]) {
-      assert.ok(commands.some((c) => c.command === command && c.title.includes(titleFragment)), `${command} not declared with "${titleFragment}" in its title`);
-      const onIssues = itemEntries.filter((e) => e.command === command);
-      assert.ok(onIssues.length > 0, `no view/item/context entry for ${command}`);
-      for (const e of onIssues) {
-        assert.ok(e.when.includes('beadweaver.issues'), e.when);
-        assert.ok(/viewItem\s*=~\s*\/\^issue\\\.\//.test(e.when), `not scoped to the Issues tree's issue rows: ${e.when}`);
-      }
-      const excluded = paletteEntries.find((e) => e.command === command && e.when === 'false');
-      assert.strictEqual(excluded, undefined, `${command} must be reachable from the palette`);
-    }
-  });
-});
-
 suite('IssueActions delete', () => {
   test('confirms with a message naming the dependents and children, saying it cannot be undone, and only an explicit Delete writes', async () => {
     const { backend, actions, refreshes, asked, askedLabels, confirmAnswer } = make();
@@ -706,91 +658,5 @@ suite('IssueActions delete', () => {
     assert.deepStrictEqual(r, { ok: true });
     assert.ok(calls.some((c) => c[0] === 'delete'), 'delete was actually attempted');
     assert.ok(!calls.some((c) => c.includes('--cascade')), 'no call to bd ever includes --cascade');
-  });
-});
-
-suite('collectCreateIssueInput', () => {
-  function prompts(over: Partial<CreateIssuePrompts> = {}): CreateIssuePrompts {
-    return {
-      title: async () => 'A title',
-      issueType: async () => 'task',
-      priority: async () => 2,
-      description: async () => '',
-      parent: async () => ({ parent: undefined }),
-      labels: async () => [],
-      ...over,
-    };
-  }
-
-  test('collects every answer into a CreateIssueInput, trimming title and dropping a blank description', async () => {
-    const r = await collectCreateIssueInput(prompts({ title: async () => '  A title  ', description: async () => '  ' }));
-    assert.deepStrictEqual(r, { title: 'A title', issueType: 'task', priority: 2, description: undefined, parent: undefined, labels: undefined });
-  });
-
-  test('keeps a non-blank description', async () => {
-    const r = await collectCreateIssueInput(prompts({ description: async () => 'Some detail' }));
-    assert.deepStrictEqual(r?.description, 'Some detail');
-  });
-
-  test('a cancelled title (undefined) creates nothing', async () => {
-    const r = await collectCreateIssueInput(prompts({ title: async () => undefined }));
-    assert.strictEqual(r, undefined);
-  });
-
-  test('a blank title creates nothing, without prompting further', async () => {
-    let typeAsked = false;
-    const r = await collectCreateIssueInput(prompts({ title: async () => '   ', issueType: async () => ((typeAsked = true), 'task') }));
-    assert.strictEqual(r, undefined);
-    assert.strictEqual(typeAsked, false, 'the flow stops at the blank title');
-  });
-
-  test('cancelling issueType, priority or description creates nothing, without prompting for parent or labels', async () => {
-    let parentAsked = false;
-    const askParent = async () => ((parentAsked = true), { parent: undefined });
-    assert.strictEqual(await collectCreateIssueInput(prompts({ issueType: async () => undefined, parent: askParent })), undefined);
-    assert.strictEqual(await collectCreateIssueInput(prompts({ priority: async () => undefined, parent: askParent })), undefined);
-    assert.strictEqual(await collectCreateIssueInput(prompts({ description: async () => undefined, parent: askParent })), undefined);
-    assert.strictEqual(parentAsked, false, 'the flow never reaches the parent step on an earlier cancel');
-  });
-
-  test('a cancelled parent step (undefined) creates nothing, without prompting for labels', async () => {
-    let labelsAsked = false;
-    const r = await collectCreateIssueInput(prompts({ parent: async () => undefined, labels: async () => ((labelsAsked = true), []) }));
-    assert.strictEqual(r, undefined);
-    assert.strictEqual(labelsAsked, false, 'the flow stops at the cancelled parent step');
-  });
-
-  test('explicitly choosing "No parent" (parent: undefined) still continues to the labels step', async () => {
-    let labelsAsked = false;
-    const r = await collectCreateIssueInput(prompts({ parent: async () => ({ parent: undefined }), labels: async () => ((labelsAsked = true), []) }));
-    assert.strictEqual(r?.parent, undefined);
-    assert.strictEqual(labelsAsked, true);
-  });
-
-  test('a chosen parent is carried onto the result', async () => {
-    const r = await collectCreateIssueInput(prompts({ parent: async () => ({ parent: 'bw-epic' }) }));
-    assert.strictEqual(r?.parent, 'bw-epic');
-  });
-
-  test('a cancelled labels step (undefined) creates nothing', async () => {
-    const r = await collectCreateIssueInput(prompts({ labels: async () => undefined }));
-    assert.strictEqual(r, undefined);
-  });
-
-  test('confirming the labels step with none picked creates the issue with no labels', async () => {
-    const r = await collectCreateIssueInput(prompts({ labels: async () => [] }));
-    assert.strictEqual(r?.labels, undefined);
-  });
-
-  test('chosen labels are carried onto the result', async () => {
-    const r = await collectCreateIssueInput(prompts({ labels: async () => ['bug', 'p0'] }));
-    assert.deepStrictEqual(r?.labels, ['bug', 'p0']);
-  });
-
-  test('a preset parent (New Child Bead…) skips the parent step entirely', async () => {
-    let parentAsked = false;
-    const r = await collectCreateIssueInput(prompts({ parent: async () => ((parentAsked = true), { parent: undefined }) }), { parent: 'bw-epic' });
-    assert.strictEqual(r?.parent, 'bw-epic');
-    assert.strictEqual(parentAsked, false, 'the parent step is never called once a parent is preset');
   });
 });

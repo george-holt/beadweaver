@@ -42,8 +42,9 @@ suite('the bead panel script', () => {
     assert.ok(html.includes(`script-src 'nonce-n0nce'`) && html.includes(`default-src 'none'`));
   });
 
-  test('posts nothing to the host and touches no network', () => {
-    assert.ok(!/postMessage|fetch\(|XMLHttpRequest|WebSocket|eval\(/.test(script), script);
+  test('posts to the host only via vscode.postMessage, and touches no network (bw-yzwf.11)', () => {
+    assert.ok(/vscode\.postMessage/.test(script), 'the form is expected to post messages to the host since bw-yzwf.11');
+    assert.ok(!/fetch\(|XMLHttpRequest|WebSocket|eval\(/.test(script), script);
   });
 
   test('without a nonce the page stays static and script-free', () => {

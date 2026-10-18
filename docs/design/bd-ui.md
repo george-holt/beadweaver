@@ -23,10 +23,11 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | Demo of the user-visible result (epic rule) *(built: [docs/demos/beads-ui](../demos/beads-ui/walkthrough.md), `npm run demo:beads-ui`)* | `bw-1vx.7` | 1vx.3–1vx.6 |
 | Set Parent…, Add Dependency…, Remove Dependency… on an issue *(built)* | `bw-yzwf.6` | 1vx.6 |
 | Delete a bead (Delete Bead...): refused outright, no confirm offered, on a live Claude session or a recorded worktree; otherwise a confirm naming dependents/children and that it cannot be undone, then `IssueBackend.delete` (never `--cascade`) *(built)* | `bw-yzwf.7` | 1vx.6 |
-| Edit Description…/Edit Acceptance Criteria…/Edit Design…/Edit Notes…: each opens the field as its own editor-tab document (a `beadweaver-bead:` `FileSystemProvider`); Ctrl+S saves through `IssueActions.updateText`, refusing a stale save (offers Compare/Overwrite) and asking the same live-session confirm every other write does *(built)* | `bw-yzwf.3` | 1vx.6 |
-| Rename Bead…, Set Bead Type…, Set Assignee… *(built)* | `bw-yzwf.2` | 1vx.6 |
-| Create Issue: optional Parent and Labels steps; New Child Bead… on epics pre-fills and skips the Parent step; the new bead's Description opens as an editor tab right after create; a workspace whose `.claude/kit/config.json` sets `idFormat: "bw"` gets a conformant id the same way any other extension-created bead does (bw-dvjz) *(built)* | `bw-yzwf.8` | 1vx.6, yzwf.3 |
-| Read and reach: the bead panel also shows design, created/updated, comments and both dependency directions; every surface reaches every field action *(built)* | `bw-yzwf.9` | yzwf.2–yzwf.7 |
+| Edit Description…/Edit Acceptance Criteria…/Edit Design…/Edit Notes…: each opened the field as its own editor-tab document *(superseded by bw-yzwf.11: one field each in the bead panel's form)* | `bw-yzwf.3` | 1vx.6 |
+| Rename Bead…, Set Bead Type…, Set Assignee… *(superseded by bw-yzwf.11: one field each in the bead panel's form)* | `bw-yzwf.2` | 1vx.6 |
+| Create Issue: optional Parent and Labels steps; New Child Bead… on epics pre-fills and skips the Parent step *(superseded by bw-yzwf.11: the bead panel's create form collects every field at once)* | `bw-yzwf.8` | 1vx.6, yzwf.3 |
+| Read and reach: the bead panel also shows design, created/updated, comments and both dependency directions; every surface reaches every field action *(superseded by bw-yzwf.11: the Edit Bead… hub is gone, since the panel is now the form)* | `bw-yzwf.9` | yzwf.2–yzwf.7 |
+| One form for every editable field at once (title, type, priority, status, assignee, description, acceptance criteria, design, notes, labels, parent, dependencies), in the bead panel itself, replacing the QuickPick/InputBox chains bw-yzwf.1–.9 built *(built)* | `bw-yzwf.11` | yzwf.1–yzwf.9 |
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.
@@ -37,68 +38,25 @@ apply inside webviews, and `window.zoomLevel` scales the whole editor, not one p
 steps, Ctrl+0 resets, CSS `zoom` on the page root, clamped 50-200%), injected into the bead panel,
 Issues, Inbox and Drafts pages and imported by the Preact Dispatch page.
 
-Set Parent…, Add Dependency…, Remove Dependency… (bw-yzwf.6): three Issues-tree/palette commands
-over `IssueBackend.setParent`/`addDependency`/`removeDependency` — see
-[architecture.md](architecture.md) for the bd quirks they work around (`--parent=`, the
-show-vs-list dependency shape, bd's verbatim cycle refusal). The Issues-tree picker offers "No
-parent" to clear, epics first among the rest; Add Dependency… picks a type (`bd dep add`'s list,
-minus `parent-child`, which goes through Set Parent… instead) then the target bead; Remove
-Dependency… picks from the issue's current non-parent dependencies. A bead being made its own
-parent or dependency is refused in `IssueActions`, before bd ever sees it.
-
-Edit Description…/Edit Acceptance Criteria…/Edit Design…/Edit Notes… (bw-yzwf.3, from the Issues
-tree or the palette): `src/views/beadFieldDocs.ts`'s `BeadFieldDocs`, a `FileSystemProvider` under
-`beadweaver-bead:`, one document per (bead, field) so opening the same field twice reuses the same
-editor tab. `readFile` records the stored value it returned as that document's save baseline;
-`writeFile` (Ctrl+S) compares a fresh read against that baseline, and if the stored value changed
-since the document was opened — another session, another agent — the save is refused and offered
-Compare (a diff of stored vs. edited) or Overwrite. The write itself runs through
-`IssueActions.updateText`, so a bead a live Claude session still owns asks the same confirm every
-other write does. See
-[decisions.md](../decisions.md#description-acceptance-criteria-design-and-notes-open-as-editor-tab-documents-2026-10-12-bw-yzwf3)
-for why this is an editor tab and not a form in the bead panel.
-
-Rename Bead…, Set Bead Type…, Set Assignee… (bw-yzwf.2, from the Issues tree or the palette):
-Rename goes through `IssueActions.updateText`'s existing `title` field (`IssueActions.rename`),
-refusing a blank or whitespace-only title before bd ever sees it. Set Bead Type… quick-picks from
-the same type list Create Issue offers, over `IssueBackend.setIssueType` (`bd update --type`). Set
-Assignee… offers Unassign, "you" (`git config user.name`, when readable), every assignee already in
-use across the store, or a typed name, over `IssueBackend.setAssignee` (`bd update --assignee=`,
-cleared with an empty value) — unlike the free-text fields, the value travels on bd's command line
-(no stdin/file route for `--assignee`), so, as with labels and metadata keys, it is restricted to
-characters safe there rather than accepted verbatim (confirmed: embedding an assignee value with a
-space or shell metacharacter in that argument is unsafe through the Windows shell runner, so it is
-refused rather than risked). All three go through the same live-session confirm every other write does.
-
-Create Issue, extended (bw-yzwf.8): `collectCreateIssueInput` gained two optional steps after
-Description — Parent (the Set Parent… picker's own "No parent" + epics-first ordering) and Labels
-(`canPickMany` over every label in the store, plus a free-text entry) — either cancellable on its
-own, same as every earlier step. New Child Bead… (epic rows of the Issues tree only, gated by the
-`.epic` suffix `issuesTree.ts` adds to an epic's `contextValue`) pre-fills the clicked epic as the
-parent and skips the Parent step entirely, rather than offering a redundant picker. Parent, labels
-and acceptance criteria all travel in the same `--graph` plan file `bd create` already used for
-title/description (`bdBackend.ts`'s `create`): `parent_id` (an *existing* issue id — the plan's own
-`parent`/`parent_key` fields name a *plan-local* node instead, so they would not do here),
-`labels`, and `acceptance_criteria`, per the field-name table `bd create --help`'s long form prints
-under "Graph plan schema". After a successful create (Create Issue or New Child Bead…), the new
-bead's Description field opens as its own editor tab (`BeadFieldDocs`, bw-yzwf.3) so the body is
-written there rather than in a one-line input box.
-
-Read and reach (bw-yzwf.9): the bead panel (`beadPanelHtml.ts`) now also shows Design (alongside
-Description/Acceptance criteria/Notes, every one of the four rendered even when empty), created/
-updated timestamps, Comments (`IssueBackend.comments`, fetched by `beadPanel.ts` alongside `show`)
-and, beyond the existing Dependencies ("blocked by"), the up direction from `IssueBackend.dependents`
-split into Children (`parent-child` edges) and Dependents (everything else — what this bead itself
-blocks). The page still posts nothing (bw-wmkt): each of the four long-text sections carries
-`data-vscode-context` with `webviewSection: 'beadField'` and its `field` (`beadContext.ts`'s
-`fieldContextAttr`), so right-clicking Description offers only Edit Description…, never another
-field's command — package.json's `webview/context` gates each `Edit <field>…` entry on
-`field == '<name>'`. **Edit Bead…** (`beadweaver.editBead`, `beadMenuActions.ts`'s `hubItemsFor`/
-`runEditBeadHub`) is a quick-pick hub of every field action — rename, type, priority, status,
-assignee, labels, the four text fields, parent, dependencies, Add Comment… (new:
-`IssueActions.addComment` over the existing `IssueBackend.addComment`) and Close Issue… (Reopen
-Issue… instead, new: `IssueActions.reopen`/`IssueBackend.reopen` over `bd reopen`, on a closed
-bead) or Delete Bead… — reachable everywhere a bead appears: the Issues tree, Needs You, Sessions,
-Queue/Epics trees and the Issues list (`view/item/context`, the same `when` Copy Bead ID uses),
-every Beadweaver webview's right-click menu (`BEAD_MENU`'s new `5_edit` group) and an `editor/title`
-button on the bead panel's own tab (`activeWebviewPanelId == 'beadweaver.bead'`).
+One form for every editable field (bw-yzwf.11, superseding bw-yzwf.2/.3/.6/.8/.9's own commands and
+the Edit Bead… QuickPick hub they were reached through): **Edit Bead…**, Create Issue, New Child
+Bead… and Delete Bead… (`beadweaver.editBead`/`createIssue`/`newChildBead`/`deleteIssue`,
+`issueCommands.ts`) all open the same bead panel (`beadPanel.ts`/`beadPanelHtml.ts`), now a single
+form (`beadForm.ts`) showing title, type, priority, status, assignee, description, acceptance
+criteria, design, notes, labels, parent and dependencies at once — no field needs its own command
+or picker. Delete Bead… opens the panel rather than deleting directly; the form's own Delete…
+button carries the dependents/children warning and confirm in place of a modal. New Child Bead…
+pre-fills and disables the Parent field. Saving posts one `save` message; the host
+(`BeadPanel.handleSave`) never trusts it beyond "change these fields to these values" — it re-reads
+the bead, builds a write plan (`beadFormModel.ts`'s `planBeadSave`) that only writes a field the
+user actually touched, and only if the stored value still matches what the form was opened against
+(otherwise that one field is reported back as a conflict, independently of every other field in the
+same save), then applies each write through the same `IssueActions` methods every other surface
+already used (so the live-session confirm and stale-value guard are the same guarantee as before,
+now surfaced as an in-form banner via a confirm round-trip instead of a native modal or
+Compare/Overwrite). Labels and dependencies are diffed against a fresh read directly, since those
+writes are already idempotent diffs. See
+[decisions.md](../decisions.md#the-bead-panel-is-a-single-editable-form-and-posts-messages-2026-10-17-bw-yzwf11)
+for the trust-boundary reversal this required, and the bead's own worth. Read-only context below
+the form is unchanged: Children/Dependents (`IssueBackend.dependents`, split by `parent-child`),
+Comments, the dispatch Handoff/Verify/Bill sections and other metadata.

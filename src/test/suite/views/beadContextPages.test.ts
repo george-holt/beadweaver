@@ -1,16 +1,14 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { BeadContext, BeadFieldContext } from '../../../views/beadContext';
+import { BeadContext } from '../../../views/beadContext';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { renderDrafts } from '../../../views/draftsHtml';
 import { renderIssuesList } from '../../../views/issuesListHtml';
 
 const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-const allContexts = (html: string): (BeadContext | BeadFieldContext)[] => [...html.matchAll(/data-vscode-context="([^"]*)"/g)].map((m) => JSON.parse(unescape(m[1])));
-/** Every `data-vscode-context` the page carries, decoded -- the 'bead' sections only; `fieldContexts` covers the rest (bw-yzwf.9). */
+const allContexts = (html: string): BeadContext[] => [...html.matchAll(/data-vscode-context="([^"]*)"/g)].map((m) => JSON.parse(unescape(m[1])));
+/** Every `data-vscode-context` the page carries, decoded -- the 'bead' sections (the bead panel's form has no other, since bw-yzwf.11 replaced the field-level context menu with one form). */
 const contexts = (html: string): BeadContext[] => allContexts(html).filter((c): c is BeadContext => c.webviewSection === 'bead');
-/** The long-text field sections' own contexts (bw-yzwf.9: Description/Acceptance criteria/Design/Notes). */
-const fieldContexts = (html: string): BeadFieldContext[] => allContexts(html).filter((c): c is BeadFieldContext => c.webviewSection === 'beadField');
 
 const issue = (id: string, over: Partial<Issue> = {}): Issue => ({ id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over });
 const STATES: Record<string, string> = { 'bw-a': 'ready', 'bw-b': 'session-lost' };
@@ -41,14 +39,6 @@ suite('webview/context: server-rendered pages tag each bead with its id and stat
     const html = renderBeadPanel({ kind: 'bead', issue: issue('bw-b') }, undefined, stateOf);
     assert.deepStrictEqual(contexts(html).map((c) => [c.id, c.beadState]), [['bw-b', 'session-lost']]);
     assert.ok(/<header[^>]*data-vscode-context=[^>]*>\s*<h1>bw-b /.test(html), 'wraps the heading');
-  });
-
-  test("Bead panel: each long-text field section (bw-yzwf.9) carries webviewSection 'beadField' and its own field, tagged with the bead's id", () => {
-    const html = renderBeadPanel({ kind: 'bead', issue: issue('bw-b') }, undefined, stateOf);
-    assert.deepStrictEqual(
-      fieldContexts(html).map((c) => [c.id, c.field]).sort(),
-      [['bw-b', 'acceptanceCriteria'], ['bw-b', 'description'], ['bw-b', 'design'], ['bw-b', 'notes']],
-    );
   });
 
   test('Bead panel: the header tags an epic with beadEpic; a task or bug carries no such key (bw-acng)', () => {

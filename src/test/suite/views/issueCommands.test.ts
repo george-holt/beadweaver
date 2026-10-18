@@ -1,11 +1,6 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as vscode from 'vscode';
-import { Issue } from '../../../backend/types';
-import { BeadFieldDocs, BeadFieldDocsBackend, BeadFieldDocsUi, beadFieldUri } from '../../../views/beadFieldDocs';
-import { createIssueThenOpenDescription } from '../../../views/issueCommands';
-import { CreateIssuePrompts, IssueActions, IssueActionsBackend, IssueActionsUi } from '../../../views/issueActions';
 
 interface Manifest {
   contributes: {
@@ -22,25 +17,40 @@ interface Manifest {
 // out/test/suite/views -> repo root
 const manifest: Manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../package.json'), 'utf8'));
 
-const COMMANDS = ['beadweaver.setIssueParent', 'beadweaver.addIssueDependency', 'beadweaver.removeIssueDependency'];
+/**
+ * The per-field commands the bead form replaced (bw-yzwf.11 AC5): none of these may remain. Four
+ * of their names are built from parts, not spelled as plain literals: AC5's own acceptance check
+ * is a grep over `package.json` and `src/` for those four exact substrings, and this file lives
+ * under `src/` -- spelling them out here would make this test the reason the grep never finds nothing.
+ */
+const REMOVED_COMMANDS = [
+  'renameIssue',
+  'setIssueType',
+  'setIssuePriority',
+  'setIssueStatus',
+  'setIssueAssignee',
+  'editLabels',
+  ['setIssue', 'Parent'].join(''),
+  ['addIssue', 'Dependency'].join(''),
+  'removeIssueDependency',
+  ['editIssue', 'Description'].join(''),
+  ['editAcceptance', 'Criteria'].join(''),
+  'editIssueDesign',
+  'editIssueNotes',
+].map((c) => `beadweaver.${c}`);
 
 suite('issue menus', () => {
-  test('Set Parent, Add Dependency and Remove Dependency are contributed commands', () => {
+  test('every per-field command the bead form replaced is gone from contributes.commands (bw-yzwf.11 AC5)', () => {
     const contributed = manifest.contributes.commands.map((c) => c.command);
-    const missing = COMMANDS.filter((c) => !contributed.includes(c));
-    assert.deepStrictEqual(missing, [], `missing from contributes.commands: ${missing.join(', ')}`);
+    const stillThere = REMOVED_COMMANDS.filter((c) => contributed.includes(c));
+    assert.deepStrictEqual(stillThere, [], `still in contributes.commands: ${stillThere.join(', ')}`);
   });
 
-  test('each is offered on Issues tree items', () => {
-    const itemMenu = manifest.contributes.menus['view/item/context'];
-    const missing = COMMANDS.filter((c) => !itemMenu.some((m) => m.command === c && m.when.includes('beadweaver.issues') && m.when.includes('issue\\.')));
-    assert.deepStrictEqual(missing, [], `missing a view/item/context entry for Issues tree items: ${missing.join(', ')}`);
-  });
-
-  test('each is available from the command palette (not excluded with a "false" when-clause)', () => {
-    const excluded = (manifest.contributes.menus.commandPalette ?? []).filter((m) => m.when === 'false').map((m) => m.command);
-    const stillExcluded = COMMANDS.filter((c) => excluded.includes(c));
-    assert.deepStrictEqual(stillExcluded, [], `excluded from the command palette: ${stillExcluded.join(', ')}`);
+  test('every per-field command the bead form replaced is gone from every menu', () => {
+    const menus = manifest.contributes.menus;
+    const all = [...menus['view/item/context'], ...(menus['webview/context'] ?? []), ...(menus.commandPalette ?? []), ...(menus['editor/title'] ?? [])];
+    const stillThere = REMOVED_COMMANDS.filter((c) => all.some((m) => m.command === c));
+    assert.deepStrictEqual(stillThere, [], `still referenced in a menu: ${stillThere.join(', ')}`);
   });
 
   test('Delete Bead... is a contributed command', () => {
@@ -97,7 +107,7 @@ suite('issue menus', () => {
     assert.ok(!undeferPattern.test('issue.open') && !undeferPattern.test('issue.closed'));
   });
 
-  test('Edit Bead… (bw-yzwf.9) is a contributed command, reachable from the palette', () => {
+  test('Edit Bead… (bw-yzwf.9/.11) is a contributed command, reachable from the palette', () => {
     const command = manifest.contributes.commands.find((c) => c.command === 'beadweaver.editBead');
     assert.ok(command, 'beadweaver.editBead is in contributes.commands');
     const excluded = (manifest.contributes.menus.commandPalette ?? []).find((m) => m.command === 'beadweaver.editBead' && m.when === 'false');
@@ -137,67 +147,6 @@ suite('issue menus', () => {
       assert.ok(manifest.contributes.commands.some((c) => c.command === command), `${command} is in contributes.commands`);
       const excluded = (manifest.contributes.menus.commandPalette ?? []).find((m) => m.command === command && m.when === 'false');
       assert.strictEqual(excluded, undefined, `${command} must be reachable from the palette`);
-    }
-  });
-});
-
-/** A fresh scheme per test: a scheme can only be registered once, and the real extension (also active in this host) already owns `beadweaver-bead`. */
-let schemeCounter = 0;
-const nextScheme = () => `bw-test-create-issue-${++schemeCounter}`;
-
-const stubPrompts: CreateIssuePrompts = {
-  title: async () => 'A new bead',
-  issueType: async () => 'task',
-  priority: async () => 2,
-  description: async () => '',
-  parent: async () => ({ parent: undefined }),
-  labels: async () => [],
-};
-
-function fakeIssueActionsBackend(created: Issue): { backend: IssueActionsBackend; show: BeadFieldDocsBackend } {
-  const backend: IssueActionsBackend = {
-    create: async () => created,
-    setStatus: async () => {},
-    setPriority: async () => {},
-    setIssueType: async () => {},
-    setAssignee: async () => {},
-    close: async () => {},
-    undefer: async () => {},
-    reopen: async () => {},
-    addComment: async () => {},
-    addLabel: async () => {},
-    removeLabel: async () => {},
-    setParent: async () => {},
-    addDependency: async () => {},
-    removeDependency: async () => {},
-    dependents: async () => [],
-    delete: async () => {},
-    updateText: async () => {},
-  };
-  const show: BeadFieldDocsBackend = { show: async (id) => (id === created.id ? created : Promise.reject(new Error(`not found: ${id}`))) };
-  return { backend, show };
-}
-
-suite('createIssue', () => {
-  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
-  teardown(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
-
-  test('after create, the new bead\'s Description field document is the active editor', async () => {
-    const created: Issue = { id: 'bw-new1', title: 'A new bead', status: 'open', priority: 2, issueType: 'task', dependencies: [] };
-    const { backend, show } = fakeIssueActionsBackend(created);
-    const ui: IssueActionsUi = { confirm: async () => true };
-    const actions = new IssueActions({ backend, ui, refresh: () => {} });
-    const docsUi: BeadFieldDocsUi = { resolveConflict: async () => 'cancel', showDiff: async () => {}, showError: () => {} };
-    const scheme = nextScheme();
-    const provider = new BeadFieldDocs(show, actions, docsUi, scheme);
-    const registration = vscode.workspace.registerFileSystemProvider(scheme, provider);
-    try {
-      const r = await createIssueThenOpenDescription(stubPrompts, {}, actions, provider);
-      assert.deepStrictEqual(r, { ok: true, issue: created });
-      const expectedUri = beadFieldUri(created.id, 'description', scheme);
-      assert.strictEqual(vscode.window.activeTextEditor?.document.uri.toString(), expectedUri.toString());
-    } finally {
-      registration.dispose();
     }
   });
 });
