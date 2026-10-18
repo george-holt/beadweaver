@@ -146,4 +146,36 @@ yet (still open) has no time-to-restore value — it is in progress, not zero an
 
 ## Thresholds and breaches (bw-bfgh)
 
-*(not yet landed on this branch)*
+[scripts/metrics/thresholds.json](../../scripts/metrics/thresholds.json) is checked in and starts
+empty (`{}`) — **alerts stay off until a human adds a threshold**, which makes a threshold change a
+reviewable diff rather than a hidden config write. A threshold is keyed by a metric's frame key (the
+`key` field of a `scripts/metrics/frame.js` row, e.g. `"ai.land_rate"`) and carries `min` and/or
+`max`, plus an optional `reason` for the diff's reader:
+
+```json
+{ "ai.land_rate": { "min": 70, "reason": "..." }, "ai.h_to_closed": { "max": 48, "reason": "..." } }
+```
+
+[scripts/metrics/alerts.js](../../scripts/metrics/alerts.js) evaluates only the metrics a threshold
+names, against the most recent window `npm run metrics` computed (`report.js`'s
+`latestAlertMetrics()`), not every historical week — alerts watch the current state of delivery.
+Each evaluated metric gets one of three verdicts:
+
+- **breach** — outside its `min`/`max`.
+- **gap** — the metric has no value for this window (too little data, or a path with no activity
+  this week). A gap is never silently counted as a pass: printing "checked, nothing to measure" is
+  the whole point of the honesty layer this bead builds on ([bw-mjrs](#honesty-layer-bw-mjrs)).
+- **ok** — within bounds.
+
+**Breaches print first, then gaps, then passes**, so a regression is the first line read. With no
+threshold configured the report instead heads with `alerts off: baseline (N weeks collected)` (N
+from the local frozen-week snapshot) and **writes no breaches file at all** — "never checked" must
+stay visibly different from "checked, found nothing."
+
+**Why a local file, not a bead (same reasoning as the [deploy log](#deploy-log-bw-rnja)):** a breach
+is a fact about this machine's current delivery state, not about any bead. Once at least one
+threshold is configured, every run writes `<home>/metrics/breaches.json` (`BEADWEAVER_HOME`, else
+`~/.beadweaver`) — even an empty breach list — as `{"as_of": "<iso>", "breaches": [{"metric",
+"value", "threshold"}, ...]}`. `as_of` is the file's own timestamp, not a per-breach one, so a
+consumer (the status bar, bw-mqwq; the session-start hook, bw-bgxc) can show the file's own age in
+words without recomputing anything.

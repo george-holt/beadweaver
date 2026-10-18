@@ -37,6 +37,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { readFiles } = require('./transcripts.js');
 const frame = require('./frame.js');
+const alerts = require('./alerts.js');
 
 /** docs/metrics/delivery-weeks.jsonl, relative to this file's location in scripts/metrics/. */
 const DELIVERY_WEEKS_DOCS_FILE = path.join(__dirname, '..', '..', 'docs', 'metrics', 'delivery-weeks.jsonl');
@@ -156,6 +157,8 @@ function summarise(week, pathName, items) {
   const causeText = Object.keys(causes).sort().map((c) => `${c}:${causes[c]}`).join(' ');
 
   const hToClosedSamples = landed.map((i) => i.hToClosed).filter((n) => n !== null);
+  const landRatePct = disp ? (100 * landed.length) / items.length : null;
+  const hToClosedMedian = median(hToClosedSamples);
 
   return {
     week,
@@ -166,10 +169,10 @@ function summarise(week, pathName, items) {
     stuck: disp && hasEvents ? String(unprompted + evs.filter((e) => e.kind === 'reconcile').length) : NO_DATA,
     releases: withWins.length ? String(sum(landed.map((i) => i.releases))) : NO_DATA,
     'attempts/bead': fixed(attempts, 1),
-    'land rate': disp ? `${Math.round((100 * landed.length) / items.length)}%` : NO_DATA,
+    'land rate': disp ? `${Math.round(landRatePct)}%` : NO_DATA,
     'verify fails': disp && evs.some((e) => e.kind === 'verify') ? failText || 'none' : NO_DATA,
     'h to ready': fixed(median(landed.map((i) => i.hToReady).filter((n) => n !== null)), 1),
-    'h to closed': fixed(median(hToClosedSamples), 1),
+    'h to closed': fixed(hToClosedMedian, 1),
     'denials/bead': fixed(mean(withWins.map((i) => i.denials)), 1),
     'stalls/bead': fixed(mean(withWins.map((i) => i.stalls)), 1),
     'zero-turn': windowCount ? `${Math.round((100 * sum(withWins.map((i) => i.zeroWindows))) / windowCount)}%` : NO_DATA,
@@ -179,6 +182,9 @@ function summarise(week, pathName, items) {
     _landRateN: items.length,
     _landRateCount: landed.length,
     _hToClosedN: hToClosedSamples.length,
+    // raw numeric values (bw-bfgh), for alertMetricsFor -- the table above prints these formatted/rounded.
+    _landRateValue: landRatePct,
+    _hToClosedValue: hToClosedMedian,
   };
 }
 
@@ -238,6 +244,28 @@ function aiFrameRows(data) {
     .sort()
     .map((k) => summarise(...k.split('\t'), groups.get(k)))
     .flatMap(frameRowsFor);
+}
+
+/** The same two AI-agent metrics as frameRowsFor, as raw numbers for scripts/metrics/alerts.js (a
+ * threshold compares against a value, not a formatted string) -- a metric with no value this week is
+ * a data gap, not nothing to check (bw-bfgh). */
+function alertMetricsFor(row) {
+  if (row.path !== 'dispatched') return [];
+  return [
+    { key: 'ai.land_rate', label: 'land rate', window: row.week, value: row._landRateValue, gap: row._landRateValue === null ? 'no dispatched beads started or landed this week' : null },
+    { key: 'ai.h_to_closed', label: 'h to closed', window: row.week, value: row._hToClosedValue, gap: row._hToClosedValue === null ? 'no landed dispatched bead with a known start this week' : null },
+  ];
+}
+
+/** This run's alert metrics (bw-bfgh): only the most recent dispatched week in `data`, since alerts
+ * watch the current state of delivery, not history already frozen into the report. `[]` when no
+ * dispatched week is present at all. */
+function latestAlertMetrics(data) {
+  const groups = weeklyGroups(data);
+  const dispWeeks = [...groups.keys()].filter((k) => k.endsWith('\tdispatched')).sort();
+  if (!dispWeeks.length) return [];
+  const latest = dispWeeks[dispWeeks.length - 1];
+  return alertMetricsFor(summarise(...latest.split('\t'), groups.get(latest)));
 }
 
 /** The table for one repo: {beads: bd list rows, comments: {id: [comment text]}, windows: transcript windows}. */
@@ -314,12 +342,18 @@ if (require.main === module) {
       console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint)');
       process.exit(2);
     }
+    const home = frame.defaultHome();
+    const thresholds = alerts.loadThresholds();
+    const weeksCollected = new Set(frame.readFrozen(home).map((r) => r.week)).size;
     for (const repo of repos) {
       const data = loadRepo(repo);
+      const { text, breaches } = alerts.alertsReport(thresholds, latestAlertMetrics(data), { weeksCollected });
+      console.log(text);
+      if (breaches !== null) alerts.writeBreaches(home, new Date().toISOString(), breaches);
       console.log(`${path.resolve(repo)}\n${report(data)}`);
-      frame.freezeWeek(frame.defaultHome(), aiFrameRows(data), AI_FRAME_DEFINITION_VERSION);
+      frame.freezeWeek(home, aiFrameRows(data), AI_FRAME_DEFINITION_VERSION);
     }
   }
 }
 
-module.exports = { report, parseEvent, isoWeek, frameRowsFor, aiFrameRows };
+module.exports = { report, parseEvent, isoWeek, frameRowsFor, aiFrameRows, alertMetricsFor, latestAlertMetrics };
