@@ -18,6 +18,9 @@ const EVERY_KIND: BeadEvent[] = [
   { kind: 'state', to: 'needs-input' },
   { kind: 'state', to: 'merged' },
   { kind: 'conflict-resolved', files: ['a.ts', 'b.ts'] },
+  { kind: 'phase', phase: 'red', ac: 3, behavior: 2, name: 'parses negative durations' },
+  { kind: 'step', step: 'verify', edge: 'started' },
+  { kind: 'step', step: 'verify', edge: 'ended', outcome: 'passed', detail: '9 passing' },
 ];
 
 suite('bead events (bw-vayz.1)', () => {

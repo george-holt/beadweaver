@@ -13,6 +13,16 @@ export const EVENT_VERSION = 1;
 
 export type StateEventTo = 'needs-merge' | 'failed' | 'needs-input' | 'merged';
 
+/**
+ * The progress timeline's phases (docs/design/progress.md), in the order a bead normally moves
+ * through them; `rebase` and `handoff` can recur.
+ */
+export type PhaseName = 'scope' | 'read-source' | 'seams' | 'interfaces' | 'red' | 'green' | 'refactor' | 'rebase' | 'handoff';
+
+const PHASES: ReadonlySet<PhaseName> = new Set(['scope', 'read-source', 'seams', 'interfaces', 'red', 'green', 'refactor', 'rebase', 'handoff']);
+
+export type StepEdge = 'started' | 'ended';
+
 /** What a caller records; `v` and `at` are added when it is written. */
 export type BeadEvent =
   /** A human verb from the cockpit; `prompted`: the bead was in Needs You when it was used. */
@@ -28,11 +38,15 @@ export type BeadEvent =
   /** A stale or missing `node_modules` was repaired with `npm ci` (bw-ayun); `ok: false` means the install itself failed. */
   | { kind: 'dependency-repair'; context: 'verify' | 'session'; ok: boolean; detail: string }
   /** The merge queue auto-resolved a rebase conflict in `files` before landing (bw-hvjk); the bead's own `auto_resolved_conflict` metadata carries the same files. */
-  | { kind: 'conflict-resolved'; files: string[] };
+  | { kind: 'conflict-resolved'; files: string[] }
+  /** A self-reported phase (bw-ajwn, docs/design/progress.md); `ac`/`behavior` place a `red`/`green` on the <AC>.<behavior> numbering, `name` is a free-text label. */
+  | { kind: 'phase'; phase: PhaseName; ac?: number; behavior?: number; name?: string }
+  /** An observed system step (verify, a merge-queue step, a launch phase, rebase); `outcome`/`detail` are set on `ended`. */
+  | { kind: 'step'; step: string; edge: StepEdge; outcome?: string; detail?: string };
 
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
-const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved']);
+const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'phase', 'step']);
 
 export function formatEvent(event: BeadEvent, at: string): string {
   return `${EVENT_PREFIX}${JSON.stringify({ v: EVENT_VERSION, at, ...event })}`;
@@ -54,6 +68,12 @@ export function parseEvent(text: string): StoredEvent | undefined {
   }
   const b = body as Record<string, unknown>;
   if (b.v !== EVENT_VERSION || typeof b.at !== 'string' || typeof b.kind !== 'string' || !KINDS.has(b.kind)) {
+    return undefined;
+  }
+  if (b.kind === 'phase' && (typeof b.phase !== 'string' || !PHASES.has(b.phase as PhaseName))) {
+    return undefined;
+  }
+  if (b.kind === 'step' && (typeof b.step !== 'string' || (b.edge !== 'started' && b.edge !== 'ended'))) {
     return undefined;
   }
   return body as StoredEvent;

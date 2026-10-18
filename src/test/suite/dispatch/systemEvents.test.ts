@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { BeadEvent, parseEvent, formatEvent } from '../../../dispatch/events';
+import { BeadEvent, EVENT_PREFIX, parseEvent, formatEvent } from '../../../dispatch/events';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, SessionTerminals } from '../../../dispatch/launcher';
 import { MergeQueue, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
 import { MergeBackend, MergeGit, MergeWatch, watchMerges } from '../../../dispatch/mergeWatcher';
@@ -25,6 +25,44 @@ suite('system events: the sling kind (bw-vayz.3)', () => {
   test('a sling event round-trips through the codec', () => {
     const text = formatEvent({ kind: 'sling' }, '2026-10-11T00:00:00.000Z');
     assert.deepStrictEqual(parseEvent(text), { v: 1, at: '2026-10-11T00:00:00.000Z', kind: 'sling' });
+  });
+});
+
+suite('system events: phase and step kinds (bw-ajwn.1, docs/design/progress.md)', () => {
+  const AT = '2026-10-18T00:00:00.000Z';
+
+  test('a phase event round-trips through the codec, ac/behavior/name included', () => {
+    const text = formatEvent({ kind: 'phase', phase: 'red', ac: 3, behavior: 2, name: 'parses negative durations' }, AT);
+    assert.deepStrictEqual(parseEvent(text), { v: 1, at: AT, kind: 'phase', phase: 'red', ac: 3, behavior: 2, name: 'parses negative durations' });
+  });
+
+  test('a phase event with no ac/behavior/name also round-trips', () => {
+    const text = formatEvent({ kind: 'phase', phase: 'scope' }, AT);
+    assert.deepStrictEqual(parseEvent(text), { v: 1, at: AT, kind: 'phase', phase: 'scope' });
+  });
+
+  test('every documented phase name is accepted', () => {
+    for (const phase of ['scope', 'read-source', 'seams', 'interfaces', 'red', 'green', 'refactor', 'rebase', 'handoff'] as const) {
+      const text = formatEvent({ kind: 'phase', phase }, AT);
+      assert.strictEqual(parseEvent(text)?.kind, 'phase', phase);
+    }
+  });
+
+  test('an unknown phase is rejected: parseEvent returns undefined', () => {
+    const text = formatEvent({ kind: 'phase', phase: 'bogus' as never }, AT);
+    assert.strictEqual(parseEvent(text), undefined);
+  });
+
+  test('a step event round-trips through the codec, both edges, outcome/detail included', () => {
+    const started = formatEvent({ kind: 'step', step: 'verify', edge: 'started' }, AT);
+    assert.deepStrictEqual(parseEvent(started), { v: 1, at: AT, kind: 'step', step: 'verify', edge: 'started' });
+    const ended = formatEvent({ kind: 'step', step: 'verify', edge: 'ended', outcome: 'passed', detail: '9 passing' }, AT);
+    assert.deepStrictEqual(parseEvent(ended), { v: 1, at: AT, kind: 'step', step: 'verify', edge: 'ended', outcome: 'passed', detail: '9 passing' });
+  });
+
+  test('a step event with an unknown edge is rejected', () => {
+    const text = `${EVENT_PREFIX}${JSON.stringify({ v: 1, at: AT, kind: 'step', step: 'verify', edge: 'bogus' })}`;
+    assert.strictEqual(parseEvent(text), undefined);
   });
 });
 

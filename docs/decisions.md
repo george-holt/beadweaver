@@ -339,6 +339,24 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** Lite's dispatch conventions (`docs/design/conventions.md`), new shapes and names in `src/dispatch/` and `src/backend/types.ts`, and new settings. It is the Lite-side counterpart of "On Gas City, follow Gas City's model".
 **Revisit if.** Gas City changes a shape Lite adopted in a way that would churn Lite users; or a Gas City concept fits Lite badly enough that matching costs more than translating.
 
+## Phase events are bead comments, not a local file (2026-10-18, bw-ajwn)
+
+**Rule.** Phase and step events are stored as bw-event bead comments (src/dispatch/events.ts), never in a local JSONL.
+**Why.** They sync with the bead through Dolt and read the same on every backend; a local file is invisible to Gas City and other machines.
+**Rejected.** A JSONL in the main checkout like test-results/runs.jsonl: local-only, unsynced.
+**Kind.** contract
+**Applies to.** events.ts, kit/scripts/bw-phase.js, timeline.ts.
+**Revisit if.** Comment volume (about 20-40 per bead) measurably slows bd reads or the snapshot.
+
+## Self-reported phases are never verification evidence (2026-10-18, bw-ajwn)
+
+**Rule.** Every timeline entry carries source reported|observed; only observed entries (test runs, verify, merge steps) may count as evidence, and verify.ts ignores reported ones.
+**Why.** A capable agent could plausibly cite its own "Green 3.2" as proof that AC 3 passes; the agent is not the trust base.
+**Rejected.** One undifferentiated event stream.
+**Kind.** contract
+**Applies to.** timeline.ts, verify.ts, the bead timeline view.
+**Revisit if.** Agent phase reports become independently checked (e.g. a hook confirms each Red had a failing run).
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)

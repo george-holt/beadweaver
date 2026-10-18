@@ -33,6 +33,7 @@ proves what the design intends, never what the system does.
 | [dispatch-views.md](dispatch-views.md) | *(proposal, not built)* the dispatch cockpit's views from the design handoff, reconciled with this spec, plus the first layer of its technical design. Current input: design handoff **revision 4**, kept verbatim in [source/dispatch-views-rev4/](source/dispatch-views-rev4/README.md); revision 2 stays in [source/dispatch-views-handoff/](source/dispatch-views-handoff/README.md) |
 | [dependency-graph.md](dependency-graph.md) | *(options, decided 2026-10-17; building as epic bw-uczr)* seven ways to show what blocks what and what unlocks what — fix the columns, a dependency canvas with semantic zoom, an unblock list, a focus view, a matrix, a projected timeline, outline trees — scored against the three questions, with a recommendation (bw-pwtv) |
 | [planning-views.md](planning-views.md) | *(partly built)* the Planning panel: epic progress today, with the readiness board, swimlanes, burn-up and goal-back views still to come |
+| [progress.md](progress.md) | *(mostly not built, bw-ajwn)* every phase, test pass and step a bead goes through, with durations: reported vs. observed, `<AC>.<behavior>` numbering, the three surfaces it feeds |
 | [gas-city-bridge.md](gas-city-bridge.md) | *(design, not built)* the Gas City backend's bridge between the user's store and the city's stores: identity, status, closure, failure, and what the read path must expose |
 
 ## How to maintain this spec
