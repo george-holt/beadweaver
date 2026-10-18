@@ -40,6 +40,7 @@ import { META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from './dispatch/convention
 import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
+import { SessionActivityWatcher } from './dispatch/sessionActivity';
 import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { resolveConflictWithAgent } from './dispatch/conflictResolution';
@@ -558,6 +559,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
   });
   stallMonitor.start();
+  const sessionActivityWatcher = new SessionActivityWatcher(
+    { readFileSync: (p) => fs.readFileSync(p, 'utf8'), watchFile: (p, cb) => fs.watchFile(p, { interval: 1000 }, cb), unwatchFile: (p) => fs.unwatchFile(p) },
+    { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
+  );
+  context.subscriptions.push({ dispose: () => sessionActivityWatcher.dispose() });
   // bw-hs8.13: this machine's Gas City config, read fresh at each call (the setting can change without
   // a restart); undefined, never thrown, when it is not configured -- every caller below turns that into
   // its own refusal message rather than an exception. Shared by sling/cancel/abandon (below) and, since
@@ -617,6 +623,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     cityReachable,
     cityUser,
     () => sessionEndChain.inFlightIds(),
+    sessionActivityWatcher,
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.

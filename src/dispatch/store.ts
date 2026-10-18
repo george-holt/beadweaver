@@ -12,6 +12,8 @@ import { CapacityReading } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
 import { DispatchModel, DispatchPrefs, deriveDispatch, startGraceLeftMs } from './model/dispatch';
+import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
+import { claudeConfigDir } from '../views/sessionOutput';
 
 export interface Unsubscribe {
   dispose(): void;
@@ -34,6 +36,14 @@ export interface StoreSessions {
 /** Claude Code's session files (`ClaudeSessionReader` satisfies it). */
 export interface StoreClaudeSessions {
   sessions(): readonly ClaudeSession[];
+  onDidChange(cb: () => void): void;
+}
+
+/** The session activity tail (bw-jzjz.1, `SessionActivityWatcher` satisfies it): `sync` is called every
+ * refresh with the live dispatched beads' transcript paths, and `snapshot()` is read into the same pass. */
+export interface StoreSessionActivity {
+  sync(live: ReadonlyMap<string, string>): void;
+  snapshot(): ReadonlyMap<string, SessionActivity>;
   onDidChange(cb: () => void): void;
 }
 
@@ -104,10 +114,13 @@ export class DispatchStore {
      * `verifying` instead of `session-lost` until the real label swap lands. Absent means none in flight.
      */
     private readonly verifyInFlight: () => ReadonlySet<string> = () => new Set(),
+    /** The session activity tail (bw-jzjz.1). Absent: no `sessionActivity` on the snapshot, so no item carries it. */
+    private readonly sessionActivity?: StoreSessionActivity,
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
     claude?.onDidChange(() => void this.refresh());
+    sessionActivity?.onDidChange(() => void this.refresh());
   }
 
   onDidChange(cb: () => void): Unsubscribe {
@@ -144,6 +157,7 @@ export class DispatchStore {
       const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
       const city = cityIssues ? { issues: cityIssues, readAt: this.now() } : undefined;
       const unreachableBackends = reachable === false ? new Set<BackendChoice>(['gasCity']) : undefined;
+      this.sessionActivity?.sync(liveTranscriptPaths(issues, liveSessions, claudeConfigDir()));
       const snapshot = {
         issues,
         liveSessions,
@@ -156,6 +170,7 @@ export class DispatchStore {
         capacity: this.capacity(),
         unreachableBackends,
         city,
+        sessionActivity: this.sessionActivity?.snapshot(),
         now: this.now(),
       };
       model = deriveDispatch(snapshot, this.prefs());

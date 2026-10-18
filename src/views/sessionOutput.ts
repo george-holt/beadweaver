@@ -97,7 +97,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 
 /** What the tool was asked to do: its command, file or pattern, else its first string argument. */
-function describe(input: Record<string, unknown> | undefined): string {
+export function describe(input: Record<string, unknown> | undefined): string {
   if (input === undefined) {
     return '';
   }

@@ -11,6 +11,7 @@ import { Issue } from '../../backend/types';
 import { CapacityReading } from '../capacity';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolUsage } from '../eligibility';
+import { ActivityAction, SessionActivity } from '../sessionActivity';
 import {
   decodeSling,
   isDispatchLabel,
@@ -130,6 +131,13 @@ export interface DispatchSnapshot {
    * lands and it moves on -- the spurious notification this fixes. Absent means none in flight.
    */
   verifyInFlight?: ReadonlySet<string>;
+  /**
+   * The session activity tail (bw-jzjz.1), keyed by bead id, from `SessionActivityWatcher.snapshot()`:
+   * the latest tool call and last-output time read from a live dispatched bead's own transcript.
+   * Applied only to `in-session`/`retrying` items (`dispatch.ts`'s `working` field uses the same pair);
+   * absent means none read yet.
+   */
+  sessionActivity?: ReadonlyMap<string, SessionActivity>;
   now: number;
 }
 
@@ -432,6 +440,18 @@ export interface DispatchItem {
   blocked: boolean;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session` or `retrying`. */
   working: boolean;
+  /**
+   * The session activity tail (bw-jzjz.1), from the transcript watched for this bead: the latest
+   * tool call's verb (Editing/Reading/Running/Searching, or the tool's own name) and target. Set
+   * only for `in-session`/`retrying`, and only once a transcript with a tool call has been read.
+   */
+  latestAction?: ActivityAction;
+  /**
+   * Epoch ms of the newest assistant/user row in that transcript (bw-jzjz.1). Set only for
+   * `in-session`/`retrying`, and only once a readable transcript has been seen -- a bead with no
+   * usable transcript (a manual `/bead` session among them) carries neither this nor `latestAction`.
+   */
+  lastOutputAt?: number;
   /** In session with a registered session terminal, so Attach (take over) has something to focus (bw-zfkb.5). Only ever true for `in-session`. */
   terminal: boolean;
   /** Its own `dispatch_session` is already running in a terminal or a VS Code Claude window (bw-mzcx), so Connect is disabled. */
@@ -705,6 +725,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const log = i.metadata?.[META_SESSION_LOG];
     const sessionLog = typeof log === 'string' && log.trim() !== '' ? log.trim() : undefined;
     const verifyLog = state === 'failed' ? verifyLogPathOf(i.metadata?.[META_VERIFY]) : undefined;
+    const activity = state === 'in-session' || state === 'retrying' ? snapshot.sessionActivity?.get(i.id) : undefined;
     return {
       id: i.id,
       title: i.title,
@@ -724,6 +745,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
       sessionShown: snapshot.sessionShown?.has(i.id) ?? false,
       working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
+      ...(activity?.latestAction !== undefined ? { latestAction: activity.latestAction } : {}),
+      ...(activity?.lastOutputAt !== undefined ? { lastOutputAt: activity.lastOutputAt } : {}),
       ...(session !== undefined ? { session } : {}),
       hasDispatchSession,
       ...(sessionLog !== undefined ? { sessionLog } : {}),
