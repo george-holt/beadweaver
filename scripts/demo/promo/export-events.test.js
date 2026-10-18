@@ -2,7 +2,7 @@
 // Run: node --test scripts/demo/promo/export-events.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -91,11 +91,50 @@ test('AC2: every one of the eight contract kinds is produced by some fixture', (
     ],
   ];
 
-  const kinds = new Set(buildEventLog(beadComments, START).map((e) => e.kind));
+  const events = buildEventLog(beadComments, START);
+  const kinds = new Set(events.map((e) => e.kind));
   assert.deepStrictEqual(
     [...kinds].sort(),
     ['conflict', 'conflict-resolved', 'dispatched', 'merged', 'needs-input', 'running', 'verify-fail', 'verify-pass'].sort(),
   );
+});
+
+test('AC1 (red/green, bw-vzhd.16): consecutive identical state->merged events collapse to one, keeping the earlier t', () => {
+  const beadComments = [
+    [
+      'bw-ffff',
+      [
+        ev('sling', START), // t = 0
+        ev('verify', '2026-10-18T08:05:00.000Z', { attempt: 1, passed: true, failed: [] }), // t = 300
+        ev('state', '2026-10-18T08:05:30.000Z', { to: 'merged' }), // t = 330, kept
+        ev('state', '2026-10-18T08:05:31.000Z', { to: 'merged' }), // t = 331, duplicate: dropped
+      ],
+    ],
+  ];
+
+  const events = buildEventLog(beadComments, START);
+  const merged = events.filter((e) => e.kind === 'merged');
+  assert.strictEqual(merged.length, 1, 'duplicate state->merged collapses to one entry');
+  assert.strictEqual(merged[0].t, 330, 'keeps the earlier t');
+  assert.strictEqual(events.dropped, 1);
+});
+
+test('AC2 (bw-vzhd.16): a bead that legitimately re-enters a state (needs-input, running, needs-input again) keeps both entries', () => {
+  const beadComments = [
+    [
+      'bw-gggg',
+      [
+        ev('state', '2026-10-18T08:01:00.000Z', { to: 'needs-input' }), // t = 60
+        ev('sling', '2026-10-18T08:02:00.000Z'), // t = 120, re-dispatched: dispatched + running
+        ev('state', '2026-10-18T08:03:00.000Z', { to: 'needs-input' }), // t = 180, legitimate re-entry
+      ],
+    ],
+  ];
+
+  const events = buildEventLog(beadComments, START);
+  const needsInput = events.filter((e) => e.kind === 'needs-input');
+  assert.deepStrictEqual(needsInput.map((e) => e.t), [60, 180]);
+  assert.strictEqual(events.dropped, 0);
 });
 
 test('CLI: writes events.json from a demo workspace, reading every bead, mapping kinds, in sorted order', () => {
@@ -140,6 +179,49 @@ test('CLI: writes events.json from a demo workspace, reading every bead, mapping
       { t: 300, kind: 'running', beadId: 'bw-eeee' },
       { t: 600, kind: 'merged', beadId: 'bw-dddd' },
     ]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CLI: reports the dropped duplicate state event count on stderr', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-export-events-'));
+  try {
+    const beads = [{ id: 'bw-hhhh' }];
+    const comments = {
+      'bw-hhhh': [
+        ev('sling', START),
+        ev('state', '2026-10-18T08:05:00.000Z', { to: 'merged' }),
+        ev('state', '2026-10-18T08:05:01.000Z', { to: 'merged' }),
+      ],
+    };
+    const fakeBd = path.join(dir, 'fake-bd.js');
+    fs.writeFileSync(
+      fakeBd,
+      `
+      const args = process.argv.slice(2);
+      const beads = ${JSON.stringify(beads)};
+      const comments = ${JSON.stringify(comments)};
+      if (args[0] === 'list') {
+        console.log(JSON.stringify(beads));
+      } else if (args[0] === 'comments') {
+        console.log(JSON.stringify((comments[args[1]] || []).map((text) => ({ text }))));
+      } else {
+        throw new Error('unexpected bd args: ' + args.join(' '));
+      }
+      `,
+    );
+    const metaPath = path.join(dir, 'recording-meta.json');
+    fs.writeFileSync(metaPath, JSON.stringify({ recordingStart: START }));
+    const outPath = path.join(dir, 'events.json');
+    const scriptPath = path.join(__dirname, 'export-events.js');
+
+    const result = spawnSync(process.execPath, [scriptPath, dir, metaPath, outPath], {
+      env: { ...process.env, BW_EXPORT_EVENTS_BD: fakeBd },
+      encoding: 'utf8',
+    });
+    assert.strictEqual(result.status, 0);
+    assert.match(result.stderr, /Dropped 1 duplicate state event/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

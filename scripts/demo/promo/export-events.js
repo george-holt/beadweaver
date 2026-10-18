@@ -63,32 +63,64 @@ function contractKindsOf(stored) {
   }
 }
 
+/**
+ * The merge queue sometimes writes two `state` events with the same `to` back-to-back for one
+ * bead (bw-eras). Drop the second of any such pair — but only when nothing else was recorded for
+ * that bead in between: a bead can legitimately pass through the same state twice (e.g.
+ * needs-input, re-dispatched, needs-input again), and the intervening `sling` means these two
+ * are not actually a duplicate write.
+ */
+function dedupeConsecutiveStateEvents(storedEvents) {
+  const kept = [];
+  let dropped = 0;
+  let prev;
+  for (const stored of storedEvents) {
+    if (stored.kind === 'state' && prev && prev.kind === 'state' && prev.to === stored.to) {
+      dropped += 1;
+      prev = stored;
+      continue;
+    }
+    kept.push(stored);
+    prev = stored;
+  }
+  return { kept, dropped };
+}
+
 /** One bead's raw comment texts to contract events, dropping anything parsed before `recordingStartMs`. */
 function eventsForBead(beadId, commentTexts, recordingStartMs) {
+  const stored = commentTexts.map(parseStoredEvent).filter((s) => s !== undefined);
+  const { kept, dropped } = dedupeConsecutiveStateEvents(stored);
   const out = [];
-  for (const text of commentTexts) {
-    const stored = parseStoredEvent(text);
-    if (!stored) continue;
-    const t = (Date.parse(stored.at) - recordingStartMs) / 1000;
+  for (const s of kept) {
+    const t = (Date.parse(s.at) - recordingStartMs) / 1000;
     if (!(t >= 0)) continue; // also drops an unparseable `at`, which is NaN
-    for (const kind of contractKindsOf(stored)) {
+    for (const kind of contractKindsOf(s)) {
       out.push({ t, kind, beadId });
     }
   }
-  return out;
+  return { events: out, dropped };
 }
 
 /**
  * `beadComments`: an array of `[beadId, commentTexts[]]` pairs (every bead's comments, in the demo workspace).
- * Returns the full events.json payload, sorted by `t`.
+ * Returns the full events.json payload, sorted by `t`. The count of duplicate `state` events
+ * collapsed across all beads is attached as `.dropped` on the returned array — a property, not an
+ * index, so it is invisible to `JSON.stringify` and to callers (video/src/__tests__/promo-export-events.test.ts)
+ * that only ever treated this as a plain array.
  */
 function buildEventLog(beadComments, recordingStart) {
   const recordingStartMs = Date.parse(recordingStart);
   const events = [];
+  let dropped = 0;
   for (const [beadId, commentTexts] of beadComments) {
-    events.push(...eventsForBead(beadId, commentTexts, recordingStartMs));
+    const forBead = eventsForBead(beadId, commentTexts, recordingStartMs);
+    events.push(...forBead.events);
+    dropped += forBead.dropped;
   }
   events.sort((a, b) => a.t - b.t);
+  // Non-enumerable: invisible to JSON.stringify and to assert.deepStrictEqual's own-enumerable-property
+  // comparison, so existing callers that treat this as a plain array of events see no difference.
+  Object.defineProperty(events, 'dropped', { value: dropped, enumerable: false });
   return events;
 }
 
@@ -145,6 +177,9 @@ function main(argv) {
   const events = buildEventLog(beadComments, meta.recordingStart);
   fs.writeFileSync(outPath, `${JSON.stringify(events, null, 2)}\n`);
   process.stdout.write(`Wrote ${events.length} event(s) to ${outPath}\n`);
+  if (events.dropped > 0) {
+    process.stderr.write(`Dropped ${events.dropped} duplicate state event(s)\n`);
+  }
   return 0;
 }
 
