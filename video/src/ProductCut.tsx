@@ -1,21 +1,21 @@
 import React from 'react';
-import { AbsoluteFill, Sequence } from 'remotion';
-import { CORE_DURATION_FRAMES, FPS } from './config';
-import { Core } from './Core';
+import { AbsoluteFill } from 'remotion';
+import { BeatSequence } from './Core';
+import { Music } from './components/Music';
+import {
+  buildProductCutBeats,
+  CORE_DURATION_FRAMES,
+  PRODUCT_DURATION_FRAMES,
+  ProductCutFlags,
+} from './timeline';
 
-export const PRODUCT_ENDING_DURATION_SEC = 10; // 0:58-1:08, Ending A
-export const PRODUCT_ENDING_DURATION_FRAMES = PRODUCT_ENDING_DURATION_SEC * FPS;
-export const PRODUCT_DURATION_FRAMES = CORE_DURATION_FRAMES + PRODUCT_ENDING_DURATION_FRAMES;
+export { CORE_DURATION_FRAMES, PRODUCT_DURATION_FRAMES };
 
-const ProductEnding: React.FC = () => <AbsoluteFill style={{ backgroundColor: 'black' }} />;
-
-export const ProductCut: React.FC = () => (
+export const ProductCut: React.FC<ProductCutFlags> = (flags) => (
   <AbsoluteFill>
-    <Sequence from={0} durationInFrames={CORE_DURATION_FRAMES}>
-      <Core />
-    </Sequence>
-    <Sequence from={CORE_DURATION_FRAMES} durationInFrames={PRODUCT_ENDING_DURATION_FRAMES}>
-      <ProductEnding />
-    </Sequence>
+    <Music totalDurationFrames={PRODUCT_DURATION_FRAMES} />
+    {buildProductCutBeats(flags).map((beat) => (
+      <BeatSequence key={beat.id} beat={beat} />
+    ))}
   </AbsoluteFill>
 );

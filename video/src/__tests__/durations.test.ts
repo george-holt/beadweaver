@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CORE_DURATION_FRAMES, FPS } from '../config';
-import { PRODUCT_DURATION_FRAMES, PRODUCT_ENDING_DURATION_FRAMES } from '../ProductCut';
-import { HIRING_DURATION_FRAMES, HIRING_ENDING_DURATION_FRAMES } from '../HiringCut';
+import { FPS } from '../config';
+import { CORE_DURATION_FRAMES, HIRING_DURATION_FRAMES, PRODUCT_DURATION_FRAMES } from '../timeline';
 
 describe('Core duration', () => {
   it('is 58 seconds at 30fps (1740 frames)', () => {
@@ -11,11 +10,13 @@ describe('Core duration', () => {
 });
 
 describe('ProductCut and HiringCut include Core', () => {
-  it('ProductCut duration equals Core + its ending', () => {
-    expect(PRODUCT_DURATION_FRAMES).toBe(CORE_DURATION_FRAMES + PRODUCT_ENDING_DURATION_FRAMES);
+  it('ProductCut duration is at least Core (68s, 2040 frames)', () => {
+    expect(PRODUCT_DURATION_FRAMES).toBeGreaterThan(CORE_DURATION_FRAMES);
+    expect(PRODUCT_DURATION_FRAMES).toBe(2040);
   });
 
-  it('HiringCut duration equals Core + its ending', () => {
-    expect(HIRING_DURATION_FRAMES).toBe(CORE_DURATION_FRAMES + HIRING_ENDING_DURATION_FRAMES);
+  it('HiringCut duration is at least Core (89s, 2670 frames)', () => {
+    expect(HIRING_DURATION_FRAMES).toBeGreaterThan(CORE_DURATION_FRAMES);
+    expect(HIRING_DURATION_FRAMES).toBe(2670);
   });
 });

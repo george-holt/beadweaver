@@ -1,21 +1,21 @@
 import React from 'react';
-import { AbsoluteFill, Sequence } from 'remotion';
-import { CORE_DURATION_FRAMES, FPS } from './config';
-import { Core } from './Core';
+import { AbsoluteFill } from 'remotion';
+import { BeatSequence } from './Core';
+import { Music } from './components/Music';
+import {
+  buildHiringCutBeats,
+  CORE_DURATION_FRAMES,
+  HIRING_DURATION_FRAMES,
+  HiringCutFlags,
+} from './timeline';
 
-export const HIRING_ENDING_DURATION_SEC = 31; // 0:58-1:29, Ending B
-export const HIRING_ENDING_DURATION_FRAMES = HIRING_ENDING_DURATION_SEC * FPS;
-export const HIRING_DURATION_FRAMES = CORE_DURATION_FRAMES + HIRING_ENDING_DURATION_FRAMES;
+export { CORE_DURATION_FRAMES, HIRING_DURATION_FRAMES };
 
-const HiringEnding: React.FC = () => <AbsoluteFill style={{ backgroundColor: 'black' }} />;
-
-export const HiringCut: React.FC = () => (
+export const HiringCut: React.FC<HiringCutFlags> = (flags) => (
   <AbsoluteFill>
-    <Sequence from={0} durationInFrames={CORE_DURATION_FRAMES}>
-      <Core />
-    </Sequence>
-    <Sequence from={CORE_DURATION_FRAMES} durationInFrames={HIRING_ENDING_DURATION_FRAMES}>
-      <HiringEnding />
-    </Sequence>
+    <Music totalDurationFrames={HIRING_DURATION_FRAMES} />
+    {buildHiringCutBeats(flags).map((beat) => (
+      <BeatSequence key={beat.id} beat={beat} />
+    ))}
   </AbsoluteFill>
 );
