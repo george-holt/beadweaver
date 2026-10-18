@@ -50,19 +50,38 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     console.log(`  Captured: ${VIEW}-${themeKey}.png`);
   }
 
+  async function clickToggle(label: string): Promise<void> {
+    const toggle = await driver().wait(until.elementLocated(By.xpath(`.//div[@class='views']//button[normalize-space(text())='${label}']`)), 20_000);
+    await toggle.click();
+  }
+
+  async function clickBeadRow(bead: string): Promise<void> {
+    const rows = await view.findWebElements(By.xpath(`.//button[contains(@class,'row')][.//span[@class='meta'][contains(., '${bead}')]]`));
+    if (rows.length > 0) {
+      await rows[0].click();
+    }
+  }
+
   async function openView(): Promise<void> {
     view = new WebView();
     await view.switchToFrame(20_000);
-    const label = VIEW_LABEL[VIEW] ?? 'Graph';
-    const toggle = await driver().wait(until.elementLocated(By.xpath(`.//div[@class='views']//button[normalize-space(text())='${label}']`)), 20_000);
-    await toggle.click();
+    if (VIEW === 'focus' && BEAD) {
+      // Focus (bw-uczr.7) draws nothing until a bead is already the shared selection (bw-uczr.3) --
+      // there is no row to click in an empty Focus view. Pick BEAD from Beads first, which does list
+      // every row, then switch to Focus: it opens already centred on the selection it shares.
+      await clickToggle('Beads');
+      await sleep(SETTLE);
+      await clickBeadRow(BEAD);
+      await sleep(SETTLE);
+      await clickToggle('Focus');
+      await sleep(SETTLE);
+      return;
+    }
+    await clickToggle(VIEW_LABEL[VIEW] ?? 'Graph');
     await sleep(SETTLE);
     if (BEAD) {
-      const rows = await view.findWebElements(By.xpath(`.//button[contains(@class,'row')][.//span[@class='meta'][contains(., '${BEAD}')]]`));
-      if (rows.length > 0) {
-        await rows[0].click();
-        await sleep(SETTLE);
-      }
+      await clickBeadRow(BEAD);
+      await sleep(SETTLE);
     }
   }
 

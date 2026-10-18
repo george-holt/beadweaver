@@ -1001,8 +1001,8 @@ slice.** `Centre` (`src/views/centreView.ts`, new) is now `'graph' | 'dependenci
 index.tsx`), so the rendered buttons and the model can never disagree. `restoreCentre` is the pure restore
 rule: a saved, still-known id is kept, anything else (missing, unknown, malformed) falls back to Graph —
 unchanged in spirit from epicColumn.ts's `restoreEpicColumnWidth` pattern. Today's lanes graph (`'graph'`)
-and the bead list (`'list'`, labelled Beads) are unchanged; Dependencies and Focus are placeholders
-until their own bead lands (bw-uczr.4/.5, .7); Matrix is built (bw-uczr.10, below). The shared selection: a plain Enter (no modifiers, a
+and the bead list (`'list'`, labelled Beads) are unchanged; Dependencies is a placeholder until its
+own bead lands (bw-uczr.4/.5); Matrix and Focus landed in bw-uczr.10 and bw-uczr.7, below. The shared selection: a plain Enter (no modifiers, a
 selection present, focus not already claimed by an input, a button, a link or a graph card — whose own
 Enter already opens the bead, rev-4 §3) switches to Focus from any other view (`opensFocusOnEnter`, same
 module). `DispatchView` gains `dependencies` (`src/views/dependencyViewModel.ts`, new,
@@ -1085,6 +1085,29 @@ the nonce *content attribute* is stripped from the DOM once the browser has chec
 property* (`scriptElement.nonce`) keeps the value for the life of that element, which is what a dynamically
 inserted, nonce-authenticated script is for. The captured script element and its chunk-loading promise are
 cached at module scope, so a second open of the view does not re-fetch or re-append the `<script>`.
+
+**Built (bw-uczr.7): the Focus view (option D).** New `src/views/focusModel.ts`, pure: `buildFocusView(model,
+centerId, hops)` walks `unmet` outward from the centre bead, hop by hop, for `waits` (what it is blocked
+on) and the inverse (built locally from every item's own `unmet`, the same edges `dependencyViewModel.ts`'s
+`lines` carries) for `unlocks`. A blocker that is a whole-epic wait (`DispatchItem.epicWaits`) becomes its
+own node (`FocusEpicNode`, the epic's id and title) rather than being expanded into the epic's members —
+unlike `rootCause.ts`'s `rootCauses`, built for a different view (the trace panel, bw-uczr.8) — and, carrying
+no `unmet` of its own, is never walked past. A node already shown at a nearer hop (a diamond, or a genuine
+dependency cycle) is not shown again and is not walked a second time, so a cycle costs nothing beyond not
+repeating. `hops` is `clampFocusHops`-clamped to 1, 2 or 3 (`DEFAULT_FOCUS_HOPS` 2); each hop's nodes are
+capped at `MAX_NODES_PER_COLUMN` (7), sorted by id, with the rest counted in that column's `more`. A hop with
+nothing in it is left off rather than posted empty, so the walk can stop early on either side independently.
+`DispatchView` gains `focus: FocusView` (`buildDispatchView`, `dispatchPanelModel.ts`), built from the
+already-selected bead at the default hop count — no new host round trip. The page
+(`webview/dispatch/focus.tsx`, `focus.css`) draws three bands, waits on / the centre / unlocks, each a row of
+hop columns (far hop first on the left, near hop first on the right, so hop 1 always sits nearest the
+centre); a node is the same `.row` card look every other view uses (colour never the only signal: an epic
+node also gets its own dashed border, icon and "whole epic" word). Clicking a neighbour recentres on it
+through the existing shared-selection channel (`onSelect`, bw-uczr.3); the bead left behind is pushed onto a
+page-local trail (`pushFocusTrail`) so Backspace returns to it (`popFocusTrail`). Arrow keys move a highlight
+across the board without recentring (`moveFocusHighlight`, a small left-to-right/top-to-bottom grid over the
+view's own columns); Enter recentres on whatever is highlighted. All four — the walk, the cap, and both
+keyboard functions — are pure and unit-tested without a host or a DOM.
 
 ## 10. Seams (contracts at layer 1)
 

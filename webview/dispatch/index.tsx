@@ -9,6 +9,7 @@ import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
 import { DepGraph } from './depGraph';
 import { BeadGraph, type PeekRequest } from './graph';
 import { Matrix } from './matrix';
+import { FocusPane } from './focus';
 import { installZoom, keepZoom } from '../../src/views/zoom';
 import './dispatch.css';
 
@@ -252,8 +253,13 @@ function App() {
             {views}
             <Matrix matrix={view.matrix} epics={view.epics} selected={view.selected} onSelect={select} />
             </>
+          ) : centre === 'focus' ? (
+            <>
+            {views}
+            <FocusPane view={view.focus} onSelect={select} />
+            </>
           ) : (
-            // Focus (bw-uczr.7): a placeholder until its own bead lands.
+            // All five centre views are built; nothing reaches this fallback.
             <>
             {views}
             <p class="note">{CENTRE_VIEWS.find((v) => v.id === centre)?.label} view: not built yet.</p>

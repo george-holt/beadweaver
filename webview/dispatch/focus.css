@@ -1,0 +1,105 @@
+/*
+ * The Focus view (docs/design/dispatch-views.md §9, option D): three bands -- waits on, the centre,
+ * unlocks -- each a row of hop columns. `.row`, `.grow`, `.title`, `.meta` and the `.state-*` border
+ * colours are dispatch.css's; this file only lays the bands and columns out. Colour never carries a
+ * node's kind alone: an epic node also gets its own icon and "whole epic" word (colour-never-the-
+ * only-signal).
+ */
+
+.focus-board {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.focus-side h2 {
+  margin: 0 0 8px;
+  font-size: 0.95em;
+  color: var(--mut);
+}
+
+.focus-unlocks h2 {
+  text-align: right;
+}
+
+.focus-cols {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.focus-waits .focus-cols {
+  flex-direction: row;
+  justify-content: flex-end;
+}
+
+.focus-unlocks .focus-cols {
+  flex-direction: row;
+}
+
+.focus-column {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 220px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.focus-column li {
+  margin: 0;
+}
+
+.focus-column .row {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.focus-more {
+  padding: 4px 8px;
+  color: var(--mut);
+  font-size: var(--fs-meta);
+  text-align: center;
+}
+
+.focus-centre {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.focus-centre .row {
+  width: 240px;
+  border-width: 2px;
+  margin-bottom: 0;
+  background: var(--surface);
+}
+
+.row.highlighted {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.row.focus-epic {
+  border-style: dashed;
+  border-color: var(--grey);
+}
+
+@media (max-width: 760px) {
+  .focus-board {
+    grid-template-columns: 1fr;
+  }
+
+  .focus-unlocks h2 {
+    text-align: left;
+  }
+
+  .focus-waits .focus-cols,
+  .focus-unlocks .focus-cols {
+    flex-wrap: wrap;
+  }
+}
