@@ -21,6 +21,9 @@ export const DEFAULT_MAX_SESSIONS = 30;
 export const DEFAULT_GATE_LABELS: readonly string[] = ['needs-design', 'needs-decision'];
 export const DEFAULT_STALE_AFTER_DAYS = 5;
 
+/** Prefix of a pool name assigned by `/plan-epic` to an intra-epic overlap group (`pool:plan-<epic>-<n>`, bw-sstr.1). */
+const PLAN_POOL_PREFIX = 'plan-';
+
 /**
  * `beadweaver.pools`: resource pool name -> max concurrent beads (bw-hjrn.4, rule 4). Default
  * `{ sessions: cap }` -- the implicit whole-cockpit pool, kept readable alongside `lite.maxSessions`
@@ -28,6 +31,13 @@ export const DEFAULT_STALE_AFTER_DAYS = 5;
  * never carries a `pool:sessions` label itself, so this entry never changes eligibility, only the
  * ledger's pools chip. An entry that is not a positive integer is dropped; an invalid setting value
  * (not an object) leaves only the default.
+ *
+ * A `plan-*` name (bw-sstr.1) defaults to size 1 when the setting does not declare it: `/plan-epic`
+ * hands out `pool:plan-<epic>-<n>` labels without asking the user to also declare a size for each
+ * one, sidestepping bw-sstr's open question of who declares a pool's size. A declared `plan-*` entry
+ * still keeps its declared size; every other undeclared name stays unconstrained, same as before.
+ * The default is a lookup-time fallback (a `Proxy` over the declared sizes), not a real entry: it
+ * does not show up in `Object.keys()`, so the ledger's pools chip still lists only declared pools.
  */
 export function readPools(read: SettingReader, cap: number): Readonly<Record<string, number>> {
   const sizes: Record<string, number> = { sessions: cap };
@@ -39,7 +49,14 @@ export function readPools(read: SettingReader, cap: number): Readonly<Record<str
       }
     }
   }
-  return sizes;
+  return new Proxy(sizes, {
+    get(target, prop, receiver): unknown {
+      if (typeof prop === 'string' && !(prop in target) && prop.startsWith(PLAN_POOL_PREFIX)) {
+        return 1;
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
 }
 
 const positiveInt = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : fallback);

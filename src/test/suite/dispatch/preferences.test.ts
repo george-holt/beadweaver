@@ -173,6 +173,29 @@ suite('readPools (bw-hjrn.4)', () => {
   test('readPreferences wires it through', () => {
     assert.deepStrictEqual(readPreferences(from({ 'lite.maxSessions': 10, pools: { gpu: 1 } })).pools, { sessions: 10, gpu: 1 });
   });
+
+  test('an undeclared pool:plan-x label yields size 1 (bw-sstr.1)', () => {
+    const sizes = readPools(from({}), 30);
+    assert.strictEqual(sizes['plan-ajwn-1'], 1);
+    assert.strictEqual(sizes['plan-anything'], 1);
+  });
+
+  test('a declared plan-* pool keeps its declared size, not the size-1 default (bw-sstr.1)', () => {
+    const sizes = readPools(from({ pools: { 'plan-ajwn-1': 3 } }), 30);
+    assert.strictEqual(sizes['plan-ajwn-1'], 3);
+  });
+
+  test('other undeclared pools (not plan-*) stay unconstrained (bw-sstr.1)', () => {
+    const sizes = readPools(from({}), 30);
+    assert.strictEqual(sizes['gpu'], undefined);
+    assert.strictEqual(sizes['other-undeclared'], undefined);
+  });
+
+  test('the plan-* default is lookup-only: it does not appear in Object.keys (the pools chip still lists only declared pools, bw-sstr.1)', () => {
+    const sizes = readPools(from({}), 30);
+    assert.deepStrictEqual(Object.keys(sizes), ['sessions']);
+    assert.deepStrictEqual(sizes, { sessions: 30 });
+  });
 });
 
 suite('mergeLandRetries (bw-hvjk AC1)', () => {

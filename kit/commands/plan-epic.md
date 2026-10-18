@@ -125,6 +125,16 @@ edges. Where two children are genuinely the same work, propose merging the
 beads instead; where they are changes running in opposite directions (one
 adding, one removing), keep them separate.
 
+For each overlapping group not already ordered by a `blocks` edge, label
+every child in that group with a shared `pool:plan-<epic>-<n>` label (`<n>`
+numbering the groups within this epic, e.g. `pool:plan-ajwn-1`). This makes a
+size-1 pool: the beads that carry it run one at a time, so the overlap that
+can't be expressed as a correctness dependency is still enforced at launch
+instead of only surfacing at merge. No matching entry in `beadweaver.pools`
+is needed — an undeclared `pool:plan-*` name defaults to size 1 (`readPools`,
+`src/dispatch/preferences.ts`, bw-sstr.1); add one yourself only when a group
+needs a larger pool than 1.
+
 ## Step 4 — The demo artifact
 
 **The last child is a bead producing a user-point-of-view demo of the

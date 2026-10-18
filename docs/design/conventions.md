@@ -330,9 +330,14 @@ the bead is queued the same way the session cap queues one, with `dispatch_wait_
 `pool:<name>` (`waitReasonPool`/`poolFromWaitReason`, `conventions.ts`) instead of `sessions`. A
 bead ineligible for a full pool *and* another reason (a label, missing criteria) is refused as
 ineligible, never queued. `beadweaver.pools` names never declared are unconstrained: a `pool:<name>`
-label with no matching entry in `sizes` is ignored, so a pool must be declared to be enforced. The
-ledger's pools chip (`DispatchView.pools`, `components.tsx`'s `LedgerRow`) shows every declared pool
-but the implicit `sessions` one (already the Sessions n/limit chip) with its live usage, e.g.
+label with no matching entry in `sizes` is ignored, so a pool must be declared to be enforced --
+**except** a `pool:plan-<name>` name, which `readPools` defaults to size 1 when undeclared (bw-sstr.1):
+`/plan-epic` hands that label to each group of children sharing a file that is not already ordered
+by a `blocks` edge (`kit/commands/plan-epic.md`), without asking the user to also declare a size for
+every group it finds. A declared `plan-*` entry still keeps its declared size. The default is a
+lookup-time fallback, not a real entry in `sizes`, so it does not widen the ledger's pools chip
+(`DispatchView.pools`, `components.tsx`'s `LedgerRow`), which shows every *declared* pool but the
+implicit `sessions` one (already the Sessions n/limit chip) with its live usage, e.g.
 "Sessions 4/30, gpu 1/1"; usage counts slot-holding beads (`dispatch-running`/`dispatch-retrying`)
 carrying that pool's label, the same notion of "active" the cap itself uses.
 
