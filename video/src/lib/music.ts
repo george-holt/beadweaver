@@ -4,7 +4,7 @@
  */
 
 export interface MusicConfig {
-  /** Path under video/public/ (see staticFile()). */
+  /** Path under video/fixtures/ (Remotion's configured public dir; see staticFile()). */
   trackPath: string;
   /** Base volume, 0..1, before fade-out is applied. */
   volume: number;
