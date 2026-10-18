@@ -14,12 +14,15 @@ export function Planner({
   selectedId,
   onPick,
   onSling,
+  pendingBatch,
 }: {
   view: DispatchView;
   selectedId?: string;
   /** Select the bead and focus its epic. */
   onPick: (id: string) => void;
   onSling: (ids: string[]) => void;
+  /** Pending sling (bw-xuhh AC8): the batch most recently sent, still resolving; unset once every bead in it has. */
+  pendingBatch?: { total: number; done: number };
 }) {
   const [edited, setEdited] = useState<string[] | undefined>();
   const { planner, slots } = view;
@@ -32,6 +35,9 @@ export function Planner({
   const inSession = slots.cells.filter((c) => c.id);
   const freeCells = Math.max(0, slots.free - batch.length);
   const sling = () => {
+    if (pendingBatch !== undefined || batch.length === 0) {
+      return; // a batch already in flight, or nothing picked: a repeat click is a no-op (AC3's shape for a batch).
+    }
     onSling(batch);
     setEdited(undefined);
   };
@@ -121,8 +127,19 @@ export function Planner({
         </table>
       )}
       <div class="actions">
-        <button class="primary" disabled={batch.length === 0} onClick={sling}>
-          Sling {batch.length}
+        <button
+          class={`primary${pendingBatch !== undefined ? ' pending-sling' : ''}`}
+          aria-disabled={pendingBatch !== undefined || batch.length === 0}
+          aria-busy={pendingBatch !== undefined}
+          onClick={sling}
+        >
+          {pendingBatch !== undefined ? (
+            <>
+              <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> {`Slinging ${pendingBatch.done} of ${pendingBatch.total}`}
+            </>
+          ) : (
+            `Sling ${batch.length}`
+          )}
         </button>
         {edited !== undefined && (
           <button class="secondary" onClick={() => setEdited(undefined)}>

@@ -117,6 +117,12 @@ function safeId(id: string): string {
 
 export class Launcher {
   private tail: Promise<unknown> = Promise.resolve();
+  /**
+   * The bead id a serialized operation is currently running for, if any (bw-xuhh): lets `launch` report
+   * "Waiting for <id>" to a sling queued behind it. Best effort only -- a launch started a moment after this is
+   * read can still land in the queue unannounced; it only ever affects progress text, never what actually runs.
+   */
+  private busyWith: string | undefined;
 
   /** @param maxSessions read at each launch, so a settings change applies without a restart */
   constructor(
@@ -165,9 +171,27 @@ export class Launcher {
     }
   }
 
-  async launch(id: string, context: SlingContext = {}): Promise<LaunchResult> {
+  /**
+   * `onProgress` (bw-xuhh), when given, is called with each phase name as `doLaunch` reaches it (e.g. "Creating
+   * worktree"), plus "Waiting for <id>" up front when another serialized operation is already running -- the
+   * cockpit's own instant feedback for a sling that is not instant (docs/design/dispatch-views.md "Pending sling").
+   */
+  async launch(id: string, context: SlingContext = {}, onProgress?: (phase: string) => void): Promise<LaunchResult> {
     safeId(id);
-    return this.serialized(() => this.doLaunch(id, context));
+    const blocking = this.busyWith;
+    if (blocking !== undefined && blocking !== id) {
+      onProgress?.(`Waiting for ${blocking}`);
+    }
+    return this.serialized(async () => {
+      this.busyWith = id;
+      try {
+        return await this.doLaunch(id, context, onProgress);
+      } finally {
+        if (this.busyWith === id) {
+          this.busyWith = undefined;
+        }
+      }
+    });
   }
 
   /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal). An answered bead is resumed by `resume` (bw-rdcs.8). */
@@ -252,11 +276,12 @@ export class Launcher {
     return run;
   }
 
-  private async doLaunch(id: string, context: SlingContext): Promise<LaunchResult> {
+  private async doLaunch(id: string, context: SlingContext, onProgress?: (phase: string) => void): Promise<LaunchResult> {
     const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
     if (shadowed.length > 0) {
       return refuse('command-shadowed', shadowed.join('; '));
     }
+    onProgress?.('Checking the store');
     try {
       await this.storeCheck();
     } catch (e) {
@@ -265,6 +290,7 @@ export class Launcher {
       }
       throw e;
     }
+    onProgress?.('Checking eligibility');
     const [ready, all] = await Promise.all([this.backend.ready(), this.backend.list()]);
     const held = all.filter(isHeld);
 
@@ -298,7 +324,9 @@ export class Launcher {
       return this.enqueue(id, target, context, WAIT_REASON_SESSIONS);
     }
 
+    onProgress?.('Creating worktree');
     const workspace = await this.workspaces.ensure(id);
+    onProgress?.('Repairing dependencies');
     await this.repairDependencies(id, workspace.path);
     const sessionId = this.newSessionId();
     // What the launch has done so far, so a failure undoes exactly that and nothing else (bw-rdcs.14).
@@ -320,6 +348,7 @@ export class Launcher {
       await meta(META_DISPATCH_SESSION, sessionId);
       // A fresh sling is a fresh retry budget (bw-rdcs.5).
       await meta(META_RETRY_COUNT, '0');
+      onProgress?.('Starting session');
       const command = this.commandFor(id, sessionId);
       if (this.sessionMode() === 'terminal') {
         this.terminals.open(id, command, workspace.path);

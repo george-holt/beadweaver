@@ -1,0 +1,277 @@
+import * as assert from 'assert';
+import * as vscode from 'vscode';
+import { Issue } from '../../../backend/types';
+import { DispatchActions } from '../../../dispatch/actions';
+import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from '../../../dispatch/launcher';
+import { DispatchPrefs } from '../../../dispatch/model/dispatch';
+import { DispatchStore } from '../../../dispatch/store';
+import { CommandDeps, registerDispatchCommands } from '../../../views/dispatchCommands';
+import { bead } from '../dispatch/model/fixture';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
+
+const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 5, gateLabels: [], staleAfterDays: 5 };
+
+/** Stands in for `vscode.window.<fn>` for the span of one test; always restores it, even on failure. */
+function stub<K extends keyof typeof vscode.window>(key: K, fn: (typeof vscode.window)[K]): () => void {
+  const original = vscode.window[key];
+  (vscode.window as any)[key] = fn;
+  return () => {
+    (vscode.window as any)[key] = original;
+  };
+}
+
+/**
+ * The real extension is already activated in this test host and owns every `beadweaver.*` command id, so
+ * `registerDispatchCommands` cannot be called through the live registry a second time. Stands in for
+ * `vscode.commands.registerCommand` for the span of one test, capturing each handler by id instead of truly
+ * registering it, so a test can call it directly without touching the global command registry at all.
+ */
+function captureCommands(): { handler(id: string): (...args: any[]) => unknown; restore(): void } {
+  const handlers = new Map<string, (...args: any[]) => unknown>();
+  const original = vscode.commands.registerCommand;
+  (vscode.commands as any).registerCommand = (id: string, fn: (...args: any[]) => unknown) => {
+    handlers.set(id, fn);
+    return { dispose: () => handlers.delete(id) };
+  };
+  return {
+    handler: (id) => {
+      const fn = handlers.get(id);
+      assert.ok(fn, `no command handler captured for ${id}`);
+      return fn!;
+    },
+    restore: () => {
+      (vscode.commands as any).registerCommand = original;
+    },
+  };
+}
+
+class FakeLauncher {
+  calls: string[] = [];
+  /** When set, `launch` awaits it before resolving -- lets a test hold a launch open to race a second attempt. */
+  gate: (() => Promise<void>) | undefined;
+  launchResult: LaunchResult = { launched: true };
+  async launch(id: string, _ctx: SlingContext = {}, onProgress?: (phase: string) => void): Promise<LaunchResult> {
+    this.calls.push(id);
+    onProgress?.(`phase ${id}`);
+    await this.gate?.();
+    return this.launchResult;
+  }
+  async relaunch(): Promise<RelaunchResult> {
+    return { launched: true };
+  }
+  async resume(): Promise<ResumeResult> {
+    return { resumed: true };
+  }
+  async outputTarget(): Promise<OutputTarget> {
+    return { ok: true, session: 's', cwd: '/wt' };
+  }
+  async connect(): Promise<ConnectResult> {
+    return { connected: true };
+  }
+  async takeover(): Promise<TakeoverResult> {
+    return { tookOver: true };
+  }
+  async stop(): Promise<StopBeadResult> {
+    return { stopped: true };
+  }
+}
+
+async function harness(issues: Issue[]) {
+  const store = new DispatchStore(
+    { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
+    { liveSessions: () => [], onDidChange: () => undefined },
+    () => PREFS,
+  );
+  await store.refresh();
+  const backend = new FakeIssueBackend();
+  for (const i of issues) {
+    backend.seed(i);
+  }
+  const launcher = new FakeLauncher();
+  const actions = new DispatchActions({
+    launcher,
+    backend,
+    ui: { chooseSetAside: async () => undefined },
+    model: () => store.model,
+    verify: async () => undefined,
+    refresh: () => undefined,
+    epicBaseline: () => new Map(),
+  });
+  const progress: Array<[string, string]> = [];
+  const done: Array<[string, boolean, { queued?: boolean; message?: string } | undefined]> = [];
+  let refreshes = 0;
+  const deps: CommandDeps = {
+    store,
+    actions,
+    showOnGraph: () => undefined,
+    reveal: async () => true,
+    revealEpic: async () => true,
+    refresh: () => void refreshes++,
+    approve: async () => ({ ok: true }),
+    openDiff: async () => ({ ok: true }),
+    reviewMerge: async () => ({ ok: true, reviewCount: 0 }),
+    openBead: () => undefined,
+    showReview: async () => undefined,
+    confirmMerge: async () => undefined,
+    openOutput: async () => undefined,
+    copy: async () => undefined,
+    readClipboard: async () => '',
+    peek: () => undefined,
+    spotlight: () => undefined,
+    openSlingPreview: async () => undefined,
+    reportSlingProgress: (id, phase) => progress.push([id, phase]),
+    reportSlingDone: (id, ok, info) => done.push([id, ok, info]),
+  };
+  const capture = captureCommands();
+  let commands: vscode.Disposable[];
+  try {
+    commands = registerDispatchCommands(deps);
+  } finally {
+    capture.restore();
+  }
+  return { store, launcher, actions, progress, done, refreshes: () => refreshes, commands, run: capture.handler };
+}
+
+const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
+  test('launchBead: a second rapid call for the same bead is dropped by the host in-flight guard (AC3) -- one launch, no second toast', async () => {
+    const h = await harness([bead('bw-a')]);
+    let release: (() => void) | undefined;
+    h.launcher.gate = () => new Promise((r) => (release = r));
+    let warnings = 0;
+    const restore = stub('showWarningMessage', (async (...args: unknown[]) => {
+      warnings++;
+      return undefined;
+    }) as any);
+    try {
+      const launchBead = h.run('beadweaver.launchBead');
+      const first = launchBead('bw-a');
+      await sleep(); // let the first call reach the gate before the second is sent
+      await launchBead('bw-a'); // dropped: resolves on its own
+      release?.();
+      await first;
+    } finally {
+      restore();
+    }
+    assert.deepStrictEqual(h.launcher.calls, ['bw-a'], 'launcher.launch was called exactly once');
+    assert.strictEqual(warnings, 0, 'a dropped duplicate shows no "Not slung" warning');
+    assert.strictEqual(h.done.filter(([id]) => id === 'bw-a').length, 1, 'reportSlingDone fired exactly once for bw-a');
+  });
+
+  test('launchBead relays the launcher\'s own phase text via reportSlingProgress (AC4)', async () => {
+    const h = await harness([bead('bw-a')]);
+    await h.run('beadweaver.launchBead')('bw-a');
+    assert.deepStrictEqual(h.progress, [['bw-a', 'phase bw-a']]);
+  });
+
+  test('launchBead always reports slingDone exactly once: success carries the queued flag through', async () => {
+    const h = await harness([bead('bw-a')]);
+    h.launcher.launchResult = { launched: true, queued: true };
+    await h.run('beadweaver.launchBead')('bw-a');
+    assert.deepStrictEqual(h.done, [['bw-a', true, { queued: true, message: undefined }]]);
+  });
+
+  test('launchBead reports slingDone(false, reason) when the launcher refuses, and still refreshes', async () => {
+    const h = await harness([bead('bw-a')]);
+    h.launcher.launch = async () => ({ launched: false, reason: 'ineligible', message: 'bw-a changed' });
+    const restore = stub('showWarningMessage', (async () => undefined) as any);
+    try {
+      await h.run('beadweaver.launchBead')('bw-a');
+    } finally {
+      restore();
+    }
+    assert.deepStrictEqual(h.done, [['bw-a', false, { queued: undefined, message: 'bw-a changed' }]]);
+    assert.strictEqual(h.refreshes(), 1);
+  });
+
+  test('launchBead still reports slingDone when actions.sling throws (AC5: never orphaned, even on an unexpected error)', async () => {
+    const h = await harness([bead('bw-a')]);
+    h.launcher.launch = async () => {
+      throw new Error('bd exploded');
+    };
+    const restore = stub('showErrorMessage', (async () => undefined) as any);
+    try {
+      await h.run('beadweaver.launchBead')('bw-a');
+    } finally {
+      restore();
+    }
+    assert.strictEqual(h.done.length, 1);
+    assert.strictEqual(h.done[0][0], 'bw-a');
+    assert.strictEqual(h.done[0][1], false);
+  });
+
+  test('slingNext still reports slingDone when actions.slingNext throws (AC5: never orphaned, even on an unexpected error)', async () => {
+    const h = await harness([bead('bw-a')]);
+    h.launcher.launch = async () => {
+      throw new Error('bd exploded');
+    };
+    const restore = stub('showErrorMessage', (async () => undefined) as any);
+    try {
+      await h.run('beadweaver.slingNext')();
+    } finally {
+      restore();
+    }
+    assert.deepStrictEqual(h.done, [['bw-a', false, { queued: undefined, message: 'bd exploded' }]]);
+  });
+
+  test('slingNext resolves the queue\'s own #1 id and reports progress/done against it', async () => {
+    const h = await harness([bead('bw-a')]);
+    assert.strictEqual(h.store.model?.queue[0], 'bw-a');
+    await h.run('beadweaver.slingNext')();
+    assert.deepStrictEqual(h.progress, [['bw-a', 'phase bw-a']]);
+    assert.deepStrictEqual(h.done, [['bw-a', true, { queued: false, message: undefined }]]);
+  });
+
+  test('slingNext on an empty queue reports no progress and no slingDone (there is no id to report against)', async () => {
+    const h = await harness([]);
+    const restore = stub('showWarningMessage', (async () => undefined) as any);
+    try {
+      await h.run('beadweaver.slingNext')();
+    } finally {
+      restore();
+    }
+    assert.deepStrictEqual(h.progress, []);
+    assert.deepStrictEqual(h.done, []);
+  });
+
+  test('slingBatch runs under vscode.window.withProgress (Window location) and reports slingDone per bead as it resolves (AC8)', async () => {
+    const h = await harness([bead('bw-a'), bead('bw-b')]);
+    let sawProgress: { location?: vscode.ProgressLocation } | undefined;
+    const restoreProgress = stub('withProgress', ((opts: any, task: any) => {
+      sawProgress = opts;
+      return task({ report: () => undefined });
+    }) as any);
+    const restoreInfo = stub('showInformationMessage', (async () => undefined) as any);
+    try {
+      await h.run('beadweaver.slingBatch')(['bw-a', 'bw-b']);
+    } finally {
+      restoreProgress();
+      restoreInfo();
+    }
+    assert.strictEqual(sawProgress?.location, vscode.ProgressLocation.Window);
+    assert.deepStrictEqual(h.launcher.calls, ['bw-a', 'bw-b']);
+    assert.deepStrictEqual(
+      h.done.map(([id, ok]) => [id, ok]),
+      [['bw-a', true], ['bw-b', true]],
+    );
+  });
+
+  test('slingBatch drops an id already in flight at the command layer, instead of launching it a second time (AC3 for a batch)', async () => {
+    const h = await harness([bead('bw-a'), bead('bw-b')]);
+    let release: (() => void) | undefined;
+    h.launcher.gate = () => new Promise((r) => (release = r));
+    const restoreInfo = stub('showInformationMessage', (async () => undefined) as any);
+    try {
+      const first = h.run('beadweaver.launchBead')('bw-a');
+      await sleep(); // bw-a is now in flight, parked on the gate
+      h.launcher.gate = undefined; // bw-b (and bw-a's own launch call) resolve immediately from here on
+      await h.run('beadweaver.slingBatch')(['bw-a', 'bw-b']);
+      release?.();
+      await first;
+    } finally {
+      restoreInfo();
+    }
+    assert.deepStrictEqual(h.launcher.calls, ['bw-a', 'bw-b'], 'bw-a launched once (launchBead); the batch never re-launched it for bw-a, only bw-b');
+  });
+});

@@ -16,6 +16,7 @@ import type { PriorityGroup, Rect } from '../../src/dispatch/model/epicReorder';
 import { contextProps } from '../../src/views/beadContext';
 import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
 import { dropTargetPriority, epicHandleKeyTarget } from '../../src/dispatch/model/epicReorder';
+import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingMap } from '../../src/views/pendingSling';
 import { StateBar } from './stateBar';
 
 type Select = (id: string) => void;
@@ -361,6 +362,8 @@ export function BeadList({
   onSelect,
   onAction,
   onOpenDetails,
+  pending = NO_PENDING,
+  failures = NO_FAILURE,
 }: {
   beads: BeadRow[];
   epics: EpicRow[];
@@ -369,6 +372,10 @@ export function BeadList({
   onSelect: Select;
   onAction: (kind: ActionKind, id: string) => void;
   onOpenDetails: Select;
+  /** Pending sling (bw-xuhh): which rows are mid-sling, and their current phase text. */
+  pending?: PendingMap;
+  /** Pending sling (bw-xuhh AC6): which rows' last sling was refused, and why. */
+  failures?: FailureMap;
 }) {
   const selectedId = selected?.id;
   const detailRef = useRef<HTMLDivElement>(null);
@@ -389,13 +396,16 @@ export function BeadList({
               {rows.map((b) => {
                 const epic = b.epicId ? stripeOf.get(b.epicId) : undefined;
                 const open = b.id === selectedId;
+                const rowPending = pending[b.id];
+                const rowFailure = !rowPending ? failures[b.id] : undefined;
                 return (
                   <li key={b.id}>
                     <button
-                      class={`row state-${b.state}${epic ? ` stripe-${epic.stripe}` : ''}`}
+                      class={`row state-${b.state}${epic ? ` stripe-${epic.stripe}` : ''}${rowPending ? ' pending-sling' : ''}${rowFailure ? ' sling-failed' : ''}`}
                       aria-pressed={open}
                       aria-expanded={open}
                       aria-controls={open ? `detail-${b.id}` : undefined}
+                      aria-busy={rowPending ? true : undefined}
                       {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim)}
                       onClick={() => onSelect(b.id)}
                     >
@@ -407,21 +417,36 @@ export function BeadList({
                         </span>
                       </span>
                       <span class={`chip state-${b.state}`}>
-                        {b.stateLabel}
-                        {b.manualClaim ? ` · in chat ${shortSession(b.session)}` : ''}
-                        {b.sessionDead ? ' · ended' : ''}
-                        {b.stale ? ' · stale' : ''}
+                        {rowPending ? (
+                          <>
+                            <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> {rowPending.phase ?? 'Slinging…'}
+                          </>
+                        ) : rowFailure ? (
+                          <>
+                            <span class="codicon codicon-warning" aria-hidden="true" /> Not slung: {rowFailure}
+                          </>
+                        ) : (
+                          <>
+                            {b.stateLabel}
+                            {b.manualClaim ? ` · in chat ${shortSession(b.session)}` : ''}
+                            {b.sessionDead ? ' · ended' : ''}
+                            {b.stale ? ' · stale' : ''}
+                          </>
+                        )}
                       </span>
                     </button>
                     {open && selected && (
                       <div class={`bead-detail${epic ? ` stripe-${epic.stripe}` : ''}`} id={`detail-${b.id}`} ref={detailRef} role="region" aria-label={`Bead ${b.id}`} {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim)}>
                         <BeadWhy column={selected} epics={epics} onSelect={onSelect} />
                         <div class="actions">
-                          {selected.actions.map((a, n) => (
-                            <button key={a.kind + n} class={n === 0 ? 'primary' : 'secondary'} onClick={() => onAction(a.kind, selected.id)}>
-                              {a.label}
-                            </button>
-                          ))}
+                          {selected.actions.map((a, n) => {
+                            const slinging = a.kind === 'sling' && pending[selected.id] !== undefined;
+                            return (
+                              <button key={a.kind + n} class={n === 0 ? 'primary' : 'secondary'} aria-disabled={slinging} onClick={() => onAction(a.kind, selected.id)}>
+                                {slinging ? (pending[selected.id]?.phase ?? 'Slinging…') : a.label}
+                              </button>
+                            );
+                          })}
                           <button class="secondary" onClick={() => onOpenDetails(selected.id)}>
                             Open details
                           </button>

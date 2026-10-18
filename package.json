@@ -1087,6 +1087,7 @@
     "check:window:relaunch": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js 7",
     "check:window": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js all",
     "demo:capture": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture --script out/demo/capture-cockpit.js --capture --stage",
+    "demo:pending-sling": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:pending-sling --script out/demo/pending-sling-walkthrough.js --capture --stage",
     "demo:verify-graph": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-graph --script out/demo/verify-bead-graph.js --settings scripts/demo/code-settings.json --scenario complex",
     "demo:verify-show-bead": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-show-bead --script out/demo/verify-show-bead.js --settings scripts/demo/code-settings.json --scenario complex",
     "demo:verify-graph-head-theme": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-graph-head-theme --script out/demo/verify-graph-head-theme.js --settings scripts/demo/code-settings.json --scenario complex",

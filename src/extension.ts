@@ -32,6 +32,7 @@ import { transcriptPath } from './views/sessionOutput';
 import { AskFormPanel } from './views/askFormPanel';
 import { AskAnswerer, AskPrompter, AskUi } from './views/askPrompt';
 import { DispatchStore } from './dispatch/store';
+import { SlingProgressBroadcaster } from './dispatch/slingProgress';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
 import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
@@ -849,6 +850,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     create: (input) => requireRealBackend().create(input),
   });
   const refresh = () => void source.refresh();
+  // Pending sling (bw-xuhh): the command layer's own phase/outcome events, broadcast to whichever cockpit
+  // surface (Dispatch panel, Planner, the sidebar strip) happens to be open.
+  const slingProgress = new SlingProgressBroadcaster();
   // bw-cgns: dispatch's permission policy (git push/merge and bd close always refused; a fixed allowlist
   // runs without asking; everything else asks) is disclosed once per installation, not silently assumed.
   const DISPATCH_POLICY_ACK_KEY = 'beadweaver.dispatchPolicyAcknowledged';
@@ -1057,6 +1061,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       reveal,
       reorderEpic: (id, order) => actions.reorderEpic(id, order),
       resetEpicOrder: () => actions.resetEpicOrder(),
+      slingProgress,
     });
   const openPlanner = () =>
     PlannerPanel.show({
@@ -1064,6 +1069,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       extensionUri: context.extensionUri,
       execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
       reveal,
+      slingProgress,
     });
   const openPlanning = () =>
     PlanningPanel.show({
@@ -1071,7 +1077,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       extensionUri: context.extensionUri,
       execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
     });
-  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, execute: (command, ...args) => vscode.commands.executeCommand(command, ...args) });
+  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, execute: (command, ...args) => vscode.commands.executeCommand(command, ...args), slingProgress });
   void store.refresh();
   let watching = watchBeads(source);
   // The workspace folders or `beadweaver.repository.path` changed: every surface now reads another `.beads`.
@@ -1129,6 +1135,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       reveal,
       revealEpic,
       refresh,
+      reportSlingProgress: (id, phase) => slingProgress.progress(id, phase),
+      reportSlingDone: (id, ok, info) => slingProgress.done(id, ok, info),
       approve: async (id) => {
         const backend = getRealBackend();
         if (!backend) {
@@ -1174,7 +1182,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         await SlingPreviewPanel.open(epicId, {
           listIssues: () => requireRealBackend().list(),
           cap: () => prefs().cap,
-          slingEpic: (id) => actions.slingEpic(id),
+          // Confirm's one sling (bw-xuhh AC8): the whole epic sling runs under a Window progress notification,
+          // and each child's phase/outcome is relayed to whichever cockpit surface is open, same as any other sling.
+          slingEpic: (id) =>
+            Promise.resolve(
+              vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Slinging epic ${id}…` }, (progress) =>
+                actions.slingEpic(
+                  id,
+                  (childId, phase) => {
+                    slingProgress.progress(childId, phase);
+                    progress.report({ message: `${childId}: ${phase}` });
+                  },
+                  (r) => slingProgress.done(r.id, r.launched, { queued: 'queued' in r && r.queued === true, message: r.launched ? undefined : r.message }),
+                ),
+              ),
+            ),
           showError: (m) => void vscode.window.showErrorMessage(m),
           onConfirmed: (id, results) => {
             reportSlingEpic(id, results);

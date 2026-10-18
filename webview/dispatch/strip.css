@@ -190,3 +190,34 @@ button:focus-visible {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 1px;
 }
+
+/* Pending sling (bw-xuhh): a non-colour shape cue (dashed border) alongside the "Slinging…" word, never colour
+   alone. `aria-disabled`, not `disabled`, keeps the button focusable while pending (docs/design/dispatch-views.md
+   "Pending sling"). */
+.pending-sling {
+  border-style: dashed;
+  border-color: var(--blue);
+}
+
+.note.sling-failed {
+  color: var(--red);
+}
+
+.pending-sling[aria-disabled='true'] {
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codicon.spin {
+    animation: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

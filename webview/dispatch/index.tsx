@@ -11,6 +11,22 @@ import { BeadGraph, type PeekRequest } from './graph';
 import { Matrix } from './matrix';
 import { FocusPane } from './focus';
 import { installZoom, keepZoom } from '../../src/views/zoom';
+import {
+  announceSlingDone,
+  announceSlingStart,
+  clearFailure,
+  clearPending,
+  type FailureMap,
+  isPending,
+  markFailure,
+  markPending,
+  NO_FAILURE,
+  NO_PENDING,
+  type PendingMap,
+  pruneToKnownIds,
+  resolvePending,
+  setPhase,
+} from '../../src/views/pendingSling';
 import './dispatch.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getState(): unknown; setState(state: unknown): void };
@@ -23,6 +39,22 @@ type RenderMessage = Extract<HostMessage, { type: 'model' | 'message' }>;
 
 function App() {
   const [message, setMessage] = useState<RenderMessage | undefined>();
+  // Pending sling (bw-xuhh): marked the instant a sling control fires, before the host answers; `pending`
+  // resolves via the next posted model (see the `model` branch below), never a timer (AC5). `announcement`
+  // is the aria-live polite region's text (AC7).
+  const [pending, setPending] = useState<PendingMap>(NO_PENDING);
+  // A failed sling's reason (AC6): shown inline on the card, cleared the moment that bead is slung again.
+  const [failures, setFailures] = useState<FailureMap>(NO_FAILURE);
+  const [announcement, setAnnouncement] = useState('');
+  const sling = (id: string) => {
+    if (isPending(pending, id)) {
+      return; // a repeat click/S press while pending is a no-op (AC3): the page's own guard, the host's is defence in depth.
+    }
+    setPending((p) => markPending(p, id));
+    setFailures((f) => clearFailure(f, id));
+    setAnnouncement(announceSlingStart(id));
+    vscode.postMessage({ type: 'sling', id });
+  };
   const [centre, setCentre] = useState<Centre>(() => restoreCentre((vscode.getState() as { centre?: unknown } | undefined)?.centre));
   const choose = (next: Centre) => {
     // The other view starts at its top, not wherever the pane was scrolled in this one (bw-gptn).
@@ -99,6 +131,28 @@ function App() {
         }
         return;
       }
+      // Pending sling (bw-xuhh): the launcher's phase text (`slingProgress`), and the terminal outcome
+      // (`slingDone`), for whichever bead this page marked pending. Neither is part of the model.
+      if (m.type === 'slingProgress') {
+        setPending((p) => setPhase(p, m.id, m.phase));
+        setAnnouncement(announceSlingStart(m.id, m.phase));
+        return;
+      }
+      if (m.type === 'slingDone') {
+        setAnnouncement(announceSlingDone(m.id, m.ok, { queued: m.queued, message: m.message }));
+        // A failure returns to Ready right away, with the reason inline (AC6); a success waits for the model
+        // below to show the new state, so the card never flips back to Ready for a frame while the refresh is
+        // still in flight (AC5).
+        if (!m.ok) {
+          setPending((p) => clearPending(p, m.id));
+          setFailures((f) => markFailure(f, m.id, m.message ?? ''));
+        }
+        return;
+      }
+      if (m.type === 'model') {
+        setFailures((f) => pruneToKnownIds(f, new Set(m.view.ids)) as FailureMap);
+        setPending((p) => resolvePending(p, m.view.beads, 'ready'));
+      }
       setMessage(m);
     };
     window.addEventListener('message', onMessage);
@@ -160,6 +214,10 @@ function App() {
   );
   return (
     <div class="dispatch">
+      {/* Pending sling (bw-xuhh AC7): announces "Slinging <id>" then its outcome, for assistive tech. */}
+      <div class="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </div>
       <header class="top">
         <LedgerRow
           stateBar={view.stateBar}
@@ -225,10 +283,12 @@ function App() {
               epics={view.epics}
               spotlight={{ epic: spotEpic, group: spotGroup }}
               onSelect={select}
-              onSling={(id) => vscode.postMessage({ type: 'sling', id })}
+              onSling={sling}
               onOpen={(id) => vscode.postMessage({ type: 'openDetails', id })}
               peekRequest={peekRequest}
               reveal={{ request: revealRequest, handled: revealHandled, done: setRevealHandled }}
+              pending={pending}
+              failures={failures}
             />
           ) : centre === 'list' ? (
             <>
@@ -239,8 +299,10 @@ function App() {
               focusEpicId={focusEpicId}
               selected={view.selected}
               onSelect={select}
-              onAction={(kind, id) => vscode.postMessage({ type: 'action', kind, id })}
+              onAction={(kind, id) => (kind === 'sling' ? sling(id) : vscode.postMessage({ type: 'action', kind, id }))}
               onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
+              pending={pending}
+              failures={failures}
             />
             </>
           ) : centre === 'dependencies' ? (

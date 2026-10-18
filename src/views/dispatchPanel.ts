@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { DispatchStore } from '../dispatch/store';
+import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { ActionKind, DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
 import { messageFor } from './issuesTree';
@@ -18,6 +19,8 @@ export interface DispatchPanelDeps {
   /** Writes through DispatchActions.reorderEpic (bw-reme.6): band-boundary-only, same write path as Set Epic Priority. */
   reorderEpic(id: string, priority: number): Promise<{ ok: boolean; message?: string }>;
   resetEpicOrder(): Promise<{ ok: boolean; message?: string }>;
+  /** Pending sling (bw-xuhh): the command layer's own phase/outcome events, relayed to the page as `slingProgress`/`slingDone`. Optional so a fixture exercising none of this need not implement it. */
+  slingProgress?: SlingProgressBroadcaster;
 }
 
 /** Each action's command. Sling, attach, relaunch, hand back to system and set aside take the bead id; the rest open an existing surface. */
@@ -50,6 +53,7 @@ export class DispatchPanel {
   /** Nudges asked for before the page was listening, sent in order once it is (after the model). */
   private pending: HostMessage[] = [];
   private readonly subscription: { dispose(): void };
+  private readonly slingSubscription: { dispose(): void } | undefined;
 
   /** `graph`: switch the page to the bead graph once it is ready (the Planning panel's "open Dispatch on the graph"). */
   static show(deps: DispatchPanelDeps, opts?: { graph?: boolean }): DispatchPanel {
@@ -102,9 +106,15 @@ export class DispatchPanel {
     };
     this.panel.webview.html = this.html(root);
     this.subscription = deps.store.onDidChange(() => this.post());
+    // Pending sling (bw-xuhh): the launcher's own phase text and the sling's terminal outcome, relayed as a
+    // nudge -- same shape as showGraph/peek/reveal above -- for whichever surface happens to be open.
+    this.slingSubscription = deps.slingProgress?.onEvent((e) =>
+      this.nudge(e.kind === 'progress' ? { type: 'slingProgress', id: e.id, phase: e.phase } : { type: 'slingDone', id: e.id, ok: e.ok, queued: e.queued, message: e.message }),
+    );
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
     this.panel.onDidDispose(() => {
       this.subscription.dispose();
+      this.slingSubscription?.dispose();
       DispatchPanel.current = undefined;
     });
   }

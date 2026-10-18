@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { DispatchStore } from '../dispatch/store';
+import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { DispatchView, HostMessage, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
 import { messageFor } from './issuesTree';
@@ -15,6 +16,8 @@ export interface PlannerPanelDeps {
   execute(command: string, ...args: unknown[]): Thenable<unknown>;
   /** Select `id` in whichever tree shows it. */
   reveal(id: string): Promise<boolean>;
+  /** Pending sling (bw-xuhh): the command layer's own phase/outcome events, relayed to the page as `slingProgress`/`slingDone`. Optional so a fixture exercising none of this need not implement it. */
+  slingProgress?: SlingProgressBroadcaster;
 }
 
 /**
@@ -28,6 +31,7 @@ export class PlannerPanel {
   posted: HostMessage | undefined;
   private ready = false;
   private readonly subscription: { dispose(): void };
+  private readonly slingSubscription: { dispose(): void } | undefined;
 
   static show(deps: PlannerPanelDeps): PlannerPanel {
     if (PlannerPanel.current) {
@@ -46,9 +50,18 @@ export class PlannerPanel {
     });
     this.panel.webview.html = this.html(root);
     this.subscription = deps.store.onDidChange(() => this.post());
+    // Pending sling (bw-xuhh): the command layer's own phase text and the sling's terminal outcome, while the
+    // page is open and listening -- sling only ever starts from a click in an already-rendered page, so there
+    // is nothing to queue for a page that is not ready yet, unlike the Dispatch panel's graph nudges.
+    this.slingSubscription = deps.slingProgress?.onEvent((e) => {
+      if (this.ready) {
+        void this.panel.webview.postMessage(e.kind === 'progress' ? { type: 'slingProgress', id: e.id, phase: e.phase } : { type: 'slingDone', id: e.id, ok: e.ok, queued: e.queued, message: e.message });
+      }
+    });
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
     this.panel.onDidDispose(() => {
       this.subscription.dispose();
+      this.slingSubscription?.dispose();
       PlannerPanel.current = undefined;
     });
   }

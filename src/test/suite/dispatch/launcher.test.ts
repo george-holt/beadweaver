@@ -1359,3 +1359,47 @@ suite('Launcher.stop (bw-vbvr)', () => {
     assert.deepStrictEqual(await launcher.stop('bw-a'), { stopped: false, reason: 'no-session', message: 'bw-a has no live session to stop' });
   });
 });
+
+suite('Launcher.launch progress (bw-xuhh)', () => {
+  test('reports each phase in order, then starts the session', async () => {
+    const { launcher } = setup([bead('bw-a')]);
+    const phases: string[] = [];
+    assert.deepStrictEqual(await launcher.launch('bw-a', {}, (p) => phases.push(p)), { launched: true });
+    assert.deepStrictEqual(phases, ['Checking the store', 'Checking eligibility', 'Creating worktree', 'Repairing dependencies', 'Starting session']);
+  });
+
+  test('a launch queued behind another already running reports "Waiting for <id>" up front, before its own phases', async () => {
+    const { backend, launcher } = setup([bead('bw-a'), bead('bw-b')], 5);
+    const slow = backend.ready.bind(backend);
+    let release: (() => void) | undefined;
+    backend.ready = async () => {
+      if (release === undefined) {
+        // The first launch (bw-a) parks here until the second (bw-b) has had a chance to read `busyWith`.
+        await new Promise<void>((r) => (release = r));
+      }
+      return slow();
+    };
+    const aPhases: string[] = [];
+    const bPhases: string[] = [];
+    const a = launcher.launch('bw-a', {}, (p) => aPhases.push(p));
+    await new Promise((r) => setImmediate(r)); // let bw-a's launch enter the serialized queue and reach `backend.ready`
+    const b = launcher.launch('bw-b', {}, (p) => bPhases.push(p));
+    release?.();
+    assert.deepStrictEqual(await a, { launched: true });
+    assert.deepStrictEqual(await b, { launched: true });
+    assert.deepStrictEqual(bPhases[0], 'Waiting for bw-a');
+    assert.deepStrictEqual(aPhases, ['Checking the store', 'Checking eligibility', 'Creating worktree', 'Repairing dependencies', 'Starting session']);
+  });
+
+  test('a refusal before any phase (command-shadowed) reports no phase at all', async () => {
+    const { launcher } = setup([bead('bw-a')], 2, () => ['the claude CLI is not on PATH']);
+    const phases: string[] = [];
+    assert.deepStrictEqual(reason(await launcher.launch('bw-a', {}, (p) => phases.push(p))), 'command-shadowed');
+    assert.deepStrictEqual(phases, []);
+  });
+
+  test('with no onProgress given, launch behaves exactly as before (no callback required)', async () => {
+    const { launcher } = setup([bead('bw-a')]);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+  });
+});

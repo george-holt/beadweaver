@@ -6,7 +6,7 @@
  */
 
 import { DispatchModel } from '../dispatch/model/dispatch';
-import { DispatchView, StateBarSegment, buildDispatchView } from './dispatchPanelModel';
+import { DispatchView, SlingDoneMessage, SlingProgressMessage, StateBarSegment, buildDispatchView } from './dispatchPanelModel';
 
 export interface StripView {
   /** Same groups, order and counts as the panel's `DispatchView.stateBar` (bw-reme.4). */
@@ -17,8 +17,8 @@ export interface StripView {
   next?: string;
 }
 
-/** Host → strip page. */
-export type StripHostMessage = { type: 'strip'; view: StripView } | { type: 'message'; text: string };
+/** Host → strip page. `slingProgress`/`slingDone` (bw-xuhh) are one-shot nudges the strip page folds into its own pending state, same as the panel. */
+export type StripHostMessage = { type: 'strip'; view: StripView } | { type: 'message'; text: string } | SlingProgressMessage | SlingDoneMessage;
 
 export function buildStripView(model: DispatchModel): StripView {
   const { stateBar, slots } = buildDispatchView(model, undefined);

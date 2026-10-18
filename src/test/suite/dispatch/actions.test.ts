@@ -14,9 +14,13 @@ class FakeLauncher {
   calls: string[] = [];
   contexts: SlingContext[] = [];
   launchResult: LaunchResult = { launched: true };
-  async launch(id: string, ctx: SlingContext = {}): Promise<LaunchResult> {
+  /** Every phase reported to `launch`'s own `onProgress`, in order (bw-xuhh). */
+  progress: string[] = [];
+  async launch(id: string, ctx: SlingContext = {}, onProgress?: (phase: string) => void): Promise<LaunchResult> {
     this.calls.push(`launch ${id}`);
     this.contexts.push(ctx);
+    onProgress?.(`phase for ${id}`);
+    this.progress.push(`phase for ${id}`);
     return this.launchResult;
   }
   async relaunch(id: string): Promise<RelaunchResult> {
@@ -219,6 +223,21 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(launcher.contexts, [{}]);
   });
 
+  test('sling passes its onProgress straight through to the launcher (bw-xuhh)', async () => {
+    const { launcher, actions, model: m } = make();
+    const phases: string[] = [];
+    const id = m.queue[0];
+    await actions.sling(id, (p) => phases.push(p));
+    assert.deepStrictEqual(phases, [`phase for ${id}`]);
+    assert.deepStrictEqual(launcher.progress, [`phase for ${id}`]);
+  });
+
+  test('sling with no onProgress given still launches (the callback is optional)', async () => {
+    const { launcher, actions, model: m } = make();
+    await actions.sling(m.queue[0]);
+    assert.deepStrictEqual(launcher.calls, [`launch ${m.queue[0]}`]);
+  });
+
   /** A fresh DispatchActions wired for the dispatch-policy disclosure (bw-cgns), not provided by `make()`. */
   function makePolicyGated(opts: { acknowledged?: boolean; confirm?: (message: string) => Promise<boolean> } = {}) {
     const launcher = new FakeLauncher();
@@ -275,6 +294,13 @@ suite('DispatchActions', () => {
     assert.strictEqual(acknowledgeCalls(), 0);
   });
 
+  test('sling reports "Waiting for your confirmation" while the dispatch-policy disclosure is up (bw-xuhh)', async () => {
+    const { actions, model: m } = makePolicyGated();
+    const phases: string[] = [];
+    await actions.sling(m.queue[0], (p) => phases.push(p));
+    assert.deepStrictEqual(phases, ['Waiting for your confirmation', `phase for ${m.queue[0]}`]);
+  });
+
   test('sling never shows the disclosure once the installation already acknowledged it', async () => {
     const { launcher, actions, model: m, confirmCalls } = makePolicyGated({ acknowledged: true });
     await actions.sling(m.queue[0]);
@@ -306,6 +332,13 @@ suite('DispatchActions', () => {
     await actions.slingNext();
     assert.deepStrictEqual(launcher.calls, [`launch ${m.queue[0]}`]);
     assert.deepStrictEqual(launcher.contexts, [{ rank: 1 }]);
+  });
+
+  test('slingNext hands its onProgress the id it resolved, so the caller never has to guess it (bw-xuhh)', async () => {
+    const { actions, model: m } = make();
+    const progress: Array<[string, string]> = [];
+    await actions.slingNext((id, phase) => progress.push([id, phase]));
+    assert.deepStrictEqual(progress, [[m.queue[0], `phase for ${m.queue[0]}`]]);
   });
 
   test('slingBatch launches the beads one at a time, in the order given, each with its queue rank', async () => {
@@ -362,6 +395,21 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(launcher.calls, []);
   });
 
+  test('slingBatch forwards each bead\'s own phase text, tagged with its id, and reports each result as it resolves (bw-xuhh)', async () => {
+    const { actions, model: m } = make();
+    const [a, b] = m.queue;
+    const progress: Array<[string, string]> = [];
+    const items: string[] = [];
+    const results = await actions.slingBatch(
+      [a, b],
+      (id, phase) => progress.push([id, phase]),
+      (r) => items.push(r.id),
+    );
+    assert.deepStrictEqual(progress, [[a, `phase for ${a}`], [b, `phase for ${b}`]]);
+    assert.deepStrictEqual(items, [a, b]);
+    assert.deepStrictEqual(results.map((r) => r.id), [a, b]);
+  });
+
   test('slingEpic slings the epic\'s open children from a fresh list, blockers first (bw-fuzw)', async () => {
     const launcher = new FakeLauncher();
     const children = [
@@ -387,6 +435,30 @@ suite('DispatchActions', () => {
     assert.strictEqual(listed, 1);
     assert.deepStrictEqual(launcher.calls, ['launch bw-e.1', 'launch bw-e.2']);
     assert.deepStrictEqual(results, [{ id: 'bw-e.1', launched: true }, { id: 'bw-e.2', launched: true }]);
+  });
+
+  test('slingEpic forwards its onProgress/onItem through to slingBatch, per child (bw-xuhh)', async () => {
+    const launcher = new FakeLauncher();
+    const children = [bead('bw-e.1', { parent: 'bw-e', status: 'open' })];
+    const actions = new DispatchActions({
+      launcher,
+      backend: new FakeBackend(bead('x')),
+      ui: { chooseSetAside: async () => undefined },
+      model: () => undefined,
+      verify: async () => {},
+      refresh: () => {},
+      epicBaseline: () => new Map(),
+      listIssues: async () => children,
+    });
+    const progress: Array<[string, string]> = [];
+    const items: string[] = [];
+    await actions.slingEpic(
+      'bw-e',
+      (id, phase) => progress.push([id, phase]),
+      (r) => items.push(r.id),
+    );
+    assert.deepStrictEqual(progress, [['bw-e.1', 'phase for bw-e.1']]);
+    assert.deepStrictEqual(items, ['bw-e.1']);
   });
 
   test('slingEpic without a way to list beads slings nothing (bw-fuzw)', async () => {

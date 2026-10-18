@@ -42,7 +42,8 @@ import { epicSlingIds } from './epicSling';
 import { policyDisclosure } from './permissions';
 
 export interface ActionsLauncher {
-  launch(id: string, context?: SlingContext): Promise<LaunchResult>;
+  /** `onProgress` (bw-xuhh): the launcher's own phase text, relayed as-is to the cockpit's pending-sling UI. */
+  launch(id: string, context?: SlingContext, onProgress?: (phase: string) => void): Promise<LaunchResult>;
   relaunch(id: string): Promise<RelaunchResult>;
   takeover(id: string, opts?: { connect?: boolean }): Promise<TakeoverResult>;
   resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult>;
@@ -186,9 +187,12 @@ export class DispatchActions {
    * on: the launcher decides. First, if `policyAcknowledged` reports this installation has not yet agreed to the
    * dispatch permission policy (bw-cgns), shows it via `confirmDispatchPolicy` and declines the launch outright on
    * "no" rather than falling back to asking per action; agreeing is recorded so later launches skip the disclosure.
+   * `onProgress` (bw-xuhh) gets "Waiting for your confirmation" while that disclosure is up, then whatever phases
+   * the launcher itself reports; the cockpit's pending-sling UI relays it as-is.
    */
-  async sling(id: string): Promise<SlingLaunchResult> {
+  async sling(id: string, onProgress?: (phase: string) => void): Promise<SlingLaunchResult> {
     if (this.deps.policyAcknowledged && !this.deps.policyAcknowledged()) {
+      onProgress?.('Waiting for your confirmation');
       const agreed = (await this.deps.ui.confirmDispatchPolicy?.(policyDisclosure())) ?? true;
       if (!agreed) {
         return { launched: false, reason: 'declined', message: 'Dispatch was not started: the permission policy was not confirmed.' };
@@ -196,22 +200,27 @@ export class DispatchActions {
       this.deps.acknowledgePolicy?.();
     }
     const at = this.deps.model()?.queue.indexOf(id) ?? -1;
-    return this.deps.launcher.launch(id, at >= 0 ? { rank: at + 1 } : {});
+    return this.deps.launcher.launch(id, at >= 0 ? { rank: at + 1 } : {}, onProgress);
   }
 
   /**
    * Sling `ids` one at a time, in order (docs/design/dispatch-views.md C5): each launch is awaited before the
    * next, so the launcher re-checks every bead against what the earlier ones changed. A refusal or a throw is
    * reported for its bead and the batch goes on; the batch is advice, the launcher is the enforcement point.
+   * `onProgress`/`onItem` (bw-xuhh) let a batch sling (Planner Sling N, Sling Epic) show per-bead phase text and
+   * a running "k of N" count while it is still in flight, rather than only after every bead has resolved.
    */
-  async slingBatch(ids: readonly string[]): Promise<BatchSlingResult[]> {
+  async slingBatch(ids: readonly string[], onProgress?: (id: string, phase: string) => void, onItem?: (result: BatchSlingResult) => void): Promise<BatchSlingResult[]> {
     const results: BatchSlingResult[] = [];
     for (const id of ids) {
+      let result: BatchSlingResult;
       try {
-        results.push({ id, ...(await this.sling(id)) });
+        result = { id, ...(await this.sling(id, onProgress && ((phase) => onProgress(id, phase)))) };
       } catch (err) {
-        results.push({ id, launched: false, reason: 'error', message: err instanceof Error ? err.message : String(err) });
+        result = { id, launched: false, reason: 'error', message: err instanceof Error ? err.message : String(err) };
       }
+      results.push(result);
+      onItem?.(result);
     }
     return results;
   }
@@ -221,20 +230,20 @@ export class DispatchActions {
    * A blocked child is queued behind its blockers rather than refused, so the wait queue starts the whole stack
    * wave by wave; the human still merges each bead. Without `listIssues` there is nothing to read, so nothing is slung.
    */
-  async slingEpic(epicId: string): Promise<BatchSlingResult[]> {
+  async slingEpic(epicId: string, onProgress?: (id: string, phase: string) => void, onItem?: (result: BatchSlingResult) => void): Promise<BatchSlingResult[]> {
     if (!this.deps.listIssues) {
       return [];
     }
-    return this.slingBatch(epicSlingIds(await this.deps.listIssues(), epicId));
+    return this.slingBatch(epicSlingIds(await this.deps.listIssues(), epicId), onProgress, onItem);
   }
 
-  /** Launch the #1 bead of the queue. */
-  async slingNext(): Promise<SlingResult> {
+  /** Launch the #1 bead of the queue. `onProgress` (bw-xuhh) is handed the id it resolved, so the caller never has to guess which bead it was for. */
+  async slingNext(onProgress?: (id: string, phase: string) => void): Promise<SlingResult> {
     const next = this.deps.model()?.queue[0];
     if (next === undefined) {
       return { launched: false, reason: 'none-eligible', message: 'No eligible bead to sling' };
     }
-    return this.sling(next);
+    return this.sling(next, onProgress && ((phase) => onProgress(next, phase)));
   }
 
   /** Attach is the take-over (docs/design/dispatch-views.md §4.6): a focused terminal accepts input, so the bead becomes human-owned. */

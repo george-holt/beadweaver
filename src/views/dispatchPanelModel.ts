@@ -382,7 +382,31 @@ export type HostMessage =
   | { type: 'showGraph' }
   | { type: 'peek'; id: string }
   | ({ type: 'spotlight' } & SpotlightRequest)
-  | { type: 'reveal'; id: string };
+  | { type: 'reveal'; id: string }
+  | SlingProgressMessage
+  | SlingDoneMessage;
+
+/**
+ * Pending sling (bw-xuhh): the launcher's own phase text for a sling in flight, relayed to whichever surface
+ * (Dispatch panel, Planner, the sidebar strip) is open for `id` right now. Not part of the model -- these are
+ * one-shot nudges a page folds into its own local pending state (`views/pendingSling.ts`), same as `peek`/`reveal`.
+ */
+export interface SlingProgressMessage {
+  type: 'slingProgress';
+  id: string;
+  phase: string;
+}
+
+/** The host's terminal word on one sling attempt (bw-xuhh), always sent once per attempt, success or failure (a `finally`), so a page's pending mark can never be orphaned. */
+export interface SlingDoneMessage {
+  type: 'slingDone';
+  id: string;
+  ok: boolean;
+  /** Set when a successful launch left the bead `dispatch-queued` rather than starting it (the session cap, or an open blocker). */
+  queued?: boolean;
+  /** The refusal's reason, when `ok` is false. */
+  message?: string;
+}
 
 /** A context-menu spotlight: the bead's epic, or its state group (a state-bar segment). */
 export interface SpotlightRequest {

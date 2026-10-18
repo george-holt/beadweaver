@@ -694,6 +694,65 @@ same screen). The two states still diverge on what can be *done* about the evide
 *Merge*, *Reject with reason…* and *Accept and defer*; only Failed offers the retry-or-escalate verbs -- so the
 actions section, not the evidence sections, is what tells them apart.
 
+### Pending sling (bw-xuhh)
+
+**Why.** A sling often shows nothing in the pane for several seconds: the launcher re-reads `bd ready`/`bd
+list`, creates the bead's worktree, repairs its dependencies if `node_modules` drifted, and writes roughly six
+bd fields in turn, each a process spawn, before the host's own refresh repaints anything. A user who reads that
+silence as "my click missed" slings again -- the second request queues behind the first, is then refused
+because the bead is already running, and surfaces as a warning toast right after what was in fact a success.
+Response-time thresholds (Nielsen's 0.1 s / 1 s / 10 s, Doherty's ~400 ms) say the fix is layered, not a single
+spinner: acknowledge within one frame, make the repeat harmless rather than only discouraged, and only then
+worry about the several-second wait itself.
+
+**The layers**, for every entry point (a card's Sling, S on a hovered/focused card, the sidebar strip's Sling
+#1, Planner's Sling N, Sling Epic's Confirm):
+
+1. **Instant local feedback.** The webview marks the bead "pending" in its own state (`src/views/pendingSling.ts`)
+   the moment the click, key or Confirm fires, before any host round trip -- the control used and the bead's own
+   card/row both switch to a "Slinging…" state. Per the project's colour rule (bd memory
+   `colour-never-the-only-signal`), the pending state carries a word ("Slinging…", later a phase name) and a
+   non-colour shape (a dashed border, the same idiom `.card.live-parked` already uses for a different state, in
+   a different colour so the two are never confused); a spinning `codicon-sync` icon supplements but never
+   carries the meaning alone, and is suppressed under `prefers-reduced-motion: reduce`.
+2. **A repeat is a no-op, twice over.** While pending, the page's own guard drops a second click/press for the
+   same id outright (`isPending` in `pendingSling.ts`) -- the control stays in the DOM and focusable
+   (`aria-disabled`, never the native `disabled`, so keyboard focus is not lost), it just does nothing again.
+   Defence in depth on the host: `registerDispatchCommands` (`src/views/dispatchCommands.ts`) keeps one
+   `Set<string>` of bead ids currently being slung, shared by every sling-shaped command (`launchBead`,
+   `slingNext`, `slingBatch`); a duplicate for an id already in that set is dropped before it ever reaches
+   `Launcher.launch` a second time -- no second launch, no confusing "Not slung" toast after a just-shown
+   success. The page's guard is the UX; the host's is the one every caller (not only this webview) goes through.
+3. **Phase text past about a second.** `Launcher.launch` takes an optional `onProgress` callback
+   (`src/dispatch/launcher.ts`) and reports its own phases as it reaches them -- "Checking the store", "Checking
+   eligibility", "Creating worktree", "Repairing dependencies", "Starting session" -- plus "Waiting for `<id>`"
+   up front when another launch is already running in the launcher's serialization queue. `DispatchActions.sling`
+   adds "Waiting for your confirmation" while the once-per-installation dispatch-policy disclosure (bw-cgns) is
+   up. The command layer relays every phase to whichever cockpit surface is open via a small in-process
+   broadcaster (`SlingProgressBroadcaster`, `src/dispatch/slingProgress.ts`) that the Dispatch panel, Planner and
+   the sidebar strip each subscribe to once, turning it into a `slingProgress {id, phase}` postMessage -- the
+   same one-shot-nudge shape as the existing `peek`/`reveal` messages, never part of the model.
+4. **Resolves without flicker.** The host always posts a terminal `slingDone {id, ok, queued?, message?}` (a
+   `finally`, so a pending mark can never be orphaned). A *failure* clears the pending mark right away and shows
+   the reason both inline (the control's own text) and as the existing warning toast, with focus kept on the
+   control. A *success* does **not** clear the mark on `slingDone` itself -- it waits for the next posted model
+   to show the bead's own state no longer `ready` (`resolvePending` in `pendingSling.ts`), because the model's
+   own refresh can lag a beat behind the command returning; clearing on the command's own answer would flip the
+   card back to Ready for exactly that one frame. A bead the fresh model does not list at all is dropped the
+   same way. Planner's Sling N and Sling Epic mark every id in the batch pending at once, show "Slinging *k* of
+   *N*" on the button (counting down as each id's own `slingDone`/model-resolve lands) and disable it for the
+   duration; the VS Code commands run inside `vscode.window.withProgress` (Window location), so the same phase
+   text also reaches the status bar when the pane itself is hidden.
+5. **Announced for assistive tech.** Each surface keeps one `aria-live="polite"` region (`role="status"`) that
+   says "Slinging `<id>`[: phase]" as it starts, then "`<id>` started" / "`<id>` queued" / "`<id>` not slung:
+   `<reason>`" once it ends (`announceSlingStart`/`announceSlingDone`, `pendingSling.ts`); pending cards/rows/
+   buttons also carry `aria-busy`.
+
+Pure logic lives in `src/views/pendingSling.ts` (the webview's local pending-map transitions) and
+`src/dispatch/slingProgress.ts` (the host-side broadcast), both tested directly rather than through a page.
+A user-point-of-view walkthrough with screenshots (click → instant "Slinging…" → "Waiting for your
+confirmation" phase text → In session) is at `docs/demos/bw-xuhh/walkthrough.md`.
+
 ## 6. Concerns
 
 - **C1 — Built footprint enforcement must come out first.** Today the launcher refuses any bead

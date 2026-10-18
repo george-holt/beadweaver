@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { DispatchStore } from '../dispatch/store';
+import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { StripHostMessage, buildStripView } from './dispatchStripModel';
 import { esc } from './html';
 import { messageFor } from './issuesTree';
@@ -13,6 +14,8 @@ export interface DispatchStripDeps {
   extensionUri: vscode.Uri;
   /** Runs a `beadweaver.*` command, so the buttons reuse the commands' own confirmations and reporting. */
   execute(command: string, ...args: unknown[]): Thenable<unknown>;
+  /** Pending sling (bw-xuhh): the command layer's own phase/outcome events, relayed to the page as `slingProgress`/`slingDone`. Optional so a fixture exercising none of this need not implement it. */
+  slingProgress?: SlingProgressBroadcaster;
 }
 
 /** The mini dispatch bar at the top of the Beadweaver container (handoff surface 2.1). */
@@ -22,9 +25,17 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
   private view: vscode.WebviewView | undefined;
   private ready = false;
   private readonly subscription: { dispose(): void };
+  private readonly slingSubscription: { dispose(): void } | undefined;
 
   constructor(private readonly deps: DispatchStripDeps) {
     this.subscription = deps.store.onDidChange(() => this.post());
+    // Pending sling (bw-xuhh): Sling #1 only ever starts from a click in the already-rendered strip, so there
+    // is nothing to queue for a view that is not ready yet.
+    this.slingSubscription = deps.slingProgress?.onEvent((e) => {
+      if (this.ready && this.view) {
+        void this.view.webview.postMessage(e.kind === 'progress' ? { type: 'slingProgress', id: e.id, phase: e.phase } : { type: 'slingDone', id: e.id, ok: e.ok, queued: e.queued, message: e.message });
+      }
+    });
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -77,5 +88,6 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
 
   dispose(): void {
     this.subscription.dispose();
+    this.slingSubscription?.dispose();
   }
 }

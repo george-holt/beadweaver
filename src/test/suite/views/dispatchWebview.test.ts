@@ -501,3 +501,56 @@ suite('the Dispatch page: epic rows carry a mini 7-state bar (bw-reme.5)', () =>
     assert.ok(!p.slice(open, close).includes('<StateBar'));
   });
 });
+
+suite('the Dispatch page: pending sling marks the webview state synchronously, before any host round trip (bw-xuhh AC1/AC3)', () => {
+  const src = (f: string) => fs.readFileSync(path.join(PAGE, f), 'utf8');
+  /** The text of a `const <name> = (...) => { ... };` arrow function, found by its declaration and the next top-level `};`. */
+  const fn = (text: string, name: string) => {
+    const start = text.indexOf(`const ${name} = `);
+    assert.ok(start >= 0, `no \`const ${name} = \` found`);
+    const end = text.indexOf('\n  };', start);
+    assert.ok(end > start, `no closing "};" found for const ${name}`);
+    return text.slice(start, end);
+  };
+
+  test('index.tsx: sling() marks pending and guards a repeat before it ever posts to the host', () => {
+    const body = fn(src('index.tsx'), 'sling');
+    assert.doesNotMatch(body, /\bawait\b/, 'no await stands between the click and the pending mark: it is synchronous');
+    assert.ok(body.indexOf('isPending(pending, id)') < body.indexOf('markPending(p, id)'), 'checks isPending (the no-op guard, AC3) before marking pending');
+    assert.ok(body.indexOf('markPending(p, id)') < body.indexOf("postMessage({ type: 'sling'"), 'marks pending before the postMessage to the host (AC1)');
+  });
+
+  test("index.tsx: BeadGraph and BeadList both receive index.tsx's own sling (never a raw postMessage) as their sling handler", () => {
+    const tsx = src('index.tsx');
+    assert.doesNotMatch(tsx, /onSling=\{\(id\) => vscode\.postMessage/, 'the graph no longer posts sling directly; it goes through the pending-marking wrapper');
+    assert.match(tsx, /onSling=\{sling\}/);
+    assert.match(tsx, /onAction=\{\(kind, id\) => \(kind === 'sling' \? sling\(id\)/);
+  });
+
+  test('strip.tsx: sling() marks pending and guards a repeat (or nothing to sling) before it posts', () => {
+    const body = fn(src('strip.tsx'), 'sling');
+    assert.doesNotMatch(body, /\bawait\b/);
+    assert.ok(body.indexOf('pendingId !== undefined || next === undefined') < body.indexOf('setPendingId(next)'));
+    assert.ok(body.indexOf('setPendingId(next)') < body.indexOf("postMessage({ type: 'sling'"));
+  });
+
+  test('planner/index.tsx: onSling() marks every batch id pending and guards an in-flight batch before it posts', () => {
+    const body = fn(fs.readFileSync(path.join(ROOT, 'webview', 'planner', 'index.tsx'), 'utf8'), 'onSling');
+    assert.doesNotMatch(body, /\bawait\b/);
+    assert.ok(body.indexOf('batchIds.length > 0') < body.indexOf('setBatchIds(ids)'));
+    assert.ok(body.indexOf('setBatchIds(ids)') < body.indexOf("postMessage({ type: 'slingBatch'"));
+  });
+
+  test('every pending surface carries an aria-live polite region (AC7) and a non-colour pending cue (AC2)', () => {
+    for (const file of ['index.tsx', 'strip.tsx']) {
+      const tsx = src(file);
+      assert.match(tsx, /role="status" aria-live="polite"/, `${file} has no aria-live region`);
+    }
+    assert.match(fs.readFileSync(path.join(ROOT, 'webview', 'planner', 'index.tsx'), 'utf8'), /role="status" aria-live="polite"/);
+    // The word, never colour alone: "Slinging…"/phase text renders in the pending state, and a dashed border (a
+    // shape, not a colour) is the CSS cue; both dispatch.css and strip.css suppress the spin animation under
+    // prefers-reduced-motion (reusing the project's existing .codicon.spin rule).
+    assert.match(css(), /\.card\.pending-sling\s*\{[^}]*border-style:\s*dashed/);
+    assert.match(fs.readFileSync(path.join(PAGE, 'strip.css'), 'utf8'), /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.codicon\.spin/);
+  });
+});

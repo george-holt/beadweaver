@@ -1309,6 +1309,28 @@ main.graph {
   outline-offset: 2px;
 }
 
+/* Pending sling (bw-xuhh): a non-colour shape cue (dashed border), never colour alone -- the "Slinging…" word
+   and spinning icon in the card's own word/icon slot carry the rest. Same dashed idiom as .card.live-parked,
+   a different colour so the two are never confused. */
+.card.pending-sling {
+  border-style: dashed;
+  border-color: var(--blue);
+}
+
+.row.pending-sling,
+.actions .pending-sling {
+  border-style: dashed;
+  border-color: var(--blue);
+}
+
+/* A failed sling (bw-xuhh AC6): the card is back to Ready, but its last refusal stays inline (word + warning
+   icon) until it is slung again -- a different dashed colour from pending, so the two states are never confused. */
+.card.sling-failed,
+.row.sling-failed {
+  border-style: dashed;
+  border-color: var(--red);
+}
+
 /* Spotlight (rev-4 §2): what is outside it drops to .25 (edges .2) and never moves. */
 
 .card.dim,

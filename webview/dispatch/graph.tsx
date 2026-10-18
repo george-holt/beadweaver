@@ -6,6 +6,7 @@ import type { BeadColumn, EpicRow } from '../../src/views/dispatchPanelModel';
 import { routeEdge } from '../../src/views/dispatchEdges';
 import { type Spotlight, type Target, bandLit, edgeLit, laneLit, lit } from '../../src/views/dispatchSpotlight';
 import { type PeekEvent, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../src/views/dispatchPeek';
+import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingEntry, type PendingMap } from '../../src/views/pendingSling';
 import { Peek } from './components';
 import {
   COLUMN_HEADER_Y,
@@ -73,6 +74,8 @@ function Card({
   cardRef,
   showCritical,
   dim,
+  pending,
+  failure,
 }: {
   c: LaneCard;
   at: { x: number; y: number };
@@ -89,6 +92,10 @@ function Card({
   showCritical: boolean;
   /** Outside the spotlight: drawn at opacity .25, never moved. */
   dim: boolean;
+  /** Pending sling (bw-xuhh): set from the instant Sling fires until the model shows this card's new state. */
+  pending?: PendingEntry;
+  /** The last sling's refusal reason (bw-xuhh AC6), shown inline until the card is slung again; never set while `pending` is. */
+  failure?: string;
 }) {
   const title = cardTitle(c);
   const cls = [
@@ -101,16 +108,20 @@ function Card({
     showCritical && c.onCriticalPath ? 'critical' : '',
     c.selected ? 'selected' : '',
     dim ? 'dim' : '',
+    pending ? 'pending-sling' : '',
+    failure ? 'sling-failed' : '',
   ]
     .filter(Boolean)
     .join(' ');
+  const label = pending ? `Slinging, ${c.id}, ${c.title}` : failure ? `Not slung: ${failure}, ${c.id}, ${c.title}` : title;
   return (
     <button
       class={cls}
       style={{ left: `${at.x}px`, top: `${at.y}px` }}
-      title={title}
-      aria-label={title}
+      title={label}
+      aria-label={label}
       aria-pressed={c.selected}
+      aria-busy={pending ? true : undefined}
       tabIndex={tabIndex}
       ref={cardRef}
       data-id={c.id}
@@ -124,10 +135,10 @@ function Card({
       // Space is handled on keydown (Peek); keep the button from also clicking on keyup.
       onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
     >
-      {c.breathing && <span class="motion" style={{ animationDelay: BREATHE_DELAY }} aria-hidden="true" />}
+      {c.breathing && !pending && <span class="motion" style={{ animationDelay: BREATHE_DELAY }} aria-hidden="true" />}
       <span class="line1">
-        <span class={`codicon codicon-${c.icon}${c.spinning ? ' spin codicon-modifier-spin' : ''}`} aria-hidden="true" />
-        <span class="word">{c.word}</span>
+        <span class={`codicon codicon-${pending ? 'sync' : failure ? 'warning' : c.icon}${pending || c.spinning ? ' spin codicon-modifier-spin' : ''}`} aria-hidden="true" />
+        <span class="word">{pending ? (pending.phase ?? 'Slinging…') : failure ? 'Not slung' : c.word}</span>
         <span class="cid">{shortId(c.id)}</span>
       </span>
       <span class="ctitle">{c.title}</span>
@@ -161,6 +172,8 @@ function Canvas({
   showDone,
   showCritical,
   fits,
+  pending,
+  failures,
 }: {
   lanes: LanesView;
   selected?: BeadColumn;
@@ -177,6 +190,10 @@ function Canvas({
   showCritical: boolean;
   /** Fit presses so far: each change fits. */
   fits: number;
+  /** Pending sling (bw-xuhh): which cards are mid-sling, and their current phase text. */
+  pending: PendingMap;
+  /** Pending sling (bw-xuhh AC6): which cards' last sling was refused, and why. */
+  failures: FailureMap;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -585,6 +602,8 @@ function Canvas({
                     onHover={setHovered}
                     showCritical={showCritical}
                     dim={!lit(spotlight, targets.get(c.id)!)}
+                    pending={pending[c.id]}
+                    failure={failures[c.id]}
                     tabIndex={effectiveFocus === c.id ? 0 : -1}
                     onKeyDown={keyHandlerFor(c.id)}
                     cardRef={(el) => {
@@ -640,6 +659,8 @@ export function BeadGraph({
   onOpen,
   peekRequest,
   reveal,
+  pending = NO_PENDING,
+  failures = NO_FAILURE,
 }: {
   /** The Beads / Graph toggle, drawn first in the frozen header. */
   lead?: ComponentChildren;
@@ -652,6 +673,10 @@ export function BeadGraph({
   onOpen: Select;
   peekRequest?: PeekRequest;
   reveal: Reveal;
+  /** Pending sling (bw-xuhh): which cards are mid-sling, and their current phase text. */
+  pending?: PendingMap;
+  /** Pending sling (bw-xuhh AC6): which cards' last sling was refused, and why. */
+  failures?: FailureMap;
 }) {
   const [showCritical, setShowCritical] = useState(false);
   const [showDone, setShowDone] = useState(false);
@@ -683,7 +708,7 @@ export function BeadGraph({
           )}
         </div>
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} pending={pending} failures={failures} />}
     </main>
   );
 }
