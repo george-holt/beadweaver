@@ -284,6 +284,27 @@ function main() {
       assert.ok(!rebaseInProgress, 'the rebase must have been aborted, not left in progress');
     });
 
+    // bw-ugmk: this scenario failed intermittently in a full `kit/test/run-all.js` pass
+    // (once 2026-10-13, reproduced again 2026-10-18) but passed 50/50 when run in
+    // isolation, repeated (its own standalone harness, not this file -- the merge-gate
+    // hook's textual match on "bd-merge.js" denies invoking this file directly from a
+    // Claude session's Bash tool, catching its own filename as a false positive). Both
+    // real failures coincided with genuine system memory pressure during the run: the
+    // 2026-10-18 occurrence hit the same `npm run test:kit` that an unrelated,
+    // explicitly timing-sensitive test (test-claim-guard-cache.js scenario 2, "warm call
+    // ... is fast") also failed in, and Claude Code's own background-task reaper killed
+    // that same run moments later for being "critically low on memory" -- unrelated to
+    // this repo's own processes (the only lingering dolt.exe instances found were the
+    // user's real, persistent bd servers, not test sandboxes). bd-merge.js's bw-fxl fix
+    // (the sync commit landing before the rebase) was re-read and is correct; this reads
+    // as resource-contention flakiness in the environment, not a gap in that fix. Left
+    // running rather than quarantined, per docs/testing.md's convention for this class of
+    // flake (its demo-lock.test.js note). No stderr from either real occurrence was
+    // captured, so the exact failing step (an uncommitted-changes report, or an uncaught
+    // exception from a transient `git status` failure -- none of isClean/
+    // isCleanOfTrackedChanges/trackedChangedPaths in bd-merge.js is wrapped in try/catch)
+    // remains unconfirmed; a future occurrence should capture full stdout/stderr before
+    // deciding whether bd-merge.js's git calls need retrying.
     record('8. bd-merge.js succeeds first time when a lone interactions.jsonl diff is uncommitted in the main checkout (bw-fxl)', () => {
       const id = createBead('Lone interactions diff');
       const sessionId = `session-${id}`;
