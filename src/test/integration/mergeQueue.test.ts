@@ -126,4 +126,91 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     assert.strictEqual(out[0].kind, 'merged');
     assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'main'), 'pushed on the third attempt');
   });
+
+  test('bw-vwgq.1 AC1: a refused local fast-forward after a successful push still ends Merged, merged_commit set to the pushed commit, warning reported', async () => {
+    const origin = path.join(root, 'origin.git');
+    const repo = path.join(root, 'repo');
+    git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.name', 'T');
+    git(repo, 'config', 'user.email', 't@example.com');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    git(repo, 'remote', 'add', 'origin', origin);
+    fs.writeFileSync(path.join(repo, 'root'), 'root');
+    git(repo, 'add', 'root');
+    git(repo, 'commit', '-q', '-m', 'add root');
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+    const wt = path.join(repo, '.beads', 'worktrees', 'bw-d');
+    git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-d', wt, 'main');
+    fs.writeFileSync(path.join(wt, 'd.txt'), 'd');
+    git(wt, 'add', 'd.txt');
+    git(wt, 'commit', '-q', '-m', 'add d.txt');
+    // The main checkout (`repo`'s own HEAD is `main`) is left dirty in exactly the file the squash is about to
+    // add: the push below still reaches origin, but the local fast-forward afterward refuses on this file
+    // (bw-upxw's warning path) -- local main is now behind origin.
+    fs.writeFileSync(path.join(repo, 'd.txt'), 'uncommitted, untracked');
+
+    const backend = memoryBackend([queuedBead('bw-d', wt)]);
+    const queue = new MergeQueue({
+      backend,
+      git: gitQueueGit(repo),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: ['node -e "process.exit(0)"'],
+    });
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+    assert.match((out[0] as { warning?: string }).warning ?? '', /local main checkout has local changes/);
+    const squash = git(origin, 'rev-parse', 'main');
+    assert.notStrictEqual(git(repo, 'rev-parse', 'main'), squash, 'the local fast-forward was refused, as set up');
+    const done = backend.all.get('bw-d') as Issue;
+    assert.strictEqual(done.metadata?.[META_MERGED_COMMIT], squash, 'merged_commit set to the pushed commit');
+    assert.strictEqual(done.status, 'closed');
+  });
+
+  test('bw-vwgq.1 AC2 (bw-hxca): re-landing an already-landed branch while local main is behind origin self-heals to Merged', async () => {
+    const origin = path.join(root, 'origin.git');
+    const repo = path.join(root, 'repo');
+    git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.name', 'T');
+    git(repo, 'config', 'user.email', 't@example.com');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    git(repo, 'remote', 'add', 'origin', origin);
+    fs.writeFileSync(path.join(repo, 'root'), 'root');
+    git(repo, 'add', 'root');
+    git(repo, 'commit', '-q', '-m', 'add root');
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+    const wt = path.join(repo, '.beads', 'worktrees', 'bw-h');
+    git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-h', wt, 'main');
+    fs.writeFileSync(path.join(wt, 'h.txt'), 'h');
+    git(wt, 'add', 'h.txt');
+    git(wt, 'commit', '-q', '-m', 'add h.txt');
+
+    // Simulate a crash between `land()` pushing and the queue writing `merged_commit` (bw-buqh): land the
+    // branch directly, once, with the exact message the queue itself would build, and leave the main checkout
+    // dirty in the added file so the local fast-forward is refused -- local main never learns of this commit.
+    fs.writeFileSync(path.join(repo, 'h.txt'), 'uncommitted, untracked');
+    const message = 'Title of bw-h (bw-h)\n\nSummary of bw-h';
+    const first = await gitQueueGit(repo).land('bead/bw-h', message);
+    assert.ok(first.ok, JSON.stringify(first));
+    const landedCommit = (first as { commit: string }).commit;
+    assert.notStrictEqual(git(repo, 'rev-parse', 'main'), landedCommit, 'local main did not follow, as set up');
+
+    const backend = memoryBackend([queuedBead('bw-h', wt)]); // no merged_commit metadata: "crashed" before the write
+    const queue = new MergeQueue({
+      backend,
+      git: gitQueueGit(repo),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: ['node -e "process.exit(0)"'],
+    });
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+    const done = backend.all.get('bw-h') as Issue;
+    assert.strictEqual(done.metadata?.[META_MERGED_COMMIT], landedCommit, 'self-healed onto the already-landed commit');
+    assert.strictEqual(done.status, 'closed');
+  });
 });

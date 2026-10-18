@@ -343,9 +343,10 @@ export const REBASE_IDENTITY = ['-c', 'user.name=beadweaver', '-c', 'user.email=
 type Prepared = { ok: true } | { ok: false; conflicts: string[] };
 
 /**
- * The checks run in a temporary checkout of the branch's committed HEAD rebased onto `mainRef`
- * (docs/design/conventions.md#verify), never in `worktree` itself, so what is tested is what would
- * land and nothing uncommitted or untracked in the session's worktree can affect it. `prepare`
+ * The checks run in a temporary checkout of the branch's committed HEAD rebased onto `mainRef` -- origin's
+ * freshly fetched tip when the repo has one, since local main can lag behind it (bw-vwgq.1), else local
+ * `mainRef` directly -- (docs/design/conventions.md#verify), never in `worktree` itself, so what is tested is
+ * what would land and nothing uncommitted or untracked in the session's worktree can affect it. `prepare`
  * makes it and `dispose` removes it; the other methods make it on first use.
  *
  * @param worktree the bead's worktree (any directory of the repo works for the git side)
@@ -359,6 +360,9 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   let prepared: Promise<Prepared> | undefined;
   let depsRepair: { ok: boolean; detail: string } | undefined;
   let logFile: string | undefined;
+  /** The base `make` actually rebased onto: origin's freshly fetched tip when the repo has one, else local
+   * `mainRef` (bw-vwgq.1) -- read by `root`'s error message and `base` so they agree with what the checkout holds. */
+  let rebasedOnto: string | undefined;
 
   /** Appends one rerun command's header, output, exit code and timing to this run's log (bw-fgum); opens the
    * file (one per run, under the bead's log dir) on first use. A no-op without `options.beadId`. Best-effort:
@@ -385,12 +389,25 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-verify-'));
     checkout = dir; // set before anything can fail so dispose always sees it
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
-    const r = await exec('git', [...REBASE_IDENTITY, 'rebase', mainRef], dir);
+    // Rebase onto origin's freshly fetched tip, not local `mainRef` directly: local main can lag behind origin
+    // (a push already landed there but the local fast-forward afterward was refused, bw-vwgq.1), and a refinery
+    // check against that stale base would miss the queue's own recent merges. A fetch failure here falls back
+    // to local `mainRef` rather than failing the check outright -- this is a cheap pre-check, and the caller's
+    // own land/batch step is where an unreachable origin must be surfaced as a hard failure, not duplicated here.
+    let onto = mainRef;
+    if ((await exec('git', ['remote', 'get-url', 'origin'], dir)).code === 0) {
+      const fetch = await exec('git', ['fetch', 'origin', mainRef], dir);
+      if (fetch.code === 0) {
+        onto = (await git(dir, ['rev-parse', 'FETCH_HEAD'])).trim();
+      }
+    }
+    rebasedOnto = onto;
+    const r = await exec('git', [...REBASE_IDENTITY, 'rebase', onto], dir);
     if (r.code !== 0) {
       const conflicts = (await git(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).split('\0').filter(Boolean);
       await exec('git', ['rebase', '--abort'], dir);
       if (conflicts.length === 0) {
-        throw new Error(`git rebase ${mainRef} failed in the temporary checkout: ${r.stderr.trim() || `exit ${r.code}`}`);
+        throw new Error(`git rebase ${onto} failed in the temporary checkout: ${r.stderr.trim() || `exit ${r.code}`}`);
       }
       return { ok: false, conflicts };
     }
@@ -423,11 +440,11 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   const root = async (): Promise<string> => {
     const p = await prepare();
     if (!p.ok || checkout === undefined) {
-      throw new Error(`the branch does not rebase onto ${mainRef}${p.ok ? '' : ` (conflicts: ${p.conflicts.join(', ')})`}`);
+      throw new Error(`the branch does not rebase onto ${mainRef}${rebasedOnto !== undefined && rebasedOnto !== mainRef ? ` (origin's fetched tip ${rebasedOnto})` : ''}${p.ok ? '' : ` (conflicts: ${p.conflicts.join(', ')})`}`);
     }
     return checkout;
   };
-  const base = async () => (await git(await root(), ['merge-base', 'HEAD', mainRef])).trim();
+  const base = async () => (await git(await root(), ['merge-base', 'HEAD', rebasedOnto ?? mainRef])).trim();
 
   return {
     prepare,

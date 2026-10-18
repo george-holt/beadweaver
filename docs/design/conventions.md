@@ -1075,8 +1075,10 @@ the extension would show that right after the toast saying it merged ([decision]
    goes straight to `dispatch-failed` (Stuck) with a `failure_reason` naming the unapproved criteria; nothing is squashed. This
    covers a bead labelled `dispatch-merging` by any other route.
 1. **Re-check against current main, always.** The refinery check ([Verify](#verify): `checkBead`, the same four
-   checks in a fresh checkout rebased on current `main`) runs again whatever verify said before. A rebase conflict
-   or any failing check stops here.
+   checks in a fresh checkout rebased on current `main`) runs again whatever verify said before. Rebased onto a
+   freshly fetched `origin/main` when the repo has an origin, same reason as step 2 below -- never local `main`
+   directly, which can lag behind the queue's own recent pushes (bw-vwgq.1). A rebase conflict or any failing
+   check stops here.
 2. **Fetch, then squash.** A repo with an `origin` fetches it first and builds on `origin/main`'s just-fetched tip,
    never the local `main` ref directly: local `main` falls behind whenever a fast-forward after a push failed
    (bw-upxw) or another path landed work, and squashing onto a stale local `main` makes the push below
@@ -1087,8 +1089,13 @@ the extension would show that right after the toast saying it merged ([decision]
    (`<sha>:refs/heads/main`, never forced), and only then move local `main` (fast-forward through the checkout
    when `main` is checked out there, else the ref). A conflict, an empty squash or a rejected push leaves `main`,
    local and remote, exactly as it was.
-3. **Confirm, record, close.** The commit must be reachable from `main`; then `merged_commit` is set on the bead, the
-   bead is closed ("Merged to main in <sha> by the merge queue (squash)") and `dispatch-merging` removed.
+3. **Confirm, record, close.** `merged_commit` is set on the bead as soon as the push above succeeds (the push
+   reaching `origin` is already a land, so this is the source of truth a retried pass can self-heal from even if
+   the check right after it throws); the commit must then be reachable from a freshly fetched `origin/main`, not
+   local `main` directly, which can lag behind it the same way step 2 above does (bw-vwgq.1) -- a stale local
+   check would read a bead's own just-pushed commit as "not on main" and lose the warning from step 2's refused
+   fast-forward. The bead is then closed ("Merged to main in <sha> by the merge queue (squash)") and
+   `dispatch-merging` removed.
 4. **Clean up, after the confirmation.** The bead's worktree (`git_worktree_path`) is removed, then `bead/<id>` is
    deleted locally (`-D`: a squashed branch is not reachable) and on `origin`. If either fails the *closed* bead gets
    `dispatch-cleanup-pending` and Needs You lists it.
@@ -1115,14 +1122,16 @@ A failure at step 1 or 2 puts the bead on `dispatch-failed` (Stuck) with `failur
 the `verify` record; nothing else changes, **except for the land recovery below**. The one-retry rule (the
 failure goes back to the session first, [Retry](#retry-bw-rdcs5)) is not applied here: a queue failure goes
 straight to Stuck, once recovery (if any) has been tried. A queue pass that died after pushing but
-before closing is recovered: a bead whose `merged_commit` is already on `main` is closed and cleaned up, never
+before closing is recovered: a bead whose `merged_commit` is already reachable from a freshly fetched
+`origin/main` (`QueueGit.isOnMain`, never local `main` directly, bw-vwgq.1) is closed and cleaned up, never
 squashed twice. A pass that died *earlier* — `land()` pushed the squash but the process never reached the
 `merged_commit` write at all — is also recovered (bw-buqh): a retried `land()` of the same branch then
 correctly reports "adds nothing to `main`" (the content is already there), and with no `merged_commit`
-recorded yet, `one()` searches `main` for a commit whose message's first line exactly matches this land's own
-subject (`QueueGit.findCommitsByMessage`). Exactly one match self-heals the same way; zero or several matches
-(a genuine coincidence, or a rewritten history) falls through to Stuck unchanged — this is confidence for the
-system to act alone on, not a guess. For that unresolved case, **Confirm Already Merged…**
+recorded yet, `one()` searches a freshly fetched `origin/main` (not local `main`, same reason) for a commit
+whose message's first line exactly matches this land's own subject (`QueueGit.findCommitsByMessage`). Exactly
+one match self-heals the same way; zero or several matches (a genuine coincidence, or a rewritten history)
+falls through to Stuck unchanged — this is confidence for the system to act alone on, not a guess. For that
+unresolved case, **Confirm Already Merged…**
 (`DispatchActions.confirmAlreadyMerged`, `beadweaver.confirmAlreadyMergedBead`) is the human's own escape
 hatch, reachable from a `dispatch-failed`/blocked Needs You row or a `dispatch-human` Sessions row: it runs the
 same search, refuses outright with no match, asks a plain confirm for one match, or lets the human pick among

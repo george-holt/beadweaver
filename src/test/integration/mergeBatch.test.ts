@@ -145,7 +145,7 @@ function batchFor(deps: Partial<BatchDeps> & { backend: QueueBackend }): MergeBa
 }
 
 suite('MergeBatch (scratch repo + local bare origin, bw-bqxx)', function () {
-  this.timeout(60000); // real git and real check commands per batch attempt
+  this.timeout(120000); // real git and real check commands per batch attempt, each now also fetching origin (bw-vwgq.1)
 
   setup(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-batch-test-'));

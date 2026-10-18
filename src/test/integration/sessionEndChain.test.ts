@@ -312,7 +312,8 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     const id = await makeBead('happy path');
     const result = await launcher.launch(id);
     assert.strictEqual(result.launched, true, JSON.stringify(result));
-    await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 30000, 'reach dispatch-needs-merge');
+    // 60000, not 30000: verify now also fetches origin (bw-vwgq.1), adding real git round trips to every check.
+    await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge');
   });
 
   test('a session that asks a question, then the human answers: dispatch-needs-input -> resume -> dispatch-needs-merge', async () => {
@@ -326,7 +327,8 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       const resumed = await launcher.resume(id, 'answer', 'Call the note first.md.');
       assert.deepStrictEqual(resumed, { resumed: true });
 
-      await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 30000, 'reach dispatch-needs-merge after the answer');
+      // 60000, not 30000: verify now also fetches origin (bw-vwgq.1), adding real git round trips to every check.
+      await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge after the answer');
     });
   });
 

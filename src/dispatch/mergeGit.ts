@@ -99,6 +99,23 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
   };
   const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
 
+  /**
+   * The ref to treat as `main`: a freshly fetched `origin/mainRef` when the repo has an origin, since local
+   * `main` can lag behind it (a push already landed there but the local fast-forward afterward was refused,
+   * e.g. by a dirty working-tree file -- bw-vwgq.1) -- never the local ref directly, or a bead just pushed
+   * by this same queue reads back as "not on main" and self-heal searches a log that does not have it yet.
+   */
+  const freshMainRef = async (): Promise<string> => {
+    if (!(await hasOrigin())) {
+      return mainRef;
+    }
+    const fetch = await run(repo, ['fetch', 'origin', mainRef]);
+    if (fetch.code !== 0) {
+      throw new Error(`fetch of origin ${mainRef} failed: ${fetch.stderr || fetch.stdout}`);
+    }
+    return must(repo, ['rev-parse', 'FETCH_HEAD']);
+  };
+
   return {
     async land(branch, message): Promise<LandResult> {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
@@ -148,7 +165,8 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
     },
 
     async isOnMain(commit) {
-      return (await run(repo, ['merge-base', '--is-ancestor', commit, mainRef])).code === 0;
+      const ref = await freshMainRef();
+      return (await run(repo, ['merge-base', '--is-ancestor', commit, ref])).code === 0;
     },
 
     // A folder without its own `.git` link is not a worktree but what a failed removal left behind (git
@@ -222,7 +240,8 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
     },
 
     async findCommitsByMessage(subject) {
-      const log = await run(repo, ['log', mainRef, '--format=%H%x1f%s']);
+      const ref = await freshMainRef();
+      const log = await run(repo, ['log', ref, '--format=%H%x1f%s']);
       if (log.code !== 0) {
         return [];
       }

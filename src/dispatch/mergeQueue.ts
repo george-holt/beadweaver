@@ -263,10 +263,14 @@ export class MergeQueue {
       }
       return this.stuck(issue, `merge queue could not land ${id}: ${landing.reason}`);
     }
+    // Stamped before the reachability check below: land() already pushed this commit to origin, so this is
+    // the source of truth a retried pass can self-heal from even if that check itself throws (bw-vwgq.1).
+    // Mirrored onto the in-memory `issue` so `finish` below sees it is already set and does not write it twice.
+    await backend.setMetadata(id, META_MERGED_COMMIT, landing.commit);
+    issue.metadata = { ...issue.metadata, [META_MERGED_COMMIT]: landing.commit };
     if (!(await git.isOnMain(landing.commit))) {
       throw new Error(`${id}: squash commit ${landing.commit} is not on main after landing; branch and worktree kept`);
     }
-    await backend.setMetadata(id, META_MERGED_COMMIT, landing.commit);
     if (landing.autoResolvedConflicts) {
       await backend.setMetadata(id, META_AUTO_RESOLVED_CONFLICT, JSON.stringify({ files: landing.autoResolvedConflicts, at: new Date().toISOString() }));
       await this.deps.events?.record(id, { kind: 'conflict-resolved', files: landing.autoResolvedConflicts });
