@@ -95,6 +95,21 @@ html:has(.dispatch) body {
   flex: none;
 }
 
+/* Header lockup (logo README §3, docs/design/dispatch-views.md §5 "Header lockup"): 24px mark, 8px gap,
+   15px wordmark, sentence case. */
+.lockup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.lockup .wordmark {
+  font-family: 'IBM Plex Sans', var(--vscode-font-family);
+  font-weight: 600;
+  font-size: 15px;
+}
+
 .page-scroll {
   flex: 1;
   min-height: 0;

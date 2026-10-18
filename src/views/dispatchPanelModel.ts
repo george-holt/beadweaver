@@ -337,6 +337,10 @@ export function stateBarLabelsFit(width: number, segments: ReadonlyArray<Pick<St
 }
 
 export interface DispatchView {
+  /** Any `DispatchItem.working` true (an in-session or retrying bead whose session is mid-turn): the header
+   * lockup's own animation signal (docs/design/dispatch-views.md §5 "Header lockup"). Never derived in the
+   * webview. */
+  working: boolean;
   bar: BarView;
   slots: { cap: number; used: number; free: number; cells: SlotCell[] };
   held: HeldCell[];
@@ -627,6 +631,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
   const heldNoSession = HATCHED.reduce((n, s) => n + ledger.byState[s], 0);
   const dependencies = buildDependencyView(model);
   return {
+    working: model.items.some((i) => i.working),
     bar: {
       inSession: ledger.byState['in-session'],
       heldNoSession,

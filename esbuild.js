@@ -45,6 +45,10 @@ const dispatchWebview = {
   jsx: 'automatic',
   jsxImportSource: 'preact',
   sourcemap: true,
+  // beadweaverMark.css's @font-face references the woff2 font by url(); `copy` lets esbuild copy it into
+  // dist/webview and rewrite that url() to the right relative path itself, rather than hand-matching one
+  // (copyFonts, below, still places a copy at the fixed path other callers of the font may rely on).
+  loader: { '.woff2': 'copy' },
   logLevel: 'info',
 };
 

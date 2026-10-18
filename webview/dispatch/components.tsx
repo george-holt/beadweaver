@@ -18,6 +18,22 @@ import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, fil
 import { dropTargetPriority, epicHandleKeyTarget } from '../../src/dispatch/model/epicReorder';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingMap } from '../../src/views/pendingSling';
 import { StateBar } from './stateBar';
+import { BeadweaverMark } from '../shared/BeadweaverMark';
+import '../shared/beadweaverMark.css';
+
+/**
+ * The small lockup (logo README §3): the 24 px mark, 8 px gap, 15 px "BeadWeaver" wordmark, left of the
+ * ledger row. `working` animates the mark only while it is true; the per-card "Working" word stays the
+ * real carrier (docs/design/dispatch-views.md §5 "Header lockup" -- motion here is emphasis only).
+ */
+export function HeaderLockup({ working }: { working: boolean }) {
+  return (
+    <div class="lockup">
+      <BeadweaverMark size={24} working={working} />
+      <span class="wordmark">BeadWeaver</span>
+    </div>
+  );
+}
 
 type Select = (id: string) => void;
 

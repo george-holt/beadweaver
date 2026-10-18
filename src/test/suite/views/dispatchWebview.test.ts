@@ -1,6 +1,11 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
+import { Module } from 'module';
 import * as path from 'path';
+import * as esbuildLib from 'esbuild';
+import { h } from 'preact';
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const render = require('preact-render-to-string') as (vnode: unknown) => string;
 import { cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../../views/dispatchPeek';
 
 /** The repo root, from `out/test/suite/views/`. */
@@ -552,5 +557,53 @@ suite('the Dispatch page: pending sling marks the webview state synchronously, b
     // prefers-reduced-motion (reusing the project's existing .codicon.spin rule).
     assert.match(css(), /\.card\.pending-sling\s*\{[^}]*border-style:\s*dashed/);
     assert.match(fs.readFileSync(path.join(PAGE, 'strip.css'), 'utf8'), /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.codicon\.spin/);
+  });
+});
+
+suite('Dispatch header lockup (bw-ctkn.3: the small lockup, animated while any session is working)', () => {
+  /**
+   * Compiles `components.tsx` to an in-memory CommonJS module and loads it, resolving bare imports
+   * (preact, preact/hooks) from the repo's real node_modules -- the same approach beadweaverMark.test.ts
+   * uses for BeadweaverMark.tsx, since webview/ sits outside this program's `rootDir` (src/) and a static
+   * `import` of it would fail tsc with TS6059.
+   */
+  function loadComponents(): any {
+    const entryFile = path.join(PAGE, 'components.tsx');
+    const result = esbuildLib.buildSync({
+      entryPoints: [entryFile],
+      bundle: true,
+      write: false,
+      format: 'cjs',
+      platform: 'node',
+      jsx: 'automatic',
+      jsxImportSource: 'preact',
+      external: ['preact', 'preact/hooks', 'preact/jsx-runtime'],
+      loader: { '.css': 'empty' },
+      logLevel: 'silent',
+    });
+    const code = result.outputFiles[0].text;
+    const mod = new Module(entryFile, undefined);
+    mod.filename = entryFile;
+    (mod as any).paths = (Module as any)._nodeModulePaths(path.dirname(entryFile));
+    (mod as any)._compile(code, entryFile);
+    return mod.exports;
+  }
+
+  const { HeaderLockup } = loadComponents();
+
+  test('renders a 24px BeadweaverMark and the "BeadWeaver" wordmark, idle and working', () => {
+    for (const working of [false, true]) {
+      const svg = render(h(HeaderLockup, { working })) as string;
+      assert.match(svg, /<svg class="bw-mark" viewBox="0 0 24 24" width="24" height="24"/, `working=${working}: a 24px mark`);
+      assert.match(svg, /<span class="wordmark">BeadWeaver<\/span>/, `working=${working}: the wordmark`);
+      // BeadweaverMark's own lit-bead layer only renders while `working` is true (BeadweaverMark.tsx); this is
+      // how the lockup's own `working` prop can be told apart from the idle render.
+      assert.strictEqual(/class="bw-bead-lit/.test(svg), working, `working=${working}: the lit-bead layer matches`);
+    }
+  });
+
+  test('index.tsx wires the lockup\'s working prop straight from the posted view, not derived locally', () => {
+    const tsx = fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8');
+    assert.match(tsx, /<header class="top">\s*<HeaderLockup working=\{view\.working\} \/>/);
   });
 });

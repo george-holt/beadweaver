@@ -49,6 +49,26 @@ suite('buildDispatchView: dispatch bar', () => {
     assert.deepStrictEqual(cells.map((c) => [c.id, c.working]).sort(), [['bw-lost', false], ['bw-run', true]]);
   });
 
+  test('the posted view\'s top-level panel working is false with no items in session, true with one working item, and false when the only live items are waiting at a prompt or lost', () => {
+    const empty = buildDispatchView(deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS), undefined);
+    assert.strictEqual(empty.working, false, 'no items in session');
+
+    const oneWorking = buildDispatchView(
+      deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, workingSessions: new Set(['bw-run']), now: NOW }, PREFS),
+      undefined,
+    );
+    assert.strictEqual(oneWorking.working, true, 'one working item');
+
+    // bw-lost (session-lost: a running label with no live session) and bw-input (needs-input) are the only
+    // live-ish items once bw-run (the only in-session bead) is removed -- waiting at a prompt or lost, neither
+    // mid-turn.
+    const heldOnly = buildDispatchView(
+      deriveDispatch({ issues: syntheticIssues().filter((i) => i.id !== 'bw-run'), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS),
+      undefined,
+    );
+    assert.strictEqual(heldOnly.working, false, 'only a prompt or a lost session');
+  });
+
   test('an empty store gives an all-zero bar and no slots in use', () => {
     const v = buildDispatchView(deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS), undefined);
     assert.deepStrictEqual(v.bar, { inSession: 0, heldNoSession: 0, eligible: 0, gated: 0, blocked1: 0, blocked2plus: 0 });

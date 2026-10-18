@@ -443,6 +443,15 @@ hatch ([bw-zafh](#)); the `NeedsYouKind.blocked` / "Blocked"-group naming collis
 - **State by colour *and* word.** This is already the graph's rule. The prototype's tiles keep
   it (`● IN SESSION`, `ELIGIBLE · #3`).
 - **Fonts.** Map to `--vscode-font-family` / `--vscode-editor-font-family`, as the handoff says.
+- **Header lockup (bw-ctkn.3).** `<header class="top">` (`webview/dispatch/index.tsx`) leads with the small
+  lockup (logo README §3): a 24 px `BeadweaverMark`, 8 px gap, the "BeadWeaver" wordmark at 15 px IBM Plex Sans
+  600, sentence case (`HeaderLockup`, `webview/dispatch/components.tsx`), ahead of the ledger row. Its `working`
+  prop is `DispatchView.working` -- any `DispatchItem.working` true (an in-session or retrying bead mid-turn) --
+  computed once by `buildDispatchView`, never derived in the webview. The animation is emphasis only, the same
+  motion rule as the point above: the per-card "Working" word stays the real carrier, so losing the lockup's
+  motion (reduced motion, or a theme that can't animate) never costs the viewer the only way to tell a session
+  is mid-turn. Widening the signal to verifying/merging/planning sessions, not only in-session/retrying, is a
+  separate follow-up, not this bead.
 
 ### The graph canvas (rev 4, bw-vczt.4)
 
