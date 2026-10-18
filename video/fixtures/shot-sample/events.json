@@ -1,0 +1,113 @@
+[
+  { "t": 0, "kind": "dispatched", "beadId": "bw-aqzt" },
+  { "t": 20, "kind": "running", "beadId": "bw-aqzt" },
+  { "t": 300, "kind": "verify-pass", "beadId": "bw-aqzt" },
+  { "t": 320, "kind": "merged", "beadId": "bw-aqzt" },
+
+  { "t": 150, "kind": "dispatched", "beadId": "bw-bdrk" },
+  { "t": 170, "kind": "running", "beadId": "bw-bdrk" },
+  { "t": 450, "kind": "verify-pass", "beadId": "bw-bdrk" },
+  { "t": 470, "kind": "merged", "beadId": "bw-bdrk" },
+
+  { "t": 300, "kind": "dispatched", "beadId": "bw-cfgm" },
+  { "t": 320, "kind": "running", "beadId": "bw-cfgm" },
+  { "t": 480, "kind": "needs-input", "beadId": "bw-cfgm" },
+  { "t": 900, "kind": "verify-pass", "beadId": "bw-cfgm" },
+  { "t": 920, "kind": "merged", "beadId": "bw-cfgm" },
+
+  { "t": 450, "kind": "dispatched", "beadId": "bw-dhjn" },
+  { "t": 470, "kind": "running", "beadId": "bw-dhjn" },
+  { "t": 750, "kind": "verify-pass", "beadId": "bw-dhjn" },
+  { "t": 770, "kind": "merged", "beadId": "bw-dhjn" },
+
+  { "t": 600, "kind": "dispatched", "beadId": "bw-ekpq" },
+  { "t": 620, "kind": "running", "beadId": "bw-ekpq" },
+  { "t": 800, "kind": "conflict", "beadId": "bw-ekpq" },
+  { "t": 860, "kind": "conflict-resolved", "beadId": "bw-ekpq" },
+  { "t": 1100, "kind": "verify-pass", "beadId": "bw-ekpq" },
+  { "t": 1120, "kind": "merged", "beadId": "bw-ekpq" },
+
+  { "t": 750, "kind": "dispatched", "beadId": "bw-frsu" },
+  { "t": 770, "kind": "running", "beadId": "bw-frsu" },
+  { "t": 1050, "kind": "verify-pass", "beadId": "bw-frsu" },
+  { "t": 1070, "kind": "merged", "beadId": "bw-frsu" },
+
+  { "t": 900, "kind": "dispatched", "beadId": "bw-gtvw" },
+  { "t": 920, "kind": "running", "beadId": "bw-gtvw" },
+  { "t": 1150, "kind": "verify-fail", "beadId": "bw-gtvw" },
+  { "t": 1300, "kind": "verify-pass", "beadId": "bw-gtvw" },
+  { "t": 1320, "kind": "merged", "beadId": "bw-gtvw" },
+
+  { "t": 1050, "kind": "dispatched", "beadId": "bw-hxyz" },
+  { "t": 1070, "kind": "running", "beadId": "bw-hxyz" },
+  { "t": 1230, "kind": "needs-input", "beadId": "bw-hxyz" },
+  { "t": 1650, "kind": "verify-pass", "beadId": "bw-hxyz" },
+  { "t": 1670, "kind": "merged", "beadId": "bw-hxyz" },
+
+  { "t": 1200, "kind": "dispatched", "beadId": "bw-jmnr" },
+  { "t": 1220, "kind": "running", "beadId": "bw-jmnr" },
+  { "t": 1500, "kind": "verify-pass", "beadId": "bw-jmnr" },
+  { "t": 1520, "kind": "merged", "beadId": "bw-jmnr" },
+
+  { "t": 1350, "kind": "dispatched", "beadId": "bw-kpqs" },
+  { "t": 1370, "kind": "running", "beadId": "bw-kpqs" },
+  { "t": 1550, "kind": "conflict", "beadId": "bw-kpqs" },
+  { "t": 1610, "kind": "conflict-resolved", "beadId": "bw-kpqs" },
+  { "t": 1850, "kind": "verify-pass", "beadId": "bw-kpqs" },
+  { "t": 1870, "kind": "merged", "beadId": "bw-kpqs" },
+
+  { "t": 1500, "kind": "dispatched", "beadId": "bw-mrtu" },
+  { "t": 1520, "kind": "running", "beadId": "bw-mrtu" },
+  { "t": 1800, "kind": "verify-pass", "beadId": "bw-mrtu" },
+  { "t": 1820, "kind": "merged", "beadId": "bw-mrtu" },
+
+  { "t": 1650, "kind": "dispatched", "beadId": "bw-nsvw" },
+  { "t": 1670, "kind": "running", "beadId": "bw-nsvw" },
+  { "t": 1950, "kind": "verify-pass", "beadId": "bw-nsvw" },
+  { "t": 1970, "kind": "merged", "beadId": "bw-nsvw" },
+
+  { "t": 1800, "kind": "dispatched", "beadId": "bw-pqrs" },
+  { "t": 1820, "kind": "running", "beadId": "bw-pqrs" },
+  { "t": 1980, "kind": "needs-input", "beadId": "bw-pqrs" },
+  { "t": 2400, "kind": "verify-pass", "beadId": "bw-pqrs" },
+  { "t": 2420, "kind": "merged", "beadId": "bw-pqrs" },
+
+  { "t": 1950, "kind": "dispatched", "beadId": "bw-qstu" },
+  { "t": 1970, "kind": "running", "beadId": "bw-qstu" },
+  { "t": 2250, "kind": "verify-pass", "beadId": "bw-qstu" },
+  { "t": 2270, "kind": "merged", "beadId": "bw-qstu" },
+
+  { "t": 2100, "kind": "dispatched", "beadId": "bw-rtuv" },
+  { "t": 2120, "kind": "running", "beadId": "bw-rtuv" },
+  { "t": 2300, "kind": "conflict", "beadId": "bw-rtuv" },
+  { "t": 2360, "kind": "conflict-resolved", "beadId": "bw-rtuv" },
+  { "t": 2600, "kind": "verify-pass", "beadId": "bw-rtuv" },
+  { "t": 2620, "kind": "merged", "beadId": "bw-rtuv" },
+
+  { "t": 2250, "kind": "dispatched", "beadId": "bw-stuw" },
+  { "t": 2270, "kind": "running", "beadId": "bw-stuw" },
+  { "t": 2550, "kind": "verify-pass", "beadId": "bw-stuw" },
+  { "t": 2570, "kind": "merged", "beadId": "bw-stuw" },
+
+  { "t": 2400, "kind": "dispatched", "beadId": "bw-tuvw" },
+  { "t": 2420, "kind": "running", "beadId": "bw-tuvw" },
+  { "t": 2650, "kind": "verify-fail", "beadId": "bw-tuvw" },
+  { "t": 2800, "kind": "verify-pass", "beadId": "bw-tuvw" },
+  { "t": 2820, "kind": "merged", "beadId": "bw-tuvw" },
+
+  { "t": 2550, "kind": "dispatched", "beadId": "bw-uvwx" },
+  { "t": 2570, "kind": "running", "beadId": "bw-uvwx" },
+  { "t": 2730, "kind": "needs-input", "beadId": "bw-uvwx" },
+  { "t": 3150, "kind": "verify-pass", "beadId": "bw-uvwx" },
+  { "t": 3170, "kind": "merged", "beadId": "bw-uvwx" },
+
+  { "t": 2700, "kind": "dispatched", "beadId": "bw-vwxy" },
+  { "t": 2720, "kind": "running", "beadId": "bw-vwxy" },
+  { "t": 3000, "kind": "verify-pass", "beadId": "bw-vwxy" },
+  { "t": 3020, "kind": "merged", "beadId": "bw-vwxy" },
+
+  { "t": 2850, "kind": "dispatched", "beadId": "bw-wxyz" },
+  { "t": 2870, "kind": "running", "beadId": "bw-wxyz" },
+  { "t": 3150, "kind": "verify-pass", "beadId": "bw-wxyz" },
+  { "t": 3170, "kind": "merged", "beadId": "bw-wxyz" }
+]
