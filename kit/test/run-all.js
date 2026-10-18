@@ -46,6 +46,13 @@ function appendRunLog({ files, failedFiles, durationMs }) {
 }
 
 const files = fs.readdirSync(__dirname).filter((f) => /^test-.*\.js$/.test(f)).sort();
+// bw-vzgs.3: the labelled guard corpus (kit/test/corpus/guards.jsonl) must run in every kit test
+// pass, not just when someone remembers it is there -- a silently deleted or renamed
+// test-corpus.js would otherwise drop out of this loop without a trace.
+if (!files.includes('test-corpus.js')) {
+  console.error('kit/test/run-all.js: test-corpus.js is missing from kit/test/ -- the guard corpus must run here.');
+  process.exit(1);
+}
 let failed = 0;
 const failedFiles = [];
 const suiteStart = Date.now();
