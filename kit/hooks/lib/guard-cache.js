@@ -181,6 +181,46 @@ function setCachedData(workspaceDir, data, stamp) {
   }
 }
 
+/*
+ * bw-uhqx: whether `beadId`'s worktreeIndex entry has already been live-reconciled against
+ * `dispatch_session` THIS cache generation. The dispatcher (src/dispatch/launcher.ts) stamps
+ * `dispatch_session` with a direct `bd update --set-metadata` call -- not through bd-claim.js, so
+ * nothing bumps the invalidation stamp for it, and a worktreeIndex entry cached just before that
+ * write can keep failing the dispatcher-session exemption in findForeignWorktreeOwner
+ * (bd-claim-guard.js) for up to DATA_TTL_MS. The fix is a live single-Bead re-check paid only on
+ * that specific deny path -- but a live `bd` call costs far more than a cache hit (observed ~700ms
+ * on this machine, well over the <200ms warm-call budget machineTranslate-0pdg.11 AC1 holds the
+ * common foreign-worktree deny path to), so it must never repeat for the same Bead within one cache
+ * generation: a repeated deny against the same foreign worktree re-uses the first call's
+ * live-confirmed, now-patched-accurate cached record instead of re-querying `bd` every time.
+ * Best-effort, like every other read in this module: a missing or unreadable cache file counts as
+ * "not yet verified" (the caller does the live check and records it via recordDispatchVerification).
+ */
+function isDispatchVerified(workspaceDir, beadId) {
+  const cached = readJsonSafe(dataCacheFile(workspaceDir));
+  return !!(cached && cached.dispatchVerified && cached.dispatchVerified[beadId]);
+}
+
+/*
+ * Patches ONE worktreeIndex entry to `freshBead` (the result of the live dispatch_session re-check
+ * above) and marks it verified for this cache generation -- a correction within the same
+ * generation, not a new one, so `stamp`/`cachedAt` are left untouched. Best-effort: a cache miss, or
+ * one whose stamp has already moved on, is left alone, since the next read falls through to a live
+ * query regardless.
+ */
+function recordDispatchVerification(workspaceDir, beadId, freshBead) {
+  try {
+    const file = dataCacheFile(workspaceDir);
+    const cached = readJsonSafe(file);
+    if (!cached || !Array.isArray(cached.worktreeIndex)) return;
+    const worktreeIndex = cached.worktreeIndex.map((b) => (b.id === beadId ? freshBead : b));
+    const dispatchVerified = { ...(cached.dispatchVerified || {}), [beadId]: true };
+    writeJsonAtomic(file, { ...cached, worktreeIndex, dispatchVerified });
+  } catch {
+    /* best effort */
+  }
+}
+
 module.exports = {
   getCachedWorkspaceResolution,
   setCachedWorkspaceResolution,
@@ -188,6 +228,8 @@ module.exports = {
   bumpInvalidation,
   getCachedData,
   setCachedData,
+  isDispatchVerified,
+  recordDispatchVerification,
   // Exposed for tests only, so a sandbox's own cache/stamp files can be
   // targeted directly (corrupted, inspected, cleaned up) without
   // reimplementing the hashing scheme.

@@ -646,6 +646,61 @@ function main() {
         assert.strictEqual(showBead(sandbox, dispatched).metadata.dispatch_session, 'dispatch-D1');
       }
     );
+
+    record(
+      '22. a dispatch_session change made by a direct `bd update --set-metadata` (not bd-claim.js, ' +
+        'the shape src/dispatch/launcher.ts uses) self-heals a worktreeIndex cached stale before it, ' +
+        'with no explicit bumpInvalidation around that write (bw-uhqx)',
+      () => {
+        const guardCache = require(path.join(HOOKS_DIR, 'lib', 'guard-cache'));
+        const { resolveWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+        const guard = (tool, session, cwd, extra = {}) =>
+          runScriptStdin('bd-claim-guard.js', { tool_name: tool, session_id: session, cwd, ...extra });
+        const decision = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : 'allow');
+        const workspaceDir = resolveWorkspace(sandbox).workspaceDir;
+
+        const relaunched = createBead(sandbox, 'Relaunched bead', 'task');
+        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), relaunched, '--with-workspace'], {
+          cwd: sandbox,
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-launcher-2' },
+        });
+        const wt = showBead(sandbox, relaunched).metadata.git_worktree_path;
+        runBd(
+          ['update', relaunched, '--unset-metadata', 'claude_session_id', '--set-metadata', 'dispatch_session=dispatch-OLD'],
+          { cwd: sandbox }
+        );
+
+        // A hook call that would have cached a worktreeIndex entry while dispatch_session still
+        // reads dispatch-OLD -- the "hook call in between" the AC calls for. bumpInvalidation here
+        // only forces THIS call to re-fetch live (the same technique scenario 21 uses to force a
+        // fresh read); it is not standing in for the fix under test.
+        guardCache.bumpInvalidation(workspaceDir);
+        guard('Edit', 'session-bystander-2', sandbox, { tool_input: { file_path: path.join(sandbox, 'README.md') } });
+
+        // The relaunch itself: a direct `bd update --set-metadata`, exactly the shape
+        // src/dispatch/launcher.ts uses, with deliberately NO bumpInvalidation call around it --
+        // that gap is exactly what bw-uhqx is about. The cache from the step above still says
+        // dispatch-OLD.
+        runBd(['update', relaunched, '--set-metadata', 'dispatch_session=dispatch-NEW'], { cwd: sandbox });
+
+        // The relaunched session's own Bash call in its own worktree must NOT be denied, even
+        // though nothing told the cache about the write above.
+        assert.strictEqual(
+          decision(guard('Bash', 'dispatch-NEW', wt, { tool_input: { command: 'ls' } })),
+          'allow',
+          'a dispatch_session set by a direct `bd update --set-metadata` must not be denied by a worktreeIndex cached stale before it'
+        );
+
+        // The self-heal drops the whole cached entry, not just this one field: a fresh call from a
+        // genuinely foreign session is still correctly excluded afterward.
+        assert.strictEqual(
+          decision(guard('Bash', 'session-not-dispatch-2', wt, { tool_input: { command: 'ls' } })),
+          'deny',
+          "a non-dispatcher session is still excluded from the relaunched bead's worktree"
+        );
+      }
+    );
   } finally {
     H.teardown(sandbox);
   }

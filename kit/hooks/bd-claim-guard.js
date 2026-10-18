@@ -133,6 +133,7 @@ const {
   resolveWorkspace,
   ownedIssues,
   issuesWithMetadataKey,
+  showBead,
   runBd,
 } = require('./lib/bd-common');
 const {
@@ -867,12 +868,49 @@ function getGuardInputs(cwd, sessionId) {
       {
         owned: { ...(cached.owned || {}), [sessionId]: owned },
         worktreeIndex: worktreeIndexFreshlyFetched ? worktreeIndex : cached.worktreeIndex,
+        // Carried forward, not recomputed: dispatchVerified is maintained by
+        // verifyDispatchSessionLive/recordDispatchVerification below, not by this function -- an
+        // owned-only cache miss here must not silently drop it.
+        dispatchVerified: cached.dispatchVerified,
       },
       stampAtStart
     );
   }
 
   return { workspace: true, workspaceDir, owned, worktreeIndex: worktreeIndex || [] };
+}
+
+/*
+ * bw-uhqx: a cached worktreeIndex entry can be stale specifically on the one field the dispatcher's
+ * own headless-session exemption depends on, `dispatch_session` -- src/dispatch/launcher.ts stamps
+ * it with a direct `bd update --set-metadata` call (relaunch; the extension host, not a kit wrapper
+ * Claude Code ever sees as a tool call), so nothing bumps guard-cache's invalidation stamp for that
+ * write, and a snapshot read racing it can cache the pre-write value for up to DATA_TTL_MS. Rather
+ * than teach the dispatcher about guard-cache's internals (the whole point of the dispatch_session
+ * carve-out is that it should not have to), self-heal on the deny path only: findForeignWorktreeOwner
+ * already returned non-null because the CACHED `dispatch_session` didn't match this session, so
+ * re-read just this one Bead live before committing to that denial.
+ *
+ * Gated to never touch the common foreign-worktree deny path (ordinary claude_session_id
+ * ownership, already invalidated correctly by bd-claim.js/bd-session-release.js/bd-abandon.js's own
+ * bumpInvalidation calls): only a candidate that carries SOME `dispatch_session` value at all is at
+ * risk of this particular bug, and guardCache.isDispatchVerified caps the live `bd show` this costs
+ * to once per Bead per cache generation (machineTranslate-0pdg.11 AC1 holds the warm deny path to
+ * <200ms; a live `bd` call runs ~700ms+ on this machine, so paying it on every repeat deny would
+ * blow that budget for every dispatcher-owned Bead in the workspace).
+ */
+function verifyDispatchSessionLive(foreign, sessionId, cwd, workspaceDir) {
+  if (!sessionId) return false;
+  if (!foreign.metadata || !foreign.metadata.dispatch_session) return false;
+  if (guardCache.isDispatchVerified(workspaceDir, foreign.id)) return false;
+  let fresh;
+  try {
+    fresh = showBead(foreign.id, cwd);
+  } catch {
+    return false; // can't confirm live -- fall through to the cached (deny) decision
+  }
+  guardCache.recordDispatchVerification(workspaceDir, foreign.id, fresh);
+  return !!(fresh && fresh.metadata && fresh.metadata.dispatch_session === sessionId);
 }
 
 /*
@@ -903,6 +941,7 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
   // "outside your own worktree" against X.
   const foreign = findForeignWorktreeOwner(targetPath, owned, worktreeIndex, sessionId);
   if (foreign) {
+    if (verifyDispatchSessionLive(foreign, sessionId, cwd, workspaceDir)) return;
     const ownedNote =
       owned.length > 0
         ? ` This session currently owns ${owned.map((b) => b.id).join(', ')}, not ${foreign.id}.`
