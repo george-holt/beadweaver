@@ -1,27 +1,28 @@
-.beads/**
-.agents/**
-.claude/**
-!.claude/commands/
-!.claude/commands/*.md
-.codex/**
-.github/**
-.vscode/**
-.vscode-test/**
-.demo-vscode/**
-docs/**
-src/**
-out/**
-node_modules/**
-AGENTS.md
-CLAUDE.md
-esbuild.js
-tsconfig.json
-webview/**
+**
+
+# Runtime scripts the extension launches by absolute path (bw-rdcs.16, bw-qjxw.1).
 scripts/**
 !scripts/dispatch/handoff.js
+!scripts/dispatch/permission-server.js
+
+# The shared validator scripts/dispatch/handoff.js requires at runtime (bw-rdcs.20).
 kit/**
 !kit/hooks/lib/handoff.js
-!scripts/dispatch/permission-server.js
-**/*.map
-*.vsix
-.gitignore
+
+# Build output: the esbuild bundle, the vendored SDK (scripts/vendor-sdk/run.js) and the
+# extension-bundled Claude Code plugin built from kit/ at compile time
+# (docs/design/clean-install.md "Plugin-dir delivery"; scripts/kit/build-plugin.js).
+!dist/**
+!vendor/**
+!plugin/**
+
+# Static assets referenced by package.json (icons, walkthrough media, codicon font).
+!resources/**
+!media/**
+
+# Slash commands copied into a workspace by Beadweaver: Install Commands.
+!.claude/commands/*.md
+
+!package.json
+!README.md
+!LICENSE
