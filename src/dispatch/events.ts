@@ -39,6 +39,8 @@ export type BeadEvent =
   | { kind: 'dependency-repair'; context: 'verify' | 'session'; ok: boolean; detail: string }
   /** The merge queue auto-resolved a rebase conflict in `files` before landing (bw-hvjk); the bead's own `auto_resolved_conflict` metadata carries the same files. */
   | { kind: 'conflict-resolved'; files: string[] }
+  /** The merge queue found a rebase conflict in `files` while landing, before any resolution session attempts it (bw-vzhd.12); a `conflict-resolved` event for the same files follows if a resolution session finishes the rebase. */
+  | { kind: 'conflict'; files: string[] }
   /** A self-reported phase (bw-ajwn, docs/design/progress.md); `ac`/`behavior` place a `red`/`green` on the <AC>.<behavior> numbering, `name` is a free-text label. */
   | { kind: 'phase'; phase: PhaseName; ac?: number; behavior?: number; name?: string }
   /** An observed system step (verify, a merge-queue step, a launch phase, rebase); `outcome`/`detail` are set on `ended`. */
@@ -46,7 +48,7 @@ export type BeadEvent =
 
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
-const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'phase', 'step']);
+const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step']);
 
 export function formatEvent(event: BeadEvent, at: string): string {
   return `${EVENT_PREFIX}${JSON.stringify({ v: EVENT_VERSION, at, ...event })}`;

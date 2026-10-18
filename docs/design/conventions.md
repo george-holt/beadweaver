@@ -1227,6 +1227,7 @@ overwritten per verify and stripped at close (bw-wcph).
   - `verify`: `attempt` (number, 1-based), `passed` (boolean), `failed` (names of the failed checks, empty when passed).
   - `sling`: no further fields; the launcher started a session for the bead (also when the sling only queued it behind the cap).
   - `state`: `to`, one of `needs-merge`, `failed`, `needs-input`, `merged`.
+  - `conflict` (bw-vzhd.12): `files` (the paths a rebase conflict was found in while landing, before any resolution session attempts it; see [Land recovery](#land-recovery-retry-rebase-auto-resolve-bw-hvjk)).
   - `conflict-resolved` (bw-hvjk): `files` (the conflicting paths a rebase conflict's resolution session resolved before the bead landed; see [Land recovery](#land-recovery-retry-rebase-auto-resolve-bw-hvjk)).
 - **Who writes system events (bw-vayz.3):** `sling` by `Launcher` (launcher.ts); `reconcile` by `Reconciler` once a repair
   has been applied, never for a proposal that was only evaluated, skipped or failed; `verify` by `verifyFinishedSession`
@@ -1234,9 +1235,11 @@ overwritten per verify and stripped at close (bw-wcph).
   `state` to `needs-merge` / `needs-input` right after the verify event, to `failed` by the session-end handler in
   extension.ts only when the failure is not sent back for a retry (so fail, fail, pass is three verify events and one
   state event), to `failed` also when the merge queue marks a bead stuck, and to `merged` by `MergeQueue` when it lands a
-  bead and by the merge watcher when it closes one whose branch reached `main`; `conflict-resolved` by `MergeQueue`,
-  right before the `merged` state event, only when landing this bead needed a resolution session that finished the rebase
-  (not for a plain rebase with no conflict, which lands with no extra event).
+  bead and by the merge watcher when it closes one whose branch reached `main`; `conflict` by `MergeQueue`, as soon as a
+  rebase against main conflicts (before checking whether a resolution session is even configured, so it fires whether or
+  not auto-resolution is attempted); `conflict-resolved` by `MergeQueue`, right before the `merged` state event, only
+  when landing this bead needed a resolution session that finished the rebase (not for a plain rebase with no conflict,
+  which lands with no extra event).
 - **Writer:** `EventLog.record(id, event)` in src/dispatch/events.ts, built once in src/extension.ts. It never
   rejects or throws: a failed comment write is logged to the Beadweaver output channel and the action it
   records proceeds unchanged. Call sites await it (or `void` it) and need no try/catch.

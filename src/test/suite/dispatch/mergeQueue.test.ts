@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { META_AUTO_RESOLVED_CONFLICT, META_MERGED_COMMIT } from '../../../dispatch/conventions';
+import { BeadEvent } from '../../../dispatch/events';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { memoryBackend, queuedBead as bead } from '../../fakes/memoryBackend';
@@ -405,8 +406,11 @@ suite('MergeQueue (in-memory repo)', () => {
       repo.commitMain('root', 'main edit');
       const before = repo.mainSha();
       const calls: { conflicts: readonly string[]; dir: string }[] = [];
+      const recorded: Array<[string, BeadEvent]> = [];
+      const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
       const backend = memoryBackend([bead('bw-r4', wt)]);
       const out = await queueWith(backend, {
+        events,
         resolveConflict: async (_issue, conflicts, dir) => {
           calls.push({ conflicts, dir });
           repo.finishPausedRebase(dir);
@@ -420,6 +424,12 @@ suite('MergeQueue (in-memory repo)', () => {
       assert.notStrictEqual(repo.mainSha(), before);
       const done = backend.all.get('bw-r4') as Issue;
       assert.match(String(done.metadata?.[META_AUTO_RESOLVED_CONFLICT]), /root/);
+      // bw-vzhd.12: the conflict is recorded as soon as it's found, before the resolution session runs, and conflict-resolved follows once it lands.
+      assert.deepStrictEqual(recorded, [
+        ['bw-r4', { kind: 'conflict', files: ['root'] }],
+        ['bw-r4', { kind: 'conflict-resolved', files: ['root'] }],
+        ['bw-r4', { kind: 'state', to: 'merged' }],
+      ]);
     });
 
     test('AC4: a resolution session that does not finish the rebase aborts it and goes Stuck naming the files, main untouched, worktree clean', async () => {
@@ -442,13 +452,20 @@ suite('MergeQueue (in-memory repo)', () => {
       const { dir: wt } = repo.makeBead('bw-r6', 'root', 'branch edit');
       repo.commitMain('root', 'main edit');
       const before = repo.mainSha();
+      const recorded: Array<[string, BeadEvent]> = [];
+      const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
       const backend = memoryBackend([bead('bw-r6', wt)]);
-      const out = await queueWith(backend).process([...backend.all.values()]); // no resolveConflict dep
+      const out = await queueWith(backend, { events }).process([...backend.all.values()]); // no resolveConflict dep
 
       assert.strictEqual(out[0].kind, 'stuck');
       assert.match((out[0] as { reason: string }).reason, /conflicts in: root/);
       assert.strictEqual(repo.mainSha(), before);
       assert.strictEqual(await repo.git.rebaseInProgress(wt), false);
+      // bw-vzhd.12: the conflict is still recorded even when there is no resolution session to attempt it, before the stuck state event.
+      assert.deepStrictEqual(recorded, [
+        ['bw-r6', { kind: 'conflict', files: ['root'] }],
+        ['bw-r6', { kind: 'state', to: 'failed' }],
+      ]);
     });
   });
 });

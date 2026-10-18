@@ -69,7 +69,7 @@ export interface MergeQueueDeps {
   commands: readonly string[];
   /** Called with a line for each bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
-  /** The cockpit event log (bw-vayz.3): a `state` event when a bead is merged or stuck, and `conflict-resolved` for AC5. */
+  /** The cockpit event log (bw-vayz.3): a `state` event when a bead is merged or stuck, `conflict` when a rebase conflict is found (bw-vzhd.12), and `conflict-resolved` for AC5. */
   events?: EventSink;
   /**
    * How many times a land rejected because `main` moved is retried (bw-hvjk, AC1); default 3
@@ -326,6 +326,7 @@ export class MergeQueue {
       if (rebase.conflicts.length === 0) {
         return { landed: false, reason: rebase.reason };
       }
+      await this.deps.events?.record(issue.id, { kind: 'conflict', files: [...rebase.conflicts] });
       if (!this.deps.resolveConflict) {
         await git.abortRebase(dir);
         return { landed: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}` };
