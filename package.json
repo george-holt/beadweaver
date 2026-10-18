@@ -1084,6 +1084,7 @@
     "demo:verify-stop": "npm run compile && npm run compile:demo && node scripts/demo/run-verify-stop.js",
     "demo:promote": "npm run compile && npm run compile:demo && node scripts/demo/run-promote-demo.js",
     "demo:flagship": "npm run compile && npm run compile:tests && node scripts/demo/run-flagship-demo.js",
+    "demo:logo": "npm run compile && npm run compile:demo && node scripts/demo/run-logo-demo.js",
     "spike:reload": "npm run compile && npm run compile:tests && node scripts/spike/run-reload-spike.js"
   },
   "dependencies": {
