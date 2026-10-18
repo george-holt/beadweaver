@@ -1099,6 +1099,7 @@
     "demo:verify-show-bead": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-show-bead --script out/demo/verify-show-bead.js --settings scripts/demo/code-settings.json --scenario complex",
     "demo:verify-graph-head-theme": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-graph-head-theme --script out/demo/verify-graph-head-theme.js --settings scripts/demo/code-settings.json --scenario complex",
     "demo:dispatch-graph-v4": "npm run compile && npm run compile:demo && node scripts/demo/run-dispatch-graph-v4-demo.js",
+    "demo:capacity": "npm run compile && npm run compile:demo && node scripts/demo/run-capacity-demo.js",
     "demo:dep-views": "npm run compile && npm run compile:demo && node scripts/demo/run-dep-views-demo.js",
     "demo:dispatch-layout": "npm run compile && npm run compile:demo && node scripts/demo/run-dispatch-layout-demo.js",
     "demo:terminal-sessions": "npm run compile && npm run compile:tests && node scripts/demo/run-terminal-sessions-demo.js",
