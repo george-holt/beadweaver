@@ -1,10 +1,9 @@
 /**
- * Accept-and-defer's follow-up bead (bw-jmqz.5, docs/design/dispatch-views.md): when the human
- * marks one or more [review] criteria unsatisfied at the decision screen rather than waiving them,
- * one follow-up task is created under the same epic covering all of them, carrying the epic's
- * customer value (falling back to the bead's own) and a pointer back to the bead it was deferred
- * from. `DispatchActions.acceptAndDefer` records the new bead's id against each deferred criterion
- * in `review_approval.deferred`.
+ * The follow-up bead created from the decision screen (bw-jmqz.5, docs/design/dispatch-views.md) and
+ * from the mid-work Scope ask (bw-jmqz.6): one task under the same epic, carrying the epic's customer
+ * value (falling back to the bead's own) and a pointer back to the bead it was deferred from.
+ * `DispatchActions.acceptAndDefer` (at Merge) records the new bead's id against each deferred
+ * criterion in `review_approval.deferred`; the Scope ask (`askFormPanel.ts`) answers the ask with it.
  */
 
 import { CreateIssueInput, Issue } from '../backend/types';
@@ -24,10 +23,12 @@ export interface FollowUpInput {
   priority: number;
   /** `customerValueFor(bead, epic)`, already resolved by the caller. */
   customerValue: string | undefined;
-  /** The human's reason, from Accept and defer…. */
+  /** The human's reason (Accept and defer…), or the scope text (the Scope ask's question). */
   reason: string;
-  /** The [review] criteria being deferred, in order. */
+  /** The [review] criteria being deferred, in order; `[]` for a Scope ask (nothing to attach). */
   criteria: readonly DeferredCriterion[];
+  /** The description's pointer phrase after the bead id, e.g. `at Merge` (default) or `mid-work`. */
+  context?: string;
 }
 
 export interface FollowUpResult {
@@ -38,7 +39,7 @@ export interface FollowUpResult {
 function descriptionOf(input: FollowUpInput): string {
   const parts = [
     input.customerValue ? `Customer value: ${input.customerValue}` : undefined,
-    `Deferred from ${input.beadId} at Merge: ${input.reason}`,
+    `Deferred from ${input.beadId} ${input.context ?? 'at Merge'}: ${input.reason}`,
     input.criteria.length > 0 ? `Deferred criteria:\n${input.criteria.map((c) => `${c.n}. ${c.text}`).join('\n')}` : undefined,
   ];
   return parts.filter((p): p is string => p !== undefined).join('\n\n');

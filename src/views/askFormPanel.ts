@@ -1,15 +1,25 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { IssueBackend } from '../backend/types';
+import { customerValueFor, isScopeAskQuestion, SCOPE_ASK_OPTIONS, SCOPE_OPTION_ADD, SCOPE_OPTION_DEFER, SCOPE_OPTION_DROP } from '../dispatch/conventions';
+import { createFollowUp, FollowUpBackend } from '../dispatch/followUp';
 import { PendingAsk } from '../dispatch/permissionBroker';
-import { renderAskForm, renderPermissionForm } from './askFormHtml';
+import { renderAskForm, renderPermissionForm, renderScopeAsk } from './askFormHtml';
 import { ALLOW_SESSION, AskQuestion, PermissionAnswer, PermissionOffer, QuestionPick, answersFrom, prefixError } from './askPrompt';
 
 export const ASK_FORM_VIEW_TYPE = 'beadweaver.askForm';
 
 const keyOf = (ask: PendingAsk): string => `${ask.beadId}\0${ask.toolUseId}`;
 
-/** What a submit becomes: a value to resolve with, a refusal to show on the page, or nothing (not a submit). */
-type Check = (message: { type?: unknown; [k: string]: unknown }) => { value: unknown } | { error: string } | undefined;
+/** What a submit becomes: a value to resolve with, a refusal to show on the page, or nothing (not a submit). Async for
+ * the Scope ask's Defer, which creates the follow-up bead before resolving. */
+type CheckResult = { value: unknown } | { error: string } | undefined;
+type Check = (message: { type?: unknown; [k: string]: unknown }) => CheckResult | Promise<CheckResult>;
+
+/** What the Scope ask screen (bw-jmqz.6) needs: the bead (and its epic) it reads, and the follow-up it may create. */
+export interface ScopeAskDeps {
+  backend: Pick<IssueBackend, 'show'> & FollowUpBackend;
+}
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const either = (labels: readonly string[]): string => (labels.length <= 2 ? labels.join(' or ') : `${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}`);
@@ -27,7 +37,15 @@ export class AskFormPanel {
   /** Public for tests: what the panel sends to the page. */
   post: (message: unknown) => void = (m) => void this.panel.webview.postMessage(m);
 
-  static show(ask: PendingAsk, questions: AskQuestion[]): Promise<Record<string, string> | undefined> {
+  /**
+   * One AskUserQuestion ask (bw-kahf), or, when `deps` is given and the ask is the single-question Scope shape
+   * (bw-jmqz.6, `isScopeAskQuestion`), the decision-style screen (`renderScopeAsk`) instead of the plain form. Any
+   * other ask, or no `deps`, keeps the plain form.
+   */
+  static show(ask: PendingAsk, questions: AskQuestion[], deps?: ScopeAskDeps): Promise<Record<string, string> | undefined> {
+    if (deps && questions.length === 1 && isScopeAskQuestion(questions[0])) {
+      return AskFormPanel.showScope(ask, questions[0], deps);
+    }
     return AskFormPanel.openFor(ask, (nonce) => renderAskForm(ask, questions, nonce), (m) => {
       const picks: QuestionPick[] = Array.isArray(m.picks)
         ? m.picks.map((p: { picked?: unknown; other?: unknown }) => ({ picked: strings(p?.picked), other: typeof p?.other === 'string' ? p.other : '' }))
@@ -35,6 +53,41 @@ export class AskFormPanel {
       const r = answersFrom(questions, picks);
       return 'error' in r ? r : { value: r.answers };
     }) as Promise<Record<string, string> | undefined>;
+  }
+
+  /**
+   * The Scope ask's screen (bw-jmqz.6): customer value and the bill so far for `ask.beadId`, then the three fixed
+   * options. `Add to this bead` and `Drop` answer with their own label and create nothing; `Defer to a new bead`
+   * creates the follow-up (`followUp.ts`, carrying the customer value and "Deferred from <id> mid-work: <scope>")
+   * and answers with its id.
+   */
+  private static async showScope(ask: PendingAsk, question: AskQuestion, deps: ScopeAskDeps): Promise<Record<string, string> | undefined> {
+    const issue = await deps.backend.show(ask.beadId);
+    const epic = issue.parent ? await deps.backend.show(issue.parent).catch(() => undefined) : undefined;
+    const customerValue = customerValueFor(issue, epic);
+    return AskFormPanel.openFor(
+      ask,
+      (nonce) => renderScopeAsk(ask, question, issue, customerValue, nonce),
+      async (m) => {
+        const choice = typeof m.choice === 'string' ? m.choice : undefined;
+        if (choice === SCOPE_OPTION_ADD || choice === SCOPE_OPTION_DROP) {
+          return { value: { [question.question]: choice } };
+        }
+        if (choice === SCOPE_OPTION_DEFER) {
+          const follow = await createFollowUp(deps.backend, {
+            beadId: ask.beadId,
+            epicId: issue.parent,
+            priority: issue.priority,
+            customerValue,
+            reason: question.question,
+            criteria: [],
+            context: 'mid-work',
+          });
+          return { value: { [question.question]: follow.id } };
+        }
+        return { error: `Choose ${either(SCOPE_ASK_OPTIONS)}.` };
+      },
+    ) as Promise<Record<string, string> | undefined>;
   }
 
   /** The permission form (bw-wubr): the choice, and for a session grant the trimmed, non-blank prefixes that pass `prefixError`. */
@@ -108,7 +161,7 @@ export class AskFormPanel {
     if (m?.type !== 'submit') {
       return;
     }
-    const r = this.check(m);
+    const r = await this.check(m);
     if (r === undefined) {
       return;
     }

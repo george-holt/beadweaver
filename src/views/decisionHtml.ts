@@ -68,7 +68,8 @@ function criterionRows(issue: Issue): CriterionRow[] {
   return [...rows.filter((r) => r.review), ...rows.filter((r) => !r.review)];
 }
 
-function customerValueSection(value: string | undefined): string {
+/** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6), which shows the same section mid-work. */
+export function customerValueSection(value: string | undefined): string {
   return section('Customer value', value ? `<p>${esc(value)}</p>` : empty('No customer value recorded on the bead or its epic.'));
 }
 
@@ -114,7 +115,8 @@ function checksSection(issue: Issue): string {
   }
 }
 
-function billSection(issue: Issue): string {
+/** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6): the bill so far, same section. */
+export function billSection(issue: Issue): string {
   const bill = billOf(issue);
   const rows: string[] = [];
   if (bill.wallClockMs !== undefined) {

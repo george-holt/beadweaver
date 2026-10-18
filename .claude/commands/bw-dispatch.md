@@ -46,6 +46,17 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   left to this skill's wording alone.
 - Treat the bead's description as claims to check against the code, not facts. If a premise is
   contradicted, stop and hand off `blocked` with the contradiction quoted.
+- **Discovering scope mid-work.** If you find work this bead should plausibly cover but its
+  description and acceptance criteria do not — not a premise contradiction, just more scope than
+  was scoped — ask through AskUserQuestion: one question, header `Scope`, the question text
+  stating the scope you found, and exactly the options `Add to this bead`, `Defer to a new bead`,
+  `Drop` (that fixed set and order; no free text, since the human's choice is the fork itself, not
+  elaboration on it). The ask form recognises that shape and opens the decision screen so the
+  human judges it with the customer value and the bill so far in view, instead of a plain
+  question form. Act on the label the answer carries: `Add to this bead` — fold the scope into
+  this bead's work. `Defer to a new bead` — the answer is the new bead's id (the ask form already
+  created it, carrying the customer value and "Deferred from `$0` mid-work: `<scope>`"); mention
+  it in your handoff, do not create another. `Drop` — leave the scope out and keep going.
 - **Demo evidence for a `user-facing` bead.** If the bead carries the label `user-facing`, before
   writing the handoff leave `docs/demos/<bead-id>/` on this branch: a recording or a few
   screenshots of the change, using the existing recorder under `scripts/demo/` (frame-to-video

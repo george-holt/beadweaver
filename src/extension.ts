@@ -357,7 +357,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     warn: (message, ...buttons) => vscode.window.showWarningMessage(message, ...buttons),
     info: (message) => void vscode.window.showInformationMessage(message),
     // bw-kahf: every question of an AskUserQuestion ask in one editor tab, not a quick pick per question.
-    questionForm: (ask, questions) => AskFormPanel.show(ask, questions),
+    // bw-jmqz.6: a Scope ask (header Scope, the three fixed options) forks to the decision screen when a
+    // real backend is available to read the bead and create its follow-up; otherwise it keeps the plain form.
+    questionForm: (ask, questions) => {
+      const backend = getRealBackend();
+      return AskFormPanel.show(ask, questions, backend ? { backend } : undefined);
+    },
     // bw-wubr: a permission ask's choices and session prefixes in the same tab, not a pick list and an input box.
     permissionForm: (ask, offer) => AskFormPanel.showPermission(ask, offer),
   };

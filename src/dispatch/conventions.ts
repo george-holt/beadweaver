@@ -75,6 +75,27 @@ export function customerValueFor(issue: { description?: string }, epic?: { descr
   return customerValueOf(issue.description) ?? (epic ? customerValueOf(epic.description) : undefined);
 }
 
+/**
+ * The Scope ask (bw-jmqz.6, `.claude/commands/bw-dispatch.md`): a dispatched session that discovers
+ * mid-work scope asks one AskUserQuestion question with this header and exactly these three options
+ * (that order), stating the scope in the question text. The ask form (askFormPanel.ts) recognises the
+ * shape and opens the decision screen instead of the plain form; any other ask keeps the form.
+ */
+export const SCOPE_ASK_HEADER = 'Scope';
+export const SCOPE_OPTION_ADD = 'Add to this bead';
+export const SCOPE_OPTION_DEFER = 'Defer to a new bead';
+export const SCOPE_OPTION_DROP = 'Drop';
+export const SCOPE_ASK_OPTIONS = [SCOPE_OPTION_ADD, SCOPE_OPTION_DEFER, SCOPE_OPTION_DROP] as const;
+
+/** Whether `question` is the Scope ask shape: structural, so callers need not import the views-layer `AskQuestion` type. */
+export function isScopeAskQuestion(question: { header?: string; options: readonly { label: string }[] }): boolean {
+  return (
+    question.header === SCOPE_ASK_HEADER &&
+    question.options.length === SCOPE_ASK_OPTIONS.length &&
+    question.options.every((o, i) => o.label === SCOPE_ASK_OPTIONS[i])
+  );
+}
+
 /** metadata key holding the footprint (a JSON array of path globs, see footprint.ts). */
 export const META_FOOTPRINT = 'footprint';
 

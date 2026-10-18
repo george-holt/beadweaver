@@ -1,4 +1,6 @@
+import { Issue } from '../backend/types';
 import { PendingAsk } from '../dispatch/permissionBroker';
+import { billSection, customerValueSection } from './decisionHtml';
 import { AskQuestion, PermissionOffer } from './askPrompt';
 import { esc, ZOOM_SOURCE } from './html';
 
@@ -18,6 +20,9 @@ const STYLE = `
   #error { color: var(--vscode-errorForeground); min-height: 1.4em; }
   #error:not(:empty)::before { content: '⚠ '; }
   button { padding: 4px 14px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 0; cursor: pointer; }
+  h2 { font-size: 1.05em; margin: 18px 0 4px; border-bottom: 1px solid var(--vscode-panel-border); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
 `;
 
 /**
@@ -98,6 +103,60 @@ ${questions.map(renderQuestion).join('\n')}
 </body></html>`;
 }
 
+/** Webview glue for the Scope ask (bw-jmqz.6): posts one `submit` with the chosen option label. */
+const SCOPE_SCRIPT = `
+  const vscode = acquireVsCodeApi();
+  ${ZOOM_SOURCE}
+  const error = document.getElementById('error');
+  document.getElementById('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    error.textContent = '';
+    const chosen = document.querySelector('input[name=choice]:checked');
+    vscode.postMessage({ type: 'submit', choice: chosen ? chosen.value : undefined });
+  });
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'error') {
+      error.textContent = String(e.data.message);
+    }
+  });
+`;
+
+/**
+ * The Scope ask's screen (bw-jmqz.6, `.claude/commands/bw-dispatch.md`): a dispatched session that finds mid-work
+ * scope asks one AskUserQuestion of this fixed shape (`isScopeAskQuestion`), stating the scope in the question text.
+ * The ask form recognises it and opens this screen instead of the plain form, so the human judges the fork with the
+ * customer value and the bill so far in view, the same sections the decision screen shows at Merge and at Stuck
+ * (decisionHtml.ts's `customerValueSection`/`billSection`, reused here rather than through `DecisionPanel` itself:
+ * that class re-derives its state from the bead's dispatch label on every change event, which has no "mid-work ask
+ * pending" state to key off of).
+ */
+export function renderScopeAsk(ask: PendingAsk, question: AskQuestion, issue: Issue, customerValue: string | undefined, nonce: string): string {
+  const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';`;
+  const options = question.options
+    .map(
+      (o) =>
+        `<label class="option"><input type="radio" name="choice" value="${esc(o.label)}"> ${esc(o.label)}` +
+        `${o.description ? `<span class="desc">${esc(o.description)}</span>` : ''}</label>`,
+    )
+    .join('');
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<title>${esc(ask.beadId)} found more scope</title>
+<style>${STYLE}</style></head>
+<body>
+<h1>${esc(ask.beadId)} found more scope</h1>
+<p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the question stays under Needs You.</p>
+${customerValueSection(customerValue)}
+${billSection(issue)}
+<form id="form">
+<fieldset><legend>${esc(question.question)}</legend>${options}</fieldset>
+<div id="error" role="alert"></div>
+<button type="submit">Decide</button>
+</form>
+<script nonce="${esc(nonce)}">${SCOPE_SCRIPT}</script>
+</body></html>`;
+}
 
 /**
  * Webview glue for a permission ask (bw-wubr): posts one `submit` with the chosen label and the prefix fields' values.

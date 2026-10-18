@@ -1,7 +1,9 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
+import { CreateIssueInput, Issue } from '../../../backend/types';
+import { SCOPE_OPTION_ADD, SCOPE_OPTION_DEFER, SCOPE_OPTION_DROP } from '../../../dispatch/conventions';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
-import { ASK_FORM_VIEW_TYPE, AskFormPanel } from '../../../views/askFormPanel';
+import { ASK_FORM_VIEW_TYPE, AskFormPanel, ScopeAskDeps } from '../../../views/askFormPanel';
 import { renderAskForm, renderPermissionForm } from '../../../views/askFormHtml';
 import { AskQuestion, parseQuestions } from '../../../views/askPrompt';
 
@@ -115,6 +117,109 @@ suite('AskFormPanel (bw-kahf)', () => {
     assert.strictEqual(await gone, undefined);
     assert.strictEqual(AskFormPanel.of(ask('toolu_gone')), undefined);
     assert.ok(AskFormPanel.of(ask('toolu_kept')));
+  });
+});
+
+// bw-jmqz.6: a mid-work Scope ask forks to the decision-style screen instead of the plain form.
+const SCOPE_TEXT = 'Add a dark-mode toggle to settings too?';
+const scopeInput = (question = SCOPE_TEXT) => ({
+  questions: [{ question, header: 'Scope', multiSelect: false, options: [{ label: SCOPE_OPTION_ADD }, { label: SCOPE_OPTION_DEFER }, { label: SCOPE_OPTION_DROP }] }],
+});
+const scopeAsk = (toolUseId = 'toolu_scope'): PendingAsk => ({ beadId: 'bw-s', sessionId: 's', toolUseId, toolName: 'AskUserQuestion', input: scopeInput() });
+const scopeQuestions = (question = SCOPE_TEXT): AskQuestion[] => parseQuestions(scopeInput(question))!;
+
+function fakeIssue(id: string, over: Partial<Issue> = {}): Issue {
+  return { id, title: `Title ${id}`, status: 'in_progress', priority: 2, issueType: 'task', dependencies: [], ...over };
+}
+
+function scopeDeps(bead: Issue, epic?: Issue): ScopeAskDeps & { creates: CreateIssueInput[] } {
+  const creates: CreateIssueInput[] = [];
+  return {
+    creates,
+    backend: {
+      async show(id: string): Promise<Issue> {
+        if (id === bead.id) return bead;
+        if (epic && id === epic.id) return epic;
+        throw new Error(`no such issue: ${id}`);
+      },
+      async create(input: CreateIssueInput): Promise<Issue> {
+        creates.push(input);
+        return fakeIssue('bw-follow', { title: input.title, parent: input.parent });
+      },
+    },
+  };
+}
+
+suite('scopeAsk: the Scope ask forks to the decision screen (bw-jmqz.6)', () => {
+  teardown(() => AskFormPanel.disposeAll());
+
+  test('a Scope ask with deps opens the decision-style screen: customer value, bill and the three options, no Other field', async () => {
+    const bead = fakeIssue('bw-s', { description: 'Customer value: a user who wants dark mode everywhere.\n\nBody.' });
+    const deps = scopeDeps(bead);
+    void AskFormPanel.show(scopeAsk(), scopeQuestions(), deps);
+    await new Promise((r) => setTimeout(r, 20)); // let the async showScope settle before reading html
+    const html = AskFormPanel.of(scopeAsk())!.panel.webview.html;
+    assert.ok(html.includes('Customer value'), 'customer value section');
+    assert.ok(html.includes('a user who wants dark mode everywhere'), 'customer value text');
+    assert.ok(html.includes('Bill'), 'bill section');
+    assert.ok(html.includes(SCOPE_TEXT), 'the scope, stated in the question');
+    assert.ok(html.includes(`value="${SCOPE_OPTION_ADD}"`), 'Add option');
+    assert.ok(html.includes(`value="${SCOPE_OPTION_DEFER}"`), 'Defer option');
+    assert.ok(html.includes(`value="${SCOPE_OPTION_DROP}"`), 'Drop option');
+    assert.ok(!html.includes('data-other'), 'no free-text Other field');
+  });
+
+  test('any other ask -- wrong header, or not the fixed three options -- keeps the plain form, even with deps given', async () => {
+    const deps = scopeDeps(fakeIssue('bw-s'));
+    const wrongHeader = parseQuestions({ questions: [{ question: 'x', header: 'Other', multiSelect: false, options: [{ label: SCOPE_OPTION_ADD }, { label: SCOPE_OPTION_DEFER }, { label: SCOPE_OPTION_DROP }] }] })!;
+    void AskFormPanel.show({ ...scopeAsk('toolu_a'), input: { questions: wrongHeader } }, wrongHeader, deps);
+    const html1 = AskFormPanel.of(scopeAsk('toolu_a'))!.panel.webview.html;
+    assert.ok(html1.includes('data-other'), 'plain form, Other field present');
+
+    const wrongOptions = parseQuestions({ questions: [{ question: 'x', header: 'Scope', multiSelect: false, options: [{ label: SCOPE_OPTION_ADD }, { label: 'Something else' }] }] })!;
+    void AskFormPanel.show({ ...scopeAsk('toolu_b'), input: { questions: wrongOptions } }, wrongOptions, deps);
+    const html2 = AskFormPanel.of(scopeAsk('toolu_b'))!.panel.webview.html;
+    assert.ok(html2.includes('data-other'), 'plain form, Other field present');
+
+    assert.deepStrictEqual(deps.creates, []);
+  });
+
+  test('Add to this bead answers with its own label and creates nothing', async () => {
+    const deps = scopeDeps(fakeIssue('bw-s'));
+    const answered = AskFormPanel.show(scopeAsk(), scopeQuestions(), deps);
+    await new Promise((r) => setTimeout(r, 20));
+    await AskFormPanel.of(scopeAsk())!.handleMessage({ type: 'submit', choice: SCOPE_OPTION_ADD });
+    assert.deepStrictEqual(await answered, { [SCOPE_TEXT]: SCOPE_OPTION_ADD });
+    assert.deepStrictEqual(deps.creates, []);
+  });
+
+  test('Drop answers with its own label and creates nothing', async () => {
+    const deps = scopeDeps(fakeIssue('bw-s'));
+    const answered = AskFormPanel.show(scopeAsk(), scopeQuestions(), deps);
+    await new Promise((r) => setTimeout(r, 20));
+    await AskFormPanel.of(scopeAsk())!.handleMessage({ type: 'submit', choice: SCOPE_OPTION_DROP });
+    assert.deepStrictEqual(await answered, { [SCOPE_TEXT]: SCOPE_OPTION_DROP });
+    assert.deepStrictEqual(deps.creates, []);
+  });
+
+  test('Defer to a new bead creates the follow-up under the epic, carrying the customer value and "mid-work", and answers with its id', async () => {
+    const epic = fakeIssue('bw-epic', { description: 'Customer value: a user who wants dark mode everywhere.' });
+    const bead = fakeIssue('bw-s', { parent: epic.id, priority: 1 });
+    const deps = scopeDeps(bead, epic);
+    const answered = AskFormPanel.show(scopeAsk(), scopeQuestions(), deps);
+    await new Promise((r) => setTimeout(r, 20));
+    await AskFormPanel.of(scopeAsk())!.handleMessage({ type: 'submit', choice: SCOPE_OPTION_DEFER });
+    assert.deepStrictEqual(await answered, { [SCOPE_TEXT]: 'bw-follow' });
+    assert.strictEqual(deps.creates.length, 1);
+    assert.strictEqual(deps.creates[0].parent, 'bw-epic');
+    assert.ok(deps.creates[0].description!.includes('Customer value: a user who wants dark mode everywhere.'));
+    assert.ok(deps.creates[0].description!.includes(`Deferred from bw-s mid-work: ${SCOPE_TEXT}`));
+  });
+
+  test('without deps, a Scope-shaped ask keeps the plain form', async () => {
+    void AskFormPanel.show(scopeAsk(), scopeQuestions());
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(AskFormPanel.of(scopeAsk())!.panel.webview.html.includes('data-other'));
   });
 });
 

@@ -963,6 +963,21 @@ Every `claude -p` a dispatched bead runs (launch, verify retry, resume) also get
 - **A denial still surfaces as `needs-input`.** The denied call returns its message to the model (the JSON result's
   `permission_denials` lists it); `bw-dispatch.md` tells the session to stop and hand off `needs-input` whose `question`
   names the refused action. There is no dispatcher-side parsing of denials.
+- **The Scope ask (bw-jmqz.6).** `bw-dispatch.md` tells a session that finds mid-work scope its bead's acceptance
+  criteria do not cover (not a contradicted premise -- just more scope than was scoped) to ask through one
+  `AskUserQuestion` with header `Scope`, the scope stated in the question text, and exactly the options `Add to this
+  bead`, `Defer to a new bead`, `Drop` (that fixed set and order; no free text -- the fork itself is the human's
+  answer, not elaboration on it). `isScopeAskQuestion` (`conventions.ts`) recognises the shape; the ask form
+  (`askFormPanel.ts`) opens `renderScopeAsk` (`askFormHtml.ts`) instead of the plain question form when it matches
+  and a real backend is wired in to read the bead and create its follow-up (`AskFormPanel.show`'s `deps`), reusing
+  the decision screen's own customer-value and bill sections (`decisionHtml.ts`'s `customerValueSection`/
+  `billSection`) so the human judges the fork with the same two numbers Merge and Stuck show -- not the full
+  `DecisionPanel` class itself, which re-derives its state from the bead's dispatch label on every change event and
+  has no "mid-work ask pending" state to key off of. `Add to this bead` and `Drop` answer the ask with their own
+  label and create nothing; `Defer to a new bead` creates the follow-up (`followUp.ts`, generalized with an optional
+  `context` phrase so the same function writes "Deferred from `<id>` at Merge: `<reason>`" for Accept-and-defer and
+  "Deferred from `<id>` mid-work: `<scope>`" here) and answers with its id, through the same `updatedInput.answers`
+  shape every other `AskUserQuestion` answer uses, so `AskPrompter` needs no change to carry it back to the session.
 
 **Verified end to end (bw-qjxw.1, 2026-10-07; Claude Code 2.1.293, Windows 11, VS Code 1.141.0 test build with this
 extension loaded from its bead worktree, bw-demo beads asking the session to run `node --test smoke.test.js`).** Allow:
