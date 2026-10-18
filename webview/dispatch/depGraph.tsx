@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useReducer, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
-import type { Box, EpicLayout, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
-import type { DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
-import { OTHER_GROUP_ID } from '../../src/views/dependencyViewModel';
+import type { BeadLayout, Box, EpicLayout, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
+import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyViewModel';
+import type { DependencyBead, DependencyLine, DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
+import { downstreamOf, pathOf } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
+import { INITIAL_DEP_VIEW_STATE, depViewReducer } from '../../src/views/dependencyViewState';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { StateBar } from './stateBar';
 import './depGraph.css';
@@ -44,6 +46,10 @@ function epicBoxesOf(epics: readonly EpicRow[], dependencies: DependencyView): E
     };
   });
 }
+
+/** The bead id without its `bw-` prefix (same rule as `graph.tsx`'s own `shortId`): the card is too small
+ * (BEAD_NODE_W x BEAD_NODE_H, dependencyLayout.ts) to keep the full id, and the title attribute has it. */
+const shortId = (id: string): string => id.replace(/^bw-/, '');
 
 function pathFor(points: readonly Pt[]): string {
   return points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
@@ -88,32 +94,63 @@ function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: (
   );
 }
 
+/** One small card (icon, short id, state word) at the beads level. Selecting it (bw-uczr.5) dims every bead
+ * and line off its path -- `dim` is decided by the caller, which knows the whole selection. */
+function BeadNodeView({ node, data, dim, selected, onSelect }: { node: Box; data: DependencyBead; dim: boolean; selected: boolean; onSelect: () => void }) {
+  const title = `${data.look.word}, ${data.id}, ${data.title}`;
+  const cls = ['dep-bead', selected ? 'selected' : '', dim ? 'dim' : ''].filter(Boolean).join(' ');
+  return (
+    <button
+      type="button"
+      class={cls}
+      style={{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w}px`, height: `${node.h}px` }}
+      title={title}
+      aria-label={title}
+      aria-pressed={selected}
+      {...contextProps(data.id, data.state as string, data.session, data.terminal === true, data.manualClaim === true)}
+      onClick={onSelect}
+    >
+      <span class={`codicon codicon-${data.look.icon}`} aria-hidden="true" />
+      <span class="bid">{shortId(data.id)}</span>
+      <span class="word">{data.look.word}</span>
+    </button>
+  );
+}
+
 /**
- * The Dependencies view's epics level (bw-uczr.4): one box per group with open or done work (an epic with
- * no children yet draws no box, `buildDependencyView`), each with its mini state bar, open/done counts and
- * longest open-blocker chain; lines between boxes carry the count of bead-level dependencies crossing that
- * pair (Other included). Clicking a box opens the beads level at that group (not built yet; bw-uczr.5).
+ * The Dependencies view: one box per group with open or done work at the epics level (bw-uczr.4), every open
+ * bead as a small card inside its own group's box at the beads level (bw-uczr.5). Both levels share one
+ * `DepGraph`: a button pair (always visible, `.dep-level-toggle`) and a Ctrl+wheel semantic zoom
+ * (`dependencyViewState.ts`'s `depViewReducer`, a pure reducer so the switch itself is unit-tested without
+ * rendering anything) both drive the same `level`/`scale` state, and a bead selection
+ * (`state.selected`) survives every transition between them, since none of the reducer's level-changing
+ * actions touch it. Selecting a bead (beads level only) dims every bead and line off its blocker/dependent
+ * path (`pathOf`/`downstreamOf`, the same transitive-closure helpers the all-epics graph's own selection
+ * spotlight uses, bw-uczr.5 exports them from dispatchGraphModel.ts rather than duplicating the walk).
  */
 export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependencies: DependencyView }) {
   const boxes = epicBoxesOf(epics, dependencies);
   const groups: LayoutGroup[] = boxes.map((b) => ({ id: b.id, title: b.title }));
-  const [layout, setLayout] = useState<EpicLayout<GroupLine> | 'loading' | 'error'>('loading');
-  const [level, setLevel] = useState<'epics' | 'beads'>('epics');
-  const [focused, setFocused] = useState<EpicBox | undefined>(undefined);
+  const boxAt = new Map(boxes.map((b): [string, EpicBox] => [b.id, b]));
+  const beadAt = new Map(dependencies.beads.map((b): [string, DependencyBead] => [b.id, b]));
+
+  const [epicLayout, setEpicLayout] = useState<EpicLayout<GroupLine> | 'loading' | 'error'>('loading');
+  const [beadsLayout, setBeadsLayout] = useState<BeadLayout<DependencyLine> | 'loading' | 'error' | undefined>(undefined);
+  const [state, dispatch] = useReducer(depViewReducer, INITIAL_DEP_VIEW_STATE);
 
   useEffect(() => {
     let cancelled = false;
-    setLayout('loading');
+    setEpicLayout('loading');
     loadDependencyLayout()
       .then((mod) => mod.layoutEpics(groups, dependencies.groupLines))
       .then((l) => {
         if (!cancelled) {
-          setLayout(l);
+          setEpicLayout(l);
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setLayout('error');
+          setEpicLayout('error');
         }
       });
     return () => {
@@ -122,48 +159,128 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dependencies]);
 
-  const openLevel = (box: EpicBox) => {
-    setFocused(box);
-    setLevel('beads');
+  // Loaded only once the beads level is actually reached (button or zoom threshold), and reloaded every
+  // time it is reached again: the complex-scenario-sized data this view carries makes re-running elk on
+  // every switch cheap, and it keeps this effect's own logic -- no cache to invalidate when `dependencies`
+  // changes under an already-open beads level -- simple enough to read at a glance.
+  useEffect(() => {
+    if (state.level !== 'beads') {
+      return;
+    }
+    let cancelled = false;
+    setBeadsLayout('loading');
+    const { groups: g, beads: b, edges: e } = beadLayoutInputs(dependencies);
+    loadDependencyLayout()
+      .then((mod) => mod.layoutBeads(g, b, e))
+      .then((l) => {
+        if (!cancelled) {
+          setBeadsLayout(l);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBeadsLayout('error');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.level, dependencies]);
+
+  // Ctrl+wheel (and a trackpad pinch, which arrives as one): a semantic zoom between the two levels, not a
+  // continuous visual scale (dependencyViewState.ts). A plain wheel is left to the page's own scroll.
+  const onWheel = (e: WheelEvent) => {
+    if (!(e.ctrlKey || e.metaKey)) {
+      return;
+    }
+    e.preventDefault();
+    dispatch({ type: 'wheel', deltaY: e.deltaY });
   };
 
-  if (level === 'beads') {
+  const onPathSet = new Set(pathOf(state.selected, beadAt));
+  const onDownstreamSet = new Set(downstreamOf(state.selected, beadAt));
+  const litBead = (id: string): boolean => state.selected === undefined || id === state.selected || onPathSet.has(id) || onDownstreamSet.has(id);
+
+  const levelToggle = (
+    <div class="dep-level-toggle" role="group" aria-label="Dependency view level">
+      <button type="button" class={state.level === 'epics' ? 'active' : ''} aria-pressed={state.level === 'epics'} onClick={() => dispatch({ type: 'switchLevel', level: 'epics' })}>
+        Epics
+      </button>
+      <button type="button" class={state.level === 'beads' ? 'active' : ''} aria-pressed={state.level === 'beads'} onClick={() => dispatch({ type: 'switchLevel', level: 'beads' })}>
+        Beads
+      </button>
+    </div>
+  );
+
+  if (state.level === 'beads') {
+    const focused = state.focusedGroup ? boxAt.get(state.focusedGroup) : undefined;
     return (
-      <div class="dep-graph">
+      <div class="dep-graph" onWheel={onWheel}>
         <div class="dep-level-head">
-          <button type="button" class="secondary" onClick={() => setLevel('epics')}>
-            <span class="codicon codicon-arrow-left" aria-hidden="true" /> Epics
-          </button>
-          <h3>{focused?.title}</h3>
+          {levelToggle}
+          {focused && <h3>{focused.title}</h3>}
         </div>
-        {/* Beads level (bw-uczr.5): drawing every bead inside its group's box, the level switch and the
-            Ctrl+wheel zoom threshold. Not built yet. */}
-        <p class="note">Beads level: not built yet.</p>
+        {beadsLayout === undefined || beadsLayout === 'loading' ? (
+          <p class="note">Laying out the beads…</p>
+        ) : beadsLayout === 'error' ? (
+          <p class="note">Could not load the dependency layout.</p>
+        ) : (
+          <div class="dep-canvas" style={{ width: `${beadsLayout.width}px`, height: `${beadsLayout.height}px` }}>
+            <svg class="dep-edges" width={beadsLayout.width} height={beadsLayout.height} aria-hidden="true">
+              {beadsLayout.edges.map((e) => {
+                const cross = beadAt.get(e.from)?.groupId !== beadAt.get(e.to)?.groupId;
+                const dim = !(litBead(e.from) && litBead(e.to));
+                const cls = ['dep-edge', cross ? 'cross' : '', dim ? 'dim' : ''].filter(Boolean).join(' ');
+                return <path key={`${e.from}>${e.to}`} class={cls} d={pathFor(e.points)} />;
+              })}
+            </svg>
+            {beadsLayout.groups.map((box) => {
+              const epicBox = boxAt.get(box.id);
+              const cls = ['dep-bead-group', epicBox?.other ? 'other' : ''].filter(Boolean).join(' ');
+              return (
+                <div key={box.id} class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}>
+                  <span class="dep-bead-group-title">{epicBox?.title ?? box.id}</span>
+                </div>
+              );
+            })}
+            {beadsLayout.nodes.map((node) => {
+              const data = beadAt.get(node.id);
+              return (
+                data && (
+                  <BeadNodeView key={node.id} node={node} data={data} dim={!litBead(node.id)} selected={state.selected === node.id} onSelect={() => dispatch({ type: 'select', id: node.id })} />
+                )
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   }
 
-  if (layout === 'loading') {
+  if (epicLayout === 'loading') {
     return (
-      <div class="dep-graph">
+      <div class="dep-graph" onWheel={onWheel}>
+        <div class="dep-level-head">{levelToggle}</div>
         <p class="note">Laying out the epics…</p>
       </div>
     );
   }
-  if (layout === 'error') {
+  if (epicLayout === 'error') {
     return (
-      <div class="dep-graph">
+      <div class="dep-graph" onWheel={onWheel}>
+        <div class="dep-level-head">{levelToggle}</div>
         <p class="note">Could not load the dependency layout.</p>
       </div>
     );
   }
 
-  const boxAt = new Map(boxes.map((b): [string, EpicBox] => [b.id, b]));
   return (
-    <div class="dep-graph">
-      <div class="dep-canvas" style={{ width: `${layout.width}px`, height: `${layout.height}px` }}>
-        <svg class="dep-edges" width={layout.width} height={layout.height} aria-hidden="true">
-          {layout.edges.map((e) => {
+    <div class="dep-graph" onWheel={onWheel}>
+      <div class="dep-level-head">{levelToggle}</div>
+      <div class="dep-canvas" style={{ width: `${epicLayout.width}px`, height: `${epicLayout.height}px` }}>
+        <svg class="dep-edges" width={epicLayout.width} height={epicLayout.height} aria-hidden="true">
+          {epicLayout.edges.map((e) => {
             const mid = midpoint(e.points);
             const end = e.points[e.points.length - 1];
             return (
@@ -177,9 +294,9 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
             );
           })}
         </svg>
-        {layout.groups.map((box) => {
+        {epicLayout.groups.map((box) => {
           const data = boxAt.get(box.id)!;
-          return <EpicBoxView key={box.id} box={box} data={data} onOpen={() => openLevel(data)} />;
+          return <EpicBoxView key={box.id} box={box} data={data} onOpen={() => dispatch({ type: 'openGroup', groupId: data.id })} />;
         })}
       </div>
     </div>

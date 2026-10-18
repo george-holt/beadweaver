@@ -28,7 +28,7 @@ export interface GraphEdge {
 }
 
 /** Everything that must finish before `id` can start, transitively; closed beads are not in `items`. A cycle never lists the bead itself. */
-function pathOf(id: string | undefined, items: ReadonlyMap<string, DispatchItem>): string[] {
+export function pathOf(id: string | undefined, items: ReadonlyMap<string, DispatchItem>): string[] {
   const start = id === undefined ? undefined : items.get(id);
   if (!start) {
     return [];
@@ -47,7 +47,7 @@ function pathOf(id: string | undefined, items: ReadonlyMap<string, DispatchItem>
 }
 
 /** Everything that transitively waits on `id`, directly or indirectly, among open beads. Reverse of {@link pathOf}. */
-function downstreamOf(id: string | undefined, items: ReadonlyMap<string, DispatchItem>): string[] {
+export function downstreamOf(id: string | undefined, items: ReadonlyMap<string, DispatchItem>): string[] {
   const start = id === undefined ? undefined : items.get(id);
   if (!start) {
     return [];

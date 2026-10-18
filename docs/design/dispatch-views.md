@@ -1149,9 +1149,30 @@ the Dependencies placeholder: one box per `dependencies.groups` entry (`DepGraph
 component), `N open · M done`, its longest open-blocker chain (`Math.max` of `DependencyBead.steps` over
 that group's own beads) and, only while its `you` state-bar segment is non-zero, a red border plus a
 `bell-dot` flag badge naming the count (icon and number, never colour alone). Other is dashed, never a
-state-bar colour. Clicking a box sets a local `level` state to `'beads'`; the beads level itself (drawing
-every bead inside its box, the level switch, the Ctrl+wheel zoom threshold) is bw-uczr.5's placeholder to
-fill in the same file.
+state-bar colour. Clicking a box sets a local `level` state to `'beads'`.
+
+**Built (bw-uczr.5): the beads level, and switching between the two.** The epics-level click, a visible
+`Epics | Beads` button pair (always drawn, either level) and a Ctrl+wheel semantic zoom now all drive one
+`depViewReducer` (`src/views/dependencyViewState.ts`, pure, no DOM): `{level, scale, selected, focusedGroup}`.
+A wheel tick with Ctrl/Cmd held adjusts `scale`; crossing `ZOOM_IN_THRESHOLD` (1.6) from epics or
+`ZOOM_OUT_THRESHOLD` (0.7) from beads flips `level` and resets `scale` to 1, so the next gesture starts fresh
+rather than already pinned at a threshold. None of the level-changing actions (`switchLevel`, `wheel`,
+`openGroup`) touch `selected`, which is the whole point -- a bead selected before a switch is still selected
+after it, by construction rather than by a test asserting the component happened not to drop it.
+
+At the beads level, `dependencyViewModel.ts`'s new `beadLayoutInputs(view)` turns a `DependencyView` into
+`layoutBeads`'s own input shape: one `{id, epic}` per open bead (already joined to its group) and every
+`view.lines` entry whose *both* ends are concrete open beads. That last filter matters: a whole-epic wait
+(a bead blocking directly on an open epic, not one of its beads) is still in `unmet`, so still in
+`view.lines` -- only `DispatchItem.epicWaits` flags which `unmet` entries are epic ids, not beads. Passing
+such an edge straight to `layoutBeads` makes ELK throw (`Referenced shape does not exist: <epic id>`), since
+the epic id names no node it ever lays out; `groupLines` already drops the same edges, for the same reason,
+aggregated instead of per-edge. Each bead draws as a small card (icon, short id, state word -- `cardLook`,
+the same look every other view uses); a line whose two beads sit in different groups is drawn darker and
+thicker (`.dep-edge.cross`), not just dashed, so the distinction survives without colour. Selecting a bead
+(`state.selected`) dims every bead and line off its blocker/dependent path -- `pathOf`/`downstreamOf`
+(`dispatchGraphModel.ts`, exported for this bead rather than re-walked here: the all-epics graph's own
+selection spotlight already does this transitive-closure walk over `DispatchItem.unmet`).
 
 `buildDependencyView` (`dependencyViewModel.ts`) gained two things used only here so far: `groups` now
 excludes an epic with zero open and zero done beads (`e.open + e.done > 0`; on the complex fixture this

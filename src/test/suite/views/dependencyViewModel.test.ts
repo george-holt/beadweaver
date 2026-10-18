@@ -1,7 +1,8 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
-import { OTHER_GROUP_ID, buildDependencyView } from '../../../views/dependencyViewModel';
+import { Box, Pt, layoutBeads } from '../../../views/dependencyLayout';
+import { OTHER_GROUP_ID, beadLayoutInputs, buildDependencyView } from '../../../views/dependencyViewModel';
 import { cardLook } from '../../../views/dispatchGraphModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -155,5 +156,84 @@ suite('dependency view model: epics level (bw-uczr.4)', () => {
     const { groupLines } = buildDependencyView(m);
     // Not { from: 'bw-e1', to: 'bw-e2', count: 1 }: no concrete bead of bw-e1 is the blocker, only the epic itself.
     assert.deepStrictEqual(groupLines, []);
+  });
+});
+
+/** Within 1px: ELK reports integer section points, dependencyLayout.ts rounds, and `w`/`h` are the fixed box size (same helper as dependencyLayout.test.ts's own, duplicated rather than imported across test files). */
+function onBox(p: Pt, box: Box): boolean {
+  return p.x >= box.x - 1 && p.x <= box.x + box.w + 1 && p.y >= box.y - 1 && p.y <= box.y + box.h + 1;
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+function assertNoOverlaps(boxes: Box[]) {
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      assert.ok(!overlaps(boxes[i], boxes[j]), `${boxes[i].id} and ${boxes[j].id} overlap`);
+    }
+  }
+}
+
+suite('dependency view model: beads level (bw-uczr.5)', () => {
+  test('beadLayoutInputs: every open bead appears exactly once, joined to its own group, with every concrete bead-to-bead line forwarded', () => {
+    const view = buildDependencyView(complexModel());
+    const { groups, beads, edges } = beadLayoutInputs(view);
+    assert.deepStrictEqual(groups, view.groups);
+    assert.strictEqual(beads.length, view.beads.length, 'one LayoutBead per open bead');
+    assert.strictEqual(new Set(beads.map((b) => b.id)).size, beads.length, 'no bead is listed twice');
+    const groupOf = new Map(view.beads.map((b) => [b.id, b.groupId]));
+    for (const b of beads) {
+      assert.strictEqual(b.epic, groupOf.get(b.id), `${b.id} is joined to its own view-model group`);
+    }
+    const beadIds = new Set(beads.map((b) => b.id));
+    assert.ok(view.lines.length > 0, 'premise: the complex fixture has dependency lines');
+    assert.deepStrictEqual(edges, view.lines.filter((l) => beadIds.has(l.from) && beadIds.has(l.to)));
+  });
+
+  test('beadLayoutInputs: a whole-epic wait is dropped, since its blocker is an epic id layoutBeads never lays out as a node', () => {
+    const issues = [
+      bead('bw-e1', { issueType: 'epic' }),
+      bead('bw-e2', { issueType: 'epic' }),
+      bead('bw-r1', { parent: 'bw-e1' }),
+      // bw-x1 blocks directly on the epic bw-e1, not on any one of its beads.
+      bead('bw-x1', { parent: 'bw-e2', dependencies: blocks('bw-e1') }),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: new Set<string>(), now: NOW }, PREFS);
+    assert.ok(m.items.find((i) => i.id === 'bw-x1')!.epicWaits.includes('bw-e1'), 'premise: bw-x1 has a whole-epic wait on bw-e1');
+    const view = buildDependencyView(m);
+    assert.ok(view.lines.some((l) => l.from === 'bw-e1' && l.to === 'bw-x1'), 'premise: the whole-epic wait is still in view.lines (it is only groupLines that drops it)');
+    const { edges } = beadLayoutInputs(view);
+    assert.ok(!edges.some((l) => l.from === 'bw-e1'), 'bw-e1 is an epic id, not a bead layoutBeads lays out: the edge naming it as a blocker is dropped');
+  });
+
+  test('every open bead lands inside its own group box, and every line lands on its two bead boxes, on the complex fixture', async () => {
+    const view = buildDependencyView(complexModel());
+    const { groups, beads, edges } = beadLayoutInputs(view);
+    assert.ok(beads.length > 0 && edges.length > 0, 'premise: the complex fixture has open beads and dependency lines');
+
+    const layout = await layoutBeads(groups, beads, edges);
+    const groupBox = new Map(layout.groups.map((b) => [b.id, b]));
+    const nodeAt = new Map(layout.nodes.map((n) => [n.id, n]));
+    assert.strictEqual(layout.nodes.length, beads.length, 'every open bead got a node, exactly once');
+
+    for (const b of beads) {
+      const node = nodeAt.get(b.id)!;
+      const box = groupBox.get(b.epic)!;
+      assert.ok(node.x >= box.x && node.x + node.w <= box.x + box.w, `${b.id} sits outside ${b.epic}'s box on x`);
+      assert.ok(node.y >= box.y && node.y + node.h <= box.y + box.h, `${b.id} sits outside ${b.epic}'s box on y`);
+    }
+
+    let onTarget = 0;
+    for (const e of layout.edges) {
+      const [from, to] = [nodeAt.get(e.from)!, nodeAt.get(e.to)!];
+      if (onBox(e.points[0], from) && onBox(e.points[e.points.length - 1], to)) {
+        onTarget++;
+      }
+    }
+    assert.strictEqual(onTarget, layout.edges.length, `expected every line to land on its two bead boxes, got ${onTarget}/${layout.edges.length}`);
+    assertNoOverlaps(layout.nodes);
+    assertNoOverlaps(layout.groups);
   });
 });

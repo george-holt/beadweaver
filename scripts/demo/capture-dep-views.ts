@@ -17,8 +17,10 @@ import { VSBrowser, Workbench, WebView, By, InputBox, until } from 'vscode-exten
 
 const OUT = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'screenshots') : path.resolve(__dirname, '../../docs/demos/dep-views/screenshots');
 const VIEW = process.env.BW_DEP_VIEW ?? 'dependencies';
-// Accepted now, for the views that add them (bw-uczr.5's level, bw-uczr.7's bead); unused by a placeholder.
+// Accepted now, for the views that add them (bw-uczr.7's bead, bw-uczr.9's minimap); unused by a placeholder.
 const BEAD = process.env.BW_DEP_BEAD;
+/** The Dependencies view's own level (bw-uczr.5): 'epics' (the default) or 'beads'. */
+const LEVEL = process.env.BW_DEP_LEVEL;
 // Focus only (bw-uczr.9): clicks the mini-map's own Map/List toggle before the screenshot.
 const MINIMAP = process.env.BW_DEP_MINIMAP;
 const SETTLE = 1000;
@@ -72,6 +74,12 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     await tab.click();
   }
 
+  /** The Dependencies view's own Epics|Beads toggle (bw-uczr.5), beside its level head. */
+  async function clickLevel(label: 'Epics' | 'Beads'): Promise<void> {
+    const level = await driver().wait(until.elementLocated(By.xpath(`.//div[contains(@class,'dep-level-toggle')]//button[normalize-space(text())='${label}']`)), 20_000);
+    await level.click();
+  }
+
   async function openView(): Promise<void> {
     view = new WebView();
     await view.switchToFrame(20_000);
@@ -93,6 +101,10 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     }
     await clickToggle(VIEW_LABEL[VIEW] ?? 'Graph');
     await sleep(SETTLE);
+    if (VIEW === 'dependencies' && LEVEL === 'beads') {
+      await clickLevel('Beads');
+      await sleep(LONG_SETTLE);
+    }
     if (BEAD) {
       await clickBeadRow(BEAD);
       await sleep(SETTLE);

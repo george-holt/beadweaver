@@ -90,3 +90,21 @@ export function buildDependencyView(model: DispatchModel): DependencyView {
 
   return { beads, groups, lines, groupLines };
 }
+
+/** The beads level's layout inputs (bw-uczr.5), shaped for `dependencyLayout.ts`'s `layoutBeads`: every
+ * group, one `{id, epic}` per open bead (already joined to its group by `buildDependencyView`), and every
+ * bead-to-bead dependency line as an edge. A whole-epic wait (a bead blocking directly on another open
+ * epic, not one of its beads, `DispatchItem.epicWaits`) is still in `unmet`, so still in `view.lines` --
+ * its `from` is an epic id, not a node `layoutBeads` ever lays out, and ELK rejects an edge naming a shape
+ * that does not exist. Dropped here the same way `groupLines` drops it (both ends must be concrete open
+ * beads), just checked per edge instead of aggregated. Plain duck-typed return (no import from
+ * `dependencyLayout.ts`): this module is read by the extension host building the posted view, and that file
+ * is a webview-only chunk carrying elkjs (bw-uczr.2). */
+export function beadLayoutInputs(view: DependencyView): { groups: DependencyGroup[]; beads: { id: string; epic: string }[]; edges: DependencyLine[] } {
+  const beadIds = new Set(view.beads.map((b) => b.id));
+  return {
+    groups: view.groups,
+    beads: view.beads.map((b) => ({ id: b.id, epic: b.groupId })),
+    edges: view.lines.filter((l) => beadIds.has(l.from) && beadIds.has(l.to)),
+  };
+}

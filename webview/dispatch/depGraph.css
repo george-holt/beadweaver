@@ -137,3 +137,112 @@
 .dep-level-head h3 {
   margin: 0;
 }
+
+/* Level switch (bw-uczr.5): a button pair, always visible at either level; the active one is marked by
+   aria-pressed and a filled background, never by colour alone. */
+
+.dep-level-toggle {
+  display: flex;
+  flex: none;
+  border: 1px solid var(--bd2);
+  border-radius: var(--r-card);
+  overflow: hidden;
+}
+
+.dep-level-toggle button {
+  padding: 3px 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dep-level-toggle button + button {
+  border-left: 1px solid var(--bd2);
+}
+
+.dep-level-toggle button.active {
+  background: var(--button);
+  color: var(--vscode-button-foreground);
+  font-weight: var(--fw-semibold);
+}
+
+/* Beads level (bw-uczr.5): a group box drawn behind its beads (no header controls, unlike the epics-level
+   box), each bead a small card (icon, id, state word). Selecting a bead dims everything off its path;
+   colour is never the only signal for either cross-group lines (also dashed-free but thicker) or dimming
+   (also an opacity drop, matching the all-epics graph's own .dim rule). */
+
+.dep-bead-group {
+  position: absolute;
+  border: 1px dashed var(--bd2);
+  border-radius: var(--r-card);
+}
+
+.dep-bead-group.other {
+  border-style: dotted;
+}
+
+.dep-bead-group-title {
+  position: absolute;
+  top: -18px;
+  left: 2px;
+  overflow: hidden;
+  max-width: calc(100% - 4px);
+  color: var(--mut);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dep-bead {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dep-bead .codicon {
+  flex: none;
+  font-size: 12px;
+}
+
+.dep-bead .bid {
+  flex: none;
+  font-weight: var(--fw-semibold);
+}
+
+.dep-bead .word {
+  overflow: hidden;
+  color: var(--mut);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dep-bead.selected {
+  outline: 2px solid var(--button);
+  outline-offset: 1px;
+}
+
+.dep-bead.dim {
+  opacity: 0.25;
+}
+
+.dep-edge.cross {
+  stroke: var(--fg);
+  stroke-width: 2px;
+}
+
+.dep-edge.dim {
+  opacity: 0.2;
+}
