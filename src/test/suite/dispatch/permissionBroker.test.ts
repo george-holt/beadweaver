@@ -223,10 +223,16 @@ suite('interaction shape (bw-smgt.3)', () => {
     });
   });
 
+  // Each round-trip test below opens a real OS pipe and uses its own session id, not the shared SESSION
+  // constant above: dispose() closes the previous server without awaiting the OS actually releasing the
+  // pipe name, so reusing one pipe name across sequential tests race a stale server for the next connection
+  // and the new broker's `until(... 'the ask')` times out (bw-ctkn.4 verify, 2026-10-18).
+
   test('an approval answer round-trips to the session: Allow sends the original input back unchanged', async () => {
+    const session = randomUUID();
     const broker = new PermissionBroker(pipeFor);
-    await broker.listen('bw-a', SESSION);
-    const answered = ask(SESSION, { tool_name: 'Bash', input: { command: 'npm test' }, tool_use_id: 't1' });
+    await broker.listen('bw-a', session);
+    const answered = ask(session, { tool_name: 'Bash', input: { command: 'npm test' }, tool_use_id: 't1' });
     await until(() => broker.pending().length === 1, 'the ask');
     const decision = fromInteractionResponse(broker.pending()[0], { action: 'Allow' });
     assert.strictEqual(broker.answer('bw-a', 't1', decision), true);
@@ -235,9 +241,10 @@ suite('interaction shape (bw-smgt.3)', () => {
   });
 
   test('a question answer round-trips to the session: the chosen option becomes the question\'s answer', async () => {
+    const session = randomUUID();
     const broker = new PermissionBroker(pipeFor);
-    await broker.listen('bw-q', SESSION);
-    const answered = ask(SESSION, { tool_name: 'AskUserQuestion', input: QUESTION_INPUT, tool_use_id: 't2' });
+    await broker.listen('bw-q', session);
+    const answered = ask(session, { tool_name: 'AskUserQuestion', input: QUESTION_INPUT, tool_use_id: 't2' });
     await until(() => broker.pending().length === 1, 'the ask');
     const decision = fromInteractionResponse(broker.pending()[0], { action: 'B' });
     assert.strictEqual(broker.answer('bw-q', 't2', decision), true);
@@ -246,9 +253,10 @@ suite('interaction shape (bw-smgt.3)', () => {
   });
 
   test('a Deny answer round-trips as a denial naming the ask, for either kind', async () => {
+    const session = randomUUID();
     const broker = new PermissionBroker(pipeFor);
-    await broker.listen('bw-a', SESSION);
-    const answered = ask(SESSION, { tool_name: 'Bash', input: { command: 'npm test' }, tool_use_id: 't1' });
+    await broker.listen('bw-a', session);
+    const answered = ask(session, { tool_name: 'Bash', input: { command: 'npm test' }, tool_use_id: 't1' });
     await until(() => broker.pending().length === 1, 'the ask');
     broker.answer('bw-a', 't1', fromInteractionResponse(broker.pending()[0], { action: 'Deny' }));
     const d = (await answered) as AskDecision;
