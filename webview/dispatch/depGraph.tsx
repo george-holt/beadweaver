@@ -1,5 +1,7 @@
 import { useEffect, useReducer, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
+import { foldChains } from '../../src/views/chainFold';
+import type { FoldedChain } from '../../src/views/chainFold';
 import type { BeadLayout, Box, EpicLayout, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
 import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyViewModel';
 import type { DependencyBead, DependencyLine, DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
@@ -117,6 +119,22 @@ function BeadNodeView({ node, data, dim, selected, onSelect }: { node: Box; data
   );
 }
 
+/** A folded run of 4+ beads (bw-uczr.6): "N steps · a -> b", opening the chain back into its own member
+ * beads on click. Dashed, like the Other box, so a glance at the border -- not just the text -- already
+ * says "this hides something"; the full span is also the title/aria-label, since the card is too small to
+ * spell it out in full. */
+function ChainNodeView({ node, data, onExpand }: { node: Box; data: FoldedChain; onExpand: () => void }) {
+  const span = `${shortId(data.from)} → ${shortId(data.to)}`;
+  const title = `${data.steps} steps · ${span} (opens on click)`;
+  return (
+    <button type="button" class="dep-bead dep-chain" style={{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w}px`, height: `${node.h}px` }} title={title} aria-label={title} onClick={onExpand}>
+      <span class="codicon codicon-list-ordered" aria-hidden="true" />
+      <span class="bid">{data.steps} steps</span>
+      <span class="word">{span}</span>
+    </button>
+  );
+}
+
 /**
  * The Dependencies view: one box per group with open or done work at the epics level (bw-uczr.4), every open
  * bead as a small card inside its own group's box at the beads level (bw-uczr.5). Both levels share one
@@ -136,6 +154,9 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
 
   const [epicLayout, setEpicLayout] = useState<EpicLayout<GroupLine> | 'loading' | 'error'>('loading');
   const [beadsLayout, setBeadsLayout] = useState<BeadLayout<DependencyLine> | 'loading' | 'error' | undefined>(undefined);
+  const [chains, setChains] = useState<FoldedChain[]>([]);
+  // Chain ids (chainFold.ts) the human has clicked open, back to their own member beads.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [state, dispatch] = useReducer(depViewReducer, INITIAL_DEP_VIEW_STATE);
 
   useEffect(() => {
@@ -170,8 +191,12 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     let cancelled = false;
     setBeadsLayout('loading');
     const { groups: g, beads: b, edges: e } = beadLayoutInputs(dependencies);
+    // Fold long one-blocker-one-dependent runs before layout (bw-uczr.6): a selected bead or one that
+    // needs you never folds away, since either is exactly the bead a person is there to look at.
+    const folded = foldChains(b, e, { neverFold: (id) => id === state.selected || beadAt.get(id)?.group === 'you', expanded });
+    setChains(folded.chains);
     loadDependencyLayout()
-      .then((mod) => mod.layoutBeads(g, b, e))
+      .then((mod) => mod.layoutBeads(g, folded.beads, folded.edges))
       .then((l) => {
         if (!cancelled) {
           setBeadsLayout(l);
@@ -186,7 +211,7 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.level, dependencies]);
+  }, [state.level, state.selected, dependencies, expanded]);
 
   // Ctrl+wheel (and a trackpad pinch, which arrives as one): a semantic zoom between the two levels, not a
   // continuous visual scale (dependencyViewState.ts). A plain wheel is left to the page's own scroll.
@@ -215,6 +240,8 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
 
   if (state.level === 'beads') {
     const focused = state.focusedGroup ? boxAt.get(state.focusedGroup) : undefined;
+    const chainAt = new Map(chains.map((c): [string, FoldedChain] => [c.id, c]));
+    const groupIdOf = (id: string): string | undefined => beadAt.get(id)?.groupId ?? chainAt.get(id)?.epic;
     return (
       <div class="dep-graph" onWheel={onWheel}>
         <div class="dep-level-head">
@@ -229,7 +256,7 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
           <div class="dep-canvas" style={{ width: `${beadsLayout.width}px`, height: `${beadsLayout.height}px` }}>
             <svg class="dep-edges" width={beadsLayout.width} height={beadsLayout.height} aria-hidden="true">
               {beadsLayout.edges.map((e) => {
-                const cross = beadAt.get(e.from)?.groupId !== beadAt.get(e.to)?.groupId;
+                const cross = groupIdOf(e.from) !== groupIdOf(e.to);
                 const dim = !(litBead(e.from) && litBead(e.to));
                 const cls = ['dep-edge', cross ? 'cross' : '', dim ? 'dim' : ''].filter(Boolean).join(' ');
                 return <path key={`${e.from}>${e.to}`} class={cls} d={pathFor(e.points)} />;
@@ -245,6 +272,10 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
               );
             })}
             {beadsLayout.nodes.map((node) => {
+              const chain = chainAt.get(node.id);
+              if (chain) {
+                return <ChainNodeView key={node.id} node={node} data={chain} onExpand={() => setExpanded(new Set([...expanded, chain.id]))} />;
+              }
               const data = beadAt.get(node.id);
               return (
                 data && (

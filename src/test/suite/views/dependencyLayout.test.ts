@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { foldChains } from '../../../views/chainFold';
 import { Box, LayoutGroup, Pt, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
 
 // Compiled to out/test/suite/views; the repo root is 4 levels up (as mergeGatePlugin.test.ts's require of
@@ -148,6 +149,25 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
     const layout = await layoutBeads(groups, beads, edges);
     const ownedIds = new Set(beads.map((b) => b.epic));
     for (const g of groups) assert.strictEqual(layout.groups.some((b) => b.id === g.id), ownedIds.has(g.id));
+  });
+
+  // bw-uczr.6: folding the Release ladder's 18-step run (chainFold.ts) before handing the beads level
+  // to layoutBeads. Without it this fixture is ~5,000px wide (the bead's own premise, confirmed here);
+  // folding the ladder down to its one synthetic node cuts that to ~2,400px. The remaining width is the
+  // eng -> i18n -> cli -> doc -> rel epic chain's own branching layout (none of those epics has a
+  // 4-or-more straight run of its own to fold), not anything chainFold can shrink further -- AC2 was
+  // lowered from under 2,000px to under 2,500px for exactly this reason (2026-10-18, George: "Folding
+  // gives 4,996 -> 2,398px; the rest is four epics that fan out and merge back, which are real
+  // dependencies and can't be folded. Rejected: tightening ELK spacing (makes every graph denser) and
+  // reshaping the seed fixture (helps the test, not users)."); see the bead's own notes.
+  test('layoutBeads: folding the Release ladder brings the complex scenario under 2,500px', async () => {
+    const { groups, beads, edges } = scenario();
+    const unfolded = await layoutBeads(groups, beads, edges);
+    assert.ok(unfolded.width > 4500, `premise: unfolded is ~5,000px wide, got ${unfolded.width}`);
+
+    const folded = foldChains(beads, edges, { neverFold: () => false });
+    const layout = await layoutBeads(groups, folded.beads, folded.edges);
+    assert.ok(layout.width < 2500, `folded width ${layout.width} is not under 2,500px`);
   });
 });
 

@@ -1202,6 +1202,47 @@ property* (`scriptElement.nonce`) keeps the value for the life of that element, 
 inserted, nonce-authenticated script is for. The captured script element and its chunk-loading promise are
 cached at module scope, so a second open of the view does not re-fetch or re-append the `<script>`.
 
+**Built (bw-uczr.6): folding a long chain at the beads level.** New `src/views/chainFold.ts`, pure:
+`foldChains(beads, edges, {neverFold, expanded?})` collapses a maximal run of 4 or more beads, within
+one epic, into one synthetic node (`id: "chain:<first>..<last>"`, drawn as "N steps · a → b",
+`depGraph.tsx`'s new `ChainNodeView`) instead of N boxes wide. A bead is foldable when it has *at
+most* one open blocker and *at most* one open dependent *within its own epic* and is not flagged
+`neverFold` — zero on either side is a chain's own open end (the Release ladder's `rel07` has no open
+blocker, `rel24` nothing waiting on it, and the whole 18-step ladder still folds end to end as one
+node); a true branch (two or more same-epic blockers or dependents) or a `neverFold` id is what
+actually bounds a run, splitting it exactly there. A whole-epic wait or a cross-epic line (`rel12`
+also waiting on `i18n7`, `rel13` on `doc6`, `rel18` on `eng7`) does not stop a bead joining a run —
+it is excluded only from the *same-epic* degree count that decides foldability, then carried along
+unchanged as its own line into the collapsed node once the fold actually happens, same as any other
+edge (`foldChains`'s generic edge-rewrite: an edge whose endpoint fell inside a collapsed chain is
+repointed at the chain's id; an edge with both endpoints inside the same chain is dropped as
+internal). `depGraph.tsx` runs this in its beads-level effect before handing the result to
+`layoutBeads` (bw-uczr.2), with `neverFold: id => id === state.selected || beadAt.get(id)?.group ===
+'you'` — a selected bead or one that needs you is exactly the bead a person is there to look at, so
+it never disappears into a box — and a new local `expanded` set (chain ids clicked open, back to
+their own member beads and edges) in the effect's own dependency list, so expanding or selecting
+triggers a fresh ELK layout with the right node set. `chains` (the fold result's own list, whether
+expanded or still collapsed) is kept in component state for `ChainNodeView` to read a collapsed
+chain's label and for edge `cross`/dim classification to resolve a chain id's group the same way a
+real bead's `groupId` would. Unfolding (expanding every chain `foldChains` found back into its own
+members) returns the exact original beads and edges — tested directly on `chainFold.ts` rather than
+through the component (`src/test/suite/views/chainFold.test.ts`, `BW_TEST_GREP="chainFold"`).
+
+**AC2's "<2,000px" target was lowered to "<2,500px" (2026-10-18, George) — the remaining width is not
+a chain.** Unfolded, the complex bw-demo fixture's beads level is ~4,996px wide (the bead's own "about
+5,000px" premise, confirmed in `dependencyLayout.test.ts`); folding the Release ladder down to its one
+synthetic node cuts that to ~2,398px. The rest is the `eng` → `i18n` → `cli` → `doc` → `rel` epic
+chain's own forced ordering (`i18n3` waits on `eng4`, `cli3` on `i18n1`, `doc3` on `cli5`, `rel13` on
+`doc6` — real `blocks` edges, not an artifact of this bead) — each of those four epics is a
+*branching* DAG (fan-out/fan-in), not a straight run, so `chainFold` correctly finds nothing to
+collapse in any of them; their own widths (610/764/302/306px) sum with the folded `rel` box and the
+between-group spacing to ~2,398px regardless of how aggressively `rel` itself folds, down to and
+including a single zero-width synthetic node. Two fixes were considered and rejected for this bead:
+tightening `dependencyLayout.ts`'s own spacing constants (makes every graph denser, not just this
+fixture) and reshaping `seed-bw-demo-complex.js` (would help this one test pass rather than any actual
+user). The committed test (`dependencyLayout.test.ts`, `BW_TEST_GREP="dependencyLayout"`) asserts the
+lowered, now-met bound directly.
+
 **Built (bw-uczr.7): the Focus view (option D).** New `src/views/focusModel.ts`, pure: `buildFocusView(model,
 centerId, hops)` walks `unmet` outward from the centre bead, hop by hop, for `waits` (what it is blocked
 on) and the inverse (built locally from every item's own `unmet`, the same edges `dependencyViewModel.ts`'s

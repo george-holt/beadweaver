@@ -68,6 +68,34 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     }
   }
 
+  // Finds .dep-canvas's nearest ancestor that actually scrolls (computed overflow-x: auto/scroll --
+  // .dep-canvas and .dep-graph both report a wider scrollWidth than clientWidth too, since they size to
+  // their absolutely-positioned content without clipping it; the real scroll container is further up,
+  // ".page-scroll") and sets its scrollLeft, in-page (no Selenium scrollIntoView, which also moves the
+  // vertical scroll and can carry a sticky header out from under its own xpath-computed click point on
+  // a later call).
+  const SCROLL_CANVAS = `
+    const canvas = document.querySelector('.dep-canvas');
+    if (!canvas) return;
+    let el = canvas.parentElement;
+    while (el && !['auto', 'scroll'].includes(getComputedStyle(el).overflowX)) el = el.parentElement;
+    if (el) el.scrollLeft = arguments[0] === 'end' ? el.scrollWidth : 0;
+  `;
+
+  /** The Dependencies view's beads level draws every group left to right in dependency order, at
+   * whatever total width that comes to (`depGraph.tsx`'s own comment), and opens scrolled to the left
+   * edge. Scrolled fully right so the screenshot actually shows the last group -- on the complex
+   * bw-demo fixture, the Release ladder (bw-uczr.6's own folded chain). */
+  async function scrollCanvasToEnd(): Promise<void> {
+    await driver().executeScript(SCROLL_CANVAS, 'end');
+  }
+
+  /** Undoes `scrollCanvasToEnd` -- a theme change reopens the same webview rather than reloading it, so
+   * a scroll position from a prior `openView()` can otherwise persist into the next one. */
+  async function scrollCanvasToStart(): Promise<void> {
+    await driver().executeScript(SCROLL_CANVAS, 'start');
+  }
+
   /** The mini-map's own Map/List toggle (bw-uczr.9), beside the Focus board. */
   async function clickMinimapMode(label: 'Map' | 'List'): Promise<void> {
     const tab = await driver().wait(until.elementLocated(By.xpath(`.//div[@class='minimap-toggle']//button[normalize-space(text())='${label}']`)), 20_000);
@@ -83,6 +111,7 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
   async function openView(): Promise<void> {
     view = new WebView();
     await view.switchToFrame(20_000);
+    await scrollCanvasToStart();
     if (VIEW === 'focus' && BEAD) {
       // Focus (bw-uczr.7) draws nothing until a bead is already the shared selection (bw-uczr.3) --
       // there is no row to click in an empty Focus view. Pick BEAD from Beads first, which does list
@@ -104,6 +133,8 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     if (VIEW === 'dependencies' && LEVEL === 'beads') {
       await clickLevel('Beads');
       await sleep(LONG_SETTLE);
+      await scrollCanvasToEnd();
+      await sleep(SETTLE);
     }
     if (BEAD) {
       await clickBeadRow(BEAD);
