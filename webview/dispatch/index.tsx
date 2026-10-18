@@ -4,6 +4,7 @@ import type { Group } from '../../src/dispatch/model/dispatch';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { CENTRE_VIEWS, Centre, opensFocusOnEnter, restoreCentre } from '../../src/views/centreView';
+import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';
 import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicColumnWidth } from '../../src/views/epicColumn';
 import { BeadList, EpicMap, EpicPicker, HeaderLockup, LedgerRow } from './components';
 import { DepGraph } from './depGraph';
@@ -65,6 +66,12 @@ function App() {
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), centre: next }));
   };
   const [tab, setTab] = useState<'dispatch' | 'map'>('dispatch');
+  // The Focus mini-map's own Map/List toggle (bw-uczr.9), saved beside the centre choice.
+  const [minimapMode, setMinimapMode] = useState<MinimapMode>(() => restoreMinimapMode((vscode.getState() as { minimapMode?: unknown } | undefined)?.minimapMode));
+  const chooseMinimapMode = (next: MinimapMode) => {
+    setMinimapMode(next);
+    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), minimapMode: next }));
+  };
   const [filter, setFilter] = useState<EpicFilter>('all');
   // The epic column's splitter width (bw-reme.2): default 400px, clamped so the epic rows stay usable and the
   // centre keeps its minimum. Saved beside the centre choice; a window-reload restore is bw-1wr.12's job.
@@ -319,7 +326,7 @@ function App() {
           ) : centre === 'focus' ? (
             <>
             {views}
-            <FocusPane view={view.focus} onSelect={select} />
+            <FocusPane view={view.focus} dependencies={view.dependencies} minimap={view.minimap} minimapMode={minimapMode} onMinimapModeChange={chooseMinimapMode} onSelect={select} />
             </>
           ) : (
             // All five centre views are built; nothing reaches this fallback.

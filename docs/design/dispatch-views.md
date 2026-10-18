@@ -1112,7 +1112,7 @@ views without an edit here. `npm run demo:dep-views -- --view <v> [--level epics
 the extest script it drives, light and dark PNGs to `docs/demos/dep-views/screenshots/`) establishes the
 CLI and output shape later view beads' `[review]` criteria point at; `--level`/`--bead`/`--minimap` are
 accepted now and read by env var (`BW_DEP_LEVEL`/`BW_DEP_BEAD`/`BW_DEP_MINIMAP`) but have no visible effect
-on a placeholder view.
+on a placeholder view. `--minimap` is wired for Focus once its own mini-map lands (bw-uczr.9, below).
 
 **Built (bw-uczr.10): the matrix (dependency-graph.md option E).** New pure `src/views/matrixModel.ts`,
 `buildMatrixView(dependencies: DependencyView): MatrixView`, built from the shared slice (above) rather
@@ -1203,6 +1203,38 @@ page-local trail (`pushFocusTrail`) so Backspace returns to it (`popFocusTrail`)
 across the board without recentring (`moveFocusHighlight`, a small left-to-right/top-to-bottom grid over the
 view's own columns); Enter recentres on whatever is highlighted. All four — the walk, the cap, and both
 keyboard functions — are pure and unit-tested without a host or a DOM.
+
+**Built (bw-uczr.9): the Focus mini-map, Map and List.** New pure `src/views/minimapModel.ts`:
+`classifyMinimap(dependencies, centerId)` partitions every bead the shared slice (bw-uczr.3's
+`DependencyView`) carries into exactly one of `focus` (the centre) / `upstream` (every bead reachable
+by walking blockers, unbounded — unlike Focus's own hop-capped `walkWaits`, the mini-map is a map of
+the whole model) / `downstream` (the same walk over dependents) / `other` (everything else); a bead on
+both sides of a cycle lands in `upstream`, keeping the four classes a strict partition. `MINIMAP_SHAPES`
+gives each class a shape token plus the List mode's own marker glyph (◀ upstream, ▶ downstream, ●
+focus; `other` carries none — unmarked is the fourth state, not a fifth glyph never asked for) — colour
+never the only signal (§5): upstream reuses the lanes graph's own "on-path" yellow, downstream its
+"on-downstream" purple (`--downstream`), and each class also draws its own geometry (circle, the two
+CSS-border triangles, square). `buildMinimapView` groups the classified beads by epic (Other last, same
+order as `dependencies.groups`) for the List mode; `DispatchView` gains `minimap: MinimapView`
+(`buildMinimapView(dependencies, selectedId)`, `dispatchPanelModel.ts`) — classification is host-derived
+like Focus/Matrix, so the page never disagrees with them about which bead is which. The Map mode's own
+geometry stays a webview concern, the same as `depGraph.tsx`'s own epics-level canvas: `layoutBeads`
+(`dependencyLayout.ts`, already built by bw-uczr.2 for the Dependencies view's still-unbuilt beads level,
+bw-uczr.5) lays out one small node per bead inside its epic's box, with the real cross-group edges,
+loaded lazily through the same elkjs chunk both views now share
+(`webview/dispatch/dependencyLayoutLoader.ts`, factored out of `depGraph.tsx` so the chunk is fetched and
+cached once no matter which view opens first). `webview/dispatch/minimap.tsx`/`minimap.css` draw this at
+a small fixed size (`MAP_W`×`MAP_H`) scaled down by a CSS transform, so the Map mode reads as a miniature
+of the epics-level view rather than a second full-size graph; the List mode is a plain grouped list of
+`.row` cards. `FocusPane` (`focus.tsx`) mounts `<MiniMap>` beside the existing board (`.focus-layout`,
+dropping to a stacked column under the board's own 760px breakpoint); clicking a mark or a row recentres
+Focus on it through the same shared-selection channel a neighbour column already uses. The Map/List
+choice (`MinimapMode`, `restoreMinimapMode`) is page state `index.tsx` persists via `vscode.setState`
+beside the centre and epic-column-width choices, not the mini-map component's own, so switching away from
+Focus and back does not reset it. `scripts/demo/capture-dep-views.ts` reads `BW_DEP_MINIMAP` for the
+Focus view only (`--minimap map|list`, needs `--bead` too — the mini-map, like Focus itself, draws
+nothing without a centre) and clicks the mini-map's own toggle before the shot; the output filename gets
+a `-map`/`-list` segment so the two runs' screenshots do not overwrite each other.
 
 ## 10. Seams (contracts at layer 1)
 

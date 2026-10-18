@@ -8,7 +8,8 @@
  *
  * Run via: npm run demo:dep-views -- --view <graph|dependencies|focus|matrix|beads> [--level epics|beads] [--bead <id>] [--minimap map|list]
  * (scripts/demo/run-dep-views-demo.js parses the CLI and seeds the complex bw-demo scenario.)
- * Writes docs/demos/dep-views/screenshots/<view>-<light|dark>.png
+ * Writes docs/demos/dep-views/screenshots/<view>-<light|dark>.png, or <view>-<minimap>-<light|dark>.png
+ * when `--minimap` is given (bw-uczr.9), so a map run and a list run never overwrite each other.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -16,8 +17,10 @@ import { VSBrowser, Workbench, WebView, By, InputBox, until } from 'vscode-exten
 
 const OUT = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'screenshots') : path.resolve(__dirname, '../../docs/demos/dep-views/screenshots');
 const VIEW = process.env.BW_DEP_VIEW ?? 'dependencies';
-// Accepted now, for the views that add them (bw-uczr.5's level, bw-uczr.7's bead, bw-uczr.9's minimap); unused by a placeholder.
+// Accepted now, for the views that add them (bw-uczr.5's level, bw-uczr.7's bead); unused by a placeholder.
 const BEAD = process.env.BW_DEP_BEAD;
+// Focus only (bw-uczr.9): clicks the mini-map's own Map/List toggle before the screenshot.
+const MINIMAP = process.env.BW_DEP_MINIMAP;
 const SETTLE = 1000;
 const LONG_SETTLE = 3500;
 
@@ -46,8 +49,9 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
   async function shot(themeKey: string): Promise<void> {
     await sleep(500);
     const img = await driver().takeScreenshot();
-    fs.writeFileSync(path.join(OUT, `${VIEW}-${themeKey}.png`), Buffer.from(img, 'base64'));
-    console.log(`  Captured: ${VIEW}-${themeKey}.png`);
+    const name = VIEW === 'focus' && MINIMAP ? `${VIEW}-${MINIMAP}-${themeKey}.png` : `${VIEW}-${themeKey}.png`;
+    fs.writeFileSync(path.join(OUT, name), Buffer.from(img, 'base64'));
+    console.log(`  Captured: ${name}`);
   }
 
   async function clickToggle(label: string): Promise<void> {
@@ -60,6 +64,12 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     if (rows.length > 0) {
       await rows[0].click();
     }
+  }
+
+  /** The mini-map's own Map/List toggle (bw-uczr.9), beside the Focus board. */
+  async function clickMinimapMode(label: 'Map' | 'List'): Promise<void> {
+    const tab = await driver().wait(until.elementLocated(By.xpath(`.//div[@class='minimap-toggle']//button[normalize-space(text())='${label}']`)), 20_000);
+    await tab.click();
   }
 
   async function openView(): Promise<void> {
@@ -75,6 +85,10 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
       await sleep(SETTLE);
       await clickToggle('Focus');
       await sleep(SETTLE);
+      if (MINIMAP === 'map' || MINIMAP === 'list') {
+        await clickMinimapMode(MINIMAP === 'map' ? 'Map' : 'List');
+        await sleep(SETTLE);
+      }
       return;
     }
     await clickToggle(VIEW_LABEL[VIEW] ?? 'Graph');

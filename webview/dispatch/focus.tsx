@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { FocusArrowKey, FocusBeadNode, FocusNode, FocusView } from '../../src/views/focusModel';
 import { moveFocusHighlight, popFocusTrail, pushFocusTrail } from '../../src/views/focusModel';
 import { contextProps } from '../../src/views/beadContext';
+import type { DependencyView } from '../../src/views/dependencyViewModel';
+import type { MinimapMode, MinimapView } from '../../src/views/minimapModel';
+import { MiniMap } from './minimap';
 import './focus.css';
 
 type Select = (id: string) => void;
@@ -80,7 +83,23 @@ function Column({
  * pushed onto a local trail so Backspace can return to it. Arrow keys move which node is highlighted
  * (not yet the centre) without recentring; Enter recentres on the highlighted node.
  */
-export function FocusPane({ view, onSelect }: { view: FocusView; onSelect: Select }) {
+export function FocusPane({
+  view,
+  dependencies,
+  minimap,
+  minimapMode,
+  onMinimapModeChange,
+  onSelect,
+}: {
+  view: FocusView;
+  /** The mini-map's shared slice (bw-uczr.3), for the Map mode's own elkjs layout. */
+  dependencies: DependencyView;
+  /** The mini-map's classification (bw-uczr.9), built the same way Focus itself is -- from the already-selected bead. */
+  minimap: MinimapView;
+  minimapMode: MinimapMode;
+  onMinimapModeChange: (mode: MinimapMode) => void;
+  onSelect: Select;
+}) {
   const centerId = view.center?.id;
   const [highlighted, setHighlighted] = useState<string | undefined>(centerId);
   const [trail, setTrail] = useState<string[]>([]);
@@ -136,26 +155,29 @@ export function FocusPane({ view, onSelect }: { view: FocusView; onSelect: Selec
   const unlocksLeftToRight = [...view.unlocks].sort((a, b) => a.hop - b.hop);
 
   return (
-    <div class="focus-board" role="group" aria-label="Focus: the selected bead's neighbourhood" onKeyDown={onKeyDown}>
-      <div class="focus-side focus-waits">
-        <h2>Waits on</h2>
-        <div class="focus-cols">
-          {waitsLeftToRight.map((col) => (
-            <Column key={`w${col.hop}`} hop={col.hop} nodes={col.nodes} more={col.more} highlighted={highlighted} onSelect={recentre} register={register} />
-          ))}
+    <div class="focus-layout">
+      <div class="focus-board" role="group" aria-label="Focus: the selected bead's neighbourhood" onKeyDown={onKeyDown}>
+        <div class="focus-side focus-waits">
+          <h2>Waits on</h2>
+          <div class="focus-cols">
+            {waitsLeftToRight.map((col) => (
+              <Column key={`w${col.hop}`} hop={col.hop} nodes={col.nodes} more={col.more} highlighted={highlighted} onSelect={recentre} register={register} />
+            ))}
+          </div>
+        </div>
+        <div class="focus-centre">
+          <Node node={view.center} highlighted={highlighted === centerId} onSelect={() => undefined} nodeRef={(el) => register(centerId, el)} />
+        </div>
+        <div class="focus-side focus-unlocks">
+          <h2>Unlocks</h2>
+          <div class="focus-cols">
+            {unlocksLeftToRight.map((col) => (
+              <Column key={`u${col.hop}`} hop={col.hop} nodes={col.nodes} more={col.more} highlighted={highlighted} onSelect={recentre} register={register} />
+            ))}
+          </div>
         </div>
       </div>
-      <div class="focus-centre">
-        <Node node={view.center} highlighted={highlighted === centerId} onSelect={() => undefined} nodeRef={(el) => register(centerId, el)} />
-      </div>
-      <div class="focus-side focus-unlocks">
-        <h2>Unlocks</h2>
-        <div class="focus-cols">
-          {unlocksLeftToRight.map((col) => (
-            <Column key={`u${col.hop}`} hop={col.hop} nodes={col.nodes} more={col.more} highlighted={highlighted} onSelect={recentre} register={register} />
-          ))}
-        </div>
-      </div>
+      <MiniMap dependencies={dependencies} minimap={minimap} mode={minimapMode} onModeChange={onMinimapModeChange} onSelect={recentre} />
     </div>
   );
 }

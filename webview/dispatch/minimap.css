@@ -1,0 +1,180 @@
+/*
+ * The Focus mini-map (bw-uczr.9): a Map/List toggle beside the Focus board. Colours come only from
+ * dispatch.css's own variables (loaded on the same page) or --vscode-* theme variables, same rule as
+ * dispatch.css itself. Colour never carries a bead's class alone: each of focus/upstream/downstream/
+ * other also gets its own shape (`.mm-shape`, drawn with no fill colour reference, border geometry
+ * only) -- upstream reuses the lanes graph's own "on-path" yellow, downstream its "on-downstream"
+ * purple (`--downstream`); Other is always dashed, never a colour, matching depGraph.css's own rule.
+ */
+
+.minimap {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 280px;
+  padding: 10px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.minimap-toggle {
+  display: flex;
+  gap: 4px;
+}
+
+.minimap-toggle button {
+  flex: 1 1 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--r-button);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.minimap-toggle button[aria-selected='true'] {
+  border-color: var(--vscode-focusBorder);
+  background: var(--raised);
+  font-weight: var(--fw-semibold);
+}
+
+.mm-note {
+  margin: 0;
+}
+
+/* Map mode: a small fixed viewport; the laid-out graph (elkjs's real size) is scaled down to fit it,
+   so the mini-map reads as a miniature of the epics-level view rather than a second full graph. */
+.mm-map {
+  position: relative;
+  overflow: hidden;
+}
+
+.mm-map-surface {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+
+.mm-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mm-edge {
+  stroke: var(--edge);
+  stroke-width: 1.5px;
+}
+
+.mm-group {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--bd2);
+  border-radius: var(--r-card);
+}
+
+.mm-group.other {
+  border-style: dashed;
+}
+
+.mm-mark {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+.mm-mark:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+/* The four classes' shapes: geometry carries the distinction, colour is only a reinforcing cue. */
+.mm-shape {
+  display: inline-block;
+  flex: none;
+}
+
+.mm-shape.mm-circle {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+.mm-shape.mm-triangle-left {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-right: 8px solid var(--yellow);
+}
+
+.mm-shape.mm-triangle-right {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 8px solid var(--downstream);
+}
+
+.mm-shape.mm-square {
+  width: 9px;
+  height: 9px;
+  background: var(--grey);
+}
+
+/* List mode: every bead grouped by its epic, each row the same `.row` card look every other view
+   uses, plus the class marker and shape. */
+.mm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.mm-list-group h3 {
+  margin: 0 0 4px;
+  font-size: var(--fs-meta);
+  color: var(--mut);
+}
+
+.mm-list-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mm-row {
+  width: 100%;
+  gap: 6px;
+}
+
+.mm-row .mm-marker {
+  flex: none;
+  width: 1em;
+  text-align: center;
+  font-size: var(--fs-meta);
+  color: var(--mut);
+}
+
+.mm-row.mm-focus {
+  border-color: var(--vscode-focusBorder);
+}

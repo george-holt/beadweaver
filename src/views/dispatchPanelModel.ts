@@ -14,6 +14,7 @@ import { DependencyView, buildDependencyView } from './dependencyViewModel';
 import { LanesView, buildLanesView } from './dispatchGraphModel';
 import { MatrixView, buildMatrixView } from './matrixModel';
 import { FocusView, buildFocusView } from './focusModel';
+import { MinimapView, buildMinimapView } from './minimapModel';
 
 /**
  * The held states with no live session: the handoff's "in flight, no session" (§4.1). Also the
@@ -346,6 +347,8 @@ export interface DispatchView {
   matrix: MatrixView;
   /** The Focus view (bw-uczr.7): the selected bead's neighbourhood, {@link DEFAULT_FOCUS_HOPS} hops each way. Empty (no centre) with nothing selected. */
   focus: FocusView;
+  /** The Focus mini-map (bw-uczr.9): every open bead classified focus/upstream/downstream/other, unbounded, grouped by epic for its List mode. */
+  minimap: MinimapView;
   planner: PlannerView;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
   ids: string[];
@@ -635,6 +638,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     dependencies,
     matrix: buildMatrixView(dependencies),
     focus: buildFocusView(model, selectedId),
+    minimap: buildMinimapView(dependencies, selectedId),
     planner: {
       candidates: model.queue.slice(0, Math.max(CANDIDATE_LIMIT, model.batch.length)).map((id, n): Candidate => {
         const i = items.get(id)!;
