@@ -1,0 +1,119 @@
+'use strict';
+// Tests for scripts/demo/promo/realtime-recorder.js (bw-vzhd.11): real-time gdigrab capture for promo footage.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const rec = require('./realtime-recorder');
+const { findTool, probeMedia } = require('../recorder');
+
+const ffmpeg = findTool('ffmpeg');
+const ffprobe = findTool('ffprobe');
+const needTools = ffmpeg && ffprobe ? {} : { skip: 'ffmpeg/ffprobe not found' };
+
+/* ---------- buildCaptureArgs (AC 1) ---------- */
+
+test('buildCaptureArgs for a fixed desktop region: gdigrab input, 30fps, the given size, libx264/yuv420p', () => {
+  const args = rec.buildCaptureArgs({ output: 'out.mp4', source: { kind: 'region', x: 10, y: 20 }, fps: 30, width: 3840, height: 2100 });
+  assert.deepStrictEqual(args, [
+    '-y', '-loglevel', 'error',
+    '-f', 'gdigrab', '-framerate', '30', '-video_size', '3840x2100',
+    '-offset_x', '10', '-offset_y', '20', '-i', 'desktop',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18',
+    'out.mp4',
+  ]);
+});
+
+test('buildCaptureArgs for a named window: gdigrab title input, same size and codec args', () => {
+  const args = rec.buildCaptureArgs({ output: 'out.mp4', source: { kind: 'window', title: 'Visual Studio Code' }, fps: 30, width: 3840, height: 2100 });
+  assert.deepStrictEqual(args, [
+    '-y', '-loglevel', 'error',
+    '-f', 'gdigrab', '-framerate', '30', '-video_size', '3840x2100',
+    '-i', 'title=Visual Studio Code',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18',
+    'out.mp4',
+  ]);
+});
+
+test('buildCaptureArgs rejects a source without a recognised kind', () => {
+  assert.throws(() => rec.buildCaptureArgs({ output: 'o.mp4', source: { kind: 'bogus' }, fps: 30, width: 1, height: 1 }), /kind of "window" or "region"/);
+  assert.throws(() => rec.buildCaptureArgs({ output: 'o.mp4', source: undefined, fps: 30, width: 1, height: 1 }), /kind of "window" or "region"/);
+});
+
+/* ---------- buildMeta / recording-meta.json shape (AC 2) ---------- */
+
+test('buildMeta returns exactly startedAt, width, height, fps, source', () => {
+  const source = { kind: 'region', x: 0, y: 0 };
+  const meta = rec.buildMeta({ startedAt: '2026-10-18T00:00:00.000Z', width: 3840, height: 2100, fps: 30, source });
+  assert.deepStrictEqual(meta, { startedAt: '2026-10-18T00:00:00.000Z', width: 3840, height: 2100, fps: 30, source });
+});
+
+test('startCapture takes startedAt from capture start, not from when stop() resolves (encode end)', async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-rt-meta-'));
+  try {
+    const times = ['2026-10-18T00:00:00.000Z', '2026-10-18T00:05:00.000Z']; // start, then a much later "now" at exit
+    const now = () => new Date(times.shift());
+    let proc;
+    const spawn = () => {
+      proc = new EventEmitter();
+      proc.stdin = { write: () => {} };
+      return proc;
+    };
+    const capture = rec.startCapture({ outDir: out, source: { kind: 'region', x: 0, y: 0 }, ffmpeg: 'ffmpeg-fake', spawn, now });
+    const stopped = capture.stop();
+    proc.emit('exit', 0); // simulate ffmpeg finishing the encode well after capture started
+    const result = await stopped;
+    const meta = JSON.parse(fs.readFileSync(result.metaFile, 'utf8'));
+    assert.deepStrictEqual(meta, { startedAt: '2026-10-18T00:00:00.000Z', width: 3840, height: 2100, fps: 30, source: { kind: 'region', x: 0, y: 0 } });
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('startCapture throws the no-ffmpeg notice instead of an ENOENT when ffmpeg is unavailable', () => {
+  assert.throws(() => rec.startCapture({ outDir: '.', source: { kind: 'region', x: 0, y: 0 }, ffmpeg: null }), /ffmpeg not found on PATH or at the WinGet Links location/);
+});
+
+test('startCapture writes 2 stdin to ask ffmpeg to stop cleanly, then resolves once the process exits', async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-rt-stop-'));
+  try {
+    let wrote;
+    let proc;
+    const spawn = () => {
+      proc = new EventEmitter();
+      proc.stdin = { write: (s) => { wrote = s; } };
+      return proc;
+    };
+    const capture = rec.startCapture({ outDir: out, source: { kind: 'window', title: 'x' }, ffmpeg: 'ffmpeg-fake', spawn, now: () => new Date('2026-01-01T00:00:00.000Z') });
+    const stopped = capture.stop();
+    assert.strictEqual(wrote, 'q');
+    proc.emit('exit', 0);
+    const result = await stopped;
+    assert.strictEqual(result.output, capture.output);
+    assert.strictEqual(result.metaFile, capture.metaFile);
+    assert.ok(fs.existsSync(result.metaFile));
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
+/* ---------- a real capture (AC 3, manual/dev-machine; AC 4 covers the rest of this file) ---------- */
+
+test('a real 10s gdigrab capture plays back at 3840x2100, ~30fps, ~10s', { ...needTools, timeout: 20000 }, async () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-rt-real-'));
+  try {
+    const capture = rec.startCapture({ outDir: out, source: { kind: 'region', x: 0, y: 0 }, ffmpeg, width: 3840, height: 2100, fps: 30 });
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+    const { output } = await capture.stop();
+    const probe = probeMedia(ffprobe, output);
+    console.log('ffprobe (bw-vzhd.11 AC3):', JSON.stringify(probe.video));
+    assert.strictEqual(probe.video.width, 3840);
+    assert.strictEqual(probe.video.height, 2100);
+    assert.ok(Math.abs(probe.video.frameRate - 30) < 2, `frameRate ${probe.video.frameRate}`);
+    assert.ok(Math.abs(probe.video.duration - 10) < 2, `duration ${probe.video.duration}`);
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
