@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/beadweaver-lockup-horizontal-dark.svg">
-  <img src="docs/images/beadweaver-lockup-horizontal-light.svg" alt="BeadWeaver">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/beadweaver-lockup-horizontal-dark.png">
+  <img src="docs/images/beadweaver-lockup-horizontal-light.png" alt="BeadWeaver">
 </picture>
 
 # Beadweaver
