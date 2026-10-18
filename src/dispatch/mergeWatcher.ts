@@ -7,7 +7,7 @@
 
 import { Issue, IssueBackend } from '../backend/types';
 import type { EventSink } from './events';
-import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, META_MERGED_COMMIT, META_MERGED_UNVERIFIED } from './conventions';
+import { isDispatchLabel, LABEL_FAILED, LABEL_MERGING, LABEL_NEEDS_MERGE, META_FAILURE_REASON, META_MERGED_COMMIT, META_MERGED_UNVERIFIED } from './conventions';
 
 export interface MergeGit {
   /**
@@ -22,11 +22,12 @@ export interface MergeGit {
   isOnMain?(commit: string): Promise<boolean>;
 }
 
-export type MergeBackend = Pick<IssueBackend, 'close' | 'removeLabel' | 'setMetadata'>;
+export type MergeBackend = Pick<IssueBackend, 'close' | 'removeLabel' | 'addLabel' | 'setMetadata'>;
 
 export type MergeOutcome =
   | { kind: 'closed'; id: string; commit: string }
   | { kind: 'flagged'; id: string; commit: string; message: string }
+  | { kind: 'stuck'; id: string; commit: string; reason: string }
   | { kind: 'error'; id: string; message: string };
 
 /** The worktree hooks stamp `git_branch`; `bead/<id>` is their deterministic default. */
@@ -45,9 +46,21 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
     }
     try {
       // The queue landed it (merged_commit on main) but did not get to close the bead: finish the close.
+      // Guarded on LABEL_MERGING so a close failure below (which swaps it for LABEL_FAILED) is not retried
+      // forever on every later pass (bw-tugd).
       const queued = issue.metadata?.[META_MERGED_COMMIT];
-      if (typeof queued === 'string' && queued !== '' && (await git.isOnMain?.(queued))) {
-        await backend.close(issue.id, `Merged to main in ${queued} by the merge queue.`);
+      if (labels.includes(LABEL_MERGING) && typeof queued === 'string' && queued !== '' && (await git.isOnMain?.(queued))) {
+        try {
+          await backend.close(issue.id, `Merged to main in ${queued} by the merge queue.`);
+        } catch (e) {
+          const reason = `${issue.id}: merged to main in ${queued}, but bd close failed: ${e instanceof Error ? e.message : String(e)}`;
+          await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
+          await backend.addLabel(issue.id, LABEL_FAILED);
+          await backend.removeLabel(issue.id, LABEL_MERGING);
+          await events?.record(issue.id, { kind: 'state', to: 'failed' });
+          outcomes.push({ kind: 'stuck', id: issue.id, commit: queued, reason });
+          continue;
+        }
         await backend.removeLabel(issue.id, LABEL_MERGING);
         await events?.record(issue.id, { kind: 'state', to: 'merged' });
         outcomes.push({ kind: 'closed', id: issue.id, commit: queued });
@@ -174,6 +187,8 @@ export class MergeWatch {
     for (const o of outcomes) {
       if (o.kind === 'flagged') {
         this.report(o.message);
+      } else if (o.kind === 'stuck') {
+        this.report(`${o.id}: stuck, not merged. ${o.reason}`);
       } else if (o.kind === 'error') {
         stillFailing.set(o.id, o.message);
         if (this.reportedErrors.get(o.id) !== o.message) {

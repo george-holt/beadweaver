@@ -264,6 +264,27 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.deepStrictEqual(out.map((o) => `${o.kind} ${o.id}`), ['merged bw-a'], 'no second, misleading "no longer queued" outcome for the bead that already merged');
   });
 
+  test('bw-tugd: a close rejected after a successful land (e.g. still blocked) does not leave the bead silently dispatch-merging -- it is surfaced in Needs You with the close error, merged_commit kept', async () => {
+    const { dir: wt } = repo.makeBead('bw-x', 'x.txt');
+    const inner = memoryBackend([bead('bw-x', wt)]);
+    const backend: QueueBackend = {
+      addLabel: (id, l) => inner.addLabel(id, l),
+      removeLabel: (id, l) => inner.removeLabel(id, l),
+      setMetadata: (id, k, v) => inner.setMetadata(id, k, v),
+      show: (id) => inner.show(id),
+      close: async () => { throw new Error('cannot close blocked issue: bw-x is blocked by [bw-y] (use --force to override)'); },
+    };
+    const out = await queueFor(backend).process([...inner.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'stuck', 'not a bare error outcome');
+    assert.match((out[0] as { reason: string }).reason, /blocked by \[bw-y\]/);
+    const b = inner.all.get('bw-x') as Issue;
+    assert.strictEqual(b.status, 'in_progress', 'the close failed, so the bead is not closed');
+    assert.deepStrictEqual(b.labels, ['dispatch-failed'], 'moved out of dispatch-merging into Needs You');
+    assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], repo.mainSha(), 'the land already on main is not reverted');
+    assert.match(String(b.metadata?.failure_reason), /blocked by \[bw-y\]/);
+  });
+
   test('beads without dispatch-merging are left alone', async () => {
     const { dir: wt } = repo.makeBead('bw-n', 'n.txt');
     const backend = memoryBackend([bead('bw-n', wt, { labels: ['dispatch-needs-merge'] })]);

@@ -309,7 +309,7 @@ suite('system events: merged (bw-vayz.3)', () => {
     assert.deepStrictEqual(recorded, [['bw-a', { kind: 'state', to: 'failed' }]]);
   });
 
-  const backend = (): MergeBackend => ({ close: async () => undefined, removeLabel: async () => undefined, setMetadata: async () => undefined });
+  const backend = (): MergeBackend => ({ close: async () => undefined, removeLabel: async () => undefined, addLabel: async () => undefined, setMetadata: async () => undefined });
   const git = (merged: Record<string, string>, onMain: string[] = []): MergeGit => ({ mergeCommit: async (b) => merged[b], isOnMain: async (c) => onMain.includes(c) });
   const held = (id: string, label: string, over: Partial<Issue> = {}) => issue(id, { labels: [label], ...over });
 

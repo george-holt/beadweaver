@@ -344,14 +344,23 @@ export class MergeQueue {
     }
   }
 
-  /** The commit is on main and recorded: close, then clean up. Cleanup failure only labels the closed bead. */
+  /**
+   * The commit is on main and recorded: close, then clean up. Cleanup failure only labels the closed bead. A
+   * `close` rejection (e.g. the bead is still blocked by an open dependency) leaves the land on main untouched
+   * but must not leave the bead silently `dispatch-merging` (bw-tugd): it goes to Needs You instead, same as
+   * any other stuck bead, with the close error as the failure reason.
+   */
   private async finish(issue: Issue, commit: string, warning?: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
     const id = issue.id;
     if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
       await backend.setMetadata(id, META_MERGED_COMMIT, commit);
     }
-    await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);
+    try {
+      await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);
+    } catch (e) {
+      return this.stuck(issue, `${id}: merged to main in ${commit}, but bd close failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
     await backend.removeLabel(id, LABEL_MERGING);
     await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
     try {

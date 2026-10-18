@@ -28,6 +28,9 @@ function fakeBackend(calls: string[] = [], failClose?: string): MergeBackend {
     async removeLabel(id, label) {
       calls.push(`unlabel ${id} ${label}`);
     },
+    async addLabel(id, label) {
+      calls.push(`+${label} ${id}`);
+    },
     async setMetadata(id, key, value) {
       calls.push(`meta ${id} ${key}=${value}`);
     },
@@ -109,6 +112,19 @@ suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
     assert.strictEqual(calls.length, 2);
   });
 
+  test('bw-tugd: a close rejected after the queue already landed it (still blocked) does not leave the bead silently dispatch-merging -- it is surfaced in Needs You with the close error', async () => {
+    const calls: string[] = [];
+    const bead = held('bw-q', 'dispatch-merging', { metadata: { merged_commit: 'sq1' } });
+    const out = await watchMerges([bead], fakeBackend(calls, 'bw-q'), gitWith({}, ['sq1']));
+    assert.strictEqual(out.length, 1);
+    assert.deepStrictEqual({ kind: out[0].kind, id: out[0].id, commit: (out[0] as { commit: string }).commit }, { kind: 'stuck', id: 'bw-q', commit: 'sq1' });
+    assert.match((out[0] as { reason: string }).reason, /bd refused/);
+    assert.deepStrictEqual(calls, ['meta bw-q failure_reason=' + (out[0] as { reason: string }).reason, '+dispatch-failed bw-q', 'unlabel bw-q dispatch-merging']);
+    // a later pass over the same (now dispatch-failed, not dispatch-merging) bead does not retry the close
+    const again = await watchMerges([{ ...bead, labels: ['dispatch-failed'] }], fakeBackend(calls, 'bw-q'), gitWith({}, ['sq1']));
+    assert.deepStrictEqual(again, []);
+  });
+
   test('a merged_commit that is not on main yet changes nothing', async () => {
     const calls: string[] = [];
     const bead = held('bw-q', 'dispatch-merging', { metadata: { merged_commit: 'sq1' } });
@@ -150,6 +166,10 @@ suite('MergeWatch (wired pass)', () => {
         const b = beads.find((x) => x.id === id)!;
         b.labels = (b.labels ?? []).filter((l) => l !== label);
       },
+      async addLabel(id, label) {
+        const b = beads.find((x) => x.id === id)!;
+        b.labels = [...(b.labels ?? []), label];
+      },
       async setMetadata(id, key, value) {
         const b = beads.find((x) => x.id === id)!;
         b.metadata = { ...b.metadata, [key]: value };
@@ -190,6 +210,9 @@ suite('MergeWatch: safety poll', () => {
       async removeLabel(id, label) {
         const b = beads.find((x) => x.id === id)!;
         b.labels = (b.labels ?? []).filter((l) => l !== label);
+      },
+      async addLabel() {
+        /* not exercised here */
       },
       async setMetadata() {
         /* not exercised here */
