@@ -38,6 +38,7 @@ const { spawnSync } = require('node:child_process');
 const { readFiles } = require('./transcripts.js');
 const frame = require('./frame.js');
 const alerts = require('./alerts.js');
+const flow = require('./flow.js');
 
 /** docs/metrics/delivery-weeks.jsonl, relative to this file's location in scripts/metrics/. */
 const DELIVERY_WEEKS_DOCS_FILE = path.join(__dirname, '..', '..', 'docs', 'metrics', 'delivery-weeks.jsonl');
@@ -323,9 +324,32 @@ function loadRepo(repo) {
   return { beads, comments, windows: readFiles(transcriptFiles(repo)) };
 }
 
+/** The deploy log's entries (docs/design/delivery-metrics.md "Deploy log"): `<home>/deploys.jsonl`,
+ * `[]` when it does not exist yet. */
+function readDeployLog(home) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(home, 'deploys.jsonl'), 'utf8');
+  } catch {
+    return [];
+  }
+  const entries = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      entries.push(JSON.parse(line));
+    } catch {
+      /* skip a torn line */
+    }
+  }
+  return entries;
+}
+
 // The frame row shapes above (frameRowsFor) haven't changed since this bead introduced them;
 // bump this when their definition changes, so already-frozen weeks keep the version they froze under.
 const AI_FRAME_DEFINITION_VERSION = 1;
+// Same contract for scripts/metrics/flow.js's rows.
+const FLOW_FRAME_DEFINITION_VERSION = 1;
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
@@ -360,6 +384,11 @@ if (require.main === module) {
       if (breaches !== null) alerts.writeBreaches(home, new Date().toISOString(), breaches);
       console.log(`${path.resolve(repo)}\n${report(data)}`);
       frame.freezeWeek(home, aiFrameRows(data), AI_FRAME_DEFINITION_VERSION);
+
+      const deploys = readDeployLog(home);
+      const flowData = { beads: data.beads, comments: data.comments, deploys, cwd: repo };
+      console.log(`${path.resolve(repo)} -- flow metrics\n${flow.report(flowData)}`);
+      frame.freezeWeek(home, flow.flowFrameRows(flowData), FLOW_FRAME_DEFINITION_VERSION);
     }
   }
 }

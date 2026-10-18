@@ -77,16 +77,34 @@ own `~/.beadweaver`, same as `tool.json` and the project settings beside it.
 
 ## Flow metrics (bw-knbh)
 
-*(definitions only — not yet built)* Measures of how work moves through the queue, independent of
-deploys:
+Measures of how work moves through the queue, independent of deploys
+([scripts/metrics/flow.js](../../scripts/metrics/flow.js), `npm run metrics`). Every row renders
+through the honesty-layer frame, above. Five metrics group landed (closed) beads into the ISO
+week of their close:
 
-- **Cycle time** — claim to merge, per bead.
-- **Throughput** — beads merged per week.
-- **WIP** — beads in any non-terminal dispatch state at a point in time.
-- **Wait at Ready to merge** — how long a bead sits `dispatch-needs-merge` before a human merges
-  it; this is the queue's own latency, separate from how long the agent took.
-- **Merged-not-deployed** — beads whose `merged_commit` is on `main` but not yet reachable from
-  any deploy-log commit; the backlog of value that has landed but not shipped.
+- **Cycle time** — median hours from claim (`started_at`) to close, per week.
+- **Claim to first commit** — median hours from claim to the bead branch's first commit
+  (`first_commit_at` metadata, bw-bnak); absent on beads that landed before that bead, which is
+  tracked as a gap rather than a zero.
+- **Throughput** — count of beads closed (merged) that week; pairs with **rework**.
+- **Rework** — verify retries (failed `verify` events) over beads closed that week. The agreed
+  definition also counts reopens, but `bd` exposes no reopen event or status history, so every
+  rework row carries that as a standing gap — this count is verify retries only, never presented
+  as a complete rework total.
+- **Wait at Ready to merge** — median hours from handoff (`handoff_at` metadata) to close; the
+  queue's own latency, separate from how long the agent took.
+
+Two metrics are point-in-time rather than per-close-week:
+
+- **WIP** — beads claimed (`started_at`) on or before a week's end and not yet closed by then, any
+  non-terminal dispatch state, over both paths. An open bead with no `started_at` cannot be placed
+  in a past week, so it is a gap at every week rather than silently excluded.
+- **Merged, not deployed** — closed beads whose `merged_commit` is not yet reachable (`git
+  merge-base --is-ancestor`) from any deploy-log commit (see "Deploy log", above); the backlog of
+  value that has landed but not shipped. Reported against the current, never-completed ISO week so
+  `frame.freezeWeek` never freezes it as a finished week's fact. A bead that reached the queue
+  (`handoff_at` set) and closed but carries no `merged_commit` is a gap, not a non-failure — unlike
+  a bead that closed without ever reaching the queue (abandoned work), which this metric ignores.
 
 **Why flow is separate from DORA:** the DORA four (below) describe whether changes reaching
 production are frequent, fast and safe; flow describes whether the queue itself is moving work
