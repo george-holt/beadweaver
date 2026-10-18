@@ -88,6 +88,50 @@ The bead store is one resource shared by every concurrent session, and any agent
 
 Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same mechanism as the repo guard: on the human's yes they type `confirm <label from the denial>`; it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.
 
+#### Shared shell parser (bw-vzgs.4)
+
+Each guard that reads a Bash command (store-topology, claim/confinement) hand-rolled its own
+regex/segment-splitting classifier, which is how `bw-skdg` (a stderr `2>&1` next to a kit path
+misread as a write into it), `bw-cwcq` (quoted text read as a create) and `bw-dwhu` (the merge
+wrapper's name matched as a substring of the unrelated test file `test-bd-merge.js`) happened.
+`kit/hooks/lib/shell.js` replaces hand-rolled splitting with a real bash grammar: it walks a
+command's actual AST (statements, `&&`/`||`/`|`, `if`/`for`/`while`/subshells/functions, `$()` /
+`<()`/`>()` substitutions, `bash -c`/`sh -c` re-parsed recursively) into a flat list of the simple
+commands that would actually run, each with unquoted argv, `{fd, op, target}` redirects, and the
+leading `cd` target — so a quoted `"a && b"` can no longer be split on the operator inside it, a
+`2>&1` descriptor dup can no longer be read as a path redirect, and a test file's path is compared
+exactly rather than by substring. `node -e`/`eval` are marked `opaque` rather than parsed as shell
+syntax (they're arbitrary code, not shell), and heredoc bodies are structurally excluded from argv
+and never re-parsed as commands, even when their text names a gated verb.
+
+The parser itself (`unbash` 5.1.0, npm, pure JS, 0 deps, MIT-adjacent ISC license, maintainer
+`webpro`) was chosen after a trial (2026-10-15, `bd recall guard-shell-parser-choice`) against
+every guard-misread shape the audit found: it was the only option that got all of them right, at
+~14ms require + ~2ms parse cold. `shell-quote` is a tokenizer only (a heredoc body becomes argv,
+exactly the bug this module exists to avoid). `tree-sitter-bash` needs either a native addon or a
+4.7MB WASM blob with async init — too heavy for a hook that must answer synchronously on every
+tool call. No npm parser covers PowerShell at all (pwsh's own AST parser is correct but costs
+~0.5s per spawn, one `pwsh` process per hook call); rather than sniff PowerShell-looking text,
+`parseCommand(command, toolName)` simply returns `null` for anything but `toolName === 'Bash'`
+(the hook already knows which tool invoked it), so guards keep their existing PowerShell path
+unchanged, deliberately, not as a gap to close later.
+
+The kit ships by copying `kit/` into a repo's `.claude/kit/`, never by `npm install` there (see
+"Kit self-protection" above), so `unbash` -- pinned exactly (no `^`/`~`) as a devDependency -- is
+bundled at the source repo's build time into a single dependency-free CommonJS file,
+`kit/hooks/lib/vendor/unbash.cjs` (plus its `LICENSE` and a `VERSION` file), by
+`scripts/kit/vendor-unbash.js`. `--check` rebuilds the bundle in memory and compares it
+byte-for-byte against what's committed, so a bump to the pinned version that forgets to re-vendor
+is caught rather than silently shipping stale bytes; CI/a merge-time check is the natural place to
+run it, same reasoning as the installer drift check noted below. Tests:
+`node kit/test/test-shell.js` (the guard-audit shapes above, `vendor-unbash.js --check`, that the
+module requires and parses from a `kit/` copy with no `node_modules` anywhere above it, and that
+cold require + one parse stays well under the 50ms budget a synchronous `PreToolUse` hook needs).
+
+No guard has been switched over to this module yet -- that is each consuming guard's own bead
+(e.g. `bw-vzgs.5` for the claim guard), one at a time, so a parser bug can't take down every guard
+at once.
+
 #### No-progress backoff
 
 An AI turn must never be the thing doing the waiting (user, 2026-10-14, bw-mfqw). A dispatched

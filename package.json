@@ -1105,6 +1105,7 @@
     "preact-render-to-string": "^6.8.1",
     "sharp": "^0.35.5",
     "typescript": "^5.5.0",
+    "unbash": "5.1.0",
     "vscode-extension-tester": "^8.28.1"
   }
 }

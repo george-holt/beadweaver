@@ -9,7 +9,7 @@
 node_modules/
 out/
 dist/
-vendor/
+/vendor/
 plugin/
 *.vsix
 .vscode-test/
