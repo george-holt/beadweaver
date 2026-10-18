@@ -34,3 +34,7 @@ test-results/
 # Promo video renders and raw footage (bw-vzhd.1)
 video/out/
 docs/demos/promo/**/recording.mp4
+
+# Music track: no licence chosen yet (bw-vzhd.6); see video/public/music/README.md
+video/public/music/*
+!video/public/music/README.md
