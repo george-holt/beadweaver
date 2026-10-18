@@ -1,0 +1,14 @@
+{"week":"2026-W40","key":"flow.claim_to_first_commit","kind":"duration","value":null,"count":null,"of":null,"n":0,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W40","key":"flow.cycle_time","kind":"duration","value":0.08,"count":null,"of":null,"n":36,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W40","key":"flow.rework","kind":"count","value":0,"count":null,"of":null,"n":39,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W40","key":"flow.throughput","kind":"count","value":39,"count":null,"of":null,"n":39,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W40","key":"flow.wait_ready","kind":"duration","value":null,"count":null,"of":null,"n":0,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W40","key":"flow.wip","kind":"count","value":1,"count":null,"of":null,"n":1,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W41","key":"ai.h_to_closed","kind":"raw","value":"6.6","count":null,"of":null,"n":49,"definition_version":1,"frozen_at":"2026-10-18T21:16:05.149Z"}
+{"week":"2026-W41","key":"ai.land_rate","kind":"raw","value":"100%","count":49,"of":49,"n":49,"definition_version":1,"frozen_at":"2026-10-18T21:16:05.149Z"}
+{"week":"2026-W41","key":"flow.claim_to_first_commit","kind":"duration","value":null,"count":null,"of":null,"n":0,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W41","key":"flow.cycle_time","kind":"duration","value":0.27,"count":null,"of":null,"n":246,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W41","key":"flow.rework","kind":"count","value":0,"count":null,"of":null,"n":277,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W41","key":"flow.throughput","kind":"count","value":277,"count":null,"of":null,"n":277,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W41","key":"flow.wait_ready","kind":"duration","value":1.49,"count":null,"of":null,"n":25,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}
+{"week":"2026-W41","key":"flow.wip","kind":"count","value":9,"count":null,"of":null,"n":9,"definition_version":1,"frozen_at":"2026-10-18T21:16:54.926Z"}

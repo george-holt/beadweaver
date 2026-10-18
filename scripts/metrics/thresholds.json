@@ -1,1 +1,11 @@
-{}
+{
+  "ai.land_rate": {
+    "min": 70,
+    "reason": "Baseline (docs/metrics/baseline-delivery-2026-10.md, bw-urbg): the merge-queue regime lands 93% of dispatched beads overall (n=244), with the most recent complete week at 91%. 70% leaves headroom for ordinary week-to-week noise on a small weekly n while still catching a real collapse (half or more of dispatched work failing to land)."
+  },
+  "ai.h_to_closed": {
+    "max": 24,
+    "reason": "Baseline (docs/metrics/baseline-delivery-2026-10.md, bw-urbg): median h-to-closed in the merge-queue regime is 1.7h (n=227); even the slower early-dispatch regime, before the queue, was 6.8h. 24h is a generous multiple of both -- it will not fire on ordinary variance, but will catch a bead or the queue itself stalling for the better part of a day."
+  }
+}
+

@@ -237,6 +237,18 @@ test('AC2: a caused_by bead with no merged_commit, or whose change was never dep
 // Unit coverage of the smaller pieces.
 // ---------------------------------------------------------------------------
 
+test('a bug bead named by bd\'s own `issue_type` field (not `type`) is still recognised as a bug', () => {
+  const repo = buildRepo();
+  try {
+    const deploys = [{ at: '2026-10-01T10:00:00Z', commit: repo.c1, source: 'activation' }];
+    const beads = [{ id: 'bw-jjjj', issue_type: 'bug', status: 'closed', closed_at: '2026-10-01T00:00:00Z', metadata: {} }];
+    const result = report({ deploys, beads, repoDir: repo.dir });
+    assert.deepStrictEqual(result.gaps.bugsNoCausedBy, ['bw-jjjj']);
+  } finally {
+    rmRepo(repo.dir);
+  }
+});
+
 test('parseDeployLog sorts by `at` and skips torn lines', () => {
   const text = '{"at":"2026-10-02T00:00:00Z","commit":"b","source":"activation"}\nnot json\n{"at":"2026-10-01T00:00:00Z","commit":"a","source":"activation"}\n';
   const entries = parseDeployLog(text);

@@ -132,7 +132,11 @@ function causedFailures(beads, deploys, repoDir) {
   const byCommit = new Map(); // deploy commit -> [bug id, ...]
   const gaps = { bugsNoCausedBy: [], causedByNoMergedCommit: [], causedByNotDeployed: [] };
   for (const bug of beads) {
-    if (bug.type !== 'bug') continue;
+    // bd's own `--json` output names this field `issue_type`; `type` is kept too for fixtures
+    // (and any other caller) that already use it -- real bd output never set `type` at all, which
+    // is exactly why this check matched nothing against the live store before bw-urbg (bug beads
+    // were silently skipped, so change failure rate always reported 0% unattributed, never a gap).
+    if (bug.issue_type !== 'bug' && bug.type !== 'bug') continue;
     const causedBy = (bug.metadata || {}).caused_by;
     if (!causedBy) {
       gaps.bugsNoCausedBy.push(bug.id);

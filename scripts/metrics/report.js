@@ -43,9 +43,16 @@ const { readFiles } = require('./transcripts.js');
 const frame = require('./frame.js');
 const alerts = require('./alerts.js');
 const flow = require('./flow.js');
+const dora = require('./dora.js');
 
 /** docs/metrics/delivery-weeks.jsonl, relative to this file's location in scripts/metrics/. */
 const DELIVERY_WEEKS_DOCS_FILE = path.join(__dirname, '..', '..', 'docs', 'metrics', 'delivery-weeks.jsonl');
+/** bw-fukq's reconstructed outputs: docs/metrics/backfill/. */
+const BACKFILL_DOCS_DIR = path.join(__dirname, '..', '..', 'docs', 'metrics', 'backfill');
+/** The first baseline page (bw-urbg). */
+const BASELINE_DOC_FILE = path.join(__dirname, '..', '..', 'docs', 'metrics', 'baseline-delivery-2026-10.md');
+/** The order the regimes (bw-urbg, below) render in -- oldest first. */
+const REGIME_ORDER = ['manual-only', 'early dispatch', 'merge queue'];
 
 const EVENT_PREFIX = 'bw-event ';
 const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state']);
@@ -134,6 +141,9 @@ function analyse(bead, comments, wins) {
     approx: costed.some((w) => w.costBasis !== 'exact'),
     hToReady: ready && !Number.isNaN(start) ? (ms(ready.at) - start) / 3600000 : null,
     hToClosed: landed && !Number.isNaN(start) ? (ms(bead.closed_at) - start) / 3600000 : null,
+    // the instant this bead is classified by -- weeklyGroups buckets it by ISO week, bw-urbg's
+    // regimeAgentGroups buckets the same instant into a regime instead.
+    whenIso: when || null,
   };
 }
 
@@ -319,6 +329,214 @@ function ratingReport(beads) {
   return ['experience rating', render(RATING_COLUMNS, rows), ...gaps, 'notes', notes.length ? notes.join('\n') : '  (none)'].join('\n') + '\n';
 }
 
+// ---------------------------------------------------------------------------
+// Baseline (bw-urbg): backfilled (bw-fukq) deploys and bug attributions beside live data, split
+// at the regimes the store itself names rather than averaged across them. docs/design/delivery-
+// metrics.md's "Baseline" section (filled in by this bead) has the Why.
+// ---------------------------------------------------------------------------
+
+/** A jsonl file's rows, skipping torn lines; [] when the file does not exist. */
+function readJsonl(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  const rows = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      rows.push(JSON.parse(line));
+    } catch {
+      /* skip a torn line */
+    }
+  }
+  return rows;
+}
+
+/** The instant a bead was slung or claimed into a dispatch session: `dispatch_sling`'s own
+ * "<iso>/r<n>" prefix, else `dispatch_started_at`; null for a bead never dispatched. */
+function dispatchAt(bead) {
+  const meta = bead.metadata || {};
+  const sling = meta.dispatch_sling;
+  if (typeof sling === 'string') {
+    const m = /^([^/]+)/.exec(sling);
+    if (m && m[1]) return m[1];
+  }
+  return meta.dispatch_started_at || null;
+}
+
+/** The regime switch dates (bw-fukq): the first bead ever dispatched (sling or claim), and the
+ * first bead ever to carry a `merged_commit` (by its own `closed_at`) -- the two points the store
+ * itself marks as "the dispatcher started" and "the merge queue started," derived from the data
+ * rather than recalled from memory. Either is null when that switch has not happened yet. */
+function regimeDates(beads) {
+  const dispatchTimes = beads.map(dispatchAt).filter(Boolean).sort();
+  const mergedTimes = beads
+    .filter((b) => b.metadata && b.metadata.merged_commit && b.closed_at)
+    .map((b) => b.closed_at)
+    .sort();
+  return { firstDispatch: dispatchTimes[0] || null, firstMergedCommit: mergedTimes[0] || null };
+}
+
+/** Which regime (REGIME_ORDER) an instant falls in, given `regimeDates()`'s switch points. null
+ * (no timestamp to classify, or an unparseable one) is never guessed into a regime. */
+function regimeOf(iso, dates) {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  if (dates.firstMergedCommit && t >= Date.parse(dates.firstMergedCommit)) return 'merge queue';
+  if (dates.firstDispatch && t >= Date.parse(dates.firstDispatch)) return 'early dispatch';
+  return 'manual-only';
+}
+
+/** A human-readable date range for a regime heading. */
+function regimeRangeLabel(regime, dates) {
+  if (regime === 'manual-only') return dates.firstDispatch ? `until ${dates.firstDispatch}` : 'the whole history (no dispatch yet)';
+  if (regime === 'early dispatch') return `${dates.firstDispatch} – ${dates.firstMergedCommit || '(no merge queue yet)'}`;
+  return `${dates.firstMergedCommit} – now`;
+}
+
+/** Per-(regime, path) analysed beads -- regimeAgentGroups' counterpart to weeklyGroups(), bucketed
+ * by regime (regimeOf) instead of ISO week. */
+function regimeAgentGroups({ beads, comments = {}, windows = [] }, dates) {
+  const winsOf = new Map();
+  for (const w of windows) winsOf.set(w.beadId, (winsOf.get(w.beadId) || []).concat(w));
+  const groups = new Map();
+  for (const b of beads) {
+    const a = analyse(b, comments[b.id], winsOf.get(b.id) || []);
+    const regime = regimeOf(a.whenIso, dates);
+    if (!regime) continue;
+    const key = `${regime}\t${a.dispatched ? 'dispatched' : 'manual'}`;
+    groups.set(key, (groups.get(key) || []).concat(a));
+  }
+  return groups;
+}
+
+/** Fills in `caused_by` for a bug that has none, from bw-fukq's reviewed
+ * docs/metrics/backfill/bug-attribution.jsonl rows -- without writing anything back to the live
+ * store (that write, `check-attribution.js --apply`, is a human-run, human-gated step of bw-fukq,
+ * not this report). A bug already carrying its own `caused_by` metadata keeps it unchanged: a live
+ * value always wins over a reconstructed one. Returns the (shallow-copied where changed) beads
+ * plus how many bugs were filled in from the backfill, so the caller can mark those values
+ * reconstructed rather than presenting them as live. */
+function augmentBugsWithAttribution(beads, attributionRows) {
+  const causedByOf = new Map((attributionRows || []).filter((r) => r && r.caused_by).map((r) => [r.bug, r.caused_by]));
+  let reconstructedCount = 0;
+  const augmented = beads.map((b) => {
+    // bd's own `--json` output names this field `issue_type`, not `type` -- see dora.js's
+    // causedFailures() for the same check and why both are accepted.
+    if (b.issue_type !== 'bug' && b.type !== 'bug') return b;
+    const meta = b.metadata || {};
+    if (meta.caused_by) return b;
+    const causedBy = causedByOf.get(b.id);
+    if (!causedBy) return b;
+    reconstructedCount++;
+    return { ...b, metadata: { ...meta, caused_by: causedBy } };
+  });
+  return { beads: augmented, reconstructedCount };
+}
+
+/** Appends a gap line to a frame row without mutating the row the caller passed in. */
+function withGap(row, gap) {
+  return { ...row, gaps: [...(row.gaps || []), gap] };
+}
+
+/** Every honesty-layer metric this report produces, one set of rows per regime (REGIME_ORDER),
+ * instead of one row per ISO week: the AI-agent land-rate/h-to-closed pair, the flow metrics
+ * (scripts/metrics/flow.js), and the DORA four (scripts/metrics/dora.js). `data = {beads, comments,
+ * windows, deploys, repoDir}` mirrors loadRepo()'s shape plus the live deploy log (`deploys`) and
+ * the repo DORA's git ancestry checks run in; `backfill = {deploys, attribution}` are bw-fukq's
+ * reconstructed arrays, read straight off disk, never written anywhere. A value computed from a
+ * reconstructed deploy or a reconstructed bug attribution carries that in its gaps, so a baseline
+ * number is never read as live telemetry it is not. */
+function baselineSections(data, backfill, dates) {
+  const { beads, comments = {}, windows = [], deploys: liveDeploys = [], repoDir = process.cwd() } = data;
+  const allDeploys = [...(backfill.deploys || []), ...liveDeploys].sort((a, b) => String(a.at ?? '￿').localeCompare(String(b.at ?? '￿')));
+  const { beads: augmentedBeads, reconstructedCount: attributedReconstructed } = augmentBugsWithAttribution(beads, backfill.attribution);
+
+  const agentGroups = regimeAgentGroups({ beads, comments, windows }, dates);
+
+  const flowItemsByRegime = new Map();
+  for (const b of beads) {
+    const a = flow.analyse(b, comments[b.id]);
+    if (!a.landed) continue;
+    const regime = regimeOf(b.closed_at, dates);
+    if (!regime) continue;
+    flowItemsByRegime.set(regime, (flowItemsByRegime.get(regime) || []).concat(a));
+  }
+
+  const deploysByRegime = new Map();
+  for (const d of allDeploys) {
+    const regime = regimeOf(d.at, dates);
+    if (!regime) continue;
+    deploysByRegime.set(regime, (deploysByRegime.get(regime) || []).concat(d));
+  }
+
+  return REGIME_ORDER.map((regime) => {
+    const agentRows = ['manual', 'dispatched']
+      .filter((p) => agentGroups.has(`${regime}\t${p}`))
+      .flatMap((p) => frameRowsFor(summarise(regime, p, agentGroups.get(`${regime}\t${p}`))));
+
+    const flowRows = flowItemsByRegime.has(regime) ? flow.weekRows(regime, flowItemsByRegime.get(regime)) : [];
+
+    const regimeDeploys = deploysByRegime.get(regime) || [];
+    const reconstructedDeployCount = regimeDeploys.filter((d) => d.source === 'reconstructed').length;
+    let doraRows = dora.frameRows(dora.report({ deploys: regimeDeploys, beads: augmentedBeads, repoDir }), regime);
+    if (reconstructedDeployCount > 0) {
+      doraRows = doraRows.map((r) => withGap(r, `${reconstructedDeployCount} deploy(s) in this regime are reconstructed from transcripts (bw-fukq), not live telemetry`));
+    }
+    // Only worth flagging where a deploy actually exists for causedFailures to check attribution
+    // against -- with none, the reconstructed attribution could not have affected this regime's value.
+    if (attributedReconstructed > 0 && regimeDeploys.length > 0) {
+      doraRows = doraRows.map((r) => (r.key === 'dora.change_failure_rate' ? withGap(r, `${attributedReconstructed} bug(s) use bw-fukq's reconstructed (reviewed) attribution, not live caused_by metadata -- pending the human-run check-attribution.js --apply to the live store`) : r));
+    }
+
+    return { regime, label: regimeRangeLabel(regime, dates), rows: [...agentRows, ...flowRows, ...doraRows] };
+  });
+}
+
+/** Like frame.renderFrame(), but a row named by `thresholds` (scripts/metrics/thresholds.json)
+ * gets its bound and reason printed directly under it -- the human sets a threshold FROM this
+ * page, so the reason belongs beside the number it was reasoned from, not only in the checked-in
+ * JSON a reader of this page may never open. */
+function renderWithThresholds(rows, thresholds) {
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const paired = new Set();
+  const thresholdLine = (r) => {
+    const t = thresholds[r.key];
+    if (!t) return null;
+    const bound = typeof t.min === 'number' ? `>= ${t.min}` : `<= ${t.max}`;
+    return `  threshold: ${bound}${t.reason ? ` -- ${t.reason}` : ''}`;
+  };
+  const renderOne = (r) => [frame.renderRow(r), thresholdLine(r)].filter(Boolean).join('\n');
+  const blocks = [];
+  for (const r of rows) {
+    if (paired.has(r.key)) continue;
+    blocks.push(renderOne(r));
+    if (r.pairKey && byKey.has(r.pairKey) && !paired.has(r.pairKey) && r.pairKey !== r.key) {
+      blocks.push(renderOne(byKey.get(r.pairKey)));
+      paired.add(r.pairKey);
+    }
+  }
+  return blocks.join('\n\n') + '\n';
+}
+
+/** The baseline page's markdown (bw-urbg): heads with the command that reproduces it, then every
+ * regime's rows through the shared frame -- value, definition and gaps beside each other, same as
+ * every other metric in this epic, with any configured threshold's reason printed beside the row
+ * it was set from (`thresholds`, defaulting to {} so a caller with none can omit it). */
+function renderBaseline(sections, { reproduceCmd, thresholds = {} }) {
+  let out = `Reproduce: \`${reproduceCmd}\`\n\n# Baseline: delivery metrics (bw-zttx), 2026-10\n\n`;
+  for (const s of sections) {
+    out += `## ${s.regime} (${s.label})\n\n`;
+    out += s.rows.length ? renderWithThresholds(s.rows, thresholds) : 'no data for this regime\n';
+    out += '\n';
+  }
+  return out;
+}
+
 /** The table for one repo: {beads: bd list rows, comments: {id: [comment text]}, windows: transcript windows}. */
 function report(data) {
   const groups = weeklyGroups(data);
@@ -378,22 +596,16 @@ function loadRepo(repo) {
 /** The deploy log's entries (docs/design/delivery-metrics.md "Deploy log"): `<home>/deploys.jsonl`,
  * `[]` when it does not exist yet. */
 function readDeployLog(home) {
-  let text;
-  try {
-    text = fs.readFileSync(path.join(home, 'deploys.jsonl'), 'utf8');
-  } catch {
-    return [];
-  }
-  const entries = [];
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      entries.push(JSON.parse(line));
-    } catch {
-      /* skip a torn line */
-    }
-  }
-  return entries;
+  return readJsonl(path.join(home, 'deploys.jsonl'));
+}
+
+/** bw-fukq's reconstructed outputs (docs/metrics/backfill/), straight off disk -- `[]` for either
+ * file when bw-fukq has not produced it yet. Never written to. */
+function loadBackfill(dir = BACKFILL_DOCS_DIR) {
+  return {
+    deploys: readJsonl(path.join(dir, 'deploys-reconstructed.jsonl')),
+    attribution: readJsonl(path.join(dir, 'bug-attribution.jsonl')),
+  };
 }
 
 // The frame row shapes above (frameRowsFor) haven't changed since this bead introduced them;
@@ -412,17 +624,29 @@ if (require.main === module) {
     const { added, file } = frame.checkpoint(frame.defaultHome(), DELIVERY_WEEKS_DOCS_FILE);
     console.log(added ? `checkpointed ${added} frozen week(s) into ${file}` : `${file} already has every frozen week`);
   } else if (argv.includes('--dora')) {
-    const dora = require('./dora.js');
     const idx = argv.indexOf('--dora');
     const repoDir = argv[idx + 1] || process.cwd();
     const deployLogFile = argv[idx + 2] || path.join(frame.defaultHome(), 'deploys.jsonl');
     const beads = bd(repoDir, ['list', '--all', '--json', '--limit', '0']);
     const deploys = dora.loadDeployLog(deployLogFile);
     console.log(dora.renderReport(dora.report({ deploys, beads, repoDir })));
+  } else if (argv.includes('--baseline')) {
+    const idx = argv.indexOf('--baseline');
+    const repoDir = argv[idx + 1] || process.cwd();
+    const home = frame.defaultHome();
+    const data = loadRepo(repoDir);
+    const dates = regimeDates(data.beads);
+    const backfill = loadBackfill();
+    const sections = baselineSections({ ...data, deploys: readDeployLog(home), repoDir }, backfill, dates);
+    const reproduceCmd = `npm run metrics -- --baseline ${repoDir}`;
+    const text = renderBaseline(sections, { reproduceCmd, thresholds: alerts.loadThresholds() });
+    fs.mkdirSync(path.dirname(BASELINE_DOC_FILE), { recursive: true });
+    fs.writeFileSync(BASELINE_DOC_FILE, text);
+    console.log(`wrote baseline to ${BASELINE_DOC_FILE}`);
   } else {
     const repos = argv;
     if (!repos.length) {
-      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl])');
+      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl]  or: npm run metrics -- --baseline <repo>)');
       process.exit(2);
     }
     const home = frame.defaultHome();
@@ -444,4 +668,22 @@ if (require.main === module) {
   }
 }
 
-module.exports = { report, parseEvent, isoWeek, frameRowsFor, aiFrameRows, alertMetricsFor, latestAlertMetrics, ratingReport };
+module.exports = {
+  report,
+  parseEvent,
+  isoWeek,
+  frameRowsFor,
+  aiFrameRows,
+  alertMetricsFor,
+  latestAlertMetrics,
+  ratingReport,
+  readJsonl,
+  regimeDates,
+  regimeOf,
+  regimeAgentGroups,
+  augmentBugsWithAttribution,
+  baselineSections,
+  renderBaseline,
+  renderWithThresholds,
+  loadBackfill,
+};

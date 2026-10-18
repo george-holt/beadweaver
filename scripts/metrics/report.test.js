@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
 const { readFiles } = require('./transcripts.js');
-const { report, parseEvent, isoWeek, aiFrameRows, ratingReport } = require('./report.js');
+const { report, parseEvent, isoWeek, aiFrameRows, ratingReport, regimeDates, regimeOf, regimeAgentGroups, augmentBugsWithAttribution, baselineSections, renderBaseline } = require('./report.js');
 const { formatValue, renderFrame } = require('./frame.js');
 
 const fx = (n) => path.join(__dirname, 'fixtures', n);
@@ -207,4 +207,137 @@ test('experience rating: a bead closed without merged_commit (not a merge-queue 
 test('experience rating: with no merges at all, report() still prints the section as a gap, not silently', () => {
   const out = report({ beads: [bead('bw-plain', { closed_at: '2026-10-03T10:00:00Z' })], comments: {}, windows: [] });
   assert.ok(out.includes('experience rating\nno merges'));
+});
+
+// ---------------------------------------------------------------------------
+// Baseline (bw-urbg): regime split and reconstructed-value marking.
+// ---------------------------------------------------------------------------
+
+/** A small store spanning all three regimes: bw-m1 manual, before any dispatch; bw-d1 dispatched
+ * but merged by hand (no merged_commit), between first dispatch and first merged_commit; bw-q1
+ * (the first dispatch AND the first merged_commit) and bw-q2, both through the merge queue; and
+ * two bugs closed in the merge-queue era, one with live caused_by, one without. */
+function regimeStore() {
+  return {
+    beads: [
+      bead('bw-m1', { started_at: '2026-10-01T09:00:00Z', closed_at: '2026-10-02T09:00:00Z' }),
+      bead('bw-d1', { started_at: '2026-10-06T00:00:00Z', closed_at: '2026-10-07T00:00:00Z', metadata: { dispatch_sling: '2026-10-06T00:00:00Z/r1' } }),
+      bead('bw-q1', { started_at: '2026-10-05T00:00:00Z', closed_at: '2026-10-10T00:00:00Z', metadata: { dispatch_sling: '2026-10-05T00:00:00Z/r1', merged_commit: 'queuecommit1' } }),
+      bead('bw-q2', { started_at: '2026-10-11T00:00:00Z', closed_at: '2026-10-12T00:00:00Z', metadata: { dispatch_sling: '2026-10-11T00:00:00Z/r1', merged_commit: 'queuecommit2' } }),
+      bead('bw-bug1', { type: 'bug', started_at: '2026-10-11T00:00:00Z', closed_at: '2026-10-12T00:00:00Z', metadata: {} }),
+      bead('bw-bug2', { type: 'bug', started_at: '2026-10-11T00:00:00Z', closed_at: '2026-10-12T00:00:00Z', metadata: { caused_by: 'bw-live-cause' } }),
+    ],
+    comments: {},
+    windows: [],
+  };
+}
+
+test('regimeDates finds the first dispatch and first merged_commit from the store', () => {
+  const dates = regimeDates(regimeStore().beads);
+  assert.equal(dates.firstDispatch, '2026-10-05T00:00:00Z');
+  assert.equal(dates.firstMergedCommit, '2026-10-10T00:00:00Z');
+});
+
+test('regimeOf classifies an instant into manual-only, early dispatch or merge queue, and null stays null', () => {
+  const dates = { firstDispatch: '2026-10-05T00:00:00Z', firstMergedCommit: '2026-10-10T00:00:00Z' };
+  assert.equal(regimeOf('2026-10-01T00:00:00Z', dates), 'manual-only');
+  assert.equal(regimeOf('2026-10-06T00:00:00Z', dates), 'early dispatch');
+  assert.equal(regimeOf('2026-10-10T00:00:00Z', dates), 'merge queue'); // the boundary instant itself is in the new regime
+  assert.equal(regimeOf('2026-10-12T00:00:00Z', dates), 'merge queue');
+  assert.equal(regimeOf(null, dates), null);
+});
+
+test('regimeAgentGroups buckets each bead by its own regime, not a blended average', () => {
+  const s = regimeStore();
+  const dates = regimeDates(s.beads);
+  const groups = regimeAgentGroups(s, dates);
+  assert.deepEqual(groups.get('manual-only\tmanual').map((a) => a.id), ['bw-m1']);
+  assert.deepEqual(groups.get('early dispatch\tdispatched').map((a) => a.id), ['bw-d1']);
+  assert.deepEqual(groups.get('merge queue\tdispatched').map((a) => a.id).sort(), ['bw-q1', 'bw-q2']);
+  // the two bugs close in the merge-queue era but were never dispatched -- they land on the manual path, same regime
+  assert.deepEqual(groups.get('merge queue\tmanual').map((a) => a.id).sort(), ['bw-bug1', 'bw-bug2']);
+});
+
+test('augmentBugsWithAttribution fills caused_by from the backfill only when the store has none, and never mutates its input', () => {
+  const beads = regimeStore().beads;
+  const before = JSON.stringify(beads);
+  const rows = [
+    { bug: 'bw-bug1', caused_by: 'bw-q1', confidence: 'medium', found_after_landing: true, reason: 'x' },
+    { bug: 'bw-bug2', caused_by: 'bw-should-not-apply', confidence: 'high', found_after_landing: true, reason: 'x' },
+  ];
+  const { beads: out, reconstructedCount } = augmentBugsWithAttribution(beads, rows);
+  assert.equal(out.find((b) => b.id === 'bw-bug1').metadata.caused_by, 'bw-q1');
+  assert.equal(out.find((b) => b.id === 'bw-bug2').metadata.caused_by, 'bw-live-cause'); // a live value always wins
+  assert.equal(reconstructedCount, 1);
+  assert.equal(JSON.stringify(beads), before); // the input is read, never written
+});
+
+test("augmentBugsWithAttribution recognises a bug by bd's own `issue_type` field, not just `type`", () => {
+  const beads = [bead('bw-realbug', { issue_type: 'bug', metadata: {} })];
+  const rows = [{ bug: 'bw-realbug', caused_by: 'bw-cause', confidence: 'low', found_after_landing: null, reason: 'x' }];
+  const { beads: out, reconstructedCount } = augmentBugsWithAttribution(beads, rows);
+  assert.equal(out[0].metadata.caused_by, 'bw-cause');
+  assert.equal(reconstructedCount, 1);
+});
+
+test('baselineSections splits every metric at the regime dates and marks backfilled DORA values reconstructed', () => {
+  const s = regimeStore();
+  const dates = regimeDates(s.beads);
+  const backfill = {
+    deploys: [{ at: '2026-10-11T00:00:00Z', commit: null, source: 'reconstructed' }],
+    attribution: [{ bug: 'bw-bug1', caused_by: 'bw-q1', confidence: 'medium', found_after_landing: true, reason: 'x' }],
+  };
+  const liveDeploys = [{ at: '2026-10-15T00:00:00Z', commit: 'queuecommit1', source: 'activation' }];
+  const sections = baselineSections({ ...s, deploys: liveDeploys, repoDir: __dirname }, backfill, dates);
+
+  assert.deepEqual(sections.map((sec) => sec.regime), ['manual-only', 'early dispatch', 'merge queue']);
+
+  const manualOnly = sections.find((sec) => sec.regime === 'manual-only');
+  assert.equal(manualOnly.rows.filter((r) => r.key === 'ai.land_rate').length, 0, 'no dispatched work landed in manual-only, so no land-rate row');
+  assert.ok(manualOnly.rows.some((r) => r.key === 'flow.cycle_time' && r.window === 'manual-only'));
+
+  const earlyDispatch = sections.find((sec) => sec.regime === 'early dispatch');
+  const earlyLandRate = earlyDispatch.rows.find((r) => r.key === 'ai.land_rate');
+  assert.equal(earlyLandRate.window, 'early dispatch');
+
+  const mergeQueue = sections.find((sec) => sec.regime === 'merge queue');
+  const doraRows = mergeQueue.rows.filter((r) => r.key && r.key.startsWith('dora.'));
+  assert.equal(doraRows.length, 4);
+  assert.ok(doraRows.every((r) => r.gaps.some((g) => /reconstructed from transcripts/.test(g))), 'every DORA row in the regime with a reconstructed deploy carries that gap');
+  const cfr = doraRows.find((r) => r.key === 'dora.change_failure_rate');
+  assert.ok(cfr.gaps.some((g) => /reconstructed \(reviewed\) attribution/.test(g)));
+
+  // the early-dispatch regime's deploys are all live (none reconstructed) -- no false marker
+  const earlyDoraRows = earlyDispatch.rows.filter((r) => r.key && r.key.startsWith('dora.'));
+  assert.ok(earlyDoraRows.every((r) => !r.gaps.some((g) => /reconstructed/.test(g))));
+});
+
+test('renderBaseline heads with the reproduce command, lists every regime, and leaks no bead text', () => {
+  const s = regimeStore();
+  const dates = regimeDates(s.beads);
+  const sections = baselineSections({ ...s, deploys: [], repoDir: __dirname }, { deploys: [], attribution: [] }, dates);
+  const text = renderBaseline(sections, { reproduceCmd: 'npm run metrics -- --baseline .' });
+  assert.ok(text.startsWith('Reproduce: `npm run metrics -- --baseline .`'));
+  assert.match(text, /## manual-only/);
+  assert.match(text, /## early dispatch/);
+  assert.match(text, /## merge queue/);
+  assert.ok(!/SECRET/.test(text));
+});
+
+test('renderBaseline prints a configured threshold\'s bound and reason directly beside the metric it was set from', () => {
+  const s = regimeStore();
+  const dates = regimeDates(s.beads);
+  const sections = baselineSections({ ...s, deploys: [], repoDir: __dirname }, { deploys: [], attribution: [] }, dates);
+  const thresholds = { 'ai.land_rate': { min: 70, reason: 'SECRET-but-not-really a reasoned threshold' } };
+  const text = renderBaseline(sections, { reproduceCmd: 'npm run metrics -- --baseline .', thresholds });
+  const lines = text.split('\n');
+  const landRateLine = lines.findIndex((l) => l.startsWith('land rate:'));
+  assert.ok(landRateLine >= 0, 'land rate row is present');
+  const blockEnd = lines.findIndex((l, i) => i > landRateLine && l.trim() === '');
+  const block = lines.slice(landRateLine, blockEnd).join('\n');
+  assert.match(block, /threshold: >= 70 -- SECRET-but-not-really a reasoned threshold/);
+
+  // no thresholds configured: no threshold line anywhere, and the default {} needs no caller-supplied arg
+  const plain = renderBaseline(sections, { reproduceCmd: 'npm run metrics -- --baseline .' });
+  assert.ok(!/threshold:/.test(plain));
 });

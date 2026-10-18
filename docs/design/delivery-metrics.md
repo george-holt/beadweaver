@@ -225,3 +225,39 @@ threshold is configured, every run writes `<home>/metrics/breaches.json` (`BEADW
 "value", "threshold"}, ...]}`. `as_of` is the file's own timestamp, not a per-breach one, so a
 consumer (the status bar, bw-mqwq; the session-start hook, bw-bgxc) can show the file's own age in
 words without recomputing anything.
+
+## Baseline (bw-urbg)
+
+[docs/metrics/baseline-delivery-2026-10.md](../metrics/baseline-delivery-2026-10.md) is the
+epic's first baseline page (`npm run metrics -- --baseline <repo>`, `scripts/metrics/report.js`):
+every honesty-layer metric above (the AI-agent land-rate/h-to-closed pair, flow, the DORA four),
+computed once per **regime** instead of once per ISO week or averaged across the whole ~2.5-week
+history.
+
+**Regimes, not an average:** the window this backfill covers mixes three different processes —
+beads worked by hand with no dispatcher, beads dispatched but still merged by hand, and beads
+going through the merge queue — and averaging across them would describe a process nobody ever
+actually ran. `regimeDates()` derives the two switch points from the store itself (the first
+`dispatch_sling`/`dispatch_session`, and the first bead to carry a `merged_commit`, by its own
+`closed_at`) rather than from memory, and `regimeOf()` classifies every bead, deploy and bug the
+same way.
+
+**Backfilled values are marked, never presented as live:** `baselineSections()` reads bw-fukq's
+reconstructed deploys and reviewed bug attributions straight off disk
+(`docs/metrics/backfill/`) and joins them in, without writing anything to the live store — the
+one write that touches the store, `check-attribution.js --apply`, stays a separate, human-gated
+step of bw-fukq. A bug already carrying its own `caused_by` metadata always keeps that live value;
+only a bug with none is filled in from the backfill. Any DORA row whose regime drew on a
+reconstructed deploy, or on a reconstructed bug attribution, carries a gap line saying so, so a
+baseline number is never mistaken for live telemetry it is not.
+
+**A pre-existing defect found and fixed in the same bead:** `scripts/metrics/dora.js`'s
+`causedFailures()` checked a bug bead's `type` field, but `bd`'s own `--json` output names it
+`issue_type` — so change failure rate had never recognised a single real bug bead since bw-ypgw,
+silently reporting 0% regardless of real attributed bugs or rollbacks. Fixed to check both field
+names; `scripts/metrics/report.js`'s own bug-attribution join had the same mistake, fixed the same
+way.
+
+**Thresholds set from this baseline:** [scripts/metrics/thresholds.json](../../scripts/metrics/thresholds.json)
+now carries a `min` on `ai.land_rate` and a `max` on `ai.h_to_closed` — the baseline page's own
+numbers, with the reasoning in `thresholds.json`'s own `reason` fields rather than duplicated here.
