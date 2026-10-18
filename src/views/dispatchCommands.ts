@@ -134,6 +134,7 @@ const NOTHING: Record<CandidateKind, string> = {
   approve: 'No drafts to approve.',
   show: 'No beads.',
   confirmAlreadyMerged: 'No dispatch-failed or dispatch-human bead to confirm.',
+  confirmMergedUnverified: 'No bead is merged, unverified.',
 };
 
 /**
@@ -632,6 +633,15 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
       }
     }),
+    reg('confirmMergedUnverifiedBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'confirmMergedUnverified', 'Confirm merged which bead?');
+      if (id) {
+        await run('Not confirmed:', id, async () => {
+          const r = await actions.confirmMergedUnverified(id);
+          return r.confirmed ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
     reg('refreshDispatch', () => deps.refresh()),
   ];
 }
@@ -694,6 +704,18 @@ export const vscodeActionsUi = {
       { title: `Confirm already merged: ${beadId}`, placeHolder: `${commits.length} commits match ${beadId}'s squash message; which is it?`, ignoreFocusOut: true },
     );
     return chosen?.description;
+  },
+  /**
+   * Confirm Merged… (bw-jvwf): a modal confirm against the already-known commit -- unlike Confirm
+   * Already Merged…, nothing to disambiguate, since the merge watcher recorded exactly one.
+   */
+  async confirmMergedUnverified(beadId: string, commit: string): Promise<boolean> {
+    const picked = await vscode.window.showWarningMessage(
+      `Accept ${beadId} as merged in ${commit.slice(0, 12)}?`,
+      { modal: true, detail: 'This closes the bead with no automatic check of its acceptance criteria. Only confirm after checking that commit on main yourself.' },
+      'Confirm',
+    );
+    return picked === 'Confirm';
   },
   /** Shown once, before this installation's first dispatch (bw-cgns): `message` is the full disclosure; a modal keeps it from being dismissed as a passing toast. */
   async confirmDispatchPolicy(message: string): Promise<boolean> {

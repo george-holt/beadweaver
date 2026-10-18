@@ -25,6 +25,7 @@ import {
   META_DISPATCH_SESSION,
   META_FAILURE_REASON,
   META_MERGED_COMMIT,
+  META_MERGED_UNVERIFIED,
   META_REVIEW_APPROVAL,
   META_REVIEW_REJECTION,
   unapprovedReviewCriteria,
@@ -81,6 +82,14 @@ export interface ActionsUi {
    */
   confirmAlreadyMerged?(beadId: string, commits: readonly string[]): Promise<string | undefined>;
   /**
+   * Confirm Merged… (bw-jvwf): the human accepts a `merged-unverified` bead's already-landed
+   * commit (known -- `META_MERGED_UNVERIFIED`, unlike Confirm Already Merged…'s search) as meeting
+   * its acceptance criteria, so the bead can close. `true` confirms; `false` or cancelling the
+   * dialog declines. Optional so a fixture exercising none of this need not implement it (absent is
+   * treated as declined, same as a cancelled pick elsewhere in this file).
+   */
+  confirmMergedUnverified?(beadId: string, commit: string): Promise<boolean>;
+  /**
    * Shown once, before this installation's first dispatch (bw-cgns): `message` is
    * {@link policyDisclosure}, what a dispatched session may do without asking, what it can never
    * do, and that everything else asks. Resolves to whether the human agreed to proceed. Optional
@@ -98,6 +107,11 @@ export type ResolveLabelConflictResult = { resolved: true } | { resolved: false;
 export type ConfirmAlreadyMergedResult =
   | { confirmed: true; commit: string }
   | { confirmed: false; reason: 'not-eligible' | 'not-found' | 'cancelled'; message: string };
+
+/** Confirm Merged…'s outcome (bw-jvwf). `not-eligible` means the bead carries no `merged_unverified` metadata. */
+export type ConfirmMergedUnverifiedResult =
+  | { confirmed: true; commit: string }
+  | { confirmed: false; reason: 'not-eligible' | 'cancelled'; message: string };
 
 export interface ActionsDeps {
   launcher: ActionsLauncher;
@@ -698,6 +712,45 @@ export class DispatchActions {
     this.deps.refresh();
     await this.stamp(id, 'confirm-already-merged', prompted);
     return { confirmed: true, commit: chosen };
+  }
+
+  /**
+   * Confirm Merged… (bw-jvwf): the human's path to close a `merged-unverified` bead -- the merge
+   * watcher found its branch on `main` without `dispatch-needs-merge`, so verify never ran
+   * (mergeWatcher.ts). Unlike Confirm Already Merged…, the commit is already known
+   * (`META_MERGED_UNVERIFIED`), so there is nothing to search for: only the human's acceptance.
+   * Closes citing the commit and who confirmed it, then clears whatever stale `failure_reason`/
+   * `verify` metadata and dispatch-* label(s) the bead still carries from before it landed --
+   * `merge-gate.js` only ever sees this as a human-run `bd close`, never an agent one, since it
+   * keeps denying a dispatched bead's close until verify passes (docs/design/conventions.md#merge-mode).
+   */
+  async confirmMergedUnverified(id: string): Promise<ConfirmMergedUnverifiedResult> {
+    const { backend, ui } = this.deps;
+    const prompted = this.promptedNow(id);
+    const before = await backend.show(id);
+    const commit = before.metadata?.[META_MERGED_UNVERIFIED];
+    if (typeof commit !== 'string' || commit === '') {
+      return { confirmed: false, reason: 'not-eligible', message: `${id} carries no ${META_MERGED_UNVERIFIED} metadata` };
+    }
+    const accepted = (await ui.confirmMergedUnverified?.(id, commit)) ?? false;
+    if (!accepted) {
+      return { confirmed: false, reason: 'cancelled', message: 'Confirm merged cancelled' };
+    }
+    const by = this.deps.reviewer?.() ?? os.userInfo().username;
+    await backend.close(id, `Merged to main in ${commit}; accepted unverified by ${by}.`);
+    for (const label of (before.labels ?? []).filter(isDispatchLabel)) {
+      await backend.removeLabel(id, label);
+    }
+    const meta = before.metadata ?? {};
+    for (const key of [META_FAILURE_REASON, META_VERIFY]) {
+      if (meta[key] !== undefined) {
+        await backend.unsetMetadata(id, key);
+      }
+    }
+    await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
+    this.deps.refresh();
+    await this.stamp(id, 'confirm-merged-unverified', prompted);
+    return { confirmed: true, commit };
   }
 
   /**

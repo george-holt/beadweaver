@@ -128,6 +128,8 @@ function make(
   opts: {
     mergeRecoveryGit?: { findCommitsByMessage(subject: string): Promise<string[]> };
     confirmAlreadyMerged?: (beadId: string, commits: readonly string[]) => Promise<string | undefined>;
+    confirmMergedUnverified?: (beadId: string, commit: string) => Promise<boolean>;
+    reviewer?: () => string;
   } = {},
 ) {
   const launcher = new FakeLauncher();
@@ -141,6 +143,7 @@ function make(
     },
     pickLabelToKeep: async () => ui.keep,
     confirmAlreadyMerged: opts.confirmAlreadyMerged,
+    confirmMergedUnverified: opts.confirmMergedUnverified,
   };
   let refreshes = 0;
   const verified: string[][] = [];
@@ -154,6 +157,7 @@ function make(
     epicBaseline: () => new Map(),
     verify: async (id) => void verified.push([id, ...(backend.issue.labels ?? [])]),
     mergeRecoveryGit: opts.mergeRecoveryGit,
+    reviewer: opts.reviewer,
   });
   return { launcher, backend, ui, asked, verified, actions, refreshes: () => refreshes, model: m };
 }
@@ -1019,6 +1023,63 @@ suite('DispatchActions.confirmAlreadyMerged (bw-buqh)', () => {
     assert.strictEqual(r.confirmed, false);
     assert.strictEqual((r as { reason: string }).reason, 'not-found');
     assert.deepStrictEqual(backend.writes, []);
+  });
+});
+
+suite('DispatchActions.confirmMergedUnverified (bw-jvwf)', () => {
+  test('no merged_unverified metadata: refused as not-eligible, the human is never asked, nothing written', async () => {
+    let asked = false;
+    const { backend, actions } = make(bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] }), {
+      confirmMergedUnverified: async () => {
+        asked = true;
+        return true;
+      },
+    });
+    const r = await actions.confirmMergedUnverified('bw-r');
+    assert.deepStrictEqual(r, { confirmed: false, reason: 'not-eligible', message: 'bw-r carries no merged_unverified metadata' });
+    assert.strictEqual(asked, false);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('cancelling (or no confirmMergedUnverified port implemented) writes nothing', async () => {
+    const { backend, actions } = make(bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { failure_reason: 'boom', merged_unverified: 'sha1' } }));
+    const r = await actions.confirmMergedUnverified('bw-f');
+    assert.deepStrictEqual(r, { confirmed: false, reason: 'cancelled', message: 'Confirm merged cancelled' });
+    assert.deepStrictEqual(backend.writes, []);
+
+    const declined = make(bead('bw-f2', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { merged_unverified: 'sha1' } }), {
+      confirmMergedUnverified: async () => false,
+    });
+    assert.deepStrictEqual(await declined.actions.confirmMergedUnverified('bw-f2'), { confirmed: false, reason: 'cancelled', message: 'Confirm merged cancelled' });
+    assert.deepStrictEqual(declined.backend.writes, []);
+  });
+
+  test('confirmed: closes citing the known commit and who confirmed, and clears the stale failure_reason/verify metadata and every dispatch-* label', async () => {
+    const { backend, actions } = make(
+      bead('bw-f', {
+        status: 'in_progress',
+        labels: ['dispatch-failed', 'dispatch-submitted'],
+        metadata: { failure_reason: 'boom', verify: JSON.stringify({ passed: false }), merged_unverified: 'sha1' },
+      }),
+      { confirmMergedUnverified: async (id, commit) => id === 'bw-f' && commit === 'sha1', reviewer: () => 'george' },
+    );
+    const r = await actions.confirmMergedUnverified('bw-f');
+    assert.deepStrictEqual(r, { confirmed: true, commit: 'sha1' });
+    assert.deepStrictEqual(backend.writes, ['close Merged to main in sha1; accepted unverified by george.', 'remove dispatch-failed', 'remove dispatch-submitted', 'unset failure_reason', 'unset verify']);
+    assert.strictEqual(backend.issue.status, 'closed');
+    assert.deepStrictEqual(backend.issue.labels, []);
+    assert.strictEqual(backend.issue.metadata?.failure_reason, undefined);
+    assert.strictEqual(backend.issue.metadata?.verify, undefined);
+    assert.strictEqual(backend.issue.notes, 'Merged to main in sha1; accepted unverified by george.');
+  });
+
+  test('confirmed with no stale metadata to clear: no unset write beyond the close and the label removal', async () => {
+    const { backend, actions } = make(bead('bw-h', { status: 'in_progress', labels: ['dispatch-human'], metadata: { merged_unverified: 'sha2' } }), {
+      confirmMergedUnverified: async () => true,
+      reviewer: () => 'george',
+    });
+    assert.deepStrictEqual(await actions.confirmMergedUnverified('bw-h'), { confirmed: true, commit: 'sha2' });
+    assert.deepStrictEqual(backend.writes, ['close Merged to main in sha2; accepted unverified by george.', 'remove dispatch-human']);
   });
 });
 

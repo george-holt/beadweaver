@@ -29,6 +29,16 @@ test('denies a dispatched bead whose verify failed', () => {
   assert.strictEqual(d.allow, false);
 });
 
+// bw-jvwf: a "Merged, unverified" bead (merge watcher stamped merged_unverified on its branch
+// reaching main without dispatch-needs-merge) still has no passing verify, so an agent's bd close
+// of it stays denied -- only the human's Confirm Merged… verb closes it (dispatchCommands.ts).
+test('denies close of a merged-unverified bead: its verify still did not pass, so the human confirms, not an agent', () => {
+  const d = decide({ id: 'bw-abcd', labels: ['dispatch-failed'], metadata: { merged_unverified: 'abc123', verify: failed } });
+  assert.strictEqual(d.allow, false);
+  const noVerify = decide({ id: 'bw-abcd', labels: ['dispatch-failed'], metadata: { merged_unverified: 'abc123' } });
+  assert.strictEqual(noVerify.allow, false);
+});
+
 test('denies on an unparseable verify result', () => {
   const d = decide({ id: 'bw-abcd', labels: ['dispatch-needs-merge'], metadata: { verify: 'nope' } });
   assert.strictEqual(d.allow, false);

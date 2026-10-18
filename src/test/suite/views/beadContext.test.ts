@@ -493,6 +493,14 @@ suite('package.json: Take over, Hand back to system and Set aside… in the tree
     assert.ok(!offeredOn('beadweaver.confirmAlreadyMergedBead', 'beadweaver.sessions', 'session.failed'));
     assert.ok(!offeredOn('beadweaver.confirmAlreadyMergedBead', 'beadweaver.needsYou', 'needsyou.awaiting-merge'));
   });
+
+  test('Confirm Merged… is reachable only from a merged-unverified Needs You row (bw-jvwf)', () => {
+    assert.ok(offeredOn('beadweaver.confirmMergedUnverifiedBead', 'beadweaver.needsYou', 'needsyou.merged-unverified'));
+    for (const state of ['failed', 'blocked', 'awaiting-merge', 'needs-input', 'session-dead']) {
+      assert.ok(!offeredOn('beadweaver.confirmMergedUnverifiedBead', 'beadweaver.needsYou', `needsyou.${state}`), state);
+    }
+    assert.ok(!offeredOn('beadweaver.confirmMergedUnverifiedBead', 'beadweaver.sessions', 'session.yours'));
+  });
 });
 
 suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {

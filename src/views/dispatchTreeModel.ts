@@ -248,7 +248,7 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'attach' | 'stop' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'viewDecision' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show' | 'confirmAlreadyMerged';
+export type CandidateKind = 'sling' | 'attach' | 'stop' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'viewDecision' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show' | 'confirmAlreadyMerged' | 'confirmMergedUnverified';
 
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
 export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
@@ -328,6 +328,10 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       // whose branch is already on main, offered on both labels regardless of the merge queue's own
       // auto-recovery -- it self-refuses when it finds no matching commit.
       return withState('failed', 'yours');
+    case 'confirmMergedUnverified':
+      // Confirm Merged… (bw-jvwf): `mergedUnverified` overrides every base state (dispatch.ts), so this
+      // reads the flag directly rather than a fixed state list.
+      return model.items.filter((i) => i.mergedUnverified).map(plain);
     case 'show': {
       // `sessions` (`allBeadNodes`) now covers every item, including the ready ones `queue` already lists:
       // excluded here so a ready bead is not offered twice (bw-xuxj).

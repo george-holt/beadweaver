@@ -38,7 +38,7 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
   blocked: { label: 'Blocked', hint: "The session reported it's blocked on a decision, not a crash: answer questions to resume its session with your choice, or connect", icon: 'question', color: 'charts.yellow' },
   'needs-input': { label: 'Needs input', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },
   'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge, or send it back with new instructions', icon: 'git-merge', color: 'charts.purple' },
-  'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed', icon: 'git-merge', color: 'charts.orange' },
+  'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there: remove it', icon: 'trash', color: 'charts.yellow' },
   'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: 'charts.orange' },
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },

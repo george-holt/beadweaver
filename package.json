@@ -147,6 +147,11 @@
         "icon": "$(git-merge)"
       },
       {
+        "command": "beadweaver.confirmMergedUnverifiedBead",
+        "title": "Beadweaver: Confirm Merged…",
+        "icon": "$(git-merge)"
+      },
+      {
         "command": "beadweaver.copyBeadId",
         "title": "Beadweaver: Copy Bead ID",
         "icon": "$(copy)"
@@ -957,6 +962,16 @@
         {
           "command": "beadweaver.resolveLabelConflict",
           "when": "view == beadweaver.needsYou && viewItem == needsyou.label-conflict",
+          "group": "2_act@1"
+        },
+        {
+          "command": "beadweaver.confirmMergedUnverifiedBead",
+          "when": "view == beadweaver.needsYou && viewItem == needsyou.merged-unverified",
+          "group": "inline@1"
+        },
+        {
+          "command": "beadweaver.confirmMergedUnverifiedBead",
+          "when": "view == beadweaver.needsYou && viewItem == needsyou.merged-unverified",
           "group": "2_act@1"
         },
         {
