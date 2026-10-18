@@ -88,6 +88,27 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.notStrictEqual(repo.mainSha(), before);
   });
 
+  test('bw-vwgq.2: stuck() records a state: failed event carrying the same reason stamped on failure_reason', async () => {
+    const { dir: wt } = repo.makeBead('bw-rr', 'rr.txt');
+    const criteria = '1. it works\n2. [review] looks right';
+    const unapproved = memoryBackend([
+      bead('bw-rr', wt, {
+        acceptanceCriteria: criteria,
+        metadata: { ...bead('bw-rr', wt).metadata, ac_evidence: JSON.stringify([1, 2].map((n) => ({ criterion: n, met: true, evidence: 'ran it', ...(n > 1 ? { review: 'see rr.txt' } : {}) }))) },
+      }),
+    ]);
+    const recorded: Array<[string, BeadEvent]> = [];
+    const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+    const queue = new MergeQueue({ backend: unapproved, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events });
+    const out = await queue.process([...unapproved.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'stuck');
+    const b = unapproved.all.get('bw-rr') as Issue;
+    const reason = String(b.metadata?.failure_reason);
+    assert.match(reason, /\[review\]/);
+    assert.deepStrictEqual(recorded, [['bw-rr', { kind: 'state', to: 'failed', reason }]]);
+  });
+
   const failing = ['fail'];
 
   test('a failing check leaves main and the branch untouched and the bead stuck with the reason', async () => {
@@ -462,9 +483,10 @@ suite('MergeQueue (in-memory repo)', () => {
       assert.strictEqual(repo.mainSha(), before);
       assert.strictEqual(await repo.git.rebaseInProgress(wt), false);
       // bw-vzhd.12: the conflict is still recorded even when there is no resolution session to attempt it, before the stuck state event.
+      // bw-vwgq.2: the state event carries the stuck reason too.
       assert.deepStrictEqual(recorded, [
         ['bw-r6', { kind: 'conflict', files: ['root'] }],
-        ['bw-r6', { kind: 'state', to: 'failed' }],
+        ['bw-r6', { kind: 'state', to: 'failed', reason: 'merge queue could not land bw-r6: rebase conflicts in: root' }],
       ]);
     });
   });

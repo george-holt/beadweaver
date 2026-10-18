@@ -2,7 +2,7 @@
 
 import { IssueBackend } from '../backend/types';
 import type { SessionMode } from './preferences';
-import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, noSessionMessage, META_VERIFY } from './conventions';
+import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, noSessionMessage, META_VERIFY } from './conventions';
 import { verifyLogPathOf } from './verify';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
@@ -32,12 +32,19 @@ export function inert(reason: string): string {
   return reason.replace(/[^A-Za-z0-9 .,:;_/()=+@#-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500);
 }
 
-function failureReason(raw: unknown): string {
+/**
+ * `verify`'s own `reason`, falling back to `failure_reason` metadata (bw-vwgq.2) when `verify`
+ * carries none worth showing -- a merge-queue land failure stamps `failure_reason` without
+ * rewriting `verify`, which then still holds an earlier, unrelated (often passing) result.
+ */
+function failureReason(verifyRaw: unknown, metaFailureReason: unknown): string {
+  let fromVerify = '';
   try {
-    return text((JSON.parse(text(raw)) as { reason?: unknown }).reason);
+    fromVerify = text((JSON.parse(text(verifyRaw)) as { reason?: unknown }).reason);
   } catch {
-    return '';
+    // no usable verify record: fall through to failure_reason
   }
+  return fromVerify || text(metaFailureReason);
 }
 
 const refuse = (reason: RetryRefusal, message: string): RetryOutcome => ({ retried: false, reason, message });
@@ -75,7 +82,7 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
     return refuse('no-worktree', `${id} records no git_worktree_path to resume in`);
   }
   const log = verifyLogPathOf(meta[META_VERIFY]);
-  const prompt = `Verification of this bead failed. Fix the failure below in this worktree, commit, and write the handoff again. Failure: ${inert(failureReason(meta[META_VERIFY]))}${log ? ` Full output: ${inert(log)}.` : ''}`;
+  const prompt = `Verification of this bead failed. Fix the failure below in this worktree, commit, and write the handoff again. Failure: ${inert(failureReason(meta[META_VERIFY], meta[META_FAILURE_REASON]))}${log ? ` Full output: ${inert(log)}.` : ''}`;
   const attempt = spent + 1;
   await deps.backend.setMetadata(id, META_RETRY_COUNT, String(attempt));
   await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());

@@ -5,16 +5,16 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { BeadComment } from '../../backend/types';
-import { BeadEvent, EVENT_PREFIX, EventLog, eventsFromComments, formatEvent, parseEvent } from '../../dispatch/events';
+import { BeadEvent, boundReason, EVENT_PREFIX, EventLog, eventsFromComments, formatEvent, parseEvent, REASON_MAX_LENGTH } from '../../dispatch/events';
 
 const AT = '2026-10-11T20:00:00.000Z';
 
 const EVERY_KIND: BeadEvent[] = [
   { kind: 'verb', name: 'merge', prompted: true },
   { kind: 'reconcile', rule: 'verify-lost-session' },
-  { kind: 'verify', attempt: 2, passed: false, failed: ['npm test', 'lint'] },
+  { kind: 'verify', attempt: 2, passed: false, failed: ['npm test', 'lint'], reason: 'rerun: npm test exit 1' },
   { kind: 'state', to: 'needs-merge' },
-  { kind: 'state', to: 'failed' },
+  { kind: 'state', to: 'failed', reason: 'merge queue could not land bw-a: push race exhausted' },
   { kind: 'state', to: 'needs-input' },
   { kind: 'state', to: 'merged' },
   { kind: 'conflict', files: ['a.ts', 'b.ts'] },
@@ -84,6 +84,34 @@ suite('bead events (bw-vayz.1)', () => {
     assert.deepStrictEqual(await action(), { merged: true });
     assert.strictEqual(lines.length, 1);
     assert.ok(lines[0].includes('bw-a') && lines[0].includes('bd is down'), lines[0]);
+  });
+
+  test('bw-vwgq.2: boundReason trims, drops blanks to undefined, and caps long text with an ellipsis', () => {
+    assert.strictEqual(boundReason(undefined), undefined);
+    assert.strictEqual(boundReason(''), undefined);
+    assert.strictEqual(boundReason('   '), undefined);
+    assert.strictEqual(boundReason('  rerun failed  '), 'rerun failed');
+    const long = 'x'.repeat(REASON_MAX_LENGTH + 50);
+    const bounded = boundReason(long);
+    assert.strictEqual(bounded?.length, REASON_MAX_LENGTH + 1); // +1 for the ellipsis marker
+    assert.ok(bounded?.startsWith('x'.repeat(REASON_MAX_LENGTH)));
+  });
+
+  test('bw-vwgq.2: a failed attempt\'s reason stays readable from the event log after a later passing verify overwrites metadata', () => {
+    const comments = [
+      { text: formatEvent({ kind: 'verify', attempt: 1, passed: false, failed: ['rerun'], reason: 'rerun: npm test exit 1' }, AT) },
+      { text: formatEvent({ kind: 'state', to: 'failed' as const, reason: 'rerun: npm test exit 1' }, AT) },
+      { text: formatEvent({ kind: 'verify', attempt: 2, passed: true, failed: [] }, '2026-10-11T20:05:00.000Z') },
+      { text: formatEvent({ kind: 'state', to: 'needs-merge' as const }, '2026-10-11T20:05:00.000Z') },
+    ];
+    const events = eventsFromComments(comments);
+    const failedAttempt = events.find((e) => e.kind === 'verify' && e.attempt === 1);
+    assert.strictEqual((failedAttempt as { reason?: string } | undefined)?.reason, 'rerun: npm test exit 1');
+    const failedState = events.find((e) => e.kind === 'state' && e.to === 'failed');
+    assert.strictEqual((failedState as { reason?: string } | undefined)?.reason, 'rerun: npm test exit 1');
+    // the later, passing attempt carries none -- nothing to explain.
+    const passedAttempt = events.find((e) => e.kind === 'verify' && e.attempt === 2);
+    assert.strictEqual((passedAttempt as { reason?: string } | undefined)?.reason, undefined);
   });
 
   test('a synchronous throw from the writer is also contained', async () => {

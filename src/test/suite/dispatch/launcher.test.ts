@@ -995,6 +995,22 @@ suite('Launcher.resume (bw-rdcs.8)', () => {
     assert.doesNotMatch(terminals2.started[0].command, /Full output/);
   });
 
+  test("bw-vwgq.2: answering a bead the merge queue's land failed (verify still the earlier passing one) names failure_reason, not a stale or empty failure", async () => {
+    const landFailure = held(['dispatch-failed'], {
+      metadata: {
+        [META_DISPATCH_SESSION]: SID,
+        git_worktree_path: '/wt/bw-a',
+        // The land failure happened after verify had already passed; MergeQueue.stuck() never rewrote it (bw-vwgq.2).
+        [META_VERIFY]: JSON.stringify({ passed: true, label: 'dispatch-needs-merge', checks: [] }),
+        failure_reason: 'merge queue could not land bw-a: push of refs/heads/main failed: stale info (after 3 attempts)',
+      },
+    });
+    const { terminals, launcher } = setupWith([landFailure]);
+    await launcher.resume('bw-a', 'answer', 'retry it');
+    assert.match(terminals.started[0].command, /Failure: merge queue could not land bw-a: push of refs\/heads\/main failed: stale info \(after 3 attempts\)\./);
+    assert.doesNotMatch(terminals.started[0].command, /Full output/);
+  });
+
   test('AC2: send back resumes a Ready-to-merge bead with the instructions (dispatch-needs-merge -> dispatch-running, so verify runs when the session exits)', async () => {
     const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-merge'])]);
     assert.deepStrictEqual(await launcher.resume('bw-a', 'sendBack', 'Also handle the empty list'), { resumed: true });

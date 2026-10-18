@@ -639,7 +639,15 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   failing command's output (`tailOf`, last 2000 chars) — the full output is in the log, not the bead's
   metadata. The retry prompt (`retry.ts`) and the human-answer resume prompt for a `dispatch-failed` bead
   (`launcher.ts`'s `promptFor`) both name the log path (`verifyLogPathOf`), so a resumed session reads the
-  real failure instead of rerunning blind. The cockpit shows it too: a Needs You failed row carries
+  real failure instead of rerunning blind.
+  **The failure text itself, not only its log path (bw-vwgq.2).** Both prompts also name the failure's own
+  reason text: `verify` metadata's `reason` field when it is current, falling back to `failure_reason`
+  metadata when it is not -- a merge-queue land failure (`MergeQueue.stuck()`'s paths that call it with no
+  `verify` argument, e.g. a push race exhausted or an unresolved rebase conflict) stamps `failure_reason`
+  without rewriting `verify`, which still holds whatever verify run passed before the land was attempted.
+  Without this fallback a resumed session (or the human reading *Input needed...*, bw-rqxu) was told only
+  that verification failed, not why, forcing a round trip back to the human to ask ("can you give me more
+  details about what is failing here?"). The cockpit shows it too: a Needs You failed row carries
   `verifyLog` (`DispatchItem.verifyLog`, `NeedsYouChild.verifyLog`) and offers *View Verify Log*
   (`beadweaver.viewVerifyLog`), opening it read-only like *View Session Log*; the bead panel's Verify
   section prints the path as text. Logs accumulate across retries (one file per run) and are deleted with
@@ -1233,22 +1241,28 @@ overwritten per verify and stripped at close (bw-wcph).
 - **Kinds:**
   - `verb`: `name` (the human verb, e.g. `merge`, `relaunch`), `prompted` (boolean: the bead was in Needs You when it was used).
   - `reconcile`: `rule` (a `ReconcileKind` from reconcile.ts: the repair the reconciler applied).
-  - `verify`: `attempt` (number, 1-based), `passed` (boolean), `failed` (names of the failed checks, empty when passed).
+  - `verify`: `attempt` (number, 1-based), `passed` (boolean), `failed` (names of the failed checks, empty when passed), `reason?` (bw-vwgq.2: the failed check's own reason text, capped at `REASON_MAX_LENGTH` (events.ts); absent when `passed`).
   - `sling`: no further fields; the launcher started a session for the bead (also when the sling only queued it behind the cap).
-  - `state`: `to`, one of `needs-merge`, `failed`, `needs-input`, `merged`.
+  - `state`: `to`, one of `needs-merge`, `failed`, `needs-input`, `merged`; `reason?` (bw-vwgq.2, `to: 'failed'` only) why, capped the same way -- the full text, if longer, is `failure_reason` metadata, never truncated there.
   - `conflict` (bw-vzhd.12): `files` (the paths a rebase conflict was found in while landing, before any resolution session attempts it; see [Land recovery](#land-recovery-retry-rebase-auto-resolve-bw-hvjk)).
   - `conflict-resolved` (bw-hvjk): `files` (the conflicting paths a rebase conflict's resolution session resolved before the bead landed; see [Land recovery](#land-recovery-retry-rebase-auto-resolve-bw-hvjk)).
 - **Who writes system events (bw-vayz.3):** `sling` by `Launcher` (launcher.ts); `reconcile` by `Reconciler` once a repair
   has been applied, never for a proposal that was only evaluated, skipped or failed; `verify` by `verifyFinishedSession`
-  (verifyWorkspace.ts), one per attempt (`attempt` = retries spent + 1), `failed` = names of the checks that failed;
+  (verifyWorkspace.ts), one per attempt (`attempt` = retries spent + 1), `failed` = names of the checks that failed,
+  `reason` = the failed check's own `VerifyResult.reason` when the attempt failed, absent when it passed;
   `state` to `needs-merge` / `needs-input` right after the verify event, to `failed` by the session-end handler in
   extension.ts only when the failure is not sent back for a retry (so fail, fail, pass is three verify events and one
-  state event), to `failed` also when the merge queue marks a bead stuck, and to `merged` by `MergeQueue` when it lands a
+  state event), to `failed` also when the merge queue marks a bead stuck -- `MergeQueue.stuck()` passes it the same
+  reason it stamps on `failure_reason` metadata (bw-vwgq.2), including for a land failure after verify had already
+  passed, where the preceding verify event carries none -- and to `merged` by `MergeQueue` when it lands a
   bead and by the merge watcher when it closes one whose branch reached `main`; `conflict` by `MergeQueue`, as soon as a
   rebase against main conflicts (before checking whether a resolution session is even configured, so it fires whether or
   not auto-resolution is attempted); `conflict-resolved` by `MergeQueue`, right before the `merged` state event, only
   when landing this bead needed a resolution session that finished the rebase (not for a plain rebase with no conflict,
   which lands with no extra event).
+  **A `reason` survives metadata being overwritten (bw-vwgq.2):** `failure_reason` and `verify` metadata are each a
+  single key, so a later attempt (even a passing one) overwrites the record of an earlier failure; the append-only
+  event log is where that earlier failure's reason is still readable afterward.
 - **Writer:** `EventLog.record(id, event)` in src/dispatch/events.ts, built once in src/extension.ts. It never
   rejects or throws: a failed comment write is logged to the Beadweaver output channel and the action it
   records proceeds unchanged. Call sites await it (or `void` it) and need no try/catch.

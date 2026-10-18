@@ -14,7 +14,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
 import { beadweaverHome } from '../settings/projectSettings';
-import type { EventSink } from './events';
+import { boundReason, type EventSink } from './events';
 import { LABEL_FAILED, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING, META_FAILURE_REASON, META_RETRY_COUNT } from './conventions';
 import { withoutAsar } from './noAsarFs';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
@@ -574,7 +574,14 @@ export async function verifyFinishedSession(
     }
     // Attempt n is the one after n-1 retries were spent (retry.ts counts them in META_RETRY_COUNT).
     const attempt = Number(issue.metadata?.[META_RETRY_COUNT] ?? 0) + 1;
-    await events.record(id, { kind: 'verify', attempt, passed: result.passed, failed: result.checks.filter((c) => !c.ok).map((c) => c.name) });
+    const reason = boundReason(result.reason);
+    await events.record(id, {
+      kind: 'verify',
+      attempt,
+      passed: result.passed,
+      failed: result.checks.filter((c) => !c.ok).map((c) => c.name),
+      ...(reason ? { reason } : {}),
+    });
     // A failed verify is not a state yet: it may go back to its session (the caller decides, and stamps `failed` if not).
     if (result.label === LABEL_NEEDS_MERGE || result.label === LABEL_NEEDS_INPUT) {
       await events.record(id, { kind: 'state', to: result.label === LABEL_NEEDS_MERGE ? 'needs-merge' : 'needs-input' });

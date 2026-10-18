@@ -9,7 +9,7 @@
 
 import { Issue, IssueBackend } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_AUTO_RESOLVED_CONFLICT, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, META_VERIFY, unapprovedReviewCriteria } from './conventions';
-import type { EventSink } from './events';
+import { boundReason, type EventSink } from './events';
 import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
 
 export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'close'>;
@@ -386,7 +386,8 @@ export class MergeQueue {
     await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
     await backend.addLabel(issue.id, LABEL_FAILED);
     await backend.removeLabel(issue.id, LABEL_MERGING);
-    await this.deps.events?.record(issue.id, { kind: 'state', to: 'failed' });
+    const bounded = boundReason(reason);
+    await this.deps.events?.record(issue.id, { kind: 'state', to: 'failed', ...(bounded ? { reason: bounded } : {}) });
     return { kind: 'stuck', id: issue.id, reason };
   }
 }

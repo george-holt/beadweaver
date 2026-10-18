@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_VERIFY } from '../../../dispatch/conventions';
+import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY } from '../../../dispatch/conventions';
 import { retryFailedVerify } from '../../../dispatch/retry';
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
@@ -128,6 +128,16 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     const { deps, started } = setup(failedBead());
     await retryFailedVerify('bw-a', deps);
     assert.doesNotMatch(started[0].command, /Full output/);
+  });
+
+  test("bw-vwgq.2: a verify record left over from an earlier, passing attempt (a merge-queue land failure, which stamps failure_reason without rewriting verify) falls back to failure_reason", async () => {
+    const meta = {
+      [META_VERIFY]: JSON.stringify({ passed: true, label: 'dispatch-needs-merge', checks: [] }),
+      [META_FAILURE_REASON]: 'merge queue could not land bw-a: push of refs/heads/main failed: stale info (after 3 attempts)',
+    };
+    const { deps, started } = setup(failedBead({ meta }));
+    await retryFailedVerify('bw-a', deps);
+    assert.match(started[0].command, /Failure: merge queue could not land bw-a: push of refs\/heads\/main failed: stale info \(after 3 attempts\)/);
   });
 
   test('AC1: the failure text cannot break out of the quoted shell argument', async () => {

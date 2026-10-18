@@ -172,9 +172,10 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     i.metadata = { ...i.metadata, dispatch_retry_count: '2' };
     const r = await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
     assert.strictEqual(r?.passed, true);
+    const rerunReason = 'rerun: `npm test` exit 1 (2 failing)\n2 failing';
     assert.deepStrictEqual(recorded, [
-      ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['rerun'] }],
-      ['bw-x', { kind: 'verify', attempt: 2, passed: false, failed: ['rerun'] }],
+      ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['rerun'], reason: rerunReason }],
+      ['bw-x', { kind: 'verify', attempt: 2, passed: false, failed: ['rerun'], reason: rerunReason }],
       ['bw-x', { kind: 'verify', attempt: 3, passed: true, failed: [] }],
       ['bw-x', { kind: 'state', to: 'needs-merge' }],
     ]);
@@ -185,7 +186,7 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     const i = doneBead(['dispatch-running'], { outcome: 'needs-input', question: 'which port?' });
     await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
     assert.deepStrictEqual(recorded, [
-      ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['handoff'] }],
+      ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['handoff'], reason: 'handoff: session asked: which port?' }],
       ['bw-x', { kind: 'state', to: 'needs-input' }],
     ]);
   });
@@ -344,7 +345,8 @@ suite('system events: merged (bw-vayz.3)', () => {
     const queue = new MergeQueue({ backend, git: {} as QueueGit, workspaceFor: () => undefined, commands: [], events });
     const out = await queue.process([i]);
     assert.deepStrictEqual(out.map((o) => o.kind), ['stuck']);
-    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'state', to: 'failed' }]]);
+    // bw-vwgq.2: the state event carries the same reason the bead's own failure_reason metadata got.
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'state', to: 'failed', reason: 'bw-a records no git_worktree_path, so there is no checkout to verify' }]]);
   });
 
   const backend = (): MergeBackend => ({ close: async () => undefined, removeLabel: async () => undefined, addLabel: async () => undefined, setMetadata: async () => undefined });

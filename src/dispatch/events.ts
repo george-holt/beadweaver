@@ -29,12 +29,15 @@ export type BeadEvent =
   | { kind: 'verb'; name: string; prompted: boolean }
   /** The reconciler applied a repair. */
   | { kind: 'reconcile'; rule: ReconcileKind }
-  /** One verify attempt; `failed` names the failed checks. */
-  | { kind: 'verify'; attempt: number; passed: boolean; failed: string[] }
+  /** One verify attempt; `failed` names the failed checks. `reason` (bw-vwgq.2): the failure's own
+   * reason text, bounded to `REASON_MAX_LENGTH`; absent when `passed` (nothing failed to explain). */
+  | { kind: 'verify'; attempt: number; passed: boolean; failed: string[]; reason?: string }
   /** The launcher slung the bead: a session was started for it. */
   | { kind: 'sling' }
-  /** The bead reached a dispatch state. */
-  | { kind: 'state'; to: StateEventTo }
+  /** The bead reached a dispatch state. `reason` (bw-vwgq.2): why, for `to: 'failed'` -- bounded to
+   * `REASON_MAX_LENGTH`; the full text (if longer) lives in `failure_reason` metadata or a verify log,
+   * not here. Absent for every other `to`. */
+  | { kind: 'state'; to: StateEventTo; reason?: string }
   /** A stale or missing `node_modules` was repaired with `npm ci` (bw-ayun); `ok: false` means the install itself failed. */
   | { kind: 'dependency-repair'; context: 'verify' | 'session'; ok: boolean; detail: string }
   /** The merge queue auto-resolved a rebase conflict in `files` before landing (bw-hvjk); the bead's own `auto_resolved_conflict` metadata carries the same files. */
@@ -49,6 +52,21 @@ export type BeadEvent =
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
 const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step']);
+
+/** Max characters kept in a `verify`/`state` event's `reason` (bw-vwgq.2): enough for a human skimming
+ * the event log, not the full failure -- that is `logPath` (bw-fgum) or the bead's own `failure_reason`
+ * metadata, neither of which is bounded this way. */
+export const REASON_MAX_LENGTH = 500;
+
+/** `reason`, trimmed and capped to `REASON_MAX_LENGTH`; undefined or blank stays undefined so a caller
+ * can spread the result in with `...(boundReason(x) ? { reason: boundReason(x) } : {})`. */
+export function boundReason(reason: string | undefined): string | undefined {
+  const trimmed = (reason ?? '').trim();
+  if (trimmed === '') {
+    return undefined;
+  }
+  return trimmed.length > REASON_MAX_LENGTH ? `${trimmed.slice(0, REASON_MAX_LENGTH)}…` : trimmed;
+}
 
 export function formatEvent(event: BeadEvent, at: string): string {
   return `${EVENT_PREFIX}${JSON.stringify({ v: EVENT_VERSION, at, ...event })}`;

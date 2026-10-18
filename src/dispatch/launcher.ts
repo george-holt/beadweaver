@@ -27,6 +27,7 @@ import {
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
+  META_FAILURE_REASON,
   noSessionMessage,
   META_RETRY_COUNT,
   META_SLING,
@@ -605,7 +606,13 @@ export class Launcher {
     if (running >= max) {
       return refuseResume('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
     }
-    const prompt = promptFor(kind, from, said, from === LABEL_FAILED ? verifyLogPathOf(issue.metadata?.[META_VERIFY]) : undefined);
+    const prompt = promptFor(
+      kind,
+      from,
+      said,
+      from === LABEL_FAILED ? verifyLogPathOf(issue.metadata?.[META_VERIFY]) : undefined,
+      from === LABEL_FAILED ? metaText(issue.metadata?.[META_FAILURE_REASON]) : undefined,
+    );
     await this.repairDependencies(id, found.cwd);
     // Add before removing: the bead is never briefly without a dispatch label.
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString()); // before the label (bw-aakp)
@@ -732,14 +739,30 @@ function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok:
   return { ok: true, session, cwd };
 }
 
-function promptFor(kind: ResumeKind, from: string, said: string, logPath?: string): string {
+/** A bd metadata value as trimmed text, or undefined for anything else (absent, blank, non-string). */
+function metaText(v: unknown): string | undefined {
+  const t = typeof v === 'string' ? v.trim() : '';
+  return t === '' ? undefined : t;
+}
+
+/**
+ * `failureReason` (bw-vwgq.2) is `failure_reason` metadata, not `verify`'s own `reason`: a merge-queue
+ * land failure (`MergeQueue.stuck`'s paths that pass `one()` no `verify` argument) stamps
+ * `failure_reason` without rewriting `verify`, which still holds the result of the verify that passed
+ * before the land was attempted -- `verifyLogPathOf` on that stale record names no useful log, and
+ * without `failure_reason` here the resumed session would be told only that verification failed, not
+ * why, forcing a round trip through the human to ask ("can you give me more details about what is
+ * failing here?").
+ */
+function promptFor(kind: ResumeKind, from: string, said: string, logPath?: string, failureReason?: string): string {
   const tail = 'Continue in this worktree, commit, and write the handoff again.';
   if (kind === 'sendBack') {
     return `The human reviewed your work and sent it back for rework. Instructions: ${said} ${tail}`;
   }
+  const reasonNote = failureReason ? ` Failure: ${inert(failureReason)}.` : '';
   const logNote = logPath ? ` Full output: ${inert(logPath)}.` : '';
   return from === LABEL_FAILED
-    ? `Verification of this bead failed and the human has answered.${logNote} Answer: ${said} ${tail}`
+    ? `Verification of this bead failed and the human has answered.${reasonNote}${logNote} Answer: ${said} ${tail}`
     : `The human answered your question. Answer: ${said} ${tail}`;
 }
 
