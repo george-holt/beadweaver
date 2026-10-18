@@ -477,7 +477,8 @@ Written to the bead by the session's last step, for every outcome:
 |---|---|
 | `outcome` | `done`, `blocked` or `needs-input` |
 | `summary` | what was built, a few sentences |
-| `question` | required when `needs-input` |
+| `question` | optional free text; a legacy field kept so an older stored handoff still reads back. No longer required for `needs-input` — the human's ask is `decision.ask` (contract 6) |
+| `decision` | **required** when `outcome` is `blocked` or `needs-input`, **refused** when `outcome` is `done` (contract 6, bw-bmtp.1). The ask a human reads and the options they can pick, never a free-text engineering log: `{"ask": "...", "options": [{"label": "...", "consequence": "..."}, ...], "recommendation": {"option": "...", "why": "..."}, "if_unanswered": "..."}` — `ask` at most 30 words; 2-4 `options`, each `label` at most 6 words and `consequence` at most 25 words; `recommendation.option` must name one of the options' own `label`s and `why` is at most 25 words; `if_unanswered` is optional free text |
 | `tests_touched` | existing tests changed, skipped or removed, each with a reason |
 | `handoff` | what was tried, where it got stuck, what's next |
 | `ac_evidence` | one entry per acceptance criterion: the test, or the command and its exit code (a `check` field when the criterion names a command), that shows it met — or `not met` with why. A `[review]` criterion's entry also carries `review` (contract 5) |
@@ -500,6 +501,35 @@ the evidence is on the branch), `done` is accepted with it, and `review` on any 
 non-blank lines of the bead's acceptance criteria (list markers stripped; a one-paragraph field is
 one criterion) and `criterion` is the 1-based line number; every criterion needs exactly one entry,
 and `outcome: done` requires all `met: true` (a `[review]` entry is `met: true` with `review`: the scripted part is met, the judgement is the human's). A bead with no acceptance criteria cannot be handed off.
+
+**Writing order (bw-henm, absorbed by bw-bmtp.1).** A `blocked`/`needs-input` handoff is read by
+an engineer with no time for each item's detail, so it opens with: (1) the bottom line plus a
+recommendation; (2) what it means for the user of the product; (3) the options, each with its
+consequence, so the human can make a balanced call; (4) technical detail last, short, for anyone
+who wants to check it. The `decision` field *is* steps 1 and 3 (`ask` + `recommendation`,
+`options`); `handoff` carries steps 2 and 4 for the reader who keeps going. Worked example — the
+same handoff this rule was written to prevent (bw-uczr.6, 2026-10-18), before and after:
+
+> **Before (an engineering log; the decision is buried in the last sentence):** "AC2 wants the
+> beads level under 2,000px. ELK's layout constants currently produce ~4,996px for the complex
+> fixture. chainFold.ts folds same-epic runs of 4+ into one node, which brings the Release
+> ladder's 18-bead run down to one node and the total to 2,398px — short of 2,000px by about
+> 400px. Tried tightening ELK's nodesep/ranksep to close the gap, but that makes every other
+> dependency graph denser too. Also considered reshaping the fixture, but that only helps the
+> test number. Blocked on whether to lower AC2's target or keep tuning ELK."
+>
+> **After (`decision`, written first):**
+> ```json
+> "decision": {
+>   "ask": "Folding cuts the widest row from about 5,000px to about 2,400px; the original under-2,000px target isn't reached because the rest is real cross-epic structure, not noise.",
+>   "options": [
+>     { "label": "Lower AC2 to <2,500px", "consequence": "Ships today; the graph reads clearly, just not as narrow as first asked." },
+>     { "label": "Tighten ELK spacing further", "consequence": "Closes the gap, but makes every dependency graph in the app denser and harder to scan." },
+>     { "label": "Reshape the test fixture", "consequence": "The number improves without changing what a real repo's graph looks like." }
+>   ],
+>   "recommendation": { "option": "Lower AC2 to <2,500px", "why": "Ships a working improvement today without a readability regression elsewhere." }
+> }
+> ```
 
 **Demo evidence for a `[review]` criterion (bw-jmqz.4).** A bead the author labels `user-facing`
 is told by `/bw-dispatch` (`.claude/commands/bw-dispatch.md`) to leave `docs/demos/<bead-id>/` on

@@ -101,8 +101,16 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
       ].join('\n'));
       // fake bd is invoked as: node fake-bd.js <bd args...>; the store path rides in BW_FAKE_STORE
       fs.writeFileSync(fakeBd, fs.readFileSync(fakeBd, 'utf8').split('process.argv[3]').join('process.env.BW_FAKE_STORE'));
+      const decision = {
+        ask: 'It works does not pass; ship anyway, or wait for a fix?',
+        options: [
+          { label: 'Ship anyway', consequence: 'Unblocks the merge now; the failure ships too.' },
+          { label: 'Wait for a fix', consequence: 'Delays the merge until the test passes.' },
+        ],
+        recommendation: { option: 'Wait for a fix', why: 'A failing acceptance test is not done work.' },
+      };
       const json = path.join(root, 'h.json');
-      fs.writeFileSync(json, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: { command: 'npm test', exit: 1, output_tail: 'x' } }] }));
+      fs.writeFileSync(json, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], decision, ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: { command: 'npm test', exit: 1, output_tail: 'x' } }] }));
       assert.ok(!fs.existsSync(path.join(root, 'scripts')));
       const r = spawnSync(process.execPath, [path.join(repo, 'scripts', 'dispatch', 'handoff.js'), 'bw-x', json], {
         cwd: root,
@@ -131,10 +139,18 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
       ].join('\n'));
       const summary = 'First paragraph.\n\nSecond paragraph, on its own line.';
       const handoff = 'Tried A.\nThen tried B.\nStuck on C.';
+      const decision = {
+        ask: 'It works does not pass; ship anyway, or wait for a fix?',
+        options: [
+          { label: 'Ship anyway', consequence: 'Unblocks the merge now; the failure ships too.' },
+          { label: 'Wait for a fix', consequence: 'Delays the merge until the test passes.' },
+        ],
+        recommendation: { option: 'Wait for a fix', why: 'A failing acceptance test is not done work.' },
+      };
       const json = path.join(root, 'h.json');
       fs.writeFileSync(
         json,
-        JSON.stringify({ outcome: 'blocked', summary, handoff, tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: { command: 'npm test', exit: 1, output_tail: 'x' } }] }),
+        JSON.stringify({ outcome: 'blocked', summary, handoff, tests_touched: [], decision, ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: { command: 'npm test', exit: 1, output_tail: 'x' } }] }),
       );
       const r = spawnSync(process.execPath, [path.join(repo, 'scripts', 'dispatch', 'handoff.js'), 'bw-x', json], {
         cwd: root,

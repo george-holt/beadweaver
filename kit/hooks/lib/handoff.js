@@ -12,10 +12,10 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CONTRACT = 5;
+const CONTRACT = 6;
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 const HANDOFF_AT = 'handoff_at';
-const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence'];
+const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence', 'decision'];
 
 function criteriaOf(text) {
   if (typeof text !== 'string') return [];
@@ -49,6 +49,58 @@ function attemptErrors(a, at) {
 /** A criterion that names a command in backticks makes its met entry carry `check: {command, exit}` (bw-phxb.9). */
 const namesCommand = (criterion) => /`[^`]+`/.test(criterion);
 
+const wordCount = (s) => s.trim().split(/\s+/).filter(Boolean).length;
+const withinWords = (s, max) => isText(s) && wordCount(s) <= max;
+
+const DECISION_KEYS = ['ask', 'options', 'recommendation', 'if_unanswered'];
+const OPTION_KEYS = ['label', 'consequence'];
+const RECOMMENDATION_KEYS = ['option', 'why'];
+
+/**
+ * Problems with a `decision` (contract 6, bw-bmtp.1): the human's ask, 2-4 options with
+ * consequences, and a recommendation -- so a blocked or needs-input handoff is a decision with
+ * options, never a free-text engineering log.
+ */
+function decisionErrors(d, at) {
+  if (d === null || typeof d !== 'object' || Array.isArray(d)) {
+    return [`${at} must be an object: {ask, options, recommendation}`];
+  }
+  const errs = Object.keys(d).filter((k) => !DECISION_KEYS.includes(k)).map((k) => `${at}: unknown key "${k}"`);
+  if (!withinWords(d.ask, 30)) errs.push(`${at}.ask must be a non-empty string of at most 30 words`);
+
+  if (!Array.isArray(d.options) || d.options.length < 2 || d.options.length > 4) {
+    errs.push(`${at}.options must be an array of 2-4 options`);
+  } else {
+    d.options.forEach((o, i) => {
+      const oAt = `${at}.options[${i}]`;
+      if (o === null || typeof o !== 'object' || Array.isArray(o)) {
+        errs.push(`${oAt} must be an object: {label, consequence}`);
+        return;
+      }
+      errs.push(...Object.keys(o).filter((k) => !OPTION_KEYS.includes(k)).map((k) => `${oAt}: unknown key "${k}"`));
+      if (!withinWords(o.label, 6)) errs.push(`${oAt}.label must be a non-empty string of at most 6 words`);
+      if (!withinWords(o.consequence, 25)) errs.push(`${oAt}.consequence must be a non-empty string of at most 25 words`);
+    });
+  }
+
+  if (d.recommendation === null || typeof d.recommendation !== 'object' || Array.isArray(d.recommendation)) {
+    errs.push(`${at}.recommendation must be an object: {option, why}`);
+  } else {
+    const r = d.recommendation;
+    errs.push(...Object.keys(r).filter((k) => !RECOMMENDATION_KEYS.includes(k)).map((k) => `${at}.recommendation: unknown key "${k}"`));
+    if (!withinWords(r.why, 25)) errs.push(`${at}.recommendation.why must be a non-empty string of at most 25 words`);
+    const labels = Array.isArray(d.options) ? d.options.filter((o) => o && typeof o === 'object' && !Array.isArray(o)).map((o) => o.label) : [];
+    if (!isText(r.option) || !labels.includes(r.option)) {
+      errs.push(`${at}.recommendation.option must name one of the options' labels`);
+    }
+  }
+
+  if (d.if_unanswered !== undefined && !isText(d.if_unanswered)) {
+    errs.push(`${at}.if_unanswered must be a non-empty string when present`);
+  }
+  return errs;
+}
+
 function checkErrors(c, at) {
   if (c === null || typeof c !== 'object' || Array.isArray(c)) {
     return [`${at}: this criterion names a command, so the entry needs check {command, exit}: the command you ran and its exit code`];
@@ -71,10 +123,17 @@ function validateHandoff(h, acceptanceCriteria) {
   if (!OUTCOMES.includes(h.outcome)) errs.push(`outcome must be one of ${OUTCOMES.join(', ')}`);
   if (!isText(h.summary)) errs.push('summary must be a non-empty string');
   if (!isText(h.handoff)) errs.push('handoff must be a non-empty string');
-  if (h.outcome === 'needs-input' && !isText(h.question)) {
-    errs.push('question is required when outcome is needs-input');
-  } else if (h.question !== undefined && !isText(h.question)) {
+  if (h.question !== undefined && !isText(h.question)) {
     errs.push('question must be a non-empty string when present');
+  }
+  // contract 6 (bw-bmtp.1): the human's ask is now the structured `decision`, never free-text
+  // `question` alone -- `question` stays a valid, optional legacy field so an older stored
+  // handoff still reads back, but a new blocked or needs-input write needs `decision`.
+  if (h.outcome === 'done') {
+    if (h.decision !== undefined) errs.push('decision may not be present when outcome is done');
+  } else {
+    if (h.decision === undefined) errs.push('decision is required when outcome is blocked or needs-input');
+    else errs.push(...decisionErrors(h.decision, 'decision'));
   }
 
   if (!Array.isArray(h.tests_touched)) {

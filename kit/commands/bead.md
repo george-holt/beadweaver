@@ -89,6 +89,29 @@ Do not reimplement it by hand.
    bead meets a candidate decision, stop and ask the human instead of writing an entry; a
    standalone bead (no epic) may write one, flagged for human review. Everything else goes in
    the close reason.
+   **Who reads a blocked message, a needs-input ask, or a Submit handoff's `decision`.** An
+   engineer with no time for your details. Lead with the bottom line and your recommendation,
+   then what it means for the product's users, then the options with their consequences;
+   technical detail comes last, for whoever wants to check it — whether that's an
+   `AskUserQuestion`, the `--blocker` text on `bd-session-release.js`, or (for a repo running
+   Submit) a handoff's `decision` field, the same shape `docs/design/conventions.md` (Handoff
+   metadata) requires of a dispatched session's `blocked`/`needs-input` handoff.
+
+   **Example: the bw-uczr.6 handoff, before and after.** Bad (an engineering log; the decision
+   is buried in the last sentence): "AC2 wants the beads level under 2,000px. ELK's layout
+   constants currently produce ~4,996px for the complex fixture. chainFold.ts folds same-epic
+   runs of 4+ into one node, which brings the Release ladder's 18-bead run down to one node and
+   the total to 2,398px — short of 2,000px by about 400px. Tried tightening ELK's
+   nodesep/ranksep to close the gap, but that makes every other dependency graph denser too.
+   Also considered reshaping the fixture, but that only helps the test number. Blocked on
+   whether to lower AC2's target or keep tuning ELK." Good (the decision first): "Folding cuts
+   the widest row from about 5,000px to about 2,400px; the original under-2,000px target isn't
+   reached because the rest is real cross-epic structure, not noise. Options: lower AC2 to
+   <2,500px (ships today, reads clearly, just not as narrow as first asked); tighten ELK spacing
+   further (closes the gap, but makes every dependency graph in the app denser); reshape the test
+   fixture (the number improves without changing what a real repo's graph looks like).
+   Recommended: lower AC2 to <2,500px — ships a working improvement without a readability
+   regression elsewhere."
 5. If the bead has no acceptance criteria, write them down and confirm them
    with the user before implementing.
 6. Dispatching a subagent and waiting for its result, or replying to report

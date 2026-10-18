@@ -3,7 +3,7 @@ description: Work one dispatched bead to a handoff, in human merge mode (never m
 argument-hint: <bead-id> [handoff-script-path]
 ---
 
-<!-- bw-handoff-contract: 5 -->
+<!-- bw-handoff-contract: 6 -->
 You were launched by the Beadweaver dispatcher to work bead **$0** and only that bead. Your arguments are `<bead-id> <handoff-script>`: `$0` is the
 bead id and `$1`, when present, is the absolute path of the handoff script shipped with the extension.
 Contract: `docs/design/conventions.md` (handoff metadata, verify, merge mode `human`). The
@@ -17,8 +17,8 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   permission rules (`src/dispatch/permissions.ts`: `git push`, `git merge`, `bd close` denied,
   edits only inside this worktree). Anything not listed below **asks the human**, in your terminal or, in
   the background, through Beadweaver (Needs You): it waits for a person, so avoid it. If a tool call is refused by the permission layer (denied, or declined by the human), do not look for a way
-  around it: stop and hand off `needs-input` whose `question` names the refused action (the exact
-  command or file) and why you needed it. For a refused command, say that adding it to the
+  around it: stop and hand off `needs-input` whose `decision.ask` names the refused action (the
+  exact command or file) and why you needed it. For a refused command, say that adding it to the
   `beadweaver.lite.allowedCommands` setting would allow it.
 - **Runs without asking:** the tools Read, Glob, Grep, `Edit` and `Write` (inside this worktree);
   `git status|diff|log|show|branch|rev-parse|add|commit`; `bd show|list|ready`; `npm ...`;
@@ -34,8 +34,34 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   `npm run demo:verify-graph` (extest drives a real VS Code instance). A dispatched session
   ran `npm test` on 2026-10-08 (1045 passing). Run them rather than reporting them unverifiable.
 - **Decisions.** Never write a decision-log entry. The criteria are in `.claude/kit/DECISIONS.md`;
-  if this bead meets a candidate decision, hand off `needs-input` with a `question` stating it.
+  if this bead meets a candidate decision, hand off `needs-input` with a `decision` whose `ask`
+  states the candidate decision and whose options are accepting it versus the alternative(s).
   Everything else goes in the commit message and the handoff.
+- **Who reads a `blocked`/`needs-input` handoff.** An engineer with no time for your details. Lead
+  with the bottom line and your recommendation, then what it means for the product's users, then
+  the options with their consequences; technical detail comes last, for whoever wants to check it.
+  This is exactly what the `decision` field below is for — write it first, then fill in `handoff`
+  for the reader who keeps going.
+
+  **Example: the bw-uczr.6 handoff, before and after.** Bad (an engineering log; the decision is
+  buried in the last sentence): "AC2 wants the beads level under 2,000px. ELK's layout constants
+  currently produce ~4,996px for the complex fixture. chainFold.ts folds same-epic runs of 4+ into
+  one node, which brings the Release ladder's 18-bead run down to one node and the total to
+  2,398px — short of 2,000px by about 400px. Tried tightening ELK's nodesep/ranksep to close the
+  gap, but that makes every other dependency graph denser too. Also considered reshaping the
+  fixture, but that only helps the test number. Blocked on whether to lower AC2's target or keep
+  tuning ELK." Good (the decision first, as a `decision` field):
+  ```json
+  "decision": {
+    "ask": "Folding cuts the widest row from about 5,000px to about 2,400px; the original under-2,000px target isn't reached because the rest is real cross-epic structure, not noise.",
+    "options": [
+      { "label": "Lower AC2 to <2,500px", "consequence": "Ships today; the graph reads clearly, just not as narrow as first asked." },
+      { "label": "Tighten ELK spacing further", "consequence": "Closes the gap, but makes every dependency graph in the app denser and harder to scan." },
+      { "label": "Reshape the test fixture", "consequence": "The number improves without changing what a real repo's graph looks like." }
+    ],
+    "recommendation": { "option": "Lower AC2 to <2,500px", "why": "Ships a working improvement today without a readability regression elsewhere." }
+  }
+  ```
 - **Waiting is never a model turn (bw-mfqw).** When something is running in the background
   (a Monitor, a background Bash task, `npm test`/`npm run demo:*`) and it is going to wake this
   session when it finishes or matches, end the turn and let that completion do the waking — do
@@ -91,8 +117,13 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    not passed. Fields: `outcome` (`done`|`blocked`|`needs-input`), `summary` (what was built), `handoff` (what
    you tried, where you stuck, what's next), `tests_touched` (`[{"test","reason"}]` for existing
    tests changed, skipped or removed; `[]` if none), `ac_evidence`
-   (`[{"criterion": N, "met": true|false, "evidence": "..."}]`), and `question` when
-   `needs-input`. `criterion` is the 1-based number of the acceptance criterion (non-blank lines
+   (`[{"criterion": N, "met": true|false, "evidence": "..."}]`), and `decision` — **required**
+   whenever `outcome` is `blocked` or `needs-input`, refused when `outcome` is `done`:
+   `{"ask": "...", "options": [{"label": "...", "consequence": "..."}, ...], "recommendation":
+   {"option": "...", "why": "..."}, "if_unanswered": "..."}`. `ask` is at most 30 words; 2-4
+   options, each `label` at most 6 words and `consequence` at most 25 words; `recommendation.option`
+   must name one of the options' own `label`s and `why` is at most 25 words; `if_unanswered` is
+   optional free text. `criterion` is the 1-based number of the acceptance criterion (non-blank lines
    of the criteria field; a one-paragraph field is criterion 1) and **every** criterion needs one
    entry: the test, or the command and its exit code (say `exit 0`, or the number). `done` requires every entry `met: true`; use
    `blocked` with `met: false` and the reason otherwise. A `met: false` entry must also carry

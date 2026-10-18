@@ -8,8 +8,9 @@
  * Usage:  node scripts/dispatch/handoff.js <bead-id> <handoff.json | ->
  *
  * The JSON is an object with: outcome (done|blocked|needs-input), summary, handoff, tests_touched
- * ([{test, reason}], may be empty), ac_evidence ([{criterion, met, evidence}]), and question
- * (required when needs-input). `criterion` is the 1-based number of the acceptance criterion;
+ * ([{test, reason}], may be empty), ac_evidence ([{criterion, met, evidence}]), and decision
+ * (required when outcome is blocked or needs-input, refused when done -- see CONTRACT 6 below;
+ * question is an optional legacy field). `criterion` is the 1-based number of the acceptance criterion;
  * criteria are the non-blank lines of the bead's acceptance_criteria with list markers stripped
  * (a one-paragraph criteria field is one criterion). Every criterion needs exactly one entry.
  * outcome done is also refused unless, in the current directory (run it from the worktree), the
@@ -25,6 +26,10 @@
  * entry for a criterion whose text names a command in backticks must carry check {command, exit}. CONTRACT 5 (bw-svkc): a
  * criterion whose text starts with [review] (declared by the bead's author) is judged by a human at Merge; its entry carries
  * review (what to judge and where the evidence is on the branch) and done is accepted with it; review on any other criterion is refused.
+ * CONTRACT 6 (bw-bmtp.1): a blocked or needs-input handoff carries a structured decision -- {ask (<=30 words), options
+ * (2-4 of {label (<=6 words), consequence (<=25 words)}), recommendation ({option naming one of the options' labels, why
+ * (<=25 words)}), if_unanswered (optional)} -- instead of (or alongside) the free-text question field, so the human reads
+ * a decision with options, never an engineering log; decision is refused on a done handoff.
  * BW_HANDOFF_BD, when set, is a JS file run with node in place of `bd` (tests only).
  */
 

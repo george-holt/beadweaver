@@ -40,7 +40,36 @@ set or clear one again, and you never run `gc bd close` on `$BEAD`.
 - No acceptance criteria on the bead -> hand off `needs-input` asking for them;
   do not guess.
 - Never write a decision-log entry. Put anything that looks like a candidate
-  decision in the handoff's `question` (outcome `needs-input`) instead.
+  decision in the handoff's `decision` (outcome `needs-input`) instead: its
+  `ask` states the candidate decision, its options are accepting it versus
+  the alternative(s).
+- **Who reads a `blocked`/`needs-input` handoff.** An engineer with no time
+  for your details. Lead with the bottom line and your recommendation, then
+  what it means for the product's users, then the options with their
+  consequences; technical detail comes last, for whoever wants to check it.
+  This is what the `decision` field below is for -- write it first, then
+  fill in `handoff` for the reader who keeps going.
+
+  **Example: the bw-uczr.6 handoff, before and after.** Bad (an engineering
+  log; the decision is buried in the last sentence): "AC2 wants the beads
+  level under 2,000px. ELK's layout constants currently produce ~4,996px for
+  the complex fixture. chainFold.ts folds same-epic runs of 4+ into one node,
+  which brings the Release ladder's 18-bead run down to one node and the
+  total to 2,398px -- short of 2,000px by about 400px. Tried tightening
+  ELK's nodesep/ranksep to close the gap, but that makes every other
+  dependency graph denser too. Also considered reshaping the fixture, but
+  that only helps the test number. Blocked on whether to lower AC2's target
+  or keep tuning ELK." Good (the decision first, as a `decision` field):
+  ```json
+  "decision": {
+    "ask": "Folding cuts the widest row from about 5,000px to about 2,400px; the original under-2,000px target isn't reached because the rest is real cross-epic structure, not noise.",
+    "options": [
+      { "label": "Lower AC2 to <2,500px", "consequence": "Ships today; the graph reads clearly, just not as narrow as first asked." },
+      { "label": "Tighten ELK spacing further", "consequence": "Closes the gap, but makes every dependency graph in the app denser and harder to scan." }
+    ],
+    "recommendation": { "option": "Lower AC2 to <2,500px", "why": "Ships a working improvement today without a readability regression elsewhere." }
+  }
+  ```
 
 ### Steps
 
@@ -69,7 +98,12 @@ set or clear one again, and you never run `gc bd close` on `$BEAD`.
    (what you tried, what's next), `tests_touched` (`[{"test","reason"}]`,
    `[]` if none), `ac_evidence` (`[{"criterion": N, "met": true|false,
    "evidence": "..."}]` -- one entry per acceptance criterion, 1-based), and
-   `question` when `needs-input`. A `met: false` entry also needs `"attempt":
+   `decision` -- **required** when `outcome` is `blocked` or `needs-input`,
+   refused when `outcome` is `done`: `{"ask": "..." (<=30 words), "options":
+   [{"label": "..." (<=6 words), "consequence": "..." (<=25 words)}, ...]
+   (2-4 of them), "recommendation": {"option": "..." (one of the options'
+   labels), "why": "..." (<=25 words)}, "if_unanswered": "..." (optional)}`.
+   A `met: false` entry also needs `"attempt":
    {"command", "exit", "output_tail"}`. `done` requires every entry
    `met: true`. If the script rejects the handoff, nothing was written: fix
    the JSON and rerun until it prints "read back".

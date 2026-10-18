@@ -7,6 +7,19 @@ const { criteriaOf, validateHandoff, metadataArgs } = require('./handoff.js');
 const ATTEMPT = { command: 'npm test', exit: 1, output_tail: '1 failing' };
 const AC ='1. rejects malformed handoff\n2. rejects missing ac_evidence entry';
 
+// contract 6 (bw-bmtp.1): a blocked or needs-input handoff carries a structured decision instead
+// of a free-text question, so the human sees the ask, 2-4 options with consequences, and a
+// recommendation, never an engineering log.
+const DECISION = {
+  ask: 'Folding cuts the widest row from about 5,000px to about 2,400px; the original under-2,000px target isn\'t reached because the rest is real cross-epic structure, not noise.',
+  options: [
+    { label: 'Lower AC2 to <2,500px', consequence: 'Ships today; the graph reads clearly, just not as narrow as first asked.' },
+    { label: 'Tighten ELK spacing further', consequence: 'Closes the gap, but makes every dependency graph in the app denser and harder to scan.' },
+    { label: 'Reshape the test fixture', consequence: 'The number improves without changing what a real repo\'s graph looks like.' },
+  ],
+  recommendation: { option: 'Lower AC2 to <2,500px', why: 'Ships a working improvement today without a readability regression elsewhere.' },
+};
+
 function good(over = {}) {
   return {
     outcome: 'done',
@@ -49,9 +62,115 @@ test('unknown keys are rejected', () => {
   assert.ok(validateHandoff(good({ extra: 1 }), AC).some((e) => /extra/.test(e)));
 });
 
-test('needs-input requires a question, other outcomes do not', () => {
-  assert.ok(validateHandoff(good({ outcome: 'needs-input' }), AC).some((e) => /question/.test(e)));
-  assert.deepStrictEqual(validateHandoff(good({ outcome: 'needs-input', question: 'Which dir?' }), AC), []);
+test('decision is required when outcome is blocked or needs-input (contract 6, bw-bmtp.1)', () => {
+  assert.ok(validateHandoff(good({ outcome: 'blocked' }), AC).some((e) => /decision is required/.test(e)));
+  assert.ok(validateHandoff(good({ outcome: 'needs-input' }), AC).some((e) => /decision is required/.test(e)));
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'blocked', decision: DECISION }), AC), []);
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'needs-input', decision: DECISION }), AC), []);
+});
+
+test('decision may not be present when outcome is done', () => {
+  assert.ok(validateHandoff(good({ decision: DECISION }), AC).some((e) => /decision may not be present/.test(e)));
+});
+
+test('question remains optional (legacy field); a needs-input handoff no longer requires it', () => {
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'needs-input', decision: DECISION }), AC), [], 'no question needed');
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'needs-input', decision: DECISION, question: 'Which dir?' }), AC), [], 'question may still ride along');
+  assert.ok(validateHandoff(good({ outcome: 'needs-input', decision: DECISION, question: '  ' }), AC).some((e) => /question/.test(e)), 'but a present one must be non-empty');
+});
+
+test('decision must be an object', () => {
+  for (const bad of [null, [], 'a decision', 1]) {
+    assert.ok(validateHandoff(good({ outcome: 'blocked', decision: bad }), AC).some((e) => /decision/.test(e)));
+  }
+});
+
+test('decision rejects unknown keys', () => {
+  assert.ok(validateHandoff(good({ outcome: 'blocked', decision: { ...DECISION, extra: 1 } }), AC).some((e) => /decision.*unknown key "extra"/.test(e)));
+});
+
+test('decision.ask must be a non-empty string of at most 30 words', () => {
+  const bad = (ask) => validateHandoff(good({ outcome: 'blocked', decision: { ...DECISION, ask } }), AC);
+  assert.ok(bad('').some((e) => /decision\.ask/.test(e)));
+  assert.ok(bad(undefined).some((e) => /decision\.ask/.test(e)));
+  assert.ok(bad(Array(31).fill('word').join(' ')).some((e) => /decision\.ask/.test(e)));
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'blocked', decision: { ...DECISION, ask: Array(30).fill('word').join(' ') } }), AC), []);
+});
+
+test('decision.options must be an array of 2-4 options', () => {
+  const bad = (options) => validateHandoff(good({ outcome: 'blocked', decision: { ...DECISION, options } }), AC);
+  assert.ok(bad(undefined).some((e) => /decision\.options/.test(e)));
+  assert.ok(bad([DECISION.options[0]]).some((e) => /decision\.options/.test(e)), 'only 1 option');
+  assert.ok(bad(Array(5).fill(DECISION.options[0])).some((e) => /decision\.options/.test(e)), '5 options');
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'blocked', decision: { ...DECISION, options: DECISION.options.slice(0, 2), recommendation: DECISION.recommendation } }), AC), []);
+});
+
+test('each option needs {label (<=6 words), consequence (<=25 words)}, no other keys', () => {
+  const withOption = (o) => good({ outcome: 'blocked', decision: { ...DECISION, options: [o, DECISION.options[1]], recommendation: { option: o.label, why: DECISION.recommendation.why } } });
+  const bad = (o) => validateHandoff(withOption(o), AC);
+  assert.ok(bad({ label: '', consequence: 'x' }).some((e) => /options\[0\]\.label/.test(e)));
+  assert.ok(bad({ label: Array(7).fill('w').join(' '), consequence: 'x' }).some((e) => /options\[0\]\.label/.test(e)), '7 words');
+  assert.ok(bad({ label: 'ok', consequence: '' }).some((e) => /options\[0\]\.consequence/.test(e)));
+  assert.ok(bad({ label: 'ok', consequence: Array(26).fill('w').join(' ') }).some((e) => /options\[0\]\.consequence/.test(e)), '26 words');
+  assert.ok(bad({ label: 'ok', consequence: 'x', extra: 1 }).some((e) => /options\[0\].*unknown key "extra"/.test(e)));
+  assert.deepStrictEqual(validateHandoff(withOption({ label: 'ok', consequence: Array(25).fill('w').join(' ') }), AC), []);
+});
+
+test('decision.recommendation is required: {option naming an existing label, why (<=25 words)}', () => {
+  const bad = (recommendation) => validateHandoff(good({ outcome: 'blocked', decision: { ...DECISION, recommendation } }), AC);
+  assert.ok(bad(undefined).some((e) => /decision\.recommendation/.test(e)));
+  assert.ok(bad(null).some((e) => /decision\.recommendation/.test(e)));
+  assert.ok(bad({ option: 'Not a real label', why: 'x' }).some((e) => /recommendation\.option/.test(e)), 'must name an existing option label');
+  assert.ok(bad({ option: DECISION.options[0].label, why: '' }).some((e) => /recommendation\.why/.test(e)));
+  assert.ok(bad({ option: DECISION.options[0].label, why: Array(26).fill('w').join(' ') }).some((e) => /recommendation\.why/.test(e)), '26 words');
+  assert.ok(bad({ option: DECISION.options[0].label, why: 'x', extra: 1 }).some((e) => /recommendation.*unknown key "extra"/.test(e)));
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'blocked', decision: { ...DECISION, recommendation: { option: DECISION.options[0].label, why: Array(25).fill('w').join(' ') } } }), AC), []);
+});
+
+test('decision.if_unanswered is optional, a non-empty string when present', () => {
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'blocked', decision: DECISION }), AC), [], 'omitted is fine');
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'blocked', decision: { ...DECISION, if_unanswered: 'Ship the <2,500px version at the next verify pass.' } }), AC), []);
+  assert.ok(validateHandoff(good({ outcome: 'blocked', decision: { ...DECISION, if_unanswered: '  ' } }), AC).some((e) => /if_unanswered/.test(e)));
+});
+
+test('a legacy handoff metadata shape (question only, no decision) still reads back; a new write without decision is refused (bw-bmtp.1 AC2)', () => {
+  const { spawnSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ho-legacy-'));
+  try {
+    const store = path.join(dir, 'store.json');
+    const fakeBd = path.join(dir, 'fakebd.js');
+    // Seeds the store with legacy metadata (question, no decision) before any new write.
+    fs.writeFileSync(store, JSON.stringify({ metadata: { outcome: 'needs-input', question: 'Which dir?' } }));
+    fs.writeFileSync(fakeBd, `
+const fs = require('fs'); const f = ${JSON.stringify(store)}; const a = process.argv.slice(2);
+const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { metadata: {} };
+if (a[0] === 'show') { console.log(JSON.stringify([{ acceptance_criteria: 'one', metadata: st.metadata }])); }
+else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const [k, ...v] = a[i + 1].split('='); st.metadata[k] = v.join('='); } fs.writeFileSync(f, JSON.stringify(st)); }
+`);
+    const run = (h) => {
+      const hf = path.join(dir, `h-${Math.random()}.json`);
+      fs.writeFileSync(hf, JSON.stringify(h));
+      return spawnSync(process.execPath, [path.join(__dirname, 'handoff.js'), 'bw-x', hf], { encoding: 'utf8', env: { ...process.env, BW_HANDOFF_BD: fakeBd } });
+    };
+    // Reading the legacy-shaped store back (via bd show, as the fake bd does) does not error.
+    const legacy = JSON.parse(fs.readFileSync(store, 'utf8'));
+    assert.strictEqual(legacy.metadata.question, 'Which dir?');
+    assert.strictEqual(legacy.metadata.decision, undefined);
+    // A new blocked handoff with no decision is refused; the legacy metadata is left untouched.
+    const refused = run({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: ATTEMPT }] });
+    assert.strictEqual(refused.status, 1, refused.stdout);
+    assert.match(refused.stderr, /decision is required/);
+    assert.strictEqual(JSON.parse(fs.readFileSync(store, 'utf8')).metadata.question, 'Which dir?', 'legacy metadata untouched by the refused write');
+    // A new blocked handoff with a decision is accepted and reads back.
+    const ok = run({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], decision: DECISION, ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: ATTEMPT }] });
+    assert.strictEqual(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /read back/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('missing per-criterion ac_evidence entry is rejected', () => {
@@ -70,11 +189,11 @@ test('ac_evidence entries: duplicate, out of range, empty evidence are rejected'
 test('done with a not-met criterion is rejected; blocked may record it', () => {
   const ev = [good().ac_evidence[0], { criterion: 2, met: false, evidence: 'could not do it: X', attempt: ATTEMPT }];
   assert.ok(validateHandoff(good({ ac_evidence: ev }), AC).some((e) => /not met/.test(e)));
-  assert.deepStrictEqual(validateHandoff(good({ outcome: 'blocked', ac_evidence: ev }), AC), []);
+  assert.deepStrictEqual(validateHandoff(good({ outcome: 'blocked', decision: DECISION, ac_evidence: ev }), AC), []);
 });
 
 test('a met:false entry needs attempt {command, exit, output_tail}; a met:true entry may omit it (bw-cemq AC2)', () => {
-  const unmet = (extra) => good({ outcome: 'blocked', ac_evidence: [good().ac_evidence[0], { criterion: 2, met: false, evidence: 'x', ...extra }] });
+  const unmet = (extra) => good({ outcome: 'blocked', decision: DECISION, ac_evidence: [good().ac_evidence[0], { criterion: 2, met: false, evidence: 'x', ...extra }] });
   const errs = (h) => validateHandoff(h, AC);
   assert.ok(errs(unmet({})).some((e) => /attempt/.test(e)), 'no attempt');
   assert.ok(errs(unmet({ attempt: { command: '', exit: 1, output_tail: 'x' } })).some((e) => /attempt\.command/.test(e)));
@@ -101,7 +220,7 @@ test('a criterion naming a backticked command needs check {command, exit} on its
 
 test('a met:false entry for a command criterion carries attempt, not check', () => {
   const ac = '1. a\n2. `npm test` passes';
-  const h = good({ outcome: 'blocked', ac_evidence: [good().ac_evidence[0], { criterion: 2, met: false, evidence: 'x', attempt: ATTEMPT }] });
+  const h = good({ outcome: 'blocked', decision: DECISION, ac_evidence: [good().ac_evidence[0], { criterion: 2, met: false, evidence: 'x', attempt: ATTEMPT }] });
   assert.deepStrictEqual(validateHandoff(h, ac), []);
 });
 
@@ -143,7 +262,7 @@ if (a[0] === 'show') { console.log(JSON.stringify([{ acceptance_criteria: 'one',
 else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const [k, ...v] = a[i + 1].split('='); if (k !== process.env.DROP) st.metadata[k] = v.join('='); } fs.writeFileSync(f, JSON.stringify(st)); }
 `);
     const hf = path.join(dir, 'h.json');
-    fs.writeFileSync(hf, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: ATTEMPT }] }));
+    fs.writeFileSync(hf, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], decision: DECISION, ac_evidence: [{ criterion: 1, met: false, evidence: 'e', attempt: ATTEMPT }] }));
     const run = (env) => spawnSync(process.execPath, [path.join(__dirname, 'handoff.js'), 'bw-x', hf], { encoding: 'utf8', env: { ...process.env, BW_HANDOFF_BD: fakeBd, ...env } });
     const ok = run({});
     assert.strictEqual(ok.status, 0, ok.stderr);
@@ -256,7 +375,7 @@ test('review on a non-[review] criterion is rejected', () => {
 test('met:false still rules out done, for a [review] criterion too', () => {
   const h = rgood({ met: false, attempt: ATTEMPT });
   assert.ok(validateHandoff(h, RAC).some((e) => /not met/.test(e)));
-  assert.deepStrictEqual(validateHandoff({ ...h, outcome: 'blocked' }, RAC), []);
+  assert.deepStrictEqual(validateHandoff({ ...h, outcome: 'blocked', decision: DECISION }, RAC), []);
 });
 
 test('a [review] criterion naming a command still needs check on its met entry', () => {
