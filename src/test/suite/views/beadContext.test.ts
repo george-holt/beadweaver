@@ -7,7 +7,7 @@ import { BEAD_MENU, VERB_TABLE, beadContext, bindSessionShown, contextAttr, menu
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { idOf } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
-import { CONNECT_STATES, sessionNodes } from '../../../views/dispatchTreeModel';
+import { allBeadNodes, CONNECT_STATES } from '../../../views/dispatchTreeModel';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import type { DispatchItem } from '../../../dispatch/model/dispatch';
 
@@ -324,32 +324,33 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
   };
   const offeredOn = (command: string, view: string, viewItem: string): boolean => entries.filter((e) => e.command === command).some((e) => holds(e.when, view, viewItem));
 
-  test('Input needed… is on needs-input and failed rows of Sessions and Needs You', () => {
-    for (const [view, item] of [['beadweaver.sessions', 'session.needs-input'], ['beadweaver.sessions', 'session.failed'], ['beadweaver.needsYou', 'needsyou.needs-input'], ['beadweaver.needsYou', 'needsyou.failed']]) {
+  test('Input needed… is on needs-input and failed rows of Needs You; needs-input and failed no longer have a Sessions row at all (bw-xuxj)', () => {
+    for (const [view, item] of [['beadweaver.needsYou', 'needsyou.needs-input'], ['beadweaver.needsYou', 'needsyou.failed']]) {
       assert.ok(offeredOn('beadweaver.answerQuestion', view, item), `${view} ${item}`);
     }
-    assert.ok(!offeredOn('beadweaver.answerQuestion', 'beadweaver.sessions', 'session.awaiting-merge'));
+    assert.ok(!offeredOn('beadweaver.answerQuestion', 'beadweaver.sessions', 'session.needs-input'));
+    assert.ok(!offeredOn('beadweaver.answerQuestion', 'beadweaver.sessions', 'session.failed'));
   });
 
-  test('Send back… is on awaiting-merge rows of Sessions and Needs You only', () => {
-    assert.ok(offeredOn('beadweaver.sendBackBead', 'beadweaver.sessions', 'session.awaiting-merge'));
+  test('Send back… is on the awaiting-merge row of Needs You only now: the state has no Sessions row (bw-xuxj)', () => {
     assert.ok(offeredOn('beadweaver.sendBackBead', 'beadweaver.needsYou', 'needsyou.awaiting-merge'));
-    assert.ok(!offeredOn('beadweaver.sendBackBead', 'beadweaver.sessions', 'session.needs-input'));
+    assert.ok(!offeredOn('beadweaver.sendBackBead', 'beadweaver.sessions', 'session.awaiting-merge'));
+    assert.ok(!offeredOn('beadweaver.sendBackBead', 'beadweaver.needsYou', 'needsyou.needs-input'));
   });
 
-  test('Merge and Merge… are on awaiting-merge (Ready to merge) rows of Sessions and Needs You only (bw-rdcs.10)', () => {
+  test('Merge and Merge… are on the awaiting-merge (Ready to merge) row of Needs You only now (bw-rdcs.10, bw-xuxj)', () => {
     for (const command of ['beadweaver.mergeBead', 'beadweaver.mergeReviewBead']) {
-      assert.ok(offeredOn(command, 'beadweaver.sessions', 'session.awaiting-merge'), command);
       assert.ok(offeredOn(command, 'beadweaver.needsYou', 'needsyou.awaiting-merge'), command);
-      for (const [view, item] of [['beadweaver.sessions', 'session.failed'], ['beadweaver.sessions', 'session.yours'], ['beadweaver.sessions', 'session.merging'], ['beadweaver.needsYou', 'needsyou.failed'], ['beadweaver.queue', 'queue.bead']]) {
+      for (const [view, item] of [['beadweaver.sessions', 'session.awaiting-merge'], ['beadweaver.needsYou', 'needsyou.failed'], ['beadweaver.sessions', 'session.yours'], ['beadweaver.sessions', 'session.merging'], ['beadweaver.queue', 'queue.bead']]) {
         assert.ok(!offeredOn(command, view, item), `${command} ${view} ${item}`);
       }
     }
   });
 
-  test('Connect… is on the rows that have a session to connect to, in both trees', () => {
+  test('Connect… is on the rows that have a session to connect to: only a retrying Sessions row now (its other states moved to Needs You, bw-xuxj)', () => {
+    assert.ok(offeredOn('beadweaver.connectBead', 'beadweaver.sessions', 'session.retrying'));
     for (const state of ['session-lost', 'needs-input', 'failed', 'awaiting-merge']) {
-      assert.ok(offeredOn('beadweaver.connectBead', 'beadweaver.sessions', `session.${state}`), state);
+      assert.ok(!offeredOn('beadweaver.connectBead', 'beadweaver.sessions', `session.${state}`), state);
     }
     assert.ok(offeredOn('beadweaver.connectBead', 'beadweaver.needsYou', 'needsyou.needs-input'));
     // bw-jnxr: a live background session has no terminal to attach to and Connect refuses it; View output is its verb.
@@ -359,18 +360,18 @@ suite('package.json: the three session verbs in the trees (bw-rdcs.8)', () => {
     assert.ok(!offeredOn('beadweaver.connectBead', 'beadweaver.sessions', 'session.outside'));
   });
 
-  test('View output (bw-eekp) is on in-session and session-lost rows of Sessions and Needs You, never on a row with nothing to watch', () => {
-    for (const [view, item] of [['beadweaver.sessions', 'session.in-session'], ['beadweaver.sessions', 'session.session-lost'], ['beadweaver.sessions', 'session.retrying'], ['beadweaver.needsYou', 'needsyou.session-lost']]) {
+  test('View output (bw-eekp) is on in-session and retrying rows of Sessions, and the session-lost row of Needs You, never on a row with nothing to watch', () => {
+    for (const [view, item] of [['beadweaver.sessions', 'session.in-session'], ['beadweaver.sessions', 'session.retrying'], ['beadweaver.needsYou', 'needsyou.session-lost']]) {
       assert.ok(offeredOn('beadweaver.viewOutputBead', view, item), `${view} ${item}`);
     }
+    assert.ok(!offeredOn('beadweaver.viewOutputBead', 'beadweaver.sessions', 'session.session-lost'));
     assert.ok(!offeredOn('beadweaver.viewOutputBead', 'beadweaver.sessions', 'session.awaiting-merge'));
     assert.ok(!offeredOn('beadweaver.viewOutputBead', 'beadweaver.sessions', 'session.outside'));
   });
 
-  test('Relaunch is only for a session-lost row now: an answered bead is resumed by Input needed…', () => {
-    assert.ok(offeredOn('beadweaver.relaunchBead', 'beadweaver.sessions', 'session.session-lost'));
+  test('Relaunch is only for the session-lost row of Needs You now: the state has no Sessions row, and an answered bead is resumed by Input needed… (bw-xuxj)', () => {
     assert.ok(offeredOn('beadweaver.relaunchBead', 'beadweaver.needsYou', 'needsyou.session-lost'));
-    assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.sessions', 'session.needs-input'));
+    assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.sessions', 'session.session-lost'));
     assert.ok(!offeredOn('beadweaver.relaunchBead', 'beadweaver.needsYou', 'needsyou.needs-input'));
   });
 
@@ -393,9 +394,10 @@ suite('package.json: Connect is grayed out, not hidden, while its session is sho
     assert.ok(/^[\s()&|truefals!]+$/.test(expr), `unevaluated atoms left in: ${expr}`);
     return Function(`return (${expr})`)() as boolean;
   };
-  /** Every row value `shownSuffix` can put `.shown` on: a Sessions row in a Connect state, and each Needs You row Connect is on. */
+  /** Every row value `shownSuffix` can put `.shown` on: a Sessions row in a Connect state, and each Needs You row Connect is on.
+   * Of `CONNECT_STATES`, only `retrying` still has a Sessions row (bw-xuxj: the rest moved to Needs You only). */
   const SHOWN_ROWS: [string, string][] = [
-    ...CONNECT_STATES.map((s): [string, string] => ['beadweaver.sessions', `session.${s}`]),
+    ...CONNECT_STATES.filter((s) => s === 'retrying').map((s): [string, string] => ['beadweaver.sessions', `session.${s}`]),
     ...['session-lost', 'ended-no-handoff', 'ended-no-handoff-retrying', 'stalled', 'failed', 'needs-input', 'awaiting-merge'].map((k): [string, string] => ['beadweaver.needsYou', `needsyou.${k}`]),
   ];
   const connect = (manifest.contributes.commands as { command: string; enablement?: string }[]).find((c) => c.command === 'beadweaver.connectBead')!;
@@ -444,11 +446,12 @@ suite('package.json: Take over, Hand back to system and Set aside… in the tree
   };
   const offeredOn = (command: string, view: string, viewItem: string): boolean => entries.filter((e) => e.command === command).some((e) => holds(e.when, view, viewItem));
 
-  test('Take over is on the rows that wait on the human, in both trees', () => {
+  test('Take over is on the rows that wait on the human: Needs You now for needs-input/failed/awaiting-merge, and the Sessions yours row (bw-xuxj)', () => {
     for (const state of ['needs-input', 'failed', 'awaiting-merge']) {
-      assert.ok(offeredOn('beadweaver.takeOverBead', 'beadweaver.sessions', `session.${state}`), `sessions ${state}`);
+      assert.ok(!offeredOn('beadweaver.takeOverBead', 'beadweaver.sessions', `session.${state}`), `sessions ${state}`);
       assert.ok(offeredOn('beadweaver.takeOverBead', 'beadweaver.needsYou', `needsyou.${state}`), `needsYou ${state}`);
     }
+    assert.ok(offeredOn('beadweaver.takeOverBead', 'beadweaver.sessions', 'session.yours'));
     assert.ok(!offeredOn('beadweaver.takeOverBead', 'beadweaver.sessions', 'session.session-lost'));
   });
 
@@ -459,9 +462,11 @@ suite('package.json: Take over, Hand back to system and Set aside… in the tree
   });
 
   test('Set aside… replaces Hand Back: on the rows waiting on the human, never on a live session, and no handBackBead command remains', () => {
-    for (const state of ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours']) {
-      assert.ok(offeredOn('beadweaver.setAsideBead', 'beadweaver.sessions', `session.${state}`), state);
+    for (const state of ['session-lost', 'needs-input', 'failed', 'awaiting-merge']) {
+      assert.ok(!offeredOn('beadweaver.setAsideBead', 'beadweaver.sessions', `session.${state}`), state);
+      assert.ok(offeredOn('beadweaver.setAsideBead', 'beadweaver.needsYou', `needsyou.${state}`), state);
     }
+    assert.ok(offeredOn('beadweaver.setAsideBead', 'beadweaver.sessions', 'session.yours'));
     assert.ok(!offeredOn('beadweaver.setAsideBead', 'beadweaver.sessions', 'session.in-session'));
     assert.ok(!offeredOn('beadweaver.setAsideBead', 'beadweaver.sessions', 'session.outside'));
     assert.ok(!offeredOn('beadweaver.setAsideBead', 'beadweaver.needsYou', 'needsyou.gate-label'));
@@ -609,7 +614,7 @@ suite('Take over and Attach for an In-session bead with a session terminal (bw-z
 
   test('the Sessions tree row of a bead with a terminal is session.in-session-terminal; the package.json menus offer it Take over and View output but not Set aside', () => {
     const base = { issues: [{ id: 'bw-t', title: 't', status: 'in_progress', priority: 2, issueType: 'task', labels: ['dispatch-running'], dependencies: [] }], now: Date.now() } as never;
-    const nodes = (terminalSessions: string[]) => sessionNodes(deriveDispatch({ ...(base as object), liveSessions: new Set(['bw-t']), terminalSessions: new Set(terminalSessions) } as never, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 }));
+    const nodes = (terminalSessions: string[]) => allBeadNodes(deriveDispatch({ ...(base as object), liveSessions: new Set(['bw-t']), terminalSessions: new Set(terminalSessions) } as never, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 }));
     assert.strictEqual(nodes(['bw-t'])[0].contextValue, 'session.in-session-terminal');
     assert.strictEqual(nodes([])[0].contextValue, 'session.in-session');
     const entries: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'] ?? [];

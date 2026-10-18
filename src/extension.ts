@@ -1009,18 +1009,30 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return false;
     }
   };
-  const selectedId = (node: { id?: string } | { message: string } | undefined): string | undefined => (node && 'id' in node ? node.id : undefined);
-  /** Select `id` in whichever of the two trees lists it. */
+  // A sidebar group header (bw-xuxj's Active/Queued/Yours/Blocked/Needs planning sections) has an `id` too, but
+  // selecting it is not selecting a bead: excluded the same way a `{ message }` row already is.
+  const selectedId = (node: { id?: string; kind?: string } | { message: string } | undefined): string | undefined =>
+    node && 'id' in node && node.kind !== 'sidebarGroup' ? node.id : undefined;
+  /** Select `id` in whichever of the two trees lists it. Written out rather than looped: the Sessions tree's
+   * grouped nodes (bw-xuxj) give it a different node type than Queue's flat one, which a shared tuple loop
+   * can't type without widening `view.reveal`'s parameter to a union neither tree actually accepts. */
   const reveal = async (id: string): Promise<boolean> => {
-    for (const [tree, view] of [[queueProvider, queueView], [sessionsProvider, sessionsView]] as const) {
-      const node = tree.find(id);
-      if (node) {
-        try {
-          await view.reveal(node, { select: true, focus: false });
-          return true;
-        } catch {
-          // the tree re-rendered under us: not worth failing the command for
-        }
+    const queueNode = queueProvider.find(id);
+    if (queueNode) {
+      try {
+        await queueView.reveal(queueNode, { select: true, focus: false });
+        return true;
+      } catch {
+        // the tree re-rendered under us: not worth failing the command for
+      }
+    }
+    const sessionsNode = sessionsProvider.find(id);
+    if (sessionsNode) {
+      try {
+        await sessionsView.reveal(sessionsNode, { select: true, focus: false });
+        return true;
+      } catch {
+        // the tree re-rendered under us: not worth failing the command for
       }
     }
     return false;

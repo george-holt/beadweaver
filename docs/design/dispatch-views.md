@@ -404,7 +404,34 @@ Queued is a modest, stated addition to rev-4 rather than a mechanical carry-over
 hatch ([bw-zafh](#)); the `NeedsYouKind.blocked` / "Blocked"-group naming collision
 ([bw-uwrt](#)).
 
-## 5. Design-level adjustments for VS Code
+**Built (bw-xuxj):** `sidebarGroupOf`/`sessionPresenceOf`
+([dispatch.ts](../../src/dispatch/model/dispatch.ts)) implement this table as two pure functions:
+`sidebarGroupOf` maps a `DispatchItem`'s already-overridden `group` (so the stale/stalled/merged-
+unverified/ended-no-handoff moves into Needs you are already folded in) onto the seven sidebar
+groups above; `sessionPresenceOf` gives the badge (`live`/`ended`/`none`/`unknown`). The old
+session-based Sessions tree (`SESSION_STATES`, 8 states) is replaced by `sidebarGroupNodes`
+(`dispatchTreeModel.ts`): Active / Queued / Yours / Blocked / Needs planning as collapsible
+sections (contextValue `statusGroup`, the Issues tree's own group-row convention, so the generic
+bead commands already exclude it) — Needs you and Ready keep their existing, separate trees, so a
+bead is never a second home for itself. `commandCandidates` no longer sources from what the
+Sessions tree shows (`allBeadNodes` now covers every state, in `STATES` order), so narrowing that
+tree to its five groups never narrows what a command can act on. The session badge is a plain
+word appended to the row's description (`live`/`ended`/`no session`/`unknown`) — a manual claim's
+own "in chat …/ended" note already carries the same information and keeps it instead of a
+redundant second badge. `STATE_PRESENTATION` (word + codicon, `dispatch.ts`) is the one table
+`dispatchTreeModel.ts` and `dispatchPanelModel.ts`'s `STATE_LABEL` both read now, covering every
+state (`epicBeadNodes` used to fall back to the raw state id and a generic `circle-outline` for
+the 11 states outside the old 8-state `SESSION_STATES`; it now shows the same word and icon as
+every other tree). The graph's own `cardLook` (`dispatchGraphModel.ts`) is unchanged -- out of
+scope -- and keeps its dynamic, duration-bearing words.
+
+Package.json's `view/item/context` entries for `beadweaver.sessions` that named `session-lost`,
+`needs-input`, `failed`, `runner-offline` or `awaiting-merge` are removed (those states have no
+Sessions-tree row any more; Needs You already carried the matching `needsyou.*` entry, so no verb
+is lost) — the states that remain there are `in-session`/`in-session-terminal`, `retrying`,
+`yours`/`yours-manual`, plus the ones with no state-specific verb at all (`queued`, `submitted`,
+`verifying`, `merging`, `outside`, `waiting`, `deferred`, `draft`, `gated`), which fall through to
+the generic Open/Copy/Edit entries only.
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
   Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic

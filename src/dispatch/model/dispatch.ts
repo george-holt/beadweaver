@@ -253,6 +253,105 @@ function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: bo
   return ATTENTION_GROUP[i.state];
 }
 
+/**
+ * The sidebar's groups (docs/decisions.md "Attention hierarchy: the sidebar's groups are the
+ * graph's legend groups, plus Active", bw-fvas): the graph's `Group` with one split -- `system`
+ * becomes **Active** (something is executing on the bead right now) except `submitted`, which only
+ * waits its turn, same as `queued` itself, so it joins **Queued** instead. Every other `Group` maps
+ * onto a sidebar group one-for-one. Takes `group`/`state` already overridden by `attentionGroupOf`,
+ * so the stale/stalled/merged-unverified/ended-no-handoff moves into Needs you are already folded
+ * in -- this function never re-derives them.
+ */
+export type SidebarGroup = 'active' | 'needsYou' | 'queued' | 'yours' | 'ready' | 'blocked' | 'needsPlanning';
+
+export function sidebarGroupOf(i: Pick<DispatchItem, 'state' | 'group'>): SidebarGroup {
+  switch (i.group) {
+    case 'you':
+      return 'needsYou';
+    case 'system':
+      return i.state === 'submitted' ? 'queued' : 'active';
+    case 'queue':
+      return 'queued';
+    case 'yours':
+      return 'yours';
+    case 'ready':
+      return 'ready';
+    case 'blocked':
+      return 'blocked';
+    case 'plan':
+      return 'needsPlanning';
+  }
+}
+
+/**
+ * Whether a dispatcher session is attached to the bead right now (docs/decisions.md's §4.12 table):
+ * `live` (a process is running), `ended` (one ran and finished), `none` (never had one), or
+ * `unknown` (the backend can't be observed at all, `runner-offline`). Independent of `attention`/
+ * `group`: unlike those, this never changes under an override -- a merged-unverified bead's session
+ * is exactly as live or ended as its base state already says.
+ */
+export type SessionPresence = 'live' | 'ended' | 'none' | 'unknown';
+
+export function sessionPresenceOf(i: Pick<DispatchItem, 'state' | 'manualClaim' | 'sessionDead' | 'endedNoHandoff'>): SessionPresence {
+  switch (i.state) {
+    case 'runner-offline':
+      return 'unknown';
+    case 'in-session':
+      return 'live';
+    case 'retrying':
+      // A dead retrying bead (no live process, no fresh handoff) is a definite "ended" (bw-rzuv.3's offer);
+      // otherwise the same session is still resuming.
+      return i.endedNoHandoff ? 'ended' : 'live';
+    case 'session-lost':
+    case 'needs-input':
+    case 'failed':
+    case 'awaiting-merge':
+      return 'ended';
+    case 'verifying':
+      // The agent's own session has already exited; this is the refinery's own check running after it (bw-xuxj).
+      return 'ended';
+    case 'submitted':
+      // A manual `/bead` session handed it to the system and already finished.
+      return 'ended';
+    case 'yours':
+      // A definite sessionDead signal reads as ended, not none, even though `manualClaim` alone would say none
+      // (the dispatcher attaches no terminal to a manual claim at all).
+      return i.sessionDead ? 'ended' : i.manualClaim ? 'none' : 'live';
+    default:
+      return 'none';
+  }
+}
+
+/**
+ * One word and codicon per state (docs/decisions.md's §4.12 table; "one shared presentation table
+ * reused by graph, inspector and trees rather than a third vocabulary"), shared by `dispatchPanelModel.ts`'s
+ * inspector and `dispatchTreeModel.ts`'s trees. Words are the inspector's existing `STATE_LABEL`
+ * vocabulary; icons for the 8 states the Sessions tree already drew are its existing ones, and for
+ * the rest are `dispatchGraphModel.ts`'s `cardLook` base icons (e.g. `verifying` -> beaker) -- the
+ * graph itself is out of this bead's scope and keeps its own dynamic, duration-bearing word.
+ */
+export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: string; color?: string }> = {
+  'in-session': { word: 'In session', icon: 'pulse', color: 'charts.blue' },
+  'session-lost': { word: 'Session lost', icon: 'debug-disconnect', color: 'charts.yellow' },
+  'runner-offline': { word: 'Runner offline', icon: 'debug-disconnect', color: 'charts.orange' },
+  'needs-input': { word: 'Needs input', icon: 'question', color: 'charts.yellow' },
+  failed: { word: 'Failed', icon: 'error', color: 'errorForeground' },
+  'awaiting-merge': { word: 'Ready to merge', icon: 'git-merge', color: 'charts.purple' },
+  yours: { word: 'Yours', icon: 'account' },
+  outside: { word: 'In progress outside the dispatcher', icon: 'circle-outline', color: 'disabledForeground' },
+  queued: { word: 'Queued', icon: 'clock' },
+  retrying: { word: 'Retrying', icon: 'refresh' },
+  verifying: { word: 'Verifying', icon: 'beaker' },
+  merging: { word: 'Merging', icon: 'git-merge' },
+  submitted: { word: 'Submitted', icon: 'cloud-upload' },
+  'cleanup-pending': { word: 'Cleanup pending', icon: 'trash', color: 'charts.yellow' },
+  draft: { word: 'Draft', icon: 'edit' },
+  deferred: { word: 'Deferred', icon: 'circle-slash' },
+  waiting: { word: 'Blocked', icon: 'circle-slash' },
+  gated: { word: 'Gated', icon: 'lock' },
+  ready: { word: 'Eligible', icon: 'circle-large-outline' },
+};
+
 /** The `reason`/metadata `verify` text to show for a needs-input or failed bead (rev-4 §2 inspector "why"): the
  * session's question, or the verify failure, already computed and stored by `verifyBead`. Undefined for any other
  * state, or when the bead has no (or an unparseable) verify record. */

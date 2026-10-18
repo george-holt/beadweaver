@@ -6,7 +6,7 @@
  * can import its types.
  */
 
-import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount } from '../dispatch/model/dispatch';
+import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, STATE_PRESENTATION, STATES } from '../dispatch/model/dispatch';
 import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
 import { poolFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, verbOffered } from './beadContext';
@@ -25,28 +25,9 @@ import { FocusView, buildFocusView } from './focusModel';
 const HATCHED: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'submitted', 'cleanup-pending'];
 const HELD: readonly DispatchState[] = ['in-session', ...HATCHED, 'outside'];
 
-/** The tile label for every state (§4.1 for the held ones). */
-export const STATE_LABEL: Record<DispatchState, string> = {
-  'in-session': 'In session',
-  'session-lost': 'Session lost',
-  'runner-offline': 'Runner offline',
-  'needs-input': 'Needs input',
-  failed: 'Failed',
-  'awaiting-merge': 'Ready to merge',
-  yours: 'Yours',
-  outside: 'In progress outside the dispatcher',
-  queued: 'Queued',
-  retrying: 'Retrying',
-  verifying: 'Verifying',
-  merging: 'Merging',
-  submitted: 'Submitted',
-  'cleanup-pending': 'Cleanup pending',
-  draft: 'Draft',
-  deferred: 'Deferred',
-  waiting: 'Blocked',
-  gated: 'Gated',
-  ready: 'Eligible',
-};
+/** The tile label for every state (§4.1 for the held ones): `STATE_PRESENTATION`'s word, the one
+ * shared table also used by the sidebar trees (bw-fvas, bw-xuxj). */
+export const STATE_LABEL: Record<DispatchState, string> = Object.fromEntries(STATES.map((s) => [s, STATE_PRESENTATION[s].word])) as Record<DispatchState, string>;
 
 /** One short line of what a state's colour/pattern means, for a tooltip alongside `STATE_LABEL` (bw-fnjd). */
 export const STATE_MEANING: Record<DispatchState, string> = {

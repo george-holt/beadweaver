@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { DispatchModel } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes, queueNodes, sessionNodes } from './dispatchTreeModel';
+import { BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes, queueNodes, SidebarGroupNode, sidebarGroupNodes } from './dispatchTreeModel';
 import { messageFor } from './issuesTree';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { AskNode, NeedsYouNode, needsYouNodes } from './needsYouModel';
@@ -74,7 +74,81 @@ export class DispatchTreeProvider implements vscode.TreeDataProvider<TreeNode>, 
 }
 
 export const queueTree = (store: DispatchStore) => new DispatchTreeProvider(store, queueNodes, 'No eligible beads.');
-export const sessionsTree = (store: DispatchStore) => new DispatchTreeProvider(store, sessionNodes, 'No held or in-progress beads.');
+
+type SessionsTreeNode = SidebarGroupNode | BeadNode | { message: string };
+
+const isSidebarGroup = (n: SessionsTreeNode): n is SidebarGroupNode => 'kind' in n && n.kind === 'sidebarGroup';
+
+/**
+ * The Sessions tree's successor (docs/decisions.md's §4.12 table, bw-fvas; bw-xuxj): Active, Queued, Yours,
+ * Blocked and Needs planning as collapsible sections (`statusGroup`, the same contextValue the Issues tree's
+ * own status groups use, so the generic bead commands already exclude it) over `sidebarGroupNodes`. Needs you
+ * and Ready keep their own trees (`NeedsYouTreeProvider`, `queueTree`), so a bead is never a second home for
+ * itself across the sidebar.
+ */
+export class SessionsTreeProvider implements vscode.TreeDataProvider<SessionsTreeNode>, vscode.Disposable {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.changed.event;
+  private readonly subscription: { dispose(): void };
+  /** The groups last handed to the tree, so `reveal`/`find` can walk from a bead back to its group. */
+  private groups: SidebarGroupNode[] = [];
+
+  constructor(private readonly store: DispatchStore) {
+    this.subscription = store.onDidChange(() => this.changed.fire());
+  }
+
+  getTreeItem(node: SessionsTreeNode): vscode.TreeItem {
+    if (isSidebarGroup(node)) {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
+      item.id = node.id;
+      item.contextValue = 'statusGroup';
+      item.iconPath = new vscode.ThemeIcon(node.icon);
+      return item;
+    }
+    if (!('id' in node)) {
+      return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
+    }
+    const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+    item.id = node.id;
+    item.description = node.description;
+    item.tooltip = node.tooltip;
+    item.contextValue = node.contextValue;
+    if (node.icon) {
+      item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
+    }
+    return item;
+  }
+
+  getChildren(node?: SessionsTreeNode): SessionsTreeNode[] {
+    if (node) {
+      return isSidebarGroup(node) ? node.children : [];
+    }
+    const { model, error } = this.store;
+    if (!model) {
+      this.groups = [];
+      return [{ message: error ? messageFor(error) : 'Reading beads…' }];
+    }
+    const groups = sidebarGroupNodes(model);
+    this.groups = groups;
+    return groups.length > 0 ? groups : [{ message: 'No held or in-progress beads.' }];
+  }
+
+  getParent(node: SessionsTreeNode): SidebarGroupNode | undefined {
+    return isSidebarGroup(node) || !('id' in node) ? undefined : this.groups.find((g) => g.children.some((c) => c.id === node.id));
+  }
+
+  /** The node for `id` in the current list, if this tree shows it. */
+  find(id: string): BeadNode | undefined {
+    return this.groups.flatMap((g) => g.children).find((n) => n.id === id);
+  }
+
+  dispose(): void {
+    this.subscription.dispose();
+    this.changed.dispose();
+  }
+}
+
+export const sessionsTree = (store: DispatchStore) => new SessionsTreeProvider(store);
 
 type EpicsTreeNode = EpicBand | EpicNode | BeadNode | { message: string };
 

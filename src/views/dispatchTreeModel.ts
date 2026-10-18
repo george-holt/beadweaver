@@ -5,7 +5,18 @@
  * onto a `TreeItem`.
  */
 
-import { DispatchItem, DispatchModel, DispatchState, EpicSummary } from '../dispatch/model/dispatch';
+import {
+  DispatchItem,
+  DispatchModel,
+  DispatchState,
+  EpicSummary,
+  SessionPresence,
+  sessionPresenceOf,
+  SidebarGroup,
+  sidebarGroupOf,
+  STATE_PRESENTATION,
+  STATES,
+} from '../dispatch/model/dispatch';
 
 /** A codicon id and, optionally, the id of the `ThemeColor` that tints it. */
 export interface Icon {
@@ -22,26 +33,17 @@ export interface BeadNode extends Partial<Icon> {
   contextValue: string;
 }
 
-/** Held and unmanaged states, in the order the Sessions tree lists them. */
-export const SESSION_STATES = ['in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside'] as const satisfies readonly DispatchState[];
-export type SessionState = (typeof SESSION_STATES)[number];
-
-/** The §4.1 tile label for each state, with the codicon and theme colour that stand in for the handoff's visual grammar. */
-export const STATE_PRESENTATION: Record<SessionState, { label: string } & Icon> = {
-  'in-session': { label: 'In session', icon: 'pulse', color: 'charts.blue' },
-  'session-lost': { label: 'Session lost', icon: 'debug-disconnect', color: 'charts.yellow' },
-  'runner-offline': { label: 'Runner offline', icon: 'debug-disconnect', color: 'charts.orange' },
-  'needs-input': { label: 'Needs input', icon: 'question', color: 'charts.yellow' },
-  failed: { label: 'Failed', icon: 'error', color: 'errorForeground' },
-  'awaiting-merge': { label: 'Ready to merge', icon: 'git-merge', color: 'charts.purple' },
-  yours: { label: 'Yours', icon: 'account' },
-  outside: { label: 'In progress outside the dispatcher', icon: 'circle-outline', color: 'disabledForeground' },
-};
-
-const isSessionState = (s: DispatchState): s is SessionState => (SESSION_STATES as readonly string[]).includes(s);
-
 /** A session id short enough to fit a tree row's description, without hover (bw-vsnu). */
 const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
+
+/** The non-colour session badge every row carries (docs/decisions.md's §4.12 table, AC3): whether a
+ * dispatcher session is attached right now, independent of the state word beside it. */
+export const SESSION_BADGE_LABEL: Record<SessionPresence, string> = {
+  live: 'live',
+  ended: 'ended',
+  none: 'no session',
+  unknown: 'unknown',
+};
 
 /** The eligible beads in the active rank order: `#rank P<effective priority> title`. */
 export function queueNodes(model: DispatchModel): BeadNode[] {
@@ -67,29 +69,114 @@ export function queueNodes(model: DispatchModel): BeadNode[] {
  */
 export const shownSuffix = (i: DispatchItem, connectOffered: boolean): string => (connectOffered && i.sessionShown ? '.shown' : '');
 
-/** Held beads and beads in progress outside the dispatcher, each with its state. */
-export function sessionNodes(model: DispatchModel): BeadNode[] {
-  const order = (s: DispatchState): number => SESSION_STATES.indexOf(s as SessionState);
-  return model.items
-    .filter((i) => isSessionState(i.state))
-    .sort((a, b) => order(a.state) - order(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((i) => {
-      const p = STATE_PRESENTATION[i.state as SessionState];
-      // A manual claim (bw-vsnu) is visibly different from a taken-over `yours` row without hover: its
-      // own description suffix and a distinct contextValue, so its context menu offers no verb that is
-      // certain to refuse (Hand back to system) or do nothing (Take over).
-      const manual = i.state === 'yours' && i.manualClaim;
-      const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
-      return {
-        id: i.id,
-        label: `${i.id} ${i.title}`,
-        description: `${p.label}${manualNote}${i.stale ? ' · stale' : ''}`,
-        tooltip: tooltip(i),
-        contextValue: `${i.terminal ? `session.${i.state}-terminal` : manual ? 'session.yours-manual' : `session.${i.state}`}${shownSuffix(i, CONNECT_STATES.includes(i.state))}`,
-        icon: p.icon,
-        color: p.color,
-      };
-    });
+/** `session.<state>`, `session.<state>-terminal` (a live in-session bead with a terminal to attach to) or
+ * `session.yours-manual` (a manual claim, bw-vsnu): every row this module builds outside Queue and Epics
+ * uses this same contextValue scheme, so package.json's `session.*` `when` clauses keep matching regardless
+ * of which group now shows the row. */
+function stateContextValue(i: DispatchItem): string {
+  const manual = i.state === 'yours' && i.manualClaim;
+  const base = i.terminal ? `session.${i.state}-terminal` : manual ? 'session.yours-manual' : `session.${i.state}`;
+  return `${base}${shownSuffix(i, CONNECT_STATES.includes(i.state))}`;
+}
+
+/** One bead, as a row for any tree but Queue and Epics (whose own node builders have their own label/contextValue
+ * shape): `STATE_PRESENTATION`'s word and icon, plus the non-colour session badge (AC3) and the manual-claim's
+ * own chat note in place of it (bw-vsnu) -- that note already says live/ended, so the generic badge would only
+ * repeat it. */
+function beadNode(i: DispatchItem): BeadNode {
+  const p = STATE_PRESENTATION[i.state];
+  const manual = i.state === 'yours' && i.manualClaim;
+  const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
+  const badge = manual ? '' : ` · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`;
+  return {
+    id: i.id,
+    label: `${i.id} ${i.title}`,
+    description: `${p.word}${manualNote}${i.stale ? ' · stale' : ''}${badge}`,
+    tooltip: tooltip(i),
+    contextValue: stateContextValue(i),
+    icon: p.icon,
+    color: p.color,
+  };
+}
+
+/** Every open bead as a row, in state order (`STATES`): the single source `commandCandidates` filters from,
+ * independent of which tree (if any) a state's rows show in -- so narrowing the Sessions tree to the states
+ * `sidebarGroupNodes` below actually displays never narrows what a command can act on. */
+export function allBeadNodes(model: DispatchModel): BeadNode[] {
+  return [...model.items].sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(beadNode);
+}
+
+/** The sidebar groups `sidebarGroupNodes` draws as tree sections: Needs you and Ready already have their
+ * own trees (needsYouModel.ts, `queueNodes`), so only these five need a home here. */
+const SIDEBAR_TREE_GROUPS = ['active', 'queued', 'yours', 'blocked', 'needsPlanning'] as const satisfies readonly SidebarGroup[];
+type SidebarTreeGroup = (typeof SIDEBAR_TREE_GROUPS)[number];
+
+const SIDEBAR_GROUP_LABEL: Record<SidebarTreeGroup, string> = {
+  active: 'Active',
+  queued: 'Queued',
+  yours: 'Yours',
+  blocked: 'Blocked',
+  needsPlanning: 'Needs planning',
+};
+
+const SIDEBAR_GROUP_ICON: Record<SidebarTreeGroup, string> = {
+  active: 'pulse',
+  queued: 'clock',
+  yours: 'person',
+  blocked: 'circle-slash',
+  needsPlanning: 'checklist',
+};
+
+/** Lifecycle order inside each group (docs/decisions.md's §4.12 table's own row order), so a bead's position
+ * among its peers never looks arbitrary. */
+const SIDEBAR_GROUP_STATE_ORDER: Record<SidebarTreeGroup, readonly DispatchState[]> = {
+  active: ['in-session', 'retrying', 'verifying', 'merging'],
+  queued: ['queued', 'submitted'],
+  yours: ['yours', 'outside'],
+  blocked: ['waiting', 'deferred'],
+  needsPlanning: ['draft', 'gated'],
+};
+
+export interface SidebarGroupNode {
+  kind: 'sidebarGroup';
+  id: string;
+  group: SidebarTreeGroup;
+  label: string;
+  icon: string;
+  children: BeadNode[];
+}
+
+/**
+ * The Sessions tree's successor (docs/decisions.md's §4.12 table, bw-fvas; implemented here, bw-xuxj):
+ * every open bead the Needs You and Queue trees don't already show (so no bead is ever a second home for
+ * itself, and none is dropped either), grouped into Active / Queued / Yours / Blocked / Needs planning, in
+ * lifecycle order inside each group. This is the fix for the bug the bead was filed over: `queued`,
+ * `retrying`, `verifying`, `merging` and `submitted` had no Sessions-tree row at all before, so a bead
+ * vanished from every session-based tree while it verified or merged.
+ */
+export function sidebarGroupNodes(model: DispatchModel): SidebarGroupNode[] {
+  const byGroup = new Map<SidebarTreeGroup, DispatchItem[]>();
+  for (const i of model.items) {
+    const g = sidebarGroupOf(i);
+    if (g === 'needsYou' || g === 'ready') {
+      continue;
+    }
+    byGroup.set(g, [...(byGroup.get(g) ?? []), i]);
+  }
+  return SIDEBAR_TREE_GROUPS.filter((g) => (byGroup.get(g) ?? []).length > 0).map((g) => {
+    const order = SIDEBAR_GROUP_STATE_ORDER[g];
+    const items = [...byGroup.get(g)!].sort(
+      (a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+    return {
+      kind: 'sidebarGroup',
+      id: `sidebar.${g}`,
+      group: g,
+      label: `${SIDEBAR_GROUP_LABEL[g]} (${items.length})`,
+      icon: SIDEBAR_GROUP_ICON[g],
+      children: items.map(beadNode),
+    };
+  });
 }
 
 /** An epic in the Epics tree. Its beads are `epicBeadNodes`. */
@@ -144,15 +231,15 @@ export function epicBeadNodes(model: DispatchModel, epicId: string): BeadNode[] 
     .filter((i) => !queueAt.has(i.id))
     .sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return [...ready, ...rest].map((i): BeadNode => {
-    const p = isSessionState(i.state) ? STATE_PRESENTATION[i.state] : undefined;
+    const p = STATE_PRESENTATION[i.state];
     return {
       id: i.id,
       label: `${i.id} ${i.title}`,
-      description: p?.label ?? i.state,
+      description: `${p.word} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
       tooltip: tooltip(i),
       contextValue: i.state === 'ready' ? 'queue.bead' : 'bead',
-      icon: p?.icon ?? 'circle-outline',
-      color: p?.color,
+      icon: p.icon,
+      color: p.color,
     };
   });
 }
@@ -194,7 +281,7 @@ export function pickItem(n: BeadNode): { id: string; label: string; description:
 
 /** The ranked QuickPick behind each command: only the beads the command can act on, best first. */
 export function commandCandidates(model: DispatchModel, kind: CandidateKind): BeadNode[] {
-  const sessions = sessionNodes(model);
+  const sessions = allBeadNodes(model);
   const byId = new Map(model.items.map((i) => [i.id, i]));
   const stateOf = new Map(model.items.map((i) => [i.id, i.state]));
   const withState = (...states: DispatchState[]): BeadNode[] => sessions.filter((n) => states.includes(stateOf.get(n.id)!));
@@ -240,13 +327,11 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       // auto-recovery -- it self-refuses when it finds no matching commit.
       return withState('failed', 'yours');
     case 'show': {
+      // `sessions` (`allBeadNodes`) now covers every item, including the ready ones `queue` already lists:
+      // excluded here so a ready bead is not offered twice (bw-xuxj).
       const queue = queueNodes(model);
-      const shown = new Set([...queue, ...sessions].map((n) => n.id));
-      const rest = model.items
-        .filter((i) => !shown.has(i.id))
-        .sort((a, b) => a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-        .map(plain);
-      return [...queue, ...sessions, ...rest];
+      const shown = new Set(queue.map((n) => n.id));
+      return [...queue, ...sessions.filter((n) => !shown.has(n.id))];
     }
   }
 }

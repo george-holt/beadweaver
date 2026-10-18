@@ -1,6 +1,6 @@
 import * as assert from 'assert';
-import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { commandCandidates, CONNECT_STATES, epicBeadNodes, epicBands, pickItem, queueNodes, sessionNodes, SESSION_STATES, STATE_PRESENTATION } from '../../../views/dispatchTreeModel';
+import { DispatchPrefs, deriveDispatch, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
+import { allBeadNodes, commandCandidates, CONNECT_STATES, epicBeadNodes, epicBands, pickItem, queueNodes, sidebarGroupNodes } from '../../../views/dispatchTreeModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -51,10 +51,11 @@ suite('queueNodes', () => {
   });
 });
 
-suite('sessionNodes', () => {
-  test('lists held and unmanaged beads, each with its §4.1 state, and nothing else', () => {
-    const nodes = sessionNodes(model());
-    const byId = new Map(nodes.map((n) => [n.id, n]));
+suite('allBeadNodes: the single source commandCandidates filters from, independent of which tree shows a state (bw-xuxj)', () => {
+  test('lists every open bead, each labelled by the shared STATE_PRESENTATION word, and nothing left out', () => {
+    const m = model();
+    const nodes = allBeadNodes(m);
+    assert.deepStrictEqual([...nodes.map((n) => n.id)].sort(), m.items.map((i) => i.id).sort());
     const expected: Record<string, string> = {
       'bw-run': 'In session',
       'bw-lost': 'Session lost',
@@ -64,41 +65,48 @@ suite('sessionNodes', () => {
       'bw-yours': 'Yours',
       'bw-out': 'In progress outside the dispatcher',
     };
-    assert.deepStrictEqual([...byId.keys()].sort(), Object.keys(expected).sort());
+    const byId = new Map(nodes.map((n) => [n.id, n]));
     for (const [id, label] of Object.entries(expected)) {
       assert.match(byId.get(id)!.description, new RegExp(`^${label}`), id);
     }
   });
 
-  test('is ordered by state (the order of SESSION_STATES), then priority, then id', () => {
+  test('is ordered by state (the shared STATES order), then priority, then id', () => {
     const m = model();
-    const nodes = sessionNodes(m);
-    const rank = (id: string) => SESSION_STATES.indexOf(m.items.find((i) => i.id === id)!.state as (typeof SESSION_STATES)[number]);
+    const nodes = allBeadNodes(m);
+    const stateOf = new Map(m.items.map((i) => [i.id, i.state]));
     for (let i = 1; i < nodes.length; i++) {
-      assert.ok(rank(nodes[i - 1].id) <= rank(nodes[i].id), `${nodes[i - 1].id} before ${nodes[i].id}`);
+      assert.ok(STATES.indexOf(stateOf.get(nodes[i - 1].id)!) <= STATES.indexOf(stateOf.get(nodes[i].id)!), `${nodes[i - 1].id} before ${nodes[i].id}`);
     }
   });
 
-  test('every state has an icon, and a stale bead says so', () => {
-    for (const s of SESSION_STATES) {
+  test('every state has an icon in the shared presentation table, and a stale bead says so', () => {
+    for (const s of STATES) {
       assert.ok(STATE_PRESENTATION[s].icon, s);
     }
-    const stale = sessionNodes(model()).find((n) => n.id === 'bw-fail')!;
+    const stale = allBeadNodes(model()).find((n) => n.id === 'bw-fail')!;
     assert.match(stale.description, /stale/);
   });
 
   test('the context value names the state, so a menu can offer only the actions that apply', () => {
-    const byId = new Map(sessionNodes(model()).map((n) => [n.id, n.contextValue]));
+    const byId = new Map(allBeadNodes(model()).map((n) => [n.id, n.contextValue]));
     assert.strictEqual(byId.get('bw-run'), 'session.in-session');
     assert.strictEqual(byId.get('bw-lost'), 'session.session-lost');
     assert.strictEqual(byId.get('bw-out'), 'session.outside');
   });
 
+  test('AC3: the non-colour session badge -- live for in-session, ended for session-lost, unknown is reserved for runner-offline, none for a bead with no session at all', () => {
+    const byId = new Map(allBeadNodes(model()).map((n) => [n.id, n.description]));
+    assert.match(byId.get('bw-run')!, /· live$/);
+    assert.match(byId.get('bw-lost')!, /· ended$/);
+    assert.match(byId.get('bw-draft')!, /· no session$/);
+  });
+
   test('bw-mzcx: a row Connect is offered on gains a .shown suffix while its session is shown; every other row keeps its value', () => {
     const issues = syntheticIssues();
-    const plainValues = new Map(sessionNodes(model()).map((n) => [n.id, n.contextValue]));
+    const plainValues = new Map(allBeadNodes(model()).map((n) => [n.id, n.contextValue]));
     const shown = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, sessionShown: new Set(issues.map((i) => i.id)) }, PREFS);
-    const nodes = sessionNodes(shown);
+    const nodes = allBeadNodes(shown);
     assert.ok(nodes.some((n) => CONNECT_STATES.includes(shown.items.find((i) => i.id === n.id)!.state)), 'the fixture has a Connect row');
     for (const n of nodes) {
       const state = shown.items.find((i) => i.id === n.id)!.state;
@@ -111,22 +119,64 @@ suite('sessionNodes', () => {
       bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-session-abc' } }),
     ];
     const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
-    const node = sessionNodes(m).find((n) => n.id === 'bw-chat')!;
+    const node = allBeadNodes(m).find((n) => n.id === 'bw-chat')!;
     assert.strictEqual(node.contextValue, 'session.yours-manual');
-    assert.match(node.description, /^Yours · in chat chat-ses · ended$/);
+    assert.strictEqual(node.description, 'Yours · in chat chat-ses · ended');
   });
 
-  test('a manual claim with a live session is in chat, not ended', () => {
+  test('a manual claim with a live session is in chat, not ended, and carries no redundant session badge', () => {
     const issues = [
       bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-session-abc' } }),
     ];
     const m = deriveDispatch({ issues, liveSessions: new Set(['bw-chat']), now: NOW }, PREFS);
-    const node = sessionNodes(m).find((n) => n.id === 'bw-chat')!;
+    const node = allBeadNodes(m).find((n) => n.id === 'bw-chat')!;
     assert.strictEqual(node.description, 'Yours · in chat chat-ses');
   });
 
   test('a taken-over yours bead keeps the plain session.yours context value', () => {
-    assert.strictEqual(sessionNodes(model()).find((n) => n.id === 'bw-yours')!.contextValue, 'session.yours');
+    assert.strictEqual(allBeadNodes(model()).find((n) => n.id === 'bw-yours')!.contextValue, 'session.yours');
+  });
+});
+
+suite('sidebarGroupNodes: the Sessions tree\'s successor (docs/decisions.md §4.12, bw-fvas; bw-xuxj)', () => {
+  test('groups Active / Queued / Yours / Blocked / Needs planning, skipping empty groups, and never Needs you or Ready states (so a bead is never a second home for itself)', () => {
+    const groups = sidebarGroupNodes(model());
+    const byGroup = new Map(groups.map((g) => [g.group, g.children.map((c) => c.id)]));
+    assert.deepStrictEqual(byGroup.get('active'), ['bw-run']);
+    // bw-yours is not here: the fixture's own stale example (10 days old), overridden into Needs you.
+    assert.deepStrictEqual([...(byGroup.get('yours') ?? [])], ['bw-out']);
+    const shown = new Set(groups.flatMap((g) => g.children.map((c) => c.id)));
+    for (const needsYouId of ['bw-lost', 'bw-input', 'bw-fail', 'bw-merge', 'bw-yours']) {
+      assert.ok(!shown.has(needsYouId), `${needsYouId} belongs to Needs You now, not Sessions`);
+    }
+    for (const readyId of model().queue) {
+      assert.ok(!shown.has(readyId), `${readyId} is Ready, already in the Queue tree`);
+    }
+  });
+
+  test('AC2 (the bug this bead fixes): queued, retrying, verifying, merging and submitted each get a row -- none vanish while running, verifying or merging', () => {
+    const held = (id: string, label: string) => bead(id, { status: 'in_progress', labels: [label] });
+    const issues = [...syntheticIssues(), held('bw-q', 'dispatch-queued'), held('bw-rt', 'dispatch-retrying'), held('bw-vf', 'dispatch-verifying'), held('bw-mg', 'dispatch-merging'), held('bw-sub', 'dispatch-submitted')];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const ids = sidebarGroupNodes(m).flatMap((g) => g.children.map((c) => c.id));
+    for (const id of ['bw-q', 'bw-rt', 'bw-vf', 'bw-mg', 'bw-sub']) {
+      assert.ok(ids.includes(id), id);
+    }
+  });
+
+  test('a group label carries its count, and its children are in lifecycle order', () => {
+    const held = (id: string, label: string) => bead(id, { status: 'in_progress', labels: [label] });
+    const issues = [...syntheticIssues(), held('bw-q', 'dispatch-queued'), held('bw-sub', 'dispatch-submitted')];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const groups = sidebarGroupNodes(m);
+    const queued = groups.find((g) => g.group === 'queued')!;
+    assert.strictEqual(queued.label, `Queued (${queued.children.length})`);
+    assert.deepStrictEqual(queued.children.map((c) => c.id), ['bw-q', 'bw-sub']);
+  });
+
+  test('an empty group is left out entirely', () => {
+    const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);
+    assert.deepStrictEqual(sidebarGroupNodes(empty), []);
   });
 });
 
@@ -171,7 +221,7 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(commandCandidates(m, 'handBackToSystem').map((n) => n.id), ['bw-yours']);
   });
 
-  test('show offers the queue, then the sessions, then every other open work item, each once', () => {
+  test('show offers the queue, then every other open work item, each once, in state order', () => {
     const all = ids('show');
     const m = model();
     assert.deepStrictEqual(all.slice(0, m.queue.length), m.queue);
@@ -198,9 +248,9 @@ suite('pickItem: the picker mapping always leads with the bead id (bw-jdag)', ()
     assert.match(item.description, new RegExp(`^#\\d+ P\\d+ · ↑ via ${risen.priorityFrom}$`));
   });
 
-  test('a session or plain node already leads with the id, so its item is unchanged', () => {
+  test('a plain node already leads with the id, so its item is unchanged', () => {
     const m = model();
-    const node = sessionNodes(m)[0];
+    const node = allBeadNodes(m)[0];
     const item = pickItem(node);
     assert.strictEqual(item.label, node.label);
     assert.strictEqual(item.description, node.description);
@@ -275,6 +325,15 @@ suite('epicBeadNodes', () => {
     assert.strictEqual(run.label, 'bw-run ' + m.items.find((i) => i.id === 'bw-run')!.title);
     assert.match(run.description, /In session/);
     assert.strictEqual(nodes.find((n) => n.id === 'bw-r1')!.contextValue, 'queue.bead');
+  });
+
+  test('AC4: a state the Epics tree never had a row for before (bw-xuxj) still gets the shared word and icon, never the raw state id', () => {
+    const issues = [...syntheticIssues(), bead('bw-vf', { status: 'in_progress', labels: ['dispatch-verifying'], parent: 'bw-e1' })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const node = epicBeadNodes(m, 'bw-e1').find((n) => n.id === 'bw-vf')!;
+    assert.match(node.description, /^Verifying/);
+    assert.notStrictEqual(node.description, 'verifying');
+    assert.strictEqual(node.icon, 'beaker');
   });
 
   test('an unknown epic has no beads', () => {

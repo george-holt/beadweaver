@@ -2,7 +2,19 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Issue } from '../../../../backend/types';
-import { DEFAULT_RETRY_BUDGET, DispatchItem, DispatchModel, DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../../dispatch/model/dispatch';
+import { META_DISPATCH_BACKEND } from '../../../../backend/backendSelection';
+import {
+  DEFAULT_RETRY_BUDGET,
+  DispatchItem,
+  DispatchModel,
+  DispatchPrefs,
+  DispatchSnapshot,
+  deriveDispatch,
+  SessionPresence,
+  sessionPresenceOf,
+  SidebarGroup,
+  sidebarGroupOf,
+} from '../../../../dispatch/model/dispatch';
 import { bead, blocks, DAY, LIVE_SESSIONS, NOW, syntheticIssues } from './fixture';
 
 // Compiled to out/test/suite/dispatch/model; the fixture stays under src/ (tsc copies no JSON).
@@ -459,6 +471,77 @@ suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
   test('the cleanup-pending label on a bead that is not closed makes no state of its own: it is a dispatch-* label, so the bead is gated', () => {
     const odd = deriveDispatch(snap({ issues: [bead('bw-x', { labels: ['dispatch-cleanup-pending'] })], liveSessions: new Set() }), PREFS);
     assert.strictEqual(odd.items[0].state, 'gated');
+  });
+});
+
+suite('sidebarGroupOf and sessionPresenceOf (docs/decisions.md §4.12, bw-fvas; implemented here, bw-xuxj)', () => {
+  const held = (id: string, label: string, over: Partial<Issue> = {}) => bead(id, { status: 'in_progress', labels: [label], parent: 'bw-e1', ...over });
+  const issues = [
+    ...syntheticIssues(),
+    held('bw-q', 'dispatch-queued'),
+    held('bw-rt', 'dispatch-retrying'),
+    held('bw-vf', 'dispatch-verifying', { parent: undefined }),
+    held('bw-mg', 'dispatch-merging'),
+    held('bw-sub', 'dispatch-submitted'),
+    bead('bw-cl', { status: 'closed', labels: ['dispatch-cleanup-pending'] }),
+    bead('bw-city', { status: 'in_progress', metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.routed_to': 'agent-1' } }),
+    // A taken-over `yours` bead that is not stale (unlike the fixture's own bw-yours): base group, not the override.
+    held('bw-yours2', 'dispatch-human', { metadata: { dispatch_sling: '2026-10-01T00:00:00Z/r1', dispatch_session: 'd-yours2' } }),
+  ];
+  const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, unreachableBackends: new Set(['gasCity']), now: NOW }, PREFS);
+  const byId = new Map(m.items.map((i) => [i.id, i]));
+
+  /** AC1: a unit test per state asserts its sidebar group, and its session badge, pinned on
+   * docs/decisions.md's §4.12 "Proposed sidebar grouping" table. */
+  const EXPECTED: Record<string, { group: SidebarGroup; session: SessionPresence }> = {
+    'bw-run': { group: 'active', session: 'live' }, // in-session
+    'bw-rt': { group: 'active', session: 'live' }, // retrying, not dead
+    'bw-vf': { group: 'active', session: 'ended' }, // verifying: the agent's own session already exited
+    'bw-mg': { group: 'active', session: 'none' }, // merging: no agent session involved
+    'bw-q': { group: 'queued', session: 'none' }, // queued
+    'bw-sub': { group: 'queued', session: 'ended' }, // submitted: shares Queued with `queued` (bw-xuxj)
+    // bw-yours is the fixture's stale example (10 days old, staleAfterDays 5): the stale override moves a
+    // taken-over `yours` bead into Needs you (its session is still live -- staleness doesn't change that).
+    'bw-yours': { group: 'needsYou', session: 'live' },
+    'bw-yours2': { group: 'yours', session: 'live' }, // yours, taken over, not stale: the base group
+    'bw-out': { group: 'yours', session: 'none' }, // outside
+    'bw-r1': { group: 'ready', session: 'none' }, // ready
+    'bw-xblk': { group: 'blocked', session: 'none' }, // waiting
+    'bw-def': { group: 'blocked', session: 'none' }, // deferred
+    'bw-draft': { group: 'needsPlanning', session: 'none' },
+    'bw-gate': { group: 'needsPlanning', session: 'none' }, // gated
+    'bw-lost': { group: 'needsYou', session: 'ended' }, // session-lost
+    'bw-input': { group: 'needsYou', session: 'ended' }, // needs-input
+    'bw-fail': { group: 'needsYou', session: 'ended' }, // failed
+    'bw-merge': { group: 'needsYou', session: 'ended' }, // awaiting-merge
+    'bw-cl': { group: 'needsYou', session: 'none' }, // cleanup-pending
+    'bw-city': { group: 'needsYou', session: 'unknown' }, // runner-offline: backend unreachable
+  };
+
+  for (const [id, exp] of Object.entries(EXPECTED)) {
+    test(`${id} (${byId.get(id)?.state}): sidebar group "${exp.group}", session "${exp.session}"`, () => {
+      const found = byId.get(id)!;
+      assert.strictEqual(sidebarGroupOf(found), exp.group, `${id} group`);
+      assert.strictEqual(sessionPresenceOf(found), exp.session, `${id} session`);
+    });
+  }
+
+  test('every item lands in exactly one of the seven sidebar groups', () => {
+    const GROUPS: readonly SidebarGroup[] = ['active', 'needsYou', 'queued', 'yours', 'ready', 'blocked', 'needsPlanning'];
+    for (const i of m.items) {
+      assert.ok(GROUPS.includes(sidebarGroupOf(i)), `${i.id}: ${sidebarGroupOf(i)}`);
+    }
+  });
+
+  test('AC2: a bead walking queued -> in session -> submitted -> verifying -> awaiting-merge -> merging is in exactly one sidebar group at every step, never without one', () => {
+    const groupAt = (label: string, live: boolean): SidebarGroup => {
+      const walked = deriveDispatch({ issues: [bead('bw-walk', { status: 'in_progress', labels: [label] })], liveSessions: live ? new Set(['bw-walk']) : new Set(), now: NOW }, PREFS);
+      return sidebarGroupOf(walked.items.find((i) => i.id === 'bw-walk')!);
+    };
+    assert.deepStrictEqual(
+      ['dispatch-queued', 'dispatch-running', 'dispatch-submitted', 'dispatch-verifying', 'dispatch-needs-merge', 'dispatch-merging'].map((label) => groupAt(label, label === 'dispatch-running')),
+      ['queued', 'active', 'queued', 'active', 'needsYou', 'active'],
+    );
   });
 });
 
