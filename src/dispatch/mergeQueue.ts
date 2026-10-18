@@ -8,7 +8,7 @@
  */
 
 import { Issue, IssueBackend } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_AUTO_RESOLVED_CONFLICT, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, META_VERIFY, unapprovedReviewCriteria } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_AUTO_RESOLVED_CONFLICT, META_BRANCH_COMMIT_COUNT, META_FAILURE_REASON, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_REVIEW_APPROVAL, META_VERIFY, unapprovedReviewCriteria } from './conventions';
 import { boundReason, type EventSink } from './events';
 import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
 
@@ -59,6 +59,14 @@ export interface QueueGit {
    * finds which commit that was.
    */
   findCommitsByMessage(subject: string): Promise<string[]>;
+  /**
+   * The bead's own branch's commits not yet on `main` (bw-bnak): its earliest one's author time (ISO UTC) and
+   * how many there are. Squash merges leave no trace of this on `main` once the branch is deleted, so it is read
+   * while the branch still exists -- called from `finish()`, just before `cleanup()` removes it. Never throws;
+   * `undefined` on any failure (unknown branch, nothing ahead of `main`, a git error), so a failure here never
+   * blocks the merge.
+   */
+  branchStats(branch: string): Promise<{ firstCommitAt: string; commitCount: number } | undefined>;
 }
 
 export interface MergeQueueDeps {
@@ -361,6 +369,7 @@ export class MergeQueue {
     if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
       await backend.setMetadata(id, META_MERGED_COMMIT, commit);
     }
+    await this.recordBranchStats(issue);
     try {
       await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);
     } catch (e) {
@@ -375,6 +384,27 @@ export class MergeQueue {
       return { kind: 'cleanup-pending', id, commit, message: e instanceof Error ? e.message : String(e) };
     }
     return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
+  }
+
+  /**
+   * `first_commit_at` / `branch_commit_count` (bw-bnak): read off the bead's own branch while it still exists --
+   * called from `finish()`, before `cleanup()` deletes it. A failure to compute them (`git.branchStats` returning
+   * `undefined`, or throwing) is recorded as absent and never blocks the merge.
+   */
+  private async recordBranchStats(issue: Issue): Promise<void> {
+    const { backend, git } = this.deps;
+    const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
+    let stats: { firstCommitAt: string; commitCount: number } | undefined;
+    try {
+      stats = await git.branchStats(branch);
+    } catch {
+      stats = undefined;
+    }
+    if (!stats) {
+      return;
+    }
+    await backend.setMetadata(issue.id, META_FIRST_COMMIT_AT, stats.firstCommitAt);
+    await backend.setMetadata(issue.id, META_BRANCH_COMMIT_COUNT, String(stats.commitCount));
   }
 
   /** Needs-you: main is untouched; the reason is recorded, `dispatch-failed` replaces `dispatch-merging`. */

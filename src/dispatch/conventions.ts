@@ -153,6 +153,17 @@ export const META_RETRY_COUNT = 'dispatch_retry_count';
 export const META_MERGED_COMMIT = 'merged_commit';
 
 /**
+ * metadata key holding the bead's own branch's earliest commit not yet on `main`, author time, ISO UTC
+ * (bw-bnak): squash merges leave no trace of this on `main` once the branch is deleted, so the merge queue reads
+ * it off the branch itself, right before cleanup removes it. Absent when it could not be computed (e.g. the
+ * branch was already gone) -- never blocks the merge.
+ */
+export const META_FIRST_COMMIT_AT = 'first_commit_at';
+
+/** metadata key holding how many of the bead's own branch's commits were not yet on `main` (bw-bnak); companion to `first_commit_at`, same write and absence rules. */
+export const META_BRANCH_COMMIT_COUNT = 'branch_commit_count';
+
+/**
  * metadata key the merge watcher sets (to the merge commit) on a bead whose branch reached `main`
  * without having been `dispatch-needs-merge`: "merged, acceptance criteria not confirmed".
  */

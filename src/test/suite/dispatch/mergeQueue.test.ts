@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_AUTO_RESOLVED_CONFLICT, META_MERGED_COMMIT } from '../../../dispatch/conventions';
+import { META_AUTO_RESOLVED_CONFLICT, META_BRANCH_COMMIT_COUNT, META_FIRST_COMMIT_AT, META_MERGED_COMMIT } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
 import { FakeRepo } from '../../fakes/fakeRepo';
@@ -305,6 +305,32 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.deepStrictEqual(b.labels, ['dispatch-failed'], 'moved out of dispatch-merging into Needs You');
     assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], repo.mainSha(), 'the land already on main is not reverted');
     assert.match(String(b.metadata?.failure_reason), /blocked by \[bw-y\]/);
+  });
+
+  test('bw-bnak: a merged branch with three commits records first_commit_at (the earliest one\'s author time) and branch_commit_count 3', async () => {
+    const { dir: wt, branch } = repo.makeBead('bw-s', 's1.txt');
+    const first = repo.branchTip(branch);
+    repo.commitBranch(branch, 's2.txt');
+    repo.commitBranch(branch, 's3.txt');
+    const backend = memoryBackend([bead('bw-s', wt)]);
+    const out = await queueFor(backend).process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged');
+    const done = backend.all.get('bw-s') as Issue;
+    assert.strictEqual(done.metadata?.[META_FIRST_COMMIT_AT], repo.commitAuthorTime(first));
+    assert.strictEqual(done.metadata?.[META_BRANCH_COMMIT_COUNT], '3');
+  });
+
+  test('bw-bnak: a failure to compute first_commit_at/branch_commit_count is recorded as absent and never blocks the merge', async () => {
+    const { dir: wt } = repo.makeBead('bw-t', 't.txt');
+    const backend = memoryBackend([bead('bw-t', wt)]);
+    const q = queueFor(backend, PASS, { ...repo.git, branchStats: async () => { throw new Error('boom'); } });
+    const out = await q.process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged');
+    const done = backend.all.get('bw-t') as Issue;
+    assert.strictEqual(done.metadata?.[META_FIRST_COMMIT_AT], undefined);
+    assert.strictEqual(done.metadata?.[META_BRANCH_COMMIT_COUNT], undefined);
   });
 
   test('beads without dispatch-merging are left alone', async () => {

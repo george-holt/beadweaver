@@ -17,6 +17,8 @@ interface Commit {
   parents: string[];
   files: Map<string, string>;
   message: string;
+  /** ISO UTC author time, monotonically increasing with the commit's serial (bw-bnak). */
+  authorAt: string;
 }
 
 interface Worktree {
@@ -160,6 +162,20 @@ export class FakeRepo implements ContractWorld {
       [...this.ancestors(this.main)]
         .filter((sha) => this.get(sha).message.split('\n')[0] === subject)
         .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)), // shas are serial, zero-padded: lexicographic descending is newest first
+
+    branchStats: async (branch) => {
+      const tip = this.branches.get(branch);
+      if (tip === undefined) {
+        return undefined;
+      }
+      const onOrigin = this.ancestors(this.origin);
+      const ahead = [...this.ancestors(tip)].filter((sha) => !onOrigin.has(sha));
+      if (ahead.length === 0) {
+        return undefined;
+      }
+      const oldest = ahead.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0]; // shas are serial, zero-padded: lexicographic ascending is oldest first
+      return { firstCommitAt: this.get(oldest).authorAt, commitCount: ahead.length };
+    },
   };
 
   // --- the merge queue's view of a bead's checkout ----------------------------------------------------------
@@ -205,6 +221,22 @@ export class FakeRepo implements ContractWorld {
     this.main = this.commit([this.main], new Map(this.files(this.main)).set(file, content), `add ${file}`);
     this.origin = this.main;
     return this.main;
+  }
+
+  /** Adds one more commit to `branch`'s own tip (bw-bnak): lets a test build a branch with more than `makeBead`'s one commit. */
+  commitBranch(branch: string, file: string, content = file): string {
+    const tip = this.branches.get(branch);
+    if (tip === undefined) {
+      throw new Error(`FakeRepo: unknown branch ${branch}`);
+    }
+    const newTip = this.commit([tip], new Map(this.files(tip)).set(file, content), `add ${file}`);
+    this.branches.set(branch, newTip);
+    return newTip;
+  }
+
+  /** The author time `git.branchStats` would report for `commit` (bw-bnak), for a test to assert against directly. */
+  commitAuthorTime(commit: string): string {
+    return this.get(commit).authorAt;
   }
 
   advanceOrigin(file: string, content = file): string {
@@ -288,7 +320,8 @@ export class FakeRepo implements ContractWorld {
 
   private commit(parents: string[], files: Map<string, string>, message: string): string {
     const sha = String(++this.serial).padStart(40, '0');
-    this.commits.set(sha, { parents, files, message });
+    const authorAt = new Date(Date.UTC(2026, 0, 1) + this.serial * 1000).toISOString();
+    this.commits.set(sha, { parents, files, message, authorAt });
     return sha;
   }
 

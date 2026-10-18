@@ -952,6 +952,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       rebaseInProgress: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').rebaseInProgress(dir),
       abortRebase: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').abortRebase(dir),
       findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
+      branchStats: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchStats(branch),
     },
     workspaceFor: (issue) => {
       const wt = issue.metadata?.git_worktree_path;

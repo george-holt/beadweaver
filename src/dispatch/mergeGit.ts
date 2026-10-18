@@ -252,5 +252,19 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
         .filter(([, s]) => s === subject)
         .map(([h]) => h);
     },
+
+    async branchStats(branch) {
+      try {
+        const ref = await freshMainRef();
+        const log = await run(repo, ['log', `${ref}..refs/heads/${branch}`, '--format=%aI', '--reverse']);
+        if (log.code !== 0 || log.stdout === '') {
+          return undefined;
+        }
+        const authorDates = log.stdout.split('\n').filter(Boolean);
+        return { firstCommitAt: new Date(authorDates[0]).toISOString(), commitCount: authorDates.length };
+      } catch {
+        return undefined;
+      }
+    },
   };
 }

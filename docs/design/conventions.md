@@ -1108,6 +1108,13 @@ the extension would show that right after the toast saying it merged ([decision]
    deleted locally (`-D`: a squashed branch is not reachable) and on `origin`. If either fails the *closed* bead gets
    `dispatch-cleanup-pending` and Needs You lists it.
 
+**Lead time, captured before the branch disappears (bw-bnak).** A squash leaves no trace on `main` of how long the
+branch itself took, and step 4 deletes it, so step 3 reads it off the branch one last time, before `cleanup()` runs:
+`first_commit_at` — the branch's earliest commit not yet on `main`, author time, ISO UTC — and
+`branch_commit_count` — how many such commits it had. Both are written by `MergeQueue.finish`
+(`QueueGit.branchStats`). A failure to compute them (the branch already gone, or a git error) leaves them absent;
+it never blocks the merge.
+
 **Why removal disables Electron's asar handling (bw-ajmk).** The extension host is an Electron process, and
 Electron's patched `fs` treats any path ending in `.asar` as a packed archive: `stat`/`readdir` on one opens
 it and keeps the handle open for the process's lifetime, which on Windows locks the file for good. A worktree
