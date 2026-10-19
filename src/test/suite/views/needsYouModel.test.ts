@@ -378,17 +378,18 @@ suite('needsYouNodes blocked (bw-fdpq): a well-formed `blocked` handoff reads as
 
   test('a blocked bead gets the same needsYou menu commands as a failed one (bw-fdpq)', () => {
     const menus = manifest.contributes.menus['view/item/context'] as { command: string; when: string }[];
-    const needsYouMenus = menus.filter((m) => m.when.includes('beadweaver.needsYou'));
+    // The needsyou.(...) character class is unique to a Needs-you row's own contextValue scheme
+    // (`needsYouModel.ts`'s `childNode`), so it is found directly rather than isolating an OR-branch
+    // by view: Active Beads now gates every row's own `when`, not only Needs-you's (bw-nzzt.2).
     const matches = (when: string, kind: string): boolean => {
-      const part = when.split('||').find((p) => p.includes('beadweaver.needsYou')) ?? when;
-      if (part.includes(`viewItem == needsyou.${kind}`)) {
+      if (when.includes(`viewItem == needsyou.${kind}`)) {
         return true;
       }
-      const re = /viewItem =~ \/\^needsyou\.\(([^)]+)\)/.exec(part);
+      const re = /needsyou\.\(([^)]+)\)/.exec(when);
       return re ? re[1].split('|').includes(kind) : false;
     };
     for (const cmd of ['beadweaver.answerQuestion', 'beadweaver.takeOverBead', 'beadweaver.connectBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', 'beadweaver.setAsideBead']) {
-      const entries = needsYouMenus.filter((m) => m.command === cmd);
+      const entries = menus.filter((m) => m.command === cmd && m.when.includes('needsyou.'));
       assert.ok(entries.length > 0, `${cmd} has no needsYou menu entry`);
       for (const e of entries) {
         assert.strictEqual(matches(e.when, 'blocked'), matches(e.when, 'failed'), `${cmd}: ${e.when}`);

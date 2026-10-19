@@ -1,19 +1,22 @@
 /**
- * What the Queue, Sessions and Epics trees show (docs/design/dispatch-views.md §4.1), as plain data: the
+ * What the Active Beads and Epics trees show (docs/design/dispatch-views.md §4.1), as plain data: the
  * model's rank order and held states turned into labels, descriptions, icons and context values.
  * No `vscode` import, so it is unit-tested without a host; `dispatchTrees.ts` maps a `BeadNode`
  * onto a `TreeItem`.
  */
 
 import {
+  ACTIVE_BEADS_NODE_LABEL,
+  ActiveBeadsNode,
+  activeBeadsGroupsOf,
+  activeBlockerOf,
+  activeNodeOf,
   DispatchItem,
   DispatchModel,
   DispatchState,
   EpicSummary,
   SessionPresence,
   sessionPresenceOf,
-  SidebarGroup,
-  sidebarGroupOf,
   STATE_PRESENTATION,
   STATES,
 } from '../dispatch/model/dispatch';
@@ -111,83 +114,85 @@ function beadNode(i: DispatchItem): BeadNode {
 }
 
 /** Every open bead as a row, in state order (`STATES`): the single source `commandCandidates` filters from,
- * independent of which tree (if any) a state's rows show in -- so narrowing the Sessions tree to the states
- * `sidebarGroupNodes` below actually displays never narrows what a command can act on. */
+ * independent of which tree (if any) a state's rows show in -- so narrowing the Active Beads pane to the
+ * states `activeBeadsNodes` below actually displays never narrows what a command can act on. */
 export function allBeadNodes(model: DispatchModel): BeadNode[] {
   return [...model.items].sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(beadNode);
 }
 
-/** The sidebar groups `sidebarGroupNodes` draws as tree sections: Needs you and Ready already have their
- * own trees (needsYouModel.ts, `queueNodes`), so only these five need a home here. */
-const SIDEBAR_TREE_GROUPS = ['active', 'queued', 'yours', 'blocked', 'needsPlanning'] as const satisfies readonly SidebarGroup[];
-type SidebarTreeGroup = (typeof SIDEBAR_TREE_GROUPS)[number];
-
-const SIDEBAR_GROUP_LABEL: Record<SidebarTreeGroup, string> = {
-  active: 'Active',
-  queued: 'Queued',
-  yours: 'Yours',
-  blocked: 'Blocked',
-  needsPlanning: 'Needs planning',
-};
-
-const SIDEBAR_GROUP_ICON: Record<SidebarTreeGroup, string> = {
-  active: 'pulse',
-  queued: 'clock',
-  yours: 'person',
-  blocked: 'circle-slash',
-  needsPlanning: 'checklist',
-};
-
-/** Lifecycle order inside each group (docs/decisions.md's §4.12 table's own row order), so a bead's position
- * among its peers never looks arbitrary. */
-const SIDEBAR_GROUP_STATE_ORDER: Record<SidebarTreeGroup, readonly DispatchState[]> = {
-  active: ['in-session', 'retrying', 'verifying', 'merging'],
-  queued: ['queued', 'submitted'],
-  yours: ['yours', 'outside'],
-  blocked: ['waiting', 'deferred'],
-  needsPlanning: ['draft', 'gated'],
-};
-
-export interface SidebarGroupNode {
-  kind: 'sidebarGroup';
+/** One Active Beads lifecycle node, every node but `needsYou` (bw-nzzt.2): its own first-move sub-grouping
+ * lives in `needsYouModel.ts`'s `activeBeadsNeedsYouChildren`, since it also folds in pending asks. */
+export interface ActiveBeadsGroupNode {
+  kind: 'activeBeadsGroup';
   id: string;
-  group: SidebarTreeGroup;
+  activeNode: ActiveBeadsNode;
   label: string;
   icon: string;
   children: BeadNode[];
 }
 
+export const ACTIVE_BEADS_NODE_ICON: Record<ActiveBeadsNode, string> = {
+  blocked: 'circle-slash',
+  queued: 'clock',
+  working: 'pulse',
+  verifying: 'beaker',
+  needsYou: 'bell',
+  readyToMerge: 'git-merge',
+  merging: 'sync',
+};
+
+/** Like `beadNode`, but the Active Beads pane's own session pill (`SESSION_PILL_LABEL`) instead of the
+ * generic badge every other tree uses, plus -- for a `blocked` row only -- the active blocker it names
+ * (docs/design/dispatch-views.md's Active Beads table). */
+function activeBeadNode(i: DispatchItem, blockerId: string | undefined): BeadNode {
+  const p = STATE_PRESENTATION[i.state];
+  const manual = i.state === 'yours' && i.manualClaim;
+  const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
+  const pillWord = manual ? undefined : SESSION_PILL_LABEL[sessionPresenceOf(i)];
+  const pill = pillWord ? ` · ${pillWord}` : '';
+  const blocked = blockerId !== undefined ? ` · blocked by ${blockerId}` : '';
+  return {
+    id: i.id,
+    label: `${i.id} ${i.title}`,
+    description: `${p.word}${manualNote}${i.stale ? ' · stale' : ''}${blocked}${pill}`,
+    tooltip: tooltip(i),
+    contextValue: stateContextValue(i),
+    icon: p.icon,
+    color: p.color,
+  };
+}
+
 /**
- * The Sessions tree's successor (docs/decisions.md's §4.12 table, bw-fvas; implemented here, bw-xuxj):
- * every open bead the Needs You and Queue trees don't already show (so no bead is ever a second home for
- * itself, and none is dropped either), grouped into Active / Queued / Yours / Blocked / Needs planning, in
- * lifecycle order inside each group. This is the fix for the bug the bead was filed over: `queued`,
- * `retrying`, `verifying`, `merging` and `submitted` had no Sessions-tree row at all before, so a bead
- * vanished from every session-based tree while it verified or merged.
+ * The Active Beads pane's own lifecycle nodes (bw-nzzt.2, wiring bw-nzzt.1's `activeBeadsGroupsOf`): every
+ * node but `needsYou`, which `dispatchTrees.ts` fills in separately via `needsYouModel.ts`'s
+ * `activeBeadsNeedsYouChildren` (first-move sub-grouping, pending asks folded in) -- this function still
+ * reports `needsYou`'s own header (empty children) so callers only need to replace one node, not re-derive
+ * `ACTIVE_BEADS_NODE_ORDER`'s placement of it.
  */
-export function sidebarGroupNodes(model: DispatchModel): SidebarGroupNode[] {
-  const byGroup = new Map<SidebarTreeGroup, DispatchItem[]>();
-  for (const i of model.items) {
-    const g = sidebarGroupOf(i);
-    if (g === 'needsYou' || g === 'ready') {
-      continue;
-    }
-    byGroup.set(g, [...(byGroup.get(g) ?? []), i]);
-  }
-  return SIDEBAR_TREE_GROUPS.filter((g) => (byGroup.get(g) ?? []).length > 0).map((g) => {
-    const order = SIDEBAR_GROUP_STATE_ORDER[g];
-    const items = [...byGroup.get(g)!].sort(
-      (a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    );
-    return {
-      kind: 'sidebarGroup',
-      id: `sidebar.${g}`,
-      group: g,
-      label: `${SIDEBAR_GROUP_LABEL[g]} (${items.length})`,
-      icon: SIDEBAR_GROUP_ICON[g],
-      children: items.map(beadNode),
-    };
-  });
+export function activeBeadsNodes(model: DispatchModel): ActiveBeadsGroupNode[] {
+  const byId = new Map(model.items.map((i) => [i.id, i]));
+  const activeNodes = new Map(model.items.map((i) => [i.id, activeNodeOf(i)]));
+  return activeBeadsGroupsOf(model.items).map((g) => ({
+    kind: 'activeBeadsGroup',
+    id: `active.${g.node}`,
+    activeNode: g.node,
+    label: `${ACTIVE_BEADS_NODE_LABEL[g.node]} (${g.ids.length})`,
+    icon: ACTIVE_BEADS_NODE_ICON[g.node],
+    children:
+      g.node === 'needsYou'
+        ? []
+        : g.ids.map((id) => activeBeadNode(byId.get(id)!, g.node === 'blocked' ? activeBlockerOf(byId.get(id)!, activeNodes) : undefined)),
+  }));
+}
+
+/** The activity-bar/view badge for the Active Beads pane (bw-nzzt.2, the epic's AC3): Needs you count plus
+ * Ready to merge count, from the pure model alone -- pending asks are a live, separate signal
+ * (`AskSource`), not counted here, same as they are not part of `activeBeadsGroupsOf`'s own `needsYou`
+ * bucket. */
+export function activeBeadsBadge(model: DispatchModel): number {
+  const groups = activeBeadsGroupsOf(model.items);
+  const count = (node: ActiveBeadsNode): number => groups.find((g) => g.node === node)?.ids.length ?? 0;
+  return count('needsYou') + count('readyToMerge');
 }
 
 /** An epic in the Epics tree. Its beads are `epicBeadNodes`. */

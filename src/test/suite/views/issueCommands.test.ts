@@ -114,11 +114,11 @@ suite('issue menus', () => {
     assert.strictEqual(excluded, undefined, 'beadweaver.editBead must be reachable from the palette');
   });
 
-  test('Edit Bead… is offered on Issues, Needs You, Sessions, Queue and Epics bead items, not on their group rows', () => {
+  test('Edit Bead… is offered on Issues, Active Beads and Epics bead items, not on their group rows', () => {
     const itemMenu = manifest.contributes.menus['view/item/context'];
     const entry = itemMenu.find((m) => m.command === 'beadweaver.editBead');
     assert.ok(entry, 'beadweaver.editBead is in view/item/context');
-    for (const view of ['beadweaver.issues', 'beadweaver.needsYou', 'beadweaver.sessions', 'beadweaver.queue', 'beadweaver.epics']) {
+    for (const view of ['beadweaver.issues', 'beadweaver.activeBeads', 'beadweaver.epics']) {
       assert.ok(entry!.when.includes(view), `${entry!.when} does not mention ${view}`);
     }
     assert.ok(entry!.when.includes('viewItem != epicBand') && entry!.when.includes('viewItem != statusGroup'), 'group rows (epicBand, statusGroup) are excluded');

@@ -66,7 +66,7 @@ import { PlanningPanel } from './views/planningPanel';
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
-import { AskSource, epicsTree, EPICS_VIEW_ID, NEEDS_YOU_VIEW_ID, NeedsYouTreeProvider, queueTree, QUEUE_VIEW_ID, SESSIONS_VIEW_ID, sessionsTree } from './views/dispatchTrees';
+import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { mergeConfirmText } from './views/mergeReview';
 import { DecisionPanel } from './views/decisionPanel';
@@ -1026,13 +1026,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   checkCollisions();
-  const queueProvider = queueTree(store);
-  const sessionsProvider = sessionsTree(store);
-  const needsYouProvider = new NeedsYouTreeProvider(store, combinedAsks);
+  const activeBeadsProvider = activeBeadsTree(store, combinedAsks);
+  const activeBeadsView = vscode.window.createTreeView(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsProvider });
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
-  const needsYouView = vscode.window.createTreeView(NEEDS_YOU_VIEW_ID, { treeDataProvider: needsYouProvider });
-  const queueView = vscode.window.createTreeView(QUEUE_VIEW_ID, { treeDataProvider: queueProvider });
-  const sessionsView = vscode.window.createTreeView(SESSIONS_VIEW_ID, { treeDataProvider: sessionsProvider });
   const epicsProvider = epicsTree(store);
   const epicsView = vscode.window.createTreeView(EPICS_VIEW_ID, { treeDataProvider: epicsProvider });
   const revealEpic = async (id: string): Promise<boolean> => {
@@ -1047,33 +1043,22 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return false;
     }
   };
-  // A sidebar group header (bw-xuxj's Active/Queued/Yours/Blocked/Needs planning sections) has an `id` too, but
+  // A lifecycle group or first-move sub-group header (bw-nzzt.2's Active Beads pane) has an `id` too, but
   // selecting it is not selecting a bead: excluded the same way a `{ message }` row already is.
   const selectedId = (node: { id?: string; kind?: string } | { message: string } | undefined): string | undefined =>
-    node && 'id' in node && node.kind !== 'sidebarGroup' ? node.id : undefined;
-  /** Select `id` in whichever of the two trees lists it. Written out rather than looped: the Sessions tree's
-   * grouped nodes (bw-xuxj) give it a different node type than Queue's flat one, which a shared tuple loop
-   * can't type without widening `view.reveal`'s parameter to a union neither tree actually accepts. */
+    node && 'id' in node && node.kind !== 'activeBeadsGroup' && node.kind !== 'firstMove' ? node.id : undefined;
   const reveal = async (id: string): Promise<boolean> => {
-    const queueNode = queueProvider.find(id);
-    if (queueNode) {
-      try {
-        await queueView.reveal(queueNode, { select: true, focus: false });
-        return true;
-      } catch {
-        // the tree re-rendered under us: not worth failing the command for
-      }
+    const node = activeBeadsProvider.find(id);
+    if (!node) {
+      return false;
     }
-    const sessionsNode = sessionsProvider.find(id);
-    if (sessionsNode) {
-      try {
-        await sessionsView.reveal(sessionsNode, { select: true, focus: false });
-        return true;
-      } catch {
-        // the tree re-rendered under us: not worth failing the command for
-      }
+    try {
+      await activeBeadsView.reveal(node, { select: true, focus: false });
+      return true;
+    } catch {
+      // the tree re-rendered under us: not worth failing the command for
+      return false;
     }
-    return false;
   };
   const learnExportConfig = async () => {
     const folder = beadsFolder();
@@ -1149,13 +1134,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     registerDispatchStatus({
       store,
       asks: broker,
-      setBadge: (badge) => (needsYouView.badge = badge),
+      setBadge: (badge) => (activeBeadsView.badge = badge),
       notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
       notify: (message) => void vscode.window.showInformationMessage(message),
       toolVersion: () => toolVersionGap,
     }),
-    needsYouProvider,
-    needsYouView,
+    activeBeadsProvider,
+    activeBeadsView,
     source,
     provider,
     source.onDidChange(() => void checkMerges()),
@@ -1163,15 +1148,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     { dispose: () => mergeWatch.stopPoll() },
     { dispose: () => watching.dispose() },
     store,
-    queueProvider,
-    sessionsProvider,
     epicsProvider,
     viewsView,
-    queueView,
-    sessionsView,
     epicsView,
-    queueView.onDidChangeSelection((e) => store.select(selectedId(e.selection[0]))),
-    sessionsView.onDidChangeSelection((e) => store.select(selectedId(e.selection[0]))),
+    activeBeadsView.onDidChangeSelection((e) => store.select(selectedId(e.selection[0]))),
     vscode.window.createTreeView('beadweaver.issues', { treeDataProvider: provider }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('beadweaver')) {

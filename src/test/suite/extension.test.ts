@@ -23,9 +23,10 @@ suite('Beadweaver extension', () => {
     assert.ok(!commands.includes('beadweaver.openGraph'), 'the Graph tab is retired: the graph lives in the Dispatch panel');
   });
 
-  test('contributes the Views tree, the Dispatch strip, Needs you, Queue, Sessions and Epics trees ahead of Issues, and no Queue tab command', () => {
+  test('contributes the Views tree, the Dispatch strip, Active Beads and Epics trees ahead of Issues, and no Queue tab command', () => {
     const contributes = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes;
-    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.views', 'beadweaver.dispatchStrip', 'beadweaver.needsYou', 'beadweaver.queue', 'beadweaver.sessions', 'beadweaver.epics', 'beadweaver.issues']);
+    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.views', 'beadweaver.dispatchStrip', 'beadweaver.activeBeads', 'beadweaver.epics', 'beadweaver.issues']);
+    assert.strictEqual(contributes.views.beadweaver.find((v: { id: string }) => v.id === 'beadweaver.activeBeads').name, 'Active Beads');
     assert.ok(!contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openQueue'));
   });
 
@@ -59,7 +60,7 @@ suite('Beadweaver extension', () => {
     assert.deepStrictEqual(cfg.get('dispatch.gateLabels'), ['needs-design', 'needs-decision']);
     assert.strictEqual(cfg.get('dispatch.staleAfterDays'), 5);
     assert.strictEqual(cfg.get('ranking.epicMode'), 'epicFirst');
-    assert.strictEqual(cfg.get('sessions.terminalLocation'), 'panel');
+    assert.strictEqual(cfg.get('lite.terminalLocation'), 'panel');
   });
 
   test('every command works with no webview open: a palette command resolves its bead through the store, not a panel', async () => {

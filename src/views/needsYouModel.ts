@@ -123,6 +123,24 @@ export interface AskingGroupNode {
 
 export type NeedsYouNode = GroupNode | SummaryNode | AskingGroupNode;
 
+/** One pending ask as a row: shared by the old Asking group below and the Active Beads pane's Answer
+ * sub-group (bw-nzzt.2, which folds pending asks into it instead of a separate top-level group). */
+function askNode(a: PendingAsk): AskNode {
+  const interaction = toInteraction(a);
+  return {
+    id: a.beadId,
+    treeId: `needsyou.asking:${a.beadId}:${a.toolUseId}`,
+    ask: { beadId: a.beadId, toolUseId: a.toolUseId },
+    label: `${a.beadId} ${interaction.kind}`,
+    description: interaction.prompt,
+    tooltip: `${a.beadId} is waiting for you: ${interaction.kind} — ${interaction.prompt}
+Click to answer. A closed notification does not answer it.`,
+    contextValue: 'needsyou.asking',
+    icon: 'comment-discussion',
+    color: 'charts.yellow',
+  };
+}
+
 function askingGroup(asks: readonly PendingAsk[]): AskingGroupNode {
   return {
     kind: 'asking',
@@ -130,21 +148,7 @@ function askingGroup(asks: readonly PendingAsk[]): AskingGroupNode {
     label: `Asking (${asks.length})`,
     icon: 'comment-discussion',
     color: 'charts.yellow',
-    children: asks.map((a) => {
-      const interaction = toInteraction(a);
-      return {
-        id: a.beadId,
-        treeId: `needsyou.asking:${a.beadId}:${a.toolUseId}`,
-        ask: { beadId: a.beadId, toolUseId: a.toolUseId },
-        label: `${a.beadId} ${interaction.kind}`,
-        description: interaction.prompt,
-        tooltip: `${a.beadId} is waiting for you: ${interaction.kind} — ${interaction.prompt}
-Click to answer. A closed notification does not answer it.`,
-        contextValue: 'needsyou.asking',
-        icon: 'comment-discussion',
-        color: 'charts.yellow',
-      };
-    }),
+    children: asks.map(askNode),
   };
 }
 
@@ -227,6 +231,66 @@ Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${failedLike && item.why 
     ...(item.sessionLog !== undefined ? { sessionLog: item.sessionLog } : {}),
     ...(item.verifyLog !== undefined ? { verifyLog: item.verifyLog } : {}),
   };
+}
+
+/** One of the Active Beads pane's Needs you sub-groups (bw-nzzt.2): Answer, Check on it or Tidy up. */
+export interface FirstMoveGroupNode {
+  kind: 'firstMove';
+  id: string;
+  move: NeedsYouFirstMove;
+  label: string;
+  children: (NeedsYouChild | AskNode)[];
+}
+
+const FIRST_MOVE_ORDER: readonly NeedsYouFirstMove[] = ['answer', 'checkOnIt', 'tidyUp'];
+
+/** The primary (non-`label-conflict`) `NeedsYouEntry` for each id, the one `activeNodeOf` itself resolved
+ * the bead's `needsYou` bucket from -- a `label-conflict` entry is additive (`dispatch.ts`'s `needsYouOf`
+ * always pushes it beside the item's own primary kind, never alone), so this never needs it as a
+ * fallback. */
+function primaryKindById(model: DispatchModel): ReadonlyMap<string, NeedsYouKind> {
+  const out = new Map<string, NeedsYouKind>();
+  for (const e of model.needsYou) {
+    if (e.kind !== 'label-conflict' && !out.has(e.id)) {
+      out.set(e.id, e.kind);
+    }
+  }
+  return out;
+}
+
+/**
+ * The Active Beads pane's "Needs you" lifecycle node (bw-nzzt.2, the epic's design: "Answer (asking now,
+ * needs-input, agent-blocked)"): `ids` is `activeBeadsGroupsOf`'s own `needsYou` bucket
+ * (`dispatchTreeModel.ts`'s `activeBeadsNodes`), sub-grouped by `NEEDS_YOU_FIRST_MOVE`; pending asks are
+ * folded into Answer even though their own bead is not in that bucket (a live, unstalled session reads as
+ * Working, not Needs you) -- the same overlap the old Needs You tree's Asking group already tolerated
+ * (bw-qjxw.2), so an asking bead is never hidden waiting for its session to stall first.
+ */
+export function activeBeadsNeedsYouChildren(model: DispatchModel, ids: readonly string[], asks: readonly PendingAsk[] = []): FirstMoveGroupNode[] {
+  const items = new Map(model.items.map((i) => [i.id, i]));
+  const kindById = primaryKindById(model);
+  const byMove = new Map<NeedsYouFirstMove, (NeedsYouChild | AskNode)[]>();
+  const pushTo = (move: NeedsYouFirstMove, node: NeedsYouChild | AskNode) => byMove.set(move, [...(byMove.get(move) ?? []), node]);
+  for (const a of asks) {
+    pushTo('answer', askNode(a));
+  }
+  for (const id of ids) {
+    const kind = kindById.get(id);
+    if (kind === undefined) {
+      continue;
+    }
+    const move = NEEDS_YOU_FIRST_MOVE[kind];
+    if (move !== undefined) {
+      pushTo(move, childNode({ id, kind }, items.get(id)!));
+    }
+  }
+  return FIRST_MOVE_ORDER.filter((m) => (byMove.get(m) ?? []).length > 0).map((m) => ({
+    kind: 'firstMove',
+    id: `needsyou.move.${m}`,
+    move: m,
+    label: `${FIRST_MOVE_LABEL[m]} (${byMove.get(m)!.length})`,
+    children: byMove.get(m)!,
+  }));
 }
 
 /** The activity-bar badge: how many beads need a human, and how many pending asks. Eligible work never counts. */

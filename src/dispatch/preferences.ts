@@ -63,7 +63,7 @@ const positiveInt = (v: unknown, fallback: number): number => (typeof v === 'num
 
 export function readPreferences(read: SettingReader): Preferences {
   const labels = read('dispatch.gateLabels');
-  const location = read('sessions.terminalLocation');
+  const location = read('lite.terminalLocation');
   const cap = positiveInt(read('lite.maxSessions'), DEFAULT_MAX_SESSIONS);
   return {
     rankMode: read('ranking.epicMode') === 'priorityFirst' ? 'priority' : 'epic',

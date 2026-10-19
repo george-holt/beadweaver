@@ -37,7 +37,7 @@ suite('readPreferences', () => {
         'dispatch.staleAfterDays': 9,
         'dispatch.waitAlertMinutes': 30,
         'ranking.epicMode': 'priorityFirst',
-        'sessions.terminalLocation': 'editor',
+        'lite.terminalLocation': 'editor',
         'lite.verifyRetries': 3,
       }),
     );
@@ -52,7 +52,7 @@ suite('readPreferences', () => {
         'dispatch.staleAfterDays': -1,
         'dispatch.waitAlertMinutes': -1,
         'ranking.epicMode': 'nonsense',
-        'sessions.terminalLocation': 'moon',
+        'lite.terminalLocation': 'moon',
       }),
     );
     assert.deepStrictEqual(p, { rankMode: 'epic', cap: 30, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, terminalLocation: 'panel', pools: { sessions: 30 } });

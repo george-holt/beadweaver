@@ -3,14 +3,15 @@ import { DispatchModel, NeedsYouEntry } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
 import { ToolVersionGap, toolVersionText, toolVersionTooltip } from '../dispatch/toolVersion';
 import { AskSource } from './dispatchTrees';
-import { needsYouBadge, newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
+import { activeBeadsBadge } from './dispatchTreeModel';
+import { newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
 
-/** Until the Dispatch panel exists (bw-bhmc.7), a click on the status bar item opens the Queue tree. */
-export const STATUS_CLICK_COMMAND = 'beadweaver.queue.focus';
+/** Until the Dispatch panel exists (bw-bhmc.7), a click on the status bar item opens the Active Beads pane. */
+export const STATUS_CLICK_COMMAND = 'beadweaver.activeBeads.focus';
 
 export interface StatusDeps {
   store: DispatchStore;
-  /** Gives the Needs-you tree's badge, which VS Code folds into the activity-bar icon. */
+  /** Gives the Active Beads pane's badge, which VS Code folds into the activity-bar icon. */
   setBadge(badge: { value: number; tooltip: string } | undefined): void;
   /** `beadweaver.notifications.notifyOn`, read at each change. */
   notifyOn(): unknown;
@@ -44,8 +45,11 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}`;
     item.backgroundColor = s.warning || (gap?.guardrailCount ?? 0) > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
-    const n = needsYouBadge(model, asking);
-    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} bead${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} you${asking > 0 ? ` (${asking} asking)` : ''}` } : undefined);
+    // The Active Beads pane's own badge formula (bw-nzzt.2, AC3): Needs you count plus Ready to merge
+    // count, not `needsYouBadge`'s status-bar formula (which also counts pending asks and leaves Ready to
+    // merge folded into Needs you, the pre-Active-Beads grouping).
+    const n = activeBeadsBadge(model);
+    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} bead${n === 1 ? '' : 's'} need you or ${n === 1 ? 'is' : 'are'} ready to merge` } : undefined);
     raise(model);
   };
 

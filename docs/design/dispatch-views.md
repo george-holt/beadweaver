@@ -232,7 +232,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 | — | `lite.stallMinutes` (30) | keep. A different concept (§4.1) |
 | `repository.path` | first workspace folder only | **built** (bw-bhmc.11). Answers the open question in [architecture.md](architecture.md#open-questions): one backend, for the configured `.beads` folder |
 | `backend.mode` auto/lite/gascity | — | add when there is a second backend. Include `gastown` then |
-| `sessions.terminalLocation` | — | add (cheap) |
+| `sessions.terminalLocation` | `lite.terminalLocation` | **built**, renamed off `sessions.*` (bw-nzzt.2): that prefix now names the Active Beads pane's own session pill/badge concept, not a dispatcher-session setting |
 | `dispatch.requireFootprint`, `footprint.excludeGlobs` | — | drop. Footprints are shelved |
 | `dispatch.gateLabels` | — | add if Q4 = yes |
 | `ranking.epicMode`, `ranking.weights` | — | add. Default mode is Q2 |
@@ -471,6 +471,28 @@ collides with the bare word "Blocked", which now names the Active Beads node abo
 bw-uwrt). None of this bead wires a view: the Active Beads/All Issues tree UI, the removal of the
 Needs you/Queue/Sessions/Issues panes, and the "No epic" node and filters are bw-nzzt.2 through
 bw-nzzt.4.
+
+**Built (bw-nzzt.2):** the view itself. `activeBeadsNodes` and `activeBeadsBadge`
+([dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts)) turn `activeBeadsGroupsOf` into tree
+rows (the session pill, and -- for Blocked only -- the active blocker's id in the description) and
+the pane's own badge (Needs you count plus Ready to merge count, pending asks excluded since they
+are a live signal outside the pure model); the Needs you node's own children are left empty there
+and filled in separately by `activeBeadsNeedsYouChildren` ([needsYouModel.ts](../../src/views/needsYouModel.ts)),
+which sub-groups its bucket by `NEEDS_YOU_FIRST_MOVE` and folds every pending ask into Answer even
+though an asking bead's own state reads as Working, not Needs you (the same overlap the old Needs
+You tree's Asking group already tolerated). `ActiveBeadsTreeProvider`
+([dispatchTrees.ts](../../src/views/dispatchTrees.ts), view id `beadweaver.activeBeads`) assembles
+both into one tree, replacing `DispatchTreeProvider`'s Queue use, `SessionsTreeProvider` and
+`NeedsYouTreeProvider` outright; a lifecycle or first-move group header carries the Issues tree's
+own `statusGroup` contextValue, so the generic bead commands already exclude it. Every
+`view/item/context`, `view/title` and reveal/focus path that named `beadweaver.needsYou`,
+`beadweaver.queue` or `beadweaver.sessions` now names `beadweaver.activeBeads` instead; rows keep
+their exact `needsyou.*`/`session.*`/`queue.bead` contextValues, so no per-state verb moved. The
+Sling Next/Toggle Ranking Mode/Refresh title-bar buttons that lived on the old Queue view now live
+on Active Beads instead (the ranked queue itself is unchanged, read by `beadweaver.slingNext`
+independently of what a tree currently shows). `beadweaver.sessions.terminalLocation` is renamed to
+`beadweaver.lite.terminalLocation` (unrelated setting, caught by the same name prefix once the tree
+view id changed) -- the "Settings: handoff names vs existing names" table (§4.7) above records it.
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
   Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic

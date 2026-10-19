@@ -1,8 +1,7 @@
 import * as assert from 'assert';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
-import { epicsTree, queueTree, sessionsTree } from '../../../views/dispatchTrees';
-import { NeedsYouTreeProvider } from '../../../views/dispatchTrees';
+import { ActiveBeadsTreeProvider, activeBeadsTree, epicsTree } from '../../../views/dispatchTrees';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -19,24 +18,6 @@ function setupStore() {
 }
 
 suite('dispatch trees: no default open-bead click (bw-cuzr)', () => {
-  test('a Queue tree bead item has no command; Open Bead is context-menu-only', async () => {
-    const store = setupStore();
-    await store.refresh();
-    const tree = queueTree(store);
-    const [node] = tree.getChildren();
-    const item = tree.getTreeItem(node as never);
-    assert.strictEqual(item.command, undefined);
-  });
-
-  test('a Sessions tree bead item has no command', async () => {
-    const store = setupStore();
-    await store.refresh();
-    const tree = sessionsTree(store);
-    const [node] = tree.getChildren();
-    const item = tree.getTreeItem(node as never);
-    assert.strictEqual(item.command, undefined);
-  });
-
   test('an Epics tree bead item has no command', async () => {
     const store = setupStore();
     await store.refresh();
@@ -48,29 +29,29 @@ suite('dispatch trees: no default open-bead click (bw-cuzr)', () => {
     assert.strictEqual(item.command, undefined);
   });
 
-  test('a Needs-you bead item has no command, but a pending ask still answers on click', async () => {
+  test('an Active Beads bead item has no command, but a pending ask still answers on click', async () => {
     const store = setupStore();
     await store.refresh();
     const ask: PendingAsk = { beadId: 'bw-input', sessionId: 's1', toolUseId: 't1', toolName: 'Bash', input: {} };
-    const tree = new NeedsYouTreeProvider(store, { pending: () => [ask], onDidChange: () => () => undefined });
-    const top = tree.getChildren();
-    const askingGroup = top.find((n) => 'kind' in n && n.kind === 'asking')!;
-    const [askNode] = tree.getChildren(askingGroup);
-    const askItem = tree.getTreeItem(askNode);
-    assert.strictEqual(askItem.command?.command, 'beadweaver.answerAsk');
-
-    const beadGroups = top.filter((n) => 'kind' in n && n.kind === 'group');
-    const children = beadGroups.flatMap((g) => tree.getChildren(g));
-    assert.ok(children.length > 0, 'expected at least one needs-you bead row to check');
-    for (const child of children) {
-      const item = tree.getTreeItem(child);
-      assert.strictEqual(item.command, undefined);
+    const tree = new ActiveBeadsTreeProvider(store, { pending: () => [ask], onDidChange: () => () => undefined });
+    // Flattens every lifecycle group, and Needs you's own first-move sub-groups, into one row list.
+    const rows = tree.getChildren().flatMap((g) => tree.getChildren(g).flatMap((n) => ('kind' in n && n.kind === 'firstMove' ? tree.getChildren(n) : [n])));
+    const askRows = rows.filter((n) => 'ask' in n);
+    const plainBeadRows = rows.filter((n) => !('ask' in n));
+    assert.ok(askRows.length > 0, 'expected the pending ask to appear as a row');
+    for (const n of askRows) {
+      assert.strictEqual(tree.getTreeItem(n).command?.command, 'beadweaver.answerAsk');
+    }
+    assert.ok(plainBeadRows.length > 0, 'expected at least one plain bead row to check');
+    for (const n of plainBeadRows) {
+      const item = tree.getTreeItem(n);
+      assert.strictEqual(item.command, undefined, item.label as string);
     }
   });
 });
 
 suite('dispatch trees: a shown session keeps the row’s identity (bw-mzcx)', () => {
-  test('a Needs-you row gains .shown in its contextValue but keeps its tree item id, so selection survives the flip', async () => {
+  test('an Active Beads row gains .shown in its contextValue but keeps its tree item id, so selection survives the flip', async () => {
     const issues = syntheticIssues().map((i) => ({ ...i, metadata: { ...i.metadata, dispatch_session: `s-${i.id}` } }));
     let open: { pid: number; sessionId: string; cwd: string }[] = [];
     const store = new DispatchStore(
@@ -80,12 +61,13 @@ suite('dispatch trees: a shown session keeps the row’s identity (bw-mzcx)', ()
       undefined,
       { sessions: () => open, onDidChange: () => undefined },
     );
-    const tree = new NeedsYouTreeProvider(store, { pending: () => [], onDidChange: () => () => undefined });
+    const tree = new ActiveBeadsTreeProvider(store, { pending: () => [], onDidChange: () => () => undefined });
+    // Flattens every lifecycle group, and Needs you's own first-move sub-groups, into one row list.
     const rows = () =>
       tree
         .getChildren()
-        .filter((n) => 'kind' in n && n.kind === 'group')
         .flatMap((g) => tree.getChildren(g))
+        .flatMap((n) => ('kind' in n && n.kind === 'firstMove' ? tree.getChildren(n) : [n]))
         .map((c) => tree.getTreeItem(c))
         .filter((t) => String(t.id).includes('bw-fail'));
     await store.refresh();
@@ -95,5 +77,33 @@ suite('dispatch trees: a shown session keeps the row’s identity (bw-mzcx)', ()
     const [after] = rows();
     assert.strictEqual(after.contextValue, `${before.contextValue}.shown`);
     assert.strictEqual(after.id, before.id);
+  });
+});
+
+suite('dispatch trees: the Active Beads pane replaces Needs you, Queue and Sessions (bw-nzzt.2)', () => {
+  test('find() resolves a bead that used to live only in Needs You and one that used to live only in Sessions, from the one tree', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    tree.getChildren();
+    assert.strictEqual(tree.find('bw-input')?.id, 'bw-input', 'bw-input (needs-input) used to be Needs-You-only');
+    assert.strictEqual(tree.find('bw-run')?.id, 'bw-run', 'bw-run (in-session) used to be Sessions-only');
+    assert.strictEqual(tree.find('bw-merge')?.id, 'bw-merge', 'bw-merge (awaiting-merge) used to be Needs-You-only');
+  });
+
+  test('the Needs you node sub-groups by first move: Answer, Check on it and Tidy up, not one group per NeedsYouKind', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    const groups = tree.getChildren();
+    const needsYou = groups.find((g) => 'kind' in g && g.kind === 'activeBeadsGroup' && g.activeNode === 'needsYou')!;
+    const subGroups = tree.getChildren(needsYou);
+    const moves = subGroups.map((g) => ('kind' in g && g.kind === 'firstMove' ? g.move : undefined));
+    assert.deepStrictEqual(moves, [...new Set(moves)], 'no duplicate sub-group');
+    for (const m of moves) {
+      assert.ok(['answer', 'checkOnIt', 'tidyUp'].includes(m as string), m);
+    }
+    const answerIds = tree.getChildren(subGroups.find((g) => 'kind' in g && g.kind === 'firstMove' && g.move === 'answer')!).map((c) => ('id' in c ? c.id : undefined));
+    assert.ok(answerIds.includes('bw-input'), 'needs-input lands in Answer');
   });
 });

@@ -1,154 +1,12 @@
 import * as vscode from 'vscode';
-import { DispatchModel } from '../dispatch/model/dispatch';
+import { ACTIVE_BEADS_NODE_LABEL, ACTIVE_BEADS_NODE_ORDER, ActiveBeadsNode, activeBeadsGroupsOf } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes, queueNodes, SidebarGroupNode, sidebarGroupNodes } from './dispatchTreeModel';
+import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes } from './dispatchTreeModel';
 import { messageFor } from './issuesTree';
 import { PendingAsk } from '../dispatch/permissionBroker';
-import { AskNode, NeedsYouNode, needsYouNodes } from './needsYouModel';
+import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode } from './needsYouModel';
 
-export const QUEUE_VIEW_ID = 'beadweaver.queue';
-export const SESSIONS_VIEW_ID = 'beadweaver.sessions';
 export const EPICS_VIEW_ID = 'beadweaver.epics';
-
-type TreeNode = BeadNode | { message: string };
-
-const isBead = (n: TreeNode): n is BeadNode => 'id' in n;
-
-/** A flat list of beads from the shared `DispatchStore`: the Queue and Sessions trees differ only in `build`. */
-export class DispatchTreeProvider implements vscode.TreeDataProvider<TreeNode>, vscode.Disposable {
-  private readonly changed = new vscode.EventEmitter<void>();
-  readonly onDidChangeTreeData = this.changed.event;
-  private readonly subscription: { dispose(): void };
-  /** The nodes last handed to the tree, so `Show Bead…` can reveal the very object the tree holds. */
-  private nodes: BeadNode[] = [];
-
-  constructor(
-    private readonly store: DispatchStore,
-    private readonly build: (model: DispatchModel) => BeadNode[],
-    private readonly emptyText: string,
-  ) {
-    this.subscription = store.onDidChange(() => this.changed.fire());
-  }
-
-  getTreeItem(node: TreeNode): vscode.TreeItem {
-    if (!isBead(node)) {
-      return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
-    }
-    const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
-    item.id = node.id;
-    item.description = node.description;
-    item.tooltip = node.tooltip;
-    item.contextValue = node.contextValue;
-    if (node.icon) {
-      item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
-    }
-    return item;
-  }
-
-  getChildren(node?: TreeNode): TreeNode[] {
-    if (node) {
-      return [];
-    }
-    const { model, error } = this.store;
-    if (!model) {
-      this.nodes = [];
-      return [{ message: error ? messageFor(error) : 'Reading beads…' }];
-    }
-    this.nodes = this.build(model);
-    return this.nodes.length > 0 ? this.nodes : [{ message: this.emptyText }];
-  }
-
-  getParent(): undefined {
-    return undefined;
-  }
-
-  /** The node for `id` in the current list, if this tree shows it. */
-  find(id: string): BeadNode | undefined {
-    return this.nodes.find((n) => n.id === id);
-  }
-
-  dispose(): void {
-    this.subscription.dispose();
-    this.changed.dispose();
-  }
-}
-
-export const queueTree = (store: DispatchStore) => new DispatchTreeProvider(store, queueNodes, 'No eligible beads.');
-
-type SessionsTreeNode = SidebarGroupNode | BeadNode | { message: string };
-
-const isSidebarGroup = (n: SessionsTreeNode): n is SidebarGroupNode => 'kind' in n && n.kind === 'sidebarGroup';
-
-/**
- * The Sessions tree's successor (docs/decisions.md's §4.12 table, bw-fvas; bw-xuxj): Active, Queued, Yours,
- * Blocked and Needs planning as collapsible sections (`statusGroup`, the same contextValue the Issues tree's
- * own status groups use, so the generic bead commands already exclude it) over `sidebarGroupNodes`. Needs you
- * and Ready keep their own trees (`NeedsYouTreeProvider`, `queueTree`), so a bead is never a second home for
- * itself across the sidebar.
- */
-export class SessionsTreeProvider implements vscode.TreeDataProvider<SessionsTreeNode>, vscode.Disposable {
-  private readonly changed = new vscode.EventEmitter<void>();
-  readonly onDidChangeTreeData = this.changed.event;
-  private readonly subscription: { dispose(): void };
-  /** The groups last handed to the tree, so `reveal`/`find` can walk from a bead back to its group. */
-  private groups: SidebarGroupNode[] = [];
-
-  constructor(private readonly store: DispatchStore) {
-    this.subscription = store.onDidChange(() => this.changed.fire());
-  }
-
-  getTreeItem(node: SessionsTreeNode): vscode.TreeItem {
-    if (isSidebarGroup(node)) {
-      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
-      item.id = node.id;
-      item.contextValue = 'statusGroup';
-      item.iconPath = new vscode.ThemeIcon(node.icon);
-      return item;
-    }
-    if (!('id' in node)) {
-      return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
-    }
-    const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
-    item.id = node.id;
-    item.description = node.description;
-    item.tooltip = node.tooltip;
-    item.contextValue = node.contextValue;
-    if (node.icon) {
-      item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
-    }
-    return item;
-  }
-
-  getChildren(node?: SessionsTreeNode): SessionsTreeNode[] {
-    if (node) {
-      return isSidebarGroup(node) ? node.children : [];
-    }
-    const { model, error } = this.store;
-    if (!model) {
-      this.groups = [];
-      return [{ message: error ? messageFor(error) : 'Reading beads…' }];
-    }
-    const groups = sidebarGroupNodes(model);
-    this.groups = groups;
-    return groups.length > 0 ? groups : [{ message: 'No held or in-progress beads.' }];
-  }
-
-  getParent(node: SessionsTreeNode): SidebarGroupNode | undefined {
-    return isSidebarGroup(node) || !('id' in node) ? undefined : this.groups.find((g) => g.children.some((c) => c.id === node.id));
-  }
-
-  /** The node for `id` in the current list, if this tree shows it. */
-  find(id: string): BeadNode | undefined {
-    return this.groups.flatMap((g) => g.children).find((n) => n.id === id);
-  }
-
-  dispose(): void {
-    this.subscription.dispose();
-    this.changed.dispose();
-  }
-}
-
-export const sessionsTree = (store: DispatchStore) => new SessionsTreeProvider(store);
 
 type EpicsTreeNode = EpicBand | EpicNode | BeadNode | { message: string };
 
@@ -158,7 +16,7 @@ const isEpic = (n: EpicsTreeNode): n is EpicNode => 'contextValue' in n && n.con
 /**
  * The Epics tree (docs/design/dispatch-views.md Q2, Q11): priority bands P0..P4, each holding its epics in
  * epic order, each epic expanding to its open beads. Reads only the shared `DispatchStore`, so a priority
- * change or a rank-mode change reaches it as the same store event the Queue tree follows.
+ * change or a rank-mode change reaches it as the same store event the Active Beads pane follows.
  */
 export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
@@ -236,9 +94,17 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
 
 export const epicsTree = (store: DispatchStore) => new EpicsTreeProvider(store);
 
-export const NEEDS_YOU_VIEW_ID = 'beadweaver.needsYou';
+export const ACTIVE_BEADS_VIEW_ID = 'beadweaver.activeBeads';
 
-type NeedsYouTreeNode = NeedsYouNode | BeadNode | AskNode | { message: string };
+/** The Active Beads pane's "Needs you" lifecycle node, with its first-move sub-groups as children instead
+ * of the flat bead list every other lifecycle node has (`ActiveBeadsGroupNode.children`'s own type). */
+type NeedsYouLifecycleNode = Omit<ActiveBeadsGroupNode, 'children'> & { children: FirstMoveGroupNode[] };
+
+type ActiveBeadsTreeNode = ActiveBeadsGroupNode | NeedsYouLifecycleNode | FirstMoveGroupNode | BeadNode | AskNode | { message: string };
+
+const isLifecycleGroup = (n: ActiveBeadsTreeNode): n is ActiveBeadsGroupNode | NeedsYouLifecycleNode => 'kind' in n && n.kind === 'activeBeadsGroup';
+const isFirstMove = (n: ActiveBeadsTreeNode): n is FirstMoveGroupNode => 'kind' in n && n.kind === 'firstMove';
+const isNeedsYouGroup = (g: ActiveBeadsGroupNode | NeedsYouLifecycleNode): g is NeedsYouLifecycleNode => g.activeNode === 'needsYou';
 
 /** The pending asks of dispatched sessions: the permission broker, or a stand-in. */
 export interface AskSource {
@@ -246,11 +112,18 @@ export interface AskSource {
   onDidChange(cb: () => void): () => void;
 }
 
-/** The beads waiting on a human, grouped by why, straight from the model's needs-you list; pending asks lead (bw-qjxw.2). */
-export class NeedsYouTreeProvider implements vscode.TreeDataProvider<NeedsYouTreeNode>, vscode.Disposable {
+/**
+ * The Active Beads pane (bw-nzzt.2): replaces the Needs you, Queue and Sessions trees with one, grouped by
+ * lifecycle node (`ACTIVE_BEADS_NODE_ORDER`), the Needs you node itself sub-grouped by first move
+ * (`needsYouModel.ts`'s `activeBeadsNeedsYouChildren`) with pending asks folded into Answer.
+ */
+export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBeadsTreeNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
   private readonly subscription: { dispose(): void };
+  /** The lifecycle groups last handed to the tree, so `Show Bead…` and `reveal` can walk from a bead back
+   * up through its (possibly two) parent levels. */
+  private groups: (ActiveBeadsGroupNode | NeedsYouLifecycleNode)[] = [];
 
   constructor(
     private readonly store: DispatchStore,
@@ -261,25 +134,30 @@ export class NeedsYouTreeProvider implements vscode.TreeDataProvider<NeedsYouTre
     this.subscription = { dispose: () => (sub.dispose(), unsubscribe?.()) };
   }
 
-  getTreeItem(node: NeedsYouTreeNode): vscode.TreeItem {
+  getTreeItem(node: ActiveBeadsTreeNode): vscode.TreeItem {
     if ('message' in node) {
       return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
     }
-    if ('kind' in node) {
-      const group = node.kind === 'group' || node.kind === 'asking';
-      const item = new vscode.TreeItem(node.label, group ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+    if (isLifecycleGroup(node)) {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
       item.id = node.id;
-      if (node.kind === 'summary') {
-        item.iconPath = new vscode.ThemeIcon('info');
-        item.tooltip = node.tooltip;
-      } else {
-        item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
-      }
+      // The Issues tree's own status-group contextValue (bw-xuxj precedent): the generic bead commands
+      // (`viewItem != statusGroup`) already exclude it, so no new exclusion clause is needed here.
+      item.contextValue = 'statusGroup';
+      item.iconPath = new vscode.ThemeIcon(node.icon);
+      return item;
+    }
+    if (isFirstMove(node)) {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
+      item.id = node.id;
+      item.contextValue = 'statusGroup';
       return item;
     }
     const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
     // The `.shown` suffix (bw-mzcx) flips with the session, not the row's identity: stripped here so a row's tree
     // item id, and the selection/expansion VS Code tracks by it, survive Connect going disabled and re-enabled.
+    // A compound id (contextValue plus bead id, not the bare id) because a bead with a label conflict, or an
+    // asking bead whose own state also reads as Working, can be a row in more than one group at once.
     item.id = 'ask' in node ? node.treeId : `${node.contextValue.replace(/\.shown$/, '')}:${node.id}`;
     item.description = node.description;
     item.tooltip = node.tooltip;
@@ -291,16 +169,79 @@ export class NeedsYouTreeProvider implements vscode.TreeDataProvider<NeedsYouTre
     return item;
   }
 
-  getChildren(node?: NeedsYouTreeNode): NeedsYouTreeNode[] {
+  getChildren(node?: ActiveBeadsTreeNode): ActiveBeadsTreeNode[] {
     if (node) {
-      return 'kind' in node && (node.kind === 'group' || node.kind === 'asking') ? node.children : [];
+      if (isLifecycleGroup(node)) {
+        return node.children;
+      }
+      return isFirstMove(node) ? node.children : [];
     }
     const { model, error } = this.store;
     if (!model) {
+      this.groups = [];
       return [{ message: error ? messageFor(error) : 'Reading beads…' }];
     }
-    const nodes = needsYouNodes(model, this.asks?.pending());
-    return nodes.length > 0 ? nodes : [{ message: 'Nothing needs you.' }];
+    const needsYouIds = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
+    const needsYouChildren = activeBeadsNeedsYouChildren(model, needsYouIds, this.asks?.pending());
+    const byNode = new Map<ActiveBeadsNode, ActiveBeadsGroupNode | NeedsYouLifecycleNode>(activeBeadsNodes(model).map((g) => [g.activeNode, g]));
+    // A pending ask can make Needs you non-empty even when its own bead's bucket is (its live, unstalled
+    // session reads as Working): rebuilt from `needsYouChildren` directly, rather than trusting whatever
+    // (possibly absent, possibly placeholder) entry `activeBeadsNodes` produced for it.
+    if (needsYouChildren.length > 0) {
+      byNode.set('needsYou', {
+        kind: 'activeBeadsGroup',
+        id: 'active.needsYou',
+        activeNode: 'needsYou',
+        label: `${ACTIVE_BEADS_NODE_LABEL.needsYou} (${needsYouChildren.reduce((n, m) => n + m.children.length, 0)})`,
+        icon: ACTIVE_BEADS_NODE_ICON.needsYou,
+        children: needsYouChildren,
+      });
+    } else {
+      byNode.delete('needsYou');
+    }
+    const groups = ACTIVE_BEADS_NODE_ORDER.map((n) => byNode.get(n)).filter((g): g is ActiveBeadsGroupNode | NeedsYouLifecycleNode => g !== undefined);
+    this.groups = groups;
+    return groups.length > 0 ? groups : [{ message: 'Nothing in flight.' }];
+  }
+
+  getParent(node: ActiveBeadsTreeNode): ActiveBeadsTreeNode | undefined {
+    if ('message' in node || isLifecycleGroup(node)) {
+      return undefined;
+    }
+    if (isFirstMove(node)) {
+      return this.groups.filter(isNeedsYouGroup).find((g) => g.children.some((m) => m.id === node.id));
+    }
+    for (const g of this.groups) {
+      if (isNeedsYouGroup(g)) {
+        const move = g.children.find((m) => m.children.includes(node));
+        if (move) {
+          return move;
+        }
+      } else if (g.children.includes(node)) {
+        return g;
+      }
+    }
+    return undefined;
+  }
+
+  /** The node for `id` in the current list, if this tree shows it (the first match, in lifecycle-node order). */
+  find(id: string): BeadNode | undefined {
+    for (const g of this.groups) {
+      if (isNeedsYouGroup(g)) {
+        for (const m of g.children) {
+          const hit = m.children.find((c) => c.id === id);
+          if (hit) {
+            return hit;
+          }
+        }
+      } else {
+        const hit = g.children.find((c) => c.id === id);
+        if (hit) {
+          return hit;
+        }
+      }
+    }
+    return undefined;
   }
 
   dispose(): void {
@@ -308,3 +249,5 @@ export class NeedsYouTreeProvider implements vscode.TreeDataProvider<NeedsYouTre
     this.changed.dispose();
   }
 }
+
+export const activeBeadsTree = (store: DispatchStore, asks?: AskSource) => new ActiveBeadsTreeProvider(store, asks);
