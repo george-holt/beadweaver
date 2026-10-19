@@ -96,6 +96,94 @@ function findVsix(dir) {
   return hit ? path.join(dir, hit) : undefined;
 }
 
+function packageJsonPath(dir) {
+  return path.join(dir, 'package.json');
+}
+
+/** Stamps `sha` into `dir`'s package.json as `beadweaverBuildCommit`, before packaging, so the built
+ * VSIX -- and the extension installed from it -- carries the commit it was built from. Returns the
+ * (updated) parsed manifest. */
+function stampBuildCommit(dir, sha) {
+  const pkgPath = packageJsonPath(dir);
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  pkg.beadweaverBuildCommit = sha;
+  fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
+  return pkg;
+}
+
+function extensionId(pkg) {
+  return `${pkg.publisher}.${pkg.name}-${pkg.version}`;
+}
+
+/** `BEADWEAVER_EXTENSIONS_DIR`, else `~/.vscode/extensions` -- where `code --install-extension` unpacks to. */
+function defaultExtensionsDir() {
+  const set = process.env.BEADWEAVER_EXTENSIONS_DIR;
+  return set && set !== '' ? set : path.join(os.homedir(), '.vscode', 'extensions');
+}
+
+/**
+ * The VS Code CLI. On Windows a bare `code` resolves to the install root's GUI `Code.exe`, which PATH
+ * lists ahead of `bin\code.cmd`: it exits 0 having installed nothing (under the ELECTRON_RUN_AS_NODE=1
+ * a VS Code-hosted terminal inherits, it is plain node and `--install-extension` is just an ignored
+ * argument). So on Windows this is the absolute path of the first `code.cmd` on PATH -- absolute
+ * because code.cmd finds Code.exe via `%~dp0`, which cmd.exe resolves against the cwd, not the
+ * script's own dir, when a batch file is started by a bare name (bw-hcrk). Falls back to `code`.
+ */
+function defaultCodeCommand() {
+  if (process.platform !== 'win32') {
+    return 'code';
+  }
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    const candidate = path.join(dir.replace(/^"|"$/g, ''), 'code.cmd');
+    if (dir !== '' && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return 'code';
+}
+
+/** Blocks the current thread for `ms` -- a synchronous sleep, for polling inside promoteTo's otherwise-synchronous flow. */
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Throws unless the extension installed at `extensionsDir`'s `<publisher>.<name>-<version>` carries
+ * `beadweaverBuildCommit === sha` -- i.e. unless `--install-extension` actually replaced the installed
+ * bits with this build. VS Code's CLI exits 0 both on a real install and on a same-version no-op skip
+ * (the bw-hcrk bug: the version here is always 0.0.1), so a 0 exit code alone never proves anything
+ * changed. It polls for up to `timeoutMs` (default 20s) rather than checking once, in case the files land
+ * after the CLI returns (unobserved: on 2026-10-19 the real install via code.cmd had them in place at once,
+ * with VS Code running and the extension loaded -- the earlier "skipped" reads were a bare `code` resolving
+ * to Code.exe, see defaultCodeCommand).
+ */
+function verifyInstalled(extensionsDir, pkg, sha, { timeoutMs = 20_000, pollMs = 500 } = {}) {
+  const id = extensionId(pkg);
+  const installedPath = path.join(extensionsDir, id, 'package.json');
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    let installed;
+    let readErr;
+    try {
+      installed = JSON.parse(fs.readFileSync(installedPath, 'utf8'));
+    } catch (err) {
+      readErr = err;
+    }
+    if (installed && installed.beadweaverBuildCommit === sha) {
+      return;
+    }
+    if (Date.now() >= deadline) {
+      if (readErr) {
+        throw new Error(`install did not produce a readable ${installedPath} (${readErr.message}); the installed extension was not replaced`);
+      }
+      throw new Error(
+        `installed extension at ${installedPath} is built from ${installed.beadweaverBuildCommit ?? '(unstamped)'}, not ${sha}; the install silently skipped`,
+      );
+    }
+    sleepSync(pollMs);
+  }
+}
+
 function cityTomlPath(cityDir) {
   return path.join(cityDir, 'city.toml');
 }
@@ -157,12 +245,30 @@ function pinPack(cityDir, sha, { gcCommand = 'gc', timeoutMs = DEFAULT_TIMEOUT_M
  * `cityDir` is given, also bumps its `city.toml` `imports.beadweaver` pin to this commit's sha and
  * runs `gcCommand import install`, so one promote updates the Gas City backend's pack pin along
  * with the Lite VSIX. Throws, installing nothing, if the commit is off `origin/main` or any step
- * (compile, test, package, install, pack pin) fails; the temporary checkout is always removed.
+ * (compile, test, package, install, post-install verify, pack pin) fails; the temporary checkout
+ * is always removed. The install always passes `--force`, and a verify step afterwards reads the
+ * installed extension's own package.json back and confirms it carries this build's commit --
+ * VS Code's `--install-extension` otherwise exits 0 just as readily on a same-version no-op skip
+ * as on a real install (bw-hcrk), so the exit code alone never proves the bits actually changed.
  * On success also appends a `{at, commit, replaces, source}` line to `home`'s deploy log
  * (bw-rnja, docs/design/delivery-metrics.md#deploy) -- `source` is `'rollback'` when called
  * through {@link rollback}, `'promote'` otherwise.
  */
-function promoteTo(repoDir, home, commit, { codeCommand = 'code', gcCommand = 'gc', cityDir, timeoutMs = DEFAULT_TIMEOUT_MS, source = 'promote' } = {}) {
+function promoteTo(
+  repoDir,
+  home,
+  commit,
+  {
+    codeCommand = defaultCodeCommand(),
+    gcCommand = 'gc',
+    cityDir,
+    extensionsDir = defaultExtensionsDir(),
+    verifyTimeoutMs = 20_000,
+    verifyPollMs = 500,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    source = 'promote',
+  } = {},
+) {
   const sha = requireOnOriginMain(repoDir, commit);
   const dir = makeCheckout(repoDir, sha);
   try {
@@ -171,6 +277,8 @@ function promoteTo(repoDir, home, commit, { codeCommand = 'code', gcCommand = 'g
     if (ci.exitCode !== 0) {
       throw new Error(`npm ci failed (exit ${ci.exitCode}) in the clean checkout of ${sha}:\n${ci.output}`);
     }
+    // Stamped before `package` runs, so the built vsix -- and the extension installed from it -- carries it.
+    const pkg = stampBuildCommit(dir, sha);
     for (const script of ['compile', 'test', 'package']) {
       // bw-qsvx: runTest.ts's VS Code test download defaults to cwd/.vscode-test, which would otherwise be
       // downloaded fresh into every throwaway checkout and then deleted with it.
@@ -184,10 +292,11 @@ function promoteTo(repoDir, home, commit, { codeCommand = 'code', gcCommand = 'g
     if (!vsix) {
       throw new Error(`npm run package produced no .vsix file in ${dir}`);
     }
-    const install = run(`"${codeCommand}" --install-extension "${vsix}"`, dir, timeoutMs);
+    const install = run(`"${codeCommand}" --install-extension "${vsix}" --force`, dir, timeoutMs);
     if (install.exitCode !== 0) {
       throw new Error(`${codeCommand} --install-extension failed (exit ${install.exitCode}):\n${install.output}`);
     }
+    verifyInstalled(extensionsDir, pkg, sha, { timeoutMs: verifyTimeoutMs, pollMs: verifyPollMs });
     if (cityDir) {
       pinPack(cityDir, sha, { gcCommand, timeoutMs });
     }
@@ -223,4 +332,6 @@ module.exports = {
   cityTomlPath,
   readPackVersion,
   writePackVersion,
+  defaultExtensionsDir,
+  extensionId,
 };

@@ -11,7 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { defaultHome, readToolJson, promoteTo, rollback, readPackVersion, deployLogPath } = require('./lib');
+const { defaultHome, readToolJson, promoteTo, rollback, readPackVersion, deployLogPath, extensionId } = require('./lib');
 
 /** Every parsed line of `home`'s deploy log, in order; `[]` if the file does not exist. */
 function readDeployLog(home) {
@@ -35,6 +35,7 @@ const FIXTURE_PACKAGE_JSON = JSON.stringify(
   {
     name: 'fixture',
     version: '0.0.1',
+    publisher: 'fixture-pub',
     dependencies: { 'fixture-dep': 'file:./fixture-dep' },
     scripts: {
       // Exit 2 (distinct from the FIXTURE_COMPILE_FAIL case) if npm ci's install is missing, so a promoteTo
@@ -97,6 +98,40 @@ function codeStub(log) {
   return commandStub('code', log);
 }
 
+/**
+ * A `code` stub that, unlike {@link codeStub}, actually simulates an install: besides logging its
+ * arguments, it reads the package.json in its cwd (promoteTo always runs the install command with
+ * cwd set to the build checkout, which by then has the stamped `beadweaverBuildCommit`) and copies
+ * it to `<extensionsDir>/<publisher>.<name>-<version>/package.json`, exactly what `verifyInstalled`
+ * reads back. Used by tests exercising the success path; {@link codeStub} alone (installs nothing)
+ * is what exercises the bw-hcrk bug's silent-skip case.
+ */
+function installingCodeStub(log, extensionsDir) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-code-install-'));
+  const helper = path.join(dir, 'install.js');
+  fs.writeFileSync(
+    helper,
+    [
+      "const fs = require('fs');",
+      "const path = require('path');",
+      "const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));",
+      'const id = `${pkg.publisher}.${pkg.name}-${pkg.version}`;',
+      'const dest = path.join(process.argv[2], id);',
+      'fs.mkdirSync(dest, { recursive: true });',
+      "fs.writeFileSync(path.join(dest, 'package.json'), JSON.stringify(pkg));",
+    ].join('\n'),
+  );
+  if (process.platform === 'win32') {
+    const file = path.join(dir, 'code.cmd');
+    fs.writeFileSync(file, `@echo off\r\necho %* >> "${log}"\r\nnode "${helper}" "${extensionsDir}"\r\n`);
+    return file;
+  }
+  const file = path.join(dir, 'code');
+  fs.writeFileSync(file, `#!/bin/sh\necho "$@" >> "${log}"\nnode "${helper}" "${extensionsDir}"\n`);
+  fs.chmodSync(file, 0o755);
+  return file;
+}
+
 /** A stubbed `gc` CLI (bw-hs8.11): same shape as codeStub, logging its args (`import install`) instead of installing anything. */
 function gcStub(log) {
   return commandStub('gc', log);
@@ -111,6 +146,11 @@ function setupCity(initialVersion) {
 
 function setupHome() {
   return fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-home-'));
+}
+
+/** A fixture `~/.vscode/extensions`-shaped directory, empty until a stub `code` "installs" into it. */
+function setupExtensionsDir() {
+  return fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-extensions-'));
 }
 
 function rm(dir) {
@@ -170,14 +210,16 @@ test('bw-qsvx AC1: refuses (installs nothing) when npm ci fails', () => {
 test('bw-qsvx AC1: npm ci installs dependencies before compile runs', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const log = path.join(home, 'code.log');
   try {
     // The fixture's compile script exits 2 if node_modules is missing, so this only passes if npm ci ran first.
-    const record = promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) });
+    const record = promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.strictEqual(record.commit, commitA);
   } finally {
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
   }
 });
 
@@ -216,9 +258,10 @@ test('AC2: refuses (installs nothing) when test fails', () => {
 test('AC3: on success it records the commit in tool.json and installs the packaged vsix', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const log = path.join(home, 'code.log');
   try {
-    const record = promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) });
+    const record = promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.strictEqual(record.commit, commitA);
     assert.strictEqual(record.previousCommit, undefined);
     assert.deepStrictEqual(readToolJson(home), { commit: commitA });
@@ -228,35 +271,137 @@ test('AC3: on success it records the commit in tool.json and installs the packag
   } finally {
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
+  }
+});
+
+test('bw-hcrk AC1: the install invocation always carries --force', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
+  const log = path.join(home, 'code.log');
+  try {
+    const record = promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
+    assert.strictEqual(record.commit, commitA);
+    const invoked = fs.readFileSync(log, 'utf8');
+    assert.match(invoked, /--install-extension/);
+    assert.match(invoked, /--force/);
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(extensionsDir);
+  }
+});
+
+test('bw-hcrk AC3/AC4: a same-version install that replaces nothing makes promoteTo throw, leaving tool.json and the deploy log unchanged', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
+  const log = path.join(home, 'code.log');
+  try {
+    // A real first promote, so there is existing good state the failed one below must not disturb.
+    promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
+    const toolBefore = readToolJson(home);
+    const logBefore = readDeployLog(home);
+
+    const commitB = addCommit(repoDir, 'second.txt');
+    // codeStub (not installingCodeStub): exits 0 but writes nothing under extensionsDir -- exactly
+    // VS Code's same-version no-op skip (bw-hcrk).
+    assert.throws(
+      () => promoteTo(repoDir, home, commitB, { codeCommand: codeStub(log), extensionsDir, verifyTimeoutMs: 200, verifyPollMs: 20 }),
+      /was not replaced|silently skipped/,
+    );
+    assert.deepStrictEqual(readToolJson(home), toolBefore, 'tool.json must be left exactly as before');
+    assert.deepStrictEqual(readDeployLog(home), logBefore, 'the deploy log must be left exactly as before');
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(extensionsDir);
+  }
+});
+
+// On Windows, VS Code's install root (holding the GUI `Code.exe`) sits on PATH ahead of `bin\` (holding the
+// `code.cmd` CLI wrapper), so a bare `code` runs Code.exe: it exits 0 and installs nothing -- or, under the
+// ELECTRON_RUN_AS_NODE=1 every VS Code-hosted terminal inherits, runs as plain node. Modelled here by a
+// non-installing `code.bat` (PATHEXT finds .BAT before .CMD) in a PATH dir ahead of the installing `code.cmd`.
+test('bw-hcrk: with no codeCommand, the install reaches the code.cmd CLI even when another `code` is earlier on PATH', { skip: process.platform !== 'win32' }, () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
+  const log = path.join(home, 'code.log');
+  const decoyDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-code-gui-'));
+  fs.writeFileSync(path.join(decoyDir, 'code.bat'), `@echo off\r\necho decoy %* >> "${log}"\r\n`);
+  const cliDir = path.dirname(installingCodeStub(log, extensionsDir));
+  // Like VS Code's real bin\code.cmd, find its own files via %~dp0 -- which cmd.exe resolves against the cwd,
+  // not the script's dir, when a batch file is started by a bare (quoted) name found on PATH.
+  fs.writeFileSync(path.join(cliDir, 'code.cmd'), `@echo off\r\necho %* >> "${log}"\r\nnode "%~dp0install.js" "${extensionsDir}"\r\n`);
+  const savedPath = process.env.PATH;
+  process.env.PATH = [decoyDir, cliDir, savedPath].join(path.delimiter);
+  try {
+    const record = promoteTo(repoDir, home, commitA, { extensionsDir, verifyTimeoutMs: 200, verifyPollMs: 20 });
+    assert.strictEqual(record.commit, commitA);
+    assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /decoy/);
+  } finally {
+    process.env.PATH = savedPath;
+    rm(repoDir);
+    rm(home);
+    rm(extensionsDir);
+    rm(decoyDir);
+    rm(cliDir);
   }
 });
 
 test('AC4: --rollback reinstalls and records the previous commit', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const log = path.join(home, 'code.log');
   try {
-    promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) });
+    promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     const commitB = addCommit(repoDir, 'second.txt');
-    promoteTo(repoDir, home, commitB, { codeCommand: codeStub(log) });
+    promoteTo(repoDir, home, commitB, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.deepStrictEqual(readToolJson(home), { commit: commitB, previousCommit: commitA });
 
-    const back = rollback(repoDir, home, { codeCommand: codeStub(log) });
+    const back = rollback(repoDir, home, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.strictEqual(back.commit, commitA);
     assert.strictEqual(back.previousCommit, commitB);
     assert.deepStrictEqual(readToolJson(home), { commit: commitA, previousCommit: commitB });
   } finally {
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
+  }
+});
+
+test('bw-hcrk AC2: rollback reinstalls with --force too', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
+  const log = path.join(home, 'code.log');
+  try {
+    promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
+    const commitB = addCommit(repoDir, 'second.txt');
+    promoteTo(repoDir, home, commitB, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
+    fs.writeFileSync(log, ''); // clear the promotes' own invocations so only the rollback's remains below
+
+    rollback(repoDir, home, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
+    const invoked = fs.readFileSync(log, 'utf8');
+    assert.match(invoked, /--install-extension/);
+    assert.match(invoked, /--force/);
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(extensionsDir);
   }
 });
 
 test('bw-rnja AC3: promote and rollback append {at, commit, replaces, source} to the deploy log', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const log = path.join(home, 'code.log');
   try {
-    promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) });
+    promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     let entries = readDeployLog(home);
     assert.strictEqual(entries.length, 1);
     assert.strictEqual(entries[0].commit, commitA);
@@ -265,14 +410,14 @@ test('bw-rnja AC3: promote and rollback append {at, commit, replaces, source} to
     assert.strictEqual(typeof entries[0].at, 'string');
 
     const commitB = addCommit(repoDir, 'second.txt');
-    promoteTo(repoDir, home, commitB, { codeCommand: codeStub(log) });
+    promoteTo(repoDir, home, commitB, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     entries = readDeployLog(home);
     assert.strictEqual(entries.length, 2);
     assert.strictEqual(entries[1].commit, commitB);
     assert.strictEqual(entries[1].replaces, commitA);
     assert.strictEqual(entries[1].source, 'promote');
 
-    rollback(repoDir, home, { codeCommand: codeStub(log) });
+    rollback(repoDir, home, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     entries = readDeployLog(home);
     assert.strictEqual(entries.length, 3);
     assert.strictEqual(entries[2].commit, commitA);
@@ -281,6 +426,7 @@ test('bw-rnja AC3: promote and rollback append {at, commit, replaces, source} to
   } finally {
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
   }
 });
 
@@ -296,11 +442,17 @@ test('rollback refuses when tool.json has no previous commit', () => {
 test('bw-hs8.11 AC1: a cityDir gets imports.beadweaver pinned to the promoted sha and a stubbed gc import install runs', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const cityDir = setupCity('sha:0000000000000000000000000000000000000000');
   const log = path.join(home, 'code.log');
   const gcLog = path.join(home, 'gc.log');
   try {
-    const record = promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log), cityDir, gcCommand: gcStub(gcLog) });
+    const record = promoteTo(repoDir, home, commitA, {
+      codeCommand: installingCodeStub(log, extensionsDir),
+      extensionsDir,
+      cityDir,
+      gcCommand: gcStub(gcLog),
+    });
     assert.strictEqual(record.commit, commitA);
     assert.strictEqual(readPackVersion(cityDir, 'beadweaver'), `sha:${commitA}`);
     const invoked = fs.readFileSync(gcLog, 'utf8');
@@ -308,6 +460,7 @@ test('bw-hs8.11 AC1: a cityDir gets imports.beadweaver pinned to the promoted sh
   } finally {
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
     rm(cityDir);
   }
 });
@@ -315,16 +468,18 @@ test('bw-hs8.11 AC1: a cityDir gets imports.beadweaver pinned to the promoted sh
 test('bw-hs8.11: with no cityDir, promoting never touches a city.toml or invokes gc', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const cityDir = setupCity('sha:0000000000000000000000000000000000000000');
   const log = path.join(home, 'code.log');
   const gcLog = path.join(home, 'gc.log');
   try {
-    promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log), gcCommand: gcStub(gcLog) });
+    promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir, gcCommand: gcStub(gcLog) });
     assert.strictEqual(readPackVersion(cityDir, 'beadweaver'), 'sha:0000000000000000000000000000000000000000');
     assert.strictEqual(fs.existsSync(gcLog), false);
   } finally {
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
     rm(cityDir);
   }
 });
@@ -332,18 +487,20 @@ test('bw-hs8.11: with no cityDir, promoting never touches a city.toml or invokes
 test('bw-hs8.11: refuses (tool.json unwritten) when the city has not imported the pack', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const cityDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-city-'));
   fs.writeFileSync(path.join(cityDir, 'city.toml'), '[other]\nkey = "value"\n');
   const log = path.join(home, 'code.log');
   try {
     assert.throws(
-      () => promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log), cityDir }),
+      () => promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir, cityDir }),
       /no imports\.beadweaver version pin found/,
     );
     assert.deepStrictEqual(readToolJson(home), {}, 'tool.json must stay unwritten');
   } finally {
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
     rm(cityDir);
   }
 });
@@ -351,13 +508,20 @@ test('bw-hs8.11: refuses (tool.json unwritten) when the city has not imported th
 test('bw-hs8.11: refuses (tool.json unwritten) when gc import install fails', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const cityDir = setupCity('sha:0000000000000000000000000000000000000000');
   const log = path.join(home, 'code.log');
   const failingGc = commandStub('gc', path.join(home, 'gc.log'));
   fs.writeFileSync(failingGc, process.platform === 'win32' ? '@echo off\r\nexit /b 1\r\n' : '#!/bin/sh\nexit 1\n');
   try {
     assert.throws(
-      () => promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log), cityDir, gcCommand: failingGc }),
+      () =>
+        promoteTo(repoDir, home, commitA, {
+          codeCommand: installingCodeStub(log, extensionsDir),
+          extensionsDir,
+          cityDir,
+          gcCommand: failingGc,
+        }),
       /import install failed/,
     );
     assert.deepStrictEqual(readToolJson(home), {}, 'tool.json must stay unwritten');
@@ -369,6 +533,7 @@ test('bw-hs8.11: refuses (tool.json unwritten) when gc import install fails', ()
   } finally {
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
     rm(cityDir);
   }
 });
@@ -376,11 +541,12 @@ test('bw-hs8.11: refuses (tool.json unwritten) when gc import install fails', ()
 test('bw-hs8.11 AC2: --rollback restores the previous pack pin', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const cityDir = setupCity('sha:0000000000000000000000000000000000000000');
   const log = path.join(home, 'code.log');
   const gcLog = path.join(home, 'gc.log');
   try {
-    const options = { codeCommand: codeStub(log), cityDir, gcCommand: gcStub(gcLog) };
+    const options = { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir, cityDir, gcCommand: gcStub(gcLog) };
     promoteTo(repoDir, home, commitA, options);
     const commitB = addCommit(repoDir, 'second.txt');
     promoteTo(repoDir, home, commitB, options);
@@ -392,6 +558,7 @@ test('bw-hs8.11 AC2: --rollback restores the previous pack pin', () => {
   } finally {
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
     rm(cityDir);
   }
 });
