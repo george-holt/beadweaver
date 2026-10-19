@@ -39,6 +39,9 @@ function beadFromBranch(branch) {
 /**
  * Appends one JSON line recording a test run. `entry`: tier, command (the npm script a human would
  * type), passed/failed/skipped counts, failingTests (title strings, [] if none) and durationMs.
+ * `scope` (bw-ajwn.4) is the grep/filter and file list a run was narrowed to -- omitted from the
+ * written line entirely when the run was not narrowed, rather than recorded as `null`/`undefined`,
+ * so `src/dispatch/testRuns.ts` can tell "whole suite" from "narrowed, filter unknown".
  * commit, branch, bead, host and the timestamp are filled in here so every call site stays short.
  * `cwd` (whose git state to record; defaults to process.cwd()) and `logFile` are overridable for
  * scripts/test-log.test.js and for callers whose cwd is not where the run's own git state lives
@@ -63,6 +66,7 @@ function appendRun(entry, { cwd = process.cwd(), logFile } = {}) {
     skipped: entry.skipped ?? 0,
     failingTests: entry.failingTests ?? [],
     durationMs: entry.durationMs,
+    ...(entry.scope !== undefined ? { scope: entry.scope } : {}),
   };
   const file = logFile ?? sharedLogFile(cwd);
   try {

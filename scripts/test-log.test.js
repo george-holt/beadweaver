@@ -114,6 +114,44 @@ test('appendRun warns, but does not throw, when the log file cannot be written',
   }
 });
 
+// AC1 (bw-ajwn.4): scope (the grep/filter and file list a run was narrowed to) is recorded when given.
+test('appendRun records scope when given', () => {
+  const dir = makeRepo();
+  try {
+    sh(dir, 'git', ['checkout', '-q', '-b', 'bead/bw-zzzz']);
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const scope = { grep: 'testRuns', files: ['a.test.js', 'b.test.js'] };
+    const line = appendRun(
+      { tier: 'unit', command: 'npm test', scope, passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: 1 },
+      { cwd: dir, logFile },
+    );
+    const written = JSON.parse(fs.readFileSync(logFile, 'utf8').trim());
+    assert.deepStrictEqual(written, line);
+    assert.deepStrictEqual(line.scope, scope);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// AC1 (bw-ajwn.4): scope is omitted (not written as null/undefined) when the run was not narrowed.
+test('appendRun omits scope when not given', () => {
+  const dir = makeRepo();
+  try {
+    sh(dir, 'git', ['checkout', '-q', '-b', 'bead/bw-zzzz']);
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const line = appendRun(
+      { tier: 'unit', command: 'npm test', passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: 1 },
+      { cwd: dir, logFile },
+    );
+    const written = JSON.parse(fs.readFileSync(logFile, 'utf8').trim());
+    assert.deepStrictEqual(written, line);
+    assert.ok(!('scope' in written), JSON.stringify(written));
+    assert.ok(!('scope' in line), JSON.stringify(line));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // AC2: a run from a linked worktree lands in the SAME log file as a run from the main checkout.
 test('a run from a linked worktree lands in the same shared log as the main checkout', () => {
   const dir = makeRepo();

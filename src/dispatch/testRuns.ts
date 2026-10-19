@@ -1,0 +1,95 @@
+/**
+ * A bead's own entries from the shared test-run log (`scripts/test-log.js`'s `runs.jsonl`,
+ * bw-auda.5), as observed test-pass entries for the progress timeline (bw-ajwn.4). Reads the file
+ * fresh on every call -- no watcher, no cache -- since the timeline is assembled on demand, the
+ * same way `src/dispatch/model/timeline.ts` reads the bead's events.
+ */
+
+import * as fs from 'fs';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const testLog = require('../../scripts/test-log.js') as {
+  sharedLogFile(cwd?: string): string;
+};
+
+/** The grep/filter and file list a run was narrowed to (`scripts/test-log.js`); absent when the run covered the whole suite. */
+export interface TestRunScope {
+  grep?: string;
+  files?: string[];
+}
+
+/** One line of `runs.jsonl` belonging to this bead. */
+export interface TestRun {
+  at: string;
+  tier: string;
+  command: string;
+  scope?: TestRunScope;
+  passed: number;
+  failed: number;
+  skipped: number;
+  failingTests: string[];
+  durationMs: number;
+}
+
+function toTestRun(raw: unknown, beadId: string): TestRun | undefined {
+  if (typeof raw !== 'object' || raw === null) {
+    return undefined;
+  }
+  const r = raw as Record<string, unknown>;
+  if (r.bead !== beadId) {
+    return undefined;
+  }
+  if (typeof r.at !== 'string' || typeof r.tier !== 'string' || typeof r.command !== 'string') {
+    return undefined;
+  }
+  if (typeof r.passed !== 'number' || typeof r.failed !== 'number' || typeof r.skipped !== 'number' || typeof r.durationMs !== 'number') {
+    return undefined;
+  }
+  if (!Array.isArray(r.failingTests) || !r.failingTests.every((t) => typeof t === 'string')) {
+    return undefined;
+  }
+  return {
+    at: r.at,
+    tier: r.tier,
+    command: r.command,
+    passed: r.passed,
+    failed: r.failed,
+    skipped: r.skipped,
+    failingTests: r.failingTests as string[],
+    durationMs: r.durationMs,
+    ...(r.scope !== undefined ? { scope: r.scope as TestRunScope } : {}),
+  };
+}
+
+/**
+ * This bead's own entries from the shared log, oldest first. A malformed line (bad JSON, or missing
+ * or mistyped fields) is skipped rather than thrown on -- the log is appended to by many runners
+ * across many machines, and one bad line must not blank out the whole timeline. A missing log file
+ * (nothing has run yet against this checkout) yields `[]`.
+ */
+export function testRunsFor(beadId: string, opts: { cwd?: string; logFile?: string } = {}): TestRun[] {
+  const file = opts.logFile ?? testLog.sharedLogFile(opts.cwd);
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  const runs: TestRun[] = [];
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') {
+      continue;
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const run = toTestRun(raw, beadId);
+    if (run) {
+      runs.push(run);
+    }
+  }
+  return runs;
+}
