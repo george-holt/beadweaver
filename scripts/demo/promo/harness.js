@@ -1,0 +1,155 @@
+'use strict';
+
+/*
+ * Shared runner for the promo capture scenarios (bw-vzhd.13, shot2..shot5.js): builds an isolated demo workspace
+ * (the "complex" bw-demo scenario, scripts/demo-workspace.js, same as capture-dep-views.ts/capture-cockpit.ts use
+ * for a realistic-looking backlog), layers the shot's own fixture beads onto it, puts the scripted stand-in
+ * `claude` (scripts/demo/fake-claude.js) first on PATH, and drives the shot's own src/test/demo/promoShot*.demo.ts
+ * through the real extension host (no webdriver/extest: the scenario only ever calls `vscode.commands.executeCommand`,
+ * never clicks, the same mechanism scripts/demo/run-merge-cleanup-demo.js and run-flagship-demo.js already use).
+ *
+ * A dry run (the default) never positions a window or starts the real-time recorder: `--record` additionally asks
+ * screen-helper.js to place the window (the same BW_DEMO_SCREEN/BW_DEMO_SCREEN_RECT mechanism every other demo
+ * uses) and sets BW_PROMO_RECORD, which the demo script itself reads (scripts/demo/promo/capture-and-export.js)
+ * to start/stop the real-time screen recorder (bw-vzhd.11) from inside the extension host, over the exact rect
+ * screen-helper.js moved the window to -- no new window-placement code here.
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createDemoRun, ensureVSCode } = require('../../demo-workspace.js');
+const { assertNoSessionCommandOverride } = require('../../workspace-settings.js');
+const { resolveScreenEnv } = require('../screen-helper.js');
+const { commitDispatchCommand } = require('./fixtures.js');
+
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+
+/** A directory holding claude.cmd/claude, a scripted stand-in (scripts/demo/fake-claude.js): the extension's own
+ * launch, resume and conflict-resolution paths all run it instead of spending real quota. */
+function fakeClaudeDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fake-claude-'));
+  const js = path.join(ROOT, 'scripts', 'demo', 'fake-claude.js');
+  if (process.platform === 'win32') {
+    fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off\r\nnode "${js}" %*\r\n`);
+  } else {
+    const sh = path.join(dir, 'claude');
+    fs.writeFileSync(sh, `#!/bin/sh\nexec node "${js}" "$@"\n`);
+    fs.chmodSync(sh, 0o755);
+  }
+  return dir;
+}
+
+function writeProfileSettings(profile, extra = {}) {
+  fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
+  fs.writeFileSync(
+    path.join(profile, 'User', 'settings.json'),
+    JSON.stringify(
+      {
+        // A fast, trivially-passing check in place of a real `npm test`: these scenarios are about dispatch/merge
+        // state transitions, not re-proving any project's own test suite runs.
+        'beadweaver.lite.verifyCommands': [process.platform === 'win32' ? 'node -e "process.exit(0)"' : 'true'],
+        'beadweaver.lite.maxSessions': 5,
+        'security.workspace.trust.enabled': false,
+        'workbench.startupEditor': 'none',
+        'window.zoomLevel': 0,
+        'window.dialogStyle': 'custom', // any confirmation dialog is then in the page: capturable and clickable over DevTools
+        ...extra,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+function git(cwd, ...args) {
+  return require('node:child_process').execFileSync('git', ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost', ...args], { cwd, encoding: 'utf8' });
+}
+
+/**
+ * Runs one promo shot scenario end to end.
+ *
+ *   demoScript   the compiled src/test/demo/<name>.js file name (BW_DEMO_SCRIPT)
+ *   seed(demo)   lays the shot's own beads onto the freshly built workspace; returns whatever the caller's test wants back
+ *   env          extra env vars for the extension host (e.g. BW_FAKE_ASK, BW_PROMO_BEAD), OR a function of
+ *                `seeded` (seed(demo)'s own return value) returning them -- most shots need the id(s) seed()
+ *                just created (e.g. BW_FAKE_ASK=<id>), which do not exist until after it has run
+ *   out          directory the demo script writes recording.mp4/recording-meta.json/events.json into
+ *   record       when true, positions the window and sets BW_PROMO_RECORD so the demo script actually captures the screen
+ *   keep         keep the demo workspace afterward (debugging only)
+ *
+ * Resolves to `{ demo, out, seeded }` once the extension-host run (and everything it wrote) is finished.
+ */
+async function runPromoScenario({ demoScript, seed, env = {}, out, record = false, keep = false }) {
+  if (!out) throw new Error('runPromoScenario needs an `out` directory');
+  delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
+  fs.mkdirSync(out, { recursive: true });
+
+  const run = await createDemoRun({ scenario: 'complex', keep, label: demoScript });
+  const demo = run.demo;
+  console.log(`${demoScript}: workspace ${demo}`);
+  try {
+    git(demo, 'remote', 'remove', 'origin'); // local-only: the merge queue must not try to push a real remote
+  } catch {
+    // none: the normal case for a fresh workspace
+  }
+  assertNoSessionCommandOverride(demo);
+  commitDispatchCommand(demo);
+  const seeded = seed ? seed(demo) : undefined;
+  const resolvedEnv = typeof env === 'function' ? env(seeded) : env;
+
+  writeProfileSettings(run.profile);
+
+  const shim = fakeClaudeDir();
+  const prevPath = process.env.PATH;
+  process.env.PATH = shim + path.delimiter + prevPath;
+
+  const screenEnv = record ? resolveScreenEnv() : {};
+
+  const { runTests } = require('@vscode/test-electron');
+  let failed = null;
+  try {
+    await runTests({
+      vscodeExecutablePath: await ensureVSCode(),
+      extensionDevelopmentPath: ROOT,
+      extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
+      launchArgs: [demo, '--user-data-dir', run.profile, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],
+      extensionTestsEnv: {
+        BW_DEMO_SCRIPT: demoScript,
+        BW_DEMO_PATH: demo,
+        BW_DEMO_OUT: out,
+        BW_DEMO_STORAGE: run.profile,
+        BW_PROMO_RECORD: record ? '1' : '',
+        ...screenEnv,
+        ...resolvedEnv,
+      },
+    });
+  } catch (err) {
+    failed = err;
+  } finally {
+    process.env.PATH = prevPath;
+    fs.rmSync(shim, { recursive: true, force: true, maxRetries: 5 });
+    if (!keep) run.cleanup();
+  }
+  if (failed) throw failed;
+  return { demo: keep ? demo : undefined, out, seeded };
+}
+
+/** `[--out <dir>] [--record] [--keep]`, the CLI shape every shotN.js shares. */
+function parseShotArgs(argv) {
+  const a = { out: undefined, record: false, keep: false };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--out') a.out = path.resolve(argv[++i]);
+    else if (argv[i] === '--record') a.record = true;
+    else if (argv[i] === '--keep') a.keep = true;
+    else throw new Error(`unexpected argument ${argv[i]}; usage: [--out <dir>] [--record] [--keep]`);
+  }
+  return a;
+}
+
+/** A fresh scratch directory under the OS temp dir, used when `--out` is not given. */
+function scratchOutDir(label) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), `bw-promo-${label}-`));
+}
+
+module.exports = { runPromoScenario, parseShotArgs, scratchOutDir };

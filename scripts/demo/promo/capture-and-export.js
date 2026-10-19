@@ -1,0 +1,50 @@
+'use strict';
+
+/*
+ * The inside-the-extension-host half of a promo shot run (src/test/demo/promoShot*.demo.ts, bw-vzhd.13): starts
+ * the real-time recorder (bw-vzhd.11) over the already-positioned window when BW_PROMO_RECORD is set, and -- at
+ * the end of the scenario, whether recorded or a dry run -- stops it and exports events.json (bw-vzhd.12/.16)
+ * from the demo workspace's own bead comments.
+ *
+ * BW_DEMO_SCREEN_RECT/BW_DEMO_STORAGE are screen-helper.js's own mechanism (already used, unchanged, to move the
+ * window into place before `index.ts`'s mocha suite starts); reusing them here means a promo shot never needs its
+ * own window-placement math, only the physical rect screen-helper already computed.
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { startCapture } = require('./realtime-recorder');
+const { buildEventLog, readWorkspaceComments } = require('./export-events');
+
+/**
+ * Starts capturing the region screen-helper.js placed the demo window into, when `env.BW_PROMO_RECORD` is set;
+ * returns undefined for a dry run (no ffmpeg process is ever started). Writes into `outDir`.
+ */
+function maybeStartCapture(outDir, env = process.env) {
+  if (!env.BW_PROMO_RECORD) return undefined;
+  const rectEnv = env.BW_DEMO_SCREEN_RECT;
+  if (!rectEnv) {
+    throw new Error('BW_PROMO_RECORD is set but BW_DEMO_SCREEN_RECT is not: cannot find the window to record');
+  }
+  const { physical } = JSON.parse(rectEnv);
+  return startCapture({ outDir, source: { kind: 'region', x: physical.x, y: physical.y }, width: physical.width, height: physical.height });
+}
+
+/**
+ * Stops `capture` (if any: `maybeStartCapture`'s return) and writes `outDir/events.json` from `demo`'s own bead
+ * comments. `recordingStart` is the reference `t=0` instant: for a real capture, `capture.stop()`'s own
+ * recording-meta.json `startedAt` (so events line up with the footage); for a dry run, `scenarioStart` -- the ISO
+ * timestamp the caller captured before doing anything else in the scenario. Returns the exported events array.
+ */
+async function finish(outDir, capture, demo, scenarioStart) {
+  let recordingStart = scenarioStart;
+  if (capture) {
+    const { metaFile } = await capture.stop();
+    recordingStart = JSON.parse(fs.readFileSync(metaFile, 'utf8')).startedAt;
+  }
+  const events = buildEventLog(readWorkspaceComments(demo), recordingStart);
+  fs.writeFileSync(path.join(outDir, 'events.json'), `${JSON.stringify(events, null, 2)}\n`);
+  return events;
+}
+
+module.exports = { maybeStartCapture, finish };

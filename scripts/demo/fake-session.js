@@ -74,6 +74,29 @@ function sessionFacts(argv, pid) {
   return `[scripted session] ${argv[0]}: pid ${pid}, session ${at >= 0 && argv[at + 1] ? argv[at + 1] : '(none)'}`;
 }
 
+const SHARED_FILE = 'shared_feature.py';
+
+/**
+ * Which file a session's scripted commit writes, and its content. Normally each bead writes its own
+ * `scripted/<id>.md`, so independent beads never conflict. `BW_FAKE_SHARED_EDIT` (a comma list of ids,
+ * bw-vzhd.13 promo shot 5) names ids that instead all write the SAME file with id-specific content, so
+ * two independently-branched beads conflict when one is rebased onto main after the other has merged.
+ */
+function sessionOutput(id, bead, env) {
+  const shared = (env.BW_FAKE_SHARED_EDIT || '').split(',').map((s) => s.trim()).filter(Boolean).includes(id);
+  if (shared) {
+    return { rel: SHARED_FILE, content: `# ${SHARED_FILE}\n# claimed by ${id}\ndef feature():\n    return "${id}"\n` };
+  }
+  return {
+    rel: path.join('scripted', `${id}.md`),
+    content:
+      `# ${id}\n\nWritten by scripts/demo/fake-session.js, the scripted stand-in for a Claude session in the Lite v0 demo.\n` +
+      `No real implementation of "${bead.title}" was attempted.\n` +
+      // a resumed session (scripts/demo/fake-claude.js, Send back...) changes the file, so there is something to commit
+      (env.BW_FAKE_REVISION ? `\nRevised after the reviewer's note:\n${env.BW_FAKE_REVISION}\n` : ''),
+  };
+}
+
 function main(argv) {
   const id = argv[0];
   if (!id) throw new Error('usage: fake-session.js <bead-id> [--ask <id>[,<id>...]]');
@@ -105,6 +128,16 @@ function main(argv) {
       summary: 'Nothing built yet: the bead leaves a choice open.',
       handoff: 'Scripted session: stops before building and asks, as a real session would on an unspecified choice.',
       question: `Which languages should ${id} support, and should the choice be a flag or an environment variable?`,
+      // Decision handoff contract (bw-bmtp.1): a blocked/needs-input handoff needs a structured decision, not only
+      // the free-text question above.
+      decision: {
+        ask: `Which languages should ${id} support, and a flag or an env var to choose one?`,
+        options: [
+          { label: 'English, French, Spanish; a flag', consequence: 'Three languages, selected with --lang; simplest to build and test.' },
+          { label: 'English, French, Spanish; an env var', consequence: 'Same three languages, selected by an environment variable instead.' },
+        ],
+        recommendation: { option: 'English, French, Spanish; a flag', why: 'A flag is explicit per invocation and needs no environment setup.' },
+      },
       tests_touched: [],
       ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: false, evidence: 'not started: waiting on an answer', attempt: { command: '(scripted session)', exit: 0, output_tail: '' } })),
     }, wt);
@@ -112,15 +145,9 @@ function main(argv) {
     return;
   }
 
-  const rel = path.join('scripted', `${id}.md`);
-  fs.mkdirSync(path.join(wt, 'scripted'), { recursive: true });
-  fs.writeFileSync(
-    path.join(wt, rel),
-    `# ${id}\n\nWritten by scripts/demo/fake-session.js, the scripted stand-in for a Claude session in the Lite v0 demo.\n` +
-      `No real implementation of "${bead.title}" was attempted.\n` +
-      // a resumed session (scripts/demo/fake-claude.js, Send back...) changes the file, so there is something to commit
-      (process.env.BW_FAKE_REVISION ? `\nRevised after the reviewer's note:\n${process.env.BW_FAKE_REVISION}\n` : ''),
-  );
+  const { rel, content } = sessionOutput(id, bead, process.env);
+  fs.mkdirSync(path.dirname(path.join(wt, rel)), { recursive: true });
+  fs.writeFileSync(path.join(wt, rel), content);
   git(wt, 'add', rel);
   git(wt, '-c', 'user.name=Scripted session', '-c', 'user.email=scripted@example.invalid', 'commit', '-q', '-m', `Scripted session output for ${id}`);
   writeHandoff(id, {
@@ -151,4 +178,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { lingerSeconds, sessionFacts, main, repoRoot, show, ensureWorktree, writeHandoff };
+module.exports = { lingerSeconds, sessionFacts, sessionOutput, main, repoRoot, show, ensureWorktree, writeHandoff };

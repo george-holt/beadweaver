@@ -2,7 +2,7 @@
 // Run: node --test scripts/demo/fake-claude.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { plan } = require('./fake-claude');
+const { plan, isConflictPrompt } = require('./fake-claude');
 
 const UUID = '11111111-2222-3333-4444-555555555555';
 
@@ -35,4 +35,14 @@ test('BW_FAKE_ASK passes --ask through on both a launch and a resume', () => {
   const cwd = String.raw`C:\w\.beads\worktrees\demo-a`;
   assert.deepStrictEqual(plan(['-p', '--resume', UUID, 'x'], { BW_FAKE_ASK: 'demo-a' }, cwd).argv, ['demo-a', '--session-id', UUID, '--ask', 'demo-a']);
   assert.ok(!plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_ASK: 'demo-b' }, '/x').argv.includes('--ask'));
+});
+
+test('isConflictPrompt recognises a conflict-resolution session (conflictResolutionPrompt, no --resume) and nothing else', () => {
+  // The real command line has gone through retry.ts's inert() first, which strips the apostrophe in "<id>'s branch"
+  // down to a bare space ("demo-a s branch", not "demo-a's branch") -- this is the shape fake-claude.js actually sees.
+  assert.ok(isConflictPrompt(['-p', '--model', 'x', 'A rebase of demo-a s branch onto main is paused in this worktree (the merge queue started it) with conflicts in: x.ts.']));
+  // The unescaped shape (if conflictResolutionPrompt's wording ever stops needing inert()) still matches too.
+  assert.ok(isConflictPrompt(['-p', '--model', 'x', "A rebase of demo-a's branch onto main is paused in this worktree..."]));
+  assert.ok(!isConflictPrompt(['-p', '/bw-dispatch demo-a']));
+  assert.ok(!isConflictPrompt(['-p', '--resume', UUID, "A rebase of demo-a's branch onto main is paused..."]), 'a resume is never mistaken for a conflict session, even with similar wording');
 });
