@@ -334,6 +334,63 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
+/**
+ * The static glyph a working card's icon swaps to once its session has a known latest action
+ * (bw-jzjz.2): the Beadweaver mark (`BeadweaverMark`, `working={false}`), reused rather than redrawn, in
+ * place of the spinning `sync` codicon -- the handoff's reduced-motion baseline applies to every card,
+ * not only `prefers-reduced-motion`. A sentinel string, not a real codicon name: the webview checks for
+ * it before falling back to `codicon-${icon}`.
+ */
+export const ACTIVITY_GLYPH_ICON = 'beadweaver-mark';
+
+/** What `cardActivity` exposes: the activity line's text, and the raw clock reading `ageStamp` formats. */
+export interface CardActivity {
+  /** `${verb} ${target}`, e.g. "Editing src/foo.ts" -- the activity line, one line, ellipsis in the view. */
+  line: string;
+  /** Epoch ms of the session's newest output; the view recomputes {@link ageStamp} from this every tick. */
+  lastOutputAt: number;
+}
+
+/**
+ * The glyph, activity line and age stamp all gate on one thing (bw-jzjz.2 AC1): a working, non-stalled
+ * `in-session` item whose transcript has a known latest action. No activity data (a manual bead, or a
+ * transcript not yet read) means the card looks exactly as it did before this bead -- `undefined`, not a
+ * partial result.
+ */
+export function cardActivity(i: Pick<DispatchItem, 'state' | 'working' | 'stalled' | 'latestAction' | 'lastOutputAt'>): CardActivity | undefined {
+  if (i.state !== 'in-session' || !i.working || i.stalled || i.latestAction === undefined || i.lastOutputAt === undefined) {
+    return undefined;
+  }
+  return { line: `${i.latestAction.verb} ${i.latestAction.target}`, lastOutputAt: i.lastOutputAt };
+}
+
+/** The age stamp's three looks (bw-jzjz.2): bold light blue just after output, muted while recent, bold amber once quiet. */
+export type AgeStampStyle = 'now' | 'recent' | 'quiet';
+
+export interface AgeStamp {
+  text: string;
+  style: AgeStampStyle;
+}
+
+/** "· now" holds for this long after the newest output before counting up (bw-jzjz.2). */
+const AGE_NOW_MS = 1800;
+/** The quiet-at-2m early cue (bw-jzjz.2, docs/design/dispatch-views.md "card anatomy"): a card-level cue only -- the Stalled word and Needs-you entry are unchanged. */
+const AGE_QUIET_MS = 120_000;
+
+/**
+ * The state word's age stamp (bw-jzjz.2): "now" for {@link AGE_NOW_MS} after `lastOutputAt`, then seconds
+ * under a minute, then {@link formatDuration}'s minutes/hours, each suffixed "ago". Pure on the two clock
+ * readings -- the webview re-renders on a timer to keep it ticking, this never reads the clock itself.
+ */
+export function ageStamp(now: number, lastOutputAt: number): AgeStamp {
+  const elapsed = Math.max(0, now - lastOutputAt);
+  if (elapsed < AGE_NOW_MS) {
+    return { text: 'now', style: 'now' };
+  }
+  const style: AgeStampStyle = elapsed >= AGE_QUIET_MS ? 'quiet' : 'recent';
+  return { text: elapsed < 60_000 ? `${Math.floor(elapsed / 1000)}s ago` : `${formatDuration(elapsed)} ago`, style };
+}
+
 /** The codicon and sentence-case word a card leads with (rev-4 §1 "State → icon + word"), with the durations and counts the model carries (bw-vczt.12). */
 export function cardLook(
   i: Pick<
@@ -354,6 +411,8 @@ export function cardLook(
     | 'touchedAgeMs'
     | 'retryCount'
     | 'retryBudget'
+    | 'latestAction'
+    | 'lastOutputAt'
   >,
 ): { icon: string; word: string } {
   if (i.mergedUnverified) {
@@ -374,7 +433,13 @@ export function cardLook(
       return { icon: 'clock', word: i.queuedAgeMs !== undefined ? `Queued ${formatDuration(i.queuedAgeMs)}` : 'Queued' };
     case 'in-session': {
       const age = i.sessionAgeMs !== undefined ? ` ${formatDuration(i.sessionAgeMs)}` : '';
-      return i.stalled ? { icon: 'watch', word: `Stalled${age}` } : i.working ? { icon: 'sync', word: `Working${age}` } : { icon: 'sync', word: 'Running' };
+      if (i.stalled) {
+        return { icon: 'watch', word: `Stalled${age}` };
+      }
+      if (!i.working) {
+        return { icon: 'sync', word: 'Running' };
+      }
+      return { icon: cardActivity(i) ? ACTIVITY_GLYPH_ICON : 'sync', word: `Working${age}` };
     }
     case 'retrying':
       return { icon: 'refresh', word: i.retryCount !== undefined && i.retryBudget !== undefined ? `Retry ${i.retryCount}/${i.retryBudget}` : 'Retry' };
@@ -459,6 +524,8 @@ export interface LaneCard {
   terminal?: true;
   /** A manual claim (bw-vsnu): its context menu offers no verb that is certain to refuse or do nothing. */
   manualClaim?: true;
+  /** The activity line and age-stamp source (bw-jzjz.2); set only when {@link cardActivity} finds one. */
+  activity?: CardActivity;
 }
 
 export interface Lane {
@@ -531,6 +598,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     ...(i.session !== undefined ? { session: i.session } : {}),
     ...(i.terminal ? { terminal: true as const } : {}),
     ...(i.manualClaim ? { manualClaim: true as const } : {}),
+    ...(cardActivity(i) ? { activity: cardActivity(i) } : {}),
   });
 
   for (const laneId of laneIds) {

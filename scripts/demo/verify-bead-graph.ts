@@ -11,7 +11,9 @@
  * Screenshots (for a human to eyeball too): docs/demos/dispatch-cockpit/screenshots/graph-v4-*.png
  */
 import * as assert from 'assert';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { VSBrowser, Workbench, WebView, WebElement, By, Key, InputBox } from 'vscode-extension-tester';
 import { Origin, until } from 'selenium-webdriver';
@@ -630,5 +632,95 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     }
     view = new WebView();
     await view.switchToFrame(20_000);
+  });
+
+  /**
+   * Working card activity (bw-jzjz.2): the *last* test in the suite, since it is the one that makes
+   * `demo-play1` genuinely live (the `dispatch-running` label, a `claude_session_id` matching the busy
+   * session file `run-verify-graph-demo.js` already wrote, and a `dispatch_session` / `git_worktree_path`
+   * pair) -- staging it any earlier made one more bead newly live right as the earliest tests were
+   * reading card/segment counts timed for the plain seed, which flaked under the extra churn. Once staged,
+   * the real `SessionActivityWatcher` watches a transcript at
+   * `<fakeHome>/.claude/projects/<encoded worktree>/demo-busy-1.jsonl` -- this test only ever writes
+   * that one file (never the real `~/.claude`, since USERPROFILE/HOME are redirected for the whole
+   * launched process) and waits for the watcher's 1s poll, its own coalesce window, and a store refresh.
+   */
+  test('working card activity: the static glyph, the activity line, and the age stamp (bw-jzjz.2)', async function () {
+    const WORKTREE = process.env.BW_DEMO_PATH ?? '';
+    const BD_BIN = process.env.BW_BD_BIN ?? '';
+    const SESSION_ID = 'demo-busy-1';
+    const BEAD_ID = 'demo-play1';
+    if (WORKTREE === '' || BD_BIN === '') {
+      this.skip();
+      return;
+    }
+    execFileSync(
+      BD_BIN,
+      ['update', BEAD_ID, '--add-label', 'dispatch-running', '--set-metadata', `claude_session_id=${SESSION_ID}`, '--set-metadata', `dispatch_session=${SESSION_ID}`, '--set-metadata', `git_worktree_path=${WORKTREE}`],
+      { cwd: WORKTREE, stdio: 'inherit' },
+    );
+    const transcriptFile = (): string => {
+      const dir = path.join(os.homedir(), '.claude', 'projects', WORKTREE.replace(/[^A-Za-z0-9]/g, '-'));
+      fs.mkdirSync(dir, { recursive: true });
+      return path.join(dir, `${SESSION_ID}.jsonl`);
+    };
+    const writeAction = (whenIso: string) =>
+      fs.writeFileSync(transcriptFile(), `${JSON.stringify({ type: 'assistant', timestamp: whenIso, message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'src/foo.ts' } }] } })}\n`);
+    const setTheme = async (name: string) => {
+      await new Workbench().executeCommand('Preferences: Color Theme');
+      const input = await InputBox.create();
+      await input.setText(name);
+      await input.confirm();
+      await sleep(LONG_SETTLE);
+    };
+    const findCard = async (): Promise<WebElement> => {
+      for (const c of await view.findWebElements(By.css('.card'))) {
+        if ((await c.getAttribute('data-id')) === BEAD_ID) return c;
+      }
+      throw new Error(`no .card with data-id="${BEAD_ID}"`);
+    };
+    const captureCard = async (file: string) => {
+      const card = await findCard();
+      await driver().executeScript("arguments[0].scrollIntoView({ block: 'center', inline: 'center' })", card);
+      await sleep(500);
+      const cls = (await card.getAttribute('class')) ?? '';
+      assert.ok(cls.includes('has-activity'), `card is has-activity: ${cls}`);
+      const glyph = await card.findElements(By.css('.bw-mark'));
+      assert.ok(glyph.length > 0, 'the static Beadweaver mark replaces the spinning sync icon');
+      const line = await card.findElement(By.css('.activity'));
+      assert.strictEqual((await line.getText()).trim(), 'Editing src/foo.ts', 'the activity line shows the latest action');
+      await screenshot(file);
+      return card;
+    };
+
+    // Give the store a refresh cycle on the freshly-staged metadata before the first theme switch reloads the page.
+    await sleep(LONG_SETTLE);
+    await view.switchBack();
+    await setTheme('Light Modern');
+    view = new WebView();
+    await view.switchToFrame(20_000);
+    await driver().wait(until.elementLocated(By.css('.card')), 20_000);
+
+    writeAction(new Date().toISOString());
+    await sleep(LONG_SETTLE);
+    const activeLight = await captureCard('activity-01-active-light');
+    assert.match((await activeLight.findElement(By.css('.age')).then((e) => e.getText())), /^·\s*(now|\d+s ago)$/, 'fresh output reads "now" or a few seconds ago');
+
+    writeAction(new Date(Date.now() - 125_000).toISOString());
+    await sleep(LONG_SETTLE);
+    const quietLight = await captureCard('activity-02-quiet-light');
+    const quietAge = await quietLight.findElement(By.css('.age'));
+    assert.ok((await quietAge.getAttribute('class'))?.includes('age-quiet'), 'the age stamp turns bold amber at >= 2m without output');
+
+    await view.switchBack();
+    await setTheme('Dark Modern');
+    view = new WebView();
+    await view.switchToFrame(20_000);
+    await driver().wait(until.elementLocated(By.css('.card')), 20_000);
+    await captureCard('activity-03-quiet-dark');
+
+    writeAction(new Date().toISOString());
+    await sleep(LONG_SETTLE);
+    await captureCard('activity-04-active-dark');
   });
 });

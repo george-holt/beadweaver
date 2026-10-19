@@ -4,6 +4,7 @@ import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, STATES, deriveDispatch } from '../../../dispatch/model/dispatch';
 import {
+  ACTIVITY_GLYPH_ICON,
   CARD_H,
   CARD_STEP,
   CARD_W,
@@ -13,8 +14,10 @@ import {
   LaneInput,
   LanesView,
   MIN_SCALE,
+  ageStamp,
   breathes,
   buildLanesView,
+  cardActivity,
   cardLook,
   cardSpins,
   fitCamera,
@@ -123,6 +126,65 @@ suite('cardLook: durations and counts', () => {
   test('plain yours (not stale) and merging stay bare: no source for take-over time or a merge count', () => {
     assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', touchedAgeMs: 999 }), { icon: 'person', word: 'Yours' });
     assert.deepStrictEqual(cardLook({ ...BASE, state: 'merging' }), { icon: 'git-merge', word: 'Merging' });
+  });
+});
+
+// bw-jzjz.2: the glyph, activity line and quiet flag all gate on cardActivity -- present only for a working,
+// non-stalled in-session item whose transcript has a known latest action.
+suite('cardLook: activity glyph, line and quiet flag (bw-jzjz.2)', () => {
+  const BASE: Parameters<typeof cardLook>[0] = {
+    state: 'in-session', stale: false, stalled: false, working: true, mergedUnverified: false, unmet: [],
+    firstFailedGate: undefined, gateLabels: [], manualClaim: false, sessionDead: false,
+  };
+  const ACTIVITY = { latestAction: { verb: 'Editing', target: 'src/foo.ts' }, lastOutputAt: 1_000 };
+
+  test('a working item with activity gets the glyph (not sync) and the activity text', () => {
+    assert.deepStrictEqual(cardLook({ ...BASE, ...ACTIVITY }), { icon: ACTIVITY_GLYPH_ICON, word: 'Working' });
+    assert.deepStrictEqual(cardActivity({ ...BASE, ...ACTIVITY }), { line: 'Editing src/foo.ts', lastOutputAt: 1_000 });
+  });
+
+  test('an item without activity has exactly today\'s word, no line, no stamp', () => {
+    assert.deepStrictEqual(cardLook(BASE), { icon: 'sync', word: 'Working' });
+    assert.strictEqual(cardActivity(BASE), undefined);
+  });
+
+  test('a latest action with no output time, stalled, or not working: no activity either', () => {
+    assert.strictEqual(cardActivity({ ...BASE, latestAction: ACTIVITY.latestAction }), undefined);
+    assert.strictEqual(cardActivity({ ...BASE, ...ACTIVITY, stalled: true }), undefined);
+    assert.strictEqual(cardActivity({ ...BASE, ...ACTIVITY, working: false }), undefined);
+    assert.strictEqual(cardActivity({ ...BASE, ...ACTIVITY, state: 'retrying' }), undefined);
+  });
+
+  test('the quiet flag at >= 2m without output', () => {
+    assert.strictEqual(ageStamp(1_000 + 119_999, 1_000).style, 'recent');
+    assert.strictEqual(ageStamp(1_000 + 120_000, 1_000).style, 'quiet');
+  });
+});
+
+// bw-jzjz.2: now, then seconds, then formatDuration's minutes/hours, each suffixed "ago", at their boundaries.
+suite('ageStamp: the state word\'s age stamp (bw-jzjz.2)', () => {
+  test('"now" holds for 1.8s after the newest output', () => {
+    assert.deepStrictEqual(ageStamp(1_000, 1_000), { text: 'now', style: 'now' });
+    assert.deepStrictEqual(ageStamp(1_000 + 1_799, 1_000), { text: 'now', style: 'now' });
+  });
+
+  test('under a minute: whole seconds', () => {
+    assert.deepStrictEqual(ageStamp(1_000 + 4_200, 1_000), { text: '4s ago', style: 'recent' });
+    assert.deepStrictEqual(ageStamp(1_000 + 45_300, 1_000), { text: '45s ago', style: 'recent' });
+  });
+
+  test('a minute and over: formatDuration\'s minutes/hours, suffixed "ago"', () => {
+    assert.deepStrictEqual(ageStamp(1_000 + 3 * 60_000 + 5_000, 1_000), { text: '3m ago', style: 'quiet' });
+    assert.deepStrictEqual(ageStamp(1_000 + 65 * 60_000 + 10_000, 1_000), { text: '1h 5m ago', style: 'quiet' });
+  });
+
+  test('quiet (bold amber) starts exactly at 2m without output; recent (muted) just under it', () => {
+    assert.deepStrictEqual(ageStamp(1_000 + 119_999, 1_000), { text: '1m ago', style: 'recent' });
+    assert.deepStrictEqual(ageStamp(1_000 + 120_000, 1_000), { text: '2m ago', style: 'quiet' });
+  });
+
+  test('a clock reading before lastOutputAt (skew) clamps to "now" rather than going negative', () => {
+    assert.deepStrictEqual(ageStamp(1_000, 2_000), { text: 'now', style: 'now' });
   });
 });
 

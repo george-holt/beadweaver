@@ -8,12 +8,15 @@ import { type Spotlight, type Target, bandLit, edgeLit, laneLit, lit } from '../
 import { type PeekEvent, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../src/views/dispatchPeek';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingEntry, type PendingMap } from '../../src/views/pendingSling';
 import { Peek } from './components';
+import { BeadweaverMark } from '../shared/BeadweaverMark';
 import {
+  ACTIVITY_GLYPH_ICON,
   COLUMN_HEADER_Y,
   IDLE_CAMERA,
   LANE_COLUMN_X,
   MAX_SCALE,
   MIN_SCALE,
+  ageStamp,
   fitCamera,
   laneInputs,
   layoutLanes,
@@ -65,6 +68,7 @@ const shortId = (id: string): string => id.replace(/^bw-/, '');
 function Card({
   c,
   at,
+  now,
   onSelect,
   onPeek,
   onRightClick,
@@ -79,6 +83,8 @@ function Card({
 }: {
   c: LaneCard;
   at: { x: number; y: number };
+  /** Clock reading for {@link ageStamp} (bw-jzjz.2); the page ticks this once a second while any card has `activity`. */
+  now: number;
   onSelect: Select;
   /** Double-click opens Peek. */
   onPeek: Select;
@@ -98,6 +104,8 @@ function Card({
   failure?: string;
 }) {
   const title = cardTitle(c);
+  const activity = pending || failure ? undefined : c.activity;
+  const stamp = activity ? ageStamp(now, activity.lastOutputAt) : undefined;
   const cls = [
     'card',
     `attn-${c.attention}`,
@@ -110,10 +118,12 @@ function Card({
     dim ? 'dim' : '',
     pending ? 'pending-sling' : '',
     failure ? 'sling-failed' : '',
+    stamp ? 'has-activity' : '',
   ]
     .filter(Boolean)
     .join(' ');
   const label = pending ? `Slinging, ${c.id}, ${c.title}` : failure ? `Not slung: ${failure}, ${c.id}, ${c.title}` : title;
+  const iconName = pending ? 'sync' : failure ? 'warning' : c.icon;
   return (
     <button
       class={cls}
@@ -137,11 +147,18 @@ function Card({
     >
       {c.breathing && !pending && <span class="motion" style={{ animationDelay: BREATHE_DELAY }} aria-hidden="true" />}
       <span class="line1">
-        <span class={`codicon codicon-${pending ? 'sync' : failure ? 'warning' : c.icon}${pending || c.spinning ? ' spin codicon-modifier-spin' : ''}`} aria-hidden="true" />
+        {iconName === ACTIVITY_GLYPH_ICON ? <BeadweaverMark size={16} working={false} /> : <span class={`codicon codicon-${iconName}${pending || c.spinning ? ' spin codicon-modifier-spin' : ''}`} aria-hidden="true" />}
         <span class="word">{pending ? (pending.phase ?? 'Slinging…') : failure ? 'Not slung' : c.word}</span>
+        {stamp && <span class={`age age-${stamp.style}`}>· {stamp.text}</span>}
         <span class="cid">{shortId(c.id)}</span>
       </span>
       <span class="ctitle">{c.title}</span>
+      {activity && (
+        <span class="activity">
+          <span class="activity-marker" aria-hidden="true" />
+          {activity.line}
+        </span>
+      )}
     </button>
   );
 }
@@ -262,6 +279,16 @@ function Canvas({
       targets.set(c.id, { laneId: l.id, group: c.group });
     });
   }
+  const hasActivity = [...cards.values()].some((c) => c.activity !== undefined);
+  const [now, setNow] = useState(() => Date.now());
+  // The age stamp ticks on a timer (bw-jzjz.2), not on data refresh: only running while a card has activity to date.
+  useEffect(() => {
+    if (!hasActivity) {
+      return;
+    }
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasActivity]);
   const selected = [...cards.values()].find((c) => c.selected)?.id;
   // Falls back to the first card when nothing has roving focus yet, or the focused id no longer exists.
   const effectiveFocus = focusedId !== undefined && cards.has(focusedId) ? focusedId : layout.lanes.length > 0 ? firstCard(layout.cards) : undefined;
@@ -596,6 +623,7 @@ function Canvas({
                     key={c.id}
                     c={c}
                     at={layout.cards.get(c.id)!}
+                    now={now}
                     onSelect={onSelect}
                     onPeek={onPeek}
                     onRightClick={onRightClick}

@@ -651,6 +651,24 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Planning (rev-4's fifth state) does not exist in the model yet.
 
 **Demoing `working: true` without real Claude spend (bw-vczt.9).** `attributeSessions` reads `~/.claude/sessions/<pid>.json` from the real home directory with no override hook, and writing into that directory would be a shared-state write visible to every other running Beadweaver instance on the machine. The demo instead redirects `USERPROFILE`/`HOME` to a throwaway directory for only the one VS Code process it launches, gives the demo bead `dispatch-running` plus a `claude_session_id`, and backs the pid with a real, checkable `node -e 'setInterval(...)'` process and a session file under `<fakeHome>/.claude/sessions/<pid>.json` with `status: "busy"` -- no real sling, no real spend, and the real `~/.claude/sessions` is never touched.
+- **Card anatomy: activity line and age stamp (bw-jzjz.2).** Once a working, non-stalled `in-session` card's
+  transcript has a known latest action (`cardActivity`, gated on `latestAction`/`lastOutputAt` together --
+  no activity data at all means the card looks exactly as it did before this bead), three things change
+  together, never independently: the spinning `sync` codicon swaps to the static Beadweaver mark
+  (`BeadweaverMark`, `working={false}`, bw-ctkn's mark reused rather than redrawn -- the handoff's
+  reduced-motion baseline, not only under `prefers-reduced-motion`); a one-line activity line appears under
+  the title (editor monospace, 12px, a 3×8 bead-coloured marker prefix, ellipsis, trading the title's second
+  line for it, `.has-activity .ctitle` clamps to 1); and an age stamp follows the state word -- "· now" (bold,
+  `--blue-light`, a color-mix tint of `--blue` toward `--fg`, matching the existing `--meter-accent-text`
+  pattern) for 1.8s after the newest output, then `Ns ago` ticking every second, then `formatDuration`'s
+  minutes/hours once a minute passes, muted until quiet-at-2m turns it bold `--amber`
+  (`--vscode-editorWarning-foreground`). Quiet-at-2m is a card-level early cue only: the Stalled word and the
+  Needs-you entry are unchanged, and amber satisfies the colour rule because it also changes weight and text,
+  same reasoning as the capacity meter's warning tone. A fixed 56px width on the age stamp keeps the header
+  from jittering as its text grows and shrinks. Formatting is a pure `ageStamp(now, lastOutputAt)`
+  (`dispatchGraphModel.ts`); the webview re-renders on a 1s timer while any card has activity, never baking
+  wall-clock time into the model itself. Text swaps in place, no animation -- the same reduced-motion baseline
+  Breathe uses, just without a flag to check.
 - **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); scrolling reaches the
   rest. "Every open bead appears exactly once" (unit test) is the rule.
 

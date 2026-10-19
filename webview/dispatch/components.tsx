@@ -20,6 +20,7 @@ import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingMap } from '../../
 import { StateBar } from './stateBar';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
 import '../shared/beadweaverMark.css';
+import { ACTIVITY_GLYPH_ICON } from '../../src/views/dispatchGraphModel';
 
 /**
  * The small lockup (logo README §3): the 24 px mark, 8 px gap, 15 px "BeadWeaver" wordmark, left of the
@@ -558,7 +559,7 @@ export function Peek({ column, epics, icon, word, onClose, onSelect }: { column:
   return (
     <>
       <p class="peek-state">
-        <span class={`codicon codicon-${icon}`} aria-hidden="true" /> <b>{word}</b> <span class="meta">· {ATTENTION_WORD[column.attention]}</span>
+        {icon === ACTIVITY_GLYPH_ICON ? <BeadweaverMark size={16} working={false} /> : <span class={`codicon codicon-${icon}`} aria-hidden="true" />} <b>{word}</b> <span class="meta">· {ATTENTION_WORD[column.attention]}</span>
         <button type="button" class="close" aria-label="Close" title="Close (Space or Escape)" onClick={onClose}>
           <span class="codicon codicon-close" aria-hidden="true" />
         </button>

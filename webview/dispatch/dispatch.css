@@ -17,6 +17,9 @@
   --bd2: var(--vscode-widget-border);
   --edge: var(--vscode-editorIndentGuide-background);
   --blue: var(--vscode-charts-blue);
+  /* The age stamp's "now" look (bw-jzjz.2): bold blue text needs more contrast than the border/tint uses of --blue. */
+  --blue-light: color-mix(in srgb, var(--blue) 65%, var(--fg) 35%);
+  --amber: var(--vscode-editorWarning-foreground);
   --red: var(--vscode-charts-red);
   --green: var(--vscode-charts-green);
   --yellow: var(--vscode-charts-yellow);
@@ -1231,6 +1234,31 @@ main.graph {
   color: var(--mut);
 }
 
+/* The age stamp (bw-jzjz.2 "card anatomy"): a fixed width, so "now" giving way to a longer "Ns ago" / "Nm ago"
+   does not jitter the cid that follows it. Text swaps in place -- no animation, the handoff's reduced-motion
+   baseline. */
+.card .age {
+  flex: none;
+  width: 56px;
+  overflow: hidden;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.card .age-now {
+  color: var(--blue-light);
+  font-weight: var(--fw-semibold);
+}
+
+.card .age-recent {
+  color: var(--mut);
+}
+
+.card .age-quiet {
+  color: var(--amber);
+  font-weight: var(--fw-semibold);
+}
+
 .card .ctitle {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1242,9 +1270,41 @@ main.graph {
   white-space: normal;
 }
 
+/* A known latest action trades the title's second line for the activity line below it (bw-jzjz.2), so the
+   card's fixed height never changes. */
+.card.has-activity .ctitle {
+  -webkit-line-clamp: 1;
+}
+
+.card .activity {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--vscode-editor-font-family), monospace;
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--mut);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.card .activity-marker {
+  flex: none;
+  width: 3px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--blue);
+}
+
 .card .codicon {
   flex: none;
   font-size: 14px;
+}
+
+.card .bw-mark {
+  flex: none;
 }
 
 /* rev-4 §4 Breathe: one flat tint under the card text, 5s per breath, every card in the same phase (BREATHE_DELAY). */
@@ -1270,7 +1330,8 @@ main.graph {
 }
 
 .card > .line1,
-.card > .ctitle {
+.card > .ctitle,
+.card > .activity {
   position: relative;
   z-index: 1;
 }
