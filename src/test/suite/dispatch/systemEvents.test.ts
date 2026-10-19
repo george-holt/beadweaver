@@ -97,7 +97,8 @@ suite('system events: sling (bw-vayz.3)', () => {
     const { recorded, events } = recorder();
     const { launcher } = rig(events);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
-    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'sling' }]]);
+    // step events (bw-ajwn.3: the sling phases) are covered by their own tests; filtered out here.
+    assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [['bw-a', { kind: 'sling' }]]);
   });
 
   test('a refused launch stamps none', async () => {
@@ -118,7 +119,8 @@ suite('system events: sling (bw-vayz.3)', () => {
     const { launcher } = rig(events, [], dependencyRepair);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(seen, ['C:/wt/bw-a']);
-    assert.deepStrictEqual(recorded, [
+    // step events (bw-ajwn.3: the sling phases) are covered by their own tests; filtered out here.
+    assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [
       ['bw-a', { kind: 'dependency-repair', context: 'session', ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' }],
       ['bw-a', { kind: 'sling' }],
     ]);
@@ -137,7 +139,8 @@ suite('system events: sling (bw-vayz.3)', () => {
       throw new Error('boom');
     });
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
-    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'sling' }]]);
+    // step events (bw-ajwn.3: the sling phases) are covered by their own tests; filtered out here.
+    assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [['bw-a', { kind: 'sling' }]]);
   });
 });
 
@@ -336,7 +339,8 @@ suite('system events: merged (bw-vayz.3)', () => {
     });
     const out = await queue.process([i]);
     assert.deepStrictEqual(out.map((o) => o.kind), ['merged']);
-    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'state', to: 'merged' }]]);
+    // step events (bw-ajwn.3: re-verify, squash, push, close) are covered by their own tests; filtered out here.
+    assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [['bw-a', { kind: 'state', to: 'merged' }]]);
   });
 
   test('the merge queue stamps a failed state when a bead is stuck, and no merged event', async () => {

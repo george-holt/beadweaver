@@ -1,12 +1,18 @@
 # Bead progress: phases, steps and a timeline
 
-[Spec index](index.md) · Epic: bw-ajwn · Built so far: bw-ajwn.1 (events and the model only)
+[Spec index](index.md) · Epic: bw-ajwn · Built so far: bw-ajwn.1 (events and the model), bw-ajwn.3
+(observed system steps)
 
 **Status: mostly not built.** The event kinds and the pure `timelineOf` model
 ([src/dispatch/events.ts](../../src/dispatch/events.ts),
-[src/dispatch/model/timeline.ts](../../src/dispatch/model/timeline.ts)) exist. Nothing yet calls
-`bw-phase.js` to self-report a phase, observes a real system step, joins real test runs, or
-renders a timeline on any surface — see "Still to build" below.
+[src/dispatch/model/timeline.ts](../../src/dispatch/model/timeline.ts)) exist, and the system side
+now emits `step` events of its own: `src/dispatch/mergeQueue.ts` (`re-verify`, `squash`, `push`,
+`rebase`, `resolve-conflict`, `close`), `src/dispatch/verify.ts` (`handoff`, `acceptance`,
+`rebase`, `rerun`, `test-integrity` — one pair per check that actually runs) and
+`src/dispatch/launcher.ts` (the sling phases `onProgress` already reports, now also persisted).
+`CommandRun` (verify.ts) carries its own `durationMs` alongside each configured command's result.
+Nothing yet calls `bw-phase.js` to self-report a phase, joins real test runs, or renders a
+timeline on any surface — see "Still to build" below.
 
 ## Why
 
@@ -109,7 +115,6 @@ timeline — a pattern found here is something to go fix by hand, not something 
 ## Still to build
 
 - `kit/scripts/bw-phase.js`, called from `/bead` and `bw-dispatch` at each phase (bw-ajwn.2).
-- Observed system steps: verify checks, merge-queue steps, launch phases and rebase (bw-ajwn.3).
 - The `runs.jsonl` → timeline join, with suite names, scopes and counts (bw-ajwn.4, including the
   new `scope` field on `runs.jsonl` entries that bead adds).
 - The three surfaces above (bw-ajwn.5, .6, .7) and long-term metrics (bw-ajwn.8).

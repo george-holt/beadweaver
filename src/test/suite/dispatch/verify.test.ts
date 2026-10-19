@@ -1,6 +1,7 @@
 import * as assert from 'assert';
-import { verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf } from '../../../dispatch/verify';
+import { checkBead, verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
+import { BeadEvent } from '../../../dispatch/events';
 import { retryFailedVerify } from '../../../dispatch/retry';
 
 const GOOD_EVIDENCE = [
@@ -560,6 +561,77 @@ suite('checkSummary (bw-jmqz.2): a one-line summary of which verify checks ran a
   test('a real verifyBead run: checkSummary(result.checks) reads back from the all-pass fixture', async () => {
     const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace(), CMDS);
     assert.strictEqual(checkSummary(r.checks), 'Verified: handoff, evidence, rerun, integrity (4 of 4)');
+  });
+});
+
+suite('bw-ajwn.3: verify check step events and CommandRun.durationMs', () => {
+  const steps = (recorded: Array<[string, BeadEvent]>) =>
+    recorded.filter(([, e]) => e.kind === 'step').map(([, e]) => `${(e as { step: string }).step} ${(e as { edge: string }).edge}`);
+
+  test('each check (handoff, acceptance, rebase, rerun, test-integrity) emits a started/ended step pair, in order', async () => {
+    const ws: VerifyWorkspace = {
+      ...fakeWorkspace(),
+      async prepare() {
+        return { ok: true };
+      },
+    };
+    const recorded: Array<[string, BeadEvent]> = [];
+    const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+    const r = await checkBead(bead(), ws, { ...CMDS, events });
+
+    assert.strictEqual(r.passed, true);
+    assert.deepStrictEqual(steps(recorded), [
+      'handoff started',
+      'handoff ended',
+      'acceptance started',
+      'acceptance ended',
+      'rebase started',
+      'rebase ended',
+      'rerun started',
+      'rerun ended',
+      'test-integrity started',
+      'test-integrity ended',
+    ]);
+    assert.deepStrictEqual(
+      recorded.filter(([, e]) => e.kind === 'step' && e.edge === 'ended').map(([, e]) => (e as { outcome?: string }).outcome),
+      ['passed', 'passed', 'passed', 'passed', 'passed'],
+    );
+  });
+
+  test('a failing check still gets its started/ended pair, with a failed outcome and a detail', async () => {
+    const recorded: Array<[string, BeadEvent]> = [];
+    const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+    const failing = bead({ ac_evidence: JSON.stringify([GOOD_EVIDENCE[0]]) }); // no ac_evidence for criterion 2
+    const r = await checkBead(failing, fakeWorkspace(), { ...CMDS, events });
+
+    assert.strictEqual(r.passed, false);
+    const ended = recorded.find(([, e]) => e.kind === 'step' && e.step === 'acceptance' && e.edge === 'ended');
+    assert.ok(ended, 'no ended step recorded for acceptance');
+    assert.strictEqual((ended![1] as { outcome?: string }).outcome, 'failed');
+    assert.match(String((ended![1] as { detail?: string }).detail), /criterion 2 has no ac_evidence/);
+  });
+
+  test('only the handoff check runs (and gets its own step pair) when the handoff is not a finished done', async () => {
+    const recorded: Array<[string, BeadEvent]> = [];
+    const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+    const r = await checkBead(bead({ outcome: 'blocked', summary: 'stuck on X' }), fakeWorkspace(), { ...CMDS, events });
+
+    assert.strictEqual(r.passed, false);
+    assert.deepStrictEqual(steps(recorded), ['handoff started', 'handoff ended']);
+    const [, ended] = recorded[1];
+    assert.strictEqual((ended as { outcome?: string }).outcome, 'failed');
+  });
+
+  test('CommandRun.durationMs is set for every configured command', async () => {
+    let t = 0;
+    const now = () => (t += 10);
+    const r = await checkBead(bead(), fakeWorkspace({ runs: { 'npm test': { exitCode: 0, output: '9 passing' } } }), { ...CMDS, now });
+
+    const rerun = check(r, 'rerun');
+    assert.strictEqual(rerun.runs?.length, 2);
+    for (const run of rerun.runs ?? []) {
+      assert.strictEqual(run.durationMs, 10, run.command);
+    }
   });
 });
 

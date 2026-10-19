@@ -472,11 +472,15 @@ suite('MergeQueue (in-memory repo)', () => {
       const done = backend.all.get('bw-r4') as Issue;
       assert.match(String(done.metadata?.[META_AUTO_RESOLVED_CONFLICT]), /root/);
       // bw-vzhd.12: the conflict is recorded as soon as it's found, before the resolution session runs, and conflict-resolved follows once it lands.
-      assert.deepStrictEqual(recorded, [
-        ['bw-r4', { kind: 'conflict', files: ['root'] }],
-        ['bw-r4', { kind: 'conflict-resolved', files: ['root'] }],
-        ['bw-r4', { kind: 'state', to: 'merged' }],
-      ]);
+      // step events (bw-ajwn.3: re-verify, rebase, resolve-conflict, squash, push, close) are covered by their own tests; filtered out here.
+      assert.deepStrictEqual(
+        recorded.filter(([, e]) => e.kind !== 'step'),
+        [
+          ['bw-r4', { kind: 'conflict', files: ['root'] }],
+          ['bw-r4', { kind: 'conflict-resolved', files: ['root'] }],
+          ['bw-r4', { kind: 'state', to: 'merged' }],
+        ],
+      );
     });
 
     test('AC4: a resolution session that does not finish the rebase aborts it and goes Stuck naming the files, main untouched, worktree clean', async () => {
@@ -510,10 +514,14 @@ suite('MergeQueue (in-memory repo)', () => {
       assert.strictEqual(await repo.git.rebaseInProgress(wt), false);
       // bw-vzhd.12: the conflict is still recorded even when there is no resolution session to attempt it, before the stuck state event.
       // bw-vwgq.2: the state event carries the stuck reason too.
-      assert.deepStrictEqual(recorded, [
-        ['bw-r6', { kind: 'conflict', files: ['root'] }],
-        ['bw-r6', { kind: 'state', to: 'failed', reason: 'merge queue could not land bw-r6: rebase conflicts in: root' }],
-      ]);
+      // step events (bw-ajwn.3: re-verify, squash, rebase, close) are covered by their own tests; filtered out here.
+      assert.deepStrictEqual(
+        recorded.filter(([, e]) => e.kind !== 'step'),
+        [
+          ['bw-r6', { kind: 'conflict', files: ['root'] }],
+          ['bw-r6', { kind: 'state', to: 'failed', reason: 'merge queue could not land bw-r6: rebase conflicts in: root' }],
+        ],
+      );
     });
   });
 
@@ -540,6 +548,107 @@ suite('MergeQueue (in-memory repo)', () => {
       assert.strictEqual(rebaseCalls, 0, 'a non-rebase failure never attempts a rebase');
       assert.strictEqual(repo.mainSha(), before);
       assert.strictEqual(repo.originMainSha(), before);
+    });
+  });
+
+  suite('bw-ajwn.3: mergeQueue step events', () => {
+    const steps = (recorded: Array<[string, BeadEvent]>) =>
+      recorded.filter(([, e]) => e.kind === 'step').map(([, e]) => `${(e as { step: string }).step} ${(e as { edge: string }).edge}`);
+
+    test('a fake landing emits re-verify, squash, push, close step events in order with durations', async () => {
+      const { dir: wt } = repo.makeBead('bw-sq', 'sq.txt');
+      const recorded: Array<[string, BeadEvent]> = [];
+      const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+      const backend = memoryBackend([bead('bw-sq', wt)]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.deepStrictEqual(steps(recorded), [
+        're-verify started',
+        're-verify ended',
+        'squash started',
+        'squash ended',
+        'push started',
+        'push ended',
+        'close started',
+        'close ended',
+      ]);
+      // Each pair's own 'ended' carries the outcome `timelineOf` (bw-ajwn.1) reads alongside the started/ended
+      // timestamps `EventLog` stamps when it actually writes these -- durations are that model's job, already
+      // covered by src/test/suite/timeline.test.ts; this only checks the right pairs are emitted, in order.
+      assert.deepStrictEqual(
+        recorded.filter(([, e]) => e.kind === 'step' && e.edge === 'ended').map(([, e]) => (e as { outcome?: string }).outcome),
+        ['passed', 'passed', 'passed', 'passed'],
+      );
+    });
+
+    test('a conflict path (squash conflict, rebase recovers) adds a rebase step between the failed squash and the retried landing', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-sqc', 'root', 'branch edit');
+      repo.commitMain('root', 'main edit'); // the squash would conflict
+      repo.forceRebaseResolves(branch); // a real rebase would not (bw-hvjk test seam)
+      const recorded: Array<[string, BeadEvent]> = [];
+      const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+      const backend = memoryBackend([bead('bw-sqc', wt)]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.deepStrictEqual(steps(recorded), [
+        're-verify started',
+        're-verify ended',
+        'squash started', // attempt 1: conflicts
+        'squash ended',
+        'rebase started', // land recovery
+        'rebase ended',
+        're-verify started', // rebaseAndResolve's own reverify
+        're-verify ended',
+        'squash started', // attempt 2: on the rebased tip
+        'squash ended',
+        'push started',
+        'push ended',
+        'close started',
+        'close ended',
+      ]);
+      const failedSquash = recorded.find(([, e]) => e.kind === 'step' && e.step === 'squash' && e.edge === 'ended' && e.outcome === 'failed');
+      assert.ok(failedSquash, 'the first squash attempt is recorded as failed, carrying the conflict reason');
+      assert.match(String((failedSquash![1] as { detail?: string }).detail), /conflict in root/);
+    });
+
+    test('a push race adds retry steps with attempt numbers', async () => {
+      const { dir: wt } = repo.makeBead('bw-sqp', 'sqp.txt');
+      repo.rejectPushesToMain(2); // red, red, then green -- within the default cap of 3
+      const recorded: Array<[string, BeadEvent]> = [];
+      const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+      const backend = memoryBackend([bead('bw-sqp', wt)]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.deepStrictEqual(steps(recorded), [
+        're-verify started',
+        're-verify ended',
+        'squash started',
+        'squash ended',
+        'push started', // attempt 1: rejected
+        'push ended',
+        'squash started',
+        'squash ended',
+        'push started', // attempt 2: rejected
+        'push ended',
+        'squash started',
+        'squash ended',
+        'push started', // attempt 3: lands
+        'push ended',
+        'close started',
+        'close ended',
+      ]);
+      const pushEnds = recorded.filter(([, e]) => e.kind === 'step' && e.step === 'push' && e.edge === 'ended');
+      assert.deepStrictEqual(
+        pushEnds.map(([, e]) => [(e as { outcome?: string }).outcome, (e as { detail?: string }).detail]),
+        [
+          ['failed', 'attempt 1 of 3'],
+          ['failed', 'attempt 2 of 3'],
+          ['passed', undefined],
+        ],
+      );
     });
   });
 });

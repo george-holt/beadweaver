@@ -26,6 +26,27 @@ function withoutVerifyAt(issue: Issue | undefined): unknown {
   return { ...issue, metadata: { ...issue?.metadata, verify } };
 }
 
+/**
+ * `value` with every `durationMs` field removed, recursively (bw-ajwn.3): real wall-clock timing of two
+ * separate command runs -- one through the CLI, one direct -- never agrees to the millisecond, same reasoning
+ * as `withoutVerifyAt` for `verify`'s own `at` stamp.
+ */
+function stripDurations(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripDurations);
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k !== 'durationMs') {
+        out[k] = stripDurations(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 /** Make every `new Date()` land one millisecond after the last: the adjacent-millisecond case, on demand (bw-mdrs). */
 function tickingClock(): () => void {
   const RealDate = Date;
@@ -65,10 +86,10 @@ suite('bw cli', () => {
       const issue = await directBackend.show('bw-x');
       const direct = await verifyBead('bw-x', directBackend, repo.workspaceFor(issue) as VerifyWorkspace, { commands: ['pass'] });
 
-      assert.deepStrictEqual(printed, direct);
+      assert.deepStrictEqual(stripDurations(printed), stripDurations(direct));
       // The stored verify record carries a wall-clock `at` that each call stamps itself (verify.ts), so it
       // can never agree to the millisecond (bw-mdrs); everything else in the bead must.
-      assert.deepStrictEqual(withoutVerifyAt(cliBackend.all.get('bw-x')), withoutVerifyAt(directBackend.all.get('bw-x')));
+      assert.deepStrictEqual(stripDurations(withoutVerifyAt(cliBackend.all.get('bw-x'))), stripDurations(withoutVerifyAt(directBackend.all.get('bw-x'))));
       assert.strictEqual(direct.label, 'dispatch-needs-merge');
     }
 

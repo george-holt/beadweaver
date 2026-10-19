@@ -254,7 +254,7 @@ export class MergeQueue {
     const message = `${subject}${summary === '' ? '' : `\n\n${summary}`}`;
     const dir = text(meta.git_worktree_path);
 
-    const result = await checkBead(issue, ws, { commands: this.deps.commands });
+    const result = await this.reverify(issue, ws);
     let preLandAutoResolved: string[] | undefined;
     if (!result.passed) {
       // bw-vwgq.3: this check already rebases onto main (in a temporary checkout) before anything else runs, so a
@@ -303,6 +303,19 @@ export class MergeQueue {
   }
 
   /**
+   * `checkBead`, wrapped in a `re-verify` step started/ended pair (bw-ajwn.3, docs/design/progress.md): the one
+   * place every refinery check in this file goes through, so the bead's timeline shows an observed entry for
+   * each one -- the first check in `one()` and the two re-checks `rebaseAndResolve` runs after a rebase.
+   */
+  private async reverify(issue: Issue, ws: VerifyWorkspace) {
+    const id = issue.id;
+    await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'started' });
+    const result = await checkBead(issue, ws, { commands: this.deps.commands });
+    await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'ended', outcome: result.passed ? 'passed' : 'failed', ...(result.reason ? { detail: boundReason(result.reason) } : {}) });
+    return result;
+  }
+
+  /**
    * Rebase `branch` onto main in its own worktree (`dir`) and, if that itself conflicts, hand it to one
    * resolution session (bw-hvjk's land-recovery step 2/3, bw-vwgq.3's pre-land step reuse it the same way): `ok:
    * true` means `dir`'s branch tip is now rebased cleanly and re-verified (`autoResolvedConflicts` set only when a
@@ -316,9 +329,12 @@ export class MergeQueue {
     ws: VerifyWorkspace,
   ): Promise<{ ok: true; autoResolvedConflicts?: string[] } | { ok: false; reason: string }> {
     const { git } = this.deps;
+    const id = issue.id;
+    await this.deps.events?.record(id, { kind: 'step', step: 'rebase', edge: 'started' });
     const rebase = await git.rebaseOntoMain(branch, dir);
+    await this.deps.events?.record(id, { kind: 'step', step: 'rebase', edge: 'ended', outcome: rebase.ok ? 'passed' : 'failed', ...(rebase.ok ? {} : { detail: boundReason(rebase.reason) }) });
     if (rebase.ok) {
-      const reverify = await checkBead(issue, ws, { commands: this.deps.commands });
+      const reverify = await this.reverify(issue, ws);
       if (!reverify.passed) {
         return { ok: false, reason: `rebased onto main but verify failed: ${reverify.reason ?? reverify.label}` };
       }
@@ -327,17 +343,20 @@ export class MergeQueue {
     if (rebase.conflicts.length === 0) {
       return { ok: false, reason: rebase.reason };
     }
-    await this.deps.events?.record(issue.id, { kind: 'conflict', files: [...rebase.conflicts] });
+    await this.deps.events?.record(id, { kind: 'conflict', files: [...rebase.conflicts] });
     if (!this.deps.resolveConflict) {
       await git.abortRebase(dir);
       return { ok: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}` };
     }
+    await this.deps.events?.record(id, { kind: 'step', step: 'resolve-conflict', edge: 'started' });
     await this.deps.resolveConflict(issue, rebase.conflicts, dir);
-    if (await git.rebaseInProgress(dir)) {
+    const stillRebasing = await git.rebaseInProgress(dir);
+    await this.deps.events?.record(id, { kind: 'step', step: 'resolve-conflict', edge: 'ended', outcome: stillRebasing ? 'failed' : 'passed' });
+    if (stillRebasing) {
       await git.abortRebase(dir);
       return { ok: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}; auto-resolution attempted` };
     }
-    const reverify = await checkBead(issue, ws, { commands: this.deps.commands });
+    const reverify = await this.reverify(issue, ws);
     if (!reverify.passed) {
       return { ok: false, reason: `auto-resolved rebase conflicts in: ${rebase.conflicts.join(', ')}, but verify failed afterward: ${reverify.reason ?? reverify.label}` };
     }
@@ -366,33 +385,47 @@ export class MergeQueue {
     dir: string,
   ): Promise<{ landed: true; commit: string; warning?: string; autoResolvedConflicts?: string[] } | { landed: false; reason: string }> {
     const { git } = this.deps;
+    const id = issue.id;
     const cap = Math.max(1, this.deps.landRetries?.() ?? DEFAULT_LAND_RETRIES);
     let rebaseAttempted = false; // at most one real-worktree rebase (and one resolution session) per call
     let autoResolvedConflicts: string[] | undefined;
 
     for (let attempt = 1; ; attempt++) {
+      // `land` does the squash and the push in one call (mergeGit.ts); reported as two steps here since that is
+      // how a human reasons about a landing attempt (bw-ajwn.3) -- `squash` is the whole call's outcome except
+      // when it is specifically a push failure, in which case the squash itself is known to have gone through.
+      await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'started' });
       const land = await git.land(branch, message);
+      if (!land.ok && SQUASH_CONFLICT_FAILURE.test(land.reason)) {
+        await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'ended', outcome: 'failed', detail: boundReason(land.reason) });
+        if (dir === '' || rebaseAttempted) {
+          return { landed: false, reason: land.reason };
+        }
+        rebaseAttempted = true;
+        const resolved = await this.rebaseAndResolve(issue, branch, dir, ws);
+        if (!resolved.ok) {
+          return { landed: false, reason: resolved.reason };
+        }
+        if (resolved.autoResolvedConflicts) {
+          autoResolvedConflicts = resolved.autoResolvedConflicts;
+        }
+        continue; // land again on the rebased tip
+      }
+      await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'ended', outcome: 'passed' });
+      await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'started' });
       if (land.ok) {
+        await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'passed' });
         return { landed: true, commit: land.commit, warning: land.warning, ...(autoResolvedConflicts ? { autoResolvedConflicts } : {}) };
       }
-      if (PUSH_RACE_FAILURE.test(land.reason)) {
+      const pushRace = PUSH_RACE_FAILURE.test(land.reason);
+      await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'failed', detail: pushRace ? `attempt ${attempt} of ${cap}` : boundReason(land.reason) });
+      if (pushRace) {
         if (attempt < cap) {
           continue; // land() re-fetches, re-squashes and re-pushes from scratch
         }
         return { landed: false, reason: `${land.reason} (after ${attempt} attempts)` };
       }
-      if (!SQUASH_CONFLICT_FAILURE.test(land.reason) || dir === '' || rebaseAttempted) {
-        return { landed: false, reason: land.reason };
-      }
-      rebaseAttempted = true;
-      const resolved = await this.rebaseAndResolve(issue, branch, dir, ws);
-      if (!resolved.ok) {
-        return { landed: false, reason: resolved.reason };
-      }
-      if (resolved.autoResolvedConflicts) {
-        autoResolvedConflicts = resolved.autoResolvedConflicts;
-      }
-      continue; // land again on the rebased tip
+      return { landed: false, reason: land.reason };
     }
   }
 
@@ -409,11 +442,14 @@ export class MergeQueue {
       await backend.setMetadata(id, META_MERGED_COMMIT, commit);
     }
     await this.recordBranchStats(issue);
+    await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'started' });
     try {
       await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);
     } catch (e) {
+      await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'ended', outcome: 'failed' });
       return this.stuck(issue, `${id}: merged to main in ${commit}, but bd close failed: ${e instanceof Error ? e.message : String(e)}`);
     }
+    await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'ended', outcome: 'passed' });
     await backend.removeLabel(id, LABEL_MERGING);
     await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
     try {

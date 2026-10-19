@@ -186,13 +186,49 @@ export class Launcher {
     return this.serialized(async () => {
       this.busyWith = id;
       try {
-        return await this.doLaunch(id, context, onProgress);
+        return await this.launchWithPhaseEvents(id, context, onProgress);
       } finally {
         if (this.busyWith === id) {
           this.busyWith = undefined;
         }
       }
     });
+  }
+
+  /**
+   * Wraps `doLaunch`'s own `onProgress` phases as `step` started/ended events (bw-ajwn.3,
+   * docs/design/progress.md): a phase ends when the next one starts, or when the launch itself finishes or
+   * throws -- "Waiting for <id>", reported above in `launch` before this is ever called, is not a phase of the
+   * launch itself and is never persisted.
+   */
+  private async launchWithPhaseEvents(id: string, context: SlingContext, onProgress?: (phase: string) => void): Promise<LaunchResult> {
+    let current: string | undefined;
+    let chain: Promise<void> = Promise.resolve();
+    const report = (phase: string) => {
+      const prev = current;
+      current = phase;
+      onProgress?.(phase);
+      chain = chain.then(async () => {
+        if (prev !== undefined) {
+          await this.events?.record(id, { kind: 'step', step: prev, edge: 'ended', outcome: 'passed' });
+        }
+        await this.events?.record(id, { kind: 'step', step: phase, edge: 'started' });
+      });
+    };
+    try {
+      const result = await this.doLaunch(id, context, report);
+      await chain;
+      if (current !== undefined) {
+        await this.events?.record(id, { kind: 'step', step: current, edge: 'ended', outcome: result.launched ? 'passed' : 'failed' });
+      }
+      return result;
+    } catch (e) {
+      await chain;
+      if (current !== undefined) {
+        await this.events?.record(id, { kind: 'step', step: current, edge: 'ended', outcome: 'failed' });
+      }
+      throw e;
+    }
   }
 
   /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal). An answered bead is resumed by `resume` (bw-rdcs.8). */

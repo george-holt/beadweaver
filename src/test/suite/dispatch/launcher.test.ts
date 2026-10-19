@@ -172,6 +172,7 @@ function setup(
   commandProblems: () => string[] = () => [],
   sessionCommand: () => string | undefined = () => undefined,
   pools: () => Readonly<Record<string, number>> = () => ({}),
+  events?: { record(id: string, event: BeadEvent): Promise<void> },
 ) {
   const backend = new FakeBackend(beads);
   const terminals = new FakeTerminals();
@@ -189,7 +190,7 @@ function setup(
     undefined,
     undefined,
     undefined,
-    undefined,
+    events,
     undefined,
     pools,
   );
@@ -1417,5 +1418,72 @@ suite('Launcher.launch progress (bw-xuhh)', () => {
   test('with no onProgress given, launch behaves exactly as before (no callback required)', async () => {
     const { launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+  });
+});
+
+suite('bw-ajwn.3: launcher sling phases are persisted as step events', () => {
+  test('each phase onProgress already reports is also recorded as a step started/ended pair, in order, the last one ending once the launch finishes', async () => {
+    const recorded: Array<[string, BeadEvent]> = [];
+    const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+    const { launcher } = setup([bead('bw-a')], 2, () => [], () => undefined, () => ({}), events);
+    const phases: string[] = [];
+    assert.deepStrictEqual(await launcher.launch('bw-a', {}, (p) => phases.push(p)), { launched: true });
+
+    const steps = recorded.filter(([, e]) => e.kind === 'step').map(([, e]) => `${(e as { step: string }).step} ${(e as { edge: string }).edge}`);
+    assert.deepStrictEqual(steps, [
+      'Checking the store started',
+      'Checking the store ended',
+      'Checking eligibility started',
+      'Checking eligibility ended',
+      'Creating worktree started',
+      'Creating worktree ended',
+      'Repairing dependencies started',
+      'Repairing dependencies ended',
+      'Starting session started',
+      'Starting session ended',
+    ]);
+    assert.deepStrictEqual(
+      recorded.filter(([, e]) => e.kind === 'step' && e.edge === 'ended').map(([, e]) => (e as { outcome?: string }).outcome),
+      phases.map(() => 'passed'),
+    );
+  });
+
+  test('"Waiting for <id>", reported before the launch itself starts, is never persisted as a step', async () => {
+    const recorded: Array<[string, BeadEvent]> = [];
+    const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+    const { backend, launcher } = setup([bead('bw-a'), bead('bw-b')], 5, undefined, undefined, undefined, events);
+    const slow = backend.ready.bind(backend);
+    let release: (() => void) | undefined;
+    backend.ready = async () => {
+      if (release === undefined) {
+        await new Promise<void>((r) => (release = r));
+      }
+      return slow();
+    };
+    const bPhases: string[] = [];
+    const a = launcher.launch('bw-a', {}, () => undefined);
+    await new Promise((r) => setImmediate(r));
+    const b = launcher.launch('bw-b', {}, (p) => bPhases.push(p));
+    release?.();
+    await Promise.all([a, b]);
+    assert.strictEqual(bPhases[0], 'Waiting for bw-a');
+    assert.deepStrictEqual(
+      recorded.filter(([id, e]) => id === 'bw-b' && e.kind === 'step').map(([, e]) => (e as { step: string }).step),
+      ['Checking the store', 'Checking the store', 'Checking eligibility', 'Checking eligibility', 'Creating worktree', 'Creating worktree', 'Repairing dependencies', 'Repairing dependencies', 'Starting session', 'Starting session'],
+    );
+  });
+
+  test('a launch that throws after starting a phase still ends that phase, as failed', async () => {
+    const recorded: Array<[string, BeadEvent]> = [];
+    const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+    const { workspaces, launcher } = setup([bead('bw-a')], 2, () => [], () => undefined, () => ({}), events);
+    workspaces.failEnsure = true; // throws from within the 'Creating worktree' phase
+
+    await assert.rejects(launcher.launch('bw-a'), /git worktree failed/);
+
+    const steps = recorded.filter(([, e]) => e.kind === 'step').map(([, e]) => `${(e as { step: string }).step} ${(e as { edge: string }).edge}`);
+    assert.deepStrictEqual(steps, ['Checking the store started', 'Checking the store ended', 'Checking eligibility started', 'Checking eligibility ended', 'Creating worktree started', 'Creating worktree ended']);
+    const last = recorded[recorded.length - 1][1];
+    assert.strictEqual((last as { outcome?: string }).outcome, 'failed');
   });
 });

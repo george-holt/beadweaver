@@ -18,6 +18,7 @@ import {
   META_SESSION_LOG,
   META_VERIFY,
 } from './conventions';
+import { boundReason, type EventSink } from './events';
 
 export type VerifyBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
 
@@ -61,6 +62,11 @@ export interface VerifyOptions {
   /** Skip the rerun (build/test) check, keeping handoff, acceptance and test-integrity. The batch
    * merge queue (bw-bqxx) uses this to filter beads before running the rerun once for the whole batch. */
   skipRerun?: boolean;
+  /** The cockpit event log (bw-ajwn.3): a `step` started/ended pair per check, so the bead's timeline shows an
+   * observed entry for each one. Undefined: checks run exactly as before, nothing recorded. */
+  events?: EventSink;
+  /** Clock for `CommandRun.durationMs` (bw-ajwn.3); defaults to `Date.now`. */
+  now?: () => number;
 }
 
 export interface CommandRun {
@@ -68,6 +74,8 @@ export interface CommandRun {
   exitCode: number;
   passing?: number;
   failing?: number;
+  /** How long the command took to run (bw-ajwn.3). */
+  durationMs?: number;
 }
 
 export interface CheckResult {
@@ -492,7 +500,7 @@ function describeRun(r: CommandRun, output: string): string {
   return r.exitCode === 0 ? base : `${base}\n${tailOf(output)}`;
 }
 
-async function checkRerun(ws: VerifyWorkspace, commands: readonly string[]): Promise<CheckResult> {
+async function checkRerun(ws: VerifyWorkspace, commands: readonly string[], now: () => number): Promise<CheckResult> {
   if (commands.length === 0) {
     return {
       name: 'rerun',
@@ -502,6 +510,7 @@ async function checkRerun(ws: VerifyWorkspace, commands: readonly string[]): Pro
   }
   const pairs: { run: CommandRun; output: string }[] = [];
   for (const command of commands) {
+    const startedAt = now();
     let exitCode: number;
     let output = '';
     try {
@@ -510,7 +519,7 @@ async function checkRerun(ws: VerifyWorkspace, commands: readonly string[]): Pro
       exitCode = -1;
       output = e instanceof Error ? e.message : String(e);
     }
-    pairs.push({ run: { command, exitCode, ...counts(output) }, output });
+    pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output) }, output });
   }
   const failed = pairs.filter((p) => p.run.exitCode !== 0);
   return {
@@ -559,6 +568,18 @@ async function checkIntegrity(ws: VerifyWorkspace, h: Handoff): Promise<CheckRes
     : { name: 'test-integrity', ok: false, detail: problems.join('; ') };
 }
 
+/**
+ * Runs one check with a `step` started/ended pair around it (bw-ajwn.3, docs/design/progress.md): the bead's
+ * timeline shows an observed entry per check, however many of the five actually run for a given bead.
+ */
+async function runCheck(events: EventSink | undefined, id: string, step: string, fn: () => CheckResult | Promise<CheckResult>): Promise<CheckResult> {
+  await events?.record(id, { kind: 'step', step, edge: 'started' });
+  const result = await fn();
+  const detail = boundReason(result.detail);
+  await events?.record(id, { kind: 'step', step, edge: 'ended', outcome: result.ok ? 'passed' : 'failed', ...(detail ? { detail } : {}) });
+  return result;
+}
+
 /** Result when the handoff is not a finished `done`: no point rerunning anything. */
 function unfinished(read: ReadHandoff): VerifyResult {
   let label: VerifyResult['label'] = LABEL_FAILED;
@@ -587,36 +608,46 @@ function unfinished(read: ReadHandoff): VerifyResult {
 export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyOptions): Promise<VerifyResult> {
   const meta = issue.metadata ?? {};
   let result: VerifyResult;
+  const events = opts.events;
+  const id = issue.id;
+  const now = opts.now ?? Date.now;
 
   const read = readHandoff(meta);
   if (!read.ok || read.handoff.outcome !== 'done') {
-    result = unfinished(read);
+    const base = unfinished(read);
+    result = { ...base, checks: [await runCheck(events, id, 'handoff', () => base.checks[0])] };
   } else {
     const h = read.handoff;
-    const checks: CheckResult[] = [{ name: 'handoff', ok: true, detail: `outcome done: ${h.summary}` }];
-    checks.push(checkAcceptance(issue, h));
+    const checks: CheckResult[] = [await runCheck(events, id, 'handoff', () => ({ name: 'handoff', ok: true, detail: `outcome done: ${h.summary}` }))];
+    checks.push(await runCheck(events, id, 'acceptance', () => checkAcceptance(issue, h)));
+    let prepared: { ok: true } | { ok: false; conflicts: string[] } = { ok: true };
     try {
-      const prepared = ws.prepare ? await ws.prepare() : { ok: true as const };
       if (ws.prepare) {
         checks.push(
-          prepared.ok
-            ? { name: 'rebase', ok: true, detail: 'rebased onto current main without conflicts' }
-            : { name: 'rebase', ok: false, detail: `rebase onto main conflicts in: ${prepared.conflicts.join(', ')}` },
+          await runCheck(events, id, 'rebase', async () => {
+            prepared = await ws.prepare!();
+            return prepared.ok
+              ? { name: 'rebase', ok: true, detail: 'rebased onto current main without conflicts' }
+              : { name: 'rebase', ok: false, detail: `rebase onto main conflicts in: ${prepared.conflicts.join(', ')}` };
+          }),
         );
       }
       // A branch that does not rebase has no combined result to check.
       if (prepared.ok) {
         if (!opts.skipRerun) {
-          const repair = await ws.dependencyRepair?.();
-          if (repair && !repair.ok) {
-            // The dependency install failed, not the configured commands: nothing was run to blame on the code.
-            checks.push({ name: 'rerun', ok: false, detail: `dependency install failed: ${repair.detail}` });
-          } else {
-            const rerun = await checkRerun(ws, opts.commands);
-            checks.push(repair ? { ...rerun, detail: `dependencies repaired (${repair.detail}); ${rerun.detail}` } : rerun);
-          }
+          checks.push(
+            await runCheck(events, id, 'rerun', async () => {
+              const repair = await ws.dependencyRepair?.();
+              if (repair && !repair.ok) {
+                // The dependency install failed, not the configured commands: nothing was run to blame on the code.
+                return { name: 'rerun', ok: false, detail: `dependency install failed: ${repair.detail}` };
+              }
+              const rerun = await checkRerun(ws, opts.commands, now);
+              return repair ? { ...rerun, detail: `dependencies repaired (${repair.detail}); ${rerun.detail}` } : rerun;
+            }),
+          );
         }
-        checks.push(await checkIntegrity(ws, h));
+        checks.push(await runCheck(events, id, 'test-integrity', () => checkIntegrity(ws, h)));
       }
     } finally {
       await ws.dispose?.();
