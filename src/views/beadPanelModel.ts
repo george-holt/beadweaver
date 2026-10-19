@@ -1,5 +1,7 @@
-import { Issue } from '../backend/types';
+import { BeadComment, Issue } from '../backend/types';
 import { HANDOFF_KEYS, isDispatchLabel } from '../dispatch/conventions';
+import { eventsFromComments } from '../dispatch/events';
+import { TestRunRecord, TimelineEntry, timelineOf } from '../dispatch/model/timeline';
 
 export interface AcEvidence {
   criterion: number;
@@ -78,4 +80,34 @@ export function readHandoff(issue: Issue): Handoff | undefined {
 
 export function dispatchLabelOf(issue: Issue): string | undefined {
   return issue.labels?.find(isDispatchLabel);
+}
+
+/**
+ * The bead's progress timeline (docs/design/progress.md), built from its `phase`/`step` events
+ * (`bw-event` comments) and, when given, its joined test runs (bw-ajwn.4's `testRunsFor`; nothing
+ * wires that in yet outside this view, so it defaults to none).
+ */
+export function timelineEntriesOf(comments: BeadComment[], testRuns: TestRunRecord[] = []): TimelineEntry[] {
+  return timelineOf(eventsFromComments(comments), testRuns).entries;
+}
+
+/** Second-granularity duration for the timeline (docs/design/progress.md): phases and steps can
+ * run a few seconds, where `formatDuration`'s minute granularity (src/views/dispatchGraphModel.ts)
+ * would read as "0m" for all of them. */
+export function formatTimelineDuration(ms: number): string {
+  const totalSeconds = Math.round(ms / 1000);
+  if (totalSeconds < 60) {
+    return `${totalSeconds}s`;
+  }
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (totalMinutes < 60) {
+    return `${totalMinutes}m ${seconds}s`;
+  }
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours < 24) {
+    return `${hours}h ${minutes}m`;
+  }
+  return `${Math.floor(hours / 24)}d`;
 }

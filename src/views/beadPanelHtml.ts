@@ -2,7 +2,8 @@ import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf } from '../dispatch/bill';
 import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY } from '../dispatch/conventions';
 import { CheckResult, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
-import { dispatchLabelOf, readHandoff } from './beadPanelModel';
+import { TestRunRecord, TimelineEntry, TimelineEntryKind } from '../dispatch/model/timeline';
+import { dispatchLabelOf, formatTimelineDuration, readHandoff, timelineEntriesOf } from './beadPanelModel';
 import { BEAD_FORM_STYLE, BeadFormMode, FORM_SCRIPT, renderBeadForm } from './beadForm';
 import { fieldsOf } from './beadFormModel';
 import { contextAttr } from './beadContext';
@@ -11,7 +12,7 @@ import { esc, ZOOM_SOURCE } from './html';
 import type { StateOf } from './issuesListHtml';
 
 export type BeadPanelState =
-  | { kind: 'bead'; issue: Issue; comments?: BeadComment[]; dependents?: Dependent[] }
+  | { kind: 'bead'; issue: Issue; comments?: BeadComment[]; dependents?: Dependent[]; testRuns?: TestRunRecord[] }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' } }
   | { kind: 'message'; text: string };
 
@@ -28,12 +29,45 @@ const STYLE = `
   .muted { color: var(--vscode-descriptionForeground); }
   .met { color: var(--vscode-charts-green); }
   .unmet, .problem { color: var(--vscode-charts-red); }
+  .tl-source { font-size: 0.9em; }
+  .tl-outcome-failed { color: var(--vscode-charts-red); }
   ${BEAD_FORM_STYLE}
 `;
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
 const empty = (text: string): string => `<p class="muted">${esc(text)}</p>`;
 const textBlock = (value: string | undefined, none: string): string => (value?.trim() ? `<pre>${esc(value)}</pre>` : empty(none));
+
+/** Word + icon per kind (docs/design/progress.md): the word alone already carries the meaning
+ * (colour-never-the-only-signal, bd memory); the icon is a glance-level reinforcement of it. */
+const TIMELINE_KIND: Record<TimelineEntryKind, { word: string; icon: string }> = {
+  phase: { word: 'Phase', icon: '◆' },
+  step: { word: 'Step', icon: '▸' },
+  'test-run': { word: 'Test run', icon: '▤' },
+};
+
+function timelineRow(e: TimelineEntry): string {
+  const kind = TIMELINE_KIND[e.kind];
+  const name = e.ac !== undefined && e.behavior !== undefined ? `${e.ac}.${e.behavior} ${e.label}` : e.label;
+  const duration = e.durationMs !== undefined ? formatTimelineDuration(e.durationMs) : 'in progress';
+  const sourceWord = e.source === 'reported' ? 'reported' : 'observed';
+  const outcomeClass = e.outcome === 'failed' ? ' class="tl-outcome-failed"' : '';
+  return `<tr><td>${kind.icon} ${esc(kind.word)}</td><td>${esc(name)}</td><td>${esc(duration)}</td><td class="tl-source">${esc(sourceWord)}</td><td${outcomeClass}>${e.outcome ? esc(e.outcome) : ''}</td></tr>`;
+}
+
+/** The bead's progress timeline (bw-ajwn.5, docs/design/progress.md), built from `timelineOf`
+ * against the bead's own `phase`/`step` events and its joined test runs, when given one. */
+function timelineSection(comments: BeadComment[], testRuns: TestRunRecord[]): string {
+  const entries = timelineEntriesOf(comments, testRuns);
+  if (entries.length === 0) {
+    return section('Timeline', empty('No progress recorded'));
+  }
+  const rows = entries.map(timelineRow).join('');
+  return section(
+    'Timeline',
+    `<table><tr><th>Kind</th><th>AC.behavior / name</th><th>Duration</th><th>Source</th><th>Outcome</th></tr>${rows}</table>`,
+  );
+}
 
 function commentsSection(comments: BeadComment[]): string {
   if (comments.length === 0) {
@@ -161,7 +195,7 @@ function otherMetadata(issue: Issue): string {
   return section('Metadata', `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${cell(v)}</td></tr>`).join('')}</table>`);
 }
 
-function bead(issue: Issue, comments: BeadComment[], dependents: Dependent[], stateOf: StateOf): string {
+function bead(issue: Issue, comments: BeadComment[], dependents: Dependent[], testRuns: TestRunRecord[], stateOf: StateOf): string {
   const dispatch = dispatchLabelOf(issue);
   return `<header${contextAttr(issue.id, stateOf(issue.id), undefined, issue.issueType === 'epic')}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
 <p class="meta">${issue.createdAt ? `<span>Created ${esc(issue.createdAt)}</span>` : ''}${issue.updatedAt ? `<span>Updated ${esc(issue.updatedAt)}</span>` : ''}</p>
@@ -169,6 +203,7 @@ ${dispatch ? `<p><span class="badge" title="Dispatch state (managed by Beadweave
 ${renderBeadForm(fieldsOf(issue), { kind: 'edit', id: issue.id })}
 ${childrenSection(dependents)}
 ${dependentsSection(dependents)}
+${timelineSection(comments, testRuns)}
 ${commentsSection(comments)}
 ${handoffSection(issue)}
 ${verifySection(issue)}
@@ -188,7 +223,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], stateOf)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf)
       : state.kind === 'create'
         ? renderBeadForm({ title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode)
         : `<p class="muted">${esc(state.text)}</p>`;

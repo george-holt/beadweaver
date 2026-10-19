@@ -1,6 +1,7 @@
 import * as assert from 'assert';
-import { Issue } from '../../../backend/types';
-import { dispatchLabelOf, readHandoff } from '../../../views/beadPanelModel';
+import { BeadComment, Issue } from '../../../backend/types';
+import { formatEvent, PhaseName } from '../../../dispatch/events';
+import { dispatchLabelOf, formatTimelineDuration, readHandoff, timelineEntriesOf } from '../../../views/beadPanelModel';
 
 function issue(over: Partial<Issue> = {}): Issue {
   return { id: 'bw-1', title: 'T', status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -56,5 +57,42 @@ suite('dispatchLabelOf', () => {
     assert.strictEqual(dispatchLabelOf(issue({ labels: ['x', 'dispatch-running'] })), 'dispatch-running');
     assert.strictEqual(dispatchLabelOf(issue({ labels: ['x'] })), undefined);
     assert.strictEqual(dispatchLabelOf(issue()), undefined);
+  });
+});
+
+function phaseComment(at: string, phase: PhaseName, over: Partial<{ ac: number; behavior: number; name: string }> = {}): BeadComment {
+  return { text: formatEvent({ kind: 'phase', phase, ...over }, at) };
+}
+
+suite('beadPanel timeline (bw-ajwn.5)', () => {
+  test('timelineEntriesOf reads phase/step events out of bw-event comments, via the shared timelineOf model', () => {
+    const comments: BeadComment[] = [
+      phaseComment('2026-10-19T10:00:00.000Z', 'red', { ac: 3, behavior: 1 }),
+      phaseComment('2026-10-19T10:05:00.000Z', 'green', { ac: 3, behavior: 1 }),
+      { text: 'a plain human comment, not an event' },
+    ];
+    const entries = timelineEntriesOf(comments);
+    assert.strictEqual(entries.length, 2);
+    assert.deepStrictEqual(entries.map((e) => [e.ac, e.behavior]), [[3, 1], [3, 1]]);
+    assert.strictEqual(entries[0].durationMs, 5 * 60 * 1000);
+  });
+
+  test('timelineEntriesOf is empty for a bead with no phase/step comments', () => {
+    assert.deepStrictEqual(timelineEntriesOf([]), []);
+    assert.deepStrictEqual(timelineEntriesOf([{ text: 'just a note' }]), []);
+  });
+
+  test('timelineEntriesOf joins test runs, when given, alongside the comment events', () => {
+    const entries = timelineEntriesOf([], [{ at: '2026-10-19T10:00:02.000Z', durationMs: 2000, tier: 'unit', passed: 9, failed: 0, skipped: 0 }]);
+    assert.strictEqual(entries.length, 1);
+    assert.strictEqual(entries[0].kind, 'test-run');
+    assert.strictEqual(entries[0].outcome, 'passed');
+  });
+
+  test('formatTimelineDuration: seconds, minutes+seconds, hours+minutes, days', () => {
+    assert.strictEqual(formatTimelineDuration(3000), '3s');
+    assert.strictEqual(formatTimelineDuration(65_000), '1m 5s');
+    assert.strictEqual(formatTimelineDuration(2 * 3_600_000 + 5 * 60_000), '2h 5m');
+    assert.strictEqual(formatTimelineDuration(3 * 86_400_000), '3d');
   });
 });

@@ -1,5 +1,6 @@
 import * as assert from 'assert';
-import { Issue } from '../../../backend/types';
+import { BeadComment, Issue } from '../../../backend/types';
+import { formatEvent, PhaseName, StepEdge } from '../../../dispatch/events';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 
 function issue(over: Partial<Issue> = {}): Issue {
@@ -310,5 +311,83 @@ suite('renderBeadPanel (beadPanelHtml, bw-yzwf.9): design, assignee, created/upd
     });
     assert.ok(!html.includes('postMessage'));
     assert.ok(!/<script/.test(html));
+  });
+});
+
+function phaseComment(at: string, phase: PhaseName, over: Partial<{ ac: number; behavior: number; name: string }> = {}): BeadComment {
+  return { text: formatEvent({ kind: 'phase', phase, ...over }, at) };
+}
+
+function stepComment(at: string, step: string, edge: StepEdge, over: Partial<{ outcome: string }> = {}): BeadComment {
+  return { text: formatEvent({ kind: 'step', step, edge, ...over }, at) };
+}
+
+suite('beadPanel timeline (bw-ajwn.5)', () => {
+  const fixture = issue();
+
+  test('from a fixture: rows, order, durations and reported/observed markers are right', () => {
+    const html = renderBeadPanel({
+      kind: 'bead',
+      issue: fixture,
+      comments: [
+        phaseComment('2026-10-19T10:00:00.000Z', 'red', { ac: 3, behavior: 1 }),
+        stepComment('2026-10-19T10:03:00.000Z', 'verify', 'started'),
+        stepComment('2026-10-19T10:03:03.000Z', 'verify', 'ended', { outcome: 'passed' }),
+        phaseComment('2026-10-19T10:05:00.000Z', 'green', { ac: 3, behavior: 1 }),
+      ],
+    });
+    const timeline = html.slice(html.indexOf('<h2>Timeline</h2>'));
+    // order: red (3.1), verify step, green (3.1) -- by startedAt.
+    const redAt = timeline.indexOf('3.1 red');
+    const verifyAt = timeline.indexOf('Step');
+    const greenAt = timeline.indexOf('3.1 green');
+    assert.ok(redAt !== -1 && verifyAt !== -1 && greenAt !== -1, 'all three rows render');
+    assert.ok(redAt < verifyAt && verifyAt < greenAt, 'rows appear in start order');
+    assert.ok(timeline.includes('3m 0s'), 'red\'s duration runs to the next entry (the step) at 10:03:00');
+    assert.ok(timeline.includes('3s'), 'the verify step\'s own 3s duration');
+    assert.ok(timeline.includes('reported'), 'phase entries are marked reported');
+    assert.ok(timeline.includes('observed'), 'the step entry is marked observed');
+    assert.ok(timeline.includes('passed'), 'the step\'s outcome');
+    assert.ok(timeline.includes('Phase') && timeline.includes('Step'), 'kind words render');
+  });
+
+  test('a joined test run renders as its own "Test run" row, with its pass/fail outcome', () => {
+    const html = renderBeadPanel({
+      kind: 'bead',
+      issue: fixture,
+      testRuns: [{ at: '2026-10-19T10:00:02.000Z', durationMs: 2000, tier: 'unit', passed: 9, failed: 0, skipped: 0 }],
+    });
+    const timeline = html.slice(html.indexOf('<h2>Timeline</h2>'));
+    assert.ok(timeline.includes('Test run'));
+    assert.ok(timeline.includes('unit'));
+    assert.ok(timeline.includes('2s'));
+    assert.ok(timeline.includes('passed'));
+  });
+
+  test('an open entry (nothing after it) shows "in progress", not a blank or a wrong duration', () => {
+    const html = renderBeadPanel({
+      kind: 'bead',
+      issue: fixture,
+      comments: [phaseComment('2026-10-19T10:00:00.000Z', 'scope')],
+    });
+    assert.ok(html.includes('in progress'));
+  });
+
+  test('an empty timeline (no phase/step comments) renders a plain "No progress recorded" line', () => {
+    const noEvents = renderBeadPanel({ kind: 'bead', issue: fixture, comments: [{ text: 'just a human note' }] });
+    assert.ok(noEvents.includes('No progress recorded'));
+    const noComments = renderBeadPanel({ kind: 'bead', issue: fixture });
+    assert.ok(noComments.includes('No progress recorded'));
+  });
+
+  test('a free-text phase name is HTML-escaped in the timeline', () => {
+    const html = renderBeadPanel({
+      kind: 'bead',
+      issue: fixture,
+      comments: [phaseComment('2026-10-19T10:00:00.000Z', 'red', { ac: 1, behavior: 1, name: EVIL })],
+    });
+    const timeline = html.slice(html.indexOf('<h2>Timeline</h2>'));
+    assert.ok(!timeline.includes('<img'));
+    assert.ok(timeline.includes(ESCAPED));
   });
 });
