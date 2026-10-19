@@ -1,0 +1,105 @@
+/*
+ * The trace panel (docs/design/dependency-graph.md §3.1, bw-uczr.8), beside the Focus view.
+ * `.title`/`.meta`/`.grow`/codicons are dispatch.css's; this file lays the panel's own groups,
+ * headline and buttons out.
+ */
+
+.trace-panel {
+  width: 280px;
+  flex: 0 0 auto;
+  border-left: 1px solid var(--vscode-panel-border);
+  padding-left: 16px;
+}
+
+.trace-panel h2 {
+  margin: 0 0 8px;
+  font-size: 0.95em;
+  color: var(--mut);
+}
+
+.trace-panel h3 {
+  margin: 12px 0 4px;
+  font-size: 0.85em;
+  color: var(--mut);
+}
+
+.trace-headline {
+  margin: 0 0 8px;
+}
+
+.trace-fastest-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: 4px;
+}
+
+.trace-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trace-cause {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trace-cause.trace-fastest {
+  font-weight: 600;
+}
+
+.trace-verb {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 2px;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+.trace-verb:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.trace-verb.primary {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+.trace-verb.primary:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.trace-epic-wait {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-style: dashed;
+  border-color: var(--grey);
+  border-width: 1px;
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+
+.trace-unlocks {
+  margin-top: 12px;
+  color: var(--mut);
+}
+
+@media (max-width: 760px) {
+  .trace-panel {
+    width: auto;
+    border-left: none;
+    border-top: 1px solid var(--vscode-panel-border);
+    padding-left: 0;
+    padding-top: 12px;
+  }
+}

@@ -215,6 +215,30 @@ suite('DispatchPanel', () => {
   });
 });
 
+suite('DispatchPanel: trace panel verb routing (bw-uczr.8)', () => {
+  teardown(settle);
+
+  test("a root cause's button runs the same command the context menu would for the cause's own id, not the selected bead's", async () => {
+    const { panel, store, executed } = await opened();
+    store.select('bw-xblk'); // waits on bw-r2 (ready): a root cause, not the selection itself
+    await panel.handleMessage({ type: 'traceVerb', id: 'bw-r2' });
+    assert.deepStrictEqual(executed, [{ command: 'beadweaver.launchBead', args: ['bw-r2'] }]);
+  });
+
+  test('an id that is not among the selected bead\'s root causes is ignored, even if it was posted', async () => {
+    const { panel, store, executed } = await opened();
+    store.select('bw-xblk');
+    await panel.handleMessage({ type: 'traceVerb', id: 'bw-r1' }); // posted, but not a cause of bw-xblk
+    assert.deepStrictEqual(executed, []);
+  });
+
+  test('nothing selected: no trace, so nothing runs', async () => {
+    const { panel, executed } = await opened();
+    await panel.handleMessage({ type: 'traceVerb', id: 'bw-r2' });
+    assert.deepStrictEqual(executed, []);
+  });
+});
+
 suite('DispatchPanel: epic focus', () => {
   teardown(settle);
 

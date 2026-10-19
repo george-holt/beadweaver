@@ -5,6 +5,7 @@ import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { ActionKind, DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
 import { messageFor } from './issuesTree';
+import { flattenCauses } from './rootCause';
 
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
 
@@ -204,6 +205,18 @@ export class DispatchPanel {
       await this.deps.execute(COMMAND.openDetails.command, m.id);
     } else if (m.type === 'action' && typeof m.kind === 'string') {
       await this.act(view, m.id, m.kind);
+    } else if (m.type === 'traceVerb') {
+      await this.traceVerb(view, m.id);
+    }
+  }
+
+  /** A root cause's button in the trace panel (bw-uczr.8): `id` need not be the selected bead, since a root
+   * cause is usually upstream of it. Runs the exact command `rootCauses` found for that bead's own state --
+   * the same `VERB_TABLE` row the context menu would offer it. */
+  private async traceVerb(view: DispatchView, id: string): Promise<void> {
+    const cause = flattenCauses(view.trace.causes).find((c) => c.id === id);
+    if (cause?.verb) {
+      await this.deps.execute(cause.verb, id);
     }
   }
 

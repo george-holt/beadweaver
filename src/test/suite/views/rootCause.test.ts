@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { VERB_TABLE } from '../../../views/beadContext';
-import { RootCause, rootCauses } from '../../../views/rootCause';
+import { RootCause, buildTraceView, rootCauses } from '../../../views/rootCause';
 import { bead, blocks, LIVE_SESSIONS, NOW } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 4, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -77,5 +77,90 @@ suite('rootCauses', () => {
   test('an unknown bead id has no root causes', () => {
     const causes = rootCauses(modelOf([bead('bw-a')]), 'bw-missing');
     assert.deepStrictEqual(causes, { you: [], nobody: [], notReady: [], system: [], outside: [], cycles: [] });
+  });
+});
+
+suite('buildTraceView (trace panel, bw-uczr.8)', () => {
+  test('no centre (unset, or an id the model does not carry): no centre, empty causes, no epic waits, no fastest', () => {
+    const model = modelOf([bead('bw-a')]);
+    assert.deepStrictEqual(buildTraceView(model, undefined), { causes: { you: [], nobody: [], notReady: [], system: [], outside: [], cycles: [] }, epicWaits: [] });
+    assert.deepStrictEqual(buildTraceView(model, 'bw-missing'), { causes: { you: [], nobody: [], notReady: [], system: [], outside: [], cycles: [] }, epicWaits: [] });
+  });
+
+  test('a bead with nothing unmet: centre and unlocks are set, causes and epic waits are empty, no fastest', () => {
+    const issues = [bead('bw-target', { dependencies: blocks('bw-dep') }), bead('bw-dep')];
+    const view = buildTraceView(modelOf(issues), 'bw-dep');
+    assert.deepStrictEqual(view.center, { id: 'bw-dep', title: 'T bw-dep', steps: 0, unblockCount: 1 });
+    assert.deepStrictEqual(view.causes, { you: [], nobody: [], notReady: [], system: [], outside: [], cycles: [] });
+    assert.deepStrictEqual(view.epicWaits, []);
+    assert.strictEqual(view.fastest, undefined);
+  });
+
+  test('rows grouped by whose move, each with the state\'s first VERB_TABLE verb, carried straight from rootCauses', () => {
+    const issues = [
+      bead('bw-target', { dependencies: blocks('bw-nobody', 'bw-you', 'bw-notready', 'bw-system', 'bw-outside') }),
+      bead('bw-nobody'),
+      bead('bw-you', { status: 'in_progress', labels: ['dispatch-failed'] }),
+      bead('bw-notready', { acceptanceCriteria: '' }),
+      bead('bw-system', { status: 'in_progress', labels: ['dispatch-queued'] }),
+      bead('bw-outside', { status: 'in_progress' }),
+    ];
+    const model = modelOf(issues);
+    const view = buildTraceView(model, 'bw-target');
+    assert.deepStrictEqual(view.causes, rootCauses(model, 'bw-target'));
+    assert.deepStrictEqual(view.causes.you.map((c) => c.id), ['bw-you']);
+    assert.deepStrictEqual(view.causes.nobody.map((c) => c.id), ['bw-nobody']);
+    assert.deepStrictEqual(view.causes.notReady.map((c) => c.id), ['bw-notready']);
+    assert.deepStrictEqual(view.causes.system.map((c) => c.id), ['bw-system']);
+    assert.deepStrictEqual(view.causes.outside.map((c) => c.id), ['bw-outside']);
+  });
+
+  test('fastest: every cause is at hop 1, so the first group in whose-move order (you) with a verb wins', () => {
+    const issues = [
+      bead('bw-target', { dependencies: blocks('bw-nobody', 'bw-you') }),
+      bead('bw-nobody'),
+      bead('bw-you', { status: 'in_progress', labels: ['dispatch-failed'] }),
+    ];
+    const view = buildTraceView(modelOf(issues), 'bw-target');
+    assert.strictEqual(view.fastest?.id, 'bw-you');
+  });
+
+  test('fastest: the lowest-hop actionable cause wins even from a later whose-move group', () => {
+    const issues = [
+      bead('bw-target', { dependencies: blocks('bw-you-far', 'bw-nobody-near') }),
+      bead('bw-you-far', { dependencies: blocks('bw-you-root'), status: 'in_progress', labels: ['dispatch-failed'] }),
+      bead('bw-you-root', { status: 'in_progress', labels: ['dispatch-failed'] }), // hop 2
+      bead('bw-nobody-near'), // hop 1, ready
+    ];
+    const view = buildTraceView(modelOf(issues), 'bw-target');
+    assert.strictEqual(view.fastest?.id, 'bw-nobody-near');
+    assert.strictEqual(view.fastest?.hops, 1);
+  });
+
+  test('fastest is unset when no root cause has a verb (every group is system/outside, which clear on their own)', () => {
+    const issues = [
+      bead('bw-target', { dependencies: blocks('bw-system', 'bw-outside') }),
+      bead('bw-system', { status: 'in_progress', labels: ['dispatch-queued'] }),
+      bead('bw-outside', { status: 'in_progress' }),
+    ];
+    const view = buildTraceView(modelOf(issues), 'bw-target');
+    assert.strictEqual(view.fastest, undefined);
+  });
+
+  test('epicWaits: the whole epics the centre directly waits on, with their titles; a non-epic blocker is not one', () => {
+    const issues = [
+      bead('bw-target', { dependencies: blocks('bw-epic', 'bw-plain') }),
+      bead('bw-epic', { issueType: 'epic', title: 'The epic' }),
+      bead('bw-epic-ready', { parent: 'bw-epic' }),
+      bead('bw-plain'),
+    ];
+    const view = buildTraceView(modelOf(issues), 'bw-target');
+    assert.deepStrictEqual(view.epicWaits, [{ id: 'bw-epic', title: 'The epic' }]);
+  });
+
+  test('unlocks: the centre\'s own unblockCount, straight from the model', () => {
+    const issues = [bead('bw-target', { dependencies: blocks('bw-dep') }), bead('bw-dep', { dependencies: blocks('bw-leaf') }), bead('bw-leaf')];
+    const view = buildTraceView(modelOf(issues), 'bw-leaf');
+    assert.strictEqual(view.center?.unblockCount, 2); // bw-dep and bw-target both wait on bw-leaf, transitively
   });
 });

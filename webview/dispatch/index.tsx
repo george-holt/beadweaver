@@ -325,7 +325,16 @@ function App() {
           ) : centre === 'focus' ? (
             <>
             {views}
-            <FocusPane view={view.focus} dependencies={view.dependencies} minimap={view.minimap} minimapMode={minimapMode} onMinimapModeChange={chooseMinimapMode} onSelect={select} />
+            <FocusPane
+              view={view.focus}
+              dependencies={view.dependencies}
+              minimap={view.minimap}
+              minimapMode={minimapMode}
+              onMinimapModeChange={chooseMinimapMode}
+              trace={view.trace}
+              onSelect={select}
+              onTraceRun={(id) => vscode.postMessage({ type: 'traceVerb', id })}
+            />
             </>
           ) : (
             // All five centre views are built; nothing reaches this fallback.

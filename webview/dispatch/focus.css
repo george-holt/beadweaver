@@ -6,8 +6,9 @@
  * only-signal).
  */
 
-/* The mini-map (bw-uczr.9) sits beside the board; below 760px (focus-board's own column breakpoint)
-   there is no room for both side by side, so it drops under the board instead. */
+/* The mini-map (bw-uczr.9) and the trace panel (bw-uczr.8) sit beside the board, in that order;
+   below 760px (focus-board's own column breakpoint) there is no room for all three side by side,
+   so they drop under the board instead, stacked. */
 .focus-layout {
   display: flex;
   align-items: flex-start;
@@ -22,6 +23,8 @@
   align-items: start;
   gap: 16px;
   padding-top: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .focus-side h2 {

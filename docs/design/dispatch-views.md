@@ -1409,6 +1409,27 @@ Focus view only (`--minimap map|list`, needs `--bead` too — the mini-map, like
 nothing without a centre) and clicks the mini-map's own toggle before the shot; the output filename gets
 a `-map`/`-list` segment so the two runs' screenshots do not overwrite each other.
 
+**Built (bw-uczr.8): the trace panel** (dependency-graph.md §3.1), beside the Focus view.
+`src/views/rootCause.ts` gains `buildTraceView(model, centerId): TraceView`, built straight from
+`rootCauses` (bw-uczr.1): the selected bead's own step and unlock counts, its root causes grouped
+by whose move (unchanged from `rootCauses`), the whole epics it directly waits on
+(`DispatchItem.epicWaits`, with titles), and the single fastest root cause to act on — the
+lowest-hop cause that carries a verb, ties broken by the whose-move group order (`you`, `nobody`,
+`notReady`, `system`, `outside`) then walk order; unset when nothing in the trace has a verb
+(every cause is `system`/`outside`, which clear on their own). `DispatchView` carries it as
+`trace`, alongside `focus`, from the same `buildDispatchView` call — one host round trip, same as
+Focus. `webview/dispatch/trace.tsx`/`trace.css` (new) draw it as a column beside the Focus board
+(`focus.tsx`'s `.focus-layout` wrapper, alongside bw-uczr.9's mini-map): the headline ("N steps from starting"), the
+fastest cause with its button, each whose-move group as its own list (the group header is the
+non-colour channel for whose move it is), the epic waits (the Focus view's dashed "whole epic"
+look) and "unlocks N". **Acting in place amends a decision:** a root cause's button posts
+`{type:'traceVerb', id}` to the host, which runs the exact command `rootCauses` found for that
+bead's own state (`dispatchPanel.ts`'s `traceVerb`, looked up in `view.trace.causes` by id, never
+trusting the page beyond the id the model last posted) — the same `VERB_TABLE` row its own context
+menu would offer, even though the cause is virtually never the selected bead itself (see
+[decision](../decisions.md#root-causes-are-acted-on-where-they-are-listed-2026-10-17-bw-pwtv),
+which this amends from Peek's own "no verb buttons" for this panel only).
+
 ## 10. Seams (contracts at layer 1)
 
 - **Snapshot → model is pure and total.** `deriveDispatch(snapshot, prefs): DispatchModel`. No

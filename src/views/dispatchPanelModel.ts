@@ -15,6 +15,7 @@ import { LanesView, buildLanesView } from './dispatchGraphModel';
 import { MatrixView, buildMatrixView } from './matrixModel';
 import { FocusView, buildFocusView } from './focusModel';
 import { MinimapView, buildMinimapView } from './minimapModel';
+import { TraceView, buildTraceView } from './rootCause';
 
 /**
  * The held states with no live session: the handoff's "in flight, no session" (§4.1). Also the
@@ -347,6 +348,8 @@ export interface DispatchView {
   focus: FocusView;
   /** The Focus mini-map (bw-uczr.9): every open bead classified focus/upstream/downstream/other, unbounded, grouped by epic for its List mode. */
   minimap: MinimapView;
+  /** The trace panel beside it (bw-uczr.8): the selected bead's root causes (`rootCause.ts`'s `rootCauses`, uncapped), grouped by whose move. Empty (no centre) with nothing selected. */
+  trace: TraceView;
   planner: PlannerView;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
   ids: string[];
@@ -636,6 +639,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     matrix: buildMatrixView(dependencies),
     focus: buildFocusView(model, selectedId),
     minimap: buildMinimapView(dependencies, selectedId),
+    trace: buildTraceView(model, selectedId),
     planner: {
       candidates: model.queue.slice(0, Math.max(CANDIDATE_LIMIT, model.batch.length)).map((id, n): Candidate => {
         const i = items.get(id)!;

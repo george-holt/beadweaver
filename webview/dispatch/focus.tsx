@@ -5,6 +5,8 @@ import { contextProps } from '../../src/views/beadContext';
 import type { DependencyView } from '../../src/views/dependencyViewModel';
 import type { MinimapMode, MinimapView } from '../../src/views/minimapModel';
 import { MiniMap } from './minimap';
+import type { TraceView } from '../../src/views/rootCause';
+import { TracePane } from './trace';
 import './focus.css';
 
 type Select = (id: string) => void;
@@ -89,7 +91,9 @@ export function FocusPane({
   minimap,
   minimapMode,
   onMinimapModeChange,
+  trace,
   onSelect,
+  onTraceRun,
 }: {
   view: FocusView;
   /** The mini-map's shared slice (bw-uczr.3), for the Map mode's own elkjs layout. */
@@ -98,7 +102,10 @@ export function FocusPane({
   minimap: MinimapView;
   minimapMode: MinimapMode;
   onMinimapModeChange: (mode: MinimapMode) => void;
+  /** The trace panel's own slice (bw-uczr.8), built the same way -- from the already-selected bead. */
+  trace: TraceView;
   onSelect: Select;
+  onTraceRun: (id: string) => void;
 }) {
   const centerId = view.center?.id;
   const [highlighted, setHighlighted] = useState<string | undefined>(centerId);
@@ -178,6 +185,7 @@ export function FocusPane({
         </div>
       </div>
       <MiniMap dependencies={dependencies} minimap={minimap} mode={minimapMode} onModeChange={onMinimapModeChange} onSelect={recentre} />
+      <TracePane view={trace} onRun={onTraceRun} />
     </div>
   );
 }

@@ -5,7 +5,7 @@
  * `DispatchModel.items`.
  */
 
-import { DispatchItem, DispatchModel, DispatchState } from '../dispatch/model/dispatch';
+import { DispatchItem, DispatchModel, DispatchState, EpicSummary } from '../dispatch/model/dispatch';
 import { VERB_TABLE } from './beadContext';
 
 /**
@@ -147,4 +147,46 @@ export function rootCauses(model: DispatchModel, id: string): RootCauses {
 
   walk(root.unmet, root.epicWaits, 1, new Set([id]));
   return out;
+}
+
+/** `RootCauses`' groups, in the order the trace panel lists them (matching this module's own declaration order). */
+export const WHOSE_MOVE_GROUPS: ReadonlyArray<keyof Omit<RootCauses, 'cycles'>> = ['you', 'nobody', 'notReady', 'system', 'outside'];
+
+/** Every root cause across every whose-move group, in `WHOSE_MOVE_GROUPS` order (never `cycles`, which is not a cause to act on). */
+export function flattenCauses(causes: RootCauses): RootCause[] {
+  return WHOSE_MOVE_GROUPS.flatMap((g) => causes[g]);
+}
+
+/** The lowest-hop root cause that has a verb to run, ties broken by `WHOSE_MOVE_GROUPS` order then walk order; unset when no cause has one (every group is `system`/`outside`, or there are no causes at all). */
+function fastestCause(causes: RootCauses): RootCause | undefined {
+  const actionable = flattenCauses(causes).filter((c) => c.verb !== undefined);
+  return actionable.length === 0 ? undefined : actionable.reduce((best, c) => (c.hops < best.hops ? c : best));
+}
+
+export interface TraceView {
+  /** Unset when `centerId` names no open bead the model carries. */
+  center?: { id: string; title: string; steps: number; unblockCount: number };
+  /** `center`'s root causes, grouped by whose move (`rootCauses`). Every group empty with no centre. */
+  causes: RootCauses;
+  /** The whole epics `center` directly waits on (`DispatchItem.epicWaits`), with titles. Empty with no centre or none. */
+  epicWaits: { id: string; title: string }[];
+  /** The fastest root cause to act on ({@link fastestCause}); unset with no centre, no causes, or no actionable one. */
+  fastest?: RootCause;
+}
+
+/** `rootCauses(model, centerId)` plus the summary a trace panel needs beside it: the bead's own step count and unlock
+ * count, the whole epics it directly waits on, and which root cause is fastest to act on. Pure, like `rootCauses`. */
+export function buildTraceView(model: DispatchModel, centerId: string | undefined): TraceView {
+  const item = centerId !== undefined ? model.items.find((i) => i.id === centerId) : undefined;
+  if (!item) {
+    return { causes: EMPTY, epicWaits: [] };
+  }
+  const epics = new Map(model.epics.map((e): [string, EpicSummary] => [e.id, e]));
+  const causes = rootCauses(model, item.id);
+  return {
+    center: { id: item.id, title: item.title, steps: item.steps, unblockCount: item.unblockCount },
+    causes,
+    epicWaits: item.epicWaits.map((epicId) => ({ id: epicId, title: epics.get(epicId)?.title ?? epicId })),
+    fastest: fastestCause(causes),
+  };
 }
