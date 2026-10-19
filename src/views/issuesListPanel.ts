@@ -2,7 +2,7 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { Issue } from '../backend/types';
 import { StateOf, renderIssuesList } from './issuesListHtml';
-import { messageFor } from './issuesTree';
+import { messageFor } from './backendMessages';
 
 export const ISSUES_LIST_VIEW_TYPE = 'beadweaver.issuesList';
 

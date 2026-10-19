@@ -2,7 +2,13 @@ import { Issue } from '../backend/types';
 import { claudeSessionOf, isActiveStatus, relativeAge, rowVisible } from './issuesListModel';
 import { contextAttr } from './beadContext';
 import { esc, ZOOM_SOURCE } from './html';
-import { statusRank } from './issuesTree';
+
+/** bd's built-in statuses (`bd statuses`), in the order a person scans them. Others follow alphabetically. */
+const STATUS_ORDER = ['in_progress', 'open', 'blocked', 'hooked', 'deferred', 'pinned', 'closed'];
+
+function statusRank(status: string): number {
+  return STATUS_ORDER.includes(status) ? STATUS_ORDER.indexOf(status) : STATUS_ORDER.length;
+}
 
 export type ListState = { kind: 'issues'; issues: Issue[] } | { kind: 'message'; text: string };
 

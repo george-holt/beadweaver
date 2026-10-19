@@ -1,22 +1,34 @@
 import * as vscode from 'vscode';
 import { ACTIVE_BEADS_NODE_LABEL, ACTIVE_BEADS_NODE_ORDER, ActiveBeadsNode, activeBeadsGroupsOf } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes } from './dispatchTreeModel';
-import { messageFor } from './issuesTree';
+import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes, noEpicBeadNodes } from './dispatchTreeModel';
+import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode } from './needsYouModel';
 
 export const EPICS_VIEW_ID = 'beadweaver.epics';
 
-type EpicsTreeNode = EpicBand | EpicNode | BeadNode | { message: string };
+/** The "All Issues" tree's container for every open non-epic bead with no parent epic (bw-nzzt.3 AC2), a
+ * sibling of the priority bands, last. Omitted entirely when there is no such bead. */
+export interface NoEpicNode {
+  kind: 'noEpic';
+  id: string;
+  label: string;
+  children: BeadNode[];
+}
+
+type EpicsTreeNode = EpicBand | EpicNode | NoEpicNode | BeadNode | { message: string };
 
 const isBand = (n: EpicsTreeNode): n is EpicBand => 'epics' in n;
 const isEpic = (n: EpicsTreeNode): n is EpicNode => 'contextValue' in n && n.contextValue === 'epic';
+const isNoEpic = (n: EpicsTreeNode): n is NoEpicNode => 'kind' in n && n.kind === 'noEpic';
 
 /**
- * The Epics tree (docs/design/dispatch-views.md Q2, Q11): priority bands P0..P4, each holding its epics in
- * epic order, each epic expanding to its open beads. Reads only the shared `DispatchStore`, so a priority
- * change or a rank-mode change reaches it as the same store event the Active Beads pane follows.
+ * The All Issues tree (`beadweaver.epics`, renamed from Epics: docs/design/dispatch-views.md Q2, Q11,
+ * bw-nzzt.3): priority bands P0..P4, each holding its epics in epic order, each epic expanding to its open
+ * beads, then a "No epic" node holding every open non-epic bead with no parent epic. Reads only the shared
+ * `DispatchStore`, so a priority change or a rank-mode change reaches it as the same store event the Active
+ * Beads pane follows.
  */
 export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
@@ -46,6 +58,14 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       item.iconPath = new vscode.ThemeIcon(this.store.focusEpicId === node.id ? 'target' : 'layers');
       return item;
     }
+    if (isNoEpic(node)) {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Collapsed);
+      item.id = node.id;
+      item.description = `${node.children.length} bead${node.children.length === 1 ? '' : 's'}`;
+      item.contextValue = 'noEpic';
+      item.iconPath = new vscode.ThemeIcon('question');
+      return item;
+    }
     if (!('id' in node)) {
       return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
     }
@@ -68,10 +88,15 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     if (!node) {
       const bands = epicBands(model);
       this.bands = bands;
-      return bands.length > 0 ? bands : [{ message: 'No open epics.' }];
+      const noEpic = noEpicBeadNodes(model);
+      const top: EpicsTreeNode[] = noEpic.length > 0 ? [...bands, { kind: 'noEpic', id: 'noEpic', label: 'No epic', children: noEpic }] : bands;
+      return top.length > 0 ? top : [{ message: 'No open epics.' }];
     }
     if (isBand(node)) {
       return node.epics;
+    }
+    if (isNoEpic(node)) {
+      return node.children;
     }
     return isEpic(node) ? epicBeadNodes(model, node.id) : [];
   }

@@ -4,7 +4,7 @@ import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { DispatchView, HostMessage, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
-import { messageFor } from './issuesTree';
+import { messageFor } from './backendMessages';
 
 export const PLANNER_VIEW_TYPE = 'beadweaver.planner';
 

@@ -2,9 +2,7 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { BackendError, Issue, IssueBackend } from '../../../backend/types';
 import { BeadPanel, BeadPanelActionsDeps, BEAD_PANEL_VIEW_TYPE } from '../../../views/beadPanel';
-import { SnapshotSource } from '../../../dispatch/snapshot';
 import { IssueActionsBackend } from '../../../views/issueActions';
-import { IssuesTreeProvider } from '../../../views/issuesTree';
 import { settledAt } from '../waitFor';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -258,13 +256,5 @@ suite('BeadPanel save/delete/create messages (bw-yzwf.11)', () => {
     ev.fire();
     await sleep(60);
     assert.strictEqual(p.panel.webview.html, htmlBefore, 'the create form was not re-rendered out from under the user');
-  });
-});
-
-suite('issue tree click', () => {
-  test('an issue item has no default click command; opening is explicit (context menu / inspector)', () => {
-    const p = new IssuesTreeProvider(new SnapshotSource(() => undefined));
-    const item = p.getTreeItem({ kind: 'issue', issue: issue('bw-3') });
-    assert.strictEqual(item.command, undefined);
   });
 });

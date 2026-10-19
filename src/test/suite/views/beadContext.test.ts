@@ -277,15 +277,15 @@ suite('package.json: Copy Bead ID in the tree views', () => {
       ['beadweaver.epics', 'epic'],
       ['beadweaver.epics', 'bead'],
       ['beadweaver.epics', 'queue.bead'],
-      ['beadweaver.issues', 'issue'],
+      ['beadweaver.epics', 'bead.deferred'],
     ]) {
       assert.ok(offeredOn(view, item), `${view} ${item}`);
     }
   });
 
-  test('group rows (epic bands, status groups) do not', () => {
+  test('group rows (epic bands, No epic, status groups) do not', () => {
     assert.ok(!offeredOn('beadweaver.epics', 'epicBand'));
-    assert.ok(!offeredOn('beadweaver.issues', 'statusGroup'));
+    assert.ok(!offeredOn('beadweaver.epics', 'noEpic'));
     assert.ok(!offeredOn('beadweaver.activeBeads', 'statusGroup'), 'a lifecycle or first-move group header (bw-nzzt.2)');
   });
 });

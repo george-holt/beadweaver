@@ -41,7 +41,7 @@ suite('Views tree entry points', () => {
     const viewIds = manifest.contributes.views.beadweaver.map((v) => v.id);
     const menu = manifest.contributes.menus['view/title'];
     const problems: string[] = [];
-    assert.ok(viewIds.length >= 5);
+    assert.ok(viewIds.length >= 4);
     // One entry with a regex `when` covers all views, today and for views added later.
     const wildcard = (command: string) =>
       menu.some((m) => m.command === command && /^view =~ \/\^beadweaver\\.\/$/.test(m.when) && !m.group.startsWith('navigation'));

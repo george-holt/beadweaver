@@ -4,7 +4,7 @@ import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { StripHostMessage, buildStripView } from './dispatchStripModel';
 import { esc } from './html';
-import { messageFor } from './issuesTree';
+import { messageFor } from './backendMessages';
 
 export const DISPATCH_STRIP_VIEW_ID = 'beadweaver.dispatchStrip';
 

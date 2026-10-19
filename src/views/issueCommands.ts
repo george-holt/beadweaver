@@ -11,7 +11,7 @@
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
 import { IssueActions } from './issueActions';
-import { messageFor } from './issuesTree';
+import { messageFor } from './backendMessages';
 
 /** A command's issue argument: a tree node (`{issue: {id}}`), a bare id, or nothing (palette), in which case a QuickPick asks. */
 export type IssueArg = string | { id: string } | { issue: { id: string } } | undefined;

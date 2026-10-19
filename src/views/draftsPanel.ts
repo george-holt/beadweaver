@@ -5,7 +5,7 @@ import { approveDraft } from './draftsApprove';
 import { renderDrafts } from './draftsHtml';
 import { DraftItem, buildDrafts } from './draftsModel';
 import { esc } from './html';
-import { messageFor } from './issuesTree';
+import { messageFor } from './backendMessages';
 
 export const DRAFTS_VIEW_TYPE = 'beadweaver.drafts';
 

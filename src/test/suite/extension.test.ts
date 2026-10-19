@@ -23,9 +23,9 @@ suite('Beadweaver extension', () => {
     assert.ok(!commands.includes('beadweaver.openGraph'), 'the Graph tab is retired: the graph lives in the Dispatch panel');
   });
 
-  test('contributes the Views tree, the Dispatch strip, Active Beads and Epics trees ahead of Issues, and no Queue tab command', () => {
+  test('contributes the Views tree, the Dispatch strip, Active Beads and All Issues trees, and no Queue tab command', () => {
     const contributes = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes;
-    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.views', 'beadweaver.dispatchStrip', 'beadweaver.activeBeads', 'beadweaver.epics', 'beadweaver.issues']);
+    assert.deepStrictEqual(contributes.views.beadweaver.map((v: { id: string }) => v.id), ['beadweaver.views', 'beadweaver.dispatchStrip', 'beadweaver.activeBeads', 'beadweaver.epics']);
     assert.strictEqual(contributes.views.beadweaver.find((v: { id: string }) => v.id === 'beadweaver.activeBeads').name, 'Active Beads');
     assert.ok(!contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openQueue'));
   });
@@ -72,11 +72,13 @@ suite('Beadweaver extension', () => {
     assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('maxSessions'), 30);
   });
 
-  test('contributes an Issues view in its own activity-bar container', () => {
+  test('contributes an All Issues view, titled "All Issues" under its old beadweaver.epics id, in its own activity-bar container', () => {
     const contributes = vscode.extensions.getExtension('george-holt.beadweaver')?.packageJSON.contributes;
     const container = contributes.viewsContainers.activitybar.find((c: { id: string }) => c.id === 'beadweaver');
     assert.ok(container, 'activity-bar container');
-    assert.ok(contributes.views.beadweaver.some((v: { id: string }) => v.id === 'beadweaver.issues'));
+    const view = contributes.views.beadweaver.find((v: { id: string }) => v.id === 'beadweaver.epics');
+    assert.ok(view, 'beadweaver.epics view is contributed');
+    assert.strictEqual(view.name, 'All Issues');
   });
 
   test('beadweaver.lite.stallMinutes is a setting that defaults to 30', () => {

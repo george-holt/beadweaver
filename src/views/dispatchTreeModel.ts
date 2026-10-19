@@ -238,26 +238,42 @@ ${e.capstone}` : ''}`,
   };
 }
 
+/** One bead as a row under an epic, or under "No epic" (`noEpicBeadNodes`): lighter than `beadNode` (no session
+ * badge detail beyond the word), since neither place is the Sessions tree. `queue.bead` marks an eligible bead
+ * (so Sling works from here, same as the Queue tree); `bead.deferred` marks a deferred one, so Undefer Issue…
+ * can find it (bw-nzzt.3 AC3) now that the Issues tree -- the only other place that distinguished it -- is gone. */
+function issueBeadNode(i: DispatchItem): BeadNode {
+  const p = STATE_PRESENTATION[i.state];
+  return {
+    id: i.id,
+    label: `${i.id} ${i.title}`,
+    description: `${p.word} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
+    tooltip: tooltip(i),
+    contextValue: i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : 'bead',
+    icon: p.icon,
+    color: p.color,
+  };
+}
+
+/** `mine`, the eligible ones first in queue order, then the rest by priority and id -- the order an epic's own
+ * bead list, and the "No epic" node's list, both show their beads in. */
+function byQueueThenPriority(mine: DispatchItem[], queue: readonly string[]): DispatchItem[] {
+  const queueAt = new Map(queue.map((id, n) => [id, n]));
+  const ready = mine.filter((i) => queueAt.has(i.id)).sort((a, b) => queueAt.get(a.id)! - queueAt.get(b.id)!);
+  const rest = mine.filter((i) => !queueAt.has(i.id)).sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...ready, ...rest];
+}
+
 /** The open beads of one epic: the eligible ones first in queue order, then the rest by priority and id. */
 export function epicBeadNodes(model: DispatchModel, epicId: string): BeadNode[] {
-  const mine = model.items.filter((i) => i.epicId === epicId);
-  const queueAt = new Map(model.queue.map((id, n) => [id, n]));
-  const ready = mine.filter((i) => queueAt.has(i.id)).sort((a, b) => queueAt.get(a.id)! - queueAt.get(b.id)!);
-  const rest = mine
-    .filter((i) => !queueAt.has(i.id))
-    .sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return [...ready, ...rest].map((i): BeadNode => {
-    const p = STATE_PRESENTATION[i.state];
-    return {
-      id: i.id,
-      label: `${i.id} ${i.title}`,
-      description: `${p.word} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
-      tooltip: tooltip(i),
-      contextValue: i.state === 'ready' ? 'queue.bead' : 'bead',
-      icon: p.icon,
-      color: p.color,
-    };
-  });
+  return byQueueThenPriority(model.items.filter((i) => i.epicId === epicId), model.queue).map(issueBeadNode);
+}
+
+/** Every open non-epic bead with no parent epic (bw-nzzt.3 AC2): the "No epic" node's children, in the same
+ * queue-then-priority order as an epic's own bead list. `model.items` already excludes epics by construction
+ * (`WORK_TYPES`), so filtering on a missing `epicId` is the whole test. */
+export function noEpicBeadNodes(model: DispatchModel): BeadNode[] {
+  return byQueueThenPriority(model.items.filter((i) => i.epicId === undefined), model.queue).map(issueBeadNode);
 }
 
 function tooltip(i: DispatchItem): string {

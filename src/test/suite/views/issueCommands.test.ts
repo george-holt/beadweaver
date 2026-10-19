@@ -58,11 +58,18 @@ suite('issue menus', () => {
     assert.ok(command, 'beadweaver.deleteIssue is in contributes.commands');
   });
 
-  test('Delete Bead... is offered on Issues tree items', () => {
+  test('Delete Bead... is offered on All Issues tree items (beads, epics included)', () => {
     const itemMenu = manifest.contributes.menus['view/item/context'];
     const entry = itemMenu.find((m) => m.command === 'beadweaver.deleteIssue');
     assert.ok(entry, 'beadweaver.deleteIssue is in view/item/context');
-    assert.strictEqual(entry!.when, 'view == beadweaver.issues && viewItem =~ /^issue\\./');
+    assert.ok(entry!.when.includes('beadweaver.epics'), entry!.when);
+    const match = entry!.when.match(/viewItem\s*=~\s*\/(.*)\//);
+    assert.ok(match, `expected a viewItem =~ /.../ regex clause: ${entry!.when}`);
+    const pattern = new RegExp(match![1]);
+    for (const row of ['bead', 'queue.bead', 'bead.deferred', 'epic']) {
+      assert.ok(pattern.test(row), `must match ${row}`);
+    }
+    assert.ok(!pattern.test('epicBand') && !pattern.test('noEpic'), 'group rows are excluded');
   });
 
   test('Delete Bead... is not excluded from the command palette', () => {
@@ -82,29 +89,19 @@ suite('issue menus', () => {
     const itemMenu = manifest.contributes.menus['view/item/context'];
     const entry = itemMenu.find((m) => m.command === 'beadweaver.newChildBead');
     assert.ok(entry, 'beadweaver.newChildBead is in view/item/context');
-    assert.ok(entry!.when.includes('beadweaver.issues'), entry!.when);
-    // Extract the `viewItem =~ /PATTERN/` regex and check it against the contextValue strings
-    // issuesTree.ts actually produces (`issue.<status>` plain, `issue.<status>.epic` for epics).
-    const match = entry!.when.match(/viewItem\s*=~\s*\/(.*)\//);
-    assert.ok(match, `expected a viewItem =~ /.../ regex clause: ${entry!.when}`);
-    const pattern = new RegExp(match![1]);
-    for (const status of ['open', 'closed', 'deferred']) {
-      assert.ok(!pattern.test(`issue.${status}`), `must not match a plain issue.${status} row`);
-      assert.ok(pattern.test(`issue.${status}.epic`), `must match an epic's issue.${status}.epic row`);
-    }
+    assert.strictEqual(entry!.when, 'view == beadweaver.epics && viewItem == epic');
   });
 
-  test('Close Issue and Undefer Issue still match an epic row (the `.epic` contextValue suffix does not hide them)', () => {
+  test('Close Issue is on a plain or eligible bead row, not a deferred or epic one; Undefer Issue is the other way round', () => {
     const itemMenu = manifest.contributes.menus['view/item/context'];
     const close = itemMenu.find((m) => m.command === 'beadweaver.closeIssue');
     const undefer = itemMenu.find((m) => m.command === 'beadweaver.undeferIssue');
     assert.ok(close && undefer, 'both entries exist');
+    assert.ok(close!.when.includes('beadweaver.epics') && undefer!.when.includes('beadweaver.epics'));
     const closePattern = new RegExp(close!.when.match(/viewItem\s*=~\s*\/(.*)\//)![1]);
-    const undeferPattern = new RegExp(undefer!.when.match(/viewItem\s*=~\s*\/(.*)\//)![1]);
-    assert.ok(closePattern.test('issue.open') && closePattern.test('issue.open.epic'));
-    assert.ok(!closePattern.test('issue.closed') && !closePattern.test('issue.deferred'));
-    assert.ok(undeferPattern.test('issue.deferred') && undeferPattern.test('issue.deferred.epic'));
-    assert.ok(!undeferPattern.test('issue.open') && !undeferPattern.test('issue.closed'));
+    assert.ok(closePattern.test('bead') && closePattern.test('queue.bead'));
+    assert.ok(!closePattern.test('bead.deferred') && !closePattern.test('epic'));
+    assert.strictEqual(undefer!.when, 'view == beadweaver.epics && viewItem == bead.deferred');
   });
 
   test('Edit Bead… (bw-yzwf.9/.11) is a contributed command, reachable from the palette', () => {
@@ -114,14 +111,17 @@ suite('issue menus', () => {
     assert.strictEqual(excluded, undefined, 'beadweaver.editBead must be reachable from the palette');
   });
 
-  test('Edit Bead… is offered on Issues, Active Beads and Epics bead items, not on their group rows', () => {
+  test('Edit Bead… is offered on Active Beads and All Issues bead items, not on their group rows', () => {
     const itemMenu = manifest.contributes.menus['view/item/context'];
     const entry = itemMenu.find((m) => m.command === 'beadweaver.editBead');
     assert.ok(entry, 'beadweaver.editBead is in view/item/context');
-    for (const view of ['beadweaver.issues', 'beadweaver.activeBeads', 'beadweaver.epics']) {
+    for (const view of ['beadweaver.activeBeads', 'beadweaver.epics']) {
       assert.ok(entry!.when.includes(view), `${entry!.when} does not mention ${view}`);
     }
-    assert.ok(entry!.when.includes('viewItem != epicBand') && entry!.when.includes('viewItem != statusGroup'), 'group rows (epicBand, statusGroup) are excluded');
+    assert.ok(
+      entry!.when.includes('viewItem != epicBand') && entry!.when.includes('viewItem != noEpic') && entry!.when.includes('viewItem != statusGroup'),
+      'group rows (epicBand, noEpic, statusGroup) are excluded',
+    );
   });
 
   test('Edit Bead… is offered on Issues list rows, the Dispatch panel and every other Beadweaver webview (webview/context)', () => {

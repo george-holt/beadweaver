@@ -264,7 +264,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 
 | built | handoff counterpart | proposal |
 |---|---|---|
-| Issues tree (sidebar) | — (generic bd UI) | keep, collapsed, last in the container |
+| Issues tree (sidebar) | — (generic bd UI) | **retired** (bw-nzzt.3: merged into the Epics tree, renamed All Issues, under a "No epic" node; its title-bar and row verbs moved there too) |
 | Issues list (tab) | — | keep (bd-ui, not dispatch) |
 | Queue panel (tab) | Queue tree + slot-planner candidate table | **retired** (bw-bhmc.4: the Queue tree shipped) |
 | Graph panel (tab): all open beads, layered; conflicts between *any* two open beads | per-epic skill tree; conflicts only against *held* beads | **retired** (bw-bhmc.8: the bead graph shipped). Keep the "two ready beads overlap" hint as a slot-planner status ("shares a file with X") |
@@ -801,8 +801,8 @@ or the bead panel's header opens VS Code's native menu in the rev-4 README's gro
 5. **Edit Bead…** (bw-yzwf.9): the field-action hub (see "Read and reach", [bd-ui.md](bd-ui.md)), offered on every
    bead regardless of state.
 
-Edit Bead… is also reached on the Issues, Needs You, Sessions, Queue and Epics tree rows (`view/item/context`, the
-same `when` as Copy Bead ID, excluding `epicBand`/`statusGroup` group rows) and as an `editor/title` button on the
+Edit Bead… is also reached on the Needs You, Sessions, Queue and Epics (All Issues) tree rows (`view/item/context`, the
+same `when` as Copy Bead ID, excluding `epicBand`/`noEpic`/`statusGroup` group rows) and as an `editor/title` button on the
 bead panel's own tab. The bead panel's four long-text sections (Description, Acceptance criteria, Design, Notes)
 carry their own, narrower right-click menu -- `webviewSection: 'beadField'` plus the section's `field`, offering
 only that field's own `Edit <field>…` (`fieldContextAttr` in `beadContext.ts`) -- not part of `BEAD_MENU`, which is
@@ -823,8 +823,9 @@ Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics t
 Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu, now including
 **Sling Epic** on the epic list, epic map and graph lane header rows and the bead panel header for an epic (bw-acng;
 not on graph cards, ledger rows or a task/bug bead panel, which never carry `beadEpic`). The sidebar
-trees (Needs you, Queue, Sessions, Epics, Issues) offer Open Bead and Copy Bead ID on every bead row, an epic included
-(`view/item/context`, groups `1_open` and `9_copy`); epic bands and Issues status groups are not beads and do not. Between
+trees (Needs you, Queue, Sessions, Epics) offer Open Bead and Copy Bead ID on every bead row, an epic included
+(`view/item/context`, groups `1_open` and `9_copy`); epic bands, the Epics tree's "No epic" node and status groups
+are not beads and do not. Between
 them the right-click menu repeats the row's inline actions by `viewItem` (Sling on queue beads; Attach, Relaunch, Hand Back
 on Sessions and Needs you; Open Diff on a Needs-you merge row; Answer on a question) -- inline icons alone never
 appear in the right-click menu.
@@ -1072,6 +1073,16 @@ the commands (Sling Next, Sling Bead…, Attach, Relaunch, Hand Back, Show Bead�
 **Built (bw-bhmc.6):** the Epics tree (priority bands, epics in epic order, each expanding to its open beads),
 Set Epic Priority…, Focus Epic… and Toggle Ranking Mode
 ([decision](../decisions/archive/product.md#epics-tree-bands-the-description-symbols-focus-and-the-rank-toggle-2026-10-06-bw-bhmc6)).
+**Built (bw-nzzt.3):** the Epics tree is retitled **All Issues** (its view id stays `beadweaver.epics`, so a
+user's layout -- size, position, collapsed state -- survives the rename), and gains a "No epic" node, last among
+the priority bands, holding every open non-epic bead with no parent epic (`noEpicBeadNodes`,
+[dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts); omitted when empty). The standalone Issues tree
+(`beadweaver.issues`, `issuesTree.ts`) is removed: its title-bar verbs (Create, Open Issues List, Refresh) and
+row verbs (Close, Undefer, New Child, Delete) move onto All Issues, keyed off the plain `bead`/`queue.bead`/
+`bead.deferred`/`epic` `contextValue`s the Epics tree already used, rather than the old `issue.<status>(.epic)?`
+scheme. `messageFor` (backend-error-to-human-message) moves to its own module,
+[backendMessages.ts](../../src/views/backendMessages.ts), since every surface that showed it (not only the old
+Issues tree) still needs it.
 **Built (bw-bhmc.5):** the Needs-you tree (`needsYouModel.ts`, `NeedsYouTreeProvider`), the badge on it, the status bar
 item and notifications (`dispatchStatus.ts`), `Answer Question…` (an InputBox then; an editor tab since bw-wubr → `answerQuestion`) and
 `beadweaver.notifications.notifyOn`. The tree shows exactly `model.needsYou` plus a no-criteria summary; *stalled*

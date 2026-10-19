@@ -13,7 +13,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 |---|---|---|
 | Extension skeleton: TypeScript, build, tests, F5 debugging, CI *(built)* | `bw-1vx.1` | — |
 | `bd` CLI adapter behind the backend interface ([architecture](architecture.md)) *(built)* | `bw-1vx.2` | 1vx.1 (and `bw-7hi` findings for the interface) |
-| Issues tree view in the sidebar *(built)* | `bw-1vx.3` | 1vx.2 |
+| Issues tree view in the sidebar *(superseded by bw-nzzt.3: merged into the Epics tree, renamed All Issues, under a "No epic" node; the standalone Issues view is removed)* | `bw-1vx.3` | 1vx.2 |
 | Issues list in an editor tab *(built)* | `bw-1vx.8` | 1vx.3 |
 | List: status dot, age, search, Active/status filter, agent badge *(built)* | `bw-1vx.9` | 1vx.8 |
 | List: user-defined groups | `bw-1vx.10` | 1vx.9 |

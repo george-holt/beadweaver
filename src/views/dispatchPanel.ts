@@ -4,7 +4,7 @@ import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { ActionKind, DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
-import { messageFor } from './issuesTree';
+import { messageFor } from './backendMessages';
 import { flattenCauses } from './rootCause';
 
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';

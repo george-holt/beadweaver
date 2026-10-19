@@ -6,7 +6,7 @@ import { BeadFormMode } from './beadForm';
 import { BeadFormFields, fieldsOf, planBeadSave, PlannedWrite } from './beadFormModel';
 import { IssueActions, IssueActionsBackend, IssueActionsUi, WriteResult } from './issueActions';
 import type { StateOf } from './issuesListHtml';
-import { messageFor } from './issuesTree';
+import { messageFor } from './backendMessages';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
 

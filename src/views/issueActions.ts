@@ -6,7 +6,7 @@
 
 import { CreateIssueInput, Issue, IssueBackend, TextField } from '../backend/types';
 import { LABEL_DRAFT, isDispatchLabel } from '../dispatch/conventions';
-import { messageFor } from './issuesTree';
+import { messageFor } from './backendMessages';
 import { claudeSessionOf } from './issuesListModel';
 
 export type IssueActionsBackend = Pick<

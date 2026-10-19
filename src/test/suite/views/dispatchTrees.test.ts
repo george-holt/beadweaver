@@ -50,6 +50,30 @@ suite('dispatch trees: no default open-bead click (bw-cuzr)', () => {
   });
 });
 
+suite('All Issues tree: a "No epic" node for standalone beads (bw-nzzt.3 AC2)', () => {
+  test('is last among the top-level nodes, holds every open non-epic bead with no parent epic, and no others', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = epicsTree(store);
+    const top = tree.getChildren();
+    const noEpic = top[top.length - 1] as { kind: string; label: string; children: Array<{ id: string }> };
+    assert.strictEqual(noEpic.kind, 'noEpic');
+    assert.strictEqual(noEpic.label, 'No epic');
+    const item = tree.getTreeItem(noEpic as never);
+    assert.strictEqual(item.contextValue, 'noEpic');
+    const standalone = store.model!.items.filter((i) => i.epicId === undefined);
+    assert.deepStrictEqual([...noEpic.children.map((c) => c.id)].sort(), standalone.map((i) => i.id).sort());
+    const seenElsewhere = top
+      .slice(0, -1)
+      .flatMap((band) => tree.getChildren(band as never))
+      .flatMap((epic) => tree.getChildren(epic as never))
+      .map((n) => (n as { id: string }).id);
+    for (const id of standalone.map((i) => i.id)) {
+      assert.ok(!seenElsewhere.includes(id), `${id} must not also appear under an epic band`);
+    }
+  });
+});
+
 suite('dispatch trees: a shown session keeps the row’s identity (bw-mzcx)', () => {
   test('an Active Beads row gains .shown in its contextValue but keeps its tree item id, so selection survives the flip', async () => {
     const issues = syntheticIssues().map((i) => ({ ...i, metadata: { ...i.metadata, dispatch_session: `s-${i.id}` } }));

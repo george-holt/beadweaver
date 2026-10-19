@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
-import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, epicBeadNodes, epicBands, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
+import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, epicBeadNodes, epicBands, noEpicBeadNodes, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -357,6 +357,44 @@ suite('epicBeadNodes', () => {
 
   test('an unknown epic has no beads', () => {
     assert.deepStrictEqual(epicBeadNodes(model(), 'bw-nope'), []);
+  });
+});
+
+suite('noEpicBeadNodes (bw-nzzt.3 AC2): every open non-epic bead with no parent epic, exactly once', () => {
+  test('lists exactly the open beads with no epicId, each appearing once, the eligible ones first in queue order', () => {
+    const m = model();
+    const nodes = noEpicBeadNodes(m);
+    const ids = nodes.map((n) => n.id);
+    assert.strictEqual(new Set(ids).size, ids.length, 'no duplicates');
+    const standalone = m.items.filter((i) => i.epicId === undefined);
+    assert.deepStrictEqual([...ids].sort(), standalone.map((i) => i.id).sort());
+    assert.ok(ids.length > 0, 'the fixture has at least one standalone bead');
+    const ready = m.queue.filter((id) => ids.includes(id));
+    assert.deepStrictEqual(ids.slice(0, ready.length), ready);
+  });
+
+  test('a bead under "No epic" is a bead node like any other (label, state, contextValue)', () => {
+    const m = model();
+    const node = noEpicBeadNodes(m).find((n) => n.id === 'bw-def')!;
+    assert.ok(node, 'bw-def (deferred, no parent) is in the fixture');
+    assert.strictEqual(node.label, 'bw-def ' + m.items.find((i) => i.id === 'bw-def')!.title);
+    assert.strictEqual(node.contextValue, 'bead.deferred');
+  });
+
+  test('every epic\'s own beads are excluded', () => {
+    const m = model();
+    const ids = noEpicBeadNodes(m).map((n) => n.id);
+    for (const epic of m.epics) {
+      for (const i of m.items.filter((x) => x.epicId === epic.id)) {
+        assert.ok(!ids.includes(i.id), `${i.id} belongs to ${epic.id}, must not appear under No epic`);
+      }
+    }
+  });
+
+  test('no standalone beads gives no nodes', () => {
+    const issues = syntheticIssues().filter((i) => !['bw-def', 'bw-n1', 'bw-c1', 'bw-c2'].includes(i.id));
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.deepStrictEqual(noEpicBeadNodes(m), []);
   });
 });
 

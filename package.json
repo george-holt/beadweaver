@@ -48,12 +48,7 @@
         },
         {
           "id": "beadweaver.epics",
-          "name": "Epics"
-        },
-        {
-          "id": "beadweaver.issues",
-          "name": "Issues",
-          "visibility": "collapsed"
+          "name": "All Issues"
         }
       ]
     },
@@ -664,18 +659,18 @@
         },
         {
           "command": "beadweaver.createIssue",
-          "when": "view == beadweaver.issues",
-          "group": "navigation@1"
+          "when": "view == beadweaver.epics",
+          "group": "navigation@3"
         },
         {
           "command": "beadweaver.openIssuesList",
-          "when": "view == beadweaver.issues",
-          "group": "navigation@2"
+          "when": "view == beadweaver.epics",
+          "group": "navigation@4"
         },
         {
           "command": "beadweaver.refreshIssues",
-          "when": "view == beadweaver.issues",
-          "group": "navigation@3"
+          "when": "view == beadweaver.epics",
+          "group": "navigation@5"
         },
         {
           "command": "beadweaver.openDispatch",
@@ -853,7 +848,7 @@
         },
         {
           "command": "beadweaver.openBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics || view == beadweaver.issues) && viewItem != epicBand && viewItem != statusGroup",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem != epicBand && viewItem != noEpic && viewItem != statusGroup",
           "group": "1_open@1"
         },
         {
@@ -888,32 +883,32 @@
         },
         {
           "command": "beadweaver.copyBeadId",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics || view == beadweaver.issues) && viewItem != epicBand && viewItem != statusGroup",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem != epicBand && viewItem != noEpic && viewItem != statusGroup",
           "group": "9_copy@1"
         },
         {
           "command": "beadweaver.editBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics || view == beadweaver.issues) && viewItem != epicBand && viewItem != statusGroup",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem != epicBand && viewItem != noEpic && viewItem != statusGroup",
           "group": "9_edit@1"
         },
         {
           "command": "beadweaver.closeIssue",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\.open(\\.epic)?$/",
+          "when": "view == beadweaver.epics && viewItem =~ /^(bead|queue\\.bead)$/",
           "group": "2_act@5"
         },
         {
           "command": "beadweaver.undeferIssue",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\.deferred(\\.epic)?$/",
+          "when": "view == beadweaver.epics && viewItem == bead.deferred",
           "group": "2_act@5"
         },
         {
           "command": "beadweaver.newChildBead",
-          "when": "view == beadweaver.issues && viewItem =~ /\\.epic$/",
+          "when": "view == beadweaver.epics && viewItem == epic",
           "group": "2_act@6"
         },
         {
           "command": "beadweaver.deleteIssue",
-          "when": "view == beadweaver.issues && viewItem =~ /^issue\\./",
+          "when": "view == beadweaver.epics && viewItem =~ /^(bead|queue\\.bead|bead\\.deferred|epic)$/",
           "group": "3_danger@1"
         },
         {

@@ -59,7 +59,6 @@ import { BeadPanel } from './views/beadPanel';
 import { bindSessionShown } from './views/beadContext';
 import { DraftsPanel } from './views/draftsPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
-import { IssuesTreeProvider } from './views/issuesTree';
 import { DispatchPanel } from './views/dispatchPanel';
 import { PlannerPanel } from './views/plannerPanel';
 import { PlanningPanel } from './views/planningPanel';
@@ -155,7 +154,6 @@ function reconcileGraceMs(): number {
 
 /** What the host-level tests can reach: the real provider, wired to the real watcher and bd. */
 export interface BeadweaverApi {
-  issuesProvider: IssuesTreeProvider;
   snapshot: SnapshotSource;
   openIssuesList(): IssuesListPanel;
   openBead(id: string): BeadPanel;
@@ -218,7 +216,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // One shared read of the bead store; every view and the stall monitor pull from it (bw-bhmc.1).
   const source = new SnapshotSource(getSnapshotReader);
   const getBackend = () => snapshotBackend(source, getRealBackend());
-  const provider = new IssuesTreeProvider(source);
   // The dispatch state of a bead as the cockpit last derived it, for the webview context menus; an index per model, not a scan per row.
   let indexed: { model: unknown; states: Map<string, string> };
   const stateOf = (id: string): string | undefined => {
@@ -1142,7 +1139,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     activeBeadsProvider,
     activeBeadsView,
     source,
-    provider,
     source.onDidChange(() => void checkMerges()),
     { dispose: () => stallMonitor.stop() },
     { dispose: () => mergeWatch.stopPoll() },
@@ -1152,7 +1148,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     viewsView,
     epicsView,
     activeBeadsView.onDidChangeSelection((e) => store.select(selectedId(e.selection[0]))),
-    vscode.window.createTreeView('beadweaver.issues', { treeDataProvider: provider }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('beadweaver')) {
         void store.refresh();
@@ -1253,7 +1248,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void source.invalidate();
       void vscode.window.showInformationMessage('Snapshot reads enabled (export.auto on, 1 s interval); .beads/config.yaml changed.');
     }),
-    vscode.commands.registerCommand('beadweaver.refreshIssues', () => provider.refresh()),
+    vscode.commands.registerCommand('beadweaver.refreshIssues', () => void source.refresh()),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
@@ -1273,7 +1268,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         { graph: true },
       ),
     ),
-    // The id, a webview row's context object (data-vscode-context), or a tree node (an Issues node holds it as `issue`).
+    // The id, a webview row's context object (data-vscode-context), or a tree node.
     vscode.commands.registerCommand('beadweaver.openBead', (arg?: Parameters<typeof idOf>[0]) => {
       const id = idOf(arg);
       if (id) {
@@ -1329,7 +1324,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { issuesProvider: provider, snapshot: source, openIssuesList, openBead, openDrafts, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store };
+  return { snapshot: source, openIssuesList, openBead, openDrafts, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store };
 }
 
 export function deactivate(): void {}
