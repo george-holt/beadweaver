@@ -29,13 +29,16 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'label-conflict',
 ];
 
-const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
+/** Exported for `AC6`: the agent-blocked row's own label, read by tests asserting it is not the
+ * bare word "Blocked" -- that word now names the unrelated `waiting`/"Blocked" Active Beads node
+ * (bw-nzzt.1, absorbing bw-uwrt's naming collision). */
+export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
   'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: relaunch or set it aside', icon: 'debug-disconnect', color: 'charts.yellow' },
   'runner-offline': { label: 'Runner offline', hint: 'Its backend is unreachable right now: wait for it to come back, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or relaunch, connect, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
   failed: { label: 'Failed', hint: 'Verify failed or the session failed: answer questions to resume its session, or connect', icon: 'error', color: 'errorForeground' },
-  blocked: { label: 'Blocked', hint: "The session reported it's blocked on a decision, not a crash: answer questions to resume its session with your choice, or connect", icon: 'question', color: 'charts.yellow' },
+  blocked: { label: 'Agent blocked', hint: "The session reported it's blocked on a decision, not a crash: answer questions to resume its session with your choice, or connect", icon: 'question', color: 'charts.yellow' },
   'needs-input': { label: 'Needs input', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },
   'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge, or send it back with new instructions', icon: 'git-merge', color: 'charts.purple' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
@@ -49,6 +52,39 @@ const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon>
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work. */
 export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead'];
+
+/**
+ * The Active Beads pane's Needs you sub-groups (bw-nzzt.1): by what the human does first, not by
+ * root cause -- `stalled` and `session-lost` land in the same place even though one is a live
+ * process and the other a dead one, because the first move for either is the same (go look).
+ * `awaiting-merge` has none: it leaves Needs you entirely for its own Active Beads node, Ready to
+ * merge, so this map is never consulted for it.
+ */
+export type NeedsYouFirstMove = 'answer' | 'checkOnIt' | 'tidyUp';
+
+export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | undefined> = {
+  'needs-input': 'answer',
+  blocked: 'answer',
+  stalled: 'checkOnIt',
+  'session-lost': 'checkOnIt',
+  'ended-no-handoff': 'checkOnIt',
+  failed: 'checkOnIt',
+  'runner-offline': 'checkOnIt',
+  'session-dead': 'checkOnIt',
+  'merged-unverified': 'checkOnIt',
+  'queue-stale': 'checkOnIt',
+  'label-conflict': 'tidyUp',
+  'cleanup-pending': 'tidyUp',
+  stale: 'tidyUp',
+  'gate-label': 'tidyUp',
+  'awaiting-merge': undefined,
+};
+
+export const FIRST_MOVE_LABEL: Record<NeedsYouFirstMove, string> = {
+  answer: 'Answer',
+  checkOnIt: 'Check on it',
+  tidyUp: 'Tidy up',
+};
 
 export interface GroupNode {
   kind: 'group';

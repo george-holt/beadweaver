@@ -1,6 +1,6 @@
 import * as assert from 'assert';
-import { DispatchPrefs, deriveDispatch, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
-import { allBeadNodes, commandCandidates, CONNECT_STATES, epicBeadNodes, epicBands, pickItem, queueNodes, sidebarGroupNodes } from '../../../views/dispatchTreeModel';
+import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
+import { allBeadNodes, commandCandidates, CONNECT_STATES, epicBeadNodes, epicBands, pickItem, queueNodes, SESSION_PILL_LABEL, sidebarGroupNodes } from '../../../views/dispatchTreeModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -363,5 +363,17 @@ suite('commandCandidates: the reconcile offer (bw-rzuv.3)', () => {
     assert.ok(!ids('relaunch').includes('bw-dead'));
     assert.ok(ids('relaunch').includes('bw-end'));
     assert.ok(!commandCandidates(model(), 'setAside').some((n) => n.id === 'bw-dead'));
+  });
+});
+
+suite('SESSION_PILL_LABEL (AC5): the Active Beads pane\'s session pill', () => {
+  test('a session word only when one is present; none for "none"', () => {
+    const EXPECTED: Record<SessionPresence, string | undefined> = {
+      live: 'session live',
+      ended: 'session ended',
+      unknown: 'session unknown',
+      none: undefined,
+    };
+    assert.deepStrictEqual(SESSION_PILL_LABEL, EXPECTED);
   });
 });

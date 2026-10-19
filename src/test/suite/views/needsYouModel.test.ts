@@ -2,8 +2,8 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CapacityReading } from '../../../dispatch/capacity';
-import { DispatchPrefs, NeedsYouEntry, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { GroupNode, NeedsYouChild, newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, statusBarState } from '../../../views/needsYouModel';
+import { DispatchPrefs, NeedsYouEntry, NeedsYouKind, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { FIRST_MOVE_LABEL, GroupNode, NEEDS_YOU_FIRST_MOVE, NEEDS_YOU_KINDS, NeedsYouChild, newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, PRESENTATION, statusBarState } from '../../../views/needsYouModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 
@@ -370,7 +370,9 @@ suite('needsYouNodes blocked (bw-fdpq): a well-formed `blocked` handoff reads as
     const groups = needsYouNodes(m).filter((n): n is GroupNode => n.kind === 'group');
     const blockedGroup = groups.find((g) => g.needsYouKind === 'blocked');
     assert.ok(blockedGroup);
-    assert.match(blockedGroup.label, /^Blocked \(\d+\)$/);
+    // AC6: not the bare word "Blocked" -- that now names the unrelated waiting/"Blocked" Active Beads node (bw-nzzt.1, absorbing bw-uwrt).
+    assert.doesNotMatch(blockedGroup.label, /^Blocked \(\d+\)$/);
+    assert.match(blockedGroup.label, /\(\d+\)$/);
     assert.notStrictEqual(blockedGroup.color, 'errorForeground', 'blocked is a decision point, not red like a crash');
   });
 
@@ -460,5 +462,33 @@ suite('needsYouNodes: the reconcile offer and label conflicts (bw-rzuv.3)', () =
     const model = m();
     assert.strictEqual(needsYouBadge(model), model.needsYou.length);
     assert.ok(model.needsYou.some((e) => e.kind === 'ended-no-handoff') && model.needsYou.some((e) => e.kind === 'label-conflict'));
+  });
+});
+
+suite('NEEDS_YOU_FIRST_MOVE (AC4): every NeedsYouKind maps to exactly one first-move sub-group, and awaiting-merge to none', () => {
+  for (const kind of NEEDS_YOU_KINDS) {
+    test(`${kind} -> ${NEEDS_YOU_FIRST_MOVE[kind] ?? 'none (leaves Needs you)'}`, () => {
+      const move = NEEDS_YOU_FIRST_MOVE[kind];
+      if (kind === 'awaiting-merge') {
+        assert.strictEqual(move, undefined, 'awaiting-merge leaves Needs you for its own Active Beads node, Ready to merge');
+      } else {
+        assert.ok(move === 'answer' || move === 'checkOnIt' || move === 'tidyUp', `${kind}: ${move}`);
+      }
+    });
+  }
+
+  test('every kind in the map is a known NeedsYouKind, and every NeedsYouKind has an entry', () => {
+    const keys = Object.keys(NEEDS_YOU_FIRST_MOVE) as NeedsYouKind[];
+    assert.deepStrictEqual([...keys].sort(), [...NEEDS_YOU_KINDS].sort());
+  });
+
+  test('FIRST_MOVE_LABEL names all three sub-groups: Answer, Check on it, Tidy up', () => {
+    assert.deepStrictEqual(FIRST_MOVE_LABEL, { answer: 'Answer', checkOnIt: 'Check on it', tidyUp: 'Tidy up' });
+  });
+});
+
+suite('PRESENTATION.blocked label (AC6): the agent-blocked row is not labelled "Blocked"', () => {
+  test('its label differs from the bare word "Blocked", which now names the waiting/"Blocked" Active Beads node', () => {
+    assert.notStrictEqual(PRESENTATION.blocked.label, 'Blocked');
   });
 });

@@ -4,6 +4,12 @@ import * as path from 'path';
 import { Issue } from '../../../../backend/types';
 import { META_DISPATCH_BACKEND } from '../../../../backend/backendSelection';
 import {
+  ACTIVE_BEADS_NODE_LABEL,
+  ACTIVE_BEADS_NODE_ORDER,
+  ActiveBeadsNode,
+  activeBeadsGroupsOf,
+  activeBlockerOf,
+  activeNodeOf,
   DEFAULT_RETRY_BUDGET,
   DispatchItem,
   DispatchModel,
@@ -542,6 +548,107 @@ suite('sidebarGroupOf and sessionPresenceOf (docs/decisions.md §4.12, bw-fvas; 
       ['dispatch-queued', 'dispatch-running', 'dispatch-submitted', 'dispatch-verifying', 'dispatch-needs-merge', 'dispatch-merging'].map((label) => groupAt(label, label === 'dispatch-running')),
       ['queued', 'active', 'queued', 'active', 'needsYou', 'active'],
     );
+  });
+});
+
+suite('activeNodeOf (docs/decisions.md §4.12, bw-nzzt.1, superseding bw-fvas\'s sidebar grouping)', () => {
+  const held = (id: string, label: string, over: Partial<Issue> = {}) => bead(id, { status: 'in_progress', labels: [label], parent: 'bw-e1', ...over });
+  const issues = [
+    ...syntheticIssues(),
+    held('bw-q', 'dispatch-queued'),
+    held('bw-rt', 'dispatch-retrying'),
+    held('bw-vf', 'dispatch-verifying', { parent: undefined }),
+    held('bw-mg', 'dispatch-merging'),
+    held('bw-sub', 'dispatch-submitted'),
+    bead('bw-cl', { status: 'closed', labels: ['dispatch-cleanup-pending'] }),
+    bead('bw-city', { status: 'in_progress', metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.routed_to': 'agent-1' } }),
+    // A taken-over `yours` bead that is not stale (unlike the fixture's own bw-yours): resolves to Working, not Needs you.
+    held('bw-yours2', 'dispatch-human', { metadata: { dispatch_sling: '2026-10-01T00:00:00Z/r1', dispatch_session: 'd-yours2' } }),
+  ];
+  const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, unreachableBackends: new Set(['gasCity']), now: NOW }, PREFS);
+  const byId = new Map(m.items.map((i) => [i.id, i]));
+
+  /** AC1: a unit test per DispatchState and per override asserts its Active Beads node or none. */
+  const EXPECTED: Record<string, ActiveBeadsNode | undefined> = {
+    'bw-run': 'working', // in-session, not stalled
+    'bw-rt': 'working', // retrying, not dead
+    'bw-vf': 'verifying', // verifying
+    'bw-mg': 'merging', // merging
+    'bw-q': 'queued', // queued, not stale
+    'bw-sub': 'verifying', // submitted joins Verifying now (bw-nzzt.1), not Queued
+    'bw-yours': 'needsYou', // yours + stale override
+    'bw-yours2': 'working', // yours, taken over, not stale: the base node
+    'bw-out': 'working', // outside
+    'bw-r1': undefined, // ready: no Active Beads node
+    'bw-xblk': undefined, // waiting: activeNodeOf never resolves it (activeBlockerOf does, below)
+    'bw-def': undefined, // deferred
+    'bw-draft': undefined, // draft
+    'bw-gate': undefined, // gated
+    'bw-lost': 'needsYou', // session-lost
+    'bw-input': 'needsYou', // needs-input
+    'bw-fail': 'needsYou', // failed
+    'bw-merge': 'readyToMerge', // awaiting-merge leaves Needs you for its own node
+    'bw-cl': 'needsYou', // cleanup-pending
+    'bw-city': 'needsYou', // runner-offline: backend unreachable
+  };
+
+  for (const [id, exp] of Object.entries(EXPECTED)) {
+    test(`activeNodeOf ${id} (${byId.get(id)?.state}) resolves to ${exp ?? 'none'}`, () => {
+      assert.strictEqual(activeNodeOf(byId.get(id)!), exp);
+    });
+  }
+
+  test('activeNodeOf: an override never throws, and never contradicts ACTIVE_BEADS_NODE_ORDER', () => {
+    for (const i of m.items) {
+      const node = activeNodeOf(i);
+      assert.ok(node === undefined || ACTIVE_BEADS_NODE_ORDER.includes(node), `${i.id}: ${node}`);
+    }
+  });
+
+  test("AC3: a bead walking queued -> in-session -> submitted -> verifying -> awaiting-merge -> merging yields Queued, Working, Verifying, Verifying, Ready to merge, Merging", () => {
+    const nodeAt = (label: string, live: boolean): ActiveBeadsNode | undefined => {
+      const walked = deriveDispatch({ issues: [bead('bw-walk', { status: 'in_progress', labels: [label] })], liveSessions: live ? new Set(['bw-walk']) : new Set(), now: NOW }, PREFS);
+      return activeNodeOf(walked.items.find((i) => i.id === 'bw-walk')!);
+    };
+    const nodes = ['dispatch-queued', 'dispatch-running', 'dispatch-submitted', 'dispatch-verifying', 'dispatch-needs-merge', 'dispatch-merging']
+      .map((label) => nodeAt(label, label === 'dispatch-running'));
+    assert.deepStrictEqual(nodes.map((n) => ACTIVE_BEADS_NODE_LABEL[n!]), ['Queued', 'Working', 'Verifying', 'Verifying', 'Ready to merge', 'Merging']);
+  });
+});
+
+suite('activeBlockerOf and activeBeadsGroupsOf (AC2, AC7): a waiting bead is Blocked iff an open blocker is itself in an Active Beads node', () => {
+  const issues = [
+    ...syntheticIssues(),
+    bead('bw-waitActive', { parent: 'bw-e1', dependencies: blocks('bw-run') }), // bw-run is in-session: active
+    bead('bw-waitIdle', { parent: 'bw-e1', dependencies: blocks('bw-r1') }), // bw-r1 is ready: not active
+  ];
+  const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+  const activeNodes = new Map(m.items.map((i) => [i.id, activeNodeOf(i)]));
+  const blockerOf = (id: string) => activeBlockerOf(m.items.find((i) => i.id === id)!, activeNodes);
+
+  test('AC2: a waiting bead blocked by an active (in-session) bead is Blocked, naming that blocker', () => {
+    assert.strictEqual(blockerOf('bw-waitActive'), 'bw-run');
+  });
+
+  test('AC2: a waiting bead blocked only by a ready (non-active) bead is not Blocked', () => {
+    assert.strictEqual(blockerOf('bw-waitIdle'), undefined);
+  });
+
+  test('AC2: a non-waiting bead is never Blocked, regardless of its own unmet field', () => {
+    assert.strictEqual(blockerOf('bw-r1'), undefined);
+  });
+
+  test('AC7: node order is Blocked, Queued, Working, Verifying, Needs you, Ready to merge, Merging', () => {
+    assert.deepStrictEqual(ACTIVE_BEADS_NODE_ORDER, ['blocked', 'queued', 'working', 'verifying', 'needsYou', 'readyToMerge', 'merging']);
+  });
+
+  test('AC7: activeBeadsGroupsOf follows that order and omits empty nodes', () => {
+    const groups = activeBeadsGroupsOf(m.items);
+    const nodes = groups.map((g) => g.node);
+    assert.deepStrictEqual(nodes, nodes.filter((n) => ACTIVE_BEADS_NODE_ORDER.includes(n)).sort((a, b) => ACTIVE_BEADS_NODE_ORDER.indexOf(a) - ACTIVE_BEADS_NODE_ORDER.indexOf(b)));
+    assert.ok(groups.every((g) => g.ids.length > 0), 'no empty node is ever reported');
+    assert.ok(groups.find((g) => g.node === 'blocked')!.ids.includes('bw-waitActive'));
+    assert.ok(!groups.find((g) => g.node === 'blocked')?.ids.includes('bw-waitIdle'));
   });
 });
 

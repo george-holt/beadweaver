@@ -262,13 +262,14 @@ function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: bo
 }
 
 /**
- * The sidebar's groups (docs/decisions.md "Attention hierarchy: the sidebar's groups are the
- * graph's legend groups, plus Active", bw-fvas): the graph's `Group` with one split -- `system`
- * becomes **Active** (something is executing on the bead right now) except `submitted`, which only
- * waits its turn, same as `queued` itself, so it joins **Queued** instead. Every other `Group` maps
- * onto a sidebar group one-for-one. Takes `group`/`state` already overridden by `attentionGroupOf`,
- * so the stale/stalled/merged-unverified/ended-no-handoff moves into Needs you are already folded
- * in -- this function never re-derives them.
+ * The old sidebar's groups (docs/decisions.md "Attention hierarchy", bw-fvas -- superseded by the
+ * Active Beads pane, bw-nzzt.1, whose own node is `activeNodeOf` below): the graph's `Group` with
+ * one split -- `system` becomes **Active** (something is executing on the bead right now) except
+ * `submitted`, which only waits its turn, same as `queued` itself, so it joins **Queued** instead.
+ * Every other `Group` maps onto a sidebar group one-for-one. Takes `group`/`state` already
+ * overridden by `attentionGroupOf`, so the stale/stalled/merged-unverified/ended-no-handoff moves
+ * into Needs you are already folded in -- this function never re-derives them. Still read by
+ * `sidebarGroupNodes` (`dispatchTreeModel.ts`) until bw-nzzt.2 rewires that tree onto Active Beads.
  */
 export type SidebarGroup = 'active' | 'needsYou' | 'queued' | 'yours' | 'ready' | 'blocked' | 'needsPlanning';
 
@@ -328,6 +329,113 @@ export function sessionPresenceOf(i: Pick<DispatchItem, 'state' | 'manualClaim' 
     default:
       return 'none';
   }
+}
+
+/**
+ * Active Beads' own lifecycle node (docs/decisions.md's "Attention hierarchy" entry, amended by
+ * bw-nzzt.1 to supersede bw-fvas's sidebar grouping): the Active Beads pane groups every open bead
+ * by what is happening to it, not by session presence. `Blocked`, `Queued`, `Working`,
+ * `Verifying`, `Needs you`, `Ready to merge`, `Merging` -- `ACTIVE_BEADS_NODE_ORDER` is the pane's
+ * own display order.
+ */
+export type ActiveBeadsNode = 'blocked' | 'queued' | 'working' | 'verifying' | 'needsYou' | 'readyToMerge' | 'merging';
+
+export const ACTIVE_BEADS_NODE_ORDER: readonly ActiveBeadsNode[] = ['blocked', 'queued', 'working', 'verifying', 'needsYou', 'readyToMerge', 'merging'];
+
+export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
+  blocked: 'Blocked',
+  queued: 'Queued',
+  working: 'Working',
+  verifying: 'Verifying',
+  needsYou: 'Needs you',
+  readyToMerge: 'Ready to merge',
+  merging: 'Merging',
+};
+
+/**
+ * Every item's node but `waiting`'s, which this function never resolves: whether a waiting bead is
+ * Blocked depends on its blockers, not its own fields, so `activeBlockerOf` below decides that one
+ * from the whole model instead. The same overrides `attentionGroupOf` checks first (merged
+ * unverified, ended without a handoff, a stalled in-session bead, a stale or session-dead `yours`
+ * claim, a queued bead stuck past `waitAlertMinutes`) move a bead into `needsYou` here exactly as
+ * they move it into the graph's `you` group there -- this is a second, Active-Beads-shaped read of
+ * the same chain, not a new one. `ready`, `gated`, `draft`, `deferred`, and a `waiting` bead with no
+ * active blocker have no Active Beads node at all (All Issues only, per the epic's description).
+ * `submitted` joins `verifying` here (not `queued`, unlike the superseded sidebar grouping): the
+ * epic's description places it with the system step it is waiting to be picked up for, same as
+ * `verifying` itself.
+ */
+export function activeNodeOf(i: Pick<DispatchItem, 'state' | 'stalled' | 'stale' | 'sessionDead' | 'mergedUnverified' | 'endedNoHandoff' | 'queueStale'>): ActiveBeadsNode | undefined {
+  if (i.mergedUnverified || i.endedNoHandoff) {
+    return 'needsYou';
+  }
+  switch (i.state) {
+    case 'in-session':
+      return i.stalled ? 'needsYou' : 'working';
+    case 'retrying':
+      return 'working';
+    case 'yours':
+      return i.stale || i.sessionDead ? 'needsYou' : 'working';
+    case 'outside':
+      return 'working';
+    case 'queued':
+      return i.queueStale ? 'needsYou' : 'queued';
+    case 'submitted':
+    case 'verifying':
+      return 'verifying';
+    case 'merging':
+      return 'merging';
+    case 'awaiting-merge':
+      return 'readyToMerge';
+    case 'session-lost':
+    case 'runner-offline':
+    case 'needs-input':
+    case 'failed':
+    case 'cleanup-pending':
+      return 'needsYou';
+    default:
+      // waiting, deferred, ready, gated, draft
+      return undefined;
+  }
+}
+
+/**
+ * Active Beads' Blocked node (the epic's description): a `waiting` bead belongs to it iff at least
+ * one of its open blockers (`unmet`) is itself in an Active Beads node right now -- i.e. something
+ * is actively happening on it, not merely that it is still open. Returns the first such blocker, in
+ * `unmet`'s own order, to name on the row; `undefined` for a `waiting` bead with no active blocker
+ * and for every other state (not this function's concern). `activeNodes` is every item's own
+ * `activeNodeOf` result, keyed by id, so this stays a pure lookup rather than re-deriving it per
+ * blocker.
+ */
+export function activeBlockerOf(i: Pick<DispatchItem, 'state' | 'unmet'>, activeNodes: ReadonlyMap<string, ActiveBeadsNode | undefined>): string | undefined {
+  if (i.state !== 'waiting') {
+    return undefined;
+  }
+  return i.unmet.find((id) => activeNodes.get(id) !== undefined);
+}
+
+export interface ActiveBeadsGroup {
+  node: ActiveBeadsNode;
+  ids: string[];
+}
+
+/**
+ * The Active Beads pane's own grouping (bw-nzzt.1): every item bucketed by `activeNodeOf` (plus
+ * `activeBlockerOf` for `waiting` beads), in `ACTIVE_BEADS_NODE_ORDER`, empty nodes omitted. Pure
+ * data only -- no labels, icons or tree shape; the UI wiring is bw-nzzt.2.
+ */
+export function activeBeadsGroupsOf(items: readonly DispatchItem[]): ActiveBeadsGroup[] {
+  const activeNodes = new Map(items.map((i) => [i.id, activeNodeOf(i)]));
+  const byNode = new Map<ActiveBeadsNode, string[]>();
+  for (const i of items) {
+    const node = i.state === 'waiting' ? (activeBlockerOf(i, activeNodes) !== undefined ? 'blocked' : undefined) : activeNodes.get(i.id);
+    if (node === undefined) {
+      continue;
+    }
+    byNode.set(node, [...(byNode.get(node) ?? []), i.id]);
+  }
+  return ACTIVE_BEADS_NODE_ORDER.filter((n) => (byNode.get(n) ?? []).length > 0).map((n) => ({ node: n, ids: byNode.get(n)! }));
 }
 
 /**

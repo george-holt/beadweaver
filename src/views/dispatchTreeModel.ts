@@ -45,6 +45,17 @@ export const SESSION_BADGE_LABEL: Record<SessionPresence, string> = {
   unknown: 'unknown',
 };
 
+/** The Active Beads pane's own session pill (bw-nzzt.1's AC5): a word only when a session actually
+ * exists ("session live" / "session ended" / "session unknown"); `none` gets no session word at
+ * all, since there one never existed and there is nothing to report. Distinct from
+ * `SESSION_BADGE_LABEL` above, which every other tree's row still uses. */
+export const SESSION_PILL_LABEL: Record<SessionPresence, string | undefined> = {
+  live: 'session live',
+  ended: 'session ended',
+  none: undefined,
+  unknown: 'session unknown',
+};
+
 /** The eligible beads in the active rank order: `#rank P<effective priority> title`. */
 export function queueNodes(model: DispatchModel): BeadNode[] {
   const byId = new Map(model.items.map((i) => [i.id, i]));

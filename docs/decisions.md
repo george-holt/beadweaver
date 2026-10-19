@@ -561,36 +561,51 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** kit (process component).
 **Revisit if.** The user wants the same protection in projects that don't run the Beadweaver kit, or wants this extracted into a standalone reusable hook package.
 
-## Attention hierarchy: the sidebar's groups are the graph's legend groups, plus Active (2026-10-17, bw-fvas)
+## Attention hierarchy: two bead trees, Active Beads and All Issues (2026-10-17, bw-fvas; amended 2026-10-19, bw-nzzt.1)
 
-**Rule.** The sidebar (Needs you / Queue / Sessions / Epics trees) and the bead graph read the
-same grouping function from now on: a new top-level **Active** group (something is executing on
-the bead right now — `in-session` not stalled, `retrying` not dead, `verifying`, `merging`) ahead
-of the graph's existing 6 remaining legend groups unchanged (Needs you, Queued — now including
-`dispatch-submitted` — Yours, Ready, Blocked, Needs planning); session liveness (live/ended/none,
-plus `unknown` for `runner-offline`) is a badge on every row, never a tree category; `gate-label`
-and `label-conflict` (`NeedsYouEntry` kinds that today add a Needs-you row without changing the
-bead's `attention`/`group`) stay a badge on the row's one true group rather than a second home for
-the same bead. Full derivation: [dispatch-views.md §4.12](design/dispatch-views.md).
-**Why.** The sidebar trees are built by session presence (`SESSION_STATES`,
-[dispatchTreeModel.ts:26](../src/views/dispatchTreeModel.ts)), predating rev-4, so `queued`,
-`retrying`, `verifying`, `merging`, `submitted` and `cleanup-pending` have no Sessions-tree row at
-all — a bead vanishes from every session-based tree while verifying or merging (bw-xuxj's report).
-The graph's `system` legend group was never built to answer "is something executing right now":
-it also holds `submitted`, which only waits its turn and gets no Motion. Confirmed live with the
-user, 2026-10-17: yes on this grouping, reusing rev-4's 6 groups plus Active, session as a badge.
-**Rejected.** A new taxonomy unrelated to rev-4's 7 legend groups (more vocabulary for no new
-finding); promoting `gate-label`/`label-conflict` beads bodily into Needs you (duplicates a bead
-across groups, which the "every state in exactly one group" requirement rules out — a badge on its
-true group says the same thing without the duplication); a flat two-bucket active/not-active
-sidebar with no further structure (loses the scanability the existing group split already gives —
-the user asked for active/not-active as the *first* cut, not the only one).
+**Rule.** The sidebar has two bead trees: **Active Beads** (lifecycle nodes, empty ones omitted,
+in this order — Blocked, Queued, Working, Verifying, Needs you, Ready to merge, Merging — with
+Needs you grouped by first move, not root cause: Answer, Check on it, Tidy up) and **All Issues**
+(the Epics pane renamed: epics, a "No epic" node for every open non-epic bead with no parent, and
+status/type/text filters as native title-bar buttons). The Needs you, Queue and Sessions panes are
+gone, absorbed into Active Beads; the Issues pane is gone, absorbed into All Issues. `Blocked` in
+Active Beads means a `waiting` bead with at least one open blocker itself in an Active Beads node
+— waiting on something in flight, not merely waiting on something open; every other `waiting` bead,
+and every `ready`/`gated`/`draft`/`deferred` bead, has no Active Beads node at all (All Issues
+only). Session liveness ("session live" / "session ended" / "session unknown"; no word for none)
+is a pill on every row, never a tree category. The bead graph keeps rev-4's own 7 legend groups
+unchanged: the sidebar no longer shares the graph's grouping function. Full derivation:
+[dispatch-views.md §4.12](design/dispatch-views.md).
+**Superseded (2026-10-17 original rule, amended 2026-10-19 by bw-nzzt.1).** The sidebar used to
+read the *same* grouping function as the graph: a new top-level Active group (something executing
+on the bead right now — `in-session` not stalled, `retrying` not dead, `verifying`, `merging`)
+ahead of the graph's existing 6 remaining legend groups unchanged (Needs you, Queued — including
+`dispatch-submitted` — Yours, Ready, Blocked, Needs planning), with session liveness a badge on
+every row and `gate-label`/`label-conflict` a badge on the row's one true group rather than a
+second home. That grouping (`sidebarGroupOf`/`sessionPresenceOf`, bw-xuxj) is superseded here by
+`activeNodeOf`/`activeBlockerOf` (bw-nzzt.1): `awaiting-merge` now leaves Needs you for its own
+Ready to merge node instead of sharing it, and `submitted` joins Verifying instead of Queued.
+**Why.** User direction 2026-10-18: four overlapping panes (Needs you, Queue, Sessions, Issues)
+each showed part of one bead's journey, so nothing showed in one place what is in flight, what
+waits on the human and what starts next; the user does not use the Queue pane; and a bead with no
+parent epic appeared in none of the four. Scoping Blocked to waiting-on-*active* only (not every
+waiting bead) matters because all waiting beads (40 at the time) would otherwise bury in-flight
+work under Blocked.
+**Rejected.** One sub-group per Needs You kind (~15 kinds — `stalled` and `needs-input` differ in
+first move, not root cause, so they share a sub-group); a webview filter header for All Issues
+(loses native VS Code tree behaviour); every waiting bead under Blocked (buries in-flight work
+behind the common case of a bead simply waiting its turn).
 **Kind.** outside constraint
-**Applies to.** `src/views/dispatchTreeModel.ts`, `src/views/dispatchTrees.ts`,
-`src/views/needsYouModel.ts`, `docs/design/dispatch-views.md`; implemented by bw-xuxj, not here.
-**Revisit if.** A future rev-4 revision changes the 7 legend groups; `dispatch-submitted` gains its
-own staleness signal (bw-zafh) that argues for its own group instead of sharing Queued; users
-report the gate-label/label-conflict badge goes unnoticed because it isn't a separate group.
+**Applies to.** `src/dispatch/model/dispatch.ts` (`activeNodeOf`, `activeBlockerOf`,
+`activeBeadsGroupsOf`), `src/views/dispatchTreeModel.ts` (`SESSION_PILL_LABEL`),
+`src/views/needsYouModel.ts` (`NEEDS_YOU_FIRST_MOVE`, the agent-blocked row's own label — no longer
+the bare word "Blocked", absorbing bw-uwrt), `docs/design/dispatch-views.md`. The pure model is
+implemented here (bw-nzzt.1); the UI wiring (replacing the Needs you/Queue/Sessions panes with
+Active Beads, and the Epics/Issues panes with All Issues) is bw-nzzt.2 through bw-nzzt.4.
+**Revisit if.** A future rev-4 revision changes the graph's own 7 legend groups in a way Active
+Beads should track; `gate-label`/`label-conflict` beads are found to need their own Active Beads
+home rather than a badge on their base state; users report the Needs You first-move grouping
+obscures root cause too often to be useful.
 
 ## Chronological log
 

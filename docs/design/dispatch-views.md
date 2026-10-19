@@ -433,6 +433,45 @@ is lost) — the states that remain there are `in-session`/`in-session-terminal`
 `verifying`, `merging`, `outside`, `waiting`, `deferred`, `draft`, `gated`), which fall through to
 the generic Open/Copy/Edit entries only.
 
+**Superseded by bw-nzzt.1 (2026-10-19).** The "Proposed sidebar grouping" table above and its
+`sidebarGroupOf`/`sessionPresenceOf` pair are kept for the record — `sidebarGroupNodes` still reads
+them until bw-nzzt.2 rewires that tree — but the sidebar itself moves to two bead trees, **Active
+Beads** and **All Issues**, agreed with the user 2026-10-18 and recorded as the amended
+[decisions.md "Attention hierarchy"](../decisions.md#attention-hierarchy-two-bead-trees-active-beads-and-all-issues-2026-10-17-bw-fvas-amended-2026-10-19-bw-nzzt1)
+entry. The sidebar no longer shares the graph's grouping function at all: the graph keeps rev-4's
+7 legend groups unchanged, and Active Beads has its own 7 lifecycle nodes.
+
+| Active Beads node | States / entries | Relation to the superseded grouping above |
+|---|---|---|
+| **Blocked** | `waiting` with at least one open blocker (`unmet`) itself in an Active Beads node — the row names that blocker. A `waiting` bead with no active blocker, and every `ready`/`gated`/`draft`/`deferred` bead, has no Active Beads node at all (All Issues only). | Narrower than the old **Blocked** (`waiting`, `deferred` unconditionally): scoped to waiting-on-*active*, so the ~40 ordinarily-waiting beads don't bury in-flight work. |
+| **Queued** | `queued` (not stale) | Same as the old **Queued**, minus `submitted` (moved to Verifying below). |
+| **Working** | `in-session` (not stalled), `retrying` (alive), `yours` (fresh, taken over or manual), `outside` | Same beads as the old **Active** plus the old **Yours**, merged into one node: both read as "someone or something is working this by hand or in a live process" from the pane's point of view. |
+| **Verifying** | `submitted`, `verifying` | `submitted` moves here from the old **Queued** — the epic's description places it with the system step it is waiting to be picked up for, same as `verifying` itself, not with `queued`'s "waiting for a slot" meaning. |
+| **Needs you** | The overrides `attentionGroupOf` already checks (merged unverified, ended without a handoff, a stalled in-session bead, a stale or session-dead `yours` claim, a queued bead stuck past `waitAlertMinutes`), plus `session-lost`, `runner-offline`, `needs-input`, `failed` (Answer/agent-blocked included), `cleanup-pending` as base states. Sub-grouped by first move, not root cause: **Answer** (needs-input, agent-blocked), **Check on it** (stalled, session-lost, ended-no-handoff, failed, runner-offline, session-dead, merged-unverified, queue-stale), **Tidy up** (label-conflict, cleanup-pending, stale claim, gate-label). | Same beads as the old **Needs you**, minus `awaiting-merge` (now its own node, below), plus the new first-move sub-grouping in place of one entry per `NeedsYouKind`. |
+| **Ready to merge** | `awaiting-merge` | Split out of the old **Needs you**: a verified, finished bead waiting for a human to merge reads as a different kind of "done" than a bead actively asking a question, even though both are nominally Act-now. |
+| **Merging** | `merging` | Same as the old **Active**'s `merging` member, now its own node rather than sharing Active/Working with live sessions. |
+
+`ready`, `gated` and `draft` have no Active Beads node (the old **Ready** and **Needs planning**
+are gone from this pane entirely — they live in All Issues instead, whose filters are a separate
+child bead).
+
+**Built (bw-nzzt.1):** `activeNodeOf`, `activeBlockerOf` and `activeBeadsGroupsOf`
+([dispatch.ts](../../src/dispatch/model/dispatch.ts)) implement the table above as pure functions:
+`activeNodeOf` takes a `DispatchItem` and resolves every node but Blocked (`waiting` always comes
+back `undefined` from it, since Blocked depends on the bead's blockers, not its own fields);
+`activeBlockerOf` takes a `waiting` item plus every item's own `activeNodeOf` result and names the
+first open blocker that is itself active, or `undefined`; `activeBeadsGroupsOf` buckets a whole
+item list into `ACTIVE_BEADS_NODE_ORDER`'s order, empty nodes omitted. `NEEDS_YOU_FIRST_MOVE`
+([needsYouModel.ts](../../src/views/needsYouModel.ts)) maps every `NeedsYouKind` onto Answer /
+Check on it / Tidy up, `awaiting-merge` to none (it leaves Needs you for Ready to merge instead).
+The session pill (`SESSION_PILL_LABEL`, [dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts))
+reads "session live" / "session ended" / "session unknown", with no word at all for `none`. The
+agent-blocked row (`NeedsYouKind` `'blocked'`) is relabelled "Agent blocked" so it no longer
+collides with the bare word "Blocked", which now names the Active Beads node above (absorbing
+bw-uwrt). None of this bead wires a view: the Active Beads/All Issues tree UI, the removal of the
+Needs you/Queue/Sessions/Issues panes, and the "No epic" node and filters are bw-nzzt.2 through
+bw-nzzt.4.
+
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
   Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic
   list is a dropdown above the centre (and its splitter hides with it); that single `minmax(0, 1fr)` track is
