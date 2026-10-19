@@ -19,8 +19,9 @@ const path = require('path');
 const assert = require('assert');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
-const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
-const { beadBranch } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
+const { runBd, resolveWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { beadBranch, locateWorkspace, createWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
+const guardCache = require(path.join(HOOKS_DIR, 'lib', 'guard-cache'));
 const EPIC_CLOSE_STATE = path.join(os.tmpdir(), `epic-close-test-${process.pid}.json`);
 process.env.BD_EPIC_CLOSE_STATE = EPIC_CLOSE_STATE;
 const { confirmEpicClose } = require(path.join(HOOKS_DIR, 'lib', 'epic-close-state'));
@@ -71,12 +72,33 @@ function createBead(sandbox, title, issueType) {
   return JSON.parse(out).id;
 }
 
-function claim(sandbox, id) {
-  return execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), id, '--with-workspace'], {
-    cwd: sandbox,
-    encoding: 'utf8',
-    env: { ...process.env, CLAUDE_CODE_SESSION_ID: `session-${id}` },
-  });
+/*
+ * Claims `id` with a workspace WITHOUT spawning bd-claim.js (bw-zary, mirroring
+ * bead-workspace-helpers.js's claimWithWorkspace): bd-claim.js unconditionally runs the workspace
+ * retirement sweep on every call, which is pure setup overhead here -- this file tests
+ * bd-close-guard.js, never bd-claim.js itself, and none of its ~12 call sites inspects claim()'s
+ * return value. Pass { implementation: false } for a non-implementation-type Bead (e.g. a
+ * decision), which bd-claim.js would give no workspace at all.
+ */
+function claim(sandbox, id, { implementation = true } = {}) {
+  const sessionId = `session-${id}`;
+  const metadataArgs = ['--set-metadata', `claude_session_id=${sessionId}`];
+  if (implementation) {
+    const loc = locateWorkspace(id, sandbox);
+    const created = createWorkspace(loc);
+    metadataArgs.push(
+      '--set-metadata',
+      `git_worktree_path=${created.worktreePath}`,
+      '--set-metadata',
+      `git_branch=${created.branch}`
+    );
+  }
+  runBd(['update', id, '--claim', ...metadataArgs], { cwd: sandbox });
+  // Matches bd-claim.js's own guard-cache invalidation side effect (see claimWithWorkspace's
+  // comment in bead-workspace-helpers.js); this file's own guard under test never reads that
+  // cache, but staying faithful to bd-claim.js's real effects avoids relying on that fact.
+  const resolved = resolveWorkspace(sandbox);
+  if (resolved.status === 'workspace') guardCache.bumpInvalidation(resolved.workspaceDir);
 }
 
 function release(sandbox, id) {
@@ -187,7 +209,7 @@ function main() {
 
     record('3. Bead with no branch metadata: close is allowed', () => {
       noBranch = createBead(sandbox, 'A decision', 'decision');
-      claim(sandbox, noBranch); // non-implementation type gets no workspace
+      claim(sandbox, noBranch, { implementation: false }); // non-implementation type gets no workspace
       assertAllowed(runGuard(`bd close ${noBranch}`, sandbox), 'no git_branch recorded');
     });
 

@@ -15,7 +15,9 @@ const os = require('os');
 const path = require('path');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
-const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { runBd, resolveWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+const { locateWorkspace, createWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
+const guardCache = require(path.join(HOOKS_DIR, 'lib', 'guard-cache'));
 
 function git(args, opts = {}) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
@@ -46,20 +48,52 @@ function showBead(sandbox, id) {
 }
 
 /*
- * Claim `title`/`issueType` as a fresh bead, make one commit in its worktree, and (unless
- * skipMerge) fast-forward-merge that branch into master in the main sandbox checkout. Returns the
- * bead id, its branch and worktree path -- the common setup every retirement scenario starts from.
+ * Claim `title` as a fresh bead with a workspace, WITHOUT spawning bd-claim.js (bw-zary):
+ * bd-claim.js unconditionally runs the workspace retirement sweep on every call (see
+ * lib/git-workspace's retireWorkspaces), which is production behaviour worth exercising when a
+ * scenario is testing bd-claim.js itself -- its own sweep-triggering output, or its cwd-dependent
+ * placement rules -- but is pure setup overhead for a scenario that only wants a claimed bead with
+ * a workspace in place before testing something else entirely (retireWorkspaces() directly, or a
+ * different script such as bd-claim-guard.js via runScriptStdin). Replicates bd-claim.js's
+ * --with-workspace metadata exactly (claude_session_id, git_worktree_path, git_branch) AND its
+ * guard-cache invalidation side effect (bd-claim-guard.js's Edit/Write and Bash/PowerShell paths
+ * both cache ownership/worktree data per workspaceDir, invalidated only by a stamp bd-claim.js,
+ * bd-session-release.js and bd-abandon.js each bump on every write that changes this metadata --
+ * skipping that bump here would risk a scenario reading a stale cross-session worktreeIndex
+ * snapshot taken before this claim existed), so the resulting bead and cache state are
+ * indistinguishable from what bd-claim.js would have produced. Call bd-claim.js directly instead
+ * when a scenario's own assertions are about bd-claim.js's behavior.
+ */
+function claimWithWorkspace(sandbox, sessionId, title) {
+  const id = createBead(sandbox, title, 'task');
+  const loc = locateWorkspace(id, sandbox);
+  const created = createWorkspace(loc);
+  runBd(
+    [
+      'update',
+      id,
+      '--claim',
+      '--set-metadata',
+      `claude_session_id=${sessionId}`,
+      '--set-metadata',
+      `git_worktree_path=${created.worktreePath}`,
+      '--set-metadata',
+      `git_branch=${created.branch}`,
+    ],
+    { cwd: sandbox }
+  );
+  const resolved = resolveWorkspace(sandbox);
+  if (resolved.status === 'workspace') guardCache.bumpInvalidation(resolved.workspaceDir);
+  return { id, branch: created.branch, worktreePath: created.worktreePath };
+}
+
+/*
+ * claimWithWorkspace(), then one commit in the worktree, then (unless skipMerge)
+ * fast-forward-merge that branch into master in the main sandbox checkout. Returns the bead id,
+ * its branch and worktree path -- the common setup every retirement scenario starts from.
  */
 function claimCommitMerge(sandbox, sessionId, title, { skipMerge = false } = {}) {
-  const id = createBead(sandbox, title, 'task');
-  execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), id, '--with-workspace'], {
-    cwd: sandbox,
-    encoding: 'utf8',
-    env: { ...process.env, CLAUDE_CODE_SESSION_ID: sessionId },
-  });
-  const bead = showBead(sandbox, id);
-  const worktreePath = bead.metadata.git_worktree_path;
-  const branch = bead.metadata.git_branch;
+  const { id, branch, worktreePath } = claimWithWorkspace(sandbox, sessionId, title);
 
   fs.writeFileSync(path.join(worktreePath, 'work.txt'), `${title}\n`);
   git(['-C', worktreePath, 'add', 'work.txt']);
@@ -92,16 +126,42 @@ function close(sandbox, id) {
   runBd(['close', id, '--reason=test'], { cwd: sandbox });
 }
 
+/*
+ * Test-only cleanup for a worktree/branch a scenario deliberately left in a state
+ * retireWorkspaces() will never retire (dirty, unmerged, wrong session, no merged_commit) --
+ * bypasses retireWorkspaces entirely via plain git, since that's the point. Without this, such
+ * leftovers accumulate as candidates every later scenario's claim-triggered sweep (bd-claim.js
+ * calls retireWorkspaces() on every claim) has to re-walk, each candidate costing its own `bd
+ * show` call -- the real driver of this file's runtime before bw-zary (one shared sandbox across
+ * ~15 scenarios, several of which left permanent sweep debris). Best-effort: a scenario's own
+ * assertions already ran by the time this is called, so a cleanup failure must not fail it.
+ */
+function discardWorkspace(sandbox, worktreePath, branch) {
+  try {
+    git(['-C', sandbox, 'worktree', 'remove', '--force', worktreePath]);
+  } catch {
+    /* best effort */
+  }
+  try {
+    git(['-C', sandbox, 'branch', '-D', branch]);
+  } catch {
+    /* best effort */
+  }
+}
+
 function makeRecorder() {
   const results = [];
   function record(name, fn) {
+    const start = Date.now();
     try {
       fn();
-      results.push({ name, ok: true });
-      console.log(`PASS: ${name}`);
+      const elapsedS = (Date.now() - start) / 1000;
+      results.push({ name, ok: true, elapsedS });
+      console.log(`PASS: ${name}  (${elapsedS.toFixed(1)}s)`);
     } catch (e) {
-      results.push({ name, ok: false, error: e.stack || e.message });
-      console.log(`FAIL: ${name}\n  ${e.message}`);
+      const elapsedS = (Date.now() - start) / 1000;
+      results.push({ name, ok: false, error: e.stack || e.message, elapsedS });
+      console.log(`FAIL: ${name}  (${elapsedS.toFixed(1)}s)\n  ${e.message}`);
     }
   }
   return { record, results };
@@ -181,9 +241,11 @@ module.exports = {
   runScriptStdin,
   createBead,
   showBead,
+  claimWithWorkspace,
   claimCommitMerge,
   release,
   close,
+  discardWorkspace,
   makeRecorder,
   sleep,
   setup,

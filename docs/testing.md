@@ -7,7 +7,7 @@
 | unit | `npm test` (extension-host mocha, the files under `src/test/suite/`, plus the `*.fake.test.ts` files in `src/test/contracts/`) | no: `child_process` throws | VS Code (downloaded); file system and temp folders are fine |
 | integration | `npm run test:integration` (the files in `src/test/integration/`, plus every test file in `src/test/contracts/`, under plain node `mocha --parallel`, bw-qhru.6) | yes: real git, real bd, the shell runner, the permission server | git, bd — no VS Code |
 | unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers; both still run inside a launched VS Code, unlike `test:integration` on its own) | per file, as above | VS Code (downloaded), git, bd |
-| script and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 26 files, serial — [expect ~30 min on Windows](#npm-run-testkit-is-serial-and-slow-on-windows-expect-30-min-not-a-hang-bw-wexg)) | yes | node, git, bd |
+| script and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 35 files, bounded concurrency — [median ~11 min on Windows](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
 
 GitHub CI is off, so nothing here runs automatically; the [Linux lane](#linux-lane-in-docker-npm-run-testlinux) runs the integration, script and kit tiers in Docker on request. Kit tests exercise the in-repo
@@ -145,38 +145,89 @@ window. `fake-claude.js` gained one knob for this, `BW_FAKE_ASK` (its own test: 
 so the needs-input path can run through the same `claude`-on-`PATH` trick as the other three paths while leaving
 `Launcher.resume` (refused once a `sessionCommand` override is set) exercisable.
 
-### `npm run test:kit` is serial and slow on Windows: expect ~30 min, not a hang (bw-wexg)
+### `npm run test:kit` runs at bounded concurrency; median ~11 min on Windows (bw-zary, supersedes bw-wexg)
 
-`kit/test/run-all.js` runs every `kit/test/test-*.js` file as its own process, one at a time
-(`spawnSync`, no concurrency — kept serial deliberately, see the Linux lane's "Why" below), and
-now prints a `RUN <file> (started <timestamp>)` line before each file and `PASS/FAIL <file>
-<elapsed>s` after it, so a slow file reads as "still running", not as a hung process. A full run
-on this host (Windows, native, outside the Linux lane) measured **1974.1s (~32.9 min), 26/26
-files passing**, with the slowest five files:
+`kit/test/run-all.js` ran every `kit/test/test-*.js` file as its own process, one at a time, kept
+serial deliberately (see the Linux lane's "Why" below) because parallelizing it was a kit edit and
+bw-jkmb had already reached the same speed-up from the non-kit Linux-lane script instead. bw-zary
+made that kit edit anyway, on the evidence that kit beads were spending most of their wall time on
+this one command (8 kit runs, 2026-10-15..18: 6.4h total, 42% of all test runtime, median 49 min,
+every run with a failing file): `run-all.js` now runs files at bounded concurrency (default
+`Math.max(2, Math.min(8, os.cpus().length))`, override with `BW_KIT_CONCURRENCY`) instead of
+`spawnSync` one at a time, and its `RUN <file> (started <timestamp>)` / `PASS|FAIL|TIMEOUT <file>
+<elapsed>s` lines interleave accordingly. Each file builds its own throwaway git+bd sandbox under a
+unique `mkdtempSync` directory with no shared port, socket or `BEADWEAVER_HOME` across files
+(embedded `bd` needs no server process at all), so concurrent files contend only on the host's own
+CPU/disk — contention shows up as each file running somewhat slower, not as a hang or a correctness
+issue (confirmed: a 4-file calibration probe alone took 157.1s for the fastest; the same file
+alongside three others took 272.2s, each individual file ~1.7-1.9x slower, but the wall clock for
+all four was 319.4s — a ~2.3x speed-up over running them serially despite the per-file slowdown).
 
-| file | time |
-|---|---|
-| `test-close-guard.js` | 317.1s |
-| `test-bead-workspace-retire.js` | 302.9s |
-| `test-bead-workspace.js` | 198.6s |
-| `test-dispatch-human.js` | 136.8s |
-| `test-close-cleanup.js` | 128.2s |
+Three consecutive full runs on this host (Windows, native, 28 logical cores, concurrency 8, after
+every change in this bead including the guard-cache fidelity fix below): **624.9s, 607.1s, 649.8s —
+median 624.9s (~10.4 min)**, comfortably under the 15-minute target set for this bead and the
+previous ~30 min serial baseline. No file reached the 600s per-file timeout in any of the three
+runs, and all three passed 34/35 with only the pre-existing `test-bd-merge.js` flake (bw-majd,
+bw-gduy); `test-claim-guard-cache.js`'s own flake (next paragraph) did not recur in this particular
+set of three, though it remains possible and is tracked at bw-yzkc regardless. `run-all.js`'s own
+runs.jsonl line now carries a `perFile` array (`{file, durationMs, timedOut}` per file), asserted by
+`kit/test/test-run-all-log.js` against a small fixture rather than the real suite.
 
-No single file dominates the way `test-bead-workspace.js` once did before bw-jkmb split it
-(below): the cost is spread across most of the heavier files, each running many scenarios that
-spawn their own real `bd`/`git` child processes (bw-jkmb's own measurement of this same cost,
-"the file's cost was almost entirely the repeated `bd`/`git` child-process calls across its
-scenarios", applies file-by-file here too). Running under contention made it worse, not better:
-three concurrent copies of `test-bead-abandon.js` alongside the other heaviest files took ~183s
-each instead of a few seconds alone, confirming the bead's description ("likely bd/dolt startup
-per scenario") rather than a hang in `run-all.js` itself.
+**One file always runs alone, never inside the concurrent pool**: `run-all.js`'s `SERIAL_ONLY` set
+currently holds `test-claim-guard-cache.js` (its scenario 2 asserts an absolute wall-clock budget —
+warm guard-cache call <200ms, machineTranslate-0pdg.11 AC1 — that contention from sibling kit files
+would make meaninglessly flaky) and `test-run-all-log.js` (its own fixture asserts a tight
+`durationMs`/`timedOut` budget for the same reason — it flaked once in the concurrent pool during
+bw-zary's own validation). Isolating `test-claim-guard-cache.js` from *kit-internal* contention
+does not fully eliminate its flake: host load from outside the kit suite (another process, another
+session's own kit run, OS/AV activity) can still push it over 200ms, reproduced once more during
+bw-zary's validation and tracked at bw-yzkc (open) rather than fixed — fixing it properly means
+making that assertion relative to a freshly measured cold-call baseline instead of an absolute
+figure, which is a change to what the test checks and was left for its own bead.
 
-A full suite well under 10 minutes needs the same fix the Linux lane already has (bounded
-concurrency across files, [below](#linux-lane-in-docker-npm-run-testlinux)) applied to a native
-Windows run, which is a kit edit to `run-all.js` (parallelizing it was explicitly deferred by
-bw-jkmb to the non-kit Linux-lane script instead) — out of this bead's scope. Until then, ~30 min
-serial on Windows is the expected, not-hung, duration; use `node kit/test/<file>.js` directly to
-run one file in isolation, or `npm run test:linux` for the fast concurrent path.
+**`test-bead-workspace-retire.js` (this bead's own evidence: avg 456s, max 600s/timeout, before —
+402-413s in a concurrent run after, still well over this bead's 120s target)**: the single biggest
+fix here was test-file-only — the file shared one sandbox across ~15 scenarios, and several
+"sabotage" scenarios (14, 16, 16d) deliberately left worktrees `retireWorkspaces()` will never
+retire; every later scenario's claim-triggered sweep re-walked that growing, permanent debris.
+`kit/test/bead-workspace-helpers.js` gained `discardWorkspace()` (plain git cleanup for a
+scenario's own deliberately-unretirable leftovers) and `claimWithWorkspace()` (sets up a claimed
+bead + workspace directly via the git-workspace library, replicating bd-claim.js's own
+`--with-workspace` metadata, for a scenario that only needs a workspace as setup and isn't testing
+bd-claim.js's own sweep-triggering behavior). Measured **solo, isolated from any other kit file**:
+456s (this bead's original evidence) → 360s (after `discardWorkspace`) → 287.8s (after routing
+`claimCommitMerge` through `claimWithWorkspace`) → 245.1s (after routing scenarios 21/21b/19b's
+pure-setup claims the same way) — a 46% cut in the file's own real work. That improvement is
+largely masked once the file runs concurrently with the suite's other heavy files (402-413s
+observed above) rather than alone, which is also why its 120s target was not reached: the remaining
+cost is dominated by `retireWorkspaces()`'s own sweep (`lib/git-workspace.js`'s `sweepLitter` →
+`closedBeadsWithWorkspaceRecord`), which issues 4 separate `bd list --has-metadata-key <key>` calls
+— unconditionally, on *every* claim, regardless of whether anything needs retiring — because
+`bd`'s `--has-metadata-key` flag is not repeatable/OR-able in one call. Fixing that is a
+production-code change to `kit/hooks/lib/git-workspace.js`, outside this bead's stated footprint
+and with a real tradeoff (this repo alone has 575 closed beads; an unfiltered query traded for
+fewer calls could be slower on a real repo even though it is faster in a tiny test sandbox) —
+deferred to bw-eptx (open) rather than attempted here.
+
+`test-close-guard.js` got the same `claimWithWorkspace`-style treatment for its own `claim()`
+helper (none of its ~20 scenarios inspect `bd-claim.js`'s own output; they all test
+`bd-close-guard.js` instead), for the same reason and a comparable per-file saving.
+
+**Bypassing bd-claim.js had to replicate ALL of its side effects, not just its metadata writes**:
+`bd-claim.js` also bumps `bd-claim-guard.js`'s ownership/worktree-index cache invalidation stamp
+(`lib/guard-cache.js`) after every write to `claude_session_id`/`git_worktree_path`. `claimWithWorkspace()`
+initially skipped that bump. Every scenario in `test-bead-workspace-retire.js` that exercises
+`bd-claim-guard.js`'s cached paths (21, 21b, 19b) turned out not to be affected in practice — each
+uses a session id never queried before in that sandbox, so its ownership lookup was always a live
+cache-miss fetch regardless of staleness, and none of them depend on the cross-session
+`worktreeIndex` field that could actually have gone stale — but that was a fragile property of
+today's scenario ordering, not a real guarantee, so both helpers now call
+`guardCache.bumpInvalidation()` after claiming, same as `bd-claim.js` itself. (`bd-close-guard.js`,
+tested by `test-close-guard.js`, never reads this cache at all, so its `claim()` helper had no
+exposure either way — fixed anyway for consistency.)
+
+Use `node kit/test/<file>.js` directly to run one file in isolation (bypassing concurrency and the
+`SERIAL_ONLY` exemptions entirely), or `npm run test:linux` for the Docker-based concurrent path.
 
 **The `test-bead-abandon.js` scenario-9 flake** (reclaim-after-abandon leaves the old worktree
 directory behind) was not reproduced here despite deliberate contention (4, then 8 concurrent
@@ -264,8 +315,11 @@ Windows Task Scheduler entry.
   test builds its throwaway repos under the sealed temp dir, which lives in /tmp.
 - **Steps run concurrently, and none stops the others**: they do not depend on each other after `npm ci`, and one red step or file should not hide
   or delay the state of the others (bw-jkmb).
-- **`test:kit`'s files run inside `run-steps.js`, not via `npm run test:kit`**: parallelizing `kit/test/run-all.js` itself would be a kit edit; doing
-  the bounded-concurrency dispatch from the (non-kit) Linux-lane script reaches the same speed-up without one (bw-jkmb).
+- **`test:kit`'s files still run inside `run-steps.js`, not via `npm run test:kit`** (bw-jkmb): at the time, parallelizing
+  `kit/test/run-all.js` itself would have been a kit edit, and dispatching from the (non-kit) Linux-lane script reached the same
+  speed-up without one. `run-all.js` got that kit edit anyway for the Windows-native case (bw-zary, [above](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)), so this split is no longer load-bearing for
+  that reason — left as-is since re-plumbing the Linux lane through `run-all.js` directly is its own, untried change, not a
+  consequence of this bead's evidence.
 - **`test-bead-workspace.js` split by scenario dependency, not evenly by count**: scenarios that reuse an earlier scenario's bead (bead6's
   confinement/exclusion checks) must stay in one sandbox in their original order; scenarios that only ever create their own fresh beads
   (retirement/sweep, placement) do not depend on anything else and moved to their own file/sandbox/process (bw-jkmb).

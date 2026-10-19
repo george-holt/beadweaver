@@ -27,8 +27,10 @@ const { retireWorkspaces } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'
 
 let sandbox;
 const claimCommitMerge = (sessionId, title, opts) => H.claimCommitMerge(sandbox, sessionId, title, opts);
+const claimWithWorkspace = (sessionId, title) => H.claimWithWorkspace(sandbox, sessionId, title);
 const release = (id, sessionId) => H.release(sandbox, id, sessionId);
 const close = (id) => H.close(sandbox, id);
+const discard = (worktreePath, branch) => H.discardWorkspace(sandbox, worktreePath, branch);
 
 const { record, results } = makeRecorder();
 
@@ -74,9 +76,10 @@ function main() {
       assert.ok(fs.existsSync(worktreePath), 'dirty worktree must survive the sweep');
       assert.notStrictEqual(git(['-C', sandbox, 'branch', '--list', branch]).trim(), '');
 
-      // Clean up so it doesn't linger as unexplained state for later scenarios.
+      // Clean up so it doesn't linger as unexplained state for later scenarios. Discarded
+      // directly (not re-swept) since nothing asserts on the sweep's own behavior here.
       fs.unlinkSync(path.join(worktreePath, 'untracked.txt'));
-      retireWorkspaces(sandbox, { execute: true });
+      discard(worktreePath, branch);
     });
 
     record('14. sabotage: unmerged branch refuses retirement', () => {
@@ -90,10 +93,14 @@ function main() {
       assert.ok(skipped.reason.includes('not an ancestor'), skipped.reason);
       assert.ok(fs.existsSync(worktreePath));
       assert.notStrictEqual(git(['-C', sandbox, 'branch', '--list', branch]).trim(), '');
+
+      // retireWorkspaces() will never retire this (unmerged forever) -- discard it directly so it
+      // doesn't linger as a candidate every later scenario's claim-triggered sweep has to re-walk.
+      discard(worktreePath, branch);
     });
 
     record('15. sabotage: open (unclosed) bead refuses retirement', () => {
-      const { id, worktreePath } = claimCommitMerge('session-R4', 'Still open');
+      const { id, branch, worktreePath } = claimCommitMerge('session-R4', 'Still open');
       release(id, 'session-R4');
       // Deliberately not closed.
 
@@ -104,11 +111,12 @@ function main() {
       assert.ok(fs.existsSync(worktreePath));
 
       close(id); // leave it closed for good hygiene; branch is merged so this is a legitimate close
-      retireWorkspaces(sandbox, { execute: true });
+      // Discarded directly -- nothing asserts on the sweep's own behavior here.
+      discard(worktreePath, branch);
     });
 
     record("16. a DIFFERENT session's lingering tag refuses retirement", () => {
-      const { id, worktreePath } = claimCommitMerge('session-R5', 'Never released');
+      const { id, branch, worktreePath } = claimCommitMerge('session-R5', 'Never released');
       close(id); // closed while session-R5 still "owns" it -- claude_session_id was never cleared
       // Swept here by a real (different) session id, not session-R5's -- ambiguous, must skip.
 
@@ -117,6 +125,9 @@ function main() {
       assert.ok(skipped, 'expected the differently-tagged bead to be skipped, not retired');
       assert.ok(skipped.reason.includes('claude_session_id'), skipped.reason);
       assert.ok(fs.existsSync(worktreePath));
+
+      // Never retirable by this session -- discard it directly (see scenario 14's comment).
+      discard(worktreePath, branch);
     });
 
     record(
@@ -177,10 +188,13 @@ function main() {
         assert.ok(fs.existsSync(x.worktreePath), `${x.id} worktree must survive`);
         assert.notStrictEqual(git(['-C', sandbox, 'branch', '--list', x.branch]).trim(), '');
       }
+
+      // Neither is ever retirable (see scenario 14's comment) -- discard both directly.
+      for (const x of [a, b]) discard(x.worktreePath, x.branch);
     });
 
     record("17. the caller's own (current) worktree is never retired", () => {
-      const { id, worktreePath } = claimCommitMerge('session-R6', 'Current worktree');
+      const { id, branch, worktreePath } = claimCommitMerge('session-R6', 'Current worktree');
       release(id, 'session-R6');
       close(id);
 
@@ -192,7 +206,8 @@ function main() {
       assert.ok(skipped.reason.includes('current worktree'), skipped.reason);
       assert.ok(fs.existsSync(worktreePath));
 
-      retireWorkspaces(sandbox, { execute: true }); // now safe to retire from outside it
+      // Discarded directly -- nothing asserts on the sweep's own behavior from outside it.
+      discard(worktreePath, branch);
     });
 
     record('17b. bw-ncrj: retiring a worktree never deletes through a directory junction', () => {
@@ -251,19 +266,21 @@ function main() {
           countBefore, // idA's worktree removed, idB's worktree added -- net zero
           `worktree count should stay bounded across a claim/close cycle: before=${countBefore}, after=${countAfter}`
         );
+
+        // idB is left open (never closed) -- not a retirement candidate at all, but discard its
+        // workspace directly anyway so it doesn't sit around as dead weight for later scenarios.
+        const idBMeta = showBead(sandbox, idB).metadata;
+        discard(idBMeta.git_worktree_path, idBMeta.git_branch);
       }
     );
 
     record(
       '21. navigation-only Bash/PowerShell commands (cd/Set-Location) are exempt from confinement, even from the main checkout -- otherwise a confined session could never issue the command that moves it into its own worktree',
       () => {
-        const bead11 = createBead(sandbox, 'Bead eleven', 'task');
-        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), bead11, '--with-workspace'], {
-          cwd: sandbox,
-          encoding: 'utf8',
-          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-U' },
-        });
-        const bead11Wt = showBead(sandbox, bead11).metadata.git_worktree_path;
+        // Setup only -- this scenario asserts on bd-claim-guard.js's confinement behavior, not on
+        // bd-claim.js's own sweep/placement behavior, so claimWithWorkspace() skips bd-claim.js's
+        // sweep (see its comment in bead-workspace-helpers.js).
+        const { id: bead11, branch: bead11Branch, worktreePath: bead11Wt } = claimWithWorkspace('session-U', 'Bead eleven');
 
         // The exact shape that was denied live (machineTranslate-0pdg's own
         // confinement work): a PowerShell Set-Location into the just-created
@@ -304,19 +321,17 @@ function main() {
           '',
           'a cd into the owned worktree chained with a command is confined to that worktree, so allowed'
         );
+
+        // bead11 is left open -- discard its workspace directly (see scenario 18's comment).
+        discard(bead11Wt, bead11Branch);
       }
     );
 
     record(
       '21b. a leading cd/Set-Location segment is the effective cwd for confinement; only the FIRST segment counts (machineTranslate-0pdg.25)',
       () => {
-        const bead11b = createBead(sandbox, 'Bead eleven-b', 'task');
-        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), bead11b, '--with-workspace'], {
-          cwd: sandbox,
-          encoding: 'utf8',
-          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-U2' },
-        });
-        const wt = showBead(sandbox, bead11b).metadata.git_worktree_path;
+        // Setup only -- see scenario 21's comment.
+        const { branch: bead11bBranch, worktreePath: wt } = claimWithWorkspace('session-U2', 'Bead eleven-b');
 
         // PowerShell shape, from the main checkout: allowed.
         const psIntoWorktree = runScriptStdin('bd-claim-guard.js', {
@@ -390,6 +405,9 @@ function main() {
           tool_input: { command: `cd ${relative} && ls` },
         });
         assert.strictEqual(cdRelative.stdout, '', 'a relative leading cd resolves against input.cwd');
+
+        // bead11b is left open -- discard its workspace directly (see scenario 18's comment).
+        discard(wt, bead11bBranch);
       }
     );
 
@@ -427,27 +445,25 @@ function main() {
       const { beadWorktreePath } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
       assert.strictEqual(norm(eagerWt), norm(beadWorktreePath(sandbox, eager)));
       assert.ok(fs.existsSync(eagerWt), 'eager worktree should exist on disk');
+
+      // outer and eager are left open -- discard their workspaces directly (scenario 18's
+      // comment); lazy never got a workspace, so there is nothing to discard for it.
+      discard(outerWt, showBead(sandbox, outer).metadata.git_branch);
+      discard(eagerWt, showBead(sandbox, eager).metadata.git_branch);
     });
 
     record('19b. bw-exbx: a session owns two Beads; each worktree is open to it, the main checkout is not', () => {
       const sid = 'session-multi-owner';
-      const a = createBead(sandbox, 'Multi owner A', 'task');
-      const b = createBead(sandbox, 'Multi owner B', 'task');
-      for (const id of [a, b]) {
-        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), id, '--with-workspace'], {
-          cwd: sandbox,
-          encoding: 'utf8',
-          env: { ...process.env, CLAUDE_CODE_SESSION_ID: sid },
-        });
-      }
+      // Setup only -- see scenario 21's comment.
+      const claims = [claimWithWorkspace(sid, 'Multi owner A'), claimWithWorkspace(sid, 'Multi owner B')];
+      const [a, b] = claims.map((c) => c.id);
       assert.strictEqual(showBead(sandbox, a).metadata.claude_session_id, sid);
       assert.strictEqual(showBead(sandbox, b).metadata.claude_session_id, sid);
       const edit = (file) =>
         runScriptStdin('bd-claim-guard.js', { tool_name: 'Edit', session_id: sid, cwd: sandbox, tool_input: { file_path: file } });
 
-      for (const id of [a, b]) {
-        const wt = showBead(sandbox, id).metadata.git_worktree_path;
-        assert.strictEqual(edit(path.join(wt, 'README.md')).stdout, '', `edit inside ${id}'s own worktree must be allowed`);
+      for (const c of claims) {
+        assert.strictEqual(edit(path.join(c.worktreePath, 'README.md')).stdout, '', `edit inside ${c.id}'s own worktree must be allowed`);
       }
 
       // A repo in which no owned Bead has a workspace is not this gate's to guess about.
@@ -462,6 +478,9 @@ function main() {
         denied.permissionDecisionReason.includes(a) && denied.permissionDecisionReason.includes(b),
         'deny must name both owned Beads: ' + denied.permissionDecisionReason
       );
+
+      // Both left open -- discard directly (see scenario 18's comment).
+      for (const c of claims) discard(c.worktreePath, c.branch);
     });
   } finally {
     H.teardown(sandbox);
