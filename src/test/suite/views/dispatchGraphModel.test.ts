@@ -32,6 +32,12 @@ import {
   neighborTile,
   revealDue,
   scrollTileIntoView,
+  needleActive,
+  NEEDLE_PERIOD_MS,
+  phaseDelayMs,
+  tickerAdvance,
+  TICKER_THROTTLE_MS,
+  TickerState,
 } from '../../../views/dispatchGraphModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -633,6 +639,82 @@ suite('breathes: which cards carry the Breathe layer', () => {
   });
 });
 
+// bw-appv AC1: needle phase -- every card's delay derives from one clock value (same ms modulo 3200).
+suite('needle phase: the needle shares one clock across every card (bw-appv)', () => {
+  test('needleActive is true only for a working in-session card, a working retry, or a merge', () => {
+    assert.strictEqual(needleActive({ state: 'in-session', working: true, stalled: false }), true);
+    assert.strictEqual(needleActive({ state: 'in-session', working: true, stalled: true }), false, 'stalled never gets a needle, even working');
+    assert.strictEqual(needleActive({ state: 'in-session', working: false, stalled: false }), false);
+    assert.strictEqual(needleActive({ state: 'retrying', working: true, stalled: false }), true);
+    assert.strictEqual(needleActive({ state: 'retrying', working: false, stalled: false }), false);
+    assert.strictEqual(needleActive({ state: 'merging', working: false, stalled: false }), true);
+    assert.strictEqual(needleActive({ state: 'verifying', working: true, stalled: false }), false, 'verifying breathes but has no needle -- the handoff lists only working/retrying/merging');
+    assert.strictEqual(needleActive({ state: 'queued', working: false, stalled: false }), false);
+    assert.strictEqual(needleActive({ state: 'needs-input', working: false, stalled: false }), false);
+    assert.strictEqual(needleActive({ state: 'session-lost', working: false, stalled: false }), false);
+  });
+
+  test('every card reads the same clock: two calls with the same now give the identical delay', () => {
+    const now = 1_712_345_678;
+    const a = phaseDelayMs(now, NEEDLE_PERIOD_MS);
+    const b = phaseDelayMs(now, NEEDLE_PERIOD_MS);
+    assert.strictEqual(a, b);
+    assert.strictEqual(a, -(now % NEEDLE_PERIOD_MS));
+  });
+
+  test('the delay is the negative of now modulo 3200ms, the handoff\'s draw period', () => {
+    assert.strictEqual(NEEDLE_PERIOD_MS, 3200);
+    assert.strictEqual(phaseDelayMs(0, NEEDLE_PERIOD_MS), 0);
+    assert.strictEqual(phaseDelayMs(3200, NEEDLE_PERIOD_MS), 0);
+    assert.strictEqual(phaseDelayMs(1600, NEEDLE_PERIOD_MS), -1600);
+    assert.strictEqual(phaseDelayMs(4800, NEEDLE_PERIOD_MS), -1600);
+  });
+});
+
+// bw-appv AC2: ticker -- unchanged text never rolls; updates faster than 1.5s show only the latest.
+suite('ticker: the activity line rolls only for changed text, throttled to one per ~1.5s (bw-appv)', () => {
+  test('the first line ever shown never rolls (nothing to roll from)', () => {
+    const r = tickerAdvance(undefined, 'Editing a.ts', 1_000);
+    assert.deepStrictEqual(r.state, { text: 'Editing a.ts', rolledAt: 1_000 });
+    assert.strictEqual(r.rolled, false);
+  });
+
+  test('unchanged text never rolls, however many times it repeats', () => {
+    const state: TickerState = { text: 'Editing a.ts', rolledAt: 1_000 };
+    const r = tickerAdvance(state, 'Editing a.ts', 1_000 + 10 * TICKER_THROTTLE_MS);
+    assert.strictEqual(r.rolled, false);
+    assert.strictEqual(r.state, state, 'the same state object comes back -- no new roll clock either');
+  });
+
+  test('a changed line, at least 1.5s after the last roll, rolls in', () => {
+    const state: TickerState = { text: 'Editing a.ts', rolledAt: 1_000 };
+    const r = tickerAdvance(state, 'Editing b.ts', 1_000 + TICKER_THROTTLE_MS);
+    assert.deepStrictEqual(r.state, { text: 'Editing b.ts', rolledAt: 1_000 + TICKER_THROTTLE_MS });
+    assert.strictEqual(r.rolled, true);
+  });
+
+  test('updates faster than 1.5s show only the latest text, with no roll for the ones skipped', () => {
+    let state: TickerState = { text: 'A', rolledAt: 1_000 };
+    let r = tickerAdvance(state, 'B', 1_100);
+    assert.strictEqual(r.rolled, false);
+    assert.strictEqual(r.state.text, 'B');
+    state = r.state;
+    r = tickerAdvance(state, 'C', 1_200);
+    assert.strictEqual(r.rolled, false);
+    assert.strictEqual(r.state.text, 'C', 'the burst collapses to the latest line');
+    assert.strictEqual(r.state.rolledAt, 1_000, 'the throttle window still counts from the last real roll, not from a skipped update');
+  });
+
+  test('once the throttle window has passed, the next changed line rolls normally', () => {
+    let state: TickerState = { text: 'A', rolledAt: 1_000 };
+    let r = tickerAdvance(state, 'B', 1_100); // throttled
+    r = tickerAdvance(r.state, 'C', 1_000 + TICKER_THROTTLE_MS + 1);
+    assert.strictEqual(r.rolled, true);
+    assert.strictEqual(r.state.text, 'C');
+    assert.strictEqual(r.state.rolledAt, 1_000 + TICKER_THROTTLE_MS + 1);
+  });
+});
+
 suite('dispatch.css: the motion layer', () => {
   const css = fs.readFileSync(path.resolve(__dirname, '../../../../webview/dispatch/dispatch.css'), 'utf8');
   const block = (re: RegExp) => css.match(re)?.[0] ?? '';
@@ -657,6 +739,46 @@ suite('dispatch.css: the motion layer', () => {
 
   test('the old working-pulse keyframe is gone', () => {
     assert.ok(!css.includes('working-pulse'));
+  });
+});
+
+// bw-appv: the needle, the ticker roll and the age crossfade -- CSS assertions, since the animation
+// timing and the reduced-motion fallback are not otherwise unit-testable.
+suite('dispatch.css: the needle, ticker roll and age crossfade (bw-appv)', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '../../../../webview/dispatch/dispatch.css'), 'utf8');
+  const block = (re: RegExp) => css.match(re)?.[0] ?? '';
+  const reduced = block(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/);
+
+  test('the needle draws over 3.2s, cubic-bezier, infinite, inside a fixed-width track', () => {
+    assert.match(css, /@keyframes needle-draw\s*\{[\s\S]*?width: 0[\s\S]*?85%[\s\S]*?width: 100%[\s\S]*?100%[\s\S]*?opacity: 0/);
+    const needle = block(/\.card \.needle \{[^}]*\}/);
+    assert.ok(needle.includes('needle-draw 3.2s cubic-bezier(0.4, 0, 0.6, 1) infinite'), 'the needle animation matches the handoff\'s keyframes exactly');
+    const track = block(/\.card \.needle-track \{[^}]*\}/);
+    for (const decl of ['position: absolute', 'bottom: 3px', 'height: 7px']) {
+      assert.ok(track.includes(decl), `.needle-track has ${decl}`);
+    }
+  });
+
+  test('has-needle grows the card\'s bottom padding to make room for it', () => {
+    assert.match(css, /\.card\.has-needle\s*\{[^}]*padding-bottom: 10px/);
+  });
+
+  test('the age crossfades exactly once per style, by key (not on every tick)', () => {
+    assert.match(css, /@keyframes age-crossfade\s*\{[\s\S]*?opacity: 0[\s\S]*?opacity: 1/);
+    assert.match(css, /\.card \.age:not\(\.age-now\)\s*\{[^}]*animation: age-crossfade 0\.5s ease/);
+  });
+
+  test('the ticker rolls its stacked lines up one line height over ~500ms', () => {
+    assert.match(css, /@keyframes ticker-roll\s*\{[\s\S]*?translateY\(0\)[\s\S]*?translateY\(-18px\)/);
+    assert.match(css, /\.card \.activity-lines\.rolling\s*\{[^}]*animation: ticker-roll 0\.5s cubic-bezier\(0\.3, 0, 0\.2, 1\)/);
+  });
+
+  test('under prefers-reduced-motion: the needle is a static full-width thread with no tip, the age never crossfades, and the ticker never rolls', () => {
+    assert.ok(reduced.includes('.card .needle'), 'reduce block styles .needle');
+    assert.match(reduced, /\.card \.needle\s*\{[^}]*width: 100%[^}]*animation: none/);
+    assert.match(reduced, /\.card \.needle-tip\s*\{[^}]*display: none/);
+    assert.match(reduced, /\.card \.age:not\(\.age-now\)\s*\{[^}]*animation: none/);
+    assert.match(reduced, /\.card \.activity-lines\.rolling\s*\{[^}]*animation: none/);
   });
 });
 

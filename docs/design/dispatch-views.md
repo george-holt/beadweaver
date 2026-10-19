@@ -669,6 +669,32 @@ the epic name, id, priority and counts). All geometry is one pure function,
   (`dispatchGraphModel.ts`); the webview re-renders on a 1s timer while any card has activity, never baking
   wall-clock time into the model itself. Text swaps in place, no animation -- the same reduced-motion baseline
   Breathe uses, just without a flag to check.
+- **Card anatomy: the needle, the ticker roll and the age crossfade (bw-appv, design handoff "Working
+  card: motion and freshness spec").** Three more ambient motions layer onto the activity line and age
+  stamp, all under the same reduced-motion baseline (a static look, never the only carrier of meaning --
+  the needle duplicates the "Working" word already there).
+  - **Needle.** A thread-and-beads needle draws along the card's bottom edge (`.needle-track`, inset from
+    the card's own padding; `.needle` grows 0→100% of it over 3.2s, `cubic-bezier(.4,0,.6,1)`, then fades
+    and repeats) while the bead's process is alive: `needleActive()` is narrower than `breathes()` --
+    working in-session, working retrying, or merging, never verifying, since the handoff's own list names
+    only those three. Every needle-bearing card takes the same `animation-delay` from one `Date.now()`
+    read (`phaseDelayMs`, graph.tsx's `NEEDLE_DELAY`, the same one-clock pattern Breathe's `BREATHE_DELAY`
+    already uses) -- a per-card clock read would stagger the draw into flicker instead of one heartbeat.
+    `.card.has-needle` grows the card's bottom padding from 6px to 10px to fit it. Reduced motion: the
+    needle becomes a static full-width thread with beads, no tip.
+  - **Ticker roll.** When `cardActivity`'s line changes, the activity line rolls up 18px over ~500ms
+    (`.activity-lines.rolling`, `cubic-bezier(.3,0,.2,1)`) instead of just swapping text. `tickerAdvance`
+    (`dispatchGraphModel.ts`) decides: unchanged text never rolls, and rolls are throttled to one per
+    ~1.5s -- a burst of updates inside that window collapses to showing only the final line, unanimated,
+    never replaying a roll per intermediate update. The webview keeps one `TickerState` per card (a
+    `useRef`, since `Card` is keyed by id and so keeps its hook state across the data-refresh re-renders
+    that replace `LaneCard` with a fresh object every poll). Reduced motion: text swaps in place, as
+    bw-jzjz.2 always did.
+  - **Age crossfade.** The instant the age stamp leaves its "now" look it crossfades (~0.5s,
+    `age-crossfade`) to the muted relative age -- once, not on every later tick through `recent` or
+    `quiet`. `Card` keys the `<span class="age">` `'now'` vs `'age'`, so only that one transition remounts
+    it; ticking seconds afterward keeps the same key and never replays the fade. Reduced motion: no
+    crossfade, same as bw-jzjz.2's plain text swap.
 - **Paging is gone.** The No epic lane lists every bead (it can be a hundred rows tall); scrolling reaches the
   rest. "Every open bead appears exactly once" (unit test) is the rule.
 

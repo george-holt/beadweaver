@@ -19,6 +19,8 @@ import { VSBrowser, Workbench, WebView, WebElement, By, Key, InputBox } from 'vs
 import { Origin, until } from 'selenium-webdriver';
 
 const SCREENSHOTS_DIR = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'screenshots') : path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
+/** bw-appv's recording.mp4 frames (run-working-card-demo.js stitches these after this process exits). Unset (and so skipped) for any other demo:* run, including plain demo:verify-graph. */
+const FRAMES_DIR = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'frames') : undefined;
 const SETTLE = 1500;
 const LONG_SETTLE = 4000;
 /** The complex seed's 24-bead chain epic, 6 of them closed: good coverage for Show-done's closed-closed edges. */
@@ -110,6 +112,54 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const lanes = await view.findWebElements(By.css('section.lane'));
     return Promise.all(lanes.map(async (l) => (await l.getAttribute('aria-label')) ?? ''));
   };
+
+  /**
+   * The dispatch graph lives in a sandboxed vscode-webview:// iframe, its own CDP target -- emulating
+   * media only on the top page target leaves its own `@media` queries unchanged (bw-appv, same approach
+   * dispatch-graph-v4-walkthrough.ts and capture-logo.ts use). Attaches to every target and emulates on
+   * all of them.
+   */
+  async function setReducedMotion(reduce: boolean): Promise<void> {
+    const cdp = await driver().createCDPConnection('page');
+    const raw = cdp as unknown as { sessionId: string | null; send: (method: string, params?: Record<string, unknown>) => Promise<{ result?: Record<string, unknown> }> };
+    const params = { media: 'screen', features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }] };
+    await raw.send('Emulation.setEmulatedMedia', params);
+    const targetsResult = await raw.send('Target.getTargets', {});
+    const infos = (targetsResult.result?.targetInfos as Array<{ targetId: string; type: string }>) ?? [];
+    const original = raw.sessionId;
+    for (const t of infos) {
+      if (!['page', 'iframe', 'webview'].includes(t.type)) continue;
+      try {
+        const attach = await raw.send('Target.attachToTarget', { targetId: t.targetId, flatten: true });
+        const sessionId = attach.result?.sessionId as string | undefined;
+        if (!sessionId) continue;
+        raw.sessionId = sessionId;
+        await raw.send('Emulation.setEmulatedMedia', params);
+      } catch {
+        // not every target accepts Emulation (e.g. a worker, or one that closed mid-enumeration)
+      } finally {
+        raw.sessionId = original;
+      }
+    }
+  }
+
+  /** bw-appv: raw frame capture for recording.mp4 (run-working-card-demo.js stitches these after this process exits). A no-op when FRAMES_DIR is unset (every demo:* run but demo:working-card). */
+  let frameNo = 0;
+  async function recordFor(seconds: number, fps = 2): Promise<void> {
+    if (!FRAMES_DIR) return;
+    const everyMs = 1000 / fps;
+    const until = Date.now() + seconds * 1000;
+    while (Date.now() < until) {
+      const started = Date.now();
+      try {
+        const img = await driver().takeScreenshot();
+        fs.writeFileSync(path.join(FRAMES_DIR, `${String(frameNo++).padStart(5, '0')}.png`), Buffer.from(img, 'base64'));
+      } catch {
+        // a frame missed mid-transition is fine
+      }
+      await sleep(Math.max(0, everyMs - (Date.now() - started)));
+    }
+  }
 
   suiteSetup(async function () {
     this.timeout(90_000);
@@ -722,5 +772,73 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     writeAction(new Date().toISOString());
     await sleep(LONG_SETTLE);
     await captureCard('activity-04-active-dark');
+  });
+
+  /**
+   * Working card motion (bw-appv): the needle, the ticker roll and the age crossfade, plus the
+   * reduced-motion fallback. Runs right after the jzjz.2 test above, on the `demo-play1` card it just
+   * made genuinely live -- same bead, same transcript file, no restaging.
+   */
+  test('working card motion: the needle, the ticker roll, and the age crossfade, with a reduced-motion fallback (bw-appv)', async function () {
+    const WORKTREE = process.env.BW_DEMO_PATH ?? '';
+    const BD_BIN = process.env.BW_BD_BIN ?? '';
+    const SESSION_ID = 'demo-busy-1';
+    const BEAD_ID = 'demo-play1';
+    if (WORKTREE === '' || BD_BIN === '') {
+      this.skip();
+      return;
+    }
+    const transcriptFile = (): string => path.join(os.homedir(), '.claude', 'projects', WORKTREE.replace(/[^A-Za-z0-9]/g, '-'), `${SESSION_ID}.jsonl`);
+    /** `input` keyed the way `describe()` (views/sessionOutput.ts) reads it: `command` for Bash, `file_path` for Edit. */
+    const writeAction = (name: string, input: Record<string, string>, whenIso: string) =>
+      fs.writeFileSync(transcriptFile(), `${JSON.stringify({ type: 'assistant', timestamp: whenIso, message: { content: [{ type: 'tool_use', name, input }] } })}\n`);
+    const findCard = async (): Promise<WebElement> => {
+      for (const c of await view.findWebElements(By.css('.card'))) {
+        if ((await c.getAttribute('data-id')) === BEAD_ID) return c;
+      }
+      throw new Error(`no .card with data-id="${BEAD_ID}"`);
+    };
+    const scrollIn = async (): Promise<WebElement> => {
+      const card = await findCard();
+      await driver().executeScript("arguments[0].scrollIntoView({ block: 'center', inline: 'center' })", card);
+      await sleep(500);
+      return card;
+    };
+    /** getComputedStyle on a descendant of `card`, found by its own selector. */
+    const styleOf = async (card: WebElement, selector: string, prop: string): Promise<string> =>
+      driver().executeScript<string>('return getComputedStyle(arguments[0].querySelector(arguments[1]))[arguments[2]];', card, selector, prop);
+
+    // A fresh action: "now", needle running (state in-session, working, not stalled -- needleActive()).
+    writeAction('Edit', { file_path: 'src/dispatch/sling.ts' }, new Date().toISOString());
+    await sleep(LONG_SETTLE);
+    let card = await scrollIn();
+    assert.ok((await card.getAttribute('class'))?.includes('has-needle'), 'the working card carries the needle');
+    assert.notStrictEqual(await styleOf(card, '.needle', 'animationName'), 'none', 'the needle animates while the process is alive');
+    await screenshot('motion-01-needle-ticker-active');
+
+    // A changed activity line, well past the ticker's ~1.5s throttle since the card was staged: rolls in.
+    // recordFor spans the write so the needle, the roll and (after ~1.8s) the age's now->recent crossfade
+    // are all on the same clip, for a human to judge calm vs flicker.
+    const recording = recordFor(4);
+    await sleep(500);
+    writeAction('Bash', { command: 'npm test · 12/40' }, new Date().toISOString());
+    await recording;
+    card = await findCard();
+    assert.strictEqual((await card.findElement(By.css('.activity-line')).then((e) => e.getText())).trim(), 'Running npm test · 12/40', 'the ticker shows the latest action');
+    await screenshot('motion-02-ticker-rolled');
+
+    // Reduced motion: a static full-width thread with beads, no tip; the needle keeps running (the handoff's
+    // own wording) even though it no longer animates.
+    await setReducedMotion(true);
+    writeAction('Edit', { file_path: 'src/dispatch/sling.ts' }, new Date().toISOString());
+    await sleep(LONG_SETTLE);
+    card = await findCard();
+    assert.strictEqual(await styleOf(card, '.needle', 'animationName'), 'none', 'prefers-reduced-motion stops the needle-draw keyframe');
+    const trackWidth = await driver().executeScript<number>('return arguments[0].querySelector(".needle-track").getBoundingClientRect().width;', card);
+    const needleWidth = await driver().executeScript<number>('return arguments[0].querySelector(".needle").getBoundingClientRect().width;', card);
+    assert.ok(Math.abs(trackWidth - needleWidth) < 1, `the needle is full-width under reduced motion: track ${trackWidth}, needle ${needleWidth}`);
+    assert.strictEqual(await styleOf(card, '.needle-tip', 'display'), 'none', 'no tip under reduced motion');
+    await screenshot('motion-03-reduced-motion-static-thread');
+    await setReducedMotion(false);
   });
 });

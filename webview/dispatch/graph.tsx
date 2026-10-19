@@ -16,15 +16,19 @@ import {
   LANE_COLUMN_X,
   MAX_SCALE,
   MIN_SCALE,
+  NEEDLE_PERIOD_MS,
+  type TickerState,
   ageStamp,
   fitCamera,
   laneInputs,
   layoutLanes,
   neighborTile,
   onScreen,
+  phaseDelayMs,
   revealDue,
   scrollContent,
   scrollTileIntoView,
+  tickerAdvance,
   zoomAt,
 } from '../../src/views/dispatchGraphModel';
 
@@ -56,6 +60,12 @@ const COLUMNS = [
 /** rev-4 §4: every breathing card shares one phase, so the delay is -(epoch % period), taken once when the page loads. */
 const BREATHE_PERIOD_MS = 5000;
 const BREATHE_DELAY = `${-(Date.now() % BREATHE_PERIOD_MS)}ms`;
+
+/** bw-appv §2: every needle shares one phase too, from the same one-time clock reading (phaseDelayMs). */
+const NEEDLE_DELAY = `${phaseDelayMs(Date.now(), NEEDLE_PERIOD_MS)}ms`;
+
+/** bw-appv §3: how long the ticker's roll animation plays, so the `.rolling` class can be cleared once it finishes. */
+const TICKER_ROLL_MS = 500;
 
 /** State, id, title, in that order (the ARIA label and the tooltip). */
 function cardTitle(c: LaneCard): string {
@@ -106,6 +116,29 @@ function Card({
   const title = cardTitle(c);
   const activity = pending || failure ? undefined : c.activity;
   const stamp = activity ? ageStamp(now, activity.lastOutputAt) : undefined;
+  const needle = c.needle && !pending;
+
+  // bw-appv §3: the ticker's roll state (one TickerState per card, surviving re-renders since Card is keyed
+  // by c.id) -- a new activity line decides, via tickerAdvance, whether to roll (briefly stacking the old
+  // line behind the new one and animating) or just swap text in place (an unchanged line, or a throttled burst).
+  const tickerRef = useRef<TickerState | undefined>(undefined);
+  const [display, setDisplay] = useState<{ text: string; prev?: string; rolling: boolean }>(() => ({ text: activity?.line ?? '', rolling: false }));
+  useEffect(() => {
+    if (!activity) {
+      return;
+    }
+    const prevText = tickerRef.current?.text;
+    const { state, rolled } = tickerAdvance(tickerRef.current, activity.line, activity.lastOutputAt);
+    tickerRef.current = state;
+    if (rolled) {
+      setDisplay({ text: state.text, prev: prevText, rolling: true });
+      const t = window.setTimeout(() => setDisplay((d) => ({ text: d.text, rolling: false })), TICKER_ROLL_MS);
+      return () => window.clearTimeout(t);
+    }
+    setDisplay((d) => (d.text === state.text ? d : { text: state.text, rolling: false }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activity?.line, activity?.lastOutputAt]);
+
   const cls = [
     'card',
     `attn-${c.attention}`,
@@ -119,6 +152,7 @@ function Card({
     pending ? 'pending-sling' : '',
     failure ? 'sling-failed' : '',
     stamp ? 'has-activity' : '',
+    needle ? 'has-needle' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -146,17 +180,35 @@ function Card({
       onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
     >
       {c.breathing && !pending && <span class="motion" style={{ animationDelay: BREATHE_DELAY }} aria-hidden="true" />}
+      {needle && (
+        <span class="needle-track" aria-hidden="true">
+          <span class="needle" style={{ animationDelay: NEEDLE_DELAY }}>
+            <span class="needle-thread" />
+            <span class="needle-beads" />
+            <span class="needle-tip" />
+          </span>
+        </span>
+      )}
       <span class="line1">
         {iconName === ACTIVITY_GLYPH_ICON ? <BeadweaverMark size={16} working={false} /> : <span class={`codicon codicon-${iconName}${pending || c.spinning ? ' spin codicon-modifier-spin' : ''}`} aria-hidden="true" />}
         <span class="word">{pending ? (pending.phase ?? 'Slinging…') : failure ? 'Not slung' : c.word}</span>
-        {stamp && <span class={`age age-${stamp.style}`}>· {stamp.text}</span>}
+        {stamp && (
+          <span key={stamp.style === 'now' ? 'now' : 'age'} class={`age age-${stamp.style}`}>
+            · {stamp.text}
+          </span>
+        )}
         <span class="cid">{shortId(c.id)}</span>
       </span>
       <span class="ctitle">{c.title}</span>
       {activity && (
         <span class="activity">
           <span class="activity-marker" aria-hidden="true" />
-          {activity.line}
+          <span class="activity-viewport">
+            <span class={`activity-lines${display.rolling ? ' rolling' : ''}`}>
+              {display.rolling && display.prev !== undefined && <span class="activity-line">{display.prev}</span>}
+              <span class="activity-line">{display.text}</span>
+            </span>
+          </span>
         </span>
       )}
     </button>

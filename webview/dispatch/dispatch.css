@@ -1336,6 +1336,140 @@ main.graph {
   z-index: 1;
 }
 
+/* bw-appv §2 (design handoff "Working card: motion and freshness spec"): the needle along the card's
+   bottom edge, ambient while the bead's process is alive. .needle-track is the fixed 100% reference the
+   handoff calls for; .needle is the piece whose width actually draws, every needle-bearing card sharing
+   one animation-delay (NEEDLE_DELAY, graph.tsx) so they read as one heartbeat, not a staggered flicker. */
+.card.has-needle {
+  padding-bottom: 10px;
+}
+
+.card .needle-track {
+  position: absolute;
+  z-index: 1;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: 7px;
+  pointer-events: none;
+}
+
+@keyframes needle-draw {
+  0% {
+    width: 0;
+    opacity: 1;
+  }
+
+  85% {
+    width: 100%;
+    opacity: 1;
+  }
+
+  100% {
+    width: 100%;
+    opacity: 0;
+  }
+}
+
+.card .needle {
+  position: absolute;
+  inset: 0;
+  width: 0;
+  animation: needle-draw 3.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.card .needle-thread {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--blue) 53%, transparent);
+}
+
+.card .needle-beads {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* A fixed-width strip (the card's own needle-track width, 188px: 208 - 10 - 10), never a percentage --
+   beads are revealed as the needle draws, never squashed to fit it (the handoff's own wording). */
+.card .needle-beads::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 188px;
+  background-image: repeating-linear-gradient(90deg, transparent 0 16px, var(--blue) 16px 19px, transparent 19px 34px);
+}
+
+.card .needle-tip {
+  position: absolute;
+  right: -8px;
+  top: 2px;
+  width: 10px;
+  height: 3px;
+  border-radius: 0 2px 2px 0;
+  /* --blue-light is already the handoff's "mixed toward white" highlight tone (see its own definition above), kept theme-safe. */
+  background: linear-gradient(90deg, var(--blue), var(--blue-light));
+}
+
+/* bw-appv §4: the age stamp crossfades (~0.5s) exactly once, the instant it leaves the "now" look --
+   never again as it keeps ticking through "recent" or "quiet". Card.tsx keys the span 'now' vs 'age' so
+   only that one transition remounts it. */
+@keyframes age-crossfade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.card .age:not(.age-now) {
+  animation: age-crossfade 0.5s ease;
+}
+
+/* bw-appv §3: the activity ticker rolls its two stacked lines up by one line height, then (graph.tsx)
+   drops the old line and resets the transform -- so `.rolling` is only ever present for the ~500ms the
+   roll plays, never while text is merely ticking in place. */
+.card .activity-viewport {
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  line-height: 18px;
+  overflow: hidden;
+  position: relative;
+}
+
+.card .activity-lines {
+  display: flex;
+  flex-direction: column;
+}
+
+.card .activity-lines.rolling {
+  animation: ticker-roll 0.5s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.card .activity-line {
+  height: 18px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes ticker-roll {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(-18px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .motion {
     background: color-mix(in srgb, var(--blue) 6%, transparent);
@@ -1345,6 +1479,26 @@ main.graph {
 
   .codicon.spin {
     animation: none;
+  }
+
+  /* bw-appv: a static full-width thread with beads, no tip (the handoff's reduced-motion fallback). */
+  .card .needle {
+    width: 100%;
+    animation: none;
+    opacity: 1;
+  }
+
+  .card .needle-tip {
+    display: none;
+  }
+
+  .card .age:not(.age-now) {
+    animation: none;
+  }
+
+  .card .activity-lines.rolling {
+    animation: none;
+    transform: none;
   }
 }
 

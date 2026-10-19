@@ -500,6 +500,58 @@ export function cardSpins(i: Pick<DispatchItem, 'state' | 'stalled' | 'working'>
   return (i.state === 'in-session' || i.state === 'retrying') && breathes(i);
 }
 
+/** bw-appv §2: the needle's shared clock runs on this period (the handoff's 3.2s draw keyframes). */
+export const NEEDLE_PERIOD_MS = 3200;
+
+/**
+ * Whether a card's needle animates (bw-appv, design handoff "Working card: motion and freshness spec"
+ * §2): the bead's process is alive -- a working in-session card, a working retry, or a merge -- never
+ * queued, a dead session, or Needs-you. Narrower than {@link breathes}: a verifying card breathes (the
+ * flat tint) but has no needle, since the handoff's own list names only working/retrying/merging.
+ */
+export function needleActive(i: Pick<DispatchItem, 'state' | 'stalled' | 'working'>): boolean {
+  return breathes(i) && i.state !== 'verifying';
+}
+
+/**
+ * One shared clock reading for every needle-bearing card (bw-appv §2): the handoff warns that a
+ * per-card `Date.now()` staggers the animation into flicker, so every caller reads the clock once and
+ * passes the same `now` here for every card, producing the identical `animation-delay`.
+ */
+export function phaseDelayMs(now: number, periodMs: number): number {
+  return -(now % periodMs) || 0; // -0 reads fine in CSS, but plain 0 is less surprising to assert on
+}
+
+/** bw-appv §3: the ticker rolls at most this often; faster updates collapse to showing only the latest line, unanimated. */
+export const TICKER_THROTTLE_MS = 1500;
+
+/** The ticker's roll state (bw-appv §3): the line currently shown, and when it last actually rolled in. */
+export interface TickerState {
+  text: string;
+  rolledAt: number;
+}
+
+/**
+ * Advances the ticker's roll state (bw-appv §3, design handoff): never rolls for unchanged text, and
+ * throttles rolls to one per {@link TICKER_THROTTLE_MS} -- a burst of updates inside that window
+ * collapses to showing only the final line, with no roll animation for the ones skipped. The webview
+ * keeps one `TickerState` per card (a `useRef`, since it must survive a re-render) and calls this on
+ * every new {@link cardActivity} line; pure, so the throttle and no-op rules are unit-testable without
+ * mounting anything.
+ */
+export function tickerAdvance(prev: TickerState | undefined, text: string, now: number): { state: TickerState; rolled: boolean } {
+  if (prev === undefined) {
+    return { state: { text, rolledAt: now }, rolled: false };
+  }
+  if (text === prev.text) {
+    return { state: prev, rolled: false };
+  }
+  if (now - prev.rolledAt < TICKER_THROTTLE_MS) {
+    return { state: { text, rolledAt: prev.rolledAt }, rolled: false };
+  }
+  return { state: { text, rolledAt: now }, rolled: true };
+}
+
 export interface LaneCard {
   id: string;
   title: string;
@@ -512,6 +564,8 @@ export interface LaneCard {
   breathing: boolean;
   /** Its icon spins; only ever while the card breathes. */
   spinning: boolean;
+  /** The card carries the needle (bw-appv §2); see {@link needleActive}. */
+  needle: boolean;
   /** The card is a closed work item (a Show-done card). */
   done: boolean;
   onPath: boolean;
@@ -590,6 +644,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     ...cardLook(i),
     breathing: breathes(i),
     spinning: cardSpins(i),
+    needle: needleActive(i),
     done: false,
     onPath: onPath.has(i.id),
     onDownstream: onDownstream.has(i.id),
@@ -677,6 +732,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
           word: 'Done',
           breathing: false,
           spinning: false,
+          needle: false,
           done: true,
           onPath: false,
           onDownstream: false,
