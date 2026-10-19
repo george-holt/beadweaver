@@ -924,6 +924,18 @@ suite('DispatchActions', () => {
     assert.match(r?.text ?? '', /tried the obvious fix/);
   });
 
+  test('bw-bmtp.2 decision: delegates to decisionOf on a fresh read, changing nothing', async () => {
+    const { backend, actions } = make(bead('bw-q', { labels: ['dispatch-needs-input'], metadata: { question: 'Which port?' } }));
+    const d = await actions.decision('bw-q');
+    assert.strictEqual(d?.ask, 'Which port?');
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('bw-bmtp.2 decision: undefined for a bead that is not a your-move bead', async () => {
+    const { actions } = make(bead('bw-x', { labels: ['dispatch-running'] }));
+    assert.strictEqual(await actions.decision('bw-x'), undefined);
+  });
+
 });
 
 suite('DispatchActions: resolve label conflict (bw-yzwf.5)', () => {

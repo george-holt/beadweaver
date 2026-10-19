@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText } from '../../../dispatch/verify';
+import { verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
 import { retryFailedVerify } from '../../../dispatch/retry';
 
@@ -444,6 +444,73 @@ suite('verifyBead', () => {
     assert.deepStrictEqual(ran, ['npm run compile', 'npm test']);
     assert.match(check(r, 'rerun').detail, /^dependencies repaired \(ran npm ci\)/);
     assert.match(check(r, 'rerun').detail, /9 passing/);
+  });
+});
+
+suite('decisionOf (bw-bmtp.2): one decision for every your-move bead', () => {
+  const ISSUE = { id: 'bw-x', acceptanceCriteria: 'First criterion\nSecond criterion' } as unknown as Issue;
+
+  const STORED_DECISION = {
+    ask: 'Which approach should the fix take?',
+    options: [
+      { label: 'Patch here', consequence: 'Fixes it locally but leaves the root cause.' },
+      { label: 'Refactor', consequence: 'Fixes the root cause but touches more files.' },
+    ],
+    recommendation: { option: 'Refactor', why: 'The root cause will recur otherwise.' },
+    if_unanswered: 'Nothing changes until you answer.',
+  };
+
+  test('bw-bmtp.2 AC1: a handoff carrying its own decision is returned unchanged, whether the bead is blocked or needs-input', () => {
+    for (const labels of [['dispatch-failed'], ['dispatch-needs-input']]) {
+      const meta = { outcome: labels[0] === 'dispatch-failed' ? 'blocked' : 'needs-input', decision: JSON.stringify(STORED_DECISION) };
+      const d = decisionOf({ ...ISSUE, labels }, meta);
+      assert.deepStrictEqual(d?.ask, STORED_DECISION.ask);
+      assert.deepStrictEqual(d?.options, STORED_DECISION.options);
+      assert.deepStrictEqual(d?.recommendation, STORED_DECISION.recommendation);
+      assert.strictEqual(d?.if_unanswered, STORED_DECISION.if_unanswered);
+    }
+  });
+
+  test('bw-bmtp.2 AC2: a verify failure with no stored decision gets a system-written one with Retry, Send back, Take over and Discuss', () => {
+    const meta = { outcome: 'done', verify: JSON.stringify({ checks: [{ name: 'rerun', ok: false, detail: '`npm test` exit 1' }] }) };
+    const d = decisionOf({ ...ISSUE, labels: ['dispatch-failed'] }, meta);
+    assert.deepStrictEqual(d?.options.map((o) => o.label), ['Retry', 'Send back', 'Take over', 'Discuss']);
+  });
+
+  test('bw-bmtp.2 AC2: Retry is recommended only while the system\'s one automatic retry is unused', () => {
+    const meta = { outcome: 'done', verify: JSON.stringify({ checks: [{ name: 'rerun', ok: false, detail: '`npm test` exit 1' }] }) };
+    const unused = decisionOf({ ...ISSUE, labels: ['dispatch-failed'] }, meta);
+    assert.strictEqual(unused?.recommendation.option, 'Retry');
+
+    const spent = decisionOf({ ...ISSUE, labels: ['dispatch-failed'] }, { ...meta, dispatch_retry_count: '1' });
+    assert.notStrictEqual(spent?.recommendation.option, 'Retry');
+  });
+
+  test('bw-bmtp.2 AC3: a legacy question-only handoff (no decision) yields ask = the question and a single Discuss option', () => {
+    const d = decisionOf({ ...ISSUE, labels: ['dispatch-needs-input'] }, { outcome: 'needs-input', question: 'Which port should it bind to?' });
+    assert.strictEqual(d?.ask, 'Which port should it bind to?');
+    assert.deepStrictEqual(d?.options, [{ label: 'Discuss', consequence: 'Opens the session to talk it through before anything changes.' }]);
+    assert.strictEqual(d?.recommendation.option, 'Discuss');
+  });
+
+  test('bw-bmtp.2 AC4: evidence, the verify log path and the failing command\'s output tail are in detail, never in ask', () => {
+    const meta = {
+      outcome: 'done',
+      verify: JSON.stringify({ logPath: 'C:/store/sessions/bw-x-verify.log', checks: [{ name: 'rerun', ok: false, detail: '`npm test` exit 1\n1 failing: boom at line 12' }] }),
+    };
+    const d = decisionOf({ ...ISSUE, labels: ['dispatch-failed'] }, meta);
+    assert.doesNotMatch(d?.ask ?? '', /C:\/store\/sessions/);
+    assert.doesNotMatch(d?.ask ?? '', /1 failing: boom at line 12/);
+    assert.match(d?.detail ?? '', /Full output: C:\/store\/sessions\/bw-x-verify\.log/);
+    assert.match(d?.detail ?? '', /1 failing: boom at line 12/);
+  });
+
+  test('a bead not in a your-move state (no dispatch-needs-input/dispatch-failed label) has no decision', () => {
+    assert.strictEqual(decisionOf({ ...ISSUE, labels: ['dispatch-running'] }, {}), undefined);
+  });
+
+  test('a legacy needs-input handoff with no question and no decision has no decision to show', () => {
+    assert.strictEqual(decisionOf({ ...ISSUE, labels: ['dispatch-needs-input'] }, { outcome: 'needs-input' }), undefined);
   });
 });
 

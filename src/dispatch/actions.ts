@@ -38,7 +38,7 @@ import {
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
-import { blockedInputText, criteriaOf, reviewCriteriaOf } from './verify';
+import { blockedInputText, criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel } from './model/dispatch';
 import { epicSlingIds } from './epicSling';
@@ -324,6 +324,17 @@ export class DispatchActions {
       return { kind: 'verify', text: str(verify.reason) || str(meta[META_FAILURE_REASON]) };
     }
     return undefined;
+  }
+
+  /**
+   * One decision for `id` (bw-bmtp.2), whatever your-move state produced it: the Your call card's
+   * (bw-bmtp.3) own read, via `decisionOf` -- changes nothing. Undefined when `id` is not a
+   * your-move bead (no `dispatch-needs-input`/`dispatch-failed` label, or a legacy needs-input
+   * handoff with no question).
+   */
+  async decision(id: string): Promise<Decision | undefined> {
+    const issue = await this.deps.backend.show(id);
+    return decisionOf(issue, issue.metadata ?? {});
   }
 
   /** Input needed…: resume the bead's own session with the answer, then record the answer in its notes. */

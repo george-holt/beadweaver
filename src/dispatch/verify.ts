@@ -14,6 +14,7 @@ import {
   META_DISPATCH_STARTED_AT,
   META_EXIT_CODE,
   META_HANDOFF_AT,
+  META_RETRY_COUNT,
   META_SESSION_LOG,
   META_VERIFY,
 } from './conventions';
@@ -210,6 +211,138 @@ export function blockedInputText(issue: Issue, meta: Record<string, unknown>): s
     parts.push(`Summary: ${summary}`);
   }
   return parts.length > 0 ? parts.join('\n\n') : summary;
+}
+
+export interface DecisionOption {
+  label: string;
+  consequence: string;
+}
+
+/**
+ * One decision for every your-move bead (bw-bmtp.2), whatever produced it: an agent's own ask
+ * (the handoff's `decision`, contract 6, bw-bmtp.1), a system-written one for a verify failure, or
+ * a legacy question-only handoff turned into one. `detail` is technical: evidence, the verify log
+ * path and the failing command's output tail -- shown collapsed, never folded into `ask`.
+ */
+export interface Decision {
+  ask: string;
+  options: DecisionOption[];
+  recommendation: { option: string; why: string };
+  if_unanswered?: string;
+  detail: string;
+}
+
+const DISCUSS_OPTION: DecisionOption = { label: 'Discuss', consequence: 'Opens the session to talk it through before anything changes.' };
+
+const VERIFY_FAILURE_OPTIONS: DecisionOption[] = [
+  { label: 'Retry', consequence: "Resumes the session once more with the failure, using the system's one automatic retry." },
+  { label: 'Send back', consequence: 'Resumes the session with your own instructions instead of the automatic retry.' },
+  { label: 'Take over', consequence: 'Opens a terminal so you drive the fix yourself.' },
+  DISCUSS_OPTION,
+];
+
+/** Whatever `decision` was stored on the handoff, trusting it was already validated when written (`validateHandoff`). */
+function isStoredDecision(v: unknown): v is Omit<Decision, 'detail'> {
+  const d = v as { ask?: unknown; options?: unknown; recommendation?: unknown; if_unanswered?: unknown } | null;
+  if (!d || typeof d !== 'object') {
+    return false;
+  }
+  if (typeof d.ask !== 'string' || d.ask.trim() === '') {
+    return false;
+  }
+  if (!Array.isArray(d.options) || d.options.length === 0 || !d.options.every((o: unknown) => isDecisionOption(o))) {
+    return false;
+  }
+  const r = d.recommendation as { option?: unknown; why?: unknown } | null;
+  if (!r || typeof r !== 'object' || typeof r.option !== 'string' || typeof r.why !== 'string') {
+    return false;
+  }
+  return d.if_unanswered === undefined || typeof d.if_unanswered === 'string';
+}
+
+function isDecisionOption(v: unknown): v is DecisionOption {
+  const o = v as DecisionOption | null;
+  return !!o && typeof o === 'object' && typeof o.label === 'string' && typeof o.consequence === 'string';
+}
+
+/**
+ * Technical detail for a {@link Decision} (bw-bmtp.2 AC4): the verify log path, the failing
+ * checks' own detail (which carries the failing command's output tail, `describeRun`/`tailOf`),
+ * then the unmet acceptance criteria with their evidence and attempts (`blockedInputText`) --
+ * never part of `ask`.
+ */
+function decisionDetailOf(issue: Issue, meta: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const logPath = verifyLogPathOf(meta[META_VERIFY]);
+  if (logPath) {
+    parts.push(`Full output: ${logPath}`);
+  }
+  let checks: unknown[] = [];
+  try {
+    const parsed = JSON.parse(text(meta[META_VERIFY])) as { checks?: unknown };
+    if (Array.isArray(parsed.checks)) {
+      checks = parsed.checks;
+    }
+  } catch {
+    // no usable verify record: fall through with none
+  }
+  for (const c of checks) {
+    const check = c as { name?: unknown; ok?: unknown; detail?: unknown } | null;
+    if (check && check.ok === false && typeof check.name === 'string' && typeof check.detail === 'string') {
+      parts.push(`${check.name}: ${check.detail}`);
+    }
+  }
+  const evidence = blockedInputText(issue, meta);
+  if (evidence) {
+    parts.push(evidence);
+  }
+  return parts.join('\n\n');
+}
+
+/**
+ * One decision for `issue` (bw-bmtp.2), or undefined when it is not a your-move bead:
+ * 1. The handoff's own `decision` (contract 6), returned unchanged -- the human reads exactly
+ *    what the agent asked, never a reshaped version.
+ * 2. A verify failure (`dispatch-failed` with no stored `decision`, e.g. the checks failed on a
+ *    `done` handoff, or a pre-contract-6 `blocked` handoff): a system-written decision, Retry /
+ *    Send back / Take over / Discuss, with Retry recommended only while the system's one
+ *    automatic retry (`dispatch_retry_count`) is still unused.
+ * 3. A legacy question-only handoff (`dispatch-needs-input` with a free-text `question` but no
+ *    `decision`, pre-contract-6): `ask` is the question itself, with a single Discuss option.
+ */
+export function decisionOf(issue: Issue, meta: Record<string, unknown>): Decision | undefined {
+  const detail = decisionDetailOf(issue, meta);
+  const stored = decode(meta.decision);
+  if (stored.ok && isStoredDecision(stored.value)) {
+    const d = stored.value;
+    return { ask: d.ask, options: d.options, recommendation: d.recommendation, ...(d.if_unanswered !== undefined ? { if_unanswered: d.if_unanswered } : {}), detail };
+  }
+  const labels = issue.labels ?? [];
+  if (labels.includes(LABEL_NEEDS_INPUT)) {
+    const question = text(meta.question);
+    if (question === '') {
+      return undefined;
+    }
+    return {
+      ask: question,
+      options: [DISCUSS_OPTION],
+      recommendation: { option: 'Discuss', why: 'There is only one way to answer a question: talk it through in the session.' },
+      detail,
+    };
+  }
+  if (labels.includes(LABEL_FAILED)) {
+    const spent = Number(text(meta[META_RETRY_COUNT]) || '0');
+    const retryUnused = Number.isFinite(spent) && spent <= 0;
+    return {
+      ask: `Verification of ${issue.id} failed. How should it proceed?`,
+      options: VERIFY_FAILURE_OPTIONS,
+      recommendation: retryUnused
+        ? { option: 'Retry', why: "The system's one automatic retry has not run yet; it may fix this without you." }
+        : { option: 'Take over', why: 'The automatic retry already ran once without fixing it.' },
+      detail,
+    };
+  }
+  return undefined;
 }
 
 /** bd metadata values are strings; accept an already-decoded value too. */
