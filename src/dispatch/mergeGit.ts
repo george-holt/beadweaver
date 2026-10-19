@@ -232,7 +232,22 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
     },
 
     async rebaseInProgress(dir) {
-      return (await run(dir, ['rev-parse', '-q', '--verify', 'REBASE_HEAD'])).code === 0;
+      // Not `rev-parse --verify REBASE_HEAD`: git leaves that ref behind after `rebase --continue`
+      // finishes (reproduced with git 2.51.0.windows.1), so it reports a completed rebase as still
+      // in progress. rebase-merge/rebase-apply is the directory git itself creates and removes.
+      const exists = async (gitPath: string): Promise<boolean> => {
+        const rel = (await run(dir, ['rev-parse', '--git-path', gitPath])).stdout;
+        try {
+          // path.resolve, not path.join: `git rev-parse --git-path` returns an absolute path for a
+          // worktree (its git dir lives under the main repo's .git/worktrees/<name>/), and join would
+          // mangle that by prefixing `dir` onto an already-absolute second segment.
+          await fs.access(path.resolve(dir, rel));
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      return (await exists('rebase-merge')) || (await exists('rebase-apply'));
     },
 
     async abortRebase(dir) {

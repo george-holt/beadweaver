@@ -247,16 +247,31 @@ export class MergeQueue {
     if (!ws) {
       return this.stuck(issue, `${id} records no git_worktree_path, so there is no checkout to verify`);
     }
-    const result = await checkBead(issue, ws, { commands: this.deps.commands });
-    if (!result.passed) {
-      return this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`, JSON.stringify({ ...result, at: new Date().toISOString() }));
-    }
 
     const branch = text(meta.git_branch) || `bead/${id}`;
     const summary = text(meta.summary);
     const subject = `${issue.title} (${id})`;
     const message = `${subject}${summary === '' ? '' : `\n\n${summary}`}`;
     const dir = text(meta.git_worktree_path);
+
+    const result = await checkBead(issue, ws, { commands: this.deps.commands });
+    let preLandAutoResolved: string[] | undefined;
+    if (!result.passed) {
+      // bw-vwgq.3: this check already rebases onto main (in a temporary checkout) before anything else runs, so a
+      // conflicting branch usually fails right here rather than at the squash below -- give it the same rebase/
+      // resolve/reverify recovery `landWithRecovery` gives a squash conflict, but only when a rebase conflict is
+      // the *only* thing that failed; any other failure (acceptance, rerun, ...) goes straight to Stuck as before.
+      const failed = result.checks.filter((c) => !c.ok);
+      if (failed.length !== 1 || failed[0].name !== 'rebase' || dir === '') {
+        return this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`, JSON.stringify({ ...result, at: new Date().toISOString() }));
+      }
+      const resolved = await this.rebaseAndResolve(issue, branch, dir, ws);
+      if (!resolved.ok) {
+        return this.stuck(issue, `merge queue check failed: ${resolved.reason}`, JSON.stringify({ ...result, at: new Date().toISOString() }));
+      }
+      preLandAutoResolved = resolved.autoResolvedConflicts;
+    }
+
     const landing = await this.landWithRecovery(issue, branch, message, ws, dir);
     if (!landing.landed) {
       // Recovery (bw-buqh): "adds nothing to main" with no merged_commit recorded means either this exact
@@ -279,11 +294,54 @@ export class MergeQueue {
     if (!(await git.isOnMain(landing.commit))) {
       throw new Error(`${id}: squash commit ${landing.commit} is not on main after landing; branch and worktree kept`);
     }
-    if (landing.autoResolvedConflicts) {
-      await backend.setMetadata(id, META_AUTO_RESOLVED_CONFLICT, JSON.stringify({ files: landing.autoResolvedConflicts, at: new Date().toISOString() }));
-      await this.deps.events?.record(id, { kind: 'conflict-resolved', files: landing.autoResolvedConflicts });
+    const autoResolvedConflicts = [...(preLandAutoResolved ?? []), ...(landing.autoResolvedConflicts ?? [])];
+    if (autoResolvedConflicts.length > 0) {
+      await backend.setMetadata(id, META_AUTO_RESOLVED_CONFLICT, JSON.stringify({ files: autoResolvedConflicts, at: new Date().toISOString() }));
+      await this.deps.events?.record(id, { kind: 'conflict-resolved', files: autoResolvedConflicts });
     }
     return this.finish(issue, landing.commit, landing.warning);
+  }
+
+  /**
+   * Rebase `branch` onto main in its own worktree (`dir`) and, if that itself conflicts, hand it to one
+   * resolution session (bw-hvjk's land-recovery step 2/3, bw-vwgq.3's pre-land step reuse it the same way): `ok:
+   * true` means `dir`'s branch tip is now rebased cleanly and re-verified (`autoResolvedConflicts` set only when a
+   * resolution session, not a plain rebase, did the work); `ok: false` means `main` is untouched and any paused
+   * rebase in `dir` has been aborted.
+   */
+  private async rebaseAndResolve(
+    issue: Issue,
+    branch: string,
+    dir: string,
+    ws: VerifyWorkspace,
+  ): Promise<{ ok: true; autoResolvedConflicts?: string[] } | { ok: false; reason: string }> {
+    const { git } = this.deps;
+    const rebase = await git.rebaseOntoMain(branch, dir);
+    if (rebase.ok) {
+      const reverify = await checkBead(issue, ws, { commands: this.deps.commands });
+      if (!reverify.passed) {
+        return { ok: false, reason: `rebased onto main but verify failed: ${reverify.reason ?? reverify.label}` };
+      }
+      return { ok: true };
+    }
+    if (rebase.conflicts.length === 0) {
+      return { ok: false, reason: rebase.reason };
+    }
+    await this.deps.events?.record(issue.id, { kind: 'conflict', files: [...rebase.conflicts] });
+    if (!this.deps.resolveConflict) {
+      await git.abortRebase(dir);
+      return { ok: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}` };
+    }
+    await this.deps.resolveConflict(issue, rebase.conflicts, dir);
+    if (await git.rebaseInProgress(dir)) {
+      await git.abortRebase(dir);
+      return { ok: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}; auto-resolution attempted` };
+    }
+    const reverify = await checkBead(issue, ws, { commands: this.deps.commands });
+    if (!reverify.passed) {
+      return { ok: false, reason: `auto-resolved rebase conflicts in: ${rebase.conflicts.join(', ')}, but verify failed afterward: ${reverify.reason ?? reverify.label}` };
+    }
+    return { ok: true, autoResolvedConflicts: [...rebase.conflicts] };
   }
 
   /**
@@ -327,33 +385,14 @@ export class MergeQueue {
         return { landed: false, reason: land.reason };
       }
       rebaseAttempted = true;
-      const rebase = await git.rebaseOntoMain(branch, dir);
-      if (rebase.ok) {
-        const reverify = await checkBead(issue, ws, { commands: this.deps.commands });
-        if (!reverify.passed) {
-          return { landed: false, reason: `rebased onto main but verify failed: ${reverify.reason ?? reverify.label}` };
-        }
-        continue; // land again on the rebased tip
+      const resolved = await this.rebaseAndResolve(issue, branch, dir, ws);
+      if (!resolved.ok) {
+        return { landed: false, reason: resolved.reason };
       }
-      if (rebase.conflicts.length === 0) {
-        return { landed: false, reason: rebase.reason };
+      if (resolved.autoResolvedConflicts) {
+        autoResolvedConflicts = resolved.autoResolvedConflicts;
       }
-      await this.deps.events?.record(issue.id, { kind: 'conflict', files: [...rebase.conflicts] });
-      if (!this.deps.resolveConflict) {
-        await git.abortRebase(dir);
-        return { landed: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}` };
-      }
-      await this.deps.resolveConflict(issue, rebase.conflicts, dir);
-      if (await git.rebaseInProgress(dir)) {
-        await git.abortRebase(dir);
-        return { landed: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}; auto-resolution attempted` };
-      }
-      const reverify = await checkBead(issue, ws, { commands: this.deps.commands });
-      if (!reverify.passed) {
-        return { landed: false, reason: `auto-resolved rebase conflicts in: ${rebase.conflicts.join(', ')}, but verify failed afterward: ${reverify.reason ?? reverify.label}` };
-      }
-      autoResolvedConflicts = [...rebase.conflicts];
-      continue;
+      continue; // land again on the rebased tip
     }
   }
 

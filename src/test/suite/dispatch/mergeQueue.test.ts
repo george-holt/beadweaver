@@ -516,4 +516,30 @@ suite('MergeQueue (in-memory repo)', () => {
       ]);
     });
   });
+
+  suite('bw-vwgq.3: pre-land rebase conflict recovery', () => {
+    test('AC3: a pre-land failure that is not a rebase conflict (acceptance) goes straight to Stuck without ever attempting a rebase', async () => {
+      const { dir: wt } = repo.makeBead('bw-ac', 'ac.txt');
+      const before = repo.mainSha();
+      let rebaseCalls = 0;
+      const git: QueueGit = {
+        ...repo.git,
+        rebaseOntoMain: async (branch, dir) => {
+          rebaseCalls += 1;
+          return repo.git.rebaseOntoMain(branch, dir);
+        },
+      };
+      const seed = bead('bw-ac', wt);
+      const backend = memoryBackend([
+        { ...seed, acceptanceCriteria: '1. it works\n2. also this', metadata: { ...seed.metadata, ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'ran it' }]) } },
+      ]);
+      const out = await new MergeQueue({ backend, git, workspaceFor: repo.workspaceFor, commands: PASS }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'stuck');
+      assert.match((out[0] as { reason: string }).reason, /criterion 2 has no ac_evidence/);
+      assert.strictEqual(rebaseCalls, 0, 'a non-rebase failure never attempts a rebase');
+      assert.strictEqual(repo.mainSha(), before);
+      assert.strictEqual(repo.originMainSha(), before);
+    });
+  });
 });

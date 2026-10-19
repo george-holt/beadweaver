@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { gitMergeGit, gitQueueGit } from '../../dispatch/mergeGit';
-import { verifyLogDir } from '../../dispatch/verifyWorkspace';
+import { REBASE_IDENTITY, verifyLogDir } from '../../dispatch/verifyWorkspace';
 
 /** A throwaway real repo on `main` with one root commit; deleted after each test. */
 let dir: string;
@@ -278,6 +278,24 @@ suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, rea
     assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
     assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch restored to its pre-rebase tip');
     assert.strictEqual(execFileSync('git', ['status', '--porcelain'], { cwd: wt, encoding: 'utf8' }).trim(), '', 'worktree clean');
+  });
+
+  test('bw-vwgq.3: a resolved and continued rebase reads as no longer in progress (git leaves REBASE_HEAD behind after `rebase --continue`)', async () => {
+    fs.writeFileSync(path.join(wt, 'root'), 'branch edit');
+    execFileSync('git', ['commit', '-q', '-am', 'branch edit'], { cwd: wt });
+    fs.writeFileSync(path.join(dir, 'root'), 'main edit');
+    git('commit', '-q', '-am', 'main edit');
+    git('push', '-q', 'origin', 'main');
+
+    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    assert.strictEqual(result.ok, false, 'paused on the conflict');
+    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), true);
+
+    fs.writeFileSync(path.join(wt, 'root'), 'resolved');
+    execFileSync('git', ['add', 'root'], { cwd: wt });
+    execFileSync('git', [...REBASE_IDENTITY, 'rebase', '--continue'], { cwd: wt });
+
+    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false, 'the rebase finished: it is no longer in progress');
   });
 
   test('a dirty worktree refuses rather than rebasing over uncommitted changes', async () => {

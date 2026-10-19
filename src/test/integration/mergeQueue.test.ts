@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../../backend/types';
-import { META_MERGED_COMMIT } from '../../dispatch/conventions';
+import { META_AUTO_RESOLVED_CONFLICT, META_MERGED_COMMIT } from '../../dispatch/conventions';
 import { gitQueueGit } from '../../dispatch/mergeGit';
 import { MergeQueue } from '../../dispatch/mergeQueue';
 import { gitVerifyWorkspace } from '../../dispatch/verifyWorkspace';
@@ -212,5 +212,87 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     const done = backend.all.get('bw-h') as Issue;
     assert.strictEqual(done.metadata?.[META_MERGED_COMMIT], landedCommit, 'self-healed onto the already-landed commit');
     assert.strictEqual(done.status, 'closed');
+  });
+
+  /** A bead branch, and a later main commit, that conflict on the same file -- the pre-land check's own rebase
+   * (`gitVerifyWorkspace.prepare`, in a temporary checkout) fails on it before the squash ever runs. */
+  function setUpPreLandConflict(root: string): { origin: string; repo: string; wt: string } {
+    const origin = path.join(root, 'origin.git');
+    const repo = path.join(root, 'repo');
+    git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.name', 'T');
+    git(repo, 'config', 'user.email', 't@example.com');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    git(repo, 'remote', 'add', 'origin', origin);
+    fs.writeFileSync(path.join(repo, 'shared.txt'), 'root');
+    git(repo, 'add', 'shared.txt');
+    git(repo, 'commit', '-q', '-m', 'add shared.txt');
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+    const wt = path.join(repo, '.beads', 'worktrees', 'bw-c');
+    git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-c', wt, 'main');
+    fs.writeFileSync(path.join(wt, 'shared.txt'), 'branch edit');
+    git(wt, 'add', 'shared.txt');
+    git(wt, 'commit', '-q', '-m', 'branch edit');
+    git(wt, 'push', '-q', '-u', 'origin', 'bead/bw-c');
+    // main moves on the same line after the branch was cut: the pre-land check's own rebase conflicts on it.
+    fs.writeFileSync(path.join(repo, 'shared.txt'), 'main edit');
+    git(repo, 'add', 'shared.txt');
+    git(repo, 'commit', '-q', '-m', 'main edit');
+    git(repo, 'push', '-q', 'origin', 'main');
+    return { origin, repo, wt };
+  }
+
+  test('bw-vwgq.3 AC1: a pre-land rebase conflict is rebased in its worktree, resolved, re-verified and landed, with auto_resolved_conflict recorded', async () => {
+    const { repo, wt } = setUpPreLandConflict(root);
+    const backend = memoryBackend([queuedBead('bw-c', wt)]);
+    const resolveCalls: { conflicts: readonly string[]; dir: string }[] = [];
+    const queue = new MergeQueue({
+      backend,
+      git: gitQueueGit(repo),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: ['node -e "process.exit(0)"'],
+      resolveConflict: async (_issue, conflicts, dir) => {
+        resolveCalls.push({ conflicts, dir });
+        for (const f of conflicts) {
+          fs.writeFileSync(path.join(dir, f), 'resolved');
+          git(dir, 'add', f);
+        }
+        git(dir, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'rebase', '--continue');
+      },
+    });
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+    assert.strictEqual(resolveCalls.length, 1, 'exactly one resolution session');
+    assert.deepStrictEqual(resolveCalls[0].conflicts, ['shared.txt']);
+    assert.strictEqual(resolveCalls[0].dir, wt, 'resolved in the bead\'s own worktree, not a temporary checkout');
+    const done = backend.all.get('bw-c') as Issue;
+    assert.match(String(done.metadata?.[META_AUTO_RESOLVED_CONFLICT]), /shared\.txt/);
+    assert.strictEqual(done.status, 'closed');
+  });
+
+  test('bw-vwgq.3 AC2: a pre-land rebase conflict whose resolution does not finish goes Stuck naming the files, main untouched and the rebase aborted', async () => {
+    const { origin, repo, wt } = setUpPreLandConflict(root);
+    const before = { main: git(repo, 'rev-parse', 'main'), origin: git(origin, 'rev-parse', 'main') };
+    const backend = memoryBackend([queuedBead('bw-c', wt)]);
+    const queue = new MergeQueue({
+      backend,
+      git: gitQueueGit(repo),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: ['node -e "process.exit(0)"'],
+      resolveConflict: async () => undefined, // gives up: leaves the rebase paused
+    });
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'stuck', JSON.stringify(out[0]));
+    assert.match((out[0] as { reason: string }).reason, /conflicts in: shared\.txt.*auto-resolution attempted/s);
+    assert.strictEqual(git(repo, 'rev-parse', 'main'), before.main, 'main untouched');
+    assert.strictEqual(git(origin, 'rev-parse', 'main'), before.origin, 'origin untouched');
+    assert.throws(() => git(wt, 'rev-parse', '-q', '--verify', 'REBASE_HEAD')); // no REBASE_HEAD: the paused rebase was aborted
+    const done = backend.all.get('bw-c') as Issue;
+    assert.strictEqual(done.metadata?.[META_AUTO_RESOLVED_CONFLICT], undefined);
+    assert.strictEqual(done.status, 'in_progress', 'not merged');
   });
 });

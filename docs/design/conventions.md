@@ -1131,8 +1131,10 @@ the extension would show that right after the toast saying it merged ([decision]
 1. **Re-check against current main, always.** The refinery check ([Verify](#verify): `checkBead`, the same four
    checks in a fresh checkout rebased on current `main`) runs again whatever verify said before. Rebased onto a
    freshly fetched `origin/main` when the repo has an origin, same reason as step 2 below -- never local `main`
-   directly, which can lag behind the queue's own recent pushes (bw-vwgq.1). A rebase conflict or any failing
-   check stops here.
+   directly, which can lag behind the queue's own recent pushes (bw-vwgq.1). Any failing check other than that
+   rebase stops here, straight to Stuck. A rebase conflict here gets the same rebase/resolve/reverify recovery as
+   a squash conflict at step 2, below (bw-vwgq.3) -- the usual case, since this check's own rebase (in a
+   temporary checkout) sees the same conflict a squash would hit moments later.
 2. **Fetch, then squash.** A repo with an `origin` fetches it first and builds on `origin/main`'s just-fetched tip,
    never the local `main` ref directly: local `main` falls behind whenever a fast-forward after a push failed
    (bw-upxw) or another path landed work, and squashing onto a stale local `main` makes the push below
@@ -1253,6 +1255,23 @@ tries, in order, within the one `one()` call that is landing this bead:
 
 Anything else at step 2 (a fetch failure, an empty squash, a rebase failure that leaves no conflict markers, or a
 conflict with no `resolveConflict` configured at all) goes straight to Stuck as before, `main` untouched.
+
+#### Step 1's own rebase conflict reuses the same recovery (bw-vwgq.3)
+
+Step 1's refinery check already rebases the branch onto main -- in a *temporary* checkout, never the bead's own
+worktree -- before anything else runs (`gitVerifyWorkspace.prepare`, [Verify](#verify)). A branch that conflicts
+with main almost always fails *there* first, before a squash is ever attempted: step 2's own conflict recovery
+above was accordingly mostly unreachable in practice (13 pre-land conflicts logged 2026-10-10..17, none reaching
+it). `MergeQueue.one` now gives a sole rebase-check failure from step 1 the identical treatment step 2 gives a
+squash conflict, via the same `rebaseAndResolve` helper both call: `git.rebaseOntoMain(branch, dir)` in the
+bead's *own* worktree (not the temporary one step 1 used), one resolution session if it conflicts and
+`resolveConflict` is configured, then a reverify -- steps 2 through 5 above, unchanged, just entered one step
+earlier. "Sole" matters: when step 1 fails on *anything else* (acceptance, rerun, ...), alongside or instead of a
+rebase conflict, it goes straight to Stuck exactly as before -- this reuse never fires for a failure that was
+never about rebasing main. A resolution here is marked `auto_resolved_conflict` the same way step 2's is; by the
+time `landWithRecovery` runs afterward the branch is already rebased, so it reaches `git.land` clean and step
+2's own conflict path is now the one that only fires on the rarer race (main moves again between step 1's check
+and step 2's squash).
 
 **Merge watcher and the queue.** The squash commit is not reachable from the bead branch, so reachability cannot see a
 queue merge; the watcher keys on `merged_commit` (it must be on `main`) and, for a bead the queue landed but did not
