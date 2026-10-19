@@ -109,6 +109,26 @@ function setupHelpers(ws, handoffScript, args) {
       installKit(args.kit, ws.root);
       fs.copyFileSync(path.join(ROOT, '.claude', 'kit', 'config.json'), path.join(ws.root, '.claude', 'kit', 'config.json'));
     },
+    /**
+     * bw-dpzc AC5: a bystander call into the just-installed claim guard, from the copy's root, so its
+     * cross-session worktreeIndex cache gets warmed with whatever dispatch_session the target bead
+     * carries RIGHT NOW. A scenario calls this after stamping a stale dispatch_session value and
+     * before the harness's own relaunch write (runScenario's `sh('bd', ['update', BEAD, ...
+     * dispatch_session=sessionId])` below) -- reproducing the exact shape src/dispatch/launcher.ts
+     * uses for a relaunch, end to end, through the real installed hook (not a direct require of it).
+     */
+    warmDispatchCache() {
+      spawnSync('node', [path.join(ws.root, '.claude', 'kit', 'hooks', 'bd-claim-guard.js')], {
+        cwd: ws.root,
+        encoding: 'utf8',
+        input: JSON.stringify({
+          tool_name: 'Edit',
+          session_id: 'session-bystander-clean-install',
+          cwd: ws.root,
+          tool_input: { file_path: path.join(ws.root, 'README.md') },
+        }),
+      });
+    },
     /** The merge gate wired as beadweaver's own .claude/settings.json wires it, plus the files it needs, in the copy's root. */
     installMergeGate() {
       fs.mkdirSync(path.join(ws.root, 'scripts', 'dispatch'), { recursive: true });

@@ -119,6 +119,15 @@ new session's id would not match `dispatch_session`, and the global claim guard 
 bead's worktree as "owns no Bead" (bw-qwbh). The previous `dispatch_session` is replaced, so only the latest session
 is resumable. If the id cannot be recorded, nothing starts.
 
+A `dispatch_session` write made this way (a direct `bd update --set-metadata`, not `bd-claim.js`) bypasses the
+claim guard's own cache-invalidation calls; `bd-claim-guard.js` self-heals by re-reading the target Bead live
+before denying, whenever the cached candidate carries any `dispatch_session` at all (`verifyDispatchSessionLive`,
+bw-uhqx), so a Relaunch like this one is not denied by a stale `worktreeIndex` entry warmed before the write. If
+the ids genuinely still differ (a second session targeting the same bead, or a cache the live re-check also
+confirms is right to deny), the deny message names both the bead's current `dispatch_session` and the caller's
+own id and says to relaunch from the cockpit, rather than suggesting `bd-claim.js` — a dispatched session is
+forbidden to run it (bw-dpzc).
+
 ## Session control: list, attach, stop, message (bw-smgt.4)
 
 *(Built: [backend/types.ts](../../src/backend/types.ts) `SessionControl`, implemented by

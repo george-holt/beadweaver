@@ -946,10 +946,21 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
       owned.length > 0
         ? ` This session currently owns ${owned.map((b) => b.id).join(', ')}, not ${foreign.id}.`
         : ' This session owns no Bead.';
+    // bw-dpzc: a bead with a dispatch_session is dispatcher-owned -- the deny's remedy must not
+    // tell a dispatched session to run bd-claim.js (forbidden to it, per the dispatch contract),
+    // and naming both ids lets a human reading the denial see at a glance whether this is really
+    // a foreign session or a stale-cache false positive (verifyDispatchSessionLive already ruled
+    // out the latter above; by the time findForeignWorktreeOwner returns a hit with a
+    // dispatch_session, that value is guaranteed != sessionId -- see its own dispatch_session ===
+    // sessionId exemption check).
+    const remedy =
+      foreign.metadata.dispatch_session
+        ? `${foreign.id} is dispatcher-owned by session ${foreign.metadata.dispatch_session}, not this session (${sessionId}). Relaunch it from the Beadweaver cockpit rather than claiming it.`
+        : `Re-claim with: node .claude/kit/hooks/bd-claim.js ${foreign.id}`;
     deny(
       `${describeTarget} land inside ${foreign.id}'s implementation workspace ` +
         `(${foreign.metadata.git_worktree_path}), which this session does not own.${ownedNote} ` +
-        `Re-claim with: node .claude/kit/hooks/bd-claim.js ${foreign.id}`
+        `${remedy}`
     );
     return;
   }

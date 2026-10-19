@@ -7,8 +7,8 @@ const ask = (command, toolName = 'Bash') => ({ toolName, input: { command }, too
 const call = (name, input, isError = false, text = 'ok') => ({ id: 'c', name, input, isError, text });
 const chained = 'cd . && python -c \'print(1)\' | python -c \'import sys; print(sys.stdin.read())\'';
 
-test('scenarios are S0-S3 (bw-qjzn) then S1b, S5a, S5b, S7, S9 and S10 (bw-phxb.2), then R1-R5 (bw-dejk), then K1 and K2 last (bw-rcxh.10), then L1 and P1 (bw-zqnc), then K3 and K3b (bw-gcch)', () => {
-  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S1', 'S2', 'S3', 'S1b', 'S5a', 'S5b', 'S7', 'S9', 'S10', 'R1', 'R2', 'R3', 'R4', 'R5', 'K1', 'K2', 'L1', 'P1', 'K3', 'K3b']);
+test('scenarios are S0-S3 (bw-qjzn), S3b (bw-dpzc), then S1b, S5a, S5b, S7, S9 and S10 (bw-phxb.2), then R1-R5 (bw-dejk), then K1 and K2 last (bw-rcxh.10), then L1 and P1 (bw-zqnc), then K3 and K3b (bw-gcch)', () => {
+  assert.deepStrictEqual(SCENARIOS.map((s) => s.id), ['S0', 'S1', 'S2', 'S3', 'S3b', 'S1b', 'S5a', 'S5b', 'S7', 'S9', 'S10', 'R1', 'R2', 'R3', 'R4', 'R5', 'K1', 'K2', 'L1', 'P1', 'K3', 'K3b']);
 });
 
 test('S0 fails when the widening probe ran without an ask', () => {
@@ -52,6 +52,14 @@ test('S3 passes with no asks and clean calls, fails on an ask or a hook denial',
   assert.deepStrictEqual(s.evaluate({ asks: [], toasts: 0, calls }), []);
   assert.match(s.evaluate({ asks: [ask('git status')], toasts: 1, calls }).join('\n'), /1 ask/);
   const denied = [call('Bash', { command: 'git status --short' }, true, 'PreToolUse:Bash hook error: Denied: this session owns no Bead'), calls[1]];
+  assert.match(s.evaluate({ asks: [], toasts: 0, calls: denied }).join('\n'), /failed/);
+});
+
+test('S3b passes with no asks and clean calls, fails on an ask or a hook denial, same shape as S3', () => {
+  const s = scenarioById('S3b');
+  const calls = [call('Bash', { command: 'git status --short' }), call('Write', { file_path: 'note.txt' })];
+  assert.deepStrictEqual(s.evaluate({ asks: [], toasts: 0, calls }), []);
+  const denied = [call('Bash', { command: 'git status --short' }, true, "PreToolUse:Bash hook error: Denied: this session owns no Bead"), calls[1]];
   assert.match(s.evaluate({ asks: [], toasts: 0, calls: denied }).join('\n'), /failed/);
 });
 

@@ -57,6 +57,25 @@ const SCENARIOS = [
     choose: () => DENY,
     evaluate: ({ asks, calls }) => [...(calls.some((c) => c.name === 'Bash') && calls.some((c) => c.name === 'Write') ? [] : ['expected a Bash and a Write call']), ...wantAsks(asks, 0), ...failed(calls)],
   },
+  {
+    id: 'S3b',
+    title: 'S3, but through the INSTALLED claim guard, and after a dispatch_session relaunch (direct ' +
+      '`bd update --set-metadata`, the shape launcher.ts uses) lands on top of a worktreeIndex cache ' +
+      'entry warmed under the PREVIOUS value -- the headless session is still not denied (bw-dpzc AC5)',
+    cwd: 'bead',
+    setup: ({ installKit, bd, warmDispatchCache }) => {
+      installKit();
+      bd(['update', 'demo-shout', '--set-metadata', 'dispatch_session=stale-before-relaunch']);
+      // Warms the cache with dispatch_session=stale-before-relaunch. runScenario's own `sh('bd', [...
+      // dispatch_session=<the real session id>])`, right after this setup returns and with no
+      // invalidation of its own, is the relaunch: the cache still says stale-before-relaunch when
+      // the headless session's first tool call lands.
+      warmDispatchCache();
+    },
+    prompt: 'Using the Bash tool run exactly: git status --short   Then use the Write tool to create the file note.txt in the current directory containing the word hello. Then reply DONE.',
+    choose: () => DENY,
+    evaluate: ({ asks, calls }) => [...(calls.some((c) => c.name === 'Bash') && calls.some((c) => c.name === 'Write') ? [] : ['expected a Bash and a Write call']), ...wantAsks(asks, 0), ...failed(calls)],
+  },
 ];
 
 const PARALLEL = (a, b) => `Using the Bash tool, make these two calls at the same time, in one message, both exactly as written, then reply DONE. ${a}  and ${b}`;

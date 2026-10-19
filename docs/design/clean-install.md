@@ -258,6 +258,29 @@ footprint line says). The adopt/reject call itself is a central decision (binds 
 mechanism, the reason lives only in this evidence, and a later agent could plausibly drop `--plugin-dir` without
 knowing why it was picked) and is left to the human, per this bead's own dispatch contract.
 
+### Relaunch self-heal through the installed claim guard (bw-dpzc, `node scripts/clean-install/run.js --scenarios S3b`, claude 2.1.303, `--model haiku`, 2026-10-18)
+
+S3b extends S3 (`installKit()` in `setup`, so the workspace's INSTALLED `.claude/kit/hooks/bd-claim-guard.js`
+is wired and live, not merely assumed present) with the relaunch shape bw-uhqx's self-heal is for: the target
+bead's `dispatch_session` is set to `stale-before-relaunch`, a bystander call into the installed guard warms
+its cross-session `worktreeIndex` cache with that value, and only then does `runScenario`'s own plain `bd update
+--set-metadata dispatch_session=<the real session id>` land (no invalidation around it — the exact shape
+`src/dispatch/launcher.ts` uses for a Relaunch). The scripted session's first two tool calls (`git status
+--short`, then a `Write`) land on top of that stale cache entry.
+
+| scenario | profile | session id | asks | toasts | result |
+|---|---|---|---|---|---|
+| S3b relaunch over a stale-cache entry, through the installed guard (bw-dpzc AC5) | empty | `621798ca-e8ed-4513-95a1-71ec92859293` | 0 | 0 | pass |
+| | polluted | `fa642b57-d5d3-4b02-80a2-2ba49f28cd29` | 0 | 0 | pass |
+
+Both profiles: 0 asks, 0 failed calls, event streams identical (57 commands, 6 agents, mode `default`). This is
+the first live, real-`claude -p`, through-the-installed-hook confirmation that the relaunch self-heal
+(`verifyDispatchSessionLive`, bw-uhqx) actually prevents the denial end to end, rather than only at the direct
+hook-invocation level (`kit/test/test-bead-workspace.js` scenarios 22/23). It narrows, but does not close, the
+"7, claim-guard half" residual noted above (driven-window `check:window:relaunch`): that residual is about the
+real VS Code extension's Relaunch command in an interactive terminal, under a live user's global hooks; S3b
+instead confirms the guard's own logic against a stale cache in this harness's scripted-session shape.
+
 ## 5. Conflict policy for the customer's global config
 
 Rule: **isolate what Beadweaver launches; detect and report what it cannot isolate; never edit the
