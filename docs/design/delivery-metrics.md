@@ -346,3 +346,67 @@ for them — the same "alerts stay off until a human adds a threshold" principle
 epic ([Thresholds and breaches](#thresholds-and-breaches-bw-bfgh)), applied per metric key instead
 of to the whole file, since the other two keys already have a bound a human would set the same way
 given the same numbers.
+
+## Failure cost and efficiency (bw-jbnb.10)
+
+The input to each round of the reliability loop (epic bw-jbnb), and the answer to "did the
+efficiency work help?". Two reports, run as `report.js` flags (no `package.json` script):
+
+- `node scripts/metrics/report.js --failures [repo]`
+  ([failures.js](../../scripts/metrics/failures.js)): each failure class, its episodes, the beads
+  it hit, and the spend it cost.
+- `node scripts/metrics/report.js --efficiency [repo] [--all]`
+  ([efficiency.js](../../scripts/metrics/efficiency.js)): per ISO week and per bead type, waste
+  share, unit cost per landed bead, value-weighted output and human attention per landed bead, with
+  the interventions in [interventions.json](../../scripts/metrics/interventions.json) marked on the
+  week they fall in. The last 8 weeks by default (40 lines or fewer); `--all` prints every week and type.
+
+**Why transcripts, not `dispatch_usage`.** `dispatch_usage` is written only when a session ends
+normally and holds only the bead's last session, so killed sessions, runaways and every session
+before a bead's last are invisible to it: recorded spend showed 11% of the week 2026-10-15..21 on
+work that didn't land, while the 2026-10-20 audit found about 65%. It also starts only around
+2026-10-14 (bw-hjrn.1). Session transcripts cover every session and reach further back, so spend is
+transcript windows ([transcripts.js](../../scripts/metrics/transcripts.js)) summed over every
+session of a bead when any exists, else `dispatch_usage`; each row counts its beads by the source it
+used (`t`/`u`/`-`), and a bead with neither is a gap, never $0.
+
+**Episodes and classes.** Each failure of a bead is one episode with one class, read from bead data
+only: a failed `verify` event classed by its failed check (`test-integrity`, `rebase-conflict`,
+`rerun-red`) or, for `handoff`, its reason (`session-lost` for "no handoff", `handoff-blocked`,
+`needs-input-malformed`); `state` to `parked` is `rerun-red-on-main`; a `state` to `failed` that
+does not directly follow a failed verify (a merge-queue failure) is classed by its reason; a
+`relaunch` verb is `session-lost`. A needs-input handoff that asked a question is not a failure. A
+bead with no verify or state event falls back to its `failure_reason` and handoff `outcome`.
+Anything else is `unclassified` and still counted. Events written before bw-vwgq.2 carry no reason
+text, so a reasonless one is printed as "recorded no reason" rather than guessed into a class: on
+2026-10-20 that was 113 of 231 episodes.
+
+**Charging an episode.** An episode costs the spend between the bead's previous episode and it --
+the attempt that failed. A retry often resumes the same Claude session, so one transcript can span
+several episodes; a window is cut at each episode along its session's cost curve (`cost-state`
+lines, timed by the entry before them). Charging whole sessions by their end time instead put most
+episodes at $0 on the real data.
+
+**Waste.** A session slice is wasted when it was charged to an episode, or its bead closed without
+landing (close reason: abandoned, won't do, duplicate, superseded, obsolete); an open bead's
+uncharged spend is pending, in the total but not waste. Spikes, decision beads and epics are
+reported apart: spend that buys an answer is not waste, and an epic has no sessions of its own.
+
+**Why medians and bootstrap intervals, never means.** Spend per bead is heavy-tailed: one bead was
+53% of the 2026-10-20 audit. A mean moves with whichever runaway happened to land that week, so a
+week-over-week change in it says more about one outlier than about the process. The median and p90
+are each printed with a 1000-sample percentile bootstrap 95% interval (seeded, so a rerun prints the
+same numbers): an intervention "helped" only when the new week's interval clears the old one, which
+the point values alone cannot tell. Below 5 samples there is no interval, only the values, following
+the frame's n < 5 rule ([Honesty layer](#honesty-layer-bw-mjrs)).
+
+**Value and attention.** Value-weighted output weighs landed beads P0 5 .. P4 1 by priority as set
+at creation, so a bead bumped up after the fact can't inflate a week. bd keeps no creation-time
+priority, so the report reads `priority_at_creation` metadata when present and otherwise the current
+priority, printing how many beads used it (`value 725*232`: 232 used current priority). Human
+attention counts the take-over, answer, merge and set-aside verb events per landed bead.
+
+**Backfill.** Claude Code prunes old transcripts, so each run merges the windows it reads, with their
+cost curves, into `~/.beadweaver/metrics/spend-windows.jsonl` (or `BEADWEAVER_HOME`'s) and reads that
+back: a window seen once is kept after its transcript is gone. The first run on a machine is the
+one-time backfill (2026-10-20: 701 windows, back to ISO week 2026-W40).

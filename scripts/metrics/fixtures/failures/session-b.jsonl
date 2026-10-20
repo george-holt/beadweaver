@@ -1,0 +1,5 @@
+{"type":"user","sessionId":"sess-b","timestamp":"2026-10-15T09:30:00.000Z","message":{"role":"user","content":"<command-name>/bw-dispatch</command-name><command-args>bw-aaaa c:/x/handoff.js</command-args>"}}
+{"type":"assistant","sessionId":"sess-b","timestamp":"2026-10-15T10:00:00.000Z","message":{"id":"msg-b1","model":"claude-opus-5-5","usage":{"input_tokens":10,"output_tokens":100,"cache_read_input_tokens":1000,"cache_creation_input_tokens":50},"content":[{"type":"text","text":"working"}]}}
+{"type":"cost-state","totalCostUSD":1.0,"modelUsage":{}}
+{"type":"assistant","sessionId":"sess-b","timestamp":"2026-10-15T10:30:00.000Z","message":{"id":"msg-b2","model":"claude-opus-5-5","usage":{"input_tokens":10,"output_tokens":100,"cache_read_input_tokens":1000,"cache_creation_input_tokens":50},"content":[{"type":"text","text":"done"}]}}
+{"type":"cost-state","totalCostUSD":2.25,"modelUsage":{}}
