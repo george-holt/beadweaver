@@ -260,7 +260,7 @@ suite('The customer-value thread, end to end', function () {
 
   test('3. the session finds more scope mid-work and asks; the human defers it to a new bead', async () => {
     await waitForButton(SCOPE_SNIPPET, 'Answer…');
-    await vscode.commands.executeCommand('beadweaver.needsYou.focus');
+    await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
     const message = await notificationText(SCOPE_SNIPPET);
     await step(
       'The session finds more scope mid-work and asks',
@@ -296,7 +296,7 @@ suite('The customer-value thread, end to end', function () {
     await until(`${BEAD} dispatch-needs-merge`, () => hasLabel(BEAD, 'dispatch-needs-merge'));
     assert.ok(!(await hasLabel(BEAD, 'dispatch-failed')), 'the scripted session should hand off done, not fail verify');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.commands.executeCommand('beadweaver.needsYou.focus');
+    await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
     await step(
       'The session hands off done; the bead is Ready to merge',
       '05-ready-to-merge',
@@ -312,6 +312,14 @@ suite('The customer-value thread, end to end', function () {
       '06-decision-screen',
       `The same screen as the Scope ask, now at Merge: customer value, the checks line, the bill, and every criterion with its evidence -- the \`[review]\` one first. The human is not satisfied with it yet.`,
     );
+    // bw-ypkh.2 AC2: the rev-4 restyle (Merge as the one primary action, state words, the aligned Bill) judged
+    // in both themes, fixture-matched by filename to the step above -- not added to `steps`, so the narrative's
+    // numbering stays the one bw-jmqz.7 wrote.
+    for (const [theme, key] of [['Light Modern', 'light'], ['Dark Modern', 'dark']] as const) {
+      await vscode.workspace.getConfiguration().update('workbench.colorTheme', theme, vscode.ConfigurationTarget.Global);
+      await sleep(800);
+      fs.writeFileSync(path.join(OUT, 'screenshots', `06-decision-screen-${key}.png`), await png());
+    }
     await inDecisionPanel(`(() => { document.querySelector('.unsat').checked = true; document.getElementById('reason').value = ${JSON.stringify(DEFER_REASON)}; return true; })()`);
     const before = (await childrenOf(EPIC)).map((c) => c.id);
     assert.ok(await inDecisionPanel<boolean>(`(() => { document.getElementById('btn-defer').click(); return true; })()`), 'no Accept and defer button');
@@ -327,7 +335,7 @@ suite('The customer-value thread, end to end', function () {
     assert.ok(followUp2, 'no second follow-up bead found under the epic after Accept and defer');
     const approval = JSON.parse(String((await show(BEAD)).metadata?.review_approval ?? '{}'));
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.commands.executeCommand('beadweaver.needsYou.focus');
+    await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
     await step('The merge lands on main; the bead closes', '08-merged-closed', `The merge queue landed \`${BEAD}\`'s branch and closed it. \`review_approval.deferred\` maps the deferred criterion to the new follow-up's id.`);
     readback(`${BEAD}: review_approval, with the deferred criterion mapped to the new follow-up`, `bd show ${BEAD} --json  (metadata.review_approval)`, JSON.stringify(approval));
     readback(`${followUp2!.id}: created by Accept and defer, carrying the epic's customer value`, `bd show ${followUp2!.id}  (description)`, followUp2!.description ?? '');

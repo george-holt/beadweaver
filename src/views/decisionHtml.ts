@@ -4,7 +4,7 @@ import { META_VERIFY } from '../dispatch/conventions';
 import { CheckResult, checkSummary, criteriaOf, reviewCriteriaOf } from '../dispatch/verify';
 import { readHandoff } from './beadPanelModel';
 import { formatDuration } from './dispatchGraphModel';
-import { esc, ZOOM_SOURCE } from './html';
+import { esc, TOKEN_STYLE, ZOOM_SOURCE } from './html';
 
 /** One piece of demo media, already resolved to a webview-servable URI by the panel (fs access stays out of this pure module). */
 export interface DecisionDemoItem {
@@ -26,12 +26,16 @@ export interface DecisionData {
 export type DecisionPanelState = DecisionData | { kind: 'message'; text: string };
 
 const STYLE = `
-  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 0 16px 16px; max-width: 900px; }
-  h1 { font-size: 1.3em; margin: 14px 0 4px; }
-  h2 { font-size: 1.05em; margin: 18px 0 4px; border-bottom: 1px solid var(--vscode-panel-border); }
-  .badge { padding: 1px 7px; border-radius: 9px; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); margin-right: 6px; }
+  ${TOKEN_STYLE}
+  body { font-family: var(--vscode-font-family); font-size: var(--fs-body); color: var(--vscode-foreground); padding: 0 18px 18px; max-width: 900px; }
+  h1 { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 4px; }
+  h2 { font-size: var(--fs-meta); font-weight: var(--fw-semibold); margin: 18px 0 4px; border-bottom: 1px solid var(--vscode-panel-border); }
+  .badge { padding: 1px 7px; border-radius: var(--r-chip); color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); margin-right: 6px; }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
+  .bill { display: inline-grid; grid-template-columns: max-content max-content; column-gap: 14px; row-gap: 2px; }
+  .bill-label { color: var(--vscode-descriptionForeground); }
+  .bill-value { font-weight: var(--fw-semibold); }
   pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
   .muted { color: var(--vscode-descriptionForeground); }
   .met { color: var(--vscode-charts-green); }
@@ -39,7 +43,6 @@ const STYLE = `
   .review-row { background: var(--vscode-editor-selectionBackground); }
   textarea { width: 100%; min-height: 4em; font-family: inherit; }
   img, video { max-width: 100%; display: block; margin: 6px 0; }
-  button { margin: 4px 6px 4px 0; }
 `;
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
@@ -115,23 +118,26 @@ function checksSection(issue: Issue): string {
   }
 }
 
-/** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6): the bill so far, same section. */
+/** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6): the bill so far, same section.
+ * Aligned label-value pairs, not a full-width table (rev-4 tokens): the bill is a handful of short
+ * numbers, not tabular data. */
 export function billSection(issue: Issue): string {
   const bill = billOf(issue);
-  const rows: string[] = [];
+  const rows: Array<[string, string]> = [];
   if (bill.wallClockMs !== undefined) {
-    rows.push(`<tr><th>Wall-clock</th><td>${esc(formatDuration(bill.wallClockMs))}</td></tr>`);
+    rows.push(['Wall-clock', formatDuration(bill.wallClockMs)]);
   }
   if (bill.retries !== undefined) {
-    rows.push(`<tr><th>Retries</th><td>${esc(String(bill.retries))}</td></tr>`);
+    rows.push(['Retries', String(bill.retries)]);
   }
-  rows.push(`<tr><th>Human interactions</th><td>${esc(String(bill.humanInteractions))}</td></tr>`);
+  rows.push(['Human interactions', String(bill.humanInteractions)]);
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
-    rows.push(`<tr><th>Cost</th><td>$${esc(bill.usage.total_cost_usd.toFixed(2))}</td></tr>`);
-    rows.push(`<tr><th>Tokens</th><td>${esc(tokens.toLocaleString())}</td></tr>`);
+    rows.push(['Cost', `$${bill.usage.total_cost_usd.toFixed(2)}`]);
+    rows.push(['Tokens', tokens.toLocaleString()]);
   }
-  return section('Bill', `<table>${rows.join('')}</table>`);
+  const body = rows.map(([label, value]) => `<span class="bill-label">${esc(label)}</span><span class="bill-value">${esc(value)}</span>`).join('');
+  return section('Bill', `<div class="bill">${body}</div>`);
 }
 
 /** Every criterion with its ac_evidence, [review] ones first; a [review] row on the ready screen gets an
@@ -150,16 +156,20 @@ function criteriaSection(rows: CriterionRow[], kind: DecisionKind): string {
   return section('Acceptance criteria', `<table><tr><th>#</th><th>Criterion</th><th>Evidence</th><th></th><th></th></tr>${body}</table>`);
 }
 
+/** Rev-4 state words (design handoff README, "State → icon + word"): the decision screen shows
+ * only one of these, never the bead's raw status or its `dispatch-*` label. */
+const STATE_WORD: Record<DecisionKind, string> = { ready: 'Ready to merge', failed: 'Stuck' };
+
 function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string {
   if (kind === 'failed') {
     return section(
       'Decide',
       `<textarea id="reason" placeholder="Reason for Send back..."></textarea>
 <p>
-<button id="btn-retry">Retry</button>
-<button id="btn-sendback">Send back...</button>
-<button id="btn-takeover">Take over</button>
-<button id="btn-setaside">Set aside...</button>
+<button id="btn-retry" class="btn-secondary">Retry</button>
+<button id="btn-sendback" class="btn-secondary">Send back...</button>
+<button id="btn-takeover" class="btn-secondary">Take over</button>
+<button id="btn-setaside" class="btn-secondary">Set aside...</button>
 </p>
 <p id="hint" class="muted"></p>`,
     );
@@ -171,17 +181,18 @@ function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string 
 <textarea id="dx-note" placeholder="Note on this merge (optional)"></textarea>
 <textarea id="reason" placeholder="Reason (for Reject with reason or Accept and defer)"></textarea>
 <p>
-<button id="btn-merge">Merge</button>
-<button id="btn-reject">Reject with reason...</button>
-${hasReviewCriteria ? '<button id="btn-defer">Accept and defer</button>' : ''}
+<button id="btn-merge" class="btn-primary">Merge</button>
+<button id="btn-reject" class="btn-secondary">Reject with reason...</button>
+${hasReviewCriteria ? '<button id="btn-defer" class="btn-secondary">Accept and defer</button>' : ''}
 </p>
 <p id="hint" class="muted"></p>`,
   );
 }
 
-function header(issue: Issue): string {
+function header(issue: Issue, kind: DecisionKind): string {
+  const labels = (issue.labels ?? []).filter((l) => !l.startsWith('dispatch-'));
   return `<header><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
-<p><span class="badge">${esc(issue.status)}</span><span class="badge">P${esc(issue.priority)}</span>${(issue.labels ?? []).map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p></header>`;
+<p><span class="badge">${esc(STATE_WORD[kind])}</span><span class="badge">P${esc(issue.priority)}</span>${labels.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p></header>`;
 }
 
 /** Page-script wiring (nonce-tagged): Merge is one confirm when nothing is marked unsatisfied (bw-jmqz.5) --
@@ -228,7 +239,7 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
   const content =
     state.kind === 'message'
       ? `<p class="muted">${esc(state.text)}</p>`
-      : `${header(state.issue)}
+      : `${header(state.issue, state.kind)}
 ${customerValueSection(customerValue)}
 ${demoSection(state.demoMedia, criterionRows(state.issue))}
 ${checksSection(state.issue)}

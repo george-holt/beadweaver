@@ -47,3 +47,27 @@ export const ZOOM_SOURCE = `
   ${keepZoom.toString()}
   installZoom(vscode, window, document);
 `;
+
+/**
+ * Rev-4 type and button tokens (design handoff README, "Design tokens"), for the simple (non-Preact)
+ * webviews that build their own `<style>` block rather than loading webview/dispatch/dispatch.css.
+ * Colours stay on `--vscode-*` variables directly, carried through role variables so a panel's "one
+ * primary action" reads the same way as the Dispatch panel's own tokens: Merge-style buttons use
+ * `btn-primary`, every other action `btn-secondary` (`--vscode-button-*` / `--vscode-button-secondary*`).
+ */
+export const TOKEN_STYLE = `
+  :root {
+    --fs-meta: 12px;
+    --fs-body: 13px;
+    --fs-title: 15px;
+    --fw-regular: 400;
+    --fw-semibold: 600;
+    --r-button: 3px;
+    --r-chip: 7px;
+  }
+  button.btn-primary, button.btn-secondary { font: inherit; font-size: var(--fs-body); padding: 4px 14px; margin: 4px 6px 4px 0; border: 0; border-radius: var(--r-button); cursor: pointer; }
+  button.btn-primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+  button.btn-primary:hover { background: var(--vscode-button-hoverBackground); }
+  button.btn-secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+  button.btn-secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+`;
