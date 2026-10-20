@@ -1804,3 +1804,45 @@ Tile layout algorithm and edge routing; view-model shape per widget; keyboard na
 accessibility of the graph; notification policy; persistence of webview state across reloads; Gas
 City session source; metric sampling store; performance budget at 1000+ beads. (Epic picker
 drag-reorder is built: bw-1wr.8, §9.)
+
+## 15. Why section: per-call cost evidence (bw-uzkw.2)
+
+The bead panel and the decision screen each render a **Why** section below the Bill
+([beadPanelHtml.ts](../../src/views/beadPanelHtml.ts), [decisionHtml.ts](../../src/views/decisionHtml.ts)),
+extending rather than replacing it: the Bill stays the self-reported snapshot
+(`dispatch_usage`, `docs/design/conventions.md#bill`); the Why section is the reconstructed,
+per-call evidence behind that number — cumulative cost, model and thinking split, the top five
+tool calls by context added, turns per tool, idle time, how many sessions and retries the bead
+ran, and spend before the bead branch's first commit.
+
+**Data source.** `whyOf` ([bill.ts](../../src/dispatch/bill.ts)) is a pure function of two inputs
+the view is handed, never read from disk itself: one `CostTimelineResult` per session the bead
+ever ran (bw-uzkw.1's `readCostTimeline`, over that session's transcript —
+[views/sessionOutput.ts](../../src/views/sessionOutput.ts) `transcriptPath`) and, optionally, the
+bead branch's first commit time. Wiring a real read of those transcripts into the bead panel's
+and decision screen's controllers is not part of this bead; until something supplies
+`costTimelines`, the section renders "No per-call cost data available." rather than nothing
+breaking silently is the only promise this bead makes about the live app.
+
+**Reconstruction rule (AC2).** Each session's `CostTimelineResult.aggregates` carries its own
+`reconstructedTotalUsd` (the sum of its priced per-call entries) and, only when its transcript
+closed out with a `cost-state` row, a `reportedTotalUsd`. The bead-wide reported total is only
+ever shown when *every* session has one; one session still missing its cost-state row (killed,
+still running, or from before this epic landed) falls the whole bead back to the reconstructed
+total, labeled "reconstructed from calls" — never a total that silently drops a session's
+unclosed spend. When both totals are known and differ by more than 5% (relative to the larger of
+the two), both are shown side by side rather than picking one silently.
+
+**Version-drift risk.** The transcript format is Claude Code's own and undocumented; a future
+build may write an assistant row shape `readCostTimeline` does not recognise. When that happens
+for any one of the bead's sessions, `whyOf` reports the whole result `{ kind: 'unreadable',
+version }` — never a partial breakdown over the sessions that did parse, since a format a build
+cannot read is a reason to say so, not to show numbers that silently omit a session the reader
+has no way to know is missing. The Why section then shows "cannot read this transcript version
+`<v>`" and nothing else; the Bill section, which reads only bead metadata, is unaffected.
+
+**Every dollar figure (AC3)** in the Why section, like the Bill's, is a list-price estimate; the
+section's standing copy also names the 5-hour/7-day capacity window as the actual binding
+constraint on a Pro/Max plan, not list price -- the standing rule stated on the bw-uzkw epic
+itself (Anthropic's own docs call the session cost "isn't relevant for billing" there; bw-hjrn is
+the capacity-meters epic that models the window this section points at).

@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import { BeadComment, Issue } from '../../../backend/types';
+import { CostTimeline, CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import { formatEvent, PhaseName, StepEdge } from '../../../dispatch/events';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 
@@ -267,6 +268,97 @@ suite('renderBeadPanel', () => {
     assert.ok(html.includes(`default-src 'none'`));
     assert.ok(!/<script/.test(html));
     assert.ok(!/https?:\/\//.test(html));
+  });
+});
+
+function entry(over: Partial<CostTimelineEntry> = {}): CostTimelineEntry {
+  return {
+    timestamp: '2026-10-20T10:00:00.000Z',
+    model: 'claude-sonnet-5-5',
+    inputTokens: 0,
+    outputTokens: 0,
+    thinkingTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    costUsd: 0,
+    toolName: undefined,
+    stopReason: undefined,
+    isSubagent: false,
+    toolResultSize: undefined,
+    ...over,
+  };
+}
+
+function timeline(entries: CostTimelineEntry[], aggregates: Partial<SessionAggregates> = {}): CostTimeline {
+  return {
+    kind: 'ok',
+    entries,
+    aggregates: {
+      reconstructedTotalUsd: entries.reduce((s, e) => s + (e.costUsd ?? 0), 0),
+      reportedTotalUsd: undefined,
+      unpricedCallCount: 0,
+      idleMs: undefined,
+      ...aggregates,
+    },
+  };
+}
+
+suite('beadPanel why section (bw-uzkw.2)', () => {
+  test('why section: cumulative cost, model split, top tools, idle time and sessions, each only when readable (AC1)', () => {
+    const t = timeline(
+      [
+        entry({ model: 'claude-opus-5-5', costUsd: 0.01, thinkingTokens: 10, toolName: 'Read', toolResultSize: 42 }),
+        entry({ model: 'claude-sonnet-5-5', costUsd: 0.002, toolName: 'Bash', toolResultSize: 7 }),
+      ],
+      { idleMs: 90_000 },
+    );
+    const html = renderBeadPanel({ kind: 'bead', issue: issue(), costTimelines: [t] });
+    assert.ok(html.includes('<h2>Why</h2>'), 'a Why section is rendered');
+    assert.ok(html.includes('claude-opus-5-5') && html.includes('claude-sonnet-5-5'), 'model split names each model');
+    assert.ok(html.includes('Read') && html.includes('42'), 'top tool call by context added');
+    assert.ok(html.includes('Sessions: 1'), 'sessions for the bead');
+    assert.ok(/Idle time: 1m/.test(html), 'idle time shown when the session reported one');
+  });
+
+  test('why section: no cost-state row labels the total "reconstructed from calls" (AC2)', () => {
+    const t = timeline([entry({ costUsd: 0.01 })]);
+    const html = renderBeadPanel({ kind: 'bead', issue: issue(), costTimelines: [t] });
+    assert.ok(html.includes('reconstructed from calls'), 'a bead with no cost-state row is flagged reconstructed');
+  });
+
+  test('why section: reported and reconstructed totals differing by more than 5% are both shown (AC2)', () => {
+    const t = timeline([entry({ costUsd: 0.0095 })], { reportedTotalUsd: 0.011 });
+    const html = renderBeadPanel({ kind: 'bead', issue: issue(), costTimelines: [t] });
+    assert.ok(html.includes('Reported $0.0110 vs. reconstructed $0.0095'), 'both totals shown on a >5% gap');
+  });
+
+  test('why section: every dollar figure carries the list-price-estimate label and names the window as the binding constraint on Pro/Max (AC3)', () => {
+    const t = timeline([entry({ costUsd: 0.01 })], { reportedTotalUsd: 0.01 });
+    const html = renderBeadPanel({ kind: 'bead', issue: issue(), costTimelines: [t] });
+    assert.ok(html.includes('Dollar figures here are list-price estimates'));
+    assert.ok(html.includes('5-hour/7-day window') && html.includes('binding constraint'));
+  });
+
+  test('why section: an unreadable transcript version shows the message and no numbers; the Bill section is unchanged (AC4)', () => {
+    const html = renderBeadPanel({
+      kind: 'bead',
+      issue: issue({
+        metadata: { dispatch_usage: JSON.stringify({ total_cost_usd: 0.5, input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, per_model: {} }) },
+      }),
+      costTimelines: [{ kind: 'unreadable', version: '9.9.9-future' }],
+    });
+    assert.ok(html.includes('cannot read this transcript version 9.9.9-future'));
+    const whyStart = html.indexOf('<h2>Why</h2>');
+    const nextHeading = html.indexOf('<h2>', whyStart + 1);
+    const whyBody = html.slice(whyStart, nextHeading === -1 ? html.length : nextHeading);
+    assert.ok(!whyBody.includes('Cumulative cost') && !whyBody.includes('$'), 'no numbers in the Why section when the transcript is unreadable');
+    assert.ok(html.includes('$0.50'), 'the Bill section, reading dispatch_usage, is unaffected');
+  });
+
+  test('why section: no per-call data at all renders a readable placeholder, not a crash', () => {
+    const html = render(issue());
+    assert.ok(html.includes('<h2>Why</h2>'));
+    assert.ok(html.includes('No per-call cost data available.'));
   });
 });
 

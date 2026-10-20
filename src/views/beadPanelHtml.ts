@@ -1,6 +1,7 @@
 import { BeadComment, Dependent, Issue } from '../backend/types';
-import { billOf } from '../dispatch/bill';
+import { billOf, whyOf } from '../dispatch/bill';
 import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY } from '../dispatch/conventions';
+import { CostTimelineResult } from '../dispatch/costTimeline';
 import { CheckResult, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
 import { TestRunRecord, TimelineEntry, TimelineEntryKind } from '../dispatch/model/timeline';
 import { dispatchLabelOf, formatTimelineDuration, readHandoff, timelineEntriesOf } from './beadPanelModel';
@@ -12,7 +13,17 @@ import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
 import type { StateOf } from './issuesListHtml';
 
 export type BeadPanelState =
-  | { kind: 'bead'; issue: Issue; comments?: BeadComment[]; dependents?: Dependent[]; testRuns?: TestRunRecord[] }
+  | {
+      kind: 'bead';
+      issue: Issue;
+      comments?: BeadComment[];
+      dependents?: Dependent[];
+      testRuns?: TestRunRecord[];
+      /** One per session the bead ever ran (bw-uzkw.2), for the Why section; undefined when nothing has read them yet. */
+      costTimelines?: CostTimelineResult[];
+      /** The bead branch's first commit time, for the Why section's "spend before first commit". */
+      firstCommitAt?: string;
+    }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' } }
   | { kind: 'message'; text: string };
 
@@ -179,6 +190,59 @@ function billSection(issue: Issue): string {
   return section('Bill', `<table>${rows.join('')}</table>`);
 }
 
+const LIST_PRICE_NOTE =
+  'Dollar figures here are list-price estimates. On a Pro/Max plan the 5-hour/7-day window (the capacity meters) is the binding constraint, not list price.';
+
+/**
+ * Why a bead cost what it did (bw-uzkw.2, docs/design/dispatch-views.md#why-section): the per-call
+ * breakdown from {@link whyOf}, each row shown only when its source is readable. Extends the Bill
+ * above rather than replacing it -- the Bill stays a self-reported snapshot; this is the reconstructed,
+ * per-call evidence behind it.
+ */
+function whySection(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined): string {
+  const why = whyOf(timelines, firstCommitAt);
+  if (why.kind === 'none') {
+    return section('Why', empty('No per-call cost data available.'));
+  }
+  if (why.kind === 'unreadable') {
+    return section('Why', `<p class="problem">cannot read this transcript version ${esc(why.version)}</p>`);
+  }
+  const rows: string[] = [`<p>${esc(LIST_PRICE_NOTE)}</p>`];
+  if (why.totalUsd !== undefined) {
+    rows.push(`<p>Cumulative cost: $${esc(why.totalUsd.toFixed(4))}${why.reconstructed ? ' (reconstructed from calls)' : ''}</p>`);
+    if (why.totalsDiffer) {
+      rows.push(`<p>Reported $${esc((why.reportedUsd as number).toFixed(4))} vs. reconstructed $${esc(why.reconstructedUsd.toFixed(4))}</p>`);
+    }
+  }
+  if (why.modelSplit.length > 0) {
+    rows.push(
+      `<h3>Model and thinking split</h3><table><tr><th>Model</th><th>Calls</th><th>Cost</th><th>Thinking tokens</th></tr>${why.modelSplit
+        .map((m) => `<tr><td>${esc(m.model)}</td><td>${esc(String(m.calls))}</td><td>${m.costUsd !== undefined ? `$${esc(m.costUsd.toFixed(4))}` : 'no price'}</td><td>${esc(String(m.thinkingTokens))}</td></tr>`)
+        .join('')}</table>`,
+    );
+  }
+  if (why.topTools.length > 0) {
+    rows.push(
+      `<h3>Top tool calls by context added</h3><table><tr><th>Tool</th><th>Context added</th></tr>${why.topTools
+        .map((t) => `<tr><td>${esc(t.tool)}</td><td>${esc(String(t.contextAdded))}</td></tr>`)
+        .join('')}</table>`,
+    );
+  }
+  if (why.turnsPerTool.length > 0) {
+    rows.push(
+      `<h3>Turns per tool</h3><table><tr><th>Tool</th><th>Turns</th></tr>${why.turnsPerTool.map((t) => `<tr><td>${esc(t.tool)}</td><td>${esc(String(t.turns))}</td></tr>`).join('')}</table>`,
+    );
+  }
+  if (why.idleMs !== undefined) {
+    rows.push(`<p>Idle time: ${esc(formatDuration(why.idleMs))}</p>`);
+  }
+  rows.push(`<p>Sessions: ${esc(String(why.sessionsCount))}${retries !== undefined ? `, retries: ${esc(String(retries))}` : ''}</p>`);
+  if (why.spendBeforeFirstCommitUsd !== undefined) {
+    rows.push(`<p>Spend before first commit: $${esc(why.spendBeforeFirstCommitUsd.toFixed(4))}</p>`);
+  }
+  return section('Why', rows.join('\n'));
+}
+
 function otherMetadata(issue: Issue): string {
   const hidden = new Set<string>([...HANDOFF_KEYS, META_VERIFY, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_RETRY_COUNT, META_DISPATCH_USAGE]);
   const rows = Object.entries(issue.metadata ?? {}).filter(([k]) => !hidden.has(k));
@@ -189,7 +253,15 @@ function otherMetadata(issue: Issue): string {
   return section('Metadata', `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${cell(v)}</td></tr>`).join('')}</table>`);
 }
 
-function bead(issue: Issue, comments: BeadComment[], dependents: Dependent[], testRuns: TestRunRecord[], stateOf: StateOf): string {
+function bead(
+  issue: Issue,
+  comments: BeadComment[],
+  dependents: Dependent[],
+  testRuns: TestRunRecord[],
+  stateOf: StateOf,
+  costTimelines: CostTimelineResult[] | undefined,
+  firstCommitAt: string | undefined,
+): string {
   const dispatch = dispatchLabelOf(issue);
   return `<header${contextAttr(issue.id, stateOf(issue.id), undefined, issue.issueType === 'epic')}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
 <p class="meta">${issue.createdAt ? `<span>Created ${esc(issue.createdAt)}</span>` : ''}${issue.updatedAt ? `<span>Updated ${esc(issue.updatedAt)}</span>` : ''}</p>
@@ -202,6 +274,7 @@ ${commentsSection(comments)}
 ${handoffSection(issue)}
 ${verifySection(issue)}
 ${billSection(issue)}
+${whySection(costTimelines, firstCommitAt, billOf(issue).retries)}
 ${otherMetadata(issue)}`;
 }
 
@@ -217,7 +290,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt)
       : state.kind === 'create'
         ? renderBeadForm({ title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode)
         : `<p class="muted">${esc(state.text)}</p>`;

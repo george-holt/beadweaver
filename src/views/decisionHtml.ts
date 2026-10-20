@@ -1,6 +1,7 @@
 import { Issue } from '../backend/types';
-import { billOf } from '../dispatch/bill';
+import { billOf, whyOf } from '../dispatch/bill';
 import { META_VERIFY } from '../dispatch/conventions';
+import { CostTimelineResult } from '../dispatch/costTimeline';
 import { CheckResult, checkSummary, criteriaOf, reviewCriteriaOf } from '../dispatch/verify';
 import { readHandoff } from './beadPanelModel';
 import { formatDuration } from './dispatchGraphModel';
@@ -21,6 +22,10 @@ export interface DecisionData {
   /** The bead's epic, when it has one; its `customerValueOf` is the fallback for the bead's own. */
   epic?: Issue;
   demoMedia: DecisionDemoItem[];
+  /** One per session the bead ever ran (bw-uzkw.2), for the Why section; undefined when nothing has read them yet. */
+  costTimelines?: CostTimelineResult[];
+  /** The bead branch's first commit time, for the Why section's "spend before first commit". */
+  firstCommitAt?: string;
 }
 
 export type DecisionPanelState = DecisionData | { kind: 'message'; text: string };
@@ -140,6 +145,58 @@ export function billSection(issue: Issue): string {
   return section('Bill', `<div class="bill">${body}</div>`);
 }
 
+const LIST_PRICE_NOTE =
+  'Dollar figures here are list-price estimates. On a Pro/Max plan the 5-hour/7-day window (the capacity meters) is the binding constraint, not list price.';
+
+/**
+ * Why a bead cost what it did (bw-uzkw.2, docs/design/dispatch-views.md#why-section): the per-call
+ * breakdown from {@link whyOf}, each row shown only when its source is readable. Extends the Bill
+ * above rather than replacing it.
+ */
+function whySection(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined): string {
+  const why = whyOf(timelines, firstCommitAt);
+  if (why.kind === 'none') {
+    return section('Why', empty('No per-call cost data available.'));
+  }
+  if (why.kind === 'unreadable') {
+    return section('Why', `<p class="problem">cannot read this transcript version ${esc(why.version)}</p>`);
+  }
+  const rows: string[] = [`<p>${esc(LIST_PRICE_NOTE)}</p>`];
+  if (why.totalUsd !== undefined) {
+    rows.push(`<p>Cumulative cost: $${esc(why.totalUsd.toFixed(4))}${why.reconstructed ? ' (reconstructed from calls)' : ''}</p>`);
+    if (why.totalsDiffer) {
+      rows.push(`<p>Reported $${esc((why.reportedUsd as number).toFixed(4))} vs. reconstructed $${esc(why.reconstructedUsd.toFixed(4))}</p>`);
+    }
+  }
+  if (why.modelSplit.length > 0) {
+    rows.push(
+      `<h3>Model and thinking split</h3><table><tr><th>Model</th><th>Calls</th><th>Cost</th><th>Thinking tokens</th></tr>${why.modelSplit
+        .map((m) => `<tr><td>${esc(m.model)}</td><td>${esc(String(m.calls))}</td><td>${m.costUsd !== undefined ? `$${esc(m.costUsd.toFixed(4))}` : 'no price'}</td><td>${esc(String(m.thinkingTokens))}</td></tr>`)
+        .join('')}</table>`,
+    );
+  }
+  if (why.topTools.length > 0) {
+    rows.push(
+      `<h3>Top tool calls by context added</h3><table><tr><th>Tool</th><th>Context added</th></tr>${why.topTools
+        .map((t) => `<tr><td>${esc(t.tool)}</td><td>${esc(String(t.contextAdded))}</td></tr>`)
+        .join('')}</table>`,
+    );
+  }
+  if (why.turnsPerTool.length > 0) {
+    rows.push(
+      `<h3>Turns per tool</h3><table><tr><th>Tool</th><th>Turns</th></tr>${why.turnsPerTool.map((t) => `<tr><td>${esc(t.tool)}</td><td>${esc(String(t.turns))}</td></tr>`).join('')}</table>`,
+    );
+  }
+  if (why.idleMs !== undefined) {
+    rows.push(`<p>Idle time: ${esc(formatDuration(why.idleMs))}</p>`);
+  }
+  rows.push(`<p>Sessions: ${esc(String(why.sessionsCount))}${retries !== undefined ? `, retries: ${esc(String(retries))}` : ''}</p>`);
+  if (why.spendBeforeFirstCommitUsd !== undefined) {
+    rows.push(`<p>Spend before first commit: $${esc(why.spendBeforeFirstCommitUsd.toFixed(4))}</p>`);
+  }
+  return section('Why', rows.join('\n'));
+}
+
 /** Every criterion with its ac_evidence, [review] ones first; a [review] row on the ready screen gets an
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
 function criteriaSection(rows: CriterionRow[], kind: DecisionKind): string {
@@ -244,6 +301,7 @@ ${customerValueSection(customerValue)}
 ${demoSection(state.demoMedia, criterionRows(state.issue))}
 ${checksSection(state.issue)}
 ${billSection(state.issue)}
+${whySection(state.costTimelines, state.firstCommitAt, billOf(state.issue).retries)}
 ${criteriaSection(criterionRows(state.issue), state.kind)}
 ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`;
   return `<!DOCTYPE html>
