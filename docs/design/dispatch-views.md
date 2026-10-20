@@ -507,6 +507,16 @@ row there does. The two child nodes are built only once a bead row is actually e
 `dispatchTrees.ts`'s `getTreeItem` can mark it `Collapsed` without calling `dependencyNodes` first,
 which runs from `getChildren` instead, once VS Code actually asks for that row's children.
 
+**Built (bw-vkgh.4):** the Active Beads pane's own "Landed (4h)" node, parity with the Now view's
+Landed column (bw-vkgh.2). `landedNode` ([dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts))
+turns `DispatchModel.landed` -- the landed model (bw-vkgh.1's `landedBeads`) run over the model's
+own work-type issues and `now`, wired into `derive` ([dispatch.ts](../../src/dispatch/model/dispatch.ts))
+-- into one more lifecycle-shaped node, each row's description reading "Closed ‹age› · unblocked
+‹n›". `ActiveBeadsTreeProvider` ([dispatchTrees.ts](../../src/views/dispatchTrees.ts)) appends it
+after `ACTIVE_BEADS_NODE_ORDER`'s own groups rather than folding it into that order -- a closed
+bead has no `ActiveBeadsNode` of its own -- so it is always last, and omitted outright when the
+landed model is empty.
+
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
   Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic
   list is a dropdown above the centre (and its splitter hides with it); that single `minmax(0, 1fr)` track is

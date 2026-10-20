@@ -14,6 +14,7 @@ import { checkEligibility, poolUsage } from '../eligibility';
 import { ActivityAction, SessionActivity } from '../sessionActivity';
 import { StoredEvent } from '../events';
 import { timelineOf, TimelineEntryKind } from './timeline';
+import { landedBeads, LandedBead } from './landed';
 import {
   decodeSling,
   isDispatchLabel,
@@ -743,6 +744,8 @@ export interface DispatchModel {
   items: DispatchItem[];
   /** Closed work items, sorted by id: only what the bead graph's Show-done tiles need. */
   closedItems: ClosedItem[];
+  /** Work items closed within the landed window (bw-vkgh.1's `landedBeads`, default 4h), newest first. */
+  landed: LandedBead[];
   /** Epics that are not closed, in epic order. */
   epics: EpicSummary[];
   /** Ready bead ids in each rank mode. */
@@ -950,6 +953,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     }))
     .sort(byId);
 
+  const landed = landedBeads(issues.filter(isWork), snapshot.now);
+
   const epics = epicSummaries(issues, items, epicOf, isWork);
   const epicRank = new Map(epics.all.map((e) => [e.id, e.order]));
 
@@ -991,6 +996,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   return {
     items,
     closedItems,
+    landed,
     epics: epics.open,
     order: ids,
     queue,

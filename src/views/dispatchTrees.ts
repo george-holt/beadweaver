@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ACTIVE_BEADS_NODE_LABEL, ACTIVE_BEADS_NODE_ORDER, ActiveBeadsNode, activeBeadsGroupsOf } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, EpicBand, EpicNode, epicBands, epicBeadNodes, noEpicBeadNodes, PendingView } from './dispatchTreeModel';
+import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, EpicBand, EpicNode, epicBands, epicBeadNodes, LandedNode, landedNode, noEpicBeadNodes, PendingView } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode } from './needsYouModel';
@@ -148,12 +148,13 @@ export const ACTIVE_BEADS_VIEW_ID = 'beadweaver.activeBeads';
  * of the flat bead list every other lifecycle node has (`ActiveBeadsGroupNode.children`'s own type). */
 type NeedsYouLifecycleNode = Omit<ActiveBeadsGroupNode, 'children'> & { children: FirstMoveGroupNode[] };
 
-type ActiveBeadsTreeNode = ActiveBeadsGroupNode | NeedsYouLifecycleNode | FirstMoveGroupNode | BeadNode | AskNode | DependencyGroupNode | { message: string };
+type ActiveBeadsTreeNode = ActiveBeadsGroupNode | NeedsYouLifecycleNode | FirstMoveGroupNode | BeadNode | AskNode | DependencyGroupNode | LandedNode | { message: string };
 
 const isLifecycleGroup = (n: ActiveBeadsTreeNode): n is ActiveBeadsGroupNode | NeedsYouLifecycleNode => 'kind' in n && n.kind === 'activeBeadsGroup';
 const isFirstMove = (n: ActiveBeadsTreeNode): n is FirstMoveGroupNode => 'kind' in n && n.kind === 'firstMove';
 const isActiveBeadsDependencyGroup = (n: ActiveBeadsTreeNode): n is DependencyGroupNode => 'kind' in n && n.kind === 'dependencyGroup';
-const isNeedsYouGroup = (g: ActiveBeadsGroupNode | NeedsYouLifecycleNode): g is NeedsYouLifecycleNode => g.activeNode === 'needsYou';
+const isLandedGroup = (n: ActiveBeadsTreeNode): n is LandedNode => 'kind' in n && n.kind === 'landed';
+const isNeedsYouGroup = (g: ActiveBeadsGroupNode | NeedsYouLifecycleNode | LandedNode): g is NeedsYouLifecycleNode => 'activeNode' in g && g.activeNode === 'needsYou';
 
 /** The pending asks of dispatched sessions: the permission broker, or a stand-in. */
 export interface AskSource {
@@ -178,8 +179,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
   readonly onDidChangeTreeData = this.changed.event;
   private readonly subscription: { dispose(): void };
   /** The lifecycle groups last handed to the tree, so `Show Bead…` and `reveal` can walk from a bead back
-   * up through its (possibly two) parent levels. */
-  private groups: (ActiveBeadsGroupNode | NeedsYouLifecycleNode)[] = [];
+   * up through its (possibly two) parent levels. The Landed node (bw-vkgh.4) is always last. */
+  private groups: (ActiveBeadsGroupNode | NeedsYouLifecycleNode | LandedNode)[] = [];
 
   constructor(
     private readonly store: DispatchStore,
@@ -196,7 +197,7 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     if ('message' in node) {
       return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
     }
-    if (isLifecycleGroup(node)) {
+    if (isLifecycleGroup(node) || isLandedGroup(node)) {
       const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
       item.id = node.id;
       // The Issues tree's own status-group contextValue (bw-xuxj precedent): the generic bead commands
@@ -239,7 +240,7 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
 
   getChildren(node?: ActiveBeadsTreeNode): ActiveBeadsTreeNode[] {
     if (node) {
-      if (isLifecycleGroup(node)) {
+      if (isLifecycleGroup(node) || isLandedGroup(node)) {
         return node.children;
       }
       if (isFirstMove(node) || isActiveBeadsDependencyGroup(node)) {
@@ -271,7 +272,9 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     } else {
       byNode.delete('needsYou');
     }
-    const groups = ACTIVE_BEADS_NODE_ORDER.map((n) => byNode.get(n)).filter((g): g is ActiveBeadsGroupNode | NeedsYouLifecycleNode => g !== undefined);
+    const lifecycleGroups = ACTIVE_BEADS_NODE_ORDER.map((n) => byNode.get(n)).filter((g): g is ActiveBeadsGroupNode | NeedsYouLifecycleNode => g !== undefined);
+    const landed = landedNode(model);
+    const groups: (ActiveBeadsGroupNode | NeedsYouLifecycleNode | LandedNode)[] = landed ? [...lifecycleGroups, landed] : lifecycleGroups;
     this.groups = groups;
     return groups.length > 0 ? groups : [{ message: 'Nothing in flight.' }];
   }
@@ -280,7 +283,7 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     // A dependency-group header or one of its bead children (bw-eazq.4) is built fresh by `getChildren` each
     // time, not kept on `this.groups`, so its parent can't be looked up here -- same as any other node this
     // function doesn't recognise, it falls back to undefined.
-    if ('message' in node || isLifecycleGroup(node) || isActiveBeadsDependencyGroup(node)) {
+    if ('message' in node || isLifecycleGroup(node) || isActiveBeadsDependencyGroup(node) || isLandedGroup(node)) {
       return undefined;
     }
     if (isFirstMove(node)) {

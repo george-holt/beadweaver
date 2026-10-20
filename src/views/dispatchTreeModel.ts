@@ -22,6 +22,7 @@ import {
 } from '../dispatch/model/dispatch';
 import { currentPhaseWord, formatDuration } from './dispatchGraphModel';
 import { PendingActionEntry, pendingLabel } from '../dispatch/pendingActions';
+import { DEFAULT_LANDED_WINDOW_MS, LandedBead } from '../dispatch/model/landed';
 
 /** What a node builder needs of the shared pending registry (`PendingActions`'s own public shape, so a test
  * can pass a stub implementing only these two methods): an in-flight mark overrides the row's word and icon
@@ -237,6 +238,55 @@ export function activeBeadsBadge(model: DispatchModel): number {
   const groups = activeBeadsGroupsOf(model.items);
   const count = (node: ActiveBeadsNode): number => groups.find((g) => g.node === node)?.ids.length ?? 0;
   return count('needsYou') + count('readyToMerge');
+}
+
+/** The Active Beads pane's Landed node (bw-vkgh.4): the beads the landed model (bw-vkgh.1's
+ * `landedBeads`) says closed within its window, newest first. */
+export interface LandedNode {
+  kind: 'landed';
+  id: 'active.landed';
+  label: string;
+  icon: string;
+  children: BeadNode[];
+}
+
+export const LANDED_NODE_ICON = 'history';
+
+/** "4h" for the default 4-hour window -- the node's label names the window, not a count, since
+ * every other lifecycle node's `(n)` already means something else (how many beads are in it). */
+function landedWindowLabel(windowMs: number): string {
+  return `${windowMs / (60 * 60 * 1000)}h`;
+}
+
+/** One closed bead in the Landed node: close time, and how many beads it unblocked. */
+function landedBeadNode(l: LandedBead): BeadNode {
+  return {
+    id: l.id,
+    label: `${l.id} ${l.title}`,
+    description: `Closed ${l.age} · unblocked ${l.unblocked.length}`,
+    tooltip: `${l.id}: ${l.title}\nClosed ${l.age}${l.unblocked.length > 0 ? `\nUnblocked ${l.unblocked.join(', ')}` : ''}`,
+    contextValue: 'bead.landed',
+    icon: 'check',
+  };
+}
+
+/**
+ * The Active Beads pane's own Landed node (bw-vkgh.4, parity with the Now view's Landed column,
+ * bw-vkgh.2): last in order, omitted when the landed model is empty -- `dispatchTrees.ts` appends
+ * it after `ACTIVE_BEADS_NODE_ORDER`'s groups rather than folding it into that order, since a
+ * closed bead has no `ActiveBeadsNode` of its own.
+ */
+export function landedNode(model: DispatchModel): LandedNode | undefined {
+  if (model.landed.length === 0) {
+    return undefined;
+  }
+  return {
+    kind: 'landed',
+    id: 'active.landed',
+    label: `Landed (${landedWindowLabel(DEFAULT_LANDED_WINDOW_MS)})`,
+    icon: LANDED_NODE_ICON,
+    children: model.landed.map(landedBeadNode),
+  };
 }
 
 /** An epic in the Epics tree. Its beads are `epicBeadNodes`. */

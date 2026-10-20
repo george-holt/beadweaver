@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
 import { PendingActionEntry } from '../../../dispatch/pendingActions';
-import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, dependencyNodes, epicBeadNodes, epicBands, noEpicBeadNodes, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
+import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, dependencyNodes, epicBeadNodes, epicBands, landedNode, noEpicBeadNodes, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -620,5 +620,36 @@ suite('pending actions (bw-tjvp AC2): a stubbed registry decorates a row in its 
     const node = allBeadNodes(m, pending).find((n) => n.id === 'bw-merge')!;
     assert.match(node.description, /^Ready to merge · bw-merge changed before it could be merged/);
     assert.strictEqual(node.icon, 'warning');
+  });
+});
+
+// bw-vkgh.4: the Active Beads pane's own "Landed (4h)" node, parity with the landed model (bw-vkgh.1).
+suite('landedNode', () => {
+  const HOUR = 60 * 60 * 1000;
+  const MIN = 60 * 1000;
+
+  test('landedNode lists exactly the landed model\'s beads, in close-time order, newest first', () => {
+    const issues = [
+      ...syntheticIssues(),
+      bead('bw-older', { status: 'closed', closedAt: new Date(NOW - 2 * HOUR).toISOString() }),
+      bead('bw-newer', { status: 'closed', closedAt: new Date(NOW - 30 * MIN).toISOString() }),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.deepStrictEqual(m.landed.map((l) => l.id), ['bw-newer', 'bw-older']);
+    const node = landedNode(m)!;
+    assert.strictEqual(node.label, 'Landed (4h)');
+    assert.deepStrictEqual(node.children.map((c) => c.id), m.landed.map((l) => l.id));
+    assert.strictEqual(node.children[0].description, 'Closed 30m · unblocked 0');
+  });
+
+  test('a landed bead\'s row names how many beads it unblocked', () => {
+    const issues = [bead('bw-blocker', { status: 'closed', closedAt: new Date(NOW - 10 * MIN).toISOString() }), bead('bw-freed', { dependencies: blocks('bw-blocker') })];
+    const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
+    const node = landedNode(m)!;
+    assert.strictEqual(node.children.find((c) => c.id === 'bw-blocker')!.description, 'Closed 10m · unblocked 1');
+  });
+
+  test('the node is omitted when the landed model is empty', () => {
+    assert.strictEqual(landedNode(model()), undefined);
   });
 });
