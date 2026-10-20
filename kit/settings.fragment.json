@@ -9,7 +9,8 @@
         "matcher": "Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-close-guard", "timeout": 15 },
-          { "type": "command", "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-create-guard", "timeout": 10 }
+          { "type": "command", "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-create-guard", "timeout": 10 },
+          { "type": "command", "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" process-kill-guard", "timeout": 10 }
         ]
       },
       {

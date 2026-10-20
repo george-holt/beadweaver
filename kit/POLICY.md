@@ -88,6 +88,33 @@ The bead store is one resource shared by every concurrent session, and any agent
 
 Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same mechanism as the repo guard: on the human's yes they type `confirm <label from the denial>`; it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.
 
+#### Process-kill guard (bw-jbnb.2)
+
+On 2026-10-20 a session cleaned up a test run by killing `Code.exe` by image name. That took every VS Code process with
+it, including the window hosting every dispatched session's terminal: nine sessions died at once and sat at
+`dispatch-running` for an hour. Code, claude and node each name many unrelated processes, so there is no safe by-name kill
+of them from inside a session. A global `PreToolUse` hook (`.claude/kit/hooks/process-kill-guard.js`, `Bash|PowerShell`,
+runs with or without a claimed Bead) denies, pointing to the PID form (`taskkill /PID <pid>`, `Stop-Process -Id <pid>`,
+`kill <pid>`):
+
+- `taskkill /IM <name>` (`/IM`, `//IM`, `-IM`, wildcards such as `cod*`) and `taskkill /FI "IMAGENAME eq <name>"`;
+- `Stop-Process`/`spps`/`kill` with `-Name`/`-ProcessName` (and `-n`, `-Name:x`, comma lists);
+- `Get-Process <name>` (or `gps`/`ps`/`pgrep`, or a `Where-Object` filter naming it) piped to `Stop-Process`, `kill`,
+  `xargs kill` or `ForEach-Object { $_.Kill() }`;
+- `pkill <pattern>` whose pattern matches one of the names, `killall <name>`, `wmic process where name=... delete|call terminate`.
+
+Commands are judged per segment (`;`, `&&`, `||`, newlines), with `sudo`/`env`/`wsl`/`&` prefixes dropped and
+`powershell -Command "..."`, `pwsh -c`, `bash -c` and `cmd /c` unwrapped. There is no confirm phrase: the PID form always
+works. Not caught: another interpreter killing by name (`node -e`, python), `Invoke-CimMethod ... Terminate`, a name held
+in a variable. Tests: `node kit/test/test-process-kill-guard.js`.
+
+The deny message ends with a rule id in bw-vzgs.1's format, `[rule:<guard>/<rule> kit:<sha7-or-src>]` (inlined in the
+guard until `kit/hooks/lib/rule-id.js` lands; fold this row into that bead's table when it does):
+
+| Guard | Rule | Fires when |
+| --- | --- | --- |
+| process-kill-guard | kill-by-name | a command kills processes by image name and the name covers Code, claude or node |
+
 #### Shared shell parser (bw-vzgs.4)
 
 Each guard that reads a Bash command (store-topology, claim/confinement) hand-rolled its own
