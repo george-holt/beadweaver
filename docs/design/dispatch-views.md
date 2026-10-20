@@ -658,6 +658,27 @@ the epic name, id, priority and counts). All geometry is one pure function,
   at 2px, after (on top of) the default edges; the card glows keep their yellow / purple. **Decided (bw-zbrq):** critical
   path (orange) and downstream (purple) keep hue, against both renderings compared on `bw-demo` in both themes
   ([decision](../decisions/archive/product.md#critical-path-and-downstream-keep-hue-orange-and-purple-stay-2026-10-10-bw-zbrq)).
+- **Edge quality baseline (bw-gkqm.2).** `src/views/edgeMetrics.ts` scores a routed fixture (every edge run through `routeEdge`)
+  for crossings (edge pairs that cross), shared segments (edge pairs that run collinear for a stretch), minimum
+  clearance to any card that isn't one of that edge's own two ends, total bends (curved, non-flat pieces across every
+  edge) and total drawn length. `npm run edges:gallery` (`scripts/edges/gallery.js`) routes and scores a fixed set of
+  fixtures — today's demo graph (the `scenario-v3` fixture) plus four deliberate stress cases (many cross-epic edges,
+  a 24-long chain through the Needs-planning band, a 12-way fan-in, and the 14px Ready/In-flight gutter) — and writes
+  one PNG per fixture plus `scores.json` under `test-results/edge-gallery/` (gitignored). This bead only measures:
+  no routing behaviour changed. The baseline, captured 2026-10-19 before bw-gkqm.3/.4/.5 touch the router:
+
+  | fixture | edges | crossings | shared segments | min clearance | bends | length |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | today-scenario | 16 | 8 | 0 | 9.12 | 18 | 4249.33 |
+  | cross-epic-fanout | 12 | 22 | 8 | 4 | 24 | 11275.95 |
+  | deep-chain | 23 | 0 | 4 | 6 | 18 | 7542 |
+  | fan-in-10 | 12 | 0 | 0 | 41 | 36 | 11292.98 |
+  | narrow-gutter | 8 | 0 | 0 | 12.66 | 8 | 331.73 |
+
+  Already visible in `today-scenario.png`: one edge runs the full height of the canvas, through every lane in
+  between — the same shape as `docs/demos/working-card/screenshots/graph-v4-vczt6-03-selection-path.png` in the
+  epic's description. `cross-epic-fanout`'s 8 shared segments and clearance pinned at exactly 4 (the bare
+  `EDGE_MARGIN`, not a margin of comfort) are the numbers bw-gkqm.3/.4 are judged against.
 - **Spotlight (bw-vczt.6).** Clicking a legend chip pins its state group (again to unpin), hovering previews it over the
   pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
   (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never

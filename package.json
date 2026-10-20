@@ -1084,6 +1084,7 @@
     "check:runner-comparison": "node scripts/clean-install/compare.js",
     "survival:snapshot": "node scripts/survival/snapshot.js snapshot",
     "survival:diff": "node scripts/survival/snapshot.js diff",
+    "edges:gallery": "npm run compile:tests && node scripts/edges/gallery.js",
     "check:window:reconciler": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js 2",
     "check:window:survival": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js 4",
     "check:window:session-end": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js 6",
