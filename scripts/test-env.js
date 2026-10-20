@@ -65,6 +65,10 @@ function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
     GIT_AUTHOR_EMAIL: 'test@beadweaver.invalid',
     GIT_COMMITTER_NAME: 'Beadweaver Test',
     GIT_COMMITTER_EMAIL: 'test@beadweaver.invalid',
+    // bw-eych: HOME above is a fresh empty dir, so there is no global core.editor to fall back on (unlike a
+    // real machine). Without this, a test that triggers `git commit`/`rebase --continue` opens git's bundled
+    // vi on COMMIT_EDITMSG and blocks on stdin forever -- mocha's async timeout cannot kill a sync child.
+    GIT_EDITOR: 'true',
     // bw-snxn: where scripts/leak-hook.js records bw-* entries the run creates in the real temp dir.
     BW_LEAK_ROOT: tmpRoot,
     BW_LEAK_LOG: leakLog,

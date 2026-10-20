@@ -293,7 +293,7 @@ suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, rea
 
     fs.writeFileSync(path.join(wt, 'root'), 'resolved');
     execFileSync('git', ['add', 'root'], { cwd: wt });
-    execFileSync('git', [...REBASE_IDENTITY, 'rebase', '--continue'], { cwd: wt });
+    execFileSync('git', [...REBASE_IDENTITY, 'rebase', '--continue'], { cwd: wt, env: { ...process.env, GIT_EDITOR: 'true' } });
 
     assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false, 'the rebase finished: it is no longer in progress');
   });

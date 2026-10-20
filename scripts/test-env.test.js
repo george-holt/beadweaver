@@ -63,6 +63,15 @@ test('GIT_CONFIG_GLOBAL is an existing empty file and GIT_CONFIG_NOSYSTEM is 1',
   }
 });
 
+test('GIT_EDITOR is true, so a commit opened mid-test (e.g. `git rebase --continue`) never blocks on an editor (bw-eych)', () => {
+  const t = createTestEnv({ base: DIRTY });
+  try {
+    assert.strictEqual(t.env.GIT_EDITOR, 'true');
+  } finally {
+    t.cleanup();
+  }
+});
+
 test('the run folder is gone after cleanup, including read-only files', () => {
   const t = createTestEnv({ base: DIRTY });
   const ro = path.join(t.env.TEMP, 'repo', '.git', 'objects');

@@ -191,6 +191,22 @@ suite('gitVerifyWorkspace (real git)', () => {
     assert.ok(!path.resolve(cache1).startsWith(checkoutDir + path.sep), `cache dir ${cache1} is inside the temporary checkout ${checkoutDir}`);
   });
 
+  test('run: GIT_EDITOR defaults to true, so a command that triggers a commit (e.g. the merge queue\'s conflict-resolution session running `git rebase --continue`) never blocks on an editor (bw-eych)', async () => {
+    // The sealed test environment also sets GIT_EDITOR (bw-eych), which would make this pass even
+    // without runCommand's own default; unset it here so this proves runCommand's fallback itself.
+    const prior = process.env.GIT_EDITOR;
+    delete process.env.GIT_EDITOR;
+    try {
+      const ws = gitVerifyWorkspace(dir);
+      const r = await ws.run('node -e "console.log(process.env.GIT_EDITOR)"');
+      await ws.dispose!();
+      assert.strictEqual(r.output.trim(), 'true');
+    } finally {
+      if (prior === undefined) delete process.env.GIT_EDITOR;
+      else process.env.GIT_EDITOR = prior;
+    }
+  });
+
   test('AC3 (bw-ndws): two different-bead verifies, run back to back, do not re-download VS Code once the shared cache is warm (real @vscode/test-electron, no network: a completed download is faked, never fetched)', async function () {
     this.timeout(30000);
     // Proves the shared-cache mechanism with the real library, with no network and no dependency on this

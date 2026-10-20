@@ -173,7 +173,15 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
     // bw-ndws: a command's own env wins if it already set this (e.g. a test pinning it elsewhere);
     // otherwise every verify/batch-check command gets the same persistent cache, so concurrent
     // verifies of different beads share one VS Code download instead of each fetching their own.
-    const env = { ...process.env, BW_VSCODE_TEST_CACHE: process.env.BW_VSCODE_TEST_CACHE ?? vscodeTestCacheDir() };
+    // bw-eych: same "own env wins" rule for GIT_EDITOR -- the merge queue's conflict-resolution
+    // session (conflictResolution.ts) runs `git rebase --continue` through this, and without a
+    // default a user with no core.editor set would hit git's bundled vi waiting on a stdin this
+    // headless child never gets, blocking the whole queue until the 10-minute kill.
+    const env = {
+      ...process.env,
+      BW_VSCODE_TEST_CACHE: process.env.BW_VSCODE_TEST_CACHE ?? vscodeTestCacheDir(),
+      GIT_EDITOR: process.env.GIT_EDITOR ?? 'true',
+    };
     const child = spawn(command, { cwd, shell: true, windowsHide: true, detached: process.platform !== 'win32', env });
     let output = '';
     let timedOut = false;
