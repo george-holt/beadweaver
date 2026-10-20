@@ -100,12 +100,27 @@ function packageJsonPath(dir) {
   return path.join(dir, 'package.json');
 }
 
-/** Stamps `sha` into `dir`'s package.json as `beadweaverBuildCommit`, before packaging, so the built
- * VSIX -- and the extension installed from it -- carries the commit it was built from. Returns the
- * (updated) parsed manifest. */
-function stampBuildCommit(dir, sha) {
+/**
+ * The build's version string: MAJOR.MINOR from `dir`'s *committed* package.json (the human bumps
+ * these by hand at milestones), patch replaced with `N` = `git rev-list --count <sha>` --
+ * deterministic, monotonic, and never resets on a minor bump (docs/decisions.md "versioning
+ * scheme", bw-tmhq).
+ */
+function computeBuildVersion(dir, sha) {
+  const committed = JSON.parse(fs.readFileSync(packageJsonPath(dir), 'utf8'));
+  const [major, minor] = String(committed.version).split('.');
+  const count = git(dir, ['rev-list', '--count', sha]);
+  return `${major}.${minor}.${count}`;
+}
+
+/** Rewrites `dir`'s (throwaway checkout, never committed) package.json with the build `version`
+ * ({@link computeBuildVersion}) and stamps `sha` into it as `beadweaverBuildCommit`, before
+ * packaging, so the built VSIX -- and the extension installed from it -- carries both. Returns
+ * the updated (parsed) manifest. */
+function stampBuildCommit(dir, version, sha) {
   const pkgPath = packageJsonPath(dir);
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  pkg.version = version;
   pkg.beadweaverBuildCommit = sha;
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
   return pkg;
@@ -151,11 +166,10 @@ function sleepSync(ms) {
  * Throws unless the extension installed at `extensionsDir`'s `<publisher>.<name>-<version>` carries
  * `beadweaverBuildCommit === sha` -- i.e. unless `--install-extension` actually replaced the installed
  * bits with this build. VS Code's CLI exits 0 both on a real install and on a same-version no-op skip
- * (the bw-hcrk bug: the version here is always 0.0.1), so a 0 exit code alone never proves anything
- * changed. It polls for up to `timeoutMs` (default 20s) rather than checking once, in case the files land
- * after the CLI returns (unobserved: on 2026-10-19 the real install via code.cmd had them in place at once,
- * with VS Code running and the extension loaded -- the earlier "skipped" reads were a bare `code` resolving
- * to Code.exe, see defaultCodeCommand).
+ * (the bw-hcrk bug), so a 0 exit code alone never proves anything changed; a distinct `version` per
+ * build ({@link computeBuildVersion}) also means a no-op skip would leave this exact `<version>`
+ * directory missing outright, not merely stale. It polls for up to `timeoutMs` (default 20s) rather
+ * than checking once, in case the files land after the CLI returns.
  */
 function verifyInstalled(extensionsDir, pkg, sha, { timeoutMs = 20_000, pollMs = 500 } = {}) {
   const id = extensionId(pkg);
@@ -240,19 +254,23 @@ function pinPack(cityDir, sha, { gcCommand = 'gc', timeoutMs = DEFAULT_TIMEOUT_M
 
 /**
  * Builds, tests and packages `commit` (must be on `origin/main`) in a clean temporary checkout of
- * `repoDir`, installs the resulting VSIX with `codeCommand`, and records it in `home`'s tool.json
- * as the current commit -- the commit it replaces (if any) becomes `previousCommit`. When
- * `cityDir` is given, also bumps its `city.toml` `imports.beadweaver` pin to this commit's sha and
- * runs `gcCommand import install`, so one promote updates the Gas City backend's pack pin along
- * with the Lite VSIX. Throws, installing nothing, if the commit is off `origin/main` or any step
- * (compile, test, package, install, post-install verify, pack pin) fails; the temporary checkout
- * is always removed. The install always passes `--force`, and a verify step afterwards reads the
- * installed extension's own package.json back and confirms it carries this build's commit --
- * VS Code's `--install-extension` otherwise exits 0 just as readily on a same-version no-op skip
- * as on a real install (bw-hcrk), so the exit code alone never proves the bits actually changed.
- * On success also appends a `{at, commit, replaces, source}` line to `home`'s deploy log
- * (bw-rnja, docs/design/delivery-metrics.md#deploy) -- `source` is `'rollback'` when called
- * through {@link rollback}, `'promote'` otherwise.
+ * `repoDir`. Before packaging, rewrites the checkout's (never committed) package.json version to
+ * `MAJOR.MINOR.N` ({@link computeBuildVersion}) and stamps the sha itself as `beadweaverBuildCommit`
+ * (docs/decisions.md "versioning scheme", bw-tmhq). Installs the resulting VSIX with
+ * `codeCommand --force` (without `--force`, an already-installed version is silently skipped --
+ * the bw-hcrk bug), then refuses to record anything unless
+ * `<extensionsDir>/<publisher>.<name>-<version>/package.json` carries that same
+ * `beadweaverBuildCommit` -- the only proof the install actually happened, since VS Code's CLI
+ * exits 0 just as readily on a same-version no-op skip as on a real install. On success records
+ * the commit in `home`'s tool.json (and the built `version`) as the current commit -- the commit
+ * it replaces (if any) becomes `previousCommit`. When `cityDir` is given, also bumps its
+ * `city.toml` `imports.beadweaver` pin to this commit's sha and runs `gcCommand import install`,
+ * so one promote updates the Gas City backend's pack pin along with the Lite VSIX. Throws,
+ * installing nothing, if the commit is off `origin/main` or any step (compile, test, package,
+ * install, install verification, pack pin) fails; the temporary checkout is always removed. On
+ * success also appends a `{at, commit, replaces, source}` line to `home`'s deploy log (bw-rnja,
+ * docs/design/delivery-metrics.md#deploy) -- `source` is `'rollback'` when called through
+ * {@link rollback}, `'promote'` otherwise.
  */
 function promoteTo(
   repoDir,
@@ -273,12 +291,15 @@ function promoteTo(
   const dir = makeCheckout(repoDir, sha);
   try {
     // A worktree checkout shares no node_modules with repoDir, so dependencies must be installed here first.
+    // Stamping the version/sha below happens only after this succeeds, so npm ci validates the lockfile
+    // against the committed package.json it actually matches, not the build's rewritten one.
     const ci = run('npm ci', dir, timeoutMs);
     if (ci.exitCode !== 0) {
       throw new Error(`npm ci failed (exit ${ci.exitCode}) in the clean checkout of ${sha}:\n${ci.output}`);
     }
-    // Stamped before `package` runs, so the built vsix -- and the extension installed from it -- carries it.
-    const pkg = stampBuildCommit(dir, sha);
+    // Stamped before `package` runs, so the built vsix -- and the extension installed from it -- carries them.
+    const version = computeBuildVersion(dir, sha);
+    const pkg = stampBuildCommit(dir, version, sha);
     for (const script of ['compile', 'test', 'package']) {
       // bw-qsvx: runTest.ts's VS Code test download defaults to cwd/.vscode-test, which would otherwise be
       // downloaded fresh into every throwaway checkout and then deleted with it.
@@ -292,6 +313,8 @@ function promoteTo(
     if (!vsix) {
       throw new Error(`npm run package produced no .vsix file in ${dir}`);
     }
+    // --force: without it `code --install-extension` silently skips an already-installed version and exits 0
+    // (bw-hcrk), and --rollback installs a lower version, which needs --force too.
     const install = run(`"${codeCommand}" --install-extension "${vsix}" --force`, dir, timeoutMs);
     if (install.exitCode !== 0) {
       throw new Error(`${codeCommand} --install-extension failed (exit ${install.exitCode}):\n${install.output}`);
@@ -301,7 +324,7 @@ function promoteTo(
       pinPack(cityDir, sha, { gcCommand, timeoutMs });
     }
     const previousCommit = readToolJson(home).commit;
-    const record = { commit: sha, previousCommit };
+    const record = { commit: sha, previousCommit, version };
     writeToolJson(home, record);
     appendDeployLog(home, { at: new Date().toISOString(), commit: sha, replaces: previousCommit, source });
     return record;
@@ -321,17 +344,19 @@ function rollback(repoDir, home, options) {
 
 module.exports = {
   defaultHome,
+  defaultExtensionsDir,
+  defaultCodeCommand,
   toolJsonPath,
   readToolJson,
   writeToolJson,
   deployLogPath,
   requireOnOriginMain,
+  computeBuildVersion,
+  extensionId,
   promoteTo,
   rollback,
   findVsix,
   cityTomlPath,
   readPackVersion,
   writePackVersion,
-  defaultExtensionsDir,
-  extensionId,
 };

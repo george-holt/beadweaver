@@ -24,6 +24,7 @@ const PROMOTE_JS = process.env.BW_PROMOTE_JS ?? '';
 const HOME = process.env.BW_PROMOTE_HOME ?? '';
 const CODE_SHIM = process.env.BW_PROMOTE_CODE_SHIM ?? '';
 const CODE_LOG = process.env.BW_PROMOTE_CODE_LOG ?? '';
+const EXTENSIONS_DIR = process.env.BW_PROMOTE_EXTENSIONS_DIR ?? '';
 const SETTLE = 1000;
 const LONG_SETTLE = 3500;
 
@@ -50,8 +51,13 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost', ...args], { cwd, encoding: 'utf8' }).trim();
 }
 
-/** Short sha as toolVersionText (src/dispatch/toolVersion.ts) formats it: the first 7 hex characters. */
-const short = (sha: string): string => sha.slice(0, 7);
+/** The version promoteTo (scripts/promote/lib.js) would build for `sha`: the fixture's MAJOR.MINOR
+ * ('0.0', from FIXTURE_PACKAGE_JSON in scripts/demo/run-promote-demo.js) with the patch replaced by
+ * `sha`'s rev-list count -- what toolVersionText (src/dispatch/toolVersion.ts) now shows instead of
+ * a short sha (bw-tmhq). */
+function versionOf(sha: string): string {
+  return `0.0.${git(DEMO, 'rev-list', '--count', sha)}`;
+}
 
 /** Runs `node scripts/promote/promote.js <args>` against the fixture repo, the stubbed `code` first on PATH, the
  * fixture `BEADWEAVER_HOME` -- never throws (a failing promote is itself worth recording); returns the combined
@@ -61,7 +67,12 @@ function runPromote(args: string[]): { output: string; exit: number } {
     const output = execFileSync('node', [PROMOTE_JS, ...args], {
       cwd: DEMO,
       encoding: 'utf8',
-      env: { ...process.env, BEADWEAVER_HOME: HOME, PATH: `${CODE_SHIM}${path.delimiter}${process.env.PATH ?? ''}` },
+      env: {
+        ...process.env,
+        BEADWEAVER_HOME: HOME,
+        BEADWEAVER_EXTENSIONS_DIR: EXTENSIONS_DIR,
+        PATH: `${CODE_SHIM}${path.delimiter}${process.env.PATH ?? ''}`,
+      },
     });
     return { output, exit: 0 };
   } catch (err) {
@@ -209,7 +220,7 @@ suite('Promote, the gap and a rollback, from the user point of view (bw-jhhv.5)'
     check(fs.existsSync(CODE_LOG) && fs.readFileSync(CODE_LOG, 'utf8').includes('--install-extension'), 'the stubbed code CLI was called to install the VSIX');
     await reload();
     const text1 = await toolStatusText();
-    check(text1.includes(`Tool ${short(shaA)} up to date`), 'the status bar shows the tool up to date at the installed commit', text1);
+    check(text1.includes(`Tool ${versionOf(shaA)} up to date`), 'the status bar shows the tool up to date at the installed version', text1);
     await shot('promote-up-to-date');
     await hold(2.5);
 
@@ -231,7 +242,7 @@ suite('Promote, the gap and a rollback, from the user point of view (bw-jhhv.5)'
     git(DEMO, 'update-ref', 'refs/remotes/origin/main', shaC);
     await reload();
     const text2 = await toolStatusText();
-    check(text2.includes(`Tool ${short(shaA)}`) && text2.includes('main 2 ahead') && text2.includes('(1 guardrail)'), 'the status bar shows 2 commits ahead, 1 of them a guardrail commit', text2);
+    check(text2.includes(`Tool ${versionOf(shaA)}`) && text2.includes('main 2 ahead') && text2.includes('(1 guardrail)'), 'the status bar shows 2 commits ahead, 1 of them a guardrail commit', text2);
     await shot('main-ahead-guardrail');
     await hold(2.5);
 
@@ -247,7 +258,7 @@ suite('Promote, the gap and a rollback, from the user point of view (bw-jhhv.5)'
     check(toolJson().commit === shaC && toolJson().previousCommit === shaA, 'tool.json records the new commit and the one it replaced', JSON.stringify(toolJson()));
     await reload();
     const text3 = await toolStatusText();
-    check(text3.includes(`Tool ${short(shaC)} up to date`), 'the status bar shows the tool up to date at the new commit', text3);
+    check(text3.includes(`Tool ${versionOf(shaC)} up to date`), 'the status bar shows the tool up to date at the new version', text3);
     await shot('promote-catches-up');
     await hold(2.5);
 
@@ -263,7 +274,7 @@ suite('Promote, the gap and a rollback, from the user point of view (bw-jhhv.5)'
     check(toolJson().commit === shaA && toolJson().previousCommit === shaC, 'tool.json is swapped back: commit and previousCommit traded places', JSON.stringify(toolJson()));
     await reload();
     const text4 = await toolStatusText();
-    check(text4.includes(`Tool ${short(shaA)}`) && text4.includes('main 2 ahead') && text4.includes('(1 guardrail)'), 'the gap reappears: 2 ahead, 1 guardrail, same as before the second promote', text4);
+    check(text4.includes(`Tool ${versionOf(shaA)}`) && text4.includes('main 2 ahead') && text4.includes('(1 guardrail)'), 'the gap reappears: 2 ahead, 1 guardrail, same as before the second promote', text4);
     await shot('rollback-gap-returns');
     await hold(2.5);
   });

@@ -31,7 +31,7 @@ function main() {
   const record = argv.includes('--rollback')
     ? rollback(repoDir, home, options)
     : promoteTo(repoDir, home, argv.find((a) => !a.startsWith('-')) ?? 'origin/main', options);
-  console.log(`tool install now at ${record.commit}${record.previousCommit ? ` (previous: ${record.previousCommit})` : ''}`);
+  console.log(`tool install now at ${record.version} (${record.commit})${record.previousCommit ? `, previous: ${record.previousCommit}` : ''}`);
 }
 
 try {

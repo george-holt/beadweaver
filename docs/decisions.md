@@ -357,6 +357,15 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** timeline.ts, verify.ts, the bead timeline view.
 **Revisit if.** Agent phase reports become independently checked (e.g. a hook confirms each Red had a failing run).
 
+## Promote build versioning: committed MAJOR.MINOR.0, patch is a commit count, sha stamped separately (2026-10-19, bw-tmhq)
+
+**Rule.** main's package.json always holds MAJOR.MINOR.0, bumped by hand only at milestones. `npm run promote` rewrites a throwaway build's (never committed) package.json version to MAJOR.MINOR.N, where N = `git rev-list --count` of the commit being promoted -- an ordinary, monotonically increasing integer, never the commit hash. The full sha is stamped separately, as `beadweaverBuildCommit` in that same package.json, and is what `promoteTo` later verifies the installed extension actually carries before recording the promote (merged with bw-hcrk's independent fix for the same bug: `--force` on every install, and resolving `code.cmd`'s absolute path on Windows so a bare `code` can't resolve to the GUI launcher).
+**Why.** Committing a version bump on every commit would make every concurrent bead branch conflict on the same package.json line at merge. VS Code also requires the packaged `version` field to be strict 3-part numeric semver, so the sha could not live there even if we wanted it to.
+**Rejected.** Bumping and committing MAJOR.MINOR.PATCH on every commit (merge conflicts across concurrent branches). Encoding the sha (or a shortened form) into the version string (not valid semver; VS Code would refuse or behave unpredictably).
+**Kind.** contract
+**Applies to.** scripts/promote/lib.js (promoteTo, computeBuildVersion, stampBuildCommit, verifyInstalled, extensionId); package.json's committed version; src/dispatch/toolVersion.ts (tool.json's recorded version, shown in the status bar).
+**Revisit if.** VS Code starts accepting non-numeric version segments, or the build/install pipeline moves off VS Code's extension-packaging constraints.
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)

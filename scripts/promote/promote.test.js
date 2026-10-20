@@ -103,8 +103,10 @@ function codeStub(log) {
  * arguments, it reads the package.json in its cwd (promoteTo always runs the install command with
  * cwd set to the build checkout, which by then has the stamped `beadweaverBuildCommit`) and copies
  * it to `<extensionsDir>/<publisher>.<name>-<version>/package.json`, exactly what `verifyInstalled`
- * reads back. Used by tests exercising the success path; {@link codeStub} alone (installs nothing)
- * is what exercises the bw-hcrk bug's silent-skip case.
+ * reads back -- first removing any other `<publisher>.<name>-*` directory already there, the way a
+ * real `code --install-extension --force` replaces an older installed version (bw-tmhq AC6). Used
+ * by tests exercising the success path; {@link codeStub} alone (installs nothing) is what exercises
+ * the bw-hcrk bug's silent-skip case.
  */
 function installingCodeStub(log, extensionsDir) {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-code-install-'));
@@ -115,8 +117,12 @@ function installingCodeStub(log, extensionsDir) {
       "const fs = require('fs');",
       "const path = require('path');",
       "const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));",
-      'const id = `${pkg.publisher}.${pkg.name}-${pkg.version}`;',
-      'const dest = path.join(process.argv[2], id);',
+      'const prefix = `${pkg.publisher}.${pkg.name}-`;',
+      'const extensionsDir = process.argv[2];',
+      'for (const name of fs.readdirSync(extensionsDir).filter((n) => n.startsWith(prefix))) {',
+      '  fs.rmSync(path.join(extensionsDir, name), { recursive: true, force: true });',
+      '}',
+      'const dest = path.join(extensionsDir, prefix + pkg.version);',
       'fs.mkdirSync(dest, { recursive: true });',
       "fs.writeFileSync(path.join(dest, 'package.json'), JSON.stringify(pkg));",
     ].join('\n'),
@@ -264,7 +270,7 @@ test('AC3: on success it records the commit in tool.json and installs the packag
     const record = promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.strictEqual(record.commit, commitA);
     assert.strictEqual(record.previousCommit, undefined);
-    assert.deepStrictEqual(readToolJson(home), { commit: commitA });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitA, version: record.version });
     const installed = fs.readFileSync(log, 'utf8');
     assert.match(installed, /--install-extension/);
     assert.match(installed, /\.vsix/);
@@ -306,7 +312,8 @@ test('bw-hcrk AC3/AC4: a same-version install that replaces nothing makes promot
 
     const commitB = addCommit(repoDir, 'second.txt');
     // codeStub (not installingCodeStub): exits 0 but writes nothing under extensionsDir -- exactly
-    // VS Code's same-version no-op skip (bw-hcrk).
+    // VS Code's same-version no-op skip (bw-hcrk), or a build whose installed package.json otherwise
+    // never carries the sha just built (bw-tmhq AC3).
     assert.throws(
       () => promoteTo(repoDir, home, commitB, { codeCommand: codeStub(log), extensionsDir, verifyTimeoutMs: 200, verifyPollMs: 20 }),
       /was not replaced|silently skipped/,
@@ -359,13 +366,13 @@ test('AC4: --rollback reinstalls and records the previous commit', () => {
   try {
     promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     const commitB = addCommit(repoDir, 'second.txt');
-    promoteTo(repoDir, home, commitB, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
-    assert.deepStrictEqual(readToolJson(home), { commit: commitB, previousCommit: commitA });
+    const second = promoteTo(repoDir, home, commitB, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitB, previousCommit: commitA, version: second.version });
 
     const back = rollback(repoDir, home, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.strictEqual(back.commit, commitA);
     assert.strictEqual(back.previousCommit, commitB);
-    assert.deepStrictEqual(readToolJson(home), { commit: commitA, previousCommit: commitB });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitA, previousCommit: commitB, version: back.version });
   } finally {
     rm(repoDir);
     rm(home);
@@ -560,5 +567,58 @@ test('bw-hs8.11 AC2: --rollback restores the previous pack pin', () => {
     rm(home);
     rm(extensionsDir);
     rm(cityDir);
+  }
+});
+
+test('bw-tmhq AC1: packages with version MAJOR.MINOR.N (N = rev-list count of the sha) and stamps the sha; the committed package.json is untouched', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
+  const log = path.join(home, 'code.log');
+  try {
+    const commitB = addCommit(repoDir, 'second.txt');
+    const count = git(['rev-list', '--count', commitB], repoDir);
+    const record = promoteTo(repoDir, home, commitB, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
+
+    const expectedVersion = `0.0.${count}`;
+    assert.strictEqual(record.version, expectedVersion);
+    const installedDir = path.join(extensionsDir, extensionId({ publisher: 'fixture-pub', name: 'fixture', version: expectedVersion }));
+    const installed = JSON.parse(fs.readFileSync(path.join(installedDir, 'package.json'), 'utf8'));
+    assert.strictEqual(installed.version, expectedVersion);
+    assert.strictEqual(installed.beadweaverBuildCommit, commitB);
+
+    const committed = JSON.parse(git(['show', `${commitB}:package.json`], repoDir));
+    assert.strictEqual(committed.version, '0.0.1', 'the committed package.json keeps its MAJOR.MINOR.0 version');
+    assert.strictEqual(committed.beadweaverBuildCommit, undefined, 'the sha is never stamped into the committed package.json');
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(extensionsDir);
+  }
+});
+
+test('bw-tmhq AC6: re-running promote over an existing install replaces it (new version and sha, old install directory gone)', () => {
+  const { repoDir, commitA } = setupRepo();
+  const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
+  const log = path.join(home, 'code.log');
+  try {
+    const first = promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
+    const dirA = path.join(extensionsDir, extensionId({ publisher: 'fixture-pub', name: 'fixture', version: first.version }));
+    assert.ok(fs.existsSync(dirA), 'the first promote installed its version directory');
+
+    const commitB = addCommit(repoDir, 'second.txt');
+    const second = promoteTo(repoDir, home, commitB, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
+    assert.notStrictEqual(second.version, first.version, 'each build gets a distinct version (N = rev-list count)');
+    const dirB = path.join(extensionsDir, extensionId({ publisher: 'fixture-pub', name: 'fixture', version: second.version }));
+
+    assert.strictEqual(fs.existsSync(dirA), false, 'the earlier version directory is replaced, not left behind');
+    const installed = JSON.parse(fs.readFileSync(path.join(dirB, 'package.json'), 'utf8'));
+    assert.strictEqual(installed.version, second.version);
+    assert.strictEqual(installed.beadweaverBuildCommit, commitB);
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(extensionsDir);
   }
 });

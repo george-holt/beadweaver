@@ -26,16 +26,22 @@ const { recordFrames, captionSteps } = require('./recorder.js');
 const ROOT = path.resolve(__dirname, '..', '..');
 const PROMOTE_JS = path.join(ROOT, 'scripts', 'promote', 'promote.js');
 
+const FIXTURE_PUBLISHER = 'bw-demo-pub';
+const FIXTURE_NAME = 'fixture';
+
 // Same shape promote.js's own test fixture uses (scripts/promote/promote.test.js): instant stand-ins for
-// compile/test/package, so the real promote/rollback logic runs end to end without a real build.
+// compile/test/package, so the real promote/rollback logic runs end to end without a real build. The
+// "vsix" is a copy of the (stamped) package.json, so the code shim below can read the version/sha
+// promoteTo built, the same way a real `code --install-extension` would unpack them from a real vsix.
 const FIXTURE_PACKAGE_JSON = JSON.stringify(
   {
-    name: 'fixture',
+    name: FIXTURE_NAME,
+    publisher: FIXTURE_PUBLISHER,
     version: '0.0.1',
     scripts: {
       compile: 'node -e "process.exit(0)"',
       test: 'node -e "process.exit(0)"',
-      package: 'node -e "require(\'fs\').writeFileSync(\'fixture-0.0.1.vsix\', \'stub\')"',
+      package: 'node -e "require(\'fs\').copyFileSync(\'package.json\', \'fixture-0.0.1.vsix\')"',
     },
   },
   null,
@@ -58,14 +64,42 @@ function stageFixtureRepo(demo) {
   return sha;
 }
 
-/** A directory holding a stubbed `code` CLI (promote.js's install step): appends its arguments to `log`, installs nothing. */
-function codeShimDir(log) {
+/**
+ * A directory holding a stubbed `code` CLI (promote.js's install step): logs its arguments to
+ * `log`, then "installs" by reading the vsix (a copy of the stamped package.json) and writing
+ * that same content to `<extensionsDir>/<publisher>.<name>-<version>/package.json` -- promoteTo
+ * now refuses to record a promote unless that file carries the sha it built (bw-tmhq AC3).
+ */
+function codeShimDir(log, extensionsDir) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-promote-code-'));
+  const script = path.join(dir, 'install.js');
+  fs.writeFileSync(
+    script,
+    [
+      "const fs = require('fs');",
+      "const path = require('path');",
+      'const args = process.argv.slice(2);',
+      `fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');`,
+      "const i = args.indexOf('--install-extension');",
+      'const vsix = i >= 0 ? args[i + 1] : undefined;',
+      'if (vsix && fs.existsSync(vsix)) {',
+      "  const pkg = JSON.parse(fs.readFileSync(vsix, 'utf8'));",
+      `  const extensionsDir = ${JSON.stringify(extensionsDir)};`,
+      "  const prefix = pkg.publisher + '.' + pkg.name + '-';",
+      '  for (const name of fs.readdirSync(extensionsDir).filter((n) => n.startsWith(prefix))) {',
+      '    fs.rmSync(path.join(extensionsDir, name), { recursive: true, force: true });',
+      '  }',
+      '  const dest = path.join(extensionsDir, prefix + pkg.version);',
+      '  fs.mkdirSync(dest, { recursive: true });',
+      "  fs.writeFileSync(path.join(dest, 'package.json'), JSON.stringify(pkg));",
+      '}',
+    ].join('\n'),
+  );
   if (process.platform === 'win32') {
-    fs.writeFileSync(path.join(dir, 'code.cmd'), `@echo off\r\necho %* >> "${log}"\r\n`);
+    fs.writeFileSync(path.join(dir, 'code.cmd'), `@echo off\r\nnode "${script}" %*\r\n`);
   } else {
     const file = path.join(dir, 'code');
-    fs.writeFileSync(file, `#!/bin/sh\necho "$@" >> "${log}"\n`);
+    fs.writeFileSync(file, `#!/bin/sh\nnode "${script}" "$@"\n`);
     fs.chmodSync(file, 0o755);
   }
   return dir;
@@ -85,7 +119,9 @@ async function main() {
   const scratch = path.dirname(run.storage);
   const home = path.join(scratch, 'bw-home');
   const log = path.join(scratch, 'code.log');
-  const shim = codeShimDir(log);
+  const extensionsDir = path.join(scratch, 'extensions');
+  fs.mkdirSync(extensionsDir, { recursive: true });
+  const shim = codeShimDir(log, extensionsDir);
 
   stageFixtureRepo(demo);
 
@@ -118,6 +154,7 @@ async function main() {
           BW_PROMOTE_HOME: home,
           BW_PROMOTE_CODE_SHIM: shim,
           BW_PROMOTE_CODE_LOG: log,
+          BW_PROMOTE_EXTENSIONS_DIR: extensionsDir,
           ...resolveScreenEnv(),
         },
       );
