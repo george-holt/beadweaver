@@ -28,6 +28,7 @@ interface ExportRow {
   assignee?: string;
   created_at?: string;
   updated_at?: string;
+  closed_at?: string;
   metadata?: Record<string, unknown>;
   labels?: string[];
   dependencies?: { depends_on_id: string; type: string }[];
@@ -111,6 +112,20 @@ export class SnapshotFileReader implements ListReadyReader {
       .map(toIssue);
   }
 
+  /**
+   * Closed beads, with `closedAt`, for the landed model (bw-vkgh.1): `list()` deliberately omits
+   * them (mimicking plain `bd list`), so this is a separate read of the same file. Falls back to a
+   * spawned `list()` (`bd list --all --json`, which already includes closed beads) when the
+   * snapshot file cannot be used.
+   */
+  async closed(): Promise<Issue[]> {
+    const rows = this.load();
+    if (typeof rows === 'string') {
+      return (await this.fallback.list()).filter((i) => i.status === 'closed');
+    }
+    return rows.filter((r) => r.status === 'closed').map(toIssue);
+  }
+
   /** The rows, or why the file cannot be used. */
   private load(): ExportRow[] | Exclude<SnapshotSourceKind, 'snapshot'> {
     let mtimeMs: number;
@@ -162,6 +177,7 @@ function toIssue(raw: ExportRow): Issue {
     parent: dependencies.find((d) => d.type === 'parent-child')?.dependsOnId,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
+    closedAt: raw.closed_at,
     metadata: raw.metadata,
     labels: raw.labels,
     dependencies,

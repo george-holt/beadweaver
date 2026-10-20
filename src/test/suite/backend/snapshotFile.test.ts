@@ -63,6 +63,22 @@ suite('SnapshotFileReader', () => {
     assert.deepStrictEqual(b.dependencies, [{ dependsOnId: 'a', type: 'parent-child' }, { dependsOnId: 'c', type: 'blocks' }]);
   });
 
+  test('closed() reads closed beads with closedAt from the snapshot (bw-vkgh.1), not from bd', async () => {
+    write(row('a'), row('b', { status: 'closed', closed_at: '2026-10-19T20:55:36Z' }));
+    const reader = new SnapshotFileReader(file, fallback);
+    const closed = await reader.closed();
+    assert.strictEqual(fallback.listCalls, 0);
+    assert.deepStrictEqual(closed.map((i) => i.id), ['b']);
+    assert.strictEqual(closed[0].closedAt, '2026-10-19T20:55:36Z');
+  });
+
+  test('closed() falls back to bd list --all when the snapshot cannot be used', async () => {
+    const reader = new SnapshotFileReader(file, fallback);
+    const closed = await reader.closed();
+    assert.strictEqual(fallback.listCalls, 1);
+    assert.deepStrictEqual(closed, []);
+  });
+
   test('missing file falls back to bd', async () => {
     const reader = new SnapshotFileReader(file, fallback);
     const issues = await reader.list();
