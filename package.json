@@ -71,6 +71,10 @@
         "title": "Beadweaver: Install Commands"
       },
       {
+        "command": "beadweaver.metrics.run",
+        "title": "Beadweaver: Run Delivery Metrics Report"
+      },
+      {
         "command": "beadweaver.refreshIssues",
         "title": "Beadweaver: Refresh Issues",
         "icon": "$(refresh)"
@@ -1116,6 +1120,7 @@
     "demo:pending-actions": "npm run compile && npm run compile:demo && node scripts/demo/run-pending-actions-demo.js",
     "demo:capture-sidebar-groups": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-sidebar-groups --script out/demo/capture-sidebar-groups.js --capture",
     "demo:capture-bw-hxxz": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hxxz --script out/demo/capture-bw-hxxz.js --capture",
+    "demo:metrics": "npm run compile && npm run compile:demo && node scripts/demo/run-metrics-demo.js",
     "demo:verify-graph": "npm run compile && npm run compile:demo && node scripts/demo/run-verify-graph-demo.js",
     "demo:working-card": "npm run compile && npm run compile:demo && node scripts/demo/run-working-card-demo.js",
     "demo:verify-show-bead": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-show-bead --script out/demo/verify-show-bead.js --settings scripts/demo/code-settings.json --scenario complex",

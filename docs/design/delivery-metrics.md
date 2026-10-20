@@ -261,3 +261,20 @@ way.
 **Thresholds set from this baseline:** [scripts/metrics/thresholds.json](../../scripts/metrics/thresholds.json)
 now carries a `min` on `ai.land_rate` and a `max` on `ai.h_to_closed` — the baseline page's own
 numbers, with the reasoning in `thresholds.json`'s own `reason` fields rather than duplicated here.
+
+## Status bar (bw-mqwq)
+
+[src/views/metricsStatus.ts](../../src/views/metricsStatus.ts) is a status bar item, independent
+of any bead's session: hidden with no `breaches.json` at all, or a file whose `breaches` list is
+empty ("checked, found nothing" — the same distinction [thresholds and breaches](#thresholds-and-breaches-bw-bfgh)
+writes the file to preserve); otherwise `$(warning) N metric alerts`. Past a staleness threshold
+(24h by default) the item also adds the file's own age in words (`formatDuration`, reused from
+`dispatchGraphModel.ts`) and warns by `statusBarItem.warningBackground` — the word is what carries
+the "this count might be out of date" signal, colour is only ever a second one, never the only one
+(`docs/decisions.md`'s colour-is-never-the-only-signal rule). Clicking opens a terminal and runs
+`npm run metrics`, the same command a human would type.
+
+`extension.ts` polls `readBreaches()` (off `BEADWEAVER_HOME`, same convention as
+`scripts/metrics/alerts.js`) every 5 minutes, the same cadence and pattern the tool-version gap
+uses — this module never schedules its own poll or file watch, so a test drives it by calling its
+`onDidChange` callback directly instead of waiting on a timer.

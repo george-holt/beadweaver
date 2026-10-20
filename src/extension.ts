@@ -17,6 +17,7 @@ import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, makeCapacityQueryOpener } from './dispatch/capacity';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
+import { BreachesFile, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, ResumeResult, StopBeadResult } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
@@ -558,6 +559,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   refreshToolVersion();
   const toolVersionPoll = setInterval(refreshToolVersion, TOOL_VERSION_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(toolVersionPoll) });
+  // Metric breaches (bw-mqwq, epic bw-zttx): `<home>/metrics/breaches.json`, written by `npm run metrics`
+  // once a threshold is configured (scripts/metrics/alerts.js). Independent of any bead's session, so it is
+  // polled the same way the tool-version gap is, off BEADWEAVER_HOME rather than the workspace's repo root.
+  const METRICS_POLL_MS = 5 * 60 * 1000;
+  let metricBreaches: BreachesFile | undefined;
+  const refreshMetricBreaches = () => {
+    metricBreaches = readBreaches();
+    source.notify();
+  };
+  refreshMetricBreaches();
+  const metricsPoll = setInterval(refreshMetricBreaches, METRICS_POLL_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(metricsPoll) });
   const stallMonitor = new StallMonitor({
     now: () => Date.now(),
     stallAfterMinutes: stallMinutes,
@@ -1159,6 +1172,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
       notify: (message) => void vscode.window.showInformationMessage(message),
       toolVersion: () => toolVersionGap,
+    }),
+    registerMetricsStatus({
+      breaches: () => metricBreaches,
+      runReport: () => {
+        const terminal = vscode.window.createTerminal({ name: 'Beadweaver Metrics' });
+        terminal.show();
+        terminal.sendText('npm run metrics');
+      },
+      onDidChange: (cb) => source.onDidChange(cb),
     }),
     activeBeadsProvider,
     activeBeadsView,
