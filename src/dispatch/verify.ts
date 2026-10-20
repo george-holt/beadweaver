@@ -429,6 +429,20 @@ function staleHandoff(meta: Record<string, unknown>): string | undefined {
     : `no handoff: the recorded handoff (written ${handoffAt}) predates this session's start (${startedAt}) -- it is from an earlier attempt`;
 }
 
+/**
+ * The human's ask on a `needs-input`/`blocked` handoff: the legacy free-text `question`, else the structured
+ * `decision`'s `ask` (contract 6, bw-bmtp.1, made `decision` required and `question` optional; until bw-jbnb.1
+ * verify still demanded `question`, so a contract-following needs-input handoff was labelled failed).
+ */
+function askOf(meta: Record<string, unknown>): string {
+  const question = text(meta.question);
+  if (question !== '') {
+    return question;
+  }
+  const stored = decode(meta.decision);
+  return stored.ok && isStoredDecision(stored.value) ? stored.value.ask : '';
+}
+
 function readHandoff(meta: Record<string, unknown>): ReadHandoff {
   const stale = staleHandoff(meta);
   if (stale !== undefined) {
@@ -453,7 +467,7 @@ function readHandoff(meta: Record<string, unknown>): ReadHandoff {
     ok: true,
     handoff: {
       outcome,
-      question: text(meta.question),
+      question: askOf(meta),
       summary: text(meta.summary),
       touched: touched.value.map((t) => ({ test: text(t?.test), reason: text(t?.reason) })),
       evidence: evidence.value.map((e) => ({ criterion: Number(e?.criterion), met: e?.met === true, evidence: text(e?.evidence), review: text(e?.review) })),

@@ -539,7 +539,7 @@ Written to the bead by the session's last step, for every outcome:
 |---|---|
 | `outcome` | `done`, `blocked` or `needs-input` |
 | `summary` | what was built, a few sentences |
-| `question` | optional free text; a legacy field kept so an older stored handoff still reads back. No longer required for `needs-input` — the human's ask is `decision.ask` (contract 6) |
+| `question` | optional free text; a legacy field kept so an older stored handoff still reads back. No longer required for `needs-input` — the human's ask is `decision.ask` (contract 6), and verify reads `decision.ask` as the question when `question` is empty (bw-jbnb.1) |
 | `decision` | **required** when `outcome` is `blocked` or `needs-input`, **refused** when `outcome` is `done` (contract 6, bw-bmtp.1). The ask a human reads and the options they can pick, never a free-text engineering log: `{"ask": "...", "options": [{"label": "...", "consequence": "..."}, ...], "recommendation": {"option": "...", "why": "..."}, "if_unanswered": "..."}` — `ask` at most 30 words; 2-4 `options`, each `label` at most 6 words and `consequence` at most 25 words; `recommendation.option` must name one of the options' own `label`s and `why` is at most 25 words; `if_unanswered` is optional free text |
 | `tests_touched` | existing tests changed, skipped or removed, each with a reason |
 | `handoff` | what was tried, where it got stuck, what's next |
@@ -698,8 +698,9 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   extension.ts); the end then runs push and verify as above. A `handoff_at` older than the launch stamp (an earlier
   attempt) or a missing stamp does nothing; command-end and terminal-closed endings stay.
 
-- Order: the handoff check first. `outcome: needs-input` with a `question` sets
-  `dispatch-needs-input` (the question is the reason); any other non-`done` outcome, or a handoff
+- Order: the handoff check first. `outcome: needs-input` with a `question`, or with a `decision` whose
+  `ask` is non-empty (contract 6; `decision.ask` counts as the question, bw-jbnb.1), sets
+  `dispatch-needs-input` (the ask is the reason); `needs-input` with neither, any other non-`done` outcome, or a handoff
   that does not parse, sets `dispatch-failed` — and nothing is rerun for a session that did not
   finish. On `done`, checks 2–5 all run and every failure is reported, not just the first. The `rebase` check sits between acceptance and rerun; a conflict skips rerun
   and test integrity.

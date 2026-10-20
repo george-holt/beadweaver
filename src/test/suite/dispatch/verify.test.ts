@@ -214,6 +214,29 @@ suite('verifyBead', () => {
     assert.deepStrictEqual(issue.labels, ['dispatch-needs-input']);
   });
 
+  // bw-jbnb.1: handoff contract 6 (kit/hooks/lib/handoff.js) made the structured `decision` the human's ask and
+  // `question` an optional legacy field, so a session following the contract writes needs-input with no `question`.
+  test('a needs-input handoff with a decision and no question is dispatch-needs-input, the ask named (bw-jbnb.1)', async () => {
+    const decision = { ask: 'Merge now, or hold for the unrelated red test?', options: [{ label: 'Merge now', consequence: 'ships' }, { label: 'Hold', consequence: 'waits' }], recommendation: { option: 'Merge now', why: 'unrelated' } };
+    const issue = bead({ outcome: 'needs-input', decision: JSON.stringify(decision) });
+    const ran: string[] = [];
+    const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({}, ran), CMDS);
+    assert.strictEqual(r.label, 'dispatch-needs-input');
+    assert.match(r.reason ?? '', /Merge now, or hold for the unrelated red test\?/);
+    assert.deepStrictEqual(ran, []);
+    assert.deepStrictEqual(issue.labels, ['dispatch-needs-input']);
+  });
+
+  test('a needs-input handoff with a decision absent and no question still fails with the existing message (bw-jbnb.1)', async () => {
+    for (const meta of [{ outcome: 'needs-input' }, { outcome: 'needs-input', decision: JSON.stringify({ ask: '' }) }, { outcome: 'needs-input', decision: 'not json' }]) {
+      const issue = bead(meta);
+      const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace(), CMDS);
+      assert.strictEqual(r.label, 'dispatch-failed', JSON.stringify(meta));
+      assert.strictEqual(r.reason, 'handoff: outcome needs-input but no question was given', JSON.stringify(meta));
+      assert.deepStrictEqual(issue.labels, ['dispatch-failed'], JSON.stringify(meta));
+    }
+  });
+
   test('acceptance: a criterion with no ac_evidence entry, and one marked not met, fail', async () => {
     const missing = await verifyBead('bw-x', fakeBackend(bead({ ac_evidence: JSON.stringify([GOOD_EVIDENCE[0]]) })), fakeWorkspace(), CMDS);
     assert.strictEqual(missing.label, 'dispatch-failed');
