@@ -1120,6 +1120,28 @@ main.graph {
   stroke-width: 3;
 }
 
+/* Cross-epic stubs at rest (bw-gkqm.4): a short run at each end, naming the other end instead of drawing the
+   full path through every lane in between. */
+.edge.stub {
+  stroke-linecap: round;
+}
+
+.edge-label {
+  fill: var(--mut);
+  font-size: var(--fs-meta);
+  paint-order: stroke;
+  stroke: var(--canvas);
+  stroke-width: 3px;
+}
+
+.edge-label.end {
+  text-anchor: end;
+}
+
+.edge-label.dim {
+  opacity: 0.2;
+}
+
 .dot {
   fill: var(--edge);
 }
@@ -1579,6 +1601,7 @@ main.graph {
   .lane,
   .band,
   .edge,
+  .edge-label,
   .dot,
   .state-bar .seg,
   .epic-row {

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { contextProps } from '../../src/views/beadContext';
 import type { Camera, GraphDirection, LaneCard, LanesView } from '../../src/views/dispatchGraphModel';
 import type { BeadColumn, EpicRow } from '../../src/views/dispatchPanelModel';
-import { routeEdge } from '../../src/views/dispatchEdges';
+import { fromStub, routeEdge, toStub } from '../../src/views/dispatchEdges';
 import { type Spotlight, type Target, bandLit, edgeLit, laneLit, lit } from '../../src/views/dispatchSpotlight';
 import { type PeekEvent, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../src/views/dispatchPeek';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingEntry, type PendingMap } from '../../src/views/pendingSling';
@@ -19,6 +19,7 @@ import {
   NEEDLE_PERIOD_MS,
   type TickerState,
   ageStamp,
+  crossEdgeExpanded,
   fitCamera,
   laneInputs,
   layoutLanes,
@@ -28,6 +29,7 @@ import {
   revealDue,
   scrollContent,
   scrollTileIntoView,
+  shortId,
   tickerAdvance,
   zoomAt,
 } from '../../src/views/dispatchGraphModel';
@@ -71,9 +73,6 @@ const TICKER_ROLL_MS = 500;
 function cardTitle(c: LaneCard): string {
   return `${c.word}, ${c.id}, ${c.title}`;
 }
-
-/** The card id without its `bw-` prefix (rev-4 §2 "Card anatomy"); the inspector keeps the full id. */
-const shortId = (id: string): string => id.replace(/^bw-/, '');
 
 function Card({
   c,
@@ -660,8 +659,24 @@ function Canvas({
                       if (!from || !to || (!showDone && (cards.get(e.from)?.done || cards.get(e.to)?.done)) || (e.onPath || e.onDownstream) !== onTop) {
                         return [];
                       }
-                      const route = routes.get(`${e.from}>${e.to}`)!;
                       const dim = !edgeLit(spotlight, targets.get(e.from)!, targets.get(e.to)!) ? ' dim' : '';
+                      // At rest, a cross-epic edge is a labelled stub at each end; hovering either end, or the edge
+                      // being on the selection path (already true here when onTop), draws its full path instead.
+                      if (!crossEdgeExpanded(e, e.from, e.to, hovered)) {
+                        const fs = fromStub(e.from, layout.cards);
+                        const ts = toStub(e.to, layout.cards);
+                        return [
+                          <path key={`${e.from}>${e.to}.fs`} class={`edge cross stub${dim}`} d={fs.d} />,
+                          <path key={`${e.from}>${e.to}.ts`} class={`edge cross stub${dim}`} d={ts.d} />,
+                          <text key={`${e.from}>${e.to}.fsl`} class={`edge-label${dim}`} x={fs.label.x} y={fs.label.y - 5}>
+                            → {e.fromStubLabel}
+                          </text>,
+                          <text key={`${e.from}>${e.to}.tsl`} class={`edge-label end${dim}`} x={ts.label.x} y={ts.label.y - 5}>
+                            → {e.toStubLabel}
+                          </text>,
+                        ];
+                      }
+                      const route = routes.get(`${e.from}>${e.to}`)!;
                       const cls = `edge${e.cross ? ' cross' : ''}${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${showCritical && e.onCriticalPath ? ' critical' : ''}${dim}`;
                       return [
                         <path key={`${e.from}>${e.to}`} class={cls} d={route.d} />,

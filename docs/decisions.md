@@ -437,6 +437,15 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 
 ## Outside constraint
 
+## Cross-epic edges are labelled stubs at rest; the full path shows on hover or selection (2026-10-19, bw-gkqm)
+
+**Rule.** In the lanes graph and the Dependencies view, an edge between beads in different epics is drawn at rest as a short labelled stub at each end ("-> doc3 · Documentation"); the full path is drawn only while either end is hovered or on the selection path.
+**Why.** The user's top design concern (2026-10-19): full cross-epic paths cross other epics' bands and labels and cannot be followed. Stubs keep the information without the clutter.
+**Rejected.** Full paths always (rev 4 section 2 as built: unreadable with 10+ epics); hiding cross-epic edges (loses which epics block which).
+**Kind.** outside constraint
+**Applies to.** Amends rev 4 §2 "Cross-lane edges" for edges between epics. `src/views/dispatchEdges.ts`, `webview/dispatch/graph.tsx`, `webview/dispatch/depGraph.tsx`, `src/views/dependencyLayout.ts`.
+**Revisit if.** Users act on a bead without noticing its cross-epic blocker.
+
 ## Git profile: Autonomous-local (2026-10-01, bw-c5g)
 
 **Rule.** Agents commit freely on their own bead branch, in the bead's worktree, without asking first. Agents do not merge into `main` and do not push `main`; the human does not push by hand either. Finished work ends at **Ready to merge** (`dispatch-needs-merge`) and the merge queue (`src/dispatch/mergeQueue.ts`, the cockpit's Merge / Merge… verbs) squash-merges, pushes, records `merged_commit` and closes the bead — for a manual `/bead` bead (via Submit, `bd-submit.js`) exactly as for a dispatched one. Force-push, rewriting pushed history, deleting a remote branch whose tip isn't confirmed reachable from `main`, and any git write the current user message has withheld stay forbidden regardless of profile.

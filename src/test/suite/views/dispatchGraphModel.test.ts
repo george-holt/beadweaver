@@ -20,6 +20,7 @@ import {
   cardActivity,
   cardLook,
   cardSpins,
+  crossEdgeExpanded,
   fitCamera,
   formatDuration,
   MAX_FIT_SCALE,
@@ -287,6 +288,45 @@ suite('buildLanesView: the unblock path', () => {
 
   test('a dependency cycle does not hang and does not put the bead on its own path', () => {
     assert.ok(!buildLanesView(model(), { selectedId: 'bw-c1' }).path.includes('bw-c1'));
+  });
+});
+
+suite('crossEpicStubs: cross-epic stubs at rest, full path on hover or selection (bw-gkqm.4)', () => {
+  test("the cross-epic edge's stub labels name the other end: its short id and epic title", () => {
+    const v = buildLanesView(model(), {});
+    const e = v.edges.find((e) => e.from === 'bw-r2' && e.to === 'bw-xblk');
+    assert.ok(e?.cross, 'premise: bw-r2 (Alpha) > bw-xblk (Beta) is the cross-epic edge');
+    assert.strictEqual(e!.fromStubLabel, 'xblk · Beta');
+    assert.strictEqual(e!.toStubLabel, 'r2 · Alpha');
+  });
+
+  test('a non-cross edge carries no stub label', () => {
+    const v = buildLanesView(model(), {});
+    const e = v.edges.find((e) => !e.cross);
+    assert.ok(e, 'premise: at least one within-epic edge exists');
+    assert.strictEqual(e!.fromStubLabel, undefined);
+    assert.strictEqual(e!.toStubLabel, undefined);
+  });
+
+  test('crossEdgeExpanded: a non-cross edge is always expanded, hovered or not, on a selection path or not', () => {
+    assert.strictEqual(crossEdgeExpanded({ cross: false, onPath: false, onDownstream: false }, 'a', 'b', undefined), true);
+    assert.strictEqual(crossEdgeExpanded({ cross: false, onPath: false, onDownstream: false }, 'a', 'b', 'z'), true);
+  });
+
+  test('crossEdgeExpanded: a cross edge at rest (no hover, not on a selection path) is not expanded', () => {
+    assert.strictEqual(crossEdgeExpanded({ cross: true, onPath: false, onDownstream: false }, 'a', 'b', undefined), false);
+    assert.strictEqual(crossEdgeExpanded({ cross: true, onPath: false, onDownstream: false }, 'a', 'b', 'z'), false);
+  });
+
+  test('crossEdgeExpanded: hovering either end expands a cross edge', () => {
+    const base = { cross: true, onPath: false, onDownstream: false };
+    assert.strictEqual(crossEdgeExpanded(base, 'a', 'b', 'a'), true);
+    assert.strictEqual(crossEdgeExpanded(base, 'a', 'b', 'b'), true);
+  });
+
+  test('crossEdgeExpanded: being on the selection path (onPath or onDownstream) expands a cross edge, with no hover needed', () => {
+    assert.strictEqual(crossEdgeExpanded({ cross: true, onPath: true, onDownstream: false }, 'a', 'b', undefined), true);
+    assert.strictEqual(crossEdgeExpanded({ cross: true, onPath: false, onDownstream: true }, 'a', 'b', undefined), true);
   });
 });
 

@@ -672,6 +672,16 @@ the epic name, id, priority and counts). All geometry is one pure function,
   at 2px, after (on top of) the default edges; the card glows keep their yellow / purple. **Decided (bw-zbrq):** critical
   path (orange) and downstream (purple) keep hue, against both renderings compared on `bw-demo` in both themes
   ([decision](../decisions/archive/product.md#critical-path-and-downstream-keep-hue-orange-and-purple-stay-2026-10-10-bw-zbrq)).
+- **Cross-epic edges are labelled stubs at rest (bw-gkqm.4).** An edge whose two beads are in different epics (`cross`
+  on the model's `GraphEdge`) no longer draws its full `routeEdge` path by default: a card's blocker/dependent chain
+  used to run the full height of the canvas through every lane in between, uncrossable at a glance
+  (`docs/demos/working-card/screenshots/graph-v4-vczt6-03-selection-path.png`). At rest it draws instead as a short
+  22px flat stub out from each end's own card (`fromStub`/`toStub`, `src/views/dispatchEdges.ts`), labelled with the
+  other end's short id and epic title (`GraphEdge.fromStubLabel`/`toStubLabel`, composed in `buildLanesView`, e.g.
+  "→ doc3 · Documentation") -- never reaching the next column, let alone another lane's band. The full path is drawn
+  instead exactly when `crossEdgeExpanded` (`src/views/dispatchGraphModel.ts`) says so: either end is hovered, or the
+  edge is on the current selection path (already true whenever `onPath`/`onDownstream` is set). A non-cross edge is
+  always "expanded" -- only cross-epic edges ever collapse to stubs. ([decision](../decisions.md#cross-epic-edges-are-labelled-stubs-at-rest-the-full-path-shows-on-hover-or-selection-2026-10-19-bw-gkqm), the epic's central design call.)
 - **Edge quality baseline (bw-gkqm.2).** `src/views/edgeMetrics.ts` scores a routed fixture (every edge run through `routeEdge`)
   for crossings (edge pairs that cross), shared segments (edge pairs that run collinear for a stretch), minimum
   clearance to any card that isn't one of that edge's own two ends, total bends (curved, non-flat pieces across every

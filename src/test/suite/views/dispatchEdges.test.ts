@@ -5,8 +5,9 @@ import * as path from 'path';
 import { BdBackend } from '../../../backend/bdBackend';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { CARD_H, CARD_W, LANE_COLUMN_X, LaneInput, PlacedTile, buildLanesView, laneInputs, layoutLanes } from '../../../views/dispatchGraphModel';
-import { EDGE_MARGIN, Route, Seg, routeEdge } from '../../../views/dispatchEdges';
+import { CARD_H, CARD_W, LANE_COLUMN_X, LaneInput, PlacedLane, PlacedTile, buildLanesView, laneInputs, layoutLanes } from '../../../views/dispatchGraphModel';
+import { EDGE_MARGIN, Route, Seg, fromStub, routeEdge, toStub } from '../../../views/dispatchEdges';
+import { buildEdgeFixtures } from '../../fixtures/edges/fixtures';
 import { LIVE_SESSIONS, NOW } from '../dispatch/model/fixture';
 
 // Compiled to out/test/suite/views; the fixture stays under src/.
@@ -183,5 +184,35 @@ suite('routeEdge: rev-4 §2 Edges', () => {
       { from: 'p5', to: 'p1' },
     ];
     assert.deepStrictEqual(checkAll(cards, edges), []);
+  });
+});
+
+suite("crossEpicStubs: at rest, a cross-epic edge's stubs never reach another lane's band (bw-gkqm.4)", () => {
+  const laneOfY = (lanes: readonly PlacedLane[], y: number): string | undefined => lanes.find((l) => y >= l.y && y < l.y + l.height)?.id;
+
+  test('every cross-epic edge across every edge-gallery fixture (bw-gkqm.2): both stubs stay inside their own end\'s lane', () => {
+    let crossChecked = 0;
+    for (const fixture of buildEdgeFixtures()) {
+      for (const e of fixture.edges) {
+        if (!fixture.cards.has(e.from) || !fixture.cards.has(e.to)) {
+          continue;
+        }
+        const fromLane = laneOfY(fixture.lanes, fixture.cards.get(e.from)!.y);
+        const toLane = laneOfY(fixture.lanes, fixture.cards.get(e.to)!.y);
+        if (fromLane === undefined || toLane === undefined || fromLane === toLane) {
+          continue; // within one lane: not this bead's concern (bw-gkqm.3's clearance covers it).
+        }
+        crossChecked++;
+        const fromLabel = fromStub(e.from, fixture.cards).label;
+        const toLabel = toStub(e.to, fixture.cards).label;
+        for (const other of fixture.lanes.filter((l) => l.id !== fromLane)) {
+          assert.ok(!(fromLabel.y >= other.y && fromLabel.y < other.y + other.height), `${fixture.name}: ${e.from}>${e.to}'s from-stub reaches lane ${other.id}`);
+        }
+        for (const other of fixture.lanes.filter((l) => l.id !== toLane)) {
+          assert.ok(!(toLabel.y >= other.y && toLabel.y < other.y + other.height), `${fixture.name}: ${e.from}>${e.to}'s to-stub reaches lane ${other.id}`);
+        }
+      }
+    }
+    assert.ok(crossChecked > 0, 'premise: at least one cross-epic edge exists across the gallery fixtures');
   });
 });

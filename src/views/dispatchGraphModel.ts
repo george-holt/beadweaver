@@ -17,14 +17,30 @@ export interface GraphEdge {
   from: string;
   /** The bead waiting on it. */
   to: string;
-  /** The two beads belong to different epics: drawn dashed. */
+  /** The two beads belong to different epics: drawn at rest as a labelled stub at each end (bw-gkqm.4). */
   cross: boolean;
+  /** Set only when `cross`: the label for the stub at the `from` end, naming `to` and its epic. */
+  fromStubLabel?: string;
+  /** Set only when `cross`: the label for the stub at the `to` end, naming `from` and its epic. */
+  toStubLabel?: string;
   /** Part of the selected bead's unblock path. */
   onPath: boolean;
   /** Part of the selected bead's downstream chain. */
   onDownstream: boolean;
   /** Part of the epic's critical path. */
   onCriticalPath: boolean;
+}
+
+/** The card id without its `bw-` prefix (rev-4 §2 "Card anatomy"); also the stub label's own id (bw-gkqm.4). */
+export const shortId = (id: string): string => id.replace(/^bw-/, '');
+
+/**
+ * Whether a cross-epic edge draws its full path rather than its two end stubs (bw-gkqm.4): either end is
+ * hovered, or the edge is on the current selection path (the selected bead's transitive blockers or
+ * dependents). A non-cross edge is always "expanded": only cross-epic edges ever draw as stubs.
+ */
+export function crossEdgeExpanded(e: Pick<GraphEdge, 'cross' | 'onPath' | 'onDownstream'>, from: string, to: string, hoveredId: string | undefined): boolean {
+  return !e.cross || e.onPath || e.onDownstream || hoveredId === from || hoveredId === to;
 }
 
 /** Everything that must finish before `id` can start, transitively; closed beads are not in `items`. A cycle never lists the bead itself. */
@@ -655,6 +671,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
   const rankOf = new Map(model.queue.map((id, n) => [id, n]));
   const epicIds = new Set(model.epics.map((e) => e.id));
   const laneOf = (epicId: string | undefined): string => (epicId !== undefined && epicIds.has(epicId) ? epicId : NO_EPIC_LANE);
+  const laneTitle = (id: string): string => model.epics.find((e) => e.id === id)?.title ?? 'No epic';
   const path = pathOf(selectedId, items);
   const onPath = new Set(path);
   const downstream = downstreamOf(selectedId, items);
@@ -717,10 +734,13 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     for (const i of [...own].sort(byId)) {
       for (const from of [...i.unmet].sort()) {
         if (items.has(from) && (scopeEpicId === undefined || ids.has(from))) {
+          const fromLaneId = laneOf(items.get(from)!.epicId);
+          const cross = fromLaneId !== laneId;
           laneEdges.push({
             from,
             to: i.id,
-            cross: laneOf(items.get(from)!.epicId) !== laneId,
+            cross,
+            ...(cross ? { fromStubLabel: `${shortId(i.id)} · ${laneTitle(laneId)}`, toStubLabel: `${shortId(from)} · ${laneTitle(fromLaneId)}` } : {}),
             onPath: onPath.has(from) && (onPath.has(i.id) || i.id === selectedId),
             onDownstream: (from === selectedId || onDownstream.has(from)) && onDownstream.has(i.id),
             onCriticalPath: false,

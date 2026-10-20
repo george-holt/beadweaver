@@ -29,6 +29,19 @@ export interface Route {
   end: Pt;
 }
 
+/** A cross-epic edge's at-rest stub (bw-gkqm.4): a short run out from one end's own card, never reaching
+ * the next column's card, let alone another lane's band -- only hovering an end or selecting a bead on
+ * the edge's path draws the full {@link Route} instead. */
+export interface Stub {
+  /** The SVG path data for the short run. */
+  d: string;
+  /** Where the label sits, just past the run's tip. */
+  label: Pt;
+}
+
+/** How far a stub reaches from its card before the full path would start. */
+export const STUB_LEN = 22;
+
 type Rect = { id: string; x: number; y: number };
 
 const flatRun = (a: Pt, b: Pt): Seg => ({ p0: a, p1: a, p2: b, p3: b, flat: true });
@@ -158,4 +171,21 @@ export function routeEdge(fromId: string, toId: string, cards: ReadonlyMap<strin
   }
   segments.push(...hop(at, end, rects, own));
   return { segments, d: pathData(segments), end };
+}
+
+/** The stub at the blocker's own end (bw-gkqm.4): a flat run out from its right edge, mid-height, staying
+ * well short of the next column and so of any other lane's band. */
+export function fromStub(fromId: string, cards: ReadonlyMap<string, PlacedTile>): Stub {
+  const from = cards.get(fromId)!;
+  const p0 = { x: from.x + CARD_W, y: from.y + CARD_H / 2 };
+  const p3 = { x: p0.x + STUB_LEN, y: p0.y };
+  return { d: pathData([flatRun(p0, p3)]), label: p3 };
+}
+
+/** The stub at the dependent's own end (bw-gkqm.4): a flat run out from its left edge, mid-height, mirroring {@link fromStub}. */
+export function toStub(toId: string, cards: ReadonlyMap<string, PlacedTile>): Stub {
+  const to = cards.get(toId)!;
+  const p0 = { x: to.x, y: to.y + CARD_H / 2 };
+  const p3 = { x: p0.x - STUB_LEN, y: p0.y };
+  return { d: pathData([flatRun(p0, p3)]), label: p3 };
 }

@@ -636,3 +636,24 @@ suite('Dispatch header lockup (bw-ctkn.3: the small lockup, animated while any s
     assert.match(tsx, /<header class="top">\s*<HeaderLockup working=\{view\.working\} \/>/);
   });
 });
+
+suite("crossEpicStubs: the graph wires hover and the selection path into the cross-epic stub decision (bw-gkqm.4)", () => {
+  const tsx = () => fs.readFileSync(path.join(PAGE, 'graph.tsx'), 'utf8');
+
+  test('an edge renders its two end stubs, in place of the full path, only while crossEdgeExpanded (fed the live hovered id) says no', () => {
+    const src = tsx();
+    assert.match(src, /if \(!crossEdgeExpanded\(e, e\.from, e\.to, hovered\)\) \{/, 'the stub branch is gated on crossEdgeExpanded, fed the live hovered id');
+    const stubBranch = /if \(!crossEdgeExpanded\(e, e\.from, e\.to, hovered\)\) \{([\s\S]*?)\n\s*\}\n\s*const route/.exec(src)?.[1] ?? '';
+    assert.ok(stubBranch, 'premise: the stub branch body was extracted');
+    assert.match(stubBranch, /fromStub\(e\.from, layout\.cards\)/);
+    assert.match(stubBranch, /toStub\(e\.to, layout\.cards\)/);
+    assert.match(stubBranch, /e\.fromStubLabel/);
+    assert.match(stubBranch, /e\.toStubLabel/);
+  });
+
+  test('hovered comes from the card pointer handlers already wired for the key shortcuts, not a new input', () => {
+    const src = tsx();
+    assert.match(src, /const \[hovered, setHovered\] = useState<string \| undefined>\(undefined\);/);
+    assert.match(src, /onHover=\{setHovered\}/, 'the Card is the only thing that sets hovered');
+  });
+});
