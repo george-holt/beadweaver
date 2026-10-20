@@ -15,6 +15,11 @@ import { LanesView, buildLanesView } from './dispatchGraphModel';
 import { MatrixView, buildMatrixView } from './matrixModel';
 import { FocusView, buildFocusView } from './focusModel';
 import { MinimapView, buildMinimapView } from './minimapModel';
+// Type-only: `nowModel.ts` pulls in `needsYouModel.ts`'s pending-ask plumbing (a `net` import, bw-vkgh.2),
+// which must never reach the webview bundle this file is shared with -- `import type` erases this
+// reference entirely, so only the host side (`dispatchPanel.ts`, which builds the real `NowView` and
+// passes it in) ever actually loads that module.
+import type { NowView } from './nowModel';
 import { TraceView, buildTraceView } from './rootCause';
 
 /**
@@ -352,6 +357,10 @@ export interface DispatchView {
   /** The trace panel beside it (bw-uczr.8): the selected bead's root causes (`rootCause.ts`'s `rootCauses`, uncapped), grouped by whose move. Empty (no centre) with nothing selected. */
   trace: TraceView;
   planner: PlannerView;
+  /** The Now tab (docs/design/dispatch-views.md "Now view", bw-vkgh.2), the panel's default: Needs
+   * you and In flight (the same grouping as the sidebar's Active Beads pane) and Landed; the Up
+   * next strip reuses `planner` above. */
+  nowView: NowView;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
   ids: string[];
   selected?: BeadColumn;
@@ -557,7 +566,12 @@ export function buildCapacityMeters(capacity: CapacityReading | undefined, now: 
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-export function buildDispatchView(model: DispatchModel, selectedId: string | undefined, focusEpicId?: string, now: number = Date.now()): DispatchView {
+/** A caller with nothing to show on the Now tab yet (every existing `buildDispatchView` call site but
+ * `dispatchPanel.ts`'s own, bw-vkgh.2): empty columns, never undefined, so the page always has a `NowView`
+ * to render even where the real one (`nowModel.ts`'s `buildNowView`) was never built for it. */
+const EMPTY_NOW_VIEW: NowView = { needsYou: [], inFlight: [], landed: [] };
+
+export function buildDispatchView(model: DispatchModel, selectedId: string | undefined, focusEpicId?: string, now: number = Date.now(), nowView: NowView = EMPTY_NOW_VIEW): DispatchView {
   const { ledger } = model;
   const items = new Map(model.items.map((i) => [i.id, i]));
   const waiting = model.items.filter((i) => i.state === 'waiting');
@@ -648,6 +662,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       }),
       batch: model.batch,
     },
+    nowView,
     ids: model.items.map((i) => i.id),
     selected: selectedId === undefined ? undefined : column(items.get(selectedId), items, rankOf),
   };

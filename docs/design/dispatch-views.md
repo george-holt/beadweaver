@@ -564,6 +564,56 @@ landed model is empty.
   is mid-turn. Widening the signal to verifying/merging/planning sessions, not only in-session/retrying, is a
   separate follow-up, not this bead.
 
+### 4.13 Now view (bw-vkgh epic)
+
+**Why the panel opens on Now, not the graph.** A developer supervising several agent sessions works
+by the minute and the hour: what is running, what just finished, and what that unblocked. Opening
+the Dispatch panel on the bead graph shows the whole universe instead, so finding that meant hunting
+through it, and neither the panel nor the sidebar showed what landed in the last few hours at all.
+The Now tab (`webview/dispatch/now.tsx`) is the panel's default tab (`index.tsx`'s own `tab` state
+starts `'now'`); the Dispatch tab (the bead graph and the other four centre views, §9) and Epic map
+are each one click away, unchanged otherwise.
+
+**Three columns, built from the model, not re-derived in the page** (`src/views/nowModel.ts`'s
+`buildNowView`, host-only -- see below):
+
+- **Needs you**, grouped by first move (Answer / Check on it / Tidy up): the same ids and the same
+  sub-grouping the sidebar's Active Beads pane shows (`activeBeadsGroupsOf`'s `needsYou` bucket,
+  `activeBeadsNeedsYouChildren`, §4.12), so the two surfaces cannot disagree.
+- **In flight**: Working, Verifying, Ready to merge, Merging -- four of `activeNodeOf`'s seven Active
+  Beads nodes (`activeBeadsNodes`, §4.12); Blocked and Queued have no Now tab column, and Needs you
+  is the column above instead.
+- **Landed (4h)**: `DispatchModel.landed` (bw-vkgh.1's `landedBeads`, `src/dispatch/model/landed.ts`),
+  the one shared landed model this column and the sidebar's matching "Landed (4h)" node (bw-vkgh.4)
+  both read, so they cannot disagree either. Each row shows its age (minute-granular: "now", "23m",
+  "3h 20m" -- never seconds or days, bw-rnhf's duration rule) and what it unblocked ("unblocked 2 ->
+  now Ready"). **Time scale, two different things:** the 4-hour landed window is always rolling,
+  regardless of when the viewer last looked -- "since you last looked" can span a weekend, which
+  would make "recently finished" mean something different every time. The **"new" marker** layered
+  on top is the one place "since last looked" actually applies: a landed bead closed after the
+  panel's own per-workspace "last looked at Now" timestamp (`workspaceState`, read once when
+  `DispatchPanel` opens and written back when it is disposed, so a bead landed before this viewing
+  session stays marked new throughout it, however many times the panel re-posts) is marked `isNew`.
+  No prior look recorded (the panel's first-ever open) marks nothing new: there is no earlier look
+  for "since" to mean anything against.
+
+**Up next strip**: reuses the existing slot planner data (`DispatchView.planner`, §9) rather than a
+second copy of it -- the top of the ranked queue, with Sling per row and Sling… opening the full
+Planner for a custom batch.
+
+**Why `nowModel.ts` is a separate, host-only module from `dispatchPanelModel.ts`.** `needsYouModel.ts`
+(needed for Needs you's first-move grouping) pulls in `permissionBroker.ts`'s pending-ask plumbing,
+which imports Node's `net` -- fine for the extension host, fatal for the webview bundle, which
+`esbuild` targets at a non-Node platform. `dispatchPanelModel.ts` is shared with the webview
+(several of its own exports are imported there, e.g. `stateBarLabelsFit`, `editBatch`), so it must
+never add a *value*-level import reaching `net`; it only ever imports `nowModel.ts`'s `NowView`
+*type* (erased at compile time) and takes an already-built `NowView` as a plain parameter
+(`buildDispatchView`'s last argument, defaulting to an empty one for every other caller).
+`DispatchPanel.post()` is the one place that calls `buildNowView` and threads its result in.
+
+One-hop neighbours on a selected Now card ("what it waits on, what it unblocks") and "Show in graph"
+scoping the Graph to that neighbourhood are bw-vkgh.3's own scope, not drawn by this tab yet.
+
 ### The graph canvas (rev 4, bw-vczt.4)
 
 Supersedes the per-epic tier graph (bw-bhmc.8) and the capstone box (bw-hshj, retired with it: the lane header carries

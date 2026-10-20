@@ -1122,6 +1122,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   void learnExportConfig();
+  // The Now tab's own "last looked" timestamp (bw-vkgh.2): per-workspace, untracked.
+  const NOW_LAST_LOOK_KEY = 'beadweaver.now.lastLookAt';
+  const nowLastLookAt = {
+    get: () => context.workspaceState.get<number>(NOW_LAST_LOOK_KEY),
+    set: (ms: number) => void context.workspaceState.update(NOW_LAST_LOOK_KEY, ms),
+  };
   const openDispatch = () =>
     DispatchPanel.show({
       store,
@@ -1131,6 +1137,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       reorderEpic: (id, order) => actions.reorderEpic(id, order),
       resetEpicOrder: () => actions.resetEpicOrder(),
       slingProgress,
+      lastLookAt: nowLastLookAt,
     });
   const openPlanner = () =>
     PlannerPanel.show({
@@ -1311,6 +1318,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           reveal,
           reorderEpic: (id, order) => actions.reorderEpic(id, order),
           resetEpicOrder: () => actions.resetEpicOrder(),
+          lastLookAt: nowLastLookAt,
         },
         { graph: true },
       ),

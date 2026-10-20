@@ -1,0 +1,174 @@
+/*
+ * The Now tab (docs/design/dispatch-views.md "Now view", bw-vkgh.2): three columns plus the Up next
+ * strip. Reuses dispatch.css's own design tokens (--surface, --bd, --mut, ...): this stylesheet is
+ * always loaded alongside it, so it defines nothing of its own.
+ */
+
+.now-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-card);
+  padding: var(--pad-panel) 0;
+}
+
+.now-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap-card);
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .now-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.now-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.now-col h3 {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+}
+
+.now-group h4 {
+  margin: 8px 0 2px;
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  color: var(--mut);
+}
+
+.now-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.now-empty {
+  margin: 4px 0;
+  color: var(--mut);
+  font-size: var(--fs-meta);
+}
+
+.now-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.now-row:hover {
+  background: var(--raised);
+}
+
+.now-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.now-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.now-row-label {
+  font-size: var(--fs-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-row-desc {
+  font-size: var(--fs-meta);
+  color: var(--mut);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-new-badge {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: var(--r-chip);
+  background: var(--green);
+  color: var(--vscode-button-foreground);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-semibold);
+  vertical-align: middle;
+}
+
+.now-landed-row.now-new .now-row-label {
+  font-weight: var(--fw-semibold);
+}
+
+.now-upnext {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.now-upnext h3 {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+}
+
+.now-upnext ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 auto;
+}
+
+.now-upnext li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--r-chip);
+}
+
+.now-upnext-title {
+  font-size: var(--fs-meta);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.now-sling-failed {
+  color: var(--red);
+  font-size: var(--fs-meta);
+}

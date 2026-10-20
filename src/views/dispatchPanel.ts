@@ -5,6 +5,7 @@ import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
+import { buildNowView } from './nowModel';
 import { flattenCauses } from './rootCause';
 import { panelCommandFor } from './actionCatalogue';
 
@@ -23,6 +24,14 @@ export interface DispatchPanelDeps {
   resetEpicOrder(): Promise<{ ok: boolean; message?: string }>;
   /** Pending sling (bw-xuhh): the command layer's own phase/outcome events, relayed to the page as `slingProgress`/`slingDone`. Optional so a fixture exercising none of this need not implement it. */
   slingProgress?: SlingProgressBroadcaster;
+  /**
+   * The Now tab's own "last looked" timestamp (bw-vkgh.2, workspace state, untracked): read once
+   * when the panel is created, so every post while it stays open marks the same beads new; written
+   * back when it is disposed (the editor tab closed), so the *next* open's "new" marks start from
+   * this close, not from some mid-session refresh. Epoch ms; `get` returns undefined when none was
+   * ever recorded (the panel's first-ever open).
+   */
+  lastLookAt: { get(): number | undefined; set(ms: number): void };
 }
 
 /** The Dispatch cockpit in an editor tab. One per window; showing again focuses it. */
@@ -36,6 +45,9 @@ export class DispatchPanel {
   private pending: HostMessage[] = [];
   private readonly subscription: { dispose(): void };
   private readonly slingSubscription: { dispose(): void } | undefined;
+  /** Read once at construction (bw-vkgh.2): fixed for this panel instance's whole lifetime, so a
+   * bead landed before this open stays marked new throughout it, however many times it re-posts. */
+  private readonly lastLookAt: number | undefined;
 
   /** `graph`: switch the page to the bead graph once it is ready (the Planning panel's "open Dispatch on the graph"). */
   static show(deps: DispatchPanelDeps, opts?: { graph?: boolean }): DispatchPanel {
@@ -76,6 +88,7 @@ export class DispatchPanel {
   }
 
   private constructor(private readonly deps: DispatchPanelDeps) {
+    this.lastLookAt = deps.lastLookAt.get();
     const root = vscode.Uri.joinPath(deps.extensionUri, 'dist', 'webview');
     this.panel = vscode.window.createWebviewPanel(DISPATCH_VIEW_TYPE, 'Beadweaver Dispatch', vscode.ViewColumn.Active, {
       enableScripts: true,
@@ -97,6 +110,7 @@ export class DispatchPanel {
     this.panel.onDidDispose(() => {
       this.subscription.dispose();
       this.slingSubscription?.dispose();
+      this.deps.lastLookAt.set(Date.now());
       DispatchPanel.current = undefined;
     });
   }
@@ -122,7 +136,7 @@ export class DispatchPanel {
     const { model, error, selectedBeadId, focusEpicId } = this.deps.store;
     this.send(
       model
-        ? { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId) }
+        ? { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId, Date.now(), buildNowView(model, this.lastLookAt)) }
         : { type: 'message', text: error ? messageFor(error) : 'Reading beads…' },
     );
   }

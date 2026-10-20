@@ -29,6 +29,7 @@ function harness(issues: Issue[] = syntheticIssues(), prefs: DispatchPrefs = PRE
   const revealed: string[] = [];
   const reordered: Array<{ id: string; priority: number }> = [];
   let resets = 0;
+  let lastLook: number | undefined;
   const deps: DispatchPanelDeps = {
     store,
     extensionUri: vscode.Uri.file(__dirname),
@@ -36,6 +37,7 @@ function harness(issues: Issue[] = syntheticIssues(), prefs: DispatchPrefs = PRE
     reveal: async (id) => (revealed.push(id), true),
     reorderEpic: async (id, priority) => (reordered.push({ id, priority }), { ok: true }),
     resetEpicOrder: async () => (resets++, { ok: true }),
+    lastLookAt: { get: () => lastLook, set: (ms) => (lastLook = ms) },
   };
   return { store, deps, executed, revealed, reordered, resets: () => resets, change: () => listeners.forEach((l) => l()) };
 }

@@ -11,6 +11,7 @@ import { DepGraph } from './depGraph';
 import { BeadGraph, type PeekRequest } from './graph';
 import { Matrix } from './matrix';
 import { FocusPane } from './focus';
+import { NowTab } from './now';
 import { installZoom, keepZoom } from '../../src/views/zoom';
 import {
   announceSlingDone,
@@ -65,7 +66,8 @@ function App() {
     setCentre(next);
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), centre: next }));
   };
-  const [tab, setTab] = useState<'dispatch' | 'map'>('dispatch');
+  // The Now tab (bw-vkgh.2) is the panel's default; Dispatch and Epic map are each one click away.
+  const [tab, setTab] = useState<'now' | 'dispatch' | 'map'>('now');
   // The Focus mini-map's own Map/List toggle (bw-uczr.9), saved beside the centre choice.
   const [minimapMode, setMinimapMode] = useState<MinimapMode>(() => restoreMinimapMode((vscode.getState() as { minimapMode?: unknown } | undefined)?.minimapMode));
   const chooseMinimapMode = (next: MinimapMode) => {
@@ -244,6 +246,9 @@ function App() {
         />
       </header>
       <div class="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'now'} onClick={() => setTab('now')}>
+          Now
+        </button>
         <button role="tab" aria-selected={tab === 'dispatch'} onClick={() => setTab('dispatch')}>
           Dispatch
         </button>
@@ -253,7 +258,17 @@ function App() {
       </div>
       {/* bw-gptn: the ledger and tabs stay at the top of the pane; everything below them scrolls here. */}
       <div class="page-scroll">
-      {tab === 'map' ? (
+      {tab === 'now' ? (
+        <NowTab
+          nowView={view.nowView}
+          upNext={view.planner.candidates}
+          onSelect={select}
+          onSling={sling}
+          onOpenPlanner={() => vscode.postMessage({ type: 'openPlanner' })}
+          pending={pending}
+          failures={failures}
+        />
+      ) : tab === 'map' ? (
         <EpicMap cards={view.epicMap} filter={filter} onFilter={setFilter} onOpen={openEpic} />
       ) : (
       <>
