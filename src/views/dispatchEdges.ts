@@ -74,15 +74,18 @@ function hits(s: Seg, rects: readonly Rect[], own: ReadonlySet<string>): boolean
 }
 
 /**
- * A backward edge (the dependent's left-edge x behind the blocker's right-edge x — only possible via Needs
- * planning cards, whose column cycles `n % 4` independent of row, rev-4 §2 is silent on this case): loop above
- * or below every card between the two columns, in the gutters flanking `start` and `end`'s own columns, rather
- * than cut through them. The side (above/below) is whichever needs less vertical travel from `start`.
+ * A backward edge (the dependent's left-edge x behind the blocker's right-edge x — possible via Needs
+ * planning cards, whose column cycles `n % 4` independent of row, or via two same-column cards in the
+ * Next/Later buckets, rev-4 §2 is silent on this case): loop above or below every card between the two
+ * columns, in the gutters flanking `start` and `end`'s own columns, rather than cut through them. The side
+ * (above/below) is whichever needs less vertical travel from `start`. `start` and `end`'s own cards count
+ * as obstacles too (bw-gkqm.1): when they share a column, their mid-heights alone don't bound their full
+ * extent, so excluding them let the clear row land inside one of the two cards the edge connects.
  */
-function backward(start: Pt, end: Pt, rects: readonly Rect[], own: ReadonlySet<string>): Seg[] {
+function backward(start: Pt, end: Pt, rects: readonly Rect[]): Seg[] {
   const lo = end.x - EDGE_MARGIN - RUN_PAD;
   const hi = start.x + EDGE_MARGIN + RUN_PAD;
-  const relevant = rects.filter((r) => !own.has(r.id) && r.x + CARD_W > lo && r.x < hi);
+  const relevant = rects.filter((r) => r.x + CARD_W > lo && r.x < hi);
   const top = Math.min(start.y, end.y, ...relevant.map((r) => r.y)) - EDGE_MARGIN - RUN_PAD;
   const bottom = Math.max(start.y, end.y, ...relevant.map((r) => r.y + CARD_H)) + EDGE_MARGIN + RUN_PAD;
   const clearY = Math.abs(top - start.y) <= Math.abs(bottom - start.y) ? top : bottom;
@@ -134,7 +137,7 @@ export function routeEdge(fromId: string, toId: string, cards: ReadonlyMap<strin
   const end = { x: to.x, y: to.y + CARD_H / 2 };
 
   if (end.x < start.x) {
-    const segments = backward(start, end, rects, own);
+    const segments = backward(start, end, rects);
     return { segments, d: pathData(segments), end };
   }
 

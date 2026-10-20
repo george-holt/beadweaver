@@ -1,6 +1,8 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
+import { BdBackend } from '../../../backend/bdBackend';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { CARD_H, CARD_W, LANE_COLUMN_X, LaneInput, PlacedTile, buildLanesView, laneInputs, layoutLanes } from '../../../views/dispatchGraphModel';
@@ -136,6 +138,37 @@ suite('routeEdge: rev-4 §2 Edges', () => {
         });
     });
     assert.ok(edges.length > 200, `edges ${edges.length}`);
+    assert.deepStrictEqual(checkAll(cards, edges), []);
+  });
+
+  test('edgeCrossesCard: a backward edge whose two cards share a column clears both (bw-gkqm.1)', () => {
+    // demo-cli3 blocks demo-cli5 and both land in the same Next/Later bucket (same column), one row
+    // apart: the dependent (cli5) above its own blocker (cli3). backward()'s clear-row search used to
+    // measure only the two cards' mid-heights, not their full extent, so the row it picked could land
+    // inside one of the very two cards the edge connects.
+    const cards = new Map<string, PlacedTile>([
+      ['dependent', { x: LANE_COLUMN_X[2], y: 100 }],
+      ['blocker', { x: LANE_COLUMN_X[2], y: 174 }],
+    ]);
+    assert.ok(cards.get('dependent')!.x === cards.get('blocker')!.x, 'premise: same column');
+    assert.deepStrictEqual(checkAll(cards, [{ from: 'blocker', to: 'dependent' }]), []);
+  });
+
+  test('edgeCrossesCard: no routed edge in the demo-complex fixture (the dispatch-graph-v4 capture scenario) crosses a card', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-edges-'));
+    fs.mkdirSync(path.join(root, '.beads'));
+    const COMPLEX = path.join(FIXTURES, 'bd-ready-complex');
+    const backend = new BdBackend(root, async (args) => ({ stdout: fs.readFileSync(path.join(COMPLEX, args[0] === 'ready' ? 'ready.json' : 'list.json'), 'utf8') }));
+    const issues = await backend.list();
+    const model = deriveDispatch({ issues, liveSessions: new Set(), now: Date.parse('2026-10-10T00:00:00Z') }, PREFS);
+    const view = buildLanesView(model, {});
+    const cards = layoutLanes(laneInputs(view, true)).cards;
+    const edges = view.edges.filter((e) => cards.has(e.from) && cards.has(e.to));
+    assert.ok(edges.length > 0, 'the fixture has edges');
+    assert.ok(
+      edges.some((e) => cards.get(e.from)!.x === cards.get(e.to)!.x),
+      'premise: the fixture has a same-column edge (demo-cli3 > demo-cli5), the shape that reproduced the strike-through',
+    );
     assert.deepStrictEqual(checkAll(cards, edges), []);
   });
 
