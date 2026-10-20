@@ -61,6 +61,38 @@ function buildEncodeArgs({ output, frames, concat, subtitle }) {
   return ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', concat.listFile, ...subInput, '-vf', concat.filters.join(','), '-r', String(concat.rate), ...codec, ...subTrack, output];
 }
 
+/**
+ * ffmpeg args that mux narration onto an already-built recording.mp4 (bw-dsnw, scripts/demo/run-narrate.js):
+ * one `adelay` per clip placing it at its own beat's start time, mixed down to one track, encoded as AAC.
+ * The video and any existing subtitle track are copied untouched (`0:s:0?`: the `?` skips the map instead
+ * of failing when `video` carries no subtitle stream). `clips`: [{ file, startSec }], at least one. The
+ * picture is the canonical timeline: `videoDurationSec`, when given, trims the output to it (`-t`) so a
+ * clip shorter than its window leaves trailing silence rather than a shortened picture, and a clip that
+ * overruns its window (the very thing the timing report flags) is cut rather than extending the file.
+ * Without it (no ffprobe available) falls back to `-shortest`, which does not make that distinction.
+ */
+function buildAudioMixArgs({ output, video, clips, videoDurationSec }) {
+  if (!clips || clips.length === 0) throw new Error('buildAudioMixArgs needs at least one clip');
+  const inputs = ['-i', video, ...clips.flatMap((c) => ['-i', c.file])];
+  const delayed = clips.map((c, i) => {
+    const ms = Math.round(c.startSec * 1000);
+    return `[${i + 1}:a]adelay=${ms}|${ms}[a${i}]`;
+  });
+  const mixed = clips.map((_, i) => `[a${i}]`).join('');
+  const filter = [...delayed, `${mixed}amix=inputs=${clips.length}:dropout_transition=0:normalize=0[mix]`].join(';');
+  const trim = videoDurationSec === undefined ? ['-shortest'] : ['-t', String(videoDurationSec)];
+  return ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', filter, '-map', '0:v:0', '-map', '[mix]', '-map', '0:s:0?', '-c:v', 'copy', '-c:s', 'copy', '-c:a', 'aac', ...trim, output];
+}
+
+/** Runs ffmpeg with buildAudioMixArgs, probing `video`'s own duration first (via `ffprobe`, default findTool('ffprobe'))
+ * so the mux trims to it rather than to whichever of video/audio happens to be shorter. `ffmpeg` defaults to
+ * findTool('ffmpeg'); null (none found) throws the no-ffmpeg notice. */
+function mixAudio({ ffmpeg = findTool('ffmpeg'), ffprobe = findTool('ffprobe'), stdio = 'inherit', ...spec }) {
+  if (!ffmpeg) throw new Error(`${NO_FFMPEG_NOTICE}: cannot build ${path.basename(spec.output)}`);
+  const videoDurationSec = spec.videoDurationSec ?? (ffprobe ? probeMedia(ffprobe, spec.video).duration : undefined);
+  execFileSync(ffmpeg, buildAudioMixArgs({ ...spec, videoDurationSec }), { stdio });
+}
+
 const CHECKS = ['ok', 'FAIL', 'KNOWN DEFECT'];
 
 /**
@@ -183,4 +215,4 @@ function recordFrames({ framesDir, outDir, fps, framePattern = '%05d.png', gifFa
   return { file: 'recording.mp4', frames: files.length, probe: t.ffprobe ? probeMedia(t.ffprobe, path.join(outDir, 'recording.mp4')) : undefined, cues: cues?.length };
 }
 
-module.exports = { PAD_FILTER, NO_FFMPEG_NOTICE, toolCandidates, findTool, buildEncodeArgs, buildCues, toSrt, parseSrt, captionSteps, encode, extractSubtitles, parseProbe, probeMedia, recordFrames };
+module.exports = { PAD_FILTER, NO_FFMPEG_NOTICE, toolCandidates, findTool, buildEncodeArgs, buildAudioMixArgs, buildCues, toSrt, parseSrt, captionSteps, encode, mixAudio, extractSubtitles, parseProbe, probeMedia, recordFrames };

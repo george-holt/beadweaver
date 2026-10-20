@@ -201,6 +201,86 @@ test('encode with ffmpeg unavailable throws the no-ffmpeg notice rather than an 
   assert.throws(() => rec.encode({ ffmpeg: null, output: 'o.mp4', frames: { dir: 'f', fps: 2 } }), /ffmpeg not found on PATH or at the WinGet Links location/);
 });
 
+/* ---------- audio-mix arguments (bw-dsnw, scripts/demo/run-narrate.js) ---------- */
+
+test('buildAudioMixArgs needs at least one clip', () => {
+  assert.throws(() => rec.buildAudioMixArgs({ output: 'o.mp4', video: 'v.mp4', clips: [] }), /at least one clip/);
+});
+
+test('buildAudioMixArgs: one adelay per clip at its own start time, mixed, muxed beside the existing subtitle track', () => {
+  const args = rec.buildAudioMixArgs({
+    output: 'narrated.mp4',
+    video: 'recording.mp4',
+    clips: [{ file: '01-a.wav', startSec: 0 }, { file: '02-b.wav', startSec: 20.5 }, { file: '03-c.wav', startSec: 65 }],
+  });
+  assert.deepStrictEqual(args, [
+    '-y', '-loglevel', 'error',
+    '-i', 'recording.mp4', '-i', '01-a.wav', '-i', '02-b.wav', '-i', '03-c.wav',
+    '-filter_complex',
+    '[1:a]adelay=0|0[a0];[2:a]adelay=20500|20500[a1];[3:a]adelay=65000|65000[a2];[a0][a1][a2]amix=inputs=3:dropout_transition=0:normalize=0[mix]',
+    '-map', '0:v:0', '-map', '[mix]', '-map', '0:s:0?',
+    '-c:v', 'copy', '-c:s', 'copy', '-c:a', 'aac', '-shortest',
+    'narrated.mp4',
+  ]);
+});
+
+test('buildAudioMixArgs with one clip still builds an amix (not a bare passthrough)', () => {
+  const args = rec.buildAudioMixArgs({ output: 'o.mp4', video: 'v.mp4', clips: [{ file: 'a.wav', startSec: 3 }] });
+  assert.ok(args.includes('[1:a]adelay=3000|3000[a0];[a0]amix=inputs=1:dropout_transition=0:normalize=0[mix]'));
+});
+
+test('buildAudioMixArgs falls back to -shortest when no videoDurationSec is given', () => {
+  const args = rec.buildAudioMixArgs({ output: 'o.mp4', video: 'v.mp4', clips: [{ file: 'a.wav', startSec: 0 }] });
+  assert.ok(args.includes('-shortest'));
+  assert.ok(!args.includes('-t'));
+});
+
+test('buildAudioMixArgs trims to videoDurationSec with -t, not -shortest, when given (so a short clip does not shorten the picture)', () => {
+  const args = rec.buildAudioMixArgs({ output: 'o.mp4', video: 'v.mp4', clips: [{ file: 'a.wav', startSec: 0 }], videoDurationSec: 20 });
+  assert.ok(!args.includes('-shortest'));
+  assert.strictEqual(args[args.indexOf('-t') + 1], '20');
+});
+
+test('mixAudio with ffmpeg unavailable throws the no-ffmpeg notice rather than an ENOENT', () => {
+  assert.throws(() => rec.mixAudio({ ffmpeg: null, output: 'o.mp4', video: 'v.mp4', clips: [{ file: 'a.wav', startSec: 0 }] }), /ffmpeg not found on PATH or at the WinGet Links location/);
+});
+
+test('mixAudio: the muxed output keeps the original video stream, the subtitle track, and carries a new audio track at the clip\'s own start time', needTools, () => {
+  const dir = framesDir('mix', 6, 64, 48);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-mix-out-'));
+  try {
+    const video = path.join(out, 'recording.mp4');
+    const srt = path.join(out, 'recording.srt');
+    fs.writeFileSync(srt, rec.toSrt(rec.buildCues([{ text: 'step', check: 'ok', start: 0, end: 3 }])));
+    rec.encode({ ffmpeg, output: video, frames: { dir, pattern: '%05d.png', fps: 2 }, subtitle: { srtFile: srt } });
+
+    // A short silent wav clip, 16-bit PCM mono at 24kHz (the rate kokoro renders at).
+    const wav = path.join(out, 'clip.wav');
+    const sampleRate = 24000, seconds = 1;
+    const samples = sampleRate * seconds;
+    const dataSize = samples * 2;
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0); header.writeUInt32LE(36 + dataSize, 4); header.write('WAVE', 8);
+    header.write('fmt ', 12); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(sampleRate, 24); header.writeUInt32LE(sampleRate * 2, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34);
+    header.write('data', 36); header.writeUInt32LE(dataSize, 40);
+    fs.writeFileSync(wav, Buffer.concat([header, Buffer.alloc(dataSize)]));
+
+    const narrated = path.join(out, 'narrated.mp4');
+    rec.mixAudio({ ffmpeg, output: narrated, video, clips: [{ file: wav, startSec: 0.5 }], stdio: 'ignore' });
+
+    const probe = rec.probeMedia(ffprobe, narrated);
+    assert.strictEqual(probe.video.width, 64);
+    assert.strictEqual(probe.video.frames, 6);
+    assert.strictEqual(probe.subtitles.length, 1, 'the subtitle track survives the mux');
+    const streams = JSON.parse(execFileSync(ffprobe, ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name', '-of', 'json', narrated], { encoding: 'utf8' })).streams;
+    assert.ok(streams.some((s) => s.codec_type === 'audio'), 'the muxed file carries an audio stream');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
 test('no demo runner defines its own ffmpeg finder or libx264 encode, and each requires the shared module (AC 7)', () => {
   const runners = ['run-beads-ui-demo.js', 'run-dispatch-graph-v4-demo.js', 'run-reliability-demo.js', 'run-dispatch-layout-demo.js', 'run-terminal-sessions-demo.js', 'run-review-demo.js', 'run-unattended-demo.js'];
   for (const f of runners) {

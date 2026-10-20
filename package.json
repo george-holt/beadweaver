@@ -1172,6 +1172,8 @@
     "demo:bw-henm-ac3": "node scripts/demo/run-bw-henm-ac3-demo.js",
     "demo:reliability": "npm run compile && npm run compile:demo && node scripts/demo/run-reliability-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",
+    "demo:tts-setup": "node scripts/demo/tts-setup.js",
+    "demo:narrate": "node scripts/demo/run-narrate.js",
     "demo:decisions-kit": "node scripts/demo/run-decisions-kit-demo.js",
     "check:clean-install": "node scripts/clean-install/run.js",
     "check:package-activation": "node scripts/check-package-activation/run.js",

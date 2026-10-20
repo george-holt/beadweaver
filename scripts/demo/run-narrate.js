@@ -1,0 +1,264 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * Voices a demo script's **Narration:** blocks with Kokoro, on the GPU when the tts venv has CUDA
+ * (bw-dsnw). The script is the one source of truth for the narration text (docs/testing.md "Demo
+ * narration"): parseBeats reads docs/demos/<demo>/script.md into one beat per Screen / Narration
+ * pair, each with the window (seconds) its Screen names (or the section heading's own range, when the
+ * Screen gives none) and the narration text as spoken. One clip per beat; editing one line re-renders
+ * only that clip (cacheKey over text+voice+engine, kept in narration/manifest.json beside the clips).
+ *
+ * Node runner, Python worker: this process parses, caches and reports; the actual model call is a
+ * separate process (scripts/demo/tts/render.py) in the venv `npm run demo:tts-setup` builds, fed one
+ * JSON line per clip to render and answering one JSON line per clip, so the model loads once per run
+ * no matter how many clips changed.
+ *
+ *   npm run demo:narrate -- <demo> [--take <n>] [--voice <name>]
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const rec = require('./recorder');
+const { venvPython } = require('./tts-setup');
+
+const DEFAULT_VOICE = 'af_heart';
+const ENGINE = 'kokoro-pytorch-gpu';
+const RENDER_SCRIPT = path.join(__dirname, 'tts', 'render.py');
+const DEMOS_DIR = path.join(__dirname, '..', '..', 'docs', 'demos');
+
+/* ---------- script.md -> beats ---------- */
+
+/** "1:05" -> 65 seconds. */
+function parseTimecode(text) {
+  const m = /^(\d+):(\d{2})$/.exec(text.trim());
+  if (!m) throw new Error(`bad timecode: ${text}`);
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+/** A section heading or Screen title -> a short filename fragment: lowercase, alnum words, first four, hyphenated. */
+function kebab(text) {
+  const words = text.toLowerCase().replace(/[^a-z0-9\s-]/g, '').trim().split(/\s+/).filter(Boolean);
+  return words.slice(0, 4).join('-') || 'beat';
+}
+
+const HEADING_RE = /^##\s+\d+\.\s+(.+?)\s*\((\d+:\d\d)[–-](\d+:\d\d)\)\s*$/;
+const SCREEN_RE = /^\*\*Screen(?:\s*\((\d+:\d\d)[–-](\d+:\d\d)\))?:\*\*/;
+const NARRATION_RE = /^\*\*Narration:\*\*/;
+const VOICE_LINE_RE = /^voice:\s*(\S+)/i;
+
+/**
+ * script.md text -> { voice: string|null, beats: [{ index, slug, start, end, text }] }. A beat is one
+ * **Screen** / **Narration:** pair: the window is the Screen's own `(m:ss–m:ss)`, or the enclosing section
+ * heading's range when the Screen names none (section 0's `**Screen:**`). A Screen with no Narration
+ * right after it (a title card) produces no beat. An optional `voice: <name>` line before the first
+ * heading sets the script's own voice.
+ */
+function parseBeats(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  let voice = null;
+  let sectionRange = null;
+  let sectionSlug = 'beat';
+  let pendingWindow = null;
+  const beats = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const v = VOICE_LINE_RE.exec(line);
+    if (v && !sectionRange) { voice = v[1]; continue; }
+    const heading = HEADING_RE.exec(line);
+    if (heading) {
+      sectionRange = [parseTimecode(heading[2]), parseTimecode(heading[3])];
+      sectionSlug = kebab(heading[1]);
+      pendingWindow = null;
+      continue;
+    }
+    const screen = SCREEN_RE.exec(line);
+    if (screen) {
+      pendingWindow = screen[1] ? [parseTimecode(screen[1]), parseTimecode(screen[2])] : sectionRange;
+      continue;
+    }
+    if (NARRATION_RE.test(line) && pendingWindow) {
+      let j = i + 1;
+      while (j < lines.length && lines[j].trim() === '') j++;
+      const quote = [];
+      while (j < lines.length && lines[j].startsWith('>')) {
+        quote.push(lines[j].replace(/^>\s?/, ''));
+        j++;
+      }
+      if (quote.length) {
+        const text = quote.join(' ').replace(/\s+/g, ' ').trim();
+        beats.push({ index: beats.length + 1, slug: sectionSlug, start: pendingWindow[0], end: pendingWindow[1], text });
+      }
+      pendingWindow = null;
+      i = j - 1;
+    }
+  }
+  return { voice, beats };
+}
+
+/* ---------- cache ---------- */
+
+/** sha256 over the clip's identity: its text, the voice reading it and the engine that rendered it. */
+function cacheKey({ text, voice, engine }) {
+  return crypto.createHash('sha256').update(JSON.stringify({ text, voice, engine })).digest('hex');
+}
+
+function manifestPath(narrationDir) {
+  return path.join(narrationDir, 'manifest.json');
+}
+
+function loadManifest(narrationDir) {
+  try {
+    return JSON.parse(fs.readFileSync(manifestPath(narrationDir), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function saveManifest(narrationDir, manifest) {
+  fs.mkdirSync(narrationDir, { recursive: true });
+  fs.writeFileSync(manifestPath(narrationDir), JSON.stringify(manifest, null, 2));
+}
+
+/** `beats` carrying `.voice`/`.engine`, against a loaded manifest and the files on disk -> which need rendering. */
+function clipsNeedingRender(beats, manifest, narrationDir) {
+  return beats.filter((b) => {
+    const entry = manifest[b.file];
+    return !entry || entry.key !== b.key || !fs.existsSync(path.join(narrationDir, b.file));
+  });
+}
+
+/* ---------- timing report ---------- */
+
+function round1(n) {
+  return Math.round(n * 10) / 10;
+}
+
+/** `beats` carrying `.duration` -> one row per beat with its window, duration and (if over) the overrun. */
+function timingReport(beats) {
+  return beats.map((b) => {
+    const windowSeconds = b.end - b.start;
+    const overrunSeconds = Math.max(0, round1(b.duration - windowSeconds));
+    return { index: b.index, slug: b.slug, start: b.start, end: b.end, windowSeconds, duration: round1(b.duration), overrun: overrunSeconds > 0, overrunSeconds };
+  });
+}
+
+function formatTimingReport(rows) {
+  const lines = rows.map((r) => {
+    const label = `${String(r.index).padStart(2, '0')} ${r.slug}`.padEnd(28);
+    const flag = r.overrun ? `  OVERRUN +${r.overrunSeconds.toFixed(1)}s` : '';
+    return `  ${label}${r.duration.toFixed(1)}s / ${r.windowSeconds.toFixed(1)}s window${flag}`;
+  });
+  return lines.join('\n');
+}
+
+/* ---------- rendering (python worker protocol) ---------- */
+
+/** Spawns the tts venv's python on render.py, one JSON line per request in, one JSON line per result out, in order. */
+function defaultRun(input) {
+  const python = venvPython();
+  if (!fs.existsSync(python)) throw new Error(`tts venv not found; run: npm run demo:tts-setup`);
+  return spawnSync(python, [RENDER_SCRIPT], { input, encoding: 'utf8', maxBuffer: 1024 * 1024 * 64 });
+}
+
+/** `requests`: [{ text, voice, out }] -> [{ out, duration }], in the same order. Loads the model once for the whole batch. */
+function renderClips(requests, { run = defaultRun } = {}) {
+  if (requests.length === 0) return [];
+  const input = requests.map((r) => JSON.stringify(r)).join('\n') + '\n';
+  const result = run(input);
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`render.py exited ${result.status}: ${(result.stderr || '').trim()}`);
+  const lines = result.stdout.trim().split('\n').filter(Boolean);
+  return lines.map((l) => {
+    const r = JSON.parse(l);
+    if (r.error) throw new Error(`render.py: ${r.error}`);
+    return r;
+  });
+}
+
+/* ---------- CLI ---------- */
+
+function parseArgs(argv) {
+  const args = { demo: null, take: null, voice: null };
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--take') args.take = argv[++i];
+    else if (argv[i] === '--voice') args.voice = argv[++i];
+    else rest.push(argv[i]);
+  }
+  args.demo = rest[0];
+  return args;
+}
+
+function latestTake(demoDir) {
+  const nums = fs.readdirSync(demoDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && /^take-\d+$/.test(e.name))
+    .map((e) => Number(e.name.slice('take-'.length)));
+  if (nums.length === 0) throw new Error(`no take-N directory under ${demoDir}; record one first (npm run demo:capture or the demo's own runner)`);
+  return Math.max(...nums);
+}
+
+function main(argv, log = console.log, demosDir = DEMOS_DIR) {
+  const { demo, take: takeArg, voice: voiceOverride } = parseArgs(argv);
+  if (!demo) throw new Error('usage: demo:narrate -- <demo> [--take <n>] [--voice <name>]');
+  const demoDir = path.join(demosDir, demo);
+  const scriptPath = path.join(demoDir, 'script.md');
+  if (!fs.existsSync(scriptPath)) throw new Error(`no script.md for demo "${demo}": ${scriptPath}`);
+  const take = takeArg ?? latestTake(demoDir);
+  const takeDir = path.join(demoDir, `take-${take}`);
+  const videoPath = path.join(takeDir, 'recording.mp4');
+  if (!fs.existsSync(videoPath)) throw new Error(`no recording.mp4 in ${takeDir}; this take has not been captured yet`);
+  const narrationDir = path.join(takeDir, 'narration');
+
+  const parsed = parseBeats(fs.readFileSync(scriptPath, 'utf8'));
+  const voice = voiceOverride ?? parsed.voice ?? DEFAULT_VOICE;
+  const beats = parsed.beats.map((b) => ({
+    ...b,
+    file: `${String(b.index).padStart(2, '0')}-${b.slug}.wav`,
+    key: cacheKey({ text: b.text, voice, engine: ENGINE }),
+  }));
+  if (beats.length === 0) throw new Error(`no Narration beats found in ${scriptPath}`);
+
+  const manifest = loadManifest(narrationDir);
+  const toRender = clipsNeedingRender(beats, manifest, narrationDir);
+  log(`${beats.length} beat(s); ${toRender.length} clip(s) to render, ${beats.length - toRender.length} cache hit`);
+
+  const rendered = renderClips(
+    toRender.map((b) => ({ text: b.text, voice, out: path.join(narrationDir, b.file) })),
+  );
+  rendered.forEach((r, i) => {
+    const b = toRender[i];
+    manifest[b.file] = { key: b.key, duration: r.duration };
+  });
+  saveManifest(narrationDir, manifest);
+
+  const withDurations = beats.map((b) => ({ ...b, duration: manifest[b.file].duration }));
+  const rows = timingReport(withDurations);
+  log('Timing report:');
+  log(formatTimingReport(rows));
+
+  const narratedPath = path.join(takeDir, 'recording-narrated.mp4');
+  rec.mixAudio({
+    output: narratedPath,
+    video: videoPath,
+    clips: withDurations.map((b) => ({ file: path.join(narrationDir, b.file), startSec: b.start })),
+  });
+  log(`wrote ${narratedPath}`);
+  return { beats: withDurations, rows, narratedPath };
+}
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+}
+
+module.exports = {
+  parseTimecode, kebab, parseBeats, cacheKey, loadManifest, saveManifest, manifestPath,
+  clipsNeedingRender, timingReport, formatTimingReport, renderClips, defaultRun,
+  parseArgs, latestTake, main, DEFAULT_VOICE, ENGINE,
+};

@@ -1,0 +1,46 @@
+{
+  "01-elevator-pitch.wav": {
+    "key": "8a65989f960b841e4653b9447f592e112f1cde9de3184c8102d81041c53e955e",
+    "duration": 36.95
+  },
+  "02-state-of-affairs.wav": {
+    "key": "b60660011064ee72528c5da4c5aab48cf0ce365438bd8002f5656edd81289aec",
+    "duration": 14.825
+  },
+  "03-state-of-affairs.wav": {
+    "key": "f341674f8eb58932e4272a1df26e903a9c24a76321b5110c7e00a34b35f647c9",
+    "duration": 29.475
+  },
+  "04-product-management.wav": {
+    "key": "921d14476534c22b77f81e7e37b510f39815e9a044c081ca0d8636a0d481ea34",
+    "duration": 21.7
+  },
+  "05-product-management.wav": {
+    "key": "06f8a295eedac9ba91834494d2754c9972494040b30fceabdfc5c91d9e416afd",
+    "duration": 15.725
+  },
+  "06-product-management.wav": {
+    "key": "65c372b26c6c275bf191fa247e92c8b5cb0c2918e59742dd7ee0cee1470b8700",
+    "duration": 15.6
+  },
+  "07-engineering-workflow.wav": {
+    "key": "6499fe4d2a1ab1c4a93f1fca41c266a36f82e1b956d4938bc627fa4d3e735f70",
+    "duration": 25.775
+  },
+  "08-engineering-workflow.wav": {
+    "key": "2bbc5bc1fbd4151720cb8c7e11670f11af6ad318463ee01c291990037d619e53",
+    "duration": 17.05
+  },
+  "09-engineering-workflow.wav": {
+    "key": "4a37c07f598556775123eb279dba0629e6a07598a94aa996a0269a691249e218",
+    "duration": 20.15
+  },
+  "10-engineering-workflow.wav": {
+    "key": "59a0d210204cd8f148a5a3c48bd7cc6234759981aaf3885145288682cc01e72a",
+    "duration": 17.5
+  },
+  "11-closing.wav": {
+    "key": "8fee6e0e10a76eacf204fffdf6924fcc2e6d6f9afb598f2e5811cb10734535ab",
+    "duration": 49.175
+  }
+}

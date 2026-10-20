@@ -1019,6 +1019,49 @@ ffmpeg/ffprobe-gated tests (a real detect and render against a short synthetic f
 the rendered duration and that the badge shows on a sped still and not on a normal one) are in
 `scripts/demo/speedup.test.js`, covered by `npm run test:scripts`.
 
+## Demo narration
+
+`npm run demo:narrate -- <demo> [--take <n>] [--voice <name>]` (bw-dsnw) voices a demo's `script.md`
+with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and muxes the result into the take, on top
+of [scripts/demo/recorder.js](../scripts/demo/recorder.js)'s existing `recording.mp4`. The script stays
+the one source of truth for what is said: [scripts/demo/run-narrate.js](../scripts/demo/run-narrate.js)'s
+`parseBeats` reads each **Screen** / **Narration:** pair into a beat (its window in seconds — the
+Screen's own `(m:ss–m:ss)`, or the section heading's range when the Screen names none — and the
+narration text), so editing one `>` line and rerunning re-renders only that clip.
+
+**Setup, once per machine: `npm run demo:tts-setup`** ([scripts/demo/tts-setup.js](../scripts/demo/tts-setup.js)).
+It creates a Python venv **outside this repo**, at `<BEADWEAVER_HOME>/tts-venv` (`~/.beadweaver/tts-venv`
+by default — the same home `src/settings/projectSettings.ts` keeps per-project settings under),
+installs the pinned [scripts/demo/tts/requirements.txt](../scripts/demo/tts/requirements.txt) into it
+(torch from PyTorch's own CUDA wheel index, kokoro, soundfile), and installs `espeak-ng` via winget if
+it is not already on PATH. It prints `torch.cuda.is_available()` and the GPU's name, and is safe to
+rerun: a second run with nothing changed reinstalls nothing. Model weights are downloaded by Hugging
+Face's own cache on first use (`~/.cache/huggingface`) and are never committed.
+
+**Why Python, and why outside the repo.** Every other tool in this repo is Node; this is the one
+exception. Kokoro runs through its PyTorch package (not `kokoro-onnx`) so the same venv can later host
+Chatterbox (MIT, voice cloning from a short sample of the user's own voice — out of scope here, but it
+also needs PyTorch, and sharing one environment avoids a second toolchain later). `npm run demo:narrate`
+fails loudly, naming `npm run demo:tts-setup`, if the venv is missing. The venv lives outside the repo
+(and the `.whl`/model caches outside it too) because a GPU-matched PyTorch build is large, platform- and
+driver-specific, and has nothing to do with the extension's own `npm install` — exactly the reasoning
+`docs/decisions.md`'s "Tool and workpiece" split already applies to per-project settings.
+
+**Where output lands.** `docs/demos/<demo>/take-<n>/narration/NN-<slug>.wav`, one clip per beat, plus a
+`manifest.json` caching each clip's hash (text + voice + engine) so an unrelated script edit renders
+nothing; and `take-<n>/recording-narrated.mp4` (video and any existing subtitle track copied untouched
+from `recording.mp4`, this run's narration mixed in as a new AAC track, each clip delayed to its own
+beat's start). `recording.mp4` itself is never modified — takes are never overwritten (bw-ujmx) — so a
+re-narrated take is always a second file next to the first. The runner's own voice is `af_heart` unless
+the script sets a `voice:` line near its top, or `--voice` overrides it for auditioning.
+
+**The timing report is the point.** Every run prints each beat's clip length against its window and
+flags an `OVERRUN` with the seconds over — the mechanical form of the flagship script's rule that
+voice-over replaces subtitles "only once the timing holds" (`docs/demos/flagship/script.md:15-17`).
+`npm run test:scripts` covers the parser, the cache key and the timing report
+(`scripts/demo/narrate.test.js`) and the audio-mix ffmpeg arguments (`scripts/demo/recorder.test.js`);
+an end-to-end render-and-mux test runs too, skipped when the tts venv or ffmpeg isn't present.
+
 ## The clean-install check
 
 `npm run check:clean-install` (bw-qjzn; [design/clean-install.md](design/clean-install.md) §1, results in §4) starts a real

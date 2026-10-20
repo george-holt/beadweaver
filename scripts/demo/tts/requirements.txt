@@ -1,0 +1,8 @@
+# Pinned Python deps for scripts/demo/tts/render.py (bw-dsnw). Installed into the venv at
+# <BEADWEAVER_HOME>/tts-venv by `npm run demo:tts-setup` (scripts/demo/tts-setup.js), never into
+# the repo's own environment. torch is the CUDA build, from PyTorch's own wheel index; kokoro pulls
+# in misaki[en] (English g2p, bundles its own espeak-ng library via espeakng-loader) and transformers.
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.9.1+cu128
+kokoro==0.9.4
+soundfile==0.14.0
