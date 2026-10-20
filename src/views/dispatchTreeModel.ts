@@ -196,7 +196,9 @@ function activeBeadNode(i: DispatchItem, blockerId: string | undefined, pending?
     label: `${i.id} ${i.title}`,
     description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${blocked}${pill}`,
     tooltip: tooltip(i),
-    contextValue: stateContextValue(i),
+    // A Ready to merge row keeps the `needsyou.awaiting-merge` contextValue it had while awaiting-merge lived
+    // under Needs you (bw-nzzt.2 moved it out): every Merge/Merge…/Send back… `when` clause matches only that.
+    contextValue: i.state === 'awaiting-merge' ? `needsyou.awaiting-merge${shownSuffix(i, true)}` : stateContextValue(i),
     icon,
     color,
     waitingOnCount: i.unmet.length,
