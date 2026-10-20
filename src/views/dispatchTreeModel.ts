@@ -20,6 +20,7 @@ import {
   STATE_PRESENTATION,
   STATES,
 } from '../dispatch/model/dispatch';
+import { currentPhaseWord } from './dispatchGraphModel';
 
 /** A codicon id and, optionally, the id of the `ThemeColor` that tints it. */
 export interface Icon {
@@ -99,13 +100,14 @@ function stateContextValue(i: DispatchItem): string {
  * repeat it. */
 function beadNode(i: DispatchItem): BeadNode {
   const p = STATE_PRESENTATION[i.state];
+  const word = currentPhaseWord(i, p.word);
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const badge = manual ? '' : ` · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`;
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${p.word}${manualNote}${i.stale ? ' · stale' : ''}${badge}`,
+    description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${badge}`,
     tooltip: tooltip(i),
     contextValue: stateContextValue(i),
     icon: p.icon,
@@ -146,6 +148,7 @@ export const ACTIVE_BEADS_NODE_ICON: Record<ActiveBeadsNode, string> = {
  * (docs/design/dispatch-views.md's Active Beads table). */
 function activeBeadNode(i: DispatchItem, blockerId: string | undefined): BeadNode {
   const p = STATE_PRESENTATION[i.state];
+  const word = currentPhaseWord(i, p.word);
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const pillWord = manual ? undefined : SESSION_PILL_LABEL[sessionPresenceOf(i)];
@@ -154,7 +157,7 @@ function activeBeadNode(i: DispatchItem, blockerId: string | undefined): BeadNod
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${p.word}${manualNote}${i.stale ? ' · stale' : ''}${blocked}${pill}`,
+    description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${blocked}${pill}`,
     tooltip: tooltip(i),
     contextValue: stateContextValue(i),
     icon: p.icon,
@@ -247,7 +250,7 @@ function issueBeadNode(i: DispatchItem): BeadNode {
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${p.word} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
+    description: `${currentPhaseWord(i, p.word)} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
     tooltip: tooltip(i),
     contextValue: i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : 'bead',
     icon: p.icon,

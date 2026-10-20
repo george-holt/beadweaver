@@ -12,6 +12,8 @@ import { CapacityReading } from '../capacity';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolUsage } from '../eligibility';
 import { ActivityAction, SessionActivity } from '../sessionActivity';
+import { StoredEvent } from '../events';
+import { timelineOf, TimelineEntryKind } from './timeline';
 import {
   decodeSling,
   isDispatchLabel,
@@ -138,6 +140,13 @@ export interface DispatchSnapshot {
    * absent means none read yet.
    */
   sessionActivity?: ReadonlyMap<string, SessionActivity>;
+  /**
+   * Phase/step events for live beads (bw-ajwn.6, docs/design/progress.md), read from `src/dispatch/store.ts`'s
+   * own `comments(id)` call and parsed with `eventsFromComments` -- raw per-id event lists, not the timeline
+   * itself, so `derive()` stays the one place that calls `timelineOf`. Absent (or an id missing from it) means
+   * no events were read for that bead this pass, same as an empty list: no `currentPhase`.
+   */
+  events?: ReadonlyMap<string, StoredEvent[]>;
   now: number;
 }
 
@@ -514,6 +523,19 @@ export interface GateResult {
   detail?: string;
 }
 
+/**
+ * The timeline's `current` entry (bw-ajwn.6, docs/design/progress.md), trimmed to what a card, tree row or
+ * strip word needs: `kind` and `source` tell a reported phase (the agent's own announcement) from an observed
+ * step (verify, merge, rebase, …); `ac`/`behavior` place a red/green on its `<AC>.<behavior>` numbering.
+ */
+export interface CurrentPhase {
+  kind: TimelineEntryKind;
+  label: string;
+  ac?: number;
+  behavior?: number;
+  outcome?: string;
+}
+
 export interface DispatchItem {
   id: string;
   title: string;
@@ -630,6 +652,15 @@ export interface DispatchItem {
    * parses, regardless of state; only the `yours` card word reads it.
    */
   touchedAgeMs?: number;
+  /**
+   * The timeline's current entry (bw-ajwn.6), from `snapshot.events` via `timelineOf`: a reported phase the
+   * agent announced (`red`, `green`, …) or an observed step the system timed (`verify`, `merge`, …). Unset
+   * when no events were read for this bead this pass, or none are still open -- the card, tree row and strip
+   * word all fall back to their own plain wording in that case, unchanged from before this bead.
+   */
+  currentPhase?: CurrentPhase;
+  /** Milliseconds since `currentPhase`'s own `startedAt`, for its duration suffix ("Green 3.2 · 4m"). Snapshot-accurate like every other age on this type. Set only alongside `currentPhase`. */
+  currentPhaseAgeMs?: number;
   /** `dispatch_retry_count` (the `n` in a Retry card's "n/m"). Set only for `retrying`, and only when the metadata parses as a number. */
   retryCount?: number;
   /** `prefs.retryBudget` (the `m` in a Retry card's "n/m"), carried onto the item so `cardLook` stays a pure function of `DispatchItem`. Set only for `retrying`. */
@@ -834,6 +865,18 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const sessionLog = typeof log === 'string' && log.trim() !== '' ? log.trim() : undefined;
     const verifyLog = state === 'failed' ? verifyLogPathOf(i.metadata?.[META_VERIFY]) : undefined;
     const activity = state === 'in-session' || state === 'retrying' ? snapshot.sessionActivity?.get(i.id) : undefined;
+    const events = snapshot.events?.get(i.id);
+    const current = events && events.length > 0 ? timelineOf(events).current : undefined;
+    const currentPhase: CurrentPhase | undefined = current
+      ? {
+          kind: current.kind,
+          label: current.label,
+          ...(current.ac !== undefined ? { ac: current.ac } : {}),
+          ...(current.behavior !== undefined ? { behavior: current.behavior } : {}),
+          ...(current.outcome !== undefined ? { outcome: current.outcome } : {}),
+        }
+      : undefined;
+    const currentPhaseAgeMs = current ? Math.max(0, snapshot.now - Date.parse(current.startedAt)) : undefined;
     return {
       id: i.id,
       title: i.title,
@@ -874,6 +917,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(sessionAgeMs !== undefined ? { sessionAgeMs } : {}),
       ...(queuedAgeMs !== undefined ? { queuedAgeMs } : {}),
       ...(touchedAgeMs !== undefined ? { touchedAgeMs } : {}),
+      ...(currentPhase !== undefined ? { currentPhase } : {}),
+      ...(currentPhaseAgeMs !== undefined ? { currentPhaseAgeMs } : {}),
       ...(retryCount !== undefined ? { retryCount } : {}),
       ...(retryBudget !== undefined ? { retryBudget } : {}),
       gates,

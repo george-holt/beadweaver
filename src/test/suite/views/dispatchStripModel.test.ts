@@ -1,13 +1,19 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
+import { allBeadNodes } from '../../../views/dispatchTreeModel';
 import { buildStripView } from '../../../views/dispatchStripModel';
 import { LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const model = () => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+
+function phaseEvent(at: string, phase: string, over: Partial<StoredEvent> = {}): StoredEvent {
+  return { v: 1, at, kind: 'phase', phase, ...over } as StoredEvent;
+}
 
 suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state bar)', () => {
   test('its state bar is the panel view’s own (same groups, order and counts as DispatchView.stateBar)', () => {
@@ -39,6 +45,23 @@ suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state
     const strip = buildStripView(empty);
     assert.strictEqual(strip.next, undefined);
     assert.strictEqual(strip.text, '0 running · 0 need you · 0 ready');
+  });
+
+  test('no events: current is empty, same as before this bead', () => {
+    assert.deepStrictEqual(buildStripView(model()).current, []);
+  });
+});
+
+// bw-ajwn.6, docs/design/progress.md: dispatchTreeModel and dispatchStripModel must never disagree about the
+// current phase/step text for the same bead -- both call the one shared `currentPhaseWord`.
+suite('dispatchTreeModel & dispatchStripModel: current phase (bw-ajwn.6)', () => {
+  test('the strip\'s word for a bead is exactly the phase fragment dispatchTreeModel\'s row description leads with', () => {
+    const events = new Map([['bw-run', [phaseEvent('2026-10-09T23:56:00.000Z', 'green', { ac: 3, behavior: 2 })]]]);
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
+    const stripWord = buildStripView(m).current.find((c) => c.id === 'bw-run')!.word;
+    assert.strictEqual(stripWord, 'Green 3.2 · 4m');
+    const treeDescription = allBeadNodes(m).find((n) => n.id === 'bw-run')!.description;
+    assert.ok(treeDescription.startsWith(stripWord), `"${treeDescription}" should lead with "${stripWord}"`);
   });
 });
 

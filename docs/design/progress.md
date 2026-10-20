@@ -1,18 +1,21 @@
 # Bead progress: phases, steps and a timeline
 
 [Spec index](index.md) · Epic: bw-ajwn · Built so far: bw-ajwn.1 (events and the model), bw-ajwn.3
-(observed system steps)
+(observed system steps), bw-ajwn.6 (the current entry on the card, trees and strip)
 
 **Status: mostly not built.** The event kinds and the pure `timelineOf` model
 ([src/dispatch/events.ts](../../src/dispatch/events.ts),
-[src/dispatch/model/timeline.ts](../../src/dispatch/model/timeline.ts)) exist, and the system side
-now emits `step` events of its own: `src/dispatch/mergeQueue.ts` (`re-verify`, `squash`, `push`,
+[src/dispatch/model/timeline.ts](../../src/dispatch/model/timeline.ts)) exist, the system side
+emits `step` events of its own: `src/dispatch/mergeQueue.ts` (`re-verify`, `squash`, `push`,
 `rebase`, `resolve-conflict`, `close`), `src/dispatch/verify.ts` (`handoff`, `acceptance`,
 `rebase`, `rerun`, `test-integrity` — one pair per check that actually runs) and
-`src/dispatch/launcher.ts` (the sling phases `onProgress` already reports, now also persisted).
-`CommandRun` (verify.ts) carries its own `durationMs` alongside each configured command's result.
-Nothing yet calls `bw-phase.js` to self-report a phase, joins real test runs, or renders a
-timeline on any surface — see "Still to build" below.
+`src/dispatch/launcher.ts` (the sling phases `onProgress` already reports, now also persisted) --
+`CommandRun` (verify.ts) carries its own `durationMs` alongside each configured command's result
+-- and the card, tree rows and sidebar strip already show a bead's current phase/step word when
+events exist for it (`DispatchItem.currentPhase`, `src/dispatch/model/dispatch.ts`;
+`currentPhaseWord`, [docs/design/dispatch-views.md](dispatch-views.md)'s card-word section).
+Nothing yet calls `bw-phase.js` to self-report a phase, joins real test runs, or renders a full
+timeline view — see "Still to build" below.
 
 ## Why
 
@@ -94,14 +97,22 @@ an ordered list of entries plus the one still open:
 - **`current`** is whichever open entry started most recently — the thing most plausibly
   happening right now. With no open entries, there is no current entry.
 
-## Three surfaces *(none built yet — bw-ajwn.5, .6, .7)*
+## Three surfaces *(bw-ajwn.6 built; .5 and .7 not yet)*
 
 The same timeline model feeds three places, so they can never disagree about what happened:
 
 1. **The bead timeline view** (bw-ajwn.5) — every phase, test pass and step, with durations, for
    one bead.
-2. **Current phase on card, trees and strip** (bw-ajwn.6) — the `current` entry's label (and
-   `<ac>.<behavior>` where it has one), shown wherever a bead's card appears today.
+2. **Current phase on card, trees and strip** (bw-ajwn.6, built) — the `current` entry's label
+   (and `<ac>.<behavior>` where it has one), shown wherever a bead's card appears today: the graph
+   card (`cardLook`), the tree rows (`dispatchTreeModel.ts`'s row descriptions) and the sidebar
+   strip (`dispatchStripModel.ts`'s `current` list) all read it through one shared
+   `currentPhaseWord` (`src/views/dispatchGraphModel.ts`), so they cannot disagree. `derive()`
+   reads `snapshot.events` (loaded by `store.ts` for any live-labelled bead) and runs it through
+   `timelineOf` itself, onto `DispatchItem.currentPhase`/`currentPhaseAgeMs` — see
+   [dispatch-views.md](dispatch-views.md)'s card-word section for the exact wording rules. No
+   events for a bead (the case until bw-ajwn.2/.3 land) leaves every word exactly as it was before
+   this bead.
 3. **Merge-queue step** (bw-ajwn.7) — the current step and its elapsed time, for each bead the
    queue is working.
 
@@ -117,6 +128,6 @@ timeline — a pattern found here is something to go fix by hand, not something 
 - `kit/scripts/bw-phase.js`, called from `/bead` and `bw-dispatch` at each phase (bw-ajwn.2).
 - The `runs.jsonl` → timeline join, with suite names, scopes and counts (bw-ajwn.4, including the
   new `scope` field on `runs.jsonl` entries that bead adds).
-- The three surfaces above (bw-ajwn.5, .6, .7) and long-term metrics (bw-ajwn.8).
+- The timeline view and merge-queue step surfaces (bw-ajwn.5, .7) and long-term metrics (bw-ajwn.8).
 - The epic's closing demo (bw-ajwn.9): watching a bead go from scope to Red/Green to merged, and
   where the time went.

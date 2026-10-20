@@ -5,8 +5,15 @@
  * `buildDispatchView`, so the strip's bar cannot disagree with the panel's. No `vscode` import.
  */
 
-import { DispatchModel } from '../dispatch/model/dispatch';
+import { DispatchModel, STATE_PRESENTATION } from '../dispatch/model/dispatch';
+import { currentPhaseWord } from './dispatchGraphModel';
 import { DispatchView, SlingDoneMessage, SlingProgressMessage, StateBarSegment, buildDispatchView } from './dispatchPanelModel';
+
+/** One bead's current-phase word (bw-ajwn.6), same text `dispatchTreeModel`'s row description shows for the same bead. */
+export interface StripCurrentPhase {
+  id: string;
+  word: string;
+}
 
 export interface StripView {
   /** Same groups, order and counts as the panel's `DispatchView.stateBar` (bw-reme.4). */
@@ -15,6 +22,8 @@ export interface StripView {
   text: string;
   /** The #1 bead of the queue, the one `beadweaver.slingNext` launches; unset when nothing is eligible. */
   next?: string;
+  /** Every bead reporting a current phase/step this pass (bw-ajwn.6); empty when none do, same as before this bead. */
+  current: StripCurrentPhase[];
 }
 
 /** Host → strip page. `slingProgress`/`slingDone` (bw-xuhh) are one-shot nudges the strip page folds into its own pending state, same as the panel. */
@@ -24,10 +33,14 @@ export function buildStripView(model: DispatchModel): StripView {
   const { stateBar, slots } = buildDispatchView(model, undefined);
   const need = stateBar.find((s) => s.group === 'you')!.count;
   const ready = stateBar.find((s) => s.group === 'ready')!.count;
+  const current: StripCurrentPhase[] = model.items
+    .filter((i) => i.currentPhase !== undefined)
+    .map((i) => ({ id: i.id, word: currentPhaseWord(i, STATE_PRESENTATION[i.state].word) }));
   return {
     stateBar,
     slots,
     text: `${slots.used} running · ${need} need you · ${ready} ready`,
     next: model.queue[0],
+    current,
   };
 }

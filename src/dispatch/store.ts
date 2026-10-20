@@ -6,14 +6,20 @@
  */
 
 import { BackendChoice } from '../backend/backendSelection';
-import { Issue } from '../backend/types';
+import { BeadComment, Issue } from '../backend/types';
 import { PlanningModel, derivePlanning } from '../views/planningModel';
 import { CapacityReading } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
+import { LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
+import { eventsFromComments, StoredEvent } from './events';
 import { DispatchModel, DispatchPrefs, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
 import { claudeConfigDir } from '../views/sessionOutput';
+
+/** Labels a bead's current phase/step events (bw-ajwn.6) are worth reading for: a live session reporting its own
+ * phase, or the system observing a verify/merge step -- the rest never carry either kind today. */
+const EVENT_LABELS: ReadonlySet<string> = new Set([LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING]);
 
 export interface Unsubscribe {
   dispose(): void;
@@ -116,6 +122,13 @@ export class DispatchStore {
     private readonly verifyInFlight: () => ReadonlySet<string> = () => new Set(),
     /** The session activity tail (bw-jzjz.1). Absent: no `sessionActivity` on the snapshot, so no item carries it. */
     private readonly sessionActivity?: StoreSessionActivity,
+    /**
+     * `IssueBackend.comments` (bw-ajwn.6, docs/design/progress.md): read fresh each refresh for every open bead
+     * carrying an `EVENT_LABELS` label, and parsed with `eventsFromComments` into the snapshot's `events` map.
+     * Absent means no `events` on the snapshot, so no item carries a `currentPhase` -- same as before this bead.
+     * A failed read for one bead is caught per-id (below), not here: it must not cost every other bead its events.
+     */
+    private readonly comments?: (id: string) => Promise<BeadComment[]>,
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -158,6 +171,10 @@ export class DispatchStore {
       const city = cityIssues ? { issues: cityIssues, readAt: this.now() } : undefined;
       const unreachableBackends = reachable === false ? new Set<BackendChoice>(['gasCity']) : undefined;
       this.sessionActivity?.sync(liveTranscriptPaths(issues, liveSessions, claudeConfigDir()));
+      const eventIds = this.comments
+        ? issues.filter((i) => i.status !== 'closed' && (i.labels ?? []).some((l) => EVENT_LABELS.has(l))).map((i) => i.id)
+        : [];
+      const events = eventIds.length > 0 ? await this.loadEvents(eventIds) : undefined;
       const snapshot = {
         issues,
         liveSessions,
@@ -171,6 +188,7 @@ export class DispatchStore {
         unreachableBackends,
         city,
         sessionActivity: this.sessionActivity?.snapshot(),
+        events,
         now: this.now(),
       };
       model = deriveDispatch(snapshot, this.prefs());
@@ -199,6 +217,25 @@ export class DispatchStore {
       }
     }
     this.fire();
+  }
+
+  /**
+   * One `comments` read per id, in parallel (bw-ajwn.6): a failed read leaves that id out of the map rather
+   * than failing the whole refresh, so one unreadable bead's events never cost every other bead its own.
+   */
+  private async loadEvents(ids: readonly string[]): Promise<ReadonlyMap<string, StoredEvent[]>> {
+    const map = new Map<string, StoredEvent[]>();
+    await Promise.all(
+      ids.map(async (id) => {
+        try {
+          const comments = await this.comments!(id);
+          map.set(id, eventsFromComments(comments));
+        } catch {
+          // No events for this id this pass; the rest of the refresh (and every other id) carries on.
+        }
+      }),
+    );
+    return map;
   }
 
   /**

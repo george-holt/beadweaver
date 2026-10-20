@@ -1,9 +1,10 @@
 import * as assert from 'assert';
-import { Issue } from '../../../backend/types';
+import { BeadComment, Issue } from '../../../backend/types';
 import { CapacityReading } from '../../../dispatch/capacity';
 import { BridgeUserBackend } from '../../../dispatch/cityBridge';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { ClaudeSession } from '../../../dispatch/claudeSessions';
+import { formatEvent } from '../../../dispatch/events';
 import { InFlightGuard, Reconciler, ReconcilerPorts } from '../../../dispatch/reconciler';
 import { DispatchStore } from '../../../dispatch/store';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
@@ -511,5 +512,63 @@ suite('DispatchStore: Gas City return copy (bw-hs8.14 AC2)', () => {
     source.issues = [bead('bw-r1')];
     await store.refresh();
     assert.strictEqual(writes, 0);
+  });
+});
+
+suite('DispatchStore: phase/step events (bw-ajwn.6)', () => {
+  const withComments = (source: FakeSource, comments: (id: string) => Promise<BeadComment[]>) =>
+    new DispatchStore(
+      source,
+      new FakeSessions(),
+      () => PREFS,
+      () => NOW,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      comments,
+    );
+
+  test('comments are read only for beads carrying a live-event label, parsed into the model as currentPhase', async () => {
+    const source = new FakeSource();
+    source.issues = [
+      bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] }),
+      // dispatch-needs-merge carries none of the live-event labels (RUNNING/RETRYING/VERIFYING/MERGING): never read.
+      bead('bw-merge', { status: 'in_progress', labels: ['dispatch-needs-merge'] }),
+    ];
+    const reads: string[] = [];
+    const comments = async (id: string): Promise<BeadComment[]> => {
+      reads.push(id);
+      return [{ text: formatEvent({ kind: 'phase', phase: 'green', ac: 3, behavior: 2 }, new Date(NOW).toISOString()) }];
+    };
+    const store = withComments(source, comments);
+    await store.refresh();
+    assert.deepStrictEqual(reads, ['bw-run']);
+    assert.deepStrictEqual(store.model!.items.find((i) => i.id === 'bw-run')!.currentPhase, { kind: 'phase', label: 'green', ac: 3, behavior: 2 });
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-merge')!.currentPhase, undefined);
+  });
+
+  test('a failed comments read for one bead leaves its own events out, without breaking the refresh for the rest', async () => {
+    const source = new FakeSource();
+    source.issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const comments = async (): Promise<BeadComment[]> => {
+      throw new Error('boom');
+    };
+    const store = withComments(source, comments);
+    await store.refresh();
+    assert.ok(store.model, "one bead's rejected comments read must not fail the whole refresh");
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-run')!.currentPhase, undefined);
+  });
+
+  test('no comments reader at all: no item ever carries a currentPhase, same as before this bead', async () => {
+    const { store } = make();
+    await store.refresh();
+    assert.ok(store.model!.items.every((i) => i.currentPhase === undefined));
   });
 });

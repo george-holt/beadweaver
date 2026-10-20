@@ -599,6 +599,20 @@ the epic name, id, priority and counts). All geometry is one pure function,
   stamp. The `running+stalled` word is "Stalled", not the rev-4 mockup's "Silent" -- already decided, unrelated to
   durations (bw-vfgr, see [decision](../decisions/archive/product.md#the-runningstalled-card-word-is-stalled-not-the-rev-4-mockups-silent-2026-10-11-bw-vfgr)).
 
+  **Current phase, in place of the plain age (bw-ajwn.6, docs/design/progress.md).** When `snapshot.events`
+  carries phase/step events for a bead (read by `src/dispatch/store.ts` for any bead labelled
+  `dispatch-running`/`dispatch-retrying`/`dispatch-verifying`/`dispatch-merging`), `derive()` runs them through
+  `timelineOf` and carries its `current` entry onto the item as `currentPhase`/`currentPhaseAgeMs`.
+  `currentPhaseWord` (`src/views/dispatchGraphModel.ts`, reused by `dispatchTreeModel.ts`'s row descriptions and
+  `dispatchStripModel.ts`'s `current` list, so the three surfaces this bead touches can never disagree) then
+  overrides the plain word two ways by the entry's own `kind`: a **reported** phase (the agent's own
+  announcement, `in-session`/`retrying`) replaces the word outright -- `Green 3.2 · 4m`, no "Working" -- since
+  the phase is more informative than a bare duration; an **observed** step (the system's own timing,
+  `verifying`/`merging`) is appended to the state's own word instead -- `Verifying: rerun · 1m` -- since that
+  word is already system-set, not guessed, and the step only adds detail to it. No events read for a bead (the
+  common case until bw-ajwn.2/.3 report and observe them) falls back to exactly the word described above,
+  unchanged.
+
   **Why snapshot-accurate, not a live ticking clock (bw-vczt.12).** Every duration is computed once, in `derive()`,
   from `DispatchSnapshot.now`; nothing re-renders the graph between snapshots just to age a number up. A ticking
   word would need either a webview timer (cost: a redraw tick never justified by anything else changing, on every

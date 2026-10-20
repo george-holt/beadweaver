@@ -1,10 +1,15 @@
 import * as assert from 'assert';
+import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
 import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, epicBeadNodes, epicBands, noEpicBeadNodes, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
+
+function phaseEvent(at: string, phase: string, over: Partial<StoredEvent> = {}): StoredEvent {
+  return { v: 1, at, kind: 'phase', phase, ...over } as StoredEvent;
+}
 
 suite('queueNodes', () => {
   test('lists the eligible beads in the model rank order, labelled "#rank P<priority> title"', () => {
@@ -135,6 +140,29 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
 
   test('a taken-over yours bead keeps the plain session.yours context value', () => {
     assert.strictEqual(allBeadNodes(model()).find((n) => n.id === 'bw-yours')!.contextValue, 'session.yours');
+  });
+});
+
+// bw-ajwn.6, docs/design/progress.md: the current timeline entry replaces the plain state word in a row's description.
+suite('dispatchTreeModel: current phase (bw-ajwn.6)', () => {
+  test('a reported phase replaces the "In session" word, same text cardLook shows, with the session badge still after it', () => {
+    const events = new Map([['bw-run', [phaseEvent('2026-10-09T23:56:00.000Z', 'green', { ac: 3, behavior: 2 })]]]);
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
+    assert.strictEqual(allBeadNodes(m).find((n) => n.id === 'bw-run')!.description, 'Green 3.2 · 4m · live');
+    assert.strictEqual(epicBeadNodes(m, 'bw-e1').find((n) => n.id === 'bw-run')!.description, 'Green 3.2 · 4m · live');
+  });
+
+  test('no events: the row description is exactly what it was before this bead', () => {
+    const m = model();
+    assert.strictEqual(allBeadNodes(m).find((n) => n.id === 'bw-run')!.description, 'In session · live');
+    assert.strictEqual(epicBeadNodes(m, 'bw-e1').find((n) => n.id === 'bw-run')!.description, 'In session · live');
+  });
+
+  test('the Active Beads pane (bw-nzzt.2) shows the same current-phase text too, with its own session pill after it', () => {
+    const events = new Map([['bw-run', [phaseEvent('2026-10-09T23:56:00.000Z', 'green', { ac: 3, behavior: 2 })]]]);
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
+    const working = activeBeadsNodes(m).find((g) => g.activeNode === 'working')!;
+    assert.strictEqual(working.children.find((c) => c.id === 'bw-run')!.description, 'Green 3.2 · 4m · session live');
   });
 });
 

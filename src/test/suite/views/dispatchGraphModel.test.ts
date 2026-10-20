@@ -135,6 +135,62 @@ suite('cardLook: durations and counts', () => {
   });
 });
 
+// bw-ajwn.6, docs/design/progress.md: the current timeline entry replaces or extends the plain age.
+suite('cardLook: current phase (bw-ajwn.6)', () => {
+  const BASE: Parameters<typeof cardLook>[0] = {
+    state: 'ready', stale: false, stalled: false, working: false, mergedUnverified: false, unmet: [],
+    firstFailedGate: undefined, gateLabels: [], manualClaim: false, sessionDead: false,
+  };
+
+  test('in-session with a reported phase: the phase word with its number and duration replaces "Working", not alongside it', () => {
+    assert.deepStrictEqual(
+      cardLook({ ...BASE, state: 'in-session', working: true, sessionAgeMs: 23 * 60_000, currentPhase: { kind: 'phase', label: 'green', ac: 3, behavior: 2 }, currentPhaseAgeMs: 4 * 60_000 }),
+      { icon: 'sync', word: 'Green 3.2 · 4m' },
+    );
+  });
+
+  test('a reported phase with no ac/behavior still replaces the word, sentence-cased, with no numbering', () => {
+    assert.deepStrictEqual(
+      cardLook({ ...BASE, state: 'in-session', working: true, currentPhase: { kind: 'phase', label: 'scope' }, currentPhaseAgeMs: 90_000 }),
+      { icon: 'sync', word: 'Scope · 1m' },
+    );
+  });
+
+  test('retrying with a reported phase replaces "Retry n/m" the same way', () => {
+    assert.deepStrictEqual(
+      cardLook({ ...BASE, state: 'retrying', retryCount: 1, retryBudget: 2, currentPhase: { kind: 'phase', label: 'red', ac: 1, behavior: 1 }, currentPhaseAgeMs: 90_000 }),
+      { icon: 'refresh', word: 'Red 1.1 · 1m' },
+    );
+  });
+
+  test('verifying with an observed step appends ": <step>" and a duration to the bare "Verifying" word', () => {
+    assert.deepStrictEqual(
+      cardLook({ ...BASE, state: 'verifying', currentPhase: { kind: 'step', label: 'rerun' }, currentPhaseAgeMs: 60_000 }),
+      { icon: 'beaker', word: 'Verifying: rerun · 1m' },
+    );
+  });
+
+  test('merging with an observed step appends the same way', () => {
+    assert.deepStrictEqual(
+      cardLook({ ...BASE, state: 'merging', currentPhase: { kind: 'step', label: 'rebase' }, currentPhaseAgeMs: 2 * 60_000 }),
+      { icon: 'git-merge', word: 'Merging: rebase · 2m' },
+    );
+  });
+
+  test('no events (currentPhase unset): every word is exactly what it was before this bead', () => {
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'in-session', working: true, sessionAgeMs: 23 * 60_000 }), { icon: 'sync', word: 'Working 23m' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'verifying' }), { icon: 'beaker', word: 'Verifying' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'merging' }), { icon: 'git-merge', word: 'Merging' });
+  });
+
+  test('a mismatched kind (an observed step while in-session) falls back to the bare word, not a malformed label', () => {
+    assert.deepStrictEqual(
+      cardLook({ ...BASE, state: 'in-session', working: true, sessionAgeMs: 23 * 60_000, currentPhase: { kind: 'step', label: 'verify' }, currentPhaseAgeMs: 10_000 }),
+      { icon: 'sync', word: 'Working 23m' },
+    );
+  });
+});
+
 // bw-jzjz.2: the glyph, activity line and quiet flag all gate on cardActivity -- present only for a working,
 // non-stalled in-session item whose transcript has a known latest action.
 suite('cardLook: activity glyph, line and quiet flag (bw-jzjz.2)', () => {

@@ -5,7 +5,7 @@
  * page draws what this returns and derives nothing.
  */
 
-import { Attention, ClosedItem, DispatchItem, DispatchModel, DispatchState, Group } from '../dispatch/model/dispatch';
+import { Attention, ClosedItem, CurrentPhase, DispatchItem, DispatchModel, DispatchState, Group } from '../dispatch/model/dispatch';
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -391,6 +391,36 @@ export function ageStamp(now: number, lastOutputAt: number): AgeStamp {
   return { text: elapsed < 60_000 ? `${Math.floor(elapsed / 1000)}s ago` : `${formatDuration(elapsed)} ago`, style };
 }
 
+/** `label`, sentence-cased, plus ` <ac>.<behavior>` when the phase event carried both (bw-ajwn.6, docs/design/progress.md's numbering). */
+function phaseWordText(p: CurrentPhase): string {
+  const label = p.label.charAt(0).toUpperCase() + p.label.slice(1);
+  return p.ac !== undefined && p.behavior !== undefined ? `${label} ${p.ac}.${p.behavior}` : label;
+}
+
+/**
+ * The current phase/step's own word (bw-ajwn.6, docs/design/progress.md) in place of `bareWord` -- what every
+ * card, tree row and strip word fell back to before this bead, and what they still show when `i.currentPhase`
+ * is unset (no events read this pass): a self-reported phase (`in-session`/`retrying`) replaces the word
+ * outright -- "Green 3.2 · 4m", no "Working" -- since the agent's own announcement is more informative than a
+ * bare duration; an observed step (`verifying`/`merging`) is appended to the state's own word instead --
+ * "Verifying: rerun · 1m" -- since that word is already system-set, not guessed, and the step only adds detail
+ * to it. Any other pairing of state and entry kind (nothing reports one today) falls back to `bareWord` too.
+ */
+export function currentPhaseWord(i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'>, bareWord: string): string {
+  const p = i.currentPhase;
+  if (!p) {
+    return bareWord;
+  }
+  const dur = i.currentPhaseAgeMs !== undefined ? ` · ${formatDuration(i.currentPhaseAgeMs)}` : '';
+  if (p.kind === 'phase' && (i.state === 'in-session' || i.state === 'retrying')) {
+    return `${phaseWordText(p)}${dur}`;
+  }
+  if (p.kind === 'step' && (i.state === 'verifying' || i.state === 'merging')) {
+    return `${bareWord}: ${p.label}${dur}`;
+  }
+  return bareWord;
+}
+
 /** The codicon and sentence-case word a card leads with (rev-4 §1 "State → icon + word"), with the durations and counts the model carries (bw-vczt.12). */
 export function cardLook(
   i: Pick<
@@ -413,6 +443,8 @@ export function cardLook(
     | 'retryBudget'
     | 'latestAction'
     | 'lastOutputAt'
+    | 'currentPhase'
+    | 'currentPhaseAgeMs'
   >,
 ): { icon: string; word: string } {
   if (i.mergedUnverified) {
@@ -434,20 +466,20 @@ export function cardLook(
     case 'in-session': {
       const age = i.sessionAgeMs !== undefined ? ` ${formatDuration(i.sessionAgeMs)}` : '';
       if (i.stalled) {
-        return { icon: 'watch', word: `Stalled${age}` };
+        return { icon: 'watch', word: currentPhaseWord(i, `Stalled${age}`) };
       }
       if (!i.working) {
-        return { icon: 'sync', word: 'Running' };
+        return { icon: 'sync', word: currentPhaseWord(i, 'Running') };
       }
-      return { icon: cardActivity(i) ? ACTIVITY_GLYPH_ICON : 'sync', word: `Working${age}` };
+      return { icon: cardActivity(i) ? ACTIVITY_GLYPH_ICON : 'sync', word: currentPhaseWord(i, `Working${age}`) };
     }
     case 'retrying':
-      return { icon: 'refresh', word: i.retryCount !== undefined && i.retryBudget !== undefined ? `Retry ${i.retryCount}/${i.retryBudget}` : 'Retry' };
+      return { icon: 'refresh', word: currentPhaseWord(i, i.retryCount !== undefined && i.retryBudget !== undefined ? `Retry ${i.retryCount}/${i.retryBudget}` : 'Retry') };
     case 'verifying':
-      return { icon: 'beaker', word: 'Verifying' };
+      return { icon: 'beaker', word: currentPhaseWord(i, 'Verifying') };
     case 'merging':
-      // No source for a merge attempt count (bw-vczt.12, docs/design/dispatch-views.md's Why): bare, like the handoff's own "Merging" absent a count.
-      return { icon: 'git-merge', word: 'Merging' };
+      // No source for a merge attempt count (bw-vczt.12, docs/design/dispatch-views.md's Why): bare, like the handoff's own "Merging" absent a count, unless a step event names what it's doing (bw-ajwn.6).
+      return { icon: 'git-merge', word: currentPhaseWord(i, 'Merging') };
     case 'submitted':
       return { icon: 'cloud-upload', word: 'Submitted' };
     case 'session-lost':
