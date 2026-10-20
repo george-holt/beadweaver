@@ -11,7 +11,7 @@ import type { ReconcileKind } from './reconcile';
 export const EVENT_PREFIX = 'bw-event ';
 export const EVENT_VERSION = 1;
 
-export type StateEventTo = 'needs-merge' | 'failed' | 'needs-input' | 'merged';
+export type StateEventTo = 'needs-merge' | 'failed' | 'needs-input' | 'merged' | 'parked';
 
 /**
  * The progress timeline's phases (docs/design/progress.md), in the order a bead normally moves
@@ -36,7 +36,7 @@ export type BeadEvent =
   | { kind: 'sling' }
   /** The bead reached a dispatch state. `reason` (bw-vwgq.2): why, for `to: 'failed'` -- bounded to
    * `REASON_MAX_LENGTH`; the full text (if longer) lives in `failure_reason` metadata or a verify log,
-   * not here. Absent for every other `to`. */
+   * not here. Absent for every other `to`, including `parked` (bw-eptd.9: the `main` sha is `parked_on` metadata). */
   | { kind: 'state'; to: StateEventTo; reason?: string }
   /** A stale or missing `node_modules` was repaired with `npm ci` (bw-ayun); `ok: false` means the install itself failed. */
   | { kind: 'dependency-repair'; context: 'verify' | 'session'; ok: boolean; detail: string }

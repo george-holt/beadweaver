@@ -520,6 +520,8 @@ export function cardLook(
       return { icon: 'git-pull-request', word: 'Ready to merge' };
     case 'cleanup-pending':
       return { icon: 'trash', word: 'Cleanup' };
+    case 'parked':
+      return { icon: 'circle-slash', word: 'Parked · main is red' };
     case 'yours':
       // A manual claim is visibly different from a taken-over bead without hover (bw-vsnu): its own
       // word, plus the owning chat session so it is clear which session holds it.

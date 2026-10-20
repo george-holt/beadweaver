@@ -25,6 +25,7 @@ import {
   LABEL_MERGING,
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
+  LABEL_PARKED,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
@@ -169,6 +170,7 @@ export const STATES = [
   'merging',
   'submitted',
   'cleanup-pending',
+  'parked',
   'draft',
   'deferred',
   'waiting',
@@ -179,7 +181,7 @@ export type DispatchState = (typeof STATES)[number];
 
 /** Held: someone or something owns the bead's work. */
 const HELD: ReadonlySet<DispatchState> = new Set([
-  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'submitted',
+  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'submitted', 'parked',
 ]);
 
 /**
@@ -217,6 +219,7 @@ const LABEL_STATE: Record<string, DispatchState> = {
   [LABEL_RETRYING]: 'retrying',
   [LABEL_MERGING]: 'merging',
   [LABEL_SUBMITTED]: 'submitted',
+  [LABEL_PARKED]: 'parked',
 };
 
 /** rev-4 §1: how much attention a card needs. */
@@ -248,6 +251,7 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
   merging: { attention: 'glance', group: 'system' },
   submitted: { attention: 'glance', group: 'system' },
   'cleanup-pending': { attention: 'act', group: 'you' },
+  parked: { attention: 'glance', group: 'system' },
   draft: { attention: 'ignore', group: 'plan' },
   deferred: { attention: 'ignore', group: 'blocked' },
   waiting: { attention: 'ignore', group: 'blocked' },
@@ -471,6 +475,7 @@ export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: str
   merging: { word: 'Merging', icon: 'git-merge' },
   submitted: { word: 'Submitted', icon: 'cloud-upload' },
   'cleanup-pending': { word: 'Cleanup pending', icon: 'trash', color: 'charts.yellow' },
+  parked: { word: 'Parked - main is red', icon: 'circle-slash' },
   draft: { word: 'Draft', icon: 'edit' },
   deferred: { word: 'Deferred', icon: 'circle-slash' },
   waiting: { word: 'Blocked', icon: 'circle-slash' },

@@ -329,6 +329,7 @@ suite('system events: merged (bw-vayz.3)', () => {
       abortRebase: async () => undefined,
       findCommitsByMessage: async () => [],
       branchStats: async () => undefined,
+      mainSha: async () => 'main-sha',
     };
     const queue = new MergeQueue({
       backend,

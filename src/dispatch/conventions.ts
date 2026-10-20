@@ -32,6 +32,13 @@ export const LABEL_RETRYING = 'dispatch-retrying';
 export const LABEL_MERGING = 'dispatch-merging';
 /** On a CLOSED bead: merged, but its worktree or branch was not removed (bw-dafz). */
 export const LABEL_CLEANUP_PENDING = 'dispatch-cleanup-pending';
+/**
+ * The merge queue's re-check failed with tests already failing on `main` itself (bw-eptd.9, docs/design/conventions.md
+ * "Merge queue: parking"): nothing is wrong with this bead's own branch, so no session is messaged and no human is
+ * asked. Holds no session slot. `META_PARKED_ON` names the `main` sha it was parked against; the reconciler returns
+ * the bead to `dispatch-merging` once `main` moves on from it.
+ */
+export const LABEL_PARKED = 'dispatch-parked';
 
 export const DISPATCH_LABELS = [
   LABEL_RUNNING,
@@ -45,6 +52,7 @@ export const DISPATCH_LABELS = [
   LABEL_RETRYING,
   LABEL_MERGING,
   LABEL_CLEANUP_PENDING,
+  LABEL_PARKED,
 ] as const;
 
 /** Any `dispatch-*` label, known or not: the dispatcher skips a bead carrying one. */
@@ -259,6 +267,11 @@ export function poolLabelName(label: string): string | undefined {
  * own transcript's last `cost-state` line (bw-hjrn.1); absent when the transcript has none yet.
  */
 export const META_DISPATCH_USAGE = 'dispatch_usage';
+
+/** The `main` sha a bead was `dispatch-parked` against (bw-eptd.9): main's own tests were already failing the
+ * same way, so parking is this sha's doing, not the bead's. Set when `LABEL_PARKED` is added; stale once the
+ * bead leaves it (readers key off the label, not this metadata's absence). */
+export const META_PARKED_ON = 'parked_on';
 
 /**
  * The refusal for a bead with no usable `dispatch_session`. A bead with a sling record but no session was slung before

@@ -8,7 +8,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_PARKED, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING } from './conventions';
 import type { EventSink } from './events';
 import { QueueOutcome } from './mergeQueue';
 import { Proposal, reconcileBead } from './reconcile';
@@ -80,6 +80,12 @@ export interface ReconcilerPorts {
   onOffersChanged?(): void;
   /** The cockpit event log (bw-vayz.3): a `reconcile` event for each repair applied. */
   events?: EventSink;
+  /** Origin main's current sha, fetched fresh (bw-eptd.9): gathered only when a `dispatch-parked` bead is
+   * present this pass, to un-park it once main moves on. Absent: parked beads are never un-parked. */
+  mainSha?(): Promise<string>;
+  /** Swaps `dispatch-parked` for `dispatch-merging` (bw-eptd.9): add before remove, so the bead is never
+   * outside a held state. Required whenever `mainSha` is provided. */
+  unpark?(id: string): Promise<void>;
 }
 
 export interface ReconcilerTimers {
@@ -202,6 +208,7 @@ export class Reconciler {
     const now = this.ports.now();
     const live = this.ports.live(issues);
     const cleanup = await this.cleanupFactsFor(issues);
+    const mainSha = await this.mainShaIfNeeded(issues);
     const present = new Set(issues.map((i) => i.id));
     for (const map of [this.notLiveSince, this.lastProposal, this.backoff] as Map<string, unknown>[]) {
       for (const id of [...map.keys()]) {
@@ -227,7 +234,7 @@ export class Reconciler {
 
     const offers = new Map<string, string>();
     for (const issue of issues) {
-      const proposal = this.propose(issue, live, now, cleanup.get(issue.id));
+      const proposal = this.propose(issue, live, now, cleanup.get(issue.id), mainSha);
       this.report(issue.id, proposal);
       if (proposal.mode === 'offer') {
         offers.set(issue.id, proposal.reason);
@@ -237,6 +244,21 @@ export class Reconciler {
       }
     }
     this.setOffers(offers);
+  }
+
+  /** Origin main's current sha (bw-eptd.9), fetched only when a `dispatch-parked` bead is actually present
+   * this pass -- otherwise every tick would fetch for nothing. A fetch failure is logged and read as absent,
+   * same as `cleanupFactsFor`'s per-bead failures: a parked bead just stays parked until it succeeds. */
+  private async mainShaIfNeeded(issues: readonly Issue[]): Promise<string | undefined> {
+    if (!this.ports.mainSha || !issues.some((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_PARKED))) {
+      return undefined;
+    }
+    try {
+      return await this.ports.mainSha();
+    } catch (err) {
+      this.ports.log(`reconcile: could not read main's sha: ${(err as Error).message}`);
+      return undefined;
+    }
   }
 
   /**
@@ -306,7 +328,7 @@ export class Reconciler {
     }
   }
 
-  private propose(issue: Issue, live: ReadonlySet<string>, now: number, cleanup?: { mergedOnMain: boolean; worktreeDirty: boolean }): Proposal {
+  private propose(issue: Issue, live: ReadonlySet<string>, now: number, cleanup?: { mergedOnMain: boolean; worktreeDirty: boolean }, mainSha?: string): Proposal {
     return reconcileBead(issue, {
       mergedOnMain: cleanup?.mergedOnMain,
       worktreeDirty: cleanup?.worktreeDirty,
@@ -316,6 +338,7 @@ export class Reconciler {
       notLiveSinceMs: this.notLiveSince.get(issue.id),
       now,
       graceMs: this.ports.graceMs(),
+      mainSha,
     });
   }
 
@@ -354,7 +377,8 @@ export class Reconciler {
       return;
     }
     const freshCleanup = (await this.cleanupFactsFor([fresh])).get(id);
-    const again = this.propose(fresh, this.ports.live(issues.map((i) => (i.id === id ? fresh : i))), this.ports.now(), freshCleanup);
+    const freshMainSha = proposal.kind === 'un-park' ? await this.mainShaIfNeeded([fresh]) : undefined;
+    const again = this.propose(fresh, this.ports.live(issues.map((i) => (i.id === id ? fresh : i))), this.ports.now(), freshCleanup, freshMainSha);
     if (again.mode !== 'auto' || again.kind !== proposal.kind) {
       this.ports.log(`${id}: ${proposal.kind} not applied: on re-read it is ${again.kind} | ${again.mode} | ${again.reason}`);
       return;
@@ -376,6 +400,8 @@ export class Reconciler {
           const timeoutMs = this.ports.retryCleanupTimeoutMs?.() ?? DEFAULT_RETRY_CLEANUP_TIMEOUT_MS;
           await withTimeout(queue.retryCleanup(id), timeoutMs, `${id}: retry-cleanup did not finish within ${Math.round(timeoutMs / 1000)}s`);
         }
+      } else if (proposal.kind === 'un-park') {
+        await this.ports.unpark?.(id);
       } else {
         await this.ports.setStatus(id, 'in_progress');
       }

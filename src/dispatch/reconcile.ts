@@ -12,6 +12,7 @@ import {
   LABEL_MERGING,
   LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
+  LABEL_PARKED,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
@@ -20,10 +21,11 @@ import {
   META_DISPATCH_STARTED_AT,
   META_HANDOFF_AT,
   META_MERGED_COMMIT,
+  META_PARKED_ON,
   META_VERIFY,
 } from './conventions';
 
-export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'resume-verify' | 'submitted-verify' | 'none';
+export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'resume-verify' | 'submitted-verify' | 'un-park' | 'none';
 
 export interface Proposal {
   kind: ReconcileKind;
@@ -47,6 +49,9 @@ export interface ReconcileFacts {
   worktreeDirty?: boolean;
   /** A merge-queue pass is running now. */
   queueBusy?: boolean;
+  /** `dispatch-parked` beads only (bw-eptd.9): origin main's current sha, fetched fresh. Undefined when not
+   * gathered -- a parked bead is never un-parked without it, since there is nothing to compare `parked_on` to. */
+  mainSha?: string;
 }
 
 /** A handoff's `outcome` values (verify.ts OUTCOMES). */
@@ -115,6 +120,21 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   }
   if (labels.includes(LABEL_HUMAN)) {
     return skip('none', "dispatch-human is the human's");
+  }
+
+  // R6: dispatch-parked whose parked_on no longer matches main's current sha returns to dispatch-merging
+  // (bw-eptd.9 AC2): the tests it was parked against are not necessarily still main's, so the queue's own
+  // re-check decides afresh rather than this rule guessing whether they still pass.
+  if (labels.includes(LABEL_PARKED)) {
+    const kind = 'un-park';
+    if (facts.mainSha === undefined) {
+      return skip(kind, 'main sha not gathered');
+    }
+    const parkedOn = text(issue.metadata?.[META_PARKED_ON]);
+    if (parkedOn === facts.mainSha) {
+      return skip(kind, 'main unchanged since parking');
+    }
+    return { kind, mode: 'auto', reason: `main moved to ${facts.mainSha} since parking at ${parkedOn || '(unknown)'}` };
   }
 
   // R2: every held state is in_progress.

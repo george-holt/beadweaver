@@ -1,8 +1,10 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_AUTO_RESOLVED_CONFLICT, META_BRANCH_COMMIT_COUNT, META_FIRST_COMMIT_AT, META_MERGED_COMMIT } from '../../../dispatch/conventions';
+import { META_AUTO_RESOLVED_CONFLICT, META_BRANCH_COMMIT_COUNT, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_PARKED_ON } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
+import { MainBaselineGate } from '../../../dispatch/mainBaseline';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
+import { VerifyWorkspace } from '../../../dispatch/verify';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { memoryBackend, queuedBead as bead } from '../../fakes/memoryBackend';
 
@@ -138,6 +140,74 @@ suite('MergeQueue (in-memory repo)', () => {
 
     assert.strictEqual(out[0].kind, 'stuck');
     assert.strictEqual(repo.mainSha(), before);
+  });
+
+  suite('bw-eptd.9: tests already failing on main park the bead until main changes', () => {
+    /** `repo.workspaceFor`'s own workspace, with `failingTests()` stubbed to `names` -- the rerun check's own
+     * signal (`CheckResult.failingTests`) a real `gitVerifyWorkspace` would read back from the shared test-run
+     * log; here it is simply given, so the decision logic is tested independently of that log. */
+    const withFailingTests =
+      (names: string[]) =>
+      (issue: Issue): VerifyWorkspace | undefined => {
+        const ws = repo.workspaceFor(issue);
+        return ws && { ...ws, failingTests: async () => names };
+      };
+
+    test('AC1: every failing test is also failing on main -- dispatch-parked with parked_on, a state event, no session messaged', async () => {
+      const { dir: wt } = repo.makeBead('bw-p', 'p.txt');
+      const mainSha = repo.mainSha();
+      const recorded: Array<[string, BeadEvent]> = [];
+      const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+      const mainBaseline: MainBaselineGate = { failingTestsOnMain: async (sha) => (sha === mainSha ? ['suite > flaky'] : []) };
+      const backend = memoryBackend([bead('bw-p', wt)]);
+      const out = await new MergeQueue({
+        backend,
+        git: repo.git,
+        workspaceFor: withFailingTests(['suite > flaky']),
+        commands: failing,
+        mainBaseline,
+        events,
+      }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'parked');
+      assert.strictEqual((out[0] as { mainSha: string }).mainSha, mainSha);
+      const b = backend.all.get('bw-p') as Issue;
+      assert.deepStrictEqual(b.labels, ['dispatch-parked']);
+      assert.strictEqual(b.metadata?.[META_PARKED_ON], mainSha);
+      assert.strictEqual(b.status, 'in_progress', 'nothing to merge yet: status stays in_progress');
+      assert.deepStrictEqual(recorded.filter(([, e]) => e.kind === 'state'), [['bw-p', { kind: 'state', to: 'parked' }]]);
+      assert.strictEqual(repo.mainSha(), mainSha, 'main untouched');
+    });
+
+    test("AC3: a failing test main's own baseline does not carry is not parked -- Stuck, same as before this existed", async () => {
+      const { dir: wt } = repo.makeBead('bw-q', 'q.txt');
+      const mainBaseline: MainBaselineGate = { failingTestsOnMain: async () => ['some other, unrelated test'] };
+      const backend = memoryBackend([bead('bw-q', wt)]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: withFailingTests(['suite > flaky']), commands: failing, mainBaseline }).process([
+        ...backend.all.values(),
+      ]);
+
+      assert.strictEqual(out[0].kind, 'stuck');
+      assert.deepStrictEqual((backend.all.get('bw-q') as Issue).labels, ['dispatch-failed']);
+    });
+
+    test('AC3: with no mainBaseline gate configured, parking is never attempted -- Stuck, same as before this existed', async () => {
+      const { dir: wt } = repo.makeBead('bw-r', 'r.txt');
+      const backend = memoryBackend([bead('bw-r', wt)]);
+      const out = await queueFor(backend, failing).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'stuck');
+    });
+
+    test('a non-rerun failure (acceptance) is never parked, even with a matching mainBaseline configured', async () => {
+      const { dir: wt } = repo.makeBead('bw-s', 's.txt');
+      const mainBaseline: MainBaselineGate = { failingTestsOnMain: async () => ['suite > flaky'] };
+      const backend = memoryBackend([bead('bw-s', wt, { acceptanceCriteria: '1. it works\n2. also this' })]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, mainBaseline }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'stuck');
+      assert.match((out[0] as { reason: string }).reason, /criterion 2 has no ac_evidence/);
+    });
   });
 
   test('a branch that conflicts with main is stuck, main untouched', async () => {

@@ -19,6 +19,14 @@ import { LABEL_FAILED, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RETRYING, LAB
 import { withoutAsar } from './noAsarFs';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
 
+// bw-eptd.9: plain JS (not vscode-aware), same module the suite's own `src/test/suite/index.ts` and
+// `testRuns.ts` use -- every tier/runner's reporter appends one line per run here (bw-auda.5), keyed by
+// git commit among other things, so a run's failing test names can be read back by the commit it ran at.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const testLog = require('../../scripts/test-log.js') as {
+  sharedLogFile(cwd?: string): string;
+};
+
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 
@@ -296,6 +304,42 @@ function tailOf(output: string, max = 2000): string {
 }
 
 /**
+ * The shared test-run log's own entries for `commit` (bw-eptd.9), the latest one per distinct `command` --
+ * the "last full run on that commit" a park decision or a baseline compute cares about, same wording as
+ * docs/design/conventions.md "Merge queue: parking". `undefined` when the log is missing or unreadable, or
+ * nothing in it names `commit` at all: a caller treats that as "no signal", never as "nothing failing".
+ */
+async function readFailingTests(cwd: string, commit: string): Promise<string[] | undefined> {
+  let text: string;
+  try {
+    text = await fs.readFile(testLog.sharedLogFile(cwd), 'utf8');
+  } catch {
+    return undefined;
+  }
+  const latestByCommand = new Map<string, { at: string; failingTests: string[] }>();
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') {
+      continue;
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const r = raw as Record<string, unknown>;
+    if (r.commit !== commit || typeof r.command !== 'string' || typeof r.at !== 'string' || !Array.isArray(r.failingTests)) {
+      continue;
+    }
+    const prior = latestByCommand.get(r.command);
+    if (!prior || r.at > prior.at) {
+      latestByCommand.set(r.command, { at: r.at, failingTests: r.failingTests.filter((t): t is string => typeof t === 'string') });
+    }
+  }
+  return latestByCommand.size === 0 ? undefined : [...latestByCommand.values()].flatMap((v) => v.failingTests);
+}
+
+/**
  * `<git-common-dir>/beadweaver/verify-logs/<id>` (bw-fgum): where a verify run's rerun-command output is kept,
  * outside the disposable refinery checkout, so a failure survives it. Forward-slashed so the path round-trips
  * through the shell-safe `inert` filter a retry or resume prompt runs it through (`retry.ts`, `launcher.ts`).
@@ -334,6 +378,46 @@ export async function ensureWorktreeDependencies(worktree: string, timeoutMs: nu
   return exitCode === 0
     ? { repaired: true, ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' }
     : { repaired: true, ok: false, detail: `node_modules did not match package-lock.json; npm ci failed (exit ${exitCode}): ${tailOf(output)}` };
+}
+
+/**
+ * The "on-demand run in a clean checkout" half of main's own test baseline (bw-eptd.9, docs/design/conventions.md
+ * "Merge queue: parking"): `sha` (already known to be main's current tip -- this never fetches or resolves a
+ * ref itself) checked out detached in a temporary worktree, the configured commands run there same as a bead's
+ * own rerun check, and the failing test names read back from the shared test-run log. `[]` when nothing failed,
+ * or nothing could be read back (no shared log, or no reporter wired for any of `commands`).
+ */
+export async function computeMainBaseline(repo: string, sha: string, commands: readonly string[], options: GitVerifyOptions = {}): Promise<string[]> {
+  const tmpDir = options.tmpDir ?? os.tmpdir();
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-baseline-'));
+  let linked = false;
+  try {
+    await git(repo, ['worktree', 'add', '--detach', dir, sha]);
+    const lockfile = await readJsonFile(path.join(dir, 'package-lock.json'));
+    const source = lockfile ? await matchingDependencyDir(repo, lockfile) : await dependencyDir(repo);
+    if (source !== undefined) {
+      try {
+        await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
+        linked = true;
+      } catch {
+        // could not link: the commands must provide what they need
+      }
+    } else if (lockfile) {
+      await runCommand('npm ci', dir, timeoutMs);
+    }
+    for (const command of commands) {
+      await runCommand(command, dir, timeoutMs);
+    }
+    return (await readFailingTests(dir, sha)) ?? [];
+  } finally {
+    if (linked) {
+      await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => {}));
+    }
+    await exec('git', ['worktree', 'remove', '--force', dir], repo).catch(() => undefined);
+    await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+    await exec('git', ['worktree', 'prune'], repo).catch(() => undefined);
+  }
 }
 
 /** Identity for a rebase's replayed commits: a temporary checkout need not have one, and the bead's own worktree (mergeGit.ts's
@@ -509,6 +593,14 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
 
     async logPath() {
       return logFile;
+    },
+
+    async failingTests() {
+      if (checkout === undefined) {
+        return undefined;
+      }
+      const commit = (await git(checkout, ['rev-parse', 'HEAD'])).trim();
+      return readFailingTests(checkout, commit);
     },
   };
 }

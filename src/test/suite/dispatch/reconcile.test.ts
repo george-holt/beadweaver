@@ -307,3 +307,27 @@ suite('reconcileBead R4 resume-verify (bw-rzuv.5)', () => {
     assert.strictEqual(reconcileBead(verifying({ labels: ['dispatch-verifying', 'dispatch-human'] }), facts()).kind, 'none');
   });
 });
+
+suite('reconcileBead R6 un-park (bw-eptd.9 AC2)', () => {
+  const parked = (over: Partial<Issue> = {}) => bead(['dispatch-parked'], { metadata: { parked_on: 'sha1' }, ...over });
+
+  test('main moved on from parked_on: auto, back to dispatch-merging', () => {
+    const p = reconcileBead(parked(), facts({ mainSha: 'sha2' }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'un-park', mode: 'auto' });
+    assert.match(p.reason, /sha2/);
+  });
+
+  test('main unchanged since parking: skip', () => {
+    const p = reconcileBead(parked(), facts({ mainSha: 'sha1' }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'un-park', mode: 'skip' });
+  });
+
+  test("main's sha not gathered: skip, never auto on a guess", () => {
+    const p = reconcileBead(parked(), facts({ mainSha: undefined }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'un-park', mode: 'skip' });
+  });
+
+  test('live, verifyInFlight or any other fact never changes an un-park decision (main alone decides it)', () => {
+    assert.strictEqual(reconcileBead(parked(), facts({ mainSha: 'sha2', live: true })).mode, 'auto');
+  });
+});

@@ -20,6 +20,7 @@ import {
   sessionPresenceOf,
   SidebarGroup,
   sidebarGroupOf,
+  STATE_PRESENTATION,
 } from '../../../../dispatch/model/dispatch';
 import { bead, blocks, DAY, LIVE_SESSIONS, NOW, syntheticIssues } from './fixture';
 
@@ -186,7 +187,7 @@ suite('deriveDispatch', () => {
   test('ledger: counts per state, slots, free slots, needs-you and missing criteria', () => {
     assert.deepStrictEqual(model.ledger.byState, {
       'in-session': 1, 'session-lost': 1, 'runner-offline': 0, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
-      queued: 0, retrying: 0, verifying: 0, merging: 0, submitted: 0, 'cleanup-pending': 0,
+      queued: 0, retrying: 0, verifying: 0, merging: 0, submitted: 0, 'cleanup-pending': 0, parked: 0,
       draft: 1, deferred: 1, waiting: 3, gated: 2, ready: 7,
     });
     assert.deepStrictEqual(
@@ -548,6 +549,24 @@ suite('sidebarGroupOf and sessionPresenceOf (docs/decisions.md §4.12, bw-fvas; 
       ['dispatch-queued', 'dispatch-running', 'dispatch-submitted', 'dispatch-verifying', 'dispatch-needs-merge', 'dispatch-merging'].map((label) => groupAt(label, label === 'dispatch-running')),
       ['queued', 'active', 'queued', 'active', 'needsYou', 'active'],
     );
+  });
+});
+
+suite('dispatch-parked (bw-eptd.9 AC4): the word a view shows for a bead parked until main changes', () => {
+  const parked = () =>
+    deriveDispatch({ issues: [bead('bw-park', { status: 'in_progress', labels: ['dispatch-parked'], metadata: { parked_on: 'sha1' } })], liveSessions: new Set(), now: NOW }, PREFS)
+      .items.find((i) => i.id === 'bw-park')!;
+
+  test('a dispatch-parked bead derives state "parked", shown as the word "Parked - main is red"', () => {
+    const item = parked();
+    assert.strictEqual(item.state, 'parked');
+    assert.strictEqual(STATE_PRESENTATION[item.state].word, 'Parked - main is red');
+  });
+
+  test('held (counts as in-flight for its epic), but needs no human: system, not you', () => {
+    const item = parked();
+    assert.strictEqual(item.group, 'system');
+    assert.strictEqual(item.attention, 'glance');
   });
 });
 

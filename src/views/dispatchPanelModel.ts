@@ -24,7 +24,7 @@ import { TraceView, buildTraceView } from './rootCause';
  * hold a slot), and verifying is the refinery checkout's checks running after the session that
  * made the branch has already exited.
  */
-const HATCHED: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'submitted', 'cleanup-pending'];
+const HATCHED: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'submitted', 'cleanup-pending', 'parked'];
 const HELD: readonly DispatchState[] = ['in-session', ...HATCHED, 'outside'];
 
 /** The tile label for every state (§4.1 for the held ones): `STATE_PRESENTATION`'s word, the one
@@ -47,6 +47,7 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   merging: 'in the merge queue',
   submitted: 'a manual session handed it to the system; verify starts at once',
   'cleanup-pending': 'merged, but its worktree or branch is still there — needs you',
+  parked: 'tests already fail on main; parked until main changes',
   draft: 'a draft, not queued until approved',
   deferred: 'deferred',
   waiting: 'blocked on other beads',
@@ -778,6 +779,8 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return 'A manual session handed it to the system; verify starts at once';
     case 'cleanup-pending':
       return 'Merged, but its worktree or branch has not been removed';
+    case 'parked':
+      return 'Main itself already fails the same tests; parked until main changes';
     case 'draft':
       return 'A draft: it is not queued until it is approved';
     case 'deferred':
@@ -886,6 +889,7 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
     case 'merging':
     case 'submitted':
     case 'cleanup-pending':
+    case 'parked':
       return [];
     case 'gated': {
       const criteria = i.gates.find((g) => g.gate === 'criteria' && !g.ok);

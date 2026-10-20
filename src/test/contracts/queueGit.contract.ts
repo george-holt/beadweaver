@@ -211,4 +211,12 @@ export const queueGitScenarios: ContractScenario[] = [
       await w.git.removeBranch('bead/never-existed');
     },
   },
+  {
+    title: 'mainSha reads origin\'s current main tip (bw-eptd.9)',
+    run: async (w) => {
+      assert.strictEqual(await w.git.mainSha(), w.originMainSha());
+      const advanced = w.advanceOrigin('baseline.txt');
+      assert.strictEqual(await w.git.mainSha(), advanced);
+    },
+  },
 ];

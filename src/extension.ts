@@ -50,7 +50,9 @@ import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
-import { ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
+import { computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
+import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
+import { LABEL_MERGING, LABEL_PARKED } from './dispatch/conventions';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
 import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
@@ -689,6 +691,17 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     events,
     // The offer set moved (a bead ended without a handoff, or stopped being offered): re-derive so Needs You shows it.
     onOffersChanged: () => void store.refresh(),
+    // bw-eptd.9: un-parks a dispatch-parked bead once main moves on from the sha it was parked against.
+    mainSha: () => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mainSha(),
+    unpark: async (id) => {
+      const backend = getRealBackend();
+      if (!backend) {
+        throw new Error('no bead store is open');
+      }
+      await backend.addLabel(id, LABEL_MERGING);
+      await backend.removeLabel(id, LABEL_PARKED);
+      source.requestRefresh();
+    },
   });
   reconcilerOffers = () => new Set(reconciler.offers().keys());
   context.subscriptions.push(store.onDidChange(() => void reconciler.check()), { dispose: () => reconciler.stop() });
@@ -967,7 +980,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       abortRebase: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').abortRebase(dir),
       findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
       branchStats: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchStats(branch),
+      mainSha: () => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mainSha(),
     },
+    // bw-eptd.9: what main's own tests already fail, cached in the extension's global storage (keyed by main's
+    // sha); computed on demand -- a clean checkout of that sha, the configured commands rerun in it -- only on
+    // a cache miss.
+    mainBaseline: mainBaselineGate(fileMainBaselineStore(path.join(context.globalStorageUri.fsPath, 'main-baseline')), (sha) =>
+      computeMainBaseline(beadsFolder()?.uri.fsPath ?? '.', sha, verifyCommands()),
+    ),
     workspaceFor: (issue) => {
       const wt = issue.metadata?.git_worktree_path;
       return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;

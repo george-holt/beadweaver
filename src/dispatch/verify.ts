@@ -54,6 +54,14 @@ export interface VerifyWorkspace {
    * wires logging; undefined otherwise (no commands ran, or the adapter does not log).
    */
   logPath?(): Promise<string | undefined>;
+  /**
+   * Failing test names from this workspace's own `run()` calls so far (bw-eptd.9: the merge queue's own
+   * parking decision), read back from the shared test-run log each configured command's own reporter
+   * appends to (`scripts/test-log.js`, bw-auda.5). Undefined when nothing could be read back -- no run
+   * yet, a command with no reporter (e.g. a plain `npm run compile`), or no shared log at all -- which a
+   * caller treats as "no signal", never as "nothing is failing".
+   */
+  failingTests?(): Promise<string[] | undefined>;
 }
 
 export interface VerifyOptions {
@@ -85,6 +93,9 @@ export interface CheckResult {
   /** ok, but worth surfacing. */
   warning?: boolean;
   runs?: CommandRun[];
+  /** `rerun` only, and only when it failed: the failing test names `ws.failingTests()` read back, if any
+   * (bw-eptd.9). Absent when there is no such signal -- a caller must not read that as "nothing failing". */
+  failingTests?: string[];
 }
 
 const CHECK_LABEL: Record<CheckResult['name'], string> = {
@@ -522,11 +533,13 @@ async function checkRerun(ws: VerifyWorkspace, commands: readonly string[], now:
     pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output) }, output });
   }
   const failed = pairs.filter((p) => p.run.exitCode !== 0);
+  const failingTests = failed.length > 0 ? await ws.failingTests?.() : undefined;
   return {
     name: 'rerun',
     ok: failed.length === 0,
     detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; '),
     runs: pairs.map((p) => p.run),
+    ...(failingTests ? { failingTests } : {}),
   };
 }
 

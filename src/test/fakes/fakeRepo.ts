@@ -176,6 +176,13 @@ export class FakeRepo implements ContractWorld {
       const oldest = ahead.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0]; // shas are serial, zero-padded: lexicographic ascending is oldest first
       return { firstCommitAt: this.get(oldest).authorAt, commitCount: ahead.length };
     },
+
+    mainSha: async () => {
+      if (this.fetchesBlocked) {
+        throw new Error('fetch of origin main failed: could not reach origin');
+      }
+      return this.origin;
+    },
   };
 
   // --- the merge queue's view of a bead's checkout ----------------------------------------------------------

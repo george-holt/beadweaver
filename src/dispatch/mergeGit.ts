@@ -268,6 +268,10 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
         .map(([h]) => h);
     },
 
+    async mainSha() {
+      return must(repo, ['rev-parse', await freshMainRef()]);
+    },
+
     async branchStats(branch) {
       try {
         const ref = await freshMainRef();

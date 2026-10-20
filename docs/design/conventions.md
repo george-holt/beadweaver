@@ -44,6 +44,7 @@ state. Still open for the human to decide. [Decision](../decisions/archive/produ
 | Failed (stuck) | in_progress | `dispatch-failed` | yes | no | human *Input needed…* (resumes the session with guidance → running), rewrites the bead and clears the label, or takes over |
 | Ready to merge | in_progress | `dispatch-needs-merge` | yes | no | the human merges (→ merging) or *Send back…* with new instructions (resumes the session → running; verify runs again on exit) |
 | Merging | in_progress | `dispatch-merging` | yes | no | the merge queue squash-merges it, or fails it back to the session (→ retrying, then failed) |
+| Parked | in_progress | `dispatch-parked` | yes, no session slot | no | the reconciler returns it to Merging once `main` moves on from `parked_on` ([Merge queue: parking](#merge-queue-parking-bw-eptd9)) |
 | Submitted | in_progress | `dispatch-submitted` | held, system-owned, no session slot | no | the extension starts verify as soon as it sees the label, no grace period (→ `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed`; [Submit](#submit-bw-rdcs19-bw-rdcs20)) |
 | Human-owned | in_progress | `dispatch-human` | yes | no | human finishes, or *Hand back to system* (→ running, verify runs on the worktree) or *Set aside…* |
 | Merged, cleanup pending | closed | `dispatch-cleanup-pending` | no | no | the reconciler's R3 retries the queue's cleanup (worktree, then branch) once `merged_commit` is on `main`, the queue is idle and the worktree is clean, then drops the label ([Reconcile](#reconcile-lite-bw-rzuv1)) |
@@ -70,7 +71,8 @@ only when it is stuck or a decision is theirs
   relabelling meanwhile — was reproduced with a fake backend that relabels mid-checks; the production event that
   actually triggers an overlapping verify was not pinned down).
 - **Needs You** lists the beads waiting on the human: needs input, failed, ready to merge, session lost,
-  runner offline, cleanup pending, stale, gate label. Queued, running, retrying, verifying, merging and submitted are the system's and never appear —
+  runner offline, cleanup pending, stale, gate label. Queued, running, retrying, verifying, merging, submitted
+  and parked are the system's and never appear —
   **except a Queued bead waiting longer than `beadweaver.dispatch.waitAlertMinutes`** (default 120), which joins it as
   "still queued" ([Wait queue](#wait-queue-bw-hjrn3)): the cap (or, later, a pool or budget) is apparently not clearing,
   which is the human's to fix (raise `beadweaver.lite.maxSessions`, or set the bead aside).
@@ -104,7 +106,9 @@ only when it is stuck or a decision is theirs
   `DispatchActions.merge` only when the decision screen's Merge button carried a rating (see
   [Decision screen](#decision-screen-bw-jmqz5)); skipping it writes neither, and a bead merged before this
   existed carries neither either. Read by `scripts/metrics/report.js`'s "experience rating" section
-  (docs/design/delivery-metrics.md "Experience rating").
+  (docs/design/delivery-metrics.md "Experience rating"). `parked_on` — the `main` sha a `dispatch-parked`
+  bead was parked against ([Merge queue: parking](#merge-queue-parking-bw-eptd9)); stale once the bead
+  leaves `dispatch-parked`.
 
 **Relaunch (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
 bead that is `dispatch-running` with no live terminal; any other held bead is refused (an answered bead
@@ -1307,6 +1311,46 @@ bare origin, same harness as `mergeQueue.test.ts`.
 bead's own stated precondition for not needing batching yet ([decision](../decisions/archive/product.md#batch-merge-queue-built-and-tested-not-wired-in-2026-10-11-bw-bqxx)).
 Revisit if the live queue is actually asked to batch several beads per check.
 
+#### Merge queue: parking (bw-eptd.9)
+
+A re-check (step 1) that fails on nothing but the `rerun` check, with no rebase conflict alongside it, is not
+necessarily this bead's own regression: `main` itself may already be failing the same tests, in which case the
+fix is someone else's and belongs on `main`, not in this session (the RCA behind this: 17 post-rebase
+test-failure episodes 2026-10-12..10-19, several answered "try again, we just merged the fix", bw-eptd epic).
+`MergeQueue.tryPark` ([mergeQueue.ts](../../src/dispatch/mergeQueue.ts)) decides this before falling through to
+Stuck:
+
+1. The re-check's failed checks must be exactly one, and it must be `rerun` — any other failure (handoff,
+   acceptance, rebase, test-integrity), alone or alongside a rerun failure, goes straight to Stuck exactly as
+   before parking existed.
+2. That `rerun` check must name actual failing test names (`CheckResult.failingTests`, read back from the
+   shared test-run log each configured command's own reporter appends to, `scripts/test-log.js`, bw-auda.5) —
+   absent or empty is "no signal", never "nothing failing", so it goes to Stuck too.
+3. `git.mainSha()` (origin's just-fetched tip, same base every other read in this file uses) and
+   `mainBaseline.failingTestsOnMain(sha)` — `main`'s own baseline at that sha, computed on demand (a clean
+   checkout of `sha`, the same configured commands rerun in it, `computeMainBaseline` in
+   [verifyWorkspace.ts](../../src/dispatch/verifyWorkspace.ts)) and cached in Beadweaver's extension global
+   storage (`fileMainBaselineStore`, [mainBaseline.ts](../../src/dispatch/mainBaseline.ts)) keyed by that sha,
+   so a later park decision for the same `main` sha needs no repeat run.
+4. `parkable` (mainBaseline.ts): every one of the re-check's own failing test names must also be in that
+   baseline. If so, `dispatch-merging` is swapped for `dispatch-parked`, `parked_on` is stamped with the sha,
+   and a `state` event (`to: 'parked'`) is recorded — no session is messaged, no human is asked, and `main` is
+   untouched. Any failing test the baseline does not carry falls through to Stuck unchanged: that failure is
+   this bead's own to answer for.
+
+Both `git.mainSha` and `mainBaseline` are optional `MergeQueueDeps`; absent either, `tryPark` always returns
+undefined and every re-check failure reaches Stuck exactly as it did before this existed.
+
+**Coming back.** A `dispatch-parked` bead holds no session slot and is never offered to a human (Needs You
+excludes it, same as Queued/Running/Verifying/Merging/Submitted). The reconciler's own rule
+([Reconcile](#reconcile-lite-bw-rzuv1)) fetches origin's current main sha once per pass, but only when at least
+one `dispatch-parked` bead is present (never on an empty tick), and compares it against each one's own
+`parked_on`: unchanged skips; moved on swaps `dispatch-parked` back for `dispatch-merging` (add before remove,
+so the bead is never outside a held state) so the queue's own `one()` decides afresh next pass, rather than this
+rule guessing whether the parked tests now pass. The sha is not re-validated against a fresher fetch than the
+one the pass already read, the same trade-off every other reconcile rule makes for a cheap read over a perfectly
+fresh one.
+
 ## Event log (bw-vayz.1)
 
 What the cockpit does to a bead is stamped as **bead comments**, one event per comment, so a report
@@ -1323,7 +1367,7 @@ overwritten per verify and stripped at close (bw-wcph).
   - `reconcile`: `rule` (a `ReconcileKind` from reconcile.ts: the repair the reconciler applied).
   - `verify`: `attempt` (number, 1-based), `passed` (boolean), `failed` (names of the failed checks, empty when passed), `reason?` (bw-vwgq.2: the failed check's own reason text, capped at `REASON_MAX_LENGTH` (events.ts); absent when `passed`).
   - `sling`: no further fields; the launcher started a session for the bead (also when the sling only queued it behind the cap).
-  - `state`: `to`, one of `needs-merge`, `failed`, `needs-input`, `merged`; `reason?` (bw-vwgq.2, `to: 'failed'` only) why, capped the same way -- the full text, if longer, is `failure_reason` metadata, never truncated there.
+  - `state`: `to`, one of `needs-merge`, `failed`, `needs-input`, `merged`, `parked` (bw-eptd.9: the `main` sha is `parked_on` metadata, not here); `reason?` (bw-vwgq.2, `to: 'failed'` only) why, capped the same way -- the full text, if longer, is `failure_reason` metadata, never truncated there.
   - `conflict` (bw-vzhd.12): `files` (the paths a rebase conflict was found in while landing, before any resolution session attempts it; see [Land recovery](#land-recovery-retry-rebase-auto-resolve-bw-hvjk)).
   - `conflict-resolved` (bw-hvjk): `files` (the conflicting paths a rebase conflict's resolution session resolved before the bead landed; see [Land recovery](#land-recovery-retry-rebase-auto-resolve-bw-hvjk)).
 - **Who writes system events (bw-vayz.3):** `sling` by `Launcher` (launcher.ts); `reconcile` by `Reconciler` once a repair
@@ -1335,7 +1379,9 @@ overwritten per verify and stripped at close (bw-wcph).
   state event), to `failed` also when the merge queue marks a bead stuck -- `MergeQueue.stuck()` passes it the same
   reason it stamps on `failure_reason` metadata (bw-vwgq.2), including for a land failure after verify had already
   passed, where the preceding verify event carries none -- and to `merged` by `MergeQueue` when it lands a
-  bead and by the merge watcher when it closes one whose branch reached `main`; `conflict` by `MergeQueue`, as soon as a
+  bead and by the merge watcher when it closes one whose branch reached `main`; to `parked` by `MergeQueue.park`
+  (bw-eptd.9), instead of `failed`, when the re-check's only failing test names are also failing on `main`
+  itself ([Merge queue: parking](#merge-queue-parking-bw-eptd9)); `conflict` by `MergeQueue`, as soon as a
   rebase against main conflicts (before checking whether a resolution session is even configured, so it fires whether or
   not auto-resolution is attempted); `conflict-resolved` by `MergeQueue`, right before the `merged` state event, only
   when landing this bead needed a resolution session that finished the rebase (not for a plain rebase with no conflict,

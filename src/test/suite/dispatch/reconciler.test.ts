@@ -507,3 +507,48 @@ suite('Reconciler R5 submitted-verify (bw-rdcs.19)', () => {
     assert.strictEqual(calls.filter((c) => c.startsWith('end')).length, 1);
   });
 });
+
+suite('Reconciler R6 un-park (bw-eptd.9 AC2)', () => {
+  const parked = (over: Partial<Issue> = {}): Issue => running({ labels: ['dispatch-parked'], metadata: { parked_on: 'sha1' }, ...over });
+
+  function withMainSha(beads: Issue[], mainSha: () => Promise<string>) {
+    const r = rig(beads);
+    const unparked: string[] = [];
+    (r.rec as unknown as { ports: ReconcilerPorts }).ports.mainSha = mainSha;
+    (r.rec as unknown as { ports: ReconcilerPorts }).ports.unpark = async (id) => {
+      unparked.push(id);
+      const b = beads.find((x) => x.id === id) as Issue;
+      b.labels = ['dispatch-merging'];
+    };
+    return { ...r, unparked };
+  }
+
+  test('main moved on: the parked bead is handed to unpark and comes back dispatch-merging', async () => {
+    const { rec, beads, unparked } = withMainSha([parked()], async () => 'sha2');
+    await rec.check();
+    assert.deepStrictEqual(unparked, ['bw-a']);
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-merging']);
+  });
+
+  test('main unchanged: unpark is never called', async () => {
+    const { rec, unparked } = withMainSha([parked()], async () => 'sha1');
+    await rec.check();
+    assert.deepStrictEqual(unparked, []);
+  });
+
+  test('no mainSha port configured: a parked bead is left exactly as it is', async () => {
+    const { rec, beads } = rig([parked()]);
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-parked']);
+  });
+
+  test("mainSha is fetched only when a dispatch-parked bead is actually present (no needless fetches every tick)", async () => {
+    let calls = 0;
+    const { rec } = withMainSha([running()], async () => {
+      calls += 1;
+      return 'sha2';
+    });
+    await rec.check();
+    assert.strictEqual(calls, 0);
+  });
+});

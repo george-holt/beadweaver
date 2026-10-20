@@ -8,9 +8,24 @@
  */
 
 import { Issue, IssueBackend } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_AUTO_RESOLVED_CONFLICT, META_BRANCH_COMMIT_COUNT, META_FAILURE_REASON, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_REVIEW_APPROVAL, META_VERIFY, unapprovedReviewCriteria } from './conventions';
+import {
+  LABEL_CLEANUP_PENDING,
+  LABEL_FAILED,
+  LABEL_MERGING,
+  LABEL_PARKED,
+  META_AUTO_RESOLVED_CONFLICT,
+  META_BRANCH_COMMIT_COUNT,
+  META_FAILURE_REASON,
+  META_FIRST_COMMIT_AT,
+  META_MERGED_COMMIT,
+  META_PARKED_ON,
+  META_REVIEW_APPROVAL,
+  META_VERIFY,
+  unapprovedReviewCriteria,
+} from './conventions';
 import { boundReason, type EventSink } from './events';
-import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
+import { MainBaselineGate, parkable } from './mainBaseline';
+import { checkBead, CheckResult, reviewCriteriaOf, VerifyWorkspace } from './verify';
 
 export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'close'>;
 
@@ -67,6 +82,12 @@ export interface QueueGit {
    * blocks the merge.
    */
   branchStats(branch: string): Promise<{ firstCommitAt: string; commitCount: number } | undefined>;
+  /**
+   * Origin's just-fetched main sha when the repo has an origin, else local main's own (bw-eptd.9): the same
+   * fresh-main base every other read in this file uses. Keys a park decision's baseline lookup and the
+   * `parked_on` metadata a parked bead carries.
+   */
+  mainSha(): Promise<string>;
 }
 
 export interface MergeQueueDeps {
@@ -94,12 +115,19 @@ export interface MergeQueueDeps {
    * Undefined: a rebase conflict always goes straight to Stuck (no auto-resolution configured).
    */
   resolveConflict?(issue: Issue, conflicts: readonly string[], dir: string): Promise<void>;
+  /**
+   * Main's own test baseline (bw-eptd.9): what is already failing on `main` itself, keyed by `git.mainSha()`.
+   * Absent: a re-check whose only failing check is `rerun` always goes straight to Stuck, same as before this
+   * existed -- parking is never attempted with no gate configured.
+   */
+  mainBaseline?: MainBaselineGate;
 }
 
 export type QueueOutcome =
   | { kind: 'merged'; id: string; commit: string; warning?: string }
   | { kind: 'cleanup-pending'; id: string; commit: string; message: string }
   | { kind: 'stuck'; id: string; reason: string }
+  | { kind: 'parked'; id: string; mainSha: string }
   | { kind: 'error'; id: string; message: string };
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -263,6 +291,10 @@ export class MergeQueue {
       // the *only* thing that failed; any other failure (acceptance, rerun, ...) goes straight to Stuck as before.
       const failed = result.checks.filter((c) => !c.ok);
       if (failed.length !== 1 || failed[0].name !== 'rebase' || dir === '') {
+        const parked = await this.tryPark(issue, failed);
+        if (parked) {
+          return parked;
+        }
         return this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`, JSON.stringify({ ...result, at: new Date().toISOString() }));
       }
       const resolved = await this.rebaseAndResolve(issue, branch, dir, ws);
@@ -482,6 +514,40 @@ export class MergeQueue {
     await backend.setMetadata(issue.id, META_BRANCH_COMMIT_COUNT, String(stats.commitCount));
   }
 
+  /**
+   * Whether `failed` (the re-check's own failed checks) is tests already failing on `main` itself, not this
+   * bead's own doing (bw-eptd.9 AC1/AC3): only when the sole failure is `rerun` (handoff, acceptance, rebase,
+   * test-integrity all go straight to Stuck regardless), it names actual failing test names, and every one of
+   * them is also failing in `main`'s own baseline. Undefined (never parked) with no `mainBaseline`/`git.mainSha`
+   * configured, or when any of the above does not hold.
+   */
+  private async tryPark(issue: Issue, failed: readonly CheckResult[]): Promise<QueueOutcome | undefined> {
+    const { git, mainBaseline } = this.deps;
+    if (!mainBaseline) {
+      return undefined;
+    }
+    if (failed.length !== 1 || failed[0].name !== 'rerun' || !failed[0].failingTests || failed[0].failingTests.length === 0) {
+      return undefined;
+    }
+    const sha = await git.mainSha();
+    const baseline = await mainBaseline.failingTestsOnMain(sha);
+    if (!parkable(failed[0].failingTests, baseline)) {
+      return undefined;
+    }
+    return this.park(issue, sha);
+  }
+
+  /** Needs-you: nobody, main is untouched; `dispatch-parked` replaces `dispatch-merging`, `parked_on` names
+   * the main sha whose own tests are already failing the same way (bw-eptd.9). No session is messaged. */
+  private async park(issue: Issue, sha: string): Promise<QueueOutcome> {
+    const { backend } = this.deps;
+    await backend.setMetadata(issue.id, META_PARKED_ON, sha);
+    await backend.addLabel(issue.id, LABEL_PARKED);
+    await backend.removeLabel(issue.id, LABEL_MERGING);
+    await this.deps.events?.record(issue.id, { kind: 'state', to: 'parked' });
+    return { kind: 'parked', id: issue.id, mainSha: sha };
+  }
+
   /** Needs-you: main is untouched; the reason is recorded, `dispatch-failed` replaces `dispatch-merging`. */
   private async stuck(issue: Issue, reason: string, verify?: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
@@ -505,6 +571,8 @@ function describe(o: QueueOutcome): string {
       return `${o.id}: merged in ${o.commit}, but cleanup did not finish: ${o.message}`;
     case 'stuck':
       return `${o.id}: stuck, not merged. ${o.reason}`;
+    case 'parked':
+      return `${o.id}: parked, main (${o.mainSha}) is already failing the same tests.`;
     case 'error':
       return `Merge queue: ${o.id} failed: ${o.message}`;
   }
