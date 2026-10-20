@@ -46,8 +46,10 @@ const INSPECTOR_KINDS = new Set(['sling', 'attach', 'stop', 'relaunch', 'verifyN
  * explicit, and checked below against the catalogue's own `surfaces` so the two cannot silently drift apart.
  */
 const EXTRA_SURFACES: Readonly<Record<string, readonly Surface[]>> = {
-  'beadweaver.createIssue': ['sidebar'],
-  'beadweaver.toggleRankingMode': ['sidebar'],
+  // bw-eazq.3: a header control (Create Issue…) and one beside Reset to suggested (Toggle Ranking Mode),
+  // posted to dispatchPanel.ts and routed to the same commands the sidebar's `view/title` toolbar runs.
+  'beadweaver.createIssue': ['sidebar', 'panel'],
+  'beadweaver.toggleRankingMode': ['sidebar', 'panel'],
   'beadweaver.openDrafts': ['sidebar'],
 };
 
@@ -137,7 +139,7 @@ suite('actionCatalogue: an action reachable from only one surface needs an allow
 
   test('today\'s known gaps are listed as "gap: <bead id>"; every other entry gives a different, non-empty reason (bw-eazq.1 AC4)', () => {
     const gapFormat = /^gap: bw-[a-z]{4}(\.\d+)?$/;
-    const knownGaps = new Set(['beadweaver.approveDraft', 'beadweaver.copySessionId', 'beadweaver.answerAsk', 'beadweaver.denyAsk', 'beadweaver.resolveLabelConflict', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', 'beadweaver.closeIssue', 'beadweaver.undeferIssue', 'beadweaver.newChildBead', 'beadweaver.deleteIssue', 'beadweaver.createIssue', 'beadweaver.toggleRankingMode']);
+    const knownGaps = new Set(['beadweaver.approveDraft', 'beadweaver.copySessionId', 'beadweaver.answerAsk', 'beadweaver.denyAsk', 'beadweaver.resolveLabelConflict', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog']);
     for (const allowance of PARITY_ALLOW_LIST) {
       if (knownGaps.has(allowance.command)) {
         assert.ok(gapFormat.test(allowance.reason), `${allowance.command}: a known gap must read "gap: <bead id>", got "${allowance.reason}"`);
@@ -167,7 +169,7 @@ suite('dispatchPanel.ts routes inspector actions through the catalogue, not a lo
   });
 });
 
-suite('actionCatalogue: this bead changes no menu content (bw-eazq.1 AC5)', () => {
+suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, extended by bw-eazq.3)', () => {
   test('view/item/context: Active Beads and Epics each still offer exactly their pre-change command set', () => {
     const byView = commandsByView(manifest.contributes.menus['view/item/context'] ?? []);
     assert.deepStrictEqual(
@@ -180,10 +182,10 @@ suite('actionCatalogue: this bead changes no menu content (bw-eazq.1 AC5)', () =
     );
   });
 
-  test('webview/context: the bead-row menu still offers exactly its pre-change command set', () => {
+  test('webview/context: the bead-row menu offers exactly this command set (bw-eazq.3 added Close/Undefer/New Child/Delete)', () => {
     assert.deepStrictEqual(
       beadRowMenuCommands({ 'webview/context': manifest.contributes.menus['webview/context'] }).sort(),
-      ['beadweaver.answerQuestion', 'beadweaver.approveDraft', 'beadweaver.connectBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.handBackToSystemBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.sendBackBead', 'beadweaver.setAsideBead', 'beadweaver.slingEpic', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.stopBead', 'beadweaver.takeOverBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead'],
+      ['beadweaver.answerQuestion', 'beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.connectBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.handBackToSystemBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.sendBackBead', 'beadweaver.setAsideBead', 'beadweaver.slingEpic', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.stopBead', 'beadweaver.takeOverBead', 'beadweaver.undeferIssue', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead'],
     );
   });
 });

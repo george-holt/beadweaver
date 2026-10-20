@@ -240,6 +240,7 @@ function App() {
           onClear={clearSpotlight}
           onSling={() => vscode.postMessage({ type: 'openPlanner' })}
           onGoTo={() => vscode.postMessage({ type: 'showBead' })}
+          onCreateIssue={() => vscode.postMessage({ type: 'createIssue' })}
         />
       </header>
       <div class="tabs" role="tablist">
@@ -266,6 +267,7 @@ function App() {
           onSpotlight={setEpicSpot}
           onReorder={(id, priority) => vscode.postMessage({ type: 'reorderEpics', id, priority })}
           onReset={() => vscode.postMessage({ type: 'resetEpicOrder' })}
+          onToggleRankingMode={() => vscode.postMessage({ type: 'toggleRankingMode' })}
           pinned={pinned}
           shown={spotGroup}
           onPin={(g) => setPinned(togglePin(pinned, g))}

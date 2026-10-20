@@ -164,6 +164,16 @@ export class DispatchPanel {
       await this.deps.execute('beadweaver.showBead');
       return;
     }
+    // Create Issue… (a header control) and Toggle Ranking Mode (beside Reset to suggested), bw-eazq.3: the
+    // sidebar's own `view/title` toolbar commands, neither of which takes a bead id.
+    if (m.type === 'createIssue') {
+      await this.deps.execute('beadweaver.createIssue');
+      return;
+    }
+    if (m.type === 'toggleRankingMode') {
+      await this.deps.execute('beadweaver.toggleRankingMode');
+      return;
+    }
     if (m.type === 'reorderEpics') {
       return this.reorderEpics(view, (m as { id?: unknown }).id, (m as { priority?: unknown }).priority);
     }

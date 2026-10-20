@@ -813,6 +813,26 @@
           "command": "beadweaver.editBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead'",
           "group": "5_edit@1"
+        },
+        {
+          "command": "beadweaver.closeIssue",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead'",
+          "group": "6_manage@1"
+        },
+        {
+          "command": "beadweaver.undeferIssue",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(deferred)$/",
+          "group": "6_manage@2"
+        },
+        {
+          "command": "beadweaver.newChildBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadEpic",
+          "group": "6_manage@3"
+        },
+        {
+          "command": "beadweaver.deleteIssue",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead'",
+          "group": "6_manage@4"
         }
       ],
       "view/item/context": [

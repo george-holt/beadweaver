@@ -657,8 +657,10 @@ the epic name, id, priority and counts). All geometry is one pure function,
   than drawing a bar that implies a reading. Then, only when `beadweaver.pools` names any pools beyond the
   implicit session cap (`DispatchView.pools`, bw-hjrn.4), a **pools** count chip, each pool's own used/size —
   with no pools configured the chip is absent; the session cap itself shows only in the slot planner's "N free
-  of cap" (`webview/dispatch/planner.tsx`), never here (bw-hxxz). Then an icon-only **Go to bead** button
-  (codicon search; accessible name and title "Go to bead (Ctrl+Alt+B)", bw-reme.1) and **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
+  of cap" (`webview/dispatch/planner.tsx`), never here (bw-hxxz). Then a **Create Issue…** button (bw-eazq.3;
+  `beadweaver.createIssue`, the same command the sidebar's own `view/title` toolbar runs), an icon-only
+  **Go to bead** button (codicon search; accessible name and title "Go to bead (Ctrl+Alt+B)", bw-reme.1) and
+  **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip and the epic-row mini bar reuse the same `StateBar`
   component and bar model (bw-reme.4, bw-reme.5); the capacity meters are the panel's own, not shared with the strip.
 - **Sidebar strip** (`webview/dispatch/strip.tsx`, model `StripView` in `src/views/dispatchStripModel.ts`,
@@ -846,6 +848,7 @@ actually opens, the same way `dispatch.js` is loaded today (`dispatchPanel.ts`),
 
 Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (list, graph cards, Peek, planner)
 or the bead panel's header opens VS Code's native menu in the rev-4 README's groups, plus `5_edit` added bw-yzwf.9
+and `6_manage` added bw-eazq.3
 (bw-vczt.7, `BEAD_MENU` in `src/views/beadContext.ts`; package.json follows its order, tested):
 
 1. **State verbs**: the bead's state's verbs from `VERB_TABLE` (Sling; Merge, Merge..., Open Diff, Send Back...; Hand Back
@@ -858,6 +861,10 @@ or the bead panel's header opens VS Code's native menu in the rev-4 README's gro
 4. **Copy Bead ID**, and **Copy Session ID** when the bead records a session (`beadSession` in its context).
 5. **Edit Bead…** (bw-yzwf.9): the field-action hub (see "Read and reach", [bd-ui.md](bd-ui.md)), offered on every
    bead regardless of state.
+6. **Close Issue…** and **Delete Bead…** (bw-eazq.3), offered on every bead regardless of state like Edit
+   Bead…; **Undefer Issue**, only once deferred; **New Child Bead…**, only on an epic row (gated on
+   `beadEpic`, the same bead-type gate as Sling Epic, not on a state). The commands the All Issues tree's own
+   row menu already ran (`issueCommands.ts`); the panel was the one surface missing them.
 
 Edit Bead… is also reached on the Needs You, Sessions, Queue and Epics (All Issues) tree rows (`view/item/context`, the
 same `when` as Copy Bead ID, excluding `epicBand`/`noEpic`/`statusGroup` group rows) and as an `editor/title` button on the
@@ -1286,7 +1293,9 @@ once through `DispatchActions.reorderEpic`/`setEpicPriority`; dropping in the ep
 priority}` — the host accepts it only if `id` is one of the epics it last posted and `priority` is one of the
 five bands, never a requested order array (bw-1wr.8's permutation message is gone). Reset to suggested undoes
 this session's picker moves back to each epic's priority as first observed this session
-(`DispatchStore.epicBaselineMap`), not to some computed ideal order — there is no such concept.
+(`DispatchStore.epicBaselineMap`), not to some computed ideal order — there is no such concept. Beside it, an
+icon-only **Toggle Ranking Mode** button (bw-eazq.3; codicon list-ordered, `beadweaver.toggleRankingMode`), the
+same command the sidebar's `view/title` toolbar runs.
 **Built (bw-hjrn.2; redesigned bw-rnhf):** the ledger row's two capacity mini-meters
 (`DispatchView.capacityMeters`, `buildCapacityMeters`/`paceMeter` in `dispatchPanelModel.ts`, rendered by
 `CapacityMeter` in `components.tsx`), and the status bar's new text and warning rule (`needsYouModel.ts`'s

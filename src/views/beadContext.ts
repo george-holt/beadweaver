@@ -70,8 +70,10 @@ export function contextAttr(id: string, state: string | undefined, session?: str
   return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, false, false, epic)))}"`;
 }
 
-/** The README's four menu groups (rev-4 §3), in order; the names are package.json's `webview/context` groups. */
-export type MenuGroup = '1_state' | '2_peek' | '3_spotlight' | '4_copy' | '5_edit';
+/** The README's four menu groups (rev-4 §3), plus `6_manage` (bw-eazq.3: the Issues-list lifecycle verbs the
+ * panel lacked -- Close, Undefer, New Child, Delete), in order; the names are package.json's `webview/context`
+ * groups. */
+export type MenuGroup = '1_state' | '2_peek' | '3_spotlight' | '4_copy' | '5_edit' | '6_manage';
 
 export interface BeadMenuItem {
   command: string;
@@ -197,6 +199,14 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.copySessionId', group: '4_copy', session: true },
   // Edit Bead… (bw-yzwf.9, now the single-form bead panel: bw-yzwf.11): offered on every bead regardless of state.
   { command: 'beadweaver.editBead', group: '5_edit' },
+
+  // Lifecycle management (bw-eazq.3, sidebar parity): Close Issue… and Delete Bead… apply regardless of
+  // state, like Edit Bead…; Undefer Issue only once deferred; New Child Bead… only on an epic row, the same
+  // bead-type gate as Sling Epic (`beadEpic`, bw-acng), not a state.
+  { command: 'beadweaver.closeIssue', group: '6_manage' },
+  { command: 'beadweaver.undeferIssue', group: '6_manage', states: ['deferred'] },
+  { command: 'beadweaver.newChildBead', group: '6_manage', epic: true },
+  { command: 'beadweaver.deleteIssue', group: '6_manage' },
 ];
 
 /** The items offered a bead in `state` (undefined: untracked), with or without a recorded session, terminal, manual claim or epic type. */

@@ -102,6 +102,7 @@ export function LedgerRow({
   onClear,
   onSling,
   onGoTo,
+  onCreateIssue,
 }: {
   stateBar: DispatchView['stateBar'];
   capacityMeters: DispatchView['capacityMeters'];
@@ -118,6 +119,8 @@ export function LedgerRow({
   onClear: () => void;
   onSling: () => void;
   onGoTo: () => void;
+  /** Create Issue… (bw-eazq.3): the sidebar's own `view/title` header control, now also in the panel. */
+  onCreateIssue: () => void;
 }) {
   return (
     <div class="ledger" role="group" aria-label="Dispatch ledger">
@@ -145,6 +148,9 @@ export function LedgerRow({
           ))}
         </span>
       )}
+      <button class="create-issue secondary" onClick={onCreateIssue} aria-label="Create Issue…" title="Create Issue…">
+        <span class="codicon codicon-add" aria-hidden="true" /> Create Issue…
+      </button>
       <button class="go-to-bead secondary" onClick={onGoTo} aria-label="Go to bead (Ctrl+Alt+B)" title="Go to bead (Ctrl+Alt+B)">
         <span class="codicon codicon-search" aria-hidden="true" />
       </button>
@@ -175,6 +181,7 @@ export function EpicPicker({
   onSpotlight,
   onReorder,
   onReset,
+  onToggleRankingMode,
   pinned,
   shown,
   onPin,
@@ -194,6 +201,8 @@ export function EpicPicker({
   onSpotlight: (id: string | undefined) => void;
   onReorder: (id: string, priority: number) => void;
   onReset: () => void;
+  /** Toggle Ranking Mode (bw-eazq.3): the sidebar's own `view/title` header control, beside Reset to suggested. */
+  onToggleRankingMode: () => void;
 }) {
   const [dragId, setDragId] = useState<string | undefined>(undefined);
   const [dropPriority, setDropPriority] = useState<number | undefined>(undefined);
@@ -262,6 +271,9 @@ export function EpicPicker({
       <div class="epic-list-head">
         <button class="reset-order" onClick={onReset}>
           Reset to suggested
+        </button>
+        <button class="toggle-ranking-mode" onClick={onToggleRankingMode} aria-label="Toggle Ranking Mode" title="Toggle Ranking Mode">
+          <span class="codicon codicon-list-ordered" aria-hidden="true" />
         </button>
       </div>
       <div class="epic-list" onDragOver={onListDragOver} onDrop={onListDrop}>

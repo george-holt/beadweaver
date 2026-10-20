@@ -62,9 +62,8 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'spotlightState', command: 'beadweaver.spotlightState', withId: true, surfaces: ['panel'] },
 
   // Sidebar-only today (epic's gap list): the asks, label conflict, merge confirmations and logs get a panel
-  // equivalent in bw-eazq.2; create/close/undefer/add-child/delete get one in bw-eazq.3. setEpicPriority and
-  // focusEpic already have a panel equivalent through a different mechanism (drag reorder, the epic arrow),
-  // not this command -- see PARITY_ALLOW_LIST.
+  // equivalent in bw-eazq.2. setEpicPriority and focusEpic already have a panel equivalent through a
+  // different mechanism (drag reorder, the epic arrow), not this command -- see PARITY_ALLOW_LIST.
   { kind: 'answerAsk', command: 'beadweaver.answerAsk', withId: true, surfaces: ['sidebar'], states: ['asking'] },
   { kind: 'denyAsk', command: 'beadweaver.denyAsk', withId: true, surfaces: ['sidebar'], states: ['asking'] },
   { kind: 'resolveLabelConflict', command: 'beadweaver.resolveLabelConflict', withId: true, surfaces: ['sidebar'], states: ['label-conflict'] },
@@ -72,18 +71,23 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'confirmAlreadyMerged', command: 'beadweaver.confirmAlreadyMergedBead', withId: true, surfaces: ['sidebar'], states: ['failed', 'blocked', 'yours'] },
   { kind: 'viewSessionLog', command: 'beadweaver.viewSessionLog', withId: true, surfaces: ['sidebar'], states: ['failed', 'blocked'] },
   { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar'], states: ['failed', 'blocked'] },
-  { kind: 'closeIssue', command: 'beadweaver.closeIssue', withId: true, surfaces: ['sidebar'] },
-  { kind: 'undeferIssue', command: 'beadweaver.undeferIssue', withId: true, surfaces: ['sidebar'], states: ['deferred'] },
-  { kind: 'newChildBead', command: 'beadweaver.newChildBead', withId: true, surfaces: ['sidebar'] },
-  { kind: 'deleteIssue', command: 'beadweaver.deleteIssue', withId: true, surfaces: ['sidebar'] },
   { kind: 'setEpicPriority', command: 'beadweaver.setEpicPriority', withId: true, surfaces: ['sidebar'] },
   { kind: 'focusEpic', command: 'beadweaver.focusEpic', withId: true, surfaces: ['sidebar'] },
 
-  // Sidebar-only `view/title` toolbar actions, not a bead row's own menu so outside the webview/context and
-  // view/item/context parity check itself, but still gaps per the epic's own gap list -- bw-eazq.3 adds a
-  // panel equivalent and removes these two allow-list entries.
-  { kind: 'createIssue', command: 'beadweaver.createIssue', withId: false, surfaces: ['sidebar'] },
-  { kind: 'toggleRankingMode', command: 'beadweaver.toggleRankingMode', withId: false, surfaces: ['sidebar'] },
+  // Closed by bw-eazq.3: the panel's own bead-row context menu (webview/context, BEAD_MENU's new `6_manage`
+  // group) now offers Close Issue…, Undefer Issue and Delete Bead… on every webview, and New Child Bead… on
+  // an epic row, the same commands the sidebar's All Issues tree already ran.
+  { kind: 'closeIssue', command: 'beadweaver.closeIssue', withId: true, surfaces: ['sidebar', 'panel'] },
+  { kind: 'undeferIssue', command: 'beadweaver.undeferIssue', withId: true, surfaces: ['sidebar', 'panel'], states: ['deferred'] },
+  { kind: 'newChildBead', command: 'beadweaver.newChildBead', withId: true, surfaces: ['sidebar', 'panel'] },
+  { kind: 'deleteIssue', command: 'beadweaver.deleteIssue', withId: true, surfaces: ['sidebar', 'panel'] },
+
+  // Closed by bw-eazq.3: a header control (Create Issue…) and a control beside Reset to suggested (Toggle
+  // Ranking Mode), posted to dispatchPanel.ts and routed to the exact commands the sidebar's `view/title`
+  // toolbar runs -- outside the webview/context and view/item/context parity check itself (EXTRA_SURFACES
+  // in actionCatalogue.test.ts), same as the sidebar's own toolbar reach for these two.
+  { kind: 'createIssue', command: 'beadweaver.createIssue', withId: false, surfaces: ['sidebar', 'panel'] },
+  { kind: 'toggleRankingMode', command: 'beadweaver.toggleRankingMode', withId: false, surfaces: ['sidebar', 'panel'] },
 ];
 
 /** An allow-list entry: a catalogue action missing a surface, and why the parity test lets that stand. */
@@ -111,14 +115,8 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.confirmAlreadyMergedBead', reason: 'gap: bw-eazq.2' },
   { command: 'beadweaver.viewSessionLog', reason: 'gap: bw-eazq.2' },
   { command: 'beadweaver.viewVerifyLog', reason: 'gap: bw-eazq.2' },
-  { command: 'beadweaver.closeIssue', reason: 'gap: bw-eazq.3' },
-  { command: 'beadweaver.undeferIssue', reason: 'gap: bw-eazq.3' },
-  { command: 'beadweaver.newChildBead', reason: 'gap: bw-eazq.3' },
-  { command: 'beadweaver.deleteIssue', reason: 'gap: bw-eazq.3' },
   { command: 'beadweaver.setEpicPriority', reason: 'equivalent capability reachable in the panel via drag reorder (bw-reme.6), not this command' },
   { command: 'beadweaver.focusEpic', reason: 'equivalent capability reachable in the panel via the epic arrow / Spotlight epic, not this command' },
-  { command: 'beadweaver.createIssue', reason: 'gap: bw-eazq.3' },
-  { command: 'beadweaver.toggleRankingMode', reason: 'gap: bw-eazq.3' },
 ];
 
 /** The catalogue entry for a command, or undefined if none is cataloged. */

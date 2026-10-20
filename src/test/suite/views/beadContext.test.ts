@@ -54,8 +54,8 @@ suite('BEAD_MENU and the inspector agree (bw-vczt.2): both derive from VERB_TABL
     }
   });
 
-  test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the draft-only approveDraft and the bespoke viewOutputBead (bw-eekp)', () => {
-    const bespoke = ['beadweaver.approveDraft', 'beadweaver.viewOutputBead'];
+  test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the draft-only approveDraft, the bespoke viewOutputBead (bw-eekp) and the deferred-only undeferIssue (bw-eazq.3)', () => {
+    const bespoke = ['beadweaver.approveDraft', 'beadweaver.viewOutputBead', 'beadweaver.undeferIssue'];
     const stateGated = BEAD_MENU.filter((m) => m.states !== undefined && !bespoke.includes(m.command));
     assert.deepStrictEqual(stateGated.map((m) => m.command).sort(), VERB_TABLE.filter((v) => v.states.length > 0).map((v) => v.command).sort());
   });
@@ -66,15 +66,18 @@ suite('menuFor: which items a bead in each state is offered', () => {
 
   /** The groups every bead gets after its state verbs (bw-vczt.7, plus Edit Bead… bw-yzwf.9), less Copy session ID, which needs a session. */
   const ALWAYS = ['peekBead', 'openBead', 'spotlightEpic', 'spotlightState', 'copyBeadId', 'editBead'];
+  /** `6_manage` (bw-eazq.3): Close Issue… and Delete Bead… regardless of state, plus Undefer Issue once deferred. */
+  const manage = (s?: string) => ['closeIssue', ...(s === 'deferred' ? ['undeferIssue'] : []), 'deleteIssue'];
 
-  test('every bead is offered Peek, Open Bead, both Spotlights, Copy ID and Edit Bead, after its state verbs', () => {
+  test('every bead is offered Peek, Open Bead, both Spotlights, Copy ID and Edit Bead, then Close Issue… and Delete Bead… (also Undefer Issue once deferred), after its state verbs', () => {
     for (const s of [...STATES, undefined]) {
-      assert.deepStrictEqual(offered(s).slice(-ALWAYS.length), ALWAYS, String(s));
+      const tail = [...ALWAYS, ...manage(s)];
+      assert.deepStrictEqual(offered(s).slice(-tail.length), tail, String(s));
     }
   });
 
   test('state items appear only for their state, primary first', () => {
-    const verbs = (s?: string) => offered(s).slice(0, -ALWAYS.length);
+    const verbs = (s?: string) => offered(s).slice(0, -(ALWAYS.length + manage(s).length));
     assert.deepStrictEqual(verbs('ready'), ['launchBead']);
     assert.deepStrictEqual(verbs('in-session'), ['stopBead', 'viewOutputBead']);
     assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead']);
@@ -133,7 +136,7 @@ suite('Sling Epic in the epic rail\'s right-click menu (bw-acng)', () => {
   });
 });
 
-suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3)", () => {
+suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_manage (bw-eazq.3)", () => {
   const inGroup = (g: string) => BEAD_MENU.filter((m) => m.group === g).map((m) => m.command);
   const BESPOKE: Record<string, string[]> = { 'in-session': ['beadweaver.viewOutputBead'], 'session-lost': ['beadweaver.viewOutputBead'], retrying: ['beadweaver.viewOutputBead'], draft: ['beadweaver.approveDraft'] };
   const KIND_TO_COMMAND = new Map<string, string>([...VERB_TABLE.map((v) => [v.kind, v.command] as const), ['viewOutput', 'beadweaver.viewOutputBead']]);
@@ -141,15 +144,16 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3)", () => {
   const inspector = (state: string): string[] =>
     actionsOf({ state, gates: [], gateLabels: [], unmet: [] } as unknown as DispatchItem).flatMap((a) => (KIND_TO_COMMAND.has(a.kind) ? [KIND_TO_COMMAND.get(a.kind)!] : []));
 
-  test('state verbs, then Peek and Open bead, then Spotlight epic and state, then Copy bead ID and Copy session ID, then Edit Bead… (bw-yzwf.9)', () => {
+  test('state verbs, then Peek and Open bead, then Spotlight epic and state, then Copy bead ID and Copy session ID, then Edit Bead…, then Close/Undefer/New Child/Delete (bw-yzwf.9, bw-eazq.3)', () => {
     const groups = BEAD_MENU.map((m) => m.group);
-    assert.deepStrictEqual([...new Set(groups)], ['1_state', '2_peek', '3_spotlight', '4_copy', '5_edit']);
+    assert.deepStrictEqual([...new Set(groups)], ['1_state', '2_peek', '3_spotlight', '4_copy', '5_edit', '6_manage']);
     assert.deepStrictEqual(groups, [...groups].sort(), 'each group is contiguous, in order');
     assert.ok(BEAD_MENU.filter((m) => m.group === '1_state').every((m) => m.states !== undefined || m.epic === true), 'the state group is only state verbs, or the epic-gated Sling Epic');
     assert.deepStrictEqual(inGroup('2_peek'), ['beadweaver.peekBead', 'beadweaver.openBead']);
     assert.deepStrictEqual(inGroup('3_spotlight'), ['beadweaver.spotlightEpic', 'beadweaver.spotlightState']);
     assert.deepStrictEqual(inGroup('4_copy'), ['beadweaver.copyBeadId', 'beadweaver.copySessionId']);
     assert.deepStrictEqual(inGroup('5_edit'), ['beadweaver.editBead']);
+    assert.deepStrictEqual(inGroup('6_manage'), ['beadweaver.closeIssue', 'beadweaver.undeferIssue', 'beadweaver.newChildBead', 'beadweaver.deleteIssue']);
   });
 
   test('for every state in the verb table: exactly its verbs (plus the bespoke View output and Approve), first verb primary', () => {
