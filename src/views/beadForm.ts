@@ -19,7 +19,7 @@ export const DEPENDENCY_TYPES = ['blocks', 'tracks', 'related', 'discovered-from
 export type BeadFormMode = { kind: 'edit'; id: string } | { kind: 'create'; parent?: string; parentLocked?: boolean };
 
 const FORM_STYLE = `
-  .bead-form label { display: block; font-size: 0.85em; color: var(--vscode-descriptionForeground); margin: 10px 0 2px; }
+  .bead-form label { display: block; font-size: var(--fs-meta); color: var(--vscode-descriptionForeground); margin: 10px 0 2px; }
   .bead-form input[type="text"], .bead-form select, .bead-form textarea {
     width: 100%; box-sizing: border-box; font-family: var(--vscode-font-family); color: var(--vscode-input-foreground);
     background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); padding: 4px 6px;
@@ -30,10 +30,8 @@ const FORM_STYLE = `
   .bead-form input[disabled] { opacity: 0.6; }
   .bead-form table.dep-rows { width: 100%; margin: 4px 0; }
   .bead-form table.dep-rows td { padding: 2px 4px 2px 0; }
-  .bead-form button { cursor: pointer; }
   .bead-form .actions { margin-top: 16px; display: flex; gap: 8px; align-items: center; }
-  .bead-form .danger { color: var(--vscode-errorForeground); }
-  #bead-form-banner { margin: 10px 0; padding: 8px 10px; border-radius: 4px; display: none; }
+  #bead-form-banner { margin: 10px 0; padding: 8px 10px; border-radius: var(--r-menu-item); display: none; }
   #bead-form-banner.info { background: var(--vscode-inputValidation-infoBackground); border: 1px solid var(--vscode-inputValidation-infoBorder); }
   #bead-form-banner.error { background: var(--vscode-inputValidation-errorBackground); border: 1px solid var(--vscode-inputValidation-errorBorder); }
   #bead-form-banner .confirm-actions { margin-top: 6px; }
@@ -53,7 +51,7 @@ function depRow(dep: { dependsOnId: string; type: string }, index: number): stri
   return `<tr data-dep-row data-index="${index}">
     <td><select data-dep-type>${types.map((t) => option(t, t, dep.type)).join('')}</select></td>
     <td><input type="text" data-dep-id value="${esc(dep.dependsOnId)}"></td>
-    <td><button type="button" data-remove-dep>Remove</button></td>
+    <td><button type="button" class="btn btn-secondary" data-remove-dep>Remove</button></td>
   </tr>`;
 }
 
@@ -97,10 +95,10 @@ export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode): stri
 </div>
 <label>Dependencies</label>
 <table class="dep-rows" id="bf-dependencies">${fields.dependencies.map((d, i) => depRow(d, i)).join('')}</table>
-<button type="button" id="bf-add-dep">Add dependency</button>
+<button type="button" class="btn btn-secondary" id="bf-add-dep">Add dependency</button>
 <div class="actions">
-  <button type="button" id="bf-save">${mode.kind === 'create' ? 'Create' : 'Save'}</button>
-  ${mode.kind === 'edit' ? `<button type="button" id="bf-reload">Reload</button><button type="button" id="bf-delete" class="danger">Delete…</button>` : ''}
+  <button type="button" class="btn btn-primary" id="bf-save">${mode.kind === 'create' ? 'Create' : 'Save'}</button>
+  ${mode.kind === 'edit' ? `<button type="button" class="btn btn-secondary" id="bf-reload">Reload</button><button type="button" class="btn btn-danger" id="bf-delete">Delete…</button>` : ''}
 </div>
 </form>`;
 }
@@ -160,7 +158,7 @@ export const FORM_SCRIPT = `
     const row = document.createElement('tr');
     row.setAttribute('data-dep-row', '');
     row.innerHTML = '<td><select data-dep-type>' + ${JSON.stringify(DEPENDENCY_TYPES)}.map((t) => '<option value="' + t + '">' + t + '</option>').join('') +
-      '</select></td><td><input type="text" data-dep-id></td><td><button type="button" data-remove-dep>Remove</button></td>';
+      '</select></td><td><input type="text" data-dep-id></td><td><button type="button" class="btn btn-secondary" data-remove-dep>Remove</button></td>';
     table.appendChild(row);
     row.querySelector('[data-remove-dep]').addEventListener('click', () => row.remove());
   });
@@ -188,8 +186,8 @@ export const FORM_SCRIPT = `
     if (!msg || typeof msg !== 'object') { return; }
     if (msg.type === 'confirm') {
       showBanner('info', escapeHtml(msg.message) +
-        '<div class="confirm-actions"><button type="button" id="bf-confirm-yes">' + escapeHtml(msg.actionLabel) +
-        '</button> <button type="button" id="bf-confirm-no">Cancel</button></div>');
+        '<div class="confirm-actions"><button type="button" class="btn btn-primary" id="bf-confirm-yes">' + escapeHtml(msg.actionLabel) +
+        '</button> <button type="button" class="btn btn-secondary" id="bf-confirm-no">Cancel</button></div>');
       document.getElementById('bf-confirm-yes').addEventListener('click', () => {
         hideBanner();
         vscode.postMessage({ type: 'confirmResult', requestId: msg.requestId, confirmed: true });
@@ -212,7 +210,7 @@ export const FORM_SCRIPT = `
       showBanner('info', 'Deleted.');
     } else if (msg.type === 'updated') {
       showBanner('info', 'This bead changed elsewhere. Your unsaved edits are kept until you Reload.' +
-        '<div class="confirm-actions"><button type="button" id="bf-updated-reload">Reload</button></div>');
+        '<div class="confirm-actions"><button type="button" class="btn btn-secondary" id="bf-updated-reload">Reload</button></div>');
       const btn = document.getElementById('bf-updated-reload');
       if (btn) {
         btn.addEventListener('click', () => { hideBanner(); vscode.postMessage({ type: 'reload', id }); });

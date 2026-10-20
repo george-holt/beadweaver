@@ -8,7 +8,7 @@ import { BEAD_FORM_STYLE, BeadFormMode, FORM_SCRIPT, renderBeadForm } from './be
 import { fieldsOf } from './beadFormModel';
 import { contextAttr } from './beadContext';
 import { formatDuration } from './dispatchGraphModel';
-import { esc, ZOOM_SOURCE } from './html';
+import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
 import type { StateOf } from './issuesListHtml';
 
 export type BeadPanelState =
@@ -17,19 +17,13 @@ export type BeadPanelState =
   | { kind: 'message'; text: string };
 
 const STYLE = `
-  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 0 16px 16px; max-width: 900px; }
-  h1 { font-size: 1.3em; margin: 14px 0 4px; }
-  h2 { font-size: 1.05em; margin: 18px 0 4px; border-bottom: 1px solid var(--vscode-panel-border); }
+  ${PANEL_STYLE}
   .meta span { margin-right: 14px; }
-  .badge { padding: 1px 7px; border-radius: 9px; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); margin-right: 6px; }
   pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
   code { font-family: var(--vscode-editor-font-family); }
-  .muted { color: var(--vscode-descriptionForeground); }
   .met { color: var(--vscode-charts-green); }
   .unmet, .problem { color: var(--vscode-charts-red); }
-  .tl-source { font-size: 0.9em; }
+  .tl-source { font-size: var(--fs-meta); }
   .tl-outcome-failed { color: var(--vscode-charts-red); }
   ${BEAD_FORM_STYLE}
 `;

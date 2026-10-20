@@ -2,27 +2,20 @@ import { Issue } from '../backend/types';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { billSection, customerValueSection } from './decisionHtml';
 import { AskQuestion, PermissionOffer } from './askPrompt';
-import { esc, ZOOM_SOURCE } from './html';
+import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
 
 const STYLE = `
-  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 0 16px 16px; max-width: 900px; }
-  h1 { font-size: 1.3em; margin: 14px 0 4px; }
-  fieldset { border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border)); border-radius: 4px; margin: 14px 0; padding: 8px 12px 12px; }
+  ${PANEL_STYLE}
+  fieldset { border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border)); border-radius: var(--r-menu-item); margin: 14px 0; padding: 8px 12px 12px; }
   legend { padding: 0 4px; font-weight: 600; }
-  .chip { display: inline-block; font-size: 0.85em; font-weight: normal; padding: 0 6px; margin-right: 6px; border: 1px solid var(--vscode-badge-background); border-radius: 8px; }
-  label.option { display: block; padding: 6px 4px; border-radius: 3px; cursor: pointer; }
+  label.option { display: block; padding: 6px 4px; border-radius: var(--r-button); cursor: pointer; }
   label.option:hover { background: var(--vscode-list-hoverBackground); }
   .desc { display: block; margin-left: 24px; color: var(--vscode-descriptionForeground); }
   pre { margin: 4px 0 0 24px; padding: 6px 8px; font-family: var(--vscode-editor-font-family); background: var(--vscode-textCodeBlock-background); overflow-x: auto; }
   .other { display: flex; align-items: center; gap: 8px; margin: 6px 4px 0; }
   .other input { flex: 1; padding: 3px 6px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
-  .muted { color: var(--vscode-descriptionForeground); }
   #error { color: var(--vscode-errorForeground); min-height: 1.4em; }
   #error:not(:empty)::before { content: '⚠ '; }
-  button { padding: 4px 14px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 0; cursor: pointer; }
-  h2 { font-size: 1.05em; margin: 18px 0 4px; border-bottom: 1px solid var(--vscode-panel-border); }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
 `;
 
 /**
@@ -97,7 +90,7 @@ export function renderAskForm(ask: PendingAsk, questions: readonly AskQuestion[]
 <form id="form">
 ${questions.map(renderQuestion).join('\n')}
 <div id="error" role="alert"></div>
-<button type="submit">Submit answer</button>
+<button type="submit" class="btn btn-primary">Submit answer</button>
 </form>
 <script nonce="${esc(nonce)}">${SCRIPT}</script>
 </body></html>`;
@@ -152,7 +145,7 @@ ${billSection(issue)}
 <form id="form">
 <fieldset><legend>${esc(question.question)}</legend>${options}</fieldset>
 <div id="error" role="alert"></div>
-<button type="submit">Decide</button>
+<button type="submit" class="btn btn-primary">Decide</button>
 </form>
 <script nonce="${esc(nonce)}">${SCOPE_SCRIPT}</script>
 </body></html>`;
@@ -230,7 +223,7 @@ ${offer.prefixes.map((p, i) => `<div class="other"><input type="text" data-prefi
 <fieldset><legend>Answer</legend>${choices}</fieldset>
 ${prefixes}
 <div id="error" role="alert"></div>
-<button type="submit">Send answer</button>
+<button type="submit" class="btn btn-primary">Send answer</button>
 </form>
 <script nonce="${esc(nonce)}">${PERMISSION_SCRIPT}</script>
 </body></html>`;

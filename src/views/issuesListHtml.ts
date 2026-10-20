@@ -1,7 +1,7 @@
 import { Issue } from '../backend/types';
 import { claudeSessionOf, isActiveStatus, relativeAge, rowVisible } from './issuesListModel';
 import { contextAttr } from './beadContext';
-import { esc, ZOOM_SOURCE } from './html';
+import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
 
 /** bd's built-in statuses (`bd statuses`), in the order a person scans them. Others follow alphabetically. */
 const STATUS_ORDER = ['in_progress', 'open', 'blocked', 'hooked', 'deferred', 'pinned', 'closed'];
@@ -24,27 +24,25 @@ const COLUMNS: { key: string; label: string }[] = [
 ];
 
 const STYLE = `
-  body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 0 16px 16px; }
+  ${PANEL_STYLE}
+  body { padding: 0 16px 16px; max-width: none; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 0; position: sticky; top: 0; background: var(--vscode-editor-background); z-index: 1; }
   input[type=search] { flex: 1 1 220px; min-width: 120px; padding: 4px 8px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
-  button#active { padding: 3px 10px; color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); border: 0; cursor: pointer; }
   button#active[aria-pressed="true"] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
   .statuses label { margin-right: 10px; white-space: nowrap; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 4px 10px; border-bottom: 1px solid var(--vscode-panel-border); white-space: nowrap; }
+  th, td { white-space: nowrap; }
   td.title { white-space: normal; }
   th { background: var(--vscode-editor-background); cursor: pointer; user-select: none; }
   th[aria-sort="ascending"]::after { content: " ▲"; }
   th[aria-sort="descending"]::after { content: " ▼"; }
   tbody tr:hover { background: var(--vscode-list-hoverBackground); }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--vscode-descriptionForeground); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-round); margin-right: 6px; background: var(--vscode-descriptionForeground); }
   .dot.s-in_progress { background: var(--vscode-charts-blue); }
   .dot.s-blocked { background: var(--vscode-charts-red); }
   .dot.s-hooked { background: var(--vscode-charts-purple); }
   .dot.s-closed { background: var(--vscode-charts-green); }
   .dot.s-deferred, .dot.s-pinned { background: var(--vscode-disabledForeground); }
-  .agent { padding: 1px 7px; border-radius: 9px; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
-  .muted { color: var(--vscode-descriptionForeground); }
+  .agent { padding: 1px 7px; border-radius: var(--r-chip); color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
 `;
 
 /**
@@ -154,7 +152,7 @@ function body(state: ListState, now: number, stateOf: StateOf): string {
   const statuses = [...new Set(sorted.map((i) => i.status))];
   return `<div class="toolbar">
 <input id="search" type="search" placeholder="Search id or title" aria-label="Search issues">
-<button id="active" type="button" aria-pressed="false" title="Only in_progress, blocked and hooked">Active</button>
+<button id="active" type="button" class="btn btn-secondary" aria-pressed="false" title="Only in_progress, blocked and hooked">Active</button>
 <span class="statuses">${statuses.map((s) => `<label><input type="checkbox" data-status-filter="${esc(s)}" checked> ${esc(s)}</label>`).join('')}</span>
 </div>
 <table>
