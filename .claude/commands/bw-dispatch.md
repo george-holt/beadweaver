@@ -72,6 +72,22 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   left to this skill's wording alone.
 - Treat the bead's description as claims to check against the code, not facts. If a premise is
   contradicted, stop and hand off `blocked` with the contradiction quoted.
+- **Report your phase** (bw-ajwn.2, docs/design/progress.md) as you enter each one below -- a
+  bead comment the progress timeline reads, display only, never verification evidence. Reporting
+  never blocks you: a failed call warns and exits 0.
+  ```
+  node .claude/kit/scripts/bw-phase.js $0 scope          # Orient: reading the bead
+  node .claude/kit/scripts/bw-phase.js $0 read-source    # Orient: checking it against the code
+  node .claude/kit/scripts/bw-phase.js $0 seams          # Work: placing the integration points
+  node .claude/kit/scripts/bw-phase.js $0 interfaces     # Work: settling signatures before tests
+  node .claude/kit/scripts/bw-phase.js $0 red --ac N --behavior M [--name "..."]    # Work: failing test
+  node .claude/kit/scripts/bw-phase.js $0 green --ac N --behavior M [--name "..."]  # Work: it now passes
+  node .claude/kit/scripts/bw-phase.js $0 refactor       # Work: cleaning up after green
+  node .claude/kit/scripts/bw-phase.js $0 rebase         # if a conflict-resolution session rebases this bead
+  node .claude/kit/scripts/bw-phase.js $0 handoff        # writing the handoff JSON
+  ```
+  `red`/`green` number each criterion's behaviors the way `ac_evidence`'s `criterion` does: the
+  first failing-then-passing test under criterion N is behavior 1, the next is behavior 2.
 - **Discovering scope mid-work.** If you find work this bead should plausibly cover but its
   description and acceptance criteria do not — not a premise contradiction, just more scope than
   was scoped — ask through AskUserQuestion: one question, header `Scope`, the question text
@@ -93,7 +109,8 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 
 ## Steps
 
-1. **Orient.** The dispatcher already claimed the bead (`in_progress`), created its branch
+1. **Orient** (report `scope`, then `read-source` as you check the bead against the code -- see
+   "Report your phase" above). The dispatcher already claimed the bead (`in_progress`), created its branch
    `bead/$0` and worktree, recorded this session's id on it, and started you inside that
    worktree, in a visible terminal or in the background (`beadweaver.lite.sessionMode`). You
    cannot tell which, so never tell the human there is or is not a terminal. Either way, a question
@@ -101,12 +118,14 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    dispatcher owns the bead from sling to merge. Run `bd show $0`; work only in the
    current directory. No acceptance criteria → hand off `needs-input` asking for them; do not guess.
 2. **Work** the bead: tests first (red, then green), smallest change that meets each criterion.
+   Report `seams` and `interfaces` as you settle them, then `red`/`green` (and `refactor` if you
+   clean up afterward) for each behavior -- see "Report your phase" above.
    Commit on the bead's branch.
    **Commit everything before handing off `done`**: no uncommitted or untracked files, at least
    one commit beyond `main`. `handoff.js` refuses a `done` handoff otherwise (run it from the
    worktree). `blocked` and `needs-input` are not checked.
-3. **Write the handoff** — for *every* outcome, including `blocked` and `needs-input`. Write a
-   JSON file in your scratchpad (or anywhere; `handoff.js` ignores the handoff file itself when judging the worktree clean), then:
+3. **Write the handoff** (report `handoff` -- see "Report your phase" above) — for *every*
+   outcome, including `blocked` and `needs-input`. Write a JSON file in your scratchpad (or anywhere; `handoff.js` ignores the handoff file itself when judging the worktree clean), then:
 
    ```
    node $1 $0 <file.json>

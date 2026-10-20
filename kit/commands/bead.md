@@ -1,7 +1,7 @@
 ---
 description: Start work on one bead with the standing verification requirements attached
 argument-hint: [bead-id]
-allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime:*), Bash(node .claude/kit/hooks/bd-start.js:*), Bash(node .claude/kit/hooks/bd-claim.js:*), Bash(node .claude/kit/hooks/bd-session-release.js:*), Bash(node .claude/kit/hooks/bd-abandon.js:*), Bash(node .claude/kit/hooks/bd-submit.js:*), Bash(node .claude/kit/scripts/decision-context.js:*), Bash(git diff --name-only:*), Read, Grep, Glob
+allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime:*), Bash(node .claude/kit/hooks/bd-start.js:*), Bash(node .claude/kit/hooks/bd-claim.js:*), Bash(node .claude/kit/hooks/bd-session-release.js:*), Bash(node .claude/kit/hooks/bd-abandon.js:*), Bash(node .claude/kit/hooks/bd-submit.js:*), Bash(node .claude/kit/scripts/decision-context.js:*), Bash(node .claude/kit/scripts/bw-phase.js:*), Bash(git diff --name-only:*), Read, Grep, Glob
 ---
 
 Work on one bead, and only that bead, for the rest of this session. If an
@@ -39,9 +39,34 @@ Do not reimplement it by hand.
 
 !`if [ -f docs/verification.md ]; then echo "This project has docs/verification.md -- it is the authority for the standing requirements below. Read it if a case is unclear; where it differs from this summary, it wins."; else echo "This project has no docs/verification.md; the standing requirements below are the whole rule set."; fi`
 
+## Report your phase
+
+Self-report the phase you're in as you move through this bead (bw-ajwn.2,
+docs/design/progress.md): a bead comment the progress timeline reads, display only, never
+verification evidence. Reporting never blocks you -- a failed call warns and exits 0, so run it
+and keep going.
+
+```
+node .claude/kit/scripts/bw-phase.js <id> scope          # reading the bead, forming the plan
+node .claude/kit/scripts/bw-phase.js <id> read-source    # checking its premises against the code
+node .claude/kit/scripts/bw-phase.js <id> seams          # placing the change's integration points
+node .claude/kit/scripts/bw-phase.js <id> interfaces     # settling signatures/types before tests
+node .claude/kit/scripts/bw-phase.js <id> red --ac N --behavior M [--name "..."]    # a failing test
+node .claude/kit/scripts/bw-phase.js <id> green --ac N --behavior M [--name "..."]  # it now passes
+node .claude/kit/scripts/bw-phase.js <id> refactor       # cleaning up after green
+node .claude/kit/scripts/bw-phase.js <id> rebase         # rebasing onto a moved main before closing
+node .claude/kit/scripts/bw-phase.js <id> handoff        # writing the close reason or handoff
+```
+
+`red`/`green` number each criterion's behaviors the same way `ac_evidence`'s `criterion` does:
+the first failing-then-passing test under acceptance criterion N is behavior 1, the next is
+behavior 2. `rebase` and `handoff` can recur.
+
 ## How to start
 
-1. **Read the bead above as claims, not as facts.** Its description and
+1. **Read the bead above as claims, not as facts.** Report `scope` as you start reading it below,
+   then `read-source` once you start checking its premises against the code (see "Report your
+   phase" above). Its description and
    acceptance criteria were written by an earlier session that may have been
    wrong. Before writing any code, check each premise it rests on and cite
    `path:line` for what you find.
@@ -153,6 +178,10 @@ Do not reimplement it by hand.
 
 - The completion test in CLAUDE.md: could a fresh agent reconstruct everything
   important from git, beads, tests and docs alone?
+- If the integration branch moved underneath this bead and you rebase onto it, report
+  `node .claude/kit/scripts/bw-phase.js <id> rebase` (see "Report your phase" above); then
+  report `node .claude/kit/scripts/bw-phase.js <id> handoff` as you write the close reason or
+  handoff JSON below.
 - **End the bead the way the "Ending for this repo" line printed above says.**
   - *Merge* (the default): merge the bead's branch into the integration
     branch (`master`, else `main`) first with
