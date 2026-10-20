@@ -864,6 +864,17 @@ New bead elements in the not-yet-built views adopt the same attribute (`beadCont
 
 **Why this took two misdiagnoses to land (bw-jxcp).** The menus first simply never showed: a `when` clause of `webview =~ /^beadweaver\./` matched nothing, because for a `WebviewPanel` VS Code actually sets a context key of `mainThreadWebview-<viewType>`, not the bare view type (bw-vpwn's fix). That fix still matched nothing -- there is no `webview` context key for these menus at all; the real key is `webviewId`, found only by reading VS Code's own bundle (`workbench.desktop.main.js`) (bw-wnss's correction). An undocumented platform quirk, costly to rediscover -- see [decision](../decisions/archive/product.md#right-click-menus-on-beads-in-webviews-native-webviewcontext-no-messages-2026-10-06-bw-jxcp) for both corrections in full.
 
+**One catalogue, both surfaces (bw-eazq.1).** `ACTION_CATALOGUE` in `src/views/actionCatalogue.ts` lists every
+bead (and epic-row) action once -- its command, whether it takes the bead id, and which of `sidebar`/`panel`
+reach it today -- and replaces the Dispatch panel's former local `COMMAND` table: the inspector's buttons now
+look up their command there, by the same `kind` `VERB_TABLE` uses. `PARITY_ALLOW_LIST` names the entries missing
+a surface, each with a reason: a "gap: `<bead id>`" for one a later bead closes (bw-eazq's own gap list), or a
+different reason for one that stays one-surface on purpose (Peek and Spotlight are graph-canvas features; Set
+Epic Priority and Focus Epic already have a panel equivalent through a different mechanism).
+`actionCatalogue.test.ts` reads package.json's `webview/context` and `view/item/context` menus and fails,
+naming the command, when one is reachable from only one surface and not on the allow-list (bw-eazq, "Two
+complete surfaces").
+
 Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics tree; the id beside the title in the
 Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu, now including
 **Sling Epic** on the epic list, epic map and graph lane header rows and the bead panel header for an epic (bw-acng;

@@ -1,0 +1,141 @@
+import type { ActionKind } from './dispatchPanelModel';
+
+/** A surface a bead action can be reached from, alone, with no hand-off to the other (bw-eazq's rule). */
+export type Surface = 'sidebar' | 'panel';
+
+export interface ActionCatalogueEntry {
+  /** Stable identifier: the inspector's own `ActionKind` for a verb it also renders a button for, else the bare command name. */
+  kind: string;
+  /** The `beadweaver.*` command that performs it. */
+  command: string;
+  /** Does the command take the bead (or epic) id as its argument? */
+  withId: boolean;
+  /** Which surfaces reach it today, by any mechanism (a menu entry, an inspector button, a tree inline icon). */
+  surfaces: readonly Surface[];
+  /** The dispatch states (or tree item kinds) it applies to; absent: offered regardless of state. Documentation only — not re-derived from package.json's own `when` clauses, which the parity test below reads independently. */
+  states?: readonly string[];
+}
+
+/**
+ * One table of every bead (and epic-row) action, replacing `dispatchPanel.ts`'s former `COMMAND` table
+ * (bw-eazq.1): both surfaces are checked against it. `dispatchPanel.ts`'s inspector buttons look up their
+ * command here by `kind`; `actionCatalogue.test.ts`'s parity test reads package.json's `webview/context` and
+ * `view/item/context` menus and checks every command they offer is an entry here, and that an entry missing
+ * either surface is on `PARITY_ALLOW_LIST` with a reason (bw-eazq, "Two complete surfaces").
+ */
+export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
+  // The shared lifecycle verbs (VERB_TABLE in beadContext.ts): already reachable from both surfaces, each via
+  // its own mechanism -- the webview/context and view/item/context menus for most, the inspector's own button
+  // for verifyNow (not in webview/context: bw-eekp put it only in the tree menu and the inspector).
+  { kind: 'sling', command: 'beadweaver.launchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['ready'] },
+  { kind: 'attach', command: 'beadweaver.takeOverBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['needs-input', 'failed', 'awaiting-merge', 'yours', 'in-session'] },
+  { kind: 'stop', command: 'beadweaver.stopBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session'] },
+  { kind: 'relaunch', command: 'beadweaver.relaunchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost'] },
+  { kind: 'verifyNow', command: 'beadweaver.verifyNowBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost', 'retrying'] },
+  { kind: 'handBackToSystem', command: 'beadweaver.handBackToSystemBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['yours'] },
+  { kind: 'setAside', command: 'beadweaver.setAsideBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'retrying'] },
+  { kind: 'answer', command: 'beadweaver.answerQuestion', withId: true, surfaces: ['sidebar', 'panel'], states: ['needs-input', 'failed'] },
+  { kind: 'sendBack', command: 'beadweaver.sendBackBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
+  { kind: 'merge', command: 'beadweaver.mergeBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
+  { kind: 'mergeReview', command: 'beadweaver.mergeReviewBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
+  { kind: 'viewDecision', command: 'beadweaver.viewDecisionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed'] },
+  { kind: 'connect', command: 'beadweaver.connectBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
+  { kind: 'viewOutput', command: 'beadweaver.viewOutputBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying'] },
+  { kind: 'openDiff', command: 'beadweaver.diffBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
+  { kind: 'openDetails', command: 'beadweaver.openBead', withId: true, surfaces: ['sidebar', 'panel'] },
+  // Approve in Drafts (the inspector's draft button): opens the Drafts view, also reached from the sidebar's
+  // own Views tree / view/title group (not a per-row menu, so outside this parity test's two menus).
+  { kind: 'openDrafts', command: 'beadweaver.openDrafts', withId: false, surfaces: ['sidebar', 'panel'] },
+
+  // webview/context extras already offered on a tree row too (view/item/context), not state-gated.
+  { kind: 'copyBeadId', command: 'beadweaver.copyBeadId', withId: true, surfaces: ['sidebar', 'panel'] },
+  { kind: 'editBead', command: 'beadweaver.editBead', withId: true, surfaces: ['sidebar', 'panel'] },
+  { kind: 'slingEpic', command: 'beadweaver.slingEpic', withId: true, surfaces: ['sidebar', 'panel'] },
+
+  // Panel-only today (epic's gap list): approveDraft and copySessionId get a sidebar equivalent in bw-eazq.5;
+  // the three graph-canvas actions (Peek, Spotlight epic/state) have no sidebar tree to act on -- see
+  // PARITY_ALLOW_LIST.
+  { kind: 'approveDraft', command: 'beadweaver.approveDraft', withId: true, surfaces: ['panel'], states: ['draft'] },
+  { kind: 'copySessionId', command: 'beadweaver.copySessionId', withId: true, surfaces: ['panel'] },
+  { kind: 'peekBead', command: 'beadweaver.peekBead', withId: true, surfaces: ['panel'] },
+  { kind: 'spotlightEpic', command: 'beadweaver.spotlightEpic', withId: true, surfaces: ['panel'] },
+  { kind: 'spotlightState', command: 'beadweaver.spotlightState', withId: true, surfaces: ['panel'] },
+
+  // Sidebar-only today (epic's gap list): the asks, label conflict, merge confirmations and logs get a panel
+  // equivalent in bw-eazq.2; create/close/undefer/add-child/delete get one in bw-eazq.3. setEpicPriority and
+  // focusEpic already have a panel equivalent through a different mechanism (drag reorder, the epic arrow),
+  // not this command -- see PARITY_ALLOW_LIST.
+  { kind: 'answerAsk', command: 'beadweaver.answerAsk', withId: true, surfaces: ['sidebar'], states: ['asking'] },
+  { kind: 'denyAsk', command: 'beadweaver.denyAsk', withId: true, surfaces: ['sidebar'], states: ['asking'] },
+  { kind: 'resolveLabelConflict', command: 'beadweaver.resolveLabelConflict', withId: true, surfaces: ['sidebar'], states: ['label-conflict'] },
+  { kind: 'confirmMergedUnverified', command: 'beadweaver.confirmMergedUnverifiedBead', withId: true, surfaces: ['sidebar'], states: ['merged-unverified'] },
+  { kind: 'confirmAlreadyMerged', command: 'beadweaver.confirmAlreadyMergedBead', withId: true, surfaces: ['sidebar'], states: ['failed', 'blocked', 'yours'] },
+  { kind: 'viewSessionLog', command: 'beadweaver.viewSessionLog', withId: true, surfaces: ['sidebar'], states: ['failed', 'blocked'] },
+  { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar'], states: ['failed', 'blocked'] },
+  { kind: 'closeIssue', command: 'beadweaver.closeIssue', withId: true, surfaces: ['sidebar'] },
+  { kind: 'undeferIssue', command: 'beadweaver.undeferIssue', withId: true, surfaces: ['sidebar'], states: ['deferred'] },
+  { kind: 'newChildBead', command: 'beadweaver.newChildBead', withId: true, surfaces: ['sidebar'] },
+  { kind: 'deleteIssue', command: 'beadweaver.deleteIssue', withId: true, surfaces: ['sidebar'] },
+  { kind: 'setEpicPriority', command: 'beadweaver.setEpicPriority', withId: true, surfaces: ['sidebar'] },
+  { kind: 'focusEpic', command: 'beadweaver.focusEpic', withId: true, surfaces: ['sidebar'] },
+
+  // Sidebar-only `view/title` toolbar actions, not a bead row's own menu so outside the webview/context and
+  // view/item/context parity check itself, but still gaps per the epic's own gap list -- bw-eazq.3 adds a
+  // panel equivalent and removes these two allow-list entries.
+  { kind: 'createIssue', command: 'beadweaver.createIssue', withId: false, surfaces: ['sidebar'] },
+  { kind: 'toggleRankingMode', command: 'beadweaver.toggleRankingMode', withId: false, surfaces: ['sidebar'] },
+];
+
+/** An allow-list entry: a catalogue action missing a surface, and why the parity test lets that stand. */
+export interface ParityAllowance {
+  command: string;
+  reason: string;
+}
+
+/**
+ * Today's parity gaps (the bw-eazq epic's gap list), so `actionCatalogue.test.ts` is green now. A gap a later
+ * bead closes carries that bead's id (`"gap: <bead id>"`, checked by the test); one with no fixing bead carries
+ * the reason it is not really a gap -- a different mechanism already gives the other surface the same
+ * capability, or the action is intrinsic to the panel's graph canvas and the sidebar has nothing to apply it to.
+ */
+export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
+  { command: 'beadweaver.approveDraft', reason: 'gap: bw-eazq.5' },
+  { command: 'beadweaver.copySessionId', reason: 'gap: bw-eazq.5' },
+  { command: 'beadweaver.peekBead', reason: 'panel-only: shows a card on the Dispatch graph canvas; the sidebar has no graph to peek on' },
+  { command: 'beadweaver.spotlightEpic', reason: 'panel-only: dims the Dispatch graph to one epic; the sidebar tree already groups rows by epic' },
+  { command: 'beadweaver.spotlightState', reason: 'panel-only: dims the Dispatch graph to one state; the sidebar tree already groups rows by state' },
+  { command: 'beadweaver.answerAsk', reason: 'gap: bw-eazq.2' },
+  { command: 'beadweaver.denyAsk', reason: 'gap: bw-eazq.2' },
+  { command: 'beadweaver.resolveLabelConflict', reason: 'gap: bw-eazq.2' },
+  { command: 'beadweaver.confirmMergedUnverifiedBead', reason: 'gap: bw-eazq.2' },
+  { command: 'beadweaver.confirmAlreadyMergedBead', reason: 'gap: bw-eazq.2' },
+  { command: 'beadweaver.viewSessionLog', reason: 'gap: bw-eazq.2' },
+  { command: 'beadweaver.viewVerifyLog', reason: 'gap: bw-eazq.2' },
+  { command: 'beadweaver.closeIssue', reason: 'gap: bw-eazq.3' },
+  { command: 'beadweaver.undeferIssue', reason: 'gap: bw-eazq.3' },
+  { command: 'beadweaver.newChildBead', reason: 'gap: bw-eazq.3' },
+  { command: 'beadweaver.deleteIssue', reason: 'gap: bw-eazq.3' },
+  { command: 'beadweaver.setEpicPriority', reason: 'equivalent capability reachable in the panel via drag reorder (bw-reme.6), not this command' },
+  { command: 'beadweaver.focusEpic', reason: 'equivalent capability reachable in the panel via the epic arrow / Spotlight epic, not this command' },
+  { command: 'beadweaver.createIssue', reason: 'gap: bw-eazq.3' },
+  { command: 'beadweaver.toggleRankingMode', reason: 'gap: bw-eazq.3' },
+];
+
+/** The catalogue entry for a command, or undefined if none is cataloged. */
+export function catalogueEntryFor(command: string): ActionCatalogueEntry | undefined {
+  return ACTION_CATALOGUE.find((e) => e.command === command);
+}
+
+/**
+ * `dispatchPanel.ts`'s `act()` reads a shared verb's command from here by its inspector `kind`, replacing the
+ * module's former local `COMMAND` table (bw-eazq.1). Throws for a kind with no catalogue entry: every
+ * `ActionKind` the inspector can produce (`dispatchPanelModel.ts`) other than `select`, which the caller
+ * handles itself, has one.
+ */
+export function panelCommandFor(kind: Exclude<ActionKind, 'select'>): { command: string; withId: boolean } {
+  const entry = ACTION_CATALOGUE.find((e) => e.kind === kind);
+  if (!entry) {
+    throw new Error(`actionCatalogue: no entry for inspector action kind "${kind}"`);
+  }
+  return { command: entry.command, withId: entry.withId };
+}

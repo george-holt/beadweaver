@@ -625,6 +625,24 @@ Beads should track; `gate-label`/`label-conflict` beads are found to need their 
 home rather than a badge on their base state; users report the Needs You first-move grouping
 obscures root cause too often to be useful.
 
+## Two complete surfaces: the sidebar alone and the Dispatch panel alone each do everything (2026-10-19, bw-eazq)
+
+*Flagged for human review.*
+
+**Rule.** Every user capability is reachable from the sidebar alone and from the Dispatch panel
+alone; opening a focused editor tab (bead details, decision screen, Ask form, Drafts) is the only
+allowed hand-off.
+**Why.** User direction 2026-10-19: customers work either sidebar-only or panel-only and must
+never be forced to switch mid-task. Duplication between the two surfaces is deliberate.
+**Rejected.** One primary surface with the other as a summary; identical rendering in both (trees
+and a canvas each do different things well).
+**Kind.** outside constraint
+**Applies to.** package.json menus, src/views/actionCatalogue.ts, src/views/dispatchPanel.ts,
+src/views/dispatchTrees.ts. Enforced by the parity test (actionCatalogue.test.ts); this entry
+records why parity matters, which the test's allow-list cannot.
+**Revisit if.** One surface turns out unused, or a capability cannot be expressed natively in one
+of them.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

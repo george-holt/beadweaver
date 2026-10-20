@@ -2,10 +2,11 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
-import { ActionKind, DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
+import { DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
 import { flattenCauses } from './rootCause';
+import { panelCommandFor } from './actionCatalogue';
 
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
 
@@ -23,27 +24,6 @@ export interface DispatchPanelDeps {
   /** Pending sling (bw-xuhh): the command layer's own phase/outcome events, relayed to the page as `slingProgress`/`slingDone`. Optional so a fixture exercising none of this need not implement it. */
   slingProgress?: SlingProgressBroadcaster;
 }
-
-/** Each action's command. Sling, attach, relaunch, hand back to system and set aside take the bead id; the rest open an existing surface. */
-const COMMAND: Record<Exclude<ActionKind, 'select'>, { command: string; withId: boolean }> = {
-  sling: { command: 'beadweaver.launchBead', withId: true },
-  attach: { command: 'beadweaver.takeOverBead', withId: true },
-  stop: { command: 'beadweaver.stopBead', withId: true },
-  relaunch: { command: 'beadweaver.relaunchBead', withId: true },
-  verifyNow: { command: 'beadweaver.verifyNowBead', withId: true },
-  handBackToSystem: { command: 'beadweaver.handBackToSystemBead', withId: true },
-  setAside: { command: 'beadweaver.setAsideBead', withId: true },
-  answer: { command: 'beadweaver.answerQuestion', withId: true },
-  sendBack: { command: 'beadweaver.sendBackBead', withId: true },
-  merge: { command: 'beadweaver.mergeBead', withId: true },
-  mergeReview: { command: 'beadweaver.mergeReviewBead', withId: true },
-  viewDecision: { command: 'beadweaver.viewDecisionBead', withId: true },
-  connect: { command: 'beadweaver.connectBead', withId: true },
-  viewOutput: { command: 'beadweaver.viewOutputBead', withId: true },
-  openDiff: { command: 'beadweaver.diffBead', withId: true },
-  openDetails: { command: 'beadweaver.openBead', withId: true },
-  openDrafts: { command: 'beadweaver.openDrafts', withId: false },
-};
 
 /** The Dispatch cockpit in an editor tab. One per window; showing again focuses it. */
 export class DispatchPanel {
@@ -202,7 +182,7 @@ export class DispatchPanel {
         await this.deps.execute('beadweaver.launchBead', { id: m.id, beadState: 'ready' });
       }
     } else if (m.type === 'openDetails') {
-      await this.deps.execute(COMMAND.openDetails.command, m.id);
+      await this.deps.execute(panelCommandFor('openDetails').command, m.id);
     } else if (m.type === 'action' && typeof m.kind === 'string') {
       await this.act(view, m.id, m.kind);
     } else if (m.type === 'traceVerb') {
@@ -262,7 +242,7 @@ export class DispatchPanel {
       }
       return;
     }
-    const { command, withId } = COMMAND[action.kind];
+    const { command, withId } = panelCommandFor(action.kind);
     await (withId ? this.deps.execute(command, id) : this.deps.execute(command));
   }
 }
