@@ -208,6 +208,26 @@
         "icon": "$(list-ordered)"
       },
       {
+        "command": "beadweaver.filterIssuesByStatus",
+        "title": "Beadweaver: Filter Issues by Status…",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "beadweaver.filterIssuesByType",
+        "title": "Beadweaver: Filter Issues by Type…",
+        "icon": "$(symbol-class)"
+      },
+      {
+        "command": "beadweaver.filterIssuesByText",
+        "title": "Beadweaver: Filter Issues by Text…",
+        "icon": "$(search)"
+      },
+      {
+        "command": "beadweaver.clearIssueFilters",
+        "title": "Beadweaver: Clear Issue Filters",
+        "icon": "$(clear-all)"
+      },
+      {
         "command": "beadweaver.answerQuestion",
         "title": "Beadweaver: Input Needed…",
         "icon": "$(comment-discussion)"
@@ -685,6 +705,26 @@
           "command": "beadweaver.refreshIssues",
           "when": "view == beadweaver.epics",
           "group": "navigation@5"
+        },
+        {
+          "command": "beadweaver.filterIssuesByStatus",
+          "when": "view == beadweaver.epics",
+          "group": "navigation@6"
+        },
+        {
+          "command": "beadweaver.filterIssuesByType",
+          "when": "view == beadweaver.epics",
+          "group": "navigation@7"
+        },
+        {
+          "command": "beadweaver.filterIssuesByText",
+          "when": "view == beadweaver.epics",
+          "group": "navigation@8"
+        },
+        {
+          "command": "beadweaver.clearIssueFilters",
+          "when": "view == beadweaver.epics && beadweaver.allIssues.filtered",
+          "group": "navigation@9"
         },
         {
           "command": "beadweaver.openDispatch",

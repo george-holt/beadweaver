@@ -3,7 +3,8 @@ import * as vscode from 'vscode';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { PendingActions } from '../../../dispatch/pendingActions';
 import { DispatchStore } from '../../../dispatch/store';
-import { ActiveBeadsTreeProvider, activeBeadsTree, epicsTree } from '../../../views/dispatchTrees';
+import { ActiveBeadsTreeProvider, activeBeadsTree, applyIssueFilter, epicsTree, ISSUE_FILTER_KEY } from '../../../views/dispatchTrees';
+import { DEFAULT_ISSUE_FILTER, IssueFilter } from '../../../views/dispatchTreeModel';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { bead, blocks, LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -72,6 +73,80 @@ suite('All Issues tree: a "No epic" node for standalone beads (bw-nzzt.3 AC2)', 
       .map((n) => (n as { id: string }).id);
     for (const id of standalone.map((i) => i.id)) {
       assert.ok(!seenElsewhere.includes(id), `${id} must not also appear under an epic band`);
+    }
+  });
+});
+
+suite('All Issues tree: filters (bw-nzzt.4)', () => {
+  /** A `vscode.Memento` stand-in: values round-trip through JSON, as workspaceState stores them. */
+  function fakeMemento() {
+    const data = new Map<string, string>();
+    return {
+      data,
+      get: (key: string) => (data.has(key) ? JSON.parse(data.get(key)!) : undefined),
+      update: async (key: string, value: unknown) => void data.set(key, JSON.stringify(value)),
+    };
+  }
+  const ids = (tree: ReturnType<typeof epicsTree>): string[] =>
+    tree.getChildren().flatMap((top) => ('epics' in top ? top.epics.flatMap((e) => tree.getChildren(e)) : 'kind' in top && top.kind === 'noEpic' ? top.children : [])).map((n) => (n as { id: string }).id);
+
+  test('AC4: the filter survives a reload, stored per workspace', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const memento = fakeMemento();
+    const before = epicsTree(store, undefined, memento);
+    assert.deepStrictEqual(before.filter, DEFAULT_ISSUE_FILTER, 'nothing stored yet: the default');
+    const filter: IssueFilter = { statuses: ['open', 'closed'], types: ['task'], text: 'bw-' };
+    await before.setFilter(filter);
+    assert.deepStrictEqual(memento.get(ISSUE_FILTER_KEY), filter, 'stored under the workspace key');
+    before.dispose();
+
+    const after = epicsTree(store, undefined, memento);
+    assert.deepStrictEqual(after.filter, filter, 'a new tree (a reload) reads it back');
+    assert.ok(ids(after).includes('bw-done'), 'the restored filter applies: closed bw-done shows');
+  });
+
+  test('AC2: closed beads are hidden by default and shown under their epic once closed is selected', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = epicsTree(store, undefined, fakeMemento());
+    assert.ok(!ids(tree).includes('bw-done'));
+    await tree.setFilter({ ...DEFAULT_ISSUE_FILTER, statuses: ['closed'] });
+    const [band] = tree.getChildren().filter((n) => 'epics' in n && n.epics.some((e) => e.id === 'bw-e1'));
+    const e1 = tree.getChildren(band).find((e) => (e as { id: string }).id === 'bw-e1')!;
+    assert.deepStrictEqual(tree.getChildren(e1).map((n) => (n as { id: string }).id), ['bw-done']);
+  });
+
+  test('a filter that matches nothing says so, and setFilter redraws the tree', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = epicsTree(store, undefined, fakeMemento());
+    let fired = 0;
+    tree.onDidChangeTreeData(() => fired++);
+    await tree.setFilter({ ...DEFAULT_ISSUE_FILTER, text: 'no-such-bead-anywhere' });
+    assert.ok(fired > 0);
+    assert.deepStrictEqual(tree.getChildren(), [{ message: 'No issues match the filters.' }]);
+  });
+
+  test('AC3: the view description follows the filter, and clearing it (Clear Filters) removes the description', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const memento = fakeMemento();
+    const tree = epicsTree(store, undefined, memento);
+    const view: { description?: string } = {};
+    await applyIssueFilter(tree, view, { ...DEFAULT_ISSUE_FILTER, types: ['bug'] });
+    assert.strictEqual(view.description, 'Type: bug');
+    await applyIssueFilter(tree, view, DEFAULT_ISSUE_FILTER);
+    assert.deepStrictEqual(tree.filter, DEFAULT_ISSUE_FILTER);
+    assert.strictEqual(view.description, undefined);
+    assert.deepStrictEqual(memento.get(ISSUE_FILTER_KEY), DEFAULT_ISSUE_FILTER);
+  });
+
+  test('AC3: the extension registers Clear Filters and the three filter commands', async () => {
+    await vscode.extensions.getExtension('george-holt.beadweaver')!.activate();
+    const commands = await vscode.commands.getCommands(true);
+    for (const id of ['beadweaver.filterIssuesByStatus', 'beadweaver.filterIssuesByType', 'beadweaver.filterIssuesByText', 'beadweaver.clearIssueFilters']) {
+      assert.ok(commands.includes(id), id);
     }
   });
 });

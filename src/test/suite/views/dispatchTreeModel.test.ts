@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
 import { PendingActionEntry } from '../../../dispatch/pendingActions';
-import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, dependencyNodes, epicBeadNodes, epicBands, landedNode, noEpicBeadNodes, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
+import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState } from '../../../views/dispatchTreeModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -476,6 +476,138 @@ suite('noEpicBeadNodes (bw-nzzt.3 AC2): every open non-epic bead with no parent 
     const issues = syntheticIssues().filter((i) => !['bw-def', 'bw-n1', 'bw-c1', 'bw-c2'].includes(i.id));
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     assert.deepStrictEqual(noEpicBeadNodes(m), []);
+  });
+});
+
+suite('All Issues filters (bw-nzzt.4 AC1): matchesIssueFilter over status, type and text', () => {
+  const ALL: IssueFilter = { statuses: [...ISSUE_STATUSES], types: [], text: '' };
+  const login: FilterableIssue = { id: 'bw-abcd', title: 'Fix the Login page', issueType: 'bug', status: 'open' };
+
+  test('status: a bead passes only when its status is in the set', () => {
+    assert.ok(matchesIssueFilter({ ...ALL, statuses: ['open'] }, login));
+    assert.ok(!matchesIssueFilter({ ...ALL, statuses: ['closed', 'deferred'] }, login));
+    assert.ok(!matchesIssueFilter({ ...ALL, statuses: [] }, login), 'an empty status set shows no bead');
+  });
+
+  test('type: a bead passes only when its type is in the set; an empty set is every type', () => {
+    assert.ok(matchesIssueFilter({ ...ALL, types: ['bug', 'task'] }, login));
+    assert.ok(!matchesIssueFilter({ ...ALL, types: ['feature'] }, login));
+    assert.ok(matchesIssueFilter({ ...ALL, types: [] }, login));
+  });
+
+  test('text: case-insensitive, trimmed, on id or title; empty matches anything', () => {
+    assert.ok(matchesIssueFilter({ ...ALL, text: 'login' }, login), 'title, lower case');
+    assert.ok(matchesIssueFilter({ ...ALL, text: '  LOGIN ' }, login), 'title, upper case, padded');
+    assert.ok(matchesIssueFilter({ ...ALL, text: 'BW-AB' }, login), 'id');
+    assert.ok(!matchesIssueFilter({ ...ALL, text: 'logout' }, login));
+    assert.ok(matchesIssueFilter({ ...ALL, text: '   ' }, login));
+  });
+
+  test('combinations: every filter must pass', () => {
+    assert.ok(matchesIssueFilter({ statuses: ['open'], types: ['bug'], text: 'login' }, login), 'all three pass');
+    assert.ok(!matchesIssueFilter({ statuses: ['closed'], types: ['bug'], text: 'login' }, login), 'status fails');
+    assert.ok(!matchesIssueFilter({ statuses: ['open'], types: ['task'], text: 'login' }, login), 'type fails');
+    assert.ok(!matchesIssueFilter({ statuses: ['open'], types: ['bug'], text: 'zzz' }, login), 'text fails');
+    assert.ok(!matchesIssueFilter({ statuses: ['open'], types: ['task'], text: 'zzz' }, login), 'type and text fail');
+    assert.ok(!matchesIssueFilter({ statuses: ['deferred'], types: ['task'], text: '' }, login), 'status and type fail');
+  });
+
+  test('an epic (no status) matches on type and text alone', () => {
+    const epic: FilterableIssue = { id: 'bw-e1', title: 'Alpha', issueType: 'epic' };
+    assert.ok(matchesIssueFilter({ ...ALL, statuses: [] }, epic));
+    assert.ok(!matchesIssueFilter({ ...ALL, types: ['bug'] }, epic));
+  });
+
+  test('statusOfState: held states read as in progress, waiting as blocked, cleanup pending as closed', () => {
+    assert.strictEqual(statusOfState('ready'), 'open');
+    assert.strictEqual(statusOfState('gated'), 'open');
+    assert.strictEqual(statusOfState('draft'), 'open');
+    assert.strictEqual(statusOfState('waiting'), 'blocked');
+    assert.strictEqual(statusOfState('deferred'), 'deferred');
+    assert.strictEqual(statusOfState('in-session'), 'in_progress');
+    assert.strictEqual(statusOfState('awaiting-merge'), 'in_progress');
+    assert.strictEqual(statusOfState('cleanup-pending'), 'closed');
+  });
+
+  test('the tree builders apply it: a type filter narrows an epic\'s beads, the No epic node and the bands', () => {
+    const m = model();
+    const spikes: IssueFilter = { ...DEFAULT_ISSUE_FILTER, types: ['spike'] };
+    assert.deepStrictEqual(epicBeadNodes(m, 'bw-e2', undefined, spikes).map((n) => n.id), ['bw-spk']);
+    assert.deepStrictEqual(noEpicBeadNodes(m, undefined, spikes), []);
+    assert.deepStrictEqual(epicBands(m, spikes).flatMap((b) => b.epics.map((e) => e.id)), ['bw-e2'], 'bw-e1 has no spike, so it goes');
+    assert.deepStrictEqual(epicBands(m, { ...DEFAULT_ISSUE_FILTER, text: 'alpha' }).flatMap((b) => b.epics.map((e) => e.id)), ['bw-e1'], 'an epic matching the text itself stays');
+  });
+});
+
+suite('All Issues filters (bw-nzzt.4 AC2): closed beads hidden by default, shown under their epic or No epic', () => {
+  const withClosed: IssueFilter = { ...DEFAULT_ISSUE_FILTER, statuses: [...ISSUE_STATUSES] };
+
+  test('by default, a closed bead appears nowhere', () => {
+    const m = model();
+    assert.ok(m.closedItems.some((c) => c.id === 'bw-done'), 'the fixture has bw-done, closed, under bw-e1');
+    assert.ok(!epicBeadNodes(m, 'bw-e1').some((n) => n.id === 'bw-done'));
+    assert.ok(!noEpicBeadNodes(m).some((n) => n.id === 'bw-done'));
+    assert.ok(!DEFAULT_ISSUE_FILTER.statuses.includes('closed'));
+  });
+
+  test('with closed selected, a closed bead appears under its open epic, after the open ones, as a closed row', () => {
+    const m = model();
+    const nodes = epicBeadNodes(m, 'bw-e1', undefined, withClosed);
+    const done = nodes.find((n) => n.id === 'bw-done')!;
+    assert.ok(done, 'bw-done is listed under bw-e1');
+    assert.strictEqual(nodes[nodes.length - 1].id, 'bw-done');
+    assert.strictEqual(done.description, 'Closed');
+    assert.strictEqual(done.contextValue, 'bead.closed');
+    assert.ok(!noEpicBeadNodes(m, undefined, withClosed).some((n) => n.id === 'bw-done'));
+  });
+
+  test('a closed bead with no epic, or whose epic is closed too, appears under No epic', () => {
+    const issues = [
+      ...syntheticIssues(),
+      bead('bw-cs', { status: 'closed', title: 'standalone, closed' }),
+      bead('bw-ce', { issueType: 'epic', status: 'closed' }),
+      bead('bw-cc', { status: 'closed', parent: 'bw-ce' }),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const ids = noEpicBeadNodes(m, undefined, withClosed).map((n) => n.id);
+    assert.ok(ids.includes('bw-cs') && ids.includes('bw-cc'), ids.join(','));
+    assert.ok(!noEpicBeadNodes(m).some((n) => n.id === 'bw-cs' || n.id === 'bw-cc'), 'hidden by default');
+  });
+
+  test('closed only: open beads go, closed ones stay', () => {
+    const m = model();
+    assert.deepStrictEqual(epicBeadNodes(m, 'bw-e1', undefined, { ...DEFAULT_ISSUE_FILTER, statuses: ['closed'] }).map((n) => n.id), ['bw-done']);
+  });
+
+  test('a cleanup-pending bead (closed, still in model.items) is listed once, not twice', () => {
+    const issues = [...syntheticIssues(), bead('bw-cln', { status: 'closed', labels: ['dispatch-cleanup-pending'], parent: 'bw-e1' })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.ok(m.items.some((i) => i.id === 'bw-cln' && i.state === 'cleanup-pending'), 'the fixture bead is cleanup-pending');
+    assert.ok(!epicBeadNodes(m, 'bw-e1').some((n) => n.id === 'bw-cln'), 'closed, so hidden by default');
+    assert.strictEqual(epicBeadNodes(m, 'bw-e1', undefined, withClosed).filter((n) => n.id === 'bw-cln').length, 1);
+  });
+});
+
+suite('All Issues filters (bw-nzzt.4 AC3): the view description builder', () => {
+  test('no active filter, no description', () => {
+    assert.strictEqual(issueFilterDescription(DEFAULT_ISSUE_FILTER), undefined);
+    assert.ok(!isIssueFilterActive(DEFAULT_ISSUE_FILTER));
+    assert.ok(!isIssueFilterActive({ ...DEFAULT_ISSUE_FILTER, statuses: [...DEFAULT_ISSUE_FILTER.statuses].reverse(), text: '  ' }), 'order and blank text do not count');
+  });
+
+  test('each active filter is named, in status, type, text order', () => {
+    assert.strictEqual(issueFilterDescription({ ...DEFAULT_ISSUE_FILTER, statuses: ['closed', 'open'] }), 'Status: Open, Closed');
+    assert.strictEqual(issueFilterDescription({ ...DEFAULT_ISSUE_FILTER, types: ['bug', 'task'] }), 'Type: bug, task');
+    assert.strictEqual(issueFilterDescription({ ...DEFAULT_ISSUE_FILTER, text: ' login ' }), '"login"');
+    assert.strictEqual(issueFilterDescription({ statuses: [...ISSUE_STATUSES], types: ['bug'], text: 'login' }), 'Status: Open, In progress, Blocked, Deferred, Closed · Type: bug · "login"');
+    assert.strictEqual(issueFilterDescription({ ...DEFAULT_ISSUE_FILTER, statuses: [] }), 'Status: none');
+  });
+
+  test('parseIssueFilter: a stored filter reads back; anything malformed falls back to the default', () => {
+    const f: IssueFilter = { statuses: ['closed'], types: ['bug'], text: 'x' };
+    assert.deepStrictEqual(parseIssueFilter(JSON.parse(JSON.stringify(f))), f);
+    assert.deepStrictEqual(parseIssueFilter(undefined), DEFAULT_ISSUE_FILTER);
+    assert.deepStrictEqual(parseIssueFilter({ statuses: ['open', 'bogus', 3], types: 'bug', text: 7 }), { statuses: ['open'], types: [], text: '' });
   });
 });
 

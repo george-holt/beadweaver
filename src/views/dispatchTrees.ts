@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ACTIVE_BEADS_NODE_LABEL, ACTIVE_BEADS_NODE_ORDER, ActiveBeadsNode, activeBeadsGroupsOf } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, EpicBand, EpicNode, epicBands, epicBeadNodes, LandedNode, landedNode, noEpicBeadNodes, PendingView } from './dispatchTreeModel';
+import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, landedNode, noEpicBeadNodes, parseIssueFilter, PendingView } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode } from './needsYouModel';
@@ -37,14 +37,30 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
   private readonly subscription: { dispose(): void };
   /** Handed to the tree last time, so `Focus Epic…` can reveal the object the tree holds. */
   private bands: EpicBand[] = [];
+  private currentFilter: IssueFilter;
 
   constructor(
     private readonly store: DispatchStore,
     private readonly pending?: PendingSource,
+    /** Where the filter is kept across a reload (bw-nzzt.4): the extension passes `context.workspaceState`. */
+    private readonly filterState?: FilterMemento,
   ) {
+    this.currentFilter = parseIssueFilter(filterState?.get(ISSUE_FILTER_KEY));
     const sub = store.onDidChange(() => this.changed.fire());
     const unsubscribe = pending?.onDidChange(() => this.changed.fire());
     this.subscription = { dispose: () => (sub.dispose(), unsubscribe?.dispose()) };
+  }
+
+  /** The status/type/text filter the tree is showing (bw-nzzt.4). */
+  get filter(): IssueFilter {
+    return this.currentFilter;
+  }
+
+  /** Replaces the filter, stores it per workspace and redraws the tree. */
+  async setFilter(filter: IssueFilter): Promise<void> {
+    this.currentFilter = filter;
+    this.changed.fire();
+    await this.filterState?.update(ISSUE_FILTER_KEY, filter);
   }
 
   getTreeItem(node: EpicsTreeNode): vscode.TreeItem {
@@ -102,11 +118,11 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       return node ? [] : [{ message: error ? messageFor(error) : 'Reading beads…' }];
     }
     if (!node) {
-      const bands = epicBands(model);
+      const bands = epicBands(model, this.currentFilter);
       this.bands = bands;
-      const noEpic = noEpicBeadNodes(model, this.pending);
+      const noEpic = noEpicBeadNodes(model, this.pending, this.currentFilter);
       const top: EpicsTreeNode[] = noEpic.length > 0 ? [...bands, { kind: 'noEpic', id: 'noEpic', label: 'No epic', children: noEpic }] : bands;
-      return top.length > 0 ? top : [{ message: 'No open epics.' }];
+      return top.length > 0 ? top : [{ message: isIssueFilterActive(this.currentFilter) ? 'No issues match the filters.' : 'No open epics.' }];
     }
     if (isBand(node)) {
       return node.epics;
@@ -115,7 +131,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       return node.children;
     }
     if (isEpic(node)) {
-      return epicBeadNodes(model, node.id, this.pending);
+      return epicBeadNodes(model, node.id, this.pending, this.currentFilter);
     }
     if (isDependencyGroup(node)) {
       return node.children;
@@ -129,6 +145,12 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     return isEpic(node) ? this.bands.find((b) => b.epics.some((e) => e.id === node.id)) : undefined;
   }
 
+  /** Every type a bead in the model carries, open or closed, for the type picker. */
+  issueTypes(): string[] {
+    const model = this.store.model;
+    return model ? [...new Set([...model.items, ...model.closedItems].map((i) => i.issueType))].sort() : [];
+  }
+
   /** The epic node the tree currently holds for `id`. */
   findEpic(id: string): EpicNode | undefined {
     return this.bands.flatMap((b) => b.epics).find((e) => e.id === id);
@@ -140,7 +162,70 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
   }
 }
 
-export const epicsTree = (store: DispatchStore, pending?: PendingSource) => new EpicsTreeProvider(store, pending);
+export const epicsTree = (store: DispatchStore, pending?: PendingSource, filterState?: FilterMemento) => new EpicsTreeProvider(store, pending, filterState);
+
+/** The workspaceState key the All Issues filter is stored under (bw-nzzt.4). */
+export const ISSUE_FILTER_KEY = 'beadweaver.allIssues.filter';
+
+/** What the All Issues tree needs of a `vscode.Memento`, so a test can pass a plain fake. */
+export interface FilterMemento {
+  get(key: string): unknown;
+  update(key: string, value: unknown): Thenable<void>;
+}
+
+/** Shows the Clear filters title-bar button only while a filter is active. */
+export const ISSUE_FILTER_ACTIVE_CONTEXT = 'beadweaver.allIssues.filtered';
+
+/** Puts the tree's current filter in the view's description and the context key Clear Filters reads. */
+function showIssueFilter(provider: EpicsTreeProvider, view: { description?: string }): void {
+  view.description = issueFilterDescription(provider.filter);
+  void vscode.commands.executeCommand('setContext', ISSUE_FILTER_ACTIVE_CONTEXT, isIssueFilterActive(provider.filter));
+}
+
+/** What every filter command does once it has the new filter: store it, redraw, update the description. */
+export async function applyIssueFilter(provider: EpicsTreeProvider, view: { description?: string }, filter: IssueFilter): Promise<void> {
+  await provider.setFilter(filter);
+  showIssueFilter(provider, view);
+}
+
+/**
+ * The All Issues title-bar filter commands (bw-nzzt.4): Filter by Status… and Filter by Type… (multi-select
+ * pickers), Filter by Text… (an input box) and Clear Filters. Each one replaces part of the filter; the view's
+ * description and the context key that shows Clear Filters follow the filter, from the stored state onward.
+ */
+export function registerIssueFilterCommands(provider: EpicsTreeProvider, view: { description?: string }): vscode.Disposable[] {
+  const apply = (filter: IssueFilter) => applyIssueFilter(provider, view, filter);
+  showIssueFilter(provider, view);
+  return [
+    vscode.commands.registerCommand('beadweaver.filterIssuesByStatus', async () => {
+      const picked = await vscode.window.showQuickPick(
+        ISSUE_STATUSES.map((s) => ({ label: ISSUE_STATUS_LABEL[s], status: s, picked: provider.filter.statuses.includes(s) })),
+        { canPickMany: true, title: 'Show issues with status' },
+      );
+      if (picked) {
+        await apply({ ...provider.filter, statuses: picked.map((p) => p.status) });
+      }
+    }),
+    vscode.commands.registerCommand('beadweaver.filterIssuesByType', async () => {
+      const found = provider.issueTypes();
+      const types = [...ISSUE_TYPES, ...found.filter((t) => !ISSUE_TYPES.includes(t))];
+      const picked = await vscode.window.showQuickPick(
+        types.map((t) => ({ label: t, picked: provider.filter.types.includes(t) })),
+        { canPickMany: true, title: 'Show issues of type (none picked: every type)' },
+      );
+      if (picked) {
+        await apply({ ...provider.filter, types: picked.length === types.length ? [] : picked.map((p) => p.label) });
+      }
+    }),
+    vscode.commands.registerCommand('beadweaver.filterIssuesByText', async () => {
+      const text = await vscode.window.showInputBox({ title: 'Filter issues by id or title', prompt: 'Case-insensitive; empty shows every issue', value: provider.filter.text });
+      if (text !== undefined) {
+        await apply({ ...provider.filter, text });
+      }
+    }),
+    vscode.commands.registerCommand('beadweaver.clearIssueFilters', () => apply(DEFAULT_ISSUE_FILTER)),
+  ];
+}
 
 export const ACTIVE_BEADS_VIEW_ID = 'beadweaver.activeBeads';
 

@@ -11,6 +11,7 @@ import {
   activeBeadsGroupsOf,
   activeBlockerOf,
   activeNodeOf,
+  ClosedItem,
   DispatchItem,
   DispatchModel,
   DispatchState,
@@ -309,11 +310,16 @@ export interface EpicBand {
 /**
  * The open epics grouped by their bd priority (docs/design/dispatch-views.md Q11). Bands with no epic are
  * left out. `model.epics` is already in (priority, created_at, id) order, so grouping it keeps that order
- * inside each band. An epic's description is `●<in flight> ◌<open, not held> · <n> eligible`.
+ * inside each band. An epic's description is `●<in flight> ◌<open, not held> · <n> eligible`. Under `filter`
+ * (bw-nzzt.4) an epic stays when it matches on type and text itself or still has a bead that passes; the
+ * default filter keeps every open epic, an empty one included.
  */
-export function epicBands(model: DispatchModel): EpicBand[] {
+export function epicBands(model: DispatchModel, filter: IssueFilter = DEFAULT_ISSUE_FILTER): EpicBand[] {
   const bands = new Map<number, EpicNode[]>();
   for (const e of model.epics) {
+    if (!matchesIssueFilter(filter, { ...e, issueType: 'epic' }) && epicBeadNodes(model, e.id, undefined, filter).length === 0) {
+      continue;
+    }
     const nodes = bands.get(e.priority) ?? [];
     nodes.push(epicNode(e));
     bands.set(e.priority, nodes);
@@ -366,16 +372,159 @@ function byQueueThenPriority(mine: DispatchItem[], queue: readonly string[]): Di
   return [...ready, ...rest];
 }
 
-/** The open beads of one epic: the eligible ones first in queue order, then the rest by priority and id. */
-export function epicBeadNodes(model: DispatchModel, epicId: string, pending?: PendingView): BeadNode[] {
-  return byQueueThenPriority(model.items.filter((i) => i.epicId === epicId), model.queue).map((i) => issueBeadNode(i, pending));
+/** The All Issues filter's status buckets (bw-nzzt.4): bd's own statuses, as far as the dispatch model can tell
+ * them apart. `blocked` is a bead waiting on an open blocker (`waiting`), not only bd's explicit `blocked`
+ * status, which the model does not carry separately. */
+export const ISSUE_STATUSES = ['open', 'in_progress', 'blocked', 'deferred', 'closed'] as const;
+export type IssueStatus = (typeof ISSUE_STATUSES)[number];
+
+export const ISSUE_STATUS_LABEL: Record<IssueStatus, string> = {
+  open: 'Open',
+  in_progress: 'In progress',
+  blocked: 'Blocked',
+  deferred: 'Deferred',
+  closed: 'Closed',
+};
+
+/** The types the type picker always offers; any other type a bead carries is added to the picker as found. */
+export const ISSUE_TYPES: readonly string[] = ['epic', 'feature', 'task', 'bug', 'chore', 'spike'];
+
+/** Which status bucket a dispatch state reads as. `cleanup-pending` names a closed bead (merged, its worktree
+ * not yet removed), so it is `closed` and hidden by default like any other closed bead. */
+export function statusOfState(state: DispatchState): IssueStatus {
+  switch (state) {
+    case 'deferred':
+      return 'deferred';
+    case 'cleanup-pending':
+      return 'closed';
+    case 'waiting':
+      return 'blocked';
+    case 'draft':
+    case 'gated':
+    case 'ready':
+      return 'open';
+    default:
+      return 'in_progress';
+  }
 }
 
-/** Every open non-epic bead with no parent epic (bw-nzzt.3 AC2): the "No epic" node's children, in the same
- * queue-then-priority order as an epic's own bead list. `model.items` already excludes epics by construction
- * (`WORK_TYPES`), so filtering on a missing `epicId` is the whole test. */
-export function noEpicBeadNodes(model: DispatchModel, pending?: PendingView): BeadNode[] {
-  return byQueueThenPriority(model.items.filter((i) => i.epicId === undefined), model.queue).map((i) => issueBeadNode(i, pending));
+/**
+ * The All Issues filter (bw-nzzt.4): a bead shows when its status is in `statuses`, its type is in `types`
+ * (empty means every type) and `text` (trimmed, case-insensitive; empty means anything) is part of its id or
+ * title. Status applies to beads only: every epic the tree shows is open, so an epic matches on type and text.
+ */
+export interface IssueFilter {
+  statuses: readonly IssueStatus[];
+  types: readonly string[];
+  text: string;
+}
+
+/** Closed hidden, everything else shown: the tree as it was before filters existed. */
+export const DEFAULT_ISSUE_FILTER: IssueFilter = { statuses: ISSUE_STATUSES.filter((s) => s !== 'closed'), types: [], text: '' };
+
+/** What `matchesIssueFilter` reads of a bead or an epic. */
+export interface FilterableIssue {
+  id: string;
+  title: string;
+  issueType: string;
+  /** Unset for an epic: status does not apply to it. */
+  status?: IssueStatus;
+}
+
+/** The pure filter: status set, type set and text, all three must pass. */
+export function matchesIssueFilter(filter: IssueFilter, issue: FilterableIssue): boolean {
+  if (issue.status !== undefined && !filter.statuses.includes(issue.status)) {
+    return false;
+  }
+  if (filter.types.length > 0 && !filter.types.includes(issue.issueType)) {
+    return false;
+  }
+  const text = filter.text.trim().toLowerCase();
+  return text === '' || issue.id.toLowerCase().includes(text) || issue.title.toLowerCase().includes(text);
+}
+
+const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
+
+/** True when the filter differs from `DEFAULT_ISSUE_FILTER` (what the Clear filters button resets to). */
+export function isIssueFilterActive(filter: IssueFilter): boolean {
+  return !sameSet(filter.statuses, DEFAULT_ISSUE_FILTER.statuses) || filter.types.length > 0 || filter.text.trim() !== '';
+}
+
+/** The active filters as text, for the All Issues view's description: `Status: Open, Closed · Type: bug ·
+ * "login"`. Undefined when no filter is active, so the description goes away. */
+export function issueFilterDescription(filter: IssueFilter): string | undefined {
+  if (!isIssueFilterActive(filter)) {
+    return undefined;
+  }
+  const parts: string[] = [];
+  if (!sameSet(filter.statuses, DEFAULT_ISSUE_FILTER.statuses)) {
+    const statuses = ISSUE_STATUSES.filter((s) => filter.statuses.includes(s));
+    parts.push(`Status: ${statuses.length > 0 ? statuses.map((s) => ISSUE_STATUS_LABEL[s]).join(', ') : 'none'}`);
+  }
+  if (filter.types.length > 0) {
+    parts.push(`Type: ${filter.types.join(', ')}`);
+  }
+  if (filter.text.trim() !== '') {
+    parts.push(`"${filter.text.trim()}"`);
+  }
+  return parts.join(' · ');
+}
+
+/** A stored filter read back from workspaceState, defensively: anything malformed falls back to the default,
+ * part by part, and an unknown status is dropped. */
+export function parseIssueFilter(raw: unknown): IssueFilter {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const strings = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined);
+  const statuses = strings(o.statuses)?.filter((s): s is IssueStatus => (ISSUE_STATUSES as readonly string[]).includes(s));
+  return {
+    statuses: statuses ?? DEFAULT_ISSUE_FILTER.statuses,
+    types: strings(o.types) ?? DEFAULT_ISSUE_FILTER.types,
+    text: typeof o.text === 'string' ? o.text : DEFAULT_ISSUE_FILTER.text,
+  };
+}
+
+const itemMatches = (filter: IssueFilter, i: DispatchItem): boolean => matchesIssueFilter(filter, { ...i, status: statusOfState(i.state) });
+
+/** A closed bead (`model.closedItems`) as a row: no dispatch state left to show, so a plain "Closed". */
+function closedBeadNode(c: ClosedItem): BeadNode {
+  return {
+    id: c.id,
+    label: `${c.id} ${c.title}`,
+    description: 'Closed',
+    tooltip: `${c.id}: ${c.title}\nclosed · ${c.issueType}`,
+    contextValue: 'bead.closed',
+    icon: 'pass',
+  };
+}
+
+/** The closed beads the filter lets through, when it lets `closed` through at all. A closed bead still in
+ * `model.items` (cleanup pending) is already a row there, so it is not repeated. */
+function closedMatches(model: DispatchModel, filter: IssueFilter): ClosedItem[] {
+  if (!filter.statuses.includes('closed')) {
+    return [];
+  }
+  const open = new Set(model.items.map((i) => i.id));
+  return model.closedItems.filter((c) => !open.has(c.id) && matchesIssueFilter(filter, { ...c, status: 'closed' }));
+}
+
+/** The epic a closed bead is listed under: its own epic while that epic is open (in `model.epics`), else none,
+ * so it lands under "No epic" rather than nowhere. */
+const closedEpicOf = (model: DispatchModel, c: ClosedItem): string | undefined => (c.epicId !== undefined && model.epics.some((e) => e.id === c.epicId) ? c.epicId : undefined);
+
+/** The beads of one epic that pass `filter` (closed hidden by default): the eligible ones first in queue order,
+ * then the rest by priority and id, then any closed ones by id. */
+export function epicBeadNodes(model: DispatchModel, epicId: string, pending?: PendingView, filter: IssueFilter = DEFAULT_ISSUE_FILTER): BeadNode[] {
+  const open = byQueueThenPriority(model.items.filter((i) => i.epicId === epicId && itemMatches(filter, i)), model.queue).map((i) => issueBeadNode(i, pending));
+  return [...open, ...closedMatches(model, filter).filter((c) => closedEpicOf(model, c) === epicId).map(closedBeadNode)];
+}
+
+/** Every non-epic bead with no parent epic that passes `filter` (bw-nzzt.3 AC2): the "No epic" node's children,
+ * in the same order as an epic's own bead list. `model.items` already excludes epics by construction
+ * (`WORK_TYPES`), so filtering on a missing `epicId` is the whole test for an open bead; a closed one whose epic
+ * is closed too joins them. */
+export function noEpicBeadNodes(model: DispatchModel, pending?: PendingView, filter: IssueFilter = DEFAULT_ISSUE_FILTER): BeadNode[] {
+  const open = byQueueThenPriority(model.items.filter((i) => i.epicId === undefined && itemMatches(filter, i)), model.queue).map((i) => issueBeadNode(i, pending));
+  return [...open, ...closedMatches(model, filter).filter((c) => closedEpicOf(model, c) === undefined).map(closedBeadNode)];
 }
 
 export type DependencyGroupKind = 'waitingOn' | 'unblocks';

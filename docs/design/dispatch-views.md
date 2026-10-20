@@ -452,8 +452,8 @@ entry. The sidebar no longer shares the graph's grouping function at all: the gr
 | **Merging** | `merging` | Same as the old **Active**'s `merging` member, now its own node rather than sharing Active/Working with live sessions. |
 
 `ready`, `gated` and `draft` have no Active Beads node (the old **Ready** and **Needs planning**
-are gone from this pane entirely — they live in All Issues instead, whose filters are a separate
-child bead).
+are gone from this pane entirely — they live in All Issues instead, whose status/type/text filters
+are built in bw-nzzt.4, under "Built (bw-nzzt.4)" further down).
 
 **Built (bw-nzzt.1):** `activeNodeOf`, `activeBlockerOf` and `activeBeadsGroupsOf`
 ([dispatch.ts](../../src/dispatch/model/dispatch.ts)) implement the table above as pure functions:
@@ -1283,6 +1283,25 @@ row verbs (Close, Undefer, New Child, Delete) move onto All Issues, keyed off th
 scheme. `messageFor` (backend-error-to-human-message) moves to its own module,
 [backendMessages.ts](../../src/views/backendMessages.ts), since every surface that showed it (not only the old
 Issues tree) still needs it.
+**Built (bw-nzzt.4):** All Issues filters. Three title-bar buttons -- **Filter by Status…** and **Filter by Type…**
+(multi-select pickers) and **Filter by Text…** (an input box: case-insensitive, on id or title) -- and a **Clear
+Filters** button shown only while a filter is active (context key `beadweaver.allIssues.filtered`). The active
+filters read as text in the view's description (`Status: Open, Closed · Type: bug · "login"`), and the filter is
+stored per workspace in `workspaceState` (`beadweaver.allIssues.filter`), so it survives a reload. The filter is a
+pure function, `matchesIssueFilter` in [dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts), applied by
+`epicBands`, `epicBeadNodes` and `noEpicBeadNodes`.
+- **Status buckets** are Open, In progress, Blocked, Deferred and Closed, read off the dispatch state
+  (`statusOfState`): `ready`/`gated`/`draft` are Open, `waiting` is Blocked (waiting on an open blocker -- the model
+  does not carry bd's own `blocked` status separately), every held state is In progress, and `cleanup-pending` is
+  Closed. **Closed is off by default**, so the default filter is the tree as it was before filters existed.
+- **Closed beads** come from `model.closedItems` (every closed work item, already derived for the graph's
+  Show-done tiles), not `model.items`, which holds open beads only. A closed bead is listed after the open ones,
+  under its epic while that epic is open, otherwise under No epic; its row reads "Closed" (`contextValue`
+  `bead.closed`, so only Open, Copy Bead ID and Edit apply). A `cleanup-pending` bead is in both lists and is shown
+  once, from `model.items`.
+- **Epics** match on type and text only, since every epic the tree shows is open. Under a non-default filter an
+  epic stays when it matches itself or still has a bead that passes; a band with no epic left goes. The default
+  filter keeps every open epic, an empty one included. A filter that leaves nothing says "No issues match the filters."
 **Built (bw-bhmc.5):** the Needs-you tree (`needsYouModel.ts`, `NeedsYouTreeProvider`), the badge on it, the status bar
 item and notifications (`dispatchStatus.ts`), `Answer Question…` (an InputBox then; an editor tab since bw-wubr → `answerQuestion`) and
 `beadweaver.notifications.notifyOn`. The tree shows exactly `model.needsYou` plus a no-criteria summary; *stalled*

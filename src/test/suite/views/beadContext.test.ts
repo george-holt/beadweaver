@@ -8,6 +8,7 @@ import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { idOf } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
 import { activeBeadsNodes, allBeadNodes, CONNECT_STATES } from '../../../views/dispatchTreeModel';
+import { ISSUE_FILTER_ACTIVE_CONTEXT } from '../../../views/dispatchTrees';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import type { DispatchItem } from '../../../dispatch/model/dispatch';
 
@@ -307,6 +308,31 @@ suite('package.json: Copy Bead ID in the tree views', () => {
     assert.ok(!offeredOn('beadweaver.epics', 'epicBand'));
     assert.ok(!offeredOn('beadweaver.epics', 'noEpic'));
     assert.ok(!offeredOn('beadweaver.activeBeads', 'statusGroup'), 'a lifecycle or first-move group header (bw-nzzt.2)');
+  });
+});
+
+suite('package.json: All Issues filter buttons (bw-nzzt.4 AC3)', () => {
+  const titleBar: { command: string; when: string; group?: string }[] = manifest.contributes.menus['view/title'] ?? [];
+  const declared = new Set((manifest.contributes.commands as { command: string }[]).map((c) => c.command));
+
+  test('Filter by Status/Type/Text are title-bar buttons on All Issues, declared with an icon', () => {
+    for (const command of ['beadweaver.filterIssuesByStatus', 'beadweaver.filterIssuesByType', 'beadweaver.filterIssuesByText']) {
+      const entry = titleBar.find((e) => e.command === command);
+      assert.ok(entry, `${command} is in view/title`);
+      assert.strictEqual(entry!.when, 'view == beadweaver.epics');
+      assert.match(entry!.group ?? '', /^navigation@/);
+      assert.ok(declared.has(command), `${command} is declared`);
+    }
+  });
+
+  test('Clear filters is a title-bar button on All Issues, shown while a filter is active', () => {
+    const entry = titleBar.find((e) => e.command === 'beadweaver.clearIssueFilters');
+    assert.ok(entry, 'beadweaver.clearIssueFilters is in view/title');
+    assert.strictEqual(entry!.when, `view == beadweaver.epics && ${ISSUE_FILTER_ACTIVE_CONTEXT}`);
+    assert.match(entry!.group ?? '', /^navigation@/);
+    const command = (manifest.contributes.commands as { command: string; title: string; icon?: string }[]).find((c) => c.command === 'beadweaver.clearIssueFilters');
+    assert.ok(command && command.icon, 'declared with an icon');
+    assert.match(command!.title, /Clear Issue Filters/);
   });
 });
 

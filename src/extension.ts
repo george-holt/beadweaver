@@ -69,7 +69,7 @@ import { PlanningPanel } from './views/planningPanel';
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
-import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID } from './views/dispatchTrees';
+import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { DecisionPanel } from './views/decisionPanel';
 import { PendingActions } from './dispatch/pendingActions';
@@ -1071,8 +1071,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const activeBeadsProvider = activeBeadsTree(store, combinedAsks, pendingActions);
   const activeBeadsView = vscode.window.createTreeView(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsProvider });
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
-  const epicsProvider = epicsTree(store, pendingActions);
+  const epicsProvider = epicsTree(store, pendingActions, context.workspaceState);
   const epicsView = vscode.window.createTreeView(EPICS_VIEW_ID, { treeDataProvider: epicsProvider });
+  context.subscriptions.push(...registerIssueFilterCommands(epicsProvider, epicsView));
   const revealEpic = async (id: string): Promise<boolean> => {
     const node = epicsProvider.findEpic(id);
     if (!node) {
