@@ -1,7 +1,8 @@
 # Bead progress: phases, steps and a timeline
 
 [Spec index](index.md) · Epic: bw-ajwn · Built so far: bw-ajwn.1 (events and the model), bw-ajwn.3
-(observed system steps), bw-ajwn.6 (the current entry on the card, trees and strip)
+(observed system steps), bw-ajwn.4 (test passes joined from runs.jsonl), bw-ajwn.6 (the current
+entry on the card, trees and strip), bw-ajwn.8 (long-term metrics across beads)
 
 **Status: mostly not built.** The event kinds and the pure `timelineOf` model
 ([src/dispatch/events.ts](../../src/dispatch/events.ts),
@@ -116,18 +117,57 @@ The same timeline model feeds three places, so they can never disagree about wha
 3. **Merge-queue step** (bw-ajwn.7) — the current step and its elapsed time, for each bead the
    queue is working.
 
-## Long-term metrics *(not built — bw-ajwn.8)*
+## Long-term metrics (bw-ajwn.8)
 
-Across beads: phase durations and regrettable patterns (a Green with no prior failing run, long
-thrash in one phase, repeated rebases), read from the same `phase`/`step` events via
-`kit/scripts/bw-phase.js` and `scripts/metrics/phases.js`. Display only, the same as the per-bead
-timeline — a pattern found here is something to go fix by hand, not something the system enforces.
+Across beads, not one: phase durations and regrettable patterns, read from the same `phase`/`step`
+events (bead comments) plus the shared test-run log, by `scripts/metrics/phases.js`:
+
+```
+node scripts/metrics/phases.js [repoDir] [--json] [--threshold-ms <n>]
+```
+
+With no flags it prints a plain-text report against the live store at `repoDir` (default: the
+current directory); `--json` prints the same result as one JSON object instead, one key per
+pattern below (`node scripts/metrics/phases.js --json` exits 0 against the live store). It reads
+`bd list --all --json` plus `bd comments <id> --json` for every bead that has any, and the shared
+`runs.jsonl` (`scripts/test-log.js`) — both read-only, no writes. Like the per-bead timeline, this
+is display only: a pattern found here is something to go fix by hand, not something the system
+enforces (`verify.ts` still never looks at `phase`/`step` events either way).
+
+The six patterns, each one key of the JSON report:
+
+- **`phaseDurations`** — median and p90 duration per phase name, across every bead's closed
+  (non-open) phase entries. A phase entry's duration runs to whatever starts next on that bead's
+  own merged timeline (a later phase, a step, or a test run), the same rule as `timelineOf`
+  (`src/dispatch/model/timeline.ts`). A phase with no closed samples yet reports `n: 0` and `null`
+  medians rather than being left out — no data is not zero.
+- **`greensWithoutFailingRun`** — a `green` phase report with no failing test run (from
+  `runs.jsonl`) anywhere in the window before it (the previous phase report on that bead, up to
+  this green; the start of the bead's history if there is no previous one): declared green without
+  ever demonstrating the failure it is supposed to follow.
+- **`redsWithoutFailingRun`** — a `red` phase report with no failing test run anywhere in its own
+  window (this red, up to the next phase report, or still open if there is none): declared red
+  with no actual failing run ever recorded to back it.
+- **`phasesOverThreshold`** — every closed phase entry whose duration exceeds `--threshold-ms`
+  (default 2 hours) — "long thrash in one phase."
+- **`rebaseRetryCounts`** — per bead (only beads with at least one of either, to keep the list to
+  the beads actually showing the pattern): how many rebases (a self-reported `rebase` phase, or an
+  observed `rebase` step starting) and how many merge retries (re-verify steps beyond the first —
+  the first verify attempt is not itself a retry).
+- **`beadsWithNoReportedPhases`** — beads the system observed stepping through work (at least one
+  observed `step` event) whose agent never self-reported a single phase: not calling
+  `bw-phase.js` once it exists (bw-ajwn.2), the "agents not reporting" gap.
+
+Reimplemented in plain JS rather than requiring `src/dispatch/events.ts` or `model/timeline.ts`, so
+the script runs standalone with no compile step first — the same convention as every other module
+in `scripts/metrics/`.
 
 ## Still to build
 
-- `kit/scripts/bw-phase.js`, called from `/bead` and `bw-dispatch` at each phase (bw-ajwn.2).
+- `kit/scripts/bw-phase.js`, called from `/bead` and `bw-dispatch` at each phase (bw-ajwn.2) — until
+  it exists, `phases.js` and the per-bead timeline have no `phase` events to read, only `step`.
 - The `runs.jsonl` → timeline join, with suite names, scopes and counts (bw-ajwn.4, including the
   new `scope` field on `runs.jsonl` entries that bead adds).
-- The timeline view and merge-queue step surfaces (bw-ajwn.5, .7) and long-term metrics (bw-ajwn.8).
+- The timeline view and merge-queue step surfaces (bw-ajwn.5, .7).
 - The epic's closing demo (bw-ajwn.9): watching a bead go from scope to Red/Green to merged, and
   where the time went.
