@@ -534,6 +534,8 @@ export interface CurrentPhase {
   ac?: number;
   behavior?: number;
   outcome?: string;
+  /** This step's own retry context (bw-ajwn.7), carried straight from `TimelineEntry.retry`: undefined for a step's first attempt. */
+  retry?: { attempt: number; cap: number };
 }
 
 export interface DispatchItem {
@@ -874,6 +876,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
           ...(current.ac !== undefined ? { ac: current.ac } : {}),
           ...(current.behavior !== undefined ? { behavior: current.behavior } : {}),
           ...(current.outcome !== undefined ? { outcome: current.outcome } : {}),
+          ...(current.retry !== undefined ? { retry: current.retry } : {}),
         }
       : undefined;
     const currentPhaseAgeMs = current ? Math.max(0, snapshot.now - Date.parse(current.startedAt)) : undefined;

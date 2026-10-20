@@ -178,6 +178,22 @@ suite('cardLook: current phase (bw-ajwn.6)', () => {
     );
   });
 
+  // bw-ajwn.7: a retried step is usually seconds old -- formatDuration's floor-to-minutes would read "0m".
+  test('an observed step under a minute old shows seconds, not "0m"', () => {
+    assert.deepStrictEqual(
+      cardLook({ ...BASE, state: 'merging', currentPhase: { kind: 'step', label: 'push' }, currentPhaseAgeMs: 20_000 }),
+      { icon: 'git-merge', word: 'Merging: push · 20s' },
+    );
+  });
+
+  // bw-ajwn.7: a step retrying after a push race names the attempt and cap `timelineOf` read off the prior attempt's detail.
+  test('a step on its second attempt or later names the retry: "push (retry 2/3)"', () => {
+    assert.deepStrictEqual(
+      cardLook({ ...BASE, state: 'merging', currentPhase: { kind: 'step', label: 'push', retry: { attempt: 2, cap: 3 } }, currentPhaseAgeMs: 20_000 }),
+      { icon: 'git-merge', word: 'Merging: push (retry 2/3) · 20s' },
+    );
+  });
+
   test('no events (currentPhase unset): every word is exactly what it was before this bead', () => {
     assert.deepStrictEqual(cardLook({ ...BASE, state: 'in-session', working: true, sessionAgeMs: 23 * 60_000 }), { icon: 'sync', word: 'Working 23m' });
     assert.deepStrictEqual(cardLook({ ...BASE, state: 'verifying' }), { icon: 'beaker', word: 'Verifying' });

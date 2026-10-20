@@ -427,14 +427,24 @@ export function currentPhaseWord(i: Pick<DispatchItem, 'state' | 'currentPhase' 
   if (!p) {
     return bareWord;
   }
-  const dur = i.currentPhaseAgeMs !== undefined ? ` · ${formatDuration(i.currentPhaseAgeMs)}` : '';
   if (p.kind === 'phase' && (i.state === 'in-session' || i.state === 'retrying')) {
+    const dur = i.currentPhaseAgeMs !== undefined ? ` · ${formatDuration(i.currentPhaseAgeMs)}` : '';
     return `${phaseWordText(p)}${dur}`;
   }
   if (p.kind === 'step' && (i.state === 'verifying' || i.state === 'merging')) {
-    return `${bareWord}: ${p.label}${dur}`;
+    // Seconds-precise (bw-ajwn.7), unlike every other duration here: a retried step (push, re-verify, …) is
+    // usually seconds old, and `formatDuration`'s minute floor would read "0m" for every one of them.
+    const dur = i.currentPhaseAgeMs !== undefined ? ` · ${stepDurationStamp(i.currentPhaseAgeMs)}` : '';
+    const retry = p.retry ? ` (retry ${p.retry.attempt}/${p.retry.cap})` : '';
+    return `${bareWord}: ${p.label}${retry}${dur}`;
   }
   return bareWord;
+}
+
+/** A step's own duration (bw-ajwn.7), in seconds under a minute -- `formatDuration`'s floor-to-minutes would
+ * otherwise read "0m" for a step that is usually done in seconds. One minute and over defers to it unchanged. */
+function stepDurationStamp(ms: number): string {
+  return ms < 60_000 ? `${Math.floor(ms / 1000)}s` : formatDuration(ms);
 }
 
 /** The codicon and sentence-case word a card leads with (rev-4 §1 "State → icon + word"), with the durations and counts the model carries (bw-vczt.12). */

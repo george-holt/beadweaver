@@ -20,6 +20,12 @@ export interface TimelineEntry {
   durationMs?: number;
   source: TimelineSource;
   outcome?: string;
+  /** A closed step's own `ended` detail (e.g. mergeQueue's push-race "attempt N of M"); never set on an open entry. */
+  detail?: string;
+  /** Set only on the still-open `current` entry (bw-ajwn.7): the attempt this one is, and the cap, read off the
+   * most recent earlier same-named step's "attempt N of M" detail -- the merge queue's own push-race wording, the
+   * only step that emits it today. Undefined for a step's first attempt, or one with no such predecessor. */
+  retry?: { attempt: number; cap: number };
 }
 
 /**
@@ -70,6 +76,7 @@ function stepEntries(events: StoredEvent[]): TimelineEntry[] {
       durationMs: Date.parse(e.at) - Date.parse(started.at),
       source: 'observed',
       outcome: e.outcome,
+      ...(e.detail !== undefined ? { detail: e.detail } : {}),
     });
   }
   for (const q of open.values()) {
@@ -107,6 +114,22 @@ export function timelineOf(events: StoredEvent[], testRuns: TestRunRecord[] = []
 
   const openEntries = entries.filter((e) => e.durationMs === undefined);
   const current = openEntries.length ? openEntries.reduce((a, b) => (Date.parse(b.startedAt) > Date.parse(a.startedAt) ? b : a)) : undefined;
+  if (current?.kind === 'step') {
+    const retry = retryOf(entries, current);
+    if (retry) current.retry = retry;
+  }
 
   return { entries, current };
+}
+
+const RETRY_DETAIL = /^attempt (\d+) of (\d+)$/;
+
+/** The open `current` step's own retry context (bw-ajwn.7): the most recent earlier step of the same name whose
+ * `detail` reads "attempt N of M" (the merge queue's push-race wording) means `current` is that step's next
+ * attempt, so it is shown as attempt N+1 of the same cap M. Undefined for a step's first attempt. */
+function retryOf(entries: TimelineEntry[], current: TimelineEntry): { attempt: number; cap: number } | undefined {
+  const earlier = entries.filter((e) => e !== current && e.kind === 'step' && e.label === current.label && Date.parse(e.startedAt) < Date.parse(current.startedAt));
+  const last = earlier.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt)).pop();
+  const m = last?.detail ? RETRY_DETAIL.exec(last.detail) : null;
+  return m ? { attempt: Number(m[1]) + 1, cap: Number(m[2]) } : undefined;
 }

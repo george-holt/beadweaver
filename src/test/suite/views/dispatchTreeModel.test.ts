@@ -11,6 +11,10 @@ function phaseEvent(at: string, phase: string, over: Partial<StoredEvent> = {}):
   return { v: 1, at, kind: 'phase', phase, ...over } as StoredEvent;
 }
 
+function stepEvent(at: string, step: string, edge: 'started' | 'ended', over: Partial<StoredEvent> = {}): StoredEvent {
+  return { v: 1, at, kind: 'step', step, edge, ...over } as StoredEvent;
+}
+
 suite('queueNodes', () => {
   test('lists the eligible beads in the model rank order, labelled "#rank P<priority> title"', () => {
     const m = model();
@@ -163,6 +167,54 @@ suite('dispatchTreeModel: current phase (bw-ajwn.6)', () => {
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
     const working = activeBeadsNodes(m).find((g) => g.activeNode === 'working')!;
     assert.strictEqual(working.children.find((c) => c.id === 'bw-run')!.description, 'Green 3.2 · 4m · session live');
+  });
+});
+
+// bw-ajwn.7: the Active Beads pane's Queued and Merging groups -- the "Queue tree" of docs/design/dispatch-views.md --
+// show each row's current step from child 3's step events, or the plain wait so far when it has none.
+suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design/progress.md)', () => {
+  const queueRow = (m: ReturnType<typeof deriveDispatch>, node: 'queued' | 'merging', id: string) =>
+    activeBeadsNodes(m).find((g) => g.activeNode === node)!.children.find((c) => c.id === id)!;
+
+  test('a queued bead with no step events shows today\'s wording: "Queued", with how long it has waited', () => {
+    const issues = [...syntheticIssues(), bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_sling: new Date(NOW - 3 * 60_000).toISOString() } })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.strictEqual(queueRow(m, 'queued', 'bw-q').description, 'Queued · 3m');
+  });
+
+  test('a queued bead with no sling record yet (just enqueued) stays the bare word', () => {
+    const issues = [...syntheticIssues(), bead('bw-q2', { status: 'in_progress', labels: ['dispatch-queued'] })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.strictEqual(queueRow(m, 'queued', 'bw-q2').description, 'Queued');
+  });
+
+  test('a merging bead with a plain observed step shows it and the elapsed time: "Merging: re-verify · 1m"', () => {
+    const issues = [...syntheticIssues(), bead('bw-mg', { status: 'in_progress', labels: ['dispatch-merging'] })];
+    const events = new Map([['bw-mg', [stepEvent(new Date(NOW - 60_000).toISOString(), 're-verify', 'started')]]]);
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
+    assert.strictEqual(queueRow(m, 'merging', 'bw-mg').description, 'Merging: re-verify · 1m');
+  });
+
+  test('a merging bead retrying a push race names the attempt and cap, seconds-precise: "Merging: push (retry 2/3) · 20s"', () => {
+    const issues = [...syntheticIssues(), bead('bw-mg2', { status: 'in_progress', labels: ['dispatch-merging'] })];
+    const events = new Map([
+      [
+        'bw-mg2',
+        [
+          stepEvent(new Date(NOW - 25_000).toISOString(), 'push', 'started'),
+          stepEvent(new Date(NOW - 20_000).toISOString(), 'push', 'ended', { outcome: 'failed', detail: 'attempt 1 of 3' }),
+          stepEvent(new Date(NOW - 20_000).toISOString(), 'push', 'started'),
+        ],
+      ],
+    ]);
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
+    assert.strictEqual(queueRow(m, 'merging', 'bw-mg2').description, 'Merging: push (retry 2/3) · 20s');
+  });
+
+  test('a merging bead with no step events shows today\'s wording: the bare "Merging" word', () => {
+    const issues = [...syntheticIssues(), bead('bw-mg3', { status: 'in_progress', labels: ['dispatch-merging'] })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.strictEqual(queueRow(m, 'merging', 'bw-mg3').description, 'Merging');
   });
 });
 

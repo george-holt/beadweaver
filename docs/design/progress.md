@@ -2,7 +2,8 @@
 
 [Spec index](index.md) · Epic: bw-ajwn · Built so far: bw-ajwn.1 (events and the model), bw-ajwn.3
 (observed system steps), bw-ajwn.4 (test passes joined from runs.jsonl), bw-ajwn.6 (the current
-entry on the card, trees and strip), bw-ajwn.8 (long-term metrics across beads)
+entry on the card, trees and strip), bw-ajwn.7 (the Queue tree's own step and retry), bw-ajwn.8
+(long-term metrics across beads)
 
 **Status: mostly not built.** The event kinds and the pure `timelineOf` model
 ([src/dispatch/events.ts](../../src/dispatch/events.ts),
@@ -14,9 +15,10 @@ emits `step` events of its own: `src/dispatch/mergeQueue.ts` (`re-verify`, `squa
 `CommandRun` (verify.ts) carries its own `durationMs` alongside each configured command's result
 -- and the card, tree rows and sidebar strip already show a bead's current phase/step word when
 events exist for it (`DispatchItem.currentPhase`, `src/dispatch/model/dispatch.ts`;
-`currentPhaseWord`, [docs/design/dispatch-views.md](dispatch-views.md)'s card-word section).
-Nothing yet calls `bw-phase.js` to self-report a phase, joins real test runs, or renders a full
-timeline view — see "Still to build" below.
+`currentPhaseWord`, [docs/design/dispatch-views.md](dispatch-views.md)'s card-word section), with
+a retried step (a merge-queue push race) naming its attempt and cap, seconds-precise
+(bw-ajwn.7). Nothing yet calls `bw-phase.js` to self-report a phase, joins real test runs, or
+renders a full timeline view — see "Still to build" below.
 
 ## Why
 
@@ -98,7 +100,7 @@ an ordered list of entries plus the one still open:
 - **`current`** is whichever open entry started most recently — the thing most plausibly
   happening right now. With no open entries, there is no current entry.
 
-## Three surfaces *(bw-ajwn.6 built; .5 and .7 not yet)*
+## Three surfaces *(bw-ajwn.6 and .7 built; .5 not yet)*
 
 The same timeline model feeds three places, so they can never disagree about what happened:
 
@@ -114,8 +116,16 @@ The same timeline model feeds three places, so they can never disagree about wha
    [dispatch-views.md](dispatch-views.md)'s card-word section for the exact wording rules. No
    events for a bead (the case until bw-ajwn.2/.3 land) leaves every word exactly as it was before
    this bead.
-3. **Merge-queue step** (bw-ajwn.7) — the current step and its elapsed time, for each bead the
-   queue is working.
+3. **Merge-queue step** (bw-ajwn.7, built) — the Active Beads pane's own Queued and Merging groups
+   (the "Queue tree"): a queued bead's own word gets its wait so far appended ("Queued · 3m", from
+   `queuedAgeMs`, since a queued bead carries no step events of its own -- the launcher's sling
+   phases always close out before a bead ever becomes `dispatch-queued`); a merging bead's step
+   word goes through `currentPhaseWord` like every other surface, but seconds-precise under a
+   minute (`stepDurationStamp`, `dispatchGraphModel.ts`) since a retried step is usually seconds
+   old, and names the attempt when it is one: "Merging: push (retry 2/3) · 20s". The retry itself
+   is `timelineOf`'s own job (`TimelineEntry.retry`, `CurrentPhase.retry`): the open step's most
+   recent same-named predecessor's `detail` -- the merge queue's push-race "attempt N of M" wording,
+   the only step that emits it today -- names the next attempt and the same cap.
 
 ## Long-term metrics (bw-ajwn.8)
 
@@ -168,6 +178,6 @@ in `scripts/metrics/`.
   it exists, `phases.js` and the per-bead timeline have no `phase` events to read, only `step`.
 - The `runs.jsonl` → timeline join, with suite names, scopes and counts (bw-ajwn.4, including the
   new `scope` field on `runs.jsonl` entries that bead adds).
-- The timeline view and merge-queue step surfaces (bw-ajwn.5, .7).
+- The per-bead timeline view (bw-ajwn.5).
 - The epic's closing demo (bw-ajwn.9): watching a bead go from scope to Red/Green to merged, and
   where the time went.

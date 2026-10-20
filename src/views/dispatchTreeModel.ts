@@ -20,7 +20,7 @@ import {
   STATE_PRESENTATION,
   STATES,
 } from '../dispatch/model/dispatch';
-import { currentPhaseWord } from './dispatchGraphModel';
+import { currentPhaseWord, formatDuration } from './dispatchGraphModel';
 
 /** A codicon id and, optionally, the id of the `ThemeColor` that tints it. */
 export interface Icon {
@@ -103,13 +103,21 @@ function stateContextValue(i: DispatchItem): string {
   return `${base}${shownSuffix(i, CONNECT_STATES.includes(i.state))}`;
 }
 
+/** The state word `currentPhaseWord` falls back to for a `queued` bead (bw-ajwn.7): "Queued · 3m", the wait
+ * so far, since a queued bead carries no step events of its own to show instead -- the launcher's sling phases
+ * (bw-ajwn.3) always close out before a bead ever becomes `dispatch-queued`, so `currentPhase` is never set for
+ * one. Every other state's bare word is unchanged. */
+function queueAwareWord(i: DispatchItem, p: { word: string }): string {
+  return i.state === 'queued' && i.queuedAgeMs !== undefined ? `${p.word} · ${formatDuration(i.queuedAgeMs)}` : p.word;
+}
+
 /** One bead, as a row for any tree but Queue and Epics (whose own node builders have their own label/contextValue
  * shape): `STATE_PRESENTATION`'s word and icon, plus the non-colour session badge (AC3) and the manual-claim's
  * own chat note in place of it (bw-vsnu) -- that note already says live/ended, so the generic badge would only
  * repeat it. */
 function beadNode(i: DispatchItem): BeadNode {
   const p = STATE_PRESENTATION[i.state];
-  const word = currentPhaseWord(i, p.word);
+  const word = currentPhaseWord(i, queueAwareWord(i, p));
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const badge = manual ? '' : ` · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`;
@@ -157,7 +165,7 @@ export const ACTIVE_BEADS_NODE_ICON: Record<ActiveBeadsNode, string> = {
  * (docs/design/dispatch-views.md's Active Beads table). */
 function activeBeadNode(i: DispatchItem, blockerId: string | undefined): BeadNode {
   const p = STATE_PRESENTATION[i.state];
-  const word = currentPhaseWord(i, p.word);
+  const word = currentPhaseWord(i, queueAwareWord(i, p));
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const pillWord = manual ? undefined : SESSION_PILL_LABEL[sessionPresenceOf(i)];
@@ -261,7 +269,7 @@ function issueBeadNode(i: DispatchItem): BeadNode {
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${currentPhaseWord(i, p.word)} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
+    description: `${currentPhaseWord(i, queueAwareWord(i, p))} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
     tooltip: tooltip(i),
     contextValue: i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : 'bead',
     icon: p.icon,

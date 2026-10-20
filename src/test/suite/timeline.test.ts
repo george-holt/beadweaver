@@ -94,3 +94,51 @@ suite('timeline (bw-ajwn.1)', () => {
     assert.strictEqual(current, undefined);
   });
 });
+
+suite('timeline retry (bw-ajwn.7): the current entry\'s own retry context, read off an earlier same-named step\'s "attempt N of M" detail', () => {
+  test('a push race\'s second attempt reads "attempt 1 of 3" off the first and reports itself as attempt 2 of 3', () => {
+    const events = [
+      step('2026-10-19T10:00:00.000Z', 'push', 'started'),
+      step('2026-10-19T10:00:05.000Z', 'push', 'ended', { outcome: 'failed', detail: 'attempt 1 of 3' }),
+      step('2026-10-19T10:00:06.000Z', 'push', 'started'),
+    ];
+    const { current } = timelineOf(events);
+    assert.strictEqual(current?.label, 'push');
+    assert.deepStrictEqual(current?.retry, { attempt: 2, cap: 3 });
+  });
+
+  test('a first attempt (no earlier same-named step) carries no retry field', () => {
+    const events = [step('2026-10-19T10:00:00.000Z', 'push', 'started')];
+    const { current } = timelineOf(events);
+    assert.strictEqual(current?.retry, undefined);
+  });
+
+  test('a step interleaved between two push attempts (squash) is skipped: only a same-named predecessor counts', () => {
+    const events = [
+      step('2026-10-19T10:00:00.000Z', 'push', 'started'),
+      step('2026-10-19T10:00:05.000Z', 'push', 'ended', { outcome: 'failed', detail: 'attempt 1 of 3' }),
+      step('2026-10-19T10:00:06.000Z', 'squash', 'started'),
+      step('2026-10-19T10:00:07.000Z', 'squash', 'ended', { outcome: 'passed' }),
+      step('2026-10-19T10:00:08.000Z', 'push', 'started'),
+    ];
+    const { current } = timelineOf(events);
+    assert.strictEqual(current?.label, 'push');
+    assert.deepStrictEqual(current?.retry, { attempt: 2, cap: 3 });
+  });
+
+  test('a closed step\'s own detail is carried onto its entry, but never onto an open one', () => {
+    const events = [step('2026-10-19T10:00:00.000Z', 'push', 'started'), step('2026-10-19T10:00:05.000Z', 'push', 'ended', { outcome: 'failed', detail: 'attempt 1 of 3' })];
+    const { entries } = timelineOf(events);
+    assert.strictEqual(entries[0].detail, 'attempt 1 of 3');
+  });
+
+  test('a failed step whose detail is not the "attempt N of M" shape (an unrelated reason) carries no retry', () => {
+    const events = [
+      step('2026-10-19T10:00:00.000Z', 'squash', 'started'),
+      step('2026-10-19T10:00:05.000Z', 'squash', 'ended', { outcome: 'failed', detail: 'rebase onto main conflicts in: root' }),
+      step('2026-10-19T10:00:06.000Z', 'squash', 'started'),
+    ];
+    const { current } = timelineOf(events);
+    assert.strictEqual(current?.retry, undefined);
+  });
+});
