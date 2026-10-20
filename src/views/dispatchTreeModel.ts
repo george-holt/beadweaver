@@ -35,6 +35,15 @@ export interface BeadNode extends Partial<Icon> {
   tooltip: string;
   /** Picks the inline and context-menu actions in package.json (`viewItem == …`). */
   contextValue: string;
+  /**
+   * Open blockers / open dependents (bw-eazq.4): unset (or 0) on a row built without full graph
+   * metrics (e.g. the ad hoc QuickPick candidates in `commandCandidates`), in which case the row
+   * stays a plain leaf. A row with either greater than 0 is collapsible: `dispatchTrees.ts` builds
+   * its "Waiting on (n)" / "Unblocks (n)" children lazily, via `dependencyNodes`, only once the row
+   * is actually expanded.
+   */
+  waitingOnCount?: number;
+  unblocksCount?: number;
 }
 
 /** A session id short enough to fit a tree row's description, without hover (bw-vsnu). */
@@ -162,6 +171,8 @@ function activeBeadNode(i: DispatchItem, blockerId: string | undefined): BeadNod
     contextValue: stateContextValue(i),
     icon: p.icon,
     color: p.color,
+    waitingOnCount: i.unmet.length,
+    unblocksCount: i.opens.length + i.advances.length,
   };
 }
 
@@ -255,6 +266,8 @@ function issueBeadNode(i: DispatchItem): BeadNode {
     contextValue: i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : 'bead',
     icon: p.icon,
     color: p.color,
+    waitingOnCount: i.unmet.length,
+    unblocksCount: i.opens.length + i.advances.length,
   };
 }
 
@@ -277,6 +290,50 @@ export function epicBeadNodes(model: DispatchModel, epicId: string): BeadNode[] 
  * (`WORK_TYPES`), so filtering on a missing `epicId` is the whole test. */
 export function noEpicBeadNodes(model: DispatchModel): BeadNode[] {
   return byQueueThenPriority(model.items.filter((i) => i.epicId === undefined), model.queue).map(issueBeadNode);
+}
+
+export type DependencyGroupKind = 'waitingOn' | 'unblocks';
+
+/** One "Waiting on" / "Unblocks" header under a bead row (bw-eazq.4), its own children built by `dependencyNodes`. */
+export interface DependencyGroupNode {
+  kind: 'dependencyGroup';
+  id: string;
+  group: DependencyGroupKind;
+  label: string;
+  icon: string;
+  children: BeadNode[];
+}
+
+const DEPENDENCY_GROUP_ICON: Record<DependencyGroupKind, string> = { waitingOn: 'arrow-up', unblocks: 'arrow-down' };
+const DEPENDENCY_GROUP_LABEL: Record<DependencyGroupKind, string> = { waitingOn: 'Waiting on', unblocks: 'Unblocks' };
+
+/**
+ * The Waiting on / Unblocks child nodes for one bead (bw-eazq.4, docs/design/dispatch-views.md): a
+ * bead with open blockers gets a "Waiting on (n)" node listing them (`unmet`), and a bead with open
+ * dependents gets an "Unblocks (n)" node listing what closing it would open or advance (`opens` then
+ * `advances` -- the same two arrays the Dispatch panel's own Unblocks column reads), each row built
+ * with `issueBeadNode` so it carries its own state word, title and id. A group with nothing in it is
+ * omitted rather than shown empty. Called only from `dispatchTrees.ts`'s `getChildren`, so this runs
+ * once a bead row is actually expanded, never while building the row itself.
+ */
+export function dependencyNodes(model: DispatchModel, beadId: string): DependencyGroupNode[] {
+  const byId = new Map(model.items.map((i) => [i.id, i]));
+  const item = byId.get(beadId);
+  if (!item) {
+    return [];
+  }
+  const group = (kind: DependencyGroupKind, ids: readonly string[]): DependencyGroupNode | undefined =>
+    ids.length === 0
+      ? undefined
+      : {
+          kind: 'dependencyGroup',
+          id: `${beadId}.${kind}`,
+          group: kind,
+          label: `${DEPENDENCY_GROUP_LABEL[kind]} (${ids.length})`,
+          icon: DEPENDENCY_GROUP_ICON[kind],
+          children: ids.map((id) => byId.get(id)).filter((i): i is DispatchItem => i !== undefined).map(issueBeadNode),
+        };
+  return [group('waitingOn', item.unmet), group('unblocks', [...item.opens, ...item.advances])].filter((g): g is DependencyGroupNode => g !== undefined);
 }
 
 function tooltip(i: DispatchItem): string {

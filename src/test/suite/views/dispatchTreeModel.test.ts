@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
-import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, epicBeadNodes, epicBands, noEpicBeadNodes, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
+import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, dependencyNodes, epicBeadNodes, epicBands, noEpicBeadNodes, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -460,5 +460,64 @@ suite('SESSION_PILL_LABEL (AC5): the Active Beads pane\'s session pill', () => {
       none: undefined,
     };
     assert.deepStrictEqual(SESSION_PILL_LABEL, EXPECTED);
+  });
+});
+
+suite('dependencyNodes (bw-eazq.4): the Waiting on / Unblocks child nodes for one bead', () => {
+  test('AC1: counts and children equal the open blockers / open dependents taken straight from the snapshot\'s dependency edges', () => {
+    const issues = syntheticIssues();
+    const openIds = new Set(issues.filter((i) => i.status !== 'closed').map((i) => i.id));
+    const m = model();
+
+    // bw-xblk's own `blocks` edges (independent of `unmet`): one open blocker, bw-r2.
+    const openBlockers = issues.find((i) => i.id === 'bw-xblk')!.dependencies.filter((d) => d.type === 'blocks' && openIds.has(d.dependsOnId)).map((d) => d.dependsOnId);
+    const waitingOn = dependencyNodes(m, 'bw-xblk').find((n) => n.label.startsWith('Waiting on'))!;
+    assert.strictEqual(waitingOn.label, `Waiting on (${openBlockers.length})`);
+    assert.deepStrictEqual(waitingOn.children.map((c) => c.id), openBlockers);
+    const blockerRow = waitingOn.children[0];
+    assert.strictEqual(blockerRow.id, 'bw-r2');
+    assert.strictEqual(blockerRow.label, `bw-r2 ${m.items.find((i) => i.id === 'bw-r2')!.title}`);
+    assert.match(blockerRow.description, /^[A-Z]/, 'leads with a capitalised state word');
+
+    // Every open bead whose own `blocks` edges name bw-r2, taken independently of `opens`/`advances`.
+    const openDependents = issues.filter((i) => openIds.has(i.id) && i.dependencies.some((d) => d.type === 'blocks' && d.dependsOnId === 'bw-r2')).map((i) => i.id);
+    const unblocks = dependencyNodes(m, 'bw-r2').find((n) => n.label.startsWith('Unblocks'))!;
+    assert.strictEqual(unblocks.label, `Unblocks (${openDependents.length})`);
+    assert.deepStrictEqual(unblocks.children.map((c) => c.id), openDependents);
+  });
+
+  test('AC2: a bead with no open blockers has no Waiting on node, and one with no open dependents has no Unblocks node', () => {
+    const m = model();
+
+    const r2 = dependencyNodes(m, 'bw-r2');
+    assert.ok(!r2.some((n) => n.label.startsWith('Waiting on')), 'bw-r2 has no open blocker of its own');
+    assert.ok(r2.some((n) => n.label.startsWith('Unblocks')), 'bw-r2 unblocks bw-xblk');
+
+    const xblk = dependencyNodes(m, 'bw-xblk');
+    assert.ok(xblk.some((n) => n.label.startsWith('Waiting on')), 'bw-xblk waits on bw-r2');
+    assert.ok(!xblk.some((n) => n.label.startsWith('Unblocks')), 'nothing in the fixture waits on bw-xblk');
+
+    assert.deepStrictEqual(dependencyNodes(m, 'bw-n1'), [], 'bw-n1 has neither blockers nor dependents: no nodes at all');
+  });
+
+  test('an unknown bead id gives no nodes', () => {
+    assert.deepStrictEqual(dependencyNodes(model(), 'bw-nope'), []);
+  });
+
+  test('a bead row carries its own waitingOnCount/unblocksCount, so a tree can mark it collapsible without calling dependencyNodes', () => {
+    const m = model();
+    const byEpic1 = epicBeadNodes(m, 'bw-e1').find((n) => n.id === 'bw-r2')!;
+    assert.strictEqual(byEpic1.waitingOnCount, 0);
+    assert.strictEqual(byEpic1.unblocksCount, 1);
+    const byEpic2 = epicBeadNodes(m, 'bw-e2').find((n) => n.id === 'bw-xblk')!;
+    assert.strictEqual(byEpic2.waitingOnCount, 1);
+    assert.strictEqual(byEpic2.unblocksCount, 0);
+  });
+
+  test('the Active Beads pane\'s own row carries the same counts', () => {
+    const issues = [...syntheticIssues(), bead('bw-blocker', { status: 'in_progress', labels: ['dispatch-running'] }), bead('bw-blocked', { dependencies: blocks('bw-blocker') })];
+    const m = deriveDispatch({ issues, liveSessions: new Set(['bw-blocker']), now: NOW }, PREFS);
+    const blocked = activeBeadsNodes(m).find((g) => g.activeNode === 'blocked')!.children.find((c) => c.id === 'bw-blocked')!;
+    assert.strictEqual(blocked.waitingOnCount, 1);
   });
 });

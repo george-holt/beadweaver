@@ -1,9 +1,10 @@
 import * as assert from 'assert';
+import * as vscode from 'vscode';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
 import { ActiveBeadsTreeProvider, activeBeadsTree, epicsTree } from '../../../views/dispatchTrees';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
-import { LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
+import { bead, blocks, LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 };
 
@@ -129,5 +130,63 @@ suite('dispatch trees: the Active Beads pane replaces Needs you, Queue and Sessi
     }
     const answerIds = tree.getChildren(subGroups.find((g) => 'kind' in g && g.kind === 'firstMove' && g.move === 'answer')!).map((c) => ('id' in c ? c.id : undefined));
     assert.ok(answerIds.includes('bw-input'), 'needs-input lands in Answer');
+  });
+});
+
+suite('dispatch trees: Waiting on / Unblocks child nodes on a bead row (bw-eazq.4)', () => {
+  test('All Issues: a bead row with an open blocker is collapsible and expands to a Waiting on node naming it', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = epicsTree(store);
+    const top = tree.getChildren() as Array<{ epics: Array<{ id: string }> }>;
+    const e2 = top.flatMap((b) => b.epics).find((e) => e.id === 'bw-e2')!;
+    const beads = tree.getChildren(e2 as never) as Array<{ id: string }>;
+    const xblk = beads.find((n) => n.id === 'bw-xblk')!;
+
+    const item = tree.getTreeItem(xblk as never);
+    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+
+    const groups = tree.getChildren(xblk as never) as Array<{ label: string }>;
+    assert.strictEqual(groups.length, 1, 'bw-xblk waits on bw-r2, nothing waits on bw-xblk');
+    assert.strictEqual(groups[0].label, 'Waiting on (1)');
+    const groupItem = tree.getTreeItem(groups[0] as never);
+    assert.strictEqual(groupItem.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+    const children = tree.getChildren(groups[0] as never) as Array<{ id: string }>;
+    assert.deepStrictEqual(children.map((c) => c.id), ['bw-r2']);
+  });
+
+  test('a bead row with no open blocker and no open dependent stays a plain leaf', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = epicsTree(store);
+    const top = tree.getChildren() as Array<{ kind?: string; children: Array<{ id: string }> }>;
+    const noEpic = top[top.length - 1];
+    const n1 = noEpic.children.find((c) => c.id === 'bw-n1')!;
+    const item = tree.getTreeItem(n1 as never);
+    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.None);
+    assert.deepStrictEqual(tree.getChildren(n1 as never), []);
+  });
+
+  test('Active Beads: a Blocked row expands to a Waiting on node naming its active blocker', async () => {
+    const issues = [...syntheticIssues(), bead('bw-blocker', { status: 'in_progress', labels: ['dispatch-running'] }), bead('bw-blocked', { dependencies: blocks('bw-blocker') })];
+    const store = new DispatchStore(
+      { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
+      { liveSessions: () => ['bw-blocker'], onDidChange: () => undefined },
+      () => PREFS,
+    );
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    const groups = tree.getChildren() as Array<{ kind: string; activeNode: string; children: Array<{ id: string }> }>;
+    const blocked = groups.find((g) => g.kind === 'activeBeadsGroup' && g.activeNode === 'blocked')!;
+    const row = blocked.children.find((n) => n.id === 'bw-blocked')!;
+
+    const item = tree.getTreeItem(row as never);
+    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
+
+    const depGroups = tree.getChildren(row as never) as Array<{ label: string }>;
+    assert.strictEqual(depGroups.length, 1);
+    assert.strictEqual(depGroups[0].label, 'Waiting on (1)');
+    const children = tree.getChildren(depGroups[0] as never) as Array<{ id: string }>;
+    assert.deepStrictEqual(children.map((c) => c.id), ['bw-blocker']);
   });
 });

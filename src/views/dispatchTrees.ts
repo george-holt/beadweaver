@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ACTIVE_BEADS_NODE_LABEL, ACTIVE_BEADS_NODE_ORDER, ActiveBeadsNode, activeBeadsGroupsOf } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, EpicBand, EpicNode, epicBands, epicBeadNodes, noEpicBeadNodes } from './dispatchTreeModel';
+import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, EpicBand, EpicNode, epicBands, epicBeadNodes, noEpicBeadNodes } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode } from './needsYouModel';
@@ -17,11 +17,12 @@ export interface NoEpicNode {
   children: BeadNode[];
 }
 
-type EpicsTreeNode = EpicBand | EpicNode | NoEpicNode | BeadNode | { message: string };
+type EpicsTreeNode = EpicBand | EpicNode | NoEpicNode | BeadNode | DependencyGroupNode | { message: string };
 
 const isBand = (n: EpicsTreeNode): n is EpicBand => 'epics' in n;
 const isEpic = (n: EpicsTreeNode): n is EpicNode => 'contextValue' in n && n.contextValue === 'epic';
 const isNoEpic = (n: EpicsTreeNode): n is NoEpicNode => 'kind' in n && n.kind === 'noEpic';
+const isDependencyGroup = (n: EpicsTreeNode): n is DependencyGroupNode => 'kind' in n && n.kind === 'dependencyGroup';
 
 /**
  * The All Issues tree (`beadweaver.epics`, renamed from Epics: docs/design/dispatch-views.md Q2, Q11,
@@ -66,10 +67,20 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       item.iconPath = new vscode.ThemeIcon('question');
       return item;
     }
+    if (isDependencyGroup(node)) {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Collapsed);
+      item.id = node.id;
+      item.contextValue = 'dependencyGroup';
+      item.iconPath = new vscode.ThemeIcon(node.icon);
+      return item;
+    }
     if (!('id' in node)) {
       return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
     }
-    const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+    // bw-eazq.4: a row with an open blocker or an open dependent is collapsible, to a lazily built
+    // "Waiting on (n)" / "Unblocks (n)" pair (`dependencyNodes`, called from `getChildren` below).
+    const hasDeps = (node.waitingOnCount ?? 0) > 0 || (node.unblocksCount ?? 0) > 0;
+    const item = new vscode.TreeItem(node.label, hasDeps ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
     item.id = node.id;
     item.description = node.description;
     item.tooltip = node.tooltip;
@@ -98,7 +109,14 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     if (isNoEpic(node)) {
       return node.children;
     }
-    return isEpic(node) ? epicBeadNodes(model, node.id) : [];
+    if (isEpic(node)) {
+      return epicBeadNodes(model, node.id);
+    }
+    if (isDependencyGroup(node)) {
+      return node.children;
+    }
+    // A bead row (bw-eazq.4): its own Waiting on / Unblocks children, built only now that it is expanded.
+    return 'id' in node ? dependencyNodes(model, node.id) : [];
   }
 
   /** Only an epic's parent is needed: `reveal` of an epic walks up to its band. */
@@ -125,10 +143,11 @@ export const ACTIVE_BEADS_VIEW_ID = 'beadweaver.activeBeads';
  * of the flat bead list every other lifecycle node has (`ActiveBeadsGroupNode.children`'s own type). */
 type NeedsYouLifecycleNode = Omit<ActiveBeadsGroupNode, 'children'> & { children: FirstMoveGroupNode[] };
 
-type ActiveBeadsTreeNode = ActiveBeadsGroupNode | NeedsYouLifecycleNode | FirstMoveGroupNode | BeadNode | AskNode | { message: string };
+type ActiveBeadsTreeNode = ActiveBeadsGroupNode | NeedsYouLifecycleNode | FirstMoveGroupNode | BeadNode | AskNode | DependencyGroupNode | { message: string };
 
 const isLifecycleGroup = (n: ActiveBeadsTreeNode): n is ActiveBeadsGroupNode | NeedsYouLifecycleNode => 'kind' in n && n.kind === 'activeBeadsGroup';
 const isFirstMove = (n: ActiveBeadsTreeNode): n is FirstMoveGroupNode => 'kind' in n && n.kind === 'firstMove';
+const isActiveBeadsDependencyGroup = (n: ActiveBeadsTreeNode): n is DependencyGroupNode => 'kind' in n && n.kind === 'dependencyGroup';
 const isNeedsYouGroup = (g: ActiveBeadsGroupNode | NeedsYouLifecycleNode): g is NeedsYouLifecycleNode => g.activeNode === 'needsYou';
 
 /** The pending asks of dispatched sessions: the permission broker, or a stand-in. */
@@ -178,7 +197,17 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       item.contextValue = 'statusGroup';
       return item;
     }
-    const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+    if (isActiveBeadsDependencyGroup(node)) {
+      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Collapsed);
+      item.id = node.id;
+      item.contextValue = 'dependencyGroup';
+      item.iconPath = new vscode.ThemeIcon(node.icon);
+      return item;
+    }
+    // bw-eazq.4: a row with an open blocker or an open dependent is collapsible, to a lazily built
+    // "Waiting on (n)" / "Unblocks (n)" pair (`dependencyNodes`, called from `getChildren` below).
+    const hasDeps = (node.waitingOnCount ?? 0) > 0 || (node.unblocksCount ?? 0) > 0;
+    const item = new vscode.TreeItem(node.label, hasDeps ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
     // The `.shown` suffix (bw-mzcx) flips with the session, not the row's identity: stripped here so a row's tree
     // item id, and the selection/expansion VS Code tracks by it, survive Connect going disabled and re-enabled.
     // A compound id (contextValue plus bead id, not the bare id) because a bead with a label conflict, or an
@@ -199,7 +228,11 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       if (isLifecycleGroup(node)) {
         return node.children;
       }
-      return isFirstMove(node) ? node.children : [];
+      if (isFirstMove(node) || isActiveBeadsDependencyGroup(node)) {
+        return node.children;
+      }
+      // A bead or ask row (bw-eazq.4): its own Waiting on / Unblocks children, built only now that it is expanded.
+      return 'message' in node ? [] : (this.store.model ? dependencyNodes(this.store.model, node.id) : []);
     }
     const { model, error } = this.store;
     if (!model) {
@@ -230,7 +263,10 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
   }
 
   getParent(node: ActiveBeadsTreeNode): ActiveBeadsTreeNode | undefined {
-    if ('message' in node || isLifecycleGroup(node)) {
+    // A dependency-group header or one of its bead children (bw-eazq.4) is built fresh by `getChildren` each
+    // time, not kept on `this.groups`, so its parent can't be looked up here -- same as any other node this
+    // function doesn't recognise, it falls back to undefined.
+    if ('message' in node || isLifecycleGroup(node) || isActiveBeadsDependencyGroup(node)) {
       return undefined;
     }
     if (isFirstMove(node)) {

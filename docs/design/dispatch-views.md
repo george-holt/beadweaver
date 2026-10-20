@@ -494,6 +494,19 @@ independently of what a tree currently shows). `beadweaver.sessions.terminalLoca
 `beadweaver.lite.terminalLocation` (unrelated setting, caught by the same name prefix once the tree
 view id changed) -- the "Settings: handoff names vs existing names" table (§4.7) above records it.
 
+**Built (bw-eazq.4):** a bead row in either tree -- Active Beads or All Issues -- answers "what is
+in the way?" on its own, without opening the Dispatch graph: a bead with an open blocker gets a
+"Waiting on (n)" child node, and a bead with an open dependent gets an "Unblocks (n)" child node,
+each omitted when its count is 0. `dependencyNodes` ([dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts))
+builds these from the same facts the Dispatch panel's own Waiting on / Unblocks columns already
+read: `unmet` (a bead's own open blockers) for Waiting on, and `opens` followed by `advances` (what
+closing the bead would do to its dependents) for Unblocks; every row is a plain `issueBeadNode`
+(state word, title, id), so selecting one in Active Beads selects that bead the same way any other
+row there does. The two child nodes are built only once a bead row is actually expanded --
+`BeadNode.waitingOnCount`/`unblocksCount` carry just the counts onto the row itself so
+`dispatchTrees.ts`'s `getTreeItem` can mark it `Collapsed` without calling `dependencyNodes` first,
+which runs from `getChildren` instead, once VS Code actually asks for that row's children.
+
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
   Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic
   list is a dropdown above the centre (and its splitter hides with it); that single `minmax(0, 1fr)` track is
