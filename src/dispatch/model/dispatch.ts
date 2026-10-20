@@ -18,6 +18,7 @@ import { landedBeads, LandedBead } from './landed';
 import {
   decodeSling,
   isDispatchLabel,
+  isHeld,
   LABEL_CLEANUP_PENDING,
   LABEL_DRAFT,
   LABEL_FAILED,
@@ -178,6 +179,14 @@ export const STATES = [
   'ready',
 ] as const;
 export type DispatchState = (typeof STATES)[number];
+
+/**
+ * Every state Hold/Release hold apply to (bw-eptd.5): "any non-closed bead" -- every `DispatchState` but
+ * `cleanup-pending`, which (unlike every other state) only ever names a *closed* bead (a merged one whose
+ * worktree/branch removal failed); Hold's own backend action already refuses a closed bead, so neither the
+ * webview menu (`beadContext.ts`) nor the tree QuickPick (`dispatchTreeModel.ts`) offers it there.
+ */
+export const HOLDABLE_STATES: readonly DispatchState[] = STATES.filter((s) => s !== 'cleanup-pending');
 
 /** Held: someone or something owns the bead's work. */
 const HELD: ReadonlySet<DispatchState> = new Set([
@@ -616,6 +625,13 @@ export interface DispatchItem {
   /** Held and hatched and untouched for `staleAfterDays`. */
   stale: boolean;
   /**
+   * The hold overlay (bw-eptd.5) is set: Beadweaver's own machinery (the reconciler, verify, the
+   * merge queue, the wait queue, the stall monitor) is pausing for it. Independent of `state`,
+   * which is untouched while held -- distinct from the pre-existing "held" vocabulary (`HELD`,
+   * `HATCHED`) naming which *states* mean someone owns the work.
+   */
+  onHold: boolean;
+  /**
    * `yours`, carrying no `dispatch_sling`/`dispatch_session` metadata: a human claimed it directly
    * (`/bead`, the global claim hooks), never through the dispatcher, so it was never taken over from a
    * live session (bw-vsnu). False for every other state, and for a taken-over `yours` bead.
@@ -917,6 +933,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       endedNoHandoff,
       usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),
       stale,
+      onHold: isHeld(i),
       manualClaim,
       sessionDead,
       neverClaimed,

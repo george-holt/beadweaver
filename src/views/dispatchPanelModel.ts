@@ -36,6 +36,16 @@ const HELD: readonly DispatchState[] = ['in-session', ...HATCHED, 'outside'];
  * shared table also used by the sidebar trees (bw-fvas, bw-xuxj). */
 export const STATE_LABEL: Record<DispatchState, string> = Object.fromEntries(STATES.map((s) => [s, STATE_PRESENTATION[s].word])) as Record<DispatchState, string>;
 
+/**
+ * `STATE_LABEL`'s word, suffixed `" - held"` while the hold overlay (bw-eptd.5) is set: `state` itself is
+ * untouched by Hold (the bead's own dispatch-* label stays, so Release can restore it), so the overlay is
+ * shown this way instead of as a new state. Distinct from the pre-existing "held" vocabulary above (`HELD`,
+ * `HATCHED`), which names which *states* mean someone owns the work, not this hold/release overlay.
+ */
+export function stateLabelOf(state: DispatchState, onHold: boolean): string {
+  return onHold ? `${STATE_LABEL[state]} - held` : STATE_LABEL[state];
+}
+
 /** One short line of what a state's colour/pattern means, for a tooltip alongside `STATE_LABEL` (bw-fnjd). */
 export const STATE_MEANING: Record<DispatchState, string> = {
   'in-session': 'a live session is working on it',
@@ -193,10 +203,12 @@ export interface BeadRow {
   session?: string;
   /** In session with a registered session terminal: its context menu offers Attach (bw-zfkb.5). Set only when true. */
   terminal?: true;
+  /** The hold overlay (bw-eptd.5) is set: its context menu offers Release hold instead of Hold. */
+  held: boolean;
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'attach' | 'stop' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'viewDecision' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select';
+export type ActionKind = 'sling' | 'attach' | 'stop' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'viewDecision' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select' | 'hold' | 'releaseHold';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -235,6 +247,8 @@ export interface BeadColumn {
   manualClaim: boolean;
   /** `manualClaim` whose owning `claude_session_id` has no live process (bw-vsnu). */
   sessionDead: boolean;
+  /** The hold overlay (bw-eptd.5) is set: see `BeadRow.held`. */
+  held: boolean;
   gates: Array<{ gate: GateName; ok: boolean; detail?: string }>;
   reason: string;
   unblockPath: Array<{ group: UnblockGroup; beads: Array<{ id: string; title: string; state: DispatchState; fix?: string }> }>;
@@ -594,7 +608,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       id: i.id,
       title: i.title,
       state: i.state,
-      stateLabel: STATE_LABEL[i.state],
+      stateLabel: stateLabelOf(i.state, i.onHold),
       priority: i.priority,
       effectivePriority: i.effectivePriority,
       epicId: i.epicId,
@@ -602,6 +616,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       stale: i.stale,
       manualClaim: i.manualClaim,
       sessionDead: i.sessionDead,
+      held: i.onHold,
       ...(i.session !== undefined ? { session: i.session } : {}),
       ...(i.terminal ? { terminal: true as const } : {}),
     }),
@@ -715,7 +730,7 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     id: item.id,
     title: item.title,
     state: item.state,
-    stateLabel: STATE_LABEL[item.state],
+    stateLabel: stateLabelOf(item.state, item.onHold),
     issueType: item.issueType,
     epicId: item.epicId,
     priority: item.priority,
@@ -728,6 +743,7 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     stale: item.stale,
     manualClaim: item.manualClaim,
     sessionDead: item.sessionDead,
+    held: item.onHold,
     gates: item.gates,
     reason: reasonOf(item, rankOf.get(item.id)),
     unblockPath: unblockPath(item, items),
@@ -833,9 +849,14 @@ function unblockPath(item: DispatchItem, items: ReadonlyMap<string, DispatchItem
     .filter((g) => g.beads.length > 0);
 }
 
-/** The in-flight blocker's own named fix, naming how many beads it frees (OPENS) once resolved. Unset for a blocker with no fix action (e.g. in progress outside the dispatcher). */
+/**
+ * The in-flight blocker's own named fix, naming how many beads it frees (OPENS) once resolved. Unset for a
+ * blocker with no fix action (e.g. in progress outside the dispatcher) -- Hold/Release hold (bw-eptd.5) never
+ * count as one: they pause or resume Beadweaver's own machinery, not a step toward unblocking anything, even
+ * though `HOLDABLE_STATES` gives one of them to almost every state (including every one of `HELD` above).
+ */
 function fixLabel(b: DispatchItem): string | undefined {
-  const primary = actionsOf(b)[0];
+  const primary = actionsOf(b).find((a) => a.kind !== 'hold' && a.kind !== 'releaseHold');
   return primary ? `${primary.label}, frees ${b.opens.length}` : undefined;
 }
 
@@ -854,6 +875,8 @@ const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'attach' | 'viewOutput' |
   answer: 'Input needed…',
   connect: 'Connect…',
   setAside: 'Set aside…',
+  hold: 'Hold',
+  releaseHold: 'Release hold',
 };
 
 /** `attach` (`beadweaver.takeOverBead`) means something different depending on who already has the bead. */
@@ -862,8 +885,8 @@ function attachLabel(state: DispatchState): string {
 }
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean }): PanelAction[] {
-  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim)).map((v) => ({
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean }): PanelAction[] {
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold)).map((v) => ({
     kind: v.kind,
     label: v.kind === 'attach' ? attachLabel(i.state) : PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));
@@ -877,6 +900,15 @@ function insertBefore(actions: PanelAction[], kind: ActionKind, toInsert: PanelA
 
 /** View output (bw-eekp): a read-only transcript, ahead of Connect, for a session you cannot currently attach to. */
 const VIEW_OUTPUT: PanelAction = { kind: 'viewOutput', label: 'View output' };
+
+/**
+ * Hold / Release hold (bw-eptd.5), for a state whose branch below does not already go through `verbsOf`
+ * (which already carries it, VERB_TABLE being state-gated the same way): every state but `cleanup-pending`
+ * (HOLDABLE_STATES, `beadContext.ts`) is holdable, so each of those branches appends this.
+ */
+function holdAction(i: Pick<DispatchItem, 'onHold'>): PanelAction {
+  return i.onHold ? { kind: 'releaseHold', label: 'Release hold' } : { kind: 'hold', label: 'Hold' };
+}
 
 /** The action that names the fix (§4.1 for held beads; the failing gate or first blocker for the rest). */
 export function actionsOf(i: DispatchItem): PanelAction[] {
@@ -896,31 +928,37 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
     case 'failed':
       return [{ kind: 'openDetails', label: 'Open handoff' }, ...verbsOf(i)];
     case 'retrying':
-      // Nothing to do while its resumed session runs; a dead one that wrote no handoff is offered its verbs (bw-rzuv.3).
+      // Nothing to do while its resumed session runs (not even Hold, bw-eptd.5: the webview menu's own Hold
+      // entry still applies there, the same pre-existing asymmetry Connect already has, VERB_TABLE's own doc
+      // comment); a dead one that wrote no handoff is offered its verbs (bw-rzuv.3).
       return i.endedNoHandoff ? verbsOf(i) : [];
     case 'outside':
     case 'queued':
     case 'verifying':
     case 'merging':
     case 'submitted':
+      return [holdAction(i)];
     case 'cleanup-pending':
-    case 'parked':
+      // Only ever a closed bead (heldStateOf): not holdable (HOLDABLE_STATES excludes it).
       return [];
+    case 'parked':
+      return [holdAction(i)];
     case 'gated': {
       const criteria = i.gates.find((g) => g.gate === 'criteria' && !g.ok);
       const label = i.gates.find((g) => g.gate === 'label' && !g.ok);
       return [
         { kind: 'openDetails', label: label ? `Resolve: ${i.gateLabels[0] ?? label.detail}` : criteria ? 'Write acceptance criteria' : 'Open details' },
+        holdAction(i),
       ];
     }
     case 'waiting': {
       const first = i.unmet[0];
-      return first ? [{ kind: 'select', label: `Open ${first}`, target: first }] : [];
+      return [...(first ? [{ kind: 'select' as const, label: `Open ${first}`, target: first }] : []), holdAction(i)];
     }
     case 'draft':
-      return [{ kind: 'openDrafts', label: 'Approve in Drafts' }];
+      return [{ kind: 'openDrafts', label: 'Approve in Drafts' }, holdAction(i)];
     case 'deferred':
-      return [{ kind: 'openDetails', label: 'Open details' }];
+      return [{ kind: 'openDetails', label: 'Open details' }, holdAction(i)];
   }
 }
 

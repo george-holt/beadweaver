@@ -148,6 +148,16 @@ suite('WaitQueue (bw-hjrn.3)', () => {
     assert.deepStrictEqual(await queue.process(beads), [{ kind: 'started', id: 'bw-a' }, { kind: 'started', id: 'bw-b' }]);
   });
 
+  test('a held queued bead is not started; an unheld one behind it still gets the slot (bw-eptd.5)', async () => {
+    const held = queued('bw-held', '2026-01-01T00:00:00Z', { labels: ['dispatch-queued', 'hold'] });
+    const beads = [held, queued('bw-b', '2026-01-02T00:00:00Z')];
+    const launcher = new FakeLauncher(beads);
+    const queue = new WaitQueue({ launcher, maxSessions: () => 2 });
+    const outcomes = await queue.process(beads);
+    assert.deepStrictEqual(outcomes, [{ kind: 'started', id: 'bw-b' }]);
+    assert.deepStrictEqual(launcher.started, ['bw-b']);
+  });
+
   test('closed beads are never started even if mislabelled', async () => {
     const beads = [queued('bw-a', '2026-01-01T00:00:00Z', { status: 'closed' })];
     const launcher = new FakeLauncher(beads);

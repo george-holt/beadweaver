@@ -40,6 +40,12 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'mergeReview', command: 'beadweaver.mergeReviewBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
   { kind: 'viewDecision', command: 'beadweaver.viewDecisionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed'] },
   { kind: 'connect', command: 'beadweaver.connectBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
+  // Hold / Release hold (bw-eptd.5): every non-closed state but cleanup-pending (HOLDABLE_STATES, model/dispatch.ts).
+  // Panel only today: reachable from the webview/context menu and the inspector's own button, and from the
+  // command palette's QuickPick (dispatchCommands.ts) regardless of surface, but no sidebar tree row carries
+  // it yet -- see PARITY_ALLOW_LIST.
+  { kind: 'hold', command: 'beadweaver.holdBead', withId: true, surfaces: ['panel'] },
+  { kind: 'releaseHold', command: 'beadweaver.releaseHoldBead', withId: true, surfaces: ['panel'] },
   { kind: 'viewOutput', command: 'beadweaver.viewOutputBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying'] },
   { kind: 'openDiff', command: 'beadweaver.diffBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
   { kind: 'openDetails', command: 'beadweaver.openBead', withId: true, surfaces: ['sidebar', 'panel'] },
@@ -117,6 +123,8 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.viewVerifyLog', reason: 'gap: bw-eazq.2' },
   { command: 'beadweaver.setEpicPriority', reason: 'equivalent capability reachable in the panel via drag reorder (bw-reme.6), not this command' },
   { command: 'beadweaver.focusEpic', reason: 'equivalent capability reachable in the panel via the epic arrow / Spotlight epic, not this command' },
+  { command: 'beadweaver.holdBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.5); the command palette reaches it on any surface regardless' },
+  { command: 'beadweaver.releaseHoldBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.5); the command palette reaches it on any surface regardless' },
 ];
 
 /** The catalogue entry for a command, or undefined if none is cataloged. */

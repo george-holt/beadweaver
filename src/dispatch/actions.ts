@@ -11,8 +11,10 @@ import { answerQuestion, recordHumanNote, SEND_BACK_HEADING } from '../views/inb
 import {
   customerValueFor,
   isDispatchLabel,
+  isHeld,
   LABEL_CLEANUP_PENDING,
   LABEL_FAILED,
+  LABEL_HOLD,
   LABEL_HUMAN,
   LABEL_MERGING,
   LABEL_NEEDS_INPUT,
@@ -26,6 +28,8 @@ import {
   META_DX_NOTE,
   META_DX_RATING,
   META_FAILURE_REASON,
+  META_HANDOFF_AT,
+  META_HOLD_AT,
   META_MERGED_COMMIT,
   META_MERGED_UNVERIFIED,
   META_REVIEW_APPROVAL,
@@ -38,9 +42,10 @@ import {
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
+import { releaseHold as rederiveReleaseHold } from './reconcile';
 import { blockedInputText, criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
-import { DispatchModel } from './model/dispatch';
+import { DispatchModel, sessionPresenceOf } from './model/dispatch';
 import { epicSlingIds } from './epicSling';
 import { policyDisclosure } from './permissions';
 
@@ -176,6 +181,11 @@ export type VerifyNowResult = { verified: true } | { verified: false; reason: 'n
 export type SetAsideResult =
   | { setAside: true; kind: 'later' | 'never' }
   | { setAside: false; reason: 'not-held' | 'system-owned' | 'session-live' | 'reason-required' | 'cancelled'; message: string };
+
+/** Hold (bw-eptd.5): already carrying the overlay, or closed (nothing for Beadweaver to pause touching). */
+export type HoldResult = { held: true } | { held: false; reason: 'already-held' | 'closed'; message: string };
+/** Release hold (bw-eptd.5): `verifying` says whether a fresh handoff since `hold_at` meant verify ran at once. */
+export type ReleaseHoldResult = { released: true; verifying: boolean } | { released: false; reason: 'not-held'; message: string };
 
 /** The date a deferral may name: an ISO date or `+Nd`/`+Nh`/`+Nw` (no spaces, so it is safe on bd's command line); empty is indefinitely. */
 export const DEFER_UNTIL = /^(\d{4}-\d{2}-\d{2}|\+\d+[dhw])?$/;
@@ -655,6 +665,69 @@ export class DispatchActions {
     }
     await this.stamp(id, 'set-aside', prompted);
     return { setAside: true, kind: choice.kind };
+  }
+
+  /**
+   * Hold (bw-eptd.5): pause Beadweaver's own machinery (the reconciler, verify, the merge queue, the wait queue,
+   * the stall monitor) on `id` without touching its `dispatch-*` label or a live session -- it keeps running,
+   * simply unobserved. Add-then-remove is not at stake here (hold is a second, independent label, not a swap),
+   * but the write is still read back: a mismatch throws rather than reporting success silently.
+   */
+  async hold(id: string): Promise<HoldResult> {
+    const { backend } = this.deps;
+    const prompted = this.promptedNow(id);
+    const before = await backend.show(id);
+    if (before.status === 'closed') {
+      return { held: false, reason: 'closed', message: `${id} is closed; Hold only applies to an open bead` };
+    }
+    if (isHeld(before)) {
+      return { held: false, reason: 'already-held', message: `${id} is already held` };
+    }
+    await backend.addLabel(id, LABEL_HOLD);
+    await backend.setMetadata(id, META_HOLD_AT, new Date().toISOString());
+    this.deps.refresh();
+    const after = await backend.show(id);
+    if (!isHeld(after) || typeof after.metadata?.[META_HOLD_AT] !== 'string') {
+      throw new BackendError('bad-output', `${id} does not carry ${LABEL_HOLD}/${META_HOLD_AT} when read back after Hold`);
+    }
+    await this.stamp(id, 'hold', prompted);
+    return { held: true };
+  }
+
+  /**
+   * Release hold (bw-eptd.5): removes the overlay, then re-derives the next step from facts (`reconcile.ts`'s
+   * `releaseHold`) -- a fresh handoff since `hold_at` runs verify now, same as the reconciler would find on its
+   * own; a live session or neither is left exactly as it is, for the dispatcher's own machinery to pick back up.
+   */
+  async releaseHold(id: string): Promise<ReleaseHoldResult> {
+    const { backend } = this.deps;
+    const prompted = this.promptedNow(id);
+    const before = await backend.show(id);
+    if (!isHeld(before)) {
+      return { released: false, reason: 'not-held', message: `${id} is not held` };
+    }
+    const meta = before.metadata ?? {};
+    const holdAt = typeof meta[META_HOLD_AT] === 'string' ? meta[META_HOLD_AT] : new Date(0).toISOString();
+    const handoffAt = typeof meta[META_HANDOFF_AT] === 'string' ? meta[META_HANDOFF_AT] : undefined;
+    const item = this.deps.model()?.items.find((i) => i.id === id);
+    const live = item !== undefined && sessionPresenceOf(item) === 'live';
+    const action = rederiveReleaseHold({ live, handoffAt, holdAt });
+    await backend.removeLabel(id, LABEL_HOLD);
+    await backend.unsetMetadata(id, META_HOLD_AT);
+    this.deps.refresh();
+    const after = await backend.show(id);
+    if (isHeld(after)) {
+      throw new BackendError('bad-output', `${id} still carries ${LABEL_HOLD} when read back after Release hold`);
+    }
+    if (action.kind === 'verify') {
+      try {
+        await this.deps.verify(id);
+      } finally {
+        this.deps.refresh();
+      }
+    }
+    await this.stamp(id, 'release-hold', prompted);
+    return { released: true, verifying: action.kind === 'verify' };
   }
 
   /**

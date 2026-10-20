@@ -26,6 +26,19 @@ suite('MergeQueue (in-memory repo)', () => {
     repo = new FakeRepo();
   });
 
+  test('a held dispatch-merging bead is skipped: never landed, never touched (bw-eptd.5)', async () => {
+    const { dir: wt } = repo.makeBead('bw-held', 'held.txt');
+    const before = repo.mainSha();
+    const held = bead('bw-held', wt, { labels: ['dispatch-merging', 'hold'] });
+    const backend = memoryBackend([held]);
+    const outcomes = await queueFor(backend).process([...backend.all.values()]);
+    assert.deepStrictEqual(outcomes, []);
+    assert.strictEqual(repo.mainSha(), before, 'main untouched');
+    const after = backend.all.get('bw-held') as Issue;
+    assert.deepStrictEqual(after.labels, ['dispatch-merging', 'hold'], 'bead untouched');
+    assert.strictEqual(after.status, 'in_progress');
+  });
+
   test('a passing bead is squash-merged with the handoff summary, pushed, recorded, closed and cleaned up', async () => {
     const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
     const backend = memoryBackend([bead('bw-a', wt)]);

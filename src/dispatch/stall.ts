@@ -5,7 +5,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_RUNNING } from './conventions';
+import { isHeld, LABEL_RUNNING } from './conventions';
 
 export interface StallDeps {
   now(): number;
@@ -66,7 +66,8 @@ export class StallMonitor {
       if (Number.isFinite(limitMs) && limitMs > 0) {
         const now = this.deps.now();
         for (const issue of await this.deps.listRunning()) {
-          if (!(issue.labels ?? []).includes(LABEL_RUNNING)) {
+          // Hold (bw-eptd.5): a held bead is never flagged stalled -- nothing acts on it while held.
+          if (!(issue.labels ?? []).includes(LABEL_RUNNING) || isHeld(issue)) {
             continue;
           }
           const last = lastActivityMs(issue, await this.deps.worktreeActivityMs(issue));

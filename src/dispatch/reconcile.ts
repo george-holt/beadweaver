@@ -6,6 +6,7 @@
 
 import { Issue } from '../backend/types';
 import {
+  isHeld,
   LABEL_CLEANUP_PENDING,
   LABEL_FAILED,
   LABEL_HUMAN,
@@ -118,6 +119,11 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   if (issue.status === 'closed') {
     return labels.includes(LABEL_CLEANUP_PENDING) ? retryCleanup(issue, facts) : skip('none', 'closed');
   }
+  // Hold (bw-eptd.5): a held bead is skipped before anything else proposes to touch it, whatever
+  // dispatch-* label it carries underneath -- Release re-derives the next step (releaseHold below).
+  if (isHeld(issue)) {
+    return skip('none', 'held');
+  }
   if (labels.includes(LABEL_HUMAN)) {
     return skip('none', "dispatch-human is the human's");
   }
@@ -202,4 +208,36 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   }
 
   return skip('none', '');
+}
+
+/** What Release hold needs to re-derive the next step (bw-eptd.5): the hold overlay's own facts, gathered by the caller. */
+export interface ReleaseFacts {
+  /** A live session (terminal or Claude Code session file) is attributed to the bead right now. */
+  live: boolean;
+  /** `handoff_at`, if the bead carries one; undefined when it has none. */
+  handoffAt?: string;
+  /** `hold_at`, read before the hold label and metadata are removed. */
+  holdAt: string;
+}
+
+export type ReleaseAction =
+  | { kind: 'verify'; reason: string }
+  | { kind: 'none'; reason: string };
+
+/**
+ * Release hold's own re-derivation (bw-eptd.5): a fresh handoff (written at or after `hold_at`) means the session
+ * finished while held and was never verified, so verify runs now, same as a fresh handoff the reconciler finds on
+ * its own (R1). Otherwise a live session is left exactly as it is -- it was never touched while held, so there is
+ * nothing to do but let it keep running -- and with neither, the bead is simply left in the state it was held in
+ * (its own `dispatch-*` label, untouched by Hold, already says what that is). The caller removes the hold label and
+ * `hold_at` either way, then reads the bead back.
+ */
+export function releaseHold(facts: ReleaseFacts): ReleaseAction {
+  if (facts.handoffAt !== undefined && isAtOrAfter(facts.handoffAt, facts.holdAt)) {
+    return { kind: 'verify', reason: 'a fresh handoff since hold_at: verifying' };
+  }
+  if (facts.live) {
+    return { kind: 'none', reason: 'a live session: left running' };
+  }
+  return { kind: 'none', reason: 'restored to the state it was held in' };
 }

@@ -9,6 +9,7 @@
 
 import { Issue, IssueBackend } from '../backend/types';
 import {
+  isHeld,
   LABEL_CLEANUP_PENDING,
   LABEL_FAILED,
   LABEL_MERGING,
@@ -234,8 +235,10 @@ export class MergeQueue {
   }
 
   private async pass(issues: readonly Issue[], done: ReadonlySet<string>): Promise<QueueOutcome[]> {
+    // Hold (bw-eptd.5): a held dispatch-merging bead is skipped, same as the reconciler, the wait queue and the
+    // stall monitor; Release re-derives whether it still belongs in the queue.
     const queued = issues
-      .filter((i) => !done.has(i.id) && i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING))
+      .filter((i) => !done.has(i.id) && i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING) && !isHeld(i))
       .sort((a, b) => (a.updatedAt ?? '￿').localeCompare(b.updatedAt ?? '￿'));
     const outcomes: QueueOutcome[] = [];
     for (const issue of queued) {

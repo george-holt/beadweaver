@@ -128,6 +128,16 @@
         "icon": "$(archive)"
       },
       {
+        "command": "beadweaver.holdBead",
+        "title": "Beadweaver: Hold",
+        "icon": "$(circle-slash)"
+      },
+      {
+        "command": "beadweaver.releaseHoldBead",
+        "title": "Beadweaver: Release Hold",
+        "icon": "$(circle-slash)"
+      },
+      {
         "command": "beadweaver.resolveLabelConflict",
         "title": "Beadweaver: Resolve Label Conflict…",
         "icon": "$(tag)"
@@ -772,6 +782,16 @@
           "command": "beadweaver.setAsideBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(session-lost|runner-offline|needs-input|failed|awaiting-merge|yours)$/",
           "group": "1_state@13"
+        },
+        {
+          "command": "beadweaver.holdBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|submitted|draft|deferred|waiting|gated|ready|parked)$/ && !beadHeld",
+          "group": "1_state@13.5"
+        },
+        {
+          "command": "beadweaver.releaseHoldBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|submitted|draft|deferred|waiting|gated|ready|parked)$/ && beadHeld",
+          "group": "1_state@13.6"
         },
         {
           "command": "beadweaver.approveDraft",

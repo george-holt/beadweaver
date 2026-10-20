@@ -78,27 +78,30 @@ suite('menuFor: which items a bead in each state is offered', () => {
 
   test('state items appear only for their state, primary first', () => {
     const verbs = (s?: string) => offered(s).slice(0, -(ALWAYS.length + manage(s).length));
-    assert.deepStrictEqual(verbs('ready'), ['launchBead']);
-    assert.deepStrictEqual(verbs('in-session'), ['stopBead', 'viewOutputBead']);
-    assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead']);
+    // Hold (bw-eptd.5) trails every holdable state's own verbs (HOLDABLE_STATES: every state but cleanup-pending);
+    // `undefined` (closed, or not yet read) stays untouched, since menuFor never matches a state-gated item to it.
+    assert.deepStrictEqual(verbs('ready'), ['launchBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('in-session'), ['stopBead', 'viewOutputBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead']);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Input needed… resumes the session itself.
-    assert.deepStrictEqual(verbs('needs-input'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(verbs('failed'), ['viewDecisionBead', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead']);
-    assert.deepStrictEqual(verbs('yours'), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead']);
-    assert.deepStrictEqual(verbs('retrying'), ['viewOutputBead', 'connectBead']);
-    assert.deepStrictEqual(verbs('draft'), ['approveDraft']);
-    for (const s of ['waiting', 'gated', 'deferred', 'outside', undefined]) {
-      assert.deepStrictEqual(verbs(s), [], String(s));
+    assert.deepStrictEqual(verbs('needs-input'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('failed'), ['viewDecisionBead', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('yours'), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('retrying'), ['viewOutputBead', 'connectBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('draft'), ['holdBead', 'approveDraft']);
+    for (const s of ['waiting', 'gated', 'deferred', 'outside']) {
+      assert.deepStrictEqual(verbs(s), ['holdBead'], String(s));
     }
+    assert.deepStrictEqual(verbs(undefined), []);
   });
 });
 
 suite('menuFor and beadContext: a manual claim offers no verb certain to refuse or do nothing (bw-vsnu)', () => {
-  test('Hand back to system and Take over are hidden for a manual claim; Set aside remains; a taken-over yours bead is unaffected', () => {
+  test('Hand back to system and Take over are hidden for a manual claim; Set aside and Hold remain; a taken-over yours bead is unaffected', () => {
     const verbs = (manual: boolean) => menuFor('yours', false, false, manual).filter((m) => m.group === '1_state').map((m) => m.command.replace('beadweaver.', ''));
-    assert.deepStrictEqual(verbs(false), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead']);
-    assert.deepStrictEqual(verbs(true), ['setAsideBead']);
+    assert.deepStrictEqual(verbs(false), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead']);
+    assert.deepStrictEqual(verbs(true), ['setAsideBead', 'holdBead']);
   });
 
   test('a manual claim with a terminal still gets no Take over: hideWhenManual overrides every other match', () => {
@@ -159,7 +162,9 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_mana
   test('for every state in the verb table: exactly its verbs (plus the bespoke View output and Approve), first verb primary', () => {
     for (const state of STATES) {
       const offered = menuFor(state, true).filter((m) => m.group === '1_state').map((m) => m.command);
-      const expected = [...VERB_TABLE.filter((v) => (v.states as readonly string[]).includes(state)).map((v) => v.command), ...(BESPOKE[state] ?? [])];
+      // held defaults false, same as menuFor's own default: an onlyWhenHeld verb (Release hold) is never offered
+      // here, so it is excluded the same way `manual`'s default already excludes nothing for hideWhenManual.
+      const expected = [...VERB_TABLE.filter((v) => (v.states as readonly string[]).includes(state) && !v.onlyWhenHeld).map((v) => v.command), ...(BESPOKE[state] ?? [])];
       assert.deepStrictEqual([...offered].sort(), expected.sort(), state);
       const primary = inspector(state).filter((c) => offered.includes(c))[0];
       if (primary !== undefined) {
@@ -201,7 +206,7 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
     for (const e of entries) {
       const keys = [...e.when.matchAll(/([A-Za-z_.]+)\s*(?:==|!=|=~)/g)].map((m) => m[1]);
       const bare = e.when.replace(/\/[^/]*\//g, '').replace(/'[^']*'/g, '').split(/&&|\|\|/).map((t) => t.replace(/[()]/g, '').trim()).filter((t) => /^!?[A-Za-z_.]+$/.test(t));
-      assert.deepStrictEqual(bare.map((k) => k.replace(/[()]/g, '')).filter((k) => !['beadSession', 'beadTerminal', 'beadManual', 'beadEpic'].includes(k.replace('!', ''))), [], `${e.command}: ${e.when}`);
+      assert.deepStrictEqual(bare.map((k) => k.replace(/[()]/g, '')).filter((k) => !['beadSession', 'beadTerminal', 'beadManual', 'beadEpic', 'beadHeld'].includes(k.replace('!', ''))), [], `${e.command}: ${e.when}`);
       assert.deepStrictEqual(keys.filter((k) => !['webviewId', 'webviewSection', 'beadState'].includes(k)), [], `${e.command}: ${e.when}`);
       assert.ok(keys.includes('webviewId'), `${e.command}: no webviewId clause in ${e.when}`);
     }
@@ -520,13 +525,13 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
   const kindsOf = (item: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean }) => verbsOf(item).map((a) => a.kind);
 
   test('a session-lost bead the reconciler offers gets Verify now first, then Relaunch, Connect and Set aside; one it does not offer gets no Verify now', () => {
-    assert.deepStrictEqual(kindsOf({ state: 'session-lost', endedNoHandoff: true }), ['verifyNow', 'relaunch', 'connect', 'setAside']);
-    assert.deepStrictEqual(kindsOf({ state: 'session-lost' }), ['relaunch', 'connect', 'setAside']);
+    assert.deepStrictEqual(kindsOf({ state: 'session-lost', endedNoHandoff: true }), ['verifyNow', 'relaunch', 'connect', 'setAside', 'hold']);
+    assert.deepStrictEqual(kindsOf({ state: 'session-lost' }), ['relaunch', 'connect', 'setAside', 'hold']);
   });
 
   test('a dead retrying bead gets Verify now, Connect and Set aside but never Relaunch; a retrying bead not offered keeps only Connect', () => {
-    assert.deepStrictEqual(kindsOf({ state: 'retrying', endedNoHandoff: true }), ['verifyNow', 'connect', 'setAside']);
-    assert.deepStrictEqual(kindsOf({ state: 'retrying' }), ['connect']);
+    assert.deepStrictEqual(kindsOf({ state: 'retrying', endedNoHandoff: true }), ['verifyNow', 'connect', 'setAside', 'hold']);
+    assert.deepStrictEqual(kindsOf({ state: 'retrying' }), ['connect', 'hold']);
   });
 
   test('the verb comes from the one table: Verify now is a VERB_TABLE row, and the webview menu (state-keyed, no ended key) does not list it', () => {
@@ -537,8 +542,8 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
 
   const item = (over: Partial<DispatchItem>): DispatchItem => ({ id: 'bw-a', title: 't', state: 'retrying', endedNoHandoff: true, gates: [], unmet: [], gateLabels: [], opens: [], ...over }) as unknown as DispatchItem;
 
-  test('the inspector shows the ended verbs for a dead retrying bead, and nothing for a retrying bead that is not ended', () => {
-    assert.deepStrictEqual(actionsOf(item({})).map((a) => a.label), ['Verify now', 'Connect…', 'Set aside…']);
+  test('the inspector shows the ended verbs plus Hold for a dead retrying bead, and nothing for one that is not ended (Hold included: the pre-existing retrying asymmetry, bw-eptd.5)', () => {
+    assert.deepStrictEqual(actionsOf(item({})).map((a) => a.label), ['Verify now', 'Connect…', 'Set aside…', 'Hold']);
     assert.deepStrictEqual(actionsOf(item({ endedNoHandoff: false })), []);
   });
 
@@ -570,15 +575,17 @@ suite('Take over and Attach for an In-session bead with a session terminal (bw-z
   const kindsOf = (terminal?: boolean) => verbsOf({ state: 'in-session', ...(terminal === undefined ? {} : { terminal }) }).map((a) => a.kind);
   const item = (terminal: boolean): DispatchItem => ({ id: 'bw-a', title: 't', state: 'in-session', terminal, dependencies: [], gates: [], unmet: [], gateLabels: [], opens: [] }) as unknown as DispatchItem;
 
-  test('Attach (takeOverBead) is a verb of an In-session bead only when a terminal is registered; Stop (bw-vbvr) is offered either way', () => {
-    assert.deepStrictEqual(kindsOf(true), ['attach', 'stop']);
-    assert.deepStrictEqual(kindsOf(false), ['stop']);
-    assert.deepStrictEqual(kindsOf(), ['stop']);
+  test('Attach (takeOverBead) is a verb of an In-session bead only when a terminal is registered; Stop (bw-vbvr) and Hold are offered either way', () => {
+    assert.deepStrictEqual(kindsOf(true), ['attach', 'stop', 'hold']);
+    assert.deepStrictEqual(kindsOf(false), ['stop', 'hold']);
+    assert.deepStrictEqual(kindsOf(), ['stop', 'hold']);
   });
 
-  test('the inspector labels it Attach, Stop and keeps View output; a background session offers Stop and View output, no Attach', () => {
-    assert.deepStrictEqual(actionsOf(item(true)).map((a) => a.label), ['Attach', 'Stop', 'View output']);
-    assert.deepStrictEqual(actionsOf(item(false)).map((a) => a.label), ['Stop', 'View output']);
+  test('the inspector labels it Attach, Stop, Hold and keeps View output; a background session offers Stop, Hold and View output, no Attach', () => {
+    // View output has no `connect` kind ahead of it to be inserted before on an in-session bead (no state offers
+    // both), so it lands after every VERB_TABLE verb, Hold included (insertBefore's own "kind not found" case).
+    assert.deepStrictEqual(actionsOf(item(true)).map((a) => a.label), ['Attach', 'Stop', 'Hold', 'View output']);
+    assert.deepStrictEqual(actionsOf(item(false)).map((a) => a.label), ['Stop', 'Hold', 'View output']);
   });
 
   test('the webview menu offers takeOverBead on an In-session bead only with beadTerminal', () => {

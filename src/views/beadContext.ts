@@ -1,4 +1,5 @@
 import type { DispatchItem, DispatchState } from '../dispatch/model/dispatch';
+import { HOLDABLE_STATES } from '../dispatch/model/dispatch';
 import type { ActionKind } from './dispatchPanelModel';
 import { esc } from './html';
 
@@ -24,12 +25,14 @@ export interface BeadContext {
   beadManual?: true;
   /** Present only when the bead is an epic (bw-acng): Sling Epic's `when` clause tests it. */
   beadEpic?: true;
+  /** Present only when the hold overlay (bw-eptd.5) is set: Release hold's `when` clause tests it; Hold's tests its absence. */
+  beadHeld?: true;
   /** Hide the editor-style Cut/Copy/Paste items: a bead row has no text to edit. */
   preventDefaultContextMenuItems: true;
 }
 
 /** `session`: the session id the bead records, if any (a blank one counts as none). */
-export function beadContext(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false): BeadContext {
+export function beadContext(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false): BeadContext {
   const c: BeadContext = { webviewSection: 'bead', id, beadState: state ?? '', preventDefaultContextMenuItems: true };
   return {
     ...c,
@@ -37,12 +40,13 @@ export function beadContext(id: string, state: string | undefined, session?: str
     ...(terminal ? { beadTerminal: true as const } : {}),
     ...(manual ? { beadManual: true as const } : {}),
     ...(epic ? { beadEpic: true as const } : {}),
+    ...(held ? { beadHeld: true as const } : {}),
   };
 }
 
 /** The attribute as a props object, for the Preact page to spread onto a bead's element. */
-export function contextProps(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false): { 'data-vscode-context': string } {
-  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal, manual, epic)) };
+export function contextProps(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false): { 'data-vscode-context': string } {
+  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal, manual, epic, held)) };
 }
 
 /** What `bindSessionShown` needs of the store: the model's items, and when a fresh one has been derived. */
@@ -66,8 +70,8 @@ export function bindSessionShown(store: SessionShownStore, setContext: (key: str
 }
 
 /** The attribute for server-rendered pages. */
-export function contextAttr(id: string, state: string | undefined, session?: string, epic = false): string {
-  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, false, false, epic)))}"`;
+export function contextAttr(id: string, state: string | undefined, session?: string, epic = false, held = false): string {
+  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, false, false, epic, held)))}"`;
 }
 
 /** The README's four menu groups (rev-4 §3), plus `6_manage` (bw-eazq.3: the Issues-list lifecycle verbs the
@@ -88,6 +92,10 @@ export interface BeadMenuItem {
   hideWhenManual?: true;
   /** Shown only when the bead is an epic (`beadEpic`, bw-acng): Sling Epic, gated by bead type rather than by `states`. */
   epic?: true;
+  /** Hidden while the hold overlay is set (`beadHeld`, bw-eptd.5): Hold itself, see `VerbSpec.hideWhenHeld`. */
+  hideWhenHeld?: true;
+  /** Shown only while the hold overlay is set (`beadHeld`, bw-eptd.5): Release hold, see `VerbSpec.onlyWhenHeld`. */
+  onlyWhenHeld?: true;
 }
 
 export interface VerbSpec {
@@ -110,6 +118,10 @@ export interface VerbSpec {
    * only state a manual claim is ever in.
    */
   hideWhenManual?: true;
+  /** Hidden once the hold overlay (bw-eptd.5) is already set: Hold itself, which only makes sense to offer once. */
+  hideWhenHeld?: true;
+  /** Offered only while the hold overlay (bw-eptd.5) is set: Release hold, the only way to undo it. */
+  onlyWhenHeld?: true;
 }
 
 /**
@@ -147,6 +159,11 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.stopBead', kind: 'stop', states: ['in-session'] },
   { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
   { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'], endedStates: ['retrying'] },
+  // Hold / Release hold (bw-eptd.5): an overlay on any non-closed state (HOLDABLE_STATES excludes
+  // cleanup-pending, the one state that only ever names a closed bead), told apart by `beadHeld`
+  // rather than by `states` -- the two are mutually exclusive on any one bead.
+  { command: 'beadweaver.holdBead', kind: 'hold', states: HOLDABLE_STATES, hideWhenHeld: true },
+  { command: 'beadweaver.releaseHoldBead', kind: 'releaseHold', states: HOLDABLE_STATES, onlyWhenHeld: true },
 ];
 
 /** The rows of `VERB_TABLE` the state-keyed webview menu can show. */
@@ -156,10 +173,14 @@ const MENU_VERBS = VERB_TABLE.filter((v) => v.states.length > 0);
  * Whether `verb` is offered for a bead in `state`; `ended` is the reconciler's `endedNoHandoff` flag
  * for it, `terminal` whether it has a registered session terminal, `manual` whether it is a manual
  * claim (bw-vsnu): a `hideWhenManual` verb is never offered to one, regardless of what else matched.
+ * `held` is the hold overlay (bw-eptd.5): a `hideWhenHeld` verb (Hold) is never offered once it is
+ * set, an `onlyWhenHeld` one (Release hold) only once it is.
  */
-export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false): boolean =>
+export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false, held = false): boolean =>
   (verb.states.includes(state) || (ended && (verb.endedStates?.includes(state) ?? false)) || (terminal && (verb.terminalStates?.includes(state) ?? false))) &&
-  !(verb.hideWhenManual && manual);
+  !(verb.hideWhenManual && manual) &&
+  !(verb.hideWhenHeld && held) &&
+  !(verb.onlyWhenHeld && !held);
 
 /** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Connect, in both this menu and the inspector. */
 const CONNECT_INDEX = MENU_VERBS.findIndex((v) => v.kind === 'connect');
@@ -170,6 +191,8 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
   states: v.states,
   ...(v.terminalStates ? { terminalStates: v.terminalStates } : {}),
   ...(v.hideWhenManual ? { hideWhenManual: true as const } : {}),
+  ...(v.hideWhenHeld ? { hideWhenHeld: true as const } : {}),
+  ...(v.onlyWhenHeld ? { onlyWhenHeld: true as const } : {}),
 });
 
 /**
@@ -209,13 +232,15 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.deleteIssue', group: '6_manage' },
 ];
 
-/** The items offered a bead in `state` (undefined: untracked), with or without a recorded session, terminal, manual claim or epic type. */
-export function menuFor(state: string | undefined, session = false, terminal = false, manual = false, epic = false): BeadMenuItem[] {
+/** The items offered a bead in `state` (undefined: untracked), with or without a recorded session, terminal, manual claim, epic type or the hold overlay (bw-eptd.5). */
+export function menuFor(state: string | undefined, session = false, terminal = false, manual = false, epic = false, held = false): BeadMenuItem[] {
   return BEAD_MENU.filter(
     (m) =>
       (m.states === undefined || (state !== undefined && ((m.states as readonly string[]).includes(state) || (terminal && ((m.terminalStates ?? []) as readonly string[]).includes(state))))) &&
       (m.session !== true || session) &&
       (m.epic !== true || epic) &&
-      !(m.hideWhenManual && manual),
+      !(m.hideWhenManual && manual) &&
+      !(m.hideWhenHeld && held) &&
+      !(m.onlyWhenHeld && !held),
   );
 }

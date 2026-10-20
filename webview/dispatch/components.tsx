@@ -427,7 +427,7 @@ export function BeadList({
                       aria-expanded={open}
                       aria-controls={open ? `detail-${b.id}` : undefined}
                       aria-busy={rowPending ? true : undefined}
-                      {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim)}
+                      {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim, false, b.held)}
                       onClick={() => onSelect(b.id)}
                     >
                       <span class="rank">{b.rank !== undefined ? `#${b.rank}` : epic ? epic.rank : ''}</span>
@@ -457,7 +457,7 @@ export function BeadList({
                       </span>
                     </button>
                     {open && selected && (
-                      <div class={`bead-detail${epic ? ` stripe-${epic.stripe}` : ''}`} id={`detail-${b.id}`} ref={detailRef} role="region" aria-label={`Bead ${b.id}`} {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim)}>
+                      <div class={`bead-detail${epic ? ` stripe-${epic.stripe}` : ''}`} id={`detail-${b.id}`} ref={detailRef} role="region" aria-label={`Bead ${b.id}`} {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim, false, b.held)}>
                         <BeadWhy column={selected} epics={epics} onSelect={onSelect} />
                         <div class="actions">
                           {selected.actions.map((a, n) => {

@@ -1178,3 +1178,83 @@ suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
     assert.deepStrictEqual(started, ['bw-e']);
   });
 });
+
+suite('DispatchActions.hold / releaseHold (bw-eptd.5)', () => {
+  function rig(issue: Issue, verify?: (id: string) => Promise<void>) {
+    const backend = new FakeBackend(issue);
+    const verified: string[] = [];
+    let refreshes = 0;
+    const m = deriveDispatch({ issues: [issue], liveSessions: issue.labels?.includes('dispatch-running') ? new Set([issue.id]) : new Set(), now: NOW }, PREFS);
+    const actions = new DispatchActions({
+      launcher: new FakeLauncher(),
+      backend,
+      ui: { chooseSetAside: async () => ({ kind: 'later' }) },
+      model: () => m,
+      refresh: () => void refreshes++,
+      epicBaseline: () => new Map(),
+      verify: verify ?? (async (id) => void verified.push(id)),
+    });
+    return { actions, backend, verified, refreshes: () => refreshes };
+  }
+
+  test('Hold adds the label and hold_at, read back', async () => {
+    const { actions, backend } = rig(bead('bw-e', { status: 'in_progress', labels: ['dispatch-failed'] }));
+    assert.deepStrictEqual(await actions.hold('bw-e'), { held: true });
+    assert.ok(backend.writes.includes('add hold'), backend.writes.join());
+    assert.strictEqual(backend.issue.labels?.includes('hold'), true);
+    assert.strictEqual(typeof backend.issue.metadata?.hold_at, 'string');
+  });
+
+  test('Hold refuses an already-held bead, and a closed one; neither writes anything', async () => {
+    const already = rig(bead('bw-e', { status: 'in_progress', labels: ['dispatch-failed', 'hold'], metadata: { hold_at: '2026-10-19T10:00:00.000Z' } }));
+    const r1 = await already.actions.hold('bw-e');
+    assert.deepStrictEqual(r1, { held: false, reason: 'already-held', message: "bw-e is already held" });
+    assert.deepStrictEqual(already.backend.writes, []);
+    const closed = rig(bead('bw-e', { status: 'closed', labels: [] }));
+    const r2 = await closed.actions.hold('bw-e');
+    assert.strictEqual(r2.held, false);
+    assert.strictEqual('reason' in r2 ? r2.reason : '', 'closed');
+    assert.deepStrictEqual(closed.backend.writes, []);
+  });
+
+  test('Release hold refuses a bead that carries no hold label, writing nothing', async () => {
+    const { actions, backend } = rig(bead('bw-e', { status: 'in_progress', labels: ['dispatch-failed'] }));
+    assert.deepStrictEqual(await actions.releaseHold('bw-e'), { released: false, reason: 'not-held', message: 'bw-e is not held' });
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('Release hold with a fresh handoff since hold_at runs verify, then removes the overlay', async () => {
+    const { actions, backend, verified } = rig(
+      bead('bw-e', {
+        status: 'in_progress',
+        labels: ['dispatch-running', 'hold'],
+        metadata: { hold_at: '2026-10-19T10:00:00.000Z', handoff_at: '2026-10-19T11:00:00.000Z' },
+      }),
+    );
+    assert.deepStrictEqual(await actions.releaseHold('bw-e'), { released: true, verifying: true });
+    assert.deepStrictEqual(verified, ['bw-e']);
+    assert.ok(backend.writes.includes('remove hold'), backend.writes.join());
+    assert.strictEqual(backend.issue.labels?.includes('hold'), false);
+    assert.strictEqual(backend.issue.metadata?.hold_at, undefined);
+  });
+
+  test('Release hold with a live session and no fresh handoff leaves it running: no verify', async () => {
+    const { actions, verified } = rig(bead('bw-e', { status: 'in_progress', labels: ['dispatch-running', 'hold'], metadata: { hold_at: '2026-10-19T10:00:00.000Z', dispatch_started_at: '2026-10-19T09:00:00.000Z' } }));
+    assert.deepStrictEqual(await actions.releaseHold('bw-e'), { released: true, verifying: false });
+    assert.deepStrictEqual(verified, []);
+  });
+
+  test('Release hold with neither a live session nor a fresh handoff restores the state it was held in: no verify', async () => {
+    const { actions, verified } = rig(bead('bw-e', { status: 'in_progress', labels: ['dispatch-needs-input', 'hold'], metadata: { hold_at: '2026-10-19T10:00:00.000Z' } }));
+    assert.deepStrictEqual(await actions.releaseHold('bw-e'), { released: true, verifying: false });
+    assert.deepStrictEqual(verified, []);
+  });
+
+  test('a stale handoff (before hold_at) does not trigger verify', async () => {
+    const { actions, verified } = rig(
+      bead('bw-e', { status: 'in_progress', labels: ['dispatch-needs-input', 'hold'], metadata: { hold_at: '2026-10-19T10:00:00.000Z', handoff_at: '2026-10-19T09:00:00.000Z' } }),
+    );
+    assert.deepStrictEqual(await actions.releaseHold('bw-e'), { released: true, verifying: false });
+    assert.deepStrictEqual(verified, []);
+  });
+});

@@ -143,6 +143,8 @@ const NOTHING: Record<CandidateKind, string> = {
   show: 'No beads.',
   confirmAlreadyMerged: 'No dispatch-failed or dispatch-human bead to confirm.',
   confirmMergedUnverified: 'No bead is merged, unverified.',
+  hold: 'No open bead to hold.',
+  releaseHold: 'No bead is held.',
 };
 
 /**
@@ -468,6 +470,24 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
             return { ok: true };
           }
           return r.reason === 'cancelled' ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('holdBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'hold', 'Hold which bead?');
+      if (id) {
+        await run('Not held:', id, async () => {
+          const r = await actions.hold(id);
+          return r.held ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('releaseHoldBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'releaseHold', 'Release hold on which bead?');
+      if (id) {
+        await run('Not released:', id, async () => {
+          const r = await actions.releaseHold(id);
+          return r.released ? { ok: true } : { ok: false, message: r.message };
         });
       }
     }),

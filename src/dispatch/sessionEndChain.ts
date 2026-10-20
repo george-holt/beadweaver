@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import { Issue, IssueBackend } from '../backend/types';
 import { gitBeadWorkspaces } from './beadWorkspaces';
 import { usageFromTranscript } from './capacity';
-import { LABEL_FAILED, META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from './conventions';
+import { isHeld, LABEL_FAILED, META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from './conventions';
 import type { EventSink } from './events';
 import { sessionCommandOverride, SettingReader, sessionMode, verifyRetries } from './preferences';
 import { InFlightGuard } from './reconciler';
@@ -80,6 +80,11 @@ export class SessionEndChain {
       return;
     }
     try {
+      // Hold (bw-eptd.5): the session's exit was already recorded by `endSession` below, before this ran; a held
+      // bead's own dispatch-* label and metadata are otherwise left exactly as they were, for Release to re-derive.
+      if (isHeld(await backend.show(id))) {
+        return;
+      }
       const r = await verifyFinishedSession(id, backend, workspaceFor, this.deps.verifyCommands(), this.deps.events);
       if (r) {
         // A failed verify goes back to the same session first (bw-rdcs.5); a custom session command cannot be resumed, so it gets none.

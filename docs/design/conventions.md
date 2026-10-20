@@ -227,6 +227,50 @@ Invariants:
   `dispatch-needs-merge` (verify passed) when merged**. A merge of a bead in any other state is
   not closed; it is flagged in Needs you as "merged, unverified" ([verify](#verify)).
 
+## Hold (bw-eptd.5)
+
+*(Built: [conventions.ts](../../src/dispatch/conventions.ts) `LABEL_HOLD`/`META_HOLD_AT`/`isHeld`,
+[reconcile.ts](../../src/dispatch/reconcile.ts) the `reconcileBead` gate and `releaseHold`,
+[sessionEndChain.ts](../../src/dispatch/sessionEndChain.ts), [mergeQueue.ts](../../src/dispatch/mergeQueue.ts),
+[waitQueue.ts](../../src/dispatch/waitQueue.ts), [stall.ts](../../src/dispatch/stall.ts), the `hold`/`releaseHold`
+verbs in [actions.ts](../../src/dispatch/actions.ts), and the `Hold`/`Release hold` rows of `VERB_TABLE`
+([beadContext.ts](../../src/views/beadContext.ts)).)*
+
+**Hold** pauses Beadweaver's own machinery on a bead without touching its lifecycle: a second label, `hold`,
+outside the `dispatch-*` set (so the one-dispatch-label rule still holds), plus `hold_at` (ISO UTC, when it was
+set). While it is set:
+
+- The reconciler proposes nothing for the bead (`reconcileBead` checks `isHeld` before anything else, even a
+  live session or a fresh handoff that would otherwise auto-verify).
+- A session end is still recorded (the exit code and log, the branch push), but verify does not run
+  (`SessionEndChain.verifySession`) — a held bead whose session happened to end sits exactly as it was left.
+- The merge queue skips a held `dispatch-merging` bead; the wait queue does not start a held `dispatch-queued`
+  one; the stall monitor never flags a held `dispatch-running` one.
+- A **live session is not acted on**: nothing here stops it, kills it or resumes it. Hold is an observation
+  pause, not a kill switch.
+
+Offered on any non-closed bead (`HOLDABLE_STATES`, `model/dispatch.ts`: every `DispatchState` but
+`cleanup-pending`, which only ever names a bead that is already closed); refused on one already held or
+already closed. **Release hold** removes `hold`/`hold_at`, then re-derives the next step from facts
+(`releaseHold` in reconcile.ts), the same way the reconciler would on its own:
+
+- A fresh handoff (`handoff_at` at or after `hold_at`) means the session finished while held and was never
+  verified — verify runs now, same as R1.
+- Otherwise a live session is left exactly as it is (nothing acted on it while held, so there is nothing to
+  catch up on).
+- With neither, the bead is simply left in the state it was held in — its own `dispatch-*` label was never
+  touched by Hold, so there is nothing to restore.
+
+Views show the overlay as `<state> - held` (`stateLabelOf`, dispatchPanelModel.ts) rather than as a state of its
+own — `DispatchItem.onHold` is independent of `state`, which Hold never changes. Distinct from the pre-existing
+"held"/"hatched" vocabulary (`HELD`, `HATCHED` in model/dispatch.ts and dispatchPanelModel.ts), which names which
+*states* mean someone or something owns the bead's work; that is unrelated to this hold/release overlay.
+
+**Known gap**: Hold/Release hold reach the webview context menu, the inspector's own button and the command
+palette's QuickPick today, but no sidebar tree row (`view/item/context`) yet carries them
+(`PARITY_ALLOW_LIST` in `actionCatalogue.ts`) — a later bead can close it the same way bw-eazq.5 closed
+Approve draft's.
+
 ## dispatch-human on manual claims (bw-zywh.4)
 
 A bead claimed by an ordinary `/bead` session is `in_progress` with no `dispatch-*` label, which the

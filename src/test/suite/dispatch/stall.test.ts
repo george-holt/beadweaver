@@ -56,6 +56,14 @@ suite('dispatch/stall', () => {
     assert.deepStrictEqual(h.monitor.stalled(), ['a']);
   });
 
+  test('a held bead is never flagged stalled, however long it sits idle (bw-eptd.5)', async () => {
+    const held: Issue = { ...running('a', 0), labels: ['dispatch-running', 'hold'] };
+    const h = harness({ issues: [held] });
+    h.monitor.start();
+    await h.advance(20);
+    assert.deepStrictEqual(h.monitor.stalled(), []);
+  });
+
   test('exactly N minutes idle is not yet stalled', async () => {
     const h = harness({ issues: [running('a', 0)] });
     h.monitor.start();

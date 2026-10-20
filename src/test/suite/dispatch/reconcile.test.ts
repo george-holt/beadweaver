@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { reconcileBead, ReconcileFacts } from '../../../dispatch/reconcile';
+import { reconcileBead, ReconcileFacts, releaseHold } from '../../../dispatch/reconcile';
 
 const GRACE = 120_000;
 
@@ -273,6 +273,56 @@ suite('reconcileBead R3 retry-cleanup (bw-rzuv.4)', () => {
 
   test('a closed bead without the label: nothing', () => {
     assert.strictEqual(reconcileBead(closed({ labels: [] }), facts(ready)).kind, 'none');
+  });
+});
+
+suite('reconcileBead: a held bead proposes nothing (bw-eptd.5)', () => {
+  for (const labels of [['dispatch-running', 'hold'], ['dispatch-retrying', 'hold'], ['dispatch-verifying', 'hold'], ['dispatch-needs-input', 'hold'], ['dispatch-failed', 'hold'], ['dispatch-merging', 'hold'], ['dispatch-queued', 'hold'], ['dispatch-human', 'hold'], ['dispatch-submitted', 'hold'], ['hold']]) {
+    test(`held (${labels.join(', ')}): skip, none, whatever it would otherwise do`, () => {
+      const p = reconcileBead(bead(labels), facts({ live: false, verifyInFlight: false }));
+      assert.deepStrictEqual({ kind: p.kind, mode: p.mode, reason: p.reason }, { kind: 'none', mode: 'skip', reason: 'held' });
+    });
+  }
+
+  test('held beats even a live session or a fresh handoff that would otherwise auto-verify', () => {
+    const held = bead(['dispatch-running', 'hold'], { metadata: { outcome: 'done', git_worktree_path: 'C:/wt' } });
+    assert.strictEqual(reconcileBead(held, facts({ live: true })).mode, 'skip');
+    assert.strictEqual(reconcileBead(held, facts()).kind, 'none');
+  });
+
+  test('a closed bead carrying hold is unaffected: closed-handling runs first', () => {
+    const p = reconcileBead(bead(['dispatch-cleanup-pending', 'hold'], { status: 'closed', metadata: {} }), facts());
+    assert.strictEqual(p.mode, 'skip');
+  });
+});
+
+suite('releaseHold: re-deriving the next step from facts (bw-eptd.5)', () => {
+  const HOLD_AT = '2026-10-19T10:00:00.000Z';
+  const BEFORE = '2026-10-19T09:00:00.000Z';
+  const AFTER = '2026-10-19T11:00:00.000Z';
+
+  test('a fresh handoff (at or after hold_at) runs verify', () => {
+    assert.deepStrictEqual(releaseHold({ live: false, handoffAt: AFTER, holdAt: HOLD_AT }).kind, 'verify');
+    assert.deepStrictEqual(releaseHold({ live: false, handoffAt: HOLD_AT, holdAt: HOLD_AT }).kind, 'verify');
+  });
+
+  test('a fresh handoff wins even over a live session (the session already finished and wrote it)', () => {
+    assert.strictEqual(releaseHold({ live: true, handoffAt: AFTER, holdAt: HOLD_AT }).kind, 'verify');
+  });
+
+  test('a live session with no fresh handoff is left running, not verified', () => {
+    assert.strictEqual(releaseHold({ live: true, holdAt: HOLD_AT }).kind, 'none');
+    assert.strictEqual(releaseHold({ live: true, handoffAt: BEFORE, holdAt: HOLD_AT }).kind, 'none');
+  });
+
+  test('no live session and no fresh handoff: restored to the state it was held in', () => {
+    const r = releaseHold({ live: false, holdAt: HOLD_AT });
+    assert.strictEqual(r.kind, 'none');
+    assert.match(r.reason, /held in/);
+  });
+
+  test('a stale handoff (before hold_at) does not count as fresh', () => {
+    assert.strictEqual(releaseHold({ live: false, handoffAt: BEFORE, holdAt: HOLD_AT }).kind, 'none');
   });
 });
 

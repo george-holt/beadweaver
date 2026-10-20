@@ -15,6 +15,7 @@ import {
   DispatchModel,
   DispatchState,
   EpicSummary,
+  HOLDABLE_STATES,
   SessionPresence,
   sessionPresenceOf,
   STATE_PRESENTATION,
@@ -421,7 +422,7 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'attach' | 'stop' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'viewDecision' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show' | 'confirmAlreadyMerged' | 'confirmMergedUnverified';
+export type CandidateKind = 'sling' | 'attach' | 'stop' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'viewDecision' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show' | 'confirmAlreadyMerged' | 'confirmMergedUnverified' | 'hold' | 'releaseHold';
 
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
 export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
@@ -512,5 +513,11 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       const shown = new Set(queue.map((n) => n.id));
       return [...queue, ...sessions.filter((n) => !shown.has(n.id))];
     }
+    case 'hold':
+      // Any non-closed bead not already held (bw-eptd.5); HOLDABLE_STATES excludes cleanup-pending, the one
+      // state that only ever names a closed bead.
+      return model.items.filter((i) => HOLDABLE_STATES.includes(i.state) && !i.onHold).map(plain);
+    case 'releaseHold':
+      return model.items.filter((i) => i.onHold).map(plain);
   }
 }

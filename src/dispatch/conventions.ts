@@ -10,6 +10,23 @@ export const PLAN_DRAFT_COMMAND = 'bw-plan-epic-draft';
 
 export const LABEL_DRAFT = 'draft';
 
+/**
+ * Hold (bw-eptd.5): a label outside the `dispatch-*` set, so it overlays whatever state a bead is
+ * already in instead of replacing it (the one-dispatch-label rule still holds). While it is set,
+ * `META_HOLD_AT` records when: the reconciler, the session-end/verify trigger, the merge queue, the
+ * wait queue and the stall monitor all skip a bead carrying it; a live session is left running,
+ * simply not acted on. Release removes both and re-derives the next step from facts (see
+ * `reconcile.ts`'s `releaseHold`).
+ */
+export const LABEL_HOLD = 'hold';
+/** metadata key holding when Hold was set (ISO UTC; bw-eptd.5): `releaseHold` compares a fresh handoff against it. */
+export const META_HOLD_AT = 'hold_at';
+
+/** Whether `issue` carries the hold overlay (bw-eptd.5); structural, so callers need not import `backend/types`. */
+export function isHeld(issue: { labels?: readonly string[] }): boolean {
+  return (issue.labels ?? []).includes(LABEL_HOLD);
+}
+
 export const LABEL_RUNNING = 'dispatch-running';
 /** The refinery checkout's verify checks are running, after the session that produced the branch has exited (rev-4 §4; bw-vczt.2). */
 export const LABEL_VERIFYING = 'dispatch-verifying';

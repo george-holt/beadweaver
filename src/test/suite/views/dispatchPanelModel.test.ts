@@ -17,6 +17,23 @@ const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-des
 const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
 const HATCHED: DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
 
+suite('buildDispatchView: the hold overlay shows as "<state> - held" (bw-eptd.5)', () => {
+  const liveSessions = new Set([...LIVE_SESSIONS, 'bw-held']);
+  const held = deriveDispatch({ issues: [...syntheticIssues(), bead('bw-held', { status: 'in_progress', labels: ['dispatch-running', 'hold'], parent: 'bw-e1' })], liveSessions, now: NOW }, PREFS);
+
+  test('the beads row stateLabel carries the overlay; an unheld bead in the same state does not', () => {
+    const row = buildDispatchView(held, undefined).beads.find((b) => b.id === 'bw-held')!;
+    assert.strictEqual(row.stateLabel, 'In session - held');
+    const plain = buildDispatchView(held, undefined).beads.find((b) => b.id === 'bw-run')!;
+    assert.strictEqual(plain.stateLabel, 'In session');
+  });
+
+  test('the selected bead column carries it too', () => {
+    const column = buildDispatchView(held, 'bw-held').selected!;
+    assert.strictEqual(column.stateLabel, 'In session - held');
+  });
+});
+
 suite('buildDispatchView: dispatch bar', () => {
   test('its counts equal the model ledger', () => {
     const m = model();
@@ -254,20 +271,22 @@ suite('buildDispatchView: bead column', () => {
   });
 
   test('the action that names the fix, for each §4.1 state', () => {
-    assert.deepStrictEqual(kinds('bw-run'), ['stop', 'viewOutput']);
-    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'viewOutput', 'connect', 'setAside']);
-    assert.deepStrictEqual(kinds('bw-input'), ['answer', 'attach', 'connect', 'setAside']);
-    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'viewDecision', 'answer', 'attach', 'connect', 'setAside']);
-    assert.deepStrictEqual(kinds('bw-merge'), ['merge', 'mergeReview', 'openDiff', 'sendBack', 'attach', 'connect', 'setAside']);
-    assert.deepStrictEqual(kinds('bw-yours'), ['handBackToSystem', 'attach', 'setAside']);
-    assert.deepStrictEqual(kinds('bw-out'), []);
+    // Hold (bw-eptd.5) trails every state's own verbs (HOLDABLE_STATES: every state but cleanup-pending) -- even
+    // outside, which had none before, now gets just Hold.
+    assert.deepStrictEqual(kinds('bw-run'), ['stop', 'hold', 'viewOutput']);
+    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'viewOutput', 'connect', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-input'), ['answer', 'attach', 'connect', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'viewDecision', 'answer', 'attach', 'connect', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-merge'), ['merge', 'mergeReview', 'openDiff', 'sendBack', 'attach', 'connect', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-yours'), ['handBackToSystem', 'attach', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-out'), ['hold']);
   });
 
-  test('a manual claim gets only Set aside, names its chat session in reason, and a dead one says so (bw-vsnu)', () => {
+  test('a manual claim gets only Set aside (plus Hold), names its chat session in reason, and a dead one says so (bw-vsnu)', () => {
     const issues = [...syntheticIssues(), bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-session-abc' } })];
     const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
     const c = buildDispatchView(m, 'bw-chat').selected!;
-    assert.deepStrictEqual(c.actions.map((a) => a.kind), ['setAside']);
+    assert.deepStrictEqual(c.actions.map((a) => a.kind), ['setAside', 'hold']);
     assert.strictEqual(c.manualClaim, true);
     assert.strictEqual(c.sessionDead, true);
     assert.strictEqual(c.reason, 'Claimed in a chat session (chat-session-abc) that is no longer running');
@@ -283,13 +302,13 @@ suite('buildDispatchView: bead column', () => {
     assert.strictEqual(label('bw-yours'), 'Hand back to system');
   });
 
-  test('open beads: sling when eligible; otherwise the gate or blocker that must be cleared', () => {
-    assert.deepStrictEqual(column('bw-r1').actions.map((a) => [a.kind, a.label]), [['sling', 'Sling now']]);
-    assert.deepStrictEqual(column('bw-noac').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Write acceptance criteria']]);
-    assert.deepStrictEqual(column('bw-gate').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Resolve: needs-design']]);
-    assert.deepStrictEqual(column('bw-xblk').actions.map((a) => [a.kind, a.label, a.target]), [['select', 'Open bw-r2', 'bw-r2']]);
-    assert.deepStrictEqual(column('bw-draft').actions.map((a) => a.kind), ['openDrafts']);
-    assert.deepStrictEqual(column('bw-def').actions.map((a) => a.kind), ['openDetails']);
+  test('open beads: sling when eligible; otherwise the gate or blocker that must be cleared (Hold trails every one, bw-eptd.5)', () => {
+    assert.deepStrictEqual(column('bw-r1').actions.map((a) => [a.kind, a.label]), [['sling', 'Sling now'], ['hold', 'Hold']]);
+    assert.deepStrictEqual(column('bw-noac').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Write acceptance criteria'], ['hold', 'Hold']]);
+    assert.deepStrictEqual(column('bw-gate').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Resolve: needs-design'], ['hold', 'Hold']]);
+    assert.deepStrictEqual(column('bw-xblk').actions.map((a) => [a.kind, a.label, a.target]), [['select', 'Open bw-r2', 'bw-r2'], ['hold', 'Hold', undefined]]);
+    assert.deepStrictEqual(column('bw-draft').actions.map((a) => a.kind), ['openDrafts', 'hold']);
+    assert.deepStrictEqual(column('bw-def').actions.map((a) => a.kind), ['openDetails', 'hold']);
   });
 
   test('the gate strip is deps, label, criteria; a held bead has none', () => {
@@ -550,14 +569,14 @@ suite('buildDispatchView: what Peek shows for the selected bead (bw-vczt.7, rev-
 });
 
 suite('dispatch-submitted: a word and an icon, never only colour (bw-rdcs.19 AC4)', () => {
-  test('its tile label, meaning, reason and actions are all defined, and it offers no verb', () => {
+  test('its tile label, meaning, reason and actions are all defined, and it offers no verb but Hold (bw-eptd.5)', () => {
     const issues = [...syntheticIssues(), bead('bw-sub', { status: 'in_progress', labels: ['dispatch-submitted'] })];
     const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
     const c = buildDispatchView(m, 'bw-sub').selected!;
     assert.strictEqual(c.state, 'submitted');
     assert.strictEqual(c.stateLabel, 'Submitted');
     assert.ok(c.reason.length > 0);
-    assert.deepStrictEqual(c.actions, []);
+    assert.deepStrictEqual(c.actions.map((a) => a.kind), ['hold']);
     const held = buildDispatchView(m, undefined).held.find((h) => h.id === 'bw-sub');
     assert.strictEqual(held?.state, 'submitted');
   });

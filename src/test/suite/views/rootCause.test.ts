@@ -9,7 +9,10 @@ const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 4, gateLabels: ['needs-des
 const snap = (issues: Issue[]): DispatchSnapshot => ({ issues, liveSessions: LIVE_SESSIONS, now: NOW });
 const modelOf = (issues: Issue[]) => deriveDispatch(snap(issues), PREFS);
 
-const expectedVerb = (state: RootCause['state']): string | undefined => VERB_TABLE.find((v) => v.states.includes(state))?.command;
+// Hold/Release hold (bw-eptd.5) are excluded, same as rootCause.ts's own firstVerb: they pause or resume
+// Beadweaver's own machinery, never a root cause's real fix, even though HOLDABLE_STATES matches almost every state.
+const expectedVerb = (state: RootCause['state']): string | undefined =>
+  VERB_TABLE.find((v) => v.states.includes(state) && v.kind !== 'hold' && v.kind !== 'releaseHold')?.command;
 
 suite('rootCauses', () => {
   test('one leaf blocker per whose-move group, each at hop 1 with its state\'s first VERB_TABLE verb', () => {

@@ -12,7 +12,7 @@
 import { Issue } from '../backend/types';
 import { checkEligibility } from './eligibility';
 import { openBlockers } from './epicSling';
-import { decodeSling, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_SLING } from './conventions';
+import { decodeSling, isHeld, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_SLING } from './conventions';
 import { StartQueuedResult } from './launcher';
 
 export interface WaitQueueLauncher {
@@ -86,8 +86,10 @@ export class WaitQueue {
   private async pass(issues: readonly Issue[]): Promise<WaitQueueOutcome[]> {
     let running = issues.filter((i) => i.status !== 'closed' && usesSlot(i)).length;
     const max = this.deps.maxSessions();
+    // Hold (bw-eptd.5): a held queued bead is left waiting, not started -- same as a held bead anywhere else in
+    // the pipeline; Release re-checks it, same as any other queued bead, once the overlay is gone.
     const queued = issues
-      .filter((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_QUEUED))
+      .filter((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_QUEUED) && !isHeld(i))
       .sort(byOldestSling);
     const outcomes: WaitQueueOutcome[] = [];
     for (const issue of queued) {
