@@ -60,6 +60,30 @@ function createBead(sandbox, title, issueType) {
   return JSON.parse(out).id;
 }
 
+/*
+ * Stamps a Bead's worktree metadata with a plain `bd update`, the way the Beadweaver dispatcher's
+ * own sling/relaunch does it (src/dispatch/launcher.ts, backend.setMetadata) -- never through
+ * bd-claim.js, so nothing bumps the guard cache's invalidation stamp (bw-skdp).
+ */
+function dispatchStampWorktree(sandbox, id, sessionId) {
+  const worktreePath = path.join(sandbox, '.beads', 'worktrees', id).replace(/\\/g, '/');
+  fs.mkdirSync(worktreePath, { recursive: true });
+  runBd(
+    [
+      'update',
+      id,
+      '--set-metadata',
+      `git_branch=bead/${id}`,
+      '--set-metadata',
+      `git_worktree_path=${worktreePath}`,
+      '--set-metadata',
+      `dispatch_session=${sessionId}`,
+    ],
+    { cwd: sandbox }
+  );
+  return worktreePath;
+}
+
 function claim(sandbox, id, sessionId, { withWorkspace = false } = {}) {
   const args = [path.join(HOOKS_DIR, 'bd-claim.js'), id];
   if (withWorkspace) args.push('--with-workspace');
@@ -278,6 +302,39 @@ function main() {
       const result = runGuard('session-owner-2', sandbox, path.join(outside, 'nothing-to-do-with-this.txt'));
       assert.strictEqual(result.stdout, '');
     });
+
+    record(
+      "9. a dispatcher re-sling (plain bd update, no bd-claim.js) that changes dispatch_session is honored on " +
+        'the very next call, not denied from a stale cache (bw-skdp)',
+      () => {
+        const bead3 = createBead(sandbox, 'Dispatcher-owned bead', 'task');
+        const bead3Wt = dispatchStampWorktree(sandbox, bead3, 'dispatch-session-OLD');
+
+        // Force the next call to query live, so the warm cache actually includes bead3 (created
+        // after whatever was last cached) -- isolates the scenario to the dispatch_session
+        // staleness this bead is about, not the separate "brand new bead missing from the index"
+        // staleness that DATA_TTL_MS already covers.
+        guardCache.bumpInvalidation(resolveWorkspaceDir(sandbox));
+
+        // A bystander session warms the shared worktreeIndex cache while dispatch_session is
+        // still the OLD session -- exactly what happens between a sling and a later re-sling.
+        const warmup = runGuard('session-bystander-2', sandbox, path.join(bead3Wt, 'anything.txt'));
+        assert.ok(isDenied(warmup), 'sanity: bystander is foreign to bead3');
+
+        // The dispatcher re-slings: a plain `bd update` stamps a NEW dispatch_session, exactly as
+        // launcher.ts's `meta()` does -- no bd-claim.js, nothing bumps the guard cache.
+        runBd(['update', bead3, '--set-metadata', 'dispatch_session=dispatch-session-NEW'], { cwd: sandbox });
+
+        // The newly dispatched session must be allowed in its own bead's worktree on the very
+        // next call -- not denied from the cache's now-stale dispatch_session.
+        const result = runGuard('dispatch-session-NEW', sandbox, path.join(bead3Wt, 'anything.txt'));
+        assert.strictEqual(
+          result.stdout,
+          '',
+          `the newly dispatched session must be allowed in its own bead's worktree; got: ${result.stdout}`
+        );
+      }
+    );
 
     record(
       '8. a release run from a SEPARATE physical copy of the hooks (a bead worktree\'s own ' +

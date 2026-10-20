@@ -133,6 +133,7 @@ const {
   resolveWorkspace,
   ownedIssues,
   issuesWithMetadataKey,
+  showBead,
   runBd,
 } = require('./lib/bd-common');
 const {
@@ -792,6 +793,40 @@ function findForeignWorktreeOwner(targetPath, owned, candidates, sessionId) {
 }
 
 /*
+ * bw-skdp: findForeignWorktreeOwner's dispatch_session exemption (above) is checked against
+ * CACHED worktreeIndex data (lib/guard-cache.js), which is invalidated only by bd-claim.js/
+ * bd-session-release.js/bd-abandon.js -- never by the Beadweaver dispatcher's own plain `bd
+ * update` that stamps dispatch_session on every sling, re-sling and relaunch
+ * (src/dispatch/launcher.ts, backend.setMetadata). Within the cache's TTL that left a window
+ * where a genuinely dispatcher-launched session was denied every Bash/Edit/Write in its own
+ * bead's worktree, even though `bd show` (uncached) already agreed the metadata matched.
+ *
+ * Called only on the path toward a deny (a `foreign` hit already found): reconfirms live, with a
+ * single `bd show`, whenever this candidate's CACHED dispatch_session didn't already match
+ * sessionId. This can only turn a wrong deny into a correct allow, never the reverse -- a hit
+ * whose cached dispatch_session already matched never reaches here at all (findForeignWorktreeOwner
+ * returns null for it directly), so a genuinely foreign session pays no extra latency. A live-query
+ * failure (corrupt store, bd unavailable) keeps denying, the same fail-safe stance as the rest of
+ * this file.
+ *
+ * Gated on the cached record carrying SOME dispatch_session at all: a dispatcher-launched Bead
+ * always has one set before its session starts (launcher.ts writes it, then reads it back, before
+ * opening the terminal), so a stale-but-nonempty value is exactly this bug's signature. A Bead
+ * with no dispatch_session recorded at all was never dispatcher-launched -- ordinary claim-based
+ * ownership, the common case this guard denies many times per session -- so skip the extra `bd
+ * show` there and keep the warm path's latency guarantee (machineTranslate-0pdg.11 AC1).
+ */
+function liveReconfirmsDispatchSession(foreign, sessionId, cwd) {
+  if (!sessionId || !foreign.metadata || !foreign.metadata.dispatch_session) return false;
+  try {
+    const fresh = showBead(foreign.id, cwd);
+    return !!(fresh.metadata && fresh.metadata.dispatch_session === sessionId);
+  } catch {
+    return false;
+  }
+}
+
+/*
  * Cached resolution of this Edit/Write's guard inputs: workspace status,
  * this session's owned Beads, and the cross-session worktree index. Two
  * independent cache layers (see lib/guard-cache.js) sit in front of the
@@ -902,7 +937,7 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
   // Y's worktree is reported against Y (the actual target), not misread as
   // "outside your own worktree" against X.
   const foreign = findForeignWorktreeOwner(targetPath, owned, worktreeIndex, sessionId);
-  if (foreign) {
+  if (foreign && !liveReconfirmsDispatchSession(foreign, sessionId, cwd)) {
     const ownedNote =
       owned.length > 0
         ? ` This session currently owns ${owned.map((b) => b.id).join(', ')}, not ${foreign.id}.`
