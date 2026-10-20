@@ -575,6 +575,29 @@ function bd(repo, args) {
   return JSON.parse(r.stdout);
 }
 
+/** The main checkout's root, from `cwd` (which may be a bead worktree -- `--git-common-dir` is the
+ * same shared `.git` either way, so its parent is always the main checkout, never the worktree). */
+function mainRepoRoot(cwd) {
+  const r = spawnSync('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git rev-parse --git-common-dir failed in ${cwd}: ${(r.stderr || '').split('\n')[0]}`);
+  return path.dirname(r.stdout.trim());
+}
+
+/** Merges `newBreaches` into whatever `<home>/metrics/breaches.json` already holds, replacing only
+ * the entries whose metric key is in `evaluatedKeys` -- so one report family's run (disk, say)
+ * doesn't erase breaches another family's last run found (the AI-agent metrics, or vice versa);
+ * each still only ever reports breaches for the metrics it itself just evaluated. */
+function mergeAndWriteBreaches(home, evaluatedKeys, newBreaches) {
+  let existing = [];
+  try {
+    existing = JSON.parse(fs.readFileSync(alerts.breachesPath(home), 'utf8')).breaches || [];
+  } catch {
+    /* no prior file, or unreadable -- start empty */
+  }
+  const kept = existing.filter((b) => !evaluatedKeys.has(b.metric));
+  return alerts.writeBreaches(home, new Date().toISOString(), kept.concat(newBreaches));
+}
+
 /** Transcript files of a repo: its own project dir plus its worktrees' (the slug of the path is a prefix). */
 function transcriptFiles(repo) {
   const root = path.join(os.homedir(), '.claude', 'projects');
@@ -643,10 +666,26 @@ if (require.main === module) {
     fs.mkdirSync(path.dirname(BASELINE_DOC_FILE), { recursive: true });
     fs.writeFileSync(BASELINE_DOC_FILE, text);
     console.log(`wrote baseline to ${BASELINE_DOC_FILE}`);
+  } else if (argv.includes('--disk')) {
+    const disk = require('./disk.js');
+    const idx = argv.indexOf('--disk');
+    const cwd = argv[idx + 1] || process.cwd();
+    const repoRoot = mainRepoRoot(cwd);
+    const home = frame.defaultHome();
+    const beads = bd(repoRoot, ['list', '--all', '--json', '--limit', '0']);
+    const beadsById = new Map(beads.map((b) => [b.id, { status: b.status, closed_at: b.closed_at }]));
+    const data = disk.report({ repoRoot, home, beadsById });
+    console.log(disk.render(data));
+    const thresholds = alerts.loadThresholds();
+    const metrics = disk.alertMetrics(data);
+    const weeksCollected = new Set(frame.readFrozen(home).map((r) => r.week)).size;
+    const { text, breaches } = alerts.alertsReport(thresholds, metrics, { weeksCollected });
+    console.log(text);
+    if (breaches !== null) mergeAndWriteBreaches(home, new Set(metrics.map((m) => m.key)), breaches);
   } else {
     const repos = argv;
     if (!repos.length) {
-      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl]  or: npm run metrics -- --baseline <repo>)');
+      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl]  or: npm run metrics -- --baseline <repo>  or: npm run metrics -- --disk [repo])');
       process.exit(2);
     }
     const home = frame.defaultHome();
@@ -654,9 +693,10 @@ if (require.main === module) {
     const weeksCollected = new Set(frame.readFrozen(home).map((r) => r.week)).size;
     for (const repo of repos) {
       const data = loadRepo(repo);
-      const { text, breaches } = alerts.alertsReport(thresholds, latestAlertMetrics(data), { weeksCollected });
+      const aiMetrics = latestAlertMetrics(data);
+      const { text, breaches } = alerts.alertsReport(thresholds, aiMetrics, { weeksCollected });
       console.log(text);
-      if (breaches !== null) alerts.writeBreaches(home, new Date().toISOString(), breaches);
+      if (breaches !== null) mergeAndWriteBreaches(home, new Set(aiMetrics.map((m) => m.key)), breaches);
       console.log(`${path.resolve(repo)}\n${report(data)}`);
       frame.freezeWeek(home, aiFrameRows(data), AI_FRAME_DEFINITION_VERSION);
 

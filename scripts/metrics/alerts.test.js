@@ -84,6 +84,17 @@ test('a breach prints before an ok verdict, and breaches.json carries metric, va
   }
 });
 
+test('a disk metric (free space) breaches the same way an AI-agent metric does (bw-ezas)', () => {
+  const thresholds = { 'disk.free_pct': { min: 10 }, 'disk.leaked_worktrees': { max: 0 } };
+  const metrics = [
+    { key: 'disk.free_pct', label: 'free space', window: '2026-10-20', value: 5.75 }, // breaches
+    { key: 'disk.leaked_worktrees', label: 'leaked worktrees', window: '2026-10-20', value: 0 }, // ok
+  ];
+  const { text, breaches } = alertsReport(thresholds, metrics, { weeksCollected: 1 });
+  assert.match(text.split('\n')[0], /^free space \(2026-10-20\): BREACH 5\.75/);
+  assert.deepEqual(breaches, [{ metric: 'disk.free_pct', value: 5.75, threshold: { min: 10 } }]);
+});
+
 test('an unbreached threshold writes an empty breach list, not no file', () => {
   const home = tmpHome();
   try {

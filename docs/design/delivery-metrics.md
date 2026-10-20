@@ -278,3 +278,71 @@ the "this count might be out of date" signal, colour is only ever a second one, 
 `scripts/metrics/alerts.js`) every 5 minutes, the same cadence and pattern the tool-version gap
 uses — this module never schedules its own poll or file watch, so a test drives it by calling its
 `onDidChange` callback directly instead of waiting on a timer.
+
+## Disk (bw-ezas)
+
+Measured 2026-10-20 (`npm run metrics -- --disk`, the day this bead's customer value showed up —
+the developer found the project using ~107 GB on a drive with nothing warning before it filled):
+`%TEMP%\bw-*` 58.2 GB (5,428 folders — bw-qtsp fixed the leak going forward, but did not clean up
+what had already piled up); bead worktrees 38.4 GB (46; 12 closed, 11 of those a leak more than
+24h old); `~/.beadweaver/tts-venv` 4.8 GB; `~/.claude/projects` 3.1 GB (440 project folders,
+including clean-install harness runs); main `.vscode-test` 2.0 GB; `%TEMP%\claude` 1.4 GB;
+`~/.beadweaver/vscode-test-cache` 987 MB; main `node_modules` 538 MB; `.git` 290 MB; `bw-demo` 156
+MB; `docs/demos` 113 MB. Drive C: 103 GB free of 1.8 TB (5.6%) — comfortably below the 10% a human
+would want warned about well before this bead ever existed.
+
+[scripts/metrics/disk.js](../../scripts/metrics/disk.js) (`npm run metrics -- --disk`) measures
+every location above plus free space on the project's drive, read-only except for the shared
+`breaches.json` (below). Each location is one of two shapes:
+
+- **single** — a fixed directory (`node_modules`, `.git`, `tts-venv`, …), sized as one unit.
+- **glob** — an enumerated parent (`%TEMP%\bw-*`, `.beads/worktrees`, `~/.claude/projects`), each
+  immediate subdirectory measured and summed, with its own count.
+
+A location that does not exist, or cannot be read, is a **gap**, printed with why, never a silent
+zero — the same honesty-layer principle as the rest of this epic
+([Honesty layer](#honesty-layer-bw-mjrs)), even though this report does not render through
+`frame.js`: a one-off snapshot, not a weekly series, does not fit that row shape.
+
+**Sizing, and why it meets AC4's 3-minute budget:** `sizeOf()` shells out to `robocopy <dir>
+<unused> /L /S /E /NJH /NFL /NDL /BYTES /XJ` on Windows — list-only (nothing is ever copied or
+deleted), and fast enough to walk this project's whole ~100GB footprint well inside budget,
+measured twice against the real checkout this bead was worked in (97s cold, 80s warm). `walkBytes()`
+(a plain recursive `fs.readdirSync`/`fs.statSync` walk) is the fallback everywhere else, and
+whenever robocopy itself fails to run — the only path `npm run test:scripts` exercises, since CI is
+Linux; a fixture tree with a directory junction, measured both ways, confirmed the two agree
+(`disk.test.js`). Neither path follows a symlink or junction, so a worktree's own `.vscode-test`
+junction into the main checkout (bw-ncrj) is never added a second time on top of the main
+`.vscode-test` location this report already counts separately.
+
+**Worktrees split by bead status (AC2):** a worktree's directory name is the bead id, by
+convention ([src/dispatch/beadWorkspaces.ts](../../src/dispatch/beadWorkspaces.ts)) — no git or
+`bd` call is needed to make the link, only the bead store's own `status` field (one of
+`open`/`in_progress`/`blocked`/`deferred`/`pinned`/`hooked`/`closed`,
+[src/views/beadForm.ts](../../src/views/beadForm.ts)'s `STATUSES`). A worktree whose name matches
+no bead in the store groups under `no bead`.
+
+**Leak age is the bead's own `closed_at`, not the folder's mtime:** a folder's mtime moves for
+reasons that have nothing to do with being a leak (`npm ci` re-running inside it, a human poking
+around after merge) — `closed_at` is the one timestamp that actually answers "how long has this
+bead been done while its worktree still sits here." 24h matches the margin the kit's own
+claim-time sweep (`bd-retire-workspaces.js`) already assumes elsewhere.
+
+**Breaches merge, they don't overwrite (AC3):** `breaches.json` is a flat snapshot shared by every
+metric family that can alert (the AI-agent land-rate/h-to-closed pair, now disk too);
+`report.js`'s `mergeAndWriteBreaches()` replaces only the metric keys the run just evaluated and
+leaves every other family's last-known breach untouched — running `npm run metrics -- --disk`
+cannot erase an AI-agent breach the default `npm run metrics -- <repo>` found earlier, or vice
+versa, which is what lets both reach the session-start alert and the status bar
+([Status bar](#status-bar-bw-mqwq)) the same way.
+
+**Thresholds set from this bead's own measurement:**
+[scripts/metrics/thresholds.json](../../scripts/metrics/thresholds.json) gained `disk.free_pct`
+(`min: 10`) and `disk.leaked_worktrees` (`max: 0`) — both bind immediately against the real numbers
+above, which is the point: the customer value here is a warning that should already be firing.
+`disk.temp_bw_bytes` (the `%TEMP%\bw-*` total) ships with **no** default bound: how large a
+leftover-temp pile is tolerable is this developer's own call, not something a baseline run can set
+for them — the same "alerts stay off until a human adds a threshold" principle as the rest of this
+epic ([Thresholds and breaches](#thresholds-and-breaches-bw-bfgh)), applied per metric key instead
+of to the whole file, since the other two keys already have a bound a human would set the same way
+given the same numbers.
