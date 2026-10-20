@@ -618,7 +618,12 @@ export interface DispatchItem {
   hasDispatchSession: boolean;
   /** The bead carries more than one `dispatch-*` label (a convention violation): all of them, sorted. The state shown is still one, deterministically. Unset otherwise. */
   labelConflict?: string[];
-  /** Offered by the reconciler: `session-lost` or `retrying`, no live session, no fresh handoff (bw-rzuv.3). Verify now, Connect and Set aside apply. */
+  /**
+   * Offered by the reconciler: `session-lost` or `retrying`, no live session, no fresh handoff (bw-rzuv.3); or
+   * `in-session` and stalled, no live session, no fresh handoff (bw-zsxw: a stalled session whose process/terminal
+   * is gone, so Stop would kill nothing and fail a bead whose work may already be done). Verify now always
+   * applies; Connect and Set aside only for the first two.
+   */
   endedNoHandoff: boolean;
   /** Counts against the cap: carries `dispatch-running`, with or without a live session. */
   usesSlot: boolean;
@@ -869,7 +874,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const stalled = state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false);
     const mergedUnverified = hasMergedUnverified(i);
     const endedNoHandoff =
-      (state === 'session-lost' || (state === 'retrying' && !snapshot.liveSessions.has(i.id))) && (snapshot.reconcileOffers?.has(i.id) ?? false);
+      (state === 'session-lost' || (state === 'retrying' && !snapshot.liveSessions.has(i.id)) || (state === 'in-session' && stalled && !snapshot.liveSessions.has(i.id))) &&
+      (snapshot.reconcileOffers?.has(i.id) ?? false);
     const waitReason = state === 'queued' ? waitReasonOf(i.metadata) : undefined;
     const queuedAt = state === 'queued' ? decodeSling(asText(i.metadata?.[META_SLING]))?.at : undefined;
     const queuedMs = queuedAt ? snapshot.now - Date.parse(queuedAt) : NaN;

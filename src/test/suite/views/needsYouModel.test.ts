@@ -435,6 +435,23 @@ suite('needsYouNodes: the reconcile offer and label conflicts (bw-rzuv.3)', () =
     assert.deepStrictEqual(g.children.map((c) => [c.id, c.contextValue]), [['bw-dead', 'needsyou.ended-no-handoff-retrying'], ['bw-end', 'needsyou.ended-no-handoff']]);
   });
 
+  test('a stalled in-session bead the reconciler offers (bw-zsxw) gets its own contextValue, so Relaunch and Connect stay off it', () => {
+    const fresh = new Date(NOW - 5_000).toISOString();
+    const stalled = deriveDispatch(
+      {
+        issues: [bead('bw-stall', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_started_at: fresh } })],
+        liveSessions: new Set(),
+        stalledIds: new Set(['bw-stall']),
+        reconcileOffers: new Set(['bw-stall']),
+        now: NOW,
+      },
+      PREFS,
+    );
+    const g = needsYouNodes(stalled).find((n) => n.kind === 'group' && n.needsYouKind === 'ended-no-handoff');
+    assert.ok(g && g.kind === 'group');
+    assert.deepStrictEqual(g.children.map((c) => [c.id, c.contextValue]), [['bw-stall', 'needsyou.ended-no-handoff-in-session']]);
+  });
+
   test('a label conflict is its own group, naming the labels', () => {
     const g = needsYouNodes(m()).find((n) => n.kind === 'group' && n.needsYouKind === 'label-conflict');
     assert.ok(g && g.kind === 'group');

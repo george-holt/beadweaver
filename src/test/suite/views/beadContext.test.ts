@@ -606,6 +606,28 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
     assert.ok(on('beadweaver.openBead', 'needsyou.label-conflict'), 'Open details');
     assert.ok(manifest.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.verifyNowBead'));
   });
+
+  test('a stalled in-session bead with no live session (bw-zsxw) gets Verify now and keeps Stop; a live in-session bead gets neither Verify now nor the ended row', () => {
+    assert.deepStrictEqual(kindsOf({ state: 'in-session', endedNoHandoff: true }), ['verifyNow', 'stop', 'hold']);
+    assert.deepStrictEqual(kindsOf({ state: 'in-session' }), ['stop', 'hold']);
+  });
+
+  test('the inspector shows Verify now ahead of Stop and View output for a dead in-session bead, and nothing ended for a live one', () => {
+    const inSession = (over: Partial<DispatchItem>): DispatchItem =>
+      ({ id: 'bw-a', title: 't', state: 'in-session', gates: [], unmet: [], gateLabels: [], opens: [], ...over }) as unknown as DispatchItem;
+    assert.deepStrictEqual(actionsOf(inSession({ endedNoHandoff: true })).map((a) => a.label), ['Verify now', 'Stop', 'Hold', 'View output']);
+    assert.deepStrictEqual(actionsOf(inSession({ endedNoHandoff: false })).map((a) => a.label), ['Stop', 'Hold', 'View output']);
+  });
+
+  test('package.json: a stalled, dead in-session row gets Verify now and keeps Stop and View output, but not Relaunch or Connect (bw-zsxw)', () => {
+    const row = 'needsyou.ended-no-handoff-in-session';
+    assert.ok(on('beadweaver.verifyNowBead', row), 'verify');
+    assert.ok(on('beadweaver.stopBead', row), 'stop');
+    assert.ok(on('beadweaver.viewOutputBead', row), 'view output');
+    assert.ok(!on('beadweaver.relaunchBead', row), 'relaunch');
+    assert.ok(!on('beadweaver.connectBead', row), 'connect');
+    assert.ok(!on('beadweaver.setAsideBead', row), 'set aside');
+  });
 });
 
 suite('Take over and Attach for an In-session bead with a session terminal (bw-zfkb.5, absorbs bw-srhs)', () => {

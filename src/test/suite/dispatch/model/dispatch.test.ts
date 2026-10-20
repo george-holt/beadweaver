@@ -963,6 +963,30 @@ suite('deriveDispatch: reconcile offers and label conflicts in needsYou (bw-rzuv
     assert.strictEqual(item(live, 'bw-r').endedNoHandoff, false);
   });
 
+  test('an in-session bead that is stalled with no live session is ended without a handoff; one that is stalled but live is not (bw-zsxw)', () => {
+    const fresh = new Date(NOW - 5_000).toISOString();
+    const issues = [
+      bead('bw-dead', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_started_at: fresh } }),
+      bead('bw-busy', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_started_at: fresh } }),
+    ];
+    const m = deriveDispatch(
+      snap({
+        issues,
+        liveSessions: new Set(['bw-busy']),
+        stalledIds: new Set(['bw-dead', 'bw-busy']),
+        reconcileOffers: new Set(['bw-dead', 'bw-busy']),
+      }),
+      PREFS,
+    );
+    assert.strictEqual(item(m, 'bw-dead').state, 'in-session');
+    assert.strictEqual(item(m, 'bw-dead').stalled, true);
+    assert.strictEqual(item(m, 'bw-dead').endedNoHandoff, true);
+    assert.strictEqual(item(m, 'bw-busy').state, 'in-session');
+    assert.strictEqual(item(m, 'bw-busy').stalled, true);
+    assert.strictEqual(item(m, 'bw-busy').endedNoHandoff, false);
+    assert.deepStrictEqual(kinds(m), ['ended-no-handoff:bw-dead', 'stalled:bw-busy']);
+  });
+
   test('a stale offer for a live or in-grace bead, or a bead no longer running, shows nothing', () => {
     const fresh = new Date(NOW - 5_000).toISOString();
     const issues = [

@@ -1114,11 +1114,20 @@ suite('DispatchActions.confirmMergedUnverified (bw-jvwf)', () => {
 suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
   const ENDED = { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/w/bw-e', dispatch_started_at: '2026-10-07T00:00:00Z' } };
 
-  function rig(issue: Issue, offered = true, verify?: (id: string) => Promise<void>) {
+  function rig(issue: Issue, offered = true, verify?: (id: string) => Promise<void>, over: { liveSessions?: ReadonlySet<string>; stalledIds?: ReadonlySet<string> } = {}) {
     const backend = new FakeBackend(issue);
     const verified: string[] = [];
     let refreshes = 0;
-    const m = deriveDispatch({ issues: [issue], liveSessions: new Set(), reconcileOffers: offered ? new Set([issue.id]) : new Set(), now: NOW }, PREFS);
+    const m = deriveDispatch(
+      {
+        issues: [issue],
+        liveSessions: over.liveSessions ?? new Set(),
+        stalledIds: over.stalledIds,
+        reconcileOffers: offered ? new Set([issue.id]) : new Set(),
+        now: NOW,
+      },
+      PREFS,
+    );
     const actions = new DispatchActions({
       launcher: new FakeLauncher(),
       backend,
@@ -1142,6 +1151,18 @@ suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
     const { actions, verified } = rig(bead('bw-e', { ...ENDED, labels: ['dispatch-retrying'] }));
     assert.deepStrictEqual(await actions.verifyNow('bw-e'), { verified: true });
     assert.deepStrictEqual(verified, ['bw-e']);
+  });
+
+  test('a stalled in-session bead with no live session is verified the same way; still live, it refuses (bw-zsxw)', async () => {
+    const fresh = new Date(NOW - 5_000).toISOString();
+    const STALLED_IN_SESSION = { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/w/bw-e', dispatch_started_at: fresh } };
+    const dead = rig(bead('bw-e', STALLED_IN_SESSION), true, undefined, { stalledIds: new Set(['bw-e']) });
+    assert.deepStrictEqual(await dead.actions.verifyNow('bw-e'), { verified: true });
+    assert.deepStrictEqual(dead.verified, ['bw-e']);
+    const live = rig(bead('bw-e', STALLED_IN_SESSION), true, undefined, { liveSessions: new Set(['bw-e']), stalledIds: new Set(['bw-e']) });
+    const r = await live.actions.verifyNow('bw-e');
+    assert.deepStrictEqual([r.verified, 'reason' in r ? r.reason : ''], [false, 'not-offered']);
+    assert.deepStrictEqual(live.verified, []);
   });
 
   test('refuses a bead the reconciler does not offer (live, in grace, or already moved on), and one that is no longer running', async () => {

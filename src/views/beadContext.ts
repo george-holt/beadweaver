@@ -201,7 +201,7 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.diffBead', kind: 'openDiff', states: ['awaiting-merge'] },
   { command: 'beadweaver.sendBackBead', kind: 'sendBack', states: ['awaiting-merge'] },
   { command: 'beadweaver.handBackToSystemBead', kind: 'handBackToSystem', states: ['yours'], hideWhenManual: true },
-  { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: [], endedStates: ['session-lost', 'retrying'] },
+  { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: [], endedStates: ['session-lost', 'retrying', 'in-session'] },
   { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
   // View decision… (bw-btfj): the decision screen (bw-jmqz.5) for a Failed/Stuck bead, same screen Merge… opens
   // for a Ready-to-merge one -- its own recovery verbs (Retry, Send back, Take over, Set aside) were otherwise

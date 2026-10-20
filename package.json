@@ -982,7 +982,7 @@
         },
         {
           "command": "beadweaver.stopBead",
-          "when": "view == beadweaver.activeBeads && (viewItem =~ /^session.(in-session|in-session-terminal)(\\.shown)?$/ || viewItem =~ /^needsyou.stalled(\\.shown)?$/)",
+          "when": "view == beadweaver.activeBeads && (viewItem =~ /^session.(in-session|in-session-terminal)(\\.shown)?$/ || viewItem =~ /^needsyou.(stalled|ended-no-handoff-in-session)(\\.shown)?$/)",
           "group": "2_act@3"
         },
         {
@@ -1057,12 +1057,12 @@
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.ended-no-handoff(-retrying)?(\\.shown)?$/",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.ended-no-handoff(-retrying|-in-session)?(\\.shown)?$/",
           "group": "inline@1"
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.ended-no-handoff(-retrying)?(\\.shown)?$/",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.ended-no-handoff(-retrying|-in-session)?(\\.shown)?$/",
           "group": "2_act@2.5"
         },
         {
@@ -1127,7 +1127,7 @@
         },
         {
           "command": "beadweaver.viewOutputBead",
-          "when": "view == beadweaver.activeBeads && (viewItem =~ /^session.(in-session|in-session-terminal|retrying)(\\.shown)?$/ || viewItem =~ /^needsyou.(session-lost|ended-no-handoff|stalled)(\\.shown)?$/)",
+          "when": "view == beadweaver.activeBeads && (viewItem =~ /^session.(in-session|in-session-terminal|retrying)(\\.shown)?$/ || viewItem =~ /^needsyou.(session-lost|ended-no-handoff|ended-no-handoff-in-session|stalled)(\\.shown)?$/)",
           "group": "2_act@6.5"
         },
         {

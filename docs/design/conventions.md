@@ -1012,6 +1012,15 @@ skipped, `dispatch-human is the human's`), and `dispatch-merging` never gets R1.
   the session, so the bead is never left silent), **Relaunch** (running only), **Connect…**, **Set aside…** (allowed for a
   dead retrying bead, which is otherwise the system's). A bead carrying more than one `dispatch-*` label (`labelConflict`)
   is a **Label conflict** entry with *Open Bead*. Both kinds are in `notifyOn`'s enum; `ended-no-handoff` is in its default.
+- **Verify now on a stalled in-session bead (bw-zsxw).** `endedNoHandoff` is also true for a bead the model still shows
+  `in-session` when it is `stalled` (the `StallMonitor`, labels.ts: no worktree change or bead update in the stall window)
+  *and* R1's own offer conditions hold for it (no live session, no fresh handoff): R1 (above) looks at the raw
+  `dispatch-running`/`dispatch-retrying` labels, not the model's state names, so it already proposes `offer` for a
+  carrying-`dispatch-running` bead the model would otherwise still call `in-session`, exactly when its session is gone.
+  Stop (offered to every `in-session` bead regardless) would only kill an already-dead session and fail a bead whose
+  work may be done, so Needs You gives this row **Verify now** too (its own contextValue,
+  `ended-no-handoff-in-session`, keeps **Relaunch** and **Connect…** off it: neither applies to a bead that is still
+  `in-session`) — never while the session is actually live.
 - **The merge queue is driven from the tick (bw-rzuv.4).** A `dispatch-merging` bead whose pass threw (`error`
   outcome) keeps its label, and the snapshot only changes when the bead data does, so the 60 s tick calls
   `MergeQueue.process(snapshot)` whenever any non-closed bead is `dispatch-merging`. The queue serialises itself

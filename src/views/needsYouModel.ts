@@ -225,8 +225,15 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
   const failedLike = FAILED_LIKE_KINDS.includes(entry.kind);
   const hint = failedLike && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
   const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : entry.kind === 'label-conflict' ? ` · ${(item.labelConflict ?? []).join(', ')}` : '';
-  // Relaunch is for a running bead only, so a dead retrying one gets its own row kind in package.json's menus.
-  const base = entry.kind === 'ended-no-handoff' && item.state === 'retrying' ? 'needsyou.ended-no-handoff-retrying' : `needsyou.${entry.kind}`;
+  // Relaunch and Connect are for a running-but-not-live bead only, so a dead retrying one (bw-rzuv.3) and a dead
+  // in-session one (bw-zsxw: still stalled, no live process/terminal -- Stop stays offered, but not Relaunch or
+  // Connect, which this state has no verb for) each get their own row kind in package.json's menus.
+  const base =
+    entry.kind === 'ended-no-handoff' && item.state === 'retrying'
+      ? 'needsyou.ended-no-handoff-retrying'
+      : entry.kind === 'ended-no-handoff' && item.state === 'in-session'
+        ? 'needsyou.ended-no-handoff-in-session'
+        : `needsyou.${entry.kind}`;
   const contextValue = `${base}${shownSuffix(item, CONNECT_KINDS.includes(entry.kind))}`;
   const { description, icon, color } = pendingDescription(`P${item.priority}${note}`, p, pending, item.id);
   return {
