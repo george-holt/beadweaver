@@ -19,6 +19,14 @@ both pass as `--tier=` to [src/test/runTest.ts](../src/test/runTest.ts) (npm scr
 belongs in `src/test/integration/` (flat, one level). If a moved or deleted test still runs, delete `out/` and rebuild: `tsc` does
 not remove stale compiled files.
 
+**Where the downloaded VS Code lives (bw-yjqx).** `runTest.ts` keeps it in the *main checkout's* `.vscode-test`, found with
+`git rev-parse --git-common-dir`, so a bead worktree's first `npm test` reuses the copy already there instead of downloading
+~340 MB into its own `.vscode-test`. `BW_VSCODE_TEST_CACHE`, when set, still wins (`scripts/promote/lib.js`, `verifyWorkspace.ts`).
+The download itself runs under a hard deadline (15 minutes, `BW_VSCODE_DOWNLOAD_DEADLINE_MS` overrides) and fails with
+"VS Code download did not finish within …" rather than hanging: `@vscode/test-electron`'s own `timeout` is an idle timeout
+per chunk, and a connection that stays open but sends nothing never trips it (two runs sat 36 minutes that way). Source and
+test: [scripts/vscode-test-cache.js](../scripts/vscode-test-cache.js), `node --test scripts/vscode-test-cache.test.js`.
+
 ### Which tier verifies a change (bw-zqnc)
 
 Verification **never** runs against `~/source/bw-demo` (manual use only), another real repo, your live `~/.claude` or the live

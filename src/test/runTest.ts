@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { runTests } from '@vscode/test-electron';
+import { downloadAndUnzipVSCode, runTests } from '@vscode/test-electron';
 
 // Plain JS shared with scripts/run-script-tests.js (bw-qhru.2); see docs/testing.md "Sealed-off test environment".
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -15,6 +15,13 @@ const testEnv = require('../../scripts/test-env.js') as {
 const { resolveScreenEnv } = require('../../scripts/demo/screen-helper.js') as {
   resolveScreenEnv(opts?: { choice?: string }): Record<string, string>;
 };
+// bw-yjqx: a worktree shares the main checkout's VS Code download, and the download has a hard deadline.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const vscodeTestCache = require('../../scripts/vscode-test-cache.js') as {
+  resolveVscodeTestCache(opts: { repoRoot: string; env?: NodeJS.ProcessEnv }): string;
+  downloadDeadlineMs(env?: NodeJS.ProcessEnv): number;
+  withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T>;
+};
 
 async function main(): Promise<void> {
   // bw-qhru.4: `--tier=unit|integration|all` (npm scripts cannot set env vars portably); BW_TEST_TIER also works; default unit.
@@ -24,8 +31,11 @@ async function main(): Promise<void> {
   // sealing replaces process.env, or an override would silently be lost.
   const screenChoice = process.env.BW_DEMO_SCREEN;
   // Same reasoning: read before the seal, so scripts/promote/lib.js can point the download at a cache outside
-  // its throwaway checkout (bw-qsvx) without it needing to survive the sealed environment's allowlist.
-  const cachePath = process.env.BW_VSCODE_TEST_CACHE;
+  // its throwaway checkout (bw-qsvx) without it needing to survive the sealed environment's allowlist. Unset, a
+  // linked worktree uses the main checkout's .vscode-test rather than downloading into its own (bw-yjqx).
+  const extensionDevelopmentPath = path.resolve(__dirname, '../../');
+  const cachePath = vscodeTestCache.resolveVscodeTestCache({ repoRoot: extensionDevelopmentPath, env: process.env });
+  const deadlineMs = vscodeTestCache.downloadDeadlineMs(process.env);
   // Snapshot the real machine before the environment is replaced (os.homedir() reads USERPROFILE).
   const before = testEnv.snapshotLeaks();
   const sealed = testEnv.createTestEnv();
@@ -36,22 +46,33 @@ async function main(): Promise<void> {
   process.env.BW_TEST_TIER = tier;
   let failure: unknown;
   try {
-    const extensionDevelopmentPath = path.resolve(__dirname, '../../');
+    console.log(`VS Code test cache: ${cachePath}`);
+    // @vscode/test-electron's own default (15s) is an idle timeout on the VS Code archive download, not a
+    // total one (it resets on every chunk); a throwaway checkout with no cachePath downloads 300+MB fresh
+    // every run, and a brief stall on an otherwise-fine connection was enough to exhaust its 3 retries.
+    // An open connection that sends nothing never trips it either (bw-yjqx: two runs hung 36 minutes), so the
+    // whole download also runs under a hard deadline.
+    const vscodeExecutablePath = await vscodeTestCache.withDeadline(
+      // extensionDevelopmentPath: the version is inferred from its engines.vscode, as runTests would.
+      downloadAndUnzipVSCode({ cachePath, extensionDevelopmentPath, timeout: 120_000 }),
+      deadlineMs,
+      'VS Code download',
+    );
     const extensionTestsPath = path.resolve(__dirname, './suite/index');
     // bw-zdns: our own --user-data-dir (not the default, shared .vscode-test/user-data) so moveWindowFromEnv,
     // called from inside the extension host (suite/index.ts), can find this exact run's window.
     const userDataDir = path.join(sealed.runDir, 'vscode-user-data');
     fs.mkdirSync(userDataDir, { recursive: true });
+    // bw-yjqx: test-electron otherwise adds --extensions-dir=<cwd>/.vscode-test/extensions, leaving a .vscode-test
+    // in every worktree even though the download now lives in the main checkout.
+    const extensionsDir = path.join(sealed.runDir, 'vscode-extensions');
+    fs.mkdirSync(extensionsDir, { recursive: true });
     await runTests({
+      vscodeExecutablePath,
       extensionDevelopmentPath,
       extensionTestsPath,
-      launchArgs: ['--user-data-dir', userDataDir],
+      launchArgs: ['--user-data-dir', userDataDir, `--extensions-dir=${extensionsDir}`],
       extensionTestsEnv: { ...resolveScreenEnv({ choice: screenChoice }), BW_DEMO_STORAGE: userDataDir },
-      // @vscode/test-electron's own default (15s) is an idle timeout on the VS Code archive download, not a
-      // total one (it resets on every chunk); a throwaway checkout with no cachePath downloads 300+MB fresh
-      // every run, and a brief stall on an otherwise-fine connection was enough to exhaust its 3 retries.
-      timeout: 120_000,
-      ...(cachePath ? { cachePath } : {}),
     });
   } catch (e) {
     failure = e;
