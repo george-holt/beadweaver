@@ -253,3 +253,17 @@
 .dep-edge.dim {
   opacity: 0.2;
 }
+
+/* A cross-epic edge's stub (bw-gkqm.5, amending bw-gkqm's cross-epic-stub decision for this view): at rest
+   it draws only the piece of its path inside its own endpoint's group, cut at the box border. The dot
+   marks the cut; the label names the other end, so collapsing the line to a stub does not also hide where
+   it leads. Both clear on hover/selection, when the full path (plain .dep-edge, no stub siblings) replaces
+   them instead. */
+
+.dep-edge-stub-label {
+  fill: var(--mut);
+  font-size: var(--fs-meta);
+  paint-order: stroke;
+  stroke: var(--canvas);
+  stroke-width: 3px;
+}

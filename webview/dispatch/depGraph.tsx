@@ -8,6 +8,7 @@ import type { DependencyBead, DependencyLine, DependencyView, GroupLine } from '
 import { downstreamOf, pathOf } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { INITIAL_DEP_VIEW_STATE, depViewReducer } from '../../src/views/dependencyViewState';
+import { DepBeadEdges, pathFor } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { StateBar } from './stateBar';
 import './depGraph.css';
@@ -53,10 +54,6 @@ function epicBoxesOf(epics: readonly EpicRow[], dependencies: DependencyView): E
  * (BEAD_NODE_W x BEAD_NODE_H, dependencyLayout.ts) to keep the full id, and the title attribute has it. */
 const shortId = (id: string): string => id.replace(/^bw-/, '');
 
-function pathFor(points: readonly Pt[]): string {
-  return points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
-}
-
 function midpoint(points: readonly Pt[]): Pt {
   return points[Math.floor((points.length - 1) / 2)] ?? { x: 0, y: 0 };
 }
@@ -97,8 +94,23 @@ function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: (
 }
 
 /** One small card (icon, short id, state word) at the beads level. Selecting it (bw-uczr.5) dims every bead
- * and line off its path -- `dim` is decided by the caller, which knows the whole selection. */
-function BeadNodeView({ node, data, dim, selected, onSelect }: { node: Box; data: DependencyBead; dim: boolean; selected: boolean; onSelect: () => void }) {
+ * and line off its path -- `dim` is decided by the caller, which knows the whole selection. Hovering it
+ * (bw-gkqm.5) reveals the full path of any cross-epic edge attached to it, in place of that edge's stub. */
+function BeadNodeView({
+  node,
+  data,
+  dim,
+  selected,
+  onSelect,
+  onHover,
+}: {
+  node: Box;
+  data: DependencyBead;
+  dim: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  onHover: (id: string | undefined) => void;
+}) {
   const title = `${data.look.word}, ${data.id}, ${data.title}`;
   const cls = ['dep-bead', selected ? 'selected' : '', dim ? 'dim' : ''].filter(Boolean).join(' ');
   return (
@@ -111,6 +123,8 @@ function BeadNodeView({ node, data, dim, selected, onSelect }: { node: Box; data
       aria-pressed={selected}
       {...contextProps(data.id, data.state as string, data.session, data.terminal === true, data.manualClaim === true)}
       onClick={onSelect}
+      onPointerEnter={() => onHover(data.id)}
+      onPointerLeave={() => onHover(undefined)}
     >
       <span class={`codicon codicon-${data.look.icon}`} aria-hidden="true" />
       <span class="bid">{shortId(data.id)}</span>
@@ -122,12 +136,21 @@ function BeadNodeView({ node, data, dim, selected, onSelect }: { node: Box; data
 /** A folded run of 4+ beads (bw-uczr.6): "N steps · a -> b", opening the chain back into its own member
  * beads on click. Dashed, like the Other box, so a glance at the border -- not just the text -- already
  * says "this hides something"; the full span is also the title/aria-label, since the card is too small to
- * spell it out in full. */
-function ChainNodeView({ node, data, onExpand }: { node: Box; data: FoldedChain; onExpand: () => void }) {
+ * spell it out in full. Hovering it (bw-gkqm.5) reveals the full path of any cross-epic edge attached to it. */
+function ChainNodeView({ node, data, onExpand, onHover }: { node: Box; data: FoldedChain; onExpand: () => void; onHover: (id: string | undefined) => void }) {
   const span = `${shortId(data.from)} → ${shortId(data.to)}`;
   const title = `${data.steps} steps · ${span} (opens on click)`;
   return (
-    <button type="button" class="dep-bead dep-chain" style={{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w}px`, height: `${node.h}px` }} title={title} aria-label={title} onClick={onExpand}>
+    <button
+      type="button"
+      class="dep-bead dep-chain"
+      style={{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w}px`, height: `${node.h}px` }}
+      title={title}
+      aria-label={title}
+      onClick={onExpand}
+      onPointerEnter={() => onHover(data.id)}
+      onPointerLeave={() => onHover(undefined)}
+    >
       <span class="codicon codicon-list-ordered" aria-hidden="true" />
       <span class="bid">{data.steps} steps</span>
       <span class="word">{span}</span>
@@ -158,6 +181,9 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
   // Chain ids (chainFold.ts) the human has clicked open, back to their own member beads.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [state, dispatch] = useReducer(depViewReducer, INITIAL_DEP_VIEW_STATE);
+  // The bead or chain node currently under the pointer (beads level, bw-gkqm.5): reveals the full path of
+  // a cross-epic edge attached to it, in place of that edge's stub.
+  const [hoveredNode, setHoveredNode] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,12 +281,17 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
         ) : (
           <div class="dep-canvas" style={{ width: `${beadsLayout.width}px`, height: `${beadsLayout.height}px` }}>
             <svg class="dep-edges" width={beadsLayout.width} height={beadsLayout.height} aria-hidden="true">
-              {beadsLayout.edges.map((e) => {
-                const cross = groupIdOf(e.from) !== groupIdOf(e.to);
-                const dim = !(litBead(e.from) && litBead(e.to));
-                const cls = ['dep-edge', cross ? 'cross' : '', dim ? 'dim' : ''].filter(Boolean).join(' ');
-                return <path key={`${e.from}>${e.to}`} class={cls} d={pathFor(e.points)} />;
-              })}
+              <DepBeadEdges
+                edges={beadsLayout.edges}
+                groupBoxes={beadsLayout.groups}
+                groupOf={groupIdOf}
+                dim={(from, to) => !(litBead(from) && litBead(to))}
+                revealed={(from, to) => hoveredNode === from || hoveredNode === to || (state.selected !== undefined && litBead(from) && litBead(to))}
+                labelOf={(id) => {
+                  const chain = chainAt.get(id);
+                  return chain ? `${chain.steps} steps` : shortId(id);
+                }}
+              />
             </svg>
             {beadsLayout.groups.map((box) => {
               const epicBox = boxAt.get(box.id);
@@ -274,12 +305,20 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
             {beadsLayout.nodes.map((node) => {
               const chain = chainAt.get(node.id);
               if (chain) {
-                return <ChainNodeView key={node.id} node={node} data={chain} onExpand={() => setExpanded(new Set([...expanded, chain.id]))} />;
+                return <ChainNodeView key={node.id} node={node} data={chain} onExpand={() => setExpanded(new Set([...expanded, chain.id]))} onHover={setHoveredNode} />;
               }
               const data = beadAt.get(node.id);
               return (
                 data && (
-                  <BeadNodeView key={node.id} node={node} data={data} dim={!litBead(node.id)} selected={state.selected === node.id} onSelect={() => dispatch({ type: 'select', id: node.id })} />
+                  <BeadNodeView
+                    key={node.id}
+                    node={node}
+                    data={data}
+                    dim={!litBead(node.id)}
+                    selected={state.selected === node.id}
+                    onSelect={() => dispatch({ type: 'select', id: node.id })}
+                    onHover={setHoveredNode}
+                  />
                 )
               );
             })}

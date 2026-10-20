@@ -1,0 +1,297 @@
+import * as assert from 'assert';
+import { Module } from 'module';
+import * as path from 'path';
+import * as esbuildLib from 'esbuild';
+import { h } from 'preact';
+import { skipLevelFixture } from '../../fixtures/edges/dependencyViewFixture';
+import { Box, Pt, layoutBeads } from '../../../views/dependencyLayout';
+import { clipToBox, edgeStubs, showsFullPath } from '../../../views/depGraphEdges';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const render = require('preact-render-to-string') as (vnode: unknown) => string;
+
+/** The repo root, from `out/test/suite/views/`. */
+const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+const DEP_BEAD_EDGES_FILE = path.join(ROOT, 'webview', 'dispatch', 'depBeadEdges.tsx');
+
+/**
+ * Compiles `webview/dispatch/depBeadEdges.tsx` to an in-memory CommonJS module and loads it, the same way
+ * `beadweaverMark.test.ts` loads its own webview component: `webview/` sits outside this program's
+ * `rootDir` (src/), so it is bundled and loaded this way at test run time rather than with a static
+ * `import`, which `tsc -p ./` would reject (TS6059). `depGraphEdges.ts` (a `src/` module) is left external
+ * to `require` so this test exercises the exact same compiled module the geometry assertions below import
+ * directly, not a bundled copy of it.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function loadDepBeadEdges(): any {
+  const result = esbuildLib.buildSync({
+    entryPoints: [DEP_BEAD_EDGES_FILE],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+    jsx: 'automatic',
+    jsxImportSource: 'preact',
+    external: ['preact', 'preact/hooks', 'preact/jsx-runtime'],
+    logLevel: 'silent',
+  });
+  const code = result.outputFiles[0].text;
+  const mod = new Module(DEP_BEAD_EDGES_FILE, undefined);
+  mod.filename = DEP_BEAD_EDGES_FILE;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (mod as any).paths = (Module as any)._nodeModulePaths(path.dirname(DEP_BEAD_EDGES_FILE));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (mod as any)._compile(code, DEP_BEAD_EDGES_FILE);
+  return mod.exports;
+}
+
+suite('depGraphEdges: box-clipped stubs for a cross-epic edge (bw-gkqm.5)', () => {
+  test('clipToBox: a straight horizontal run is cut exactly at the right border it exits through', () => {
+    const box: Box = { id: 'a', x: 0, y: 0, w: 100, h: 50 };
+    const clipped = clipToBox([{ x: 20, y: 25 }, { x: 180, y: 25 }], box);
+    assert.deepStrictEqual(clipped, [{ x: 20, y: 25 }, { x: 100, y: 25 }]);
+  });
+
+  test('clipToBox: a bend inside the box, then an exit through the bottom border', () => {
+    const box: Box = { id: 'a', x: 0, y: 0, w: 100, h: 50 };
+    const clipped = clipToBox(
+      [
+        { x: 10, y: 10 },
+        { x: 10, y: 40 },
+        { x: 90, y: 40 },
+        { x: 90, y: 120 },
+      ],
+      box,
+    );
+    assert.deepStrictEqual(clipped, [
+      { x: 10, y: 10 },
+      { x: 10, y: 40 },
+      { x: 90, y: 40 },
+      { x: 90, y: 50 },
+    ]);
+  });
+
+  test('clipToBox: a path that never leaves the box comes back unchanged', () => {
+    const box: Box = { id: 'a', x: 0, y: 0, w: 100, h: 50 };
+    const points = [{ x: 10, y: 10 }, { x: 10, y: 30 }, { x: 60, y: 30 }];
+    assert.deepStrictEqual(clipToBox(points, box), points);
+  });
+
+  test('edgeStubs: each end stays inside its own box and never reaches the other', () => {
+    const fromBox: Box = { id: 'a', x: 0, y: 0, w: 60, h: 40 };
+    const toBox: Box = { id: 'b', x: 400, y: 0, w: 60, h: 40 };
+    const points: Pt[] = [{ x: 50, y: 20 }, { x: 200, y: 20 }, { x: 200, y: 20 }, { x: 410, y: 20 }];
+    const { fromStub, toStub } = edgeStubs(points, fromBox, toBox);
+    for (const p of fromStub) {
+      assert.ok(p.x >= fromBox.x && p.x <= fromBox.x + fromBox.w, `fromStub point ${JSON.stringify(p)} left fromBox`);
+      assert.ok(!(p.x >= toBox.x && p.x <= toBox.x + toBox.w), `fromStub point ${JSON.stringify(p)} reached toBox`);
+    }
+    for (const p of toStub) {
+      assert.ok(p.x >= toBox.x && p.x <= toBox.x + toBox.w, `toStub point ${JSON.stringify(p)} left toBox`);
+      assert.ok(!(p.x >= fromBox.x && p.x <= fromBox.x + fromBox.w), `toStub point ${JSON.stringify(p)} reached fromBox`);
+    }
+  });
+
+  test('showsFullPath: only a same-group edge is full by default; a cross-group one needs revealed=true', () => {
+    assert.strictEqual(showsFullPath(false, false), true);
+    assert.strictEqual(showsFullPath(false, true), true);
+    assert.strictEqual(showsFullPath(true, false), false);
+    assert.strictEqual(showsFullPath(true, true), true);
+  });
+});
+
+/** A group's title label rect (depGraph.css's `.dep-bead-group-title`: `top: -18px`, a single meta-size
+ * line ~12px tall, so entirely above the box with a few px to spare -- the shape the "full-width orthogonal
+ * run through the 'Documentation' label" bug (bw-gkqm's own cited screenshot) hit). */
+function labelRect(box: Box): { x: number; y: number; w: number; h: number } {
+  return { x: box.x, y: box.y - 18, w: box.w, h: 14 };
+}
+
+function segsIntersectRect(a: Pt, b: Pt, r: { x: number; y: number; w: number; h: number }): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const p = [-dx, dx, -dy, dy];
+  const q = [a.x - r.x, r.x + r.w - a.x, a.y - r.y, r.y + r.h - a.y];
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) {
+      if (q[i] < 0) {
+        return false;
+      }
+    } else {
+      const t = q[i] / p[i];
+      if (p[i] < 0) {
+        if (t > t1) {
+          return false;
+        }
+        if (t > t0) {
+          t0 = t;
+        }
+      } else {
+        if (t < t0) {
+          return false;
+        }
+        if (t < t1) {
+          t1 = t;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+function polylineIntersectsRect(points: readonly Pt[], r: { x: number; y: number; w: number; h: number }): boolean {
+  for (let i = 1; i < points.length; i++) {
+    if (segsIntersectRect(points[i - 1], points[i], r)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function pointInBox(p: Pt, box: Box): boolean {
+  return p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h;
+}
+
+suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () => {
+  async function layout() {
+    const { groups, beads, edges } = skipLevelFixture();
+    const result = await layoutBeads(groups, beads, edges);
+    const epicOf = new Map(beads.map((b): [string, string] => [b.id, b.epic]));
+    const boxAt = new Map(result.groups.map((b): [string, Box] => [b.id, b]));
+    return { groups, beads, edges, result, epicOf, boxAt };
+  }
+
+  test('premise: the skip-level fixture has a cross-epic edge whose full, unclipped path actually crosses another group\'s label (seen red first)', async () => {
+    // Proves the fixture is meaningful, and reproduces the epic's own cited bug exactly: ELK places group
+    // `d` higher than `a`/`b`/`c` (its beads need less height), so `a2 -> d2`'s unclipped path has to climb
+    // through y=60 to reach it -- squarely inside `b`'s and `c`'s label band (`labelRect`, computed from
+    // depGraph.css's `top: -18px`), well above either's own box. Before the stub rule this is exactly what
+    // rendered: a line crossing a group label it has nothing to do with (dependencies-dark.png). The AC1
+    // tests below assert this stops happening once `edgeStubs` clips the rest-drawn pieces.
+    const { result, epicOf, boxAt } = await layout();
+    let sawForeignLabelHit = 0;
+    for (const e of result.edges) {
+      const [fromEpic, toEpic] = [epicOf.get(e.from)!, epicOf.get(e.to)!];
+      if (fromEpic === toEpic) {
+        continue;
+      }
+      for (const [groupId, box] of boxAt) {
+        if (groupId === fromEpic || groupId === toEpic) {
+          continue;
+        }
+        if (polylineIntersectsRect(e.points as Pt[], labelRect(box))) {
+          sawForeignLabelHit++;
+        }
+      }
+    }
+    assert.ok(sawForeignLabelHit > 0, 'premise: expected at least one cross-epic edge to cross a group label it does not belong to, unclipped');
+  });
+
+  test('AC1: at rest, no cross-epic edge stub enters a group box it does not belong to', async () => {
+    const { result, epicOf, boxAt } = await layout();
+    for (const e of result.edges) {
+      const [fromEpic, toEpic] = [epicOf.get(e.from)!, epicOf.get(e.to)!];
+      if (fromEpic === toEpic) {
+        continue; // same-group edges draw in full; they stay inside their one shared box (dependencyLayout.ts, layoutBeads's own doc comment).
+      }
+      const [fromBox, toBox] = [boxAt.get(fromEpic)!, boxAt.get(toEpic)!];
+      const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);
+      for (const [groupId, box] of boxAt) {
+        if (groupId === fromEpic) {
+          assert.ok(toStub.every((p) => !pointInBox(p, box)), `${e.from}>${e.to}: toStub enters ${groupId}'s box`);
+        } else if (groupId === toEpic) {
+          assert.ok(fromStub.every((p) => !pointInBox(p, box)), `${e.from}>${e.to}: fromStub enters ${groupId}'s box`);
+        } else {
+          assert.ok(fromStub.every((p) => !pointInBox(p, box)), `${e.from}>${e.to}: fromStub enters unrelated ${groupId}'s box`);
+          assert.ok(toStub.every((p) => !pointInBox(p, box)), `${e.from}>${e.to}: toStub enters unrelated ${groupId}'s box`);
+        }
+      }
+    }
+  });
+
+  test('AC1: label intersections = 0, at rest, for every edge (same-group full paths and cross-group stubs alike)', async () => {
+    const { result, epicOf, boxAt } = await layout();
+    const labelRects = [...boxAt.values()].map(labelRect);
+    for (const e of result.edges) {
+      const [fromEpic, toEpic] = [epicOf.get(e.from)!, epicOf.get(e.to)!];
+      const atRest: Pt[][] =
+        fromEpic === toEpic
+          ? [e.points as Pt[]]
+          : (() => {
+              const { fromStub, toStub } = edgeStubs(e.points, boxAt.get(fromEpic)!, boxAt.get(toEpic)!);
+              return [fromStub, toStub];
+            })();
+      for (const piece of atRest) {
+        for (const rect of labelRects) {
+          assert.ok(!polylineIntersectsRect(piece, rect), `${e.from}>${e.to}: a rest-drawn piece crosses a group label`);
+        }
+      }
+    }
+  });
+
+  test('AC3: positions are unchanged by this bead -- a fixed snapshot of the fixture\'s node and group positions', async () => {
+    const { result } = await layout();
+    const nodeAt = new Map(result.nodes.map((n): [string, Box] => [n.id, n]));
+    const groupAt = new Map(result.groups.map((g): [string, Box] => [g.id, g]));
+    // Captured from this fixture's own real layoutBeads output (unchanged by this bead: dependencyLayout.ts
+    // is not touched). A future change that moves a node or a group box here is a layout regression, not
+    // a rendering one, and should fail this test rather than the rendering tests above.
+    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 16, y: 71, w: 148, h: 150 });
+    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 218, y: 71, w: 148, h: 112 });
+    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 420, y: 71, w: 148, h: 150 });
+    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 622, y: 16, w: 148, h: 112 });
+    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 26, y: 143, w: 128, h: 30 });
+    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 632, y: 50, w: 128, h: 30 });
+  });
+});
+
+suite('depGraphEdges: DepBeadEdges webview layer (bw-gkqm.5)', () => {
+  const groupBoxes: Box[] = [
+    { id: 'a', x: 0, y: 0, w: 60, h: 40 },
+    { id: 'b', x: 300, y: 0, w: 60, h: 40 },
+  ];
+  const edges: { from: string; to: string; points: Pt[] }[] = [
+    { from: 'n1', to: 'n2', points: [{ x: 50, y: 20 }, { x: 150, y: 20 }, { x: 310, y: 20 }] },
+  ];
+  const groupOf = (id: string): string => (id === 'n1' ? 'a' : 'b');
+  const neverDim = () => false;
+
+  test('AC1: at rest (not hovered, no selection), a cross-epic edge draws as two stub pieces, not one full path', () => {
+    const { DepBeadEdges } = loadDepBeadEdges();
+    const markup = render(h(DepBeadEdges, { edges, groupBoxes, groupOf, dim: neverDim, revealed: () => false, labelOf: (id: string) => id }));
+    assert.ok(markup.includes('dep-edge-group stub'), `expected a stub group in: ${markup}`);
+    assert.ok(!markup.includes('dep-edge-group full'), `expected no full group in: ${markup}`);
+    assert.strictEqual((markup.match(/<path/g) ?? []).length, 2, 'expected two separate stub paths');
+  });
+
+  test('AC2: hovering either end reveals the full path instead of the stub', () => {
+    const { DepBeadEdges } = loadDepBeadEdges();
+    const hoveredFrom = render(
+      h(DepBeadEdges, { edges, groupBoxes, groupOf, dim: neverDim, revealed: (from: string) => from === 'n1', labelOf: (id: string) => id }),
+    );
+    assert.ok(hoveredFrom.includes('dep-edge-group full'), `expected a full group when the from-end is hovered: ${hoveredFrom}`);
+    assert.ok(!hoveredFrom.includes('dep-edge-group stub'), `expected no stub group when revealed: ${hoveredFrom}`);
+
+    const hoveredTo = render(
+      h(DepBeadEdges, { edges, groupBoxes, groupOf, dim: neverDim, revealed: (_from: string, to: string) => to === 'n2', labelOf: (id: string) => id }),
+    );
+    assert.ok(hoveredTo.includes('dep-edge-group full'), `expected a full group when the to-end is hovered: ${hoveredTo}`);
+  });
+
+  test('AC2: an edge on the current selection path is also revealed in full', () => {
+    const { DepBeadEdges } = loadDepBeadEdges();
+    const markup = render(h(DepBeadEdges, { edges, groupBoxes, groupOf, dim: neverDim, revealed: () => true, labelOf: (id: string) => id }));
+    assert.ok(markup.includes('dep-edge-group full'));
+  });
+
+  test('a same-group edge always draws in full, revealed or not', () => {
+    const { DepBeadEdges, pathFor } = loadDepBeadEdges();
+    const sameGroupEdges = [{ from: 'n1', to: 'n3', points: [{ x: 10, y: 10 }, { x: 50, y: 10 }] }];
+    const sameGroupOf = () => 'a';
+    const markup = render(h(DepBeadEdges, { edges: sameGroupEdges, groupBoxes, groupOf: sameGroupOf, dim: neverDim, revealed: () => false, labelOf: (id: string) => id }));
+    assert.ok(markup.includes('dep-edge-group full'));
+    assert.ok(markup.includes(pathFor(sameGroupEdges[0].points).replace(/&/g, '&amp;')));
+  });
+});
