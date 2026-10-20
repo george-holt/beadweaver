@@ -1,0 +1,2 @@
+{"type":"user","timestamp":"2026-10-20T11:00:00.000Z","message":{"role":"user","content":[{"type":"text","text":"REDACTED"}]}}
+{"type":"assistant","timestamp":"2026-10-20T11:00:20.000Z","message":{"role":"assistant","model":"claude-redacted","content":[{"type":"text","text":"REDACTED"}]}}

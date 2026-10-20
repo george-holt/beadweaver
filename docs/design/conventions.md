@@ -896,6 +896,58 @@ Metadata table so the same number is never shown twice under two different label
 the outcome log `docs/drafts/merge-gate-narrowing.md` (sections 2 and 7) argues for, and the input the sling
 preview's estimate will read from *(not built)*.
 
+## Cost explanation (bw-uzkw.3)
+
+`/explain-cost <bead-id>` (`kit/commands/explain-cost.md`) is the repeatable form of the
+investigation a human reader already does by hand from the Bill above and the raw transcript:
+which stretches of a bead's session(s) were expensive, and why (a wrong hypothesis followed for
+many turns, a stale premise never checked, a test rerun without reading the previous failure, a
+long permission wait, context bloat from a large tool result). It writes that judgment once, as
+a single bead metadata key, `cost_explanation`, a JSON object:
+
+| field | content |
+|---|---|
+| `text` | the overall judgment, one short paragraph |
+| `causes` | `[{summary, turn_range, tool_calls, tokens, usd_estimate}]` -- each a judgment stated with its own evidence, never a bare label; `turn_range` is `[start, end]`, 1-based and inclusive |
+| `session_id` | the *investigation* session's own id -- whose judgment this is, not the bead's own `dispatch_session` |
+| `written_at` | ISO UTC, when the write happened |
+| `rows_covered` | `[{session, rows}]`, one entry per transcript file the investigation actually read, in the order it read them -- `session` is that file's own id (its basename), `rows` the turns counted in it |
+
+**Opinion, not a number.** `causes[].tool_calls`/`tokens`/`usd_estimate` are the investigation's
+own estimate of a stretch, read off the transcript it was looking at -- they are not, and never
+update, `dispatch_usage`, the Bill's reported total, or any other field. A `cost_explanation`
+only ever explains a cost already recorded elsewhere; it cannot change one.
+
+**Grounded against what was actually read (bw-uzkw.3 AC1).** A cause's `turn_range` is checked
+against the sum of `rows_covered`'s own `rows` (turns counted the same way `sessionOutput.ts`
+`renderTranscript` does: an `assistant` or `user` row with a parseable `timestamp`) -- a citation
+past that bound is a citation to a turn that was never read, and the whole write is rejected,
+nothing changed. `session_id`, `written_at` and `rows_covered` are stamped by the writer from the
+real session id and the transcript files it was actually handed, never supplied by the
+investigation's own draft (which may set only `text` and `causes`) -- an investigation cannot
+fabricate the facts its judgment is checked against.
+
+**All sessions, retries included, with no separate history field.** A bead's worktree path is
+unique, so every `.jsonl` Claude Code ever wrote for it lives in one directory (`<CLAUDE_CONFIG_DIR,
+else ~/.claude>/projects/<worktree path, non-alphanumeric characters as '-'>/` -- the same rule
+`sessionOutput.ts` `transcriptPath` uses for *View output*, generalised from one named file to the
+whole directory). A retry resumed with `--resume <session>` (`retry.ts`) keeps writing that same
+file, so it needs no special handling; a bead taken over, held, or re-slung as a fresh session
+leaves a second file there instead, and `/explain-cost`'s instructions are to list and read every
+file in that directory, in chronological order, rather than trust a single stored session id.
+
+**Writer:** `kit/scripts/explain-cost-write.js <bead-id> <draft.json> <transcript>...` (validated
+by `kit/hooks/lib/explain-cost.js`), invoked only by `/explain-cost`'s own instructions -- the
+only path that ever sets `cost_explanation`, and the only field it ever touches: no other bead
+field, label, or metadata key is written by this script, which is how "forbid changing any other
+bead field" (bw-uzkw.3 AC2) is enforced rather than merely asked for. **A second run keeps the
+first** (bw-uzkw.3 AC2): if the bead already carries a `cost_explanation`, the writer appends it
+as a note (`bd note`) -- including its own `written_at` and `session_id`, so an earlier
+investigation's judgment is never silently lost -- before the new one overwrites the metadata key.
+
+**Reader:** not built yet; bw-uzkw.4 is the action that launches `/explain-cost` and the display
+of its result on the bead panel and decision screen.
+
 ## Reconcile (lite) (bw-rzuv.1)
 
 *(Built: R1 and R2 below, with the freshness stamps (bw-rzuv.2), the first offer, bw-rzuv.3, the system-owned dead ends, bw-rzuv.4, and R4, a verify cut off mid-run, bw-rzuv.5.)*
