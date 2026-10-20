@@ -49,6 +49,12 @@ as to dispatched ones (Gas Town's rule).
 - any git write action the current user message has withheld ("don't push yet," "hold off") —
   a live instruction in this conversation always overrides this default, for this session only
 
+Force-push, rewriting history pushed to `main`, a visibility change and publishing are also
+denied outright by the kit's `forbidden-actions-guard.js` (bw-vuuw) for each rule
+`forbiddenActions` in `.claude/kit/config.json` names; see
+[kit/POLICY.md](kit/POLICY.md) "Forbidden-actions guard". Deleting a remote branch ref and
+withheld actions stay prose only.
+
 ### Enforcement: `BW_QUEUE_ONLY` (default ON, set in `.claude/settings.json`)
 
 `scripts/dispatch/merge-gate.js` (project `PreToolUse` hook) denies, to any Claude session in

@@ -161,6 +161,7 @@ reporting it.
 | edits only in the bead's own worktree | kit `bd-claim-guard.js` | enforced |
 | close only after merge to `main`, with a clean worktree | kit `bd-close-guard.js` | enforced |
 | release only with a written checkpoint | kit `bd-session-release.js` refuses missing fields | enforced |
+| no force-push, no rewrite of history pushed to `main`, no visibility change, no publishing (CLAUDE.md "Forbidden regardless of profile") | kit `forbidden-actions-guard.js`, opted in by `forbiddenActions` in `.claude/kit/config.json` | enforced for each rule the config names; deleting a remote branch ref without a reachability check stays prose only |
 | an AI turn never spends tokens polling an empty wait; a stuck poll backs off and gives up at 30 min | kit `bd-no-progress-guard.js` (`.claude/kit/hooks/`, project hooks) | enforced |
 | citation requirement stated at bead start | `/bead <id>` shows the bead and restates §1, §2, §4 and the trigger classes | enforced when the command is used; a session that starts a bead by hand gets nothing |
 | reachability citation before closing a capability bead | §2, "X is built" | prose only; residual |

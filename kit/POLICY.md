@@ -114,6 +114,40 @@ guard until `kit/hooks/lib/rule-id.js` lands; fold this row into that bead's tab
 | Guard | Rule | Fires when |
 | --- | --- | --- |
 | process-kill-guard | kill-by-name | a command kills processes by image name and the name covers Code, claude or node |
+| forbidden-actions-guard | force-push | `git push` with `--force`, `-f`, `--force-with-lease`, `--mirror` or a `+refspec`, to any branch |
+| forbidden-actions-guard | rewrite-pushed | a git command would drop or replace commits already on `origin/main` (or `origin/master`) |
+| forbidden-actions-guard | visibility | `gh repo edit --visibility` or `gh api` on `repos/<o>/<r>` sets anything but private |
+| forbidden-actions-guard | publish | `vsce publish`, `ovsx publish`, `gh release create`, `npm`/`pnpm`/`yarn publish` |
+
+#### Forbidden-actions guard (bw-vuuw)
+
+A repo's CLAUDE.md can list actions "Forbidden regardless of profile, no exception, ever" (this repo's does:
+force-push, rewriting pushed history, changing visibility, publishing). As prose, every session had to remember and
+self-apply it. A global `PreToolUse` hook (`.claude/kit/hooks/forbidden-actions-guard.js`, `Bash|PowerShell`, runs with
+or without a claimed Bead) denies them, **only where the repo's kit config opts in** by naming the rules:
+`"forbiddenActions": ["force-push", "rewrite-pushed", "visibility", "publish"]` (each one opt-in, since they are one
+repo's policy, not the kit's -- bw-dtmc). The config is read from the **main checkout**, not the bead worktree, so a
+session cannot turn the guard off by editing its own worktree's copy.
+
+- **force-push**: `git push` with `--force`, `-f` (also in a bundle like `-uf`), `--force-with-lease[=...]`, `--mirror`,
+  or a refspec starting with `+`; `git -C`/`-c` global options are skipped.
+- **rewrite-pushed**: judged against the repo's real state, only for the shared branch (`main`/`master`) with an
+  `origin/<branch>`: `commit --amend` when HEAD is already on origin; `reset <commit>`, `branch -f <shared> <commit>` and
+  `update-ref refs/heads/<shared> <commit>` when origin's tip would no longer be reachable; `rebase` when the replayed
+  range reaches a pushed commit (or `--root`); `filter-branch` naming the shared branch, `--all`, or run on it; any
+  `filter-repo`. A bead branch is never judged: rebasing and amending it is the normal workflow.
+- **visibility**: `gh repo edit --visibility <v>` with `v` not `private`; `gh api repos/<o>/<r>` with a field
+  `private=false` or `visibility=<not private>`.
+- **publish**: `vsce publish` / `ovsx publish` (direct, `node_modules/.bin`, `npx`, `pnpm dlx`, `npm exec`), `gh release
+  create`, `npm`/`pnpm`/`yarn publish`. `vsce package` is unaffected.
+
+There is no confirm phrase. Force-push and rewriting pushed history have no exception; for visibility and publishing,
+which CLAUDE.md allows when the user explicitly asks in the current conversation, the message tells the user to run
+it themselves with `! <command>` in the prompt. Commands are split at `;` `&&` `||` `|` and newlines outside quotes
+(a commit message quoting a forbidden command is not judged), a leading `cd`/`Set-Location` moves the cwd, and
+`bash -c`, `powershell -Command`, `pwsh -c`, `cmd /c` are unwrapped. Anything it cannot judge (no config, not a repo,
+an unresolvable ref, a malformed config) is allowed. Not caught: another interpreter running git, a git alias, a
+command in a variable, a change in the GitHub web UI. Tests: `node kit/test/test-forbidden-actions-guard.js`.
 
 #### Shared shell parser (bw-vzgs.4)
 
