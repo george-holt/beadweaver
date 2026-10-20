@@ -20,7 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createDemoRun, ensureVSCode } = require('../../demo-workspace.js');
 const { assertNoSessionCommandOverride } = require('../../workspace-settings.js');
-const { resolveScreenEnv } = require('../screen-helper.js');
+const { resolveScreenEnv, getScreens } = require('../screen-helper.js');
 const { commitDispatchCommand } = require('./fixtures.js');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -40,26 +40,36 @@ function fakeClaudeDir() {
   return dir;
 }
 
+/** The demo profile's User settings for a promo shot. */
+function profileSettings(extra = {}) {
+  return {
+    // A fast, trivially-passing check in place of a real `npm test`: these scenarios are about dispatch/merge
+    // state transitions, not re-proving any project's own test suite runs.
+    'beadweaver.lite.verifyCommands': [process.platform === 'win32' ? 'node -e "process.exit(0)"' : 'true'],
+    'beadweaver.lite.maxSessions': 5,
+    'security.workspace.trust.enabled': false,
+    'workbench.startupEditor': 'none',
+    // Promo footage is captured at 4K (promoScreenChoice), where zoom 0 reads too small once scaled down (bw-vzhd.18).
+    'window.zoomLevel': 2,
+    'window.dialogStyle': 'custom', // any confirmation dialog is then in the page: capturable and clickable over DevTools
+    ...extra,
+  };
+}
+
 function writeProfileSettings(profile, extra = {}) {
   fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
-  fs.writeFileSync(
-    path.join(profile, 'User', 'settings.json'),
-    JSON.stringify(
-      {
-        // A fast, trivially-passing check in place of a real `npm test`: these scenarios are about dispatch/merge
-        // state transitions, not re-proving any project's own test suite runs.
-        'beadweaver.lite.verifyCommands': [process.platform === 'win32' ? 'node -e "process.exit(0)"' : 'true'],
-        'beadweaver.lite.maxSessions': 5,
-        'security.workspace.trust.enabled': false,
-        'workbench.startupEditor': 'none',
-        'window.zoomLevel': 0,
-        'window.dialogStyle': 'custom', // any confirmation dialog is then in the page: capturable and clickable over DevTools
-        ...extra,
-      },
-      null,
-      2,
-    ),
-  );
+  fs.writeFileSync(path.join(profile, 'User', 'settings.json'), JSON.stringify(profileSettings(extra), null, 2));
+}
+
+/**
+ * The 1-based BW_DEMO_SCREEN a promo recording uses: BW_DEMO_SCREEN when set, else the primary monitor -- the 4K
+ * screen on the capture machine -- rather than screen-helper's shared default, which names a monitor that need not
+ * exist (bw-vzhd.18). Undefined (screen-helper's own default) when no screen reports itself primary.
+ */
+function promoScreenChoice(env, screens) {
+  if (env.BW_DEMO_SCREEN) return env.BW_DEMO_SCREEN;
+  const primary = screens.find((s) => s.primary);
+  return primary ? String(primary.index + 1) : undefined;
 }
 
 function git(cwd, ...args) {
@@ -104,7 +114,7 @@ async function runPromoScenario({ demoScript, seed, env = {}, out, record = fals
   const prevPath = process.env.PATH;
   process.env.PATH = shim + path.delimiter + prevPath;
 
-  const screenEnv = record ? resolveScreenEnv() : {};
+  const screenEnv = record ? resolveScreenEnv({ choice: promoScreenChoice(process.env, getScreens()) }) : {};
 
   const { runTests } = require('@vscode/test-electron');
   let failed = null;
@@ -152,4 +162,4 @@ function scratchOutDir(label) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `bw-promo-${label}-`));
 }
 
-module.exports = { runPromoScenario, parseShotArgs, scratchOutDir };
+module.exports = { runPromoScenario, parseShotArgs, scratchOutDir, profileSettings, promoScreenChoice };
