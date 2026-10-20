@@ -8,7 +8,7 @@
 
 import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, STATE_PRESENTATION, STATES } from '../dispatch/model/dispatch';
 import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
-import { poolFromWaitReason } from '../dispatch/conventions';
+import { poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, verbOffered } from './beadContext';
 import { DependencyView, buildDependencyView } from './dependencyViewModel';
 import { LanesView, buildLanesView } from './dispatchGraphModel';
@@ -796,7 +796,9 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       }
       const pool = poolFromWaitReason(i.waitReason);
       if (pool !== undefined) {
-        return `Slung: waiting for a free unit in pool "${pool}"`;
+        // bw-sstr.2: a plan pool's reason also names the bead holding it until it lands.
+        const holder = poolHolderFromWaitReason(i.waitReason);
+        return `Slung: waiting for a free unit in pool "${pool}"${holder === undefined ? '' : `, held by ${holder}`}`;
       }
       return i.waitReason === undefined || i.waitReason === 'sessions' ? 'Slung: waiting for a session slot' : `Waiting for ${i.waitReason}`;
     }

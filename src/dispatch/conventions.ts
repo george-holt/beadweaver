@@ -264,13 +264,29 @@ export const WAIT_REASON_SESSIONS = 'sessions';
 export const WAIT_REASON_BLOCKED = 'blocked';
 /** Prefix of the `dispatch_wait_reason` value for a full resource pool (bw-hjrn.4): `pool:<name>`. */
 export const WAIT_REASON_POOL_PREFIX = 'pool:';
-/** The `dispatch_wait_reason` value for a bead waiting on pool `name` having no free unit. */
-export function waitReasonPool(name: string): string {
-  return `${WAIT_REASON_POOL_PREFIX}${name}`;
+/** Separates a pool wait reason's pool name from the bead holding it (bw-sstr.2): `pool:<name> held by <id> (<state>)`. */
+const HELD_BY = ' held by ';
+/**
+ * The `dispatch_wait_reason` value for a bead waiting on pool `name` having no free unit; with `holder`, it also names
+ * the bead occupying the pool and its state (bw-sstr.2), e.g. `pool:plan-jbnb-1 held by bw-x (failed)`.
+ */
+export function waitReasonPool(name: string, holder?: { id: string; state: string }): string {
+  return `${WAIT_REASON_POOL_PREFIX}${name}${holder ? `${HELD_BY}${holder.id} (${holder.state})` : ''}`;
 }
 /** The pool name from a `dispatch_wait_reason` value, if it names a pool; undefined otherwise. */
 export function poolFromWaitReason(reason: string | undefined): string | undefined {
-  return reason?.startsWith(WAIT_REASON_POOL_PREFIX) ? reason.slice(WAIT_REASON_POOL_PREFIX.length) : undefined;
+  return reason?.startsWith(WAIT_REASON_POOL_PREFIX) ? reason.slice(WAIT_REASON_POOL_PREFIX.length).split(HELD_BY)[0] : undefined;
+}
+/** The `<id> (<state>)` holding the pool a `dispatch_wait_reason` names, if it names one (bw-sstr.2); undefined otherwise. */
+export function poolHolderFromWaitReason(reason: string | undefined): string | undefined {
+  return poolFromWaitReason(reason) === undefined ? undefined : reason!.split(HELD_BY)[1];
+}
+
+/** Prefix of a pool name `/plan-epic` assigns to an intra-epic overlap group (`pool:plan-<epic>-<n>`, bw-sstr.1). */
+export const PLAN_POOL_PREFIX = 'plan-';
+/** A `/plan-epic` overlap-group pool: undeclared, it defaults to size 1 (bw-sstr.1); its slot is held until the bead lands (bw-sstr.2). */
+export function isPlanPool(name: string): boolean {
+  return name.startsWith(PLAN_POOL_PREFIX);
 }
 
 /** The pool name from a `pool:<name>` label, e.g. `pool:local-model` -> `local-model`; undefined for any other label. */

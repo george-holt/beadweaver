@@ -403,6 +403,23 @@ implicit `sessions` one (already the Sessions n/limit chip) with its live usage,
 "Sessions 4/30, gpu 1/1"; usage counts slot-holding beads (`dispatch-running`/`dispatch-retrying`)
 carrying that pool's label, the same notion of "active" the cap itself uses.
 
+**A plan pool's slot is held until the bead lands (bw-sstr.2).** For eligibility (`poolOccupancy`,
+`eligibility.ts`), a `pool:plan-*` slot is held until the bead holding it is merged or closed, not
+only while its session runs: any dispatched bead in the group that is not `dispatch-queued` (it is
+the one waiting) or `dispatch-cleanup-pending` (already merged) occupies it -- running, retrying,
+verifying, needs-merge, merging, failed, needs-input, parked, taken over. So the next bead in the
+group starts from a main that already contains the first one's change to the shared file, which is
+the rebase conflict a plan pool exists to prevent; freeing the slot at handoff only stopped the two
+from running *at once*, still from the same stale base. Declared non-plan pools keep running-only
+accounting: they model concurrent use of a resource, not a shared base, so their slot frees at
+handoff as before. **Trade-off:** a failed or needs-input bead now holds its whole group until it
+is merged, set aside or released. So a plan pool's wait reason names its holder and that bead's
+state -- `dispatch_wait_reason` `pool:plan-jbnb-1 held by bw-x (failed)` (`waitReasonPool`'s
+`holder`; `poolHolderFromWaitReason`), rewritten at each wait-queue pass as the holder's state
+changes, and shown as "Slung: waiting for a free unit in pool "plan-jbnb-1", held by bw-x (failed)"
+-- so the human sees which bead to unstick. The ledger's pools chip still counts only slot-holding
+beads.
+
 ## Launch and takeover
 
 Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).

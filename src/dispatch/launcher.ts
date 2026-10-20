@@ -37,7 +37,7 @@ import {
   WAIT_REASON_SESSIONS,
   waitReasonPool,
 } from './conventions';
-import { checkEligibility, fullPool, PoolAvailability, poolUsage } from './eligibility';
+import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
 import { openBlockers } from './epicSling';
 import type { EventSink } from './events';
 import type { SessionMode } from './preferences';
@@ -353,7 +353,7 @@ export class Launcher {
       }
       // bw-hjrn.4 (rule 4): every reason left is 'pool' -- a full resource pool waits, it is not refused.
       const poolReason = reasons.find((r) => r.rule === 'pool')!;
-      return this.enqueue(id, target, context, waitReasonPool(poolReason.pool!));
+      return this.enqueue(id, target, context, waitReasonPool(poolReason.pool!, poolReason.holder));
     }
     const max = this.maxSessions();
     const running = held.filter((b) => usesSlot(b)).length;
@@ -445,7 +445,7 @@ export class Launcher {
     // bw-hjrn.4 (rule 4): a still-full pool keeps the bead queued, same as the cap, re-checked on every pass.
     const poolReason = fullPool(before.labels ?? [], this.poolAvailability(held));
     if (poolReason) {
-      const reason = waitReasonPool(poolReason.pool!);
+      const reason = waitReasonPool(poolReason.pool!, poolReason.holder);
       if (before.metadata?.[META_DISPATCH_WAIT_REASON] !== reason) {
         await this.backend.setMetadata(id, META_DISPATCH_WAIT_REASON, reason);
       }
@@ -680,9 +680,12 @@ export class Launcher {
     }
   }
 
-  /** `beadweaver.pools`, plus how many of each are in use right now, counted off the slot-holding beads among `held` (bw-hjrn.4). */
+  /**
+   * `beadweaver.pools`, plus who uses each right now among `held` (bw-hjrn.4): the slot-holding beads, and for a
+   * `pool:plan-*` pool also any dispatched bead not yet merged (`poolOccupancy`, bw-sstr.2).
+   */
   private poolAvailability(held: readonly Issue[]): PoolAvailability {
-    return { sizes: this.pools(), used: poolUsage(held.filter(usesSlot)) };
+    return { sizes: this.pools(), ...poolOccupancy(held) };
   }
 
   private async doTakeover(id: string, connectAfter: boolean): Promise<TakeoverResult> {

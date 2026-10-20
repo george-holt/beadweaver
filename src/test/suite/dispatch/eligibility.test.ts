@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { checkEligibility, fullPool, poolUsage } from '../../../dispatch/eligibility';
+import { checkEligibility, fullPool, poolOccupancy, poolUsage } from '../../../dispatch/eligibility';
 import { Issue } from '../../../backend/types';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
@@ -107,6 +107,22 @@ suite('checkEligibility: resource pools (rule 4, bw-hjrn.4)', () => {
     assert.strictEqual(fullPool(['pool:gpu'], { sizes: { gpu: 1 }, used: { gpu: 1 } })?.pool, 'gpu');
     assert.strictEqual(fullPool(['pool:gpu'], { sizes: { gpu: 2 }, used: { gpu: 1 } }), undefined);
     assert.strictEqual(fullPool(['draft'], { sizes: { gpu: 0 }, used: {} }), undefined);
+  });
+
+  test('poolOccupancy: a plan pool slot is held until the bead is merged or closed; other pools count only running/retrying (bw-sstr.2)', () => {
+    const held = [
+      bead('a', { status: 'in_progress', labels: ['pool:plan-x-1', 'pool:gpu', 'dispatch-needs-merge'] }),
+      bead('b', { status: 'in_progress', labels: ['pool:plan-x-1', 'dispatch-queued'] }),
+      bead('c', { status: 'in_progress', labels: ['pool:gpu', 'dispatch-retrying'] }),
+      bead('d', { status: 'in_progress', labels: ['pool:plan-x-1', 'dispatch-cleanup-pending'] }),
+      bead('e', { status: 'closed', labels: ['pool:plan-x-1', 'dispatch-failed'] }),
+    ];
+    const occ = poolOccupancy(held);
+    assert.deepStrictEqual(occ.used, { 'plan-x-1': 1, gpu: 1 });
+    assert.deepStrictEqual(occ.holders, { 'plan-x-1': [{ id: 'a', state: 'needs-merge' }] });
+    const full = fullPool(['pool:plan-x-1'], { sizes: { 'plan-x-1': 1 }, ...occ });
+    assert.strictEqual(full?.message, 'pool "plan-x-1" has no free unit (1/1 in use; held by a (needs-merge))');
+    assert.deepStrictEqual(full?.holder, { id: 'a', state: 'needs-merge' });
   });
 
   test('poolUsage: counts active beads per pool:<name> label', () => {

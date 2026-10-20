@@ -570,6 +570,62 @@ suite('Launcher.launch', () => {
     });
   });
 
+  suite('a plan pool slot is held until the bead lands (bw-sstr.2)', () => {
+    const planPools = () => ({ 'plan-jbnb-1': 1 });
+
+    test('a plan pool slot is held until the first bead is merged: the second stays queued past handoff, then starts', async () => {
+      const first = bead('bw-x', { status: 'in_progress', labels: ['dispatch-running', 'pool:plan-jbnb-1'] });
+      const second = bead('bw-y', { labels: ['pool:plan-jbnb-1'] });
+      const { backend, terminals, launcher } = setup([first, second], 5, undefined, undefined, planPools);
+      assert.deepStrictEqual(await launcher.launch('bw-y'), { launched: true, queued: true });
+      const x = backend.beads.find((b) => b.id === 'bw-x')!;
+      // The first hands off: its session ends, but it has not landed on main.
+      x.labels = ['pool:plan-jbnb-1', 'dispatch-needs-merge'];
+      const waiting = await launcher.startQueued('bw-y');
+      assert.strictEqual(waiting.started, false);
+      assert.strictEqual(terminals.started.length, 0);
+      assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-y')!.labels, ['pool:plan-jbnb-1', 'dispatch-queued']);
+      // Merged: the queue closes it with merged_commit.
+      x.status = 'closed';
+      x.labels = ['pool:plan-jbnb-1'];
+      x.metadata = { merged_commit: 'abc1234' };
+      assert.deepStrictEqual(await launcher.startQueued('bw-y'), { started: true });
+      assert.strictEqual(terminals.started.length, 1);
+      assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-y')!.labels, ['pool:plan-jbnb-1', 'dispatch-running']);
+    });
+
+    test('a plan pool slot is held until merged by every waiting state, but not by a queued bead or a merged one awaiting cleanup', async () => {
+      for (const state of ['dispatch-verifying', 'dispatch-needs-merge', 'dispatch-merging', 'dispatch-failed', 'dispatch-needs-input', 'dispatch-human']) {
+        const holder = bead('bw-x', { status: 'in_progress', labels: ['pool:plan-jbnb-1', state] });
+        const { launcher } = setup([holder, bead('bw-y', { labels: ['pool:plan-jbnb-1'] })], 5, undefined, undefined, planPools);
+        assert.deepStrictEqual(await launcher.launch('bw-y'), { launched: true, queued: true }, state);
+      }
+      for (const state of ['dispatch-queued', 'dispatch-cleanup-pending']) {
+        const other = bead('bw-x', { status: 'in_progress', labels: ['pool:plan-jbnb-1', state] });
+        const { launcher } = setup([other, bead('bw-y', { labels: ['pool:plan-jbnb-1'] })], 5, undefined, undefined, planPools);
+        assert.deepStrictEqual(await launcher.launch('bw-y'), { launched: true }, state);
+      }
+    });
+
+    test('a plan pool slot is held until merged only for plan-* pools: a declared non-plan pool frees at handoff, as today', async () => {
+      const first = bead('bw-x', { status: 'in_progress', labels: ['pool:gpu', 'dispatch-needs-merge'] });
+      const { launcher } = setup([first, bead('bw-y', { labels: ['pool:gpu'] })], 5, undefined, undefined, () => ({ gpu: 1 }));
+      assert.deepStrictEqual(await launcher.launch('bw-y'), { launched: true });
+    });
+
+    test('a plan pool slot is held until merged, and the wait reason names the holder and its state', async () => {
+      const first = bead('bw-x', { status: 'in_progress', labels: ['dispatch-running', 'pool:plan-jbnb-1'] });
+      const { backend, launcher } = setup([first, bead('bw-y', { labels: ['pool:plan-jbnb-1'] })], 5, undefined, undefined, planPools);
+      await launcher.launch('bw-y');
+      const y = () => backend.beads.find((b) => b.id === 'bw-y')!;
+      assert.strictEqual(y().metadata?.dispatch_wait_reason, 'pool:plan-jbnb-1 held by bw-x (running)');
+      backend.beads.find((b) => b.id === 'bw-x')!.labels = ['pool:plan-jbnb-1', 'dispatch-failed'];
+      const r = await launcher.startQueued('bw-y');
+      assert.deepStrictEqual(r, { started: false, reason: 'pool', message: 'pool "plan-jbnb-1" has no free unit (1/1 in use; held by bw-x (failed))' });
+      assert.strictEqual(y().metadata?.dispatch_wait_reason, 'pool:plan-jbnb-1 held by bw-x (failed)');
+    });
+  });
+
   test('only dispatch-running counts towards the cap (not dispatch-human), and the cap is read at each launch', async () => {
     const human = bead('bw-h', { status: 'in_progress', labels: ['dispatch-human'] });
     let max = 1;

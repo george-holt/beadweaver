@@ -15,7 +15,7 @@ import {
   customerValueOf,
   noSessionMessage,
 } from '../../../dispatch/conventions';
-import { SlingRecord, decodeSling, encodeSling, isDispatchLabel, poolFromWaitReason, poolLabelName, waitReasonPool } from '../../../dispatch/conventions';
+import { SlingRecord, decodeSling, encodeSling, isDispatchLabel, isPlanPool, poolFromWaitReason, poolHolderFromWaitReason, poolLabelName, waitReasonPool } from '../../../dispatch/conventions';
 
 suite('dispatch conventions', () => {
   test('v2 lifecycle labels and metadata keys (bw-dafz)', () => {
@@ -67,6 +67,17 @@ suite('dispatch conventions', () => {
     assert.strictEqual(poolFromWaitReason(undefined), undefined);
     assert.strictEqual(poolLabelName('pool:local-model'), 'local-model');
     assert.strictEqual(poolLabelName('draft'), undefined);
+  });
+
+  test('a plan pool slot is held until merged: its wait reason round-trips the pool and its holder (bw-sstr.2)', () => {
+    const r = waitReasonPool('plan-jbnb-1', { id: 'bw-x', state: 'failed' });
+    assert.strictEqual(r, 'pool:plan-jbnb-1 held by bw-x (failed)');
+    assert.strictEqual(poolFromWaitReason(r), 'plan-jbnb-1');
+    assert.strictEqual(poolHolderFromWaitReason(r), 'bw-x (failed)');
+    assert.strictEqual(poolHolderFromWaitReason('pool:gpu'), undefined);
+    assert.strictEqual(poolHolderFromWaitReason('sessions'), undefined);
+    assert.strictEqual(isPlanPool('plan-jbnb-1'), true);
+    assert.strictEqual(isPlanPool('gpu'), false);
   });
 
   test('sling record: key name, and an encoding inside the adapter charset that round-trips', () => {

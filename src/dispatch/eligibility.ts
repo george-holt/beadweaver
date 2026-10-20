@@ -6,7 +6,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { isDispatchLabel, LABEL_DRAFT, poolLabelName } from './conventions';
+import { isDispatchLabel, isPlanPool, LABEL_CLEANUP_PENDING, LABEL_DRAFT, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, poolLabelName } from './conventions';
 
 export type EligibilityRule = 'labelled' | 'acceptance' | 'pool';
 
@@ -15,6 +15,8 @@ export interface IneligibleReason {
   message: string;
   /** The pool name that has no free unit; set only for rule 'pool'. */
   pool?: string;
+  /** The first bead holding that pool, when the caller passed `holders` (bw-sstr.2). */
+  holder?: PoolHolder;
 }
 
 export interface Ineligible {
@@ -29,10 +31,18 @@ export interface EligibilityResult {
   ineligible: Ineligible[];
 }
 
+/** A bead occupying a unit of a pool, and its dispatch state (the `dispatch-*` label without the prefix, e.g. `needs-merge`). */
+export interface PoolHolder {
+  id: string;
+  state: string;
+}
+
 /** `beadweaver.pools` (name -> max concurrent beads) plus how many of each are currently in use, for rule 4. */
 export interface PoolAvailability {
   sizes: Readonly<Record<string, number>>;
   used: Readonly<Record<string, number>>;
+  /** Who is using each pool (`poolOccupancy`), so a wait can name its holder (bw-sstr.2); optional. */
+  holders?: Readonly<Record<string, readonly PoolHolder[]>>;
 }
 
 /**
@@ -52,7 +62,9 @@ export function fullPool(labels: readonly string[], pools: PoolAvailability): In
     }
     const used = pools.used[name] ?? 0;
     if (used >= size) {
-      return { rule: 'pool', message: `pool "${name}" has no free unit (${used}/${size} in use)`, pool: name };
+      const holder = pools.holders?.[name]?.[0];
+      const by = holder === undefined ? '' : `; held by ${holder.id} (${holder.state})`;
+      return { rule: 'pool', message: `pool "${name}" has no free unit (${used}/${size} in use${by})`, pool: name, ...(holder ? { holder } : {}) };
     }
   }
   return undefined;
@@ -70,6 +82,45 @@ export function poolUsage(active: readonly Issue[]): Record<string, number> {
     }
   }
   return used;
+}
+
+/**
+ * Who occupies each pool among `beads` (bw-sstr.2). A bead with a live or resumed session
+ * (`dispatch-running`/`dispatch-retrying`) occupies every pool it names. A `pool:plan-*` pool
+ * (`/plan-epic`'s overlap groups) is also held by any dispatched bead that has not yet landed --
+ * verifying, needs-merge, merging, failed, needs-input, taken over -- so the next bead in the group
+ * starts from a main that already contains it. A queued bead (it is the one waiting) and a
+ * cleanup-pending one (already merged) never hold a plan pool; neither does a closed bead.
+ * `holders` lists only plan pools: those are size 1, so the one holder is what a waiting bead waits on.
+ */
+export function poolOccupancy(beads: readonly Issue[]): { used: Record<string, number>; holders: Record<string, PoolHolder[]> } {
+  const used: Record<string, number> = {};
+  const holders: Record<string, PoolHolder[]> = {};
+  for (const issue of beads) {
+    const labels = issue.labels ?? [];
+    if (issue.status === 'closed') {
+      continue;
+    }
+    const inSession = labels.some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING);
+    const landing = labels.some((l) => isDispatchLabel(l) && l !== LABEL_QUEUED && l !== LABEL_CLEANUP_PENDING);
+    for (const label of labels) {
+      const name = poolLabelName(label);
+      if (name === undefined || !(inSession || (isPlanPool(name) && landing))) {
+        continue;
+      }
+      used[name] = (used[name] ?? 0) + 1;
+      if (isPlanPool(name)) {
+        (holders[name] ??= []).push({ id: issue.id, state: dispatchState(labels) });
+      }
+    }
+  }
+  return { used, holders };
+}
+
+/** The bead's dispatch state for a wait reason: its first `dispatch-*` label but `dispatch-queued`, without the prefix. */
+function dispatchState(labels: readonly string[]): string {
+  const label = labels.find((l) => isDispatchLabel(l) && l !== LABEL_QUEUED) ?? '';
+  return label.replace(/^dispatch-/, '');
 }
 
 /**

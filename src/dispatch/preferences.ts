@@ -5,6 +5,7 @@
  */
 
 import { BackendChoice, readBackendSetting } from '../backend/backendSelection';
+import { isPlanPool } from './conventions';
 import { DEFAULT_WAIT_ALERT_MINUTES, DispatchPrefs } from './model/dispatch';
 
 export type TerminalLocation = 'panel' | 'editor';
@@ -20,9 +21,6 @@ export type SettingReader = (key: string) => unknown;
 export const DEFAULT_MAX_SESSIONS = 30;
 export const DEFAULT_GATE_LABELS: readonly string[] = ['needs-design', 'needs-decision'];
 export const DEFAULT_STALE_AFTER_DAYS = 5;
-
-/** Prefix of a pool name assigned by `/plan-epic` to an intra-epic overlap group (`pool:plan-<epic>-<n>`, bw-sstr.1). */
-const PLAN_POOL_PREFIX = 'plan-';
 
 /**
  * `beadweaver.pools`: resource pool name -> max concurrent beads (bw-hjrn.4, rule 4). Default
@@ -51,7 +49,7 @@ export function readPools(read: SettingReader, cap: number): Readonly<Record<str
   }
   return new Proxy(sizes, {
     get(target, prop, receiver): unknown {
-      if (typeof prop === 'string' && !(prop in target) && prop.startsWith(PLAN_POOL_PREFIX)) {
+      if (typeof prop === 'string' && !(prop in target) && isPlanPool(prop)) {
         return 1;
       }
       return Reflect.get(target, prop, receiver);

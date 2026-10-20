@@ -352,6 +352,12 @@ suite('buildDispatchView: bead column', () => {
     assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Slung: waiting for a free unit in pool "gpu"');
   });
 
+  test('a queued bead whose plan pool slot is held until the holder lands names the holder and its state (bw-sstr.2)', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued', 'pool:plan-jbnb-1'], metadata: { dispatch_wait_reason: 'pool:plan-jbnb-1 held by bw-x (failed)' } })];
+    const m = deriveDispatch({ issues, liveSessions: new Set<string>(), now: NOW }, PREFS);
+    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Slung: waiting for a free unit in pool "plan-jbnb-1", held by bw-x (failed)');
+  });
+
   test('the reason says why the bead is not simply startable', () => {
     assert.match(column('bw-noac').reason, /acceptance/i);
     assert.match(column('bw-xblk').reason, /bw-r2/);
