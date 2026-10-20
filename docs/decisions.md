@@ -643,6 +643,37 @@ records why parity matters, which the test's allow-list cannot.
 **Revisit if.** One surface turns out unused, or a capability cannot be expressed natively in one
 of them.
 
+## Store topology: the repo declares a Dolt server; no per-user file overrides it (2026-10-20, bw-zanh)
+
+*Human decision 2026-10-07 (coordinator session, bw-zanh note); written at the human's direction
+2026-10-20.*
+
+**Rule.** This repo's bead store runs in bd's server mode, declared in the committed
+`.beads/metadata.json` (`dolt_mode: server`, database `beadweaver`; `bd dolt show` reports it as
+`Mode: per-project` with a live server connection). The per-user `~/.beads/config.yaml` keeps
+`dolt.shared-server` off or absent, so bd never substitutes a different store for the one the repo
+declares, and `bd show` prints no shared-server Notice. Topology is declared in the repo, never in a
+per-user file.
+**Why.** bd resolves a repo/global conflict in favour of the global file, with only a stderr
+Notice: on 2026-10-07 `~/.beads/config.yaml` set `dolt.shared-server: true` while the repo pinned
+embedded, and every command ran against the global choice. Nothing in the code makes that precedence
+visible, and a clean install (bw-thax) can only see what the repo declares. Server mode itself is
+the human's call for a store with up to 30 concurrent writers: the spike
+([docs/spikes/dolt-server-reliability.md](spikes/dolt-server-reliability.md), row 7) measured
+embedded-mode write queueing at a 10.4 s worst case against 1.9 s under a server. bw-eyrh's "not a
+Dolt server" governs the read path only and stands.
+**Rejected.** Embedded mode (no extra binary, but the write queueing above); the global
+`shared-server` flag as the declaration (one process for every project on the machine, declared
+outside the repo, so an installer cannot see or check it); the Notice as the safety signal
+(`checkStore`'s direct comparison, bw-chny, is the enforced check instead).
+**Kind.** outside constraint
+**Applies to.** `.beads/metadata.json`, `~/.beads/config.yaml` (`dolt` block),
+`src/backend/storageProfile.ts` (`checkStore` compares bd's effective store with this declaration),
+[docs/design/clean-install.md](design/clean-install.md).
+**Revisit if.** bd lets a repo pin its topology so a per-user file cannot override it; the store
+moves into Gas City (WSL), where the city owns the Dolt server; or a measured write stall appears
+under server mode.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones
