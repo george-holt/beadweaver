@@ -1,0 +1,38 @@
+○ demo-fix-shout · Fix the crash in greet.py's --shout flag   [P2 · OPEN]
+Created by: George Holt · Type: task
+Created: 2026-10-20 · Updated: 2026-10-20
+
+DESCRIPTION
+
+  greet.py's --shout flag crashes on an empty name (e.g. python greet.py --   
+  shout '' raises). Fix the crash; do not change --shout's behavior for a     
+  normal name.                                                                
+
+
+
+ACCEPTANCE CRITERIA
+
+                                                                              
+  1. python greet.py --shout '' no longer raises and prints a shouted greeting
+  2. python greet.py --shout Ada is unchanged                                 
+
+
+
+METADATA
+  ac_evidence: [{"criterion":1,"met":false,"evidence":"greet.py has no --shout flag to fix; the crash is argv parsing, not a bug in --shout","attempt":{"command":"python greet.py --shout ''","exit":0,"output_tail":"Hello, --shout!\r\n"}},{"criterion":2,"met":false,"evidence":"same contradiction: there is no existing --shout behavior to leave unchanged","attempt":{"command":"python greet.py --shout ''","exit":0,"output_tail":"Hello, --shout!\r\n"}}]
+  decision: {"ask":"greet.py has no --shout flag at all -- build it fresh, or re-file as a different bug?","options":[{"label":"Add --shout from scratch","consequence":"Ships the capability users would expect from the title; this becomes new scope, not a fix."},{"label":"Re-file as a different bug","consequence":"Closes this bead with nothing shipped; whatever the reporter actually hit stays unfixed."}],"recommendation":{"option":"Add --shout from scratch","why":"The title and acceptance criteria describe the behavior users want either way."}}
+  handoff: Bottom line: this cannot be done as described, because --shout does not exist yet; recommend building it fresh instead of hunting for a crash that isn't there.
+For users: nothing changes either way until this is decided -- greet.py still only prints a plain greeting.
+
+Options:
+- Add --shout from scratch (recommended): ships the capability the bead title implies, at the cost of being new scope, not a bug fix.
+- Re-file as a bug against the real cause: if something else was meant, closes this bead without shipping anything.
+
+Technical detail: greet.py (fixture) only defines greet(name) and a positional-arg main(); there is no flag parsing of any kind, so `python greet.py --shout ''` fails before reaching greet() (exit 0: Hello, --shout!).
+  handoff_at: 2026-10-20T01:00:13.637Z
+  outcome: blocked
+  summary: No --shout flag exists in greet.py to fix -- the bead describes fixing a crash in a feature that was never built. Recommend treating this as "add --shout", not "fix --shout".
+  tests_touched: []
+
+
+💡 Tip: Install the beads plugin for automatic workflow context, or run 'bd setup claude' for CLI-only mode
