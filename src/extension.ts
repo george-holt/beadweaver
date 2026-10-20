@@ -69,6 +69,7 @@ import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { mergeConfirmText } from './views/mergeReview';
 import { DecisionPanel } from './views/decisionPanel';
+import { PendingActions } from './dispatch/pendingActions';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
 import { SlingPreviewPanel } from './views/slingPreview';
@@ -638,6 +639,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     (id) => getBackend()?.comments(id) ?? Promise.resolve([]),
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
+  // Pending actions (bw-tjvp): the shared host-side registry behind "Slinging…"/"Merging…"/"Verifying…" on
+  // every tree and webview; resolved against the model's own state on every refresh (AC4) -- never a timer.
+  const pendingActions = new PendingActions();
+  context.subscriptions.push(store.onDidChange(() => pendingActions.resolveAgainst((id) => store.model?.items.find((i) => i.id === id)?.state)));
   // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.
   bindSessionShown(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
   // Bring a bead's labels and status in line with its durable facts when an event was missed (docs/design/conventions.md#reconcile-lite).
@@ -906,6 +911,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           void (message.startsWith('Not ') ? vscode.window.showWarningMessage(message) : vscode.window.showInformationMessage(message));
           refresh();
         },
+        pending: pendingActions,
       },
       stateChanged.event,
     );
@@ -1024,10 +1030,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   checkCollisions();
-  const activeBeadsProvider = activeBeadsTree(store, combinedAsks);
+  const activeBeadsProvider = activeBeadsTree(store, combinedAsks, pendingActions);
   const activeBeadsView = vscode.window.createTreeView(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsProvider });
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
-  const epicsProvider = epicsTree(store);
+  const epicsProvider = epicsTree(store, pendingActions);
   const epicsView = vscode.window.createTreeView(EPICS_VIEW_ID, { treeDataProvider: epicsProvider });
   const revealEpic = async (id: string): Promise<boolean> => {
     const node = epicsProvider.findEpic(id);
@@ -1163,6 +1169,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       refresh,
       reportSlingProgress: (id, phase) => slingProgress.progress(id, phase),
       reportSlingDone: (id, ok, info) => slingProgress.done(id, ok, info),
+      pending: pendingActions,
       approve: async (id) => {
         const backend = getRealBackend();
         if (!backend) {

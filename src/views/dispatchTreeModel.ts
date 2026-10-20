@@ -21,6 +21,26 @@ import {
   STATES,
 } from '../dispatch/model/dispatch';
 import { currentPhaseWord, formatDuration } from './dispatchGraphModel';
+import { PendingActionEntry, pendingLabel } from '../dispatch/pendingActions';
+
+/** What a node builder needs of the shared pending registry (`PendingActions`'s own public shape, so a test
+ * can pass a stub implementing only these two methods): an in-flight mark overrides the row's word and icon
+ * (AC2); a failure (cleared on the next fresh attempt or model prune) appends the reason inline (AC6). */
+export interface PendingView {
+  get(id: string): PendingActionEntry | undefined;
+  failureFor(id: string): string | undefined;
+}
+
+/** `STATE_PRESENTATION`'s shape, generalised past `DispatchState` so `pendingOverride` also covers Sling's
+ * made-up "ready" word ("Eligible") swapped for "Slinging…". */
+function pendingOverride(base: { word: string; icon: string; color?: string }, id: string, pending: PendingView | undefined): { word: string; icon: string; color?: string } {
+  const entry = pending?.get(id);
+  if (entry) {
+    return { word: pendingLabel(entry), icon: 'sync', color: base.color };
+  }
+  const failure = pending?.failureFor(id);
+  return failure ? { word: `${base.word} · ${failure}`, icon: 'warning', color: base.color } : base;
+}
 
 /** A codicon id and, optionally, the id of the `ThemeColor` that tints it. */
 export interface Icon {
@@ -115,28 +135,28 @@ function queueAwareWord(i: DispatchItem, p: { word: string }): string {
  * shape): `STATE_PRESENTATION`'s word and icon, plus the non-colour session badge (AC3) and the manual-claim's
  * own chat note in place of it (bw-vsnu) -- that note already says live/ended, so the generic badge would only
  * repeat it. */
-function beadNode(i: DispatchItem): BeadNode {
+function beadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   const p = STATE_PRESENTATION[i.state];
-  const word = currentPhaseWord(i, queueAwareWord(i, p));
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const badge = manual ? '' : ` · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`;
+  const { word, icon, color } = pendingOverride({ ...p, word: currentPhaseWord(i, queueAwareWord(i, p)) }, i.id, pending);
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
     description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${badge}`,
     tooltip: tooltip(i),
     contextValue: stateContextValue(i),
-    icon: p.icon,
-    color: p.color,
+    icon,
+    color,
   };
 }
 
 /** Every open bead as a row, in state order (`STATES`): the single source `commandCandidates` filters from,
  * independent of which tree (if any) a state's rows show in -- so narrowing the Active Beads pane to the
  * states `activeBeadsNodes` below actually displays never narrows what a command can act on. */
-export function allBeadNodes(model: DispatchModel): BeadNode[] {
-  return [...model.items].sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map(beadNode);
+export function allBeadNodes(model: DispatchModel, pending?: PendingView): BeadNode[] {
+  return [...model.items].sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((i) => beadNode(i, pending));
 }
 
 /** One Active Beads lifecycle node, every node but `needsYou` (bw-nzzt.2): its own first-move sub-grouping
@@ -163,22 +183,22 @@ export const ACTIVE_BEADS_NODE_ICON: Record<ActiveBeadsNode, string> = {
 /** Like `beadNode`, but the Active Beads pane's own session pill (`SESSION_PILL_LABEL`) instead of the
  * generic badge every other tree uses, plus -- for a `blocked` row only -- the active blocker it names
  * (docs/design/dispatch-views.md's Active Beads table). */
-function activeBeadNode(i: DispatchItem, blockerId: string | undefined): BeadNode {
+function activeBeadNode(i: DispatchItem, blockerId: string | undefined, pending?: PendingView): BeadNode {
   const p = STATE_PRESENTATION[i.state];
-  const word = currentPhaseWord(i, queueAwareWord(i, p));
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const pillWord = manual ? undefined : SESSION_PILL_LABEL[sessionPresenceOf(i)];
   const pill = pillWord ? ` · ${pillWord}` : '';
   const blocked = blockerId !== undefined ? ` · blocked by ${blockerId}` : '';
+  const { word, icon, color } = pendingOverride({ ...p, word: currentPhaseWord(i, queueAwareWord(i, p)) }, i.id, pending);
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
     description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${blocked}${pill}`,
     tooltip: tooltip(i),
     contextValue: stateContextValue(i),
-    icon: p.icon,
-    color: p.color,
+    icon,
+    color,
     waitingOnCount: i.unmet.length,
     unblocksCount: i.opens.length + i.advances.length,
   };
@@ -191,7 +211,7 @@ function activeBeadNode(i: DispatchItem, blockerId: string | undefined): BeadNod
  * reports `needsYou`'s own header (empty children) so callers only need to replace one node, not re-derive
  * `ACTIVE_BEADS_NODE_ORDER`'s placement of it.
  */
-export function activeBeadsNodes(model: DispatchModel): ActiveBeadsGroupNode[] {
+export function activeBeadsNodes(model: DispatchModel, pending?: PendingView): ActiveBeadsGroupNode[] {
   const byId = new Map(model.items.map((i) => [i.id, i]));
   const activeNodes = new Map(model.items.map((i) => [i.id, activeNodeOf(i)]));
   return activeBeadsGroupsOf(model.items).map((g) => ({
@@ -203,7 +223,7 @@ export function activeBeadsNodes(model: DispatchModel): ActiveBeadsGroupNode[] {
     children:
       g.node === 'needsYou'
         ? []
-        : g.ids.map((id) => activeBeadNode(byId.get(id)!, g.node === 'blocked' ? activeBlockerOf(byId.get(id)!, activeNodes) : undefined)),
+        : g.ids.map((id) => activeBeadNode(byId.get(id)!, g.node === 'blocked' ? activeBlockerOf(byId.get(id)!, activeNodes) : undefined, pending)),
   }));
 }
 
@@ -264,16 +284,17 @@ ${e.capstone}` : ''}`,
  * badge detail beyond the word), since neither place is the Sessions tree. `queue.bead` marks an eligible bead
  * (so Sling works from here, same as the Queue tree); `bead.deferred` marks a deferred one, so Undefer Issue…
  * can find it (bw-nzzt.3 AC3) now that the Issues tree -- the only other place that distinguished it -- is gone. */
-function issueBeadNode(i: DispatchItem): BeadNode {
+function issueBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   const p = STATE_PRESENTATION[i.state];
+  const { word, icon, color } = pendingOverride({ ...p, word: currentPhaseWord(i, queueAwareWord(i, p)) }, i.id, pending);
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${currentPhaseWord(i, queueAwareWord(i, p))} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
+    description: `${word} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
     tooltip: tooltip(i),
     contextValue: i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : 'bead',
-    icon: p.icon,
-    color: p.color,
+    icon,
+    color,
     waitingOnCount: i.unmet.length,
     unblocksCount: i.opens.length + i.advances.length,
   };
@@ -289,15 +310,15 @@ function byQueueThenPriority(mine: DispatchItem[], queue: readonly string[]): Di
 }
 
 /** The open beads of one epic: the eligible ones first in queue order, then the rest by priority and id. */
-export function epicBeadNodes(model: DispatchModel, epicId: string): BeadNode[] {
-  return byQueueThenPriority(model.items.filter((i) => i.epicId === epicId), model.queue).map(issueBeadNode);
+export function epicBeadNodes(model: DispatchModel, epicId: string, pending?: PendingView): BeadNode[] {
+  return byQueueThenPriority(model.items.filter((i) => i.epicId === epicId), model.queue).map((i) => issueBeadNode(i, pending));
 }
 
 /** Every open non-epic bead with no parent epic (bw-nzzt.3 AC2): the "No epic" node's children, in the same
  * queue-then-priority order as an epic's own bead list. `model.items` already excludes epics by construction
  * (`WORK_TYPES`), so filtering on a missing `epicId` is the whole test. */
-export function noEpicBeadNodes(model: DispatchModel): BeadNode[] {
-  return byQueueThenPriority(model.items.filter((i) => i.epicId === undefined), model.queue).map(issueBeadNode);
+export function noEpicBeadNodes(model: DispatchModel, pending?: PendingView): BeadNode[] {
+  return byQueueThenPriority(model.items.filter((i) => i.epicId === undefined), model.queue).map((i) => issueBeadNode(i, pending));
 }
 
 export type DependencyGroupKind = 'waitingOn' | 'unblocks';
@@ -339,7 +360,7 @@ export function dependencyNodes(model: DispatchModel, beadId: string): Dependenc
           group: kind,
           label: `${DEPENDENCY_GROUP_LABEL[kind]} (${ids.length})`,
           icon: DEPENDENCY_GROUP_ICON[kind],
-          children: ids.map((id) => byId.get(id)).filter((i): i is DispatchItem => i !== undefined).map(issueBeadNode),
+          children: ids.map((id) => byId.get(id)).filter((i): i is DispatchItem => i !== undefined).map((i) => issueBeadNode(i)),
         };
   return [group('waitingOn', item.unmet), group('unblocks', [...item.opens, ...item.advances])].filter((g): g is DependencyGroupNode => g !== undefined);
 }

@@ -13,6 +13,7 @@ import {
   LABEL_SUBMITTED,
   LABEL_VERIFYING,
 } from '../dispatch/conventions';
+import { PendingActionKind, PendingActions } from '../dispatch/pendingActions';
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
 import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
@@ -60,6 +61,13 @@ export interface CommandDeps {
   reportSlingProgress?(id: string, phase: string): void;
   /** Pending sling (bw-xuhh): relays a sling's terminal outcome, always called once per attempt (success or failure). Optional so a fixture exercising none of this need not implement it. */
   reportSlingDone?(id: string, ok: boolean, info?: { queued?: boolean; message?: string }): void;
+  /**
+   * Pending actions (bw-tjvp): the shared host-side registry every command, tree and webview reads to show
+   * "Slinging…"/"Merging…"/"Verifying…" the instant a command fires. Optional, defaulting to a private
+   * instance, so a fixture exercising none of this (or the existing bw-xuhh tests, which predate this field)
+   * need not supply one.
+   */
+  pending?: PendingActions;
 }
 
 /** Sling Epic's result report, shared by the direct path and the preview's Confirm (slingPreview.ts): a warning per bead not launched or not recorded, then one summary line naming how many started now versus queued behind blockers or the session cap. */
@@ -237,13 +245,15 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
   };
 
   /**
-   * One sling per bead id in flight at a time (bw-xuhh AC3): every path that calls `actions.sling` -- Sling,
-   * S on a card, Sling #1, Planner Sling N -- goes through this file, so a single `Set` here is the one place
-   * to drop a duplicate before it ever reaches the launcher a second time. Defence in depth: the page's own
-   * guard (pendingSling.ts) already made a repeat click/press a no-op; this is what still holds if some other
-   * caller (a second window, a stale message) reaches a command directly.
+   * One action per bead id in flight at a time (bw-xuhh AC3, generalized by bw-tjvp): every path that calls
+   * `actions.sling`/`merge`/`verifyNow` -- Sling, S on a card, Sling #1, Planner Sling N, Merge, Verify now --
+   * goes through this file, so this one registry is the place to drop a duplicate before it ever reaches the
+   * launcher or `DispatchActions` a second time, and the same entry is what every tree reads to show
+   * "Slinging…"/"Merging…"/"Verifying…" the instant the command runs. Defence in depth for sling: the page's
+   * own guard (pendingSling.ts) already made a repeat click/press a no-op; this is what still holds if some
+   * other caller (a second window, a stale message, a different surface) reaches a command directly.
    */
-  const inFlight = new Set<string>();
+  const pendingActions = deps.pending ?? new PendingActions();
 
   /** Run an action, tell the user what was refused or failed, and always re-read afterwards. `onDone`, when given, runs in the same `finally` with whatever `act` returned (or `undefined` on a throw) -- `reportSlingDone`'s hook. */
   const run = async <R extends { ok: boolean; message?: string }>(what: string, id: string, act: () => Promise<R>, onDone?: (result: R | undefined, error?: string) => void): Promise<void> => {
@@ -266,6 +276,23 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }
   };
 
+  /**
+   * Marks `id` pending for `action` the instant the command fires (AC3), runs `act` through `run`, and clears
+   * the mark on failure so the row shows the reason inline (AC4/AC6). A success is left for the next model
+   * refresh to resolve (`pendingActions.resolveAgainst`, extension.ts) -- the command never clears it itself.
+   * A repeat call while `id` is already pending is dropped outright (AC5).
+   */
+  const runPending = async <R extends { ok: boolean; message?: string }>(action: PendingActionKind, what: string, id: string, act: () => Promise<R>): Promise<void> => {
+    if (!pendingActions.start(id, action)) {
+      return;
+    }
+    await run(what, id, act, (result, error) => {
+      if (result?.ok !== true) {
+        pendingActions.fail(id, result?.ok === false ? result.message ?? '' : error ?? '');
+      }
+    });
+  };
+
   const slingResult = (r: Awaited<ReturnType<DispatchActions['slingNext']>>) => {
     if (!r.launched) {
       return { ok: false, message: r.message };
@@ -281,17 +308,17 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('slingNext', async () => {
       // The same read `actions.slingNext` itself makes, just so this layer knows which id to guard and report against.
       const id = store.model?.queue[0];
-      if (id !== undefined && inFlight.has(id)) {
+      if (id !== undefined && !pendingActions.start(id, 'sling')) {
         return;
-      }
-      if (id !== undefined) {
-        inFlight.add(id);
       }
       let ok = false;
       let message: string | undefined;
       let queued: boolean | undefined;
       try {
-        const r = await actions.slingNext((slungId, phase) => deps.reportSlingProgress?.(slungId, phase));
+        const r = await actions.slingNext((slungId, phase) => {
+          pendingActions.setPhase(slungId, phase);
+          deps.reportSlingProgress?.(slungId, phase);
+        });
         if (!r.launched) {
           message = r.message;
           void vscode.window.showWarningMessage(`Not slung: ${r.message}`);
@@ -307,8 +334,10 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       } finally {
         // Always, even on a throw (AC5): a pending mark on the page must never be orphaned.
         if (id !== undefined) {
+          if (!ok) {
+            pendingActions.fail(id, message ?? '');
+          }
           deps.reportSlingDone?.(id, ok, { queued, message });
-          inFlight.delete(id);
         }
         deps.refresh();
       }
@@ -317,20 +346,23 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => typeof id === 'string')) {
         return;
       }
-      // Ids already in flight (another command for the same bead) are dropped from this batch, not refused loudly.
-      const fresh = ids.filter((id) => !inFlight.has(id));
-      for (const id of fresh) {
-        inFlight.add(id);
-      }
+      // Ids already pending (another command for the same bead) are dropped from this batch, not refused loudly.
+      const fresh = ids.filter((id) => pendingActions.start(id, 'sling'));
       try {
         await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Slinging ${fresh.length} bead${fresh.length === 1 ? '' : 's'}…` }, async (progress) => {
           const results = await actions.slingBatch(
             fresh,
             (id, phase) => {
+              pendingActions.setPhase(id, phase);
               deps.reportSlingProgress?.(id, phase);
               progress.report({ message: `${id}: ${phase}` });
             },
-            (r) => deps.reportSlingDone?.(r.id, r.launched, { queued: 'queued' in r && r.queued === true, message: r.launched ? undefined : r.message }),
+            (r) => {
+              if (!r.launched) {
+                pendingActions.fail(r.id, r.message);
+              }
+              deps.reportSlingDone?.(r.id, r.launched, { queued: 'queued' in r && r.queued === true, message: r.launched ? undefined : r.message });
+            },
           );
           for (const r of results) {
             if (!r.launched) {
@@ -345,9 +377,6 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           );
         });
       } finally {
-        for (const id of fresh) {
-          inFlight.delete(id);
-        }
         deps.refresh();
       }
     }),
@@ -360,20 +389,27 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     reg('launchBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'sling', 'Sling which bead? (ranked)');
-      if (!id || inFlight.has(id)) {
+      if (!id || !pendingActions.start(id, 'sling')) {
         return;
       }
-      inFlight.add(id);
-      try {
-        await run(
-          'Not slung:',
-          id,
-          async () => slingResult(await actions.sling(id, (phase) => deps.reportSlingProgress?.(id, phase))),
-          (result, error) => deps.reportSlingDone?.(id, result?.ok ?? false, { queued: result?.queued, message: result?.ok === false ? result.message : error }),
-        );
-      } finally {
-        inFlight.delete(id);
-      }
+      await run(
+        'Not slung:',
+        id,
+        async () =>
+          slingResult(
+            await actions.sling(id, (phase) => {
+              pendingActions.setPhase(id, phase);
+              deps.reportSlingProgress?.(id, phase);
+            }),
+          ),
+        (result, error) => {
+          const ok = result?.ok ?? false;
+          if (!ok) {
+            pendingActions.fail(id, result?.ok === false ? result.message ?? '' : error ?? '');
+          }
+          deps.reportSlingDone?.(id, ok, { queued: result?.queued, message: result?.ok === false ? result.message : error });
+        },
+      );
     }),
     reg('takeOverBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'attach', 'Take over which bead?');
@@ -405,7 +441,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('verifyNowBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'verifyNow', 'Verify which bead?');
       if (id) {
-        await run('Not verified:', id, async () => {
+        await runPending('verify', 'Not verified:', id, async () => {
           const r = await actions.verifyNow(id);
           return r.verified ? { ok: true } : { ok: false, message: r.message };
         });
@@ -470,7 +506,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('mergeBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'merge', 'Merge which bead?');
       if (id) {
-        await run('Not merged:', id, async () => {
+        await runPending('merge', 'Not merged:', id, async () => {
           const r = await actions.merge(id);
           return r.queued ? { ok: true } : { ok: false, message: r.message };
         });

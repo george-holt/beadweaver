@@ -1,0 +1,135 @@
+/**
+ * Pending actions (bw-tjvp): the host-side registry of in-flight state-changing actions, shared by every
+ * command, tree and webview so a bead's row is acknowledged at once wherever it is drawn, generalizing
+ * bw-xuhh's sling-only in-flight `Set` (`src/views/dispatchCommands.ts`) into one map keyed by bead id, each
+ * entry naming which action is running and (once known) its phase. Never written to the store
+ * (docs/design/dispatch-views.md "Pending actions"): a view reads it to decorate a row still shown in its
+ * last observed group, never to guess a future one.
+ */
+
+export type PendingActionKind = 'sling' | 'merge' | 'verify' | 'retry';
+
+export interface PendingActionEntry {
+  readonly action: PendingActionKind;
+  readonly startedAt: number;
+  readonly phase?: string;
+}
+
+/** The word shown on a pending row (the Active Beads/All Issues table's own state words, reused so "Merging"
+ * and "Verifying" read the same mid-action as they do once the state itself says so). */
+export const PENDING_WORD: Record<PendingActionKind, string> = {
+  sling: 'Slinging',
+  merge: 'Merging',
+  verify: 'Verifying',
+  retry: 'Retrying',
+};
+
+/** The dispatch state(s) an action is "pending from": once a freshly read model shows the bead's state is no
+ * longer one of these (or does not list the bead at all), the action's own result is already visible and its
+ * pending mark resolves (AC4) -- never a timer, never a guessed future group. */
+export const PENDING_FROM_STATES: Record<PendingActionKind, readonly string[]> = {
+  sling: ['ready'],
+  merge: ['awaiting-merge'],
+  verify: ['session-lost', 'retrying'],
+  retry: ['failed'],
+};
+
+/** "Merging…", or "Merging… <phase>" once a phase is known. */
+export function pendingLabel(entry: PendingActionEntry): string {
+  const word = `${PENDING_WORD[entry.action]}…`;
+  return entry.phase ? `${word} ${entry.phase}` : word;
+}
+
+export class PendingActions {
+  private readonly entries = new Map<string, PendingActionEntry>();
+  private readonly failures = new Map<string, string>();
+  private readonly listeners = new Set<() => void>();
+
+  onDidChange(fn: () => void): { dispose(): void } {
+    this.listeners.add(fn);
+    return { dispose: () => this.listeners.delete(fn) };
+  }
+
+  private fire(): void {
+    for (const fn of this.listeners) {
+      fn();
+    }
+  }
+
+  /**
+   * The instant a command fires, before any bd/git call (AC3). A bead already pending is left untouched and
+   * `false` is returned -- the one enforcement point for AC5's dedup: every caller drops the repeat instead of
+   * starting a second run. Clears any stale failure mark for `id`: a fresh attempt supersedes the last one's
+   * reason.
+   */
+  start(id: string, action: PendingActionKind): boolean {
+    if (this.entries.has(id)) {
+      return false;
+    }
+    this.entries.set(id, { action, startedAt: Date.now() });
+    this.failures.delete(id);
+    this.fire();
+    return true;
+  }
+
+  /** A phase report from the launcher (or another long-running action) while `id` is pending; ignored for an
+   * id this registry does not (or no longer) consider pending. */
+  setPhase(id: string, phase: string): void {
+    const entry = this.entries.get(id);
+    if (!entry) {
+      return;
+    }
+    this.entries.set(id, { ...entry, phase });
+    this.fire();
+  }
+
+  has(id: string): boolean {
+    return this.entries.has(id);
+  }
+
+  get(id: string): PendingActionEntry | undefined {
+    return this.entries.get(id);
+  }
+
+  failureFor(id: string): string | undefined {
+    return this.failures.get(id);
+  }
+
+  /** AC4/AC6: the action reported failure -- clears the pending mark right away (never waits for a model
+   * refresh, since nothing changed) and records the reason for the row to show inline, alongside the
+   * existing toast. A no-op for an id that was not pending (defence in depth: a stray call after the mark was
+   * already dropped some other way). */
+  fail(id: string, message: string): void {
+    if (!this.entries.delete(id)) {
+      return;
+    }
+    this.failures.set(id, message);
+    this.fire();
+  }
+
+  /**
+   * AC4: resolves every pending mark whose bead a freshly read model no longer shows in its own action's
+   * "from" state (or does not list at all) -- the observed state change that is the only thing allowed to
+   * clear a success. Also drops an inline failure for a bead the model no longer lists. Called once per
+   * model refresh (`extension.ts`), not by commands themselves.
+   */
+  resolveAgainst(stateOf: (id: string) => string | undefined): void {
+    let changed = false;
+    for (const [id, entry] of this.entries) {
+      const state = stateOf(id);
+      if (state === undefined || !PENDING_FROM_STATES[entry.action].includes(state)) {
+        this.entries.delete(id);
+        changed = true;
+      }
+    }
+    for (const id of this.failures.keys()) {
+      if (stateOf(id) === undefined) {
+        this.failures.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.fire();
+    }
+  }
+}

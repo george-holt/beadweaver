@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ACTIVE_BEADS_NODE_LABEL, ACTIVE_BEADS_NODE_ORDER, ActiveBeadsNode, activeBeadsGroupsOf } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, EpicBand, EpicNode, epicBands, epicBeadNodes, noEpicBeadNodes } from './dispatchTreeModel';
+import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, EpicBand, EpicNode, epicBands, epicBeadNodes, noEpicBeadNodes, PendingView } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode } from './needsYouModel';
@@ -38,8 +38,13 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
   /** Handed to the tree last time, so `Focus Epic…` can reveal the object the tree holds. */
   private bands: EpicBand[] = [];
 
-  constructor(private readonly store: DispatchStore) {
-    this.subscription = store.onDidChange(() => this.changed.fire());
+  constructor(
+    private readonly store: DispatchStore,
+    private readonly pending?: PendingSource,
+  ) {
+    const sub = store.onDidChange(() => this.changed.fire());
+    const unsubscribe = pending?.onDidChange(() => this.changed.fire());
+    this.subscription = { dispose: () => (sub.dispose(), unsubscribe?.dispose()) };
   }
 
   getTreeItem(node: EpicsTreeNode): vscode.TreeItem {
@@ -99,7 +104,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     if (!node) {
       const bands = epicBands(model);
       this.bands = bands;
-      const noEpic = noEpicBeadNodes(model);
+      const noEpic = noEpicBeadNodes(model, this.pending);
       const top: EpicsTreeNode[] = noEpic.length > 0 ? [...bands, { kind: 'noEpic', id: 'noEpic', label: 'No epic', children: noEpic }] : bands;
       return top.length > 0 ? top : [{ message: 'No open epics.' }];
     }
@@ -110,7 +115,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       return node.children;
     }
     if (isEpic(node)) {
-      return epicBeadNodes(model, node.id);
+      return epicBeadNodes(model, node.id, this.pending);
     }
     if (isDependencyGroup(node)) {
       return node.children;
@@ -135,7 +140,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
   }
 }
 
-export const epicsTree = (store: DispatchStore) => new EpicsTreeProvider(store);
+export const epicsTree = (store: DispatchStore, pending?: PendingSource) => new EpicsTreeProvider(store, pending);
 
 export const ACTIVE_BEADS_VIEW_ID = 'beadweaver.activeBeads';
 
@@ -156,6 +161,13 @@ export interface AskSource {
   onDidChange(cb: () => void): () => void;
 }
 
+/** The shared pending-actions registry (`PendingActions`), as both trees need it: `PendingView`'s two reads,
+ * plus the change event that redraws a row the instant a mark starts, moves to a new phase, fails or clears
+ * (bw-tjvp AC2/AC3). */
+export interface PendingSource extends PendingView {
+  onDidChange(cb: () => void): { dispose(): void };
+}
+
 /**
  * The Active Beads pane (bw-nzzt.2): replaces the Needs you, Queue and Sessions trees with one, grouped by
  * lifecycle node (`ACTIVE_BEADS_NODE_ORDER`), the Needs you node itself sub-grouped by first move
@@ -172,10 +184,12 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
   constructor(
     private readonly store: DispatchStore,
     private readonly asks?: AskSource,
+    private readonly pending?: PendingSource,
   ) {
     const unsubscribe = asks?.onDidChange(() => this.changed.fire());
     const sub = store.onDidChange(() => this.changed.fire());
-    this.subscription = { dispose: () => (sub.dispose(), unsubscribe?.()) };
+    const unsubscribePending = pending?.onDidChange(() => this.changed.fire());
+    this.subscription = { dispose: () => (sub.dispose(), unsubscribe?.(), unsubscribePending?.dispose()) };
   }
 
   getTreeItem(node: ActiveBeadsTreeNode): vscode.TreeItem {
@@ -240,8 +254,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       return [{ message: error ? messageFor(error) : 'Reading beads…' }];
     }
     const needsYouIds = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
-    const needsYouChildren = activeBeadsNeedsYouChildren(model, needsYouIds, this.asks?.pending());
-    const byNode = new Map<ActiveBeadsNode, ActiveBeadsGroupNode | NeedsYouLifecycleNode>(activeBeadsNodes(model).map((g) => [g.activeNode, g]));
+    const needsYouChildren = activeBeadsNeedsYouChildren(model, needsYouIds, this.asks?.pending(), this.pending);
+    const byNode = new Map<ActiveBeadsNode, ActiveBeadsGroupNode | NeedsYouLifecycleNode>(activeBeadsNodes(model, this.pending).map((g) => [g.activeNode, g]));
     // A pending ask can make Needs you non-empty even when its own bead's bucket is (its live, unstalled
     // session reads as Working): rebuilt from `needsYouChildren` directly, rather than trusting whatever
     // (possibly absent, possibly placeholder) entry `activeBeadsNodes` produced for it.
@@ -311,4 +325,4 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
   }
 }
 
-export const activeBeadsTree = (store: DispatchStore, asks?: AskSource) => new ActiveBeadsTreeProvider(store, asks);
+export const activeBeadsTree = (store: DispatchStore, asks?: AskSource, pending?: PendingSource) => new ActiveBeadsTreeProvider(store, asks, pending);

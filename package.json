@@ -1093,6 +1093,7 @@
     "check:window": "npm run compile && npm run compile:demo && node scripts/demo/run-window-scenarios.js all",
     "demo:capture": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture --script out/demo/capture-cockpit.js --capture --stage",
     "demo:pending-sling": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:pending-sling --script out/demo/pending-sling-walkthrough.js --capture --stage",
+    "demo:pending-actions": "npm run compile && npm run compile:demo && node scripts/demo/run-pending-actions-demo.js",
     "demo:capture-sidebar-groups": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-sidebar-groups --script out/demo/capture-sidebar-groups.js --capture",
     "demo:capture-bw-hxxz": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hxxz --script out/demo/capture-bw-hxxz.js --capture",
     "demo:verify-graph": "npm run compile && npm run compile:demo && node scripts/demo/run-verify-graph-demo.js",

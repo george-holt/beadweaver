@@ -7,8 +7,9 @@
 
 import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind } from '../dispatch/model/dispatch';
 import { CapacityWindow } from '../dispatch/capacity';
+import { pendingLabel } from '../dispatch/pendingActions';
 import { PendingAsk, toInteraction } from '../dispatch/permissionBroker';
-import { BeadNode, Icon, shownSuffix } from './dispatchTreeModel';
+import { BeadNode, Icon, PendingView, shownSuffix } from './dispatchTreeModel';
 import { WINDOW_DURATION_MS, projectedUtilization } from './dispatchPanelModel';
 
 export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
@@ -207,7 +208,19 @@ const NEVER_CLAIMED_HINT = NO_SESSION_FAILED_HINT;
  * same `why`/session log/verify log, and the same no-session hint, as a `failed` one. */
 const FAILED_LIKE_KINDS: readonly NeedsYouKind[] = ['failed', 'blocked'];
 
-function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
+/** `PRESENTATION`'s icon/colour, overridden the same way `dispatchTreeModel.ts`'s `pendingOverride` overrides a
+ * lifecycle row (AC2/AC6): Retry on a Failed row marks it pending the instant it fires, so its word and icon
+ * change here too, not only on the Active Beads/All Issues trees' own lifecycle rows. */
+function pendingDescription(baseDescription: string, p: Icon, pending: PendingView | undefined, id: string): { description: string; icon: string; color?: string } {
+  const entry = pending?.get(id);
+  if (entry) {
+    return { description: pendingLabel(entry), icon: 'sync', color: p.color };
+  }
+  const failure = pending?.failureFor(id);
+  return failure ? { description: `${baseDescription} · ${failure}`, icon: 'warning', color: p.color } : { description: baseDescription, icon: p.icon, color: p.color };
+}
+
+function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingView): NeedsYouChild {
   const p = PRESENTATION[entry.kind];
   const failedLike = FAILED_LIKE_KINDS.includes(entry.kind);
   const hint = failedLike && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
@@ -215,10 +228,11 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem): NeedsYouChild {
   // Relaunch is for a running bead only, so a dead retrying one gets its own row kind in package.json's menus.
   const base = entry.kind === 'ended-no-handoff' && item.state === 'retrying' ? 'needsyou.ended-no-handoff-retrying' : `needsyou.${entry.kind}`;
   const contextValue = `${base}${shownSuffix(item, CONNECT_KINDS.includes(entry.kind))}`;
+  const { description, icon, color } = pendingDescription(`P${item.priority}${note}`, p, pending, item.id);
   return {
     id: item.id,
     label: `${item.id} ${item.title}`,
-    description: `P${item.priority}${note}`,
+    description,
     // A failed or blocked bead says what is known: why (the verify reason, or the handoff's own summary when
     // blocked, which names the exit status when there was no handoff) and where the output is.
     tooltip: `${item.id}: ${item.title}\n${hint}${entry.kind === 'label-conflict' ? `
@@ -226,8 +240,8 @@ Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${failedLike && item.why 
       failedLike && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
     }${failedLike && item.verifyLog !== undefined ? `\nVerify output: ${item.verifyLog}` : ''}`,
     contextValue,
-    icon: p.icon,
-    color: p.color,
+    icon,
+    color,
     ...(item.sessionLog !== undefined ? { sessionLog: item.sessionLog } : {}),
     ...(item.verifyLog !== undefined ? { verifyLog: item.verifyLog } : {}),
   };
@@ -266,7 +280,7 @@ function primaryKindById(model: DispatchModel): ReadonlyMap<string, NeedsYouKind
  * Working, not Needs you) -- the same overlap the old Needs You tree's Asking group already tolerated
  * (bw-qjxw.2), so an asking bead is never hidden waiting for its session to stall first.
  */
-export function activeBeadsNeedsYouChildren(model: DispatchModel, ids: readonly string[], asks: readonly PendingAsk[] = []): FirstMoveGroupNode[] {
+export function activeBeadsNeedsYouChildren(model: DispatchModel, ids: readonly string[], asks: readonly PendingAsk[] = [], pending?: PendingView): FirstMoveGroupNode[] {
   const items = new Map(model.items.map((i) => [i.id, i]));
   const kindById = primaryKindById(model);
   const byMove = new Map<NeedsYouFirstMove, (NeedsYouChild | AskNode)[]>();
@@ -281,7 +295,7 @@ export function activeBeadsNeedsYouChildren(model: DispatchModel, ids: readonly 
     }
     const move = NEEDS_YOU_FIRST_MOVE[kind];
     if (move !== undefined) {
-      pushTo(move, childNode({ id, kind }, items.get(id)!));
+      pushTo(move, childNode({ id, kind }, items.get(id)!, pending));
     }
   }
   return FIRST_MOVE_ORDER.filter((m) => (byMove.get(m) ?? []).length > 0).map((m) => ({

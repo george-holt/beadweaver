@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
+import { PendingActions } from '../../../dispatch/pendingActions';
 import { DispatchStore } from '../../../dispatch/store';
 import { ActiveBeadsTreeProvider, activeBeadsTree, epicsTree } from '../../../views/dispatchTrees';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
@@ -188,5 +189,67 @@ suite('dispatch trees: Waiting on / Unblocks child nodes on a bead row (bw-eazq.
     assert.strictEqual(depGroups[0].label, 'Waiting on (1)');
     const children = tree.getChildren(depGroups[0] as never) as Array<{ id: string }>;
     assert.deepStrictEqual(children.map((c) => c.id), ['bw-blocker']);
+  });
+});
+
+suite('pending actions reach both trees (bw-tjvp AC2/AC3): a mark on the shared registry redraws the row', () => {
+  const findById = (nodes: readonly unknown[], id: string): { description: string; icon?: string } | undefined =>
+    nodes.find((n): n is { id: string; description: string; icon?: string } => typeof n === 'object' && n !== null && 'id' in n && (n as { id: unknown }).id === id) as
+      | { description: string; icon?: string }
+      | undefined;
+
+  test('Active Beads: a Ready-to-merge row reads "Merging…" the instant the registry marks it pending', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const pending = new PendingActions();
+    const tree = activeBeadsTree(store, undefined, pending);
+    pending.start('bw-merge', 'merge');
+    const groups = tree.getChildren();
+    const readyToMerge = groups.find((g) => 'kind' in g && g.kind === 'activeBeadsGroup' && g.activeNode === 'readyToMerge')!;
+    const row = findById(tree.getChildren(readyToMerge), 'bw-merge')!;
+    assert.match(row.description, /^Merging…/);
+    assert.strictEqual(row.icon, 'sync');
+  });
+
+  test('All Issues: the same mark reaches the epic\'s own bead row', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const pending = new PendingActions();
+    const tree = epicsTree(store, pending);
+    pending.start('bw-merge', 'merge');
+    const bands = tree.getChildren();
+    const epic = bands.flatMap((band) => tree.getChildren(band)).find((e) => 'id' in e && e.id === 'bw-e1')!;
+    const row = findById(tree.getChildren(epic), 'bw-merge')!;
+    assert.match(row.description, /^Merging…/);
+  });
+
+  test('Active Beads: Retry on a Failed row (Needs you > Check on it) reads "Retrying…" the instant it is marked pending', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const pending = new PendingActions();
+    const tree = activeBeadsTree(store, undefined, pending);
+    pending.start('bw-fail', 'retry');
+    const groups = tree.getChildren();
+    const needsYou = groups.find((g) => 'kind' in g && g.kind === 'activeBeadsGroup' && g.activeNode === 'needsYou')!;
+    const checkOnIt = tree.getChildren(needsYou).find((g) => 'kind' in g && g.kind === 'firstMove' && g.move === 'checkOnIt')!;
+    const row = findById(tree.getChildren(checkOnIt), 'bw-fail')!;
+    assert.match(row.description, /^Retrying…/);
+    assert.strictEqual(row.icon, 'sync');
+  });
+
+  test('the registry\'s own change event redraws the tree: onDidChangeTreeData fires on start/fail/clear', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const pending = new PendingActions();
+    const tree = activeBeadsTree(store, undefined, pending);
+    let fires = 0;
+    tree.onDidChangeTreeData(() => fires++);
+    pending.start('bw-merge', 'merge');
+    assert.strictEqual(fires, 1);
+    pending.fail('bw-merge', 'nope');
+    assert.strictEqual(fires, 2);
+    tree.dispose();
+    pending.start('bw-x', 'merge');
+    assert.strictEqual(fires, 2, 'disposed: no further redraws');
   });
 });

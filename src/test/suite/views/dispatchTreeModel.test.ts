@@ -1,7 +1,8 @@
 import * as assert from 'assert';
 import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
-import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, dependencyNodes, epicBeadNodes, epicBands, noEpicBeadNodes, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
+import { PendingActionEntry } from '../../../dispatch/pendingActions';
+import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, dependencyNodes, epicBeadNodes, epicBands, noEpicBeadNodes, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL } from '../../../views/dispatchTreeModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -571,5 +572,53 @@ suite('dependencyNodes (bw-eazq.4): the Waiting on / Unblocks child nodes for on
     const m = deriveDispatch({ issues, liveSessions: new Set(['bw-blocker']), now: NOW }, PREFS);
     const blocked = activeBeadsNodes(m).find((g) => g.activeNode === 'blocked')!.children.find((c) => c.id === 'bw-blocked')!;
     assert.strictEqual(blocked.waitingOnCount, 1);
+  });
+});
+
+suite('pending actions (bw-tjvp AC2): a stubbed registry decorates a row in its last observed group', () => {
+  const stub = (entries: Record<string, PendingActionEntry> = {}, failures: Record<string, string> = {}): PendingView => ({
+    get: (id) => entries[id],
+    failureFor: (id) => failures[id],
+  });
+
+  test('allBeadNodes: a pending mark replaces the state word with the action word (plus phase, once known), never colour alone', () => {
+    const m = model();
+    const pending = stub({ 'bw-merge': { action: 'merge', startedAt: 0 } });
+    const node = allBeadNodes(m, pending).find((n) => n.id === 'bw-merge')!;
+    assert.match(node.description, /^Merging…/);
+    assert.strictEqual(node.icon, 'sync');
+
+    const withPhase = stub({ 'bw-merge': { action: 'merge', startedAt: 0, phase: 'squashing' } });
+    const phased = allBeadNodes(m, withPhase).find((n) => n.id === 'bw-merge')!;
+    assert.strictEqual(phased.description.startsWith('Merging… squashing'), true);
+  });
+
+  test('allBeadNodes: no entry and no failure leaves the row exactly as without a registry', () => {
+    const m = model();
+    assert.deepStrictEqual(allBeadNodes(m, stub()), allBeadNodes(m));
+  });
+
+  test('activeBeadsNodes: a Ready-to-merge row reads "Merging…" the instant it is marked pending, still in its own (unchanged) lifecycle group', () => {
+    const m = model();
+    const pending = stub({ 'bw-merge': { action: 'merge', startedAt: 0 } });
+    const before = activeBeadsNodes(m).find((g) => g.activeNode === 'readyToMerge')!;
+    const after = activeBeadsNodes(m, pending).find((g) => g.activeNode === 'readyToMerge')!;
+    assert.deepStrictEqual(after.children.map((c) => c.id), before.children.map((c) => c.id), 'same group, same membership');
+    assert.match(after.children.find((c) => c.id === 'bw-merge')!.description, /^Merging…/);
+  });
+
+  test('epicBeadNodes/noEpicBeadNodes: the pending word reaches the All Issues tree\'s rows too', () => {
+    const m = model();
+    const pending = stub({ 'bw-merge': { action: 'merge', startedAt: 0 } });
+    const node = epicBeadNodes(m, 'bw-e1', pending).find((n) => n.id === 'bw-merge')!;
+    assert.match(node.description, /^Merging…/);
+  });
+
+  test('AC6: a recorded failure appends the reason inline with a warning icon, alongside the (existing) toast', () => {
+    const m = model();
+    const pending = stub({}, { 'bw-merge': 'bw-merge changed before it could be merged' });
+    const node = allBeadNodes(m, pending).find((n) => n.id === 'bw-merge')!;
+    assert.match(node.description, /^Ready to merge · bw-merge changed before it could be merged/);
+    assert.strictEqual(node.icon, 'warning');
   });
 });

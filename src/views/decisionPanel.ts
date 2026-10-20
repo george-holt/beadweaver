@@ -15,6 +15,7 @@ import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from 
 import { customerValueFor, LABEL_FAILED, LABEL_NEEDS_MERGE } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
 import { RelaunchResult, ResumeResult, TakeoverResult } from '../dispatch/launcher';
+import { PendingActions } from '../dispatch/pendingActions';
 import { reviewCriteriaOf } from '../dispatch/verify';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
 
@@ -38,6 +39,12 @@ export interface DecisionPanelDeps {
   confirmMerge(id: string, reviewCount: number): Promise<boolean>;
   /** Feedback after a button's action settles (success or refusal); the host decides how to show it. */
   report(message: string): void;
+  /**
+   * Pending actions (bw-tjvp): the shared host-side registry, so Merge… and Retry mark the bead pending the
+   * instant their button fires, same as plain Merge and Verify now in `dispatchCommands.ts`. Optional,
+   * defaulting to a private instance, so a fixture exercising none of this need not supply one.
+   */
+  pending?: PendingActions;
 }
 
 const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.mp4': 'video' };
@@ -49,6 +56,7 @@ export class DecisionPanel {
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
   private lastIssue: Issue | undefined;
+  private readonly pendingActions: PendingActions;
 
   static show(id: string, deps: DecisionPanelDeps, onChange: vscode.Event<void>): DecisionPanel {
     const existing = DecisionPanel.open.get(id);
@@ -72,6 +80,7 @@ export class DecisionPanel {
       enableScripts: true,
       retainContextWhenHidden: true,
     });
+    this.pendingActions = deps.pending ?? new PendingActions();
     DecisionPanel.open.set(id, this);
     this.listener = onChange(() => void this.render());
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
@@ -138,10 +147,16 @@ export class DecisionPanel {
           this.deps.report(`Not merged: you did not confirm`);
           break;
         }
+        if (!this.pendingActions.start(this.id, 'merge')) {
+          break;
+        }
         // The rating is optional (bw-gmcr): a skipped radio leaves `m.rating` out of the posted message entirely.
         const rating = typeof m?.rating === 'number' && Number.isInteger(m.rating) && m.rating >= 1 && m.rating <= 5 ? m.rating : undefined;
         const note = typeof m?.note === 'string' ? m.note : '';
         const r = await this.deps.actions.merge(this.id, { review: true, rating, note });
+        if (!r.queued) {
+          this.pendingActions.fail(this.id, r.message);
+        }
         this.deps.report(r.queued ? `${this.id} queued for merge.` : `Not merged: ${r.message}`);
         break;
       }
@@ -156,7 +171,13 @@ export class DecisionPanel {
         break;
       }
       case 'retry': {
+        if (!this.pendingActions.start(this.id, 'retry')) {
+          break;
+        }
         const r = await this.deps.actions.relaunch(this.id);
+        if (!r.launched) {
+          this.pendingActions.fail(this.id, r.message);
+        }
         this.deps.report(r.launched ? `${this.id} relaunched.` : `Not relaunched: ${r.message}`);
         break;
       }
