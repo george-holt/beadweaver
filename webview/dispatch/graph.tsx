@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
 import type { Camera, GraphDirection, LaneCard, LanesView } from '../../src/views/dispatchGraphModel';
-import type { BeadColumn, EpicRow } from '../../src/views/dispatchPanelModel';
+import type { BeadColumn, EpicRow, GraphScope } from '../../src/views/dispatchPanelModel';
 import { fromStub, routeEdge, toStub } from '../../src/views/dispatchEdges';
 import { type Spotlight, type Target, bandLit, edgeLit, laneLit, lit } from '../../src/views/dispatchSpotlight';
 import { type PeekEvent, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../src/views/dispatchPeek';
@@ -229,6 +229,7 @@ function Card({
  */
 function Canvas({
   lanes,
+  scopeId,
   selected: column,
   epics,
   onSelect: select,
@@ -244,6 +245,8 @@ function Canvas({
   failures,
 }: {
   lanes: LanesView;
+  /** The bead a Show in graph scope centres on (bw-vkgh.3): a new scope refits and starts at the top-left, like a new epic focus. */
+  scopeId?: string;
   selected?: BeadColumn;
   epics: EpicRow[];
   onSelect: Select;
@@ -345,7 +348,7 @@ function Canvas({
   const selected = [...cards.values()].find((c) => c.selected)?.id;
   // Falls back to the first card when nothing has roving focus yet, or the focused id no longer exists.
   const effectiveFocus = focusedId !== undefined && cards.has(focusedId) ? focusedId : layout.lanes.length > 0 ? firstCard(layout.cards) : undefined;
-  const scope = lanes.lanes.length === 1 ? lanes.lanes[0].id : '';
+  const scope = scopeId !== undefined ? `hop:${scopeId}` : lanes.lanes.length === 1 ? lanes.lanes[0].id : '';
 
   const [, rerender] = useState(0);
   /** The page's scrolling pane: it scrolls the graph box vertically. */
@@ -748,6 +751,8 @@ function firstCard(cards: ReadonlyMap<string, { x: number; y: number }>): string
 export function BeadGraph({
   lead,
   lanes,
+  scope,
+  onClearScope,
   selected,
   epics,
   spotlight,
@@ -762,6 +767,10 @@ export function BeadGraph({
   /** The Beads / Graph toggle, drawn first in the frozen header. */
   lead?: ComponentChildren;
   lanes: LanesView;
+  /** Set while the Graph shows one bead and its one hop (the Now tab's Show in graph, bw-vkgh.3): `lanes` is already narrowed to it. */
+  scope?: GraphScope;
+  /** Show all: back to every bead. */
+  onClearScope: () => void;
   selected?: BeadColumn;
   epics: EpicRow[];
   spotlight: Spotlight;
@@ -787,6 +796,14 @@ export function BeadGraph({
       <div class="graph-sticky">
         {lead}
         <div class="graph-head">
+          {scope && (
+            <span class="graph-scope" role="status">
+              Showing {scope.id} and its one hop ({scope.ids.length - 1} bead{scope.ids.length === 2 ? '' : 's'})
+              <button type="button" class="secondary" onClick={onClearScope}>
+                Show all
+              </button>
+            </span>
+          )}
           {lanes.criticalPath.length > 0 && (
             <button class="secondary critical-toggle" aria-pressed={showCritical} onClick={() => setShowCritical(!showCritical)}>
               Critical path
@@ -805,7 +822,7 @@ export function BeadGraph({
           )}
         </div>
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} pending={pending} failures={failures} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} scopeId={scope?.id} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} pending={pending} failures={failures} />}
     </main>
   );
 }

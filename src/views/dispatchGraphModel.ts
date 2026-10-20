@@ -677,8 +677,11 @@ const ATTENTION_ORDER: Record<Attention, number> = { act: 0, glance: 1, ignore: 
  * it to one lane (the single-epic view). Done cards ride along on each lane; the page decides whether
  * to show them. Edges are drawn only between beads both on the canvas.
  */
-export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: string; selectedId?: string }): LanesView {
+export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: string; scopeIds?: readonly string[]; selectedId?: string }): LanesView {
   const { scopeEpicId, selectedId } = opts;
+  // Show in graph (bw-vkgh.3): only these beads, each in its own epic's lane; no done cards.
+  const scopeIds = opts.scopeIds !== undefined ? new Set(opts.scopeIds) : undefined;
+  const inScope = (id: string): boolean => scopeIds === undefined || scopeIds.has(id);
   const items = new Map(model.items.map((i) => [i.id, i]));
   const rankOf = new Map(model.queue.map((id, n) => [id, n]));
   const epicIds = new Set(model.epics.map((e) => e.id));
@@ -718,10 +721,10 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
   });
 
   for (const laneId of laneIds) {
-    const own = model.items.filter((i) => laneOf(i.epicId) === laneId);
-    const closed = model.closedItems.filter((c) => laneOf(c.epicId) === laneId).sort(byId);
+    const own = model.items.filter((i) => laneOf(i.epicId) === laneId && inScope(i.id));
+    const closed = model.closedItems.filter((c) => laneOf(c.epicId) === laneId && scopeIds === undefined).sort(byId);
     const epic = model.epics.find((e) => e.id === laneId);
-    if (laneId === NO_EPIC_LANE && own.length === 0 && closed.length === 0 && laneIds.length > 1) {
+    if ((scopeIds !== undefined || laneId === NO_EPIC_LANE) && own.length === 0 && closed.length === 0 && laneIds.length > 1) {
       continue;
     }
     const byUrgency = (a: DispatchItem, b: DispatchItem): number => a.priority - b.priority || byId(a, b);
@@ -745,7 +748,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     const laneEdges: GraphEdge[] = [];
     for (const i of [...own].sort(byId)) {
       for (const from of [...i.unmet].sort()) {
-        if (items.has(from) && (scopeEpicId === undefined || ids.has(from))) {
+        if (items.has(from) && (scopeEpicId === undefined || ids.has(from)) && inScope(from)) {
           const fromLaneId = laneOf(items.get(from)!.epicId);
           const cross = fromLaneId !== laneId;
           laneEdges.push({

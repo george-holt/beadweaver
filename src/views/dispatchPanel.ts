@@ -5,7 +5,7 @@ import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
-import { buildNowView } from './nowModel';
+import { buildNowView, neighbourhoodIds, nowNeighbourhood } from './nowModel';
 import { flattenCauses } from './rootCause';
 import { panelCommandFor } from './actionCatalogue';
 import type { Centre } from './centreView';
@@ -54,6 +54,8 @@ export class DispatchPanel {
   /** Read once at construction (bw-vkgh.2): fixed for this panel instance's whole lifetime, so a
    * bead landed before this open stays marked new throughout it, however many times it re-posts. */
   private readonly lastLookAt: number | undefined;
+  /** The bead the Graph is scoped to with its one hop (the Now tab's Show in graph, bw-vkgh.3); unset shows every bead. */
+  private graphScopeId: string | undefined;
   /** How many `webviewError`s this panel's page reported (bw-eekz). */
   webviewErrorCount = 0;
   private readonly root: vscode.Uri;
@@ -148,11 +150,18 @@ export class DispatchPanel {
       return;
     }
     const { model, error, selectedBeadId, focusEpicId } = this.deps.store;
-    this.send(
-      model
-        ? { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId, Date.now(), buildNowView(model, this.lastLookAt)) }
-        : { type: 'message', text: error ? messageFor(error) : 'Reading beads…' },
-    );
+    if (!model) {
+      this.send({ type: 'message', text: error ? messageFor(error) : 'Reading beads…' });
+      return;
+    }
+    // Show in graph (bw-vkgh.3): the scope is re-read from each model, so it follows the bead's one hop as
+    // it changes; once the bead is no longer open there is nothing to scope to, and the Graph shows every bead.
+    const hop = this.graphScopeId !== undefined ? nowNeighbourhood(model, this.graphScopeId) : undefined;
+    if (!hop) {
+      this.graphScopeId = undefined;
+    }
+    const graphScope = hop ? { id: hop.id, ids: neighbourhoodIds(hop) } : undefined;
+    this.send({ type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId, Date.now(), buildNowView(model, this.lastLookAt, selectedBeadId), graphScope) });
   }
 
   /** What the page was last sent, including a one-shot nudge like `showGraph`. */
@@ -187,10 +196,17 @@ export class DispatchPanel {
     }
     const view = this.posted?.type === 'model' ? this.posted.view : undefined;
     if (m.type === 'focusEpic') {
-      // No id means every epic; an id must be an epic of the model last posted.
+      // No id means every epic; an id must be an epic of the model last posted. Either ends a Show in graph scope.
       if (view && (m.id === undefined || (typeof m.id === 'string' && view.epics.some((e) => e.id === m.id)))) {
+        this.graphScopeId = undefined;
         this.deps.store.focusEpic(m.id);
+        this.post();
       }
+      return;
+    }
+    if (m.type === 'clearGraphScope') {
+      this.graphScopeId = undefined;
+      this.post();
       return;
     }
     if (m.type === 'openPlanner') {
@@ -224,6 +240,12 @@ export class DispatchPanel {
     }
     if (m.type === 'select') {
       await this.select(m.id);
+    } else if (m.type === 'showInGraph') {
+      // The Now tab's Show in graph (bw-vkgh.3): select the bead, scope the Graph to it and its one hop, open the Graph.
+      this.graphScopeId = m.id;
+      await this.select(m.id);
+      this.post();
+      this.requestGraph();
     } else if (m.type === 'sling') {
       // S on a hovered card (bw-vczt.7), which need not be the selection: only a bead the page was shown as ready.
       if (view.beads.find((b) => b.id === m.id)?.state === 'ready') {

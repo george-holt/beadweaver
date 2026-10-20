@@ -9,7 +9,7 @@
  * never this module's own value exports, so nothing here is bundled into the page.
  */
 
-import { ActiveBeadsNode, activeBeadsGroupsOf, DispatchModel } from '../dispatch/model/dispatch';
+import { ActiveBeadsNode, activeBeadsGroupsOf, DispatchModel, DispatchState } from '../dispatch/model/dispatch';
 import { LandedBead } from '../dispatch/model/landed';
 import { ActiveBeadsGroupNode, activeBeadsNodes } from './dispatchTreeModel';
 import { activeBeadsNeedsYouChildren, FirstMoveGroupNode } from './needsYouModel';
@@ -28,10 +28,53 @@ export interface NowLandedBead extends LandedBead {
   isNew: boolean;
 }
 
+/** One bead named in a selected Now card's one hop (bw-vkgh.3). */
+export interface NowNeighbour {
+  id: string;
+  title: string;
+  /** Unset for a blocker the model holds no work item for (an open epic or decision). */
+  state?: DispatchState;
+}
+
+/** A selected bead's one hop (bw-vkgh.3): what it waits on and what it unblocks, open beads only. */
+export interface NowNeighbourhood {
+  id: string;
+  waitsOn: NowNeighbour[];
+  unblocks: NowNeighbour[];
+}
+
 export interface NowView {
   needsYou: FirstMoveGroupNode[];
   inFlight: ActiveBeadsGroupNode[];
   landed: NowLandedBead[];
+  /** The selected bead's one hop, drawn under its Now card (bw-vkgh.3); unset with no open bead selected. */
+  selected?: NowNeighbourhood;
+}
+
+/**
+ * `id`'s one hop (bw-vkgh.3): its open blockers (`unmet`, the same edges the graph and Peek's "waiting
+ * on" read) and the open beads whose `unmet` names it. Undefined for an id the model holds no open
+ * work item for (a closed or unknown bead).
+ */
+export function nowNeighbourhood(model: DispatchModel, id: string | undefined): NowNeighbourhood | undefined {
+  const items = new Map(model.items.map((i) => [i.id, i]));
+  const me = id !== undefined ? items.get(id) : undefined;
+  if (!me) {
+    return undefined;
+  }
+  const ref = (i: { id: string; title: string; state: DispatchState }): NowNeighbour => ({ id: i.id, title: i.title, state: i.state });
+  // An open epic or decision can block too; it is no work item, so it has a title (an epic's) but no state.
+  const other = (u: string): NowNeighbour => ({ id: u, title: model.epics.find((e) => e.id === u)?.title ?? u });
+  return {
+    id: me.id,
+    waitsOn: me.unmet.map((u) => (items.has(u) ? ref(items.get(u)!) : other(u))),
+    unblocks: model.items.filter((i) => i.unmet.includes(me.id)).map(ref),
+  };
+}
+
+/** The ids a Graph scoped to `n` shows (Show in graph, bw-vkgh.3): the bead itself and its one hop. */
+export function neighbourhoodIds(n: NowNeighbourhood): string[] {
+  return [...new Set([n.id, ...n.waitsOn.map((r) => r.id), ...n.unblocks.map((r) => r.id)])];
 }
 
 /**
@@ -39,9 +82,11 @@ export interface NowView {
  * the panel, never derived here): undefined -- no look ever recorded, e.g. the panel's first-ever
  * open -- marks nothing new, since there is no earlier look for "since" to mean anything against.
  */
-export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefined): NowView {
+export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefined, selectedId?: string): NowView {
   const needsYouIds = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
+  const selected = nowNeighbourhood(model, selectedId);
   return {
+    ...(selected ? { selected } : {}),
     needsYou: activeBeadsNeedsYouChildren(model, needsYouIds),
     inFlight: activeBeadsNodes(model).filter((g) => IN_FLIGHT_NODES.includes(g.activeNode)),
     landed: model.landed.map((l) => ({ ...l, isNew: lastLookAtMs !== undefined && Date.parse(l.closedAt) > lastLookAtMs })),

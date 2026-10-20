@@ -277,6 +277,7 @@ function App() {
           nowView={view.nowView}
           upNext={view.planner.candidates}
           onSelect={select}
+          onShowInGraph={(id) => vscode.postMessage({ type: 'showInGraph', id })}
           onSling={sling}
           onOpenPlanner={() => vscode.postMessage({ type: 'openPlanner' })}
           pending={pending}
@@ -317,6 +318,8 @@ function App() {
             <BeadGraph
               lead={views}
               lanes={view.lanes}
+              scope={view.graphScope}
+              onClearScope={() => vscode.postMessage({ type: 'clearGraphScope' })}
               selected={view.selected}
               epics={view.epics}
               spotlight={{ epic: spotEpic, group: spotGroup }}

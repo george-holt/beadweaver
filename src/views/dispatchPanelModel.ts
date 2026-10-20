@@ -340,6 +340,12 @@ export function stateBarLabelsFit(width: number, segments: ReadonlyArray<Pick<St
   return width >= needed;
 }
 
+/** A Graph scoped to one bead's neighbourhood (bw-vkgh.3): the bead, and every id the canvas shows (it among them). */
+export interface GraphScope {
+  id: string;
+  ids: string[];
+}
+
 export interface DispatchView {
   /** Any `DispatchItem.working` true (an in-session or retrying bead whose session is mid-turn): the header
    * lockup's own animation signal (docs/design/dispatch-views.md §5 "Header lockup"). Never derived in the
@@ -361,6 +367,8 @@ export interface DispatchView {
   beads: BeadRow[];
   /** The canvas: a lane per epic then No epic, or the focused epic alone, with the selected bead's unblock path. */
   lanes: LanesView;
+  /** Set while the Graph is scoped to one bead and its one hop (the Now tab's Show in graph, bw-vkgh.3): `lanes` holds exactly `ids`. */
+  graphScope?: GraphScope;
   /** The Dependencies/Focus/Matrix views' shared slice (bw-uczr.3): every open bead with its look and epic group, and the blocks edges between them. */
   dependencies: DependencyView;
   /** The Matrix view (bw-uczr.10), built from `dependencies`: every open bead as both a row and a column. */
@@ -587,7 +595,8 @@ const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1
  * to render even where the real one (`nowModel.ts`'s `buildNowView`) was never built for it. */
 const EMPTY_NOW_VIEW: NowView = { needsYou: [], inFlight: [], landed: [] };
 
-export function buildDispatchView(model: DispatchModel, selectedId: string | undefined, focusEpicId?: string, now: number = Date.now(), nowView: NowView = EMPTY_NOW_VIEW): DispatchView {
+/** `graphScope` (Show in graph, bw-vkgh.3) replaces the epic focus for the canvas while it is set. */
+export function buildDispatchView(model: DispatchModel, selectedId: string | undefined, focusEpicId?: string, now: number = Date.now(), nowView: NowView = EMPTY_NOW_VIEW, graphScope?: GraphScope): DispatchView {
   const { ledger } = model;
   const items = new Map(model.items.map((i) => [i.id, i]));
   const waiting = model.items.filter((i) => i.state === 'waiting');
@@ -666,7 +675,8 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     epicMap: epicCards(model, epics),
     focusEpicId: focus,
     beads,
-    lanes: buildLanesView(model, { scopeEpicId: focus, selectedId }),
+    lanes: graphScope ? buildLanesView(model, { scopeIds: graphScope.ids, selectedId }) : buildLanesView(model, { scopeEpicId: focus, selectedId }),
+    ...(graphScope ? { graphScope } : {}),
     dependencies,
     matrix: buildMatrixView(dependencies),
     focus: buildFocusView(model, selectedId),

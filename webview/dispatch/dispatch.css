@@ -1001,6 +1001,15 @@ main.graph {
   margin-bottom: 8px;
 }
 
+/* Show in graph's scope (bw-vkgh.3): which bead the canvas is narrowed to, and the way back to every bead. */
+.graph-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 0.85em;
+}
+
 .show-done {
   display: flex;
   align-items: center;

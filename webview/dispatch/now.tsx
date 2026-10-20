@@ -1,29 +1,73 @@
 import type { ActiveBeadsGroupNode, BeadNode } from '../../src/views/dispatchTreeModel';
 import type { Candidate } from '../../src/views/dispatchPanelModel';
 import type { AskNode, FirstMoveGroupNode, NeedsYouChild } from '../../src/views/needsYouModel';
-import type { NowLandedBead, NowView } from '../../src/views/nowModel';
+import type { NowLandedBead, NowNeighbour, NowNeighbourhood, NowView } from '../../src/views/nowModel';
 import { isPending } from '../../src/views/pendingSling';
 import type { FailureMap, PendingMap } from '../../src/views/pendingSling';
 import './now.css';
 
+/** What a row needs to select its bead and, once selected, show its one hop (bw-vkgh.3). */
+interface RowActions {
+  onSelect: (id: string) => void;
+  onShowInGraph: (id: string) => void;
+  /** The selected bead's one hop, from the model; drawn under that bead's own row only. */
+  hop?: NowNeighbourhood;
+}
+
+function HopList({ label, refs, onSelect }: { label: string; refs: readonly NowNeighbour[]; onSelect: (id: string) => void }) {
+  return (
+    <div class="now-hop-list" aria-label={label}>
+      <span class="now-hop-label">{label}</span>
+      {refs.length === 0 ? (
+        <span class="now-hop-none">nothing</span>
+      ) : (
+        <ul>
+          {refs.map((r) => (
+            <li key={r.id}>
+              <button class="now-hop-ref" title={`${r.id} ${r.title}`} onClick={() => onSelect(r.id)}>
+                {r.id} {r.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** A selected Now card's one hop, inline under it (bw-vkgh.3): what it waits on, what it unblocks, and Show in graph. */
+function Hop({ hop, onSelect, onShowInGraph }: { hop: NowNeighbourhood; onSelect: (id: string) => void; onShowInGraph: (id: string) => void }) {
+  return (
+    <div class="now-hop">
+      <HopList label="Waits on" refs={hop.waitsOn} onSelect={onSelect} />
+      <HopList label="Unblocks" refs={hop.unblocks} onSelect={onSelect} />
+      <button class="secondary now-show-in-graph" onClick={() => onShowInGraph(hop.id)}>
+        Show in graph
+      </button>
+    </div>
+  );
+}
+
 /** One row shared by every Now tab column: an id, an icon, and the label/description a `BeadNode`-shaped
  * entry already carries (bw-vkgh.2: Needs you and In flight read `needsYouModel.ts`/`dispatchTreeModel.ts`
  * straight, so this is the one place that draws their shared shape). */
-function Row({ node, onSelect }: { node: BeadNode | NeedsYouChild | AskNode; onSelect: (id: string) => void }) {
+function Row({ node, onSelect, onShowInGraph, hop }: { node: BeadNode | NeedsYouChild | AskNode } & RowActions) {
+  const selected = hop?.id === node.id;
   return (
     <li>
-      <button class="now-row" title={node.tooltip} onClick={() => onSelect(node.id)}>
+      <button class={`now-row${selected ? ' selected' : ''}`} title={node.tooltip} aria-pressed={selected} onClick={() => onSelect(node.id)}>
         {node.icon && <span class={`codicon codicon-${node.icon}`} aria-hidden="true" />}
         <span class="now-row-text">
           <span class="now-row-label">{node.label}</span>
           <span class="now-row-desc">{node.description}</span>
         </span>
       </button>
+      {selected && <Hop hop={hop!} onSelect={onSelect} onShowInGraph={onShowInGraph} />}
     </li>
   );
 }
 
-function NeedsYouColumn({ groups, onSelect }: { groups: readonly FirstMoveGroupNode[]; onSelect: (id: string) => void }) {
+function NeedsYouColumn({ groups, ...actions }: { groups: readonly FirstMoveGroupNode[] } & RowActions) {
   return (
     <section class="now-col now-needsyou" aria-label="Needs you">
       <h3>Needs you</h3>
@@ -35,7 +79,7 @@ function NeedsYouColumn({ groups, onSelect }: { groups: readonly FirstMoveGroupN
             <h4>{g.label}</h4>
             <ul>
               {g.children.map((c) => (
-                <Row key={'treeId' in c ? c.treeId : c.id} node={c} onSelect={onSelect} />
+                <Row key={'treeId' in c ? c.treeId : c.id} node={c} {...actions} />
               ))}
             </ul>
           </div>
@@ -45,7 +89,7 @@ function NeedsYouColumn({ groups, onSelect }: { groups: readonly FirstMoveGroupN
   );
 }
 
-function InFlightColumn({ groups, onSelect }: { groups: readonly ActiveBeadsGroupNode[]; onSelect: (id: string) => void }) {
+function InFlightColumn({ groups, ...actions }: { groups: readonly ActiveBeadsGroupNode[] } & RowActions) {
   return (
     <section class="now-col now-inflight" aria-label="In flight">
       <h3>In flight</h3>
@@ -59,7 +103,7 @@ function InFlightColumn({ groups, onSelect }: { groups: readonly ActiveBeadsGrou
             </h4>
             <ul>
               {g.children.map((c) => (
-                <Row key={c.id} node={c} onSelect={onSelect} />
+                <Row key={c.id} node={c} {...actions} />
               ))}
             </ul>
           </div>
@@ -163,13 +207,14 @@ function UpNextStrip({
 /**
  * The Now tab (docs/design/dispatch-views.md "Now view", bw-vkgh.2): three columns built from the same
  * grouping as the sidebar's Active Beads pane, plus Landed and the Up next strip. Selecting a row selects
- * that bead the same way every other list in this page does; the one-hop "what it waits on/unblocks" and
- * "Show in graph" wiring is bw-vkgh.3's own scope, not drawn here.
+ * that bead the same way every other list in this page does, and draws its one hop under it (bw-vkgh.3):
+ * what it waits on, what it unblocks, and Show in graph.
  */
 export function NowTab({
   nowView,
   upNext,
   onSelect,
+  onShowInGraph,
   onSling,
   onOpenPlanner,
   pending,
@@ -178,6 +223,7 @@ export function NowTab({
   nowView: NowView;
   upNext: readonly Candidate[];
   onSelect: (id: string) => void;
+  onShowInGraph: (id: string) => void;
   onSling: (id: string) => void;
   onOpenPlanner: () => void;
   pending: PendingMap;
@@ -186,8 +232,8 @@ export function NowTab({
   return (
     <div class="now-page">
       <div class="now-cols">
-        <NeedsYouColumn groups={nowView.needsYou} onSelect={onSelect} />
-        <InFlightColumn groups={nowView.inFlight} onSelect={onSelect} />
+        <NeedsYouColumn groups={nowView.needsYou} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
+        <InFlightColumn groups={nowView.inFlight} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
         <LandedColumn landed={nowView.landed} onSelect={onSelect} />
       </div>
       <UpNextStrip candidates={upNext} onSling={onSling} onOpenPlanner={onOpenPlanner} pending={pending} failures={failures} />

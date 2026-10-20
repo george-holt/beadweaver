@@ -611,8 +611,18 @@ never add a *value*-level import reaching `net`; it only ever imports `nowModel.
 (`buildDispatchView`'s last argument, defaulting to an empty one for every other caller).
 `DispatchPanel.post()` is the one place that calls `buildNowView` and threads its result in.
 
-One-hop neighbours on a selected Now card ("what it waits on, what it unblocks") and "Show in graph"
-scoping the Graph to that neighbourhood are bw-vkgh.3's own scope, not drawn by this tab yet.
+**One hop on the selected card, and Show in graph** (bw-vkgh.3). Selecting a Needs you or In flight
+row draws, inline under it, what that bead **waits on** and what it **unblocks**: one hop each way,
+open beads only (`nowModel.ts`'s `nowNeighbourhood`, carried as `NowView.selected` for the store's
+selected bead). Waits on is the bead's `unmet` -- the same open blockers the graph's edges and Peek's
+"waiting on" read, including any it inherits from a blocked parent; an open epic or decision blocker
+is named with no state. Unblocks is every open work item whose `unmet` names it. A closed or unknown
+selection draws nothing. **Show in graph** selects the bead and scopes the Graph to it plus exactly
+that one hop (`neighbourhoodIds`; `buildLanesView`'s `scopeIds`: each bead in its own epic's lane, no
+done cards, edges only between scoped beads), then switches the page to the Graph. The scope is
+panel state on the host (`DispatchPanel.graphScopeId`), re-read from every model so it follows the
+one hop as beads change, and posted as `DispatchView.graphScope`; the Graph header names it with a
+**Show all** that clears it. Focusing an epic also clears it, and so does the bead closing.
 
 ### The graph canvas (rev 4, bw-vczt.4)
 
