@@ -114,7 +114,7 @@ export class BdBackend implements IssueBackend {
   }
 
   ready(): Promise<Issue[]> {
-    return this.query(['ready', '--json', '--exclude-type=epic,decision']);
+    return this.query(['ready', '--json', '--exclude-type=epic,decision', '--limit', '0']);
   }
 
   /**

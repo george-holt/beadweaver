@@ -81,7 +81,7 @@ suite('BdBackend', () => {
     const calls: string[][] = [];
     const backend = new BdBackend(workspace(), fakeRunner(JSON.stringify([rawIssue]), calls));
     const issues = await backend.ready();
-    assert.deepStrictEqual(calls[0], ['ready', '--json', '--exclude-type=epic,decision']);
+    assert.deepStrictEqual(calls[0], ['ready', '--json', '--exclude-type=epic,decision', '--limit', '0']);
     assert.strictEqual(issues[0].id, 'bw-1');
   });
 

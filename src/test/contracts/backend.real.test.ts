@@ -99,3 +99,56 @@ suite('Backend contract: create with kit idFormat "bw" (real bd, bw-yzwf.8)', fu
     }
   });
 });
+
+/**
+ * bw-earm (AC2): `bd ready` caps its own output at 100 rows unless told otherwise (`-n/--limit`,
+ * default 100, "0 for unlimited"). `BdBackend.ready()` passes `--limit 0` so a ready bead past
+ * that default cap is still returned; the unit suite (`bdBackend.test.ts`) checks the argument is
+ * on the command line, this is the one real-bd check that the flag actually lifts the cap.
+ */
+suite('Backend contract: ready() past bd ready\'s default 100-row cap (real bd, bw-earm)', function () {
+  this.timeout(60000);
+
+  const BEAD_COUNT = 105;
+
+  function freshWorkspace(): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-backend-contract-ready-cap-'));
+    const opts = { cwd: dir, shell: process.platform === 'win32', stdio: 'ignore' as const, env: { ...process.env, ...ENV } };
+    execFileSync('git', ['init', '-q', '.'], opts);
+    execFileSync('bd', ['init', '--prefix', 'zz', '--non-interactive'], opts);
+    const batchFile = path.join(dir, 'ready-cap-batch.txt');
+    const lines: string[] = [];
+    for (let i = 0; i < BEAD_COUNT; i++) {
+      lines.push(`create task 2 ready-cap-probe-${i}`);
+    }
+    fs.writeFileSync(batchFile, `${lines.join('\n')}\n`);
+    execFileSync('bd', ['batch', '-f', batchFile], opts);
+    return dir;
+  }
+
+  function cleanup(dir: string): void {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // Windows can keep the embedded store's files locked a moment; a leftover temp directory is not a failure.
+    }
+  }
+
+  test(`ready() returns all ${BEAD_COUNT} ready beads, not just bd's default first 100`, async function () {
+    if (!bdInstalled()) {
+      this.skip();
+    }
+    const dir = freshWorkspace();
+    try {
+      const backend = new BdBackend(dir, execBd, async () => ENV);
+      const ready = await backend.ready();
+      const titles = new Set(ready.map((b) => b.title));
+      assert.ok(ready.length >= BEAD_COUNT, `expected at least ${BEAD_COUNT} ready beads, got ${ready.length}`);
+      for (let i = 0; i < BEAD_COUNT; i++) {
+        assert.ok(titles.has(`ready-cap-probe-${i}`), `missing ready-cap-probe-${i}; bd ready's default 100-row cap was not lifted`);
+      }
+    } finally {
+      cleanup(dir);
+    }
+  });
+});
