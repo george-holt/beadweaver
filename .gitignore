@@ -23,6 +23,10 @@ out/demo/
 # Survival-test snapshots (bw-pnct)
 .survival/
 
+# Scratch spike run output (bw-gjbv, bw-eptd.1): raw findings, not committed -- the spike's own
+# doc is written by hand from a review of these numbers.
+/bw-*-spike-results.json
+
 # Beads / Dolt files (added by bd init)
 *.gate.lock*
 .demo-vscode-settings.json
