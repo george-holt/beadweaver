@@ -58,11 +58,12 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'editBead', command: 'beadweaver.editBead', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'slingEpic', command: 'beadweaver.slingEpic', withId: true, surfaces: ['sidebar', 'panel'] },
 
-  // Panel-only today (epic's gap list): approveDraft and copySessionId get a sidebar equivalent in bw-eazq.5;
-  // the three graph-canvas actions (Peek, Spotlight epic/state) have no sidebar tree to act on -- see
+  // approveDraft and copySessionId gained a sidebar equivalent in bw-eazq.5 (view/item/context, gated on the
+  // same real capability -- a draft bead, a bead that records a session -- as the panel's own menu). The three
+  // graph-canvas actions below (Peek, Spotlight epic/state) still have no sidebar tree to act on -- see
   // PARITY_ALLOW_LIST.
-  { kind: 'approveDraft', command: 'beadweaver.approveDraft', withId: true, surfaces: ['panel'], states: ['draft'] },
-  { kind: 'copySessionId', command: 'beadweaver.copySessionId', withId: true, surfaces: ['panel'] },
+  { kind: 'approveDraft', command: 'beadweaver.approveDraft', withId: true, surfaces: ['sidebar', 'panel'], states: ['draft'] },
+  { kind: 'copySessionId', command: 'beadweaver.copySessionId', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'peekBead', command: 'beadweaver.peekBead', withId: true, surfaces: ['panel'] },
   { kind: 'spotlightEpic', command: 'beadweaver.spotlightEpic', withId: true, surfaces: ['panel'] },
   { kind: 'spotlightState', command: 'beadweaver.spotlightState', withId: true, surfaces: ['panel'] },
@@ -113,8 +114,6 @@ export interface ParityAllowance {
  * capability, or the action is intrinsic to the panel's graph canvas and the sidebar has nothing to apply it to.
  */
 export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
-  { command: 'beadweaver.approveDraft', reason: 'gap: bw-eazq.5' },
-  { command: 'beadweaver.copySessionId', reason: 'gap: bw-eazq.5' },
   { command: 'beadweaver.peekBead', reason: 'panel-only: shows a card on the Dispatch graph canvas; the sidebar has no graph to peek on' },
   { command: 'beadweaver.spotlightEpic', reason: 'panel-only: dims the Dispatch graph to one epic; the sidebar tree already groups rows by epic' },
   { command: 'beadweaver.spotlightState', reason: 'panel-only: dims the Dispatch graph to one state; the sidebar tree already groups rows by state' },

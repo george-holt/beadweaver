@@ -972,12 +972,17 @@
         },
         {
           "command": "beadweaver.closeIssue",
-          "when": "view == beadweaver.epics && viewItem =~ /^(bead|queue\\.bead)$/",
+          "when": "view == beadweaver.epics && viewItem =~ /^(bead|queue\\.bead)(\\.session)?$/",
           "group": "2_act@5"
         },
         {
           "command": "beadweaver.undeferIssue",
-          "when": "view == beadweaver.epics && viewItem == bead.deferred",
+          "when": "view == beadweaver.epics && viewItem =~ /^bead\\.deferred(\\.session)?$/",
+          "group": "2_act@5"
+        },
+        {
+          "command": "beadweaver.approveDraft",
+          "when": "view == beadweaver.epics && viewItem =~ /^bead\\.draft(\\.session)?$/",
           "group": "2_act@5"
         },
         {
@@ -987,8 +992,18 @@
         },
         {
           "command": "beadweaver.deleteIssue",
-          "when": "view == beadweaver.epics && viewItem =~ /^(bead|queue\\.bead|bead\\.deferred|epic)$/",
+          "when": "view == beadweaver.epics && viewItem =~ /^((bead|queue\\.bead|bead\\.deferred)(\\.session)?|epic)$/",
           "group": "3_danger@1"
+        },
+        {
+          "command": "beadweaver.copySessionId",
+          "when": "view == beadweaver.epics && viewItem =~ /\\.session$/",
+          "group": "9_copy@2"
+        },
+        {
+          "command": "beadweaver.copySessionId",
+          "when": "view == beadweaver.activeBeads && (viewItem =~ /^session\\.(in-session|in-session-terminal|retrying|yours(-manual)?|submitted|verifying|merging|awaiting-merge)(\\.shown)?$/ || viewItem =~ /^needsyou\\.(session-lost|runner-offline|ended-no-handoff(-retrying)?|stalled|failed|blocked|needs-input|session-dead)(\\.shown)?$/)",
+          "group": "9_copy@2"
         },
         {
           "command": "beadweaver.answerAsk",

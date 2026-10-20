@@ -101,7 +101,9 @@ suite('issue menus', () => {
     const closePattern = new RegExp(close!.when.match(/viewItem\s*=~\s*\/(.*)\//)![1]);
     assert.ok(closePattern.test('bead') && closePattern.test('queue.bead'));
     assert.ok(!closePattern.test('bead.deferred') && !closePattern.test('epic'));
-    assert.strictEqual(undefer!.when, 'view == beadweaver.epics && viewItem == bead.deferred');
+    const undeferPattern = new RegExp(undefer!.when.match(/viewItem\s*=~\s*\/(.*)\//)![1]);
+    assert.ok(undeferPattern.test('bead.deferred'));
+    assert.ok(!undeferPattern.test('bead') && !undeferPattern.test('epic'));
   });
 
   test('Edit Bead… (bw-yzwf.9/.11) is a contributed command, reachable from the palette', () => {

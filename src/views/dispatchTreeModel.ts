@@ -336,16 +336,20 @@ ${e.capstone}` : ''}`,
 /** One bead as a row under an epic, or under "No epic" (`noEpicBeadNodes`): lighter than `beadNode` (no session
  * badge detail beyond the word), since neither place is the Sessions tree. `queue.bead` marks an eligible bead
  * (so Sling works from here, same as the Queue tree); `bead.deferred` marks a deferred one, so Undefer Issue…
- * can find it (bw-nzzt.3 AC3) now that the Issues tree -- the only other place that distinguished it -- is gone. */
+ * can find it (bw-nzzt.3 AC3) now that the Issues tree -- the only other place that distinguished it -- is gone;
+ * `bead.draft` marks a draft, so Approve (bw-eazq.5) can find it. A `.session` suffix, on any of the above, marks
+ * a bead that records a real session (`i.session`, the id Copy session id… puts on the clipboard) -- package.json's
+ * `closeIssue`/`undeferIssue`/`deleteIssue` tolerate it as an optional suffix so they keep matching a sessioned bead. */
 function issueBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   const p = STATE_PRESENTATION[i.state];
+  const base = i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : i.state === 'draft' ? 'bead.draft' : 'bead';
   const { word, icon, color } = pendingOverride({ ...p, word: currentPhaseWord(i, queueAwareWord(i, p)) }, i.id, pending);
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
     description: `${word} · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`,
     tooltip: tooltip(i),
-    contextValue: i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : 'bead',
+    contextValue: i.session !== undefined ? `${base}.session` : base,
     icon,
     color,
     waitingOnCount: i.unmet.length,

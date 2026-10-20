@@ -2,6 +2,9 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ACTION_CATALOGUE, PARITY_ALLOW_LIST, Surface, catalogueEntryFor } from '../../../views/actionCatalogue';
+import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { allBeadNodes, epicBeadNodes, noEpicBeadNodes } from '../../../views/dispatchTreeModel';
+import { bead } from '../dispatch/model/fixture';
 
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -139,7 +142,7 @@ suite('actionCatalogue: an action reachable from only one surface needs an allow
 
   test('today\'s known gaps are listed as "gap: <bead id>"; every other entry gives a different, non-empty reason (bw-eazq.1 AC4)', () => {
     const gapFormat = /^gap: bw-[a-z]{4}(\.\d+)?$/;
-    const knownGaps = new Set(['beadweaver.approveDraft', 'beadweaver.copySessionId']);
+    const knownGaps = new Set<string>([]);
     for (const allowance of PARITY_ALLOW_LIST) {
       if (knownGaps.has(allowance.command)) {
         assert.ok(gapFormat.test(allowance.reason), `${allowance.command}: a known gap must read "gap: <bead id>", got "${allowance.reason}"`);
@@ -174,11 +177,11 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
     const byView = commandsByView(manifest.contributes.menus['view/item/context'] ?? []);
     assert.deepStrictEqual(
       [...(byView.get('beadweaver.activeBeads') ?? [])].sort(),
-      ['beadweaver.answerAsk', 'beadweaver.answerQuestion', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.connectBead', 'beadweaver.copyBeadId', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.handBackToSystemBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.openBead', 'beadweaver.relaunchBead', 'beadweaver.resolveLabelConflict', 'beadweaver.sendBackBead', 'beadweaver.setAsideBead', 'beadweaver.stopBead', 'beadweaver.takeOverBead', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
+      ['beadweaver.answerAsk', 'beadweaver.answerQuestion', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.connectBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.handBackToSystemBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.openBead', 'beadweaver.relaunchBead', 'beadweaver.resolveLabelConflict', 'beadweaver.sendBackBead', 'beadweaver.setAsideBead', 'beadweaver.stopBead', 'beadweaver.takeOverBead', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
     );
     assert.deepStrictEqual(
       [...(byView.get('beadweaver.epics') ?? [])].sort(),
-      ['beadweaver.closeIssue', 'beadweaver.copyBeadId', 'beadweaver.deleteIssue', 'beadweaver.editBead', 'beadweaver.focusEpic', 'beadweaver.launchBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.setEpicPriority', 'beadweaver.slingEpic', 'beadweaver.undeferIssue'],
+      ['beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.editBead', 'beadweaver.focusEpic', 'beadweaver.launchBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.setEpicPriority', 'beadweaver.slingEpic', 'beadweaver.undeferIssue'],
     );
   });
 
@@ -187,5 +190,56 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
       beadRowMenuCommands({ 'webview/context': manifest.contributes.menus['webview/context'] }).sort(),
       ['beadweaver.answerAsk', 'beadweaver.answerQuestion', 'beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.connectBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.handBackToSystemBead', 'beadweaver.holdBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.releaseHoldBead', 'beadweaver.resolveLabelConflict', 'beadweaver.sendBackBead', 'beadweaver.setAsideBead', 'beadweaver.slingEpic', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.stopBead', 'beadweaver.takeOverBead', 'beadweaver.undeferIssue', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
     );
+  });
+});
+
+suite('actionCatalogue: sidebarVerbs — approveDraft and copySessionId reach the sidebar tree too (bw-eazq.5 AC1)', () => {
+  const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 };
+  const issues = [
+    bead('bw-se1', { issueType: 'epic', title: 'Epic' }),
+    bead('bw-draft', { labels: ['draft'], parent: 'bw-se1' }),
+    bead('bw-sess', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 'sid-1' } }),
+    bead('bw-out', { status: 'in_progress' }),
+    bead('bw-ready', {}),
+  ];
+  const m = deriveDispatch({ issues, liveSessions: new Set(['bw-sess']), now: Date.parse('2026-10-10T00:00:00Z') }, PREFS);
+  const treeEntries = manifest.contributes.menus['view/item/context'] as MenuEntry[];
+
+  /** The `viewItem =~ /regex/` tests an entry's `when` carries, as real `RegExp`s -- these entries use only
+   * that form (possibly `||`-combined), never `viewItem == …`. */
+  function patternsOf(when: string): RegExp[] {
+    return [...when.matchAll(/viewItem =~ \/(.*?)\//g)].map((mm) => new RegExp(mm[1]));
+  }
+
+  /** Whether some `command` entry scoped to `view` would show on a row whose contextValue is `viewItem`. */
+  function offeredOn(command: string, view: string, viewItem: string): boolean {
+    return treeEntries.some((e) => e.command === command && e.when.includes(`view == ${view}`) && patternsOf(e.when).some((re) => re.test(viewItem)));
+  }
+
+  test('approveDraft: offered on the draft bead\'s own row in All Issues, not on a plain one', () => {
+    const draftRow = epicBeadNodes(m, 'bw-se1').find((n) => n.id === 'bw-draft')!;
+    const plainRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-out')!;
+    assert.ok(offeredOn('beadweaver.approveDraft', 'beadweaver.epics', draftRow.contextValue), draftRow.contextValue);
+    assert.ok(!offeredOn('beadweaver.approveDraft', 'beadweaver.epics', plainRow.contextValue), plainRow.contextValue);
+  });
+
+  test('copySessionId: offered on a sessioned bead\'s own row in All Issues, not on a session-less one', () => {
+    const sessionRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-sess')!;
+    const noSessionRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-out')!;
+    assert.ok(offeredOn('beadweaver.copySessionId', 'beadweaver.epics', sessionRow.contextValue), sessionRow.contextValue);
+    assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.epics', noSessionRow.contextValue), noSessionRow.contextValue);
+  });
+
+  test('copySessionId: offered on the same sessioned bead\'s row in Active Beads too, not on a session-less working row', () => {
+    const sessionRow = allBeadNodes(m).find((n) => n.id === 'bw-sess')!;
+    const noSessionRow = allBeadNodes(m).find((n) => n.id === 'bw-out')!;
+    assert.ok(offeredOn('beadweaver.copySessionId', 'beadweaver.activeBeads', sessionRow.contextValue), sessionRow.contextValue);
+    assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.activeBeads', noSessionRow.contextValue), noSessionRow.contextValue);
+  });
+
+  test('a ready bead (no session, not a draft) is offered neither verb in All Issues', () => {
+    const readyRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-ready')!;
+    assert.ok(!offeredOn('beadweaver.approveDraft', 'beadweaver.epics', readyRow.contextValue));
+    assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.epics', readyRow.contextValue));
   });
 });
