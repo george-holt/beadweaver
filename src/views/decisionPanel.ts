@@ -16,7 +16,6 @@ import { customerValueFor, LABEL_FAILED, LABEL_NEEDS_MERGE } from '../dispatch/c
 import { demoMediaOf } from '../dispatch/demoMedia';
 import { RelaunchResult, ResumeResult, TakeoverResult } from '../dispatch/launcher';
 import { PendingActions } from '../dispatch/pendingActions';
-import { reviewCriteriaOf } from '../dispatch/verify';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
 
 export const DECISION_PANEL_VIEW_TYPE = 'beadweaver.decision';
@@ -35,8 +34,6 @@ export interface DecisionActions {
 export interface DecisionPanelDeps {
   backend: Pick<IssueBackend, 'show'>;
   actions: DecisionActions;
-  /** The one confirm Merge shows when nothing is marked unsatisfied (bw-puwb.2's `mergeConfirmText` wording). */
-  confirmMerge(id: string, reviewCount: number): Promise<boolean>;
   /** Feedback after a button's action settles (success or refusal); the host decides how to show it. */
   report(message: string): void;
   /**
@@ -55,7 +52,6 @@ export class DecisionPanel {
   readonly panel: vscode.WebviewPanel;
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
-  private lastIssue: Issue | undefined;
   private readonly pendingActions: PendingActions;
 
   static show(id: string, deps: DecisionPanelDeps, onChange: vscode.Event<void>): DecisionPanel {
@@ -116,16 +112,13 @@ export class DecisionPanel {
       const labels = issue.labels ?? [];
       const kind = labels.includes(LABEL_NEEDS_MERGE) ? 'ready' : labels.includes(LABEL_FAILED) ? 'failed' : undefined;
       if (kind === undefined) {
-        this.lastIssue = undefined;
         state = { kind: 'message', text: `${this.id} is not awaiting a decision: it is neither ready to merge nor failed.` };
       } else {
         const epic = issue.parent ? await this.deps.backend.show(issue.parent).catch(() => undefined) : undefined;
         customerValue = customerValueFor(issue, epic);
-        this.lastIssue = issue;
         state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue) };
       }
     } catch (err) {
-      this.lastIssue = undefined;
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
     }
     if (seq === this.renderSeq && DecisionPanel.open.get(this.id) === this) {
@@ -141,12 +134,6 @@ export class DecisionPanel {
     const deferred = Array.isArray(m?.deferred) ? m.deferred.filter((n): n is number => Number.isInteger(n)) : [];
     switch (m?.type) {
       case 'merge': {
-        const count = reviewCriteriaOf(this.lastIssue?.acceptanceCriteria).length;
-        const confirmed = await this.deps.confirmMerge(this.id, count);
-        if (!confirmed) {
-          this.deps.report(`Not merged: you did not confirm`);
-          break;
-        }
         if (!this.pendingActions.start(this.id, 'merge')) {
           break;
         }
@@ -154,20 +141,33 @@ export class DecisionPanel {
         const rating = typeof m?.rating === 'number' && Number.isInteger(m.rating) && m.rating >= 1 && m.rating <= 5 ? m.rating : undefined;
         const note = typeof m?.note === 'string' ? m.note : '';
         const r = await this.deps.actions.merge(this.id, { review: true, rating, note });
-        if (!r.queued) {
-          this.pendingActions.fail(this.id, r.message);
+        if (r.queued) {
+          this.deps.report(`${this.id} queued for merge.`);
+          this.panel.dispose();
+          return;
         }
-        this.deps.report(r.queued ? `${this.id} queued for merge.` : `Not merged: ${r.message}`);
+        this.pendingActions.fail(this.id, r.message);
+        this.deps.report(`Not merged: ${r.message}`);
         break;
       }
       case 'reject': {
         const r = await this.deps.actions.reject(this.id, reason);
-        this.deps.report(r.resumed ? `${this.id} rejected and sent back.` : `Not rejected: ${r.message}`);
+        if (r.resumed) {
+          this.deps.report(`${this.id} rejected and sent back.`);
+          this.panel.dispose();
+          return;
+        }
+        this.deps.report(`Not rejected: ${r.message}`);
         break;
       }
       case 'acceptAndDefer': {
         const r = await this.deps.actions.acceptAndDefer(this.id, deferred, reason);
-        this.deps.report(r.queued ? `${this.id} queued for merge; follow-up ${r.followUpId} created.` : `Not queued: ${r.message}`);
+        if (r.queued) {
+          this.deps.report(`${this.id} queued for merge; follow-up ${r.followUpId} created.`);
+          this.panel.dispose();
+          return;
+        }
+        this.deps.report(`Not queued: ${r.message}`);
         break;
       }
       case 'retry': {
@@ -175,15 +175,23 @@ export class DecisionPanel {
           break;
         }
         const r = await this.deps.actions.relaunch(this.id);
-        if (!r.launched) {
-          this.pendingActions.fail(this.id, r.message);
+        if (r.launched) {
+          this.deps.report(`${this.id} relaunched.`);
+          this.panel.dispose();
+          return;
         }
-        this.deps.report(r.launched ? `${this.id} relaunched.` : `Not relaunched: ${r.message}`);
+        this.pendingActions.fail(this.id, r.message);
+        this.deps.report(`Not relaunched: ${r.message}`);
         break;
       }
       case 'sendBack': {
         const r = await this.deps.actions.sendBack(this.id, reason);
-        this.deps.report(r.resumed ? `${this.id} sent back.` : `Not sent back: ${r.message}`);
+        if (r.resumed) {
+          this.deps.report(`${this.id} sent back.`);
+          this.panel.dispose();
+          return;
+        }
+        this.deps.report(`Not sent back: ${r.message}`);
         break;
       }
       case 'takeOver': {

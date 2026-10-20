@@ -67,7 +67,6 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { selectRepository } from './views/selectRepository';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
-import { mergeConfirmText } from './views/mergeReview';
 import { DecisionPanel } from './views/decisionPanel';
 import { PendingActions } from './dispatch/pendingActions';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
@@ -905,8 +904,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       {
         backend: { show: (beadId) => requireRealBackend().show(beadId) },
         actions,
-        confirmMerge: async (beadId, reviewCount) =>
-          (await vscode.window.showInformationMessage(mergeConfirmText(beadId, reviewCount), { modal: true }, 'Merge')) === 'Merge',
         report: (message) => {
           void (message.startsWith('Not ') ? vscode.window.showWarningMessage(message) : vscode.window.showInformationMessage(message));
           refresh();

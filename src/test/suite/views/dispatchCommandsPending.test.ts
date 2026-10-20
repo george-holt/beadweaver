@@ -127,7 +127,7 @@ async function harness(issues: Issue[], opts: { backend?: FakeIssueBackend; veri
     approve: async () => ({ ok: true }),
     openDiff: async () => ({ ok: true }),
     showReview: async () => undefined,
-    openDecision: (id) => void DecisionPanel.show(id, { backend, actions, confirmMerge: async () => true, report: () => undefined, pending }, new vscode.EventEmitter<void>().event),
+    openDecision: (id) => void DecisionPanel.show(id, { backend, actions, report: () => undefined, pending }, new vscode.EventEmitter<void>().event),
     openOutput: async () => undefined,
     copy: async () => undefined,
     readClipboard: async () => '',

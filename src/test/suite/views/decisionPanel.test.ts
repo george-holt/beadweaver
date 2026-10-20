@@ -73,14 +73,10 @@ function fakeActions(): DecisionActions & { calls: string[] } {
 }
 
 const panels: DecisionPanel[] = [];
-function open(i: Issue, actions: DecisionActions, confirmMerge: (id: string, n: number) => Promise<boolean> = async () => true) {
+function open(i: Issue, actions: DecisionActions) {
   const reports: string[] = [];
   const ev = new vscode.EventEmitter<void>();
-  const p = DecisionPanel.show(
-    i.id,
-    { backend: { show: async () => i }, actions, confirmMerge, report: (m) => reports.push(m) },
-    ev.event,
-  );
+  const p = DecisionPanel.show(i.id, { backend: { show: async () => i }, actions, report: (m) => reports.push(m) }, ev.event);
   panels.push(p);
   return { panel: p, reports, fire: () => ev.fire() };
 }
@@ -141,20 +137,46 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.ok(!html.includes('id="btn-merge"') && !html.includes('id="btn-retry"'));
   });
 
-  test('Merge is one confirm when nothing is marked unsatisfied: a yes queues; a no merges nothing', async () => {
+  test('Merge queues directly, with no modal confirm, and closes the decision panel on a successful queue', async () => {
     const actions = fakeActions();
-    const { panel, reports } = open(issue('bw-m', READY), actions, async () => true);
+    const { panel, reports } = open(issue('bw-m', READY), actions);
     await sleep(80);
+    assert.strictEqual(await settledAt(() => tabs().length, 1), 1);
     await panel.handleMessage({ type: 'merge' });
     assert.deepStrictEqual(actions.calls, ['merge bw-m']);
     assert.ok(reports.some((r) => r.includes('queued')));
+    assert.strictEqual(DecisionPanel.of('bw-m'), undefined, 'panel closed');
+    assert.strictEqual(await settledAt(() => tabs().length, 0), 0);
+  });
 
-    const actions2 = fakeActions();
-    const { panel: p2, reports: r2 } = open(issue('bw-m2', READY), actions2, async () => false);
+  test('A failed merge (queued: false) leaves the panel open and reports "Not merged: ..."', async () => {
+    const actions = fakeActions();
+    actions.merge = async (id) => {
+      actions.calls.push(`merge ${id}`);
+      return { queued: false, reason: 'not-ready', message: 'main moved' };
+    };
+    const { panel, reports } = open(issue('bw-m', READY), actions);
     await sleep(80);
-    await p2.handleMessage({ type: 'merge' });
-    assert.deepStrictEqual(actions2.calls, []);
-    assert.ok(r2.some((r) => /did not confirm/.test(r)));
+    await panel.handleMessage({ type: 'merge' });
+    assert.deepStrictEqual(actions.calls, ['merge bw-m']);
+    assert.ok(reports.some((r) => r === 'Not merged: main moved'));
+    assert.strictEqual(DecisionPanel.of('bw-m'), panel, 'panel stays open');
+  });
+
+  test('Reject, Accept and defer, Retry and Send back also close the panel on success', async () => {
+    const cases: Array<{ id: string; fixture: Partial<Issue>; message: Record<string, unknown> }> = [
+      { id: 'bw-r', fixture: READY, message: { type: 'reject', reason: 'nope' } },
+      { id: 'bw-d', fixture: READY, message: { type: 'acceptAndDefer', deferred: [2], reason: 'later' } },
+      { id: 'bw-t', fixture: FAILED, message: { type: 'retry' } },
+      { id: 'bw-s', fixture: FAILED, message: { type: 'sendBack', reason: 'again' } },
+    ];
+    for (const { id, fixture, message } of cases) {
+      const actions = fakeActions();
+      const { panel } = open(issue(id, fixture), actions);
+      await sleep(80);
+      await panel.handleMessage(message);
+      assert.strictEqual(DecisionPanel.of(id), undefined, `${message.type} closes the panel on success`);
+    }
   });
 
   test('Merge with a rating and note writes them through to DispatchActions.merge; Merge without one sends neither', async () => {

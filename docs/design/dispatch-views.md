@@ -922,8 +922,14 @@ actions section, not the evidence sections, is what tells them apart.
 - ***Merge…*** (`beadweaver.mergeReviewBead`, `VERB_TABLE`'s `mergeReview` verb, `states: ['awaiting-merge']`) --
   offered everywhere a Ready-to-merge bead's menu is drawn (webview cards, the Needs You and Sessions trees, the
   Dispatch inspector's primary button). It now opens the decision screen directly; the bead-panel-plus-modal combo
-  it used to open (`mergeAfterReview` in `mergeReview.ts`) is gone, so there is no second review surface competing
-  with the bead panel's own editable form (bw-yzwf.11) for this moment.
+  it used to open (`mergeAfterReview` in the now-deleted `mergeReview.ts`) is gone, so there is no second review
+  surface competing with the bead panel's own editable form (bw-yzwf.11) for this moment. Clicking Merge here
+  queues directly, with no second modal confirm (bw-nqer): the screen itself, read before the click, is the
+  deliberate review step, so a confirm on top of it was redundant. `DecisionPanel.handleMessage` disposes the
+  panel on a successful Merge, Reject, Accept and defer, Retry or Send back -- it no longer lingers showing
+  "not awaiting a decision" once the bead's `dispatch-needs-merge`/`dispatch-failed` label is gone. A failed
+  attempt (e.g. `queued: false`) leaves it open with the `Not merged: ...` message so the human can retry or
+  choose another verb. Take over and Set aside are unchanged -- still just a re-render.
 - ***View Decision…*** (`beadweaver.viewDecisionBead`, the `viewDecision` verb, `states: ['failed']`) -- the
   Failed/Stuck counterpart, added by this bead because none of *Retry*, *Send back…*, *Take over* or *Set aside…*
   ever opened the screen that already rendered them (`decisionPanel.test.ts`'s Failed-state assertions passed
@@ -932,8 +938,8 @@ actions section, not the evidence sections, is what tells them apart.
   the same reach `mergeReviewBead` gets for `awaiting-merge`.
 
 **Plain *Merge* stays, and skips the screen on purpose.** `beadweaver.mergeBead` (`VERB_TABLE`'s `merge` verb)
-queues a Ready-to-merge bead with one lightweight confirm (`mergeConfirmText`, no decision screen) -- the fast
-path for a bead with nothing to review a second time. *Merge…* is the deliberately slower path: open every
+queues a Ready-to-merge bead directly, with no decision screen -- the fast path for a bead with nothing to
+review a second time. *Merge…* is the deliberately slower path: open every
 section of evidence first, then decide. Both still queue through `DispatchActions.merge`/the merge queue exactly
 once; neither bypasses it. The bead panel itself (`beadweaver.openBead`) is not a third entry point -- it stays
 the editable record (status, labels, notes, fields), not a decision surface, for both a dispatched bead and one
