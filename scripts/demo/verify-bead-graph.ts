@@ -11,7 +11,7 @@
  * Screenshots (for a human to eyeball too): docs/demos/dispatch-cockpit/screenshots/graph-v4-*.png
  */
 import * as assert from 'assert';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -37,6 +37,22 @@ function ensureDir(): void {
 
 async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Polls `fn` until it returns truthy (swallowing rejections, e.g. a not-yet-rendered element), or throws its last error at the timeout. */
+async function waitFor<T>(fn: () => Promise<T>, timeoutMs = 15_000, intervalMs = 300): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  let lastErr: unknown;
+  for (;;) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch (e) {
+      lastErr = e;
+    }
+    if (Date.now() >= deadline) throw lastErr ?? new Error(`waitFor: timed out after ${timeoutMs}ms`);
+    await sleep(intervalMs);
+  }
 }
 
 async function screenshot(name: string): Promise<void> {
@@ -756,8 +772,17 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const activeLight = await captureCard('activity-01-active-light');
     assert.match((await activeLight.findElement(By.css('.age')).then((e) => e.getText())), /^·\s*now$/, 'fresh output reads "now" (bw-ypkh.1: minute-granular, no seconds)');
 
-    writeAction(new Date(Date.now() - 125_000).toISOString());
-    await sleep(LONG_SETTLE);
+    // 185s, not 120s + a hair: the age stamp's own `now` is a once-a-minute tick (graph.tsx, "minute-granular,
+    // not on data refresh"), up to ~60s stale at the moment this writes. 125s (barely over the 120s quiet
+    // threshold) could still compute well under it on a stale tick and only cross over on the next one -- a
+    // single fixed sleep flaked on exactly that. 185s clears the threshold even at a full minute of staleness;
+    // the poll below just waits out that one tick (bw-jzjz.3's own freshness test hit the same margin).
+    writeAction(new Date(Date.now() - 185_000).toISOString());
+    await waitFor(async () => {
+      const cls = (await (await findCard()).findElement(By.css('.age')).then((e) => e.getAttribute('class'))) ?? '';
+      if (!cls.includes('age-quiet')) throw new Error('age stamp not amber yet');
+      return true;
+    }, 65_000);
     const quietLight = await captureCard('activity-02-quiet-light');
     const quietAge = await quietLight.findElement(By.css('.age'));
     assert.ok((await quietAge.getAttribute('class'))?.includes('age-quiet'), 'the age stamp turns bold amber at >= 2m without output');
@@ -840,5 +865,126 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.strictEqual(await styleOf(card, '.needle-tip', 'display'), 'none', 'no tip under reduced motion');
     await screenshot('motion-03-reduced-motion-static-thread');
     await setReducedMotion(false);
+  });
+
+  /**
+   * Working card freshness, two sessions at once (bw-jzjz.3, the epic's own demo child): the Customer
+   * value line is comparative -- a developer with several dispatched beads cannot tell, from "Working
+   * 34m" alone, which one is still producing output. This stages a second live session (`demo-play13`,
+   * `demo-quiet-1`) next to the one the two tests above already made live (`demo-play1`, `demo-busy-1`),
+   * gives the second one a transcript that is stale from its very first write, and never touches that
+   * transcript again -- so one card keeps reading fresh and the other sits amber, side by side in the
+   * same screenshot, with no transcript open and no stall timer involved.
+   */
+  test('working card freshness: a busy session next to a quiet one, side by side (bw-jzjz.3)', async function () {
+    const WORKTREE = process.env.BW_DEMO_PATH ?? '';
+    const BD_BIN = process.env.BW_BD_BIN ?? '';
+    const BUSY_SESSION = 'demo-busy-1';
+    const BUSY_BEAD = 'demo-play1';
+    const QUIET_SESSION = 'demo-quiet-1';
+    const QUIET_BEAD = 'demo-play13';
+    if (WORKTREE === '' || BD_BIN === '') {
+      this.skip();
+      return;
+    }
+    const transcriptFile = (sessionId: string): string => {
+      const dir = path.join(os.homedir(), '.claude', 'projects', WORKTREE.replace(/[^A-Za-z0-9]/g, '-'));
+      fs.mkdirSync(dir, { recursive: true });
+      return path.join(dir, `${sessionId}.jsonl`);
+    };
+    const writeAction = (sessionId: string, name: string, input: Record<string, string>, whenIso: string) =>
+      fs.writeFileSync(
+        transcriptFile(sessionId),
+        `${JSON.stringify({ type: 'assistant', timestamp: whenIso, message: { content: [{ type: 'tool_use', name, input }] } })}\n`,
+      );
+    const findCard = async (id: string): Promise<WebElement> => {
+      for (const c of await view.findWebElements(By.css('.card'))) {
+        if ((await c.getAttribute('data-id')) === id) return c;
+      }
+      throw new Error(`no .card with data-id="${id}"`);
+    };
+    /** Centers `a`, then nudges the scroll container just enough to bring `b` into the same viewport if it wasn't already. */
+    const frameBoth = async (a: WebElement, b: WebElement): Promise<void> => {
+      await driver().executeScript("arguments[0].scrollIntoView({ block: 'center', inline: 'center' })", a);
+      await sleep(500);
+      if (within(await rectOf(b), await visibleRect())) return;
+      await driver().executeScript(
+        `const r = arguments[0].getBoundingClientRect();
+         document.querySelector('.page-scroll').scrollTop += (r.top + r.bottom) / 2 - window.innerHeight / 2;`,
+        b,
+      );
+      await sleep(500);
+    };
+
+    /**
+     * A second real, harmless process gives the quiet session a genuine checkable pid: the store only
+     * counts a `claude_session_id` as live when its session file's pid is actually alive (same reason
+     * `run-working-card-demo.js`'s own `spawnSessionHolder` exists for `demo-busy-1`). Killed below.
+     */
+    const quietHolder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], { stdio: 'ignore' });
+    try {
+      const sessionsDir = path.join(os.homedir(), '.claude', 'sessions');
+      fs.mkdirSync(sessionsDir, { recursive: true });
+      fs.writeFileSync(path.join(sessionsDir, `${quietHolder.pid}.json`), JSON.stringify({ pid: quietHolder.pid, sessionId: QUIET_SESSION, cwd: 'unused', status: 'busy' }));
+
+      // The quiet session: staged with a last action already 3m5s old, never written to again. 185s, not
+      // 120s + a hair: the age stamp's own `now` is a once-a-minute tick (graph.tsx, "minute-granular, not
+      // on data refresh"), up to ~60s stale at the moment this writes -- a smaller margin could still
+      // compute under the 120s quiet threshold on a stale tick and only cross over on the next one.
+      execFileSync(
+        BD_BIN,
+        [
+          'update',
+          QUIET_BEAD,
+          '--add-label',
+          'dispatch-running',
+          '--set-metadata',
+          `claude_session_id=${QUIET_SESSION}`,
+          '--set-metadata',
+          `dispatch_session=${QUIET_SESSION}`,
+          '--set-metadata',
+          `git_worktree_path=${WORKTREE}`,
+        ],
+        { cwd: WORKTREE, stdio: 'inherit' },
+      );
+      writeAction(QUIET_SESSION, 'Bash', { command: 'npm test' }, new Date(Date.now() - 185_000).toISOString());
+
+      // The busy session (already live from the two tests above): a fresh action, right before capture.
+      writeAction(BUSY_SESSION, 'Edit', { file_path: 'src/dispatch/sling.ts' }, new Date().toISOString());
+
+      // Polls rather than a single fixed sleep: the store's own poll cycle, plus a dispatch-running relabel on
+      // the quiet bead, can both take longer than one settle window under load; the quiet check also needs to
+      // wait out the age stamp's own once-a-minute tick (see above).
+      const ageTextOf = async (id: string): Promise<string> => (await (await findCard(id)).findElement(By.css('.age')).then((e) => e.getText())).trim();
+      const activityTextOf = async (id: string): Promise<string> => (await (await findCard(id)).findElement(By.css('.activity')).then((e) => e.getText())).trim();
+
+      await waitFor(async () => /^·\s*now$/.test(await ageTextOf(BUSY_BEAD)), 45_000);
+      const quietCard = await waitFor(async () => {
+        const c = await findCard(QUIET_BEAD);
+        const cls = (await c.findElement(By.css('.age')).then((e) => e.getAttribute('class'))) ?? '';
+        if (!cls.includes('age-quiet')) throw new Error('quiet card not amber yet');
+        return c;
+      }, 65_000);
+      assert.strictEqual(await activityTextOf(QUIET_BEAD), 'Running npm test', 'the quiet card still shows its last action -- it just stopped updating');
+
+      await frameBoth(await findCard(BUSY_BEAD), quietCard);
+      assert.match(await ageTextOf(BUSY_BEAD), /^·\s*now$/, 'the busy card reads "now"');
+      assert.ok(
+        (await (await findCard(QUIET_BEAD)).findElement(By.css('.age')).then((e) => e.getAttribute('class')))?.includes('age-quiet'),
+        'the quiet card is marked quiet (amber) at >= 2m without output',
+      );
+      await screenshot('freshness-01-busy-vs-quiet');
+
+      // The busy card changes activity and reads "now" again; the quiet one holds its exact text while its
+      // own amber age keeps counting up, live, from the one fixed timestamp written above -- no further write.
+      await sleep(SETTLE);
+      writeAction(BUSY_SESSION, 'Edit', { file_path: 'src/dispatch/sessionActivity.ts' }, new Date().toISOString());
+      await waitFor(async () => (await activityTextOf(BUSY_BEAD)) === 'Editing src/dispatch/sessionActivity.ts', 45_000);
+      assert.match(await ageTextOf(BUSY_BEAD), /^·\s*now$/, 'the busy card is back to "now"');
+      assert.strictEqual(await activityTextOf(QUIET_BEAD), 'Running npm test', 'the quiet card is unchanged -- activity holding');
+      await screenshot('freshness-02-busy-changed-quiet-held');
+    } finally {
+      quietHolder.kill();
+    }
   });
 });
