@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { STATES } from '../../../dispatch/model/dispatch';
-import { BEAD_MENU, VERB_TABLE, beadContext, bindSessionShown, contextAttr, menuFor } from '../../../views/beadContext';
+import { BEAD_MENU, VERB_TABLE, beadContext, bindAsking, bindLabelConflict, bindMergedUnverified, bindSessionShown, contextAttr, menuFor } from '../../../views/beadContext';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { idOf } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
@@ -54,8 +54,8 @@ suite('BEAD_MENU and the inspector agree (bw-vczt.2): both derive from VERB_TABL
     }
   });
 
-  test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the draft-only approveDraft, the bespoke viewOutputBead (bw-eekp) and the deferred-only undeferIssue (bw-eazq.3)', () => {
-    const bespoke = ['beadweaver.approveDraft', 'beadweaver.viewOutputBead', 'beadweaver.undeferIssue'];
+  test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the draft-only approveDraft, the bespoke viewOutputBead (bw-eekp), the deferred-only undeferIssue (bw-eazq.3) and confirmAlreadyMergedBead/viewSessionLog/viewVerifyLog (bw-eazq.2, not inspector buttons)', () => {
+    const bespoke = ['beadweaver.approveDraft', 'beadweaver.viewOutputBead', 'beadweaver.undeferIssue', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'];
     const stateGated = BEAD_MENU.filter((m) => m.states !== undefined && !bespoke.includes(m.command));
     assert.deepStrictEqual(stateGated.map((m) => m.command).sort(), VERB_TABLE.filter((v) => v.states.length > 0).map((v) => v.command).sort());
   });
@@ -86,8 +86,8 @@ suite('menuFor: which items a bead in each state is offered', () => {
     assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead']);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Input needed… resumes the session itself.
     assert.deepStrictEqual(verbs('needs-input'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead']);
-    assert.deepStrictEqual(verbs('failed'), ['viewDecisionBead', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead']);
-    assert.deepStrictEqual(verbs('yours'), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('failed'), ['viewDecisionBead', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead', 'confirmAlreadyMergedBead', 'viewSessionLog', 'viewVerifyLog']);
+    assert.deepStrictEqual(verbs('yours'), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead', 'confirmAlreadyMergedBead']);
     assert.deepStrictEqual(verbs('retrying'), ['viewOutputBead', 'connectBead', 'holdBead']);
     assert.deepStrictEqual(verbs('draft'), ['holdBead', 'approveDraft']);
     for (const s of ['waiting', 'gated', 'deferred', 'outside']) {
@@ -100,8 +100,8 @@ suite('menuFor: which items a bead in each state is offered', () => {
 suite('menuFor and beadContext: a manual claim offers no verb certain to refuse or do nothing (bw-vsnu)', () => {
   test('Hand back to system and Take over are hidden for a manual claim; Set aside and Hold remain; a taken-over yours bead is unaffected', () => {
     const verbs = (manual: boolean) => menuFor('yours', false, false, manual).filter((m) => m.group === '1_state').map((m) => m.command.replace('beadweaver.', ''));
-    assert.deepStrictEqual(verbs(false), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead']);
-    assert.deepStrictEqual(verbs(true), ['setAsideBead', 'holdBead']);
+    assert.deepStrictEqual(verbs(false), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead', 'confirmAlreadyMergedBead']);
+    assert.deepStrictEqual(verbs(true), ['setAsideBead', 'holdBead', 'confirmAlreadyMergedBead']);
   });
 
   test('a manual claim with a terminal still gets no Take over: hideWhenManual overrides every other match', () => {
@@ -141,7 +141,15 @@ suite('Sling Epic in the epic rail\'s right-click menu (bw-acng)', () => {
 
 suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_manage (bw-eazq.3)", () => {
   const inGroup = (g: string) => BEAD_MENU.filter((m) => m.group === g).map((m) => m.command);
-  const BESPOKE: Record<string, string[]> = { 'in-session': ['beadweaver.viewOutputBead'], 'session-lost': ['beadweaver.viewOutputBead'], retrying: ['beadweaver.viewOutputBead'], draft: ['beadweaver.approveDraft'] };
+  const BESPOKE: Record<string, string[]> = {
+    'in-session': ['beadweaver.viewOutputBead'],
+    'session-lost': ['beadweaver.viewOutputBead'],
+    retrying: ['beadweaver.viewOutputBead'],
+    draft: ['beadweaver.approveDraft'],
+    // bw-eazq.2: not inspector buttons (no VERB_TABLE entry), state-gated like the others above.
+    failed: ['beadweaver.confirmAlreadyMergedBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
+    yours: ['beadweaver.confirmAlreadyMergedBead'],
+  };
   const KIND_TO_COMMAND = new Map<string, string>([...VERB_TABLE.map((v) => [v.kind, v.command] as const), ['viewOutput', 'beadweaver.viewOutputBead']]);
   /** The inspector's buttons for a bead in `state` (its first is primary), as menu commands. */
   const inspector = (state: string): string[] =>
@@ -151,7 +159,10 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_mana
     const groups = BEAD_MENU.map((m) => m.group);
     assert.deepStrictEqual([...new Set(groups)], ['1_state', '2_peek', '3_spotlight', '4_copy', '5_edit', '6_manage']);
     assert.deepStrictEqual(groups, [...groups].sort(), 'each group is contiguous, in order');
-    assert.ok(BEAD_MENU.filter((m) => m.group === '1_state').every((m) => m.states !== undefined || m.epic === true), 'the state group is only state verbs, or the epic-gated Sling Epic');
+    assert.ok(
+      BEAD_MENU.filter((m) => m.group === '1_state').every((m) => m.states !== undefined || m.epic === true || m.asking === true || m.labelConflict === true || m.mergedUnverified === true),
+      'the state group is only state verbs, the epic-gated Sling Epic, or one of the three condition-gated verbs (bw-eazq.2)',
+    );
     assert.deepStrictEqual(inGroup('2_peek'), ['beadweaver.peekBead', 'beadweaver.openBead']);
     assert.deepStrictEqual(inGroup('3_spotlight'), ['beadweaver.spotlightEpic', 'beadweaver.spotlightState']);
     assert.deepStrictEqual(inGroup('4_copy'), ['beadweaver.copyBeadId', 'beadweaver.copySessionId']);
@@ -680,5 +691,55 @@ suite('bindSessionShown (bw-mzcx): the webview menus read beadweaver.sessionShow
     store.model = undefined;
     listeners.forEach((cb) => cb());
     assert.deepStrictEqual(calls.slice(1), [['beadweaver.sessionShown', ['bw-b']], ['beadweaver.sessionShown', []]]);
+  });
+});
+
+suite('bindLabelConflict (bw-eazq.2): the webview menus read beadweaver.labelConflictIds', () => {
+  test('sets the key to the ids with a labelConflict now and on every model change, and to none with no model', () => {
+    const calls: [string, unknown][] = [];
+    const listeners: (() => void)[] = [];
+    const store: { model: { items: Pick<DispatchItem, 'id' | 'labelConflict'>[] } | undefined; onDidChange(cb: () => void): void } = {
+      model: { items: [{ id: 'bw-a', labelConflict: ['dispatch-failed', 'dispatch-human'] }, { id: 'bw-b', labelConflict: undefined }] },
+      onDidChange: (cb) => void listeners.push(cb),
+    };
+    bindLabelConflict(store, (key, value) => void calls.push([key, value]));
+    assert.deepStrictEqual(calls, [['beadweaver.labelConflictIds', ['bw-a']]]);
+    store.model = { items: [{ id: 'bw-a', labelConflict: undefined }, { id: 'bw-b', labelConflict: ['x', 'y'] }] };
+    listeners.forEach((cb) => cb());
+    store.model = undefined;
+    listeners.forEach((cb) => cb());
+    assert.deepStrictEqual(calls.slice(1), [['beadweaver.labelConflictIds', ['bw-b']], ['beadweaver.labelConflictIds', []]]);
+  });
+});
+
+suite('bindMergedUnverified (bw-eazq.2): the webview menus read beadweaver.mergedUnverifiedIds', () => {
+  test('sets the key to the mergedUnverified ids now and on every model change, and to none with no model', () => {
+    const calls: [string, unknown][] = [];
+    const listeners: (() => void)[] = [];
+    const store: { model: { items: Pick<DispatchItem, 'id' | 'mergedUnverified'>[] } | undefined; onDidChange(cb: () => void): void } = {
+      model: { items: [{ id: 'bw-a', mergedUnverified: true }, { id: 'bw-b', mergedUnverified: false }] },
+      onDidChange: (cb) => void listeners.push(cb),
+    };
+    bindMergedUnverified(store, (key, value) => void calls.push([key, value]));
+    assert.deepStrictEqual(calls, [['beadweaver.mergedUnverifiedIds', ['bw-a']]]);
+    store.model = { items: [{ id: 'bw-a', mergedUnverified: false }, { id: 'bw-b', mergedUnverified: true }] };
+    listeners.forEach((cb) => cb());
+    store.model = undefined;
+    listeners.forEach((cb) => cb());
+    assert.deepStrictEqual(calls.slice(1), [['beadweaver.mergedUnverifiedIds', ['bw-b']], ['beadweaver.mergedUnverifiedIds', []]]);
+  });
+});
+
+suite('bindAsking (bw-eazq.2): the webview menus read beadweaver.askingIds', () => {
+  test('sets the key to the deduped asking bead ids now and on every change, and to none with no pending asks', () => {
+    const calls: [string, unknown][] = [];
+    const listeners: (() => void)[] = [];
+    let pending: { beadId: string }[] = [{ beadId: 'bw-a', toolUseId: 't1' } as { beadId: string }, { beadId: 'bw-a', toolUseId: 't2' } as { beadId: string }];
+    const source = { pending: () => pending, onDidChange: (cb: () => void) => void listeners.push(cb) };
+    bindAsking(source, (key, value) => void calls.push([key, value]));
+    assert.deepStrictEqual(calls, [['beadweaver.askingIds', ['bw-a']]]);
+    pending = [];
+    listeners.forEach((cb) => cb());
+    assert.deepStrictEqual(calls.slice(1), [['beadweaver.askingIds', []]]);
   });
 });

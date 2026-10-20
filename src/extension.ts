@@ -59,7 +59,7 @@ import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, 
 import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
 import { answerCityAsk, BridgeDeps, cityAskTargets, gasCityAbandon, gasCityCancel, GasCityAskPoller, gasCityMessage, gasCitySling, routeByBackend } from './dispatch/cityBridge';
 import { BeadPanel } from './views/beadPanel';
-import { bindSessionShown } from './views/beadContext';
+import { bindAsking, bindLabelConflict, bindMergedUnverified, bindSessionShown } from './views/beadContext';
 import { DraftsPanel } from './views/draftsPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { DispatchPanel } from './views/dispatchPanel';
@@ -659,6 +659,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push(store.onDidChange(() => pendingActions.resolveAgainst((id) => store.model?.items.find((i) => i.id === id)?.state)));
   // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.
   bindSessionShown(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
+  // Resolve Label Conflict…/Confirm Merged…/Answer-Deny Session's Ask (webview menus, bw-eazq.2): the same
+  // global-context-key mechanism, for the three conditions orthogonal to `DispatchState`.
+  bindLabelConflict(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
+  bindMergedUnverified(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
+  bindAsking(combinedAsks, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
   // Bring a bead's labels and status in line with its durable facts when an event was missed (docs/design/conventions.md#reconcile-lite).
   // Started after adopt() and the first claudeSessions.refresh(): the first pass is the first sighting, so nothing acts within the grace of activation.
   // The merge queue is built later (it needs the bead backend helpers below); the reconciler reaches it through this.

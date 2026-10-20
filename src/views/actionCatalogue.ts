@@ -67,16 +67,20 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'spotlightEpic', command: 'beadweaver.spotlightEpic', withId: true, surfaces: ['panel'] },
   { kind: 'spotlightState', command: 'beadweaver.spotlightState', withId: true, surfaces: ['panel'] },
 
-  // Sidebar-only today (epic's gap list): the asks, label conflict, merge confirmations and logs get a panel
-  // equivalent in bw-eazq.2. setEpicPriority and focusEpic already have a panel equivalent through a
-  // different mechanism (drag reorder, the epic arrow), not this command -- see PARITY_ALLOW_LIST.
-  { kind: 'answerAsk', command: 'beadweaver.answerAsk', withId: true, surfaces: ['sidebar'], states: ['asking'] },
-  { kind: 'denyAsk', command: 'beadweaver.denyAsk', withId: true, surfaces: ['sidebar'], states: ['asking'] },
-  { kind: 'resolveLabelConflict', command: 'beadweaver.resolveLabelConflict', withId: true, surfaces: ['sidebar'], states: ['label-conflict'] },
-  { kind: 'confirmMergedUnverified', command: 'beadweaver.confirmMergedUnverifiedBead', withId: true, surfaces: ['sidebar'], states: ['merged-unverified'] },
-  { kind: 'confirmAlreadyMerged', command: 'beadweaver.confirmAlreadyMergedBead', withId: true, surfaces: ['sidebar'], states: ['failed', 'blocked', 'yours'] },
-  { kind: 'viewSessionLog', command: 'beadweaver.viewSessionLog', withId: true, surfaces: ['sidebar'], states: ['failed', 'blocked'] },
-  { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar'], states: ['failed', 'blocked'] },
+  // Closed by bw-eazq.2: the panel's own bead-row context menu (webview/context, BEAD_MENU's `1_state` group)
+  // now offers Answer/Deny Session's Ask, Resolve Label Conflict… and Confirm Merged… wherever the bead has a
+  // live pending ask / a label conflict / merged unverified (global context keys `bindAsking`/
+  // `bindLabelConflict`/`bindMergedUnverified`, since those conditions are orthogonal to `beadState`), and
+  // Confirm Already Merged…, View Session Log and View Verify Log wherever the sidebar's 'failed'/'blocked'
+  // and 'yours' viewItem kinds would -- both just today's DispatchState 'failed'/'yours' under a different
+  // tree label.
+  { kind: 'answerAsk', command: 'beadweaver.answerAsk', withId: true, surfaces: ['sidebar', 'panel'], states: ['asking'] },
+  { kind: 'denyAsk', command: 'beadweaver.denyAsk', withId: true, surfaces: ['sidebar', 'panel'], states: ['asking'] },
+  { kind: 'resolveLabelConflict', command: 'beadweaver.resolveLabelConflict', withId: true, surfaces: ['sidebar', 'panel'], states: ['label-conflict'] },
+  { kind: 'confirmMergedUnverified', command: 'beadweaver.confirmMergedUnverifiedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['merged-unverified'] },
+  { kind: 'confirmAlreadyMerged', command: 'beadweaver.confirmAlreadyMergedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked', 'yours'] },
+  { kind: 'viewSessionLog', command: 'beadweaver.viewSessionLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
+  { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
   { kind: 'setEpicPriority', command: 'beadweaver.setEpicPriority', withId: true, surfaces: ['sidebar'] },
   { kind: 'focusEpic', command: 'beadweaver.focusEpic', withId: true, surfaces: ['sidebar'] },
 
@@ -114,13 +118,6 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.peekBead', reason: 'panel-only: shows a card on the Dispatch graph canvas; the sidebar has no graph to peek on' },
   { command: 'beadweaver.spotlightEpic', reason: 'panel-only: dims the Dispatch graph to one epic; the sidebar tree already groups rows by epic' },
   { command: 'beadweaver.spotlightState', reason: 'panel-only: dims the Dispatch graph to one state; the sidebar tree already groups rows by state' },
-  { command: 'beadweaver.answerAsk', reason: 'gap: bw-eazq.2' },
-  { command: 'beadweaver.denyAsk', reason: 'gap: bw-eazq.2' },
-  { command: 'beadweaver.resolveLabelConflict', reason: 'gap: bw-eazq.2' },
-  { command: 'beadweaver.confirmMergedUnverifiedBead', reason: 'gap: bw-eazq.2' },
-  { command: 'beadweaver.confirmAlreadyMergedBead', reason: 'gap: bw-eazq.2' },
-  { command: 'beadweaver.viewSessionLog', reason: 'gap: bw-eazq.2' },
-  { command: 'beadweaver.viewVerifyLog', reason: 'gap: bw-eazq.2' },
   { command: 'beadweaver.setEpicPriority', reason: 'equivalent capability reachable in the panel via drag reorder (bw-reme.6), not this command' },
   { command: 'beadweaver.focusEpic', reason: 'equivalent capability reachable in the panel via the epic arrow / Spotlight epic, not this command' },
   { command: 'beadweaver.holdBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.5); the command palette reaches it on any surface regardless' },

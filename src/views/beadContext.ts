@@ -69,6 +69,54 @@ export function bindSessionShown(store: SessionShownStore, setContext: (key: str
   store.onDidChange(push);
 }
 
+/** What `bindLabelConflict` needs of the store. */
+export interface LabelConflictStore {
+  model: { items: readonly Pick<DispatchItem, 'id' | 'labelConflict'>[] } | undefined;
+  onDidChange(cb: () => void): void;
+}
+
+/**
+ * Resolve Label Conflict… (webview menus, bw-eazq.2): a bead's `labelConflict` is a convention violation
+ * orthogonal to its `state` (the sidebar shows it beside whatever state the bead is otherwise in), so it
+ * cannot be a `beadState`-gated `when` clause the way the state verbs are. Published as a global context key,
+ * same mechanism as `bindSessionShown` (bw-mzcx): `beadweaver.resolveLabelConflict`'s `when` reads it with
+ * `id in beadweaver.labelConflictIds`.
+ */
+export function bindLabelConflict(store: LabelConflictStore, setContext: (key: string, value: unknown) => void): void {
+  const push = (): void => setContext('beadweaver.labelConflictIds', store.model?.items.filter((i) => i.labelConflict !== undefined).map((i) => i.id) ?? []);
+  push();
+  store.onDidChange(push);
+}
+
+/** What `bindMergedUnverified` needs of the store. */
+export interface MergedUnverifiedStore {
+  model: { items: readonly Pick<DispatchItem, 'id' | 'mergedUnverified'>[] } | undefined;
+  onDidChange(cb: () => void): void;
+}
+
+/** Confirm Merged… (webview menus, bw-eazq.2): `mergedUnverified` is independent of `state` for the same
+ * reason `labelConflict` is (see `bindLabelConflict`) -- published the same way, as `beadweaver.mergedUnverifiedIds`. */
+export function bindMergedUnverified(store: MergedUnverifiedStore, setContext: (key: string, value: unknown) => void): void {
+  const push = (): void => setContext('beadweaver.mergedUnverifiedIds', store.model?.items.filter((i) => i.mergedUnverified).map((i) => i.id) ?? []);
+  push();
+  store.onDidChange(push);
+}
+
+/** What `bindAsking` needs: the permission broker's own pending-ask source (`combinedAsks` in extension.ts), not the dispatch store -- a pending ask is not a `DispatchItem` field. */
+export interface AskingSource {
+  pending(): readonly { beadId: string }[];
+  onDidChange(cb: () => void): void;
+}
+
+/** Answer/Deny Session's Ask (webview menus, bw-eazq.2): a live pending ask is tracked by the permission
+ * broker, correlated by bead id, not by `DispatchItem` state -- published the same way as `bindLabelConflict`,
+ * as `beadweaver.askingIds`. */
+export function bindAsking(source: AskingSource, setContext: (key: string, value: unknown) => void): void {
+  const push = (): void => setContext('beadweaver.askingIds', [...new Set(source.pending().map((a) => a.beadId))]);
+  push();
+  source.onDidChange(push);
+}
+
 /** The attribute for server-rendered pages. */
 export function contextAttr(id: string, state: string | undefined, session?: string, epic = false, held = false): string {
   return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, false, false, epic, held)))}"`;
@@ -96,6 +144,12 @@ export interface BeadMenuItem {
   hideWhenHeld?: true;
   /** Shown only while the hold overlay is set (`beadHeld`, bw-eptd.5): Release hold, see `VerbSpec.onlyWhenHeld`. */
   onlyWhenHeld?: true;
+  /** Shown only when the bead has a live pending ask (bw-eazq.2): Answer/Deny Session's Ask, gated by `bindAsking`'s published ids rather than by `states`. */
+  asking?: true;
+  /** Shown only when the bead carries a label conflict (bw-eazq.2): Resolve Label Conflict…, gated by `bindLabelConflict`'s published ids rather than by `states`. */
+  labelConflict?: true;
+  /** Shown only when the bead merged unverified (bw-eazq.2): Confirm Merged…, gated by `bindMergedUnverified`'s published ids rather than by `states`. */
+  mergedUnverified?: true;
 }
 
 export interface VerbSpec {
@@ -214,6 +268,22 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   ...MENU_VERBS.slice(CONNECT_INDEX).map(stateVerb),
   { command: 'beadweaver.approveDraft', group: '1_state', states: ['draft'] },
   { command: 'beadweaver.slingEpic', group: '1_state', epic: true },
+
+  // Sidebar parity (bw-eazq.2): the asks, label conflict, merge confirmations and logs the sidebar's Needs You
+  // tree already offers. Answer/Deny an ask, Resolve Label Conflict… and Confirm Merged… are gated by a live
+  // condition orthogonal to `state` (a pending ask, `labelConflict`, `mergedUnverified`), published as global
+  // context keys (`bindAsking`/`bindLabelConflict`/`bindMergedUnverified`) rather than by `states`; Confirm
+  // Already Merged…, View Session Log and View Verify Log key off the sidebar's 'failed'/'blocked' and
+  // 'yours' viewItem kinds, which are both just today's DispatchState 'failed'/'yours' under a different tree
+  // label (`FAILED_LIKE_KINDS` in needsYouModel.ts), so a plain `states` gate already matches.
+  { command: 'beadweaver.answerAsk', group: '1_state', asking: true },
+  { command: 'beadweaver.denyAsk', group: '1_state', asking: true },
+  { command: 'beadweaver.resolveLabelConflict', group: '1_state', labelConflict: true },
+  { command: 'beadweaver.confirmMergedUnverifiedBead', group: '1_state', mergedUnverified: true },
+  { command: 'beadweaver.confirmAlreadyMergedBead', group: '1_state', states: ['yours', 'failed'] },
+  { command: 'beadweaver.viewSessionLog', group: '1_state', states: ['failed'] },
+  { command: 'beadweaver.viewVerifyLog', group: '1_state', states: ['failed'] },
+
   { command: 'beadweaver.peekBead', group: '2_peek' },
   { command: 'beadweaver.openBead', group: '2_peek' },
   { command: 'beadweaver.spotlightEpic', group: '3_spotlight' },
@@ -232,13 +302,28 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.deleteIssue', group: '6_manage' },
 ];
 
-/** The items offered a bead in `state` (undefined: untracked), with or without a recorded session, terminal, manual claim, epic type or the hold overlay (bw-eptd.5). */
-export function menuFor(state: string | undefined, session = false, terminal = false, manual = false, epic = false, held = false): BeadMenuItem[] {
+/** The items offered a bead in `state` (undefined: untracked), with or without a recorded session, terminal,
+ * manual claim, epic type, the hold overlay (bw-eptd.5), a live pending ask, a label conflict or a
+ * merged-unverified flag. */
+export function menuFor(
+  state: string | undefined,
+  session = false,
+  terminal = false,
+  manual = false,
+  epic = false,
+  held = false,
+  asking = false,
+  labelConflict = false,
+  mergedUnverified = false,
+): BeadMenuItem[] {
   return BEAD_MENU.filter(
     (m) =>
       (m.states === undefined || (state !== undefined && ((m.states as readonly string[]).includes(state) || (terminal && ((m.terminalStates ?? []) as readonly string[]).includes(state))))) &&
       (m.session !== true || session) &&
       (m.epic !== true || epic) &&
+      (m.asking !== true || asking) &&
+      (m.labelConflict !== true || labelConflict) &&
+      (m.mergedUnverified !== true || mergedUnverified) &&
       !(m.hideWhenManual && manual) &&
       !(m.hideWhenHeld && held) &&
       !(m.onlyWhenHeld && !held),

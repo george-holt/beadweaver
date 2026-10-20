@@ -857,6 +857,41 @@
           "command": "beadweaver.deleteIssue",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead'",
           "group": "6_manage@4"
+        },
+        {
+          "command": "beadweaver.answerAsk",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && id in beadweaver.askingIds",
+          "group": "1_state@16"
+        },
+        {
+          "command": "beadweaver.denyAsk",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && id in beadweaver.askingIds",
+          "group": "1_state@17"
+        },
+        {
+          "command": "beadweaver.resolveLabelConflict",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && id in beadweaver.labelConflictIds",
+          "group": "1_state@18"
+        },
+        {
+          "command": "beadweaver.confirmMergedUnverifiedBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && id in beadweaver.mergedUnverifiedIds",
+          "group": "1_state@19"
+        },
+        {
+          "command": "beadweaver.confirmAlreadyMergedBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(yours|failed)$/",
+          "group": "1_state@20"
+        },
+        {
+          "command": "beadweaver.viewSessionLog",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(failed)$/",
+          "group": "1_state@21"
+        },
+        {
+          "command": "beadweaver.viewVerifyLog",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(failed)$/",
+          "group": "1_state@22"
         }
       ],
       "view/item/context": [
