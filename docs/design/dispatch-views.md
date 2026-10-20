@@ -766,15 +766,15 @@ the epic name, id, priority and counts). All geometry is one pure function,
   the title (editor monospace, 12px, a 3×8 bead-coloured marker prefix, ellipsis, trading the title's second
   line for it, `.has-activity .ctitle` clamps to 1); and an age stamp follows the state word -- "· now" (bold,
   `--blue-light`, a color-mix tint of `--blue` toward `--fg`, matching the existing `--meter-accent-text`
-  pattern) for 1.8s after the newest output, then `Ns ago` ticking every second, then `formatDuration`'s
-  minutes/hours once a minute passes, muted until quiet-at-2m turns it bold `--amber`
-  (`--vscode-editorWarning-foreground`). Quiet-at-2m is a card-level early cue only: the Stalled word and the
-  Needs-you entry are unchanged, and amber satisfies the colour rule because it also changes weight and text,
-  same reasoning as the capacity meter's warning tone. A fixed 56px width on the age stamp keeps the header
-  from jittering as its text grows and shrinks. Formatting is a pure `ageStamp(now, lastOutputAt)`
-  (`dispatchGraphModel.ts`); the webview re-renders on a 1s timer while any card has activity, never baking
-  wall-clock time into the model itself. Text swaps in place, no animation -- the same reduced-motion baseline
-  Breathe uses, just without a flag to check.
+  pattern) for under a minute after the newest output, then `formatDuration`'s minutes/hours (bw-ypkh.1: no
+  seconds granularity -- the user manages work by the minute and hour), muted until quiet-at-2m turns it bold
+  `--amber` (`--vscode-editorWarning-foreground`). Quiet-at-2m is a card-level early cue only: the Stalled word
+  and the Needs-you entry are unchanged, and amber satisfies the colour rule because it also changes weight and
+  text, same reasoning as the capacity meter's warning tone. A fixed 56px width on the age stamp keeps the
+  header from jittering as its text grows and shrinks. Formatting is a pure `ageStamp(now, lastOutputAt)`
+  (`dispatchGraphModel.ts`); the webview re-renders on a 60s timer (bw-ypkh.1) while any card has activity,
+  never baking wall-clock time into the model itself. Text swaps in place, no animation -- the same
+  reduced-motion baseline Breathe uses, just without a flag to check.
 - **Card anatomy: the needle, the ticker roll and the age crossfade (bw-appv, design handoff "Working
   card: motion and freshness spec").** Three more ambient motions layer onto the activity line and age
   stamp, all under the same reduced-motion baseline (a static look, never the only carrier of meaning --

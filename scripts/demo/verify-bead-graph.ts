@@ -754,7 +754,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     writeAction(new Date().toISOString());
     await sleep(LONG_SETTLE);
     const activeLight = await captureCard('activity-01-active-light');
-    assert.match((await activeLight.findElement(By.css('.age')).then((e) => e.getText())), /^·\s*(now|\d+s ago)$/, 'fresh output reads "now" or a few seconds ago');
+    assert.match((await activeLight.findElement(By.css('.age')).then((e) => e.getText())), /^·\s*now$/, 'fresh output reads "now" (bw-ypkh.1: minute-granular, no seconds)');
 
     writeAction(new Date(Date.now() - 125_000).toISOString());
     await sleep(LONG_SETTLE);

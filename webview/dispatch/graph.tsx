@@ -92,7 +92,7 @@ function Card({
 }: {
   c: LaneCard;
   at: { x: number; y: number };
-  /** Clock reading for {@link ageStamp} (bw-jzjz.2); the page ticks this once a second while any card has `activity`. */
+  /** Clock reading for {@link ageStamp} (bw-jzjz.2); the page ticks this once a minute (bw-ypkh.1) while any card has `activity`. */
   now: number;
   onSelect: Select;
   /** Double-click opens Peek. */
@@ -332,12 +332,14 @@ function Canvas({
   }
   const hasActivity = [...cards.values()].some((c) => c.activity !== undefined);
   const [now, setNow] = useState(() => Date.now());
-  // The age stamp ticks on a timer (bw-jzjz.2), not on data refresh: only running while a card has activity to date.
+  // The age stamp ticks on a timer (bw-jzjz.2), not on data refresh: only running while a card has activity to
+  // date. Once a minute, not once a second (bw-ypkh.1): the stamp is minute-granular, so a faster tick would
+  // only burn cycles re-rendering text that cannot have changed.
   useEffect(() => {
     if (!hasActivity) {
       return;
     }
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, [hasActivity]);
   const selected = [...cards.values()].find((c) => c.selected)?.id;

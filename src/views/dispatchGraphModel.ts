@@ -388,15 +388,15 @@ export interface AgeStamp {
   style: AgeStampStyle;
 }
 
-/** "· now" holds for this long after the newest output before counting up (bw-jzjz.2). */
-const AGE_NOW_MS = 1800;
+/** "· now" holds for this long after the newest output before counting up in whole minutes (bw-jzjz.2, bw-ypkh.1: the user manages work by the minute and hour, no seconds granularity). */
+const AGE_NOW_MS = 60_000;
 /** The quiet-at-2m early cue (bw-jzjz.2, docs/design/dispatch-views.md "card anatomy"): a card-level cue only -- the Stalled word and Needs-you entry are unchanged. */
 const AGE_QUIET_MS = 120_000;
 
 /**
- * The state word's age stamp (bw-jzjz.2): "now" for {@link AGE_NOW_MS} after `lastOutputAt`, then seconds
- * under a minute, then {@link formatDuration}'s minutes/hours, each suffixed "ago". Pure on the two clock
- * readings -- the webview re-renders on a timer to keep it ticking, this never reads the clock itself.
+ * The state word's age stamp (bw-jzjz.2, bw-ypkh.1): "now" for {@link AGE_NOW_MS} after `lastOutputAt`, then
+ * {@link formatDuration}'s minutes/hours, suffixed "ago". Pure on the two clock readings -- the webview
+ * re-renders on a timer to keep it ticking, this never reads the clock itself.
  */
 export function ageStamp(now: number, lastOutputAt: number): AgeStamp {
   const elapsed = Math.max(0, now - lastOutputAt);
@@ -404,7 +404,7 @@ export function ageStamp(now: number, lastOutputAt: number): AgeStamp {
     return { text: 'now', style: 'now' };
   }
   const style: AgeStampStyle = elapsed >= AGE_QUIET_MS ? 'quiet' : 'recent';
-  return { text: elapsed < 60_000 ? `${Math.floor(elapsed / 1000)}s ago` : `${formatDuration(elapsed)} ago`, style };
+  return { text: `${formatDuration(elapsed)} ago`, style };
 }
 
 /** `label`, sentence-cased, plus ` <ac>.<behavior>` when the phase event carried both (bw-ajwn.6, docs/design/progress.md's numbering). */

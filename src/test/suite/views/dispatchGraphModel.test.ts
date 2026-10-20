@@ -224,21 +224,17 @@ suite('cardLook: activity glyph, line and quiet flag (bw-jzjz.2)', () => {
   });
 });
 
-// bw-jzjz.2: now, then seconds, then formatDuration's minutes/hours, each suffixed "ago", at their boundaries.
-suite('ageStamp: the state word\'s age stamp (bw-jzjz.2)', () => {
-  test('"now" holds for 1.8s after the newest output', () => {
+// bw-jzjz.2, bw-ypkh.1: "now" under a minute, then formatDuration's minutes/hours, suffixed "ago", at their
+// boundaries -- no seconds granularity (the user manages work by the minute and hour, 2026-10-19).
+suite('ageStamp: the state word\'s age stamp (bw-jzjz.2, bw-ypkh.1)', () => {
+  test('"now" holds for under a minute after the newest output (AC1: 59s reads "now")', () => {
     assert.deepStrictEqual(ageStamp(1_000, 1_000), { text: 'now', style: 'now' });
-    assert.deepStrictEqual(ageStamp(1_000 + 1_799, 1_000), { text: 'now', style: 'now' });
+    assert.deepStrictEqual(ageStamp(1_000 + 59_000, 1_000), { text: 'now', style: 'now' });
   });
 
-  test('under a minute: whole seconds', () => {
-    assert.deepStrictEqual(ageStamp(1_000 + 4_200, 1_000), { text: '4s ago', style: 'recent' });
-    assert.deepStrictEqual(ageStamp(1_000 + 45_300, 1_000), { text: '45s ago', style: 'recent' });
-  });
-
-  test('a minute and over: formatDuration\'s minutes/hours, suffixed "ago"', () => {
-    assert.deepStrictEqual(ageStamp(1_000 + 3 * 60_000 + 5_000, 1_000), { text: '3m ago', style: 'quiet' });
-    assert.deepStrictEqual(ageStamp(1_000 + 65 * 60_000 + 10_000, 1_000), { text: '1h 5m ago', style: 'quiet' });
+  test('a minute and over: formatDuration\'s minutes/hours, suffixed "ago" (AC1: 61s reads "1m", 3h20m reads "3h 20m")', () => {
+    assert.deepStrictEqual(ageStamp(1_000 + 61_000, 1_000), { text: '1m ago', style: 'recent' });
+    assert.deepStrictEqual(ageStamp(1_000 + 3 * 3_600_000 + 20 * 60_000, 1_000), { text: '3h 20m ago', style: 'quiet' });
   });
 
   test('quiet (bold amber) starts exactly at 2m without output; recent (muted) just under it', () => {
@@ -248,6 +244,18 @@ suite('ageStamp: the state word\'s age stamp (bw-jzjz.2)', () => {
 
   test('a clock reading before lastOutputAt (skew) clamps to "now" rather than going negative', () => {
     assert.deepStrictEqual(ageStamp(1_000, 2_000), { text: 'now', style: 'now' });
+  });
+});
+
+// bw-ypkh.1 AC3: the age stamp's clock ticks once a minute, not once a second.
+suite('the Dispatch graph page: the age clock (ageClock, bw-ypkh.1 AC3)', () => {
+  const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+  const GRAPH_TSX = path.join(ROOT, 'webview', 'dispatch', 'graph.tsx');
+
+  test('ageClock: setInterval ticks setNow every 60000ms, not 1000ms', () => {
+    const tsx = fs.readFileSync(GRAPH_TSX, 'utf8');
+    assert.match(tsx, /window\.setInterval\(\(\) => setNow\(Date\.now\(\)\), 60_000\)/);
+    assert.doesNotMatch(tsx, /window\.setInterval\(\(\) => setNow\(Date\.now\(\)\), 1000\)/);
   });
 });
 
