@@ -73,7 +73,7 @@
 }
 
 .matrix-grid .row-head .codicon {
-  font-size: 12px;
+  font-size: var(--fs-meta);
   margin-right: 3px;
 }
 

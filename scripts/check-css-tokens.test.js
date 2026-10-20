@@ -1,0 +1,129 @@
+'use strict';
+// Run: node --test scripts/check-css-tokens.test.js
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { ALLOWLIST, scanFile } = require('./check-css-tokens.js');
+
+const SCRIPT = path.resolve(__dirname, 'check-css-tokens.js');
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+function makeCssDir(files) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-csstokens-'));
+  for (const [rel, content] of Object.entries(files)) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  }
+  return dir;
+}
+
+function run(dir) {
+  try {
+    const stdout = execFileSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8' });
+    return { status: 0, stdout };
+  } catch (e) {
+    return { status: e.status, stdout: e.stdout };
+  }
+}
+
+test('a literal gap outside :root fails, naming the file, line and value', () => {
+  const dir = makeCssDir({ 'page.css': '.row {\n  gap: 9999px;\n}\n' });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 1);
+    assert.match(stdout, /page\.css:2: gap: 9999px/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the same literal inside :root is a token definition, not a violation', () => {
+  const dir = makeCssDir({ 'page.css': ':root {\n  --r-card: 9999px;\n}\n\n.row {\n  border-radius: var(--r-card);\n}\n' });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 0, stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a var() reference passes, however the token resolves', () => {
+  const dir = makeCssDir({ 'page.css': '.row {\n  font-size: var(--fs-meta);\n}\n' });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 0, stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an allow-listed literal passes (its exact value, not merely its property)', () => {
+  const dir = makeCssDir({ 'page.css': '.row {\n  gap: 2px;\n}\n' });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 0, stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a property this lint does not check (e.g. padding) is never flagged', () => {
+  const dir = makeCssDir({ 'page.css': '.row {\n  padding: 9999px;\n}\n' });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 0, stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('row-gap/column-gap are not mistaken for gap (property-name boundary)', () => {
+  const dir = makeCssDir({ 'page.css': '.row {\n  row-gap: 9999px;\n  column-gap: 9999px;\n}\n' });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 0, stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a literal inside a comment is never flagged', () => {
+  const dir = makeCssDir({ 'page.css': '/* gap: 9999px; */\n.row {\n  gap: 2px;\n}\n' });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 0, stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('every allow-list entry carries a non-empty reason', () => {
+  assert.ok(ALLOWLIST.length > 0, 'the allow-list should not be empty');
+  for (const entry of ALLOWLIST) {
+    assert.ok(typeof entry.reason === 'string' && entry.reason.trim().length > 0, `${entry.property}: ${entry.value} has no reason`);
+  }
+});
+
+test('the allow-list has no duplicate (property, value) pairs', () => {
+  const seen = new Set();
+  for (const entry of ALLOWLIST) {
+    const key = `${entry.property}\u0000${entry.value}`;
+    assert.ok(!seen.has(key), `duplicate allow-list entry for ${entry.property}: ${entry.value}`);
+    seen.add(key);
+  }
+});
+
+test('scanFile finds nothing in a file with no checked property at all', () => {
+  const violations = scanFile('page.css', '.row {\n  color: red;\n}\n');
+  assert.deepStrictEqual(violations, []);
+});
+
+test('the real webview CSS is clean (bw-ypkh.4 cleaned up the drift the lint found)', () => {
+  const { status, stdout } = run(path.join(REPO_ROOT, 'webview'));
+  assert.strictEqual(status, 0, stdout);
+});

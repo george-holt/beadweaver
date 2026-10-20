@@ -111,7 +111,7 @@ body {
 }
 
 .state-bar .seg .codicon {
-  font-size: 13px;
+  font-size: var(--fs-body);
 }
 
 .state-bar:not(.labelled) .seg b,

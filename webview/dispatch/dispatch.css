@@ -103,14 +103,14 @@ html:has(.dispatch) body {
 .lockup {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap-card);
   padding-top: 8px;
 }
 
 .lockup .wordmark {
   font-family: 'IBM Plex Sans', var(--vscode-font-family);
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--fs-title);
 }
 
 .page-scroll {
@@ -161,7 +161,7 @@ ul {
   display: flex;
   height: 14px;
   gap: 2px;
-  border-radius: 3px;
+  border-radius: var(--r-button);
   overflow: hidden;
   background: var(--line);
 }
@@ -367,14 +367,14 @@ ul {
 .epic,
 .row {
   display: flex;
-  gap: 8px;
+  gap: var(--gap-card);
   align-items: center;
   width: 100%;
   margin-bottom: 4px;
   padding: 9px 8px;
   border: 1px solid var(--line);
   border-left-width: 4px;
-  border-radius: 4px;
+  border-radius: var(--r-menu-item);
   background: transparent;
 }
 
@@ -393,7 +393,7 @@ ul {
   width: 100%;
   padding: 4px 8px;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--r-menu-item);
   background: transparent;
   color: var(--muted);
 }
@@ -433,7 +433,7 @@ ul {
   padding: 4px 4px 4px 0;
   border: 1px solid var(--line);
   border-left-width: 4px;
-  border-radius: 4px;
+  border-radius: var(--r-menu-item);
   background: transparent;
 }
 
@@ -477,7 +477,7 @@ ul {
   min-width: 22px;
   padding: 0;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--r-button);
   background: transparent;
   cursor: grab;
 }
@@ -562,7 +562,7 @@ ul {
 .chip {
   padding: 1px 8px;
   border: 1px solid currentColor;
-  border-radius: 10px;
+  border-radius: var(--r-popover);
   font-size: 0.85em;
   white-space: nowrap;
 }
@@ -713,7 +713,7 @@ ul {
 .gate {
   padding: 2px 6px;
   border: 1px solid currentColor;
-  border-radius: 4px;
+  border-radius: var(--r-menu-item);
   font-size: 0.85em;
 }
 
@@ -807,7 +807,7 @@ ul {
 
 .filter {
   border-color: var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-popover);
 }
 
 .filter[aria-pressed='true'] {
@@ -852,7 +852,7 @@ ul {
 
 .card-head {
   display: flex;
-  gap: 8px;
+  gap: var(--gap-card);
 }
 
 .capstone {
@@ -901,7 +901,7 @@ ul {
 .views button {
   padding: 2px 12px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: var(--r-button);
   background: none;
 }
 
@@ -916,7 +916,7 @@ ul {
 .critical-toggle {
   padding: 2px 10px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--r-popover);
   color: var(--button-secondary-fg);
   background: var(--button-secondary);
 }
@@ -1006,7 +1006,7 @@ main.graph {
   min-height: 320px;
   overflow: hidden;
   border: 1px solid var(--bd);
-  border-radius: 10px;
+  border-radius: var(--r-popover);
   background: var(--canvas);
 }
 
@@ -1305,7 +1305,7 @@ main.graph {
   min-width: 0;
   overflow: hidden;
   font-family: var(--vscode-editor-font-family), monospace;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   line-height: 14px;
   color: var(--mut);
   white-space: nowrap;
@@ -1615,7 +1615,7 @@ main.graph {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--gap-card);
   padding: 14px 0;
   border-bottom: 1px solid var(--bd);
 }
@@ -1708,7 +1708,7 @@ main.graph {
 }
 
 .counts .codicon {
-  font-size: 12px;
+  font-size: var(--fs-meta);
 }
 
 /* Words for screen readers beside an icon and number (the epic row counts, the planner's caption). Here, not in
@@ -1788,7 +1788,7 @@ main.graph {
   position: relative;
   display: block;
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--r-button);
   background: var(--surface);
   overflow: visible;
 }
@@ -1798,7 +1798,7 @@ main.graph {
   left: 0;
   top: 0;
   bottom: 0;
-  border-radius: 3px;
+  border-radius: var(--r-button);
   background: var(--meter-accent);
 }
 
@@ -1932,5 +1932,5 @@ main.graph {
 }
 
 .state-bar.mini .seg .codicon {
-  font-size: 12px;
+  font-size: var(--fs-meta);
 }

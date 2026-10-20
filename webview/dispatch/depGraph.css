@@ -102,7 +102,7 @@
 }
 
 .dep-box-title .flag .codicon {
-  font-size: 13px;
+  font-size: var(--fs-body);
 }
 
 .dep-box .state-bar.mini {
@@ -111,7 +111,7 @@
 
 .dep-box-meta {
   display: flex;
-  gap: 8px;
+  gap: var(--gap-card);
   overflow: hidden;
   font-size: var(--fs-meta);
   white-space: nowrap;
@@ -124,7 +124,7 @@
 }
 
 .dep-box-meta .codicon {
-  font-size: 12px;
+  font-size: var(--fs-meta);
 }
 
 .dep-level-head {
@@ -213,7 +213,7 @@
 
 .dep-bead .codicon {
   flex: none;
-  font-size: 12px;
+  font-size: var(--fs-meta);
 }
 
 .dep-bead .bid {
