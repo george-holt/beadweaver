@@ -697,7 +697,7 @@ ul {
 
 .peek-cols {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
   margin: 8px 0;
 }
@@ -893,6 +893,14 @@ ul {
 
 .card .bar {
   height: 8px;
+}
+
+.bar-empty {
+  margin: 0;
+  height: 8px;
+  line-height: 8px;
+  font-size: var(--fs-meta);
+  color: var(--muted);
 }
 
 .b-done {

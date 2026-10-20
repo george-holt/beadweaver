@@ -633,11 +633,15 @@ export function EpicMap({ cards, filter, onFilter, onOpen }: { cards: EpicCard[]
                   </span>
                 </span>
                 {c.capstone && <span class="capstone">{c.capstone}</span>}
-                <span class="bar" role="img" aria-label={segments.map((s) => `${s.n} ${s.label}`).join(', ')}>
-                  {segments.filter((s) => s.n > 0).map((s) => (
-                    <span key={s.cls} class={`seg ${s.cls}`} style={{ flexGrow: s.n }} title={`${s.n} ${s.label}`} />
-                  ))}
-                </span>
+                {segments.every((s) => s.n === 0) ? (
+                  <p class="bar-empty">No open beads</p>
+                ) : (
+                  <span class="bar" role="img" aria-label={segments.map((s) => `${s.n} ${s.label}`).join(', ')}>
+                    {segments.filter((s) => s.n > 0).map((s) => (
+                      <span key={s.cls} class={`seg ${s.cls}`} style={{ flexGrow: s.n }} title={`${s.n} ${s.label}`} />
+                    ))}
+                  </span>
+                )}
                 <span class="counts">
                   {c.bar.inSession > 0 ? `● ${c.bar.inSession} in session · ` : ''}
                   {c.bar.held > 0 ? `◌ ${c.bar.held} held · ` : ''}
