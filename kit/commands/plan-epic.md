@@ -84,6 +84,13 @@ the keyboard and cannot click, so a criterion like "in a real window ..." or
 on a criterion that starts with `[review]` (a prefix, after the number). If a
 criterion cannot name its check, rewrite it until it can, or mark it `[review]`.
 
+**Write a suite-level criterion as "no new failures compared with main"**
+(e.g. "`npm test` shows no new failures compared with main"), never as
+"`npm test` exits 0". A test already red on `main` is not the bead's to fix: the
+merge queue's main baseline (`src/dispatch/mainBaseline.ts`, bw-eptd.9) parks a
+bead whose only failures are `main`'s own, so an "exit 0" criterion just blocks
+finished work on someone else's failure (bw-jbnb.6).
+
 **`[review]` means a human JUDGES the result, not that a human drives the run.**
 A `[review]` criterion is one only a human can judge (watch a recording, approve
 a result). It may sit on **any bead whose session can produce the evidence by a

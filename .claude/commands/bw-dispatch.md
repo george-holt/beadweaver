@@ -33,6 +33,17 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   (compile, then the extension-host suite in a downloaded VS Code), `npm run demo:capture` and
   `npm run demo:verify-graph` (extest drives a real VS Code instance). A dispatched session
   ran `npm test` on 2026-10-08 (1045 passing). Run them rather than reporting them unverifiable.
+- **A failure that also fails on main is not yours to block on.** If a suite-wide criterion
+  (`npm test` exit 0, "no new failures") fails only on tests that are already red on `main`,
+  show that by running the same command on `main`'s commit (a temporary worktree of `main` in
+  your scratchpad, e.g. `git worktree add --detach <scratchpad>/main main` -- that asks -- then
+  `npm --prefix <scratchpad>/main test` or `node --test <scratchpad>/main/<file>`, and
+  `git worktree remove` it afterwards). A failing test that also fails on main goes in
+  `ac_evidence` as evidence (both runs: command, exit code, the failing test names) with
+  `met: true`, and is not a reason to hand off `blocked`: the merge queue's main baseline
+  (`src/dispatch/mainBaseline.ts`, bw-eptd.9) re-checks it and parks the bead if needed, so a
+  finished bead still hands off `done`. A failure that does **not** also fail on main is this
+  bead's own and blocks as before.
 - **Decisions.** Never write a decision-log entry. The criteria are in `.claude/kit/DECISIONS.md`;
   if this bead meets a candidate decision, hand off `needs-input` with a `decision` whose `ask`
   states the candidate decision and whose options are accepting it versus the alternative(s).

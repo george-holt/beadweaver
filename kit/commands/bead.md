@@ -138,7 +138,12 @@ behavior 2. `rebase` and `handoff` can recur.
    Recommended: lower AC2 to <2,500px — ships a working improvement without a readability
    regression elsewhere."
 5. If the bead has no acceptance criteria, write them down and confirm them
-   with the user before implementing.
+   with the user before implementing. Write a suite-level criterion as "no new
+   failures compared with main" (e.g. "`npm test` shows no new failures
+   compared with main"), not "`npm test` exits 0": a test already red on `main`
+   is not this bead's to fix, and the merge queue's main baseline
+   (`src/dispatch/mainBaseline.ts`) parks a bead whose only failures are
+   `main`'s own.
 6. Dispatching a subagent and waiting for its result, or replying to report
    progress, is not a release condition. If the Stop hook blocks a stop while
    the bead is still open, that is expected — reply to the user and the
