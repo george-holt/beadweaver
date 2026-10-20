@@ -151,6 +151,16 @@ ul {
   padding: 8px 0;
 }
 
+/* The error boundary's fallback (bw-eekz): shown instead of a half-drawn page. */
+.page-error {
+  padding: 16px;
+}
+
+.page-error pre {
+  white-space: pre-wrap;
+  color: var(--vscode-errorForeground);
+}
+
 .meta {
   font-size: 0.9em;
 }

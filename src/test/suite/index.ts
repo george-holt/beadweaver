@@ -1,6 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import Mocha from 'mocha';
+import * as vscode from 'vscode';
+import { webviewErrors } from '../../views/webviewErrors';
+import { assertNoWebviewErrors, WebviewErrorSource } from './webviewErrorGuard';
 import { TimingReporter } from './reporter';
 import { installProcessGuard } from './processGuard';
 
@@ -36,6 +39,14 @@ export async function run(): Promise<void> {
     timeout: DEFAULT_TEST_TIMEOUT_MS,
     reporter: TimingReporter,
     reporterOptions: { startedAt: Date.now(), outFile: path.resolve(__dirname, '../../../test-results/timings.json') },
+    // bw-eekz: a test that leaves a Dispatch webviewError behind fails, whether the page ran from these test
+    // modules (out/) or from the activated extension's own bundle (dist/), which keeps its own count.
+    rootHooks: {
+      afterEach() {
+        const ext = vscode.extensions.getExtension<{ webviewErrors?: WebviewErrorSource }>('george-holt.beadweaver');
+        assertNoWebviewErrors([webviewErrors, ext?.isActive ? ext.exports?.webviewErrors : undefined]);
+      },
+    },
   });
   if (process.env.BW_TEST_GREP) {
     mocha.grep(process.env.BW_TEST_GREP); // a targeted run: BW_TEST_GREP='takeOverBead|Attach' npm test

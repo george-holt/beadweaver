@@ -63,6 +63,7 @@ import { bindAsking, bindLabelConflict, bindMergedUnverified, bindSessionShown }
 import { DraftsPanel } from './views/draftsPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { DispatchPanel } from './views/dispatchPanel';
+import { webviewErrors } from './views/webviewErrors';
 import { PlannerPanel } from './views/plannerPanel';
 import { PlanningPanel } from './views/planningPanel';
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
@@ -166,6 +167,8 @@ export interface BeadweaverApi {
   openDispatch(): DispatchPanel;
   openPlanning(): PlanningPanel;
   openPlanner(): PlannerPanel;
+  /** bw-eekz: every Dispatch webviewError this extension recorded; the test suite and the demos assert none. */
+  webviewErrors: typeof webviewErrors;
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
@@ -1143,6 +1146,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       resetEpicOrder: () => actions.resetEpicOrder(),
       slingProgress,
       lastLookAt: nowLastLookAt,
+      output,
     });
   const openPlanner = () =>
     PlannerPanel.show({
@@ -1324,6 +1328,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           reorderEpic: (id, order) => actions.reorderEpic(id, order),
           resetEpicOrder: () => actions.resetEpicOrder(),
           lastLookAt: nowLastLookAt,
+          output,
         },
         { graph: true },
       ),
@@ -1384,7 +1389,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { snapshot: source, openIssuesList, openBead, openDrafts, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store };
+  return { snapshot: source, openIssuesList, openBead, openDrafts, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store, webviewErrors };
 }
 
 export function deactivate(): void {}

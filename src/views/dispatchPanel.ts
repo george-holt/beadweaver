@@ -8,6 +8,8 @@ import { messageFor } from './backendMessages';
 import { buildNowView } from './nowModel';
 import { flattenCauses } from './rootCause';
 import { panelCommandFor } from './actionCatalogue';
+import type { Centre } from './centreView';
+import { formatWebviewError, parseWebviewError, webviewErrors } from './webviewErrors';
 
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
 
@@ -32,6 +34,10 @@ export interface DispatchPanelDeps {
    * ever recorded (the panel's first-ever open).
    */
   lastLookAt: { get(): number | undefined; set(ms: number): void };
+  /** bw-eekz: where the page's own errors (`webviewError`) are written -- the Beadweaver output channel. */
+  output?: { error(line: string): void; show(): void };
+  /** The once-per-panel-session warning that points to Output; `vscode.window.showWarningMessage` unless a test replaces it. */
+  warn?: (message: string, ...items: string[]) => Thenable<string | undefined>;
 }
 
 /** The Dispatch cockpit in an editor tab. One per window; showing again focuses it. */
@@ -48,6 +54,9 @@ export class DispatchPanel {
   /** Read once at construction (bw-vkgh.2): fixed for this panel instance's whole lifetime, so a
    * bead landed before this open stays marked new throughout it, however many times it re-posts. */
   private readonly lastLookAt: number | undefined;
+  /** How many `webviewError`s this panel's page reported (bw-eekz). */
+  webviewErrorCount = 0;
+  private readonly root: vscode.Uri;
 
   /** `graph`: switch the page to the bead graph once it is ready (the Planning panel's "open Dispatch on the graph"). */
   static show(deps: DispatchPanelDeps, opts?: { graph?: boolean }): DispatchPanel {
@@ -79,6 +88,11 @@ export class DispatchPanel {
     this.nudge({ type: 'reveal', id });
   }
 
+  /** Switch the page's centre view (and to the Dispatch tab); `showGraph` is the graph's own older case. */
+  showCentre(centre: Centre): void {
+    this.nudge({ type: 'showCentre', centre });
+  }
+
   private nudge(message: HostMessage): void {
     if (this.ready) {
       this.send(message);
@@ -89,7 +103,7 @@ export class DispatchPanel {
 
   private constructor(private readonly deps: DispatchPanelDeps) {
     this.lastLookAt = deps.lastLookAt.get();
-    const root = vscode.Uri.joinPath(deps.extensionUri, 'dist', 'webview');
+    const root = (this.root = vscode.Uri.joinPath(deps.extensionUri, 'dist', 'webview'));
     this.panel = vscode.window.createWebviewPanel(DISPATCH_VIEW_TYPE, 'Beadweaver Dispatch', vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
@@ -161,6 +175,16 @@ export class DispatchPanel {
       }
       return;
     }
+    if (m.type === 'webviewError') {
+      this.webviewError(m);
+      return;
+    }
+    if (m.type === 'reloadView') {
+      // The error fallback's Reload view: a fresh page, which says ready and is sent the model again.
+      this.ready = false;
+      this.panel.webview.html = this.html(this.root);
+      return;
+    }
     const view = this.posted?.type === 'model' ? this.posted.view : undefined;
     if (m.type === 'focusEpic') {
       // No id means every epic; an id must be an epic of the model last posted.
@@ -211,6 +235,25 @@ export class DispatchPanel {
       await this.act(view, m.id, m.kind);
     } else if (m.type === 'traceVerb') {
       await this.traceVerb(view, m.id);
+    }
+  }
+
+  /** bw-eekz: the page's own error, to the output channel and the count; the first in this panel session also warns. */
+  private webviewError(message: unknown): void {
+    const error = parseWebviewError(message);
+    if (!error) {
+      return;
+    }
+    this.webviewErrorCount++;
+    webviewErrors.record('Dispatch', error);
+    this.deps.output?.error(formatWebviewError('Dispatch', error));
+    if (this.webviewErrorCount === 1) {
+      const warn = this.deps.warn ?? ((text: string, ...items: string[]) => vscode.window.showWarningMessage(text, ...items));
+      void Promise.resolve(warn('The Dispatch view hit an error. Details are in Output › Beadweaver.', 'Show Output')).then((choice) => {
+        if (choice === 'Show Output') {
+          this.deps.output?.show();
+        }
+      });
     }
   }
 

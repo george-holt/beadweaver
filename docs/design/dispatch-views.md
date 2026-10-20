@@ -1101,6 +1101,28 @@ than through a page. A user-point-of-view walkthrough with screenshots of sling'
 instant "Slinging…" → "Waiting for your confirmation" phase text → In session) is at
 `docs/demos/bw-xuhh/walkthrough.md`; the Active Beads tree's own Merge is at `docs/demos/bw-tjvp/`.
 
+### Page errors are reported, not silent (bw-eekz) *(built)*
+
+The Dispatch page posts every error it hits to the host as `{type: 'webviewError', message, stack, view, centre,
+source}` (`src/views/webviewErrors.ts`, imported by `webview/dispatch/index.tsx`):
+
+- **render**: an error boundary around `<App/>` (`webview/dispatch/errorBoundary.tsx`) catches a render error and
+  shows a "Something went wrong - Reload view" fallback with the message, instead of a half-drawn page. Reload view
+  posts `reloadView`; the host re-sets the page's html and re-sends the model once it says `ready`.
+- **error** / **rejection**: window `error` and `unhandledrejection` listeners (an error in a message handler or an
+  event handler never reaches a boundary). Chromium's benign "ResizeObserver loop completed…" notice is skipped.
+- **duplicate**: a MutationObserver on `#root` reports "page duplicated (N copies)" when it holds more than one
+  `.dispatch`, once per new count.
+
+The host (`DispatchPanel`) writes each to the Beadweaver output channel, shows one warning per panel session
+pointing to Output, and counts them (`webviewErrors`, also on the extension API). The extension-host suite's root
+`afterEach` (`src/test/suite/index.ts`) fails any test that leaves one recorded; `dispatchPage.test.ts` runs the
+real built page in a real webview, switching every centre view while the store changes.
+
+**Why:** on 2026-10-18 the Dispatch tab held the whole page 5-6 times, each copy an older ledger snapshot, and the
+error behind it reached only a devtools console nobody had open, so the repro was lost without a stack. The root
+cause is still unknown; this makes the next occurrence leave a stack in Output and fail a test.
+
 ## 6. Concerns
 
 - **C1 — Built footprint enforcement must come out first.** Today the launcher refuses any bead

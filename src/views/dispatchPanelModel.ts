@@ -20,6 +20,7 @@ import { MinimapView, buildMinimapView } from './minimapModel';
 // reference entirely, so only the host side (`dispatchPanel.ts`, which builds the real `NowView` and
 // passes it in) ever actually loads that module.
 import type { NowView } from './nowModel';
+import type { Centre } from './centreView';
 import { TraceView, buildTraceView } from './rootCause';
 
 /**
@@ -393,6 +394,7 @@ export type HostMessage =
   | { type: 'model'; view: DispatchView }
   | { type: 'message'; text: string }
   | { type: 'showGraph' }
+  | { type: 'showCentre'; centre: Centre }
   | { type: 'peek'; id: string }
   | ({ type: 'spotlight' } & SpotlightRequest)
   | { type: 'reveal'; id: string }

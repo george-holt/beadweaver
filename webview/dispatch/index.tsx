@@ -29,14 +29,21 @@ import {
   resolvePending,
   setPhase,
 } from '../../src/views/pendingSling';
+import { checkCopies, type ErrorWhere, installErrorReporting, type WebviewErrorMessage } from '../../src/views/webviewErrors';
+import { ErrorBoundary } from './errorBoundary';
 import './dispatch.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getState(): unknown; setState(state: unknown): void };
 
 const vscode = acquireVsCodeApi();
 installZoom(vscode, window, document);
+// bw-eekz: every error on this page reaches the host's output channel, tagged with where the page was.
+// App keeps `where` current on each render; the reporters only read it.
+const where: ErrorWhere = {};
+const reportError = (m: WebviewErrorMessage) => vscode.postMessage(m);
+installErrorReporting(reportError, window, () => where);
 
-/** `showGraph`, `peek` and `spotlight` are handled as nudges, never stored as the page's message. */
+/** `showGraph`, `showCentre`, `peek` and `spotlight` are handled as nudges, never stored as the page's message. */
 type RenderMessage = Extract<HostMessage, { type: 'model' | 'message' }>;
 
 function App() {
@@ -68,6 +75,8 @@ function App() {
   };
   // The Now tab (bw-vkgh.2) is the panel's default; Dispatch and Epic map are each one click away.
   const [tab, setTab] = useState<'now' | 'dispatch' | 'map'>('now');
+  where.view = tab;
+  where.centre = centre;
   // The Focus mini-map's own Map/List toggle (bw-uczr.9), saved beside the centre choice.
   const [minimapMode, setMinimapMode] = useState<MinimapMode>(() => restoreMinimapMode((vscode.getState() as { minimapMode?: unknown } | undefined)?.minimapMode));
   const chooseMinimapMode = (next: MinimapMode) => {
@@ -121,6 +130,11 @@ function App() {
       const m = e.data;
       // One-shot nudges, not part of the model: the Planning panel's "open Dispatch on the graph", and the
       // context menu's Peek and Spotlight (bw-vczt.7), and Show Bead… (bw-twjg), which all act on the graph.
+      if (m.type === 'showCentre') {
+        choose(m.centre);
+        setTab('dispatch');
+        return;
+      }
       if (m.type === 'showGraph' || m.type === 'peek' || m.type === 'spotlight' || m.type === 'reveal') {
         choose('graph');
         setTab('dispatch');
@@ -369,4 +383,13 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById('root')!);
+const root = document.getElementById('root')!;
+render(
+  <ErrorBoundary post={reportError} where={() => where} onReload={() => vscode.postMessage({ type: 'reloadView' })}>
+    <App />
+  </ErrorBoundary>,
+  root,
+);
+// The duplication check (bw-eekz): after every change to the page, #root holds at most one `.dispatch`.
+let copies = checkCopies(root, 0, reportError, where);
+new MutationObserver(() => (copies = checkCopies(root, copies, reportError, where))).observe(root, { childList: true, subtree: true });
