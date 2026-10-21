@@ -65,12 +65,13 @@ for (const { f, ents } of fileData) {
     }
     if (e.type !== 'assistant' || !e.message || !e.message.usage || e.message.model === '<synthetic>') continue;
     const ts = Date.parse(e.timestamp); if (!(ts >= SINCE)) continue;
+    const bm = /^bead\/(.+)$/.exec(e.gitBranch || '') || /[\\/]worktrees[\\/](bw-[a-z0-9.]+)/i.exec(e.cwd || '');
     const id = e.message.id;
     if (byId.has(id)) { const m = byId.get(id); for (const b of e.message.content || []) if (b.type === 'tool_use') m.tools.push(b); continue; }
     if (id && seenId.has(id)) continue;
     if (id) seenId.add(id);
     const u = e.message.usage;
-    const m = { id, ts, side: !!e.isSidechain, out: u.output_tokens || 0, unc: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), cr: u.cache_read_input_tokens || 0, tools: (e.message.content || []).filter((b) => b.type === 'tool_use') };
+    const m = { id, ts, bead: bm ? bm[1] : null, side: !!e.isSidechain, out: u.output_tokens || 0, unc: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), cr: u.cache_read_input_tokens || 0, tools: (e.message.content || []).filter((b) => b.type === 'tool_use') };
     byId.set(id, m); msgs.push(m);
     totals.output += m.out; totals.uncached += m.unc; totals.cacheRead += m.cr; totals.turns++; days.push(ts); allTurns.push(m);
   }
@@ -113,7 +114,7 @@ for (const S of sessions) {
         if (cmdsOf(msgs[k], k).some((c) => c.tier === tier)) { next = edit ? 'fix' : 'retry'; break; }
       }
     }
-    eps.push({ tier, outc, turns: sl.length, out: sl.reduce((a, m) => a + m.out, 0), unc: sl.reduce((a, m) => a + m.unc, 0), cr: sl.reduce((a, m) => a + m.cr, 0), inRetry, next });
+    eps.push({ tier, outc, turns: sl.length, out: sl.reduce((a, m) => a + m.out, 0), unc: sl.reduce((a, m) => a + m.unc, 0), cr: sl.reduce((a, m) => a + m.cr, 0), inRetry, next, S, i, j, cmds: all });
     i = j + 1;
   }
 }
@@ -134,3 +135,80 @@ const s = (k) => eps.reduce((a, e) => a + e[k], 0);
 console.log(`\nTEST SHARE: out ${(100 * s('out') / totals.output).toFixed(1)}% unc ${(100 * s('unc') / totals.uncached).toFixed(1)}% cr ${(100 * s('cr') / totals.cacheRead).toFixed(1)}% turns ${(100 * s('turns') / totals.turns).toFixed(1)}%`);
 console.log('\nfail follow-up per tier: tier fails inEpisodeRetry nextRun=retry fix none');
 for (const tier of ['unit', 'integration', 'e2e', 'kit', 'script', 'linux']) { const F = eps.filter((e) => e.tier === tier && e.outc === 'fail'); if (F.length) console.log(tier, F.length, F.filter((e) => e.inRetry).length, F.filter((e) => e.next === 'retry').length, F.filter((e) => e.next === 'fix').length, F.filter((e) => e.next === 'none').length); }
+
+// bw-apqt (Experiment 1): a failing episode's diagnosis runs on past the episode, up to (not
+// including) the next commit, the next Edit/Write of a non-test file, or the next test command,
+// whichever comes first. Each failing episode is then joined (same bead, same tier, start time) to
+// test-results/runs.jsonl and classed with catch.js's rules. Pass runs.jsonl as the first argument.
+const runsPath = process.argv[2] || path.join('test-results', 'runs.jsonl');
+if (fs.existsSync(runsPath)) {
+  const W = { out: 5, unc: 1.25, cr: 0.1 }; // price weights, input-equivalent (decision.md [A])
+  const wt = (o) => o.out * W.out + o.unc * W.unc + o.cr * W.cr;
+  const isCommit = (t) => isShell(t) && /\bgit\b[^|;&]*\bcommit\b/.test(t.input.command);
+  const isTestPath = (p) => /[\\/](test|tests|suite|e2e)[\\/]|\.test\.[cm]?[jt]sx?$|[\\/]test-[^\\/]*\.[cm]?js$|[\\/]scratchpad[\\/]/i.test(p || '');
+  const srcEdit = (t) => EDIT.has(t.name) && !isTestPath(t.input && (t.input.file_path || t.input.notebook_path));
+  const failing = eps.filter((e) => e.outc === 'fail');
+  for (const e of failing) {
+    const { msgs } = e.S; let k = e.j + 1; e.end = 'session-end';
+    for (; k < msgs.length; k++) {
+      const ts = msgs[k].tools;
+      if (ts.some(isCommit)) { e.end = 'commit'; break; }
+      if (ts.some(srcEdit)) { e.end = 'src-edit'; break; }
+      if (cmdsOf(msgs[k], k).length) { e.end = 'next-test'; break; }
+    }
+    const d = msgs.slice(e.j + 1, k);
+    e.diag = { turns: d.length, out: d.reduce((a, m) => a + m.out, 0), unc: d.reduce((a, m) => a + m.unc, 0), cr: d.reduce((a, m) => a + m.cr, 0) };
+    const first = msgs[e.i]; e.bead = msgs.slice(e.i, e.j + 1).map((m) => m.bead).find(Boolean) || null; e.ts = first.ts;
+  }
+  // catch.js, verbatim rules: recurring = a failing test seen on >= 3 beads or on main; a failing
+  // run is recurring-only when all its failing tests are recurring; else flaky-or-TDD when the same
+  // bead + commit also has a passing run; else bead-caused (catch.js's "likely catch" + "unresolved").
+  const runs = fs.readFileSync(runsPath, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const nm = (x) => (typeof x === 'string' ? x : x.title || x.fullTitle || JSON.stringify(x));
+  const beadsByTest = {}, byCommit = {};
+  for (const r of runs) {
+    for (const t of r.failingTests || []) (beadsByTest[r.tier + '|' + nm(t)] ??= new Set()).add(r.bead || 'main');
+    const c = (byCommit[r.tier + '|' + r.bead + '|' + r.commit] ??= { pass: 0, fail: 0 }); r.failed > 0 ? c.fail++ : c.pass++;
+  }
+  const recurring = (tier, t) => { const s = beadsByTest[tier + '|' + t]; return !!s && (s.size >= 3 || s.has('main')); };
+  function classOf(r) {
+    if (!(r.failed > 0)) return 'passed';
+    const ft = (r.failingTests || []).map(nm);
+    if (ft.length && ft.every((t) => recurring(r.tier, t))) return 'recurring';
+    if (byCommit[r.tier + '|' + r.bead + '|' + r.commit].pass > 0) return 'flaky-or-TDD';
+    return 'bead-caused';
+  }
+  // Transcript tier -> runs.jsonl tiers it may have logged as (npm test / test:all log "unit" / "all").
+  const runTiers = { unit: ['unit', 'all'], integration: ['integration', 'all'], e2e: ['e2e', 'demo'], kit: ['kit'], script: ['script', 'scripts'], linux: ['linux'] };
+  const taken = new Set(); const runIdx = runs.map((r, n) => ({ r, n, start: Date.parse(r.at) - (r.durationMs || 0) }));
+  for (const e of failing) {
+    e.cls = 'unmatched';
+    if (!e.bead) { e.cls = 'no-bead'; continue; }
+    const ok = runTiers[e.tier] || [e.tier];
+    const cand = runIdx.filter((x) => !taken.has(x.n) && x.r.bead === e.bead && ok.includes(x.r.tier) && Math.abs(x.start - e.ts) <= 15 * 60e3)
+      .sort((a, b) => Math.abs(a.start - e.ts) - Math.abs(b.start - e.ts));
+    const failedRun = cand.find((x) => x.r.failed > 0);
+    if (failedRun) { taken.add(failedRun.n); e.cls = classOf(failedRun.r); } else if (cand.length) e.cls = 'logged-pass';
+  }
+  console.log(`\n== Experiment 1 (bw-apqt): failing episodes extended to the next commit / non-test edit / next test command`);
+  console.log(`runs.jsonl ${runsPath}: ${runs.length} runs; tiers ${[...new Set(runs.map((r) => r.tier))].join(',')}`);
+  console.log(`weights out×${W.out} unc×${W.unc} cr×${W.cr}; "mult" = (episode + diagnosis) ÷ episode, price-weighted, ratio of sums`);
+  const ends = {}; for (const e of failing) ends[e.end] = (ends[e.end] || 0) + 1;
+  console.log(`diagnosis ends: ${Object.entries(ends).map(([a, b]) => `${a} ${b}`).join(', ')}`);
+  console.log('\n| tier | class | eps | ep out | ep unc | ep cr | diag turns (med) | diag out | diag unc | diag cr | ep wt/ep | diag wt/ep | mult | mult med |\n|-|-|-|-|-|-|-|-|-|-|-|-|-|-|');
+  const CLS = ['recurring', 'flaky-or-TDD', 'bead-caused', 'logged-pass', 'unmatched', 'no-bead'];
+  const row2 = (tier, cls, E) => {
+    if (!E.length) return;
+    const sum = (o, k) => E.reduce((a, e) => a + (o ? e[o][k] : e[k]), 0);
+    const ep = { out: sum(null, 'out'), unc: sum(null, 'unc'), cr: sum(null, 'cr') }, dg = { out: sum('diag', 'out'), unc: sum('diag', 'unc'), cr: sum('diag', 'cr') };
+    const mm = med(E.map((e) => (wt(e) + wt(e.diag)) / Math.max(1, wt(e))));
+    console.log(`| ${tier} | ${cls} | ${E.length} | ${f(ep.out)} | ${f(ep.unc)} | ${f(ep.cr)} | ${med(E.map((e) => e.diag.turns))} | ${f(dg.out)} | ${f(dg.unc)} | ${f(dg.cr)} | ${f(wt(ep) / E.length)} | ${f(wt(dg) / E.length)} | ${((wt(ep) + wt(dg)) / wt(ep)).toFixed(2)} | ${mm.toFixed(2)} |`);
+  };
+  for (const tier of ['unit', 'integration', 'e2e', 'kit', 'script', 'linux']) for (const c of CLS) row2(tier, c, failing.filter((e) => e.tier === tier && e.cls === c));
+  for (const c of CLS) row2('ALL', c, failing.filter((e) => e.cls === c));
+  row2('ALL', 'all', failing);
+  const tot = wt({ out: totals.output, unc: totals.uncached, cr: totals.cacheRead });
+  const share = (E) => (100 * E.reduce((a, e) => a + wt(e) + wt(e.diag), 0) / tot).toFixed(2);
+  const shareEp = (E) => (100 * E.reduce((a, e) => a + wt(e), 0) / tot).toFixed(2);
+  console.log(`\nshare of all price-weighted tokens (episode only -> incl. diagnosis): recurring ${shareEp(failing.filter((e) => e.cls === 'recurring'))}% -> ${share(failing.filter((e) => e.cls === 'recurring'))}%; recurring+flaky-or-TDD ${shareEp(failing.filter((e) => ['recurring', 'flaky-or-TDD'].includes(e.cls)))}% -> ${share(failing.filter((e) => ['recurring', 'flaky-or-TDD'].includes(e.cls)))}%; all failing ${shareEp(failing)}% -> ${share(failing)}%`);
+}

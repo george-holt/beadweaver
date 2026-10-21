@@ -5,11 +5,11 @@ read it from the main checkout). Bottom line first, then options, estimates, rec
 experiments, follow-up beads, and what to revisit.
 
 **Bottom line.** Test runs are a small share of the token budget: about **3-7%** of session tokens
-(measured below; it could be up to ~10% once diagnosis outside the test turns themselves is
-counted). Moving tiers out of sessions (B) saves at most **~1.5-2%** of weekly tokens, and that
+(measured below). Counting the diagnosis of failures outside the test turns adds about 4 points
+of price-weighted tokens (Experiment 1). Moving tiers out of sessions (B) saves at most **~1.5-2%** of weekly tokens, and that
 number shrinks with every bead the queue sends back. Fixing or quarantining the recurring failures
-(A) is cheaper, comes first on any path, and **may** save more than B: about 0.4-4%, depending on a
-number nobody has measured yet. Machine time (C) saves no tokens by itself. It is worth doing as
+(A) is cheaper, comes first on any path, and saves about as much as B: **~1.0-1.8%**, measured by
+Experiment 1 (bw-apqt), with a diagnosis multiplier of 3.6× for recurring failures. Machine time (C) saves no tokens by itself. It is worth doing as
 an off-hours nightly backstop that lets tiers leave sessions safely, not as a gate on merges.
 
 **Recommendation:** first A (quarantine now, then fix), then C as a nightly full run on main with
@@ -28,6 +28,7 @@ Every number below cites one of these sources:
 | **[P]** | `scripts/paths.js` on `git log main --since=2026-10-13 --name-only`: one commit per bead under squash-merge. | 217 commits, ~7.5 days |
 | **[B]** | brief.md tables (section numbers given). | |
 | **[C]** | Code: `src/dispatch/mergeQueue.ts:3,244-247,348` (serial queue, one bead at a time, runs `verifyCommands`); `.vscode/settings.json:2-5` (verifyCommands = compile + unit); `src/dispatch/mergeBatch.ts:15-19` (not wired; reachable only via `bw land --batch`, `src/cli/bw.ts:17,62`); `src/dispatch/verifyWorkspace.ts:481` (verify checkout `bw-verify-*`), `:74-90` (stale checkouts swept after one day). | |
+| **[E1]** | Experiment 1 (bw-apqt): the same script, run as `node scripts/testtokens.js <repo>/test-results/runs.jsonl`. See "Experiment 1 result" below. | 2026-10-15..21, 7 days, 405 transcripts, 32,549 assistant turns; 1,617 runs |
 | **[A]** | Assumption, stated where it is used. | |
 
 ### Weekly baseline [T]
@@ -54,7 +55,8 @@ session.
 
 **Weakness of [T].** An episode ends at the first turn that is not test-related, so diagnosis
 that reads source code after a failure falls outside it. The cost of a *false* failure is
-therefore undercounted, and is the main open number (Experiment 1). In the other direction,
+therefore undercounted. Experiment 1 [E1] measures it: counting diagnosis multiplies a failing
+episode's cost by 3.6× for recurring failures and 4.2× overall. In the other direction,
 reads of test files that were really code reading are counted inside episodes.
 
 Per bead [A: all session tokens ÷ ~220 beads closed in the window, from [B] 4.6 throughput]:
@@ -94,11 +96,11 @@ the chance that a bead-caused break is found after the session has ended.
 |---|---|---|
 | **Cost: tokens** | Quarantine mechanism: about 1 bead (~0.1 M output, ~0.4 M uncached). Fixes: 6-8 beads, ~0.6-1.6 M output and ~2-6 M uncached in total. | Bead count from the list above; per-bead cost [A] (0.5-2× the average bead, since test fixes are usually small but can need diagnosis). |
 | **Cost: calendar** | Quarantine: 1 day. Fixes: 2-5 days with dispatched beads in parallel. | [A] |
-| **Value: tokens saved** | **Direct: 0.2-0.9%** of weekly tokens, which is the share of failing episodes that are false failures. **Including diagnosis outside the episode: ~0.4-4%.** | Failing episodes: 217 k out (0.9%), 520 k uncached (0.5%), 68 M cache read (1.0%) per week [T]. The false share is 40-94% by run [R]: across session tiers, 81 of 205 failing runs are "recurring only" (kit 27/31, integration 20/27, e2e 11/40, script 8/12, unit 15/95), and another 111 are "same commit also passed", a mix of flakes and red-then-green TDD ([B] caveat 6.1), so the true share lies between the two. The 1-5× multiplier for diagnosis outside the episode is [A] until Experiment 1 runs. |
+| **Value: tokens saved** | **Measured: ~1.0-1.8%** of weekly price-weighted tokens [E1]. Recurring-failure episodes cost 0.27% of weighted tokens, or **0.96%** once their diagnosis is counted; recurring plus flaky-or-TDD cost 0.55%, or **1.82%**. The diagnosis multiplier is **3.6×** for recurring failures (ratio of sums; median 2.6×) and 4.2× over all failing episodes. This replaces the earlier 0.4-4% range, which was built on an assumed 1-5× multiplier. | Failing episodes, extended to the next commit, non-test edit or next test command, and joined to runs.jsonl with catch.js's classes [E1]. 1.0% is a lower bound: 105 of 286 failing episodes have no matching failing run in runs.jsonl, among them 34 kit episodes (see "Experiment 1 result"). |
 | **Value: machine time** | Removes most of the 628 repeat runs (252 bead + tier + commit groups run more than once) [R] that are retries of false failures. That is roughly 1-4 h of wall time per week. CPU is not measured. | Retries are 19% of failures [T]; repeat-run hours scaled from [R] testtime totals [A]. |
 | **Merge latency** | Unchanged today. It is a precondition for B: a recurring failure in the queue would block every merge. | brief section 2 |
 | **Late-discovery risk** | Goes down. A red run starts to mean something, so the 37 failures per week that ended without a rerun are less likely to hide a real break. | [T] |
-| **Payback** | Fixes: 2-16 weeks across the 0.4-4% range (their cost is ~2.5-6.5% of a week's output). Quarantine alone (~0.4% of a week's output) pays back in about a week. | Cost ÷ value above |
+| **Payback** | Fixes: **~1.5-6.5 weeks** across the measured 1.0-1.8% (their cost is ~2.5-6.5% of a week's output). Quarantine alone (~0.4% of a week's output) pays back in under a week. | Cost ÷ value above [E1]. Earlier: 2-16 weeks on the assumed range. |
 
 ### B. Move kit, integration and e2e to the queue
 
@@ -139,7 +141,7 @@ runs one bead at a time [C].
 | | Estimate |
 |---|---|
 | **Cost** | ~10-13 beads in total, ~1.0-2.2 M output and ~4-9 M uncached [A, per-bead average]. That is about 4-9% of one week's output tokens, spent once. Calendar: 1-2 weeks, including a 1-week shadow measurement. |
-| **Value: tokens saved** | Week 1 (A): 0.4-4%. After the sessions' instructions drop full kit, integration and e2e runs (with C1 as backstop): a further 0.7-1.5%. **Total ~1-5% of weekly tokens.** |
+| **Value: tokens saved** | Week 1 (A): ~1.0-1.8% [E1]. After the sessions' instructions drop full kit, integration and e2e runs (with C1 as backstop): a further 0.7-1.5%. **Total ~1.7-3.3% of weekly tokens.** |
 | **Machine time** | +3-4 h per week at night (C1), plus +21-38 h per week in the queue if B2 gates. Daytime CPU is unknown. |
 | **Merge latency** | 0 until B2. With B2, +7-19 min for affected beads (B3 reduces it). |
 | **Late-discovery risk** | Bounded to ≤1 day by C1. B2 then moves the most likely breaks back in front of the merge. |
@@ -180,11 +182,74 @@ Extend `testtokens.js` so that a failing episode runs on until the next commit o
 of a non-test file, and tag each failure as recurring or bead-caused using catch.js's
 classification (join on time and bead).
 - *Answers:* the 1-5× diagnosis multiplier, which is the single
-  biggest uncertainty in the ranking (A spans 0.4-4%).
+  biggest uncertainty in the ranking (A spans 0.4-4%). *Done (bw-apqt): see the result below.*
 - *Cost:* one sub-agent pass, ~70-150 k tokens. No machine time, no disk, a few hours of calendar
   time.
 - *Decision rule:* if the multiplier is ≥3, A's fixes (not only quarantine) pay back within
   2 weeks and go first, unconditionally. If it is ≤1.5, quarantine alone is enough for now.
+
+### Experiment 1 result (bw-apqt, 2026-10-21) [E1]
+
+**The multiplier is 3.6× for recurring failures, so the ≥3 branch of the rule applies: A's fixes go
+first, not only quarantine.** One part of the rule does not hold. The measured value of the fixes
+is 1.0-1.8% of weighted tokens, so they pay back in ~1.5-6.5 weeks, not "within 2 weeks". The
+order is unchanged: quarantine pays back in under a week, and the fixes still cost less than B's
+bounce risk.
+
+Method. `scripts/testtokens.js` now runs a failing episode's *diagnosis* on from the end of the
+episode up to (not including) the first of these: a `git commit`, an Edit/Write of a non-test
+file, or the next test command. Each failing episode is joined to `test-results/runs.jsonl` on
+bead (the transcript's `bead/<id>` branch or worktree path), tier and run start time (within
+15 min), and classed with catch.js's rules: *recurring* (every failing test also fails on ≥3
+beads or on main), *flaky-or-TDD* (the same bead + commit also has a passing run), *bead-caused*
+(catch.js's "likely catch" plus "unresolved"). Tokens are price-weighted as input-equivalents
+(output ×5, uncached ×1.25, cache read ×0.1). **mult** = (episode + diagnosis) ÷ episode, as a
+ratio of sums. **med** is the median of the per-episode ratios.
+
+The 286 failing episodes ended their diagnosis at: next test command 142, non-test edit 96,
+commit 29, session end 19.
+
+| Tier | Class | Episodes | Episode wt per ep. | Diagnosis wt per ep. | mult | med |
+|---|---|---|---|---|---|---|
+| unit | recurring | 7 | 65.8 k | 160.6 k | 3.44 | 1.97 |
+| unit | flaky-or-TDD | 56 | 39.7 k | 81.0 k | 3.04 | 2.30 |
+| unit | bead-caused | 2 | 19.6 k | 84.8 k | 5.32 | 5.79 |
+| integration | recurring | 19 | 48.4 k | 91.4 k | 2.89 | 2.93 |
+| integration | flaky-or-TDD | 4 | 31.7 k | 36.4 k | 2.15 | 2.11 |
+| integration | bead-caused | 5 | 22.3 k | 42.9 k | 2.92 | 2.86 |
+| e2e | recurring | 4 | 44.3 k | 380.1 k | 9.58 | 14.36 |
+| e2e | flaky-or-TDD | 2 | 49.8 k | 185.0 k | 4.72 | 4.72 |
+| e2e | bead-caused | 2 | 23.6 k | 181.9 k | 8.70 | 8.56 |
+| kit | recurring | 21 | 28.9 k | 71.6 k | 3.48 | 2.36 |
+| kit | flaky-or-TDD | 3 | 22.4 k | 51.7 k | 3.31 | 3.44 |
+| kit | bead-caused | 0 | | | | |
+| script | recurring | 8 | 28.4 k | 37.6 k | 2.32 | 1.33 |
+| script | bead-caused | 3 | 19.0 k | 60.1 k | 4.16 | 2.92 |
+| **all** | **recurring** | 59 | 40.6 k | 104.9 k | **3.59** | 2.61 |
+| **all** | flaky-or-TDD | 65 | 38.7 k | 80.1 k | 3.07 | 2.30 |
+| **all** | **bead-caused** | 12 | 21.3 k | 77.3 k | **4.64** | 3.11 |
+| all | logged run passed | 38 | 41.8 k | 92.5 k | 3.21 | 2.74 |
+| all | no failing run in runs.jsonl | 105 | 38.0 k | 157.4 k | 5.14 | 2.03 |
+| all | no bead (main checkout) | 7 | 47.7 k | 422.9 k | 9.86 | 7.77 |
+| **all** | **every failing episode** | 286 | 38.8 k | 123.5 k | **4.19** | 2.38 |
+
+Share of all price-weighted tokens in the window, episode only and then including diagnosis:
+recurring 0.27% → 0.96%; recurring plus flaky-or-TDD 0.55% → 1.82%; every failing episode
+1.24% → 5.19%.
+
+Limits.
+- **The recurring share is a lower bound.** 105 failing episodes have no failing run in
+  runs.jsonl, 34 of them kit. These are probably single-file kit runs (`node kit/test/...`), compile
+  failures and e2e scripts that don't log ([B] caveat 6.4). test-bd-merge.js, which fails in every
+  kit run, is likely among them.
+- **Small cells.** Tiers × classes with fewer than ~5 episodes (e2e recurring, every bead-caused
+  row) are anecdotes; read the "all" rows.
+- **The diagnosis window over- and undercounts.** It ends at the next test command, so a rerun
+  that is itself part of the diagnosis starts a new episode. That episode's tokens are already in
+  [T], and the diagnosis multiplier undercounts the cost of the whole chain. In the other
+  direction, a window that ends at session end (19) can include work unrelated to the failure.
+  Edits to test files continue the window, so fixing a broken test counts as diagnosis.
+- flaky-or-TDD mixes real flakes with red-then-green runs, as in [R].
 
 **Experiment 2: shadow week for the queue's heavy tiers.** For each bead the queue merges, run the
 heavy tiers selected by changed paths on the verify checkout *after* the merge, non-blocking.
@@ -284,8 +349,10 @@ B2).
 
 ## Revisit when
 
-- **Experiment 1 lands.** Restate A's value. If the diagnosis multiplier is ≥3, A outranks
-  everything; if ≤1.5, quarantine alone is enough and the fixes drop in priority.
+- **Experiment 1 landed (bw-apqt, 2026-10-21):** the multiplier is 3.6× for recurring failures,
+  and A is restated at ~1.0-1.8%. Rerun it once the quarantine logs kit and e2e failures to
+  runs.jsonl. More of the 105 unmatched episodes would then be classed, which can only raise the
+  recurring share.
 - **bw-eawb records CPU and load.** If a nightly full run's CPU is large relative to the night
   window, or kit at concurrency 8 burns far more CPU than serial, change C1's concurrency and
   timing. If heavy tiers turn out cheap in CPU, daytime queue runs (B2) become less of a
