@@ -13,21 +13,24 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { startCapture } = require('./realtime-recorder');
+const { startCapture, toOutputRegion } = require('./realtime-recorder');
 const { buildEventLog, readWorkspaceComments } = require('./export-events');
+const { getDxgiOutputs } = require('../screen-helper');
 
 /**
  * Starts capturing the region screen-helper.js placed the demo window into, when `env.BW_PROMO_RECORD` is set;
- * returns undefined for a dry run (no ffmpeg process is ever started). Writes into `outDir`.
+ * returns undefined for a dry run (no ffmpeg process is ever started). Writes into `outDir`. The physical
+ * virtual-desktop rect is mapped onto the DXGI output that holds it (bw-vzhd.20: ddagrab's offsets are per output).
  */
-function maybeStartCapture(outDir, env = process.env) {
+function maybeStartCapture(outDir, env = process.env, outputsFn = getDxgiOutputs) {
   if (!env.BW_PROMO_RECORD) return undefined;
   const rectEnv = env.BW_DEMO_SCREEN_RECT;
   if (!rectEnv) {
     throw new Error('BW_PROMO_RECORD is set but BW_DEMO_SCREEN_RECT is not: cannot find the window to record');
   }
   const { physical } = JSON.parse(rectEnv);
-  return startCapture({ outDir, source: { kind: 'region', x: physical.x, y: physical.y }, width: physical.width, height: physical.height });
+  const region = toOutputRegion(outputsFn(), physical);
+  return startCapture({ outDir, source: { kind: 'region', ...region }, width: physical.width, height: physical.height });
 }
 
 /**

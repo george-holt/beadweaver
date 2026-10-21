@@ -57,6 +57,64 @@ function getScreens() {
   return JSON.parse(stdout.trim());
 }
 
+/*
+ * DXGI's own output list for adapter 0 (bw-vzhd.20): ffmpeg's ddagrab picks a monitor by *DXGI* output index on the
+ * d3d11va device's adapter (adapter 0 by default), and that order is not Screen.AllScreens' order (on the capture
+ * machine Screen index 0 is the left 1080p monitor while DXGI output 0 is the primary 4K one). Plain vtable calls
+ * rather than [ComImport] interfaces: the slots used are IUnknown::Release (2), IDXGIFactory1::EnumAdapters1 (12),
+ * IDXGIAdapter::EnumOutputs (7) and IDXGIOutput::GetDesc (7).
+ */
+const DXGI_OUTPUTS_CS = `
+using System;
+using System.Runtime.InteropServices;
+public static class BwDxgiOutputs {
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(ref Guid riid, out IntPtr factory);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct OutputDesc {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        public int Left, Top, Right, Bottom, AttachedToDesktop, Rotation;
+        public IntPtr Monitor;
+    }
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int EnumFn(IntPtr self, uint i, out IntPtr item);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int DescFn(IntPtr self, out OutputDesc desc);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate uint ReleaseFn(IntPtr self);
+    static T Slot<T>(IntPtr obj, int slot) {
+        IntPtr vtbl = Marshal.ReadIntPtr(obj);
+        return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(vtbl, slot * IntPtr.Size), typeof(T));
+    }
+    static void Release(IntPtr obj) { Slot<ReleaseFn>(obj, 2)(obj); }
+    public static string Report() {
+        SetProcessDpiAwarenessContext(new IntPtr(-4)); // physical pixels, as getScreens
+        var iid = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"); // IDXGIFactory1
+        IntPtr factory, adapter;
+        if (CreateDXGIFactory1(ref iid, out factory) != 0) throw new Exception("CreateDXGIFactory1 failed");
+        var sb = new System.Text.StringBuilder("[");
+        if (Slot<EnumFn>(factory, 12)(factory, 0, out adapter) == 0) {
+            IntPtr output;
+            for (uint i = 0; Slot<EnumFn>(adapter, 7)(adapter, i, out output) == 0; i++) {
+                OutputDesc d;
+                Slot<DescFn>(output, 7)(output, out d);
+                Release(output);
+                if (i > 0) sb.Append(",");
+                sb.AppendFormat("{{\\"index\\":{0},\\"device\\":\\"{1}\\",\\"x\\":{2},\\"y\\":{3},\\"width\\":{4},\\"height\\":{5}}}",
+                    i, d.DeviceName.Replace("\\\\", "\\\\\\\\"), d.Left, d.Top, d.Right - d.Left, d.Bottom - d.Top);
+            }
+            Release(adapter);
+        }
+        Release(factory);
+        sb.Append("]");
+        return sb.ToString();
+    }
+}`;
+
+/** Adapter 0's DXGI outputs (ddagrab's `output_idx` space): index, device name and physical desktop bounds. */
+function getDxgiOutputs() {
+  const code = `Add-Type -TypeDefinition @'\n${DXGI_OUTPUTS_CS}\n'@; [BwDxgiOutputs]::Report()`;
+  const stdout = execFileSync('powershell', ['-NoProfile', '-Command', code], { encoding: 'utf8' });
+  return JSON.parse(stdout.trim());
+}
+
 /** `screens` sorted left-to-right by physical x (the only arrangement this module understands). */
 function byX(screens) {
   return [...screens].sort((a, b) => a.x - b.x);
@@ -281,6 +339,6 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorF
 }
 
 module.exports = {
-  getScreens, byX, expectedDipRect, pickTargetRect, screenEnvFor, formatScreenList, moveWindowToRect, moveCursorTo,
+  getScreens, getDxgiOutputs, byX, expectedDipRect, pickTargetRect, screenEnvFor, formatScreenList, moveWindowToRect, moveCursorTo,
   DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor,
 };
