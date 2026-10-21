@@ -749,7 +749,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
   with no pools configured the chip is absent; the session cap itself shows only in the slot planner's "N free
   of cap" (`webview/dispatch/planner.tsx`), never here (bw-hxxz). Then a **Create Issue…** button (bw-eazq.3;
   `beadweaver.createIssue`, the same command the sidebar's own `view/title` toolbar runs), an icon-only
-  **Go to bead** button (codicon search; accessible name and title "Go to bead (Ctrl+Alt+B)", bw-reme.1) and
+  **Go to bead** button (codicon search; accessible name and title "Go to bead", bw-reme.1; no shortcut, bw-hkwm) and
   **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip and the epic-row mini bar reuse the same `StateBar`
   component and bar model (bw-reme.4, bw-reme.5); the capacity meters are the panel's own, not shared with the strip.
@@ -833,7 +833,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
 - **Keys on the hovered card (bw-vczt.7)**, else the focused one (roving tabindex as before): **S** slings a ready bead,
   **Space** toggles Peek, **Enter** selects and opens the bead, **Esc** closes Peek. Ignored while focus is in an input
   and with Ctrl, Alt or Meta held (`cardKeyAction`, unit-tested). No hover-expand.
-- **Show Bead… lands on the graph (bw-twjg).** The search (palette, Ctrl+Alt+B, the views' toolbar button) selects the
+- **Show Bead… lands on the graph (bw-twjg).** The search (palette, the views' toolbar button, the panel's Go to bead button) selects the
   bead, reveals it in its tree and opens Dispatch on the graph with its card scrolled into view and focused; it no longer
   opens the bead's record, and Peek stays closed (human, 2026-10-10). The verbs are the card's: its context menu, S,
   Enter for the record. A graph focused on another epic moves to the bead's own epic, or to every epic for a No epic bead,
@@ -850,8 +850,11 @@ the epic name, id, priority and counts). All geometry is one pure function,
   asked for Down then Enter (a pre-highlighted entry would make Down land on the second bead) and an automatic selection
   could open a bead the user did not mean to. The entry stays while the query is empty or part of its id and goes when
   the user types anything else (`showBeadItems`); typing the id still finds the bead in the ordinary list.
-  *Ctrl+Alt+B is advertised in the button's title but package.json declares no keybinding for `beadweaver.showBead`
-  (checked 2026-10-12), so today that chord works only where a user keybinding supplies it.*
+  **No default shortcut (bw-hkwm).** package.json declares no keybinding for `beadweaver.showBead`, so the button
+  advertises none (it used to name a Ctrl+Alt chord on B that nothing bound). Why not bind that chord: VS Code
+  already uses it to toggle the secondary side bar, so a default binding would take it from every user. A user who wants a
+  chord binds one themselves; `dispatchWebview.test.ts` fails if the button ever advertises a shortcut package.json
+  does not bind.
 - **Breathe (rev-4 §4, bw-vczt.8).** A card whose agent is spending tokens carries a `.motion` layer (inset 0, flat blue 10%
   tint, opacity 0.2 → 1 → 0.2, 5s ease-in-out) under its text; every card shares one phase (`animation-delay` =
   −(epoch % 5s), taken once at page load). `breathes()` decides: running+working (not stalled), retrying+working, verifying,

@@ -342,14 +342,28 @@ suite('the Dispatch page: layout pass (bw-reme.1)', () => {
     assert.match(idx, /restoreCentre\(/, 'the initial choice is restored through the pure, unit-tested rule (src/views/centreView.ts)');
   });
 
-  test('bw-reme.1: Go to bead is an icon button with the search codicon and the shortcut in its name and title', () => {
+  test('bw-reme.1: Go to bead is an icon button with the search codicon and "Go to bead" as its name and title (no shortcut, bw-hkwm)', () => {
     const tsx = src('components.tsx');
     const i = tsx.indexOf('class="go-to-bead');
     const btn = tsx.slice(i, tsx.indexOf('</button>', i));
-    assert.match(btn, /aria-label="Go to bead \(Ctrl\+Alt\+B\)"/);
-    assert.match(btn, /title="Go to bead \(Ctrl\+Alt\+B\)"/);
+    assert.match(btn, /aria-label="Go to bead"/);
+    assert.match(btn, /title="Go to bead"/);
     assert.match(btn, /codicon-search/);
     assert.doesNotMatch(btn, /Go to Bead…\s*$/m);
+  });
+
+  test('bw-hkwm: a shortcut Go to bead advertises is one package.json binds to beadweaver.showBead', () => {
+    const tsx = src('components.tsx');
+    const i = tsx.indexOf('class="go-to-bead');
+    const btn = tsx.slice(i, tsx.indexOf('</button>', i));
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    const bound = ((pkg.contributes?.keybindings ?? []) as { command: string; key?: string }[])
+      .filter((k) => k.command === 'beadweaver.showBead').map((k) => (k.key ?? '').toLowerCase());
+    for (const attr of ['aria-label', 'title']) {
+      const value = new RegExp(`${attr}="([^"]*)"`).exec(btn)?.[1] ?? '';
+      const shortcut = /\((?:Ctrl|Alt|Shift|Cmd)\+[^)]*\)/i.exec(value)?.[0].slice(1, -1);
+      if (shortcut) assert.ok(bound.includes(shortcut.toLowerCase()), `${attr} advertises ${shortcut}, which package.json does not bind to beadweaver.showBead`);
+    }
   });
 });
 

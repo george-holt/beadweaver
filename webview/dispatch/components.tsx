@@ -151,7 +151,7 @@ export function LedgerRow({
       <button class="create-issue secondary" onClick={onCreateIssue} aria-label="Create Issue…" title="Create Issue…">
         <span class="codicon codicon-add" aria-hidden="true" /> Create Issue…
       </button>
-      <button class="go-to-bead secondary" onClick={onGoTo} aria-label="Go to bead (Ctrl+Alt+B)" title="Go to bead (Ctrl+Alt+B)">
+      <button class="go-to-bead secondary" onClick={onGoTo} aria-label="Go to bead" title="Go to bead">
         <span class="codicon codicon-search" aria-hidden="true" />
       </button>
       <button class="sling" disabled={!canSling} onClick={onSling}>
