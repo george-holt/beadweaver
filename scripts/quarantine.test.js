@@ -104,11 +104,12 @@ test('settle: the closed-bead override reads BW_QUARANTINE_BEAD_STATUS when no s
   }
 });
 
-// AC4: the checked-in list is well formed and carries the recurring failures from bw-fgxs's decision.md.
-test('the checked-in test/quarantine.json loads, every entry names a test, a tier and a bead, and it has at least 6 entries', () => {
+// AC4: the checked-in list is well formed. It no longer pins a minimum size or one entry per tier: entries leave
+// as their beads close (settle() fails a run that still lists one), so a shrinking list is the point (bw-gdjt
+// removed the kit tier's last entry, test-bd-merge.js, once bw-majd closed).
+test('the checked-in test/quarantine.json loads and every entry names a test, a tier and a bead', () => {
   const entries = loadEntries(DEFAULT_FILE);
-  assert.ok(entries.length >= 6, `${entries.length} entries`);
-  for (const tier of ['kit', 'integration', 'e2e', 'unit']) {
-    assert.ok(entries.some((e) => e.tier === tier), `no ${tier} entry`);
+  for (const e of entries) {
+    for (const key of ['test', 'tier', 'bead']) assert.ok(typeof e[key] === 'string' && e[key], `${JSON.stringify(e)} lacks ${key}`);
   }
 });

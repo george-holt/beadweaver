@@ -246,11 +246,15 @@ today's scenario ordering, not a real guarantee, so both helpers now call
 tested by `test-close-guard.js`, never reads this cache at all, so its `claim()` helper had no
 exposure either way — fixed anyway for consistency.)
 
-**Per-file timeout (bw-tkvx)**: a file still running after 600s (`BW_KIT_FILE_TIMEOUT_MS`) is killed
-and reported as `TIMEOUT <file> <elapsed>s (killed at the 600s per-file limit)`, never as `FAIL`, so
-a hang reads differently from a red test. 600s is ~1.5x the slowest file's ~413s under concurrency
-(above): room for contention, while a hung file still cannot stall the suite. `BW_KIT_CONCURRENCY=1`
-gives back the old one-file-at-a-time run.
+**Per-file timeout (bw-tkvx, raised by bw-gdjt)**: a file still running after 1200s
+(`BW_KIT_FILE_TIMEOUT_MS`) is killed and reported as `TIMEOUT <file> <elapsed>s (killed at the 1200s
+per-file limit)`, never as `FAIL`, so a hang reads differently from a red test. It was 600s, but
+passing runs of `test-bead-workspace.js` reached 598s under the suite's own concurrency, and on
+2026-10-21, with several sessions' kit runs overlapping on one host, it (and often
+`test-close-guard.js`) was killed at exactly 600s in 8 of 17 logged kit runs while finishing under
+it in the other 9. 1200s is 2x the worst passing run: room for host load, while a hung file still
+cannot stall the suite for more than 20 minutes. `BW_KIT_CONCURRENCY=1` gives back the old
+one-file-at-a-time run.
 
 Use `node kit/test/<file>.js` directly to run one file in isolation (bypassing concurrency and the
 `SERIAL_ONLY` exemptions entirely), or `npm run test:linux` for the Docker-based concurrent path.
@@ -280,7 +284,7 @@ image by build context ([.dockerignore](../.dockerignore) leaves out `.git`, `.b
 test:kit's files, run in-process through `kit/test/run-all.js`'s own exported pool rather than via `npm run test:kit` (bw-jkmb,
 bw-tkvx). The three steps run **concurrently** (none depends on another after `npm ci`), and `test:kit`'s independent
 `kit/test/test-*.js` files run inside that step at concurrency 4 (`run-all.js`'s `SERIAL_ONLY` files alone first, the same
-`TIMEOUT`-at-600s rule as on Windows). A failing step, or file, does not stop the others. The end
+`TIMEOUT`-at-1200s rule as on Windows). A failing step, or file, does not stop the others. The end
 prints each step's status and time, and the whole output is saved to `test-results/linux-<n>.log` (gitignored). Exit code is non-zero
 if any step failed. The first build takes several minutes. `npm ci` is an image layer keyed on `package.json` and `package-lock.json`,
 so a run with an unchanged lockfile does not repeat it, and only the repo copy layer changes per run. No VS Code or display server is

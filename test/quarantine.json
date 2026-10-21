@@ -1,11 +1,5 @@
 [
   {
-    "test": "test-bd-merge.js",
-    "tier": "kit",
-    "bead": "bw-majd",
-    "reason": "Fails in every kit run since 2026-10-19 (bw-fgxs decision.md, Options A)."
-  },
-  {
     "test": "The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProcessRunner + SessionEndChain, real bd and real git a failing verify sends the bead back to its own session",
     "tier": "integration",
     "bead": "bw-ggse",

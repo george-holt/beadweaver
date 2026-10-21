@@ -12,7 +12,7 @@
  * process at all), so concurrent files do not contend on any shared resource other than the host's
  * own CPU/disk, where contention shows up as each file running somewhat slower, not as a hang or a
  * correctness issue. BW_KIT_CONCURRENCY overrides the default; BW_KIT_FILE_TIMEOUT_MS overrides the
- * per-file timeout (default 600000); BW_KIT_RUN_ALL_TEST_DIR overrides the directory scanned for
+ * per-file timeout (default 1200000); BW_KIT_RUN_ALL_TEST_DIR overrides the directory scanned for
  * test-*.js files and BW_KIT_RUNLOG_PATH overrides the run-log destination -- both exist only so
  * kit/test/test-run-all-log.js can exercise this file's own logging against a small fixture
  * without spawning the real suite recursively.
@@ -27,12 +27,15 @@ const { spawn, execFileSync } = require('node:child_process');
 
 // BW_KIT_CONCURRENCY=1 runs one file at a time, as this file did before bw-zary.
 const CONCURRENCY = Number(process.env.BW_KIT_CONCURRENCY) || Math.max(2, Math.min(8, os.cpus().length));
-// 600s per file kills a hung file -- reported as TIMEOUT, not FAIL -- instead of letting it stall the whole
-// suite. The slowest file takes ~300s alone (bw-wexg, bw-zary in docs/testing.md), but under concurrency
-// passing runs reach 504-598s for test-bead-workspace.js and 585s for test-close-guard.js, with no file
-// timed out (runs.jsonl, 29 runs, 2026-10-19..21). So there is little headroom and a lower cap would kill
-// passing files (bw-qehh): lowering it first needs those files split.
-const FILE_TIMEOUT_MS = Number(process.env.BW_KIT_FILE_TIMEOUT_MS) || 600000;
+// 1200s per file kills a hung file -- reported as TIMEOUT, not FAIL -- instead of letting it stall the whole
+// suite. The slowest file takes ~300s alone (bw-wexg, bw-zary in docs/testing.md) but up to 598s under this
+// suite's own concurrency (bw-qehh), so the old 600s bound had no headroom left: on 2026-10-21, with several
+// dispatched sessions' kit runs overlapping on one host, test-bead-workspace.js (and in 6 of them
+// test-close-guard.js) was killed at exactly 600s in 8 of the 17 kit runs logged 05:27-09:05Z (runs.jsonl
+// lines 1436-1537) and finished under it in the other 9 -- reds from host load, not defects (bw-gdjt).
+// 1200s is 2x the worst passing run: a passing file under load gets through, while a genuine hang still
+// ends within 20 minutes. Lowering it again first needs those two files split or sped up.
+const FILE_TIMEOUT_MS = Number(process.env.BW_KIT_FILE_TIMEOUT_MS) || 1200000;
 const testDir = process.env.BW_KIT_RUN_ALL_TEST_DIR ? path.resolve(process.env.BW_KIT_RUN_ALL_TEST_DIR) : __dirname;
 const usingTestDirOverride = Boolean(process.env.BW_KIT_RUN_ALL_TEST_DIR);
 
