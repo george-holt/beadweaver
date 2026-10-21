@@ -26,8 +26,28 @@ suite('beadContext: the data-vscode-context a bead row carries', () => {
       webviewSection: 'bead',
       id: 'bw-abcd',
       beadState: 'ready',
+      beadSession: false,
+      beadTerminal: false,
+      beadManual: false,
+      beadEpic: false,
+      beadHeld: false,
       preventDefaultContextMenuItems: true,
     });
+  });
+
+  test("a nested bead's context does not inherit its ancestor's flags: VS Code merges ancestors' contexts under the element's own (bw-suxd.1)", () => {
+    const outer = beadContext('bw-out', 'in-session', '5e551011-aaaa', true, true, true, true);
+    const inner = beadContext('bw-in', 'ready');
+    const merged = { ...outer, ...inner };
+    assert.deepStrictEqual(
+      [merged.id, merged.beadSession, merged.beadTerminal, merged.beadManual, merged.beadEpic, merged.beadHeld],
+      ['bw-in', false, false, false, false, false],
+    );
+  });
+
+  test('contextAttr accepts terminal and manual, so a server-rendered page can pass every flag (bw-suxd.1)', () => {
+    const raw = contextAttr('bw-a', 'yours', 'sess', false, false, true, true).slice(' data-vscode-context="'.length, -1).replace(/&quot;/g, '"');
+    assert.deepStrictEqual(JSON.parse(raw), beadContext('bw-a', 'yours', 'sess', true, true));
   });
 
   test('a bead with no dispatch state (closed, or not yet read) carries an empty one, which matches no state item', () => {
@@ -122,18 +142,18 @@ suite('menuFor and beadContext: a manual claim offers no verb certain to refuse 
     assert.deepStrictEqual(menuFor('yours', false, true, true).map((m) => m.command), menuFor('yours', false, false, true).map((m) => m.command));
   });
 
-  test('beadManual appears in the context only for a manual claim', () => {
+  test('beadManual is true in the context only for a manual claim', () => {
     assert.strictEqual(beadContext('bw-a', 'yours', undefined, false, true).beadManual, true);
-    assert.ok(!('beadManual' in beadContext('bw-a', 'yours', undefined, false, false)), 'no key at all when not manual');
-    assert.ok(!('beadManual' in beadContext('bw-a', 'yours')), 'defaults to not manual');
+    assert.strictEqual(beadContext('bw-a', 'yours', undefined, false, false).beadManual, false, 'false when not manual');
+    assert.strictEqual(beadContext('bw-a', 'yours').beadManual, false, 'defaults to not manual');
   });
 });
 
 suite('Sling Epic in the epic rail\'s right-click menu (bw-acng)', () => {
-  test('beadEpic appears in the context only for an epic', () => {
+  test('beadEpic is true in the context only for an epic', () => {
     assert.strictEqual(beadContext('bw-a', undefined, undefined, false, false, true).beadEpic, true);
-    assert.ok(!('beadEpic' in beadContext('bw-a', undefined, undefined, false, false, false)), 'no key at all when not an epic');
-    assert.ok(!('beadEpic' in beadContext('bw-a', undefined)), 'defaults to not an epic');
+    assert.strictEqual(beadContext('bw-a', undefined, undefined, false, false, false).beadEpic, false, 'false when not an epic');
+    assert.strictEqual(beadContext('bw-a', undefined).beadEpic, false, 'defaults to not an epic');
   });
 
   test('menuFor offers Sling Epic only for an epic, in any state (an epic row never carries a dispatch state)', () => {
@@ -211,8 +231,8 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_mana
       assert.ok(!menuFor(state).some((m) => m.command === 'beadweaver.copySessionId'), `${state}, session unknown`);
     }
     assert.strictEqual(beadContext('bw-abcd', 'in-session', '5e551011-aaaa').beadSession, true);
-    assert.ok(!('beadSession' in beadContext('bw-abcd', 'in-session', undefined)), 'no key at all without a session');
-    assert.ok(!('beadSession' in beadContext('bw-abcd', 'in-session', '  ')), 'a blank session is none');
+    assert.strictEqual(beadContext('bw-abcd', 'in-session', undefined).beadSession, false, 'false without a session');
+    assert.strictEqual(beadContext('bw-abcd', 'in-session', '  ').beadSession, false, 'a blank session is none');
   });
 });
 
@@ -672,7 +692,7 @@ suite('Take over and Attach for an In-session bead with a session terminal (bw-z
     assert.ok(!menuFor('in-session').some((m) => m.command === 'beadweaver.takeOverBead'));
     assert.ok(!menuFor('ready', false, true).some((m) => m.command === 'beadweaver.takeOverBead'), 'a terminal does not widen other states');
     assert.strictEqual(beadContext('bw-a', 'in-session', undefined, true).beadTerminal, true);
-    assert.ok(!('beadTerminal' in beadContext('bw-a', 'in-session', undefined, false)), 'no key without a terminal');
+    assert.strictEqual(beadContext('bw-a', 'in-session', undefined, false).beadTerminal, false, 'false without a terminal');
   });
 
   test('package.json webview/context: takeOverBead when-clause holds for in-session only with beadTerminal', () => {

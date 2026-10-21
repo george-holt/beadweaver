@@ -8,39 +8,46 @@ import { esc } from './html';
  * (https://code.visualstudio.com/api/extension-guides/webview#context-menus). The page posts nothing: VS Code
  * evaluates the `when` clauses over these keys and runs the chosen command with this object as its argument,
  * so a command gets `id` and nothing it can trust beyond that — it re-reads the bead before acting.
+ *
+ * Every flag is written, `false` included (bw-suxd.1): VS Code merges the context of the clicked element's
+ * ancestors under its own, so a flag left out of a bead nested inside another bead's element (a Peek link or
+ * unblock-path button inside the selected bead's detail) would inherit that other bead's value. The `when`
+ * clauses test truthiness, so `false` reads the same as absent did.
  */
 export interface BeadContext {
   webviewSection: 'bead';
   id: string;
   /** The dispatch state when the row was drawn; empty for a bead the dispatcher does not track (closed, or not read yet). */
   beadState: string;
-  /** Present only when the bead records a session: Copy session ID's `when` clause tests it. */
-  beadSession?: true;
-  /** Present only when the bead has a registered session terminal (bw-zfkb.5): Attach on an In-session bead tests it. */
-  beadTerminal?: true;
+  /** Whether the bead records a session: Copy session ID's `when` clause tests it. */
+  beadSession: boolean;
+  /** Whether the bead has a registered session terminal (bw-zfkb.5): Attach on an In-session bead tests it. */
+  beadTerminal: boolean;
   /**
-   * Present only for a manual claim (`yours`, no sling/session record, bw-vsnu): hides the verbs that
+   * Whether it is a manual claim (`yours`, no sling/session record, bw-vsnu): hides the verbs that
    * are certain to refuse or do nothing on it (Hand back to system, Take over).
    */
-  beadManual?: true;
-  /** Present only when the bead is an epic (bw-acng): Sling Epic's `when` clause tests it. */
-  beadEpic?: true;
-  /** Present only when the hold overlay (bw-eptd.5) is set: Release hold's `when` clause tests it; Hold's tests its absence. */
-  beadHeld?: true;
+  beadManual: boolean;
+  /** Whether the bead is an epic (bw-acng): Sling Epic's `when` clause tests it. */
+  beadEpic: boolean;
+  /** Whether the hold overlay (bw-eptd.5) is set: Release hold's `when` clause tests it; Hold's tests its absence. */
+  beadHeld: boolean;
   /** Hide the editor-style Cut/Copy/Paste items: a bead row has no text to edit. */
   preventDefaultContextMenuItems: true;
 }
 
 /** `session`: the session id the bead records, if any (a blank one counts as none). */
 export function beadContext(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false): BeadContext {
-  const c: BeadContext = { webviewSection: 'bead', id, beadState: state ?? '', preventDefaultContextMenuItems: true };
   return {
-    ...c,
-    ...(session?.trim() ? { beadSession: true as const } : {}),
-    ...(terminal ? { beadTerminal: true as const } : {}),
-    ...(manual ? { beadManual: true as const } : {}),
-    ...(epic ? { beadEpic: true as const } : {}),
-    ...(held ? { beadHeld: true as const } : {}),
+    webviewSection: 'bead',
+    id,
+    beadState: state ?? '',
+    beadSession: Boolean(session?.trim()),
+    beadTerminal: terminal,
+    beadManual: manual,
+    beadEpic: epic,
+    beadHeld: held,
+    preventDefaultContextMenuItems: true,
   };
 }
 
@@ -117,9 +124,9 @@ export function bindAsking(source: AskingSource, setContext: (key: string, value
   source.onDidChange(push);
 }
 
-/** The attribute for server-rendered pages. */
-export function contextAttr(id: string, state: string | undefined, session?: string, epic = false, held = false): string {
-  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, false, false, epic, held)))}"`;
+/** The attribute for server-rendered pages; `terminal` and `manual` trail the original parameters so existing callers keep their positions. */
+export function contextAttr(id: string, state: string | undefined, session?: string, epic = false, held = false, terminal = false, manual = false): string {
+  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, terminal, manual, epic, held)))}"`;
 }
 
 /** The README's four menu groups (rev-4 §3), plus `6_manage` (bw-eazq.3: the Issues-list lifecycle verbs the
