@@ -123,6 +123,31 @@ test('seed() reinstalls the kit after a reset would otherwise remove it (bw-jygb
   }
 });
 
+// bw-demo's beads use the demo- prefix, so its kit config sets no idFormat and the reinstalled
+// bd-create-guard lets a plain `bd create` through (docs/testing.md, "bw-demo carries the kit"; bw-mrmg).
+test('seed() reinstalls the kit without idFormat, so a plain bd create is not denied (bw-mrmg)', () => {
+  const dir = makeRepo();
+  try {
+    installKit(KIT_SOURCE_DIR, dir);
+    sh(dir, 'git', ['add', '-A']);
+    sh(dir, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'install kit']);
+
+    seed(dir);
+
+    const config = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'kit', 'config.json'), 'utf8'));
+    assert.ok(!('idFormat' in config), `config sets idFormat: ${JSON.stringify(config)}`);
+    assert.strictEqual(config.dispatchHumanLabel, true);
+    const guard = spawnSync(process.execPath, [path.join(dir, '.claude', 'kit', 'hooks', 'bd-create-guard.js')], {
+      input: JSON.stringify({ cwd: dir, tool_input: { command: 'bd create "a plain bead" -t task' } }),
+      encoding: 'utf8',
+    });
+    assert.strictEqual(guard.status, 0, guard.stderr);
+    assert.ok(!/"deny"/.test(guard.stdout), `guard denied: ${guard.stdout}`);
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test('seed() does not install the kit into a workspace that never had one', () => {
   const dir = makeRepo();
   try {

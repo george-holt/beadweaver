@@ -16,9 +16,10 @@ const { installKit } = require('./kit/install.js');
 
 const BASELINE_TAG = 'seed-baseline';
 const KIT_DIR = path.join(__dirname, '..', 'kit');
-// installKit only seeds `decisions`/`components` in config.json; these two keys are this workspace's
-// own choice (bw-rcxh.5), so a reinstall has to set them again itself.
-const KIT_CONFIG_EXTRA = { idFormat: 'bw', dispatchHumanLabel: true };
+// installKit only seeds `decisions`/`components` in config.json; this key is this workspace's own
+// choice (bw-rcxh.5), so a reinstall has to set it again itself. No `idFormat`: bw-demo's beads use
+// the demo- prefix, not bw- ids, so bd-create-guard must not demand one there (bw-mrmg).
+const KIT_CONFIG_EXTRA = { dispatchHumanLabel: true };
 const KIT_GIT_ID = ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost'];
 
 // Fixed ids so docs/testing.md can name them. Each key is what the bead demonstrates.
