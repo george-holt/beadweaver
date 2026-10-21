@@ -229,6 +229,39 @@ and with a real tradeoff (this repo alone has 575 closed beads; an unfiltered qu
 fewer calls could be slower on a real repo even though it is faster in a tiny test sandbox) —
 deferred to bw-eptx (open) rather than attempted here.
 
+**bw-eptx measured that tradeoff, and it ran the other way.** One sweep's closed-bead lookup,
+median of 5, on Windows (each `bd` call has a floor of ~120-230ms of process start):
+
+| shape | kit sandbox (12 closed, 6 with `git_*`) | this repo (575 closed, 106 with `git_*`) |
+|---|---|---|
+| 4 × `bd list --status closed --has-metadata-key <key>` (before) | 2,099 ms, 7 KB | 1,194 ms, 2.2 MB |
+| the same 4 with `--brief --skip-labels` | 1,988 ms | 1,381 ms, 1.6 MB |
+| 1 × `bd list --status closed` unfiltered, filtered in JS | 514 ms, 6 KB | 322 ms, 5.1 MB |
+| the same 1 with `--brief --skip-labels` (now) | 517 ms | 349 ms, 3.8 MB |
+
+All four shapes returned the same id set on both stores. `--has-metadata-key` is not indexed: each
+filtered call costs about what the whole unfiltered list does, so the "filtered, presumably
+indexed" premise did not hold and one call wins at both sizes. Payload grows with closed beads
+(~9 KB each, mostly handoff metadata), so the call sets its own `maxBuffer`. Before this change the
+`git_worktree_path` query alone returned 937 KB against execFileSync's 1 MiB default, so about a
+dozen more closed beads would have made every claim's metadata pass fail with ENOBUFS ("could not
+list closed beads"). The other options: no OR-able key flag exists in bd 1.3.1 (`bd list --help`
+has one `--has-metadata-key` string; `--metadata-field` needs `key=value`), and one unfiltered
+list leaves an upstream flag little to gain. Memoizing within a process saves nothing in
+production: `bd-claim.js` runs one sweep per process. In the tests, state changes between sweeps
+by design. Throttling across processes would delay ghost-record cleanup and needs a cache file and
+an invalidation story, for ~0.3 s a claim. The sweep's other per-claim cost is one `bd show` per
+candidate worktree, branch or directory. `retireWorkspaces(..., {execute:false})` against this
+repo took 19.6 s for 126 entries, 1.2 s of it the lookup above. That is litter
+(`disk.leaked_worktrees`), not query shape.
+
+What it bought `test-bead-workspace-retire.js` (16/16 both ways): run solo, ~430 s before and
+~138 s after (scenario sum). In `npm run test:kit` at concurrency 8, per-file `durationMs` was
+216.8 / 191.0 / 188.5 s, median 191.0 s. The last three logged runs before were 253.2 / 273.7 /
+356.4 s, median 273.7 s, other branches under varying load. The 120 s target is still out of reach
+under concurrency. The rest is the file's own claims and guard spawns contending with seven other
+files, not the sweep's lookup.
+
 `test-close-guard.js` got the same `claimWithWorkspace`-style treatment for its own `claim()`
 helper (none of its ~20 scenarios inspect `bd-claim.js`'s own output; they all test
 `bd-close-guard.js` instead), for the same reason and a comparable per-file saving.

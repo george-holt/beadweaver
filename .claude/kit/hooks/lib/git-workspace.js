@@ -657,14 +657,23 @@ function isBranchMerged(repoRoot, branch, bead, baseRef) {
   return isAncestorStrict(repoRoot, branch, baseRef) || isRecordedMergeCommitOn(repoRoot, bead, baseRef);
 }
 
-/* Closed beads (any key of WORKSPACE_METADATA_KEYS set), deduplicated by id. */
+/*
+ * Closed beads with any key of WORKSPACE_METADATA_KEYS set. One unfiltered
+ * list filtered here, not one --has-metadata-key list per key (bw-eptx): bd's
+ * flag takes one key and is not indexed, so each filtered call cost about as
+ * much as the whole list (measured 4 calls 1194ms vs 1 call 322ms against 575
+ * closed beads; 2099ms vs 514ms in a kit test sandbox). The output is several
+ * MB on a real store (5.1MB at 575 closed), past execFileSync's 1MB default.
+ */
+const CLOSED_LIST_MAX_BUFFER = 512 * 1024 * 1024;
 function closedBeadsWithWorkspaceRecord(cwd) {
-  const byId = new Map();
-  for (const key of WORKSPACE_METADATA_KEYS) {
-    const { out } = runBd(['list', '--status', 'closed', '--has-metadata-key', key, '-n', '0', '--json', '-C', cwd]);
-    for (const b of JSON.parse(out || '[]')) byId.set(b.id, b);
-  }
-  return [...byId.values()];
+  const { out } = runBd(
+    ['list', '--status', 'closed', '-n', '0', '--flat', '--brief', '--skip-labels', '--json', '-C', cwd],
+    { maxBuffer: CLOSED_LIST_MAX_BUFFER }
+  );
+  const parsed = JSON.parse(out || '[]');
+  const beads = Array.isArray(parsed) ? parsed : parsed.issues || [];
+  return beads.filter((b) => b.metadata && WORKSPACE_METADATA_KEYS.some((k) => Object.hasOwn(b.metadata, k)));
 }
 
 /*
