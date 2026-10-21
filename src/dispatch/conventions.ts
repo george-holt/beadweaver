@@ -30,8 +30,21 @@ export function isHeld(issue: { labels?: readonly string[] }): boolean {
 export const LABEL_RUNNING = 'dispatch-running';
 /** The refinery checkout's verify checks are running, after the session that produced the branch has exited (rev-4 §4; bw-vczt.2). */
 export const LABEL_VERIFYING = 'dispatch-verifying';
-export const LABEL_NEEDS_INPUT = 'dispatch-needs-input';
-export const LABEL_FAILED = 'dispatch-failed';
+/**
+ * Waiting on you (bw-eptd.3): one state for every way a bead stops for the human -- a question at the session's
+ * prompt, a blocked handoff, a failed check whose retries are spent, a conflict, a refused permission. `META_WAITING_REASON`
+ * says which; it replaces `dispatch-needs-input` and `dispatch-failed`, which nothing writes any more (the
+ * reconciler migrates a bead still carrying one, `reconcile.ts`'s `migrate-waiting`).
+ */
+export const LABEL_WAITING = 'dispatch-waiting';
+/** metadata key holding why a `dispatch-waiting` bead waits (bw-eptd.3): one of `WAITING_REASONS`. Written before the label. */
+export const META_WAITING_REASON = 'waiting_reason';
+export const WAITING_REASONS = ['question', 'blocked', 'checks-failed', 'conflict', 'permission'] as const;
+export type WaitingReason = (typeof WAITING_REASONS)[number];
+/** Read only, for beads labelled before bw-eptd.3: the model shows them as `dispatch-waiting` and the reconciler migrates them. Never written. */
+export const LEGACY_LABEL_NEEDS_INPUT = 'dispatch-needs-input';
+/** Read only, for beads labelled before bw-eptd.3 (see `LEGACY_LABEL_NEEDS_INPUT`). Never written. */
+export const LEGACY_LABEL_FAILED = 'dispatch-failed';
 export const LABEL_NEEDS_MERGE = 'dispatch-needs-merge';
 export const LABEL_HUMAN = 'dispatch-human';
 /**
@@ -60,8 +73,7 @@ export const LABEL_PARKED = 'dispatch-parked';
 export const DISPATCH_LABELS = [
   LABEL_RUNNING,
   LABEL_VERIFYING,
-  LABEL_NEEDS_INPUT,
-  LABEL_FAILED,
+  LABEL_WAITING,
   LABEL_NEEDS_MERGE,
   LABEL_HUMAN,
   LABEL_SUBMITTED,
@@ -75,6 +87,75 @@ export const DISPATCH_LABELS = [
 /** Any `dispatch-*` label, known or not: the dispatcher skips a bead carrying one. */
 export function isDispatchLabel(label: string): boolean {
   return label.startsWith('dispatch-');
+}
+
+function isWaitingReason(v: unknown): v is WaitingReason {
+  return (WAITING_REASONS as readonly unknown[]).includes(v);
+}
+
+/**
+ * Why `issue` is waiting on the human (bw-eptd.3), or undefined when it is not: `dispatch-waiting`'s own
+ * `waiting_reason` (`checks-failed` when it is missing or unknown, the reason with the most verbs); a legacy
+ * `dispatch-needs-input` is a `question`, a legacy `dispatch-failed` is `blocked` when its verify record says
+ * the handoff was a well-formed `blocked` (bw-fdpq) and `checks-failed` otherwise.
+ */
+export function waitingReasonOf(issue: { labels?: readonly string[]; metadata?: Record<string, unknown> }): WaitingReason | undefined {
+  const labels = issue.labels ?? [];
+  if (labels.includes(LABEL_WAITING)) {
+    const reason = issue.metadata?.[META_WAITING_REASON];
+    return isWaitingReason(reason) ? reason : 'checks-failed';
+  }
+  if (labels.includes(LEGACY_LABEL_NEEDS_INPUT)) {
+    return 'question';
+  }
+  if (labels.includes(LEGACY_LABEL_FAILED)) {
+    return legacyVerifyBlocked(issue.metadata?.[META_VERIFY]) ? 'blocked' : 'checks-failed';
+  }
+  return undefined;
+}
+
+function legacyVerifyBlocked(raw: unknown): boolean {
+  try {
+    const v = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return (v as { blocked?: unknown } | null)?.blocked === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The waiting label `issue` carries, current or legacy; undefined when it carries none. */
+export function waitingLabelOf(issue: { labels?: readonly string[] }): string | undefined {
+  return [LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED].find((l) => (issue.labels ?? []).includes(l));
+}
+
+/**
+ * The reasons a human answers in words (the session asked, or asked for a permission it was refused): the old
+ * `dispatch-needs-input` family. Every other reason is a failure the session can also be sent back to fix (the old
+ * `dispatch-failed` family: Retry, the verify and session logs).
+ */
+export function isAnswerReason(reason: WaitingReason | undefined): boolean {
+  return reason === 'question' || reason === 'permission';
+}
+
+/** Waiting on the human for a failure (`blocked`, `checks-failed`, `conflict`), not a question. */
+export function isFailureWait(issue: { labels?: readonly string[]; metadata?: Record<string, unknown> }): boolean {
+  const reason = waitingReasonOf(issue);
+  return reason !== undefined && !isAnswerReason(reason);
+}
+
+/**
+ * Moves `id` to Waiting on you (bw-eptd.3): `waiting_reason` first, then the label, so a reader that sees the label
+ * always sees its reason. The label is added and `from` removed in one write, so the bead never shows two
+ * dispatch-* labels (bw-yyag).
+ */
+export async function markWaiting(
+  backend: { setMetadata(id: string, key: string, value: string): Promise<void>; relabel(id: string, add: string, remove: readonly string[]): Promise<void> },
+  id: string,
+  reason: WaitingReason,
+  from: readonly string[],
+): Promise<void> {
+  await backend.setMetadata(id, META_WAITING_REASON, reason);
+  await backend.relabel(id, LABEL_WAITING, from);
 }
 
 /**
@@ -137,7 +218,7 @@ export const HANDOFF_KEYS = [
   'ac_evidence',
 ] as const;
 
-/** metadata key holding why a bead went `dispatch-failed` (shown in the attention inbox). */
+/** metadata key holding why a bead went `dispatch-waiting` on a failure (shown in the attention inbox). */
 export const META_FAILURE_REASON = 'failure_reason';
 
 /**

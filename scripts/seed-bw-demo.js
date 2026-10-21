@@ -173,6 +173,7 @@ function seedComplex(target) {
     ...(b.status === 'closed' ? { close_reason: 'Seeded as already done' } : {}),
     ...(b.acceptance ? { acceptance_criteria: b.acceptance } : {}),
     ...(b.labels ? { labels: b.labels } : {}),
+    ...(b.metadata ? { metadata: b.metadata } : {}),
     dependencies: [
       ...(b.epic ? [{ issue_id: b.id, depends_on_id: b.epic, type: 'parent-child' }] : []),
       ...deps.filter((d) => d.id === b.id).map((d) => ({ issue_id: d.id, depends_on_id: d.on, type: d.type })),

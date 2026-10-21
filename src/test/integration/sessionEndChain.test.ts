@@ -6,7 +6,7 @@ import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { Issue } from '../../backend/types';
 import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
-import { isDispatchLabel, LABEL_FAILED, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, META_RETRY_COUNT, META_VERIFY } from '../../dispatch/conventions';
+import { isDispatchLabel, LABEL_NEEDS_MERGE, LABEL_WAITING, META_WAITING_REASON, META_RETRY_COUNT, META_VERIFY } from '../../dispatch/conventions';
 import { EventLog } from '../../dispatch/events';
 import { Launcher, SessionTerminals } from '../../dispatch/launcher';
 import { shellProcessRunner } from '../../dispatch/processRunner';
@@ -324,7 +324,7 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     await withEnv({ BW_FAKE_ASK: id }, async () => {
       const result = await launcher.launch(id);
       assert.strictEqual(result.launched, true, JSON.stringify(result));
-      await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_INPUT), 30000, 'ask a question (dispatch-needs-input)');
+      await waitUntilIssue(backend, id, (i) => settled(i, LABEL_WAITING) && i.metadata?.[META_WAITING_REASON] === 'question', 30000, 'ask a question (dispatch-waiting, question)');
 
       await backend.appendNotes(id, 'Human answered: call the note first.md.');
       const resumed = await launcher.resume(id, 'answer', 'Call the note first.md.');
@@ -355,7 +355,7 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       const issue = await waitUntilIssue(
         backend,
         id,
-        (i) => settled(i, LABEL_FAILED) && String(i.metadata?.[META_RETRY_COUNT]) === '1',
+        (i) => settled(i, LABEL_WAITING) && String(i.metadata?.[META_RETRY_COUNT]) === '1',
         60000,
         'exhaust its one retry and end dispatch-failed',
       );

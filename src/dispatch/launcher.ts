@@ -17,13 +17,15 @@ import {
   DISPATCH_COMMAND,
   encodeSling,
   isDispatchLabel,
-  LABEL_FAILED,
+  isFailureWait,
   LABEL_HUMAN,
-  LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  LABEL_WAITING,
+  LEGACY_LABEL_FAILED,
+  LEGACY_LABEL_NEEDS_INPUT,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
@@ -682,12 +684,13 @@ export class Launcher {
     if (running >= max) {
       return refuseResume('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
     }
+    const failure = kind === 'answer' && isFailureWait(issue);
     const prompt = promptFor(
       kind,
-      from,
+      failure,
       said,
-      from === LABEL_FAILED ? verifyLogPathOf(issue.metadata?.[META_VERIFY]) : undefined,
-      from === LABEL_FAILED ? metaText(issue.metadata?.[META_FAILURE_REASON]) : undefined,
+      failure ? verifyLogPathOf(issue.metadata?.[META_VERIFY]) : undefined,
+      failure ? metaText(issue.metadata?.[META_FAILURE_REASON]) : undefined,
     );
     await this.repairDependencies(id, found.cwd);
     if (this.terminals.isLive(id)) {
@@ -790,7 +793,7 @@ export class Launcher {
 }
 
 /** The held states that wait on the human and have no live session: Take over needs no terminal for them. */
-const TAKEOVER_WAITING: readonly string[] = [LABEL_NEEDS_INPUT, LABEL_FAILED, LABEL_NEEDS_MERGE];
+const TAKEOVER_WAITING: readonly string[] = [LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED, LABEL_NEEDS_MERGE];
 
 function isHeld(b: Issue): boolean {
   return b.status !== 'closed' && (b.labels ?? []).some(isDispatchLabel);
@@ -809,7 +812,7 @@ function refuseRelaunch(reason: RelaunchRefusal, message: string): RelaunchResul
   return { launched: false, reason, message };
 }
 
-const RESUME_FROM: Record<ResumeKind, string[]> = { answer: [LABEL_NEEDS_INPUT, LABEL_FAILED], sendBack: [LABEL_NEEDS_MERGE] };
+const RESUME_FROM: Record<ResumeKind, string[]> = { answer: [LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED], sendBack: [LABEL_NEEDS_MERGE] };
 
 /** The recorded session id and worktree of a bead, if it has usable ones. The id goes into a command line: only a UUID is accepted. */
 /** Whether `b` carries a non-blank `dispatch_session` (matching the model's own `hasDispatchSession`, dispatch.ts): the manual-submit path never does, so `doTakeover` knows a best-effort `connect()` could not succeed. */
@@ -844,14 +847,14 @@ function metaText(v: unknown): string | undefined {
  * why, forcing a round trip through the human to ask ("can you give me more details about what is
  * failing here?").
  */
-function promptFor(kind: ResumeKind, from: string, said: string, logPath?: string, failureReason?: string): string {
+function promptFor(kind: ResumeKind, failure: boolean, said: string, logPath?: string, failureReason?: string): string {
   const tail = 'Continue in this worktree, commit, and write the handoff again.';
   if (kind === 'sendBack') {
     return `The human reviewed your work and sent it back for rework. Instructions: ${said} ${tail}`;
   }
   const reasonNote = failureReason ? ` Failure: ${inert(failureReason)}.` : '';
   const logNote = logPath ? ` Full output: ${inert(logPath)}.` : '';
-  return from === LABEL_FAILED
+  return failure
     ? `Verification of this bead failed and the human has answered.${reasonNote}${logNote} Answer: ${said} ${tail}`
     : `The human answered your question. Answer: ${said} ${tail}`;
 }

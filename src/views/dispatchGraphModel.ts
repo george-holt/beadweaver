@@ -5,7 +5,7 @@
  * page draws what this returns and derives nothing.
  */
 
-import { Attention, ClosedItem, CurrentPhase, DispatchItem, DispatchModel, DispatchState, Group } from '../dispatch/model/dispatch';
+import { Attention, ClosedItem, CurrentPhase, DispatchItem, DispatchModel, DispatchState, Group, WAITING_REASON_PRESENTATION, waitingWordOf } from '../dispatch/model/dispatch';
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -471,7 +471,8 @@ export function cardLook(
     | 'lastOutputAt'
     | 'currentPhase'
     | 'currentPhaseAgeMs'
-  >,
+  > &
+    Partial<Pick<DispatchItem, 'waitingReason'>>,
 ): { icon: string; word: string } {
   if (i.mergedUnverified) {
     return { icon: 'warning', word: 'Merged, unverified' };
@@ -490,6 +491,10 @@ export function cardLook(
     case 'queued':
       return { icon: 'clock', word: i.queuedAgeMs !== undefined ? `Queued ${formatDuration(i.queuedAgeMs)}` : 'Queued' };
     case 'in-session': {
+      if (i.waitingReason !== undefined) {
+        // bw-eptd.3: its live session is waiting at its prompt (R8 moved it to dispatch-waiting).
+        return { icon: WAITING_REASON_PRESENTATION[i.waitingReason].icon, word: waitingWordOf(i)! };
+      }
       const age = i.sessionAgeMs !== undefined ? ` ${formatDuration(i.sessionAgeMs)}` : '';
       if (i.stalled) {
         return { icon: 'watch', word: currentPhaseWord(i, `Stalled${age}`) };
@@ -513,9 +518,11 @@ export function cardLook(
     case 'runner-offline':
       return { icon: 'debug-disconnect', word: 'Runner offline' };
     case 'needs-input':
-      return { icon: 'question', word: 'Question' };
-    case 'failed':
-      return { icon: 'error', word: 'Stuck' };
+    case 'failed': {
+      // bw-eptd.3: one state, Waiting on you, with its reason's own word and icon.
+      const reason = i.waitingReason ?? (i.state === 'failed' ? 'checks-failed' : 'question');
+      return { icon: WAITING_REASON_PRESENTATION[reason].icon, word: waitingWordOf({ waitingReason: reason })! };
+    }
     case 'awaiting-merge':
       return { icon: 'git-pull-request', word: 'Ready to merge' };
     case 'cleanup-pending':

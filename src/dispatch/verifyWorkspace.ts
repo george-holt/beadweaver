@@ -15,7 +15,7 @@ import * as path from 'path';
 import { Issue } from '../backend/types';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
-import { LABEL_FAILED, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING, META_FAILURE_REASON, META_RETRY_COUNT } from './conventions';
+import { LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING, LABEL_WAITING, markWaiting, META_FAILURE_REASON, META_RETRY_COUNT } from './conventions';
 import { withoutAsar } from './noAsarFs';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
 
@@ -639,7 +639,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
  * or `dispatch-submitted` (a manual session's kit Submit step, bw-rdcs.19, bw-rdcs.20): a takeover (`dispatch-human`) or an already-verified bead is not
  * the dispatcher's to relabel. Returns undefined when it did nothing. Throws, leaving the labels untouched, when the bead is `dispatch-running` or
  * `dispatch-retrying` and records no worktree (`git_worktree_path`) to verify in. A `dispatch-submitted` bead never throws or stays `dispatch-submitted`
- * (bw-rdcs.19 AC2): one with no `git_worktree_path`, or whose handoff is missing or not `done`, goes straight to `dispatch-failed` with the reason in
+ * (bw-rdcs.19 AC2): one with no `git_worktree_path`, or whose handoff is missing or not `done`, goes straight to `dispatch-waiting` (`checks-failed`) with the reason in
  * `failure_reason` instead — there is no session to retry it, so leaving it in a state nothing resolves is not an option.
  *
  * Before the checks run, `dispatch-verifying` replaces the running/retrying/submitted label in one write
@@ -674,7 +674,7 @@ export async function verifyFinishedSession(
     if (from === LABEL_SUBMITTED) {
       const reason = `${id} records no git_worktree_path, so there is no worktree to verify in`;
       await backend.setMetadata(id, META_FAILURE_REASON, reason);
-      await backend.relabel(id, LABEL_FAILED, [from]);
+      await markWaiting(backend, id, 'checks-failed', [from]);
       return undefined;
     }
     throw new Error(`${id} records no git_worktree_path, so there is no worktree to verify in`);
@@ -683,7 +683,7 @@ export async function verifyFinishedSession(
     await backend.relabel(id, LABEL_VERIFYING, [from]);
   }
   const result = await verifyBead(id, backend, ws, { commands });
-  if (from === LABEL_SUBMITTED && result.label === LABEL_FAILED) {
+  if (from === LABEL_SUBMITTED && result.label === LABEL_WAITING) {
     await backend.setMetadata(id, META_FAILURE_REASON, result.reason ?? 'verify failed');
   }
   if (events) {
@@ -702,7 +702,8 @@ export async function verifyFinishedSession(
       ...(reason ? { reason } : {}),
     });
     // A failed verify is not a state yet: it may go back to its session (the caller decides, and stamps `failed` if not).
-    if (result.label === LABEL_NEEDS_MERGE || result.label === LABEL_NEEDS_INPUT) {
+    // The event log keeps its own words (conventions.md "Event log"): a question is still `needs-input` there.
+    if (result.label === LABEL_NEEDS_MERGE || result.waitingReason === 'question') {
       await events.record(id, { kind: 'state', to: result.label === LABEL_NEEDS_MERGE ? 'needs-merge' : 'needs-input' });
     }
   }

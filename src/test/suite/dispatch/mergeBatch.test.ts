@@ -97,7 +97,8 @@ suite('MergeBatch (in-memory repo, bw-bqxx)', () => {
     }
     const bad = backend.all.get('bw-d') as Issue;
     assert.strictEqual(bad.status, 'in_progress', 'the bad bead stays open, not closed');
-    assert.deepStrictEqual(bad.labels, ['dispatch-failed']);
+    assert.deepStrictEqual(bad.labels, ['dispatch-waiting']);
+    assert.strictEqual(bad.metadata?.waiting_reason, 'checks-failed');
     assert.match(String(bad.metadata?.failure_reason), /batch check failed/);
     assert.ok(repo.folderExists(worktrees.get('bw-d') as string), 'the bad bead keeps its worktree');
     assert.ok(!repo.folderExists(worktrees.get('bw-a') as string), 'bw-a worktree removed');

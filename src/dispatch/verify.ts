@@ -1,22 +1,25 @@
 /**
  * Verify (docs/design/conventions.md#verify): the session's handoff is an input, not a verdict.
- * Four checks decide whether a bead reaches `dispatch-needs-merge`, `dispatch-failed` or
- * `dispatch-needs-input`; the result is recorded on the bead and read back. Bead store and
+ * Four checks decide whether a bead reaches `dispatch-needs-merge` or `dispatch-waiting` (with its
+ * `waiting_reason`, bw-eptd.3); the result is recorded on the bead and read back. Bead store and
  * worktree are injected; the real git/process adapter and the trigger are separate.
  */
 
 import { Issue, IssueBackend } from '../backend/types';
 import {
+  isAnswerReason,
   isDispatchLabel,
-  LABEL_FAILED,
-  LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
+  LABEL_WAITING,
   META_DISPATCH_STARTED_AT,
   META_EXIT_CODE,
   META_HANDOFF_AT,
   META_RETRY_COUNT,
   META_SESSION_LOG,
   META_VERIFY,
+  META_WAITING_REASON,
+  waitingReasonOf,
+  WaitingReason,
 } from './conventions';
 import { boundReason, type EventSink } from './events';
 
@@ -133,11 +136,12 @@ export function checkSummary(checks: CheckResult[]): string {
 
 export interface VerifyResult {
   passed: boolean;
-  label: typeof LABEL_NEEDS_MERGE | typeof LABEL_FAILED | typeof LABEL_NEEDS_INPUT;
+  label: typeof LABEL_NEEDS_MERGE | typeof LABEL_WAITING;
+  /** Why the bead waits on the human (bw-eptd.3), written as `waiting_reason`: set exactly when `label` is `dispatch-waiting`. */
+  waitingReason?: WaitingReason;
   reason?: string;
-  /** `label` is `dispatch-failed` for a well-formed `outcome: blocked` handoff too (conventions.md#verify), but
-   * that is a human decision point, not a crash: set so the cockpit's Needs You panel can tell them apart
-   * (bw-fdpq) without changing the label itself. Absent for every other case. */
+  /** A well-formed `outcome: blocked` handoff (bw-fdpq): kept beside `waitingReason: 'blocked'` so a verify record
+   * written before bw-eptd.3 and one written after read the same way. Absent for every other case. */
   blocked?: true;
   checks: CheckResult[];
   /** 1-based numbers of the [review] criteria a human still judges at Merge (bw-svkc); absent when there are none. */
@@ -336,8 +340,8 @@ export function decisionOf(issue: Issue, meta: Record<string, unknown>): Decisio
     const d = stored.value;
     return { ask: d.ask, options: d.options, recommendation: d.recommendation, ...(d.if_unanswered !== undefined ? { if_unanswered: d.if_unanswered } : {}), detail };
   }
-  const labels = issue.labels ?? [];
-  if (labels.includes(LABEL_NEEDS_INPUT)) {
+  const reason = waitingReasonOf(issue);
+  if (isAnswerReason(reason)) {
     const question = text(meta.question);
     if (question === '') {
       return undefined;
@@ -349,7 +353,7 @@ export function decisionOf(issue: Issue, meta: Record<string, unknown>): Decisio
       detail,
     };
   }
-  if (labels.includes(LABEL_FAILED)) {
+  if (reason !== undefined) {
     const spent = Number(text(meta[META_RETRY_COUNT]) || '0');
     const retryUnused = Number.isFinite(spent) && spent <= 0;
     return {
@@ -609,23 +613,24 @@ async function runCheck(events: EventSink | undefined, id: string, step: string,
 
 /** Result when the handoff is not a finished `done`: no point rerunning anything. */
 function unfinished(read: ReadHandoff): VerifyResult {
-  let label: VerifyResult['label'] = LABEL_FAILED;
+  let waitingReason: WaitingReason = 'checks-failed';
   let blocked: true | undefined;
   let detail: string;
   if (!read.ok) {
     detail = read.detail;
   } else if (read.handoff.outcome === 'needs-input' && read.handoff.question !== '') {
-    label = LABEL_NEEDS_INPUT;
+    waitingReason = 'question';
     detail = `session asked: ${read.handoff.question}`;
   } else if (read.handoff.outcome === 'needs-input') {
     detail = 'outcome needs-input but no question was given';
   } else if (read.handoff.outcome === 'blocked') {
+    waitingReason = 'blocked';
     blocked = true;
     detail = `outcome is blocked: ${read.handoff.summary}`;
   } else {
     detail = `outcome is ${read.handoff.outcome}: ${read.handoff.summary}`;
   }
-  return { passed: false, label, reason: `handoff: ${detail}`, checks: [{ name: 'handoff', ok: false, detail }], ...(blocked ? { blocked } : {}) };
+  return { passed: false, label: LABEL_WAITING, waitingReason, reason: `handoff: ${detail}`, checks: [{ name: 'handoff', ok: false, detail }], ...(blocked ? { blocked } : {}) };
 }
 
 /**
@@ -686,7 +691,15 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     result =
       failed.length === 0
         ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}), ...(logPath ? { logPath } : {}) }
-        : { passed: false, label: LABEL_FAILED, reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '), checks, ...(logPath ? { logPath } : {}) };
+        : {
+            passed: false,
+            label: LABEL_WAITING,
+            // A branch that does not rebase onto main is a conflict, not a failed test (bw-eptd.3).
+            waitingReason: failed.some((c) => c.name === 'rebase') ? 'conflict' : 'checks-failed',
+            reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '),
+            checks,
+            ...(logPath ? { logPath } : {}),
+          };
   }
   return result;
 }
@@ -704,14 +717,19 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   // One write that adds the result and removes every other dispatch-* label: never outside a held state, and
   // never two labels on a read in between (bw-yyag). The labels are read again here, not taken from the
   // snapshot above: the checks take minutes, and an overlapping verify or retry may have relabelled the bead
-  // meanwhile (a stale snapshot left dispatch-failed beside dispatch-retrying, bw-rdcs.17).
+  // meanwhile (a stale snapshot left a failure label beside dispatch-retrying, bw-rdcs.17).
   const labels = (await backend.show(id)).labels ?? [];
+  if (result.waitingReason !== undefined) {
+    // Before the label (bw-eptd.3): a reader that sees dispatch-waiting always sees why.
+    await backend.setMetadata(id, META_WAITING_REASON, result.waitingReason);
+  }
   await backend.relabel(id, result.label, labels.filter((x) => isDispatchLabel(x) && x !== result.label));
 
   const back = await backend.show(id);
   const dispatch = (back.labels ?? []).filter(isDispatchLabel);
-  if (back.metadata?.[META_VERIFY] !== record || dispatch.length !== 1 || dispatch[0] !== result.label) {
-    throw new Error(`verify result for ${id} did not read back: labels [${dispatch.join(', ')}], expected ${result.label}`);
+  const reasonBack = result.waitingReason === undefined || back.metadata?.[META_WAITING_REASON] === result.waitingReason;
+  if (back.metadata?.[META_VERIFY] !== record || dispatch.length !== 1 || dispatch[0] !== result.label || !reasonBack) {
+    throw new Error(`verify result for ${id} did not read back: labels [${dispatch.join(', ')}], expected ${result.label}${result.waitingReason ? ` (${result.waitingReason})` : ''}`);
   }
   return result;
 }

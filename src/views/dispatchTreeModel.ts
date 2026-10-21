@@ -21,7 +21,9 @@ import {
   SessionPresence,
   sessionPresenceOf,
   STATE_PRESENTATION,
+  stateIconOf,
   STATES,
+  stateWordOf,
 } from '../dispatch/model/dispatch';
 import { currentPhaseWord, formatDuration } from './dispatchGraphModel';
 import { PendingActionEntry, pendingLabel } from '../dispatch/pendingActions';
@@ -33,6 +35,12 @@ import { DEFAULT_LANDED_WINDOW_MS, LandedBead } from '../dispatch/model/landed';
 export interface PendingView {
   get(id: string): PendingActionEntry | undefined;
   failureFor(id: string): string | undefined;
+}
+
+/** A row's word and icon: `STATE_PRESENTATION`'s, or for a Waiting-on-you bead "Waiting on you · <reason>" with the
+ * reason's own icon (bw-eptd.3). */
+function presentationOf(i: DispatchItem): { word: string; icon: string; color?: string } {
+  return { word: stateWordOf(i), ...stateIconOf(i) };
 }
 
 /** `STATE_PRESENTATION`'s shape, generalised past `DispatchState` so `pendingOverride` also covers Sling's
@@ -140,7 +148,7 @@ function queueAwareWord(i: DispatchItem, p: { word: string }): string {
  * own chat note in place of it (bw-vsnu) -- that note already says live/ended, so the generic badge would only
  * repeat it. */
 function beadNode(i: DispatchItem, pending?: PendingView): BeadNode {
-  const p = STATE_PRESENTATION[i.state];
+  const p = presentationOf(i);
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const badge = manual ? '' : ` · ${SESSION_BADGE_LABEL[sessionPresenceOf(i)]}`;
@@ -188,7 +196,7 @@ export const ACTIVE_BEADS_NODE_ICON: Record<ActiveBeadsNode, string> = {
  * generic badge every other tree uses, plus -- for a `blocked` row only -- the active blocker it names
  * (docs/design/dispatch-views.md's Active Beads table). */
 function activeBeadNode(i: DispatchItem, blockerId: string | undefined, pending?: PendingView): BeadNode {
-  const p = STATE_PRESENTATION[i.state];
+  const p = presentationOf(i);
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const pillWord = manual ? undefined : SESSION_PILL_LABEL[sessionPresenceOf(i)];
@@ -348,7 +356,7 @@ ${e.capstone}` : ''}`,
  * a bead that records a real session (`i.session`, the id Copy session id… puts on the clipboard) -- package.json's
  * `closeIssue`/`undeferIssue`/`deleteIssue` tolerate it as an optional suffix so they keep matching a sessioned bead. */
 function issueBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
-  const p = STATE_PRESENTATION[i.state];
+  const p = presentationOf(i);
   const base = i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : i.state === 'draft' ? 'bead.draft' : 'bead';
   const { word, icon, color } = pendingOverride({ ...p, word: currentPhaseWord(i, queueAwareWord(i, p)) }, i.id, pending);
   return {

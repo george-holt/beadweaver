@@ -1,0 +1,107 @@
+import * as assert from 'assert';
+import { Issue } from '../../../backend/types';
+import { deriveDispatch, DispatchModel, DispatchPrefs, WAITING_REASON_PRESENTATION } from '../../../dispatch/model/dispatch';
+import { cardLook } from '../../../views/dispatchGraphModel';
+import { buildDispatchView } from '../../../views/dispatchPanelModel';
+import { activeBeadsNodes, allBeadNodes, BeadNode } from '../../../views/dispatchTreeModel';
+import { activeBeadsNeedsYouChildren, needsYouNodes, NeedsYouChild } from '../../../views/needsYouModel';
+import { bead, NOW } from '../dispatch/model/fixture';
+
+// bw-eptd.3 AC4: every surface says "Waiting on you" and names the reason with a word and an icon.
+
+const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 7 };
+
+function waiting(id: string, reason: string, labels: string[] = ['dispatch-waiting']): Issue {
+  return bead(id, { status: 'in_progress', labels, metadata: { waiting_reason: reason, dispatch_session: '11111111-2222-4333-8444-555555555555' } });
+}
+
+function model(issues: Issue[], live: string[] = []): DispatchModel {
+  return deriveDispatch({ issues, liveSessions: new Set(live), terminalSessions: new Set(live), now: NOW }, PREFS);
+}
+
+const CASES = [
+  { id: 'bw-q', reason: 'question', word: 'Waiting on you · Question', icon: 'question' },
+  { id: 'bw-b', reason: 'blocked', word: 'Waiting on you · Blocked on a decision', icon: 'debug-pause' },
+  { id: 'bw-c', reason: 'checks-failed', word: 'Waiting on you · Checks failed', icon: 'error' },
+  { id: 'bw-m', reason: 'conflict', word: 'Waiting on you · Merge conflict', icon: 'git-compare' },
+] as const;
+
+suite('Waiting on you, on every surface (bw-eptd.3 AC4)', () => {
+  const m = model(CASES.map((c) => waiting(c.id, c.reason)));
+
+  test('the presentation table gives every reason a word and an icon', () => {
+    for (const [reason, p] of Object.entries(WAITING_REASON_PRESENTATION)) {
+      assert.ok(p.word.length > 0 && p.icon.length > 0, reason);
+      assert.notStrictEqual(p.word, 'Blocked', 'never the bare word the blocked-on-beads state uses');
+    }
+  });
+
+  test('Needs You: each row names its reason with its word and shows its icon', () => {
+    const rows = new Map<string, NeedsYouChild>();
+    for (const g of needsYouNodes(m)) {
+      if (g.kind === 'group') {
+        assert.match(g.label, /^Waiting on you · /, g.label);
+        g.children.forEach((c) => rows.set(c.id, c));
+      }
+    }
+    for (const c of CASES) {
+      const row = rows.get(c.id);
+      assert.ok(row, c.id);
+      assert.match(row.description ?? '', new RegExp(c.word.replace(/[·]/g, '.')), c.id);
+      assert.strictEqual(row.icon, c.icon, c.id);
+    }
+  });
+
+  test('Active Beads (Needs you node): the same word and icon per reason', () => {
+    const ids = CASES.map((c) => c.id);
+    const rows = activeBeadsNeedsYouChildren(m, ids).flatMap((g) => g.children) as BeadNode[];
+    for (const c of CASES) {
+      const row = rows.find((r) => r.id === c.id);
+      assert.ok(row, c.id);
+      assert.match(row.description ?? '', new RegExp(c.word.replace(/[·]/g, '.')), c.id);
+      assert.strictEqual(row.icon, c.icon, c.id);
+    }
+  });
+
+  test('the trees (All Issues rows): "Waiting on you · <reason>" and the reason icon', () => {
+    const rows = allBeadNodes(m);
+    for (const c of CASES) {
+      const row = rows.find((r) => r.id === c.id)!;
+      assert.ok((row.description ?? '').startsWith(c.word), `${c.id}: ${row.description}`);
+      assert.strictEqual(row.icon, c.icon, c.id);
+    }
+  });
+
+  test('the Graph: each card leads with its reason icon and the word', () => {
+    for (const c of CASES) {
+      const look = cardLook(m.items.find((i) => i.id === c.id)!);
+      assert.deepStrictEqual(look, { icon: c.icon, word: c.word }, c.id);
+    }
+  });
+
+  test('the Dispatch panel: the bead rows and the inspector say "Waiting on you · <reason>"', () => {
+    for (const c of CASES) {
+      const view = buildDispatchView(m, c.id, undefined, NOW);
+      assert.strictEqual(view.beads.find((b) => b.id === c.id)?.stateLabel, c.word, c.id);
+      assert.strictEqual(view.selected?.stateLabel, c.word, c.id);
+    }
+  });
+
+  test('a bead still carrying a legacy label reads the same way until the reconciler migrates it', () => {
+    const legacy = model([bead('bw-old', { status: 'in_progress', labels: ['dispatch-needs-input'] }), bead('bw-old2', { status: 'in_progress', labels: ['dispatch-failed'] })]);
+    assert.deepStrictEqual(cardLook(legacy.items.find((i) => i.id === 'bw-old')!), { icon: 'question', word: 'Waiting on you · Question' });
+    assert.deepStrictEqual(cardLook(legacy.items.find((i) => i.id === 'bw-old2')!), { icon: 'error', word: 'Waiting on you · Checks failed' });
+  });
+
+  test('a live session R8 moved to dispatch-waiting is still in session (Show session reaches it), and says Waiting on you · Question', () => {
+    const live = model([waiting('bw-live', 'question')], ['bw-live']);
+    const item = live.items[0];
+    assert.strictEqual(item.state, 'in-session');
+    assert.strictEqual(item.sessionWaiting, true);
+    assert.deepStrictEqual(live.needsYou, [{ id: 'bw-live', kind: 'session-waiting' }]);
+    assert.deepStrictEqual(cardLook(item), { icon: 'question', word: 'Waiting on you · Question' });
+    const rows = activeBeadsNeedsYouChildren(live, ['bw-live']).flatMap((g) => g.children) as BeadNode[];
+    assert.match(rows[0].description ?? '', /Waiting on you · Question/);
+    assert.ok(activeBeadsNodes(live).every((n) => n.activeNode !== 'working'), 'not shown as Working');
+  });
+});

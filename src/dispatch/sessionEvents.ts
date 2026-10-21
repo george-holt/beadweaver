@@ -12,7 +12,7 @@
 
 import { Issue } from '../backend/types';
 import { CapacityReading } from './capacity';
-import { LABEL_FAILED, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
+import { LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_WAITING, waitingReasonOf } from './conventions';
 import { EventSink, HumanWait, Throttle } from './events';
 import { SessionActivity } from './sessionActivity';
 
@@ -34,11 +34,21 @@ export interface SessionEventDeps {
   capacity?: () => CapacityReading | undefined;
 }
 
-const WAIT_LABELS: ReadonlyArray<[string, HumanWait]> = [
-  [LABEL_NEEDS_INPUT, 'needs-input'],
-  [LABEL_NEEDS_MERGE, 'needs-merge'],
-  [LABEL_FAILED, 'failed'],
-];
+/** What a bead waits on the human for, in the event log's own words (bw-eptd.3: Waiting on you's reason picks needs-input or failed). */
+function humanWaitsOf(issue: Issue): HumanWait[] {
+  const reason = waitingReasonOf(issue);
+  const waits: HumanWait[] = [];
+  if (reason === 'question' || reason === 'permission') {
+    waits.push('needs-input');
+  }
+  if ((issue.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
+    waits.push('needs-merge');
+  }
+  if (reason !== undefined && reason !== 'question' && reason !== 'permission') {
+    waits.push('failed');
+  }
+  return waits;
+}
 
 interface Tracked {
   /** When the tracker first saw this session; stands in for the last output until there is one. */
@@ -47,10 +57,13 @@ interface Tracked {
   quietAt?: number;
 }
 
-/** A dispatched session's bead: open, live and `dispatch-running`/`dispatch-retrying` (the same set the activity tail watches). */
+/**
+ * A dispatched session's bead: open, live and `dispatch-running`/`dispatch-retrying` (the same set the activity tail watches),
+ * or `dispatch-waiting` with its session still live (bw-eptd.3: waiting at its prompt is not the session ending).
+ */
 function isTracked(i: Issue, live: ReadonlySet<string>): boolean {
   const labels = i.labels ?? [];
-  return i.status !== 'closed' && live.has(i.id) && (labels.includes(LABEL_RUNNING) || labels.includes(LABEL_RETRYING));
+  return i.status !== 'closed' && live.has(i.id) && (labels.includes(LABEL_RUNNING) || labels.includes(LABEL_RETRYING) || labels.includes(LABEL_WAITING));
 }
 
 /** `blocks` dependencies whose target is known and not closed. */
@@ -123,8 +136,7 @@ export class SessionEventTracker {
       if (Number.isFinite(limitMs) && limitMs > 0 && o.now - lastOutput > limitMs) {
         t.quietAt = lastOutput;
         const issue = byId.get(id) as Issue;
-        const labels = issue.labels ?? [];
-        const waits: HumanWait[] = WAIT_LABELS.filter(([l]) => labels.includes(l)).map(([, w]) => w);
+        const waits = humanWaitsOf(issue);
         if (this.deps.pendingAsks?.().has(id)) {
           waits.push('ask');
         }

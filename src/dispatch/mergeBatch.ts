@@ -17,7 +17,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_MERGING, markWaiting, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
 import { QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
 import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
 import { RunTag, runLogEnv } from './verifyWorkspace';
@@ -272,7 +272,7 @@ export class MergeBatch {
   private async stuck(issue: Issue, reason: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
     await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
-    await backend.relabel(issue.id, LABEL_FAILED, [LABEL_MERGING]);
+    await markWaiting(backend, issue.id, 'checks-failed', [LABEL_MERGING]);
     return { kind: 'stuck', id: issue.id, reason };
   }
 }

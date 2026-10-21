@@ -119,7 +119,7 @@ suite('MergeQueue (in-memory repo)', () => {
       const out = await queueFor(backend).process([...backend.all.values()]);
       assert.strictEqual(out[0].kind, 'stuck');
       const b = backend.all.get('bw-r') as Issue;
-      assert.deepStrictEqual(b.labels, ['dispatch-failed']);
+      assert.deepStrictEqual(b.labels, ['dispatch-waiting']);
       assert.match(String(b.metadata?.failure_reason), /\[review\].*\b3\b/);
       assert.strictEqual(repo.mainSha(), before);
       assert.strictEqual(repo.originMainSha(), before);
@@ -164,7 +164,7 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.strictEqual(repo.mainSha(), before);
     assert.strictEqual(repo.originMainSha(), before);
     const b = backend.all.get('bw-f') as Issue;
-    assert.deepStrictEqual(b.labels, ['dispatch-failed']);
+    assert.deepStrictEqual(b.labels, ['dispatch-waiting']);
     assert.strictEqual(b.status, 'in_progress');
     assert.match(String(b.metadata?.failure_reason), /rerun/);
     assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], undefined);
@@ -229,7 +229,7 @@ suite('MergeQueue (in-memory repo)', () => {
       ]);
 
       assert.strictEqual(out[0].kind, 'stuck');
-      assert.deepStrictEqual((backend.all.get('bw-q') as Issue).labels, ['dispatch-failed']);
+      assert.deepStrictEqual((backend.all.get('bw-q') as Issue).labels, ['dispatch-waiting']);
     });
 
     test('AC3: with no mainBaseline gate configured, parking is never attempted -- Stuck, same as before this existed', async () => {
@@ -381,7 +381,7 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.match((out[0] as { reason: string }).reason, /adds nothing/);
     const b = backend.all.get('bw-z') as Issue;
     assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], undefined);
-    assert.deepStrictEqual(b.labels, ['dispatch-failed']);
+    assert.deepStrictEqual(b.labels, ['dispatch-waiting']);
   });
 
   test('a trailing pass queued with a snapshot read before the first pass finished never re-reports an already-merged bead (bw-hfhc)', async () => {
@@ -415,7 +415,7 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.match((out[0] as { reason: string }).reason, /blocked by \[bw-y\]/);
     const b = inner.all.get('bw-x') as Issue;
     assert.strictEqual(b.status, 'in_progress', 'the close failed, so the bead is not closed');
-    assert.deepStrictEqual(b.labels, ['dispatch-failed'], 'moved out of dispatch-merging into Needs You');
+    assert.deepStrictEqual(b.labels, ['dispatch-waiting'], 'moved out of dispatch-merging into Needs You');
     assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], repo.mainSha(), 'the land already on main is not reverted');
     assert.match(String(b.metadata?.failure_reason), /blocked by \[bw-y\]/);
   });

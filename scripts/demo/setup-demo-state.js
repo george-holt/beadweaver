@@ -44,7 +44,7 @@ execFileSync(process.execPath, [
 // 2. Stage dispatch labels on specific demo-play beads so all states are visible.
 //    demo-play1 → dispatch-running   (in-session: a Claude session is running)
 //    demo-play2 → dispatch-needs-merge (awaiting-merge: session filed done handoff, branch ready)
-//    eng4 already has dispatch-needs-input from the complex seed.
+//    eng4 already waits on you (dispatch-waiting, waiting_reason question) from the complex seed.
 //    cli4 already has draft from the complex seed.
 //    cli6/doc5 already have no acceptance criteria from the complex seed.
 const labels = [
@@ -59,9 +59,9 @@ for (const { id, label } of labels) {
 // 3. Print summary so the caller can confirm state.
 console.log('\nDispatch state summary:');
 const running = bd(bwDemoPath, 'list', '--label=dispatch-running', '--format=json');
-const needsInput = bd(bwDemoPath, 'list', '--label=dispatch-needs-input', '--format=json');
+const waiting = bd(bwDemoPath, 'list', '--label=dispatch-waiting', '--format=json');
 const needsMerge = bd(bwDemoPath, 'list', '--label=dispatch-needs-merge', '--format=json');
-for (const [state, json] of [['running', running], ['needs-input', needsInput], ['needs-merge', needsMerge]]) {
+for (const [state, json] of [['running', running], ['waiting', waiting], ['needs-merge', needsMerge]]) {
   try {
     const ids = JSON.parse(json).map((b) => b.id).join(', ');
     console.log(`  ${state}: ${ids || '(none)'}`);

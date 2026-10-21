@@ -12,13 +12,14 @@ function failedBead(over: { labels?: string[]; meta?: Record<string, unknown> } 
     status: 'in_progress',
     priority: 1,
     issueType: 'task',
-    labels: over.labels ?? ['dispatch-failed'],
+    labels: over.labels ?? ['dispatch-waiting'],
     dependencies: [],
     metadata: {
       outcome: 'done',
       [META_DISPATCH_SESSION]: SESSION,
       git_worktree_path: 'C:/repo/.beads/worktrees/bw-a',
-      [META_VERIFY]: JSON.stringify({ passed: false, label: 'dispatch-failed', reason: 'rerun: `npm test` exit 1 (3 passing, 2 failing)', checks: [] }),
+      [META_VERIFY]: JSON.stringify({ passed: false, label: 'dispatch-waiting', reason: 'rerun: `npm test` exit 1 (3 passing, 2 failing)', checks: [] }),
+      waiting_reason: 'checks-failed',
       ...over.meta,
     },
   };
@@ -91,7 +92,7 @@ suite('retryFailedVerify in terminal mode (bw-zfkb.4)', () => {
       },
     });
     assert.strictEqual(r.retried, false);
-    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
   });
 });
 
@@ -168,11 +169,11 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.deepStrictEqual(spent.started, []);
   });
 
-  test('AC2: a refused retry leaves the bead exactly as it was (still dispatch-failed)', async () => {
+  test('AC2: a refused retry leaves the bead exactly as it was (still dispatch-waiting)', async () => {
     const { deps, log, issue } = setup(failedBead({ meta: { [META_RETRY_COUNT]: '1' } }), 1);
     await retryFailedVerify('bw-a', deps);
     assert.deepStrictEqual(log, []);
-    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
   });
 
   for (const outcome of ['blocked', 'needs-input']) {
@@ -192,13 +193,23 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.deepStrictEqual(started, []);
   });
 
-  test('only a dispatch-failed bead is retried', async () => {
+  test('only a bead waiting on a failed check is retried', async () => {
     for (const label of ['dispatch-running', 'dispatch-needs-merge', 'dispatch-human', 'dispatch-retrying']) {
       const { deps, started } = setup(failedBead({ labels: [label] }));
       const r = await retryFailedVerify('bw-a', deps);
       assert.strictEqual(r.retried === false && r.reason, 'not-failed', label);
       assert.deepStrictEqual(started, []);
     }
+  });
+
+  test('bw-eptd.3: a question is not retried; a bead still on the legacy dispatch-failed label is, and leaves it', async () => {
+    const q = setup(failedBead({ meta: { waiting_reason: 'question' } }), 5);
+    const rq = await retryFailedVerify('bw-a', q.deps);
+    assert.strictEqual(rq.retried === false && rq.reason, 'not-failed');
+    const legacy = setup(failedBead({ labels: ['dispatch-failed'], meta: { waiting_reason: undefined } }));
+    const rl = await retryFailedVerify('bw-a', legacy.deps);
+    assert.strictEqual(rl.retried, true);
+    assert.deepStrictEqual(legacy.issue.labels, ['dispatch-retrying']);
   });
 
   test('no recorded session or worktree: refused, nothing changes', async () => {
@@ -227,7 +238,7 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.strictEqual(log.length, 4);
     assert.match(log[1], /^meta dispatch_started_at=\d{4}-\d\d-\d\dT[\d:.]+Z$/);
     log.splice(1, 1);
-    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'relabel +dispatch-retrying -dispatch-failed', 'start']);
+    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'relabel +dispatch-retrying -dispatch-waiting', 'start']);
     assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
     assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], '1');
   });
@@ -240,12 +251,12 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     const r = await retryFailedVerify('bw-a', deps);
     assert.strictEqual(r.retried === false && r.reason, 'start-failed');
     assert.match(r.retried ? '' : r.message, /spawn failed/);
-    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
     assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], '0');
   });
 
   test('bw-rdcs.17: a stray second dispatch-* label is cleared too, so the retried bead carries dispatch-retrying alone', async () => {
-    const { deps, issue } = setup(failedBead({ labels: ['dispatch-failed', 'dispatch-needs-merge'] }));
+    const { deps, issue } = setup(failedBead({ labels: ['dispatch-waiting', 'dispatch-needs-merge'] }));
     await retryFailedVerify('bw-a', deps);
     assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
   });

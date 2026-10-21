@@ -75,8 +75,8 @@ suite('label transition: one write per dispatch-* transition, never two dispatch
     const b = seed(['dispatch-submitted'], { ...done, git_worktree_path: undefined });
     await verifyFinishedSession('bw-x', b, () => undefined, ['npm test']);
     assert.deepStrictEqual(b.conflicts, []);
-    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-failed -dispatch-submitted']);
-    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-failed']);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-waiting -dispatch-submitted']);
+    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-waiting']);
   });
 
   test('submitted -> verifying -> needs-merge is two relabels', async () => {
@@ -91,15 +91,15 @@ suite('label transition: one write per dispatch-* transition, never two dispatch
     const b = seed(['dispatch-submitted']);
     await verifyFinishedSession('bw-x', b, () => failingWs, ['npm test']);
     assert.deepStrictEqual(b.conflicts, []);
-    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-submitted', 'relabel +dispatch-failed -dispatch-verifying']);
-    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-failed']);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-submitted', 'relabel +dispatch-waiting -dispatch-verifying']);
+    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-waiting']);
   });
 
   test('retrying -> verifying -> failed is two relabels', async () => {
     const b = seed(['dispatch-retrying']);
     await verifyFinishedSession('bw-x', b, () => failingWs, ['npm test']);
     assert.deepStrictEqual(b.conflicts, []);
-    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-retrying', 'relabel +dispatch-failed -dispatch-verifying']);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-retrying', 'relabel +dispatch-waiting -dispatch-verifying']);
   });
 
   test('running -> verifying -> needs-merge is two relabels', async () => {
@@ -130,7 +130,7 @@ suite('label transition: one write per dispatch-* transition, never two dispatch
     });
     assert.strictEqual(r.retried, false);
     assert.deepStrictEqual(b.conflicts, []);
-    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-retrying -dispatch-failed', 'relabel +dispatch-failed -dispatch-retrying']);
-    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-failed']);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-retrying -dispatch-failed', 'relabel +dispatch-waiting -dispatch-retrying']);
+    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-waiting']);
   });
 });

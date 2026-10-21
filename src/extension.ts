@@ -59,7 +59,7 @@ import { MergeWatch } from './dispatch/mergeWatcher';
 import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
 import { computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
-import { LABEL_MERGING, LABEL_PARKED } from './dispatch/conventions';
+import { LABEL_MERGING, LABEL_PARKED, META_WAITING_REASON } from './dispatch/conventions';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
 import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
@@ -758,6 +758,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return backend.show(id);
     },
     live: (issues) => new Set([...terminals.liveSessions(), ...attributeSessions(claudeSessions.sessions(), issues).live]),
+    // bw-eptd.3: R8 moves a bead to Waiting on you while its live session waits at its prompt, and back on its next turn.
+    sessionStatus: (issues) => attributeSessions(claudeSessions.sessions(), issues),
+    relabel: async (id, relabel) => {
+      const backend = getRealBackend();
+      if (!backend) {
+        throw new Error('no bead store is open');
+      }
+      if (relabel.waitingReason !== undefined) {
+        await backend.setMetadata(id, META_WAITING_REASON, relabel.waitingReason);
+      }
+      await backend.relabel(id, relabel.to, relabel.from);
+      source.requestRefresh();
+    },
     isInFlight: (id) => sessionEndChain.isInFlight(id),
     endSession,
     setStatus: async (id, status) => void (await getRealBackend()?.setStatus(id, status)),

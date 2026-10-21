@@ -13,10 +13,10 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(text, /Never run `bd-claim\.js` or `bd-session-release\.js`/);
   });
 
-  test('a permission refusal is handed off as needs-input naming the refused action (bw-napf AC5)', () => {
+  test('a permission refusal is asked about at the prompt, naming the refused action (bw-napf AC5, bw-eptd.3)', () => {
     const text = fs.readFileSync(file, 'utf8');
     assert.match(text, /refused by the permission layer/i);
-    assert.match(text, /needs-input/);
+    assert.match(text, /refused by the permission layer[\s\S]{0,200}ask the human at your prompt/i);
     assert.match(text, /name(s|d)? the (refused )?(action|command)/i);
     // The prompt rule is now backed by launch flags: it must say so, not claim to be the only enforcement.
     assert.match(text, /permissions.ts|launch-scoped/i);
@@ -33,6 +33,16 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.doesNotMatch(text, /headless/i);
     assert.doesNotMatch(text, /started you[^.]*claude -p/i);
     assert.match(text, /visible terminal or in the background/i);
-    assert.match(text, /either way[^.]*handoff/i);
+    assert.match(text, /either way[^.]*asked at your prompt/i);
+  });
+
+  test('a session asks the human at its prompt and waits; it never ends with a needs-input or blocked handoff (bw-eptd.3 AC5)', () => {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /\*\*Ask at your prompt, then wait \(bw-eptd\.3\)\.\*\*/);
+    assert.match(text, /AskUserQuestion[^.]*plain question[^.]*\*\*wait\s+for the answer\*\*/);
+    assert.match(text, /Never end the session with a `needs-input`\s+or `blocked` handoff/);
+    // No instruction left that sends a question to a handoff instead.
+    assert.doesNotMatch(text, /hand off `(needs-input|blocked)`/);
+    assert.match(text, /Fields: `outcome` \(`done`\)/);
   });
 });

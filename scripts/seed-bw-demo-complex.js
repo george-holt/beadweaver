@@ -6,7 +6,7 @@
 // — these beads are structure fixtures, not work to dispatch (the basic scenario is for that).
 //
 // complexScenario() -> { beads, deps }
-//   beads: { id, title, type, epic?, status?, priority, labels?, acceptance? }  (status default open)
+//   beads: { id, title, type, epic?, status?, priority, labels?, metadata?, acceptance? }  (status default open)
 //   deps:  { id, on, type }  — `id` depends on `on`: for 'blocks', `on` must finish first.
 // Parent/child is the `epic` field, not a dep entry.
 
@@ -18,7 +18,7 @@ function complexScenario() {
   const epic = (key, title, o = {}) =>
     beads.push({ id: P + key, title, type: 'epic', epic: o.parent ? P + o.parent : undefined, priority: '1', labels: o.labels, description: o.description });
   const add = (key, epicKey, title, o = {}) =>
-    beads.push({ id: P + key, title, type: o.type || 'task', epic: epicKey ? P + epicKey : undefined, status: o.status, priority: o.priority || '2', labels: o.labels, description: o.description, files: o.files, acceptance: o.noAc ? undefined : o.acceptance || `1. ${title} is done` });
+    beads.push({ id: P + key, title, type: o.type || 'task', epic: epicKey ? P + epicKey : undefined, status: o.status, priority: o.priority || '2', labels: o.labels, metadata: o.metadata, description: o.description, files: o.files, acceptance: o.noAc ? undefined : o.acceptance || `1. ${title} is done` });
   const blocks = (key, ...onKeys) => onKeys.forEach((k) => deps.push({ id: P + key, on: P + k, type: 'blocks' }));
   const link = (type, key, onKey) => deps.push({ id: P + key, on: P + onKey, type });
 
@@ -37,7 +37,8 @@ function complexScenario() {
   add('eng1', 'eng', 'Define the greeting data model', { status: 'closed' });
   add('eng2', 'eng', 'Template renderer', { status: 'closed' });
   add('eng3', 'eng', 'Name normalisation', { status: 'in_progress' });
-  add('eng4', 'eng', 'Honorific rules', { labels: ['dispatch-needs-input'] });
+  // bw-eptd.3: Waiting on you, its session's question (dispatch-waiting + waiting_reason; dispatch-needs-input is gone).
+  add('eng4', 'eng', 'Honorific rules', { labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question' } });
   add('eng5', 'eng', 'Time-of-day greetings');
   add('eng6', 'eng', 'Greeting cache');
   add('eng7', 'eng', 'Profile greeting benchmarks'); // free-standing, ready

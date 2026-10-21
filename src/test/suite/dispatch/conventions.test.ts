@@ -33,10 +33,8 @@ suite('dispatch conventions', () => {
       [...DISPATCH_LABELS].sort(),
       [
         'dispatch-cleanup-pending',
-        'dispatch-failed',
         'dispatch-human',
         'dispatch-merging',
-        'dispatch-needs-input',
         'dispatch-needs-merge',
         'dispatch-parked',
         'dispatch-queued',
@@ -44,6 +42,7 @@ suite('dispatch conventions', () => {
         'dispatch-running',
         'dispatch-submitted',
         'dispatch-verifying',
+        'dispatch-waiting',
       ],
     );
     assert.deepStrictEqual(

@@ -2,16 +2,17 @@ import * as vscode from 'vscode';
 import { BatchSlingResult, DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
 import {
   LABEL_CLEANUP_PENDING,
-  LABEL_FAILED,
   LABEL_HUMAN,
   LABEL_MERGING,
-  LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
   LABEL_SUBMITTED,
   LABEL_VERIFYING,
+  LABEL_WAITING,
+  LEGACY_LABEL_FAILED,
+  LEGACY_LABEL_NEEDS_INPUT,
 } from '../dispatch/conventions';
 import { PendingActionKind, PendingActions } from '../dispatch/pendingActions';
 import { toggledRankSetting } from '../dispatch/preferences';
@@ -169,7 +170,7 @@ const NOTHING: Record<CandidateKind, string> = {
   diff: 'No bead is ready to merge.',
   approve: 'No drafts to approve.',
   show: 'No beads.',
-  confirmAlreadyMerged: 'No dispatch-failed or dispatch-human bead to confirm.',
+  confirmAlreadyMerged: 'No bead waiting on a failure, nor dispatch-human, to confirm.',
   confirmMergedUnverified: 'No bead is merged, unverified.',
   showSession: 'No bead has a session to show.',
   hideSession: 'No bead has a live session to hide.',
@@ -195,8 +196,9 @@ const sendBackRequest = (id: string): TextRequest => ({
 const LABEL_CONFLICT_MEANING: Record<string, string> = {
   [LABEL_RUNNING]: 'a session is running (or its terminal is lost)',
   [LABEL_VERIFYING]: 'the session has ended; its checks are running',
-  [LABEL_NEEDS_INPUT]: 'the session stopped to ask a question',
-  [LABEL_FAILED]: 'the session ended without finishing',
+  [LABEL_WAITING]: 'waiting on you: a question, a blocked session, or a failed check (waiting_reason says which)',
+  [LEGACY_LABEL_NEEDS_INPUT]: 'the session stopped to ask a question (before bw-eptd.3)',
+  [LEGACY_LABEL_FAILED]: 'the session ended without finishing (before bw-eptd.3)',
   [LABEL_NEEDS_MERGE]: 'finished and verified, waiting on a human to merge',
   [LABEL_HUMAN]: 'handed to a human to finish',
   [LABEL_SUBMITTED]: 'a manual session handed it to the system; verify starts at once',

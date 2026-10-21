@@ -68,6 +68,16 @@ export interface ReconcilerPorts {
   show(id: string): Promise<Issue>;
   /** The ids with a live session now (terminals plus Claude Code's session files). */
   live(issues: readonly Issue[]): ReadonlySet<string>;
+  /**
+   * Of those, the ids whose session reports it is waiting on the human, and the ids mid-turn (bw-eptd.3: R8 moves a
+   * bead between `dispatch-running` and `dispatch-waiting` on them). Absent: R8 never fires.
+   */
+  sessionStatus?(issues: readonly Issue[]): { waiting: ReadonlySet<string>; working: ReadonlySet<string> };
+  /**
+   * Applies a proposal's `relabel` (bw-eptd.3: R7 and R8): writes `waiting_reason` when given, then adds `to` and
+   * removes each of `from` in one write (bw-yyag). Absent: those proposals fail and back off.
+   */
+  relabel?(id: string, relabel: { to: string; from: readonly string[]; waitingReason?: string }): Promise<void>;
   isInFlight(id: string): boolean;
   /** The session-end path: push, then verify. Resolves when it is done; failures are the caller's to surface. */
   endSession(id: string): Promise<void>;
@@ -211,6 +221,7 @@ export class Reconciler {
     issues = await this.runQueue(issues);
     const now = this.ports.now();
     const live = this.ports.live(issues);
+    const status = this.ports.sessionStatus?.(issues);
     const cleanup = await this.cleanupFactsFor(issues);
     const unlabeledCleanup = await this.unlabeledCleanupFactsFor(issues);
     const mainSha = await this.mainShaIfNeeded(issues);
@@ -239,7 +250,7 @@ export class Reconciler {
 
     const offers = new Map<string, string>();
     for (const issue of issues) {
-      const proposal = this.propose(issue, live, now, cleanup.get(issue.id), mainSha, unlabeledCleanup.get(issue.id));
+      const proposal = this.propose(issue, live, now, cleanup.get(issue.id), mainSha, unlabeledCleanup.get(issue.id), status);
       this.report(issue.id, proposal);
       if (proposal.mode === 'offer') {
         offers.set(issue.id, proposal.reason);
@@ -374,8 +385,10 @@ export class Reconciler {
     cleanup?: { mergedOnMain: boolean; worktreeDirty: boolean },
     mainSha?: string,
     unlabeledCleanup?: { hasLeftover: boolean; commit?: string; worktreeDirty: boolean },
+    status?: { waiting: ReadonlySet<string>; working: ReadonlySet<string> },
   ): Proposal {
     return reconcileBead(issue, {
+      sessionStatus: status?.waiting.has(issue.id) ? 'waiting' : status?.working.has(issue.id) ? 'busy' : undefined,
       mergedOnMain: cleanup?.mergedOnMain,
       worktreeDirty: cleanup?.worktreeDirty,
       queueBusy: this.ports.queue?.busy() ?? false,
@@ -428,7 +441,8 @@ export class Reconciler {
     const freshCleanup = (await this.cleanupFactsFor([fresh])).get(id);
     const freshUnlabeledCleanup = (await this.unlabeledCleanupFactsFor([fresh])).get(id);
     const freshMainSha = proposal.kind === 'un-park' ? await this.mainShaIfNeeded([fresh]) : undefined;
-    const again = this.propose(fresh, this.ports.live(issues.map((i) => (i.id === id ? fresh : i))), this.ports.now(), freshCleanup, freshMainSha, freshUnlabeledCleanup);
+    const freshIssues = issues.map((i) => (i.id === id ? fresh : i));
+    const again = this.propose(fresh, this.ports.live(freshIssues), this.ports.now(), freshCleanup, freshMainSha, freshUnlabeledCleanup, this.ports.sessionStatus?.(freshIssues));
     if (again.mode !== 'auto' || again.kind !== proposal.kind) {
       this.ports.log(`${id}: ${proposal.kind} not applied: on re-read it is ${again.kind} | ${again.mode} | ${again.reason}`);
       return;
@@ -454,6 +468,11 @@ export class Reconciler {
         await this.ports.queue?.markUnlabeledCleanupPending(id);
       } else if (proposal.kind === 'un-park') {
         await this.ports.unpark?.(id);
+      } else if (again.relabel) {
+        if (!this.ports.relabel) {
+          throw new Error('no relabel port');
+        }
+        await this.ports.relabel(id, again.relabel);
       } else {
         await this.ports.setStatus(id, 'in_progress');
       }

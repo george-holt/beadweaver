@@ -96,7 +96,7 @@ suite('verifyBead', () => {
     assert.strictEqual(stored.checks.length, 4);
   });
 
-  test('handoff: missing outcome, malformed JSON and a non-done outcome each fail with dispatch-failed', async () => {
+  test('handoff: missing outcome, malformed JSON and a non-done outcome each fail with dispatch-waiting (checks-failed)', async () => {
     const cases: Record<string, Record<string, unknown>> = {
       missing: { outcome: undefined },
       'bad outcome': { outcome: 'finished' },
@@ -106,23 +106,23 @@ suite('verifyBead', () => {
     for (const [name, meta] of Object.entries(cases)) {
       const ran: string[] = [];
       const r = await verifyBead('bw-x', fakeBackend(bead(meta)), fakeWorkspace({}, ran), CMDS);
-      assert.strictEqual(r.label, 'dispatch-failed', name);
+      assert.strictEqual(r.label, 'dispatch-waiting', name);
       assert.strictEqual(check(r, 'handoff').ok, false, name);
       assert.deepStrictEqual(ran, [], `${name}: the rerun is not spent on a session that did not finish`);
     }
   });
 
-  test('handoff outcome blocked: dispatch-failed like any other non-done outcome, but the result flags it blocked (bw-fdpq): the cockpit tells it apart from a crash', async () => {
+  test('handoff outcome blocked: dispatch-waiting like any other non-done outcome, but its reason is blocked (bw-fdpq): the cockpit tells it apart from a crash', async () => {
     const issue = bead({ outcome: 'blocked', summary: 'picked an approach, needs a human call on two follow-ups' });
     const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace(), CMDS);
-    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.label, 'dispatch-waiting');
     assert.strictEqual(r.blocked, true);
     assert.match(r.reason ?? '', /outcome is blocked: picked an approach, needs a human call on two follow-ups/);
     assert.strictEqual(JSON.parse(issue.metadata?.verify as string).blocked, true);
 
     for (const meta of [{ outcome: undefined }, { outcome: 'finished' }]) {
       const crash = await verifyBead('bw-x', fakeBackend(bead(meta)), fakeWorkspace(), CMDS);
-      assert.strictEqual(crash.label, 'dispatch-failed');
+      assert.strictEqual(crash.label, 'dispatch-waiting');
       assert.strictEqual(crash.blocked, undefined, JSON.stringify(meta));
     }
   });
@@ -160,7 +160,7 @@ suite('verifyBead', () => {
   test('handoff: a missing outcome after a recorded session exit names the exit status, that no handoff was written, and the log (bw-rdcs.18)', async () => {
     const meta = { outcome: undefined, dispatch_exit_code: '1', dispatch_session_log: 'C:/store/sessions/bw-x.log' };
     const r = await verifyBead('bw-x', fakeBackend(bead(meta)), fakeWorkspace(), CMDS);
-    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.label, 'dispatch-waiting');
     assert.match(r.reason ?? '', /no handoff written/);
     assert.match(r.reason ?? '', /exited with status 1/);
     assert.match(r.reason ?? '', /C:\/store\/sessions\/bw-x\.log/);
@@ -175,14 +175,14 @@ suite('verifyBead', () => {
       fakeWorkspace(),
       CMDS,
     );
-    assert.strictEqual(stale.label, 'dispatch-failed');
+    assert.strictEqual(stale.label, 'dispatch-waiting');
     assert.strictEqual(check(stale, 'handoff').ok, false);
     assert.match(stale.reason ?? '', /no handoff/);
     assert.match(stale.reason ?? '', /earlier attempt/);
 
     // No handoff_at at all (an attempt from before handoff_at was tracked, or a stripped record) is just as stale.
     const noHandoffAt = await verifyBead('bw-x', fakeBackend(bead({ outcome: 'done', dispatch_started_at: '2026-10-17T11:00:00.000Z' })), fakeWorkspace(), CMDS);
-    assert.strictEqual(noHandoffAt.label, 'dispatch-failed');
+    assert.strictEqual(noHandoffAt.label, 'dispatch-waiting');
     assert.match(check(noHandoffAt, 'handoff').detail, /earlier attempt/);
   });
 
@@ -200,47 +200,47 @@ suite('verifyBead', () => {
     assert.strictEqual(manual.label, 'dispatch-needs-merge');
   });
 
-  test('handoff outcome needs-input: dispatch-needs-input, question carried, nothing rerun', async () => {
+  test('handoff outcome needs-input: dispatch-waiting (question), question carried, nothing rerun', async () => {
     const issue = bead({ outcome: 'needs-input', question: 'Which glob syntax?' });
     const ran: string[] = [];
     const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({}, ran), CMDS);
-    assert.strictEqual(r.label, 'dispatch-needs-input');
+    assert.strictEqual(r.label, 'dispatch-waiting');
     assert.match(r.reason ?? '', /Which glob syntax\?/);
     assert.deepStrictEqual(ran, []);
-    assert.deepStrictEqual(issue.labels, ['dispatch-needs-input']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
   });
 
   // bw-jbnb.1: handoff contract 6 (kit/hooks/lib/handoff.js) made the structured `decision` the human's ask and
   // `question` an optional legacy field, so a session following the contract writes needs-input with no `question`.
-  test('a needs-input handoff with a decision and no question is dispatch-needs-input, the ask named (bw-jbnb.1)', async () => {
+  test('a needs-input handoff with a decision and no question is dispatch-waiting (question), the ask named (bw-jbnb.1)', async () => {
     const decision = { ask: 'Merge now, or hold for the unrelated red test?', options: [{ label: 'Merge now', consequence: 'ships' }, { label: 'Hold', consequence: 'waits' }], recommendation: { option: 'Merge now', why: 'unrelated' } };
     const issue = bead({ outcome: 'needs-input', decision: JSON.stringify(decision) });
     const ran: string[] = [];
     const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({}, ran), CMDS);
-    assert.strictEqual(r.label, 'dispatch-needs-input');
+    assert.strictEqual(r.label, 'dispatch-waiting');
     assert.match(r.reason ?? '', /Merge now, or hold for the unrelated red test\?/);
     assert.deepStrictEqual(ran, []);
-    assert.deepStrictEqual(issue.labels, ['dispatch-needs-input']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
   });
 
   test('a needs-input handoff with a decision absent and no question still fails with the existing message (bw-jbnb.1)', async () => {
     for (const meta of [{ outcome: 'needs-input' }, { outcome: 'needs-input', decision: JSON.stringify({ ask: '' }) }, { outcome: 'needs-input', decision: 'not json' }]) {
       const issue = bead(meta);
       const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace(), CMDS);
-      assert.strictEqual(r.label, 'dispatch-failed', JSON.stringify(meta));
+      assert.strictEqual(r.label, 'dispatch-waiting', JSON.stringify(meta));
       assert.strictEqual(r.reason, 'handoff: outcome needs-input but no question was given', JSON.stringify(meta));
-      assert.deepStrictEqual(issue.labels, ['dispatch-failed'], JSON.stringify(meta));
+      assert.deepStrictEqual(issue.labels, ['dispatch-waiting'], JSON.stringify(meta));
     }
   });
 
   test('acceptance: a criterion with no ac_evidence entry, and one marked not met, fail', async () => {
     const missing = await verifyBead('bw-x', fakeBackend(bead({ ac_evidence: JSON.stringify([GOOD_EVIDENCE[0]]) })), fakeWorkspace(), CMDS);
-    assert.strictEqual(missing.label, 'dispatch-failed');
+    assert.strictEqual(missing.label, 'dispatch-waiting');
     assert.match(check(missing, 'acceptance').detail, /criterion 2/);
 
     const notMet = [GOOD_EVIDENCE[0], { criterion: 2, met: false, evidence: 'not met: ran out of time' }];
     const r = await verifyBead('bw-x', fakeBackend(bead({ ac_evidence: JSON.stringify(notMet) })), fakeWorkspace(), CMDS);
-    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.label, 'dispatch-waiting');
     assert.match(check(r, 'acceptance').detail, /criterion 2.*not met/);
   });
 
@@ -260,19 +260,19 @@ suite('verifyBead', () => {
 
     const bare = [GOOD_EVIDENCE[0], { criterion: 2, met: true, evidence: 'ran the demo' }];
     const f = await verifyBead('bw-x', fakeBackend(bead({ ac_evidence: JSON.stringify(bare) }, { acceptanceCriteria: ac })), fakeWorkspace(), CMDS);
-    assert.strictEqual(f.label, 'dispatch-failed');
+    assert.strictEqual(f.label, 'dispatch-waiting');
     assert.match(check(f, 'acceptance').detail, /criterion 2.*review/);
 
     const extra = [{ ...GOOD_EVIDENCE[0], review: 'x' }, ...withReview.slice(1)];
     const g = await verifyBead('bw-x', fakeBackend(bead({ ac_evidence: JSON.stringify(extra) }, { acceptanceCriteria: ac })), fakeWorkspace(), CMDS);
-    assert.strictEqual(g.label, 'dispatch-failed');
+    assert.strictEqual(g.label, 'dispatch-waiting');
   });
 
-  test('rerun: claimed green but the dispatcher rerun fails -> dispatch-failed, with the failing command and counts', async () => {
+  test('rerun: claimed green but the dispatcher rerun fails -> dispatch-waiting (checks-failed), with the failing command and counts', async () => {
     const issue = bead({ summary: 'all tests pass' });
     const runs = { 'npm test': { exitCode: 1, output: '  41 passing (2s)\n  3 failing\n' } };
     const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ runs }), CMDS);
-    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.label, 'dispatch-waiting');
     assert.strictEqual(check(r, 'handoff').ok, true);
     assert.strictEqual(check(r, 'acceptance').ok, true);
     const rerun = check(r, 'rerun');
@@ -280,7 +280,7 @@ suite('verifyBead', () => {
     assert.match(rerun.detail, /npm test/);
     assert.match(rerun.detail, /41 passing/);
     assert.match(rerun.detail, /3 failing/);
-    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
     assert.match(JSON.parse(issue.metadata?.verify as string).reason, /rerun/);
   });
 
@@ -292,7 +292,7 @@ suite('verifyBead', () => {
     assert.match(check(r, 'rerun').detail, /44 passing/);
 
     const none = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace(), { commands: [] });
-    assert.strictEqual(none.label, 'dispatch-failed');
+    assert.strictEqual(none.label, 'dispatch-waiting');
     assert.match(check(none, 'rerun').detail, /no build\/test commands configured/);
   });
 
@@ -323,7 +323,7 @@ suite('verifyBead', () => {
   test('test integrity: a deleted test file fails unless tests_touched names it with a reason', async () => {
     const files: ChangedFile[] = [{ path: 'src/test/suite/dispatch/old.test.ts', status: 'deleted' }];
     const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files }), CMDS);
-    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.label, 'dispatch-waiting');
     assert.match(check(r, 'test-integrity').detail, /old\.test\.ts.*deleted/);
 
     const declared = JSON.stringify([{ test: 'src/test/suite/dispatch/old.test.ts', reason: 'superseded by verify.test.ts' }]);
@@ -335,7 +335,7 @@ suite('verifyBead', () => {
     for (const text of ["  it.skip('x', () => {});", "  suite.only('x', () => {});", "  xit('x', () => {});", "  test.skip('x')"]) {
       const added = [{ path: 'src/test/suite/a.test.ts', text }];
       const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ added }), CMDS);
-      assert.strictEqual(r.label, 'dispatch-failed', text);
+      assert.strictEqual(r.label, 'dispatch-waiting', text);
       assert.match(check(r, 'test-integrity').detail, /a\.test\.ts.*skip\/only/, text);
     }
     const fine = [{ path: 'src/test/suite/a.test.ts', text: "  test('skips nothing', () => {});" }];
@@ -346,7 +346,7 @@ suite('verifyBead', () => {
   test('test integrity: a tests_touched entry without a reason fails', async () => {
     const touched = JSON.stringify([{ test: 'src/test/suite/a.test.ts', reason: '  ' }]);
     const r = await verifyBead('bw-x', fakeBackend(bead({ tests_touched: touched })), fakeWorkspace(), CMDS);
-    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.label, 'dispatch-waiting');
     assert.match(check(r, 'test-integrity').detail, /a\.test\.ts.*no reason/);
   });
 
@@ -376,7 +376,7 @@ suite('verifyBead', () => {
     assert.match(r.reason ?? '', /test-integrity/);
   });
 
-  test('rebase conflict: dispatch-failed with a distinct rebase check naming the files; nothing rerun; workspace disposed', async () => {
+  test('rebase conflict: dispatch-waiting (conflict) with a distinct rebase check naming the files; nothing rerun; workspace disposed', async () => {
     const ran: string[] = [];
     const log: string[] = [];
     const ws: VerifyWorkspace = {
@@ -391,7 +391,9 @@ suite('verifyBead', () => {
     };
     const issue = bead();
     const r = await verifyBead('bw-x', fakeBackend(issue), ws, CMDS);
-    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.label, 'dispatch-waiting');
+    assert.strictEqual(r.waitingReason, 'conflict');
+    assert.strictEqual(issue.metadata?.waiting_reason, 'conflict');
     const c = check(r, 'rebase');
     assert.strictEqual(c.ok, false);
     assert.match(c.detail, /src\/a\.ts/);
@@ -440,7 +442,7 @@ suite('verifyBead', () => {
       },
     };
     const r = await verifyBead('bw-x', fakeBackend(bead()), ws, CMDS);
-    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.label, 'dispatch-waiting');
     const rerun = check(r, 'rerun');
     assert.strictEqual(rerun.ok, false);
     assert.match(rerun.detail, /^dependency install failed:/);
@@ -531,6 +533,13 @@ suite('decisionOf (bw-bmtp.2): one decision for every your-move bead', () => {
 
   test('a legacy needs-input handoff with no question and no decision has no decision to show', () => {
     assert.strictEqual(decisionOf({ ...ISSUE, labels: ['dispatch-needs-input'] }, { outcome: 'needs-input' }), undefined);
+  });
+
+  test('bw-eptd.3: dispatch-waiting reads the same way by its reason: a question is the question, a failure the system decision', () => {
+    const q = decisionOf({ ...ISSUE, labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question' } }, { outcome: 'needs-input', question: 'Which port?' });
+    assert.strictEqual(q?.ask, 'Which port?');
+    const f = decisionOf({ ...ISSUE, labels: ['dispatch-waiting'], metadata: { waiting_reason: 'checks-failed' } }, { outcome: 'done' });
+    assert.ok(f?.options.some((o) => o.label === 'Retry'), JSON.stringify(f));
   });
 });
 
@@ -660,11 +669,11 @@ suite('one dispatch-* label per bead after any verify outcome (bw-rdcs.17)', () 
 
   const OUTCOMES: { name: string; meta: Record<string, unknown>; runs?: Record<string, { exitCode: number; output: string }>; label: string }[] = [
     { name: 'pass', meta: {}, label: 'dispatch-needs-merge' },
-    { name: 'rerun fails', meta: {}, runs: FAIL_RUN, label: 'dispatch-failed' },
-    { name: 'handoff blocked', meta: { outcome: 'blocked' }, label: 'dispatch-failed' },
-    { name: 'needs-input', meta: { outcome: 'needs-input', question: 'which?' }, label: 'dispatch-needs-input' },
+    { name: 'rerun fails', meta: {}, runs: FAIL_RUN, label: 'dispatch-waiting' },
+    { name: 'handoff blocked', meta: { outcome: 'blocked' }, label: 'dispatch-waiting' },
+    { name: 'needs-input', meta: { outcome: 'needs-input', question: 'which?' }, label: 'dispatch-waiting' },
   ];
-  const STARTS = [['dispatch-running'], ['dispatch-retrying'], ['dispatch-retrying', 'dispatch-failed'], ['dispatch-running', 'dispatch-human']];
+  const STARTS = [['dispatch-running'], ['dispatch-retrying'], ['dispatch-retrying', 'dispatch-waiting'], ['dispatch-running', 'dispatch-human']];
 
   for (const o of OUTCOMES) {
     for (const start of STARTS) {
@@ -676,7 +685,7 @@ suite('one dispatch-* label per bead after any verify outcome (bw-rdcs.17)', () 
     }
   }
 
-  test('fail, retry, fail again: the bead ends with dispatch-failed alone', async () => {
+  test('fail, retry, fail again: the bead ends with dispatch-waiting alone', async () => {
     const issue = bead({ dispatch_session: '11111111-2222-4333-8444-555555555555', git_worktree_path: 'C:/wt' }, { labels: ['dispatch-running'] });
     const backend = fakeBackend(issue);
     const failing = fakeWorkspace({ runs: FAIL_RUN });
@@ -685,7 +694,7 @@ suite('one dispatch-* label per bead after any verify outcome (bw-rdcs.17)', () 
     assert.strictEqual(r.retried, true);
     assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-retrying']);
     await verifyBead('bw-x', backend, failing, CMDS);
-    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-failed']);
+    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-waiting']);
   });
 
   test('labels that change while the checks run (an overlapping verify and retry) are not left behind by a stale snapshot', async () => {
@@ -698,6 +707,6 @@ suite('one dispatch-* label per bead after any verify outcome (bw-rdcs.17)', () 
       return run(c);
     };
     await verifyBead('bw-x', fakeBackend(issue), ws, CMDS);
-    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-failed']);
+    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-waiting']);
   });
 });

@@ -6,7 +6,8 @@
  * can import its types.
  */
 
-import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, STATE_PRESENTATION, STATES } from '../dispatch/model/dispatch';
+import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, STATE_PRESENTATION, STATES, waitingWordOf } from '../dispatch/model/dispatch';
+import type { WaitingReason } from '../dispatch/conventions';
 import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
 import { batchOpens } from '../dispatch/model/graph';
 import { poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
@@ -45,8 +46,10 @@ export const STATE_LABEL: Record<DispatchState, string> = Object.fromEntries(STA
  * shown this way instead of as a new state. Distinct from the pre-existing "held" vocabulary above (`HELD`,
  * `HATCHED`), which names which *states* mean someone owns the work, not this hold/release overlay.
  */
-export function stateLabelOf(state: DispatchState, onHold: boolean): string {
-  return onHold ? `${STATE_LABEL[state]} - held` : STATE_LABEL[state];
+export function stateLabelOf(state: DispatchState, onHold: boolean, waitingReason?: WaitingReason): string {
+  // bw-eptd.3: a Waiting-on-you bead names its reason too ("Waiting on you · Question").
+  const word = waitingWordOf({ waitingReason }) ?? STATE_LABEL[state];
+  return onHold ? `${word} - held` : word;
 }
 
 /** One short line of what a state's colour/pattern means, for a tooltip alongside `STATE_LABEL` (bw-fnjd). */
@@ -54,8 +57,8 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   'in-session': 'a live session is working on it',
   'session-lost': 'marked running, but its terminal is gone — needs you',
   'runner-offline': 'its backend is unreachable right now — Wait, or Retry once it is back',
-  'needs-input': 'the session stopped to ask a question — needs you',
-  failed: 'the session ended without finishing — needs you',
+  'needs-input': 'waiting on you: the session asked a question',
+  failed: 'waiting on you: a check failed, the session is blocked on a decision, or a conflict',
   'awaiting-merge': 'finished and verified, waiting on a human to merge — needs you',
   yours: 'handed to you to finish',
   outside: 'in progress, but not started by the dispatcher',
@@ -636,7 +639,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       id: i.id,
       title: i.title,
       state: i.state,
-      stateLabel: stateLabelOf(i.state, i.onHold),
+      stateLabel: stateLabelOf(i.state, i.onHold, i.waitingReason),
       priority: i.priority,
       effectivePriority: i.effectivePriority,
       epicId: i.epicId,
@@ -761,7 +764,7 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     id: item.id,
     title: item.title,
     state: item.state,
-    stateLabel: stateLabelOf(item.state, item.onHold),
+    stateLabel: stateLabelOf(item.state, item.onHold, item.waitingReason),
     issueType: item.issueType,
     epicId: item.epicId,
     priority: item.priority,

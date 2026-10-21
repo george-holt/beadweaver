@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import { Issue, IssueBackend } from '../backend/types';
 import { gitBeadWorkspaces } from './beadWorkspaces';
 import { usageFromTranscript } from './capacity';
-import { isHeld, LABEL_FAILED, META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from './conventions';
+import { isHeld, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from './conventions';
 import type { EventSink } from './events';
 import { sessionCommandOverride, SettingReader, sessionMode, verifyRetries } from './preferences';
 import { InFlightGuard } from './reconciler';
@@ -98,13 +98,13 @@ export class SessionEndChain {
               retries: () => (sessionCommandOverride(this.deps.read) === undefined ? verifyRetries(this.deps.read) : 0),
               permissionFlags: (beadId, sessionId) => this.deps.permissionFlags(beadId, sessionId),
             });
-        // verifyFinishedSession stamps needs-merge and needs-input; a failure is a state only once it is not sent back for a retry.
-        if (!r.passed && r.label === LABEL_FAILED && !retry?.retried) {
+        // verifyFinishedSession stamps needs-merge and a question; a failure is a state only once it is not sent back for a retry.
+        if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question' && !retry?.retried) {
           await this.deps.events.record(id, { kind: 'state', to: 'failed' });
         }
         const msg = retry?.retried
           ? `${id}: verify failed, sent back to its session (retry ${retry.attempt}) — ${r.reason}`
-          : `${id}: ${r.label}${r.reason ? ` — ${r.reason}` : ''}`;
+          : `${id}: ${r.label}${r.waitingReason ? ` (${r.waitingReason})` : ''}${r.reason ? ` — ${r.reason}` : ''}`;
         if (r.passed) {
           this.deps.notify.info(msg);
         } else {

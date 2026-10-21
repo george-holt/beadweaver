@@ -356,7 +356,7 @@ suite('R1 cases that need one window', function () {
       1000,
     );
     const b = assertReadyToMerge(id);
-    assert.ok(trail.includes('dispatch-failed') || trail.includes('dispatch-retrying'), `it failed verify on the way: ${trail.join(' > ')}`);
+    assert.ok(trail.includes('dispatch-waiting') || trail.includes('dispatch-retrying'), `it failed verify on the way: ${trail.join(' > ')}`);
     assert.ok(String(b.metadata.dispatch_retry_count) === '1', `one retry spent: ${b.metadata.dispatch_retry_count}`);
     void seen;
     await needsYou(workbench, 'E1-retry-ends-ready-to-merge');
@@ -374,7 +374,7 @@ suite('R1 cases that need one window', function () {
       () => {
         const s = stateOf(id);
         if (trail[trail.length - 1] !== s) trail.push(s);
-        return s === 'dispatch-failed' && Number(show(id).metadata.dispatch_retry_count) >= 1;
+        return s === 'dispatch-waiting' && Number(show(id).metadata.dispatch_retry_count) >= 1;
       },
       420_000,
       1000,

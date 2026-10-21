@@ -8,10 +8,8 @@ import { Issue } from '../backend/types';
 import {
   isHeld,
   LABEL_CLEANUP_PENDING,
-  LABEL_FAILED,
   LABEL_HUMAN,
   LABEL_MERGING,
-  LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
   LABEL_PARKED,
   LABEL_QUEUED,
@@ -19,25 +17,51 @@ import {
   LABEL_RUNNING,
   LABEL_SUBMITTED,
   LABEL_VERIFYING,
+  LABEL_WAITING,
+  LEGACY_LABEL_FAILED,
+  LEGACY_LABEL_NEEDS_INPUT,
   META_DISPATCH_STARTED_AT,
   META_HANDOFF_AT,
   META_MERGED_COMMIT,
   META_PARKED_ON,
   META_VERIFY,
+  WaitingReason,
+  waitingReasonOf,
 } from './conventions';
 
-export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'mark-cleanup-pending' | 'resume-verify' | 'submitted-verify' | 'un-park' | 'none';
+export type ReconcileKind =
+  | 'verify-lost-session'
+  | 'status-matches-label'
+  | 'retry-cleanup'
+  | 'mark-cleanup-pending'
+  | 'resume-verify'
+  | 'submitted-verify'
+  | 'un-park'
+  | 'migrate-waiting'
+  | 'session-waiting'
+  | 'session-busy'
+  | 'none';
 
 export interface Proposal {
   kind: ReconcileKind;
   /** `auto` is applied by the runner; `offer` is for a human to accept; `skip` is only reported. */
   mode: 'auto' | 'offer' | 'skip';
   reason: string;
+  /**
+   * `migrate-waiting`, `session-waiting` and `session-busy` only (bw-eptd.3): the relabel to apply -- add `to` and
+   * remove `from` in one write, after writing `waitingReason` when set.
+   */
+  relabel?: { to: string; from: string[]; waitingReason?: WaitingReason };
 }
 
 export interface ReconcileFacts {
   /** A live session (terminal or Claude Code session file) is attributed to the bead. */
   live: boolean;
+  /**
+   * What that live session's own status file says (bw-eptd.2's signal, read by bw-eptd.3): `waiting` on the human at its
+   * prompt, or `busy` mid-turn. Undefined when not gathered, not live, or any other status (idle, shell).
+   */
+  sessionStatus?: 'waiting' | 'busy';
   /** A session-end / verify for this bead is already running in this window. */
   verifyInFlight: boolean;
   /** When the bead was first seen in its held state (running or retrying: not live; verifying: at all) in this window; undefined if not yet seen. */
@@ -70,7 +94,7 @@ export interface ReconcileFacts {
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 
 /** The dispatcher-owned labels whose state is `in_progress` (conventions.md Lifecycle). `dispatch-human` is the human's. */
-const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_NEEDS_INPUT, LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_QUEUED, LABEL_SUBMITTED];
+const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_QUEUED, LABEL_SUBMITTED];
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : v === undefined || v === null ? '' : String(v).trim());
 
@@ -187,6 +211,28 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   const owned = OWNED_LABELS.find((l) => labels.includes(l));
   if (issue.status === 'open' && owned !== undefined) {
     return { kind: 'status-matches-label', mode: 'auto', reason: `open but carries ${owned}: held states are in_progress` };
+  }
+
+  // R7 (bw-eptd.3): a bead labelled before Waiting on you existed is moved onto it once, keeping what its old label
+  // meant as the reason (`waitingReasonOf`); the label then no longer matches, so the rule never fires for it again.
+  const legacy = [LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED].filter((l) => labels.includes(l));
+  if (legacy.length > 0) {
+    const waitingReason = waitingReasonOf({ labels: legacy, metadata: issue.metadata });
+    return {
+      kind: 'migrate-waiting',
+      mode: 'auto',
+      reason: `carries ${legacy.join(', ')}: now dispatch-waiting (${waitingReason})`,
+      relabel: { to: LABEL_WAITING, from: legacy, waitingReason },
+    };
+  }
+
+  // R8 (bw-eptd.3): a live session waiting at its prompt is Waiting on you, and its next turn makes it Running again.
+  // Only a bead this rule moved (reason `question`) is moved back: a failed check stays waiting on the human.
+  if (labels.includes(LABEL_RUNNING) && facts.live && facts.sessionStatus === 'waiting') {
+    return { kind: 'session-waiting', mode: 'auto', reason: 'its live session is waiting at its prompt for you', relabel: { to: LABEL_WAITING, from: [LABEL_RUNNING], waitingReason: 'question' } };
+  }
+  if (labels.includes(LABEL_WAITING) && waitingReasonOf(issue) === 'question' && facts.live && facts.sessionStatus === 'busy') {
+    return { kind: 'session-busy', mode: 'auto', reason: 'its live session took its next turn', relabel: { to: LABEL_RUNNING, from: [LABEL_WAITING] } };
   }
 
   // R5: dispatch-submitted means a manual session's kit Submit step handed the bead to the system (bw-rdcs.19,

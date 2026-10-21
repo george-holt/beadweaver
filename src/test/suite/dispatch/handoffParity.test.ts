@@ -124,33 +124,36 @@ suite('handoff parity: every handoff validateHandoff accepts, verifyBead labels 
     assert.deepStrictEqual(labels, ['dispatch-needs-merge']);
   });
 
-  test('blocked with a decision: dispatch-failed, blocked true, nothing rerun', async () => {
+  test('blocked with a decision: dispatch-waiting (blocked), blocked true, nothing rerun (bw-eptd.3)', async () => {
     const { r, ran, labels } = await verify({ ...base, outcome: 'blocked', decision: DECISION, ac_evidence: unmet });
-    assert.strictEqual(r.label, 'dispatch-failed');
+    assert.strictEqual(r.label, 'dispatch-waiting');
+    assert.strictEqual(r.waitingReason, 'blocked');
     assert.strictEqual(r.blocked, true);
     assert.deepStrictEqual(ran, []);
-    assert.deepStrictEqual(labels, ['dispatch-failed']);
+    assert.deepStrictEqual(labels, ['dispatch-waiting']);
   });
 
-  test('needs-input with a decision and no question (contract 6): dispatch-needs-input, the ask named', async () => {
+  test('needs-input with a decision and no question (contract 6): dispatch-waiting (question), the ask named', async () => {
     const { r, ran, labels } = await verify({ ...base, outcome: 'needs-input', decision: DECISION, ac_evidence: unmet });
-    assert.strictEqual(r.label, 'dispatch-needs-input', r.reason);
+    assert.strictEqual(r.label, 'dispatch-waiting', r.reason);
+    assert.strictEqual(r.waitingReason, 'question');
     assert.match(r.reason ?? '', /Lower the target, or keep tuning\?/);
     assert.deepStrictEqual(ran, []);
-    assert.deepStrictEqual(labels, ['dispatch-needs-input']);
+    assert.deepStrictEqual(labels, ['dispatch-waiting']);
   });
 
-  test('needs-input with the legacy question as well as a decision: dispatch-needs-input, the question named', async () => {
+  test('needs-input with the legacy question as well as a decision: dispatch-waiting (question), the question named', async () => {
     // The writer requires `decision` on every non-done outcome, so the legacy shape it still accepts is
     // `question` beside `decision`; the reader prefers `question` there.
     const { r, ran, labels } = await verify({ ...base, outcome: 'needs-input', question: 'Which fixture?', decision: DECISION, ac_evidence: unmet });
-    assert.strictEqual(r.label, 'dispatch-needs-input', r.reason);
+    assert.strictEqual(r.label, 'dispatch-waiting', r.reason);
+    assert.strictEqual(r.waitingReason, 'question');
     assert.match(r.reason ?? '', /Which fixture\?/);
     assert.deepStrictEqual(ran, []);
-    assert.deepStrictEqual(labels, ['dispatch-needs-input']);
+    assert.deepStrictEqual(labels, ['dispatch-waiting']);
   });
 
-  test('needs-input with the legacy question only: contract 6 refuses a new one, but one already stored still reads as dispatch-needs-input', async () => {
+  test('needs-input with the legacy question only: contract 6 refuses a new one, but one already stored still reads as dispatch-waiting (question)', async () => {
     const legacy = { ...base, outcome: 'needs-input', question: 'Which fixture?', ac_evidence: unmet };
     const errs = kit.validateHandoff(legacy, CRITERIA);
     assert.deepStrictEqual(errs, ['decision is required when outcome is blocked or needs-input']);
@@ -158,9 +161,10 @@ suite('handoff parity: every handoff validateHandoff accepts, verifyBead labels 
     const issue = bead(stored(legacy, false));
     const ran: string[] = [];
     const r = await verifyBead('bw-x', fakeBackend(issue), passingWorkspace(ran), CMDS);
-    assert.strictEqual(r.label, 'dispatch-needs-input', r.reason);
+    assert.strictEqual(r.label, 'dispatch-waiting', r.reason);
+    assert.strictEqual(r.waitingReason, 'question');
     assert.match(r.reason ?? '', /Which fixture\?/);
     assert.deepStrictEqual(ran, []);
-    assert.deepStrictEqual(issue.labels, ['dispatch-needs-input']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
   });
 });

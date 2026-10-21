@@ -14,7 +14,7 @@
  * Output:  docs/demos/bw-btfj/screenshots/
  *
  * `--stage` (setup-demo-state.js) labels `demo-play2` `dispatch-needs-merge`; this script itself
- * labels `demo-play3` `dispatch-failed` (not setup-demo-state.js, so the shared dispatch-cockpit
+ * labels `demo-play3` `dispatch-waiting` (`checks-failed`; not setup-demo-state.js, so the shared dispatch-cockpit
  * demo's own screenshots and counts are unaffected).
  */
 import { execSync } from 'child_process';
@@ -91,7 +91,7 @@ suite('Decision screen entry points (bw-btfj)', function () {
   suiteSetup(async function () {
     this.timeout(60_000);
     ensureDir();
-    execSync('bd update demo-play3 --add-label dispatch-failed', { cwd: DEMO_PATH, encoding: 'utf8' });
+    execSync('bd update demo-play3 --set-metadata waiting_reason=checks-failed --add-label dispatch-waiting', { cwd: DEMO_PATH, encoding: 'utf8' });
     const browser = VSBrowser.instance;
     await browser.waitForWorkbench();
     await sleep(LONG_SETTLE);

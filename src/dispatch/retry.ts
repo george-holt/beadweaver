@@ -2,7 +2,7 @@
 
 import { IssueBackend } from '../backend/types';
 import type { SessionMode } from './preferences';
-import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, noSessionMessage, META_VERIFY } from './conventions';
+import { isDispatchLabel, isFailureWait, LABEL_RETRYING, LABEL_WAITING, META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, noSessionMessage, META_VERIFY, waitingLabelOf } from './conventions';
 import { verifyLogPathOf } from './verify';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata'>;
@@ -54,15 +54,16 @@ export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 /**
  * Send a failed verify back to the bead's own session, if the budget allows: records the attempt
- * count, relabels `dispatch-failed` -> `dispatch-retrying`, then starts
+ * count, relabels `dispatch-waiting` (a failure reason) -> `dispatch-retrying`, then starts
  * `claude -p --resume <dispatch_session> "<failure>"` in the bead's worktree. When the session
  * exits the caller verifies again. Any refusal leaves the bead untouched, i.e. Stuck.
  */
 export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<RetryOutcome> {
   const issue = await deps.backend.show(id);
   const meta = issue.metadata ?? {};
-  if (!(issue.labels ?? []).includes(LABEL_FAILED)) {
-    return refuse('not-failed', `${id} is not dispatch-failed`);
+  const from = waitingLabelOf(issue);
+  if (from === undefined || !isFailureWait(issue)) {
+    return refuse('not-failed', `${id} is not waiting on a failed check`);
   }
   const outcome = text(meta.outcome);
   if (outcome === 'blocked' || outcome === 'needs-input') {
@@ -97,9 +98,10 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
       deps.startProcess(id, `claude -p ${deps.permissionFlags(id, session)} --resume ${session} "${prompt}"`, cwd);
     }
   } catch (err) {
-    await deps.backend.relabel(id, LABEL_FAILED, [LABEL_RETRYING]);
+    // Back to Waiting on you; its waiting_reason was never cleared (a legacy label comes back as dispatch-waiting).
+    await deps.backend.relabel(id, LABEL_WAITING, [LABEL_RETRYING]);
     await deps.backend.setMetadata(id, META_RETRY_COUNT, String(spent));
-    // A stamp the bead did not have before stays: it is overwritten by the next start and means nothing under dispatch-failed.
+    // A stamp the bead did not have before stays: it is overwritten by the next start and means nothing while waiting.
     const prior = meta[META_DISPATCH_STARTED_AT];
     if (typeof prior === 'string') {
       await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, prior);

@@ -74,8 +74,9 @@ grammar:
 |---|---|---|---|---|---|
 | `dispatch-running` | yes | **In session** (solid blue) | yes | no | Attach (= take over, §4.6; offered only with a registered session terminal, so not in `background` session mode, bw-zfkb.5) · View output (read-only transcript tail; Connect is refused while the session is live, bw-eekp) |
 | `dispatch-running` | no | **Session lost** (blue hatch, attention border) | yes (label is the cap counter) | yes | Relaunch · View output · Hand back |
-| `dispatch-needs-input` | — | **Needs input** (hatch, attention border) | no | yes | Answer |
-| `dispatch-failed` | — | **Failed** (hatch, attention border) | no | yes | Open handoff · Take over · Hand back |
+| `dispatch-waiting`, `question` or `permission` | no | **Waiting on you · Question** (or · Permission; hatch, attention border) | no | yes | Answer |
+| `dispatch-waiting`, `question` | yes | **Waiting on you · Question** (its live session waits at its prompt; reconciler R8) | yes | yes (`session-waiting`) | Show session |
+| `dispatch-waiting`, `blocked`, `checks-failed` or `conflict` | — | **Waiting on you · Blocked on a decision** / **· Checks failed** / **· Merge conflict** (hatch, attention border) | no | yes | Open handoff · Retry · Take over · Hand back |
 | `dispatch-needs-merge` | — | **Ready to merge** (hatch, attention border) | no | yes | Open diff |
 | `dispatch-human` | either | **Yours** (hatch; attention border once stale) | no | no (yes once stale) | Open terminal / worktree |
 | `in_progress`, no `dispatch-*` | — | **In progress outside the dispatcher** (hatch) | no | no | — (see C3) |
@@ -133,6 +134,22 @@ log, verify log and no-session wording (same underlying state), but a `question`
 point, not a crash. Every needsYou-scoped package.json menu entry for `failed` (Answer, Take over,
 Connect, Set aside, View session/verify log) was extended to `blocked` too, since the two act on
 the same bead the same way.
+
+**Built (bw-eptd.3): Waiting on you.** `dispatch-needs-input` and `dispatch-failed` are one label now,
+`dispatch-waiting`, with metadata `waiting_reason` (`question` | `blocked` | `checks-failed` | `conflict` |
+`permission`; conventions.md#lifecycle). Every surface says **Waiting on you** and names the reason with
+a word and a codicon from one table, `WAITING_REASON_PRESENTATION` (`model/dispatch.ts`): Question
+(`question`), Blocked on a decision (`debug-pause`, never the bare "Blocked" the blocked-on-beads state
+uses), Checks failed (`error`), Merge conflict (`git-compare`), Permission (`shield`). `stateWordOf`/
+`stateIconOf` give the tree rows and the inspector "Waiting on you · <reason>" and the reason's icon;
+`cardLook` gives the Graph card the same; Needs You's three groups (`needs-input`, `blocked`, `failed`)
+are labelled "Waiting on you · …" and each row names its own reason. The model keeps `needs-input` and
+`failed` as the two *verb families* of the one state (`waitingFamilyOf`: Answer for a question or a
+permission; Retry, the logs and Confirm Already Merged… for a failure), so the verb tables and
+package.json menus are unchanged. A bead still carrying a legacy label reads the same way (`waitingReasonOf`)
+until the reconciler's R7 migrates it. A live session that waits at its prompt is moved to
+`dispatch-waiting` (`question`) by R8 and stays `in-session` in the model (`sessionWaiting`, Show session),
+since resuming it would start a second process on its transcript; its next turn moves it back to Running.
 
 ### 4.2 Concurrency cap: live sessions (handoff) vs `dispatch-running` labels (built)
 

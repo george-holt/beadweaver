@@ -6,7 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
-import { isDispatchLabel, LABEL_FAILED, LABEL_HUMAN, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RUNNING, META_DISPATCH_SESSION, META_SESSION_ID } from '../../dispatch/conventions';
+import { isDispatchLabel, LABEL_HUMAN, LABEL_NEEDS_MERGE, LABEL_RUNNING, LABEL_WAITING, LEGACY_LABEL_FAILED, LEGACY_LABEL_NEEDS_INPUT, META_DISPATCH_SESSION, META_SESSION_ID } from '../../dispatch/conventions';
 import { Launcher, resumeReminder } from '../../dispatch/launcher';
 import { SessionRegistry, SessionTerminal, TerminalWindow } from '../../dispatch/sessions';
 
@@ -110,7 +110,7 @@ suite('Take Over also connects, against a real bd store, a real git worktree and
     return { id, sessionId, worktree: workspace.path };
   }
 
-  for (const label of [LABEL_NEEDS_INPUT, LABEL_FAILED, LABEL_NEEDS_MERGE]) {
+  for (const label of [LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED, LABEL_NEEDS_MERGE]) {
     test(`${label}: Take Over swaps the real dispatch-human label and opens a real Connect terminal in the bead's worktree (AC1)`, async () => {
       const window = new FakeWindow();
       const terminals = new SessionRegistry(window, () => dir);
@@ -132,7 +132,7 @@ suite('Take Over also connects, against a real bd store, a real git worktree and
     });
   }
 
-  for (const label of [LABEL_RUNNING, LABEL_NEEDS_INPUT]) {
+  for (const label of [LABEL_RUNNING, LABEL_WAITING]) {
     test(`${label}: after Take Over a fresh session's real bd claim succeeds (bw-fgba AC1)`, async () => {
       const window = new FakeWindow();
       const terminals = new SessionRegistry(window, () => dir);

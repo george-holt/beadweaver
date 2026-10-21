@@ -5,7 +5,7 @@
  * notifications fire on entries that join it. No `vscode` import, so it is unit-tested without a host.
  */
 
-import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind } from '../dispatch/model/dispatch';
+import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind, WAITING_REASON_PRESENTATION, waitingWordOf } from '../dispatch/model/dispatch';
 import { CapacityWindow } from '../dispatch/capacity';
 import type { FrictionClass, GuardFrictionAlert } from '../metrics/guardFriction';
 import { pendingLabel } from '../dispatch/pendingActions';
@@ -41,9 +41,11 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or relaunch, connect, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
   'session-waiting': { label: 'Waiting on you', hint: 'Its session is waiting at its prompt for you: Show session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
-  failed: { label: 'Failed', hint: 'Verify failed or the session failed: answer questions to resume its session, or connect', icon: 'error', color: 'errorForeground' },
-  blocked: { label: 'Agent blocked', hint: "The session reported it's blocked on a decision, not a crash: answer questions to resume its session with your choice, or connect", icon: 'question', color: 'charts.yellow' },
-  'needs-input': { label: 'Needs input', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },
+  // bw-eptd.3: one state, Waiting on you; these three kinds are its reasons' groups, and each row also names its own
+  // reason (a `failed` row may be a failed check or a conflict).
+  failed: { label: 'Waiting on you · Failed', hint: 'A check failed or the session failed, and its retries are spent: answer questions to resume its session, or connect', icon: 'error', color: 'charts.yellow' },
+  blocked: { label: 'Waiting on you · Blocked on a decision', hint: "The session reported it's blocked on a decision, not a crash: answer questions to resume its session with your choice, or connect", icon: 'debug-pause', color: 'charts.yellow' },
+  'needs-input': { label: 'Waiting on you · Question', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },
   'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge, or send it back with new instructions', icon: 'git-merge', color: 'charts.purple' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there: remove it', icon: 'trash', color: 'charts.yellow' },
@@ -225,7 +227,9 @@ function pendingDescription(baseDescription: string, p: Icon, pending: PendingVi
 }
 
 function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingView): NeedsYouChild {
-  const p = PRESENTATION[entry.kind];
+  // bw-eptd.3: a Waiting-on-you row shows its own reason's word and icon, whatever group it is in.
+  const reason = item.waitingReason !== undefined ? WAITING_REASON_PRESENTATION[item.waitingReason] : undefined;
+  const p = reason ? { ...PRESENTATION[entry.kind], icon: reason.icon } : PRESENTATION[entry.kind];
   const failedLike = FAILED_LIKE_KINDS.includes(entry.kind);
   const hint = failedLike && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
   const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : entry.kind === 'label-conflict' ? ` · ${(item.labelConflict ?? []).join(', ')}` : '';
@@ -239,7 +243,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
         ? 'needsyou.ended-no-handoff-in-session'
         : `needsyou.${entry.kind}`;
   const contextValue = `${base}${shownSuffix(item, CONNECT_KINDS.includes(entry.kind))}`;
-  const { description, icon, color } = pendingDescription(`P${item.priority}${note}`, p, pending, item.id);
+  const { description, icon, color } = pendingDescription(`P${item.priority}${note}${reason ? ` · ${waitingWordOf(item)}` : ''}`, p, pending, item.id);
   return {
     id: item.id,
     label: `${item.id} ${item.title}`,

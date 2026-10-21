@@ -127,9 +127,9 @@ suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
     assert.strictEqual(out.length, 1);
     assert.deepStrictEqual({ kind: out[0].kind, id: out[0].id, commit: (out[0] as { commit: string }).commit }, { kind: 'stuck', id: 'bw-q', commit: 'sq1' });
     assert.match((out[0] as { reason: string }).reason, /bd refused/);
-    assert.deepStrictEqual(calls, ['meta bw-q failure_reason=' + (out[0] as { reason: string }).reason, 'relabel bw-q +dispatch-failed -dispatch-merging']);
-    // a later pass over the same (now dispatch-failed, not dispatch-merging) bead does not retry the close
-    const again = await watchMerges([{ ...bead, labels: ['dispatch-failed'] }], fakeBackend(calls, 'bw-q'), gitWith({}, ['sq1']));
+    assert.deepStrictEqual(calls, ['meta bw-q failure_reason=' + (out[0] as { reason: string }).reason, 'meta bw-q waiting_reason=checks-failed', 'relabel bw-q +dispatch-waiting -dispatch-merging']);
+    // a later pass over the same (now dispatch-waiting, not dispatch-merging) bead does not retry the close
+    const again = await watchMerges([{ ...bead, labels: ['dispatch-waiting'] }], fakeBackend(calls, 'bw-q'), gitWith({}, ['sq1']));
     assert.deepStrictEqual(again, []);
   });
 

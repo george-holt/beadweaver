@@ -3,7 +3,7 @@
  * work on `main`. Beads the human merged (`dispatch-merging`) are processed one at a time: the
  * refinery check reruns against current main, the branch is squash-merged with the handoff summary
  * as the message and pushed, `merged_commit` is recorded, the bead closed, and its branch and
- * worktree removed. Any failure leaves `main` untouched and the bead `dispatch-failed` (retries
+ * worktree removed. Any failure leaves `main` untouched and the bead `dispatch-waiting` (retries
  * are bw-rdcs.5). Git, bd and the checkout are injected.
  */
 
@@ -11,10 +11,10 @@ import { Issue, IssueBackend } from '../backend/types';
 import {
   isHeld,
   LABEL_CLEANUP_PENDING,
-  LABEL_FAILED,
   LABEL_MERGING,
   LABEL_PARKED,
   markCleanupPending,
+  markWaiting,
   META_AUTO_RESOLVED_CONFLICT,
   META_BRANCH_COMMIT_COUNT,
   META_FAILURE_REASON,
@@ -24,6 +24,7 @@ import {
   META_REVIEW_APPROVAL,
   META_VERIFY,
   unapprovedReviewCriteria,
+  WaitingReason,
 } from './conventions';
 import type { ResolutionReport } from './conflictResolution';
 import { boundReason, type EventSink } from './events';
@@ -373,11 +374,11 @@ export class MergeQueue {
         if (parked) {
           return parked;
         }
-        return this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`, JSON.stringify({ ...result, at: new Date().toISOString() }));
+        return this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`, JSON.stringify({ ...result, at: new Date().toISOString() }), result.waitingReason);
       }
       const resolved = await this.rebaseAndResolve(issue, branch, dir, ws);
       if (!resolved.ok) {
-        return this.stuck(issue, `merge queue check failed: ${resolved.reason}`, JSON.stringify({ ...result, at: new Date().toISOString() }));
+        return this.stuck(issue, `merge queue check failed: ${resolved.reason}`, JSON.stringify({ ...result, at: new Date().toISOString() }), 'conflict');
       }
       preLandAutoResolved = resolved.autoResolvedConflicts;
     }
@@ -626,14 +627,14 @@ export class MergeQueue {
     return { kind: 'parked', id: issue.id, mainSha: sha };
   }
 
-  /** Needs-you: main is untouched; the reason is recorded, `dispatch-failed` replaces `dispatch-merging`. */
-  private async stuck(issue: Issue, reason: string, verify?: string): Promise<QueueOutcome> {
+  /** Needs-you: main is untouched; the reason is recorded, `dispatch-waiting` (`why`, bw-eptd.3) replaces `dispatch-merging`. */
+  private async stuck(issue: Issue, reason: string, verify?: string, why: WaitingReason = 'checks-failed'): Promise<QueueOutcome> {
     const { backend } = this.deps;
     if (verify !== undefined) {
       await backend.setMetadata(issue.id, META_VERIFY, verify);
     }
     await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
-    await backend.relabel(issue.id, LABEL_FAILED, [LABEL_MERGING]);
+    await markWaiting(backend, issue.id, why, [LABEL_MERGING]);
     const bounded = boundReason(reason);
     await this.deps.events?.record(issue.id, { kind: 'state', to: 'failed', ...(bounded ? { reason: bounded } : {}) });
     return { kind: 'stuck', id: issue.id, reason };

@@ -13,7 +13,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
-import { customerValueFor, LABEL_FAILED, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
+import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
 import { RelaunchResult, ResumeResult, TakeoverResult } from '../dispatch/launcher';
 import { PendingActions } from '../dispatch/pendingActions';
@@ -160,9 +160,9 @@ export class DecisionPanel {
     try {
       const issue = await this.deps.backend.show(this.id);
       const labels = issue.labels ?? [];
-      const kind = labels.includes(LABEL_NEEDS_MERGE) ? 'ready' : labels.includes(LABEL_FAILED) ? 'failed' : undefined;
+      const kind = labels.includes(LABEL_NEEDS_MERGE) ? 'ready' : isFailureWait(issue) ? 'failed' : undefined;
       if (kind === undefined) {
-        state = { kind: 'message', text: `${this.id} is not awaiting a decision: it is neither ready to merge nor failed.` };
+        state = { kind: 'message', text: `${this.id} is not awaiting a decision: it is neither ready to merge nor waiting on you for a failure.` };
       } else {
         const epic = issue.parent ? await this.deps.backend.show(issue.parent).catch(() => undefined) : undefined;
         customerValue = customerValueFor(issue, epic);

@@ -251,7 +251,7 @@ function main() {
     note(work.stdout.trim());
 
     note('[5/6] wait for the real bw-verify exec order (event: bead.updated) to reach dispatch-needs-merge');
-    const verified = pollUntil('bw-verify', () => showBead(beadId), (issue) => (issue.labels ?? []).some((l) => l === 'dispatch-needs-merge' || l === 'dispatch-failed'));
+    const verified = pollUntil('bw-verify', () => showBead(beadId), (issue) => (issue.labels ?? []).some((l) => l === 'dispatch-needs-merge' || l === 'dispatch-waiting'));
     if (!(verified.labels ?? []).includes('dispatch-needs-merge')) {
       throw new Error(`bw-verify did not reach dispatch-needs-merge within ${POLL_TIMEOUT_MS / 1000}s: ${JSON.stringify(verified)}`);
     }

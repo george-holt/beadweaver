@@ -631,3 +631,95 @@ suite('Reconciler R6 un-park (bw-eptd.9 AC2)', () => {
     assert.strictEqual(calls, 0);
   });
 });
+
+/** bw-eptd.3: the relabel port, applied to the fake store the way extension.ts applies it to bd (reason, then one relabel write). */
+function withRelabel(beads: Issue[], opts: { live?: string[]; waiting?: string[]; working?: string[] } = {}) {
+  const r = rig(beads, { live: opts.live });
+  const ports = (r.rec as unknown as { ports: ReconcilerPorts }).ports;
+  const writes: string[] = [];
+  const events: { id: string; rule: string }[] = [];
+  const status = { waiting: new Set(opts.waiting ?? []), working: new Set(opts.working ?? []) };
+  ports.sessionStatus = () => status;
+  ports.relabel = async (id, relabel) => {
+    const b = beads.find((x) => x.id === id) as Issue;
+    if (relabel.waitingReason !== undefined) {
+      writes.push(`meta waiting_reason=${relabel.waitingReason}`);
+      b.metadata = { ...b.metadata, waiting_reason: relabel.waitingReason };
+    }
+    writes.push(`relabel +${relabel.to} -${relabel.from.join(' -')}`);
+    b.labels = [...(b.labels ?? []).filter((x) => !relabel.from.includes(x)), relabel.to];
+  };
+  ports.events = {
+    record: async (id, event) => {
+      if (event.kind === 'reconcile') {
+        events.push({ id, rule: event.rule });
+      }
+    },
+  };
+  return { ...r, writes, events, status };
+}
+
+suite('Reconciler R8 session-waiting / session-busy (bw-eptd.3 AC2)', () => {
+  test('a live session reported waiting moves dispatch-running -> dispatch-waiting (question), in one write', async () => {
+    const { rec, beads, writes } = withRelabel([running()], { live: ['bw-a'], waiting: ['bw-a'] });
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-waiting']);
+    assert.strictEqual(beads[0].metadata?.waiting_reason, 'question');
+    assert.deepStrictEqual(writes, ['meta waiting_reason=question', 'relabel +dispatch-waiting -dispatch-running']);
+  });
+
+  test('its next busy report moves it back to dispatch-running, in one write', async () => {
+    const { rec, beads, writes, status } = withRelabel([running()], { live: ['bw-a'], waiting: ['bw-a'] });
+    await rec.check();
+    writes.length = 0;
+    status.waiting.clear();
+    status.working.add('bw-a');
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-running']);
+    assert.deepStrictEqual(writes, ['relabel +dispatch-running -dispatch-waiting']);
+  });
+
+  test('a busy or idle running session, and a waiting bead with no live session, are left alone', async () => {
+    const busy = withRelabel([running()], { live: ['bw-a'], working: ['bw-a'] });
+    await busy.rec.check();
+    assert.deepStrictEqual(busy.beads[0].labels, ['dispatch-running']);
+    const idle = withRelabel([running()], { live: ['bw-a'] });
+    await idle.rec.check();
+    assert.deepStrictEqual(idle.beads[0].labels, ['dispatch-running']);
+    const gone = withRelabel([running({ labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question' } })], { working: ['bw-a'] });
+    await gone.rec.check();
+    assert.deepStrictEqual(gone.beads[0].labels, ['dispatch-waiting']);
+  });
+
+  test('a failed check is not moved back to running by a busy session: only the question R8 itself set is', async () => {
+    const { rec, beads, writes } = withRelabel([running({ labels: ['dispatch-waiting'], metadata: { waiting_reason: 'checks-failed' } })], { live: ['bw-a'], working: ['bw-a'] });
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-waiting']);
+    assert.deepStrictEqual(writes, []);
+  });
+});
+
+suite('Reconciler R7 migrate-waiting (bw-eptd.3 AC3)', () => {
+  for (const [label, meta, reason] of [
+    ['dispatch-needs-input', {}, 'question'],
+    ['dispatch-failed', { verify: JSON.stringify({ blocked: true }) }, 'blocked'],
+    ['dispatch-failed', { failure_reason: 'rerun failed' }, 'checks-failed'],
+  ] as const) {
+    test(`${label}${reason === 'blocked' ? ' (blocked handoff)' : ''} becomes dispatch-waiting (${reason}), once, with a reconcile event`, async () => {
+      const { rec, beads, writes, events } = withRelabel([running({ labels: [label], metadata: { ...meta } })]);
+      await rec.check();
+      await rec.check();
+      assert.deepStrictEqual(beads[0].labels, ['dispatch-waiting']);
+      assert.strictEqual(beads[0].metadata?.waiting_reason, reason);
+      assert.deepStrictEqual(writes, [`meta waiting_reason=${reason}`, `relabel +dispatch-waiting -${label}`], 'migrated exactly once');
+      assert.deepStrictEqual(events, [{ id: 'bw-a', rule: 'migrate-waiting' }]);
+    });
+  }
+
+  test('a held bead is not migrated until Release', async () => {
+    const { rec, beads, writes } = withRelabel([running({ labels: ['dispatch-failed', 'hold'] })]);
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-failed', 'hold']);
+    assert.deepStrictEqual(writes, []);
+  });
+});

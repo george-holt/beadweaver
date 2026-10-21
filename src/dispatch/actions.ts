@@ -12,12 +12,12 @@ import {
   customerValueFor,
   isDispatchLabel,
   isHeld,
+  isAnswerReason,
+  isFailureWait,
   LABEL_CLEANUP_PENDING,
-  LABEL_FAILED,
   LABEL_HOLD,
   LABEL_HUMAN,
   LABEL_MERGING,
-  LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
   LABEL_QUEUED,
   LABEL_RETRYING,
@@ -39,6 +39,9 @@ import {
   META_SESSION_ID,
   META_SLING,
   META_VERIFY,
+  META_WAITING_REASON,
+  waitingLabelOf,
+  waitingReasonOf,
 } from './conventions';
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
@@ -321,20 +324,20 @@ export class DispatchActions {
    */
   async question(id: string): Promise<{ kind: 'question' | 'blocked' | 'verify'; text: string } | undefined> {
     const issue = await this.deps.backend.show(id);
-    const labels = issue.labels ?? [];
     const meta = issue.metadata ?? {};
     const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-    if (labels.includes(LABEL_NEEDS_INPUT)) {
+    const reason = waitingReasonOf(issue);
+    if (isAnswerReason(reason)) {
       return { kind: 'question', text: str(meta.question) || str(meta.summary) };
     }
-    if (labels.includes(LABEL_FAILED)) {
+    if (reason !== undefined) {
       let verify: { reason?: unknown; blocked?: unknown } = {};
       try {
         verify = JSON.parse(str(meta[META_VERIFY])) as { reason?: unknown; blocked?: unknown };
       } catch {
         // no usable verify record: fall back to failure_reason
       }
-      if (verify.blocked === true) {
+      if (reason === 'blocked' || verify.blocked === true) {
         return { kind: 'blocked', text: blockedInputText(issue, meta) };
       }
       return { kind: 'verify', text: str(verify.reason) || str(meta[META_FAILURE_REASON]) };
@@ -345,7 +348,7 @@ export class DispatchActions {
   /**
    * One decision for `id` (bw-bmtp.2), whatever your-move state produced it: the Your call card's
    * (bw-bmtp.3) own read, via `decisionOf` -- changes nothing. Undefined when `id` is not a
-   * your-move bead (no `dispatch-needs-input`/`dispatch-failed` label, or a legacy needs-input
+   * your-move bead (not `dispatch-waiting`, or a legacy needs-input
    * handoff with no question).
    */
   async decision(id: string): Promise<Decision | undefined> {
@@ -649,7 +652,7 @@ export class DispatchActions {
     for (const label of labels) {
       await backend.removeLabel(id, label);
     }
-    for (const key of [META_FAILURE_REASON, META_SESSION_ID]) {
+    for (const key of [META_FAILURE_REASON, META_SESSION_ID, META_WAITING_REASON]) {
       if (meta[key] !== undefined) {
         await backend.unsetMetadata(id, key);
       }
@@ -777,7 +780,7 @@ export class DispatchActions {
   }
 
   /**
-   * Confirm Already Merged… (bw-buqh): the manual escape hatch for a `dispatch-failed` or `dispatch-human`
+   * Confirm Already Merged… (bw-buqh): the manual escape hatch for a bead waiting on a failure or a `dispatch-human`
    * bead whose branch has already landed on `main` but that the merge queue's own auto-recovery could not
    * confidently resolve by itself (zero or several commits matched its squash message, e.g. a rewritten
    * history or a genuine coincidence). Searches the same way that recovery does, asks the human to confirm
@@ -790,8 +793,8 @@ export class DispatchActions {
     const prompted = this.promptedNow(id);
     const before = await backend.show(id);
     const labels = before.labels ?? [];
-    if (!labels.includes(LABEL_FAILED) && !labels.includes(LABEL_HUMAN)) {
-      return { confirmed: false, reason: 'not-eligible', message: `${id} is not dispatch-failed or dispatch-human` };
+    if (!isFailureWait(before) && !labels.includes(LABEL_HUMAN)) {
+      return { confirmed: false, reason: 'not-eligible', message: `${id} is not waiting on a failure, nor dispatch-human` };
     }
     const subject = `${before.title} (${id})`;
     const matches = (await mergeRecoveryGit?.findCommitsByMessage(subject)) ?? [];
@@ -804,7 +807,7 @@ export class DispatchActions {
     }
     await backend.setMetadata(id, META_MERGED_COMMIT, chosen);
     await backend.close(id, `Merged to main in ${chosen}; confirmed already merged by the human.`);
-    for (const label of [LABEL_FAILED, LABEL_HUMAN, LABEL_MERGING]) {
+    for (const label of [waitingLabelOf(before), LABEL_HUMAN, LABEL_MERGING].filter((l): l is string => l !== undefined)) {
       if (labels.includes(label)) {
         await backend.removeLabel(id, label);
       }

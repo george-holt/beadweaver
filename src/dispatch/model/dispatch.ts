@@ -18,13 +18,12 @@ import { landedBeads, LandedBead } from './landed';
 import {
   decodeSling,
   isDispatchLabel,
+  isAnswerReason,
   isHeld,
   LABEL_CLEANUP_PENDING,
   LABEL_DRAFT,
-  LABEL_FAILED,
   LABEL_HUMAN,
   LABEL_MERGING,
-  LABEL_NEEDS_INPUT,
   LABEL_NEEDS_MERGE,
   LABEL_PARKED,
   LABEL_QUEUED,
@@ -32,6 +31,7 @@ import {
   LABEL_RUNNING,
   LABEL_SUBMITTED,
   LABEL_VERIFYING,
+  LABEL_WAITING,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
@@ -41,6 +41,8 @@ import {
   META_SESSION_ID,
   META_SLING,
   META_VERIFY,
+  WaitingReason,
+  waitingReasonOf,
 } from '../conventions';
 import { verifyLogPathOf } from '../verify';
 import { computeFixPreview, computeGraph } from './graph';
@@ -229,10 +231,9 @@ function sessionOf(metadata: Issue['metadata']): string | undefined {
 /** The §4.1 "hatched" states: held, but not in a live session. Stale applies to these. */
 const HATCHED: ReadonlySet<DispatchState> = new Set(['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours']);
 
+/** `dispatch-waiting` (and its legacy labels) is not here: `heldStateOf` reads it through `waitingReasonOf` first. */
 const LABEL_STATE: Record<string, DispatchState> = {
   [LABEL_VERIFYING]: 'verifying',
-  [LABEL_NEEDS_INPUT]: 'needs-input',
-  [LABEL_FAILED]: 'failed',
   [LABEL_NEEDS_MERGE]: 'awaiting-merge',
   [LABEL_HUMAN]: 'yours',
   [LABEL_QUEUED]: 'queued',
@@ -487,8 +488,10 @@ export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: str
   'in-session': { word: 'In session', icon: 'pulse', color: 'charts.blue' },
   'session-lost': { word: 'Session lost', icon: 'debug-disconnect', color: 'charts.yellow' },
   'runner-offline': { word: 'Runner offline', icon: 'debug-disconnect', color: 'charts.orange' },
-  'needs-input': { word: 'Needs input', icon: 'question', color: 'charts.yellow' },
-  failed: { word: 'Failed', icon: 'error', color: 'errorForeground' },
+  // bw-eptd.3: one state to the user, Waiting on you; `needs-input` and `failed` are its two verb families
+  // (`waitingFamilyOf`), and `WAITING_REASON_PRESENTATION` says why it waits.
+  'needs-input': { word: 'Waiting on you', icon: 'bell', color: 'charts.yellow' },
+  failed: { word: 'Waiting on you', icon: 'bell', color: 'charts.yellow' },
   'awaiting-merge': { word: 'Ready to merge', icon: 'git-merge', color: 'charts.purple' },
   yours: { word: 'Yours', icon: 'account' },
   outside: { word: 'In progress outside the dispatcher', icon: 'circle-outline', color: 'disabledForeground' },
@@ -525,22 +528,42 @@ function whyOf(state: DispatchState, metadata: Record<string, unknown> | undefin
   }
 }
 
-/** The `verify` metadata record's own `blocked` flag (bw-fdpq): true only for a `failed` bead whose handoff
- * `outcome` was a well-formed `blocked`, never for a crash or a malformed handoff. False for every other state
- * or with no usable record. */
-function blockedOf(state: DispatchState, metadata: Record<string, unknown> | undefined): boolean {
-  if (state !== 'failed') {
-    return false;
-  }
-  const raw = metadata?.[META_VERIFY];
-  if (typeof raw !== 'string' || raw.trim() === '') {
-    return false;
-  }
-  try {
-    return (JSON.parse(raw) as { blocked?: unknown }).blocked === true;
-  } catch {
-    return false;
-  }
+/**
+ * Why a bead is Waiting on you (bw-eptd.3), one word and codicon per `waiting_reason`, shown beside the state's own
+ * word on every surface (`stateWordOf`). `blocked` is never the bare word "Blocked": that names the unrelated
+ * `waiting`-on-blockers state (bw-nzzt.1).
+ */
+export const WAITING_REASON_PRESENTATION: Record<WaitingReason, { word: string; icon: string }> = {
+  question: { word: 'Question', icon: 'question' },
+  blocked: { word: 'Blocked on a decision', icon: 'debug-pause' },
+  'checks-failed': { word: 'Checks failed', icon: 'error' },
+  conflict: { word: 'Merge conflict', icon: 'git-compare' },
+  permission: { word: 'Permission', icon: 'shield' },
+};
+
+/** "Waiting on you · Question" for a waiting item; undefined for any other (bw-eptd.3). */
+export function waitingWordOf(i: Pick<DispatchItem, 'waitingReason'>): string | undefined {
+  return i.waitingReason === undefined ? undefined : `Waiting on you · ${WAITING_REASON_PRESENTATION[i.waitingReason].word}`;
+}
+
+/** The state's word, or for a waiting item "Waiting on you · <reason>" (bw-eptd.3): what tree rows and the inspector show. */
+export function stateWordOf(i: Pick<DispatchItem, 'state' | 'waitingReason'>): string {
+  return waitingWordOf(i) ?? STATE_PRESENTATION[i.state].word;
+}
+
+/** The state's codicon and colour, or for a waiting item its reason's codicon in the state's colour (bw-eptd.3). */
+export function stateIconOf(i: Pick<DispatchItem, 'state' | 'waitingReason'>): { icon: string; color?: string } {
+  const p = STATE_PRESENTATION[i.state];
+  return i.waitingReason === undefined ? { icon: p.icon, color: p.color } : { icon: WAITING_REASON_PRESENTATION[i.waitingReason].icon, color: 'charts.yellow' };
+}
+
+/**
+ * The verb family a Waiting-on-you reason belongs to (bw-eptd.3): `needs-input` for one the human answers in words
+ * (Answer resumes the session), `failed` for a failure (Retry, the logs, Confirm Already Merged…). Both read "Waiting
+ * on you"; the split only picks which verbs apply.
+ */
+export function waitingFamilyOf(reason: WaitingReason): 'needs-input' | 'failed' {
+  return isAnswerReason(reason) ? 'needs-input' : 'failed';
 }
 
 export type GateName = 'deps' | 'label' | 'criteria';
@@ -594,11 +617,15 @@ export interface DispatchItem {
   epicWaits: string[];
   /** The session's question (needs-input) or the verify failure (failed), from the `verify` metadata record; unset otherwise, or with no usable record. */
   why?: string;
-  /** `state === 'failed'` whose handoff `outcome` was a well-formed `blocked` (a human decision point, not a
-   * crash or a malformed handoff), from the `verify` metadata record's own `blocked` flag (bw-fdpq). The bead
-   * still carries `dispatch-failed` (conventions.md#verify is unchanged); this only lets the Needs You panel
-   * tell the two apart. Always false for every other state. */
+  /** `state === 'failed'` with `waitingReason === 'blocked'` (bw-fdpq, bw-eptd.3): a human decision point, not a
+   * crash or a malformed handoff. Always false for every other state. */
   blocked: boolean;
+  /**
+   * Why the bead is Waiting on you (bw-eptd.3): `dispatch-waiting`'s `waiting_reason`, or what a legacy
+   * `dispatch-needs-input`/`dispatch-failed` label meant. Set for `needs-input` and `failed`, and for an `in-session`
+   * bead whose live session R8 moved to `dispatch-waiting` (always `question`); unset otherwise.
+   */
+  waitingReason?: WaitingReason;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session` or `retrying`. */
   working: boolean;
   /** In a live session that reports it is waiting on the human (Claude Code's `waiting`, bw-eptd.2): Needs You's `session-waiting`. Only ever true for `in-session`. */
@@ -907,7 +934,13 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const retryBudget = state === 'retrying' ? prefs.retryBudget ?? DEFAULT_RETRY_BUDGET : undefined;
     const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff, queueStale, sessionDead });
     const why = whyOf(state, i.metadata);
-    const blocked = blockedOf(state, i.metadata);
+    // A Gas City bead carries no dispatch-* label: its `failed` comes from gc.work_outcome (cityHeldStateOf).
+    const cityReason = (): WaitingReason => (asText(i.metadata?.[META_GC_WORK_OUTCOME]) === 'blocked' ? 'blocked' : 'checks-failed');
+    const waitingReason =
+      state === 'needs-input' || state === 'failed' || (state === 'in-session' && (i.labels ?? []).includes(LABEL_WAITING))
+        ? waitingReasonOf(i) ?? (state === 'failed' ? cityReason() : 'question')
+        : undefined;
+    const blocked = state === 'failed' && waitingReason === 'blocked';
     const session = sessionOf(i.metadata);
     const hasDispatchSession = String(i.metadata?.[META_DISPATCH_SESSION] ?? '').trim() !== '';
     const log = i.metadata?.[META_SESSION_LOG];
@@ -943,10 +976,12 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       epicWaits: g.epicWaits,
       ...(why !== undefined ? { why } : {}),
       blocked,
+      ...(waitingReason !== undefined ? { waitingReason } : {}),
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
       sessionShown: snapshot.sessionShown?.has(i.id) ?? false,
       working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
-      sessionWaiting: state === 'in-session' && (snapshot.waitingSessions?.has(i.id) ?? false),
+      // bw-eptd.3: dispatch-waiting on a live session is the same signal, recorded on the bead by the reconciler (R8).
+      sessionWaiting: state === 'in-session' && ((snapshot.waitingSessions?.has(i.id) ?? false) || waitingReason !== undefined),
       ...(activity?.latestAction !== undefined ? { latestAction: activity.latestAction } : {}),
       ...(activity?.lastOutputAt !== undefined ? { lastOutputAt: activity.lastOutputAt } : {}),
       ...(session !== undefined ? { session } : {}),
@@ -1132,6 +1167,15 @@ function heldStateOf(i: Issue, live: ReadonlySet<string>, now: number, verifyInF
     // bw-nagq: a verify for this bead is already running -- the session really did end, and the label swap
     // to dispatch-verifying just has not landed yet. Show that instead of guessing the session is lost.
     return verifyInFlight?.has(i.id) ? 'verifying' : 'session-lost';
+  }
+  // bw-eptd.3: Waiting on you. A live session waiting at its prompt (R8 put it there) is still in session: Show session
+  // reaches it, and resuming it would start a second process on its transcript.
+  const reason = waitingReasonOf(i);
+  if (reason !== undefined) {
+    if (reason === 'question' && labels.includes(LABEL_WAITING) && live.has(i.id)) {
+      return 'in-session';
+    }
+    return waitingFamilyOf(reason);
   }
   const label = Object.keys(LABEL_STATE).find((l) => labels.includes(l));
   if (label) {

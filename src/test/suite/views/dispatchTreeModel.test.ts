@@ -69,8 +69,8 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
     const expected: Record<string, string> = {
       'bw-run': 'In session',
       'bw-lost': 'Session lost',
-      'bw-input': 'Needs input',
-      'bw-fail': 'Failed',
+      'bw-input': 'Waiting on you · Question',
+      'bw-fail': 'Waiting on you · Checks failed',
       'bw-merge': 'Ready to merge',
       'bw-yours': 'Yours',
       'bw-out': 'In progress outside the dispatcher',

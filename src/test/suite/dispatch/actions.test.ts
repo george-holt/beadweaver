@@ -995,7 +995,7 @@ suite('DispatchActions.confirmAlreadyMerged (bw-buqh)', () => {
       mergeRecoveryGit: { findCommitsByMessage: async () => ['sha1'] },
     });
     const r = await actions.confirmAlreadyMerged('bw-r');
-    assert.deepStrictEqual(r, { confirmed: false, reason: 'not-eligible', message: 'bw-r is not dispatch-failed or dispatch-human' });
+    assert.deepStrictEqual(r, { confirmed: false, reason: 'not-eligible', message: 'bw-r is not waiting on a failure, nor dispatch-human' });
     assert.deepStrictEqual(backend.writes, []);
   });
 
