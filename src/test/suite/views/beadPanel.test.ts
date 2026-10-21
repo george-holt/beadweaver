@@ -75,8 +75,8 @@ suite('BeadPanel', () => {
     await sleep(80);
     assert.ok(p.panel.webview.html.includes('Read 1'));
     ev.fire();
-    await sleep(80);
-    assert.ok(p.panel.webview.html.includes('Read 2'));
+    // A change-event re-render waits for the open form's renderAnswer (bw-eepf), a webview round-trip.
+    assert.ok(await settledAt(() => p.panel.webview.html.includes('Read 2'), true));
   });
 
   test('a failing read or a missing backend renders a message', async () => {

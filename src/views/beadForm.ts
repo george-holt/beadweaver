@@ -108,8 +108,9 @@ export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode): stri
  * posts one `save`/`delete`/`reload` message; shows a confirm banner on a `confirm` message from
  * the host (the live-session and delete-dependents guards, surfaced in-form rather than a modal,
  * bw-yzwf.11 AC2/AC4) and resolves it with `confirmResult`; shows `error`/`conflict` banners on
- * `saveResult`. Runs inside the nonce-tagged script the panel embeds; `vscode` is the webview API
- * object the panel's outer script already acquired.
+ * `saveResult`; and answers the host's `canRender` from its own dirty flag before a background
+ * re-render replaces the page (bw-eepf). Runs inside the nonce-tagged script the panel embeds;
+ * `vscode` is the webview API object the panel's outer script already acquired.
  */
 export const FORM_SCRIPT = `
 (function () {
@@ -153,6 +154,24 @@ export const FORM_SCRIPT = `
     };
   }
 
+  // Set here, synchronously, the moment anything in the form changes (bw-eepf): the host's own
+  // 'editing' flag only arrives after a postMessage round-trip, so a background re-render can beat it.
+  // The host asks ('canRender') before replacing the page, and this flag is what answers.
+  let dirty = false;
+  function markEditing() {
+    dirty = true;
+    vscode.postMessage({ type: 'editing', editing: true });
+  }
+  function showUpdated() {
+    showBanner('info', 'This bead changed elsewhere. Your unsaved edits are kept until you Reload.' +
+      '<div class="confirm-actions"><button type="button" class="btn btn-secondary" id="bf-updated-reload">Reload</button></div>');
+    const btn = document.getElementById('bf-updated-reload');
+    if (btn) {
+      btn.addEventListener('click', () => { hideBanner(); vscode.postMessage({ type: 'reload', id }); });
+    }
+  }
+
+  // Adding or removing a row fires neither 'input' nor 'change', so each marks the form itself.
   document.getElementById('bf-add-dep').addEventListener('click', () => {
     const table = document.getElementById('bf-dependencies');
     const row = document.createElement('tr');
@@ -160,13 +179,14 @@ export const FORM_SCRIPT = `
     row.innerHTML = '<td><select data-dep-type>' + ${JSON.stringify(DEPENDENCY_TYPES)}.map((t) => '<option value="' + t + '">' + t + '</option>').join('') +
       '</select></td><td><input type="text" data-dep-id></td><td><button type="button" class="btn btn-secondary" data-remove-dep>Remove</button></td>';
     table.appendChild(row);
-    row.querySelector('[data-remove-dep]').addEventListener('click', () => row.remove());
+    row.querySelector('[data-remove-dep]').addEventListener('click', () => { row.remove(); markEditing(); });
+    markEditing();
   });
-  form.querySelectorAll('[data-remove-dep]').forEach((btn) => btn.addEventListener('click', (e) => e.target.closest('[data-dep-row]').remove()));
+  form.querySelectorAll('[data-remove-dep]').forEach((btn) => btn.addEventListener('click', (e) => { e.target.closest('[data-dep-row]').remove(); markEditing(); }));
 
   // 'change' too, not just 'input': a <select> in some engines fires only 'change', never 'input'.
-  form.addEventListener('input', () => vscode.postMessage({ type: 'editing', editing: true }));
-  form.addEventListener('change', () => vscode.postMessage({ type: 'editing', editing: true }));
+  form.addEventListener('input', markEditing);
+  form.addEventListener('change', markEditing);
 
   document.getElementById('bf-save').addEventListener('click', () => {
     hideBanner();
@@ -209,12 +229,19 @@ export const FORM_SCRIPT = `
     } else if (msg.type === 'deleted') {
       showBanner('info', 'Deleted.');
     } else if (msg.type === 'updated') {
-      showBanner('info', 'This bead changed elsewhere. Your unsaved edits are kept until you Reload.' +
-        '<div class="confirm-actions"><button type="button" class="btn btn-secondary" id="bf-updated-reload">Reload</button></div>');
-      const btn = document.getElementById('bf-updated-reload');
-      if (btn) {
-        btn.addEventListener('click', () => { hideBanner(); vscode.postMessage({ type: 'reload', id }); });
+      form.inert = false;
+      showUpdated();
+    } else if (msg.type === 'canRender') {
+      // A background re-render wants to replace this page. Refuse if anything is edited; otherwise
+      // agree and make the form inert until the new page lands, so no edit can start in between.
+      if (dirty) {
+        showUpdated();
+      } else {
+        form.inert = true;
       }
+      vscode.postMessage({ type: 'renderAnswer', seq: msg.seq, ok: !dirty });
+    } else if (msg.type === 'thaw') {
+      form.inert = false;
     }
   });
 

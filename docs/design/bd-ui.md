@@ -55,7 +55,13 @@ same save), then applies each write through the same `IssueActions` methods ever
 already used (so the live-session confirm and stale-value guard are the same guarantee as before,
 now surfaced as an in-form banner via a confirm round-trip instead of a native modal or
 Compare/Overwrite). Labels and dependencies are diffed against a fresh read directly, since those
-writes are already idempotent diffs. See
+writes are already idempotent diffs. A change event (the bead store's watcher, a poller) re-reads
+the bead but never replaces a form holding unsaved edits: the host defers on its own `editing` flag,
+and since that flag arrives a postMessage round-trip after the edit, a re-render over a shown form
+first posts `canRender` and the page answers from its own synchronous dirty flag — set by any field
+input and by adding or removing a dependency row — refusing with the "changed elsewhere" banner, or
+agreeing and going `inert` until the new page lands so no edit can start in between (bw-eepf). Save,
+Reload and Create replace the page directly. See
 [decisions.md](../decisions.md#the-bead-panel-is-a-single-editable-form-and-posts-messages-2026-10-17-bw-yzwf11)
 for the trust-boundary reversal this required, and the bead's own worth. Read-only context below
 the form is unchanged: Children/Dependents (`IssueBackend.dependents`, split by `parent-child`),

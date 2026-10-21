@@ -18,6 +18,9 @@ export interface BeadPanelActionsDeps {
 
 type Mode = { kind: 'edit'; id: string } | (BeadFormMode & { kind: 'create' });
 
+/** How long a background re-render waits for the form's `renderAnswer` before replacing the page anyway (a page whose script never answers). */
+const RENDER_ANSWER_TIMEOUT_MS = 3000;
+
 /**
  * One bead in an editor tab (bw-yzwf.9), now a single editable form (bw-yzwf.11): every field is
  * edited in place and Save posts one message, applied through `IssueActions` against a fresh
@@ -25,7 +28,9 @@ type Mode = { kind: 'edit'; id: string } | (BeadFormMode & { kind: 'create' });
  * editable form and posts messages" for the trust boundary). One tab per bead id; showing again
  * focuses it. Re-reads on every change event unless the form has unsaved edits (`editing`), in
  * which case the re-render is deferred so it never silently overwrites what the user is typing;
- * the next Save re-reads fresh anyway, so nothing stale is ever written.
+ * the next Save re-reads fresh anyway, so nothing stale is ever written. `editing` reaches the host
+ * a postMessage round-trip after the edit, so a change-event re-render over a shown form first asks
+ * the page (`canRender`), which answers from its own synchronous dirty flag (bw-eepf).
  */
 export class BeadPanel {
   private static readonly open = new Map<string, BeadPanel>();
@@ -36,6 +41,11 @@ export class BeadPanel {
   private hasRenderedOnce = false;
   private editing = false;
   private lastRenderedFields: BeadFormFields | undefined;
+  /** Whether the page now shown carries the form, whose script answers `canRender`. */
+  private showingForm = false;
+  /** A background re-render read and waiting on the form's `renderAnswer`. */
+  private pendingRender: { seq: number; state: BeadPanelState; fields: BeadFormFields | undefined; timer: NodeJS.Timeout } | undefined;
+  private disposed = false;
   private mode: Mode;
   private confirmBatch = false;
   private confirmSeq = 0;
@@ -93,9 +103,11 @@ export class BeadPanel {
     if (mode.kind === 'edit') {
       BeadPanel.open.set(mode.id, this);
     }
-    this.listener = onChange(() => void this.render());
+    this.listener = onChange(() => void this.render({ background: true }));
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
     this.panel.onDidDispose(() => {
+      this.disposed = true;
+      this.dropPendingRender();
       this.listener.dispose();
       if (this.mode.kind === 'edit') {
         BeadPanel.open.delete(this.mode.id);
@@ -104,8 +116,13 @@ export class BeadPanel {
     void this.render();
   }
 
-  private async render(): Promise<void> {
+  /**
+   * `background` is a change-event re-render (the bead store's watcher, a poller): over a shown form
+   * it only replaces the page once the form agrees. Save, Reload and Create replace it directly.
+   */
+  private async render(opts: { background?: boolean } = {}): Promise<void> {
     const seq = ++this.renderSeq;
+    this.dropPendingRender();
     let state: BeadPanelState;
     let fields: BeadFormFields | undefined;
     if (this.mode.kind === 'create') {
@@ -135,10 +152,54 @@ export class BeadPanel {
       void this.panel.webview.postMessage({ type: 'updated' });
       return;
     }
+    if (opts.background && this.hasRenderedOnce && this.showingForm) {
+      const timer = setTimeout(() => {
+        if (this.pendingRender?.seq === seq && !this.editing && !this.disposed) {
+          this.show(state, fields);
+        }
+      }, RENDER_ANSWER_TIMEOUT_MS);
+      this.dropPendingRender();
+      this.pendingRender = { seq, state, fields, timer };
+      void this.panel.webview.postMessage({ type: 'canRender', seq });
+      return;
+    }
+    this.show(state, fields);
+  }
+
+  private show(state: BeadPanelState, fields: BeadFormFields | undefined): void {
+    this.dropPendingRender();
     this.hasRenderedOnce = true;
     this.lastRenderedFields = fields;
+    this.showingForm = state.kind !== 'message';
     this.panel.title = state.kind === 'bead' ? state.issue.id : this.mode.kind === 'edit' ? this.mode.id : 'New Bead';
     this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf);
+  }
+
+  private dropPendingRender(): void {
+    if (this.pendingRender) {
+      clearTimeout(this.pendingRender.timer);
+      this.pendingRender = undefined;
+    }
+  }
+
+  /** The form's reply to `canRender`: replace the page only if it agreed, and only with the newest read. */
+  private handleRenderAnswer(m: { seq?: unknown; ok?: unknown }): void {
+    const pending = this.pendingRender;
+    if (!pending || m.seq !== pending.seq || pending.seq !== this.renderSeq || this.disposed) {
+      // A stale answer. If the form went inert agreeing to it, let it go again, unless a newer question is
+      // already on its way: a thaw arriving after that one would reopen the form just before it is replaced.
+      if (m.ok === true && !pending && !this.disposed) {
+        this.post({ type: 'thaw' });
+      }
+      return;
+    }
+    if (m.ok === true) {
+      this.show(pending.state, pending.fields);
+    } else {
+      // The form refused: it holds edits the 'editing' message may not have announced yet. It shows the banner itself.
+      this.dropPendingRender();
+      this.editing = true;
+    }
   }
 
   private post(message: unknown): void {
@@ -162,6 +223,10 @@ export class BeadPanel {
     }
     if (m.type === 'editing') {
       this.editing = (m as { editing?: unknown }).editing === true;
+      return;
+    }
+    if (m.type === 'renderAnswer') {
+      this.handleRenderAnswer(m as { seq?: unknown; ok?: unknown });
       return;
     }
     if (m.type === 'reload') {
