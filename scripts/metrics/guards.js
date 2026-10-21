@@ -566,6 +566,7 @@ module.exports = {
   classifyBySignature,
   verdictOf,
   clusterKey,
+  anonTag,
   isoWeek,
   extractDenials,
   buildSeries,

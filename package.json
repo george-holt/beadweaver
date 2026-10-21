@@ -1193,6 +1193,7 @@
     "test:summary": "node scripts/test-summary.js",
     "test:linux": "node scripts/linux/run.js",
     "metrics": "node scripts/metrics/report.js",
+    "metrics:friction-file": "node scripts/metrics/friction-file.js",
   "metrics:backfill": "node scripts/metrics/backfill/deploys.js && node scripts/metrics/backfill/attribution.js",
     "pack:smoke": "npm run compile && node scripts/pack/smoke.js",
     "test:coverage": "npm run pretest && c8 node ./out/test/runTest.js --tier=all",
