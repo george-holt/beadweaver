@@ -117,6 +117,17 @@ for lite dispatch also live in this repo
   refusal `store-unsafe`, nothing started) and once per root at activation (a warning). Unparseable
   output or an unclassified failure does not block. The `migration-pending` wording is **UNVERIFIED**:
   bd's real message was not captured, so the pattern is a guess until one is seen.
+- **A missing database (bw-tcdq).** `checkStore` also throws `database-not-found`, with the recovery steps
+  (`STORE_RECOVERY`, [runbook](../runbooks/bead-store-recovery.md)), when the database directory a local
+  profile names (`databaseDir`: `.beads/embeddeddolt/<db>`, `.beads/dolt/<db>`, or
+  `~/.beads/shared-server/dolt/<db>`) does not exist -- checked before any bd call -- or when `bd count`
+  reads 0 while `.beads/issues.jsonl` still has rows. The second case is real: embedded bd 1.3.1 re-creates
+  a removed database *empty* on its next call, exit 0, so after one bd command the directory exists again
+  (`src/test/integration/storeMissing.test.ts`, a real scratch store). A server-mode `database "x" not
+  found` from bd gets the same recovery text, and `messageFor` adds it to a read that fails that way. The
+  kit's SessionStart hook says the same to sessions (`kit/POLICY.md`, "Bead store health").
+  **Why:** 2026-10-19, the live database directory vanished and nothing said "missing, restore it" --
+  sessions saw an ordinary bd error, the cockpit kept reading the stale export.
 - **Spawn env is per workspace.** `BdRunner` takes a fourth `env` argument; `BdBackend` takes an
   optional `EnvProvider` resolved on every call, and `execBd` merges it over `process.env` for that
   spawn only. `workspaceEnv(folder, context.secrets)` supplies it: only a `remote-service`

@@ -522,6 +522,9 @@ Limits, by design of the check:
   get the sealed `TEMP`/`TMP` too, so they would have to bypass the environment to land there.
 - **Live bead store.** Every bd session rewrites the internals of `~/.beads` (`embeddeddolt`, `dolt`, `shared-server`, `eventsData`, `backup`), so those
   directories are not compared. Everything else under `~/.beads` is compared by path, and files directly in it (`config.yaml`, ...) by size and mtime.
+  If the live store's database itself goes missing, that is not a test problem: follow
+  [runbooks/bead-store-recovery.md](runbooks/bead-store-recovery.md). Its detection is tested only in scratch stores
+  (`kit/test/test-store-health.js`, `src/test/integration/storeMissing.test.ts`), never by removing the live database.
 
 ## Test slots (bw-jbnb.7)
 

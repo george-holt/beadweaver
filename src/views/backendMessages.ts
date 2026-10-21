@@ -1,3 +1,4 @@
+import { STORE_RECOVERY } from '../backend/storageProfile';
 import { BackendError } from '../backend/types';
 
 /** A `BackendError` kind, or any other thrown value, as the message a status/error surface shows a human. */
@@ -15,7 +16,8 @@ export function messageFor(err: unknown): string {
       case 'unreachable':
         return `The Dolt server is unreachable (for a shared local server, run \`bd dolt start\`): ${err.message}`;
       case 'database-not-found':
-        return `The Dolt server does not have this project's database: ${err.message}`;
+        // bw-tcdq: a missing database is not "server down" -- say how to restore it.
+        return err.message.includes(STORE_RECOVERY) ? err.message : `The Dolt server does not have this project's database. ${STORE_RECOVERY} bd said: ${err.message}`;
       case 'identity-mismatch':
         return `Another project has taken over this project's Dolt database (prefix collision): ${err.message}`;
       default:

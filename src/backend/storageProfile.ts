@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { SHARED_FLAT, SHARED_NESTED } from './storageCollision';
 import { BackendError, BackendErrorKind } from './types';
@@ -249,19 +250,96 @@ export function storeMismatch(declared: StorageProfile, effective: EffectiveStor
   );
 }
 
+/** How to restore a missing store (docs/runbooks/bead-store-recovery.md, the 2026-10-19 incident's recovery). */
+export const STORE_RECOVERY =
+  'Recover: copy .beads/issues.jsonl aside (it can hold writes newer than the restore point), run `bd bootstrap --dry-run`, ' +
+  'then `bd bootstrap --yes` to clone the store back from the Dolt remote, compare `bd count` with the copy, and ' +
+  '`bd import <the copy>` to re-apply the newer rows (docs/runbooks/bead-store-recovery.md).';
+
+/**
+ * Where a local store's database directory is (bd 1.3.1 layouts, checked in scratch stores and the live repo):
+ * `.beads/embeddeddolt/<db>`, `.beads/dolt/<db>` for a per-repo server, `~/.beads/shared-server/dolt/<db>` for
+ * the shared one. Undefined when there is nothing on this machine to check: a remote server, no database name,
+ * or no `.beads` at all (that is `no-workspace`, not a missing database).
+ */
+export function databaseDir(profile: StorageProfile, home: string = os.homedir()): string | undefined {
+  const beads = path.join(profile.root, '.beads');
+  if (!profile.database || !fs.existsSync(beads)) {
+    return undefined;
+  }
+  switch (profile.mode) {
+    case 'embedded':
+      return path.join(beads, 'embeddeddolt', profile.database);
+    case 'local-service':
+      return profile.service?.topology === 'shared' ? path.join(home, '.beads', 'shared-server', 'dolt', profile.database) : path.join(beads, 'dolt', profile.database);
+    default:
+      return undefined;
+  }
+}
+
+/** Non-blank lines of the passive export beside the store, or 0. */
+function exportRows(root: string): number {
+  try {
+    return fs.readFileSync(path.join(root, '.beads', 'issues.jsonl'), 'utf8').split(/\r?\n/).filter((l) => l.trim()).length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * bw-tcdq: the store bd would open is gone from disk. Checked before any bd call: embedded bd re-creates a
+ * removed database EMPTY on its next call, exit 0, after which the directory exists again (see checkNotEmpty).
+ */
+function checkDatabaseOnDisk(profile: StorageProfile): void {
+  const dir = databaseDir(profile);
+  if (dir && !fs.existsSync(dir)) {
+    throw new BackendError(
+      'database-not-found',
+      `This project's Dolt database "${profile.database}" is missing (${dir} does not exist): bd will read an empty store or fail every call until it is restored. ${STORE_RECOVERY}`,
+    );
+  }
+}
+
+/** bw-tcdq: present but empty while the export beside it still holds rows -- the re-created database. */
+async function checkNotEmpty(profile: StorageProfile, run: StatusRunner): Promise<void> {
+  if (!databaseDir(profile)) {
+    return;
+  }
+  const rows = exportRows(profile.root);
+  if (rows === 0) {
+    return;
+  }
+  let count: unknown;
+  try {
+    count = (JSON.parse((await run(['count', '--json', '--readonly'], profile.root)).stdout) as { count?: unknown }).count;
+  } catch {
+    return; // a failing count is the command that follows' to report
+  }
+  if (count === 0) {
+    throw new BackendError(
+      'database-not-found',
+      `bd reads this project's store as empty (0 issues) while .beads/issues.jsonl still holds ${rows} rows: the database was most likely removed and re-created. Do not write to it until it is restored -- a write re-exports the empty store over issues.jsonl. ${STORE_RECOVERY}`,
+    );
+  }
+}
+
 /**
  * Preflight (bw-chny): asks bd which store it will use and throws a BackendError when it differs from
- * the declared profile, or when the store cannot be opened (engine too old, schema migrations pending).
- * Resolves undefined otherwise. An unclassified failure or unparseable output does not block: the
- * command that follows fails on its own with its own message.
+ * the declared profile, or when the store cannot be opened (engine too old, schema migrations pending,
+ * the database missing -- bw-tcdq). Resolves undefined otherwise. An unclassified failure or unparseable
+ * output does not block: the command that follows fails on its own with its own message.
  */
 export async function checkStore(profile: StorageProfile, run: StatusRunner): Promise<undefined> {
+  checkDatabaseOnDisk(profile);
   let stdout: string;
   try {
     stdout = (await run(['dolt', 'show', '--json'], profile.root)).stdout;
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);
     const kind = classifyBdFailure(text);
+    if (kind === 'database-not-found') {
+      throw new BackendError(kind, `The Dolt server does not have this project's database. ${STORE_RECOVERY} bd said: ${text}`);
+    }
     if (kind === 'engine-too-old') {
       throw new BackendError(kind, `bd cannot open this store: it was written by a newer Dolt engine than the one bd is using ("table has unknown fields"). Use a newer dolt (2.4+ opened it in the 2026-10-06 incident) or run bd with its embedded engine. bd said: ${text}`);
     }
@@ -275,5 +353,6 @@ export async function checkStore(profile: StorageProfile, run: StatusRunner): Pr
   if (message) {
     throw new BackendError('store-mismatch', message);
   }
+  await checkNotEmpty(profile, run);
   return undefined;
 }

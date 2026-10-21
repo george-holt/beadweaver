@@ -18,7 +18,16 @@
  *      work; a Bead whose own worktree has uncommitted/untracked changes is live (see below).
  *      All owned Beads live -> allow. (A session may own many Beads, bw-exbx; the count is no
  *      violation.)
- *   4. workspace found, query itself FAILS        -> block (unknown state)
+ *   4. workspace found, query itself FAILS        -> block (unknown state), except:
+ *   4a. ...because the store cannot be opened at all (bd: database "x" not found, or the Dolt
+ *       server unreachable)                      -> allow, with a systemMessage naming the repair
+ *
+ * Case 4a (bw-tcdq): in the 2026-10-19 incident the database vanished and this
+ * guard blocked every turn of every session until the block cap, while nothing
+ * a session could do from inside its turn would bring the store back. A store
+ * that is down for everyone is not this session's unknown lifecycle state; the
+ * message (shown to the human) says so and names the recovery. Any other
+ * query failure still fails closed.
  *
  * Case 4 is deliberately fail-closed: inside a known Beads workspace, "the
  * ownership check errored" is not evidence of "no ownership" -- it's an
@@ -50,6 +59,7 @@
 const { checkWorkspace, ownedIssues, readStdinJson, getSessionId } = require('./lib/bd-common');
 const { isWorktreeClean } = require('./lib/git-workspace');
 const { withRule } = require('./lib/rule-id');
+const { classifyStoreError, missingDatabaseName, RECOVERY } = require('./lib/store-health');
 
 const GUARD = 'stop-guard';
 
@@ -97,6 +107,26 @@ function main() {
   try {
     issues = ownedIssues(sessionId, cwd);
   } catch (e) {
+    // bw-tcdq: a store bd cannot open at all (database missing, server down) is not this session's
+    // lifecycle to resolve, and blocking re-fired on every turn of every session for the whole
+    // 2026-10-19 outage. Allow the stop, loudly, with the repair -- not a silent pass.
+    const text = `${e.stderr || ''} ${e.message || ''}`;
+    const kind = classifyStoreError(text);
+    if (kind) {
+      const repair =
+        kind === 'database-missing'
+          ? `bd reports this project's Dolt database "${missingDatabaseName(text)}" not found. ${RECOVERY}`
+          : 'The Dolt server is unreachable (server down). Repair: `bd dolt start`, then `bd dolt status`.';
+      process.stdout.write(
+        JSON.stringify({
+          systemMessage:
+            `Bead store unavailable, so bead ownership could not be checked; the stop is allowed rather than ` +
+            `blocked on every turn. ${repair} Once bd works again, reread your owned beads (bd list ` +
+            `--metadata-field claude_session_id=<session>) and finish or release them.`,
+        })
+      );
+      process.exit(0);
+    }
     // case 4: fail closed -- ownership state is unknown, not confirmed safe.
     block(
       `Could not determine Bead ownership state inside this Beads workspace ` +
