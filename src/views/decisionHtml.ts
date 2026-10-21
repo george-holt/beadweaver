@@ -26,7 +26,44 @@ export interface DecisionData {
   costTimelines?: CostTimelineResult[];
   /** The bead branch's first commit time, for the Why section's "spend before first commit". */
   firstCommitAt?: string;
+  /**
+   * Whether a repo-relative path names a real file inside the root the panel resolves against (bw-tqme); a path
+   * in evidence or a review note is linked only when this says so. Undefined: nothing is linked.
+   */
+  fileExists?: (rel: string) => boolean;
 }
+
+/** A run of path-ish characters; trailing sentence punctuation is trimmed off before it is judged. */
+const PATH_RUN = /[\w./\\:~-]+/g;
+
+/** Only repo-relative paths can link: absolute, drive-letter and `..` paths never do, whatever exists. */
+const relativeInside = (p: string): boolean =>
+  !/^[/\\~]/.test(p) && !/^[A-Za-z]:/.test(p) && !p.split(/[/\\]/).includes('..') && /[/\\.]/.test(p);
+
+/**
+ * Agent-written text with every repo-relative path token (optionally `path:line`) that `exists` vouches for
+ * turned into a `.file-link` the page posts back as `openFile` (bw-tqme); everything else, links included, escaped.
+ */
+export function linkPaths(text: string, exists: (rel: string) => boolean): string {
+  let out = '';
+  let last = 0;
+  for (const m of text.matchAll(PATH_RUN)) {
+    const token = m[0].replace(/[.,;:]+$/, '');
+    const parsed = /^(.+?)(?::(\d+)(?::\d+)?)?$/.exec(token);
+    const rel = parsed?.[1];
+    if (!rel || !relativeInside(rel) || !exists(rel)) {
+      continue;
+    }
+    const line = parsed?.[2];
+    const start = m.index ?? 0;
+    out += `${esc(text.slice(last, start))}<a href="#" class="file-link" data-path="${esc(rel)}"${line ? ` data-line="${esc(line)}"` : ''}>${esc(token)}</a>`;
+    last = start + token.length;
+  }
+  return out + esc(text.slice(last));
+}
+
+/** {@link linkPaths} when the panel supplied an existence check, plain escaping otherwise. */
+const evidenceHtml = (text: string, exists: ((rel: string) => boolean) | undefined): string => (exists ? linkPaths(text, exists) : esc(text));
 
 export type DecisionPanelState = DecisionData | { kind: 'message'; text: string };
 
@@ -81,7 +118,7 @@ export function customerValueSection(value: string | undefined): string {
   return section('Customer value', value ? `<p>${esc(value)}</p>` : empty('No customer value recorded on the bead or its epic.'));
 }
 
-function demoSection(demoMedia: DecisionDemoItem[], rows: CriterionRow[]): string {
+function demoSection(demoMedia: DecisionDemoItem[], rows: CriterionRow[], exists: ((rel: string) => boolean) | undefined): string {
   if (demoMedia.length > 0) {
     const tags = demoMedia
       .map((m) => (m.kind === 'video' ? `<video src="${esc(m.uri)}" controls></video>` : `<img src="${esc(m.uri)}" alt="${esc(m.rel)}">`))
@@ -92,7 +129,7 @@ function demoSection(demoMedia: DecisionDemoItem[], rows: CriterionRow[]): strin
   if (pointers.length === 0) {
     return section('Demo', empty('No demo evidence on the branch and no review pointers recorded.'));
   }
-  return section('Demo', `<ul>${pointers.map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${esc(r.reviewNote ?? '')}</li>`).join('')}</ul>`);
+  return section('Demo', `<ul>${pointers.map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${evidenceHtml(r.reviewNote ?? '', exists)}</li>`).join('')}</ul>`);
 }
 
 const isCheckResult = (e: unknown): e is CheckResult => {
@@ -199,7 +236,7 @@ function whySection(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
 
 /** Every criterion with its ac_evidence, [review] ones first; a [review] row on the ready screen gets an
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
-function criteriaSection(rows: CriterionRow[], kind: DecisionKind): string {
+function criteriaSection(rows: CriterionRow[], kind: DecisionKind, exists: ((rel: string) => boolean) | undefined): string {
   if (rows.length === 0) {
     return section('Acceptance criteria', empty('No acceptance criteria.'));
   }
@@ -207,7 +244,7 @@ function criteriaSection(rows: CriterionRow[], kind: DecisionKind): string {
     .map((r) => {
       const status = r.met === undefined ? '' : `<span class="${r.met ? 'met' : 'unmet'}">${r.met ? 'met' : 'not met'}</span>`;
       const checkbox = kind === 'ready' && r.review ? `<label><input type="checkbox" class="unsat" data-n="${r.n}"> unsatisfied</label>` : '';
-      return `<tr class="${r.review ? 'review-row' : ''}"><td>#${esc(r.n)}${r.review ? ' [review]' : ''}</td><td>${esc(r.text)}</td><td>${status}</td><td>${esc(r.evidence ?? '')}${r.reviewNote ? `<br><em>${esc(r.reviewNote)}</em>` : ''}</td><td>${checkbox}</td></tr>`;
+      return `<tr class="${r.review ? 'review-row' : ''}"><td>#${esc(r.n)}${r.review ? ' [review]' : ''}</td><td>${esc(r.text)}</td><td>${status}</td><td>${evidenceHtml(r.evidence ?? '', exists)}${r.reviewNote ? `<br><em>${evidenceHtml(r.reviewNote, exists)}</em>` : ''}</td><td>${checkbox}</td></tr>`;
     })
     .join('');
   return section('Acceptance criteria', `<table><tr><th>#</th><th>Criterion</th><th>Evidence</th><th></th><th></th></tr>${body}</table>`);
@@ -251,6 +288,17 @@ function header(issue: Issue, kind: DecisionKind): string {
   return `<header><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
 <p><span class="badge">${esc(STATE_WORD[kind])}</span><span class="badge">P${esc(issue.priority)}</span>${labels.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p></header>`;
 }
+
+/** A `.file-link` click (bw-tqme) posts the path and line; the panel resolves and checks it, the page trusts nothing. */
+const FILE_LINK_SCRIPT = `
+document.addEventListener('click', (e) => {
+  const a = e.target instanceof Element ? e.target.closest('.file-link') : null;
+  if (!a) { return; }
+  e.preventDefault();
+  const line = Number(a.getAttribute('data-line'));
+  vscode.postMessage({ type: 'openFile', path: a.getAttribute('data-path'), line: line > 0 ? line : undefined });
+});
+`;
 
 /** Page-script wiring (nonce-tagged): Merge is one confirm when nothing is marked unsatisfied (bw-jmqz.5) --
  * a [review] checkbox ticked steers the human to Accept and defer instead of posting a plain merge. */
@@ -298,11 +346,11 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
       ? `<p class="muted">${esc(state.text)}</p>`
       : `${header(state.issue, state.kind)}
 ${customerValueSection(customerValue)}
-${demoSection(state.demoMedia, criterionRows(state.issue))}
+${demoSection(state.demoMedia, criterionRows(state.issue), state.fileExists)}
 ${checksSection(state.issue)}
 ${billSection(state.issue)}
 ${whySection(state.costTimelines, state.firstCommitAt, billOf(state.issue).retries)}
-${criteriaSection(criterionRows(state.issue), state.kind)}
+${criteriaSection(criterionRows(state.issue), state.kind, state.fileExists)}
 ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -311,6 +359,6 @@ ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`
 <style>${STYLE}</style></head>
 <body>
 ${content}
-${nonce && state.kind !== 'message' ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${script(state.kind)}</script>` : ''}
+${nonce && state.kind !== 'message' ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${script(state.kind)}</script>` : ''}
 </body></html>`;
 }

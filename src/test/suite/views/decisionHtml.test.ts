@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { CostTimeline, CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
-import { DecisionPanelState, renderDecisionPanel } from '../../../views/decisionHtml';
+import { DecisionPanelState, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status: 'in_progress', priority: 1, issueType: 'task', dependencies: [], ...over };
@@ -89,6 +89,57 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
     const billStart = html.indexOf('<div class="bill">');
     assert.ok(billStart >= 0, 'bill is a label-value pair container, not a table');
     assert.ok(html.includes('bill-label') && html.includes('bill-value'), 'bill rows carry label/value roles');
+  });
+});
+
+suite('decisionHtml file links (bw-tqme): evidence paths open the file', () => {
+  const EXISTING = new Set(['docs/demos/bw-l/shot.png', 'src/test/suite/views/decisionHtml.test.ts']);
+  const exists = (rel: string) => EXISTING.has(rel);
+
+  test('linkPaths: an existing path, with and without :line, becomes a link; the rest of the text stays escaped', () => {
+    const html = linkPaths('<b>see</b> docs/demos/bw-l/shot.png and src/test/suite/views/decisionHtml.test.ts:42.', exists);
+    assert.ok(html.startsWith('&lt;b&gt;see&lt;/b&gt; '), `surrounding text is escaped: ${html}`);
+    assert.ok(html.includes('<a href="#" class="file-link" data-path="docs/demos/bw-l/shot.png">docs/demos/bw-l/shot.png</a>'), html);
+    assert.ok(
+      html.includes('<a href="#" class="file-link" data-path="src/test/suite/views/decisionHtml.test.ts" data-line="42">src/test/suite/views/decisionHtml.test.ts:42</a>.'),
+      `path:line links with its line, trailing punctuation stays outside: ${html}`,
+    );
+    assert.ok(!html.includes('<b>'), 'no agent-written HTML is rendered');
+  });
+
+  test('linkPaths: a missing path, a ../ escape and absolute paths render as plain text', () => {
+    const everything = () => true;
+    for (const text of ['src/nope.ts', '../outside/secret.txt', 'docs/../../outside.txt', '/etc/passwd', 'C:/Users/x/file.ts', 'C:\\Users\\x\\file.ts']) {
+      const pred = text === 'src/nope.ts' ? exists : everything;
+      const html = linkPaths(text, pred);
+      assert.ok(!html.includes('<a '), `${text} is not linked: ${html}`);
+    }
+  });
+
+  test('renderDecisionPanel: Evidence and [review] notes link existing files only, and the page posts openFile on click', () => {
+    const state: DecisionPanelState = {
+      kind: 'ready',
+      issue: issue('bw-l', {
+        labels: ['dispatch-needs-merge'],
+        acceptanceCriteria: '1. tested\n2. [review] looks right',
+        metadata: {
+          ac_evidence: JSON.stringify([
+            { criterion: 1, met: true, evidence: 'src/test/suite/views/decisionHtml.test.ts:10 and src/gone.ts' },
+            { criterion: 2, met: true, evidence: 'screenshot', review: 'open docs/demos/bw-l/shot.png' },
+          ]),
+        },
+      }),
+      demoMedia: [],
+      fileExists: exists,
+    };
+    const html = renderDecisionPanel(state, undefined, 'n0nce');
+    assert.ok(html.includes('data-path="src/test/suite/views/decisionHtml.test.ts" data-line="10"'), 'evidence path linked');
+    assert.ok(html.includes('data-path="docs/demos/bw-l/shot.png"'), 'review-note path linked');
+    assert.ok(!html.includes('data-path="src/gone.ts"'), 'missing path not linked');
+    assert.ok(/postMessage\(\{ type: 'openFile'/.test(html), 'the page posts openFile');
+
+    const plain = renderDecisionPanel({ ...state, fileExists: undefined }, undefined, 'n0nce');
+    assert.ok(!plain.includes('class="file-link"'), 'without an existence check nothing is linked');
   });
 });
 

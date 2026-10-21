@@ -1,4 +1,7 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../../../dispatch/actions';
@@ -211,6 +214,58 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     await panel.handleMessage({ type: 'acceptAndDefer', deferred: [2], reason: 'needs a second pass' });
     assert.deepStrictEqual(actions.calls, ['acceptAndDefer bw-m 2 needs a second pass']);
     assert.ok(reports.some((r) => r.includes('fx-0001')));
+  });
+
+  test('openFile (bw-tqme): resolves against the worktree before merge and the repo root after, at the given line; an out-of-root path is refused', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-tqme-'));
+    const worktree = path.join(tmp, 'wt');
+    const repo = path.join(tmp, 'repo');
+    for (const [root, body] of [[worktree, 'worktree'], [repo, 'repo']]) {
+      fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'src', 'thing.ts'), `${body}\n`);
+    }
+    fs.writeFileSync(path.join(tmp, 'outside.txt'), 'outside\n');
+    try {
+      const opened: Array<{ file: string; line?: number }> = [];
+      const openWith = (i: Issue) => {
+        const reports: string[] = [];
+        const p = DecisionPanel.show(
+          i.id,
+          {
+            backend: { show: async () => i },
+            actions: fakeActions(),
+            report: (m) => reports.push(m),
+            repoRoot: () => repo,
+            openFile: async (uri, line) => {
+              opened.push({ file: uri.fsPath, line });
+            },
+          },
+          new vscode.EventEmitter<void>().event,
+        );
+        panels.push(p);
+        return { p, reports };
+      };
+
+      const unmerged = openWith(issue('bw-u', { ...READY, metadata: { ...READY.metadata, git_worktree_path: worktree } }));
+      await sleep(80);
+      assert.ok(unmerged.p.panel.webview.html.includes('data-path="src/thing.ts" data-line="3"'), 'the evidence path is linked against the worktree');
+      await unmerged.p.handleMessage({ type: 'openFile', path: 'src/thing.ts', line: 3 });
+      const fsPath = (...p: string[]) => vscode.Uri.file(path.join(...p)).fsPath; // Uri lower-cases the drive letter
+      assert.deepStrictEqual(opened, [{ file: fsPath(worktree, 'src', 'thing.ts'), line: 3 }], 'unmerged: opened in the worktree at line 3');
+
+      for (const bad of ['../outside.txt', path.join(tmp, 'outside.txt'), 'src/missing.ts']) {
+        await unmerged.p.handleMessage({ type: 'openFile', path: bad });
+      }
+      assert.strictEqual(opened.length, 1, 'out-of-root, absolute and missing paths are not opened');
+      assert.strictEqual(unmerged.reports.filter((r) => r.startsWith('Not opened')).length, 3, 'each refusal is reported');
+
+      const merged = openWith(issue('bw-g', { ...READY, metadata: { ...READY.metadata, git_worktree_path: worktree, merged_commit: 'abc123' } }));
+      await sleep(80);
+      await merged.p.handleMessage({ type: 'openFile', path: 'src/thing.ts' });
+      assert.deepStrictEqual(opened[1], { file: fsPath(repo, 'src', 'thing.ts'), line: undefined }, 'merged: opened under the repo root, no line');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   test('Failed-state buttons call Retry, Send back, Take over and Set aside', async () => {

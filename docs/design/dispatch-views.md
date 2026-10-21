@@ -1009,6 +1009,17 @@ same screen). The two states still diverge on what can be *done* about the evide
 *Merge*, *Reject with reason…* and *Accept and defer*; only Failed offers the retry-or-escalate verbs -- so the
 actions section, not the evidence sections, is what tells them apart.
 
+**Evidence paths open the file (bw-tqme).** In the criteria table's evidence and `[review]` notes (and the Demo
+section's review pointers), a repo-relative path token -- optionally `path:line` -- renders as a link
+(`decisionHtml.ts`'s `linkPaths`), but only when `DecisionPanel` vouches that it names a regular file inside the
+*evidence root*: the bead's worktree (`git_worktree_path`) until `merged_commit` is stamped, the repo root
+(`beadsFolder()`) after. Clicking posts `{type: 'openFile', path, line?}`; `handleMessage` re-resolves it against
+the same root (`resolveEvidenceFile`) rather than trusting the page, refuses an absolute path, a `..` escape or a
+missing file with a `Not opened: ...` report, and otherwise opens it with `vscode.open` (an image opens in the image
+preview; a line selects that line). Why the worktree first: before the merge the evidence exists only on the bead
+branch, and a reviewer looking in the main checkout concludes it was never made (2026-10-19). Evidence is
+agent-written, so everything else in it stays escaped text.
+
 **Every entry point, and only two (bw-btfj).** `DecisionPanel.show` is reached exactly two ways, both through
 `CommandDeps.openDecision` (`dispatchCommands.ts`, wired in `extension.ts`), never by constructing it directly:
 

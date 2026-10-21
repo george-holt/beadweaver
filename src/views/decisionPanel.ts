@@ -8,11 +8,12 @@
  */
 
 import * as crypto from 'crypto';
+import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
-import { customerValueFor, LABEL_FAILED, LABEL_NEEDS_MERGE } from '../dispatch/conventions';
+import { customerValueFor, LABEL_FAILED, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
 import { RelaunchResult, ResumeResult, TakeoverResult } from '../dispatch/launcher';
 import { PendingActions } from '../dispatch/pendingActions';
@@ -42,9 +43,44 @@ export interface DecisionPanelDeps {
    * defaulting to a private instance, so a fixture exercising none of this need not supply one.
    */
   pending?: PendingActions;
+  /** The main checkout (bw-tqme): evidence paths resolve here once the bead is merged; before, in its worktree. */
+  repoRoot?: () => string | undefined;
+  /** Opens a resolved evidence file, at a 1-based line when given; defaults to `vscode.open`. Injectable for tests. */
+  openFile?: (uri: vscode.Uri, line?: number) => Thenable<unknown>;
 }
 
 const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.mp4': 'video' };
+
+/** Where evidence paths resolve (bw-tqme): the repo root once `merged_commit` is stamped, the bead's worktree before. */
+function evidenceRoot(issue: Issue, repoRoot: string | undefined): string | undefined {
+  const meta = issue.metadata ?? {};
+  const merged = typeof meta[META_MERGED_COMMIT] === 'string' && meta[META_MERGED_COMMIT] !== '';
+  const worktree = typeof meta.git_worktree_path === 'string' && meta.git_worktree_path.trim() !== '' ? meta.git_worktree_path : undefined;
+  return merged ? repoRoot : worktree;
+}
+
+/**
+ * `rel` as an existing file strictly inside `root`, or undefined: evidence is agent-written, so an absolute path,
+ * a `..` escape or anything that is not a regular file is refused rather than opened.
+ */
+export function resolveEvidenceFile(root: string, rel: string): string | undefined {
+  if (rel === '' || path.isAbsolute(rel) || /^[A-Za-z]:/.test(rel)) {
+    return undefined;
+  }
+  const full = path.resolve(root, rel);
+  const inside = path.relative(path.resolve(root), full);
+  if (inside === '' || inside.startsWith('..') || path.isAbsolute(inside)) {
+    return undefined;
+  }
+  try {
+    return fs.statSync(full).isFile() ? full : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const openWithVscode = (uri: vscode.Uri, line?: number): Thenable<unknown> =>
+  vscode.commands.executeCommand('vscode.open', uri, line ? { selection: new vscode.Range(line - 1, 0, line - 1, 0) } : undefined);
 
 /** One tab per bead id, like `BeadPanel`; re-reads on every change event and after every button press. */
 export class DecisionPanel {
@@ -53,6 +89,8 @@ export class DecisionPanel {
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
   private readonly pendingActions: PendingActions;
+  /** The root the last render linked evidence paths against; `openFile` resolves against the same one. */
+  private fileRoot: string | undefined;
 
   static show(id: string, deps: DecisionPanelDeps, onChange: vscode.Event<void>): DecisionPanel {
     const existing = DecisionPanel.open.get(id);
@@ -116,7 +154,10 @@ export class DecisionPanel {
       } else {
         const epic = issue.parent ? await this.deps.backend.show(issue.parent).catch(() => undefined) : undefined;
         customerValue = customerValueFor(issue, epic);
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue) };
+        const root = evidenceRoot(issue, this.deps.repoRoot?.());
+        this.fileRoot = root;
+        const fileExists = root === undefined ? undefined : (rel: string) => resolveEvidenceFile(root, rel) !== undefined;
+        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
@@ -129,10 +170,22 @@ export class DecisionPanel {
 
   /** Public for tests: a webview page cannot be driven from the extension host (same as `AskFormPanel`). */
   async handleMessage(message: unknown): Promise<void> {
-    const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown } | undefined;
+    const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown; path?: unknown; line?: unknown } | undefined;
     const reason = typeof m?.reason === 'string' ? m.reason : '';
     const deferred = Array.isArray(m?.deferred) ? m.deferred.filter((n): n is number => Number.isInteger(n)) : [];
     switch (m?.type) {
+      case 'openFile': {
+        // A file link (bw-tqme): re-checked here, not trusted from the page, and no re-render after.
+        const rel = typeof m.path === 'string' ? m.path : '';
+        const file = this.fileRoot === undefined ? undefined : resolveEvidenceFile(this.fileRoot, rel);
+        if (!file) {
+          this.deps.report(`Not opened: ${rel || '(no path)'} is not a file inside ${this.fileRoot ?? "the bead's worktree"}.`);
+          return;
+        }
+        const line = typeof m.line === 'number' && Number.isInteger(m.line) && m.line > 0 ? m.line : undefined;
+        await (this.deps.openFile ?? openWithVscode)(vscode.Uri.file(file), line);
+        return;
+      }
       case 'merge': {
         if (!this.pendingActions.start(this.id, 'merge')) {
           break;

@@ -1001,6 +1001,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           refresh();
         },
         pending: pendingActions,
+        repoRoot: () => beadsFolder()?.uri.fsPath,
       },
       stateChanged.event,
     );
