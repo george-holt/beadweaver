@@ -191,11 +191,9 @@ function peel(segment) {
   if (NAV.test(s)) {
     const m = NAV_WITH_TARGET.exec(s);
     if (!m) return { skip: true };
-    let target = stripQuotes(m[1].trim());
+    const target = stripQuotes(m[1].trim());
     if (UNRELIABLE_TARGET.test(target)) return { skip: true };
-    const drive = /^\/([a-zA-Z])\/(.*)$/.exec(target);
-    if (drive) target = `${drive[1].toUpperCase()}:/${drive[2]}`;
-    return { skip: true, navTarget: target };
+    return { skip: true, navTarget: fromMsysDrive(target) };
   }
   let crossFs = false;
   for (let guard = 0; guard < 12; guard += 1) {
@@ -217,6 +215,20 @@ function peel(segment) {
   const wrapper = SHELL_WRAPPER.exec(s);
   if (wrapper) return { inner: stripQuotes(wrapper[1].trim()), crossFs };
   return { segment: s, crossFs };
+}
+
+// Git Bash's /c/x is C:/x.
+function fromMsysDrive(target) {
+  const drive = /^\/([a-zA-Z])\/(.*)$/.exec(target);
+  return drive ? `${drive[1].toUpperCase()}:/${drive[2]}` : target;
+}
+
+/* bw-cwcq: the directory an already-unquoted literal nav target moves to from fromDir, or null
+ * when it cannot be trusted -- an expansion (UNRELIABLE_TARGET), `~` or `-` (resolved by the
+ * shell, not by path.resolve). Shared with bd-create-guard.js. */
+function navTargetDir(fromDir, target) {
+  if (!target || UNRELIABLE_TARGET.test(target) || /^[~-]/.test(target)) return null;
+  return path.resolve(fromDir, fromMsysDrive(target));
 }
 
 function tokens(segment) {
@@ -414,4 +426,4 @@ function classifyEditPath(filePath) {
   return null;
 }
 
-module.exports = { classifyCommand, classifyEditPath, writesMatching, home: normalize(os.homedir()) };
+module.exports = { classifyCommand, classifyEditPath, writesMatching, navTargetDir, nearestExistingDir, home: normalize(os.homedir()) };

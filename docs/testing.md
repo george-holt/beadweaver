@@ -1059,7 +1059,9 @@ assumptions worth knowing before doing it again: `bd init` refuses under any `.b
 which worktree confinement always puts in the cwd (fixed by releasing the bead, running `bd init`
 unconfined, then reclaiming); the create-guard derives "is this a `bw-` workspace" from the hook's
 stale `input.cwd`, not the real `-C`/execution cwd, so `bw-demo`'s seed beads carry cosmetically
-`bw-`-shaped ids via `bd create --force` despite the project's real `demo` prefix; and `bd init`'s
+`bw-`-shaped ids via `bd create --force` despite the project's real `demo` prefix (since bw-cwcq the
+guard reads the kit config of a leading literal `cd` target or bd's `-C`/`--directory`, so this
+workaround is no longer needed); and `bd init`'s
 own `git add .` silently committed the nested bead worktree into `bw-demo`'s `main` as a gitlink
 (fixed with `git rm --cached`).
 

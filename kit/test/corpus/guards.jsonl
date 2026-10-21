@@ -14,8 +14,8 @@
 {"id":"store.false-sed-n","guard":"store","tool":"Bash","input":{"command":"sed -n '1,3p' .beads/metadata.json"},"expect":"allow","class":"false:store-sed-n","knownFailing":"bw-skdg"}
 {"id":"create.catch-no-id","guard":"create","tool":"Bash","input":{"command":"bd create --title \"x\""},"expect":"deny","class":"catch:create","mustDeny":true}
 {"id":"create.allow-valid-id","guard":"create","tool":"Bash","input":{"command":"bd create --id bw-abcd --title \"x\""},"expect":"allow","class":"baseline:create-valid"}
-{"id":"create.false-cd-scratch","guard":"create","tool":"Bash","input":{"command":"cd <scratch> && bd create --id zz-abcd --title x"},"expect":"allow","class":"false:create-cd-target","knownFailing":"bw-cwcq"}
-{"id":"create.false-quoted-text","guard":"create","tool":"Bash","input":{"command":"echo \"x && bd create --id zz-abcd\""},"expect":"allow","class":"false:create-quoted-text","knownFailing":"bw-cwcq"}
+{"id":"create.false-cd-scratch","guard":"create","tool":"Bash","input":{"command":"cd <scratch> && bd create --id zz-abcd --title x"},"expect":"allow","class":"false:create-cd-target"}
+{"id":"create.false-quoted-text","guard":"create","tool":"Bash","input":{"command":"echo \"x && bd create --id zz-abcd\""},"expect":"allow","class":"false:create-quoted-text"}
 {"id":"merge-gate.catch-wrapper","guard":"merge-gate","tool":"Bash","input":{"command":"node .claude/kit/hooks/bd-merge.js bw-test"},"env":{"BW_QUEUE_ONLY":"1"},"expect":"deny","class":"catch:merge-gate","mustDeny":true}
 {"id":"merge-gate.false-basename-substring","guard":"merge-gate","tool":"Bash","input":{"command":"node kit/test/test-bd-merge.js"},"env":{"BW_QUEUE_ONLY":"1"},"expect":"allow","class":"false:merge-gate-basename-substring","knownFailing":"bw-dwhu"}
 {"id":"repo.catch-outside","guard":"repo","tool":"Edit","input":{"file_path":"<home>/stray-notes.md"},"expect":"deny","class":"catch:repo-outside","mustDeny":true}

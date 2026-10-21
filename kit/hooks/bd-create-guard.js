@@ -9,19 +9,65 @@
  * bd create --file/--graph, bd mol pour). A --parent create with no --id is
  * allowed: bd assigns the integer child id (bw-abcd.1) itself, and rejects
  * --id together with --parent. Other prefixes and non-bd workspaces are never
- * touched. Pattern-based, like bd-claim-guard.js: a
- * false positive fails safe with a pointer to the generator. See bw-7z1.
+ * touched. A false positive fails safe with a pointer to the generator. See bw-7z1.
+ *
+ * bw-cwcq: each bd invocation is judged by the kit config of the store it targets, not the
+ * session's cwd -- a leading literal `cd <dir>` and bd's own -C/--directory move it, resolved as
+ * bd-store-guard.js resolves a nav target (lib/store-guard.js navTargetDir/nearestExistingDir), so
+ * a create in a scratch rig or temp store is not held to this repo's bw- policy. A target it
+ * cannot resolve with confidence ($VAR, ~, a path with nothing near it on disk) keeps the session
+ * cwd's policy. A Bash command is read through the shared shell parser (lib/shell.js), so a create
+ * that only appears in quoted text or a heredoc body is not a create; the regex scan stays for
+ * PowerShell, for anything the parser cannot parse, and for a heredoc a shell itself runs
+ * (`bash <<EOF`), whose body is a script.
  */
 
+const path = require('path');
 const { readStdinJson } = require('./lib/bd-common');
 const { readKitConfig } = require('./lib/kit-config');
-const { isValidId, parseCreate, parseCreateTypes, parseUncontrolledCreators } = require('./lib/bead-id');
+const { isValidId, bdSegments, directoryFlag, createOf, uncontrolledCreatorOf } = require('./lib/bead-id');
+const { parseCommand } = require('./lib/shell');
+const { navTargetDir, nearestExistingDir } = require('./lib/store-guard');
 const { withRule } = require('./lib/rule-id');
 
 const GUARD = 'create-guard';
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
 
-function violation(command) {
-  for (const { id, parent } of parseCreate(command)) {
+const program = (argv0) => path.basename(argv0 || '').toLowerCase().replace(/\.(exe|cmd)$/, '');
+
+/* The directory `rawTarget` (relative to fromDir) lands in, or null when it can't be trusted or
+ * nothing near it exists -- a cd into such a path fails, leaving bd in fromDir. */
+function resolvedDir(fromDir, rawTarget) {
+  const target = navTargetDir(fromDir, rawTarget);
+  return target && nearestExistingDir(target);
+}
+
+function shellRunsHeredoc(segment) {
+  return SHELLS.has(program(segment.argv[0])) && segment.redirects.some((r) => r.op === '<<' || r.op === '<<-');
+}
+
+/* [{tokens, dir}] per bd invocation in command: tokens are the words after `bd`, dir the
+ * directory whose kit config governs it. */
+function bdInvocations(command, toolName, cwd) {
+  const parsed = command ? parseCommand(command, toolName) : null;
+  if (!parsed || parsed.segments.some(shellRunsHeredoc)) {
+    return bdSegments(command).map((tokens) => ({ tokens, dir: cwd }));
+  }
+  // Only the leading cd moves the cwd (shell.js's contract): a later one may sit in a subshell.
+  const base = (parsed.cd !== null && resolvedDir(cwd, parsed.cd)) || cwd;
+  return parsed.segments
+    .filter((s) => !s.opaque && program(s.argv[0]) === 'bd')
+    .map((s) => {
+      const tokens = s.argv.slice(1);
+      const dirFlag = directoryFlag(tokens);
+      return { tokens, dir: (dirFlag !== null && resolvedDir(base, dirFlag)) || base };
+    });
+}
+
+function violation(tokens) {
+  const create = createOf(tokens);
+  if (create) {
+    const { id, parent, type } = create;
     if (id === null && parent === null) return { message: '`bd create` needs --id <bw-xxxx>.', rule: 'missing-id' };
     // A shell expansion ($ID, $(bd-id.js), `...`) can't be checked statically;
     // the documented usage is exactly `--id "$(node .../bd-id.js)"`.
@@ -31,10 +77,8 @@ function violation(command) {
         rule: 'invalid-id-format',
       };
     }
-  }
-  // No outcome type or outcome layer above epics (docs/decisions.md "No outcome layer; epics end
-  // in a demo and close on a human yes"): only built-in Beads types are used.
-  for (const type of parseCreateTypes(command)) {
+    // No outcome type or outcome layer above epics (docs/decisions.md "No outcome layer; epics end
+    // in a demo and close on a human yes"): only built-in Beads types are used.
     if (type && type.toLowerCase() === 'outcome') {
       return {
         message:
@@ -43,9 +87,9 @@ function violation(command) {
       };
     }
   }
-  const bypass = parseUncontrolledCreators(command);
-  if (bypass.length) {
-    return { message: `${bypass.join(', ')} cannot take an --id; create beads one at a time with \`bd create --id\`.`, rule: 'uncontrolled-creator' };
+  const bypass = uncontrolledCreatorOf(tokens);
+  if (bypass) {
+    return { message: `${bypass} cannot take an --id; create beads one at a time with \`bd create --id\`.`, rule: 'uncontrolled-creator' };
   }
   return null;
 }
@@ -53,9 +97,17 @@ function violation(command) {
 function main() {
   const input = readStdinJson() || {};
   const command = input.tool_input && input.tool_input.command;
-  const v = violation(command);
+  const cwd = path.resolve(input.cwd || process.cwd());
+  let v = null;
+  for (const { tokens, dir } of bdInvocations(command, input.tool_name, cwd)) {
+    const found = violation(tokens);
+    // only enforce where the targeted repo asks for bw- ids
+    if (found && readKitConfig(dir).idFormat === 'bw') {
+      v = found;
+      break;
+    }
+  }
   if (!v) return;
-  if (readKitConfig(input.cwd).idFormat !== 'bw') return; // only enforce where the repo asks for bw- ids
 
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {

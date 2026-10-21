@@ -193,6 +193,70 @@ test('guard enforces only where .claude/kit/config.json sets idFormat bw (bw-dtm
   assert.ok(!denied(runGuard('bd create --title=x', NOWS)));
 });
 
+// bw-cwcq: the id policy is the targeted store's, not the session cwd's. Forward slashes, as a
+// Bash command on Windows writes them (a backslash in an unquoted bash word is an escape).
+const fwd = (p) => p.replace(/\\/g, '/');
+const SCRATCH = fwd(fs.mkdtempSync(path.join(os.tmpdir(), 'beadid-scratch-')));
+process.on('exit', () => { try { fs.rmSync(SCRATCH, { recursive: true, force: true }); } catch { /* leave in tmp */ } });
+
+test('guard: a create after a literal cd into a non-protected target is not held to this repo\'s policy (bw-cwcq)', () => {
+  for (const cmd of [
+    `cd ${SCRATCH} && bd create --id zz-abcd --title x`,
+    `cd "${SCRATCH}"; bd create --title x`,
+    `cd ${SCRATCH}/rig && bd init --prefix zz && bd create --title x`, // rig not created yet
+    `bd -C ${SCRATCH} create --title x`,
+    `bd --directory=${SCRATCH} q "quick"`,
+  ]) {
+    assert.ok(!denied(runGuard(cmd)), `should allow: ${cmd}`);
+  }
+});
+
+test('guard: a cd it cannot resolve with confidence keeps the session cwd\'s policy (bw-cwcq)', () => {
+  for (const cmd of [
+    'cd "$SCRATCH" && bd create --title x',
+    'cd `mktemp -d` && bd create --title x',
+    'cd ~ && bd create --title x',
+    'cd - && bd create --title x',
+    'cd /beadid-no-such-dir/a/b/c; bd create --title x', // nothing near it exists: the cd fails, bd runs here
+  ]) {
+    assert.ok(denied(runGuard(cmd)), `should deny: ${cmd}`);
+  }
+});
+
+test('guard: a cd or -C into a bw-policy repo is held to that policy from anywhere (bw-cwcq)', () => {
+  assert.ok(denied(runGuard(`cd ${fwd(BW)} && bd create --title x`, NOWS)));
+  assert.ok(denied(runGuard(`cd ${fwd(BW)}/sub/new && bd create --title x`, NOWS)));
+  assert.ok(denied(runGuard(`bd -C ${fwd(BW)} create --title x`, NOWS)));
+  assert.ok(denied(runGuard(`bd -C ${fwd(BW)} q "quick"`, NOWS)));
+});
+
+test('guard: a create mentioned only inside quoted or heredoc text is not a create (bw-cwcq)', () => {
+  for (const cmd of [
+    'echo "x && bd create --id zz-abcd"',
+    "echo 'a; bd create --title x | bd q y'",
+    'git commit -m "fix\nbd create --title x"',
+    "cat > probe.sh <<'EOF'\nset -e\nx && bd create --id zz-abcd\nbd q quick\nEOF",
+    'node probe.js <<EOF\nbd create --title x\nEOF',
+  ]) {
+    assert.ok(!denied(runGuard(cmd)), `should allow: ${JSON.stringify(cmd)}`);
+  }
+});
+
+test('guard: a real id-less create in this repo is still denied, however it is wrapped (bw-cwcq)', () => {
+  for (const cmd of [
+    'bd create --title x',
+    'echo hi && bd create --title x',
+    `cd ${fwd(BW)} && bd create --title x`,
+    'bash -c "bd create --title x"',
+    'echo "$(bd create --title x)"',
+    'if true; then bd create --title x; fi',
+    "bash <<'EOF'\nbd create --title x\nEOF", // a heredoc a shell runs is a script, not text
+    'bd create --title "x && y"',
+  ]) {
+    assert.ok(denied(runGuard(cmd)), `should deny: ${JSON.stringify(cmd)}`);
+  }
+});
+
 test('bd-id.js with no idFormat configured fails with a pointer to the config', () => {
   const r = spawnSync('node', [path.join(HOOKS_DIR, 'bd-id.js')], { cwd: BW_NOCONFIG, encoding: 'utf8' });
   assert.notStrictEqual(r.status, 0);
