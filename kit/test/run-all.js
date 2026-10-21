@@ -27,9 +27,11 @@ const { spawn, execFileSync } = require('node:child_process');
 
 // BW_KIT_CONCURRENCY=1 runs one file at a time, as this file did before bw-zary.
 const CONCURRENCY = Number(process.env.BW_KIT_CONCURRENCY) || Math.max(2, Math.min(8, os.cpus().length));
-// 600s per file: the slowest file takes ~300s alone and ~413s in a concurrent run on Windows (bw-wexg,
-// bw-zary in docs/testing.md), so this leaves ~1.5x headroom for contention while still killing a hung
-// file -- reported as TIMEOUT, not FAIL -- instead of letting it stall the whole suite.
+// 600s per file kills a hung file -- reported as TIMEOUT, not FAIL -- instead of letting it stall the whole
+// suite. The slowest file takes ~300s alone (bw-wexg, bw-zary in docs/testing.md), but under concurrency
+// passing runs reach 504-598s for test-bead-workspace.js and 585s for test-close-guard.js, with no file
+// timed out (runs.jsonl, 29 runs, 2026-10-19..21). So there is little headroom and a lower cap would kill
+// passing files (bw-qehh): lowering it first needs those files split.
 const FILE_TIMEOUT_MS = Number(process.env.BW_KIT_FILE_TIMEOUT_MS) || 600000;
 const testDir = process.env.BW_KIT_RUN_ALL_TEST_DIR ? path.resolve(process.env.BW_KIT_RUN_ALL_TEST_DIR) : __dirname;
 const usingTestDirOverride = Boolean(process.env.BW_KIT_RUN_ALL_TEST_DIR);
