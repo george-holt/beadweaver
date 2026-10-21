@@ -147,6 +147,15 @@ function laneProblems(scenarios, lane) {
 }
 
 /**
+ * The scenarios that carry an autoMode section when `auto` is off, as messages (bw-jmbv). run.js writes autoMode into the
+ * isolation file and switches to --permission-mode auto only under --auto; without it such a scenario can only fail.
+ */
+function autoProblems(scenarios, auto) {
+  if (auto) return [];
+  return scenarios.filter((sc) => sc.autoMode).map((sc) => `${sc.id}: needs --auto (its autoMode rules apply only under --permission-mode auto); run --scenarios ${sc.id} --auto`);
+}
+
+/**
  * The permission flags of the off lane (bw-zqnc): checks skipped, so a scenario about hooks, guards or the workspace measures
  * them without an ask in the way. PreToolUse hooks and deny rules still apply under bypassPermissions (Claude Code docs: hooks,
  * permission-modes); L1 proves it. The isolation settings stay, so user-scope hooks are still left out.
@@ -208,4 +217,4 @@ function scriptedAskUi(scenario, counts) {
   };
 }
 
-module.exports = { parseEvents, hookCounts, toolCalls, wereParallel, initOf, diffRuns, expectedHookStarts, kitHookMismatches, missingKitHooks, laneProblems, offLaneFlags, isolatedEnv, addHook, scriptedAskUi };
+module.exports = { parseEvents, hookCounts, toolCalls, wereParallel, initOf, diffRuns, expectedHookStarts, kitHookMismatches, missingKitHooks, laneProblems, autoProblems, offLaneFlags, isolatedEnv, addHook, scriptedAskUi };

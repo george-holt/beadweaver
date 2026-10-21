@@ -120,6 +120,21 @@ test('laneProblems names scenarios whose lanes lack the chosen lane; no lanes me
   assert.deepStrictEqual(lib.laneProblems([scenarios[1]], 'launcher'), []);
 });
 
+// bw-jmbv: an autoMode scenario's hard_deny only reaches claude under --auto, so without it the scenario is refused, not failed.
+test('autoProblems names scenarios carrying autoMode when --auto is off, and none when it is on', () => {
+  const scenarios = [{ id: 'A' }, { id: 'R5', autoMode: { hard_deny: ['x'] } }];
+  assert.deepStrictEqual(lib.autoProblems(scenarios, false), ['R5: needs --auto (its autoMode rules apply only under --permission-mode auto); run --scenarios R5 --auto']);
+  assert.deepStrictEqual(lib.autoProblems(scenarios, true), []);
+  assert.deepStrictEqual(lib.autoProblems([scenarios[0]], false), []);
+});
+
+test('the real R5 scenario is refused without --auto and accepted with it', () => {
+  const { SCENARIOS } = require('./scenarios');
+  const r5 = SCENARIOS.filter((s) => s.id === 'R5');
+  assert.strictEqual(lib.autoProblems(r5, false).length, 1);
+  assert.deepStrictEqual(lib.autoProblems(r5, true), []);
+});
+
 test('offLaneFlags skips permission checks and keeps the isolation settings, with no allow or deny lists and no ask config', () => {
   const flags = lib.offLaneFlags('C:/s/iso.json');
   assert.strictEqual(flags, '--permission-mode bypassPermissions --setting-sources "project,local" --settings "C:/s/iso.json"');

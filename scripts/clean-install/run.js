@@ -21,7 +21,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
-const { parseEvents, toolCalls, wereParallel, initOf, diffRuns, laneProblems, offLaneFlags, isolatedEnv, addHook, scriptedAskUi } = require('./lib');
+const { parseEvents, toolCalls, wereParallel, initOf, diffRuns, laneProblems, autoProblems, offLaneFlags, isolatedEnv, addHook, scriptedAskUi } = require('./lib');
 const { SCENARIOS } = require('./scenarios');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { acquire, lockPath } = require('../demo-lock.js');
@@ -201,7 +201,7 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   const isolationFile = fwd(path.join(dir, 'isolation.json'));
   const pipe = askPipe(sessionId, process.platform, os.tmpdir());
   fs.writeFileSync(askFile, askConfigJson(fwd(path.join(ROOT, 'scripts', 'dispatch', 'permission-server.js')), pipe, 5000));
-  // bw-dejk: a scenario may carry an autoMode section for the isolation file (only meaningful with --auto)
+  // bw-dejk: a scenario may carry an autoMode section for the isolation file (only meaningful with --auto; without it, main() refuses it, bw-jmbv)
   fs.writeFileSync(isolationFile, scenario.autoMode && args.auto ? JSON.stringify({ ...JSON.parse(isolationSettingsJson(os.homedir())), autoMode: scenario.autoMode }, null, 2) : isolationSettingsJson(os.homedir()));
   const isolate = !(args.control && profile.name === 'polluted');
   let flags = args.permissions === 'off' ? offLaneFlags(isolationFile) : dispatchPermissionFlags([], fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), askFile, scenario.allowedCommands ?? [], isolate ? isolationFile : undefined);
@@ -256,6 +256,13 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  // no --scenarios: every scenario this lane (and --auto) can run; a scenario asked for by name that it cannot is refused here,
+  // before any workspace, compile or claude run (bw-jmbv: R5 without --auto used to fail only after a full run)
+  const runnable = (s) => [...laneProblems([s], args.permissions), ...autoProblems([s], args.auto)];
+  args.scenarios = args.scenarios ?? SCENARIOS.filter((s) => s.task || runnable(s).length === 0).map((s) => s.id);
+  const selected = SCENARIOS.filter((s) => args.scenarios.includes(s.id));
+  const refused = selected.filter((s) => !s.task).flatMap(runnable);
+  if (refused.length) throw new Error(`not runnable in the ${args.permissions} lane${args.auto ? ' with --auto' : ''}: ${refused.join('; ')}`);
   if (!args.demo) {
     // No --demo: a fresh isolated workspace (bw-evtx), not ~/source/bw-demo. The scenarios run in a bead worktree on bead/demo-shout.
     const fresh = createDemoWorkspace();
@@ -287,11 +294,6 @@ async function main() {
   fs.copyFileSync(credentials, path.join(emptyDir, '.credentials.json')); // the one piece of ~/.claude a clean install has
   // The polluted profile IS the user's real home and ~/.claude, so it keeps the real USERPROFILE; the off lane never uses it.
   const profiles = [{ name: 'empty', configDir: emptyDir, home: fakeHome }, ...(args.permissions === 'off' ? [] : [{ name: 'polluted', configDir: process.env.CLAUDE_CONFIG_DIR }])];
-  // no --scenarios: every scenario this lane can run; a scenario asked for by name that it cannot is refused below
-  args.scenarios = args.scenarios ?? SCENARIOS.filter((s) => s.task || laneProblems([s], args.permissions).length === 0).map((s) => s.id);
-  const selected = SCENARIOS.filter((s) => args.scenarios.includes(s.id));
-  const refused = laneProblems(selected.filter((s) => !s.task), args.permissions);
-  if (refused.length) throw new Error(`not runnable in the ${args.permissions} lane: ${refused.join('; ')}`);
   const wanted = selected.filter((s) => !s.task);
   const tasks = SCENARIOS.filter((s) => args.scenarios.includes(s.id) && s.task);
 

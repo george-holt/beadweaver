@@ -71,6 +71,12 @@ command the launcher would ask about runs with no ask, and the kit's claim guard
 lanes it runs in (`lanes`, default launcher only); naming one in a lane it does not support is refused, and a default run takes
 every scenario the lane can run.
 
+**Auto mode** (`--auto`). Scenario **R5** (an `autoMode` `hard_deny` rule in the isolation file) only means anything under
+`--permission-mode auto`, which `--auto` switches on. Run it as `node scripts/clean-install/run.js --scenarios R5 --auto`.
+Without `--auto`, naming R5 (or any scenario with an `autoMode` section) is refused before anything starts, with the message
+`R5: needs --auto ...`, and a default run leaves it out (bw-jmbv; before, it ran and failed with "the echo was not refused",
+which looked like a regression).
+
 **What a child `claude` sees.** An empty `CLAUDE_CONFIG_DIR` (the sign-in only), a fake `USERPROFILE`/`HOME` (so the real
 `~/.beads` is out of reach; empty-profile runs only, the polluted profile *is* your home), and neither `ANTHROPIC_API_KEY` nor
 `ANTHROPIC_AUTH_TOKEN` (a key in the parent would silently switch a `-p` run from the subscription to API billing).
