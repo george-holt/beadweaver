@@ -1,0 +1,49 @@
+# Bead mentions
+
+*(partly built, epic bw-suxd)* A bead id that appears where you are reading -- a terminal, a
+dispatched session's output document, the free text of a Beadweaver webview -- becomes something
+you can act on: open that bead's verb menu (notably Sling) from where you saw it.
+
+## What is decorated where
+
+| where | how | status |
+|---|---|---|
+| Command palette, any caller | **Beadweaver: Act on Bead…** (`beadweaver.beadVerbs`): given an id, a bead context or a tree node, it lists the bead's verbs; given nothing, it asks which bead first (Show Bead…'s picker, clipboard entry included) | built (bw-suxd.2) |
+| Any terminal | Ctrl+click a bead id to open its verbs | *(not built, bw-suxd.3)* |
+| A session's output document | a link on each bead id, to the same verbs | *(not built, bw-suxd.4)* |
+| Bead panel, Input needed panel, Ask form | a bordered pill on each bead id; right-click for its verbs | *(not built, bw-suxd.5)* |
+| Dispatch page reasons, Peek, epic capstones | the same pills | *(not built, bw-suxd.6)* |
+| The Claude Code chat panel | see below | *(spike, bw-suxd.7)* |
+
+Every surface calls one core, `src/views/beadMentions.ts` and `src/views/beadVerbPicker.ts`:
+
+- `findBeadMentions(text, isKnown)` finds the ids: the generic `<prefix>-<body>(.n)*` shape
+  (prefix a letter then letters/digits, body lowercase letters/digits), word-bounded on both
+  sides so `bw-kdnqx` is never read as `bw-kdnq` and a sentence's closing period is not part of
+  the id. Child ids (`bw-kdnq.1`) and grandfathered ids (`bw-7z1`) match.
+- `resolveBead(store, id)` says what the cockpit knows of it now: an open work item with its
+  dispatch state and the flags its menu reads (session, terminal, manual claim, hold, label
+  conflict, merged unverified), an open epic, a closed work item, or unknown.
+- `actOnBead` offers the verbs `menuFor` (beadContext.ts) gives for that state -- the same list
+  and order as the bead's right-click menu in a webview -- and runs the chosen one. A closed
+  bead offers only Peek, Open and Copy bead ID; an epic, the epic verbs (Sling Epic first).
+
+## Rules every surface keeps
+
+- **Resolve only.** Only an id that resolves in the loaded bead set (`knownIn`) is decorated.
+  There is no prefix setting: a configured prefix would still need the known-id check to tell
+  `bw-kdnq` from `bw-text`, and the known-id check alone needs no configuration.
+- **Verbs at click time.** The verbs are computed from the bead's state when the menu opens, not
+  when the id was drawn, and the chosen command runs with `{id, beadState}` -- the state at that
+  moment -- so the stale check every verb already makes (`staleReason`, `pick` in
+  dispatchCommands.ts) refuses it if the bead moves on while the picker is open.
+- **Never colour alone.** A pill carries a border, not only a colour.
+- **Never your own id.** A card or panel does not pill the id of the bead it is about.
+
+## Why the Claude Code chat panel is out of reach
+
+The Claude Code chat panel is another extension's webview. VS Code gives an extension no way to
+read, decorate or add context-menu items to another extension's webview content, so nothing here
+can turn an id in that panel into a pill or a link. What remains is text the session itself
+writes: a `vscode://` link the chat renders as clickable, routed back to Act on Bead… by a URI
+handler. bw-suxd.7 spikes whether that route works and is worth having; its outcome goes here.

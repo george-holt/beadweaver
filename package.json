@@ -309,6 +309,10 @@
         "icon": "$(search)"
       },
       {
+        "command": "beadweaver.beadVerbs",
+        "title": "Beadweaver: Act on Bead…"
+      },
+      {
         "command": "beadweaver.refreshDispatch",
         "title": "Beadweaver: Refresh",
         "icon": "$(refresh)"

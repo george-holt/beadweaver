@@ -79,6 +79,7 @@ import { registerDispatchStatus } from './views/dispatchStatus';
 import { DecisionPanel } from './views/decisionPanel';
 import { PendingActions } from './dispatch/pendingActions';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
+import { actOnBead, BEAD_VERBS_COMMAND, commandTitles, pickAnyBead } from './views/beadVerbPicker';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
 import { SlingPreviewPanel } from './views/slingPreview';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
@@ -1452,6 +1453,22 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (id) {
         openBead(id);
       }
+    }),
+    // Act on Bead… (bw-suxd.2): the verb menu of any bead, from wherever its id is mentioned (docs/design/bead-mentions.md).
+    vscode.commands.registerCommand(BEAD_VERBS_COMMAND, (arg?: Parameters<typeof idOf>[0]) => {
+      const warn = (message: string) => void vscode.window.showWarningMessage(message);
+      return actOnBead(
+        {
+          store,
+          asking: (id) => combinedAsks.pending().some((a) => a.beadId === id),
+          pickBead: () => pickAnyBead(store.model, () => vscode.env.clipboard.readText(), warn),
+          pickVerb: (items, placeHolder) => vscode.window.showQuickPick(items, { placeHolder }),
+          titleOf: commandTitles(context.extension.packageJSON),
+          execute: (command, beadArg) => vscode.commands.executeCommand(command, beadArg),
+          warn,
+        },
+        arg,
+      );
     }),
     vscode.commands.registerCommand('beadweaver.setDoltPassword', async () => {
       const folder = beadsFolder();
