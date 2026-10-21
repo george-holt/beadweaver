@@ -298,7 +298,9 @@ The guards run from the main checkout, not a bead worktree: each kit hook entry 
 `hooks/run.js` (found via `git rev-parse --git-common-dir`), which executes the main checkout's copy. So an agent that
 edits the guard in its own worktree changes nothing that runs. `bd-claim-guard.js` also denies Edit/Write under
 `.claude/kit/`, Edit/Write to `.claude/settings.json` that changes a kit hook group, and shell writes to either, unless
-the human confirmed for this session by typing `confirm kit edit` (see below). Updating the kit goes through the installer after that. Only the kit that governs the session is
+the human confirmed for this session by typing `confirm kit edit` (see below). Updating the kit goes through the installer after that,
+and the installer is gated by the same confirmation: any `node .../scripts/kit/install.js <repo>` (with or without `--kit`)
+is a kit write, denied without it, except `--check`, which only reads (bw-dhay). Only the kit that governs the session is
 protected: a path counts when it resolves into the repo this guard lives in (its main checkout or worktrees), so another
 repo's `.claude/kit` and `.claude/settings.json` are ordinary files, and a path outside any git repo still counts. Never
 confirm on your own: only the human says yes. Tests: `node kit/test/test-kit-protection.js`.

@@ -428,6 +428,37 @@ try {
     assert.ok(!isDenied(bash('cat README.md | Out-File ' + jk + '/evil.js')));
     fs.unlinkSync(stateFile);
   });
+
+  // --- bw-dhay: the kit installer is a kit write like any other, gated by the same confirmation.
+  const installs = [
+    'node scripts/kit/install.js .',
+    `node ${main}/scripts/kit/install.js ${main}`,
+    'node .\\scripts\\kit\\install.js . --kit kit',
+    'node "scripts/kit/install.js" --kit ./kit .',
+    'node scripts/kit/install.js',
+  ];
+  record('9a: the kit installer is denied without confirmation, and the denial names confirm kit edit', () => {
+    for (const c of installs) {
+      const r = bash(c);
+      assert.ok(isDenied(r), `expected deny for: ${c}\n${r.stdout}`);
+      assert.ok(r.stdout.includes('confirm kit edit'), r.stdout);
+    }
+  });
+  record('9b: the installer with --check only reads, so it is allowed without confirmation', () => {
+    assert.ok(!isDenied(bash('node scripts/kit/install.js . --check')));
+    assert.ok(!isDenied(bash(`node ${main}/scripts/kit/install.js ${main} --check --kit kit`)));
+  });
+  record('9c: installing into ANOTHER repo is not this session\'s kit, so it is allowed', () => {
+    const other = posix(path.join(tmp, 'other-install'));
+    fs.mkdirSync(other);
+    git(other, ['init', '-q']);
+    assert.ok(!isDenied(bash(`node scripts/kit/install.js ${other}`)));
+  });
+  record('9d: after confirmation the same installs are allowed', () => {
+    confirm();
+    for (const c of installs) assert.ok(!isDenied(bash(c)), `expected allow for: ${c}`);
+    fs.unlinkSync(stateFile);
+  });
 } finally {
   teardown();
 }

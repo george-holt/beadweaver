@@ -596,6 +596,27 @@ const BARE_CLAUDE_TARGET = /(^|[\s"'(])\.claude(?=$|[\\/\s"')])/i;
 // is as much a kit edit as a direct Write, but neither a write PROGRAM nor an explicit `>`.
 const GIT_WRITE_VERB = /^git(?:\.exe)?\s+(?:-\S+\s+)*(?:checkout|restore|clean|reset|rm|stash)\b/i;
 
+/*
+ * bw-dhay: the kit installer (scripts/kit/install.js) rewrites .claude/kit/**, .claude/commands and
+ * .claude/settings.json, yet `node scripts/kit/install.js .` is neither a write PROGRAM nor names a
+ * kit path, so nothing above sees it. Any invocation of it (relative, absolute, quoted, with --kit)
+ * is a kit write unless it is --check, which only reads. Its <repo> argument says whose kit it
+ * rewrites: another repo's is not this session's kit (governsPath, as for Edit/Write); no <repo>
+ * at all counts as governed (deny-fail-safe).
+ */
+const NODE_PROGRAM = /^(?:node|nodejs)$/;
+const INSTALLER_SCRIPT = /(?:^|[\\/])kit[\\/]install\.js$/i;
+function installerWriteTarget(segment) {
+  if (!NODE_PROGRAM.test(programOf(segment))) return null;
+  const toks = (segment.trim().match(/"[^"]*"|'[^']*'|\S+/g) || []).map(stripQuotesLocal).slice(1);
+  const at = toks.findIndex((t) => !t.startsWith('-'));
+  if (at < 0 || !INSTALLER_SCRIPT.test(toks[at])) return null;
+  const args = toks.slice(at + 1);
+  if (args.includes('--check')) return null;
+  const positional = args.filter((t, i) => !t.startsWith('-') && args[i - 1] !== '--kit');
+  return { repo: positional[0] || null };
+}
+
 // A write-ish program/redirection for the narrow local check below -- same set as
 // lib/store-guard.js's WRITE_PROGRAMS, kept local since this check's job (is the segment AFTER a
 // leading `cd` into the kit a write at all) is narrower than that module's full classification.
@@ -740,6 +761,12 @@ function checkKitShell(input) {
         `this command runs an interpreter's inline script mentioning .claude -- its actual write target ` +
           `can't be read off the command line: ${seg.trim()}`
       );
+      return;
+    }
+    const install = installerWriteTarget(seg);
+    // The repo's own directory stands in for <repo>/.claude/kit: governsPath asks git about a path's parent.
+    if (install && (!install.repo || governsPath(path.join(install.repo, '.claude'), effectiveCwd))) {
+      denyKitEdit(input, cwd, `this command runs the kit installer, which rewrites .claude/kit/** and .claude/settings.json: ${seg.trim()}`);
       return;
     }
     const program = programOf(seg);
