@@ -82,6 +82,18 @@ export function resolveEvidenceFile(root: string, rel: string): string | undefin
 const openWithVscode = (uri: vscode.Uri, line?: number): Thenable<unknown> =>
   vscode.commands.executeCommand('vscode.open', uri, line ? { selection: new vscode.Range(line - 1, 0, line - 1, 0) } : undefined);
 
+/** The refusal prefix each action reports, reused for a thrown error (bw-stnt). */
+const NOT_DONE: Record<string, string> = {
+  openFile: 'Not opened:',
+  merge: 'Not merged:',
+  reject: 'Not rejected:',
+  acceptAndDefer: 'Not queued:',
+  retry: 'Not relaunched:',
+  sendBack: 'Not sent back:',
+  takeOver: 'Not taken over:',
+  setAside: 'Not set aside:',
+};
+
 /** One tab per bead id, like `BeadPanel`; re-reads on every change event and after every button press. */
 export class DecisionPanel {
   private static readonly open = new Map<string, DecisionPanel>();
@@ -173,92 +185,102 @@ export class DecisionPanel {
     const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown; path?: unknown; line?: unknown } | undefined;
     const reason = typeof m?.reason === 'string' ? m.reason : '';
     const deferred = Array.isArray(m?.deferred) ? m.deferred.filter((n): n is number => Number.isInteger(n)) : [];
-    switch (m?.type) {
-      case 'openFile': {
-        // A file link (bw-tqme): re-checked here, not trusted from the page, and no re-render after.
-        const rel = typeof m.path === 'string' ? m.path : '';
-        const file = this.fileRoot === undefined ? undefined : resolveEvidenceFile(this.fileRoot, rel);
-        if (!file) {
-          this.deps.report(`Not opened: ${rel || '(no path)'} is not a file inside ${this.fileRoot ?? "the bead's worktree"}.`);
+    try {
+      switch (m?.type) {
+        case 'openFile': {
+          // A file link (bw-tqme): re-checked here, not trusted from the page, and no re-render after.
+          const rel = typeof m.path === 'string' ? m.path : '';
+          const file = this.fileRoot === undefined ? undefined : resolveEvidenceFile(this.fileRoot, rel);
+          if (!file) {
+            this.deps.report(`Not opened: ${rel || '(no path)'} is not a file inside ${this.fileRoot ?? "the bead's worktree"}.`);
+            return;
+          }
+          const line = typeof m.line === 'number' && Number.isInteger(m.line) && m.line > 0 ? m.line : undefined;
+          await (this.deps.openFile ?? openWithVscode)(vscode.Uri.file(file), line);
           return;
         }
-        const line = typeof m.line === 'number' && Number.isInteger(m.line) && m.line > 0 ? m.line : undefined;
-        await (this.deps.openFile ?? openWithVscode)(vscode.Uri.file(file), line);
-        return;
-      }
-      case 'merge': {
-        if (!this.pendingActions.start(this.id, 'merge')) {
+        case 'merge': {
+          if (!this.pendingActions.start(this.id, 'merge')) {
+            break;
+          }
+          // The rating is optional (bw-gmcr): a skipped radio leaves `m.rating` out of the posted message entirely.
+          const rating = typeof m?.rating === 'number' && Number.isInteger(m.rating) && m.rating >= 1 && m.rating <= 5 ? m.rating : undefined;
+          const note = typeof m?.note === 'string' ? m.note : '';
+          const r = await this.deps.actions.merge(this.id, { review: true, rating, note });
+          if (r.queued) {
+            this.deps.report(`${this.id} queued for merge.`);
+            this.panel.dispose();
+            return;
+          }
+          this.pendingActions.fail(this.id, r.message);
+          this.deps.report(`Not merged: ${r.message}`);
           break;
         }
-        // The rating is optional (bw-gmcr): a skipped radio leaves `m.rating` out of the posted message entirely.
-        const rating = typeof m?.rating === 'number' && Number.isInteger(m.rating) && m.rating >= 1 && m.rating <= 5 ? m.rating : undefined;
-        const note = typeof m?.note === 'string' ? m.note : '';
-        const r = await this.deps.actions.merge(this.id, { review: true, rating, note });
-        if (r.queued) {
-          this.deps.report(`${this.id} queued for merge.`);
-          this.panel.dispose();
-          return;
-        }
-        this.pendingActions.fail(this.id, r.message);
-        this.deps.report(`Not merged: ${r.message}`);
-        break;
-      }
-      case 'reject': {
-        const r = await this.deps.actions.reject(this.id, reason);
-        if (r.resumed) {
-          this.deps.report(`${this.id} rejected and sent back.`);
-          this.panel.dispose();
-          return;
-        }
-        this.deps.report(`Not rejected: ${r.message}`);
-        break;
-      }
-      case 'acceptAndDefer': {
-        const r = await this.deps.actions.acceptAndDefer(this.id, deferred, reason);
-        if (r.queued) {
-          this.deps.report(`${this.id} queued for merge; follow-up ${r.followUpId} created.`);
-          this.panel.dispose();
-          return;
-        }
-        this.deps.report(`Not queued: ${r.message}`);
-        break;
-      }
-      case 'retry': {
-        if (!this.pendingActions.start(this.id, 'retry')) {
+        case 'reject': {
+          const r = await this.deps.actions.reject(this.id, reason);
+          if (r.resumed) {
+            this.deps.report(`${this.id} rejected and sent back.`);
+            this.panel.dispose();
+            return;
+          }
+          this.deps.report(`Not rejected: ${r.message}`);
           break;
         }
-        const r = await this.deps.actions.relaunch(this.id);
-        if (r.launched) {
-          this.deps.report(`${this.id} relaunched.`);
-          this.panel.dispose();
-          return;
+        case 'acceptAndDefer': {
+          const r = await this.deps.actions.acceptAndDefer(this.id, deferred, reason);
+          if (r.queued) {
+            this.deps.report(`${this.id} queued for merge; follow-up ${r.followUpId} created.`);
+            this.panel.dispose();
+            return;
+          }
+          this.deps.report(`Not queued: ${r.message}`);
+          break;
         }
-        this.pendingActions.fail(this.id, r.message);
-        this.deps.report(`Not relaunched: ${r.message}`);
-        break;
-      }
-      case 'sendBack': {
-        const r = await this.deps.actions.sendBack(this.id, reason);
-        if (r.resumed) {
-          this.deps.report(`${this.id} sent back.`);
-          this.panel.dispose();
-          return;
+        case 'retry': {
+          if (!this.pendingActions.start(this.id, 'retry')) {
+            break;
+          }
+          const r = await this.deps.actions.relaunch(this.id);
+          if (r.launched) {
+            this.deps.report(`${this.id} relaunched.`);
+            this.panel.dispose();
+            return;
+          }
+          this.pendingActions.fail(this.id, r.message);
+          this.deps.report(`Not relaunched: ${r.message}`);
+          break;
         }
-        this.deps.report(`Not sent back: ${r.message}`);
-        break;
+        case 'sendBack': {
+          const r = await this.deps.actions.sendBack(this.id, reason);
+          if (r.resumed) {
+            this.deps.report(`${this.id} sent back.`);
+            this.panel.dispose();
+            return;
+          }
+          this.deps.report(`Not sent back: ${r.message}`);
+          break;
+        }
+        case 'takeOver': {
+          const r = await this.deps.actions.attach(this.id);
+          this.deps.report(r.tookOver ? `${this.id} taken over.` : `Not taken over: ${r.message}`);
+          break;
+        }
+        case 'setAside': {
+          const r = await this.deps.actions.setAside(this.id);
+          this.deps.report(r.setAside ? `${this.id} set aside.` : `Not set aside: ${r.message}`);
+          break;
+        }
+        default:
+          return;
       }
-      case 'takeOver': {
-        const r = await this.deps.actions.attach(this.id);
-        this.deps.report(r.tookOver ? `${this.id} taken over.` : `Not taken over: ${r.message}`);
-        break;
+    } catch (e) {
+      // A throw (a bd failure, a read-back mismatch) is reported like a refusal (bw-stnt): unreported, it was
+      // swallowed by the fire-and-forget listener and left Merge/Retry pending, so every later click was dropped.
+      const message = e instanceof Error ? e.message : String(e);
+      if (m?.type === 'merge' || m?.type === 'retry') {
+        this.pendingActions.fail(this.id, message);
       }
-      case 'setAside': {
-        const r = await this.deps.actions.setAside(this.id);
-        this.deps.report(r.setAside ? `${this.id} set aside.` : `Not set aside: ${r.message}`);
-        break;
-      }
-      default:
-        return;
+      this.deps.report(`${NOT_DONE[String(m?.type)] ?? 'Not done:'} ${message}`);
     }
     await this.render();
   }

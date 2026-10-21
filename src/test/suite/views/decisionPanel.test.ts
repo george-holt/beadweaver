@@ -166,6 +166,52 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.strictEqual(DecisionPanel.of('bw-m'), panel, 'panel stays open');
   });
 
+  test('A merge that throws (bw-stnt) is reported and does not leave Merge pending, so a second click merges again', async () => {
+    const actions = fakeActions();
+    actions.merge = async (id) => {
+      actions.calls.push(`merge ${id}`);
+      throw new Error('bd update failed');
+    };
+    const { panel, reports } = open(issue('bw-m', READY), actions);
+    await sleep(80);
+    await panel.handleMessage({ type: 'merge' });
+    await panel.handleMessage({ type: 'merge' });
+    assert.deepStrictEqual(actions.calls, ['merge bw-m', 'merge bw-m'], 'the second click is not dropped as a duplicate');
+    assert.deepStrictEqual(reports, ['Not merged: bd update failed', 'Not merged: bd update failed']);
+    assert.strictEqual(DecisionPanel.of('bw-m'), panel, 'panel stays open');
+  });
+
+  test('A Retry that throws (bw-stnt) is reported and does not leave Retry pending', async () => {
+    const actions = fakeActions();
+    actions.relaunch = async (id) => {
+      actions.calls.push(`retry ${id}`);
+      throw new Error('no worktree');
+    };
+    const { panel, reports } = open(issue('bw-f', FAILED), actions);
+    await sleep(80);
+    await panel.handleMessage({ type: 'retry' });
+    await panel.handleMessage({ type: 'retry' });
+    assert.deepStrictEqual(actions.calls, ['retry bw-f', 'retry bw-f']);
+    assert.deepStrictEqual(reports, ['Not relaunched: no worktree', 'Not relaunched: no worktree']);
+  });
+
+  test('Any other action that throws (bw-stnt) is reported, not swallowed', async () => {
+    const actions = fakeActions();
+    actions.reject = async () => {
+      throw new Error('bd down');
+    };
+    actions.setAside = async () => {
+      throw new Error('bd down');
+    };
+    const ready = open(issue('bw-r', READY), actions);
+    const failed = open(issue('bw-f', FAILED), actions);
+    await sleep(80);
+    await ready.panel.handleMessage({ type: 'reject', reason: 'nope' });
+    await failed.panel.handleMessage({ type: 'setAside' });
+    assert.deepStrictEqual(ready.reports, ['Not rejected: bd down']);
+    assert.deepStrictEqual(failed.reports, ['Not set aside: bd down']);
+  });
+
   test('Reject, Accept and defer, Retry and Send back also close the panel on success', async () => {
     const cases: Array<{ id: string; fixture: Partial<Issue>; message: Record<string, unknown> }> = [
       { id: 'bw-r', fixture: READY, message: { type: 'reject', reason: 'nope' } },
