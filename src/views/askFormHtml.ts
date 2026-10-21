@@ -2,6 +2,7 @@ import { Issue } from '../backend/types';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { billSection, customerValueSection } from './decisionHtml';
 import { AskQuestion, PermissionOffer } from './askPrompt';
+import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
 
 const STYLE = `
@@ -54,18 +55,20 @@ const SCRIPT = `
   });
 `;
 
-function renderQuestion(q: AskQuestion, i: number): string {
+/** One question; its question and option text pill every other bead id `resolve` knows (bw-suxd.5), the asking bead's own staying plain. */
+function renderQuestion(q: AskQuestion, i: number, resolve: MentionResolver, selfId: string): string {
+  const text = (value: string): string => linkifyBeadIds(value, resolve, selfId);
   const type = q.multiSelect ? 'checkbox' : 'radio';
   const options = q.options
     .map(
       (o) =>
-        `<label class="option"><input type="${type}" name="q${i}" value="${esc(o.label)}"> ${esc(o.label)}` +
-        `${o.description ? `<span class="desc">${esc(o.description)}</span>` : ''}` +
-        `${o.preview ? `<pre>${esc(o.preview)}</pre>` : ''}</label>`,
+        `<label class="option"><input type="${type}" name="q${i}" value="${esc(o.label)}"> ${text(o.label)}` +
+        `${o.description ? `<span class="desc">${text(o.description)}</span>` : ''}` +
+        `${o.preview ? `<pre>${text(o.preview)}</pre>` : ''}</label>`,
     )
     .join('');
   return `<fieldset data-q="${i}" data-multi="${q.multiSelect}">
-<legend>${q.header ? `<span class="chip">${esc(q.header)}</span>` : ''}${esc(q.question)}</legend>
+<legend>${q.header ? `<span class="chip">${esc(q.header)}</span>` : ''}${text(q.question)}</legend>
 ${q.multiSelect ? '<div class="muted">Choose any that apply.</div>' : ''}
 ${options}
 <div class="other"><span>Other:</span><input type="text" data-other="${i}" aria-label="Other answer to ${esc(q.question)}"></div>
@@ -75,9 +78,9 @@ ${options}
 /**
  * The answer form for one AskUserQuestion ask (bw-kahf): every question at once, a radio group for a single-select and
  * checkboxes for a multi-select, each option with its description and preview, and an Other field per question. All
- * session text is escaped; the one script is nonce-tagged.
+ * session text is escaped, other beads' ids pilled; the one script is nonce-tagged.
  */
-export function renderAskForm(ask: PendingAsk, questions: readonly AskQuestion[], nonce: string): string {
+export function renderAskForm(ask: PendingAsk, questions: readonly AskQuestion[], nonce: string, resolve: MentionResolver = RESOLVE_NONE): string {
   const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -88,7 +91,7 @@ export function renderAskForm(ask: PendingAsk, questions: readonly AskQuestion[]
 <h1>${esc(ask.beadId)} asks</h1>
 <p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the question stays under Needs You.</p>
 <form id="form">
-${questions.map(renderQuestion).join('\n')}
+${questions.map((q, i) => renderQuestion(q, i, resolve, ask.beadId)).join('\n')}
 <div id="error" role="alert"></div>
 <button type="submit" class="btn btn-primary">Submit answer</button>
 </form>

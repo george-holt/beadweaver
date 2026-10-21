@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import type { ResolvedBead } from '../../../views/beadMentions';
 import * as vscode from 'vscode';
 import { CreateIssueInput, Issue } from '../../../backend/types';
 import { SCOPE_OPTION_ADD, SCOPE_OPTION_DEFER, SCOPE_OPTION_DROP } from '../../../dispatch/conventions';
@@ -304,5 +305,37 @@ suite('AskFormPanel.showPermission (bw-wubr)', () => {
     await sleep(10);
     assert.deepStrictEqual(posted, [{ type: 'error', message: 'Each prefix must be the start of a command in the line.' }]);
     assert.strictEqual(settled, false);
+  });
+});
+
+const SELF_IDS = new Set(['bw-q']);
+/** A store that knows the self bead and one other open bead with a session and a terminal. */
+const MENTIONS = (id: string): ResolvedBead =>
+  id === 'bw-other'
+    ? { kind: 'open', id, title: 'Other', state: 'in-session', session: true, terminal: true, manual: false, held: false, labelConflict: false, mergedUnverified: false }
+    : SELF_IDS.has(id)
+      ? { kind: 'open', id, title: 'Self', state: 'needs-input', session: true, terminal: false, manual: false, held: false, labelConflict: false, mergedUnverified: false }
+      : { kind: 'unknown', id };
+
+/** bw-suxd.5: every `span.bead-pill` in `html`, with the context its right-click menu gets. */
+function pillsIn(html: string): { id: string; context: Record<string, unknown> }[] {
+  const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  return [...html.matchAll(/<span class="bead-pill" tabindex="0" title="[^"]*" data-vscode-context="([^"]*)">([^<]*)<\/span>/g)].map((m) => ({ id: m[2], context: JSON.parse(unescape(m[1])) }));
+}
+
+suite('renderAskForm: linkify bead ids in question and option text (bw-suxd.5)', () => {
+  const linked = {
+    questions: [{ question: 'Should bw-q wait on bw-other?', header: 'Order', multiSelect: false, options: [{ label: 'Wait for bw-other', description: 'bw-q <b>idles</b>' }, { label: 'Go now' }] }],
+  };
+  const html = renderAskForm(ask(), parseQuestions(linked)!, 'N0NCE', MENTIONS);
+
+  test('ask.beadId stays plain, another known bead is a pill in the question and the option, markup stays escaped', () => {
+    const pills = pillsIn(html);
+    assert.deepStrictEqual(pills.map((p) => p.id), ['bw-other', 'bw-other']);
+    assert.deepStrictEqual([pills[0].context.beadSession, pills[0].context.beadTerminal, pills[0].context.beadManual], [true, true, false]);
+    assert.ok(html.includes('Should bw-q wait on <span class="bead-pill"'));
+    assert.ok(html.includes('value="Wait for bw-other"'), 'the submitted value is the plain label');
+    assert.ok(html.includes('bw-q &lt;b&gt;idles&lt;/b&gt;'));
+    assert.match(html, /\.bead-pill \{[^}]*border: 1px solid/);
   });
 });

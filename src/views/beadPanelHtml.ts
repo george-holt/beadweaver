@@ -8,6 +8,7 @@ import { dispatchLabelOf, formatTimelineDuration, readHandoff, timelineEntriesOf
 import { BEAD_FORM_STYLE, BeadFormMode, FORM_SCRIPT, renderBeadForm } from './beadForm';
 import { fieldsOf } from './beadFormModel';
 import { contextAttr } from './beadContext';
+import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
 import { formatDuration } from './dispatchGraphModel';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
 import type { StateOf } from './issuesListHtml';
@@ -95,7 +96,9 @@ function dependentsSection(dependents: Dependent[]): string {
   return others.length ? section('Dependents', `<table>${others.map((d) => `<tr><td>${esc(d.id)}</td><td>${esc(d.type)}</td></tr>`).join('')}</table>`) : '';
 }
 
-function handoffSection(issue: Issue): string {
+/** The handoff's free text, each other bead it mentions a pill (bw-suxd.5); the panel's own id stays plain. */
+function handoffSection(issue: Issue, resolve: MentionResolver): string {
+  const mentionBlock = (value: string): string => `<pre>${linkifyBeadIds(value, resolve, issue.id)}</pre>`;
   const h = readHandoff(issue);
   if (!h) {
     return section('Handoff', empty('No handoff recorded.'));
@@ -107,9 +110,9 @@ function handoffSection(issue: Issue): string {
   const reviewNumbers = reviewCriteriaOf(issue.acceptanceCriteria);
   const parts = [
     `<p><span class="badge">${esc(h.outcome ?? 'no outcome')}</span></p>`,
-    h.summary ? `<h3>Summary</h3>${textBlock(h.summary, '')}` : '',
-    h.question ? `<h3>Question</h3>${textBlock(h.question, '')}` : '',
-    h.handoff ? `<h3>Handoff</h3>${textBlock(h.handoff, '')}` : '',
+    h.summary ? `<h3>Summary</h3>${mentionBlock(h.summary)}` : '',
+    h.question ? `<h3>Question</h3>${mentionBlock(h.question)}` : '',
+    h.handoff ? `<h3>Handoff</h3>${mentionBlock(h.handoff)}` : '',
     reviewNumbers.length
       ? `<h3>Awaiting your review (Merge approves these)</h3><table>${reviewNumbers
           .map((n) => {
@@ -261,6 +264,7 @@ function bead(
   stateOf: StateOf,
   costTimelines: CostTimelineResult[] | undefined,
   firstCommitAt: string | undefined,
+  resolve: MentionResolver,
 ): string {
   const dispatch = dispatchLabelOf(issue);
   return `<header${contextAttr(issue.id, stateOf(issue.id), undefined, issue.issueType === 'epic')}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
@@ -271,7 +275,7 @@ ${childrenSection(dependents)}
 ${dependentsSection(dependents)}
 ${timelineSection(comments, testRuns)}
 ${commentsSection(comments)}
-${handoffSection(issue)}
+${handoffSection(issue, resolve)}
 ${verifySection(issue)}
 ${billSection(issue)}
 ${whySection(costTimelines, firstCommitAt, billOf(issue).retries)}
@@ -284,13 +288,13 @@ ${otherMetadata(issue)}`;
  * the form's save/delete/confirm wiring (`FORM_SCRIPT`) plus the Ctrl+wheel zoom — and posts
  * messages through `vscode.postMessage`; without a nonce (tests only) it is static and
  * script-free, so the inputs render but nothing is wired up. `stateOf` is the dispatch state of a
- * bead, for the header's context menu.
+ * bead, for the header's context menu; `resolve`, what the store knows of a bead id mentioned in the handoff text.
  */
-export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: StateOf = () => undefined): string {
+export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: StateOf = () => undefined, resolve: MentionResolver = RESOLVE_NONE): string {
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve)
       : state.kind === 'create'
         ? renderBeadForm({ title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode)
         : `<p class="muted">${esc(state.text)}</p>`;

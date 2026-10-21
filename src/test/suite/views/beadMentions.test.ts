@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import type { DispatchItem } from '../../../dispatch/model/dispatch';
-import { findBeadMentions, knownIn, resolveBead, ResolveStore } from '../../../views/beadMentions';
+import { findBeadMentions, knownIn, linkifyBeadIds, resolveBead, ResolveStore } from '../../../views/beadMentions';
+import { BEAD_PILL_STYLE, PANEL_STYLE } from '../../../views/html';
 
 const KNOWN = new Set(['bw-kdnq', 'bw-kdnq.1', 'bw-7z1']);
 const known = (id: string) => KNOWN.has(id);
@@ -71,5 +72,50 @@ suite('beadMentions: resolveBead', () => {
     assert.deepStrictEqual(resolveBead(STORE, 'bw-done'), { kind: 'closed', id: 'bw-done', title: 'Done' });
     assert.deepStrictEqual(resolveBead(STORE, 'bw-nope'), { kind: 'unknown', id: 'bw-nope' });
     assert.deepStrictEqual(resolveBead({ model: undefined }, 'bw-open'), { kind: 'unknown', id: 'bw-open' });
+  });
+});
+
+/** bw-suxd.5: every `span.bead-pill` in `html`, with the context its right-click menu gets. */
+function pillsIn(html: string): { id: string; context: Record<string, unknown> }[] {
+  const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  return [...html.matchAll(/<span class="bead-pill" tabindex="0" title="[^"]*" data-vscode-context="([^"]*)">([^<]*)<\/span>/g)].map((m) => ({ id: m[2], context: JSON.parse(unescape(m[1])) }));
+}
+
+suite('beadMentions: linkifyBeadIds (bw-suxd.5)', () => {
+  const resolve = (id: string) => resolveBead(STORE, id);
+
+  test('pills a known id with its full context, every flag explicit; leaves an unknown id and the self id plain', () => {
+    assert.deepStrictEqual(pillsIn(linkifyBeadIds('waits on bw-open', resolve, 'bw-open')), []);
+    const pills = pillsIn(linkifyBeadIds('bw-mine waits on bw-open, not bw-zzzz', resolve, 'bw-mine'));
+    assert.deepStrictEqual(pills, [
+      {
+        id: 'bw-open',
+        context: { webviewSection: 'bead', id: 'bw-open', beadState: 'in-session', beadSession: true, beadTerminal: true, beadManual: false, beadEpic: false, beadHeld: true, preventDefaultContextMenuItems: true },
+      },
+    ]);
+  });
+
+  test('an epic pills with beadEpic, a closed bead with an empty state, a manual claim with beadManual', () => {
+    const pills = pillsIn(linkifyBeadIds('bw-epic bw-done bw-mine', resolve));
+    assert.deepStrictEqual(
+      pills.map((p) => [p.id, p.context.beadState, p.context.beadEpic, p.context.beadManual, p.context.beadSession]),
+      [
+        ['bw-epic', '', true, false, false],
+        ['bw-done', '', false, false, false],
+        ['bw-mine', 'yours', false, true, false],
+      ],
+    );
+  });
+
+  test('markup in the text stays escaped, around and between pills', () => {
+    const html = linkifyBeadIds('<script>x</script> & bw-open "q"', resolve);
+    assert.ok(html.startsWith('&lt;script&gt;x&lt;/script&gt; &amp; <span class="bead-pill"'), html);
+    assert.ok(html.endsWith('>bw-open</span> &quot;q&quot;'), html);
+    assert.ok(!html.includes('<script>'));
+  });
+
+  test('the pill style declares a border (never colour alone) and ships in the shared panel style', () => {
+    assert.match(BEAD_PILL_STYLE, /\.bead-pill \{[^}]*border: 1px solid/);
+    assert.ok(PANEL_STYLE.includes(BEAD_PILL_STYLE));
   });
 });

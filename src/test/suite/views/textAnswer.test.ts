@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import type { ResolvedBead } from '../../../views/beadMentions';
 import { inputNeededRequest, renderTextAnswer, TextAnswerPanel } from '../../../views/textAnswerPanel';
 
 // bw-wubr: Input needed (and Send back) answered in an editor tab with the full question and a multi-line box,
@@ -72,5 +73,35 @@ suite('TextAnswerPanel (bw-wubr)', () => {
     p.panel.dispose();
     await sleep(10);
     assert.strictEqual(value, undefined);
+  });
+});
+
+const SELF_IDS = new Set(['bw-q']);
+/** A store that knows the self bead and one other open bead with a session and a terminal. */
+const MENTIONS = (id: string): ResolvedBead =>
+  id === 'bw-other'
+    ? { kind: 'open', id, title: 'Other', state: 'in-session', session: true, terminal: true, manual: false, held: false, labelConflict: false, mergedUnverified: false }
+    : SELF_IDS.has(id)
+      ? { kind: 'open', id, title: 'Self', state: 'needs-input', session: true, terminal: false, manual: false, held: false, labelConflict: false, mergedUnverified: false }
+      : { kind: 'unknown', id };
+
+/** bw-suxd.5: every `span.bead-pill` in `html`, with the context its right-click menu gets. */
+function pillsIn(html: string): { id: string; context: Record<string, unknown> }[] {
+  const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  return [...html.matchAll(/<span class="bead-pill" tabindex="0" title="[^"]*" data-vscode-context="([^"]*)">([^<]*)<\/span>/g)].map((m) => ({ id: m[2], context: JSON.parse(unescape(m[1])) }));
+}
+
+suite('renderTextAnswer: linkify bead ids in the body (bw-suxd.5)', () => {
+  const req = inputNeededRequest('bw-q', { kind: 'question', text: 'bw-q depends on bw-other <script>x</script>' });
+  const html = renderTextAnswer(req, 'N0NCE', MENTIONS);
+
+  test('the asking bead stays plain, another known bead is a pill with explicit flags, markup stays escaped, the pill has a border', () => {
+    assert.strictEqual(req.beadId, 'bw-q');
+    const pills = pillsIn(html);
+    assert.deepStrictEqual(pills.map((p) => p.id), ['bw-other']);
+    assert.deepStrictEqual([pills[0].context.beadSession, pills[0].context.beadTerminal, pills[0].context.beadManual], [true, true, false]);
+    assert.ok(html.includes('<div class="body">bw-q depends on <span class="bead-pill"'));
+    assert.ok(html.includes('&lt;script&gt;x&lt;/script&gt;'));
+    assert.match(html, /\.bead-pill \{[^}]*border: 1px solid/);
   });
 });

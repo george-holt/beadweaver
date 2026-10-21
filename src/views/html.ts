@@ -5,6 +5,15 @@ export const esc = (v: unknown): string =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /**
+ * A bead id pilled in a webview's free text (bw-suxd.5, `linkifyBeadIds`): a border and rounded shape, not colour
+ * alone, and a focus ring for keyboard users.
+ */
+export const BEAD_PILL_STYLE = `
+  .bead-pill { display: inline-block; padding: 0 5px; border: 1px solid var(--vscode-textLink-foreground); border-radius: var(--r-chip, 7px); color: var(--vscode-textLink-foreground); white-space: nowrap; cursor: context-menu; }
+  .bead-pill:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+`;
+
+/**
  * Shared design tokens and element styles for the Ask form, bead panel, Drafts and Issues list
  * webviews (bw-ypkh.3): one rev-4 stylesheet instead of per-panel literals. Sizes and radii mirror
  * webview/dispatch/dispatch.css's :root tokens (docs/design/source/dispatch-views-rev4/README.md
@@ -36,6 +45,7 @@ export const PANEL_STYLE = `
   .btn-secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
   .btn-secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
   .btn-danger { color: var(--vscode-errorForeground); background: transparent; border: 1px solid var(--vscode-errorForeground); }
+  ${BEAD_PILL_STYLE}
 `;
 
 /**

@@ -5,6 +5,7 @@ import { customerValueFor, isScopeAskQuestion, SCOPE_ASK_OPTIONS, SCOPE_OPTION_A
 import { createFollowUp, FollowUpBackend } from '../dispatch/followUp';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { renderAskForm, renderPermissionForm, renderScopeAsk } from './askFormHtml';
+import { MentionResolver, RESOLVE_NONE } from './beadMentions';
 import { ALLOW_SESSION, AskQuestion, PermissionAnswer, PermissionOffer, QuestionPick, answersFrom, prefixError } from './askPrompt';
 
 export const ASK_FORM_VIEW_TYPE = 'beadweaver.askForm';
@@ -40,13 +41,13 @@ export class AskFormPanel {
   /**
    * One AskUserQuestion ask (bw-kahf), or, when `deps` is given and the ask is the single-question Scope shape
    * (bw-jmqz.6, `isScopeAskQuestion`), the decision-style screen (`renderScopeAsk`) instead of the plain form. Any
-   * other ask, or no `deps`, keeps the plain form.
+   * other ask, or no `deps`, keeps the plain form. `mentions` resolves the bead ids its text mentions, to pill them (bw-suxd.5).
    */
-  static show(ask: PendingAsk, questions: AskQuestion[], deps?: ScopeAskDeps): Promise<Record<string, string> | undefined> {
+  static show(ask: PendingAsk, questions: AskQuestion[], deps?: ScopeAskDeps, mentions: MentionResolver = RESOLVE_NONE): Promise<Record<string, string> | undefined> {
     if (deps && questions.length === 1 && isScopeAskQuestion(questions[0])) {
       return AskFormPanel.showScope(ask, questions[0], deps);
     }
-    return AskFormPanel.openFor(ask, (nonce) => renderAskForm(ask, questions, nonce), (m) => {
+    return AskFormPanel.openFor(ask, (nonce) => renderAskForm(ask, questions, nonce, mentions), (m) => {
       const picks: QuestionPick[] = Array.isArray(m.picks)
         ? m.picks.map((p: { picked?: unknown; other?: unknown }) => ({ picked: strings(p?.picked), other: typeof p?.other === 'string' ? p.other : '' }))
         : [];

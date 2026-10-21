@@ -34,6 +34,7 @@ import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
 import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { transcriptPath } from './views/sessionOutput';
 import { AskFormPanel } from './views/askFormPanel';
+import { resolveBead } from './views/beadMentions';
 import { AskAnswerer, AskPrompter, AskUi } from './views/askPrompt';
 import { DispatchStore } from './dispatch/store';
 import { SlingProgressBroadcaster } from './dispatch/slingProgress';
@@ -244,7 +245,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const openIssuesList = () => IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf);
   // `issueActionsBackend` and `refresh` are declared further down this function but assigned well before
   // any of these closures can actually be called (a user action, after activation finishes) -- fine in JS.
-  const openBead = (id: string) => BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, stateOf);
+  const openBead = (id: string) => BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, stateOf, (mentioned) => resolveBead(store, mentioned));
   const openCreateForm = (options: { parent?: string; parentLocked?: boolean }) =>
     BeadPanel.showCreate(getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, options, stateOf);
   const openDrafts = () =>
@@ -388,7 +389,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // real backend is available to read the bead and create its follow-up; otherwise it keeps the plain form.
     questionForm: (ask, questions) => {
       const backend = getRealBackend();
-      return AskFormPanel.show(ask, questions, backend ? { backend } : undefined);
+      return AskFormPanel.show(ask, questions, backend ? { backend } : undefined, (id) => resolveBead(store, id));
     },
     // bw-wubr: a permission ask's choices and session prefixes in the same tab, not a pick list and an input box.
     permissionForm: (ask, offer) => AskFormPanel.showPermission(ask, offer),

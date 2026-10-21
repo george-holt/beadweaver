@@ -1,4 +1,6 @@
 import type { DispatchModel } from '../dispatch/model/dispatch';
+import { beadContext, BeadContext } from './beadContext';
+import { esc } from './html';
 
 /**
  * Bead mentions (bw-suxd, docs/design/bead-mentions.md): a bead id seen in free text -- a terminal, a session's
@@ -85,6 +87,36 @@ export function resolveBead(store: ResolveStore, id: string): ResolvedBead {
     return { kind: 'closed', id, title: closed.title };
   }
   return { kind: 'unknown', id };
+}
+
+/** What a webview renderer is given to pill ids with: `resolveBead` bound to the store. The default resolves nothing. */
+export type MentionResolver = (id: string) => ResolvedBead;
+export const RESOLVE_NONE: MentionResolver = (id) => ({ kind: 'unknown', id });
+
+/** The `webview/context` argument for a resolved bead: every flag explicit (bw-suxd.1), so a pill nested in another bead's element inherits none of that bead's. */
+function mentionContext(r: Exclude<ResolvedBead, { kind: 'unknown' }>): BeadContext {
+  return r.kind === 'open'
+    ? beadContext(r.id, r.state, r.session ? r.id : undefined, r.terminal, r.manual, false, r.held)
+    : beadContext(r.id, undefined, undefined, false, false, r.kind === 'epic', false);
+}
+
+/**
+ * `text` as HTML for a webview (bw-suxd.5): escaped throughout, with each id that `resolve` knows wrapped in a focusable
+ * `span.bead-pill` carrying its bead's `data-vscode-context`, so right-click (or the context-menu key) gives its verbs.
+ * `selfId`, the bead the page is about, stays plain text (never your own id).
+ */
+export function linkifyBeadIds(text: string, resolve: MentionResolver, selfId?: string): string {
+  const resolved = new Map<string, ResolvedBead>();
+  const lookup = (id: string): ResolvedBead => resolved.get(id) ?? resolved.set(id, resolve(id)).get(id)!;
+  let html = '';
+  let at = 0;
+  for (const m of findBeadMentions(text, (id) => id !== selfId && lookup(id).kind !== 'unknown')) {
+    const r = lookup(m.id) as Exclude<ResolvedBead, { kind: 'unknown' }>;
+    html += esc(text.slice(at, m.start));
+    html += `<span class="bead-pill" tabindex="0" title="${esc(`${r.title} -- right-click for its verbs`)}" data-vscode-context="${esc(JSON.stringify(mentionContext(r)))}">${esc(m.id)}</span>`;
+    at = m.end;
+  }
+  return html + esc(text.slice(at));
 }
 
 /** Whether an id resolves to anything in the store's model as it is now: the `isKnown` for `findBeadMentions`, indexed once per call. */

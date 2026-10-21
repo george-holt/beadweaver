@@ -18,6 +18,7 @@ import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
 import type { HideSessionResult, ShowSessionResult } from '../dispatch/launcher';
 import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
+import { resolveBead } from './beadMentions';
 import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
 import { pickBead } from './showBeadPicker';
@@ -187,6 +188,7 @@ const sendBackRequest = (id: string): TextRequest => ({
   label: 'What should the session change?',
   body: 'Describe the change. The session resumes in the same worktree and is verified again when it exits.',
   hint: 'Your instructions resume the same session.',
+  beadId: id,
 });
 
 /** What each `dispatch-*` label means, for Resolve Label Conflict…'s quick pick (bw-yzwf.5; conventions.ts has the full story per label). */
@@ -551,7 +553,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         return;
       }
       // bw-wubr: the whole question in an editor tab with a multi-line answer, not an input box prompt cut at 600 characters.
-      const text = await TextAnswerPanel.show(inputNeededRequest(id, asked));
+      const text = await TextAnswerPanel.show(inputNeededRequest(id, asked), (mentioned) => resolveBead(store, mentioned));
       if (text !== undefined) {
         await run('Not resumed:', id, async () => {
           const r = await actions.answer(id, text);
@@ -564,7 +566,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       if (!id) {
         return;
       }
-      const text = await TextAnswerPanel.show(sendBackRequest(id));
+      const text = await TextAnswerPanel.show(sendBackRequest(id), (mentioned) => resolveBead(store, mentioned));
       if (text !== undefined) {
         await run('Not sent back:', id, async () => {
           const r = await actions.sendBack(id, text);

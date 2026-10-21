@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import type { ResolvedBead } from '../../../views/beadMentions';
 import { BeadComment, Issue } from '../../../backend/types';
 import { CostTimeline, CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import { formatEvent, PhaseName, StepEdge } from '../../../dispatch/events';
@@ -481,5 +482,48 @@ suite('beadPanel timeline (bw-ajwn.5)', () => {
     const timeline = html.slice(html.indexOf('<h2>Timeline</h2>'));
     assert.ok(!timeline.includes('<img'));
     assert.ok(timeline.includes(ESCAPED));
+  });
+});
+
+const SELF_IDS = new Set(['bw-1']);
+/** A store that knows the self bead and one other open bead with a session and a terminal. */
+const MENTIONS = (id: string): ResolvedBead =>
+  id === 'bw-other'
+    ? { kind: 'open', id, title: 'Other', state: 'in-session', session: true, terminal: true, manual: false, held: false, labelConflict: false, mergedUnverified: false }
+    : SELF_IDS.has(id)
+      ? { kind: 'open', id, title: 'Self', state: 'needs-input', session: true, terminal: false, manual: false, held: false, labelConflict: false, mergedUnverified: false }
+      : { kind: 'unknown', id };
+
+/** bw-suxd.5: every `span.bead-pill` in `html`, with the context its right-click menu gets. */
+function pillsIn(html: string): { id: string; context: Record<string, unknown> }[] {
+  const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  return [...html.matchAll(/<span class="bead-pill" tabindex="0" title="[^"]*" data-vscode-context="([^"]*)">([^<]*)<\/span>/g)].map((m) => ({ id: m[2], context: JSON.parse(unescape(m[1])) }));
+}
+
+suite('renderBeadPanel: linkify bead ids in the handoff text (bw-suxd.5)', () => {
+  const html = renderBeadPanel(
+    { kind: 'bead', issue: issue({ metadata: { outcome: 'blocked', summary: 'bw-1 needs bw-other first <script>alert(1)</script>', question: 'Wait on bw-other?', handoff: 'see bw-1' } }) },
+    undefined,
+    () => undefined,
+    MENTIONS,
+  );
+
+  test('bead A mentioning A and B: B is a span.bead-pill naming B with explicit flags, A stays plain, markup stays escaped', () => {
+    const pills = pillsIn(html);
+    assert.deepStrictEqual(pills.map((p) => p.id), ['bw-other', 'bw-other']);
+    const { context } = pills[0];
+    assert.strictEqual(context.id, 'bw-other');
+    assert.deepStrictEqual([context.beadSession, context.beadTerminal, context.beadManual], [true, true, false]);
+    assert.ok(html.includes('<pre>bw-1 needs <span class="bead-pill"'), 'the panel bead id is plain text');
+    assert.ok(html.includes('<pre>see bw-1</pre>'));
+    assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;') && !html.includes('<script>alert(1)'));
+  });
+
+  test('the panel style carries the pill border', () => {
+    assert.match(html, /\.bead-pill \{[^}]*border: 1px solid/);
+  });
+
+  test('with no resolver nothing is pilled', () => {
+    assert.deepStrictEqual(pillsIn(renderBeadPanel({ kind: 'bead', issue: issue({ metadata: { outcome: 'done', summary: 'bw-other' } }) })), []);
   });
 });

@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
-import { esc, ZOOM_SOURCE } from './html';
+import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
+import { BEAD_PILL_STYLE, esc, ZOOM_SOURCE } from './html';
 
 export const TEXT_ANSWER_VIEW_TYPE = 'beadweaver.textAnswer';
 
@@ -10,6 +11,8 @@ export interface TextRequest {
   label: string;
   body: string;
   hint: string;
+  /** The bead asking (bw-suxd.5): its own id in `body` stays plain text; every other known id is a pill. */
+  beadId?: string;
 }
 
 /** Input needed… for `id`: the session's whole question, blocked criteria, or failed-verify text (an input box prompt cut it at 600 characters). */
@@ -20,6 +23,7 @@ export function inputNeededRequest(id: string, asked: { kind: string; text: stri
     label,
     body: asked.text === '' ? '(the session left no text)' : asked.text,
     hint: 'Your answer resumes the same session in its worktree.',
+    beadId: id,
   };
 }
 
@@ -32,6 +36,7 @@ const STYLE = `
   textarea { width: 100%; box-sizing: border-box; min-height: 8em; margin-top: 4px; padding: 6px; font-family: var(--vscode-font-family); color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); resize: vertical; }
   #error { color: var(--vscode-errorForeground); min-height: 1.4em; }
   #error:not(:empty)::before { content: '⚠ '; }
+  ${BEAD_PILL_STYLE}
   button { padding: 4px 14px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 0; cursor: pointer; }
 `;
 
@@ -52,8 +57,8 @@ const SCRIPT = `
   });
 `;
 
-/** The page: the request's text in full (escaped, line breaks kept) above a multi-line answer box. */
-export function renderTextAnswer(req: TextRequest, nonce: string): string {
+/** The page: the request's text in full (escaped, line breaks kept, other beads' ids pilled) above a multi-line answer box. */
+export function renderTextAnswer(req: TextRequest, nonce: string, resolve: MentionResolver = RESOLVE_NONE): string {
   const csp = `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -63,7 +68,7 @@ export function renderTextAnswer(req: TextRequest, nonce: string): string {
 <body>
 <h1>${esc(req.title)}</h1>
 <h2>${esc(req.label)}</h2>
-<div class="body">${esc(req.body)}</div>
+<div class="body">${linkifyBeadIds(req.body, resolve, req.beadId)}</div>
 <form id="form">
 <h2><label for="answer">Your answer</label></h2>
 <textarea id="answer"></textarea>
@@ -84,13 +89,13 @@ export class TextAnswerPanel {
   /** Public for tests: what the panel sends to the page. */
   post: (message: unknown) => void = (m) => void this.panel.webview.postMessage(m);
 
-  static show(req: TextRequest): Promise<string | undefined> {
+  static show(req: TextRequest, mentions: MentionResolver = RESOLVE_NONE): Promise<string | undefined> {
     const existing = TextAnswerPanel.open.get(req.title);
     if (existing) {
       existing.panel.reveal();
       return existing.answered;
     }
-    const p = new TextAnswerPanel(req);
+    const p = new TextAnswerPanel(req, mentions);
     TextAnswerPanel.open.set(req.title, p);
     return p.answered;
   }
@@ -105,7 +110,10 @@ export class TextAnswerPanel {
     }
   }
 
-  private constructor(private readonly req: TextRequest) {
+  private constructor(
+    private readonly req: TextRequest,
+    mentions: MentionResolver,
+  ) {
     this.answered = new Promise((r) => (this.resolve = r));
     this.panel = vscode.window.createWebviewPanel(TEXT_ANSWER_VIEW_TYPE, req.title, vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
@@ -113,7 +121,7 @@ export class TextAnswerPanel {
       TextAnswerPanel.open.delete(this.req.title);
       this.resolve(undefined);
     });
-    this.panel.webview.html = renderTextAnswer(req, crypto.randomBytes(16).toString('hex'));
+    this.panel.webview.html = renderTextAnswer(req, crypto.randomBytes(16).toString('hex'), mentions);
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */

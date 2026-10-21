@@ -11,7 +11,7 @@ you can act on: open that bead's verb menu (notably Sling) from where you saw it
 | Command palette, any caller | **Beadweaver: Act on Bead…** (`beadweaver.beadVerbs`): given an id, a bead context or a tree node, it lists the bead's verbs; given nothing, it asks which bead first (Show Bead…'s picker, clipboard entry included) | built (bw-suxd.2) |
 | Any terminal | Ctrl+click a bead id to open its verbs | built (bw-suxd.3) |
 | A session's output document | a link on each bead id (Ctrl+click), to the same verbs | built (bw-suxd.4) |
-| Bead panel, Input needed panel, Ask form | a bordered pill on each bead id; right-click for its verbs | *(not built, bw-suxd.5)* |
+| Bead panel (handoff text), Input needed / Send back panel, Ask form | a bordered pill on each bead id; right-click for its verbs | built (bw-suxd.5) |
 | Dispatch page reasons, Peek, epic capstones | the same pills | *(not built, bw-suxd.6)* |
 | The Claude Code chat panel | see below | *(spike, bw-suxd.7)* |
 
@@ -53,6 +53,32 @@ document instead (see "Session output" below).
   dispatchCommands.ts) refuses it if the bead moves on while the picker is open.
 - **Never colour alone.** A pill carries a border, not only a colour.
 - **Never your own id.** A card or panel does not pill the id of the bead it is about.
+
+## Webview pills
+
+`linkifyBeadIds(text, resolve, selfId)` (beadMentions.ts) is the one renderer: it escapes the
+text and wraps each id `resolve` knows in a focusable `span.bead-pill` whose
+`data-vscode-context` is the bead's full `beadContext` -- state, and every flag (session,
+terminal, manual, epic, hold) written explicitly, `false` included, so a pill inside another
+bead's element inherits none of that bead's flags (bw-suxd.1). The existing `webview/context`
+menu (`webviewId =~ /^beadweaver./`) then gives the bead's verbs; nothing new is registered.
+The pill style (`BEAD_PILL_STYLE`, html.ts, part of `PANEL_STYLE`) is a border and a rounded
+shape, plus a focus ring.
+
+Where it is applied, and whose id stays plain:
+
+- **Bead panel**: the handoff's summary, question and handoff text; the panel's own bead stays plain.
+- **Input needed / Send back**: the request body; the asking bead stays plain.
+- **Ask form**: each question and each option's label, description and preview; `ask.beadId`
+  stays plain. The option's submitted `value` is the plain label.
+
+Each renderer takes the resolver as an optional last argument (`RESOLVE_NONE` by default:
+nothing pilled); the extension passes `resolveBead` over the dispatch store.
+
+**Why not the description, acceptance criteria and notes.** Since bw-yzwf.11 those fields are
+the bead panel's editable form, i.e. `<textarea>`s, whose content is plain text and cannot hold
+a pill. Editable text was taken out of bw-suxd.5's scope by the human (2026-10-21) rather than
+adding a separate read-only rendering of it.
 
 ## Session output: a DocumentLink, not a hover
 

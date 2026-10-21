@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { BackendError, CreateIssueInput, Issue, IssueBackend } from '../backend/types';
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
+import { MentionResolver } from './beadMentions';
 import { BeadFormMode } from './beadForm';
 import { BeadFormFields, fieldsOf, planBeadSave, PlannedWrite } from './beadFormModel';
 import { IssueActions, IssueActionsBackend, IssueActionsUi, WriteResult } from './issueActions';
@@ -54,13 +55,13 @@ export class BeadPanel {
   private confirmSeq = 0;
   private readonly pendingConfirms = new Map<number, (confirmed: boolean) => void>();
 
-  static show(id: string, getBackend: () => IssueBackend | undefined, onChange: vscode.Event<void>, actionsDeps: BeadPanelActionsDeps, stateOf?: StateOf): BeadPanel {
+  static show(id: string, getBackend: () => IssueBackend | undefined, onChange: vscode.Event<void>, actionsDeps: BeadPanelActionsDeps, stateOf?: StateOf, mentions?: MentionResolver): BeadPanel {
     const existing = BeadPanel.open.get(id);
     if (existing) {
       existing.panel.reveal();
       return existing;
     }
-    return new BeadPanel({ kind: 'edit', id }, getBackend, onChange, actionsDeps, stateOf);
+    return new BeadPanel({ kind: 'edit', id }, getBackend, onChange, actionsDeps, stateOf, mentions);
   }
 
   /** Create Issue / New Child Bead… (bw-yzwf.8/.11): a fresh panel in create mode; never deduped (there is no id yet). */
@@ -80,6 +81,7 @@ export class BeadPanel {
     onChange: vscode.Event<void>,
     actionsDeps: BeadPanelActionsDeps,
     private readonly stateOf?: StateOf,
+    private readonly mentions?: MentionResolver,
   ) {
     this.mode = mode;
     this.panel = vscode.window.createWebviewPanel(BEAD_PANEL_VIEW_TYPE, mode.kind === 'edit' ? mode.id : 'New Bead', vscode.ViewColumn.Active, {
@@ -181,7 +183,7 @@ export class BeadPanel {
     this.shownContent = this.contentOf(state);
     this.showingForm = state.kind !== 'message';
     this.panel.title = state.kind === 'bead' ? state.issue.id : this.mode.kind === 'edit' ? this.mode.id : 'New Bead';
-    this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf);
+    this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf, this.mentions);
   }
 
   /** The page `state` draws, minus its per-render nonce: equal content means an identical page, whatever part of the read changed. */
