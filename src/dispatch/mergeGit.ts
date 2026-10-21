@@ -112,8 +112,15 @@ export function gitMergeGit(cwd: string, mainRef = 'main'): MergeGit {
  * temporary detached worktree, pushed from there, and only then does local `main` follow, so a
  * conflict or a rejected push leaves `main` (local and remote) exactly as it was. A repository
  * with no `origin` remote skips the push.
+ *
+ * @param removeTempDir deletes `land`'s temporary worktree folder once git has let go of it; injectable so a
+ * test can make it fail the way a locked folder does on Windows (EBUSY, bw-vwgq.6).
  */
-export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
+export function gitQueueGit(
+  repo: string,
+  mainRef = 'main',
+  removeTempDir: (dir: string) => Promise<void> = (dir) => withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })),
+): QueueGit {
   const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
 
   /**
@@ -136,7 +143,29 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
   return {
     async land(branch, message): Promise<LandResult> {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
+      let result: LandResult;
+      let leftover: string | undefined;
       try {
+        result = await squashAndPush();
+      } finally {
+        await run(repo, ['worktree', 'remove', '--force', dir]);
+        // Deleting the temp folder is best effort: on Windows a process still holding it fails the delete
+        // (EBUSY) after the push already reached origin, and a throw here would discard that land -- the queue
+        // would record no merged_commit and then fail the bead on its own landed changes (bw-vwgq.6). A
+        // leftover %TEMP%\bw-land-* folder is harmless next to that, so it is reported as a warning instead.
+        try {
+          await removeTempDir(dir);
+        } catch (e) {
+          leftover = `temporary land folder ${dir} could not be removed (${e instanceof Error ? e.message : String(e)})`;
+        }
+        await run(repo, ['worktree', 'prune']);
+      }
+      if (leftover === undefined || !result.ok) {
+        return result;
+      }
+      return { ...result, warning: result.warning === undefined ? leftover : `${result.warning}; ${leftover}` };
+
+      async function squashAndPush(): Promise<LandResult> {
         let base = mainRef;
         if (await hasOrigin()) {
           const fetch = await run(repo, ['fetch', 'origin', mainRef]);
@@ -174,10 +203,6 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
           await must(repo, ['update-ref', `refs/heads/${mainRef}`, commit]);
         }
         return { ok: true, commit };
-      } finally {
-        await run(repo, ['worktree', 'remove', '--force', dir]);
-        await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
-        await run(repo, ['worktree', 'prune']);
       }
     },
 

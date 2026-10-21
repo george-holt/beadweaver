@@ -1364,7 +1364,10 @@ the extension would show that right after the toast saying it merged ([decision]
    commit whose message is `<title> (<id>)` plus the handoff `summary` as the body. **Push** it to `origin/main`
    (`<sha>:refs/heads/main`, never forced), and only then move local `main` (fast-forward through the checkout
    when `main` is checked out there, else the ref). A conflict, an empty squash or a rejected push leaves `main`,
-   local and remote, exactly as it was.
+   local and remote, exactly as it was. Deleting the temporary worktree afterward is best effort: a folder that
+   cannot be deleted (Windows EBUSY, a process still holding it) is a warning on the land, never a failure, since
+   a throw there would discard a push that already reached `origin` and leave the bead to fail against its own
+   landed changes on the next pass (bw-vwgq.6).
 3. **Confirm, record, close.** `merged_commit` is set on the bead as soon as the push above succeeds (the push
    reaching `origin` is already a land, so this is the source of truth a retried pass can self-heal from even if
    the check right after it throws); the commit must then be reachable from a freshly fetched `origin/main`, not

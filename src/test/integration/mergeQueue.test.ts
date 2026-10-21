@@ -214,6 +214,44 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     assert.strictEqual(done.status, 'closed');
   });
 
+  test('bw-vwgq.6 AC2: land() pushes but its temp folder cannot be deleted (EBUSY): the bead still ends Merged, merged_commit recorded, closed', async () => {
+    const origin = path.join(root, 'origin.git');
+    const repo = path.join(root, 'repo');
+    git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.name', 'T');
+    git(repo, 'config', 'user.email', 't@example.com');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    git(repo, 'remote', 'add', 'origin', origin);
+    fs.writeFileSync(path.join(repo, 'root'), 'root');
+    git(repo, 'add', 'root');
+    git(repo, 'commit', '-q', '-m', 'add root');
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+    const wt = path.join(repo, '.beads', 'worktrees', 'bw-e');
+    git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-e', wt, 'main');
+    fs.writeFileSync(path.join(wt, 'e.txt'), 'e');
+    git(wt, 'add', 'e.txt');
+    git(wt, 'commit', '-q', '-m', 'add e.txt');
+
+    const backend = memoryBackend([queuedBead('bw-e', wt)]);
+    const queue = new MergeQueue({
+      backend,
+      git: gitQueueGit(repo, 'main', async (d) => {
+        throw Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${d}'`), { code: 'EBUSY' });
+      }),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: ['node -e "process.exit(0)"'],
+    });
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+    const squash = git(origin, 'rev-parse', 'main');
+    const done = backend.all.get('bw-e') as Issue;
+    assert.strictEqual(done.metadata?.[META_MERGED_COMMIT], squash, 'merged_commit set to the pushed commit');
+    assert.strictEqual(done.status, 'closed');
+  });
+
   /** A bead branch, and a later main commit, that conflict on the same file -- the pre-land check's own rebase
    * (`gitVerifyWorkspace.prepare`, in a temporary checkout) fails on it before the squash ever runs. */
   function setUpPreLandConflict(root: string): { origin: string; repo: string; wt: string } {

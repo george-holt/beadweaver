@@ -211,6 +211,24 @@ suite('gitQueueGit.land: push succeeds but local main cannot follow (bw-upxw)', 
     assert.strictEqual(fs.readFileSync(path.join(dir, 'root'), 'utf8'), 'local edit', 'the uncommitted edit was not clobbered');
   });
 
+  test('bw-vwgq.6 AC1: the temp land folder cannot be deleted after a successful push (EBUSY): still ok:true with the pushed commit, a warning naming the folder', async () => {
+    git('checkout', '-q', '-b', 'bead/bw-a');
+    commit('a.txt');
+    git('checkout', '-q', 'main');
+
+    const locked: string[] = [];
+    const removeTempDir = async (d: string): Promise<void> => {
+      locked.push(d);
+      throw Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${d}'`), { code: 'EBUSY' });
+    };
+    const result = await gitQueueGit(dir, 'main', removeTempDir).land('bead/bw-a', 'squash it');
+
+    assert.strictEqual(locked.length, 1, 'the removal was attempted, and failed');
+    assert.ok(result.ok, `the push already reached origin, so this is a land: ${JSON.stringify(result)}`);
+    assert.strictEqual(git('rev-parse', 'refs/remotes/origin/main'), (result as { commit: string }).commit, 'the commit returned is the one pushed');
+    assert.ok(String((result as { warning?: string }).warning).includes(locked[0]), 'the warning names the folder left behind');
+  });
+
   // bw-upxw AC2 (a rejected push still fails the land, main untouched everywhere) is unchanged behaviour,
   // already covered for the real adapter by the "land when origin rejects the push" QueueGit contract
   // scenario run against real git in src/test/contracts/queueGit.real.test.ts.

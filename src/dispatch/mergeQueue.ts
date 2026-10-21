@@ -48,7 +48,8 @@ export interface QueueGit {
    * Squash `branch` onto main with `message`, push main, and move local main; on `ok: false` main is
    * untouched everywhere. A push that reaches origin is already a land: if moving the local main checkout
    * then fails (e.g. a dirty file the commit touches refuses a fast-forward), that is `ok: true` with a
-   * `warning` describing it, never `ok: false` — the bead is not reverted by a local-only failure.
+   * `warning` describing it, never `ok: false` — the bead is not reverted by a local-only failure. The same
+   * holds for failing to delete its own temporary checkout afterward (bw-vwgq.6): a warning, never a throw.
    */
   land(branch: string, message: string): Promise<LandResult>;
   isOnMain(commit: string): Promise<boolean>;
