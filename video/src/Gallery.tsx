@@ -64,7 +64,7 @@ export const Gallery: React.FC = () => (
       <TitleCardLayout text={copy.core.title.text} opacity={1} />
     </Tile>
     <Tile label="ConvictionCard">
-      <ConvictionCardLayout text={copy.core.noLanes.text} opacity={1} />
+      <ConvictionCardLayout text={copy.core.notACoder.text} opacity={1} />
     </Tile>
     <Tile label="ContactCard">
       <ContactCardLayout

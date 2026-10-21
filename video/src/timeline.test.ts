@@ -13,7 +13,7 @@ import {
   secToFrames,
 } from './timeline';
 
-/** Every beat in the epic's beat sheet, independent of timeline.ts, as the ground truth. */
+/** Every beat in the epic's beat sheet (rev 2), independent of timeline.ts, as the ground truth. */
 const BEAT_SHEET: Record<string, { startSec: number; endSec: number }> = {
   chaos: { startSec: 0, endSec: 6 },
   buriedQuestion: { startSec: 6, endSec: 10 },
@@ -21,15 +21,14 @@ const BEAT_SHEET: Record<string, { startSec: number; endSec: number }> = {
   title: { startSec: 13, endSec: 16 },
   graphReveal: { startSec: 16, endSec: 22 },
   dispatch: { startSec: 22, endSec: 28 },
-  noLanes: { startSec: 28, endSec: 30 },
-  timelapse: { startSec: 30, endSec: 40 },
-  needsHelp: { startSec: 40, endSec: 44 },
-  collide: { startSec: 44, endSec: 46 },
-  conflict: { startSec: 46, endSec: 52 },
+  comesForward: { startSec: 28, endSec: 32 },
+  timelapse: { startSec: 32, endSec: 40 },
+  oneClick: { startSec: 40, endSec: 44 },
+  policy: { startSec: 44, endSec: 48 },
+  conflict: { startSec: 48, endSec: 52 },
   dogfood: { startSec: 52, endSec: 58 },
   runsInVsCode: { startSec: 58, endSec: 62 },
-  roadmap: { startSec: 62, endSec: 65 },
-  cta: { startSec: 65, endSec: 68 },
+  cta: { startSec: 62, endSec: 65 },
   everyFeature: { startSec: 58, endSec: 61 },
   montage0: { startSec: 61, endSec: 63.4 },
   montage1: { startSec: 63.4, endSec: 65.8 },
@@ -58,6 +57,38 @@ describe('Core beats', () => {
     expect(CORE_DURATION_FRAMES).toBe(1740);
   });
 
+  it('follows rev 2 order, with each shot on its own slate', () => {
+    expect(CORE_BEATS.map((beat) => beat.id)).toEqual([
+      'chaos',
+      'buriedQuestion',
+      'notACoder',
+      'title',
+      'graphReveal',
+      'dispatch',
+      'comesForward',
+      'timelapse',
+      'oneClick',
+      'policy',
+      'conflict',
+      'dogfood',
+    ]);
+    const shotLabels = Object.fromEntries(
+      CORE_BEATS.filter((beat) => 'shotLabel' in beat).map((beat) => [beat.id, (beat as { shotLabel: string }).shotLabel]),
+    );
+    expect(shotLabels).toEqual({
+      chaos: 'Shot 1',
+      buriedQuestion: 'Shot 1',
+      graphReveal: 'Shot 2',
+      dispatch: 'Shot 2',
+      comesForward: 'Shot 4',
+      timelapse: 'Shot 3',
+      oneClick: 'Shot 7',
+      policy: 'Shot 8',
+      conflict: 'Shot 5',
+      dogfood: 'Shot 6',
+    });
+  });
+
   it('every Core beat matches the epic beat sheet exactly once', () => {
     for (const beat of CORE_BEATS) {
       expect(BEAT_SHEET[beat.id]).toEqual({ startSec: beat.startSec, endSec: beat.endSec });
@@ -70,16 +101,16 @@ describe('Core beats', () => {
   });
 });
 
-describe('ProductCut beats (Gas City roadmap included)', () => {
+describe('ProductCut beats', () => {
   const beats = buildProductCutBeats();
 
   it('are contiguous with no gaps/overlaps', () => {
     assertContiguous(beats);
   });
 
-  it('is 68-72s total', () => {
-    expect(PRODUCT_DURATION_SEC).toBeGreaterThanOrEqual(68);
-    expect(PRODUCT_DURATION_SEC).toBeLessThanOrEqual(72);
+  it('ends at 1:05 with no roadmap beat (rev 2: ~3s shorter than rev 1)', () => {
+    expect(beats.some((beat) => beat.id === 'roadmap')).toBe(false);
+    expect(PRODUCT_DURATION_SEC).toBe(65);
   });
 
   it('every ending beat matches the epic beat sheet exactly once', () => {
@@ -96,9 +127,8 @@ describe('HiringCut beats (on-camera slot included)', () => {
     assertContiguous(beats);
   });
 
-  it('is 88-92s total', () => {
-    expect(HIRING_DURATION_SEC).toBeGreaterThanOrEqual(88);
-    expect(HIRING_DURATION_SEC).toBeLessThanOrEqual(92);
+  it('ends at 1:29', () => {
+    expect(HIRING_DURATION_SEC).toBe(89);
   });
 
   it('every ending beat matches the epic beat sheet exactly once', () => {
@@ -108,17 +138,7 @@ describe('HiringCut beats (on-camera slot included)', () => {
   });
 });
 
-describe('dropping the optional beats', () => {
-  it('keeps ProductCut within 68-72s with no black gap when the Gas City beat is off', () => {
-    const beats = buildProductCutBeats({ includeGasCityRoadmap: false });
-    assertContiguous(beats);
-    expect(beats.some((beat) => beat.id === 'roadmap')).toBe(false);
-    const totalSec = beats[beats.length - 1].endSec;
-    expect(totalSec).toBeGreaterThanOrEqual(68);
-    expect(totalSec).toBeLessThanOrEqual(72);
-    expect(totalSec).toBe(PRODUCT_DURATION_SEC);
-  });
-
+describe('dropping the optional beat', () => {
   it('keeps HiringCut within 88-92s with no black gap when the on-camera slot is off', () => {
     const beats = buildHiringCutBeats({ includeOnCamera: false });
     assertContiguous(beats);

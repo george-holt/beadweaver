@@ -1,6 +1,7 @@
 /**
  * Every on-screen string for the promo video, keyed by beat.
- * Seeded verbatim from the epic's beat sheet (bw-vzhd description).
+ * Seeded verbatim from the epic's beat sheet (bw-vzhd description, rev 2 of
+ * 2026-10-21).
  *
  * The time-lapse counter subtitle ("N beads. One afternoon. (Sped up.)") is
  * computed by the Counter overlay (bw-vzhd.5) from events.json, not static
@@ -17,23 +18,22 @@ export const copy = {
     chaos: { text: '8 agents. 8 windows. 1 of you.' },
     buriedQuestion: { text: 'This one has been waiting for 14 minutes.' },
     notACoder: { text: "You're not a coder anymore. You're a dev lead for bots." },
-    title: { text: 'BeadWeaver. A cockpit for agent teams, inside VS Code.' },
+    title: { text: 'Beadweaver. A cockpit for agent teams, inside VS Code.' },
     graphReveal: { text: 'Your backlog, as a graph.' },
-    dispatch: { text: 'Dispatch a bead. A Claude session claims it, builds it, tests it, merges it.' },
-    noLanes: { text: 'No lanes. Sessions live on the graph.' },
+    dispatch: { text: 'Dispatch a bead. A Claude session claims it, builds it, tests it.' },
+    comesForward: { text: 'No windows to watch. It comes forward when it needs you.' },
     lowerThird: { text: 'Demo project. Agent work simulated. Sped up.' },
-    needsHelp: { text: 'Look up only when an agent asks.' },
-    collide: { text: 'Agents will collide. Design for it.' },
-    conflict: { text: 'Conflict? A session spins up to resolve it.' },
-    dogfood: { text: 'BeadWeaver is built with BeadWeaver.' },
+    oneClick: { text: 'Tested. Costed. One click lands it.' },
+    policy: { text: "Agents can't push main or rewrite history. Policy, enforced." },
+    conflict: { text: 'Agents will collide. A session resolves it.' },
+    dogfood: { text: 'Beadweaver is built with Beadweaver.' },
   },
   endingA: {
     runsInVsCode: { text: 'Runs in VS Code. Built on Claude Code and beads.' },
-    roadmap: { text: 'Gas City backend on the roadmap.', optional: true },
-    cta: { text: 'Try BeadWeaver.' },
+    cta: { text: 'Try Beadweaver.' },
     // Placeholders until the URL is known (bw-vzhd description).
-    link: 'TODO: Try BeadWeaver URL',
-    qrTarget: 'TODO: Try BeadWeaver QR target URL',
+    link: 'TODO: Try Beadweaver URL',
+    qrTarget: 'TODO: Try Beadweaver QR target URL',
   },
   endingB: {
     everyFeature: { text: 'Every feature started as a conviction.' },
@@ -51,7 +51,7 @@ export const copy = {
   },
 } satisfies {
   core: Record<string, CopyLine>;
-  endingA: { runsInVsCode: CopyLine; roadmap: CopyLine; cta: CopyLine; link: string; qrTarget: string };
+  endingA: { runsInVsCode: CopyLine; cta: CopyLine; link: string; qrTarget: string };
   endingB: {
     everyFeature: CopyLine;
     montage: CopyLine[];

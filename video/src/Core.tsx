@@ -10,9 +10,10 @@ import { TitleCard } from './components/TitleCard';
 import { TimelapseEvent } from './lib/events';
 import { SpeedRange } from './lib/timelapse';
 
-const SLATE_COLORS = ['#1d4ed8', '#047857', '#b45309', '#be123c', '#6d28d9', '#0e7490'];
+// One colour per shot, Shots 1-8 (7 and 8 added by beat sheet rev 2).
+const SLATE_COLORS = ['#1d4ed8', '#047857', '#b45309', '#be123c', '#6d28d9', '#0e7490', '#4d7c0f', '#a21caf'];
 
-const colorForLabel = (label: string): string => {
+export const slateColor = (label: string): string => {
   const shotNumber = Number(label.replace('Shot ', ''));
   return SLATE_COLORS[(shotNumber - 1) % SLATE_COLORS.length];
 };
@@ -20,7 +21,7 @@ const colorForLabel = (label: string): string => {
 const Slate: React.FC<{ label: string }> = ({ label }) => (
   <AbsoluteFill
     style={{
-      backgroundColor: colorForLabel(label),
+      backgroundColor: slateColor(label),
       alignItems: 'center',
       justifyContent: 'center',
     }}
@@ -33,7 +34,7 @@ const Slate: React.FC<{ label: string }> = ({ label }) => (
 // counter against each real events.json. Until then the timelapse beat shows
 // a resting state over the placeholder slate.
 const PLACEHOLDER_TIMELAPSE_EVENTS: TimelapseEvent[] = [];
-const PLACEHOLDER_TIMELAPSE_SPEED_RANGES: SpeedRange[] = [{ fromSec: 0, toSec: 10, rate: 1 }];
+const PLACEHOLDER_TIMELAPSE_SPEED_RANGES: SpeedRange[] = [{ fromSec: 0, toSec: 8, rate: 1 }];
 
 /** Maps one beat to the components that render it. */
 export const renderBeat = (beat: Beat): React.ReactNode => {

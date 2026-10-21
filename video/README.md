@@ -1,11 +1,11 @@
 # Promo video
 
-A short promo video for BeadWeaver, built with [Remotion](https://www.remotion.dev/) in this
+A short promo video for Beadweaver, built with [Remotion](https://www.remotion.dev/) in this
 directory. It is its own package (own `video/package.json`); the root extension build,
 `tsconfig.json` and CI do not touch it.
 
 Two 30fps compositions share one ~58s "Core" sequence (`src/Core.tsx`) and differ only in their
-ending: `ProductCut` (~68s, for the product) and `HiringCut` (~89s, for hiring). The beat-by-beat
+ending: `ProductCut` (~65s, for the product) and `HiringCut` (~89s, for hiring). The beat-by-beat
 timing and every line of on-screen text are read-only facts for this file; they live in
 `src/timeline.ts` and `src/copy.ts` (see "Beat timings and copy" below) and are driven by the
 epic's beat sheet (`bw-vzhd`'s description).
@@ -35,12 +35,12 @@ read that one failure as a broken setup.
 ## Adding a shot
 
 Each shot is a folder under `docs/demos/promo/<shot>/` at the repo root (sibling to `video/`, not
-inside it), named `shot1` through `shot6` to match the beat sheet's six shots. It is gitignored
+inside it), named `shot1` through `shot8` to match the beat sheet's eight shots. It is gitignored
 (`docs/demos/promo/**/recording.mp4` and the whole render output directory, `out/` under
 `video/` — you won't see it until the first render creates it — are in `.gitignore`), so
 dropping files in never touches git.
 
-Shots 2-5 come from the capture rig (scripted scenarios at the repo root, outside `video/`) and
+Shots 2-5, 7 and 8 come from the capture rig (scripted scenarios at the repo root, outside `video/`) and
 each carry three files:
 
 | File | Written by | Shape |
@@ -152,10 +152,10 @@ A shot's `speedRanges` (`src/shots/schema.ts`'s `ShotConfig.speedRanges`, same s
 `rate` source-seconds elapse per output second over `[fromSec, toSec)` of the recording. Omit
 `speedRanges` (or pass `[]`) to play a shot at 1x. `src/lib/timelapse.ts`'s `pickTimelapseSpeed(durationSec, slotSec)`
 picks the constant rate that fits a recording of `durationSec` into an output slot of `slotSec`
-seconds (`Math.ceil(durationSec / slotSec)`): for the Shot 3 time-lapse's 10s slot
-(`src/timeline.ts`'s `{ id: 'timelapse', startSec: 30, endSec: 40 }`), a shot running to
-`events.json`'s last `t` of e.g. 3170s needs `pickTimelapseSpeed(3170, 10) === 317`, i.e.
-`speedRanges: [{ fromSec: 0, toSec: 3170, rate: 317 }]`.
+seconds (`Math.ceil(durationSec / slotSec)`): for the Shot 3 time-lapse's 8s slot
+(`src/timeline.ts`'s `{ id: 'timelapse', startSec: 32, endSec: 40 }`), a shot running to
+`events.json`'s last `t` of e.g. 3170s needs `pickTimelapseSpeed(3170, 8) === 397`, i.e.
+`speedRanges: [{ fromSec: 0, toSec: 3170, rate: 397 }]`.
 
 `src/shots/shot-sample.ts` is a worked example at a smaller scale: a 60s synthetic recording sped
 up 10x into a 6s output (`speedRanges: [{ fromSec: 0, toSec: 60, rate: 10 }]`).

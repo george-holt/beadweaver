@@ -57,9 +57,9 @@ export interface ContactBeat extends BeatBase {
 export type Beat = CaptionBeat | TitleBeat | ConvictionBeat | TimelapseBeat | ContactBeat;
 
 /**
- * The 12 beats of the shared Core sequence (0:00-0:58), in order. The 8
- * footage/caption beats and the 4 standalone cards together fill Core
- * contiguously; Shot 1 and Shot 2 each hold two beats.
+ * The 12 beats of the shared Core sequence (0:00-0:58), in order (beat sheet
+ * rev 2). The 10 footage beats (Shots 1-8) and the 2 standalone cards
+ * together fill Core contiguously; Shot 1 and Shot 2 each hold two beats.
  */
 export const CORE_BEATS: Beat[] = [
   { id: 'chaos', kind: 'caption', shotLabel: 'Shot 1', startSec: 0, endSec: 6, line: copy.core.chaos },
@@ -68,19 +68,18 @@ export const CORE_BEATS: Beat[] = [
   { id: 'title', kind: 'title', startSec: 13, endSec: 16, line: copy.core.title },
   { id: 'graphReveal', kind: 'caption', shotLabel: 'Shot 2', startSec: 16, endSec: 22, line: copy.core.graphReveal },
   { id: 'dispatch', kind: 'caption', shotLabel: 'Shot 2', startSec: 22, endSec: 28, line: copy.core.dispatch },
-  { id: 'noLanes', kind: 'conviction', startSec: 28, endSec: 30, line: copy.core.noLanes },
-  { id: 'timelapse', kind: 'timelapse', shotLabel: 'Shot 3', startSec: 30, endSec: 40, lowerThird: copy.core.lowerThird },
-  { id: 'needsHelp', kind: 'caption', shotLabel: 'Shot 4', startSec: 40, endSec: 44, line: copy.core.needsHelp },
-  { id: 'collide', kind: 'conviction', startSec: 44, endSec: 46, line: copy.core.collide },
-  { id: 'conflict', kind: 'caption', shotLabel: 'Shot 5', startSec: 46, endSec: 52, line: copy.core.conflict },
+  { id: 'comesForward', kind: 'caption', shotLabel: 'Shot 4', startSec: 28, endSec: 32, line: copy.core.comesForward },
+  { id: 'timelapse', kind: 'timelapse', shotLabel: 'Shot 3', startSec: 32, endSec: 40, lowerThird: copy.core.lowerThird },
+  { id: 'oneClick', kind: 'caption', shotLabel: 'Shot 7', startSec: 40, endSec: 44, line: copy.core.oneClick },
+  { id: 'policy', kind: 'caption', shotLabel: 'Shot 8', startSec: 44, endSec: 48, line: copy.core.policy },
+  { id: 'conflict', kind: 'caption', shotLabel: 'Shot 5', startSec: 48, endSec: 52, line: copy.core.conflict },
   { id: 'dogfood', kind: 'caption', shotLabel: 'Shot 6', startSec: 52, endSec: 58, line: copy.core.dogfood },
 ];
 
-/** Ending A (ProductCut), 0:58-1:08. `roadmap` is the optional Gas City beat. */
+/** Ending A (ProductCut), 0:58-1:05. Rev 2 dropped the optional Gas City roadmap beat. */
 const PRODUCT_ENDING_BEATS: Beat[] = [
   { id: 'runsInVsCode', kind: 'conviction', startSec: 58, endSec: 62, line: copy.endingA.runsInVsCode },
-  { id: 'roadmap', kind: 'conviction', startSec: 62, endSec: 65, line: copy.endingA.roadmap, optional: true },
-  { id: 'cta', kind: 'contact', startSec: 65, endSec: 68, name: copy.endingA.cta, url: copy.endingA.link },
+  { id: 'cta', kind: 'contact', startSec: 62, endSec: 65, name: copy.endingA.cta, url: copy.endingA.link },
 ];
 
 // (1:13 - 1:01) / 5 montage lines = 2.4s (72 frames) each at 30fps. Spelled
@@ -120,14 +119,7 @@ function dropOptional(beats: Beat[], optionalId: string): Beat[] {
   return [...beats.slice(0, index - 1), padded, ...beats.slice(index + 1)];
 }
 
-export interface ProductCutFlags {
-  includeGasCityRoadmap?: boolean;
-}
-
-export const buildProductCutBeats = ({ includeGasCityRoadmap = true }: ProductCutFlags = {}): Beat[] => {
-  const beats = [...CORE_BEATS, ...PRODUCT_ENDING_BEATS];
-  return includeGasCityRoadmap ? beats : dropOptional(beats, 'roadmap');
-};
+export const buildProductCutBeats = (): Beat[] => [...CORE_BEATS, ...PRODUCT_ENDING_BEATS];
 
 export interface HiringCutFlags {
   includeOnCamera?: boolean;

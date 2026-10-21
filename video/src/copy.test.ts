@@ -5,34 +5,59 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { copy, type CopyLine } from './copy';
 
 describe('shared core copy', () => {
-  it('matches the epic beat sheet verbatim', () => {
+  it('matches the epic beat sheet (rev 2) verbatim', () => {
+    expect(Object.keys(copy.core)).toEqual([
+      'chaos',
+      'buriedQuestion',
+      'notACoder',
+      'title',
+      'graphReveal',
+      'dispatch',
+      'comesForward',
+      'lowerThird',
+      'oneClick',
+      'policy',
+      'conflict',
+      'dogfood',
+    ]);
     expect(copy.core.chaos.text).toBe('8 agents. 8 windows. 1 of you.');
     expect(copy.core.buriedQuestion.text).toBe('This one has been waiting for 14 minutes.');
     expect(copy.core.notACoder.text).toBe("You're not a coder anymore. You're a dev lead for bots.");
-    expect(copy.core.title.text).toBe('BeadWeaver. A cockpit for agent teams, inside VS Code.');
+    expect(copy.core.title.text).toBe('Beadweaver. A cockpit for agent teams, inside VS Code.');
     expect(copy.core.graphReveal.text).toBe('Your backlog, as a graph.');
-    expect(copy.core.dispatch.text).toBe(
-      'Dispatch a bead. A Claude session claims it, builds it, tests it, merges it.'
-    );
-    expect(copy.core.noLanes.text).toBe('No lanes. Sessions live on the graph.');
+    expect(copy.core.dispatch.text).toBe('Dispatch a bead. A Claude session claims it, builds it, tests it.');
+    expect(copy.core.comesForward.text).toBe('No windows to watch. It comes forward when it needs you.');
     expect(copy.core.lowerThird.text).toBe('Demo project. Agent work simulated. Sped up.');
-    expect(copy.core.needsHelp.text).toBe('Look up only when an agent asks.');
-    expect(copy.core.collide.text).toBe('Agents will collide. Design for it.');
-    expect(copy.core.conflict.text).toBe('Conflict? A session spins up to resolve it.');
-    expect(copy.core.dogfood.text).toBe('BeadWeaver is built with BeadWeaver.');
+    expect(copy.core.oneClick.text).toBe('Tested. Costed. One click lands it.');
+    expect(copy.core.policy.text).toBe("Agents can't push main or rewrite history. Policy, enforced.");
+    expect(copy.core.conflict.text).toBe('Agents will collide. A session resolves it.');
+    expect(copy.core.dogfood.text).toBe('Beadweaver is built with Beadweaver.');
   });
 });
 
 describe('Ending A (ProductCut) copy', () => {
-  it('matches the epic beat sheet verbatim', () => {
+  it('matches the epic beat sheet (rev 2) verbatim, with no roadmap beat', () => {
+    expect(Object.keys(copy.endingA)).toEqual(['runsInVsCode', 'cta', 'link', 'qrTarget']);
     expect(copy.endingA.runsInVsCode.text).toBe('Runs in VS Code. Built on Claude Code and beads.');
-    expect(copy.endingA.roadmap.text).toBe('Gas City backend on the roadmap.');
-    expect(copy.endingA.cta.text).toBe('Try BeadWeaver.');
+    expect(copy.endingA.cta.text).toBe('Try Beadweaver.');
   });
 
   it('leaves the link and QR target as placeholders', () => {
-    expect(copy.endingA.link).toBe('TODO: Try BeadWeaver URL');
-    expect(copy.endingA.qrTarget).toBe('TODO: Try BeadWeaver QR target URL');
+    expect(copy.endingA.link).toBe('TODO: Try Beadweaver URL');
+    expect(copy.endingA.qrTarget).toBe('TODO: Try Beadweaver QR target URL');
+  });
+});
+
+describe('rev 2 wording', () => {
+  it("spells the name 'Beadweaver' and never says an agent merges", () => {
+    const strings: string[] = [];
+    const walk = (node: unknown) => {
+      if (typeof node === 'string') strings.push(node);
+      else if (node && typeof node === 'object') Object.values(node).forEach(walk);
+    };
+    walk(copy);
+    expect(strings.filter((text) => text.includes('BeadWeaver'))).toEqual([]);
+    expect(strings.filter((text) => text.includes('merges it'))).toEqual([]);
   });
 });
 
@@ -70,14 +95,12 @@ function collectLines(node: unknown, out: CopyLine[] = []): CopyLine[] {
 }
 
 describe('optional beats', () => {
-  it('flags exactly the Gas City roadmap and on-camera lines as optional, all others not', () => {
+  it('flags exactly the on-camera line as optional, all others not', () => {
     const lines = collectLines(copy);
     const optional = lines.filter((line) => line.optional === true);
     const optionalTexts = optional.map((line) => line.text).sort();
 
-    expect(optionalTexts).toEqual(
-      ['Gas City backend on the roadmap.', 'I design tools for the age of agent teams.'].sort()
-    );
+    expect(optionalTexts).toEqual(['I design tools for the age of agent teams.']);
 
     const nonOptional = lines.filter((line) => !optionalTexts.includes(line.text));
     nonOptional.forEach((line) => {

@@ -12,7 +12,7 @@ const outDir = join(root, 'out');
 
 const EXPECTED_FPS = 30;
 const EXPECTED_CODEC = 'h264';
-const PRODUCT_DURATION_RANGE = [68, 72];
+const PRODUCT_DURATION_RANGE = [64, 68]; // 65s since beat sheet rev 2 dropped the roadmap beat
 const HIRING_DURATION_RANGE = [88, 92];
 
 const MP4_TARGETS = [

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Renders a silent, looping GIF of the time-lapse section (Shot 3, the
-// 'timelapse' beat in src/timeline.ts, output seconds 30-40 of Core).
+// 'timelapse' beat in src/timeline.ts, output seconds 32-40 of Core).
 //
-// The window below (output seconds 31-38, 7s) sits a full second inside
-// each edge of that 10s slot so it starts and ends past the LowerThird's
+// The window below (output seconds 33-39, 6s) sits a full second inside
+// each edge of that 8s slot so it starts and ends past the LowerThird's
 // 0.5s fade in/out (src/lib/cardAnimation.ts FADE_FRAMES=15 @ 30fps),
 // keeping the loop point clean. Remotion's own --codec=gif already runs an
 // ffmpeg palette pass internally and produced a 77 KB file on the
@@ -16,9 +16,9 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const FPS = 30;
-const SLOT_START_SEC = 30; // timeline.ts: { id: 'timelapse', startSec: 30, endSec: 40 }
+const SLOT_START_SEC = 32; // timeline.ts: { id: 'timelapse', startSec: 32, endSec: 40 }
 const WINDOW_START_SEC = SLOT_START_SEC + 1;
-const WINDOW_DURATION_SEC = 7;
+const WINDOW_DURATION_SEC = 6;
 
 const startFrame = (WINDOW_START_SEC) * FPS;
 const endFrame = startFrame + WINDOW_DURATION_SEC * FPS;

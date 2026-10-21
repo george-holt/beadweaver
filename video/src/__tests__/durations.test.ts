@@ -10,9 +10,9 @@ describe('Core duration', () => {
 });
 
 describe('ProductCut and HiringCut include Core', () => {
-  it('ProductCut duration is at least Core (68s, 2040 frames)', () => {
+  it('ProductCut duration is at least Core (65s, 1950 frames)', () => {
     expect(PRODUCT_DURATION_FRAMES).toBeGreaterThan(CORE_DURATION_FRAMES);
-    expect(PRODUCT_DURATION_FRAMES).toBe(2040);
+    expect(PRODUCT_DURATION_FRAMES).toBe(1950);
   });
 
   it('HiringCut duration is at least Core (89s, 2670 frames)', () => {

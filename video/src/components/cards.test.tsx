@@ -35,9 +35,9 @@ describe('fadeOpacity', () => {
 describe('text rendered from props', () => {
   it('TitleCard renders its text prop', () => {
     const html = renderToStaticMarkup(
-      <TitleCardLayout text="BeadWeaver. A cockpit for agent teams." opacity={1} />,
+      <TitleCardLayout text="Beadweaver. A cockpit for agent teams." opacity={1} />,
     );
-    expect(html).toContain('BeadWeaver. A cockpit for agent teams.');
+    expect(html).toContain('Beadweaver. A cockpit for agent teams.');
   });
 
   it('ConvictionCard renders its text prop', () => {
@@ -62,10 +62,10 @@ describe('text rendered from props', () => {
 
   it('ContactCard renders name, line and url from props', () => {
     const html = renderToStaticMarkup(
-      <ContactCardTextBlock name="George Holt" line="Try BeadWeaver." url="george-holt.com" />,
+      <ContactCardTextBlock name="George Holt" line="Try Beadweaver." url="george-holt.com" />,
     );
     expect(html).toContain('George Holt');
-    expect(html).toContain('Try BeadWeaver.');
+    expect(html).toContain('Try Beadweaver.');
     expect(html).toContain('george-holt.com');
   });
 });
