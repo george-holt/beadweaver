@@ -27,10 +27,12 @@ function git(cwd, ...args) {
   return execFileSync('git', ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost', ...args], { cwd, encoding: 'utf8' });
 }
 
+/** A no-op when the workspace already has /bw-dispatch committed (bw-jbdn's createDemoWorkspace seeds it into the baseline). */
 function commitDispatchCommand(demo) {
   fs.mkdirSync(path.join(demo, '.claude', 'commands'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, '.claude', 'commands', 'bw-dispatch.md'), path.join(demo, '.claude', 'commands', 'bw-dispatch.md'));
   git(demo, 'add', '.claude/commands/bw-dispatch.md');
+  if (git(demo, 'diff', '--cached', '--name-only').trim() === '') return;
   git(demo, 'commit', '-q', '-m', '/bw-dispatch for the merge-cleanup check');
 }
 
@@ -111,7 +113,11 @@ async function main() {
   console.log('Merge-cleanup check passed: worktree removed, no dispatch-cleanup-pending, no restart.');
 }
 
-main().catch((err) => {
-  console.error('Merge-cleanup check failed:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('Merge-cleanup check failed:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { commitDispatchCommand };

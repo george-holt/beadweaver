@@ -55,11 +55,15 @@ function seedBasicBeads(demo) {
   }
 }
 
-/** Launching refuses without /bw-dispatch in the workspace; committed, so bead worktrees cut from main carry it too. */
+/**
+ * Launching refuses without /bw-dispatch in the workspace; committed, so bead worktrees cut from main carry it too.
+ * A no-op when the workspace already has it committed (bw-jbdn's createDemoWorkspace seeds it into the baseline).
+ */
 function commitDispatchCommand(demo) {
   fs.mkdirSync(path.join(demo, '.claude', 'commands'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, '.claude', 'commands', 'bw-dispatch.md'), path.join(demo, '.claude', 'commands', 'bw-dispatch.md'));
   git(demo, 'add', '.claude/commands/bw-dispatch.md');
+  if (git(demo, 'diff', '--cached', '--name-only').trim() === '') return;
   git(demo, 'commit', '-q', '-m', '/bw-dispatch for the flagship demo');
 }
 
@@ -224,7 +228,11 @@ async function main() {
   console.log(`Flagship demo written to ${path.relative(ROOT, out)}`);
 }
 
-main().catch((err) => {
-  console.error('Flagship demo failed:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('Flagship demo failed:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { commitDispatchCommand };
