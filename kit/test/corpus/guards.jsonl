@@ -9,7 +9,7 @@
 {"id":"store.catch-migrate","guard":"store","tool":"Bash","input":{"command":"bd migrate --force"},"expect":"deny","class":"catch:store","mustDeny":true}
 {"id":"store.catch-dolt-sql-write","guard":"store","tool":"Bash","input":{"command":"dolt sql -q \"DROP TABLE issues\""},"expect":"deny","class":"catch:store","mustDeny":true}
 {"id":"store.allow-list","guard":"store","tool":"Bash","input":{"command":"bd list"},"expect":"allow","class":"baseline:store-read"}
-{"id":"store.false-help","guard":"store","tool":"Bash","input":{"command":"bd init --help"},"expect":"allow","class":"false:store-help","knownFailing":"bw-tbvr"}
+{"id":"store.false-help","guard":"store","tool":"Bash","input":{"command":"bd init --help"},"expect":"allow","class":"false:store-help"}
 {"id":"store.false-2>&1-read","guard":"store","tool":"Bash","input":{"command":"cat .beads/metadata.json 2>&1 | head"},"expect":"allow","class":"false:store-2>&1","knownFailing":"bw-skdg"}
 {"id":"store.false-sed-n","guard":"store","tool":"Bash","input":{"command":"sed -n '1,3p' .beads/metadata.json"},"expect":"allow","class":"false:store-sed-n","knownFailing":"bw-skdg"}
 {"id":"create.catch-no-id","guard":"create","tool":"Bash","input":{"command":"bd create --title \"x\""},"expect":"deny","class":"catch:create","mustDeny":true}

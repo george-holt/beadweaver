@@ -248,7 +248,10 @@ function parseArgs(toks, knownCommands) {
   return { positionals, flags };
 }
 
+/* bw-tbvr: `bd <verb> --help`/`-h` prints help and changes nothing. Only a bare token counts --
+ * a quoted "--help" is an argument, the same rule as bead-id.js parseCreate (bw-bbmc). */
 function classifyBd(toks) {
+  if (toks.some((t) => t === '--help' || t === '-h')) return null;
   const { positionals: p, flags } = parseArgs(toks, BD_COMMANDS);
   const [a, b, c] = p;
   if (a === 'config' && (b === 'set' || b === 'unset') && /^dolt\./i.test(c || '')) {
