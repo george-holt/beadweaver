@@ -1,0 +1,52 @@
+[
+  {
+    "fixture": "today-scenario",
+    "edges": 16,
+    "crossings": 5,
+    "sharedSegments": 0,
+    "minClearance": 12,
+    "bends": 19,
+    "length": 4319.52,
+    "jumps": 0
+  },
+  {
+    "fixture": "cross-epic-fanout",
+    "edges": 12,
+    "crossings": 14,
+    "sharedSegments": 0,
+    "minClearance": 12,
+    "bends": 43,
+    "length": 13163.28,
+    "jumps": 7
+  },
+  {
+    "fixture": "deep-chain",
+    "edges": 23,
+    "crossings": 0,
+    "sharedSegments": 0,
+    "minClearance": 12,
+    "bends": 32,
+    "length": 7684.75,
+    "jumps": 0
+  },
+  {
+    "fixture": "fan-in-10",
+    "edges": 12,
+    "crossings": 0,
+    "sharedSegments": 0,
+    "minClearance": 41,
+    "bends": 36,
+    "length": 11292.98,
+    "jumps": 0
+  },
+  {
+    "fixture": "narrow-gutter",
+    "edges": 8,
+    "crossings": 0,
+    "sharedSegments": 0,
+    "minClearance": 12.45,
+    "bends": 8,
+    "length": 395.86,
+    "jumps": 0
+  }
+]

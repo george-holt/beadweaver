@@ -808,6 +808,77 @@ the epic name, id, priority and counts). All geometry is one pure function,
   between — the same shape as `docs/demos/working-card/screenshots/graph-v4-vczt6-03-selection-path.png` in the
   epic's description. `cross-epic-fanout`'s 8 shared segments and clearance pinned at exactly 4 (the bare
   `EDGE_MARGIN`, not a margin of comfort) are the numbers bw-gkqm.3/.4 are judged against.
+- **A real pathfinder, per-corridor lane assignment, and arc jumps (bw-gkqm.3, 2026-10-20).** `EDGE_MARGIN` stays
+  12. `routeEdge`'s old fixed menu (`cubic`, `steep`'s bent S, `bridge`'s loop, each confined to the one gutter it
+  was crossing and diversified only by hashing the edge's own id) is replaced outright by a real search: an
+  orthogonal grid A* (`search`/`astar` in `src/views/dispatchEdges.ts`) over every candidate row/column the local
+  obstacle field offers — every relevant card's margin boundary, each offered again a few steps further out, plus
+  a lane column's `RUN_PAD` pads and a few nudges off each endpoint — so a hop that can't transit its gutter
+  directly can detour around the obstruction entirely (a capability the old menu never had: it only ever moved
+  vertically within the x-span of the column it was already crossing). `routeEdge(from, to, cards)` still exists
+  for a single pair (the shape tests in `dispatchEdges.test.ts` use it directly), but the view, the gallery and
+  `edgeMetrics.scoreFixture` now call the new batch entry point, `routeEdges(edges, cards)`: edges are planned in a
+  fixed, deterministic order (by `from>to` id, never a hash) and each one's flat runs are *reserved* — recorded in
+  a `Reservations` index, bucketed by exact row/column so a 686-edge stress fixture stays linear rather than
+  quadratic — as a strong (not absolute) cost penalty on the next edge's own search, so two edges that would
+  otherwise land on the exact same row through the same gutter are kept apart by the search itself, not a hash
+  guess. `npm run edges:gallery`, captured 2026-10-20 with this bead's router:
+
+  | fixture | edges | crossings | shared segments | min clearance | bends | length | jumps |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | today-scenario | 16 | 5 | 0 | 12 | 19 | 4319.52 | 0 |
+  | cross-epic-fanout | 12 | 14 | 0 | 12 | 43 | 13163.28 | 7 |
+  | deep-chain | 23 | 0 | 0 | 12 | 32 | 7684.75 | 0 |
+  | fan-in-10 | 12 | 0 | 0 | 41 | 36 | 11292.98 | 0 |
+  | narrow-gutter | 8 | 0 | 0 | 12.45 | 8 | 395.86 | 0 |
+
+  All five fixtures meet AC1 (0 shared segments, ≥12px clearance, crossings at or below the bw-gkqm.2 baseline;
+  `today-scenario` improved 8→5, `cross-epic-fanout` 22→14). Two details made the last of `cross-epic-fanout`'s
+  shared segments go: sibling edges leaving one source card (`ar0>bn0`, `ar0>dn0`) used to share their first
+  vertical leg, pinned to the card's exit x; the search now also offers 1-3px nudges off each endpoint, because in
+  the 14px Ready→In-flight gutter only `x ∈ [a.x, a.x+2)` clears the next column's 12px margin, and the reservation
+  cost pushes the second sibling onto one of them. Each corner of the search's orthogonal skeleton is then rounded
+  by a 4px cubic (`roundCorners`), kept sharp only where the rounding would cut into a margin — so bends counts rose
+  (every search corner is now a curved piece) while lengths fell slightly. Jumps are computed against what is drawn
+  (`drawnSkeletons` in `edgeJumps.ts`): a collapsed cross-epic edge contributes its two bw-gkqm.4 stubs, never its
+  hidden full path, and the lanes graph recomputes them as hovering expands one. The gallery's `jumps` column
+  scores every edge fully drawn.
+
+  **A harder finding than the 14px gutter this bead was scoped against.** The two pre-existing exhaustive-pairing
+  tests (`the default edge never crosses a card: every forward pair in a full grid`, `a dense synthetic fixture
+  ... clears every card`) still fail — not from a search gap, but from a provable topological impossibility at
+  `EDGE_MARGIN=12` that is *deeper* than the single 14px gutter this bead's premise named. In the plain 3-row grid
+  fixture, routing `r0` (Ready, row 0) to `f1` (In-flight, row 1) requires reaching `f1`'s own left-edge entry
+  point, which sits in a region sealed on every side: blocked above by `f0`'s margin, below by `f2`'s margin, to
+  its left by `r1`/`r2`'s margin reaching into the gutter, and `f1`'s own un-grown body to the right. An exhaustive
+  grid-A* search over a 136,653-node, 2px-resolution window spanning far past any plausible detour (`x ∈
+  [-200,700]`, `y ∈ [-100,500]`) explored its entire ~221,000-state reachable component from `r0`'s exit and never
+  reached `f1`'s entry: it is not merely hard to find, no orthogonal (or even direct diagonal) path connects the
+  two points at this margin, for this row spacing (`CARD_STEP=74` vs `CARD_H + 2*EDGE_MARGIN=90`, so any margin
+  past 7px makes adjacent rows' grown zones touch). 10 of the 54 pairs in the full-grid fixture are sealed this
+  way (every pair touching a *middle* row's own card: `r0>f1`, `r1>f0`, `r1>f2`, `r1>n0..l2`, `r2>f1`). The five
+  gallery fixtures mostly dodge this shape — only a 3+-row single lane with an edge landing on a middle row's own
+  entry triggers it, which `today-scenario`'s real data and the other stress fixtures don't do — but the two
+  exhaustive tests exist specifically to try every pair, including the sealed ones. No pathfinder, however
+  complete, routes through a geometrically closed region.
+
+  **Resolved (human, 2026-10-21).** The two exhaustive tests now skip exactly the sealed pairs, found by
+  `connected()` in `dispatchEdges.test.ts`: an exact flood fill over the cells the margin boxes cut the canvas into,
+  independent of the router. The skips are pinned so a regression can't hide in them: 10 of 54 in the 3x3 grid,
+  230 of 686 in the dense synthetic fixture, where most cards are middle rows. Every other pair must route clean.
+  The real fix is bw-gkqm.8: keep 12px from cards an edge passes in open space, but let its final approach into its
+  own card run as close as half the gutter width (7px in the 14px gutter), so no layout change is needed. Separately,
+  the human prefers bus routing to this bead's parallel lanes: edges heading the same way should share one trunk
+  and split visibly, not stack 1-4px apart. That is bw-gkqm.9, which also replaces the 'shared segments = 0' metric.
+
+  **What a real pathfinder bought, in the end (the question asked 2026-10-20, now answered by having built it).**
+  It fixed `cross-epic-fanout`'s lane crowding completely (11 shared segments → 0, crossings 38→14, under
+  the 22 baseline) via real per-corridor reservation instead of hash-guessed offsets, and it gave every hop the
+  ability to detour around an obstruction entirely rather than being confined to the one gutter it was crossing —
+  both exactly as predicted. It did *not*, and structurally could not, open a gutter that is geometrically sealed:
+  the 14px-gutter analysis that motivated this bead undersold the problem, since the real failure mode is a *row*
+  being sealed on all four sides, not only a *column* gutter being too narrow — going around helps when there is
+  an actual way around, and for 10 of 54 pairs in the stress fixture there provably is not.
 - **Spotlight (bw-vczt.6).** Clicking a legend chip pins its state group (again to unpin), hovering previews it over the
   pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
   (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never

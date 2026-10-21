@@ -7,6 +7,7 @@ import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { CARD_H, CARD_W, LANE_COLUMN_X, LaneInput, PlacedLane, PlacedTile, buildLanesView, laneInputs, layoutLanes } from '../../../views/dispatchGraphModel';
 import { EDGE_MARGIN, Route, Seg, fromStub, routeEdge, toStub } from '../../../views/dispatchEdges';
+import { scoreFixture } from '../../../views/edgeMetrics';
 import { buildEdgeFixtures } from '../../fixtures/edges/fixtures';
 import { LIVE_SESSIONS, NOW } from '../dispatch/model/fixture';
 
@@ -54,10 +55,77 @@ function checkAll(cards: ReadonlyMap<string, PlacedTile>, edges: { from: string;
   return edges.flatMap((e) => violations(routeEdge(e.from, e.to, cards), cards, e.from, e.to));
 }
 
+/**
+ * Whether any orthogonal path joins `from`'s exit to `to`'s entry clear of every card's margin box
+ * (the edge's own two cards: their bare box) -- an oracle independent of the router (bw-gkqm.3).
+ * Every box edge is a grid line, so each cell between consecutive lines is wholly inside some box or
+ * wholly free, and a flood fill over free cells is exact. At EDGE_MARGIN=12 a middle-row card's
+ * attachment point can be walled in on all four sides; no router can reach it, so the exhaustive
+ * tests below skip exactly those pairs (and pin which ones).
+ */
+function connected(cards: ReadonlyMap<string, PlacedTile>, from: string, to: string): boolean {
+  const boxes = [...cards].map(([id, c]) => {
+    const m = id === from || id === to ? 0 : EDGE_MARGIN;
+    return { x0: c.x - m, x1: c.x + CARD_W + m, y0: c.y - m, y1: c.y + CARD_H + m };
+  });
+  const f = cards.get(from)!;
+  const t = cards.get(to)!;
+  const a = { x: f.x + CARD_W, y: f.y + CARD_H / 2 };
+  const b = { x: t.x, y: t.y + CARD_H / 2 };
+  const lines = (vals: number[]): number[] => {
+    const s = [...new Set(vals)].sort((p, q) => p - q);
+    return [s[0] - 1, ...s, s[s.length - 1] + 1];
+  };
+  const xs = lines([...boxes.flatMap((r) => [r.x0, r.x1]), a.x, b.x]);
+  const ys = lines([...boxes.flatMap((r) => [r.y0, r.y1]), a.y, b.y]);
+  const free = (i: number, j: number): boolean => {
+    const cx = (xs[i] + xs[i + 1]) / 2;
+    const cy = (ys[j] + ys[j + 1]) / 2;
+    return !boxes.some((r) => cx > r.x0 && cx < r.x1 && cy > r.y0 && cy < r.y1);
+  };
+  const ai = xs.indexOf(a.x);
+  const aj = ys.indexOf(a.y);
+  const bi = xs.indexOf(b.x) - 1;
+  const bj = ys.indexOf(b.y);
+  const key = (i: number, j: number): number => i * ys.length + j;
+  const goals = new Set([key(bi, bj - 1), key(bi, bj)].filter((k) => free(Math.floor(k / ys.length), k % ys.length)));
+  const queue: Array<[number, number]> = [[ai, aj - 1], [ai, aj]].filter(([i, j]) => free(i, j)) as Array<[number, number]>;
+  const seen = new Set(queue.map(([i, j]) => key(i, j)));
+  while (queue.length > 0) {
+    const [i, j] = queue.pop()!;
+    if (goals.has(key(i, j))) {
+      return true;
+    }
+    for (const [ni, nj] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) {
+      if (ni >= 0 && nj >= 0 && ni < xs.length - 1 && nj < ys.length - 1 && !seen.has(key(ni, nj)) && free(ni, nj)) {
+        seen.add(key(ni, nj));
+        queue.push([ni, nj]);
+      }
+    }
+  }
+  return false;
+}
+
 /** The flat run across a skipped column (the only straight piece spanning a card plus both pads). */
 const runs = (r: Route): Seg[] => r.segments.filter((s) => s.flat && s.p3.x - s.p0.x === CARD_W + 12);
 
 const ids = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}${i}`);
+
+suite('connected: the sealed-pair oracle the exhaustive tests skip by (bw-gkqm.3)', () => {
+  const grid = (): Map<string, PlacedTile> => layoutLanes([{ id: 'a', columns: [ids('r', 3), ids('f', 3), ids('n', 3), ids('l', 3)], plan: [] }]).cards;
+
+  test('r0>f1 in a 3-row grid is sealed: f1\'s entry is walled in by f0, f2 and r1\'s margins', () => {
+    assert.strictEqual(connected(grid(), 'r0', 'f1'), false);
+  });
+
+  test('r1>f1 (same row, straight across the gutter) is connected', () => {
+    assert.strictEqual(connected(grid(), 'r1', 'f1'), true);
+  });
+
+  test('r0>n0 (skipping a column over the top of the grid) is connected', () => {
+    assert.strictEqual(connected(grid(), 'r0', 'n0'), true);
+  });
+});
 
 suite('routeEdge: rev-4 §2 Edges', () => {
   const grid = (): Map<string, PlacedTile> => layoutLanes([{ id: 'a', columns: [ids('r', 3), ids('f', 3), ids('n', 3), ids('l', 3)], plan: [] }]).cards;
@@ -92,7 +160,7 @@ suite('routeEdge: rev-4 §2 Edges', () => {
     assert.strictEqual(flat[0].p0.y, flat[0].p3.y);
   });
 
-  test('the free y keeps the current y when clear, else the nearest card top-4 or bottom+4', () => {
+  test('the free y keeps the current y when clear, else clears the blocking card by the margin (bw-gkqm.3: one of several lanes above or below it, not only the nearest)', () => {
     const cards = new Map<string, PlacedTile>([
       ['a', { x: LANE_COLUMN_X[0], y: 100 }],
       ['b', { x: LANE_COLUMN_X[2], y: 100 }],
@@ -100,7 +168,7 @@ suite('routeEdge: rev-4 §2 Edges', () => {
     assert.strictEqual(runs(routeEdge('a', 'b', cards))[0].p0.y, 133);
     cards.set('between', { x: LANE_COLUMN_X[1], y: 100 });
     const y = runs(routeEdge('a', 'b', cards))[0].p0.y;
-    assert.ok(y === 96 || y === 170, `got ${y}`);
+    assert.ok(y <= 100 - EDGE_MARGIN || y >= 100 + CARD_H + EDGE_MARGIN, `got ${y}`);
   });
 
   test('the default edge never crosses a card: every forward pair in a full grid', () => {
@@ -108,7 +176,10 @@ suite('routeEdge: rev-4 §2 Edges', () => {
     const all = [...cards.keys()];
     const edges = all.flatMap((f) => all.filter((t) => cards.get(t)!.x > cards.get(f)!.x).map((t) => ({ from: f, to: t })));
     assert.ok(edges.length > 40, `edges ${edges.length}`);
-    assert.deepStrictEqual(checkAll(cards, edges), []);
+    // bw-gkqm.3: exactly the pairs touching a middle row's own attachment point are sealed at EDGE_MARGIN=12.
+    const sealed = edges.filter((e) => !connected(cards, e.from, e.to)).map((e) => `${e.from}>${e.to}`);
+    assert.deepStrictEqual(sealed, ['r0>f1', 'r1>f0', 'r1>f2', 'r1>n0', 'r1>n1', 'r1>n2', 'r1>l0', 'r1>l1', 'r1>l2', 'r2>f1']);
+    assert.deepStrictEqual(checkAll(cards, edges.filter((e) => connected(cards, e.from, e.to))), []);
   });
 
   test('the converted scenario fixture: every routed edge clears every card', () => {
@@ -139,7 +210,10 @@ suite('routeEdge: rev-4 §2 Edges', () => {
         });
     });
     assert.ok(edges.length > 200, `edges ${edges.length}`);
-    assert.deepStrictEqual(checkAll(cards, edges), []);
+    // bw-gkqm.3: skip only pairs the oracle proves sealed, and pin how many, so a regression can't hide in the skip.
+    const open = edges.filter((e) => connected(cards, e.from, e.to));
+    assert.strictEqual(edges.length - open.length, 230, 'sealed pairs');
+    assert.deepStrictEqual(checkAll(cards, open), []);
   });
 
   test('edgeCrossesCard: a backward edge whose two cards share a column clears both (bw-gkqm.1)', () => {
@@ -215,4 +289,25 @@ suite("crossEpicStubs: at rest, a cross-epic edge's stubs never reach another la
     }
     assert.ok(crossChecked > 0, 'premise: at least one cross-epic edge exists across the gallery fixtures');
   });
+});
+
+/** Crossings recorded for each gallery fixture before this bead (bw-gkqm.2, docs/design/dispatch-views.md "Edge quality baseline"): the floor AC2 checks against. */
+const CROSSINGS_BASELINE: Record<string, number> = {
+  'today-scenario': 8,
+  'cross-epic-fanout': 22,
+  'deep-chain': 0,
+  'fan-in-10': 0,
+  'narrow-gutter': 0,
+};
+
+suite('edgeQuality: gallery fixtures score clean at the raised margin (bw-gkqm.3)', () => {
+  for (const fixture of buildEdgeFixtures()) {
+    test(`${fixture.name}: no shared segments, >=12px clearance, no more crossings than the baseline`, () => {
+      const score = scoreFixture(fixture.name, fixture.cards, fixture.edges);
+      assert.strictEqual(score.sharedSegments, 0, `${fixture.name}: ${score.sharedSegments} shared segments`);
+      assert.ok(score.minClearance >= EDGE_MARGIN, `${fixture.name}: minClearance ${score.minClearance} < ${EDGE_MARGIN}`);
+      const baseline = CROSSINGS_BASELINE[fixture.name];
+      assert.ok(score.crossings <= baseline, `${fixture.name}: ${score.crossings} crossings > baseline ${baseline}`);
+    });
+  }
 });

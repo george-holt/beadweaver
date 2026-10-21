@@ -1,5 +1,6 @@
 import { CARD_H, CARD_W, PlacedTile } from './dispatchGraphModel';
-import { Route, Seg, routeEdge } from './dispatchEdges';
+import { Route, Seg, routeEdges } from './dispatchEdges';
+import { computeJumps } from './edgeJumps';
 
 export interface Pt {
   x: number;
@@ -189,6 +190,12 @@ export function fixtureBends(edges: readonly RoutedEdge[]): number {
   return edges.reduce((sum, e) => sum + routeBends(e.route), 0);
 }
 
+/** How many arc jumps the fixture's edges draw (bw-gkqm.3): every crossing that got a jump, after the near-corner ones are suppressed and close-together ones are merged. */
+export function fixtureJumps(edges: readonly RoutedEdge[]): number {
+  const routes = new Map(edges.map((e) => [`${e.from}>${e.to}`, e.route]));
+  return computeJumps(routes).length;
+}
+
 export interface FixtureScore {
   fixture: string;
   edges: number;
@@ -197,6 +204,7 @@ export interface FixtureScore {
   minClearance: number;
   bends: number;
   length: number;
+  jumps: number;
 }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -207,10 +215,12 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
  * whose endpoint is missing from `cards` is skipped (same as the view, which only draws edges it can place).
  */
 export function scoreFixture(name: string, cards: ReadonlyMap<string, PlacedTile>, edgeList: readonly { from: string; to: string }[]): FixtureScore {
+  const routes = routeEdges(edgeList, cards);
   const routed: RoutedEdge[] = edgeList
     .filter((e) => cards.has(e.from) && cards.has(e.to))
-    .map((e) => ({ from: e.from, to: e.to, route: routeEdge(e.from, e.to, cards) }));
+    .map((e) => ({ from: e.from, to: e.to, route: routes.get(`${e.from}>${e.to}`)! }));
   const clearance = fixtureMinClearance(routed, cards);
+  const jumps = fixtureJumps(routed);
   return {
     fixture: name,
     edges: routed.length,
@@ -219,5 +229,6 @@ export function scoreFixture(name: string, cards: ReadonlyMap<string, PlacedTile
     minClearance: Number.isFinite(clearance) ? round2(clearance) : -1,
     bends: fixtureBends(routed),
     length: round2(fixtureLength(routed)),
+    jumps,
   };
 }

@@ -17,7 +17,8 @@ const path = require('path');
 const sharp = require('sharp');
 
 const { CARD_H, CARD_W } = require('../../out/views/dispatchGraphModel');
-const { routeEdge } = require('../../out/views/dispatchEdges');
+const { routeEdges } = require('../../out/views/dispatchEdges');
+const { computeJumps, pathWithJumps } = require('../../out/views/edgeJumps');
 const { scoreFixture } = require('../../out/views/edgeMetrics');
 const { buildEdgeFixtures } = require('../../out/test/fixtures/edges/fixtures');
 
@@ -39,12 +40,14 @@ function renderSvg(fixture) {
   const rects = [...fixture.cards].map(
     ([id, c]) => `<rect x="${c.x}" y="${c.y}" width="${CARD_W}" height="${CARD_H}" rx="4" fill="#1e1e1e" stroke="#3c3c3c"><title>${id}</title></rect>`,
   );
-  const paths = fixture.edges
-    .filter((e) => fixture.cards.has(e.from) && fixture.cards.has(e.to))
-    .map((e) => {
-      const route = routeEdge(e.from, e.to, fixture.cards);
-      return `<path d="${route.d}" fill="none" stroke="#4fc1ff" stroke-width="1.5"/>`;
-    });
+  const edges = fixture.edges.filter((e) => fixture.cards.has(e.from) && fixture.cards.has(e.to));
+  const routes = routeEdges(edges, fixture.cards);
+  const jumps = computeJumps(routes);
+  const paths = edges.map((e) => {
+    const key = `${e.from}>${e.to}`;
+    const d = pathWithJumps(key, routes.get(key), jumps);
+    return `<path d="${d}" fill="none" stroke="#4fc1ff" stroke-width="1.5"/>`;
+  });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#0f0f0f"/>${rects.join('')}${paths.join('')}</svg>`;
 }
 

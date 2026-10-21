@@ -15,6 +15,7 @@ import {
   routesShareSegment,
   scoreFixture,
 } from '../../../views/edgeMetrics';
+import { computeJumps } from '../../../views/edgeJumps';
 
 const flat = (p0: Seg['p0'], p3: Seg['p3']): Seg => ({ p0, p1: p0, p2: p3, p3, flat: true });
 const cubic = (p0: Seg['p0'], p1: Seg['p1'], p2: Seg['p2'], p3: Seg['p3']): Seg => ({ p0, p1, p2, p3, flat: false });
@@ -36,6 +37,18 @@ suite('edgeMetrics: crossings, shared segments, clearance, bends, length (bw-gkq
   test('routeBends counts only the non-flat segments', () => {
     const r = route(flat({ x: 0, y: 0 }, { x: 10, y: 0 }), cubic({ x: 10, y: 0 }, { x: 20, y: 0 }, { x: 30, y: 10 }, { x: 40, y: 10 }), flat({ x: 40, y: 10 }, { x: 50, y: 10 }));
     assert.strictEqual(routeBends(r), 1);
+  });
+
+  test('a jump is a bump on a run, not a bend: the same run scores identical bends and length whether or not a crossing edge gives it a jump (bw-gkqm.3)', () => {
+    const h = route(flat({ x: 0, y: 50 }, { x: 100, y: 50 }));
+    const withCrossing = new Map<string, Route>([
+      ['h', h],
+      ['v', route(flat({ x: 50, y: 0 }, { x: 50, y: 100 }))],
+    ]);
+    const jumps = computeJumps(withCrossing);
+    assert.ok(jumps.length > 0, 'premise: this fixture does get a jump');
+    assert.strictEqual(routeBends(h), 0);
+    assert.strictEqual(routeLength(h), 100);
   });
 
   suite('minClearance', () => {

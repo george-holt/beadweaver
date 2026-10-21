@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { contextProps } from '../../src/views/beadContext';
 import type { Camera, GraphDirection, LaneCard, LanesView } from '../../src/views/dispatchGraphModel';
 import type { BeadColumn, EpicRow, GraphScope } from '../../src/views/dispatchPanelModel';
-import { fromStub, routeEdge, toStub } from '../../src/views/dispatchEdges';
+import { fromStub, routeEdges, toStub } from '../../src/views/dispatchEdges';
+import { JUMP_R, computeJumps, drawnSkeletons, pathWithJumps } from '../../src/views/edgeJumps';
 import { type Spotlight, type Target, bandLit, edgeLit, laneLit, lit } from '../../src/views/dispatchSpotlight';
 import { type PeekEvent, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../src/views/dispatchPeek';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingEntry, type PendingMap } from '../../src/views/pendingSling';
@@ -315,16 +316,16 @@ function Canvas({
 
   const layout = layoutLanes(laneInputs(lanes, showDone));
   // Routing samples every hop against every card, so it runs when the graph or the layout changes, not on each pan/zoom frame.
-  const routes = useMemo(() => {
-    const m = new Map<string, ReturnType<typeof routeEdge>>();
-    for (const e of lanes.edges) {
-      if (layout.cards.has(e.from) && layout.cards.has(e.to)) {
-        m.set(`${e.from}>${e.to}`, routeEdge(e.from, e.to, layout.cards));
-      }
-    }
-    return m;
+  // Routed together, not per edge (bw-gkqm.3): a joint lane assignment needs every sibling edge's own line to steer clear of.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const routes = useMemo(() => routeEdges(lanes.edges, layout.cards), [lanes, showDone]);
+  // Arc jumps (bw-gkqm.3): computed against what is drawn -- a collapsed cross-epic edge's stubs, never its hidden
+  // full path (bw-gkqm.4) -- so they follow hover as cross-epic edges expand and collapse.
+  const jumps = useMemo(() => {
+    const byKey = new Map(lanes.edges.map((e) => [`${e.from}>${e.to}`, e]));
+    return computeJumps(drawnSkeletons(lanes.edges, routes, layout.cards, (k) => crossEdgeExpanded(byKey.get(k)!, byKey.get(k)!.from, byKey.get(k)!.to, hovered)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lanes, showDone]);
+  }, [routes, hovered]);
   const cards = new Map<string, LaneCard>();
   const targets = new Map<string, Target>();
   for (const l of lanes.lanes) {
@@ -664,6 +665,7 @@ function Canvas({
                       if (!from || !to || (!showDone && (cards.get(e.from)?.done || cards.get(e.to)?.done)) || (e.onPath || e.onDownstream) !== onTop) {
                         return [];
                       }
+                      const key = `${e.from}>${e.to}`;
                       const dim = !edgeLit(spotlight, targets.get(e.from)!, targets.get(e.to)!) ? ' dim' : '';
                       // At rest, a cross-epic edge is a labelled stub at each end; hovering either end, or the edge
                       // being on the selection path (already true here when onTop), draws its full path instead.
@@ -681,11 +683,13 @@ function Canvas({
                           </text>,
                         ];
                       }
-                      const route = routes.get(`${e.from}>${e.to}`)!;
+                      const route = routes.get(key)!;
                       const cls = `edge${e.cross ? ' cross' : ''}${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${showCritical && e.onCriticalPath ? ' critical' : ''}${dim}`;
+                      // Jumps are omitted once the zoom would draw them under 3 screen px (bw-gkqm.3 AC4).
+                      const d = cam.scale * JUMP_R >= 3 ? pathWithJumps(key, route, jumps) : route.d;
                       return [
-                        <path key={`${e.from}>${e.to}`} class={cls} d={route.d} />,
-                        <circle key={`${e.from}>${e.to}.dot`} class={`dot${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${dim}`} cx={route.end.x} cy={route.end.y} r={3} />,
+                        <path key={key} class={cls} d={d} />,
+                        <circle key={`${key}.dot`} class={`dot${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${dim}`} cx={route.end.x} cy={route.end.y} r={3} />,
                       ];
                     }),
                   )}
