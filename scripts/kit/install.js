@@ -8,7 +8,7 @@
  * Copies kit/ into <repo>/.claude/kit/, kit/commands/* into <repo>/.claude/commands/ and kit/agents/*
  * into <repo>/.claude/agents/; merges the hook entries of kit/settings.fragment.json into
  * <repo>/.claude/settings.json (existing entries are kept, none is duplicated); ignores the runtime state
- * directory in <repo>/.gitignore; writes .claude/kit/VERSION (the kit source's git commit). --check writes
+ * directory in <repo>/.gitignore; writes .claude/kit/VERSION (the last git commit that touched the kit source). --check writes
  * nothing, names every drifted path and exits 1. Only <repo> is ever written; it does not commit there.
  */
 const fs = require('node:fs');
@@ -33,9 +33,11 @@ function listFiles(root, sub = '') {
   return out.sort();
 }
 
-// The kit's git commit, or 'unknown' when the kit is not inside a git checkout.
+// The last commit that touched the kit dir, or 'unknown' when the kit is not inside a git checkout.
+// Not HEAD (bw-tktz): committing the install itself moves HEAD, so a HEAD stamp drifts on every commit
+// after the install although no kit file changed; this one changes exactly when kit/ does.
 function kitVersion(kitDir) {
-  const r = spawnSync('git', ['-C', kitDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  const r = spawnSync('git', ['-C', kitDir, 'log', '-1', '--format=%H', '--', '.'], { encoding: 'utf8' });
   return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : 'unknown';
 }
 

@@ -158,6 +158,59 @@ test('VERSION holds the kit source commit when the kit is in a git repo', () => 
   assert.strictEqual(fs.readFileSync(path.join(repo, '.claude/kit/VERSION'), 'utf8').trim(), sha);
 });
 
+// A repo holding its own kit under kit/, installed into itself, as this repo is.
+function makeSelfHostedRepo() {
+  const repo = makeRepo();
+  const kit = makeKit();
+  fs.cpSync(kit, path.join(repo, 'kit'), { recursive: true });
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...a], { cwd: repo, encoding: 'utf8' });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'kit');
+  return { repo, kit: path.join(repo, 'kit'), git };
+}
+
+test('bw-tktz AC1: --check passes after the install is committed and after commits outside kit/; a kit/ commit drifts the file and VERSION', () => {
+  const { repo, kit, git } = makeSelfHostedRepo();
+  assert.strictEqual(run(kit, repo).status, 0);
+  git('add', '-A');
+  git('commit', '-qm', 'install kit');
+  const afterInstall = run(kit, repo, '--check');
+  assert.strictEqual(afterInstall.status, 0, afterInstall.stdout + afterInstall.stderr);
+
+  write(repo, 'README.md', 'unrelated\n');
+  git('add', '-A');
+  git('commit', '-qm', 'unrelated');
+  const unrelated = run(kit, repo, '--check');
+  assert.strictEqual(unrelated.status, 0, unrelated.stdout + unrelated.stderr);
+
+  write(kit, 'hooks/a.js', 'a changed\n');
+  git('add', '-A');
+  git('commit', '-qm', 'change kit');
+  const changed = run(kit, repo, '--check');
+  assert.strictEqual(changed.status, 1, changed.stdout + changed.stderr);
+  assert.match(changed.stdout, /drift: \.claude[\\/]kit[\\/]hooks[\\/]a\.js/);
+  assert.match(changed.stdout, /drift: \.claude[\\/]kit[\\/]VERSION/);
+});
+
+test('bw-tktz AC2: VERSION is the last commit that touched kit/, not HEAD', () => {
+  const { repo, kit, git } = makeSelfHostedRepo();
+  const kitCommit = git('log', '-1', '--format=%H', '--', 'kit').stdout.trim();
+  write(repo, 'README.md', 'unrelated\n');
+  git('add', '-A');
+  git('commit', '-qm', 'unrelated');
+  assert.notStrictEqual(git('rev-parse', 'HEAD').stdout.trim(), kitCommit);
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.claude/kit/VERSION'), 'utf8').trim(), kitCommit);
+});
+
+test('VERSION is unknown when the kit is not in a git repo', () => {
+  const kit = makeKit();
+  const repo = makeRepo();
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.claude/kit/VERSION'), 'utf8').trim(), 'unknown');
+});
+
 const configOf = (repo) => JSON.parse(fs.readFileSync(path.join(repo, '.claude/kit/config.json'), 'utf8'));
 
 test('bw-tvqe.4: a fresh repo gets docs/decisions.md from the template and the decisions keys plus an empty components list', () => {
