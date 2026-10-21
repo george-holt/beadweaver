@@ -116,6 +116,14 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
     assert.deepStrictEqual(await dispatch(), ['dispatch-failed']);
   });
 
+  test('relabel adds and removes dispatch-* labels in one bd update, and its echo confirms it (bw-yyag)', async () => {
+    const bead = await backend.create({ title: 'relabel', priority: 2, issueType: 'task' });
+    await backend.addLabel(bead.id, 'dispatch-submitted');
+    await backend.addLabel(bead.id, 'keep');
+    await backend.relabel(bead.id, 'dispatch-failed', ['dispatch-submitted']);
+    assert.deepStrictEqual(((await backend.show(bead.id)).labels ?? []).slice().sort(), ['dispatch-failed', 'keep']);
+  });
+
   test('an over-cap sling leaves the bead dispatch-queued with a wait reason and the sling record, against real bd (bw-hjrn.3)', async () => {
     // A single word: `shell: true` on Windows does not re-quote a multi-word execFileSync argument for cmd.exe,
     // so "It works." would arrive at bd as two arguments and be rejected as an unknown second issue id.

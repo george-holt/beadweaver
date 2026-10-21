@@ -607,18 +607,15 @@ suite('verifyFinishedSession', () => {
       async show() {
         return JSON.parse(JSON.stringify(issue));
       },
-      async addLabel(_id, l) {
-        issue.labels = [...(issue.labels ?? []), l];
-      },
-      async removeLabel(_id, l) {
-        issue.labels = (issue.labels ?? []).filter((x) => x !== l);
+      async relabel(_id, add, remove) {
+        issue.labels = [...(issue.labels ?? []).filter((x) => x !== add && !remove.includes(x)), add];
       },
       async setMetadata(_id, k, v) {
         issue.metadata = { ...issue.metadata, [k]: v };
       },
     };
   }
-  const ws = { changedFiles: async () => [], addedLines: async () => [], run: async () => ({ exitCode: 0, output: '' }) };
+  const ws ={ changedFiles: async () => [], addedLines: async () => [], run: async () => ({ exitCode: 0, output: '' }) };
 
   test('a dispatch-running bead is verified and its label set', async () => {
     const issue = bead(['dispatch-running'], { outcome: 'blocked', summary: 'stuck' });
@@ -634,27 +631,22 @@ suite('verifyFinishedSession', () => {
     assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
   });
 
-  test('bw-vczt.2: dispatch-verifying is added before dispatch-running is removed, then swapped for the result label; never zero dispatch-* labels, exactly one after each swap settles', async () => {
+  test('bw-vczt.2: dispatch-verifying replaces dispatch-running, then the result label replaces it, each in one write: exactly one dispatch-* label after every write (bw-yyag)', async () => {
     const issue = bead(['dispatch-running'], { outcome: 'blocked', summary: 'stuck' });
     const backend = backendOf(issue);
     const steps: string[] = [];
     const dispatchLabelCount = () => (issue.labels ?? []).filter((x) => x.startsWith('dispatch-')).length;
     const recording: VerifyBackend = {
       ...backend,
-      async addLabel(id, l) {
-        await backend.addLabel(id, l);
-        steps.push(`+${l}`);
-      },
-      async removeLabel(id, l) {
-        assert.ok(dispatchLabelCount() >= 2, `removed ${l} while carrying fewer than 2 dispatch-* labels: ${issue.labels}`);
-        await backend.removeLabel(id, l);
-        steps.push(`-${l}`);
-        assert.strictEqual(dispatchLabelCount(), 1, `after -${l}: ${issue.labels}`);
+      async relabel(id, add, remove) {
+        await backend.relabel(id, add, remove);
+        steps.push(`${add} for ${remove.join(',')}`);
+        assert.strictEqual(dispatchLabelCount(), 1, `after relabel to ${add}: ${issue.labels}`);
       },
     };
     const r = await verifyFinishedSession('bw-x', recording, () => ws, ['npm test']);
     assert.strictEqual(r?.label, 'dispatch-failed');
-    assert.deepStrictEqual(steps, ['+dispatch-verifying', '-dispatch-running', '+dispatch-failed', '-dispatch-verifying']);
+    assert.deepStrictEqual(steps, ['dispatch-verifying for dispatch-running', 'dispatch-failed for dispatch-verifying']);
     assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
   });
 
@@ -664,18 +656,14 @@ suite('verifyFinishedSession', () => {
     const backend = backendOf(issue);
     const recording: VerifyBackend = {
       ...backend,
-      async addLabel(id, l) {
-        await backend.addLabel(id, l);
-        steps.push(`+${l}`);
-      },
-      async removeLabel(id, l) {
-        await backend.removeLabel(id, l);
-        steps.push(`-${l}`);
+      async relabel(id, add, remove) {
+        await backend.relabel(id, add, remove);
+        steps.push(`${add} for ${remove.join(',')}`);
       },
     };
     const r = await verifyFinishedSession('bw-x', recording, () => passingWs, ['npm test']);
     assert.strictEqual(r?.label, 'dispatch-needs-merge');
-    assert.deepStrictEqual(steps, ['+dispatch-verifying', '-dispatch-retrying', '+dispatch-needs-merge', '-dispatch-verifying']);
+    assert.deepStrictEqual(steps, ['dispatch-verifying for dispatch-retrying', 'dispatch-needs-merge for dispatch-verifying']);
   });
 
   for (const label of ['dispatch-human', 'dispatch-needs-merge', 'dispatch-failed', 'dispatch-needs-input']) {
@@ -701,18 +689,14 @@ suite('verifyFinishedSession', () => {
       const backend = backendOf(issue);
       const recording: VerifyBackend = {
         ...backend,
-        async addLabel(id, l) {
-          await backend.addLabel(id, l);
-          steps.push(`+${l}`);
-        },
-        async removeLabel(id, l) {
-          await backend.removeLabel(id, l);
-          steps.push(`-${l}`);
+        async relabel(id, add, remove) {
+          await backend.relabel(id, add, remove);
+          steps.push(`${add} for ${remove.join(',')}`);
         },
       };
       const r = await verifyFinishedSession('bw-x', recording, () => passingWs, ['npm test']);
       assert.strictEqual(r?.label, 'dispatch-needs-merge');
-      assert.deepStrictEqual(steps, ['+dispatch-verifying', '-dispatch-submitted', '+dispatch-needs-merge', '-dispatch-verifying']);
+      assert.deepStrictEqual(steps, ['dispatch-verifying for dispatch-submitted', 'dispatch-needs-merge for dispatch-verifying']);
       assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
     });
 

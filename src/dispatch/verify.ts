@@ -20,7 +20,7 @@ import {
 } from './conventions';
 import { boundReason, type EventSink } from './events';
 
-export type VerifyBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
+export type VerifyBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata'>;
 
 export interface ChangedFile {
   path: string;
@@ -701,16 +701,12 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
 
   const record = JSON.stringify({ ...result, at: new Date().toISOString() });
   await backend.setMetadata(id, META_VERIFY, record);
-  // Add before removing: the bead is never outside a held state. The labels are read again here, not
-  // taken from the snapshot above: the checks take minutes, and an overlapping verify or retry may have
-  // relabelled the bead meanwhile (a stale snapshot left dispatch-failed beside dispatch-retrying, bw-rdcs.17).
+  // One write that adds the result and removes every other dispatch-* label: never outside a held state, and
+  // never two labels on a read in between (bw-yyag). The labels are read again here, not taken from the
+  // snapshot above: the checks take minutes, and an overlapping verify or retry may have relabelled the bead
+  // meanwhile (a stale snapshot left dispatch-failed beside dispatch-retrying, bw-rdcs.17).
   const labels = (await backend.show(id)).labels ?? [];
-  if (!labels.includes(result.label)) {
-    await backend.addLabel(id, result.label);
-  }
-  for (const l of labels.filter((x) => isDispatchLabel(x) && x !== result.label)) {
-    await backend.removeLabel(id, l);
-  }
+  await backend.relabel(id, result.label, labels.filter((x) => isDispatchLabel(x) && x !== result.label));
 
   const back = await backend.show(id);
   const dispatch = (back.labels ?? []).filter(isDispatchLabel);

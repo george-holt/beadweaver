@@ -222,6 +222,19 @@ export class BdBackend implements IssueBackend {
     this.expect(result, 'label remove', (r) => r.status === 'removed' && r.label === label);
   }
 
+  async relabel(id: string, add: string, remove: readonly string[]): Promise<void> {
+    const args = ['update', inert(INERT_ID, 'issue id', id), '--add-label', inert(INERT_WORD, 'label', add)];
+    const gone = remove.filter((l) => l !== add);
+    for (const l of gone) {
+      args.push('--remove-label', inert(INERT_WORD, 'label', l));
+    }
+    const result = await this.write([...args, '--json']);
+    this.expect(result, 'update --add-label/--remove-label', (r) => {
+      const labels = Array.isArray(r.labels) ? r.labels : [];
+      return labels.includes(add) && gone.every((l) => !labels.includes(l));
+    });
+  }
+
   /**
    * An inert value goes on the command line; anything else (a JSON record) goes in a temp file read
    * with `--metadata @file`, which merges into the issue's metadata and stores a string as a string.

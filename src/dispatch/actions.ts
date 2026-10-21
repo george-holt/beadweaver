@@ -64,7 +64,7 @@ export interface ActionsLauncher {
 /** Fresh reads: the read-back after a write must not come from a cached snapshot. */
 export type ActionsBackend = Pick<
   IssueBackend,
-  'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus' | 'defer' | 'close' | 'create'
+  'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus' | 'defer' | 'close' | 'create'
 >;
 
 /** What the human decided in Set aside…: `later` (optionally until a date: ISO `YYYY-MM-DD` or `+Nd`) or `never` wanted, with a reason. */
@@ -409,8 +409,7 @@ export class DispatchActions {
         throw new BackendError('bad-output', `${id}'s ${META_DX_RATING} did not read back after Merge, so it was not queued`);
       }
     }
-    await backend.addLabel(id, LABEL_MERGING);
-    await backend.removeLabel(id, LABEL_NEEDS_MERGE);
+    await backend.relabel(id, LABEL_MERGING, [LABEL_NEEDS_MERGE]);
     this.deps.refresh();
     const after = (await backend.show(id)).labels ?? [];
     if (!after.includes(LABEL_MERGING) || after.includes(LABEL_NEEDS_MERGE)) {
@@ -507,8 +506,7 @@ export class DispatchActions {
         `${id} has no ${META_REVIEW_APPROVAL} covering its [review] criteria when read back after Accept and defer, so it was not queued`,
       );
     }
-    await backend.addLabel(id, LABEL_MERGING);
-    await backend.removeLabel(id, LABEL_NEEDS_MERGE);
+    await backend.relabel(id, LABEL_MERGING, [LABEL_NEEDS_MERGE]);
     this.deps.refresh();
     const after = (await backend.show(id)).labels ?? [];
     if (!after.includes(LABEL_MERGING) || after.includes(LABEL_NEEDS_MERGE)) {
@@ -568,7 +566,7 @@ export class DispatchActions {
 
   /**
    * Hand back to system (bw-rdcs.9): a taken-over bead (`dispatch-human` plus its sling record) returns to the dispatcher.
-   * It becomes `dispatch-running` (add before remove, so it is never unlabelled) and `deps.verify` runs on its recorded
+   * It becomes `dispatch-running` (one relabel write, so it is never unlabelled nor double-labelled) and `deps.verify` runs on its recorded
    * worktree, which labels it ready to merge or failed and gives a failure its retry: the normal loop. Closes the gap
    * where a taken-over bead could never finish (verify and the merge gate only recognise a running bead).
    */
@@ -587,8 +585,7 @@ export class DispatchActions {
     if (typeof wt !== 'string' || wt.trim() === '') {
       return { handedBack: false, reason: 'no-worktree', message: `${id} records no git_worktree_path to verify in` };
     }
-    await backend.addLabel(id, LABEL_RUNNING);
-    await backend.removeLabel(id, LABEL_HUMAN);
+    await backend.relabel(id, LABEL_RUNNING, [LABEL_HUMAN]);
     await this.stamp(id, 'hand-back', prompted);
     this.deps.refresh();
     try {

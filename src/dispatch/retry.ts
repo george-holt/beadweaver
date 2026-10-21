@@ -5,7 +5,7 @@ import type { SessionMode } from './preferences';
 import { isDispatchLabel, LABEL_FAILED, LABEL_RETRYING, META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, noSessionMessage, META_VERIFY } from './conventions';
 import { verifyLogPathOf } from './verify';
 
-export type RetryBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata'>;
+export type RetryBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata'>;
 
 export interface RetryDeps {
   backend: RetryBackend;
@@ -86,13 +86,9 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
   const attempt = spent + 1;
   await deps.backend.setMetadata(id, META_RETRY_COUNT, String(attempt));
   await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
-  // Add before removing: the bead is never outside a held state.
-  await deps.backend.addLabel(id, LABEL_RETRYING);
-  await deps.backend.removeLabel(id, LABEL_FAILED);
-  // One dispatch-* label per bead: a stray second one is cleared with it (bw-rdcs.17).
-  for (const stray of (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_FAILED && l !== LABEL_RETRYING)) {
-    await deps.backend.removeLabel(id, stray);
-  }
+  // One write: never outside a held state, never two labels on a read (bw-yyag). A stray second dispatch-*
+  // label is cleared in the same write (bw-rdcs.17).
+  await deps.backend.relabel(id, LABEL_RETRYING, (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RETRYING));
   try {
     if (deps.sessionMode?.() === 'terminal' && deps.openTerminal) {
       // bw-zfkb.4: the interactive equivalent, flags asked for without a session id like a terminal launch.
@@ -101,8 +97,7 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
       deps.startProcess(id, `claude -p ${deps.permissionFlags(id, session)} --resume ${session} "${prompt}"`, cwd);
     }
   } catch (err) {
-    await deps.backend.addLabel(id, LABEL_FAILED);
-    await deps.backend.removeLabel(id, LABEL_RETRYING);
+    await deps.backend.relabel(id, LABEL_FAILED, [LABEL_RETRYING]);
     await deps.backend.setMetadata(id, META_RETRY_COUNT, String(spent));
     // A stamp the bead did not have before stays: it is overwritten by the next start and means nothing under dispatch-failed.
     const prior = meta[META_DISPATCH_STARTED_AT];

@@ -99,6 +99,10 @@ function memoryBackend(issues: Issue[], calls: string[] = []): QueueBackend & { 
       calls.push(`-${l} ${id}`);
       get(id).labels = (get(id).labels ?? []).filter((x) => x !== l);
     },
+    async relabel(id, add, remove) {
+      calls.push(`relabel +${add} -${remove.join(' -')} ${id}`);
+      get(id).labels = [...(get(id).labels ?? []).filter((x) => x !== add && !remove.includes(x)), add];
+    },
     async setMetadata(id, k, v) {
       calls.push(`meta ${k} ${id}`);
       get(id).metadata = { ...get(id).metadata, [k]: v };

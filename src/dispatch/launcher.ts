@@ -44,7 +44,7 @@ import type { SessionMode } from './preferences';
 import { inert, SESSION_ID } from './retry';
 import { verifyLogPathOf } from './verify';
 
-export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'unsetMetadata' | 'setStatus'>;
+export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'unsetMetadata' | 'setStatus'>;
 
 /** The terminal side. `open` may throw (`cwd` overrides the default directory); `focus` returns false when no live session terminal exists for the bead. */
 export interface SessionTerminals {
@@ -514,10 +514,9 @@ export class Launcher {
     };
     try {
       await meta(META_DISPATCH_STARTED_AT, new Date().toISOString());
-      // Add before remove: the bead is never briefly without a dispatch label.
-      await this.backend.addLabel(id, LABEL_RUNNING);
+      // One write: the bead is never briefly without a dispatch label, nor seen with two (bw-yyag).
+      await this.backend.relabel(id, LABEL_RUNNING, [LABEL_QUEUED]);
       done.label = true;
-      await this.backend.removeLabel(id, LABEL_QUEUED);
       await meta('git_branch', workspace.branch);
       await meta('git_worktree_path', workspace.path);
       await meta(META_DISPATCH_SESSION, sessionId);
@@ -563,10 +562,7 @@ export class Launcher {
       }
     };
     if (done.label) {
-      await step('label', () => this.backend.removeLabel(id, addedLabel));
-      if (restoreLabel) {
-        await step('label', () => this.backend.addLabel(id, restoreLabel));
-      }
+      await step('label', () => (restoreLabel ? this.backend.relabel(id, restoreLabel, [addedLabel]) : this.backend.removeLabel(id, addedLabel)));
     }
     if (done.status) {
       await step('status', () => this.backend.setStatus(id, 'open'));
@@ -697,10 +693,9 @@ export class Launcher {
       // The handed-off session, still idle at its prompt (bw-eptd.2): close it, so only the resumed process runs on its transcript (bw-eekp).
       await this.terminals.stop(id);
     }
-    // Add before removing: the bead is never briefly without a dispatch label.
+    // One write: the bead is never briefly without a dispatch label, nor seen with two (bw-yyag).
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString()); // before the label (bw-aakp)
-    await this.backend.addLabel(id, LABEL_RUNNING);
-    await this.backend.removeLabel(id, from);
+    await this.backend.relabel(id, LABEL_RUNNING, [from]);
     try {
       if (this.sessionMode() === 'terminal') {
         // bw-zfkb.4: the interactive equivalent, flags asked for without a session id like a terminal launch (it asks in its own terminal).
@@ -709,8 +704,7 @@ export class Launcher {
         this.terminals.startProcess(id, `claude -p ${this.permissionFlags(id, found.session)} --resume ${found.session} "${prompt}"`, found.cwd);
       }
     } catch (err) {
-      await this.backend.addLabel(id, from);
-      await this.backend.removeLabel(id, LABEL_RUNNING);
+      await this.backend.relabel(id, from, [LABEL_RUNNING]);
       await this.restoreStamp(id, issue);
       throw err;
     }
@@ -760,11 +754,8 @@ export class Launcher {
     if (!waiting && !focused) {
       return { tookOver: false, reason: 'no-terminal', message: `no session terminal is open for ${id}` };
     }
-    // Add before removing: a bead is never briefly without a dispatch label while a session lives.
-    await this.backend.addLabel(id, LABEL_HUMAN);
-    for (const label of labels) {
-      await this.backend.removeLabel(id, label);
-    }
+    // One write: a bead is never briefly without a dispatch label while a session lives, nor seen with two (bw-yyag).
+    await this.backend.relabel(id, LABEL_HUMAN, labels);
     // A manual-submit bead (bw-rdcs.19/.20) never carries a dispatch_session, so connect() can only ever
     // refuse here (bw-seub AC1): skip the attempt instead of calling it only to swallow the refusal.
     if (connectAfter && waiting && hasDispatchSessionMeta(issue)) {

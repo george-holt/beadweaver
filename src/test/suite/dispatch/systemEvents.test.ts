@@ -79,6 +79,7 @@ suite('system events: sling (bw-vayz.3)', () => {
       show: async (id) => JSON.parse(JSON.stringify(beads.find((b) => b.id === id))),
       addLabel: async (_id, l) => void (beads[0].labels = [...(beads[0].labels ?? []), l]),
       removeLabel: async (_id, l) => void (beads[0].labels = (beads[0].labels ?? []).filter((x) => x !== l)),
+      relabel: async (_id, add, remove) => void (beads[0].labels = [...(beads[0].labels ?? []).filter((x) => x !== add && !remove.includes(x)), add]),
       setMetadata: async (_id, k, v) => void (beads[0].metadata = { ...beads[0].metadata, [k]: v }),
       unsetMetadata: async () => undefined,
       setStatus: async (_id, s) => void (beads[0].status = s),
@@ -157,8 +158,7 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
   function backendOf(i: Issue): VerifyBackend {
     return {
       show: async () => JSON.parse(JSON.stringify(i)),
-      addLabel: async (_id, l) => void (i.labels = [...(i.labels ?? []), l]),
-      removeLabel: async (_id, l) => void (i.labels = (i.labels ?? []).filter((x) => x !== l)),
+      relabel: async (_id, add, remove) => void (i.labels = [...(i.labels ?? []).filter((x) => x !== add && !remove.includes(x)), add]),
       setMetadata: async (_id, k, v) => void (i.metadata = { ...i.metadata, [k]: v }),
     };
   }
@@ -316,6 +316,7 @@ suite('system events: merged (bw-vayz.3)', () => {
       show: async (id) => structuredClone(all.get(id) as Issue),
       addLabel: async () => undefined,
       removeLabel: async () => undefined,
+      relabel: async () => undefined,
       setMetadata: async (id, k, v) => void ((all.get(id) as Issue).metadata = { ...(all.get(id) as Issue).metadata, [k]: v }),
       close: async (id) => void ((all.get(id) as Issue).status = 'closed'),
     };
@@ -352,7 +353,7 @@ suite('system events: merged (bw-vayz.3)', () => {
   test('the merge queue stamps a failed state when a bead is stuck, and no merged event', async () => {
     const { recorded, events } = recorder();
     const i = issue('bw-a', { labels: ['dispatch-merging'], metadata: { outcome: 'done' } }); // no worktree recorded: stuck
-    const backend = { show: async () => structuredClone(i), addLabel: async () => undefined, removeLabel: async () => undefined, setMetadata: async () => undefined, close: async () => undefined };
+    const backend = { show: async () => structuredClone(i), addLabel: async () => undefined, removeLabel: async () => undefined, relabel: async () => undefined, setMetadata: async () => undefined, close: async () => undefined };
     const queue = new MergeQueue({ backend, git: {} as QueueGit, workspaceFor: () => undefined, commands: [], events });
     const out = await queue.process([i]);
     assert.deepStrictEqual(out.map((o) => o.kind), ['stuck']);
@@ -360,7 +361,7 @@ suite('system events: merged (bw-vayz.3)', () => {
     assert.deepStrictEqual(recorded, [['bw-a', { kind: 'state', to: 'failed', reason: 'bw-a records no git_worktree_path, so there is no checkout to verify' }]]);
   });
 
-  const backend = (): MergeBackend => ({ close: async () => undefined, removeLabel: async () => undefined, addLabel: async () => undefined, setMetadata: async () => undefined });
+  const backend = (): MergeBackend => ({ close: async () => undefined, removeLabel: async () => undefined, addLabel: async () => undefined, relabel: async () => undefined, setMetadata: async () => undefined });
   const git = (merged: Record<string, string>, onMain: string[] = []): MergeGit => ({ mergeCommit: async (b) => merged[b], isOnMain: async (c) => onMain.includes(c) });
   const held = (id: string, label: string, over: Partial<Issue> = {}) => issue(id, { labels: [label], ...over });
 

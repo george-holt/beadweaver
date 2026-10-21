@@ -31,6 +31,9 @@ function fakeBackend(calls: string[] = [], failClose?: string): MergeBackend {
     async addLabel(id, label) {
       calls.push(`+${label} ${id}`);
     },
+    async relabel(id, add, remove) {
+      calls.push(`relabel ${id} +${add} -${remove.join(' -')}`);
+    },
     async setMetadata(id, key, value) {
       calls.push(`meta ${id} ${key}=${value}`);
     },
@@ -124,7 +127,7 @@ suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
     assert.strictEqual(out.length, 1);
     assert.deepStrictEqual({ kind: out[0].kind, id: out[0].id, commit: (out[0] as { commit: string }).commit }, { kind: 'stuck', id: 'bw-q', commit: 'sq1' });
     assert.match((out[0] as { reason: string }).reason, /bd refused/);
-    assert.deepStrictEqual(calls, ['meta bw-q failure_reason=' + (out[0] as { reason: string }).reason, '+dispatch-failed bw-q', 'unlabel bw-q dispatch-merging']);
+    assert.deepStrictEqual(calls, ['meta bw-q failure_reason=' + (out[0] as { reason: string }).reason, 'relabel bw-q +dispatch-failed -dispatch-merging']);
     // a later pass over the same (now dispatch-failed, not dispatch-merging) bead does not retry the close
     const again = await watchMerges([{ ...bead, labels: ['dispatch-failed'] }], fakeBackend(calls, 'bw-q'), gitWith({}, ['sq1']));
     assert.deepStrictEqual(again, []);
@@ -175,6 +178,9 @@ suite('MergeWatch (wired pass)', () => {
         const b = beads.find((x) => x.id === id)!;
         b.labels = [...(b.labels ?? []), label];
       },
+      async relabel() {
+        /* not exercised here */
+      },
       async setMetadata(id, key, value) {
         const b = beads.find((x) => x.id === id)!;
         b.metadata = { ...b.metadata, [key]: value };
@@ -217,6 +223,9 @@ suite('MergeWatch: safety poll', () => {
         b.labels = (b.labels ?? []).filter((l) => l !== label);
       },
       async addLabel() {
+        /* not exercised here */
+      },
+      async relabel() {
         /* not exercised here */
       },
       async setMetadata() {

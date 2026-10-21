@@ -207,6 +207,7 @@ suite('notingWrites', () => {
     calls.length = 0;
     await wrapped.addLabel('a', 'l');
     await wrapped.removeLabel('a', 'l');
+    await wrapped.relabel('a', 'l', ['m']);
     await wrapped.setMetadata('a', 'k', 'v');
     await wrapped.unsetMetadata('a', 'k');
     await wrapped.setStatus('a', 'open');
@@ -214,7 +215,7 @@ suite('notingWrites', () => {
     await wrapped.close('a', 'r');
     assert.deepStrictEqual(
       calls,
-      ['addLabel', 'removeLabel', 'setMetadata', 'unsetMetadata', 'setStatus', 'appendNotes', 'close'].flatMap((m) => ['note', `backend.${m}`]),
+      ['addLabel', 'removeLabel', 'relabel', 'setMetadata', 'unsetMetadata', 'setStatus', 'appendNotes', 'close'].flatMap((m) => ['note', `backend.${m}`]),
     );
   });
 });

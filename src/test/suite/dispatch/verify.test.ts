@@ -37,13 +37,9 @@ function fakeBackend(issue: Issue, calls: string[] = []): VerifyBackend {
     async show() {
       return JSON.parse(JSON.stringify(issue));
     },
-    async addLabel(_id, label) {
-      calls.push(`add ${label}`);
-      issue.labels = [...(issue.labels ?? []), label];
-    },
-    async removeLabel(_id, label) {
-      calls.push(`remove ${label}`);
-      issue.labels = (issue.labels ?? []).filter((l) => l !== label);
+    async relabel(_id, add, remove) {
+      calls.push(`relabel +${add} -${remove.join(' -')}`);
+      issue.labels = [...(issue.labels ?? []).filter((l) => l !== add && !remove.includes(l)), add];
     },
     async setMetadata(_id, key, value) {
       calls.push(`meta ${key}`);
@@ -92,8 +88,8 @@ suite('verifyBead', () => {
     assert.deepStrictEqual(r.checks.map((c) => c.name), ['handoff', 'acceptance', 'rerun', 'test-integrity']);
     assert.ok(r.checks.every((c) => c.ok));
     assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
-    // add before remove: the bead is never momentarily outside a held state
-    assert.ok(calls.indexOf('add dispatch-needs-merge') < calls.indexOf('remove dispatch-running'));
+    // one write: the bead is never momentarily outside a held state, nor seen with two labels (bw-yyag)
+    assert.ok(calls.includes('relabel +dispatch-needs-merge -dispatch-running'), calls.join(', '));
     const stored = JSON.parse(issue.metadata?.verify as string);
     assert.strictEqual(stored.passed, true);
     assert.strictEqual(stored.label, 'dispatch-needs-merge');

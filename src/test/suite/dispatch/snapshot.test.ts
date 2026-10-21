@@ -290,6 +290,7 @@ suite('snapshotBackend', () => {
       create: never as unknown as (input: Parameters<IssueBackend['create']>[0]) => Promise<Issue>,
       addLabel: async (id: string) => void calls.push(`addLabel ${id}`),
       removeLabel: async () => {},
+      relabel: async () => {},
       setMetadata: async () => {},
       unsetMetadata: async () => {},
       setStatus: async () => {},

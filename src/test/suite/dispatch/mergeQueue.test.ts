@@ -293,6 +293,7 @@ suite('MergeQueue (in-memory repo)', () => {
     const backend: QueueBackend = {
       addLabel: (id, l) => inner.addLabel(id, l),
       removeLabel: (id, l) => inner.removeLabel(id, l),
+      relabel: (id, add, remove) => inner.relabel(id, add, remove),
       setMetadata: (id, k, v) => inner.setMetadata(id, k, v),
       show: async (id) => {
         events.push(`start ${id}`);
@@ -403,6 +404,7 @@ suite('MergeQueue (in-memory repo)', () => {
     const backend: QueueBackend = {
       addLabel: (id, l) => inner.addLabel(id, l),
       removeLabel: (id, l) => inner.removeLabel(id, l),
+      relabel: (id, add, remove) => inner.relabel(id, add, remove),
       setMetadata: (id, k, v) => inner.setMetadata(id, k, v),
       show: (id) => inner.show(id),
       close: async () => { throw new Error('cannot close blocked issue: bw-x is blocked by [bw-y] (use --force to override)'); },

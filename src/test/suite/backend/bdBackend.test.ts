@@ -353,6 +353,22 @@ suite('BdBackend', () => {
       assert.deepStrictEqual(r.calls[0].args, ['label', 'remove', 'bw-1', 'draft', '--json']);
     });
 
+    test('relabel is one bd update adding and removing together, confirmed from its echo (bw-yyag)', async () => {
+      const r = recorder(issueResult({ labels: ['dispatch-failed', 'p1'] }));
+      await new BdBackend(workspace(), r.run).relabel('bw-1', 'dispatch-failed', ['dispatch-submitted', 'dispatch-verifying']);
+      assert.strictEqual(r.calls.length, 1);
+      assert.deepStrictEqual(r.calls[0].args, [
+        'update', 'bw-1', '--add-label', 'dispatch-failed', '--remove-label', 'dispatch-submitted', '--remove-label', 'dispatch-verifying', '--json',
+      ]);
+    });
+
+    test('relabel whose echo still carries a removed label, or lacks the added one, is bad-output', async () => {
+      const stale = recorder(issueResult({ labels: ['dispatch-failed', 'dispatch-submitted'] }));
+      await assert.rejects(new BdBackend(workspace(), stale.run).relabel('bw-1', 'dispatch-failed', ['dispatch-submitted']), (e: BackendError) => e.kind === 'bad-output');
+      const missing = recorder(issueResult({ labels: [] }));
+      await assert.rejects(new BdBackend(workspace(), missing.run).relabel('bw-1', 'dispatch-failed', ['dispatch-submitted']), (e: BackendError) => e.kind === 'bad-output');
+    });
+
     test('a label write whose read-back status is wrong is bad-output', async () => {
       const r = recorder(labelResult('removed'));
       await assert.rejects(new BdBackend(workspace(), r.run).addLabel('bw-1', 'draft'), (e: BackendError) => e.kind === 'bad-output');

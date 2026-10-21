@@ -94,6 +94,14 @@ export class FakeIssueBackend implements IssueBackend {
     issue.labels = (issue.labels ?? []).filter((l) => l !== label);
   }
 
+  /** Through this fake's own addLabel/removeLabel, so a subclass's call log or injected failure there still applies. */
+  async relabel(id: string, add: string, remove: readonly string[]): Promise<void> {
+    await this.addLabel(id, add);
+    for (const l of remove.filter((x) => x !== add)) {
+      await this.removeLabel(id, l);
+    }
+  }
+
   async setMetadata(id: string, key: string, value: string): Promise<void> {
     const issue = this.get(id);
     issue.metadata = { ...issue.metadata, [key]: value };

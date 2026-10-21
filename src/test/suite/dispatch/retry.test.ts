@@ -32,13 +32,9 @@ function setup(issue: Issue, retries = 1) {
       async show() {
         return JSON.parse(JSON.stringify(issue)) as Issue;
       },
-      async addLabel(_id: string, l: string) {
-        log.push(`add ${l}`);
-        issue.labels = [...(issue.labels ?? []), l];
-      },
-      async removeLabel(_id: string, l: string) {
-        log.push(`remove ${l}`);
-        issue.labels = (issue.labels ?? []).filter((x) => x !== l);
+      async relabel(_id: string, add: string, remove: readonly string[]) {
+        log.push(`relabel +${add} -${remove.join(' -')}`);
+        issue.labels = [...(issue.labels ?? []).filter((x) => x !== add && !remove.includes(x)), add];
       },
       async setMetadata(_id: string, k: string, v: string) {
         log.push(`meta ${k}=${v}`);
@@ -225,13 +221,13 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.deepStrictEqual(started, []);
   });
 
-  test('AC4: the count is recorded, the bead goes failed -> retrying (add before remove), and only then the session starts', async () => {
+  test('AC4: the count is recorded, the bead goes failed -> retrying (one relabel write, bw-yyag), and only then the session starts', async () => {
     const { deps, log, issue } = setup(failedBead());
     await retryFailedVerify('bw-a', deps);
-    assert.strictEqual(log.length, 5);
+    assert.strictEqual(log.length, 4);
     assert.match(log[1], /^meta dispatch_started_at=\d{4}-\d\d-\d\dT[\d:.]+Z$/);
     log.splice(1, 1);
-    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'add dispatch-retrying', 'remove dispatch-failed', 'start']);
+    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'relabel +dispatch-retrying -dispatch-failed', 'start']);
     assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
     assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], '1');
   });

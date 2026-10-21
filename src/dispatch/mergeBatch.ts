@@ -362,8 +362,7 @@ export class MergeBatch {
   private async stuck(issue: Issue, reason: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
     await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
-    await backend.addLabel(issue.id, LABEL_FAILED);
-    await backend.removeLabel(issue.id, LABEL_MERGING);
+    await backend.relabel(issue.id, LABEL_FAILED, [LABEL_MERGING]);
     return { kind: 'stuck', id: issue.id, reason };
   }
 }

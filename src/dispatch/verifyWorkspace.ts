@@ -642,8 +642,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
  * (bw-rdcs.19 AC2): one with no `git_worktree_path`, or whose handoff is missing or not `done`, goes straight to `dispatch-failed` with the reason in
  * `failure_reason` instead — there is no session to retry it, so leaving it in a state nothing resolves is not an option.
  *
- * Before the checks run, `dispatch-verifying` is added and the running/retrying/submitted label removed (add
- * before remove, so the bead is never outside a held state; rev-4 §1, bw-vczt.2): the model shows
+ * Before the checks run, `dispatch-verifying` replaces the running/retrying/submitted label in one write
+ * (`relabel`: never outside a held state, rev-4 §1, bw-vczt.2, and never two labels on a read, bw-yyag): the model shows
  * this as Verifying (beaker) while the refinery checkout runs. `verifyBead`'s own swap — it adds the
  * result label and removes every *other* `dispatch-*` label it finds — then generically replaces
  * `dispatch-verifying` with the outcome label; it needs no change to do that.
@@ -674,15 +674,13 @@ export async function verifyFinishedSession(
     if (from === LABEL_SUBMITTED) {
       const reason = `${id} records no git_worktree_path, so there is no worktree to verify in`;
       await backend.setMetadata(id, META_FAILURE_REASON, reason);
-      await backend.addLabel(id, LABEL_FAILED);
-      await backend.removeLabel(id, from);
+      await backend.relabel(id, LABEL_FAILED, [from]);
       return undefined;
     }
     throw new Error(`${id} records no git_worktree_path, so there is no worktree to verify in`);
   }
   if (from !== undefined) {
-    await backend.addLabel(id, LABEL_VERIFYING);
-    await backend.removeLabel(id, from);
+    await backend.relabel(id, LABEL_VERIFYING, [from]);
   }
   const result = await verifyBead(id, backend, ws, { commands });
   if (from === LABEL_SUBMITTED && result.label === LABEL_FAILED) {

@@ -22,7 +22,7 @@ export interface MergeGit {
   isOnMain?(commit: string): Promise<boolean>;
 }
 
-export type MergeBackend = Pick<IssueBackend, 'close' | 'removeLabel' | 'addLabel' | 'setMetadata'>;
+export type MergeBackend = Pick<IssueBackend, 'close' | 'removeLabel' | 'addLabel' | 'relabel' | 'setMetadata'>;
 
 export type MergeOutcome =
   | { kind: 'closed'; id: string; commit: string }
@@ -55,8 +55,7 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
         } catch (e) {
           const reason = `${issue.id}: merged to main in ${queued}, but bd close failed: ${e instanceof Error ? e.message : String(e)}`;
           await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
-          await backend.addLabel(issue.id, LABEL_FAILED);
-          await backend.removeLabel(issue.id, LABEL_MERGING);
+          await backend.relabel(issue.id, LABEL_FAILED, [LABEL_MERGING]);
           await events?.record(issue.id, { kind: 'state', to: 'failed' });
           outcomes.push({ kind: 'stuck', id: issue.id, commit: queued, reason });
           continue;

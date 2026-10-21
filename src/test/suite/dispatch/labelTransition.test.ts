@@ -1,0 +1,136 @@
+import * as assert from 'assert';
+import { Issue } from '../../../backend/types';
+import { isDispatchLabel } from '../../../dispatch/conventions';
+import { retryFailedVerify } from '../../../dispatch/retry';
+import { verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
+
+/**
+ * bw-yyag: a dispatch-* transition written as two bd writes (add the new label, then remove the old) left a window
+ * in which a store-watch refresh read both, and Needs You showed a Label conflict (seen on bw-rcxh.5:
+ * dispatch-failed + dispatch-submitted). This backend records every label write and, after each one, what a read
+ * at that moment would see; `relabel` is one write, like `bd update --add-label --remove-label`.
+ */
+class RecordingBackend extends FakeIssueBackend {
+  readonly writes: string[] = [];
+  /** Every moment a read between writes would have seen two or more dispatch-* labels. */
+  readonly conflicts: string[] = [];
+
+  private settle(id: string, write: string): void {
+    this.writes.push(write);
+    const dispatch = (this.get(id).labels ?? []).filter(isDispatchLabel);
+    if (dispatch.length > 1) {
+      this.conflicts.push(`after ${write}: ${dispatch.join(' + ')}`);
+    }
+  }
+
+  async addLabel(id: string, label: string): Promise<void> {
+    await super.addLabel(id, label);
+    this.settle(id, `add ${label}`);
+  }
+
+  async removeLabel(id: string, label: string): Promise<void> {
+    await super.removeLabel(id, label);
+    this.settle(id, `remove ${label}`);
+  }
+
+  async relabel(id: string, add: string, remove: readonly string[]): Promise<void> {
+    await super.addLabel(id, add);
+    for (const l of remove) {
+      if (l !== add) {
+        await super.removeLabel(id, l);
+      }
+    }
+    this.settle(id, `relabel +${add} -${remove.filter((l) => l !== add).join(' -')}`);
+  }
+}
+
+const SESSION = '11111111-2222-4333-8444-555555555555';
+const done = { outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]', dispatch_session: SESSION };
+
+function seed(labels: string[], meta: Record<string, unknown> = done): RecordingBackend {
+  const backend = new RecordingBackend();
+  const issue: Issue = {
+    id: 'bw-x',
+    title: 'x',
+    status: 'in_progress',
+    priority: 1,
+    issueType: 'task',
+    acceptanceCriteria: 'It works',
+    labels,
+    dependencies: [],
+    metadata: { git_worktree_path: '/wt', ...meta },
+  };
+  backend.seed(issue);
+  return backend;
+}
+
+const ws = { changedFiles: async () => [], addedLines: async () => [], run: async () => ({ exitCode: 0, output: '9 passing' }) };
+const failingWs = { ...ws, run: async () => ({ exitCode: 1, output: '2 failing' }) };
+const labelWrites = (b: RecordingBackend) => b.writes.filter((w) => !w.startsWith('meta'));
+const dispatchOf = async (b: RecordingBackend) => ((await b.show('bw-x')).labels ?? []).filter(isDispatchLabel);
+
+suite('label transition: one write per dispatch-* transition, never two dispatch-* labels on a read (bw-yyag)', () => {
+  test('submitted -> failed (no worktree recorded) is one relabel', async () => {
+    const b = seed(['dispatch-submitted'], { ...done, git_worktree_path: undefined });
+    await verifyFinishedSession('bw-x', b, () => undefined, ['npm test']);
+    assert.deepStrictEqual(b.conflicts, []);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-failed -dispatch-submitted']);
+    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-failed']);
+  });
+
+  test('submitted -> verifying -> needs-merge is two relabels', async () => {
+    const b = seed(['dispatch-submitted']);
+    await verifyFinishedSession('bw-x', b, () => ws, ['npm test']);
+    assert.deepStrictEqual(b.conflicts, []);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-submitted', 'relabel +dispatch-needs-merge -dispatch-verifying']);
+    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-needs-merge']);
+  });
+
+  test('submitted -> verifying -> failed (checks fail) is two relabels', async () => {
+    const b = seed(['dispatch-submitted']);
+    await verifyFinishedSession('bw-x', b, () => failingWs, ['npm test']);
+    assert.deepStrictEqual(b.conflicts, []);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-submitted', 'relabel +dispatch-failed -dispatch-verifying']);
+    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-failed']);
+  });
+
+  test('retrying -> verifying -> failed is two relabels', async () => {
+    const b = seed(['dispatch-retrying']);
+    await verifyFinishedSession('bw-x', b, () => failingWs, ['npm test']);
+    assert.deepStrictEqual(b.conflicts, []);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-retrying', 'relabel +dispatch-failed -dispatch-verifying']);
+  });
+
+  test('running -> verifying -> needs-merge is two relabels', async () => {
+    const b = seed(['dispatch-running']);
+    await verifyFinishedSession('bw-x', b, () => ws, ['npm test']);
+    assert.deepStrictEqual(b.conflicts, []);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-running', 'relabel +dispatch-needs-merge -dispatch-verifying']);
+  });
+
+  test('failed -> retrying (a retry) is one relabel, a stray second dispatch-* label removed in the same write', async () => {
+    const b = seed(['dispatch-failed', 'dispatch-needs-merge']);
+    const r = await retryFailedVerify('bw-x', { backend: b, startProcess() {}, retries: () => 1, permissionFlags: () => '' });
+    assert.strictEqual(r.retried, true);
+    assert.deepStrictEqual(b.conflicts, []);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-retrying -dispatch-failed -dispatch-needs-merge']);
+    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-retrying']);
+  });
+
+  test('retrying -> failed (the resumed session could not start) is one relabel', async () => {
+    const b = seed(['dispatch-failed']);
+    const r = await retryFailedVerify('bw-x', {
+      backend: b,
+      startProcess() {
+        throw new Error('no claude');
+      },
+      retries: () => 1,
+      permissionFlags: () => '',
+    });
+    assert.strictEqual(r.retried, false);
+    assert.deepStrictEqual(b.conflicts, []);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-retrying -dispatch-failed', 'relabel +dispatch-failed -dispatch-retrying']);
+    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-failed']);
+  });
+});

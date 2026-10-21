@@ -31,7 +31,7 @@ import { MainBaselineGate, parkable } from './mainBaseline';
 import { checkBead, CheckResult, reviewCriteriaOf, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
 
-export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'close'>;
+export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'close'>;
 
 export type LandResult = { ok: true; commit: string; warning?: string } | { ok: false; reason: string };
 
@@ -620,8 +620,7 @@ export class MergeQueue {
   private async park(issue: Issue, sha: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
     await backend.setMetadata(issue.id, META_PARKED_ON, sha);
-    await backend.addLabel(issue.id, LABEL_PARKED);
-    await backend.removeLabel(issue.id, LABEL_MERGING);
+    await backend.relabel(issue.id, LABEL_PARKED, [LABEL_MERGING]);
     await this.deps.events?.record(issue.id, { kind: 'state', to: 'parked' });
     return { kind: 'parked', id: issue.id, mainSha: sha };
   }
@@ -633,8 +632,7 @@ export class MergeQueue {
       await backend.setMetadata(issue.id, META_VERIFY, verify);
     }
     await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
-    await backend.addLabel(issue.id, LABEL_FAILED);
-    await backend.removeLabel(issue.id, LABEL_MERGING);
+    await backend.relabel(issue.id, LABEL_FAILED, [LABEL_MERGING]);
     const bounded = boundReason(reason);
     await this.deps.events?.record(issue.id, { kind: 'state', to: 'failed', ...(bounded ? { reason: bounded } : {}) });
     return { kind: 'stuck', id: issue.id, reason };

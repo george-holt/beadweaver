@@ -184,7 +184,7 @@ function toIssue(raw: ExportRow): Issue {
   };
 }
 
-const WRITES = ['addLabel', 'removeLabel', 'setMetadata', 'unsetMetadata', 'setStatus', 'appendNotes', 'updateText', 'addComment', 'close', 'reopen'] as const;
+const WRITES = ['addLabel', 'removeLabel', 'relabel', 'setMetadata', 'unsetMetadata', 'setStatus', 'appendNotes', 'updateText', 'addComment', 'close', 'reopen'] as const;
 
 /**
  * `backend` with `onWrite` called just before each write is started, so a `SnapshotFileReader`

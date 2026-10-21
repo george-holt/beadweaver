@@ -79,6 +79,12 @@ export interface IssueBackend {
    */
   addLabel(id: string, label: string): Promise<void>;
   removeLabel(id: string, label: string): Promise<void>;
+  /**
+   * Adds `add` and removes each of `remove` in ONE write (`bd update --add-label --remove-label`), so no
+   * read between them can see both the old and the new `dispatch-*` label (bw-yyag). Every `dispatch-*`
+   * transition goes through this, not an `addLabel`/`removeLabel` pair.
+   */
+  relabel(id: string, add: string, remove: readonly string[]): Promise<void>;
   setMetadata(id: string, key: string, value: string): Promise<void>;
   /** Removes a metadata key; resolves only once bd's echo no longer carries it. */
   unsetMetadata(id: string, key: string): Promise<void>;

@@ -70,6 +70,11 @@ only when it is stuck or a decision is theirs
   label removal from a snapshot taken before its minutes-long checks, then an overlapping verify or retry
   relabelling meanwhile — was reproduced with a fake backend that relabels mid-checks; the production event that
   actually triggers an overlapping verify was not pinned down).
+  **Every transition is one write** (bw-yyag): the new label is added and the old one(s) removed in a single
+  `bd update --add-label … --remove-label …` (`IssueBackend.relabel`), never an add then a remove. Two separate
+  writes left a window in which a store-watch refresh read both labels and Needs You showed a transient Label
+  conflict (seen on bw-rcxh.5: `dispatch-failed` + `dispatch-submitted`, from verify's submitted → failed swap). The
+  "add before remove" wording below for individual transitions predates this and now means "in the same write".
 - **Needs You** lists the beads waiting on the human: needs input, failed, ready to merge, session lost,
   runner offline, cleanup pending, stale, gate label. Queued, running, retrying, verifying, merging, submitted
   and parked are the system's and never appear —

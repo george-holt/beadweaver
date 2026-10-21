@@ -741,8 +741,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (!backend) {
         throw new Error('no bead store is open');
       }
-      await backend.addLabel(id, LABEL_MERGING);
-      await backend.removeLabel(id, LABEL_PARKED);
+      await backend.relabel(id, LABEL_MERGING, [LABEL_PARKED]);
       source.requestRefresh();
     },
   });
@@ -921,6 +920,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     show: (id) => requireRealBackend().show(id),
     addLabel: (id, label) => requireRealBackend().addLabel(id, label),
     removeLabel: (id, label) => requireRealBackend().removeLabel(id, label),
+    relabel: (id, add, remove) => requireRealBackend().relabel(id, add, remove),
     defer: (id, until) => requireRealBackend().defer(id, until),
     close: (id, reason) => requireRealBackend().close(id, reason),
     setMetadata: (id, key, value) => requireRealBackend().setMetadata(id, key, value),
@@ -1012,6 +1012,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       show: (id) => requireRealBackend().show(id),
       addLabel: (id, l) => requireRealBackend().addLabel(id, l),
       removeLabel: (id, l) => requireRealBackend().removeLabel(id, l),
+      relabel: (id, add, remove) => requireRealBackend().relabel(id, add, remove),
       setMetadata: (id, k, v) => requireRealBackend().setMetadata(id, k, v),
       close: (id, reason) => requireRealBackend().close(id, reason),
     },
