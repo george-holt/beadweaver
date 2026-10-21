@@ -606,6 +606,21 @@ export function pickItem(n: BeadNode): { id: string; label: string; description:
   return { id: n.id, label: n.label, description: n.description, detail };
 }
 
+/**
+ * Show Bead…'s picker rows (bw-etzv): the `show` candidates, then each open epic. Epics are not work items, so no
+ * candidate list holds them; their row says "Epic" in words (the icon is only a second cue) so one is never
+ * mistaken for a card that does not exist.
+ */
+export function showBeadPickItems(model: DispatchModel): { id: string; label: string; description: string; detail: string | undefined }[] {
+  const epics = model.epics.map((e) => ({
+    id: e.id,
+    label: `$(layers) ${e.id} ${e.title}`,
+    description: `Epic · P${e.priority} · ${e.open} open, ${e.done} done`,
+    detail: e.capstone || undefined,
+  }));
+  return [...commandCandidates(model, 'show').map(pickItem), ...epics];
+}
+
 /** The ranked QuickPick behind each command: only the beads the command can act on, best first. */
 export function commandCandidates(model: DispatchModel, kind: CandidateKind): BeadNode[] {
   const sessions = allBeadNodes(model);

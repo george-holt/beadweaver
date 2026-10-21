@@ -22,7 +22,7 @@ import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
 import { pickBead } from './showBeadPicker';
 import { inputNeededRequest, TextAnswerPanel, TextRequest } from './textAnswerPanel';
-import { CandidateKind, commandCandidates, pickItem } from './dispatchTreeModel';
+import { CandidateKind, commandCandidates, pickItem, showBeadPickItems } from './dispatchTreeModel';
 
 export interface CommandDeps {
   store: DispatchStore;
@@ -127,6 +127,27 @@ export async function showBeadOnGraph(
   deps.showOnGraph(id);
 }
 
+/** Focus Epic…: focus the graph on the epic and reveal it in the Epics tree. */
+export async function focusEpicOnGraph(
+  deps: { store: Pick<DispatchStore, 'focusEpic'> } & Pick<CommandDeps, 'revealEpic'>,
+  id: string,
+): Promise<void> {
+  deps.store.focusEpic(id);
+  await deps.revealEpic(id);
+}
+
+/** Show Bead…'s choice (bw-etzv): an open epic has no card, so it gets Focus Epic's treatment; anything else is shown on the graph. */
+export async function showBeadOrEpic(
+  deps: { store: Pick<DispatchStore, 'model' | 'focusEpicId' | 'select' | 'focusEpic'> } & Pick<CommandDeps, 'reveal' | 'revealEpic' | 'showOnGraph'>,
+  id: string,
+): Promise<void> {
+  if (deps.store.model?.epics.some((e) => e.id === id)) {
+    await focusEpicOnGraph(deps, id);
+  } else {
+    await showBeadOnGraph(deps, id);
+  }
+}
+
 /** The setting Toggle Ranking Mode flips. */
 const RANK_KEY = 'ranking.epicMode';
 
@@ -212,21 +233,21 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     return chosen?.id;
   };
 
-  /** Show Bead…'s picker with no id given: `pick`'s candidates, plus a bead id on the clipboard (bw-reme.10). */
+  /** Show Bead…'s picker with no id given: `pick`'s candidates and the open epics (bw-etzv), plus a bead id on the clipboard (bw-reme.10). */
   const pickShowBead = async (): Promise<string | undefined> => {
     const model = store.model;
     if (!model) {
       void vscode.window.showWarningMessage('Beadweaver is still reading the beads; try again in a moment.');
       return undefined;
     }
-    const candidates = commandCandidates(model, 'show');
-    if (candidates.length === 0) {
+    const items = showBeadPickItems(model);
+    if (items.length === 0) {
       void vscode.window.showInformationMessage(NOTHING.show);
       return undefined;
     }
     return pickBead(
-      candidates.map(pickItem),
-      model.items.map((i) => ({ id: i.id, title: i.title })),
+      items,
+      [...model.items, ...model.epics].map((i) => ({ id: i.id, title: i.title })),
       () => deps.readClipboard(),
       'Show which bead?',
     );
@@ -660,7 +681,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       // From the palette, the toolbar or the panel's magnifying glass (no id): the picker offers a bead id found on the clipboard first.
       const id = idOf(arg) ? await pick(arg, 'show', 'Show which bead?') : await pickShowBead();
       if (id) {
-        await showBeadOnGraph(deps, id);
+        await showBeadOrEpic(deps, id);
       }
     }),
     reg('setEpicPriority', async (arg?: BeadArg) => {
@@ -683,8 +704,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('focusEpic', async (arg?: BeadArg) => {
       const id = await pickEpic(arg, 'Focus which epic?');
       if (id) {
-        store.focusEpic(id);
-        await deps.revealEpic(id);
+        await focusEpicOnGraph(deps, id);
       }
     }),
     reg('toggleRankingMode', async () => {

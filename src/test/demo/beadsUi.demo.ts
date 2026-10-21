@@ -20,6 +20,8 @@ const FRAME_EVERY_MS = 500;
 const NEW_TITLE = 'Add a --quiet flag to greet';
 const NEW_DESCRIPTION = 'Suppress the greeting when --quiet is given.';
 const CLOSE_REASON = 'Shipped in the demo; verified by hand.';
+const EPIC_ID = 'demo-greet';
+const EPIC_TITLE = 'Better greetings';
 
 interface Step {
   title: string;
@@ -277,6 +279,28 @@ suite('Beads issues from VS Code demo', function () {
     assert.strictEqual(s.status, 'closed');
     assert.strictEqual(s.close_reason, CLOSE_REASON);
     checks.push(`closed: \`bd show ${s.id}\` → status ${s.status}, close_reason "${s.close_reason}"`);
+    await Promise.all(running);
+  });
+
+  test('8. find an epic with Show Bead… (bw-etzv)', async () => {
+    // The basic seed has no epic: add one with a child, so the picker has an epic to offer beside the work beads.
+    bd('create', '--id', EPIC_ID, '--title', EPIC_TITLE, '--description', 'Everything greet.py says.', '-t', 'epic', '-p', '1', '--acceptance', 'Every greeting is covered', '--silent');
+    bd('update', 'demo-shout', '--parent', EPIC_ID);
+    await vscode.commands.executeCommand('beadweaver.refreshDispatch');
+    await vscode.commands.executeCommand('beadweaver.dispatchStrip.focus');
+    await sleep(2500);
+    running.push(vscode.commands.executeCommand('beadweaver.showBead'));
+    await until('the picker lists the epic', async () => (await quickInputText('.quick-input-list')).includes(EPIC_ID));
+    await sleep(800);
+    await step(
+      'Find an epic',
+      '08-show-bead-epic',
+      `The Dispatch sidebar's search button ("Show Bead…") now offers open epics beside the work beads. \`${EPIC_ID}\` reads "Epic · P1 · …" in words, with a layers icon as a second cue; picking it focuses the graph on it and reveals it in the Epics tree, like Focus Epic.`,
+    );
+    const listed = await quickInputText('.quick-input-list');
+    assert.ok(listed.includes(EPIC_ID) && listed.includes('Epic'), `the epic is listed and labelled: ${listed}`);
+    checks.push(`Show Bead… listed \`${EPIC_ID}\` labelled "Epic" alongside the work beads`);
+    await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
     await Promise.all(running);
   });
 
