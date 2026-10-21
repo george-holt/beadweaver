@@ -118,7 +118,11 @@ function setup() {
   // main checkout's tree. Scenario 5 below commits a file directly at the
   // sandbox root after a Bead is claimed, so the sandbox needs this too, or
   // it would mis-track the worktree the same way an unignored real repo would.
-  fs.writeFileSync(path.join(sandbox, '.gitignore'), '.beads/worktrees/\n');
+  // bw-vdcy: the kit's guard state (guard-stamp-*.json, rewritten on every claim) is
+  // gitignored in real repos too (this repo's .gitignore); without it scenario 5's
+  // `git add .` tracks it and every later claim leaves the main checkout dirty, which
+  // made scenario 8 (and everything after it) fail deterministically.
+  fs.writeFileSync(path.join(sandbox, '.gitignore'), '.beads/worktrees/\n.claude/kit/hooks/state/\n');
   git(['-C', sandbox, 'add', '.']);
   git(['-C', sandbox, 'commit', '-q', '-m', 'init']);
   runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'bm'], { cwd: sandbox });
@@ -324,6 +328,83 @@ function main() {
       );
       assert.ok(fs.existsSync(path.join(sandbox, 'interactions-feature.txt')), "bead's work must be on master");
     });
+
+    // bw-vdcy: scenarios 9-11 give the sandbox an origin (a local bare repo) that other
+    // sessions push to through their own clone, leaving the sandbox's local master stale.
+    // They run last because every earlier scenario assumes a repo with no remote at all.
+    const bare = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bd-merge-origin-')).replace(/\\/g, '/');
+    const other = `${bare}-clone`;
+    const originTip = () => git(['-C', bare, 'rev-parse', 'master']).trim();
+    const pushFromOtherSession = (filename) => {
+      fs.writeFileSync(path.join(other, filename), `${filename}\n`);
+      git(['-C', other, 'add', '.']);
+      git(['-C', other, 'commit', '-q', '-m', `another session's ${filename}`]);
+      git(['-C', other, 'push', '-q', 'origin', 'master']);
+    };
+
+    record('9. bd-merge.js lands on the CURRENT origin tip when local master is stale (bw-vdcy)', () => {
+      git(['init', '-q', '--bare', '-b', 'master', bare]);
+      git(['-C', sandbox, 'remote', 'add', 'origin', bare]);
+      git(['-C', sandbox, 'push', '-q', 'origin', 'master']);
+      git(['clone', '-q', bare, other]);
+      git(['-C', other, 'config', 'user.email', 'other@example.com']);
+      git(['-C', other, 'config', 'user.name', 'Other']);
+
+      const id = createBead('Third bead after two other pushes');
+      const sessionId = `session-${id}`;
+      claim(id, sessionId, ['--with-workspace']);
+      commitOnBeadBranch(id, 'third.txt', 'third bead\n');
+      pushFromOtherSession('first-push.txt');
+      pushFromOtherSession('second-push.txt');
+      const tip = originTip();
+      assert.notStrictEqual(git(['-C', sandbox, 'rev-parse', 'master']).trim(), tip, 'setup: local master is behind origin');
+
+      const result = runMerge(id, sessionId);
+      assert.strictEqual(result.code, 0, `expected bd-merge.js to succeed, got: ${result.stderr}`);
+      git(['-C', sandbox, 'fetch', '-q', 'origin']); // so a merge that missed the tip reads false, not unknown
+      assert.ok(
+        isAncestorStrict(sandbox, tip, 'master'),
+        'the merged master must be a fast-forward of the current origin tip'
+      );
+      assert.ok(isAncestorStrict(sandbox, beadBranch(id), 'master'), "bead's branch must be on master");
+      for (const f of ['first-push.txt', 'second-push.txt', 'third.txt']) {
+        assert.ok(fs.existsSync(path.join(sandbox, f)), `${f} must be on master`);
+      }
+    });
+
+    record('10. bd-merge.js refuses, leaving master untouched, when local master has commits origin lacks (bw-vdcy)', () => {
+      fs.writeFileSync(path.join(sandbox, 'local-only.txt'), 'never pushed\n');
+      git(['-C', sandbox, 'add', '.']);
+      git(['-C', sandbox, 'commit', '-q', '-m', 'local-only commit']);
+      git(['-C', other, 'pull', '-q', '--ff-only', 'origin', 'master']);
+      pushFromOtherSession('diverging-push.txt');
+      const before = git(['-C', sandbox, 'rev-parse', 'master']).trim();
+
+      const id = createBead('Bead over a diverged master');
+      const sessionId = `session-${id}`;
+      claim(id, sessionId, ['--with-workspace']);
+      commitOnBeadBranch(id, 'diverged.txt');
+
+      const result = runMerge(id, sessionId);
+      assert.notStrictEqual(result.code, 0, 'must fail when local master and origin have diverged');
+      assert.ok(/diverged/.test(result.stderr), `expected a divergence message, got: ${result.stderr}`);
+      assert.strictEqual(git(['-C', sandbox, 'rev-parse', 'master']).trim(), before, 'master must be unchanged');
+    });
+
+    record('11. bd-merge.js fails loudly when origin is unreachable (bw-vdcy)', () => {
+      git(['-C', sandbox, 'remote', 'set-url', 'origin', `${bare}-missing`]);
+      const id = createBead('Bead with unreachable origin');
+      const sessionId = `session-${id}`;
+      claim(id, sessionId, ['--with-workspace']);
+      commitOnBeadBranch(id, 'unreachable.txt');
+
+      const result = runMerge(id, sessionId);
+      assert.notStrictEqual(result.code, 0, 'must fail when origin cannot be fetched');
+      assert.ok(/fetch/.test(result.stderr), `expected a fetch failure message, got: ${result.stderr}`);
+      assert.ok(!isAncestorStrict(sandbox, beadBranch(id), 'master'), 'nothing may be merged');
+    });
+
+    for (const dir of [bare, other]) fs.rmSync(dir, { recursive: true, force: true });
   } finally {
     teardown();
   }
