@@ -79,11 +79,27 @@ test('dispatch-human alongside another dispatch-* label is still gated by that l
   assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human', 'dispatch-failed'], metadata: {} }).allow, false);
 });
 
-test('hookOutput is a PreToolUse deny envelope', () => {
-  const o = JSON.parse(hookOutput('why'));
+test('hookOutput is a PreToolUse deny envelope, with a rule id appended', () => {
+  const o = JSON.parse(hookOutput('why', 'some-rule'));
   assert.strictEqual(o.hookSpecificOutput.hookEventName, 'PreToolUse');
   assert.strictEqual(o.hookSpecificOutput.permissionDecision, 'deny');
-  assert.strictEqual(o.hookSpecificOutput.permissionDecisionReason, 'why');
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /^why \[rule:merge-gate\/some-rule kit:(?:dev|[0-9a-f]{7})\]$/);
+});
+
+// bw-vzgs.1: every decide() denial carries a `rule` the main() dispatch loop passes to hookOutput,
+// which appends a [rule:merge-gate/<rule> kit:<sha>] tag to the final permissionDecisionReason.
+const RULE_TAG = /\[rule:merge-gate\/[\w-]+ kit:(?:dev|[0-9a-f]{7})\]$/;
+
+test('decide() denials all carry a rule id, tagged onto the final hookOutput reason', () => {
+  for (const d of [
+    decide({ id: 'bw-abcd', labels: ['dispatch-running'], metadata: {} }),
+    decide({ ...REVIEWED, metadata: { verify: passed } }),
+  ]) {
+    assert.strictEqual(d.allow, false);
+    assert.ok(d.rule, 'denial should carry a rule slug');
+    const o = JSON.parse(hookOutput(d.reason, d.rule));
+    assert.match(o.hookSpecificOutput.permissionDecisionReason, RULE_TAG);
+  }
 });
 
 // [review] criteria are approved at Merge (bw-puwb.1): review_approval must cover them.
@@ -112,6 +128,7 @@ test('a dispatched bead with no [review] criteria needs no review_approval; a ne
 // bw-rdcs.11: queue-only mode (opt-in, BW_QUEUE_ONLY=1). Only the merge queue advances main.
 const { queueOnlyReason, queueOnlyEnabled } = require('./merge-gate.js');
 const wt = { metadata: { git_branch: 'bead/bw-abcd' } };
+const qReason = (c, b) => (queueOnlyReason(c, b) || {}).reason || '';
 
 test('queueOnlyEnabled is off unless BW_QUEUE_ONLY is exactly 1', () => {
   assert.strictEqual(queueOnlyEnabled({}), false);
@@ -123,7 +140,7 @@ test('queue-only denies git push that could advance main', () => {
   for (const c of ['git push', 'git push origin', 'git push origin main', 'git push origin master', 'git push -u origin HEAD',
     'git push origin HEAD:main', 'git push origin bead/bw-abcd:main', 'git -C /x push origin main', 'git add . && git push', 'git push --all',
     'git push --force origin main', 'git push origin +main']) {
-    assert.match(queueOnlyReason(c, null) || '', /merge queue/, c);
+    assert.match(qReason(c, null), /merge queue/, c);
   }
 });
 
@@ -135,11 +152,11 @@ test('queue-only allows pushes of other branches and non-push commands', () => {
 });
 
 test('queue-only denies bd-merge.js', () => {
-  assert.match(queueOnlyReason('node .claude/kit/hooks/bd-merge.js bw-abcd', null) || '', /merge queue/);
+  assert.match(qReason('node .claude/kit/hooks/bd-merge.js bw-abcd', null), /merge queue/);
 });
 
 test('queue-only denies bd close of a bead that has a bead branch, allows one without', () => {
-  assert.match(queueOnlyReason('bd close bw-abcd --reason=x', wt) || '', /Ready to merge/);
+  assert.match(qReason('bd close bw-abcd --reason=x', wt), /Ready to merge/);
   assert.strictEqual(queueOnlyReason('bd close bw-abcd --reason=x', { metadata: {} }), null);
   assert.strictEqual(queueOnlyReason('bd close bw-abcd --reason=x', null), null);
 });
@@ -181,13 +198,13 @@ test('queue-only allows bd close for a bead whose branch has zero commits beyond
     assert.strictEqual(queueOnlyReason('bd close bw-abcd --reason=x', bead), null, 'zero commits beyond main, clean worktree');
 
     fs.writeFileSync(path.join(repo.worktreePath, 'untracked.txt'), 'wip');
-    assert.match(queueOnlyReason('bd close bw-abcd --reason=x', bead) || '', /Ready to merge/, 'zero commits but dirty worktree');
+    assert.match(qReason('bd close bw-abcd --reason=x', bead), /Ready to merge/, 'zero commits but dirty worktree');
     fs.rmSync(path.join(repo.worktreePath, 'untracked.txt'));
 
     fs.writeFileSync(path.join(repo.worktreePath, 'work.txt'), 'done');
     git(['add', '.'], repo.worktreePath);
     git(['commit', '-q', '-m', 'work'], repo.worktreePath);
-    assert.match(queueOnlyReason('bd close bw-abcd --reason=x', bead) || '', /Ready to merge/, 'has commits beyond main');
+    assert.match(qReason('bd close bw-abcd --reason=x', bead), /Ready to merge/, 'has commits beyond main');
   } finally {
     removeRepoWithWorktree(repo);
   }

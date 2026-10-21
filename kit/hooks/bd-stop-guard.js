@@ -49,9 +49,12 @@
 
 const { checkWorkspace, ownedIssues, readStdinJson, getSessionId } = require('./lib/bd-common');
 const { isWorktreeClean } = require('./lib/git-workspace');
+const { withRule } = require('./lib/rule-id');
 
-function block(reason) {
-  process.stdout.write(JSON.stringify({ decision: 'block', reason }));
+const GUARD = 'stop-guard';
+
+function block(reason, rule) {
+  process.stdout.write(JSON.stringify({ decision: 'block', reason: withRule(reason, GUARD, rule) }));
   process.exit(0);
 }
 
@@ -84,7 +87,8 @@ function main() {
         'other than "no project here"). Treating this as unknown lifecycle state rather than assuming ' +
         'it is safe to stop. Investigate/fix bd, or manually confirm with "bd where" / "bd list", ' +
         "before stopping. (Claude Code's Stop-hook block cap prevents this from wedging the session " +
-        'indefinitely if bd stays broken.)'
+        'indefinitely if bd stays broken.)',
+      'workspace-broken'
     );
     return;
   }
@@ -99,7 +103,8 @@ function main() {
         `(bd query failed: ${e.message}). This is unknown lifecycle state, not confirmed-safe, ` +
         'so the stop is blocked rather than allowed. Investigate/fix bd, or manually confirm ' +
         'ownership with "bd list" / "bd show", before stopping. (Claude Code\'s Stop-hook block ' +
-        'cap prevents this from wedging the session indefinitely if bd stays broken.)'
+        'cap prevents this from wedging the session indefinitely if bd stays broken.)',
+      'ownership-query-failed'
     );
     return;
   }
@@ -138,7 +143,7 @@ function main() {
   }
 
   if (parked.length === 1 && parked[0].text) {
-    block(parked[0].text);
+    block(parked[0].text, 'worktree-cleanliness-unknown');
     return;
   }
 
@@ -152,7 +157,8 @@ function main() {
       'tests/verification; then either close it with what was verified (bd close <id> --reason="...") ' +
       'or, if it is genuinely blocked or the session must end mid-work, checkpoint and release it with ' +
       `bd-session-release.js ${first} --done="..." --remaining="..." --verification="..." ` +
-      '--blocker="..." (never clear claude_session_id with a raw bd command). Then attempt to stop again.'
+      '--blocker="..." (never clear claude_session_id with a raw bd command). Then attempt to stop again.',
+    'open-beads'
   );
 }
 

@@ -28,14 +28,17 @@
 const { readStdinJson, getSessionId } = require('./lib/bd-common');
 const { classifyCommand, classifyEditPath } = require('./lib/store-guard');
 const { isConfirmed, hasMigrated } = require('./lib/store-guard-state');
+const { withRule } = require('./lib/rule-id');
 
-function deny(reason) {
+const GUARD = 'store-guard';
+
+function deny(reason, rule) {
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
-        permissionDecisionReason: reason,
+        permissionDecisionReason: withRule(reason, GUARD, rule),
       },
     })
   );
@@ -64,7 +67,8 @@ function main() {
         '"Store-topology guard"); this is not something to route around. Ask the user whether to ' +
         `allow "${hit.label}". If they say yes, they confirm by typing this as a chat message on its own: confirm ${hit.label}  ` +
         '(the kit records it; you do not). Or they run node .claude/kit/hooks/bd-store-guard-confirm.js "' + hit.label + '" with the ! prefix. ' +
-        'Never run a confirm script yourself. Then retry. That covers this one action for the rest of this session only.'
+        'Never run a confirm script yourself. Then retry. That covers this one action for the rest of this session only.',
+      hit.rule
     );
   }
   process.exit(0);

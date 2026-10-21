@@ -22,13 +22,16 @@
 
 const { readStdinJson, getSessionId } = require('./lib/bd-common');
 const noProgress = require('./lib/no-progress');
+const { withRule } = require('./lib/rule-id');
+
+const GUARD = 'no-progress';
 
 function allow() {
   process.exit(0);
 }
 
-function giveUp(reason) {
-  process.stdout.write(JSON.stringify({ continue: false, stopReason: reason }));
+function giveUp(reason, rule) {
+  process.stdout.write(JSON.stringify({ continue: false, stopReason: withRule(reason, GUARD, rule) }));
   process.exit(0);
 }
 
@@ -60,7 +63,8 @@ function runPreToolUse(input, sessionId) {
     return giveUp(
       `No progress for ~${minutes} minutes: ${describeCall(action.lastCall)} kept returning the same result ` +
         `with exponential backoff already at its 30-minute cap. Ending the session rather than continuing to ` +
-        `wait inside a model turn.`
+        `wait inside a model turn.`,
+      'give-up'
     );
   }
 

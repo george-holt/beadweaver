@@ -37,15 +37,18 @@ const { readStdinJson } = require('./lib/bd-common');
 const { readKitConfig, decisionsConfig } = require('./lib/kit-config');
 const { globToRegExp } = require('../scripts/decision-context');
 const { parseEntries, validateEntry, validateAll, newOrChangedEntries } = require('./lib/decisions-entries');
+const { withRule } = require('./lib/rule-id');
+
+const GUARD = 'decisions-guard';
 
 function allow() {
   process.exit(0);
 }
 
-function deny(reason) {
+function deny(reason, rule) {
   process.stdout.write(
     JSON.stringify({
-      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: withRule(reason, GUARD, rule) },
     })
   );
   process.exit(0);
@@ -82,12 +85,12 @@ function runPreToolUse(input) {
   try {
     config = decisionsConfig(readKitConfig(cwd));
   } catch (e) {
-    return deny(`kit config is malformed, so the decision log can't be checked: ${e.message}`);
+    return deny(`kit config is malformed, so the decision log can't be checked: ${e.message}`, 'malformed-config');
   }
   const relPath = relativeTo(cwd, filePath);
 
   if (config.archive.some((glob) => globToRegExp(glob).test(relPath))) {
-    return deny(`${filePath} matches decisions.archive: archived decision logs are read-only history.`);
+    return deny(`${filePath} matches decisions.archive: archived decision logs are read-only history.`, 'archived-log');
   }
   if (relPath !== norm(config.log)) {
     return allow();
@@ -105,7 +108,7 @@ function runPreToolUse(input) {
   for (const entry of newOrChangedEntries(currentContent || '', result)) {
     const r = validateEntry(entry.raw);
     if (!r.ok) {
-      return deny(`${entry.heading}: ${r.message}`);
+      return deny(`${entry.heading}: ${r.message}`, 'entry-invalid');
     }
   }
   return allow();

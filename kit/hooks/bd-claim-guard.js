@@ -149,6 +149,9 @@ const guardCache = require('./lib/guard-cache');
 const fs = require('fs');
 const storeGuardState = require('./lib/store-guard-state');
 const { writesMatching } = require('./lib/store-guard');
+const { withRule } = require('./lib/rule-id');
+
+const GUARD = 'claim-guard';
 
 const BD_INVOCATION = /\bbd(\.exe|\.cmd)?\b/i;
 const CLAIM_FLAG = /--claim\b/;
@@ -358,13 +361,13 @@ function allow() {
   process.exit(0);
 }
 
-function deny(reason) {
+function deny(reason, rule) {
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
-        permissionDecisionReason: reason,
+        permissionDecisionReason: withRule(reason, GUARD, rule),
       },
     })
   );
@@ -495,7 +498,8 @@ function checkConfirmInvocation(command) {
       'Ask the human, and if they say yes they type, as a chat message on its own, confirm <label> (for the kit: confirm kit edit; for a ' +
       'store action: confirm followed by the label the denial named; for an out-of-repo edit: confirm repo <directory>; for an epic close: ' +
       'confirm epic <id>). ' +
-      'The kit records it, then retry. The human can also run a confirm script themselves with the ! prefix.'
+      'The kit records it, then retry. The human can also run a confirm script themselves with the ! prefix.',
+    'confirm-invocation'
   );
 }
 
@@ -557,7 +561,8 @@ function denyKitEdit(input, dir, what) {
       `once per session. Ask the human. If they say yes, they confirm by typing this as a chat message on its own: confirm ${KIT_LABEL} ` +
       `(the kit records it; you do not). Or they run node ${root}/.claude/kit/hooks/bd-store-guard-confirm.js "${KIT_LABEL}" with the ! prefix, ` +
       `from the main checkout's copy, the one run.js executes. Never run a confirm script yourself. Then retry. ` +
-      `A kit update goes through the installer after that confirmation.`
+      `A kit update goes through the installer after that confirmation.`,
+    'kit-edit'
   );
 }
 
@@ -756,7 +761,8 @@ function checkBdCommand(command) {
     deny(
       'Raw `bd ... --claim` without also setting claude_session_id in the same command is ' +
         'blocked: it would silently bypass the Stop-hook ownership check (see global CLAUDE.md, ' +
-        '"Bead ownership, enforced at stop"). Use: node .claude/kit/hooks/bd-claim.js <bead-id>'
+        '"Bead ownership, enforced at stop"). Use: node .claude/kit/hooks/bd-claim.js <bead-id>',
+      'raw-claim-flag'
     );
   }
 
@@ -765,7 +771,8 @@ function checkBdCommand(command) {
       'Raw `bd ... --unset-metadata claude_session_id` is blocked: releasing ownership must go ' +
         'through the checkpoint wrapper, which requires done/remaining/verification/blocker before ' +
         'clearing the tag. Use: node .claude/kit/hooks/bd-session-release.js <bead-id> --done="..." ' +
-        '--remaining="..." --verification="..." --blocker="..."'
+        '--remaining="..." --verification="..." --blocker="..."',
+      'raw-unset-session-tag'
     );
   }
 }
@@ -960,7 +967,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
     deny(
       `${describeTarget} land inside ${foreign.id}'s implementation workspace ` +
         `(${foreign.metadata.git_worktree_path}), which this session does not own.${ownedNote} ` +
-        `${remedy}`
+        `${remedy}`,
+      'foreign-worktree'
     );
     return;
   }
@@ -994,7 +1002,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
     deny(
       `Denied: this session owns ${owned.map((b) => b.id).join(', ')}; ${describeTarget} in ${repoRoot}, ` +
         `outside every owned implementation workspace (${worktrees.map((w) => `${w.id}: ${w.path}`).join('; ')}), ` +
-        'are never permitted. Do this in the worktree of the Bead it belongs to.'
+        'are never permitted. Do this in the worktree of the Bead it belongs to.',
+      'confinement-multi'
     );
     return;
   }
@@ -1038,7 +1047,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
     } catch (e) {
       deny(
         `Could not create ${bead.id}'s implementation workspace in ${targetRepoRoot} for ${describeAction}: ` +
-          `${e.message} Investigate (git worktree list / bd show) before retrying.`
+          `${e.message} Investigate (git worktree list / bd show) before retrying.`,
+        'workspace-create-failed'
       );
       return;
     }
@@ -1065,7 +1075,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
       deny(
         `Created ${bead.id}'s workspace at ${created.worktreePath} but could not record it on the ` +
           `Bead (${e.message}). The workspace exists on disk -- retry ${describeAction} there directly, or ` +
-          `re-run node .claude/kit/hooks/bd-claim.js ${bead.id} --with-workspace to reconcile the metadata.`
+          `re-run node .claude/kit/hooks/bd-claim.js ${bead.id} --with-workspace to reconcile the metadata.`,
+        'workspace-record-failed'
       );
       return;
     }
@@ -1084,7 +1095,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
         `workspace did not exist yet for this repo -- it was just created now at ${created.worktreePath} ` +
         `(branch ${created.branch}). Retry ${describeAction} there instead; everything else for this ` +
         `Bead in this repo belongs there too. If a write is ever reported as having landed in a main ` +
-        `checkout despite this guard, that is a bug in this hook, not expected behavior -- investigate it.`
+        `checkout despite this guard, that is a bug in this hook, not expected behavior -- investigate it.`,
+      'confinement-new-workspace'
     );
     return;
   }
@@ -1102,7 +1114,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
   deny(
     `Denied: this session owns ${bead.id}, whose implementation workspace in ${targetRepoRoot} is ` +
       `${entry.worktreePath} -- ${describeTarget} in that repo's main checkout, outside that worktree, ` +
-      `are never permitted. Do this in the worktree instead.${mergeHint}`
+      `are never permitted. Do this in the worktree instead.${mergeHint}`,
+    'confinement'
   );
 }
 
@@ -1162,7 +1175,8 @@ function checkBashCwd(input) {
       'A navigation command (cd/Set-Location/pushd/...) after the first segment is never honored: ' +
         'only a LEADING `cd <path> && ...` sets the directory this command is confined against, and a ' +
         'later one could move the real cwd somewhere unchecked. Put the single cd first, or run the ' +
-        'navigation on its own.'
+        'navigation on its own.',
+      'nav-not-leading'
     );
     return;
   }
@@ -1220,7 +1234,8 @@ function ownerInjection(input) {
   if (assignsAgentId(command)) {
     deny(
       'BD_AGENT_ID is set by the claim guard from the hook input, not by the command itself -- setting it ' +
-        'in a bead wrapper command is not allowed.'
+        'in a bead wrapper command is not allowed.',
+      'agent-id-spoof'
     );
   }
   const agentId = input.agent_id;
@@ -1230,7 +1245,8 @@ function ownerInjection(input) {
       `This subagent bead wrapper command (${command.slice(0, 80)}) cannot be tagged with the subagent ` +
         'identity safely (pipes, redirects, substitutions or an unusual agent id). Run the bare ' +
         '`node .claude/kit/hooks/bd-*.js ...` command on its own, so ownership is stamped per subagent ' +
-        'rather than under the parent session.'
+        'rather than under the parent session.',
+      'agent-id-unsafe'
     );
   }
   const prefix = input.tool_name === 'PowerShell' ? `$env:BD_AGENT_ID='${agentId}'; ` : `export BD_AGENT_ID='${agentId}'; `;

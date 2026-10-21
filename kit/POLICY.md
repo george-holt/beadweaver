@@ -5,6 +5,72 @@ The operating policy the kit's hooks enforce, moved here from the author's globa
 imported in bw-rcxh.1). Paths are the installed location `.claude/kit/...` resolved from the repo.
 The kit's source lives in `kit/`; see the bw-rcxh epic for how it is installed per repo.
 
+### Guard denial rule ids (bw-vzgs.1)
+
+Every guard deny/block message, and every merge-gate denial, ends with a tag of the form
+`[rule:<guard>/<rule> kit:<sha7-or-src>]` -- `kit/hooks/lib/rule-id.js`'s `withRule()`/`ruleId()`,
+called from each guard's own `deny()`/`block()`/`giveUp()` helper (merge-gate.js reimplements the
+same tag format locally rather than requiring from `kit/hooks/lib/`, since it ships into the
+plugin build with only `handoff.js` alongside it -- see its own header comment). `kit` is the
+first 7 characters of the installed `.claude/kit/VERSION` commit, or `src` when a kit guard runs
+straight from `kit/` source uninstalled, or (merge-gate.js only) the commit its own directory's
+git HEAD resolves to, or `dev` once packaged with no `.git` around it at all. This gives the guard
+friction audit (bw-vzgs epic) exact attribution -- which guard, which rule, which kit build --
+without parsing transcript prose. A guard's internal `deny`/`block` helper requires a `rule`
+argument and throws if it is omitted (`ruleId()`'s own check), so a new deny site added without one
+fails loudly (a crashed hook `kit/test/test-rule-ids.js` catches) rather than silently shipping an
+untagged denial.
+
+| Guard | Rule | Fires when |
+| --- | --- | --- |
+| claim-guard | confirm-invocation | the command runs a confirm script or the confirm-prompt hook itself |
+| claim-guard | kit-edit | an edit/command would change `.claude/kit/**` or its hook entries in `settings.json` |
+| claim-guard | raw-claim-flag | raw `bd ... --claim` without also setting `claude_session_id` in the same command |
+| claim-guard | raw-unset-session-tag | raw `bd ... --unset-metadata claude_session_id` |
+| claim-guard | foreign-worktree | the target lands inside another Bead's worktree this session does not own |
+| claim-guard | confinement-multi | session owns 2+ Beads; target is outside every one of their worktrees |
+| claim-guard | workspace-create-failed | creating a Bead's workspace in a newly-touched repo failed |
+| claim-guard | workspace-record-failed | the workspace was created on disk but `bd` could not record it on the Bead |
+| claim-guard | confinement-new-workspace | the workspace was just created for this repo; retry there |
+| claim-guard | confinement | target is in a repo's main checkout, outside the owned Bead's recorded worktree |
+| claim-guard | nav-not-leading | a `cd`/`Set-Location` segment appears after the first, not as the leading one |
+| claim-guard | agent-id-spoof | a bead-wrapper command itself sets `BD_AGENT_ID` |
+| claim-guard | agent-id-unsafe | a subagent's bead-wrapper command cannot be tagged with its identity safely |
+| close-guard | unmerged-branch | the Bead's branch has not reached the integration branch |
+| close-guard | dirty-worktree | the Bead's worktree has uncommitted or untracked changes |
+| close-guard | already-closed | the Bead is already closed (a re-close would silently no-op) |
+| close-guard | epic-close-needs-human | the Bead is an epic and its close is not yet human-confirmed |
+| create-guard | missing-id | `bd create` carries no `--id` |
+| create-guard | invalid-id-format | `--id` is not conformant with the `bw-` id spec |
+| create-guard | outcome-type | `--type outcome` (there is no outcome layer above epics) |
+| create-guard | uncontrolled-creator | a bypass that mints its own id (`bd q`, `--file`/`--graph`, `mol pour`) |
+| decisions-guard | malformed-config | the repo's kit config's `decisions` section cannot be read |
+| decisions-guard | archived-log | the edit targets a path matching `decisions.archive` |
+| decisions-guard | entry-invalid | a new or changed decision-log entry fails the Rule/Why/Rejected/Kind/Applies to/Revisit if check |
+| repo-guard | out-of-repo | the Edit/Write target is outside any git repository and outside the scratchpad |
+| store-guard | config-dolt | `bd config set/unset dolt.*` |
+| store-guard | dolt-server | `bd dolt set/stop/killall/start/commit/remote/clean` |
+| store-guard | migrate | `bd migrate` |
+| store-guard | doctor-fix | `bd doctor --fix` |
+| store-guard | store-rewrite | `bd bootstrap/init/import/restore/admin/purge/rename-prefix` |
+| store-guard | dolt-push | `bd dolt push` after a migration earlier in this session |
+| store-guard | dolt-direct | a `dolt` verb that changes a database or server directly |
+| store-guard | sql-unknown | `dolt sql` with no `-q`/`--query`/`-f`/`--file` (cannot be told apart from a write) |
+| store-guard | sql-write | `dolt sql` with a write statement |
+| store-guard | install | installing/upgrading/removing `dolt` or `@beads/bd` |
+| store-guard | shell-write | a shell command writes to, moves or deletes the store's config or data directory |
+| store-guard | edit-config | an Edit/Write targets `.beads/config.yaml` or `.beads/metadata.json` |
+| no-progress | give-up | the same call kept returning the same result past the 30-minute backoff cap |
+| stop-guard | workspace-broken | whether this is a Beads workspace could not even be determined |
+| stop-guard | ownership-query-failed | the Bead-ownership query itself failed |
+| stop-guard | worktree-cleanliness-unknown | an owned Bead's worktree cleanliness could not be checked |
+| stop-guard | open-beads | one or more owned Beads are still open and not live work |
+| merge-gate | queue-only-bd-merge | `bd-merge.js` is not available to Claude sessions under queue-only mode |
+| merge-gate | queue-only-push-main | `git push` of main/master is not available to Claude sessions under queue-only mode |
+| merge-gate | queue-only-close-branch | a bead with a bead branch must end at Ready to merge, not `bd close`, under queue-only mode |
+| merge-gate | review-not-approved | a dispatched bead has `[review]` criteria not yet approved at Merge |
+| merge-gate | verify-not-passed | a dispatched bead's verify has not passed |
+
 ### Bead ownership, enforced at stop
 
 A worker claims and owns the Beads it works on. Claim and release are mechanism, not convention — never run a raw `bd update ... --claim` or `bd update ... --unset-metadata claude_session_id`; use the wrappers:

@@ -28,6 +28,29 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const { bd, reviewCriteriaOf } = require('./handoff.js');
 
+const GUARD = 'merge-gate';
+
+/*
+ * bw-vzgs.1: the kit-version tag appended to every denial, same format as kit/hooks/lib/rule-id.js
+ * but reimplemented locally -- this file ships into the plugin build with only handoff.js alongside
+ * it (see header comment), so it cannot require anything else from kit/hooks/lib. The merge gate's
+ * own "kit version" is the commit this file was built from (its own directory's git HEAD, whether
+ * that's this dev checkout or the plugin/ copy build-plugin.js produced from it, both still inside
+ * the same git working tree at build time), or 'dev' once packaged into the VSIX and installed
+ * somewhere with no .git at all.
+ */
+let versionMemo;
+function pluginVersion() {
+  if (versionMemo !== undefined) return versionMemo;
+  const r = spawnSync('git', ['-C', __dirname, 'rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8', windowsHide: true });
+  versionMemo = r.status === 0 && r.stdout.trim() ? r.stdout.trim() : 'dev';
+  return versionMemo;
+}
+
+function ruleId(rule) {
+  return `[rule:${GUARD}/${rule} kit:${pluginVersion()}]`;
+}
+
 const HUMAN = 'dispatch-human';
 const BEAD_ID = /^[A-Za-z][A-Za-z0-9_]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FLAGS_WITH_VALUE = new Set(['-C', '-p', '--reason', '--db', '--project']);
@@ -67,6 +90,7 @@ function reviewDecision(bead) {
   if (missing.length === 0) return { allow: true };
   return {
     allow: false,
+    rule: 'review-not-approved',
     reason: `${bead.id} is a dispatched bead with [review] criteria not approved at Merge (criterion ${missing.join(', ')}). ` +
       'Only the human approves them, by pressing Merge... in the Beadweaver cockpit, which records review_approval ' +
       '(docs/design/conventions.md#merge-verbs-bw-rdcs10). Do not merge or close it around that.',
@@ -86,6 +110,7 @@ function decide(bead) {
   const why = v ? `verify did not pass${v.reason ? `: ${v.reason}` : ''}` : 'there is no verify result';
   return {
     allow: false,
+    rule: 'verify-not-passed',
     reason: `${bead.id} is a dispatched bead and ${why}. It cannot be merged or closed until verify passes ` +
       '(docs/design/conventions.md#merge-mode). Run verify; do not work around this gate.',
   };
@@ -149,23 +174,30 @@ function branchHasNoWorkBeyondMain(bead) {
   return status !== null && status.trim() === '';
 }
 
-/** Denial reason for a command under queue-only mode, else null. `bead` is the `bd show` of a `bd close` target, if known. */
+/** `{reason, rule}` for a command under queue-only mode, else null. `bead` is the `bd show` of a `bd close` target, if known. */
 function queueOnlyReason(command, bead) {
   for (const seg of (command || '').split(/[;&|\r\n]+/)) {
-    if (/^\s*node\s+\S*bd-merge\.js\b/i.test(seg)) return `${QUEUE}bd-merge.js is not available to Claude sessions; finish at Ready to merge and let the queue merge.`;
+    if (/^\s*node\s+\S*bd-merge\.js\b/i.test(seg)) {
+      return { rule: 'queue-only-bd-merge', reason: `${QUEUE}bd-merge.js is not available to Claude sessions; finish at Ready to merge and let the queue merge.` };
+    }
     const g = /^\s*git\s+(?:-C\s+\S+\s+)?push\b(.*)$/i.exec(seg);
-    if (g && pushTouchesMain(g[1].trim().split(/\s+/).filter(Boolean))) return `${QUEUE}git push of main is not available to Claude sessions.`;
+    if (g && pushTouchesMain(g[1].trim().split(/\s+/).filter(Boolean))) {
+      return { rule: 'queue-only-push-main', reason: `${QUEUE}git push of main is not available to Claude sessions.` };
+    }
     if (bead && /^\s*(?:(?:\S*[\\/])?bd(?:\.exe|\.cmd)?\s+close)\b/i.test(seg) && (bead.metadata || {}).git_branch) {
       if (branchHasNoWorkBeyondMain(bead)) continue;
-      return `${QUEUE}${bead.id} has a bead branch, so it ends at Ready to merge (hand off with scripts/dispatch/handoff.js) and the queue closes it after merging.`;
+      return {
+        rule: 'queue-only-close-branch',
+        reason: `${QUEUE}${bead.id} has a bead branch, so it ends at Ready to merge (hand off with scripts/dispatch/handoff.js) and the queue closes it after merging.`,
+      };
     }
   }
   return null;
 }
 
-function hookOutput(reason) {
+function hookOutput(reason, rule) {
   return JSON.stringify({
-    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${reason} ${ruleId(rule)}` },
   });
 }
 
@@ -179,7 +211,7 @@ function main() {
   if (queueOnlyEnabled(process.env)) {
     const r = queueOnlyReason(command, null);
     if (r) {
-      process.stdout.write(hookOutput(r));
+      process.stdout.write(hookOutput(r.reason, r.rule));
       return 0;
     }
   }
@@ -194,13 +226,13 @@ function main() {
     if (queueOnlyEnabled(process.env)) {
       const r = queueOnlyReason(command, bead);
       if (r) {
-        process.stdout.write(hookOutput(r));
+        process.stdout.write(hookOutput(r.reason, r.rule));
         return 0;
       }
     }
     const d = decide(bead);
     if (!d.allow) {
-      process.stdout.write(hookOutput(d.reason));
+      process.stdout.write(hookOutput(d.reason, d.rule));
       return 0;
     }
   }

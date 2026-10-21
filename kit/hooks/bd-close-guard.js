@@ -58,18 +58,21 @@ const { readStdinJson, checkWorkspace, showBead, getSessionId } = require('./lib
 const { getRepoRoot, branchExists, parseWorkspaceEntries, isRecordedMergeCommitOn } = require('./lib/git-workspace');
 const { parseCloseIds } = require('./lib/bd-close-ids');
 const { isEpicCloseConfirmed } = require('./lib/epic-close-state');
+const { withRule } = require('./lib/rule-id');
+
+const GUARD = 'close-guard';
 
 function allow() {
   process.exit(0);
 }
 
-function deny(reason) {
+function deny(reason, rule) {
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
-        permissionDecisionReason: reason,
+        permissionDecisionReason: withRule(reason, GUARD, rule),
       },
     })
   );
@@ -158,7 +161,8 @@ function checkCloseCommand(command, cwd) {
       'code on a ref nothing else sees -- new Bead worktrees are cut from that branch, so the next ' +
       'Bead that depends on this work gets a checkout without it.\n\n' +
       `${detail}\n\nMerge first, then close:\n${mergeCommands}\n\n` +
-      'If a branch genuinely holds nothing to merge, delete it before closing.'
+      'If a branch genuinely holds nothing to merge, delete it before closing.',
+    'unmerged-branch'
   );
 }
 
@@ -214,7 +218,8 @@ function checkDirtyWorktree(command, cwd) {
     'Blocked: closing a Bead whose worktree has uncommitted changes leaves that work outside any ' +
       "branch history -- it never reached a commit, so it is not part of what the branch-merge check " +
       'above verifies, and it is lost the moment the worktree is cleaned up.\n\n' +
-      `${detail}\n\nCommit or explicitly discard the changes, then close:\n${checkCommands}`
+      `${detail}\n\nCommit or explicitly discard the changes, then close:\n${checkCommands}`,
+    'dirty-worktree'
   );
 }
 
@@ -257,7 +262,8 @@ function checkAlreadyClosed(command, cwd) {
       'recorded.\n\n' +
       `${detail}\n\n` +
       'If this close should have said something different, update the existing record instead ' +
-      '(bd update <id> --notes=... or reopen and re-close).'
+      '(bd update <id> --notes=... or reopen and re-close).',
+    'already-closed'
   );
 }
 
@@ -290,7 +296,8 @@ function checkEpicClose(command, cwd, sessionId) {
       `Blocked: ${id} is an epic. An epic closes only on an explicit human yes (CLAUDE.md, "Epics"), ` +
         'never on an agent\'s own belief that the work looks done. Show the human each child\'s close ' +
         "reason and the demo, then ask. If they say yes, they confirm by typing this as a chat " +
-        `message on its own: confirm epic ${id}\n\nThen retry the close.`
+        `message on its own: confirm epic ${id}\n\nThen retry the close.`,
+      'epic-close-needs-human'
     );
   }
 }

@@ -435,6 +435,24 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** Any webview host bridge rendering a diff or accepting answers (Inbox-origin pattern; later reused verbatim by the Dispatch panel's "Open diff," bw-bhmc.7).
 **Revisit if.** A side-by-side per-file diff is wanted, or a surface needs actions beyond answer and diff.
 
+## A guard fix never weakens a catch (2026-10-17, bw-vzgs)
+
+**Rule.** No must-deny corpus entry is removed or flipped to allow without a [review] criterion judged at Merge.
+**Why.** The loop rewards lowering false denials; the cheapest way to do that is to stop denying. Catches are rare (about 1 in 4 denials) and silent when lost.
+**Rejected.** Trusting the full kit suite (it never covered the audit's catch shapes); per-guard judgement.
+**Kind.** one-way door
+**Applies to.** kit/test/corpus/, kit/hooks/*, scripts/dispatch/merge-gate.js.
+**Revisit if.** The corpus runner can itself prove equivalence of deny sets.
+
+## Friction data stays on this machine (2026-10-17, bw-vzgs)
+
+**Rule.** Transcript text never goes into tracked files, bead text or the corpus; those carry rule ids, counts, session ids and synthetic shapes only.
+**Why.** The bead store syncs to the git remote (refs/dolt/data), and transcript commands can carry paths, secrets and customer data.
+**Rejected.** Quoting real commands as evidence (convenient, but permanent once synced).
+**Kind.** one-way door
+**Applies to.** scripts/metrics/*, kit/test/corpus/, any bead filed from friction data.
+**Revisit if.** Never for customer repos; for this repo only, if redaction is proven.
+
 ## Outside constraint
 
 ## Cross-epic edges are labelled stubs at rest; the full path shows on hover or selection (2026-10-19, bw-gkqm)
