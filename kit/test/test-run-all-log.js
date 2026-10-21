@@ -33,8 +33,9 @@ function main() {
     record('run-all.js logs per-file durationMs and timedOut for every file', () => {
       const runAllJs = path.join(__dirname, 'run-all.js');
       let exitCode = 0;
+      let stdout = '';
       try {
-        execFileSync('node', [runAllJs], {
+        stdout = execFileSync('node', [runAllJs], {
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
           env: {
@@ -47,8 +48,12 @@ function main() {
         });
       } catch (e) {
         exitCode = typeof e.status === 'number' ? e.status : 1;
+        stdout = String(e.stdout || '');
       }
       assert.strictEqual(exitCode, 1, 'the timed-out fixture file must make run-all.js exit non-zero');
+      // bw-tkvx AC3: a timeout is its own status naming the limit, not a FAIL.
+      assert.match(stdout, /^TIMEOUT {2}test-slow-timeout\.js {2}[\d.]+s {2}\(killed at the 1\.5s per-file limit\)/m);
+      assert.ok(!/^FAIL {2}test-slow-timeout\.js/m.test(stdout), 'a timed-out file must not also be reported as FAIL');
 
       assert.ok(fs.existsSync(logFile), `expected a run log at ${logFile}`);
       const lines = fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean);

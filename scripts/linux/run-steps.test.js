@@ -64,11 +64,28 @@ test('runKitTestsParallel runs files from a given directory with bounded concurr
     fs.writeFileSync(path.join(dir, 'not-a-test.js'), 'process.exit(1);');
     const { status, output } = await runKitTestsParallel(2, dir);
     assert.strictEqual(status, 1, 'one failing file must make the overall status non-zero');
-    assert.match(output, /PASS {2}test-a\.js {2}a ok/);
-    assert.match(output, /FAIL {2}test-b\.js {2}b bad/);
+    assert.match(output, /PASS {2}test-a\.js {2}[\d.]+s {2}a ok/);
+    assert.match(output, /FAIL {2}test-b\.js {2}[\d.]+s {2}b bad/);
     assert.match(output, /1\/2 test files passed/);
     assert.ok(!output.includes('not-a-test.js'), 'only test-*.js files are selected');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('runKitTestsParallel uses kit/test/run-all.js\'s pool: a file over the per-file limit is TIMEOUT, not FAIL (bw-tkvx)', async () => {
+  const os = require('node:os');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { runKitTestsParallel } = require('./run-steps.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-parallel-timeout-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'test-hang.js'), 'setTimeout(() => process.exit(0), 5000);');
+    const { status, output } = await runKitTestsParallel(2, dir, { timeoutMs: 500 });
+    assert.strictEqual(status, 1, 'a timed-out file must make the overall status non-zero');
+    assert.match(output, /^TIMEOUT {2}test-hang\.js {2}[\d.]+s {2}\(killed at the 0\.5s per-file limit\)/m);
+    assert.match(output, /0\/1 test files passed/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });

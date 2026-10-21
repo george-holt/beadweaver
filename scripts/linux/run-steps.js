@@ -5,20 +5,21 @@
  * concurrently since none depend on each other after npm ci (bw-jkmb); a failing step does not
  * stop the others. Prints a summary table at the end.
  *
- * test:kit's ~20+ independent files (kit/test/test-*.js) run with bounded concurrency inside this
- * process rather than serially via `npm run test:kit`: kit/test/run-all.js itself stays serial, so
- * parallelizing it would be a kit edit (needs a human yes); doing it here, outside the kit, does
- * not.
+ * test:kit's independent files (kit/test/test-*.js) run through kit/test/run-all.js's own pool
+ * (bw-tkvx), called in-process rather than via `npm run test:kit` so its output is captured with
+ * the other concurrent steps' instead of streamed, and without run-all.js's host-repo extras (the
+ * runs.jsonl line, the quarantine list), which need the .git the image leaves out.
  */
-const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const runAll = require('../../kit/test/run-all.js');
 
 const KIT_TEST_DIR = path.resolve(__dirname, '..', '..', 'kit', 'test');
+// 4, not run-all.js's CPU-based default: the concurrency bw-jkmb measured in the container.
 const KIT_CONCURRENCY = 4;
 
 function kitTestFiles(dir = KIT_TEST_DIR) {
-  return fs.readdirSync(dir).filter((f) => /^test-.*\.js$/.test(f)).sort();
+  return runAll.testFiles(dir);
 }
 
 /** Spawns `cmd`/`args`, capturing combined stdout+stderr; never streams live (steps run concurrently). */
@@ -37,25 +38,12 @@ function runShell(cmd) {
   return spawnCapture(cmd, [], { shell: true });
 }
 
-/** Mirrors kit/test/run-all.js's PASS/FAIL-per-file report, but over a bounded worker pool. */
-async function runKitTestsParallel(concurrency = KIT_CONCURRENCY, dir = KIT_TEST_DIR) {
+/** Runs the kit files through run-all.js's pool, capturing its RUN/PASS/FAIL/TIMEOUT lines. */
+async function runKitTestsParallel(concurrency = KIT_CONCURRENCY, dir = KIT_TEST_DIR, { timeoutMs } = {}) {
   const files = kitTestFiles(dir);
-  const lines = new Array(files.length);
-  let failed = 0;
-  let next = 0;
-  async function worker() {
-    while (next < files.length) {
-      const idx = next++;
-      const f = files[idx];
-      const r = await spawnCapture(process.execPath, [path.join(dir, f)]);
-      const ok = r.status === 0;
-      if (!ok) failed++;
-      const tail = r.output.trim().split('\n').slice(-1)[0] || '';
-      lines[idx] = `${ok ? 'PASS' : 'FAIL'}  ${f}  ${tail}`;
-      if (!ok) lines[idx] += `\n${r.output.split('\n').filter((l) => /fail|not ok|error/i.test(l)).slice(0, 10).join('\n')}`;
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, worker));
+  const lines = [];
+  const results = await runAll.runFiles(files, concurrency, { dir, timeoutMs, log: (l) => lines.push(l) });
+  const failed = results.filter((r) => r.code !== 0 || r.timedOut).length;
   const output = [...lines, '', `${files.length - failed}/${files.length} test files passed`].join('\n');
   return { status: failed ? 1 : 0, output };
 }

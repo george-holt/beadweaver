@@ -181,6 +181,12 @@ set of three, though it remains possible and is tracked at bw-yzkc regardless. `
 runs.jsonl line now carries a `perFile` array (`{file, durationMs, timedOut}` per file), asserted by
 `kit/test/test-run-all-log.js` against a small fixture rather than the real suite.
 
+bw-tkvx re-measured on 2026-10-21 (same host, concurrency 8, 40 kit files by then, after its
+own pool refactor): two consecutive runs **568.5s and 446.7s, both 40/40 passed**, no file at the
+timeout, against bw-wexg's **1974.1s serial baseline** (26 files). Slowest file both times
+`test-bead-workspace.js` (476.4s, 380.4s). `test-bead-abandon.js` passed 10/10 in both, so its
+scenario-9 flake (below) did not recur under concurrency.
+
 **One file always runs alone, never inside the concurrent pool**: `run-all.js`'s `SERIAL_ONLY` set
 currently holds `test-claim-guard-cache.js` (its scenario 2 asserts an absolute wall-clock budget —
 warm guard-cache call <200ms, machineTranslate-0pdg.11 AC1 — that contention from sibling kit files
@@ -234,6 +240,12 @@ today's scenario ordering, not a real guarantee, so both helpers now call
 tested by `test-close-guard.js`, never reads this cache at all, so its `claim()` helper had no
 exposure either way — fixed anyway for consistency.)
 
+**Per-file timeout (bw-tkvx)**: a file still running after 600s (`BW_KIT_FILE_TIMEOUT_MS`) is killed
+and reported as `TIMEOUT <file> <elapsed>s (killed at the 600s per-file limit)`, never as `FAIL`, so
+a hang reads differently from a red test. 600s is ~1.5x the slowest file's ~413s under concurrency
+(above): room for contention, while a hung file still cannot stall the suite. `BW_KIT_CONCURRENCY=1`
+gives back the old one-file-at-a-time run.
+
 Use `node kit/test/<file>.js` directly to run one file in isolation (bypassing concurrency and the
 `SERIAL_ONLY` exemptions entirely), or `npm run test:linux` for the Docker-based concurrent path.
 
@@ -259,10 +271,10 @@ fails. It builds [scripts/linux/Dockerfile](../scripts/linux/Dockerfile) (node:2
 image by build context ([.dockerignore](../.dockerignore) leaves out `.git`, `.beads`, `node_modules`, `.vscode-test`, `out`, `dist`,
 `test-results` and other host state; never a writable mount of the working tree), then runs
 [scripts/linux/run-steps.js](../scripts/linux/run-steps.js) in the container: `npm run test:integration`, `npm run test:scripts`, and
-test:kit's files, run directly rather than via `npm run test:kit` (bw-jkmb). The three steps run **concurrently** (none depends on
-another after `npm ci`), and `test:kit`'s ~26 independent `kit/test/test-*.js` files run inside that step with bounded concurrency
-(4 at a time) rather than serially: `kit/test/run-all.js` itself is unchanged and stays serial (parallelizing it would be a kit edit;
-doing it from the Linux-lane script instead does not need one). A failing step, or file, does not stop the others. The end
+test:kit's files, run in-process through `kit/test/run-all.js`'s own exported pool rather than via `npm run test:kit` (bw-jkmb,
+bw-tkvx). The three steps run **concurrently** (none depends on another after `npm ci`), and `test:kit`'s independent
+`kit/test/test-*.js` files run inside that step at concurrency 4 (`run-all.js`'s `SERIAL_ONLY` files alone first, the same
+`TIMEOUT`-at-600s rule as on Windows). A failing step, or file, does not stop the others. The end
 prints each step's status and time, and the whole output is saved to `test-results/linux-<n>.log` (gitignored). Exit code is non-zero
 if any step failed. The first build takes several minutes. `npm ci` is an image layer keyed on `package.json` and `package-lock.json`,
 so a run with an unchanged lockfile does not repeat it, and only the repo copy layer changes per run. No VS Code or display server is
@@ -307,6 +319,12 @@ one-time sandbox creation. The template-store idea this bead's description propo
 scenario") only pays off if setup dominates — it did not, so that fix was not made; splitting the scenarios into independent,
 concurrently-runnable groups (above) was the fix that mattered.
 
+**On run-all.js's pool (bw-tkvx, 2026-10-21, this host):** build 139.8s, `test:kit` 358.3s, total wall 542.0s; the step ran every
+file through the shared pool, no `TIMEOUT`. It reported 35/40, the same five files with the same scenario counts as a lane run on
+main's own commit (e7f8044) the same day: `test-close-guard.js` 20/21, `test-corpus.js` 32/41 (its ledger checks call `bd show`, and
+the image has no bead store), `test-kit-protection.js` 34/51, `test-rule-ids.js` 34/46, `test-store-guard.js` 53/131. `test:scripts`
+also fails on both: `scripts/run-script-tests.js` runs `git status`, and the image has no `.git`.
+
 A few `test:kit` failures are pre-existing and unrelated to this bead (present before this bead's changes too, unchanged by them):
 `test-close-guard.js` scenario 14, and several `test-kit-protection.js` scenarios that assume Windows-only mechanisms (8.3 short-name
 aliases, alternate data streams) and were already failing under Linux. A `test:scripts` failure in `scripts/demo-lock.test.js`
@@ -323,11 +341,12 @@ Windows Task Scheduler entry.
   test builds its throwaway repos under the sealed temp dir, which lives in /tmp.
 - **Steps run concurrently, and none stops the others**: they do not depend on each other after `npm ci`, and one red step or file should not hide
   or delay the state of the others (bw-jkmb).
-- **`test:kit`'s files still run inside `run-steps.js`, not via `npm run test:kit`** (bw-jkmb): at the time, parallelizing
-  `kit/test/run-all.js` itself would have been a kit edit, and dispatching from the (non-kit) Linux-lane script reached the same
-  speed-up without one. `run-all.js` got that kit edit anyway for the Windows-native case (bw-zary, [above](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)), so this split is no longer load-bearing for
-  that reason — left as-is since re-plumbing the Linux lane through `run-all.js` directly is its own, untried change, not a
-  consequence of this bead's evidence.
+- **`test:kit` calls `run-all.js`'s pool in-process, not `npm run test:kit`** (bw-jkmb, bw-tkvx): bw-jkmb first gave the lane its
+  own copy of the pool because parallelizing `kit/test/run-all.js` was a kit edit; once bw-zary made that edit
+  ([above](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)) the copy had already
+  drifted (no `TIMEOUT`, no `SERIAL_ONLY`), so bw-tkvx made `run-all.js` export `runFiles` and the lane call it. In-process rather
+  than spawning `run-all.js`: the lane captures each step's output instead of streaming it, and two of `run-all.js`'s `main()` extras
+  (the `runs.jsonl` line, the quarantine list) look up the host repo through `git`, and the image has no `.git`.
 - **`test-bead-workspace.js` split by scenario dependency, not evenly by count**: scenarios that reuse an earlier scenario's bead (bead6's
   confinement/exclusion checks) must stay in one sandbox in their original order; scenarios that only ever create their own fresh beads
   (retirement/sweep, placement) do not depend on anything else and moved to their own file/sandbox/process (bw-jkmb).

@@ -16,13 +16,20 @@
  * test-*.js files and BW_KIT_RUNLOG_PATH overrides the run-log destination -- both exist only so
  * kit/test/test-run-all-log.js can exercise this file's own logging against a small fixture
  * without spawning the real suite recursively.
+ *
+ * The pool itself (runFiles/runPool/runFile) is exported for scripts/linux/run-steps.js, so the
+ * Linux lane runs kit files through this same code rather than keeping its own copy (bw-tkvx).
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 
+// BW_KIT_CONCURRENCY=1 runs one file at a time, as this file did before bw-zary.
 const CONCURRENCY = Number(process.env.BW_KIT_CONCURRENCY) || Math.max(2, Math.min(8, os.cpus().length));
+// 600s per file: the slowest file takes ~300s alone and ~413s in a concurrent run on Windows (bw-wexg,
+// bw-zary in docs/testing.md), so this leaves ~1.5x headroom for contention while still killing a hung
+// file -- reported as TIMEOUT, not FAIL -- instead of letting it stall the whole suite.
 const FILE_TIMEOUT_MS = Number(process.env.BW_KIT_FILE_TIMEOUT_MS) || 600000;
 const testDir = process.env.BW_KIT_RUN_ALL_TEST_DIR ? path.resolve(process.env.BW_KIT_RUN_ALL_TEST_DIR) : __dirname;
 const usingTestDirOverride = Boolean(process.env.BW_KIT_RUN_ALL_TEST_DIR);
@@ -126,21 +133,11 @@ function loadQuarantine() {
   }
 }
 
-const files = fs.readdirSync(testDir).filter((f) => /^test-.*\.js$/.test(f)).sort();
-// bw-vzgs.3: the labelled guard corpus (kit/test/corpus/guards.jsonl) must run in every kit test
-// pass, not just when someone remembers it is there -- a silently deleted or renamed
-// test-corpus.js would otherwise drop out of this loop without a trace. Skipped under the fixture
-// override: a test fixture directory is not the real kit/test/ and need not carry it.
-if (!usingTestDirOverride && !files.includes('test-corpus.js')) {
-  console.error('kit/test/run-all.js: test-corpus.js is missing from kit/test/ -- the guard corpus must run here.');
-  process.exit(1);
-}
-
-/* Runs one file, resolving with its result once it exits or is killed for exceeding FILE_TIMEOUT_MS. */
-function runFile(f) {
+/* Runs one file, resolving with its result once it exits or is killed for exceeding timeoutMs. */
+function runFile(f, { dir = testDir, timeoutMs = FILE_TIMEOUT_MS } = {}) {
   return new Promise((resolve) => {
     const fileStart = Date.now();
-    const child = spawn('node', [path.join(testDir, f)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [path.join(dir, f)], { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => (stdout += d));
@@ -149,7 +146,8 @@ function runFile(f) {
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill();
-    }, FILE_TIMEOUT_MS);
+    }, timeoutMs);
+    child.on('error', (e) => (stderr += `${e.message}\n`));
     child.on('close', (code) => {
       clearTimeout(timer);
       resolve({ f, code, stdout, stderr, elapsedS: (Date.now() - fileStart) / 1000, timedOut });
@@ -157,8 +155,12 @@ function runFile(f) {
   });
 }
 
-/* Runs `fileList` at bounded `concurrency`. Returns results in completion order, not input order. */
-async function runAll(fileList, concurrency) {
+/*
+ * Runs `fileList` at bounded `concurrency`, writing each file's RUN line as it starts and its
+ * status line (plus, on failure, its failing lines) as one `log` call when it finishes, so
+ * concurrent files' output never interleaves. Returns results in completion order, not input order.
+ */
+async function runPool(fileList, concurrency, { dir = testDir, timeoutMs = FILE_TIMEOUT_MS, log = console.log } = {}) {
   const results = [];
   let next = 0;
   async function worker() {
@@ -166,28 +168,46 @@ async function runAll(fileList, concurrency) {
       const i = next++;
       if (i >= fileList.length) return;
       const f = fileList[i];
-      console.log(`RUN   ${f}  (started ${new Date().toISOString()})`);
-      const r = await runFile(f);
+      log(`RUN   ${f}  (started ${new Date().toISOString()})`);
+      const r = await runFile(f, { dir, timeoutMs });
       results.push(r);
       const ok = r.code === 0 && !r.timedOut;
       const tail = (r.stdout + r.stderr).trim().split('\n').slice(-1)[0] || '';
-      const status = r.timedOut ? 'TIMEOUT' : ok ? 'PASS' : 'FAIL';
-      console.log(`${status}  ${f}  ${r.elapsedS.toFixed(1)}s  ${tail}`);
-      if (!ok) console.log((r.stdout + r.stderr).split('\n').filter((l) => /fail|not ok|error/i.test(l)).slice(0, 10).join('\n'));
+      let line = r.timedOut
+        ? `TIMEOUT  ${f}  ${r.elapsedS.toFixed(1)}s  (killed at the ${timeoutMs / 1000}s per-file limit)  ${tail}`
+        : `${ok ? 'PASS' : 'FAIL'}  ${f}  ${r.elapsedS.toFixed(1)}s  ${tail}`;
+      if (!ok) line += `\n${(r.stdout + r.stderr).split('\n').filter((l) => /fail|not ok|error/i.test(l)).slice(0, 10).join('\n')}`;
+      log(line);
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, fileList.length) }, worker));
   return results;
 }
 
+/* The SERIAL_ONLY files one at a time first, then the rest through the pool. */
+async function runFiles(fileList, concurrency, opts = {}) {
+  const serialResults = await runPool(fileList.filter((f) => SERIAL_ONLY.has(f)), 1, opts);
+  const concurrentResults = await runPool(fileList.filter((f) => !SERIAL_ONLY.has(f)), concurrency, opts);
+  return [...serialResults, ...concurrentResults];
+}
+
+function testFiles(dir = testDir) {
+  return fs.readdirSync(dir).filter((f) => /^test-.*\.js$/.test(f)).sort();
+}
+
 async function main() {
+  const files = testFiles();
+  // bw-vzgs.3: the labelled guard corpus (kit/test/corpus/guards.jsonl) must run in every kit test
+  // pass, not just when someone remembers it is there -- a silently deleted or renamed
+  // test-corpus.js would otherwise drop out of this loop without a trace. Skipped under the fixture
+  // override: a test fixture directory is not the real kit/test/ and need not carry it.
+  if (!usingTestDirOverride && !files.includes('test-corpus.js')) {
+    console.error('kit/test/run-all.js: test-corpus.js is missing from kit/test/ -- the guard corpus must run here.');
+    process.exit(1);
+  }
   const suiteStart = Date.now();
   const measure = beginRunLog();
-  const serialFiles = files.filter((f) => SERIAL_ONLY.has(f));
-  const concurrentFiles = files.filter((f) => !SERIAL_ONLY.has(f));
-  const serialResults = await runAll(serialFiles, 1);
-  const concurrentResults = await runAll(concurrentFiles, CONCURRENCY);
-  const results = [...serialResults, ...concurrentResults];
+  const results = await runFiles(files, CONCURRENCY);
   const suiteElapsedS = (Date.now() - suiteStart) / 1000;
 
   // A fixture run (test-run-all-log.js) is not this repo's kit suite: no quarantine, and no bead lookup, unless it brings its own list.
@@ -218,4 +238,6 @@ async function main() {
   process.exit(quarantine ? quarantine.settle({ tier: 'kit', status, line: { failed: failedFiles.length, quarantined } }) : status);
 }
 
-main();
+module.exports = { runFile, runPool, runFiles, testFiles, SERIAL_ONLY, FILE_TIMEOUT_MS };
+
+if (require.main === module) main();
