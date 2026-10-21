@@ -430,8 +430,15 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
       assert.deepStrictEqual((await ws.changedFiles()).map((f) => f.path), ['feature.ts'], 'the base is origin\'s tip, so only the bead\'s own commit shows as changed');
       await ws.dispose!();
     } finally {
-      fs.rmSync(origin, { recursive: true, force: true });
-      fs.rmSync(side, { recursive: true, force: true });
+      // Best effort, like this file's teardowns: the VS Code host's rmSync can refuse git's read-only objects with
+      // EPERM on the repo directory, and retrying does not clear that (bw-patt); the sealed run temp is removed anyway.
+      for (const d of [origin, side]) {
+        try {
+          fs.rmSync(d, { recursive: true, force: true });
+        } catch {
+          // best effort
+        }
+      }
     }
   });
 
