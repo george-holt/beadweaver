@@ -11,6 +11,7 @@ import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
 import { EventLog } from './dispatch/events';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
+import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
 import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
@@ -580,6 +581,34 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   refreshMetricBreaches();
   const metricsPoll = setInterval(refreshMetricBreaches, METRICS_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(metricsPoll) });
+  // Guard friction (bw-vzgs.8): the guard report and the friction dry run, in the background at most once per
+  // 24 h (gated on <home>/metrics/last-run.json, so a reload or a second window does not rerun it); checked
+  // hourly so a long-lived window still picks up the next day's run. Its alert is a Needs you row.
+  const GUARD_FRICTION_CHECK_MS = 60 * 60 * 1000;
+  const guardFrictionDeps = (): GuardFrictionDeps | undefined => {
+    const workspace = beadsFolder()?.uri.fsPath;
+    return workspace ? { home: beadweaverHome(), workspace, now: () => Date.now(), run: nodeScriptRunner } : undefined;
+  };
+  let guardFrictionAlert: GuardFrictionAlert | undefined = frictionAlert(readLastRun(beadweaverHome()));
+  let guardFrictionRunning = false;
+  const checkGuardFriction = async () => {
+    const deps = guardFrictionDeps();
+    if (!deps || guardFrictionRunning) {
+      return;
+    }
+    guardFrictionRunning = true;
+    try {
+      guardFrictionAlert = frictionAlert(await runIfDue(deps));
+      source.notify();
+    } catch (err) {
+      output.appendLine(`guard friction: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      guardFrictionRunning = false;
+    }
+  };
+  void checkGuardFriction();
+  const guardFrictionPoll = setInterval(() => void checkGuardFriction(), GUARD_FRICTION_CHECK_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(guardFrictionPoll) });
   const stallMonitor = new StallMonitor({
     now: () => Date.now(),
     stallAfterMinutes: stallMinutes,
@@ -1100,7 +1129,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   checkCollisions();
-  const activeBeadsProvider = activeBeadsTree(store, combinedAsks, pendingActions);
+  const activeBeadsProvider = activeBeadsTree(store, combinedAsks, pendingActions, () => guardFrictionAlert);
   const activeBeadsView = vscode.window.createTreeView(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsProvider });
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
   const epicsProvider = epicsTree(store, pendingActions, context.workspaceState);
@@ -1361,6 +1390,38 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Snapshot reads enabled (export.auto on, 1 s interval); .beads/config.yaml changed.');
     }),
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => void source.refresh()),
+    // The guard-friction row's verbs (bw-vzgs.8).
+    vscode.commands.registerCommand('beadweaver.showGuardFrictionReport', async () => {
+      const run = readLastRun(beadweaverHome());
+      if (!run) {
+        void vscode.window.showInformationMessage('No guard-friction check has run yet.');
+        return;
+      }
+      await vscode.window.showTextDocument(vscode.Uri.file(run.report), { preview: false });
+    }),
+    vscode.commands.registerCommand('beadweaver.fileGuardFrictionBeads', async () => {
+      const deps = guardFrictionDeps();
+      if (!deps) {
+        return;
+      }
+      const FILE = 'File beads';
+      const { applied, result } = await fileBeads(deps, async (alert) => {
+        const n = alert.newClasses.length;
+        const r = alert.regressed.length;
+        const what = [n > 0 ? `file ${n} bug${n === 1 ? '' : 's'} (${alert.newClasses.map((c) => c.key).join(', ')})` : '', r > 0 ? `note ${r} regression${r === 1 ? '' : 's'} on the fixing bead` : '']
+          .filter(Boolean)
+          .join(' and ');
+        const pick = await vscode.window.showWarningMessage(`Run friction-file --apply? It will ${what} in this workspace's bead store.`, { modal: true }, FILE);
+        return pick === FILE;
+      });
+      guardFrictionAlert = frictionAlert(readLastRun(deps.home));
+      source.notify();
+      if (result && !applied) {
+        void vscode.window.showErrorMessage(`friction-file --apply failed (exit ${result.code}): ${result.stderr.trim().split(/\r?\n/).pop() ?? ''}`);
+      } else if (applied) {
+        void source.refresh();
+      }
+    }),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),

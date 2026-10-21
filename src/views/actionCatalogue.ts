@@ -88,6 +88,9 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
   { kind: 'setEpicPriority', command: 'beadweaver.setEpicPriority', withId: true, surfaces: ['sidebar'] },
   { kind: 'focusEpic', command: 'beadweaver.focusEpic', withId: true, surfaces: ['sidebar'] },
+  // The guard-friction row's verbs (bw-vzgs.8): a Needs you row that is not a bead, so it has no panel row.
+  { kind: 'showGuardFrictionReport', command: 'beadweaver.showGuardFrictionReport', withId: false, surfaces: ['sidebar'], states: ['guard-friction'] },
+  { kind: 'fileGuardFrictionBeads', command: 'beadweaver.fileGuardFrictionBeads', withId: false, surfaces: ['sidebar'], states: ['guard-friction'] },
 
   // Closed by bw-eazq.3: the panel's own bead-row context menu (webview/context, BEAD_MENU's new `6_manage`
   // group) now offers Close Issue…, Undefer Issue and Delete Bead… on every webview, and New Child Bead… on
@@ -127,6 +130,8 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.releaseHoldBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.5); the command palette reaches it on any surface regardless' },
   { command: 'beadweaver.showSessionBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.2); the "is waiting on you" notification and the command palette reach it on any surface regardless' },
   { command: 'beadweaver.hideSessionBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.2); the command palette reaches it on any surface regardless' },
+  { command: 'beadweaver.showGuardFrictionReport', reason: 'sidebar-only: acts on the guard-friction Needs you row (bw-vzgs.8), which is not a bead and has no panel row; the command palette reaches it regardless' },
+  { command: 'beadweaver.fileGuardFrictionBeads', reason: 'sidebar-only: acts on the guard-friction Needs you row (bw-vzgs.8), which is not a bead and has no panel row; the command palette reaches it regardless' },
 ];
 
 /** The catalogue entry for a command, or undefined if none is cataloged. */

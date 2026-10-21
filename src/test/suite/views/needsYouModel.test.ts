@@ -1,11 +1,27 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { CapacityReading } from '../../../dispatch/capacity';
+import {
+  FrictionClass,
+  GuardFrictionAlert,
+  GuardFrictionDeps,
+  GuardFrictionRun,
+  fileBeads,
+  frictionAlert,
+  isDue,
+  parseFrictionText,
+  readLastRun,
+  runIfDue,
+  runNow,
+} from '../../../metrics/guardFriction';
 import { activeNodeOf, DispatchPrefs, NeedsYouEntry, NeedsYouKind, deriveDispatch } from '../../../dispatch/model/dispatch';
 import {
+  activeBeadsNeedsYouChildren,
   FIRST_MOVE_LABEL,
   GroupNode,
+  GUARD_FRICTION_ROW_ID,
   NEEDS_YOU_FIRST_MOVE,
   NEEDS_YOU_KINDS,
   NeedsYouChild,
@@ -556,6 +572,214 @@ suite('NEEDS_YOU_FIRST_MOVE (AC4): every NeedsYouKind maps to exactly one first-
 
   test('FIRST_MOVE_LABEL names all three sub-groups: Answer, Check on it, Tidy up', () => {
     assert.deepStrictEqual(FIRST_MOVE_LABEL, { answer: 'Answer', checkOnIt: 'Check on it', tidyUp: 'Tidy up' });
+  });
+});
+
+suite('guardFriction: the daily check runs at most once per 24 h (bw-vzgs.8 AC1)', () => {
+  const HOUR = 60 * 60 * 1000;
+  let home: string;
+  let workspace: string;
+  let calls: { script: string; args: readonly string[] }[];
+  const FRICTION_OUT = 'friction-file (dry run; --apply writes)\n  would file                     claim/heredoc  6 denials, 2 sessions\n';
+  const deps = (now: number): GuardFrictionDeps => ({
+    home,
+    workspace,
+    now: () => now,
+    transcriptDirs: () => [path.join(workspace, 'transcripts')],
+    run: async (script, args) => {
+      calls.push({ script: path.basename(script), args });
+      return { code: 0, stdout: path.basename(script) === 'friction-file.js' ? FRICTION_OUT : 'guard report\n', stderr: '' };
+    },
+  });
+
+  setup(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-guardfriction-home-'));
+    workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-guardfriction-ws-'));
+    fs.mkdirSync(path.join(workspace, 'scripts', 'metrics'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, 'scripts', 'metrics', 'guards.js'), '');
+    fs.writeFileSync(path.join(workspace, 'scripts', 'metrics', 'friction-file.js'), '');
+    calls = [];
+  });
+  teardown(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(workspace, { recursive: true, force: true });
+  });
+
+  test('no last run: runs the guard report and the friction dry run, and records the run under the fixture home', async () => {
+    const run = await runIfDue(deps(NOW));
+    assert.deepStrictEqual(calls.map((c) => c.script), ['guards.js', 'friction-file.js']);
+    assert.ok(!calls.some((c) => c.args.includes('--apply')), 'the daily run is a dry run');
+    assert.ok(calls.every((c) => c.args.includes(home)), 'both scripts get the fixture home');
+    const last = readLastRun(home)!;
+    assert.strictEqual(last.at, new Date(NOW).toISOString());
+    assert.deepStrictEqual(last.classes, [{ key: 'claim/heredoc', status: 'would file', denials: 6, sessions: 2 }]);
+    assert.deepStrictEqual(run, last);
+    assert.ok(fs.existsSync(path.join(home, 'metrics', 'last-run.json')));
+    assert.match(fs.readFileSync(last.report, 'utf8'), /guard report[\s\S]*would file/);
+  });
+
+  test('a run 23 h later does not run again; 24 h later it does', async () => {
+    await runIfDue(deps(NOW));
+    calls.length = 0;
+    const cached = await runIfDue(deps(NOW + 23 * HOUR));
+    assert.strictEqual(calls.length, 0, 'inside 24 h nothing runs');
+    assert.strictEqual(cached?.at, new Date(NOW).toISOString(), 'the recorded run is returned instead');
+    assert.strictEqual(isDue(home, NOW + 23 * HOUR), false);
+    assert.strictEqual(isDue(home, NOW + 24 * HOUR), true);
+    await runIfDue(deps(NOW + 24 * HOUR));
+    assert.deepStrictEqual(calls.map((c) => c.script), ['guards.js', 'friction-file.js']);
+    assert.strictEqual(readLastRun(home)?.at, new Date(NOW + 24 * HOUR).toISOString());
+  });
+
+  test('a failed run is recorded too, so it is not retried inside the day, and shows no row', async () => {
+    const failing: GuardFrictionDeps = { ...deps(NOW), run: async () => ({ code: 2, stdout: '', stderr: 'boom' }) };
+    const run = await runIfDue(failing);
+    assert.match(run?.error ?? '', /exit 2: boom/);
+    assert.strictEqual(isDue(home, NOW + HOUR), false);
+    assert.strictEqual(frictionAlert(run), undefined);
+  });
+
+  test('a workspace without scripts/metrics never runs and writes nothing', async () => {
+    fs.rmSync(path.join(workspace, 'scripts'), { recursive: true, force: true });
+    assert.strictEqual(await runIfDue(deps(NOW)), undefined);
+    assert.deepStrictEqual(calls, []);
+    assert.ok(!fs.existsSync(path.join(home, 'metrics', 'last-run.json')));
+  });
+});
+
+suite('guardFriction: the Needs you row appears only for a new or regressed class (bw-vzgs.8 AC1)', () => {
+  const run = (classes: FrictionClass[]): GuardFrictionRun => ({ at: new Date(NOW).toISOString(), classes, report: '/home/metrics/guard-friction-report.txt' });
+  const cls = (key: string, status: string, extra: Partial<FrictionClass> = {}): FrictionClass => ({ key, status, denials: 5, sessions: 3, ...extra });
+  const QUIET = [cls('a/open', 'open bead', { bead: 'bw-aaaa' }), cls('a/verifying', 'verifying (2 of 7 days)'), cls('a/verified', 'fixed, verified'), cls('a/pending', 'fix merged, not installed yet')];
+  const rowOf = (alert: GuardFrictionAlert | undefined) =>
+    activeBeadsNeedsYouChildren(model(), [], [], undefined, alert)
+      .flatMap((g) => g.children.map((c) => [g.move, c] as const))
+      .find(([, c]) => c.id === GUARD_FRICTION_ROW_ID);
+
+  // The real friction-file.js output for every status, so a format change there breaks this parser here.
+  const frictionText = (): string => {
+    const { frictionFile } = require(path.resolve(__dirname, '../../../../scripts/metrics/friction-file.js'));
+    const DAY = 86400000;
+    const now = NOW;
+    const rec = (rule: string, ts: number, sessionId = 's1') => ({ verdict: 'false', ts, guard: 'claim', rule, sessionId, kitVersion: 'k1', toolName: 'Bash' });
+    const records = [
+      ...[1, 2, 3, 4, 5].map((i) => rec('newclass', now - i * 1000, `s${i}`)),
+      rec('regress', now - 1000),
+      rec('openone', now - 1000),
+    ];
+    const beads = [
+      { id: 'bw-open', status: 'open', metadata: { friction_class: 'claim/openone' } },
+      { id: 'bw-fixd', status: 'closed', closed_at: '2026-01-01', metadata: { friction_class: 'claim/regress', merged_commit: 'abc' } },
+    ];
+    const bd = (argv: string[]) => (argv[0] === 'list' ? JSON.stringify(beads) : '');
+    return frictionFile({ records, now, bd, git: { isAncestor: () => true }, installed: { version: 'v2', installedAt: now - 10 * DAY } }).text;
+  };
+
+  test("friction-file.js's own text parses into its classes, statuses intact", () => {
+    const classes = parseFrictionText(frictionText());
+    assert.deepStrictEqual(
+      classes.map((c) => [c.key, c.status]),
+      [
+        ['claim/newclass', 'would file'],
+        ['claim/openone', 'open bead'],
+        ['claim/regress', 'regressed'],
+      ],
+    );
+    assert.deepStrictEqual(classes.find((c) => c.key === 'claim/regress'), { key: 'claim/regress', status: 'regressed', denials: 1, sessions: 1, sinceInstall: 1, bead: 'bw-fixd' });
+    assert.strictEqual(classes.find((c) => c.key === 'claim/openone')?.bead, 'bw-open');
+  });
+
+  test('only open beads, verifying, verified and not-installed classes: no alert, no row', () => {
+    assert.strictEqual(frictionAlert(run(QUIET)), undefined);
+    assert.strictEqual(rowOf(frictionAlert(run(QUIET))), undefined);
+    assert.strictEqual(frictionAlert(undefined), undefined);
+  });
+
+  test('a new class over threshold shows one Check on it row', () => {
+    const alert = frictionAlert(run([...QUIET, cls('claim/heredoc', 'would file')]));
+    assert.deepStrictEqual(alert?.newClasses.map((c) => c.key), ['claim/heredoc']);
+    const [move, row] = rowOf(alert)!;
+    assert.strictEqual(move, 'checkOnIt');
+    assert.strictEqual(row.contextValue, 'needsyou.guard-friction');
+    assert.match(row.label, /1 new guard misfire class/);
+    assert.match(row.tooltip, /claim\/heredoc/);
+    assert.doesNotMatch(row.tooltip, /a\/open|a\/verified/, 'the quiet classes are not listed');
+  });
+
+  test('a regressed class (noted or not) shows the row too', () => {
+    const alert = frictionAlert(run([cls('claim/x', 'regressed', { bead: 'bw-fixd', sinceInstall: 2 }), cls('claim/y', 'regressed (already noted)')]));
+    assert.deepStrictEqual(alert?.regressed.map((c) => c.key), ['claim/x', 'claim/y']);
+    const [, row] = rowOf(alert)!;
+    assert.match(row.label, /2 regressed/);
+    assert.match(row.tooltip, /claim\/x.*bw-fixd/);
+  });
+
+  test('the row carries Open report and File beads, and none of the bead verbs', () => {
+    const menus = manifest.contributes.menus['view/item/context'] as { command: string; when: string; group: string }[];
+    const matches = (when: string) => when.includes('view == beadweaver.activeBeads') && when.includes('viewItem == needsyou.guard-friction');
+    assert.deepStrictEqual([...new Set(menus.filter((e) => matches(e.when)).map((e) => e.command))].sort(), ['beadweaver.fileGuardFrictionBeads', 'beadweaver.showGuardFrictionReport']);
+    for (const generic of ['beadweaver.openBead', 'beadweaver.copyBeadId', 'beadweaver.editBead']) {
+      const entry = menus.find((e) => e.command === generic && e.when.includes('view == beadweaver.activeBeads'))!;
+      assert.match(entry.when, /viewItem != needsyou\.guard-friction/, `${generic} must not offer itself on the friction row`);
+    }
+    const commands = (manifest.contributes.commands as { command: string }[]).map((c) => c.command);
+    assert.ok(commands.includes('beadweaver.showGuardFrictionReport') && commands.includes('beadweaver.fileGuardFrictionBeads'));
+  });
+});
+
+suite('guardFriction: File beads requires confirmation (bw-vzgs.8 AC1)', () => {
+  let home: string;
+  let workspace: string;
+  let calls: (readonly string[])[];
+  const OUT = { would: '  would file                     claim/heredoc  6 denials, 2 sessions\n', filed: '  open bead                      claim/heredoc  6 denials, 2 sessions  bw-new\n' };
+  const deps = (): GuardFrictionDeps => ({
+    home,
+    workspace,
+    now: () => NOW,
+    transcriptDirs: () => [],
+    run: async (_script, args) => {
+      calls.push(args);
+      return { code: 0, stdout: calls.some((a) => a.includes('--apply')) ? OUT.filed : OUT.would, stderr: '' };
+    },
+  });
+
+  setup(async () => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-guardfriction-home-'));
+    workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-guardfriction-ws-'));
+    fs.mkdirSync(path.join(workspace, 'scripts', 'metrics'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, 'scripts', 'metrics', 'guards.js'), '');
+    fs.writeFileSync(path.join(workspace, 'scripts', 'metrics', 'friction-file.js'), '');
+    calls = [];
+    await runNow(deps());
+    calls = [];
+  });
+  teardown(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(workspace, { recursive: true, force: true });
+  });
+
+  test('declined: friction-file --apply never runs, and the row stays', async () => {
+    let asked: GuardFrictionAlert | undefined;
+    const r = await fileBeads(deps(), async (a) => ((asked = a), false));
+    assert.strictEqual(r.applied, false);
+    assert.deepStrictEqual(asked?.newClasses.map((c) => c.key), ['claim/heredoc'], 'the confirmation is shown what would be filed');
+    assert.deepStrictEqual(calls, []);
+    assert.ok(frictionAlert(readLastRun(home)));
+  });
+
+  test('confirmed: runs friction-file --apply, then re-checks, and the row clears once the bead is open', async () => {
+    const r = await fileBeads(deps(), async () => true);
+    assert.strictEqual(r.applied, true);
+    assert.deepStrictEqual(calls[0], ['--apply', '--home', home]);
+    assert.ok(!calls.slice(1).some((a) => a.includes('--apply')), 'the re-check after applying is a dry run');
+    assert.strictEqual(frictionAlert(readLastRun(home)), undefined);
+  });
+
+  test('no alert: nothing to confirm, nothing runs', async () => {
+    fs.rmSync(path.join(home, 'metrics', 'last-run.json'));
+    let asked = false;
+    const r = await fileBeads(deps(), async () => ((asked = true), true));
+    assert.deepStrictEqual([r.applied, asked, calls], [false, false, []]);
   });
 });
 

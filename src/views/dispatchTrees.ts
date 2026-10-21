@@ -5,6 +5,7 @@ import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNod
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode } from './needsYouModel';
+import type { GuardFrictionAlert } from '../metrics/guardFriction';
 
 export const EPICS_VIEW_ID = 'beadweaver.epics';
 
@@ -271,6 +272,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     private readonly store: DispatchStore,
     private readonly asks?: AskSource,
     private readonly pending?: PendingSource,
+    /** The guard-friction check's current alert (bw-vzgs.8); its caller fires the store's change when it moves. */
+    private readonly friction?: () => GuardFrictionAlert | undefined,
   ) {
     const unsubscribe = asks?.onDidChange(() => this.changed.fire());
     const sub = store.onDidChange(() => this.changed.fire());
@@ -340,7 +343,7 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       return [{ message: error ? messageFor(error) : 'Reading beads…' }];
     }
     const needsYouIds = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
-    const needsYouChildren = activeBeadsNeedsYouChildren(model, needsYouIds, this.asks?.pending(), this.pending);
+    const needsYouChildren = activeBeadsNeedsYouChildren(model, needsYouIds, this.asks?.pending(), this.pending, this.friction?.());
     const byNode = new Map<ActiveBeadsNode, ActiveBeadsGroupNode | NeedsYouLifecycleNode>(activeBeadsNodes(model, this.pending).map((g) => [g.activeNode, g]));
     // A pending ask can make Needs you non-empty even when its own bead's bucket is (its live, unstalled
     // session reads as Working): rebuilt from `needsYouChildren` directly, rather than trusting whatever
@@ -413,4 +416,5 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
   }
 }
 
-export const activeBeadsTree = (store: DispatchStore, asks?: AskSource, pending?: PendingSource) => new ActiveBeadsTreeProvider(store, asks, pending);
+export const activeBeadsTree = (store: DispatchStore, asks?: AskSource, pending?: PendingSource, friction?: () => GuardFrictionAlert | undefined) =>
+  new ActiveBeadsTreeProvider(store, asks, pending, friction);

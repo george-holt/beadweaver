@@ -7,6 +7,7 @@
 
 import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind } from '../dispatch/model/dispatch';
 import { CapacityWindow } from '../dispatch/capacity';
+import type { FrictionClass, GuardFrictionAlert } from '../metrics/guardFriction';
 import { pendingLabel } from '../dispatch/pendingActions';
 import { PendingAsk, toInteraction } from '../dispatch/permissionBroker';
 import { BeadNode, Icon, PendingView, shownSuffix } from './dispatchTreeModel';
@@ -257,6 +258,36 @@ Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${failedLike && item.why 
   };
 }
 
+/** The guard-friction row's id: not a bead id, so no bead verb (`viewItem != needsyou.guard-friction` in package.json) applies to it. */
+export const GUARD_FRICTION_ROW_ID = 'guard-friction';
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 'es'}`;
+
+/**
+ * The guard-friction row (bw-vzgs.8): one row, not one per class, while the daily check found a false-denial
+ * class newly over threshold or a fixed class that regressed. Open report and File beads are its verbs.
+ */
+export function guardFrictionNode(alert: GuardFrictionAlert): NeedsYouChild {
+  const parts = [
+    ...(alert.newClasses.length > 0 ? [`${plural(alert.newClasses.length, 'new guard misfire class')}`] : []),
+    ...(alert.regressed.length > 0 ? [`${alert.regressed.length} regressed`] : []),
+  ];
+  const line = (c: FrictionClass) => `  ${c.key}: ${c.denials} denials, ${c.sessions} sessions${c.sinceInstall !== undefined ? `, ${c.sinceInstall} since install` : ''}${c.bead ? ` (${c.bead})` : ''}`;
+  return {
+    id: GUARD_FRICTION_ROW_ID,
+    label: `Guard friction: ${parts.join(', ')}`,
+    description: `checked ${alert.at.slice(0, 10)}`,
+    tooltip: [
+      'The daily guard-friction check found guard denials judged false: Open report shows the guard report and the friction dry run; File beads files them (after you confirm).',
+      ...(alert.newClasses.length > 0 ? ['Over threshold, no bead yet:', ...alert.newClasses.map(line)] : []),
+      ...(alert.regressed.length > 0 ? ['Fixed, but denying again since install:', ...alert.regressed.map(line)] : []),
+    ].join('\n'),
+    contextValue: 'needsyou.guard-friction',
+    icon: 'shield',
+    color: 'charts.orange',
+  };
+}
+
 /** One of the Active Beads pane's Needs you sub-groups (bw-nzzt.2): Answer, Check on it or Tidy up. */
 export interface FirstMoveGroupNode {
   kind: 'firstMove';
@@ -290,7 +321,13 @@ function primaryKindById(model: DispatchModel): ReadonlyMap<string, NeedsYouKind
  * Working, not Needs you) -- the same overlap the old Needs You tree's Asking group already tolerated
  * (bw-qjxw.2), so an asking bead is never hidden waiting for its session to stall first.
  */
-export function activeBeadsNeedsYouChildren(model: DispatchModel, ids: readonly string[], asks: readonly PendingAsk[] = [], pending?: PendingView): FirstMoveGroupNode[] {
+export function activeBeadsNeedsYouChildren(
+  model: DispatchModel,
+  ids: readonly string[],
+  asks: readonly PendingAsk[] = [],
+  pending?: PendingView,
+  friction?: GuardFrictionAlert,
+): FirstMoveGroupNode[] {
   const items = new Map(model.items.map((i) => [i.id, i]));
   const kindById = primaryKindById(model);
   const byMove = new Map<NeedsYouFirstMove, (NeedsYouChild | AskNode)[]>();
@@ -307,6 +344,10 @@ export function activeBeadsNeedsYouChildren(model: DispatchModel, ids: readonly 
     if (move !== undefined) {
       pushTo(move, childNode({ id, kind }, items.get(id)!, pending));
     }
+  }
+  // Last in Check on it: the first move is reading the report, and it never outranks a bead's own row.
+  if (friction) {
+    pushTo('checkOnIt', guardFrictionNode(friction));
   }
   return FIRST_MOVE_ORDER.filter((m) => (byMove.get(m) ?? []).length > 0).map((m) => ({
     kind: 'firstMove',

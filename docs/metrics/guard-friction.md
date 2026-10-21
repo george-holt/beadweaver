@@ -57,6 +57,20 @@ are the weekly snapshot under `BEADWEAVER_HOME` (`~/.beadweaver/metrics/guard-we
 Lists and labels the clusters this bead leaves "unclassified" (`--review` / `--label`); not
 implemented by this bead.
 
+## Cockpit row (bw-vzgs.8)
+
+[src/metrics/guardFriction.ts](../../src/metrics/guardFriction.ts) runs the guard report and the
+`friction-file.js` dry run in the background at most once per 24 h, gated on
+`<BEADWEAVER_HOME>/metrics/last-run.json` (a failed run is recorded too, so it is not retried
+inside the day); both outputs go to `<BEADWEAVER_HOME>/metrics/guard-friction-report.txt`. It runs
+the workspace's own `scripts/metrics/` (they read that checkout's `.claude/kit/VERSION` and git
+history), so it never runs in a workspace without them. Active Beads > Needs you > Check on it
+shows one **Guard friction** row while the last run found a class `would file` (over threshold,
+no bead yet) or `regressed`; open beads, fixes verifying or not yet installed, and verified fixes
+never show. Its verbs: **Show report** (the report file in an editor tab) and **File beads**
+(`friction-file.js --apply`, only after a modal confirmation naming what it will file, then a
+fresh dry run so the row clears once the beads exist).
+
 ## Audit baseline (2026-10-15 audit, 09-21..10-15, all projects)
 
 Source: session 810baa2b, `~/.beadweaver/metrics/audit-2026-10-15/` (local only; contains raw
