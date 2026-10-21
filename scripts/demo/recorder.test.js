@@ -44,6 +44,13 @@ test('findTool returns null when neither runs', () => {
   assert.strictEqual(rec.findTool('ffmpeg', { env: {}, runs: () => false }), null);
 });
 
+test('the real tool probe (runsOk) hides its console window (bw-tkss, bw-vzhd.19): findTool runs it from inside the extension host during a promo capture, which has no console of its own on Windows', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'recorder.js'), 'utf8');
+  const call = /spawnSync\(bin,\s*\['-version'\],\s*\{([^}]*)\}\)/.exec(src);
+  assert.ok(call, "expected a spawnSync(bin, ['-version'], {...}) call in runsOk");
+  assert.match(call[1], /windowsHide\s*:\s*true/);
+});
+
 /* ---------- encode arguments ---------- */
 
 test('buildEncodeArgs for a frames directory equals the arguments the runners used to spell out', () => {

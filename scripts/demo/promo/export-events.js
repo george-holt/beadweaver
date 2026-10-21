@@ -134,15 +134,20 @@ function bdCommand() {
   for (const dir of (process.env.PATH || '').split(path.delimiter)) {
     const js = path.join(dir, 'node_modules', '@beads', 'bd', 'bin', 'bd.js');
     if (dir && fs.existsSync(path.join(dir, 'bd.cmd')) && fs.existsSync(js)) {
-      return [process.execPath, [js]];
+      // bd.exe directly, not through bd.js (bw-vzhd.19): bd.js re-spawns bd.exe without windowsHide, so under a
+      // hidden (consoleless) node parent bd.exe opens its own visible console window.
+      const exe = path.join(path.dirname(js), 'bd.exe');
+      return fs.existsSync(exe) ? [exe, []] : [process.execPath, [js]];
     }
   }
   return ['bd', []];
 }
 
+// windowsHide (bw-tkss): capture-and-export.js runs this inside the extension host, which has no console of its own
+// on Windows, so each call would otherwise flash a console window over the recording (bw-vzhd.19).
 function bd(args, cwd) {
   const [cmd, pre] = bdCommand();
-  const r = spawnSync(cmd, [...pre, ...args], { cwd, encoding: 'utf8', shell: false });
+  const r = spawnSync(cmd, [...pre, ...args], { cwd, encoding: 'utf8', shell: false, windowsHide: true });
   if (r.status !== 0) throw new Error(`bd ${args.join(' ')} failed: ${r.stderr || (r.error && r.error.message) || `exit ${r.status}`}`);
   return JSON.parse(r.stdout);
 }
@@ -185,4 +190,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { parseStoredEvent, contractKindsOf, eventsForBead, buildEventLog, readWorkspaceComments };
+module.exports = { parseStoredEvent, contractKindsOf, eventsForBead, buildEventLog, readWorkspaceComments, bdCommand };

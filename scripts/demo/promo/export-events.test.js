@@ -240,3 +240,28 @@ test('CLI: a missing recordingStart is rejected without writing anything', () =>
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('bd() spawns with windowsHide (bw-vzhd.19): capture-and-export runs it inside the extension host, which has no console on Windows', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'export-events.js'), 'utf8');
+  const call = /spawnSync\(cmd, \[\.\.\.pre, \.\.\.args\], \{[^}]*\}/.exec(src);
+  assert.ok(call, 'bd() spawnSync call not found');
+  assert.match(call[0], /windowsHide: true/);
+});
+
+test('bdCommand runs bd.exe directly, not through bd.js (bw-vzhd.19): bd.js re-spawns bd.exe without windowsHide, so a hidden node parent leaves bd.exe to open its own visible console', { skip: process.platform !== 'win32' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'export-events-bd-'));
+  const bin = path.join(dir, 'node_modules', '@beads', 'bd', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  for (const f of [path.join(dir, 'bd.cmd'), path.join(bin, 'bd.js'), path.join(bin, 'bd.exe')]) fs.writeFileSync(f, '');
+  const saved = { PATH: process.env.PATH, BD: process.env.BW_EXPORT_EVENTS_BD };
+  process.env.PATH = dir;
+  delete process.env.BW_EXPORT_EVENTS_BD;
+  try {
+    const { bdCommand } = require('./export-events.js');
+    assert.deepStrictEqual(bdCommand(), [path.join(bin, 'bd.exe'), []]);
+  } finally {
+    process.env.PATH = saved.PATH;
+    if (saved.BD !== undefined) process.env.BW_EXPORT_EVENTS_BD = saved.BD;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

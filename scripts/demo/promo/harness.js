@@ -47,11 +47,22 @@ function profileSettings(extra = {}) {
     // state transitions, not re-proving any project's own test suite runs.
     'beadweaver.lite.verifyCommands': [process.platform === 'win32' ? 'node -e "process.exit(0)"' : 'true'],
     'beadweaver.lite.maxSessions': 5,
+    // Background, not terminal (bw-vzhd.19): the scripted stand-in session (fake-claude.js) runs once and exits,
+    // same shape every other scripted-session demo gives it (run-decision-demo.js, run-ask-demo.js) -- in terminal
+    // mode (the extension's own default) its terminal is left open at a bare shell prompt once it exits, and the
+    // dispatcher's later `/exit` (sent expecting a real, still-running interactive claude session to read it as a
+    // slash command) lands on that shell instead, printing a red "'/exit' is not recognized" error into the footage.
+    'beadweaver.lite.sessionMode': 'background',
     'security.workspace.trust.enabled': false,
     'workbench.startupEditor': 'none',
     // Promo footage is captured at 4K (promoScreenChoice), where zoom 0 reads too small once scaled down (bw-vzhd.18).
     'window.zoomLevel': 2,
     'window.dialogStyle': 'custom', // any confirmation dialog is then in the page: capturable and clickable over DevTools
+    // VS Code's own Chat view ("Build with agent", a "Sign In" prompt) otherwise opens in the secondary side bar by
+    // default on a fresh profile, and a separate "Sign In" entry appears in the title bar for as long as the
+    // profile is signed out of Copilot; promo footage is about the Beadweaver cockpit, not either one (bw-vzhd.19).
+    'workbench.secondarySideBar.defaultVisibility': 'hidden',
+    'chat.titleBar.signIn.enabled': false,
     ...extra,
   };
 }

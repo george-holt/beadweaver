@@ -8,7 +8,7 @@
 import * as assert from 'assert';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { autoAcceptDispatchPolicy } from './promoDialogs';
+import { autoAcceptDispatchPolicy, suppressNotificationToasts } from './promoDialogs';
 
 interface Shown {
   status: string;
@@ -52,6 +52,7 @@ suite('Promo capture shot 3: a batch of independent beads dispatched together, e
     assert.ok(ext);
     await ext.activate();
     autoAcceptDispatchPolicy();
+    suppressNotificationToasts();
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver');
     await sleep(1500);
 

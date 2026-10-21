@@ -19,3 +19,26 @@ export function autoAcceptDispatchPolicy(): void {
     return original(message, ...rest);
   };
 }
+
+/**
+ * Promo footage must stay on the cockpit, with nothing else drawing attention over it (bw-vzhd.19): a bead's own
+ * state-change toasts (e.g. "<id>: dispatch-needs-merge", notify.ts's `info`/`notify` wiring in extension.ts) are
+ * real `vscode.window.showInformationMessage` calls, so `notifications.clearAll` at the suite's start
+ * (src/test/demo/index.ts, bw-jbdn) never catches one raised later, mid-scenario -- it is swallowed here instead,
+ * at the only place every one of them has to pass through.
+ */
+export function suppressNotificationToasts(): void {
+  const win = vscode.window as unknown as {
+    showInformationMessage: (...a: unknown[]) => Thenable<unknown>;
+    showWarningMessage: (...a: unknown[]) => Thenable<unknown>;
+  };
+  win.showInformationMessage = () => Promise.resolve(undefined);
+  // Warning toasts too (e.g. mergeWatcher.ts's "merged, acceptance criteria not confirmed", raised by a watcher pass
+  // racing the merge queue's own close). Modal dialogs and the dispatch-policy question still go to whatever
+  // answered them before (autoAcceptDispatchPolicy, when called first): only a non-modal toast is swallowed.
+  const warn = win.showWarningMessage.bind(vscode.window);
+  win.showWarningMessage = (message: unknown, ...rest: unknown[]) => {
+    const modal = rest.some((r) => typeof r === 'object' && r !== null && (r as { modal?: boolean }).modal === true);
+    return modal || message === DISPATCH_POLICY_MESSAGE ? warn(message, ...rest) : Promise.resolve(undefined);
+  };
+}

@@ -72,6 +72,18 @@ test('startCapture takes startedAt from capture start, not from when stop() reso
   }
 });
 
+test('startCapture hides the ffmpeg console window (bw-tkss, bw-vzhd.19): maybeStartCapture runs it from inside the extension host, which has no console of its own on Windows', () => {
+  let opts;
+  const spawn = (cmd, args, options) => {
+    opts = options;
+    const proc = new EventEmitter();
+    proc.stdin = { write: () => {} };
+    return proc;
+  };
+  rec.startCapture({ outDir: '.', source: { kind: 'region', x: 0, y: 0 }, ffmpeg: 'ffmpeg-fake', spawn, now: () => new Date('2026-01-01T00:00:00.000Z') });
+  assert.strictEqual(opts.windowsHide, true);
+});
+
 test('startCapture throws the no-ffmpeg notice instead of an ENOENT when ffmpeg is unavailable', () => {
   assert.throws(() => rec.startCapture({ outDir: '.', source: { kind: 'region', x: 0, y: 0 }, ffmpeg: null }), /ffmpeg not found on PATH or at the WinGet Links location/);
 });

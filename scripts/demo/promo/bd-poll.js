@@ -10,22 +10,29 @@ const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-/** bd's npm .cmd shim cannot be spawned without a shell; run its bd.js with node directly on Windows. */
+/**
+ * bd's npm .cmd shim cannot be spawned without a shell; on Windows run the bd.exe its bd.js wraps, else bd.js with
+ * node. bd.exe directly, not through bd.js (bw-vzhd.19): bd.js re-spawns bd.exe without windowsHide, so under a
+ * hidden (consoleless) node parent bd.exe opens its own visible console window.
+ */
 function bdCommand() {
   if (process.platform !== 'win32') return { cmd: 'bd', pre: [] };
   for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
     const js = path.join(dir, 'node_modules', '@beads', 'bd', 'bin', 'bd.js');
     if (dir && fs.existsSync(path.join(dir, 'bd.cmd')) && fs.existsSync(js)) {
-      return { cmd: process.execPath, pre: [js] };
+      const exe = path.join(path.dirname(js), 'bd.exe');
+      return fs.existsSync(exe) ? { cmd: exe, pre: [] } : { cmd: process.execPath, pre: [js] };
     }
   }
   return { cmd: 'bd', pre: [] };
 }
 
+// windowsHide (bw-tkss): this polls from inside the extension host, which has no console of its own on Windows, so
+// every call would otherwise flash a console window over the region being recorded (bw-vzhd.19).
 function bd(cwd, ...args) {
   const { cmd, pre } = bdCommand();
   return new Promise((resolve, reject) => {
-    execFile(cmd, [...pre, ...args], { cwd, encoding: 'utf8', timeout: 30_000, maxBuffer: 16 << 20 }, (err, stdout, stderr) =>
+    execFile(cmd, [...pre, ...args], { cwd, encoding: 'utf8', timeout: 30_000, maxBuffer: 16 << 20, windowsHide: true }, (err, stdout, stderr) =>
       err ? reject(new Error(`bd ${args.join(' ')} failed: ${stderr || err.message}`)) : resolve(stdout),
     );
   });
@@ -81,4 +88,4 @@ async function until(what, pred, ms = 180_000) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-module.exports = { bd, show, hasLabel, hasEventKind, hasStateTo, until, sleep };
+module.exports = { bd, bdCommand, show, hasLabel, hasEventKind, hasStateTo, until, sleep };

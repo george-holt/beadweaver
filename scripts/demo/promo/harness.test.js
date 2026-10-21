@@ -19,6 +19,18 @@ test('the promo profile zooms VS Code in two steps', () => {
   assert.strictEqual(profileSettings()['window.zoomLevel'], 2);
 });
 
+test('the promo profile runs the scripted session in the background, not a visible terminal (bw-vzhd.19)', () => {
+  assert.strictEqual(profileSettings()['beadweaver.lite.sessionMode'], 'background');
+});
+
+test("the promo profile keeps VS Code's own Chat view closed by default (bw-vzhd.19)", () => {
+  assert.strictEqual(profileSettings()['workbench.secondarySideBar.defaultVisibility'], 'hidden');
+});
+
+test("the promo profile hides VS Code's own title-bar Chat \"Sign In\" entry (bw-vzhd.19)", () => {
+  assert.strictEqual(profileSettings()['chat.titleBar.signIn.enabled'], false);
+});
+
 test('with BW_DEMO_SCREEN unset, a promo recording uses the primary monitor (the 3840x2100 work area)', () => {
   const choice = promoScreenChoice({}, CAPTURE_MACHINE);
   assert.deepStrictEqual(physicalRect(choice), { x: 0, y: 0, width: 3840, height: 2100 });

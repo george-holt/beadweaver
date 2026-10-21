@@ -46,7 +46,9 @@ function startCapture({ outDir, source, fps = 30, width = 3840, height = 2100, f
   const output = path.join(outDir, 'recording.mp4');
   const metaFile = path.join(outDir, 'recording-meta.json');
   const startedAt = now().toISOString();
-  const proc = spawn(ffmpeg, buildCaptureArgs({ output, source, fps, width, height }), { stdio: ['pipe', 'ignore', 'ignore'] });
+  // windowsHide (bw-tkss): this runs inside the extension host, which has no console of its own on Windows, so a
+  // spawn without it pops a visible console window over the very screen region being captured (bw-vzhd.19).
+  const proc = spawn(ffmpeg, buildCaptureArgs({ output, source, fps, width, height }), { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
   return {
     output,
     metaFile,

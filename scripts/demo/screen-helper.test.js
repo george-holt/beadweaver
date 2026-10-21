@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   pickTargetRect, expectedDipRect, screenEnvFor, formatScreenList, byX,
-  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv,
+  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor,
 } = require('./screen-helper.js');
 
 // This user's real three-monitor layout (bw-jgbf close reason): primary 4K@150% at x=0, a 1080p@100% screen at
@@ -151,12 +151,57 @@ test('moveWindowFromEnv: both set -> moveFn called with the storage path and phy
   moveWindowFromEnv(
     { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical }), BW_DEMO_STORAGE: '/tmp/some-storage' },
     (storagePath, rect) => { calls.push([storagePath, rect]); return { ok: true }; },
+    () => {},
   );
   assert.deepEqual(calls, [['/tmp/some-storage', physical]]);
 });
 
 test('moveWindowFromEnv: moveFn returning not-ok, or throwing, does not throw out of moveWindowFromEnv', () => {
   const env = { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical: { x: 0, y: 0, width: 1, height: 1 } }), BW_DEMO_STORAGE: '/tmp/x' };
-  assert.doesNotThrow(() => moveWindowFromEnv(env, () => ({ ok: false, reason: 'no window handle found' })));
-  assert.doesNotThrow(() => moveWindowFromEnv(env, () => { throw new Error('powershell exploded'); }));
+  assert.doesNotThrow(() => moveWindowFromEnv(env, () => ({ ok: false, reason: 'no window handle found' }), () => {}));
+  assert.doesNotThrow(() => moveWindowFromEnv(env, () => { throw new Error('powershell exploded'); }, () => {}));
+});
+
+// moveCursorTo (bw-vzhd.19): the mouse is parked at the window's own corner once it moves, instead of left
+// wherever it was -- a promo recording must never catch it idling mid-screen with a busy icon.
+
+test('moveWindowFromEnv: a successful move also parks the cursor, at the rect\'s own top-left corner', () => {
+  const physical = { x: 5760, y: 0, width: 3840, height: 2100 };
+  const calls = [];
+  moveWindowFromEnv(
+    { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical }), BW_DEMO_STORAGE: '/tmp/some-storage' },
+    () => ({ ok: true }),
+    (x, y) => calls.push([x, y]),
+  );
+  assert.deepEqual(calls, [[5760, 0]]);
+});
+
+test('moveWindowFromEnv: a failed or throwing move never parks the cursor', () => {
+  const env = { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical: { x: 0, y: 0, width: 1, height: 1 } }), BW_DEMO_STORAGE: '/tmp/x' };
+  let called = false;
+  const cursorFn = () => { called = true; };
+  moveWindowFromEnv(env, () => ({ ok: false, reason: 'no window handle found' }), cursorFn);
+  assert.equal(called, false);
+  moveWindowFromEnv(env, () => { throw new Error('powershell exploded'); }, cursorFn);
+  assert.equal(called, false);
+});
+
+test('moveWindowFromEnv: cursorFn throwing does not throw out of moveWindowFromEnv', () => {
+  const env = { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical: { x: 0, y: 0, width: 1, height: 1 } }), BW_DEMO_STORAGE: '/tmp/x' };
+  assert.doesNotThrow(() => moveWindowFromEnv(env, () => ({ ok: true }), () => { throw new Error('cursor move exploded'); }));
+});
+
+test('outerRectFor grows the SetWindowPos rect by the invisible resize borders, so the visible frame fills the target exactly (bw-vzhd.19)', () => {
+  // A window placed at the 3rd screen's rect at 150%: Windows 11 keeps ~11px of invisible border on the left,
+  // right and bottom (none on top), so the visible frame (DWMWA_EXTENDED_FRAME_BOUNDS) sits inside the rect.
+  const target = { x: 5760, y: 0, width: 3840, height: 2100 };
+  const windowRect = { left: 5760, top: 0, right: 9600, bottom: 2100 };
+  const frameRect = { left: 5771, top: 0, right: 9589, bottom: 2089 };
+  assert.deepEqual(outerRectFor(target, windowRect, frameRect), { x: 5749, y: 0, width: 3862, height: 2111 });
+});
+
+test('outerRectFor leaves the rect unchanged when the window has no invisible border', () => {
+  const target = { x: 0, y: 0, width: 1920, height: 1040 };
+  const r = { left: 0, top: 0, right: 1920, bottom: 1040 };
+  assert.deepEqual(outerRectFor(target, r, r), target);
 });

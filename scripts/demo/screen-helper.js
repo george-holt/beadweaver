@@ -128,13 +128,34 @@ function formatScreenList(screens) {
  * or restack the window (the window's initial, brief appearance on the primary monitor before this call runs is
  * a separate, undocumented-away limitation -- see docs/testing.md).
  */
+const WIN32_WIN_CS = `
+[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, int[] rect);
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, int[] value, int size);
+[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
+`;
+
+/**
+ * The SetWindowPos rect that makes a window's *visible* frame land exactly on `target` (bw-vzhd.19): Windows 10/11
+ * windows carry invisible resize borders (~7px at 100%, ~11px at 150%, usually left/right/bottom only) inside
+ * their GetWindowRect, so placing the window rect itself on `target` left a strip of desktop and drop shadow inside
+ * the region the promo capture records. `windowRect` is GetWindowRect and `frameRect` is
+ * DWMWA_EXTENDED_FRAME_BOUNDS, both measured after a first move onto `target`'s monitor (the border scales with
+ * that monitor's DPI); each side grows by its own border width.
+ */
+function outerRectFor(target, windowRect, frameRect) {
+  const left = frameRect.left - windowRect.left;
+  const top = frameRect.top - windowRect.top;
+  const right = windowRect.right - frameRect.right;
+  const bottom = windowRect.bottom - frameRect.bottom;
+  return { x: target.x - left, y: target.y - top, width: target.width + left + right, height: target.height + top + bottom };
+}
+
 function moveWindowToRect(storagePath, rect) {
   const q = storagePath.replace(/'/g, "''");
   const code = `
-Add-Type -Name Win32Win -Namespace Win32 -MemberDefinition '
-[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-'
+Add-Type -Name Win32Win -Namespace Win32 -MemberDefinition '${WIN32_WIN_CS}'
 [Win32.Win32Win]::SetProcessDpiAwarenessContext([IntPtr]-4) | Out-Null
 $procs = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${q}') -and $_.Name -notmatch 'node' }
 $target = $null
@@ -144,11 +165,49 @@ foreach ($p in $procs) {
 }
 if (-not $target) { Write-Output (ConvertTo-Json @{ ok = $false; reason = 'no window handle found'; candidates = ($procs | Select-Object ProcessId,Name,CommandLine) } -Compress); exit 0 }
 # SWP_NOACTIVATE (0x0010) | SWP_NOZORDER (0x0004): reposition/resize only, no focus or z-order change.
-$ok = [Win32.Win32Win]::SetWindowPos($target.MainWindowHandle, [IntPtr]::Zero, ${rect.x}, ${rect.y}, ${rect.width}, ${rect.height}, 0x0014)
-Write-Output (ConvertTo-Json @{ ok = [bool]$ok; pid = $target.Id; title = $target.MainWindowTitle } -Compress)
+$h = $target.MainWindowHandle
+# DWMWA_WINDOW_CORNER_PREFERENCE (33) = DWMWCP_DONOTROUND (1): Windows 11's rounded corners would otherwise show
+# four small wedges of desktop at the corners of the recorded region (bw-vzhd.19).
+$square = 1
+[Win32.Win32Win]::DwmSetWindowAttribute($h, 33, [ref]$square, 4) | Out-Null
+$ok = [Win32.Win32Win]::SetWindowPos($h, [IntPtr]::Zero, ${rect.x}, ${rect.y}, ${rect.width}, ${rect.height}, 0x0014)
+$win = New-Object int[] 4
+$frame = New-Object int[] 4
+[Win32.Win32Win]::GetWindowRect($h, $win) | Out-Null
+# DWMWA_EXTENDED_FRAME_BOUNDS (9): the visible frame, without the invisible resize borders.
+[Win32.Win32Win]::DwmGetWindowAttribute($h, 9, $frame, 16) | Out-Null
+# Named fields, not the int[] itself: Windows PowerShell 5.1's ConvertTo-Json wraps such an array as {value, Count}.
+$winRect = @{ left = $win[0]; top = $win[1]; right = $win[2]; bottom = $win[3] }
+$frameRect = @{ left = $frame[0]; top = $frame[1]; right = $frame[2]; bottom = $frame[3] }
+Write-Output (ConvertTo-Json @{ ok = [bool]$ok; pid = $target.Id; title = $target.MainWindowTitle; hwnd = [int64]$h; windowRect = $winRect; frameRect = $frameRect } -Compress)
 `;
+  const moved = runPowerShellJson(code);
+  if (!moved.ok || !moved.windowRect || !moved.frameRect) return moved;
+  const outer = outerRectFor(rect, moved.windowRect, moved.frameRect);
+  if (outer.x === rect.x && outer.y === rect.y && outer.width === rect.width && outer.height === rect.height) return moved;
+  // Second pass: grow the window rect by its invisible borders so the visible frame fills `rect` exactly.
+  const regrow = `
+Add-Type -Name Win32Win -Namespace Win32 -MemberDefinition '${WIN32_WIN_CS}'
+[Win32.Win32Win]::SetProcessDpiAwarenessContext([IntPtr]-4) | Out-Null
+$ok = [Win32.Win32Win]::SetWindowPos([IntPtr]${moved.hwnd}, [IntPtr]::Zero, ${outer.x}, ${outer.y}, ${outer.width}, ${outer.height}, 0x0014)
+Write-Output (ConvertTo-Json @{ ok = [bool]$ok } -Compress)
+`;
+  return { ...moved, ok: runPowerShellJson(regrow).ok, outer };
+}
+
+function runPowerShellJson(code) {
   const stdout = execFileSync('powershell', ['-NoProfile', '-Command', code], { encoding: 'utf8' });
   return JSON.parse(stdout.trim().split('\n').pop());
+}
+
+/**
+ * Parks the mouse cursor at physical pixel `(x, y)` via `System.Windows.Forms.Cursor.Position` (bw-vzhd.19): left
+ * wherever it happened to be, it can sit mid-screen over a still-loading view and show VS Code's busy cursor for
+ * the camera. Best effort, like `moveWindowToRect`: a demo run must not fail over where the cursor ends up.
+ */
+function moveCursorTo(x, y) {
+  const code = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${x}, ${y})`;
+  execFileSync('powershell', ['-NoProfile', '-Command', code], { encoding: 'utf8' });
 }
 
 /**
@@ -189,7 +248,7 @@ function resolveScreenEnv({ choice = process.env.BW_DEMO_SCREEN, screensFn = get
  * demo or test run whose window couldn't be found/moved should still run, not fail outright over placement.
  * `moveFn` is injectable so tests can exercise this without a real window.
  */
-function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect) {
+function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorFn = moveCursorTo) {
   if (!env.BW_DEMO_SCREEN_RECT) return;
   if (!env.BW_DEMO_STORAGE) {
     console.warn('screen-helper: BW_DEMO_SCREEN_RECT set without BW_DEMO_STORAGE; cannot find the window to move');
@@ -204,13 +263,24 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect) {
   }
   try {
     const moved = moveFn(env.BW_DEMO_STORAGE, physical);
-    if (!moved.ok) console.warn(`screen-helper: moveWindowToRect failed to find/move the window: ${JSON.stringify(moved)}`);
+    if (!moved.ok) {
+      console.warn(`screen-helper: moveWindowToRect failed to find/move the window: ${JSON.stringify(moved)}`);
+      return;
+    }
   } catch (err) {
     console.warn(`screen-helper: failed to move window: ${err.message}`);
+    return;
+  }
+  // bw-vzhd.19: parked at the window's own top-left corner pixel (frame chrome, not a control) rather than left
+  // wherever it was -- a promo recording must never show the cursor idling mid-screen with a busy icon.
+  try {
+    cursorFn(physical.x, physical.y);
+  } catch (err) {
+    console.warn(`screen-helper: failed to move the cursor: ${err.message}`);
   }
 }
 
 module.exports = {
-  getScreens, byX, expectedDipRect, pickTargetRect, screenEnvFor, formatScreenList, moveWindowToRect,
-  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv,
+  getScreens, byX, expectedDipRect, pickTargetRect, screenEnvFor, formatScreenList, moveWindowToRect, moveCursorTo,
+  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor,
 };

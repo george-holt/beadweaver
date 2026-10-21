@@ -31,7 +31,10 @@ function toolCandidates(name, env = process.env) {
 
 function runsOk(bin) {
   try {
-    return spawnSync(bin, ['-version'], { stdio: 'ignore' }).status === 0;
+    // windowsHide (bw-tkss): findTool('ffmpeg') runs this probe from inside the extension host during a promo
+    // capture (realtime-recorder.js's startCapture), which has no console of its own on Windows -- without the
+    // flag the probe itself flashes a visible console window over the screen region being captured (bw-vzhd.19).
+    return spawnSync(bin, ['-version'], { stdio: 'ignore', windowsHide: true }).status === 0;
   } catch {
     return false;
   }
