@@ -140,18 +140,62 @@ function main() {
       discard(worktreePath, branch);
     });
 
-    record("16. a DIFFERENT session's lingering tag refuses retirement", () => {
+    record("16. bw-mkhm: a CLOSED bead's stale tag from a DIFFERENT session no longer refuses retirement", () => {
       const { id, branch, worktreePath } = claimCommitMerge('session-R5', 'Never released');
       close(id); // closed while session-R5 still "owns" it -- claude_session_id was never cleared
-      // Swept here by a real (different) session id, not session-R5's -- ambiguous, must skip.
+      // Swept by a different session: closed, merged and clean is enough (bw-mkhm reverses the
+      // old skip, which kept such worktrees forever).
+
+      const result = retireWorkspaces(sandbox, { execute: true });
+      const retired = result.retired.find((r) => r.beadId === id);
+      assert.ok(retired, `expected ${id} to be retired; skipped: ${JSON.stringify(result.skipped)}`);
+      assert.ok(!fs.existsSync(worktreePath), 'worktree directory should be gone');
+      assert.strictEqual(git(['-C', sandbox, 'branch', '--list', branch]).trim(), '', 'branch should be deleted');
+    });
+
+    record("16e. bw-mkhm: an OPEN bead carrying a different session's tag is still skipped", () => {
+      const { id, branch, worktreePath } = claimCommitMerge('session-R5b', 'Open, still owned');
 
       const result = retireWorkspaces(sandbox, { execute: true });
       const skipped = result.skipped.find((s) => s.beadId === id);
-      assert.ok(skipped, 'expected the differently-tagged bead to be skipped, not retired');
-      assert.ok(skipped.reason.includes('claude_session_id'), skipped.reason);
+      assert.ok(skipped, 'expected the open, tagged bead to be skipped, not retired');
+      assert.ok(skipped.reason.includes('is not closed'), skipped.reason);
       assert.ok(fs.existsSync(worktreePath));
 
-      // Never retirable by this session -- discard it directly (see scenario 14's comment).
+      close(id);
+      discard(worktreePath, branch);
+    });
+
+    record('16f. bw-mkhm: a merged, clean worktree whose bead id does not exist is retired', () => {
+      const { beadWorktreePath } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
+      const ghost = 'bd-ghostmerged';
+      const branch = `bead/${ghost}`;
+      const worktreePath = beadWorktreePath(sandbox, ghost);
+      git(['-C', sandbox, 'worktree', 'add', '-q', '-b', branch, worktreePath, 'master']);
+
+      const result = retireWorkspaces(sandbox, { execute: true });
+      const retired = result.retired.find((r) => r.beadId === ghost);
+      assert.ok(retired, `expected ${ghost} to be retired; skipped: ${JSON.stringify(result.skipped)}`);
+      assert.ok(!fs.existsSync(worktreePath), 'worktree directory should be gone');
+      assert.strictEqual(git(['-C', sandbox, 'branch', '--list', branch]).trim(), '', 'branch should be deleted');
+    });
+
+    record('16g. bw-mkhm: a worktree whose bead id does not exist but has unmerged commits is kept', () => {
+      const { beadWorktreePath } = require(path.join(HOOKS_DIR, 'lib', 'git-workspace'));
+      const ghost = 'bd-ghostunmerged';
+      const branch = `bead/${ghost}`;
+      const worktreePath = beadWorktreePath(sandbox, ghost);
+      git(['-C', sandbox, 'worktree', 'add', '-q', '-b', branch, worktreePath, 'master']);
+      fs.writeFileSync(path.join(worktreePath, 'ghost.txt'), 'unmerged\n');
+      git(['-C', worktreePath, 'add', 'ghost.txt']);
+      git(['-C', worktreePath, 'commit', '-q', '-m', 'unmerged ghost work']);
+
+      const result = retireWorkspaces(sandbox, { execute: true });
+      const skipped = result.skipped.find((s) => s.beadId === ghost);
+      assert.ok(skipped, `expected ${ghost} to be skipped; retired: ${JSON.stringify(result.retired)}`);
+      assert.ok(skipped.reason.includes('not an ancestor'), skipped.reason);
+      assert.ok(fs.existsSync(worktreePath));
+
       discard(worktreePath, branch);
     });
 
