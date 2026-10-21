@@ -480,7 +480,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   (refuse `ineligible`, naming every reason); if the beads holding a session slot — labelled `dispatch-running` or
   `dispatch-retrying`, or with a live `bead <id>` session terminal whatever their label (bw-eptd.2: a session idle
   after its handoff, or waiting on the human, still holds one; matching the model's `usesSlot` and the wait queue) — number
-  `beadweaver.lite.maxSessions` (default 30) or more, the sling does not start a session at all: it
+  `beadweaver.lite.maxSessions` (default 8) or more, the sling does not start a session at all: it
   **queues** the bead instead ([Wait queue](#wait-queue-bw-hjrn3)) and `LaunchResult` comes back
   `{ launched: true, queued: true }`, not a refusal — the sling had an effect, just not the one asked
   for. Otherwise the **dispatcher owns the bead from

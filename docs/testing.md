@@ -513,6 +513,33 @@ Limits, by design of the check:
 - **Live bead store.** Every bd session rewrites the internals of `~/.beads` (`embeddeddolt`, `dolt`, `shared-server`, `eventsData`, `backup`), so those
   directories are not compared. Everything else under `~/.beads` is compared by path, and files directly in it (`config.yaml`, ...) by size and mtime.
 
+## Test slots (bw-jbnb.7)
+
+`npm test` (and every other entry through `out/test/runTest.js`: `test:all`, `test:coverage`) and `npm run test:integration` take a
+machine-wide **test slot** before running, from [scripts/test-slot.js](../scripts/test-slot.js), and release it when the run ends:
+
+- **Where:** lock files `slot-<n>.lock` in `bw-test-slots/` under the git common dir (`git rev-parse --git-common-dir`), so the main
+  checkout and every bead worktree share one set. Each holds the run's pid; a slot whose pid is gone (a killed run) is reclaimed by
+  the next one.
+- **How many:** `BW_TEST_SLOTS`, default 2. Set it in the environment of the run that waits, e.g. `BW_TEST_SLOTS=3 npm test`.
+- **Waiting:** with every slot held, the run queues (first in, first served) and prints
+  `waiting for a test slot (position k) -- 2 slot(s), held by pid ...` at once and every 20 s, then starts on its own when a slot
+  frees. The compile step of `npm test` (`pretest`) runs before the slot is taken; only the run itself queues.
+- **Long waits and tool timeouts:** a wait plus a full suite can outlast the Bash tool's 2-minute default (10-minute maximum). When
+  a wait is likely (the message above appears, or other sessions are testing), run the suite in the background
+  (`run_in_background`) and let its completion wake you, rather than retrying it in the foreground, where a timeout kills the run
+  mid-wait and looks like a hang.
+- **Anything else under a slot:** `node scripts/test-slot.js <command> [args...]` runs a command while holding one.
+- Tests: `node --test scripts/test-slot.test.js` (`BW_TEST_SLOT_DIR` points them at a private directory, so they never queue behind
+  real runs; [scripts/run-integration.test.js](../scripts/run-integration.test.js) does the same).
+
+### Why
+
+Each `npm test` compiles and launches a full VS Code instance. On 2026-10-20 the machine had 57.7 GB committed with only 9 idle
+sessions, so concurrent test runs across dispatched sessions were the likeliest memory spike; `beadweaver.lite.maxSessions` dropped
+from 30 to 8 in the same bead, after the bw-eptd.1 spike saw claude launches hang for good at 15-25 sessions. This is the cheap
+mitigation; bw-fgxs (where heavy tiers run) may move them elsewhere later.
+
 ## Test reporter
 
 `npm test` uses [src/test/suite/reporter.ts](../src/test/suite/reporter.ts) (`TimingReporter`, mocha's spec output plus):

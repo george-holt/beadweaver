@@ -97,7 +97,18 @@ function run() {
 }
 
 if (require.main === module) {
-  process.exit(run());
+  // bw-jbnb.7: a machine-wide test slot first, so concurrent runs across sessions queue instead of piling up.
+  require('./test-slot.js').acquire({ cwd: REPO_ROOT }).then(
+    (slot) => {
+      const status = run();
+      slot.release();
+      process.exit(status);
+    },
+    (err) => {
+      console.error(err);
+      process.exit(1);
+    },
+  );
 }
 
 module.exports = { run, discoverFiles, jobsFor };

@@ -68,8 +68,8 @@ suite('Beadweaver extension', () => {
     assert.strictEqual(api.dispatchStore.model === undefined || Array.isArray(api.dispatchStore.model.queue), true);
   });
 
-  test('beadweaver.lite.maxSessions is a setting that defaults to 30', () => {
-    assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('maxSessions'), 30);
+  test('beadweaver.lite.maxSessions is a setting that defaults to 8 (bw-jbnb.7)', () => {
+    assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('maxSessions'), 8);
   });
 
   test('contributes an All Issues view, titled "All Issues" under its old beadweaver.epics id, in its own activity-bar container', () => {

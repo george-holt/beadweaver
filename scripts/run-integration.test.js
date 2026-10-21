@@ -9,6 +9,8 @@ const { spawnSync } = require('node:child_process');
 const { discoverFiles, jobsFor } = require('./run-integration.js');
 
 const SCRIPT = path.resolve(__dirname, 'run-integration.js');
+const SLOT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-run-integration-slots-'));
+test.after(() => fs.rmSync(SLOT_DIR, { recursive: true, force: true }));
 
 function fixture(name, contents) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-run-integration-'));
@@ -28,6 +30,8 @@ function runWith(files, jobs, extraEnv = {}) {
     BW_TEST_LOG_DISABLE: '1',
     BW_QUARANTINE_FILE: path.join(os.tmpdir(), 'bw-run-integration-no-quarantine.json'),
     BW_QUARANTINE_BEAD_STATUS: '{}',
+    // bw-jbnb.7: a private slot directory, so these fixture runs never queue behind real test runs on the machine.
+    BW_TEST_SLOT_DIR: SLOT_DIR,
     ...extraEnv,
   };
   return spawnSync(process.execPath, [SCRIPT], { env, encoding: 'utf8' });

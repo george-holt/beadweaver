@@ -19,13 +19,13 @@ suite('readPreferences', () => {
   test('unset settings give the documented defaults', () => {
     assert.deepStrictEqual(readPreferences(from({})), {
       rankMode: 'epic',
-      cap: 30,
+      cap: 8,
       gateLabels: ['needs-design', 'needs-decision'],
       staleAfterDays: 5,
       waitAlertMinutes: 120,
       retryBudget: 1,
       terminalLocation: 'panel',
-      pools: { sessions: 30 },
+      pools: { sessions: 8 },
     });
   });
 
@@ -55,8 +55,8 @@ suite('readPreferences', () => {
         'lite.terminalLocation': 'moon',
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 30, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, terminalLocation: 'panel', pools: { sessions: 30 } });
-    assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 30);
+    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 8, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, terminalLocation: 'panel', pools: { sessions: 8 } });
+    assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 8);
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 50 })).cap, 50);
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
   });

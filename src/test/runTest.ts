@@ -28,6 +28,12 @@ const quarantine = require('../../scripts/quarantine.js') as {
   settle(opts: { tier: string; status: number; cwd: string; log: Record<'log' | 'warn' | 'error', (m: string) => unknown> }): number;
 };
 
+// bw-jbnb.7: a machine-wide test slot, so concurrent runs across sessions queue instead of piling up VS Code instances.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const testSlot = require('../../scripts/test-slot.js') as {
+  acquire(opts: { cwd: string }): Promise<{ release(): void }>;
+};
+
 async function main(): Promise<void> {
   // bw-qhru.4: `--tier=unit|integration|all` (npm scripts cannot set env vars portably); BW_TEST_TIER also works; default unit.
   const tierArg = process.argv.find((a) => a.startsWith('--tier='))?.slice('--tier='.length);
@@ -53,6 +59,8 @@ async function main(): Promise<void> {
   const closedMessages: string[] = [];
   const keep = (m: string): number => closedMessages.push(m);
   const closedStatus = quarantine.settle({ tier, status: 0, cwd: extensionDevelopmentPath, log: { log: keep, warn: keep, error: keep } });
+  // Taken before the seal: it runs git, and reads BW_TEST_SLOTS from the real environment.
+  const slot = await testSlot.acquire({ cwd: extensionDevelopmentPath });
   // Snapshot the real machine before the environment is replaced (os.homedir() reads USERPROFILE).
   const before = testEnv.snapshotLeaks();
   const sealed = testEnv.createTestEnv();
@@ -94,6 +102,7 @@ async function main(): Promise<void> {
   } catch (e) {
     failure = e;
   } finally {
+    slot.release();
     console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
   }
   for (const m of closedMessages) console.error(m);

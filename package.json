@@ -424,9 +424,9 @@
         },
         "beadweaver.lite.maxSessions": {
           "type": "integer",
-          "default": 30,
+          "default": 8,
           "minimum": 1,
-          "description": "Most dispatched bead sessions (dispatch-running) allowed at once; a launch over the cap is refused."
+          "description": "Most dispatched bead sessions (dispatch-running) allowed at once; a launch over the cap is refused. Defaults to 8 because claude launches were seen hanging for good, with VS Code's pty host missing heartbeats, once 15-25 sessions ran at once (bw-jbnb.7)."
         },
         "beadweaver.pools": {
           "type": "object",
