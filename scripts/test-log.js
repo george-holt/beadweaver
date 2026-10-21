@@ -69,7 +69,8 @@ function runTag(env = process.env) {
 /**
  * Appends one JSON line recording a test run. `entry`: tier, command (the npm script a human would
  * type), passed/failed/skipped counts, failingTests (title strings, [] if none), durationMs, and
- * optionally perFile ([{file, durationMs, timedOut}]). `entry.scope` is the grep/filter and file list
+ * optionally perFile ([{file, durationMs, timedOut}]) and failures ([{test, message, stack?}] from
+ * `failureDetail`, one per failing title, quarantined ones included; bw-xscq). `entry.scope` is the grep/filter and file list
  * a run was narrowed to ({grep?, files?}); the line records it as `scope: "narrowed"` plus `filter`,
  * or `scope: "full"` when absent (bw-eawb; lines before it carry the object itself as `scope`, or no
  * scope for a full run -- src/dispatch/testRuns.ts reads both). commit, branch, bead, host, the
@@ -123,6 +124,7 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
     ...runTag(),
     ...measured,
     ...(entry.perFile !== undefined ? { perFile: entry.perFile } : {}),
+    ...(entry.failures !== undefined ? { failures: entry.failures } : {}),
   };
   if (process.env.BW_RUN_RESULT_FILE) {
     try {
@@ -163,6 +165,28 @@ function perFileTally(root = process.cwd()) {
   };
 }
 
+/** bw-xscq: a failure's message plus stack stays within this many characters, so a run line stays small. */
+const FAILURE_DETAIL_MAX = 2048;
+/** ...and keeps at most this many stack frames: where it was thrown, not the whole runner beneath it. */
+const STACK_FRAMES = 10;
+
+function clip(text, max) {
+  return text.length <= max ? text : `${text.slice(0, Math.max(0, max - 1))}…`;
+}
+
+/**
+ * One failure's record for a run line (bw-xscq): `{ test, message, stack? }`. `stack` is the first
+ * STACK_FRAMES `at ...` lines of `err.stack` -- its leading `Name: message` line(s) would only repeat
+ * `message` -- and absent when the thrown value has no stack (a thrown string). The message takes up
+ * to half of FAILURE_DETAIL_MAX, the stack the rest.
+ */
+function failureDetail(test, err) {
+  const raw = err !== null && typeof err === 'object' && 'message' in err ? err.message : err;
+  const message = clip(raw === undefined || raw === null ? '' : String(raw), FAILURE_DETAIL_MAX / 2);
+  const frames = typeof err?.stack === 'string' ? err.stack.split('\n').filter((l) => /^\s+at /.test(l)).slice(0, STACK_FRAMES) : [];
+  return frames.length ? { test, message, stack: clip(frames.join('\n'), FAILURE_DETAIL_MAX - message.length) } : { test, message };
+}
+
 /** Whether a mocha failure was its own timeout ("Timeout of Nms exceeded"), not an assertion. */
 function isMochaTimeout(err) {
   return !!err && (err.code === 'ERR_MOCHA_TIMEOUT' || /^Timeout of \d+ms exceeded/.test(String(err.message)));
@@ -178,17 +202,23 @@ function trackMochaRun(runner, root) {
   const tally = perFileTally(root);
   const counts = { passed: 0, failed: 0, skipped: 0 };
   const failingTests = [];
+  const failures = [];
   runner.on('pass', (test) => {
     counts.passed++;
     tally.add(test.file, test.duration);
   });
+  // Mocha also emits 'fail' for an error thrown while no test runs, on a phony Runnable titled "Uncaught error
+  // outside test suite". Relayed from a --parallel worker it arrives with its title only: no fullTitle(), since
+  // only a real Test serializes one (bw-xscq) -- calling it threw here and replaced the real error with that one.
   runner.on('fail', (test, err) => {
+    const title = typeof test.fullTitle === 'function' ? test.fullTitle() : String(test.title);
     counts.failed++;
-    failingTests.push(test.fullTitle());
+    failingTests.push(title);
+    failures.push(failureDetail(title, err));
     tally.add(test.file, test.duration, isMochaTimeout(err));
   });
   runner.on('pending', () => counts.skipped++);
-  return { counts, failingTests, perFile: () => tally.list() };
+  return { counts, failingTests, failures, perFile: () => tally.list() };
 }
 
-module.exports = { appendRun, beginRun, sharedLogFile, markerDirFor, beadFromBranch, runTag, perFileTally, isMochaTimeout, trackMochaRun };
+module.exports = { appendRun, beginRun, sharedLogFile, markerDirFor, beadFromBranch, runTag, perFileTally, isMochaTimeout, trackMochaRun, failureDetail, FAILURE_DETAIL_MAX, STACK_FRAMES };

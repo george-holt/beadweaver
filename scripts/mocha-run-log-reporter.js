@@ -18,7 +18,9 @@ class RunLogReporter extends Mocha.reporters.Spec {
     const tier = process.env.BW_RUN_LOG_TIER || 'integration';
     const handle = beginRun({ tier });
     const tracked = trackMochaRun(runner);
-    runner.once('end', () => {
+    // bw-xscq: ahead of Spec's own 'end' listener, whose epilogue throws (`test.titlePath is not a function`) when a
+    // --parallel worker dies on an uncaught error -- registered after it, the run line would never be written.
+    runner.prependOnceListener('end', () => {
       appendRun(
         {
           tier,
@@ -27,6 +29,7 @@ class RunLogReporter extends Mocha.reporters.Spec {
           ...tracked.counts,
           failed: tracked.failingTests.length,
           failingTests: tracked.failingTests,
+          failures: tracked.failures,
           durationMs: Date.now() - start,
           perFile: tracked.perFile(),
         },

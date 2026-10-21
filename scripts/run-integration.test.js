@@ -78,6 +78,35 @@ test('an integration entry whose bead is closed fails an otherwise green run, na
   }
 });
 
+// bw-xscq AC1: the integration tier's reporter, under real mocha --parallel, keeps each failure's message and
+// stack -- including mocha's own "Uncaught error outside test suite" -- in the run line.
+test('the integration reporter records each failure\'s message and stack, including an uncaught error outside any test', () => {
+  const t = fixture('f.test.js', "suite('f', function () { test('asserts', function () { throw new Error('integration boom'); }); });\n");
+  // Fires once the file has loaded, before its first test: the worker dies on it, and mocha's main process reports
+  // it as "Uncaught error outside test suite" (an error during a test would be credited to that test instead).
+  const stray = fixture('stray.test.js', "setImmediate(function strayTimer() { throw new Error('stray after the suite'); });\nsuite('s', function () { test('never runs', function () {}); });\n");
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-run-integration-out-'));
+  try {
+    const resultFile = path.join(out, 'line.json');
+    const env = { ...process.env, BW_TEST_LOG_DISABLE: '1', BW_RUN_RESULT_FILE: resultFile, BW_QUARANTINE_FILE: path.join(out, 'none.json') };
+    const r = spawnSync(process.execPath, [require.resolve('mocha/bin/mocha.js'), '--ui', 'tdd', '--parallel', '--jobs', '2', '--reporter', path.join(__dirname, 'mocha-run-log-reporter.js'), t.file, stray.file], { env, encoding: 'utf8' });
+    assert.ok(fs.existsSync(resultFile), `the reporter wrote no run line\n${r.stdout}\n${r.stderr}`);
+    const line = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
+    const byMessage = Object.fromEntries(line.failures.map((f) => [f.message, f]));
+    assert.ok(byMessage['integration boom'], r.stdout + JSON.stringify(line.failures));
+    assert.match(byMessage['integration boom'].stack, /f\.test\.js/);
+    const outside = line.failures.find((f) => /stray after the suite/.test(f.message));
+    assert.ok(outside, r.stdout + JSON.stringify(line.failures));
+    assert.match(outside.test, /Uncaught error outside test suite/, JSON.stringify(line.failures));
+    assert.match(outside.stack, /strayTimer/);
+    assert.deepStrictEqual(line.failures.map((f) => f.test), line.failingTests);
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+    fs.rmSync(stray.dir, { recursive: true, force: true });
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+});
+
 test('a suite that loads vscode fails with the named message instead of a bare module-not-found (bw-qhru.6 AC(b))', () => {
   const ok = fixture('ok.test.js', "suite('ok', function () { test('passes', function () {}); });\n");
   const bad = fixture('bad.test.js', "require('vscode');\nsuite('bad', function () { test('never runs', function () {}); });\n");

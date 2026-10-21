@@ -14,7 +14,7 @@ import { installProcessGuard } from './processGuard';
 const testLog = require('../../../scripts/test-log.js') as {
   appendRun(entry: Record<string, unknown>, opts?: { cwd?: string; measure?: unknown }): { failed: number; quarantined: { test: string; bead: string }[] };
   beginRun(opts: { cwd?: string; tier?: string }): unknown;
-  trackMochaRun(runner: Mocha.Runner, root?: string): { counts: { passed: number; failed: number; skipped: number }; failingTests: string[]; perFile(): unknown[] };
+  trackMochaRun(runner: Mocha.Runner, root?: string): { counts: { passed: number; failed: number; skipped: number }; failingTests: string[]; failures: unknown[]; perFile(): unknown[] };
 };
 // bw-hgax: failures test/quarantine.json covers are reported, not failed; runTest.ts checks the list for closed beads.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -119,6 +119,8 @@ export async function run(): Promise<void> {
         ...(process.env.BW_TEST_GREP ? { scope: { grep: process.env.BW_TEST_GREP } } : {}),
         ...(tracked?.counts ?? { passed: 0, failed: 0, skipped: 0 }),
         failingTests: tracked?.failingTests ?? [],
+        // bw-xscq: each failure's message and first stack frames, so a one-off failure can be diagnosed afterwards.
+        failures: tracked?.failures ?? [],
         durationMs: Date.now() - started,
         perFile: tracked?.perFile() ?? [],
       },

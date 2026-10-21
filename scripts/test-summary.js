@@ -55,14 +55,22 @@ function byTier(runs) {
     .sort((a, b) => a.tier.localeCompare(b.tier));
 }
 
-/** Every distinct failing test title, how many runs it failed in, most frequent first. */
+/**
+ * Every distinct failing test title, how many runs it failed in, most frequent first. `lastMessage` is the
+ * error message of its latest failure that recorded one (`failures`, bw-xscq); absent when only lines from
+ * before bw-xscq, which keep titles alone, saw it fail.
+ */
 function mostFrequentFailures(runs, topN = 10) {
   const counts = new Map();
+  const lastMessage = new Map();
   for (const r of runs) {
     for (const title of r.failingTests ?? []) counts.set(title, (counts.get(title) ?? 0) + 1);
+    for (const f of Array.isArray(r.failures) ? r.failures : []) {
+      if (typeof f?.test === 'string' && typeof f.message === 'string') lastMessage.set(f.test, f.message);
+    }
   }
   return [...counts.entries()]
-    .map(([title, failures]) => ({ title, failures }))
+    .map(([title, failures]) => ({ title, failures, ...(lastMessage.has(title) ? { lastMessage: lastMessage.get(title) } : {}) }))
     .sort((a, b) => b.failures - a.failures || a.title.localeCompare(b.title))
     .slice(0, topN);
 }
@@ -118,7 +126,10 @@ function printSummary(runs) {
   console.log('\n== Most frequently failing tests ==');
   const top = mostFrequentFailures(runs);
   if (top.length === 0) console.log('  none');
-  for (const f of top) console.log(`  ${String(f.failures).padStart(3)}x  ${f.title}`);
+  for (const f of top) {
+    console.log(`  ${String(f.failures).padStart(3)}x  ${f.title}`);
+    if (f.lastMessage !== undefined) console.log(`        last error: ${f.lastMessage.split('\n')[0]}`);
+  }
   console.log('\n== Flaky candidates (failed on one run, passed on another, same commit) ==');
   const flaky = flakyCandidates(runs);
   if (flaky.length === 0) console.log('  none');

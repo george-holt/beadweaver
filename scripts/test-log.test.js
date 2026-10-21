@@ -407,6 +407,69 @@ test('trackMochaRun tallies counts, failing titles and per-file durations with t
   ]);
 });
 
+// bw-xscq AC1: each failure keeps its message and the first lines of its stack, bounded.
+test('trackMochaRun keeps each failure\'s message and stack frames, including mocha\'s "Uncaught error outside test suite"', () => {
+  const { EventEmitter } = require('node:events');
+  const runner = new EventEmitter();
+  const tracked = trackMochaRun(runner);
+  runner.emit('fail', { fullTitle: () => 'a1', duration: 1 }, new Error('expected 1 to equal 2'));
+  // As relayed from a --parallel worker: the phony Runnable carries its title, no fullTitle().
+  runner.emit('fail', { title: 'Uncaught error outside test suite' }, new Error('stray timer threw'));
+  assert.deepStrictEqual(tracked.failingTests, ['a1', 'Uncaught error outside test suite']);
+  assert.deepStrictEqual(tracked.failures.map((f) => [f.test, f.message]), [['a1', 'expected 1 to equal 2'], ['Uncaught error outside test suite', 'stray timer threw']]);
+  for (const f of tracked.failures) {
+    assert.match(f.stack, /^\s+at /, 'the stack keeps frames, not the repeated message line');
+    assert.match(f.stack, /test-log\.test\.js/);
+  }
+});
+
+test('failureDetail bounds a failure to FAILURE_DETAIL_MAX characters and the first STACK_FRAMES frames', () => {
+  const { failureDetail, FAILURE_DETAIL_MAX, STACK_FRAMES } = require('./test-log.js');
+  const big = new Error('m'.repeat(5000));
+  big.stack = `Error: ${big.message}\n${Array.from({ length: 50 }, (_, i) => `    at frame${i} (${'x'.repeat(200)}.js:1:1)`).join('\n')}`;
+  const d = failureDetail('t', big);
+  assert.ok(d.message.length + d.stack.length <= FAILURE_DETAIL_MAX, `${d.message.length} + ${d.stack.length}`);
+  assert.match(d.message, /…$/);
+  assert.ok(d.stack.split('\n').length <= STACK_FRAMES);
+  assert.match(d.stack, /^ {4}at frame0 /);
+
+  assert.deepStrictEqual(failureDetail('t', 'a thrown string'), { test: 't', message: 'a thrown string' }, 'a non-Error has no stack');
+  assert.deepStrictEqual(failureDetail('t', undefined), { test: 't', message: '' });
+});
+
+test('appendRun writes failures when the entry gives them, and no failures field otherwise', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const failures = [{ test: 'a bad test', message: 'boom', stack: '    at x (a.js:1:1)' }];
+    const line = appendRun({ ...RUN, failed: 1, failingTests: ['a bad test'], failures }, { cwd: dir, logFile, quarantine: [] });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(logFile, 'utf8').trim()).failures, failures);
+    assert.deepStrictEqual(line.failures, failures);
+    assert.ok(!('failures' in appendRun(RUN, { cwd: dir, logFile, quarantine: [] })));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the script tier reporter records each failure\'s message and stack', () => {
+  const { pathToFileURL } = require('node:url');
+  const dir = makeRepo();
+  try {
+    fs.writeFileSync(path.join(dir, 'bad.test.js'), "require('node:test')('breaks', () => { throw new Error('script boom'); });\n");
+    const reporter = pathToFileURL(path.join(__dirname, 'test-run-log-reporter.js')).href;
+    const env = { ...process.env, BW_RUN_LOG_TIER: 'script', BW_RUN_LOG_COMMAND: 'fixture', BW_QUARANTINE_FILE: path.join(dir, 'no-quarantine.json') };
+    for (const k of ['BW_TEST_LOG_DISABLE', 'BW_RUN_SOURCE', 'BW_RUN_BEADS', 'BW_EXPECT_RED', 'NODE_TEST_CONTEXT', 'BW_RUN_RESULT_FILE']) delete env[k];
+    require('node:child_process').spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', 'bad.test.js'], { cwd: dir, env, encoding: 'utf8' });
+    const line = JSON.parse(fs.readFileSync(path.join(dir, 'test-results', 'runs.jsonl'), 'utf8').trim());
+    assert.strictEqual(line.failures.length, 1, JSON.stringify(line.failures));
+    assert.strictEqual(line.failures[0].test, line.failingTests[0]);
+    assert.strictEqual(line.failures[0].message, 'script boom');
+    assert.match(line.failures[0].stack, /bad\.test\.js/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('appendRun passes perFile through to the line', () => {
   const dir = makeRepo();
   try {

@@ -66,6 +66,35 @@ test('mostFrequentFailures: counts across runs, most frequent first, capped at t
   assert.deepStrictEqual(top, [{ title: 'a', failures: 3 }, { title: 'b', failures: 1 }]);
 });
 
+// bw-xscq AC2: lines with `failures` (message and stack) and lines from before it, which keep titles only.
+test('mostFrequentFailures reads old and new lines alike: counts from both, the latest recorded message from new ones', () => {
+  const runs = [
+    run({ failingTests: ['a', 'b'] }),
+    run({ failingTests: ['a'], failures: [{ test: 'a', message: 'first cause', stack: '    at x (a.js:1:1)' }] }),
+    run({ failingTests: ['a'], failures: [{ test: 'a', message: 'latest cause\nsecond line' }] }),
+  ];
+  assert.deepStrictEqual(mostFrequentFailures(runs), [
+    { title: 'a', failures: 3, lastMessage: 'latest cause\nsecond line' },
+    { title: 'b', failures: 1 },
+  ]);
+});
+
+test('printSummary prints the latest error\'s first line under a failing title, and nothing extra for an old line', () => {
+  const { printSummary } = require('./test-summary.js');
+  const lines = [];
+  const log = console.log;
+  console.log = (s) => lines.push(s);
+  try {
+    printSummary([run({ failed: 1, failingTests: ['new'], failures: [{ test: 'new', message: 'boom\nmore' }] }), run({ failed: 1, failingTests: ['old'] })]);
+  } finally {
+    console.log = log;
+  }
+  const at = lines.findIndex((l) => /1x {2}new$/.test(l));
+  assert.match(lines[at + 1], /^\s+last error: boom$/);
+  const old = lines.findIndex((l) => /1x {2}old$/.test(l));
+  assert.doesNotMatch(lines[old + 1] ?? '', /last error/);
+});
+
 test('flakyCandidates: a test failing in one run and passing in another run of the SAME commit is flaky', () => {
   const runs = [
     run({ commit: 'c1', tier: 'unit', failingTests: ['flaky test'] }),

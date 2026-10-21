@@ -18,6 +18,14 @@ export interface TestRunScope {
   files?: string[];
 }
 
+/** One failure's error, as `scripts/test-log.js`'s `failureDetail` records it (bw-xscq). */
+export interface TestFailure {
+  test: string;
+  message: string;
+  /** The first `at ...` frames of the stack; absent when what was thrown had none. */
+  stack?: string;
+}
+
 /** One line of `runs.jsonl` belonging to this bead. */
 export interface TestRun {
   at: string;
@@ -28,6 +36,8 @@ export interface TestRun {
   failed: number;
   skipped: number;
   failingTests: string[];
+  /** Absent on lines from before bw-xscq, which kept titles only. */
+  failures?: TestFailure[];
   durationMs: number;
 }
 
@@ -49,6 +59,7 @@ function toTestRun(raw: unknown, beadId: string): TestRun | undefined {
     return undefined;
   }
   const scope = scopeOf(r);
+  const failures = failuresOf(r);
   return {
     at: r.at,
     tier: r.tier,
@@ -59,7 +70,25 @@ function toTestRun(raw: unknown, beadId: string): TestRun | undefined {
     failingTests: r.failingTests as string[],
     durationMs: r.durationMs,
     ...(scope !== undefined ? { scope } : {}),
+    ...(failures !== undefined ? { failures } : {}),
   };
+}
+
+/**
+ * The line's failure details (bw-xscq), or undefined for a line without a `failures` list (older lines).
+ * A malformed entry is dropped rather than discarding the run: the detail is diagnostic, not the result.
+ */
+function failuresOf(r: Record<string, unknown>): TestFailure[] | undefined {
+  if (!Array.isArray(r.failures)) {
+    return undefined;
+  }
+  return r.failures.flatMap((f: unknown): TestFailure[] => {
+    const e = f as Record<string, unknown> | null;
+    if (typeof e !== 'object' || e === null || typeof e.test !== 'string' || typeof e.message !== 'string' || (e.stack !== undefined && typeof e.stack !== 'string')) {
+      return [];
+    }
+    return [{ test: e.test, message: e.message, ...(typeof e.stack === 'string' ? { stack: e.stack } : {}) }];
+  });
 }
 
 /**

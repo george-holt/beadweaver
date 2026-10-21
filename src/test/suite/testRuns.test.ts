@@ -91,6 +91,30 @@ suite('testRunsFor (bw-ajwn.4)', () => {
     assert.deepStrictEqual(runs.map((r) => r.durationMs), [1, 2]);
   });
 
+  // bw-xscq AC2: lines since bw-xscq carry failures (message, stack); older lines have none and still read.
+  test('run log (bw-xscq): a line with failures gives them; a line without them reads as before, with no failures', () => {
+    const failures = [{ test: 'a bad test', message: 'boom', stack: '    at x (a.js:1:1)' }, { test: 'Uncaught error outside test suite', message: 'thrown string' }];
+    const file = tempLogFile([
+      run({ bead: 'bw-ajwn.4', failed: 2, failingTests: ['a bad test', 'Uncaught error outside test suite'], failures, durationMs: 1 }),
+      run({ bead: 'bw-ajwn.4', failed: 1, failingTests: ['old'], durationMs: 2 }),
+    ]);
+    const [withDetail, old] = testRunsFor('bw-ajwn.4', { logFile: file });
+    assert.deepStrictEqual(withDetail.failures, failures);
+    assert.deepStrictEqual(old.failingTests, ['old']);
+    assert.ok(!('failures' in old), JSON.stringify(old));
+  });
+
+  test('run log (bw-xscq): a malformed failures entry is dropped, the run itself still reads', () => {
+    const file = tempLogFile([
+      run({ bead: 'bw-ajwn.4', failed: 1, failingTests: ['t'], failures: [{ test: 't', message: 'ok' }, { test: 3 }, 'nope', { test: 't', message: 'x', stack: 5 }] }),
+      run({ bead: 'bw-ajwn.4', durationMs: 2, failures: 'not a list' }),
+    ]);
+    const runs = testRunsFor('bw-ajwn.4', { logFile: file });
+    assert.strictEqual(runs.length, 2);
+    assert.deepStrictEqual(runs[0].failures, [{ test: 't', message: 'ok' }]);
+    assert.ok(!('failures' in runs[1]), JSON.stringify(runs[1]));
+  });
+
   test('a blank line is skipped, not treated as malformed', () => {
     const file = tempLogFile([run({ bead: 'bw-ajwn.4' }), '', run({ bead: 'bw-ajwn.4', durationMs: 2 })]);
     const runs = testRunsFor('bw-ajwn.4', { logFile: file });

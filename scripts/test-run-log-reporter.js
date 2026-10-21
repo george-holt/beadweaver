@@ -11,17 +11,22 @@
  * and a file is timedOut when any of its tests failed on its timeout.
  */
 const path = require('node:path');
-const { appendRun, beginRun, perFileTally } = require('./test-log.js');
+const { appendRun, beginRun, perFileTally, failureDetail } = require('./test-log.js');
 
 module.exports = async function* testRunLogReporter(source) {
   const start = Date.now();
   const handle = beginRun({ tier: process.env.BW_RUN_LOG_TIER || 'script' });
   const failingTests = [];
+  const failures = [];
   const perFile = perFileTally();
   for await (const event of source) {
     if (event.type === 'test:fail') {
       const file = event.data.file ? path.relative(process.cwd(), event.data.file) : undefined;
-      failingTests.push(file ? `${event.data.name} (${file})` : event.data.name);
+      const title = file ? `${event.data.name} (${file})` : event.data.name;
+      failingTests.push(title);
+      // bw-xscq: node:test wraps what the test threw in an ERR_TEST_FAILURE whose `cause` is the original.
+      const error = event.data.details?.error;
+      failures.push(failureDetail(title, error?.cause ?? error));
       const timedOut = event.data.details?.error?.failureType === 'testTimeoutFailure';
       if (event.data.nesting === 0 || timedOut) perFile.add(event.data.file, event.data.nesting === 0 ? event.data.details?.duration_ms : 0, timedOut);
     } else if (event.type === 'test:pass' && event.data.nesting === 0) {
@@ -35,6 +40,7 @@ module.exports = async function* testRunLogReporter(source) {
           failed: event.data.counts.failed,
           skipped: event.data.counts.skipped,
           failingTests,
+          failures,
           durationMs: Date.now() - start,
           perFile: perFile.list(),
         },
