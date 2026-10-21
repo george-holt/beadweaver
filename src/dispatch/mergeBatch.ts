@@ -25,7 +25,7 @@ import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_FAILURE_REASON
 import { QueueBackend, QueueOutcome } from './mergeQueue';
 import { withoutAsar } from './noAsarFs';
 import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
-import { dependencyDir, runCommand } from './verifyWorkspace';
+import { dependencyDir, RunTag, runCommand, runLogEnv } from './verifyWorkspace';
 
 export interface BatchDeps {
   backend: QueueBackend;
@@ -110,6 +110,11 @@ interface BuildCtx {
   commands: readonly string[];
 }
 
+/** The test-run tag of a batch check (bw-eawb): source `queue`, every bead squashed into the batch, in batch order. */
+export function batchRunTag(landed: readonly { id: string }[]): RunTag {
+  return { source: 'queue', beads: landed.map((l) => l.id) };
+}
+
 /** One staging worktree at `base`: squash every candidate onto it in order, then run the configured commands once against the tip. */
 async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly Candidate[]): Promise<BuildResult> {
   const dir = await fs.mkdtemp(path.join(ctx.tmpDir, 'bw-batch-'));
@@ -144,8 +149,10 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
       await runCommand('npm ci', dir, ctx.timeoutMs).catch(() => undefined);
     }
     const runs: { command: string; exitCode: number }[] = [];
+    // bw-eawb: the run lines these commands append name every bead in this (sub-)batch, so a failure is attributable.
+    const env = runLogEnv(batchRunTag(landed));
     for (const command of ctx.commands) {
-      const { exitCode } = await runCommand(command, dir, ctx.timeoutMs);
+      const { exitCode } = await runCommand(command, dir, ctx.timeoutMs, env);
       runs.push({ command, exitCode });
     }
     if (linked) {

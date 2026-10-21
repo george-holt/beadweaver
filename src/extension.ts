@@ -1021,9 +1021,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     mainBaseline: mainBaselineGate(fileMainBaselineStore(path.join(context.globalStorageUri.fsPath, 'main-baseline')), (sha) =>
       computeMainBaseline(beadsFolder()?.uri.fsPath ?? '.', sha, verifyCommands()),
     ),
-    workspaceFor: (issue) => {
+    workspaceFor: (issue, runTag) => {
       const wt = issue.metadata?.git_worktree_path;
-      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag }) : undefined;
     },
     get commands() {
       return verifyCommands();

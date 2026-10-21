@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { appendRun, sharedLogFile, beadFromBranch } = require('./test-log.js');
+const { appendRun, beginRun, sharedLogFile, beadFromBranch, trackMochaRun } = require('./test-log.js');
 
 function sh(cwd, cmd, args) {
   return execFileSync(cmd, args, { cwd, encoding: 'utf8' }).trim();
@@ -16,6 +16,7 @@ function makeRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-testlog-'));
   sh(dir, 'git', ['init', '-q', '-b', 'main']);
   fs.writeFileSync(path.join(dir, 'file.txt'), 'x');
+  fs.writeFileSync(path.join(dir, '.gitignore'), 'test-results/\n'); // as in this repo: the log is not part of the tree it describes
   sh(dir, 'git', ['add', '.']);
   sh(dir, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'baseline']);
   return dir;
@@ -114,8 +115,8 @@ test('appendRun warns, but does not throw, when the log file cannot be written',
   }
 });
 
-// AC1 (bw-ajwn.4): scope (the grep/filter and file list a run was narrowed to) is recorded when given.
-test('appendRun records scope when given', () => {
+// bw-ajwn.4, reshaped by bw-eawb AC1: a narrowed run records scope "narrowed" and the filter it was narrowed to.
+test('appendRun records scope "narrowed" with its filter when given', () => {
   const dir = makeRepo();
   try {
     sh(dir, 'git', ['checkout', '-q', '-b', 'bead/bw-zzzz']);
@@ -127,14 +128,15 @@ test('appendRun records scope when given', () => {
     );
     const written = JSON.parse(fs.readFileSync(logFile, 'utf8').trim());
     assert.deepStrictEqual(written, line);
-    assert.deepStrictEqual(line.scope, scope);
+    assert.strictEqual(line.scope, 'narrowed');
+    assert.deepStrictEqual(line.filter, scope);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-// AC1 (bw-ajwn.4): scope is omitted (not written as null/undefined) when the run was not narrowed.
-test('appendRun omits scope when not given', () => {
+// bw-ajwn.4, reshaped by bw-eawb AC1: a run that was not narrowed records scope "full" and no filter.
+test('appendRun records scope "full" when no scope is given', () => {
   const dir = makeRepo();
   try {
     sh(dir, 'git', ['checkout', '-q', '-b', 'bead/bw-zzzz']);
@@ -145,8 +147,282 @@ test('appendRun omits scope when not given', () => {
     );
     const written = JSON.parse(fs.readFileSync(logFile, 'utf8').trim());
     assert.deepStrictEqual(written, line);
-    assert.ok(!('scope' in written), JSON.stringify(written));
-    assert.ok(!('scope' in line), JSON.stringify(line));
+    assert.strictEqual(written.scope, 'full');
+    assert.ok(!('filter' in written), JSON.stringify(written));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const RUN = { tier: 'unit', command: 'npm test', passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: 1 };
+
+/** Sets env vars for the duration of `fn`, restoring them after. */
+function withEnv(vars, fn) {
+  const prev = {};
+  for (const k of Object.keys(vars)) {
+    prev[k] = process.env[k];
+    if (vars[k] === undefined) delete process.env[k];
+    else process.env[k] = vars[k];
+  }
+  try {
+    return fn();
+  } finally {
+    for (const k of Object.keys(prev)) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
+  }
+}
+
+// bw-eawb AC1: treeId is a hash of HEAD plus the uncommitted diff -- identical trees share it, any edit changes it.
+test('treeId: two runs on an identical tree share it; editing a tracked file or adding an untracked one changes it', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const a = appendRun(RUN, { cwd: dir, logFile }).treeId;
+    const b = appendRun(RUN, { cwd: dir, logFile }).treeId;
+    assert.match(a, /^[0-9a-f]{16}$/);
+    assert.strictEqual(a, b, 'same tree, same id');
+
+    fs.writeFileSync(path.join(dir, 'file.txt'), 'edited');
+    const edited = appendRun(RUN, { cwd: dir, logFile }).treeId;
+    assert.notStrictEqual(edited, a, 'an uncommitted edit changes the id');
+
+    fs.writeFileSync(path.join(dir, 'file.txt'), 'x');
+    assert.strictEqual(appendRun(RUN, { cwd: dir, logFile }).treeId, a, 'reverting the edit gives the original id back');
+
+    fs.writeFileSync(path.join(dir, 'new.txt'), 'new');
+    const added = appendRun(RUN, { cwd: dir, logFile }).treeId;
+    assert.notStrictEqual(added, a, 'an untracked file changes the id');
+    fs.writeFileSync(path.join(dir, 'new.txt'), 'new, edited');
+    assert.notStrictEqual(appendRun(RUN, { cwd: dir, logFile }).treeId, added, 'editing the untracked file changes it again');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('treeId is taken when the run starts (beginRun), not when it ends', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const handle = beginRun({ cwd: dir, logFile, tier: 'unit' });
+    const before = handle.tree.treeId;
+    fs.writeFileSync(path.join(dir, 'file.txt'), 'edited mid-run');
+    assert.strictEqual(appendRun(RUN, { cwd: dir, logFile, measure: handle }).treeId, before);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('treeId is null with a reason outside a git work tree, and the run is still logged', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-testlog-nogit-'));
+  try {
+    const logFile = path.join(dir, 'runs.jsonl');
+    const line = appendRun(RUN, { cwd: dir, logFile });
+    assert.strictEqual(line.treeId, null);
+    assert.match(line.treeIdReason, /git/);
+    assert.strictEqual(fs.readFileSync(logFile, 'utf8').trim().split('\n').length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bw-eawb AC1: a run started with BW_EXPECT_RED=1 (a red-first test) is marked, other runs carry no flag.
+test('expectRed is true when BW_EXPECT_RED=1, absent otherwise', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const red = withEnv({ BW_EXPECT_RED: '1' }, () => appendRun(RUN, { cwd: dir, logFile }));
+    const plain = withEnv({ BW_EXPECT_RED: undefined }, () => appendRun(RUN, { cwd: dir, logFile }));
+    assert.strictEqual(red.expectRed, true);
+    assert.ok(!('expectRed' in plain), JSON.stringify(plain));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bw-eawb AC4 (script side): the merge queue's env tag reaches the line as source and beads.
+test('source and beads come from BW_RUN_SOURCE / BW_RUN_BEADS; absent when unset', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const queued = withEnv({ BW_RUN_SOURCE: 'queue', BW_RUN_BEADS: 'bw-aaaa,bw-bbbb' }, () => appendRun(RUN, { cwd: dir, logFile }));
+    assert.strictEqual(queued.source, 'queue');
+    assert.deepStrictEqual(queued.beads, ['bw-aaaa', 'bw-bbbb']);
+    const plain = withEnv({ BW_RUN_SOURCE: undefined, BW_RUN_BEADS: undefined }, () => appendRun(RUN, { cwd: dir, logFile }));
+    assert.ok(!('source' in plain) && !('beads' in plain), JSON.stringify(plain));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Deterministic probes (kit/scripts/run-measure.js): 2 logical CPUs whose counters move only when the
+ * test says so; a 200 ms busy sample sees them 25% busy.
+ */
+function fakeProbes(over = {}) {
+  const s = { busy: 0, idle: 0 };
+  return {
+    state: s,
+    probes: {
+      cpus: () => [0, 1].map(() => ({ times: { user: s.busy, nice: 0, sys: 0, irq: 0, idle: s.idle } })),
+      cpuUsage: (prev) => (prev ? { user: 1500000, system: 500000 } : { user: 0, system: 0 }),
+      processNames: () => ['claude.exe', 'Code.exe', 'Code.exe', 'code', 'node.exe', 'claude'],
+      cgroupUsageUsec: (() => {
+        let n = 0;
+        return () => ({ usec: n++ === 0 ? 1000000 : 4500000 });
+      })(),
+      sleep: (ms) => {
+        s.busy += ms * 0.25;
+        s.idle += ms * 0.75;
+      },
+      ...over,
+    },
+  };
+}
+
+// bw-eawb AC2: the load and cpu records, from the probes.
+test('a measured run carries load (cpus, busy %, other runs, claude/Code processes) and cpu (machine, runner, process tree)', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const { state, probes } = fakeProbes();
+    // Another run in progress: a marker naming a live pid (this process's parent).
+    const markers = path.join(dir, 'test-results', 'in-progress');
+    fs.mkdirSync(markers, { recursive: true });
+    fs.writeFileSync(path.join(markers, 'other.json'), JSON.stringify({ pid: process.ppid, tier: 'kit' }));
+
+    const handle = beginRun({ cwd: dir, logFile, tier: 'unit', probes });
+    assert.strictEqual(fs.readdirSync(markers).length, 2, 'this run left its own marker while in progress');
+    state.busy += 3000; // 3 busy seconds on each of the 2 CPUs during the run
+    const line = appendRun(RUN, { cwd: dir, logFile, measure: handle });
+
+    assert.deepStrictEqual(line.load, { cpuCount: 2, busyPctStart: 25, busyPctEnd: 25, otherRunsStart: 1, otherRunsEnd: 1, claudeProcs: 2, codeProcs: 3, reasons: {} });
+    // 6 s of run + the 0.1 s the start-of-run busy sample spent on 2 CPUs at 25%.
+    assert.deepStrictEqual(line.cpu, { machineBusyS: 6.1, runnerS: 2, treeS: 3.5, reasons: {} });
+    assert.deepStrictEqual(fs.readdirSync(markers), ['other.json'], 'its own marker is removed when the run ends');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bw-eawb AC2: a probe that is missing or throws records null with a reason and never fails the run.
+test('a failing or unavailable probe records null with a reason, and appendRun still writes the line', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const { probes } = fakeProbes({
+      processNames: () => {
+        throw new Error('tasklist is not on PATH');
+      },
+      cgroupUsageUsec: () => ({ usec: null, reason: 'process-tree CPU is measured exactly only in the Linux lane' }),
+      cpuUsage: () => {
+        throw new Error('no cpuUsage here');
+      },
+    });
+    const handle = beginRun({ cwd: dir, logFile, tier: 'unit', probes });
+    const line = appendRun(RUN, { cwd: dir, logFile, measure: handle });
+    assert.strictEqual(line.load.claudeProcs, null);
+    assert.strictEqual(line.load.codeProcs, null);
+    assert.match(line.load.reasons.claudeProcs, /tasklist is not on PATH/);
+    assert.match(line.load.reasons.codeProcs, /tasklist is not on PATH/);
+    assert.strictEqual(line.cpu.treeS, null);
+    assert.match(line.cpu.reasons.treeS, /Linux lane/);
+    assert.strictEqual(line.cpu.runnerS, null);
+    assert.match(line.cpu.reasons.runnerS, /no cpuUsage here/);
+    assert.strictEqual(typeof line.cpu.machineBusyS, 'number', 'the other probes still ran');
+    assert.strictEqual(fs.readFileSync(logFile, 'utf8').trim().split('\n').length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a runner that never called beginRun still gets load and cpu records: run-spanning fields null with that reason', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const { probes } = fakeProbes();
+    const line = appendRun(RUN, { cwd: dir, logFile, probes });
+    assert.strictEqual(line.cpu.machineBusyS, null);
+    assert.match(line.cpu.reasons.machineBusyS, /did not measure the start/);
+    assert.strictEqual(line.load.busyPctStart, null);
+    assert.strictEqual(line.load.busyPctEnd, 25);
+    assert.strictEqual(line.load.claudeProcs, 2);
+    assert.match(line.treeId, /^[0-9a-f]{16}$/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a crashed run\'s marker (its pid is gone) is not counted, and is removed', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const markers = path.join(dir, 'test-results', 'in-progress');
+    fs.mkdirSync(markers, { recursive: true });
+    // A pid that is not running: a finished child's.
+    const deadPid = require('node:child_process').spawnSync(process.execPath, ['-e', '0']).pid;
+    fs.writeFileSync(path.join(markers, 'dead.json'), JSON.stringify({ pid: deadPid, tier: 'kit' }));
+    const { probes } = fakeProbes();
+    const line = appendRun(RUN, { cwd: dir, logFile, measure: beginRun({ cwd: dir, logFile, tier: 'unit', probes }) });
+    assert.strictEqual(line.load.otherRunsStart, 0);
+    assert.ok(!fs.existsSync(path.join(markers, 'dead.json')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bw-eawb AC3: per-file durations in kit's shape, from mocha runner events.
+test('trackMochaRun tallies counts, failing titles and per-file durations with timedOut', () => {
+  const { EventEmitter } = require('node:events');
+  const runner = new EventEmitter();
+  const root = path.join(os.tmpdir(), 'repo');
+  const t = (title, file, duration) => ({ file: path.join(root, file), duration, fullTitle: () => title });
+  const tracked = trackMochaRun(runner, root);
+  runner.emit('pass', t('a1', 'out/a.test.js', 10));
+  runner.emit('pass', t('a2', 'out/a.test.js', 15));
+  runner.emit('fail', t('b1', 'out/b.test.js', 30000), Object.assign(new Error('Timeout of 30000ms exceeded. For async tests...'), { code: 'ERR_MOCHA_TIMEOUT' }));
+  runner.emit('fail', t('c1', 'out/c.test.js', 5), new Error('expected 1 to equal 2'));
+  runner.emit('pending', t('d1', 'out/a.test.js', 0));
+  assert.deepStrictEqual(tracked.counts, { passed: 2, failed: 2, skipped: 1 });
+  assert.deepStrictEqual(tracked.failingTests, ['b1', 'c1']);
+  assert.deepStrictEqual(tracked.perFile(), [
+    { file: 'out/a.test.js', durationMs: 25, timedOut: false },
+    { file: 'out/b.test.js', durationMs: 30000, timedOut: true },
+    { file: 'out/c.test.js', durationMs: 5, timedOut: false },
+  ]);
+});
+
+test('appendRun passes perFile through to the line', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const perFile = [{ file: 'a.test.js', durationMs: 12, timedOut: false }];
+    assert.deepStrictEqual(appendRun({ ...RUN, perFile }, { cwd: dir, logFile }).perFile, perFile);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bw-eawb AC3: the script tier's node:test reporter records per-file durations, flagging a file whose test timed out.
+test('the script tier reporter (test-run-log-reporter.js) records perFile with durationMs and timedOut', () => {
+  const { pathToFileURL } = require('node:url');
+  const dir = makeRepo();
+  try {
+    fs.writeFileSync(path.join(dir, 'ok.test.js'), "require('node:test')('fine', () => {});\n");
+    fs.writeFileSync(path.join(dir, 'slow.test.js'), "require('node:test')('too slow', { timeout: 50 }, () => new Promise((r) => setTimeout(r, 2000)));\n");
+    const reporter = pathToFileURL(path.join(__dirname, 'test-run-log-reporter.js')).href;
+    const env = { ...process.env, BW_RUN_LOG_TIER: 'script', BW_RUN_LOG_COMMAND: 'fixture' };
+    for (const k of ['BW_TEST_LOG_DISABLE', 'BW_RUN_SOURCE', 'BW_RUN_BEADS', 'BW_EXPECT_RED', 'NODE_TEST_CONTEXT']) delete env[k];
+    require('node:child_process').spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', 'ok.test.js', 'slow.test.js'], { cwd: dir, env, encoding: 'utf8' });
+    const line = JSON.parse(fs.readFileSync(path.join(dir, 'test-results', 'runs.jsonl'), 'utf8').trim());
+    assert.strictEqual(line.tier, 'script');
+    assert.strictEqual(line.scope, 'full');
+    const byFile = Object.fromEntries(line.perFile.map((p) => [p.file, p]));
+    assert.deepStrictEqual(Object.keys(byFile).sort(), ['ok.test.js', 'slow.test.js']);
+    assert.strictEqual(byFile['ok.test.js'].timedOut, false);
+    assert.strictEqual(byFile['slow.test.js'].timedOut, true);
+    for (const p of line.perFile) assert.strictEqual(typeof p.durationMs, 'number');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -201,6 +201,17 @@ suite('MergeBatch (scratch repo + local bare origin, bw-bqxx)', function () {
     assert.strictEqual(fs.readFileSync(envFile, 'utf8'), vscodeTestCacheDir());
   });
 
+  test('bw-eawb: mergeQueue batch check commands run tagged source "queue" with every bead in the batch', async () => {
+    const envFile = path.join(root, 'tag.txt').replace(/\\/g, '/');
+    const backend = memoryBackend([bead('bw-a', makeBead('bw-a', 'a.txt')), bead('bw-b', makeBead('bw-b', 'b.txt'))]);
+    const capture = `node -e "require('fs').writeFileSync('${envFile}', process.env.BW_RUN_SOURCE + ' ' + process.env.BW_RUN_BEADS)"`;
+
+    const out = await batchFor({ backend, commands: [capture] }).process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged']);
+    assert.strictEqual(fs.readFileSync(envFile, 'utf8'), 'queue bw-a,bw-b');
+  });
+
   test('AC2: bisection isolates the one failing bead among several; the rest merge', async () => {
     const counter = path.join(root, 'counter.txt');
     const ids = ['bw-a', 'bw-b', 'bw-c', 'bw-d', 'bw-e', 'bw-f', 'bw-g', 'bw-h']; // 8, so the batching payoff (2*log2(n)+1=7 checks) actually beats one-per-bead (8)

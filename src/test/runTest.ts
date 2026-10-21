@@ -32,6 +32,13 @@ async function main(): Promise<void> {
   // bw-qhru.4: `--tier=unit|integration|all` (npm scripts cannot set env vars portably); BW_TEST_TIER also works; default unit.
   const tierArg = process.argv.find((a) => a.startsWith('--tier='))?.slice('--tier='.length);
   const tier = tierArg ?? process.env.BW_TEST_TIER ?? 'unit';
+  // bw-eawb: `npm test -- --grep <pattern>` (or `--grep=<pattern>`) narrows the run like BW_TEST_GREP, which it sets;
+  // BW_TEST_GREP is in the sealed environment's allowlist, so it survives the seal below.
+  const grepAt = process.argv.findIndex((a) => a === '--grep' || a.startsWith('--grep='));
+  if (grepAt >= 0) {
+    const arg = process.argv[grepAt];
+    process.env.BW_TEST_GREP = arg === '--grep' ? (process.argv[grepAt + 1] ?? '') : arg.slice('--grep='.length);
+  }
   // BW_DEMO_SCREEN isn't in the sealed environment's own allowlist (it identifies nothing), so read it before
   // sealing replaces process.env, or an override would silently be lost.
   const screenChoice = process.env.BW_DEMO_SCREEN;

@@ -56,6 +56,17 @@ function main() {
       const entry = JSON.parse(lines[0]);
 
       assert.strictEqual(entry.tier, 'kit');
+      // bw-eawb: the same identity, scope, load and cpu records scripts/test-log.js writes for every other tier.
+      assert.strictEqual(entry.scope, 'full');
+      assert.ok(typeof entry.treeId === 'string' || entry.treeIdReason, 'expected a treeId, or the reason there is none');
+      assert.strictEqual(entry.concurrency, 2);
+      for (const k of ['cpuCount', 'busyPctStart', 'busyPctEnd', 'otherRunsStart', 'otherRunsEnd', 'claudeProcs', 'codeProcs']) {
+        assert.ok(k in entry.load && (entry.load[k] !== null || entry.load.reasons[k]), `load.${k}: a value or a reason`);
+      }
+      for (const k of ['machineBusyS', 'runnerS', 'treeS']) {
+        assert.ok(k in entry.cpu && (entry.cpu[k] !== null || entry.cpu.reasons[k]), `cpu.${k}: a value or a reason`);
+      }
+      assert.strictEqual(typeof entry.cpu.machineBusyS, 'number');
       assert.strictEqual(entry.passed, 1);
       assert.strictEqual(entry.failed, 1);
       assert.ok(Array.isArray(entry.perFile), 'expected a perFile array');

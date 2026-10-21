@@ -3,22 +3,28 @@
  * Shared JSONL test-run log (bw-auda.5): every tier/runner appends one line per run here, so
  * "where are our tests finding issues, and how much value do the integration/e2e tiers give" is
  * answerable from this file instead of being invisible in console scrollback. See docs/testing.md,
- * "Test reporter".
+ * "The shared run log".
  *
  * Lives at the MAIN checkout's test-results/runs.jsonl, not the invoking bead worktree's own
  * (gitignored) test-results/ -- `git rev-parse --git-common-dir` resolves to the same absolute
  * path from any linked worktree, so every bead's own run lands beside main's and beside every
  * other bead's, in one file (AC2).
+ *
+ * bw-eawb: a line also says what was tested (treeId: HEAD plus the uncommitted diff), how much of the
+ * suite (scope), whether a failure was expected (expectRed), who ran it (source, beads -- the merge
+ * queue's runs), and what it cost (load, cpu; kit/scripts/run-measure.js). A runner calls
+ * `beginRun()` at its start and passes the handle to `appendRun` as `measure`.
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { loadEntries, partition } = require('./quarantine.js');
+const measure = require('../kit/scripts/run-measure.js');
 
 function git(args, cwd) {
   try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+    return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return undefined;
   }
@@ -31,6 +37,11 @@ function sharedLogFile(cwd = process.cwd()) {
   return path.join(repoRoot, 'test-results', 'runs.jsonl');
 }
 
+/** Where runs in progress leave a marker, beside the log they will append to. */
+function markerDirFor(logFile) {
+  return path.join(path.dirname(logFile), 'in-progress');
+}
+
 /** `bead/<id>` -> `<id>`; undefined off a branch with no `bead/` prefix (main, a manual topic branch). */
 function beadFromBranch(branch) {
   const m = /^bead\/(.+)$/.exec(branch || '');
@@ -38,22 +49,41 @@ function beadFromBranch(branch) {
 }
 
 /**
+ * Starts measuring a run (bw-eawb): call when the run starts, pass the result to `appendRun` as
+ * `measure`. Null when logging is disabled. `probes` is for tests (kit/scripts/run-measure.js).
+ */
+function beginRun({ cwd = process.cwd(), logFile, tier, probes } = {}) {
+  if (process.env.BW_TEST_LOG_DISABLE) return null;
+  return measure.startRun({ markerDir: markerDirFor(logFile ?? sharedLogFile(cwd)), cwd, tier, probes });
+}
+
+/** Who started the run, from the env the merge queue sets on the commands it runs (src/dispatch/verifyWorkspace.ts runLogEnv). */
+function runTag(env = process.env) {
+  const beads = (env.BW_RUN_BEADS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return {
+    ...(env.BW_RUN_SOURCE ? { source: env.BW_RUN_SOURCE } : {}),
+    ...(beads.length ? { beads } : {}),
+  };
+}
+
+/**
  * Appends one JSON line recording a test run. `entry`: tier, command (the npm script a human would
- * type), passed/failed/skipped counts, failingTests (title strings, [] if none) and durationMs.
- * `scope` (bw-ajwn.4) is the grep/filter and file list a run was narrowed to -- omitted from the
- * written line entirely when the run was not narrowed, rather than recorded as `null`/`undefined`,
- * so `src/dispatch/testRuns.ts` can tell "whole suite" from "narrowed, filter unknown".
- * commit, branch, bead, host and the timestamp are filled in here so every call site stays short.
- * `cwd` (whose git state to record; defaults to process.cwd()) and `logFile` are overridable for
- * scripts/test-log.test.js and for callers whose cwd is not where the run's own git state lives
- * (e.g. an extension host whose process.cwd() is not the repo).
+ * type), passed/failed/skipped counts, failingTests (title strings, [] if none), durationMs, and
+ * optionally perFile ([{file, durationMs, timedOut}]). `entry.scope` is the grep/filter and file list
+ * a run was narrowed to ({grep?, files?}); the line records it as `scope: "narrowed"` plus `filter`,
+ * or `scope: "full"` when absent (bw-eawb; lines before it carry the object itself as `scope`, or no
+ * scope for a full run -- src/dispatch/testRuns.ts reads both). commit, branch, bead, host, the
+ * timestamp, treeId, expectRed, source/beads and the load and cpu records are filled in here so every
+ * call site stays short. `cwd` (whose git state to record; defaults to process.cwd()), `logFile` and
+ * `probes` are overridable for scripts/test-log.test.js and for callers whose cwd is not where the
+ * run's own git state lives (e.g. an extension host whose process.cwd() is not the repo).
  *
  * bw-hgax: failing titles test/quarantine.json covers (scripts/quarantine.js; `quarantine` overrides
  * the list) move out of failingTests/failed into `quarantined: [{ test, bead }]`, always present.
  * Returns the line; with BW_RUN_RESULT_FILE set it is also written there (overwriting), so a runner
  * whose tests ran in a child process (node --test, mocha) can settle its exit status from it.
  */
-function appendRun(entry, { cwd = process.cwd(), logFile, quarantine } = {}) {
+function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: handle, probes } = {}) {
   let entries = quarantine;
   if (!entries) {
     try {
@@ -65,7 +95,11 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine } = {}) {
     }
   }
   const { failing, quarantined } = partition(entry.tier, entry.failingTests ?? [], entries);
+  const file = logFile ?? sharedLogFile(cwd);
+  // A meta-test's run (BW_TEST_LOG_DISABLE, below) is never logged, so it is not measured either.
+  const measured = process.env.BW_TEST_LOG_DISABLE ? {} : measure.finishRun(handle, { cwd, markerDir: markerDirFor(file), probes });
   const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
+  const narrowed = entry.scope !== undefined;
   const line = {
     at: new Date().toISOString(),
     tier: entry.tier,
@@ -81,7 +115,12 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine } = {}) {
     failingTests: failing,
     quarantined,
     durationMs: entry.durationMs,
-    ...(entry.scope !== undefined ? { scope: entry.scope } : {}),
+    scope: narrowed ? 'narrowed' : 'full',
+    ...(narrowed ? { filter: entry.scope } : {}),
+    ...(process.env.BW_EXPECT_RED === '1' ? { expectRed: true } : {}),
+    ...runTag(),
+    ...measured,
+    ...(entry.perFile !== undefined ? { perFile: entry.perFile } : {}),
   };
   if (process.env.BW_RUN_RESULT_FILE) {
     try {
@@ -94,7 +133,6 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine } = {}) {
   // runner's OWN mechanics (scripts/run-integration.test.js, scripts/clean-install/run.test.js) --
   // that is not a real validation run of this repo's suite, so it must not pollute the shared log.
   if (process.env.BW_TEST_LOG_DISABLE) return line;
-  const file = logFile ?? sharedLogFile(cwd);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, `${JSON.stringify(line)}\n`);
@@ -106,4 +144,49 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine } = {}) {
   return line;
 }
 
-module.exports = { appendRun, sharedLogFile, beadFromBranch };
+/** Per-file durations in the shape kit/test/run-all.js writes: [{file, durationMs, timedOut}], in first-seen order. */
+function perFileTally(root = process.cwd()) {
+  const files = new Map();
+  return {
+    add(file, durationMs, timedOut = false) {
+      const key = file ? path.relative(root, file).split(path.sep).join('/') : '(no file)';
+      const f = files.get(key) || { file: key, durationMs: 0, timedOut: false };
+      f.durationMs += Math.round(durationMs || 0);
+      f.timedOut = f.timedOut || timedOut;
+      files.set(key, f);
+    },
+    list() {
+      return [...files.values()];
+    },
+  };
+}
+
+/** Whether a mocha failure was its own timeout ("Timeout of Nms exceeded"), not an assertion. */
+function isMochaTimeout(err) {
+  return !!err && (err.code === 'ERR_MOCHA_TIMEOUT' || /^Timeout of \d+ms exceeded/.test(String(err.message)));
+}
+
+/**
+ * Counts a mocha runner's results for a run line: passed/failed/skipped, failing titles, and per-file
+ * durations (the sum of the file's test durations -- under `--parallel` mocha replays a file's events
+ * only after the file finished, so suite timestamps would not measure it). Used by both mocha tiers
+ * (scripts/mocha-run-log-reporter.js, src/test/suite/index.ts).
+ */
+function trackMochaRun(runner, root) {
+  const tally = perFileTally(root);
+  const counts = { passed: 0, failed: 0, skipped: 0 };
+  const failingTests = [];
+  runner.on('pass', (test) => {
+    counts.passed++;
+    tally.add(test.file, test.duration);
+  });
+  runner.on('fail', (test, err) => {
+    counts.failed++;
+    failingTests.push(test.fullTitle());
+    tally.add(test.file, test.duration, isMochaTimeout(err));
+  });
+  runner.on('pending', () => counts.skipped++);
+  return { counts, failingTests, perFile: () => tally.list() };
+}
+
+module.exports = { appendRun, beginRun, sharedLogFile, markerDirFor, beadFromBranch, runTag, perFileTally, isMochaTimeout, trackMochaRun };

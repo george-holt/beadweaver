@@ -30,6 +30,9 @@ const ALLOW = [
   'BW_TEST_LOG_DISABLE',
   // bw-hgax: a meta-test's fixture quarantine list (scripts/quarantine.js), read where the run line is written.
   'BW_QUARANTINE_FILE',
+  // bw-eawb: what the shared test-run log records about who started a run and whether it was meant to fail
+  // (a red-first test; the merge queue's runs and the bead ids they check). Identify a bead, not the user.
+  'BW_EXPECT_RED', 'BW_RUN_SOURCE', 'BW_RUN_BEADS',
 ];
 const DENY = /^(CLAUDE_|BD_|BEADS_|ELECTRON_RUN_AS_NODE$)/i;
 const LEAK_HOOK = path.join(__dirname, 'leak-hook.js');

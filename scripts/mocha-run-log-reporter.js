@@ -9,28 +9,29 @@
  * constructor arguments beyond --reporter-options (string key=value pairs).
  */
 const Mocha = require('mocha');
-const { appendRun } = require('./test-log.js');
+const { appendRun, beginRun, trackMochaRun } = require('./test-log.js');
 
 class RunLogReporter extends Mocha.reporters.Spec {
   constructor(runner, options) {
     super(runner, options);
     const start = Date.now();
-    const failingTests = [];
-    let passed = 0;
-    let skipped = 0;
-    runner.on('pass', () => passed++);
-    runner.on('fail', (test) => failingTests.push(test.fullTitle()));
-    runner.on('pending', () => skipped++);
+    const tier = process.env.BW_RUN_LOG_TIER || 'integration';
+    const handle = beginRun({ tier });
+    const tracked = trackMochaRun(runner);
     runner.once('end', () => {
-      appendRun({
-        tier: process.env.BW_RUN_LOG_TIER || 'integration',
-        command: process.env.BW_RUN_LOG_COMMAND || 'npm run test:integration',
-        passed,
-        failed: failingTests.length,
-        skipped,
-        failingTests,
-        durationMs: Date.now() - start,
-      });
+      appendRun(
+        {
+          tier,
+          command: process.env.BW_RUN_LOG_COMMAND || 'npm run test:integration',
+          ...(process.env.BW_TEST_GREP ? { scope: { grep: process.env.BW_TEST_GREP } } : {}),
+          ...tracked.counts,
+          failed: tracked.failingTests.length,
+          failingTests: tracked.failingTests,
+          durationMs: Date.now() - start,
+          perFile: tracked.perFile(),
+        },
+        { measure: handle },
+      );
     });
   }
 }

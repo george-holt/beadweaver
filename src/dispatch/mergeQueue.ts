@@ -28,6 +28,7 @@ import type { ResolutionReport } from './conflictResolution';
 import { boundReason, type EventSink } from './events';
 import { MainBaselineGate, parkable } from './mainBaseline';
 import { checkBead, CheckResult, reviewCriteriaOf, VerifyWorkspace } from './verify';
+import type { RunTag } from './verifyWorkspace';
 
 export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'setMetadata' | 'close'>;
 
@@ -95,8 +96,12 @@ export interface QueueGit {
 export interface MergeQueueDeps {
   backend: QueueBackend;
   git: QueueGit;
-  /** The checkout the refinery check runs in; undefined when the bead records no worktree. */
-  workspaceFor(issue: Issue): VerifyWorkspace | undefined;
+  /**
+   * The checkout the refinery check runs in; undefined when the bead records no worktree. `tag` is what the
+   * test runs it starts record about who started them (bw-eawb: `source: 'queue'` and this bead's id;
+   * `verifyWorkspace.ts` `runLogEnv`).
+   */
+  workspaceFor(issue: Issue, tag?: RunTag): VerifyWorkspace | undefined;
   commands: readonly string[];
   /** Called with a line for each bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
@@ -275,7 +280,7 @@ export class MergeQueue {
       return this.stuck(issue, `${id} has [review] criteria not approved at Merge (no ${META_REVIEW_APPROVAL} for criterion ${unapproved.join(', ')}); nothing was merged`);
     }
 
-    const ws = this.deps.workspaceFor(issue);
+    const ws = this.deps.workspaceFor(issue, { source: 'queue', beads: [id] });
     if (!ws) {
       return this.stuck(issue, `${id} records no git_worktree_path, so there is no checkout to verify`);
     }

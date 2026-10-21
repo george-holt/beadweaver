@@ -18,12 +18,12 @@ import { MergeBatch } from '../dispatch/mergeBatch';
 import { gitQueueGit } from '../dispatch/mergeGit';
 import { MergeQueue, QueueGit } from '../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../dispatch/verify';
-import { gitVerifyWorkspace } from '../dispatch/verifyWorkspace';
+import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
 import { beadweaverHome, migrateProjectSettings, projectName, readProjectSettings } from '../settings/projectSettings';
 
 export interface CliDeps {
   backend: IssueBackend;
-  workspaceFor(issue: Issue): VerifyWorkspace | undefined;
+  workspaceFor(issue: Issue, tag?: RunTag): VerifyWorkspace | undefined;
   commands: readonly string[];
   git: QueueGit;
   /** The main checkout, for `land --batch`'s own git calls (mergeBatch.ts has no git port). */
@@ -91,9 +91,9 @@ function realDeps(repo: string): CliDeps {
   migrateProjectSettings(home, name, path.join(repo, '.vscode', 'settings.json'));
   return {
     backend: new BdBackend(repo, execBd),
-    workspaceFor: (issue) => {
+    workspaceFor: (issue, runTag) => {
       const wt = issue.metadata?.git_worktree_path;
-      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
+      return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag }) : undefined;
     },
     commands: readProjectSettings(home, name).gateCommands,
     git: gitQueueGit(repo),

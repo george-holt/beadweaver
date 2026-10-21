@@ -48,6 +48,7 @@ function toTestRun(raw: unknown, beadId: string): TestRun | undefined {
   if (!Array.isArray(r.failingTests) || !r.failingTests.every((t) => typeof t === 'string')) {
     return undefined;
   }
+  const scope = scopeOf(r);
   return {
     at: r.at,
     tier: r.tier,
@@ -57,8 +58,23 @@ function toTestRun(raw: unknown, beadId: string): TestRun | undefined {
     skipped: r.skipped,
     failingTests: r.failingTests as string[],
     durationMs: r.durationMs,
-    ...(r.scope !== undefined ? { scope: r.scope as TestRunScope } : {}),
+    ...(scope !== undefined ? { scope } : {}),
   };
+}
+
+/**
+ * The filter a line was narrowed to, or undefined for a whole-suite run. Since bw-eawb a line says
+ * `scope: "full"` or `scope: "narrowed"` with the filter in `filter`; lines before it carry the filter
+ * object itself as `scope`, or nothing for a full run.
+ */
+function scopeOf(r: Record<string, unknown>): TestRunScope | undefined {
+  if (r.scope === 'full') {
+    return undefined;
+  }
+  if (r.scope === 'narrowed') {
+    return typeof r.filter === 'object' && r.filter !== null ? (r.filter as TestRunScope) : {};
+  }
+  return typeof r.scope === 'object' && r.scope !== null ? (r.scope as TestRunScope) : undefined;
 }
 
 /**

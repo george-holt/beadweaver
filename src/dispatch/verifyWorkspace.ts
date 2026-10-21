@@ -45,6 +45,24 @@ export interface GitVerifyOptions {
   onStaleCheckoutSkipped?: (dir: string) => void;
   /** The bead's id (bw-fgum): when given, `run` logs every command's full output and exit code to `verifyLogDir`; absent disables logging (no bead to key the log by). */
   beadId?: string;
+  /**
+   * Who `run`'s commands run for, in the shared test-run log (bw-eawb): the merge queue passes `source: 'queue'`.
+   * Default with a `beadId`: `{ source: 'verify', beads: [beadId] }` (the dispatcher's own session-end verify).
+   */
+  runTag?: RunTag;
+}
+
+/** What a test run started by the dispatcher or the merge queue records about who started it (scripts/test-log.js `runTag`). */
+export interface RunTag {
+  /** `queue` (merge queue re-check or batch), `verify` (session-end verify), `baseline` (main's own test baseline). */
+  source: string;
+  /** The bead(s) under test; a batch lists every bead in it. */
+  beads: readonly string[];
+}
+
+/** The env that carries `tag` to the test runners a command starts; they write it into their run line as `source` and `beads`. */
+export function runLogEnv(tag: RunTag | undefined): Record<string, string> {
+  return tag ? { BW_RUN_SOURCE: tag.source, BW_RUN_BEADS: tag.beads.join(',') } : {};
 }
 
 const DEFAULT_STALE_REMOVAL_TIMEOUT_MS = 5 * 1000;
@@ -168,7 +186,7 @@ export function vscodeTestCacheDir(): string {
 }
 
 /** Also used directly by the batch merge queue (bw-bqxx) to run its once-per-batch check. */
-export function runCommand(command: string, cwd: string, timeoutMs: number): Promise<{ exitCode: number; output: string }> {
+export function runCommand(command: string, cwd: string, timeoutMs: number, extraEnv: Record<string, string> = {}): Promise<{ exitCode: number; output: string }> {
   return new Promise((resolve, reject) => {
     // bw-ndws: a command's own env wins if it already set this (e.g. a test pinning it elsewhere);
     // otherwise every verify/batch-check command gets the same persistent cache, so concurrent
@@ -181,6 +199,8 @@ export function runCommand(command: string, cwd: string, timeoutMs: number): Pro
       ...process.env,
       BW_VSCODE_TEST_CACHE: process.env.BW_VSCODE_TEST_CACHE ?? vscodeTestCacheDir(),
       GIT_EDITOR: process.env.GIT_EDITOR ?? 'true',
+      // bw-eawb: the caller's tag (runLogEnv) wins over whatever the host itself inherited.
+      ...extraEnv,
     };
     const child = spawn(command, { cwd, shell: true, windowsHide: true, detached: process.platform !== 'win32', env });
     let output = '';
@@ -415,7 +435,7 @@ export async function computeMainBaseline(repo: string, sha: string, commands: r
       await runCommand('npm ci', dir, timeoutMs);
     }
     for (const command of commands) {
-      await runCommand(command, dir, timeoutMs);
+      await runCommand(command, dir, timeoutMs, runLogEnv({ source: 'baseline', beads: [] }));
     }
     return (await readFailingTests(dir, sha)) ?? [];
   } finally {
@@ -447,6 +467,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   const mainRef = options.mainRef ?? 'main';
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const tmpDir = options.tmpDir ?? os.tmpdir();
+  const runEnv = runLogEnv(options.runTag ?? (options.beadId ? { source: 'verify', beads: [options.beadId] } : undefined));
   let checkout: string | undefined;
   let linked = false;
   let prepared: Promise<Prepared> | undefined;
@@ -594,7 +615,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
 
     async run(command) {
       const start = Date.now();
-      const result = await runCommand(command, await root(), timeoutMs);
+      const result = await runCommand(command, await root(), timeoutMs, runEnv);
       await logRun(command, result, Date.now() - start);
       return result;
     },

@@ -515,7 +515,30 @@ Every tier appends one JSON line to `test-results/runs.jsonl` (gitignored) at th
 invoking bead worktree's own (also gitignored) `test-results/` -- resolved from any worktree with `git rev-parse --path-format=absolute
 --git-common-dir` ([scripts/test-log.js](../scripts/test-log.js)'s `sharedLogFile()`), so a run from any bead worktree lands beside a run
 from `main` and beside every other bead's, in one file. Each line: `at`, `tier`, `command`, `commit`, `branch`, `bead` (parsed from
-`bead/<id>`, undefined off any other branch), `host`, `passed`, `failed`, `skipped`, `failingTests` (titles) and `durationMs`.
+`bead/<id>`, undefined off any other branch), `host`, `passed`, `failed`, `skipped`, `failingTests` (titles) and `durationMs`, plus the
+fields below (bw-eawb). New fields are additive: a line from before them still parses everywhere it is read (`src/dispatch/testRuns.ts`,
+`src/dispatch/verifyWorkspace.ts`, `scripts/test-summary.js`, `scripts/metrics/tests.js`); a consumer treats a missing field as "not
+recorded", never as zero.
+
+| Field | What it is |
+|---|---|
+| `treeId` | What was tested: 16 hex chars of a sha256 over HEAD, `git diff HEAD --binary` and every untracked, non-ignored file's path and content, taken when the run **starts**. Two runs on identical trees share it; any edit changes it. `null` with `treeIdReason` outside a git work tree. `commit` alone cannot tell a red-then-green TDD run or a pre-commit fix from a flake, since sessions test uncommitted changes |
+| `scope`, `filter` | `"full"`, or `"narrowed"` with `filter` (`{grep?, files?}`: `BW_TEST_GREP` for the unit and integration tiers). Lines before bw-eawb carry the filter object itself as `scope`, or no `scope` for a full run |
+| `expectRed` | `true` when the run was started with `BW_EXPECT_RED=1` -- a red-first test run that is meant to fail; absent otherwise |
+| `source`, `beads` | Who started it, from `BW_RUN_SOURCE` / `BW_RUN_BEADS` (comma-separated): `"queue"` with the bead under test for the merge queue's re-check, or every bead of a batch check ([src/dispatch/mergeBatch.ts](../src/dispatch/mergeBatch.ts) `batchRunTag`); `"verify"` with the bead for the dispatcher's session-end verify; `"baseline"` for main's own test baseline. Set by `runLogEnv` in [src/dispatch/verifyWorkspace.ts](../src/dispatch/verifyWorkspace.ts) on the commands it runs; absent for a session's or a human's own run. Those runs happen in a detached temporary checkout, so `bead` (from the branch) is empty for them -- read `beads` |
+| `perFile` | `[{file, durationMs, timedOut}]`, for the unit, integration, script and kit tiers. Kit: each file's wall time (it runs files as processes). Mocha tiers and script: the sum of the file's tests' own durations (under `--parallel` mocha replays a file's events only after it finished, so suite timestamps would not measure it); `timedOut` when one of its tests failed on its timeout |
+| `load` | `cpuCount` (logical CPUs); `busyPctStart`, `busyPctEnd` (machine-wide CPU busy % over a 200 ms sample at each end); `otherRunsStart`, `otherRunsEnd` (other runs with a live marker in `test-results/in-progress/`, which every measured run writes at its start and removes at its end; a marker whose pid is gone is a crashed run's, removed and not counted); `claudeProcs`, `codeProcs` (running processes named `claude`/`Code`, from `tasklist` or `ps`, at the start -- Claude Code started through npm runs as `node` and is not counted). `reasons` names why any of them is `null` |
+| `cpu` | `machineBusyS`: busy CPU-seconds of the whole machine over the run, all cores (`os.cpus()` deltas) -- catches every short-lived bd/git child that sampling would miss, but includes other load, so read it beside `load` and trust it most on a quiet machine. `runnerS`: the runner process's own CPU (`process.cpuUsage`; the extension host, mocha's main process, the node:test parent or kit's coordinator -- not their children). `treeS`: the run's whole process tree, measured exactly only inside a container (the Linux lane, from the cgroup's CPU accounting), else `null` with the reason. `reasons` as for `load` |
+| `concurrency` | kit only: how many test files ran at once (`BW_KIT_CONCURRENCY`) |
+
+Measuring is [kit/scripts/run-measure.js](../kit/scripts/run-measure.js) (`startRun` at the start of a run, `finishRun` at its
+end), shared by `scripts/test-log.js` (`beginRun`, then `appendRun(..., { measure })`) and `kit/test/run-all.js`. Every probe is
+best effort: a missing or failing one leaves its field `null` with a reason and never fails the run. A runner that does not call
+`beginRun` (the e2e and clean-install runners) still gets `treeId` and the end-of-run half of `load`; its run-spanning fields are `null`
+with that reason. The unit tier measures its start before its process guard switches on (`src/test/suite/index.ts`). `BW_EXPECT_RED`,
+`BW_RUN_SOURCE` and `BW_RUN_BEADS` are in the sealed environment's allowlist (`scripts/test-env.js`), so they reach the runner.
+`npm test -- --grep <pattern>` narrows the unit tier the same as `BW_TEST_GREP=<pattern> npm test` (`src/test/runTest.ts`).
+Runs inside the Linux lane write to the container's own copy of the repo, so they do not reach the host's `runs.jsonl`.
 
 Appended by:
 
@@ -524,7 +547,7 @@ Appended by:
 | unit, unit+integration (`npm test`, `npm run test:all`) | [src/test/suite/index.ts](../src/test/suite/index.ts), from the mocha `Runner`'s own pass/fail/pending events -- not `TimingReporter`, which stays vscode-free and fake-clock-testable; a real shared-log append from inside its own unit test (`reporter.test.ts`) would pollute the real log every time that suite runs |
 | integration (`npm run test:integration`) | [scripts/mocha-run-log-reporter.js](../scripts/mocha-run-log-reporter.js), passed as plain-node mocha's `--reporter` (extends `Spec`, so console output is unchanged) |
 | script tests (`npm run test:scripts`) | [scripts/test-run-log-reporter.js](../scripts/test-run-log-reporter.js), a second `--test-reporter` alongside the built-in `spec` one. `node --test` drops its implicit default reporter once ANY `--test-reporter` is given, so `spec` must be named explicitly too; a custom reporter module must be a `file://` URL on Windows (a bare drive-letter path throws `ERR_UNSUPPORTED_ESM_URL_SCHEME`). Counts come from the run's own final `test:summary` event (the one with no `file`, i.e. every file combined), not from counting `test:pass` itself -- a skipped test also emits `test:pass`; `node:test` has no separate `test:skip` event |
-| kit tests (`npm run test:kit`) | a small self-contained block inside [kit/test/run-all.js](../kit/test/run-all.js) itself, not a `require` of `scripts/test-log.js` -- `kit/` is installed standalone into other repos (`.claude/kit/`, see `kit/POLICY.md` "Kit self-protection"), which have no `scripts/test-log.js` of their own; the same reasoning `scripts/kit/install.js` already gives for duplicating `kit-config.js`'s defaults rather than requiring the installed copy. Each `kit/test/test-*.js` file counts as one test, named by its filename |
+| kit tests (`npm run test:kit`) | a small self-contained block inside [kit/test/run-all.js](../kit/test/run-all.js) itself, not a `require` of `scripts/test-log.js` -- `kit/` is installed standalone into other repos (`.claude/kit/`, see `kit/POLICY.md` "Kit self-protection"), which have no `scripts/test-log.js` of their own; the same reasoning `scripts/kit/install.js` already gives for duplicating `kit-config.js`'s defaults rather than requiring the installed copy. Its measurement module (`kit/scripts/run-measure.js`) is part of the kit, so it is installed with it. Each `kit/test/test-*.js` file counts as one test, named by its filename |
 | clean-install harness (`npm run check:clean-install`) | the end of [scripts/clean-install/run.js](../scripts/clean-install/run.js)'s `main()`; each scenario+profile combination counts as one test |
 | end-to-end runs through `run-extest.js` (`npm run demo:capture`, `demo:verify-graph`, `demo:verify-show-bead`) | [scripts/demo/run-extest.js](../scripts/demo/run-extest.js); the whole extest run counts as one test, named by its `--label` |
 
@@ -534,6 +557,28 @@ count, failure rate and median duration; the most frequently failing test titles
 having changed; runs with no recorded commit cannot be compared this way). Tests: `node --test scripts/test-log.test.js`,
 `node --test scripts/test-summary.test.js`.
 
+**Cost report**: `npm run metrics -- --tests [repo] [--runs <runs.jsonl>] [--transcripts <file-or-dir>...]`
+([scripts/metrics/tests.js](../scripts/metrics/tests.js), bw-eawb) prints, per tier, through the report frame (value, n, definition, gaps):
+
+- **runs** -- lines of the tier; the gap counts lines from before bw-eawb.
+- **machine hours** -- wall hours (sum of `durationMs`) and CPU-hours (sum of `cpu.machineBusyS`), with how many runs have no CPU record.
+- **failing runs**, by first matching class: *expected red* (`expectRed`); *recurring* (every failing test also failed in another run of
+  the tier on main or the baseline, or on 3 or more other beads -- not this bead's doing); *no treeId* (a line from before bw-eawb, where
+  flaky and catch cannot be told apart); *flaky* (another run of the tier on the same `treeId` passed -- same code, other result); *likely
+  catch* (a later run of the tier for the same bead passed on a different `treeId` -- the code changed and the failure went away);
+  *unresolved* (none of these). *False failures* = recurring + flaky.
+- **queue bounce-backs** -- failing runs with `source: "queue"`, and how many beads they named.
+- **tokens per run** and **tokens per false failure** -- from Claude Code transcripts (`~/.claude/projects/<repo slug>*/`, or
+  `--transcripts`). A run is matched to the tool call that ran it: a test command of its tier whose call and result bracket the run's `at`
+  (5 s slack), on the same git branch when the transcript records one. Its tokens are the session's assistant messages after that result, up
+  to and including the first that issues a stopping tool call -- for a passing run any tool call (the turn that read its output), for a
+  failing run its next passing run of that tier or a non-test action (a commit, a push, a bd, handoff, submit or release command). Printed
+  uncached (input + output + cache creation) and with cache reads. Gaps: runs no transcript call matched (outside Claude Code, in the
+  background -- a background call's result is its start notice, not its end -- by the merge queue, or the transcript is pruned after
+  Claude Code's 30 days), and test calls with no result.
+
+Tests: `node --test scripts/metrics/tests.test.js` (a fixture `runs.jsonl` and transcript under `scripts/metrics/fixtures/tests/`).
+
 #### Why
 
 "Where are our tests finding issues, and how much value do the integration and end-to-end tiers give" was not answerable (asked
@@ -542,6 +587,17 @@ only, so a test that went red while a bead was being worked and was fixed there 
 -- the most valuable catches (a test that caught a bug before it escaped) were invisible. The main checkout, not each bead worktree's own
 `test-results/`, was chosen as the shared location: every bead worktree already shares one git history with it (`--git-common-dir` finds it
 with no new coordination mechanism), and a worktree is deleted once its bead merges -- a log that lived only there would be deleted with it.
+
+bw-eawb: where tests should run (spike bw-fgxs, docs/drafts/test-placement/) is a trade between two currencies -- tokens, scarce and fixed
+per period, and machine time, cheap and available nearly around the clock except when the machine must be stable for the human -- and the
+log could price neither. `commit` made a red-then-green TDD run look like a flake (so catches were undercounted); nothing recorded the
+machine-wide load that is the leading explanation for the integration tier going from ~90 s to 420-660 s around 2026-10-17; and every
+duration was wall time, though parallelism can lower wall time while raising CPU time (bw-zary ran kit files 8 at a time), and CPU, not
+wall time, is what a run scheduled on machine time spends and what competes with the human's own use of the machine. Machine-wide busy
+CPU-seconds were chosen over sampling the run's process tree because the kit and integration tiers spawn many short-lived bd/git
+processes that periodic sampling misses on Windows; the price is that they include other load, which is why the load record sits beside
+them. The queue's runs carried no bead id (3 of 122 handed-off beads had any logged run after handoff), so how often the queue bounces a
+bead -- the cost of discovering a failure late -- was not countable.
 
 ### Quarantine list (bw-hgax)
 

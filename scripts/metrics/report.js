@@ -7,6 +7,7 @@
  *   npm run metrics -- --guards <transcript-dir>...   (guard-friction report; see scripts/metrics/guards.js)
  *   node scripts/metrics/report.js --failures [repo]           (failure classes and their cost; failures.js)
  *   node scripts/metrics/report.js --efficiency [repo] [--all] (waste, unit cost, value, attention; efficiency.js)
+ *   npm run metrics -- --tests [repo] [--runs <runs.jsonl>] [--transcripts <file-or-dir>...]  (test-run cost per tier; tests.js)
  *
  * Reads each repo's store (`bd list --all --json`; `bd comments` only for beads with comment_count > 0),
  * the bw-event comments (docs/design/conventions.md "Event log") and the transcript windows of
@@ -685,6 +686,23 @@ if (require.main === module) {
       const efficiency = require('./efficiency.js');
       console.log(efficiency.renderEfficiency(efficiency.efficiencyReport(merged), { all: argv.includes('--all') }));
     }
+  } else if (argv.includes('--tests')) {
+    // bw-eawb: per tier, what test runs cost in machine time and tokens, and how their failures split.
+    const tests = require('./tests.js');
+    const next = argv[argv.indexOf('--tests') + 1];
+    const repoDir = next && !next.startsWith('--') ? next : mainRepoRoot(process.cwd());
+    const runsAt = argv.indexOf('--runs');
+    const runsFile = runsAt >= 0 ? argv[runsAt + 1] : require('../test-log.js').sharedLogFile(repoDir);
+    const tAt = argv.indexOf('--transcripts');
+    const targets = [];
+    if (tAt >= 0) for (const a of argv.slice(tAt + 1)) {
+      if (a.startsWith('--')) break;
+      targets.push(a);
+    }
+    const files = tAt >= 0 ? tests.transcriptFilesIn(targets) : transcriptFiles(repoDir);
+    const runs = tests.loadRuns(runsFile);
+    console.log(`${runsFile} -- ${runs.length} runs; ${files.length} transcript file(s)\n`);
+    console.log(tests.renderTests(tests.testsReport({ runs, sessions: files.map(tests.readSessionCalls) })));
   } else if (argv.includes('--disk')) {
     const disk = require('./disk.js');
     const idx = argv.indexOf('--disk');
@@ -704,7 +722,7 @@ if (require.main === module) {
   } else {
     const repos = argv;
     if (!repos.length) {
-      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl]  or: npm run metrics -- --baseline <repo>  or: npm run metrics -- --disk [repo]  or: npm run metrics -- --failures|--efficiency [repo] [--all])');
+      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl]  or: npm run metrics -- --baseline <repo>  or: npm run metrics -- --disk [repo]  or: npm run metrics -- --failures|--efficiency [repo] [--all]  or: npm run metrics -- --tests [repo] [--runs <file>] [--transcripts <dir>...])');
       process.exit(2);
     }
     const home = frame.defaultHome();

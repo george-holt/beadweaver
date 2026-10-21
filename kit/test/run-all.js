@@ -32,19 +32,36 @@ const usingTestDirOverride = Boolean(process.env.BW_KIT_RUN_ALL_TEST_DIR);
 // (.claude/kit/, see kit/POLICY.md "Kit self-protection"), which have no scripts/test-log.js of their own --
 // same reasoning scripts/kit/install.js already gives for duplicating kit-config.js's defaults rather than
 // requiring the installed copy. Treats each test file as one test, named by its filename.
-function appendRunLog({ files, failedFiles, quarantined, durationMs, perFile }) {
+// bw-eawb: the run's tree identity, load and CPU come from ../scripts/run-measure.js, which is part of the
+// kit (scripts/test-log.js requires the same file), with the same fields scripts/test-log.js writes.
+const runMeasure = require('../scripts/run-measure.js');
+const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+
+/** The shared log's path (BW_KIT_RUNLOG_PATH, else the main checkout's test-results/runs.jsonl); null outside a git repo. */
+function runLogFile() {
+  if (process.env.BW_KIT_RUNLOG_PATH) return path.resolve(process.env.BW_KIT_RUNLOG_PATH);
+  try {
+    return path.join(path.dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'])), 'test-results', 'runs.jsonl');
+  } catch {
+    return null;
+  }
+}
+
+function beginRunLog() {
+  if (process.env.BW_TEST_LOG_DISABLE) return null;
+  const file = runLogFile();
+  return runMeasure.startRun({ markerDir: file ? path.join(path.dirname(file), 'in-progress') : undefined, cwd: __dirname, tier: 'kit' });
+}
+
+function appendRunLog({ files, failedFiles, quarantined, durationMs, perFile, measure }) {
   if (process.env.BW_TEST_LOG_DISABLE) return; // a meta-test of this script itself, not a real kit run
   try {
-    const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf8' }).trim();
-    let file = process.env.BW_KIT_RUNLOG_PATH ? path.resolve(process.env.BW_KIT_RUNLOG_PATH) : null;
+    const file = runLogFile();
+    if (!file) return;
+    const measured = runMeasure.finishRun(measure, { cwd: __dirname, markerDir: path.join(path.dirname(file), 'in-progress') });
     let commit = null;
     let branch = null;
     let bead = null;
-    if (!file) {
-      const commonDir = git(['rev-parse', '--path-format=absolute', '--git-common-dir']);
-      const repoRoot = path.dirname(commonDir);
-      file = path.join(repoRoot, 'test-results', 'runs.jsonl');
-    }
     try {
       commit = git(['rev-parse', 'HEAD']);
       branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
@@ -52,6 +69,7 @@ function appendRunLog({ files, failedFiles, quarantined, durationMs, perFile }) 
     } catch {
       // BW_KIT_RUNLOG_PATH callers may run outside a git repo at all -- the log line still matters
     }
+    const beads = (process.env.BW_RUN_BEADS || '').split(',').map((s) => s.trim()).filter(Boolean);
     const line = {
       at: new Date().toISOString(),
       tier: 'kit',
@@ -66,6 +84,12 @@ function appendRunLog({ files, failedFiles, quarantined, durationMs, perFile }) 
       failingTests: failedFiles,
       quarantined,
       durationMs,
+      scope: 'full',
+      ...(process.env.BW_EXPECT_RED === '1' ? { expectRed: true } : {}),
+      ...(process.env.BW_RUN_SOURCE ? { source: process.env.BW_RUN_SOURCE } : {}),
+      ...(beads.length ? { beads } : {}),
+      ...measured,
+      concurrency: CONCURRENCY,
       perFile,
     };
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -158,6 +182,7 @@ async function runAll(fileList, concurrency) {
 
 async function main() {
   const suiteStart = Date.now();
+  const measure = beginRunLog();
   const serialFiles = files.filter((f) => SERIAL_ONLY.has(f));
   const concurrentFiles = files.filter((f) => !SERIAL_ONLY.has(f));
   const serialResults = await runAll(serialFiles, 1);
@@ -187,6 +212,7 @@ async function main() {
     quarantined,
     durationMs: Date.now() - suiteStart,
     perFile: results.map((r) => ({ file: r.f, durationMs: Math.round(r.elapsedS * 1000), timedOut: r.timedOut })),
+    measure,
   });
   const status = failedFiles.length ? 1 : 0;
   process.exit(quarantine ? quarantine.settle({ tier: 'kit', status, line: { failed: failedFiles.length, quarantined } }) : status);

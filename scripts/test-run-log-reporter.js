@@ -6,27 +6,40 @@
  * with no `file` -- every file combined) rather than counting `test:pass` itself, because a skipped
  * test also emits `test:pass` (node:test has no distinct `test:skip` event). Options come through
  * BW_RUN_LOG_* env vars, since a CLI reporter module takes no constructor arguments from its caller.
+ *
+ * bw-eawb: per-file durations are the sum of each file's top-level tests' own durations (nesting 0),
+ * and a file is timedOut when any of its tests failed on its timeout.
  */
 const path = require('node:path');
-const { appendRun } = require('./test-log.js');
+const { appendRun, beginRun, perFileTally } = require('./test-log.js');
 
 module.exports = async function* testRunLogReporter(source) {
   const start = Date.now();
+  const handle = beginRun({ tier: process.env.BW_RUN_LOG_TIER || 'script' });
   const failingTests = [];
+  const perFile = perFileTally();
   for await (const event of source) {
     if (event.type === 'test:fail') {
       const file = event.data.file ? path.relative(process.cwd(), event.data.file) : undefined;
       failingTests.push(file ? `${event.data.name} (${file})` : event.data.name);
+      const timedOut = event.data.details?.error?.failureType === 'testTimeoutFailure';
+      if (event.data.nesting === 0 || timedOut) perFile.add(event.data.file, event.data.nesting === 0 ? event.data.details?.duration_ms : 0, timedOut);
+    } else if (event.type === 'test:pass' && event.data.nesting === 0) {
+      perFile.add(event.data.file, event.data.details?.duration_ms);
     } else if (event.type === 'test:summary' && !event.data.file) {
-      appendRun({
-        tier: process.env.BW_RUN_LOG_TIER || 'script',
-        command: process.env.BW_RUN_LOG_COMMAND || 'npm run test:scripts',
-        passed: event.data.counts.passed,
-        failed: event.data.counts.failed,
-        skipped: event.data.counts.skipped,
-        failingTests,
-        durationMs: Date.now() - start,
-      });
+      appendRun(
+        {
+          tier: process.env.BW_RUN_LOG_TIER || 'script',
+          command: process.env.BW_RUN_LOG_COMMAND || 'npm run test:scripts',
+          passed: event.data.counts.passed,
+          failed: event.data.counts.failed,
+          skipped: event.data.counts.skipped,
+          failingTests,
+          durationMs: Date.now() - start,
+          perFile: perFile.list(),
+        },
+        { measure: handle },
+      );
     }
   }
 };

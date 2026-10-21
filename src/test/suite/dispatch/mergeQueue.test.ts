@@ -4,7 +4,9 @@ import { META_AUTO_RESOLVED_CONFLICT, META_BRANCH_COMMIT_COUNT, META_FAILURE_REA
 import { BeadEvent } from '../../../dispatch/events';
 import { MainBaselineGate } from '../../../dispatch/mainBaseline';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
+import { batchRunTag } from '../../../dispatch/mergeBatch';
 import { VerifyWorkspace } from '../../../dispatch/verify';
+import { runLogEnv } from '../../../dispatch/verifyWorkspace';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { memoryBackend, queuedBead as bead } from '../../fakes/memoryBackend';
 
@@ -748,6 +750,36 @@ suite('MergeQueue (in-memory repo)', () => {
           ['passed', undefined],
         ],
       );
+    });
+  });
+
+  suite('bw-eawb: mergeQueue run log tagging', () => {
+    test('the queue asks for a workspace whose test runs are tagged source "queue" with the bead under test', async () => {
+      const { dir: wt } = repo.makeBead('bw-tag', 'tag.txt');
+      const tags: unknown[] = [];
+      const backend = memoryBackend([bead('bw-tag', wt)]);
+      const out = await new MergeQueue({
+        backend,
+        git: repo.git,
+        workspaceFor: (issue, tag) => {
+          tags.push(tag);
+          return repo.workspaceFor(issue);
+        },
+        commands: PASS,
+      }).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.deepStrictEqual(tags, [{ source: 'queue', beads: ['bw-tag'] }]);
+    });
+
+    test('runLogEnv carries the tag to the runners as BW_RUN_SOURCE / BW_RUN_BEADS; no tag, no env', () => {
+      assert.deepStrictEqual(runLogEnv({ source: 'queue', beads: ['bw-a'] }), { BW_RUN_SOURCE: 'queue', BW_RUN_BEADS: 'bw-a' });
+      assert.deepStrictEqual(runLogEnv(undefined), {});
+    });
+
+    test('a mergeQueue batch check lists every bead in the batch, in batch order', () => {
+      const tag = batchRunTag([{ id: 'bw-a' }, { id: 'bw-b' }, { id: 'bw-c' }]);
+      assert.deepStrictEqual(tag, { source: 'queue', beads: ['bw-a', 'bw-b', 'bw-c'] });
+      assert.deepStrictEqual(runLogEnv(tag), { BW_RUN_SOURCE: 'queue', BW_RUN_BEADS: 'bw-a,bw-b,bw-c' });
     });
   });
 });

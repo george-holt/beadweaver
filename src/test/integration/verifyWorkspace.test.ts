@@ -155,6 +155,19 @@ suite('gitVerifyWorkspace (real git)', () => {
     assert.ok(fs.existsSync(logPath as string), 'the log survives dispose of the refinery checkout');
   });
 
+  test('run (bw-eawb mergeQueue run log): commands carry the run tag -- the given one, else "verify" with the beadId, else none', async () => {
+    const tagOf = async (opts: Parameters<typeof gitVerifyWorkspace>[1]) => {
+      const ws = gitVerifyWorkspace(dir, opts);
+      const r = await ws.run('node -e "console.log(\'TAG=\' + (process.env.BW_RUN_SOURCE || \'-\') + \' \' + (process.env.BW_RUN_BEADS || \'-\'))"');
+      await ws.dispose!();
+      return /^TAG=(.*?)\r?$/m.exec(r.output)?.[1];
+    };
+    assert.strictEqual(await tagOf({ beadId: 'bw-q', runTag: { source: 'queue', beads: ['bw-q'] } }), 'queue bw-q');
+    assert.strictEqual(await tagOf({ beadId: 'bw-v' }), 'verify bw-v');
+    const inherited = process.env.BW_RUN_SOURCE;
+    assert.strictEqual(await tagOf({}), `${inherited || '-'} ${process.env.BW_RUN_BEADS || '-'}`, 'no tag: the host\'s own env passes through unchanged');
+  });
+
   test('run: a later verify run (e.g. a retry) logs to a new file, keeping the earlier run\'s log rather than overwriting it (bw-fgum)', async () => {
     const first = gitVerifyWorkspace(dir, { beadId: 'bw-log2' });
     await first.run('node -e "console.log(\'attempt one\')"');

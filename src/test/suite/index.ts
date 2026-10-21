@@ -12,7 +12,9 @@ import { installProcessGuard } from './processGuard';
 // (VS Code's own install dir), so `cwd` is given explicitly, the same repo-root anchor `outFile` below uses.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testLog = require('../../../scripts/test-log.js') as {
-  appendRun(entry: Record<string, unknown>, opts?: { cwd?: string }): { failed: number; quarantined: { test: string; bead: string }[] };
+  appendRun(entry: Record<string, unknown>, opts?: { cwd?: string; measure?: unknown }): { failed: number; quarantined: { test: string; bead: string }[] };
+  beginRun(opts: { cwd?: string; tier?: string }): unknown;
+  trackMochaRun(runner: Mocha.Runner, root?: string): { counts: { passed: number; failed: number; skipped: number }; failingTests: string[]; perFile(): unknown[] };
 };
 // bw-hgax: failures test/quarantine.json covers are reported, not failed; runTest.ts checks the list for closed beads.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -72,6 +74,8 @@ export async function run(): Promise<void> {
     ...(tier !== 'integration' ? [{ root: unitRoot, accept: () => true }, { root: contractsRoot, accept: (f: string) => f.endsWith('.fake.test.js') }] : []),
     ...(tier !== 'unit' ? [{ root: integrationRoot, accept: () => true }, { root: contractsRoot, accept: () => true }] : []),
   ];
+  // bw-eawb: tree identity, CPU counters and a load sample, taken before the guard below forbids starting processes.
+  const measure = testLog.beginRun({ cwd: REPO_ROOT, tier });
   // Installed before any test file loads, so modules that import child_process get the guarded functions.
   const guard = installProcessGuard();
   guard.setActive(true);
@@ -87,8 +91,7 @@ export async function run(): Promise<void> {
     }
   }
   const started = Date.now();
-  const counts = { passed: 0, failed: 0, skipped: 0 };
-  const failingTests: string[] = [];
+  let tracked: ReturnType<typeof testLog.trackMochaRun> | undefined;
   let runFailure: unknown;
   let failures = 0;
   try {
@@ -98,12 +101,7 @@ export async function run(): Promise<void> {
         failures = n;
         resolve();
       });
-      runner.on('pass', () => counts.passed++);
-      runner.on('fail', (test: Mocha.Test) => {
-        counts.failed++;
-        failingTests.push(test.fullTitle());
-      });
-      runner.on('pending', () => counts.skipped++);
+      tracked = testLog.trackMochaRun(runner, REPO_ROOT);
       // Mocha sets suite.file on every suite but the root. Suites run one at a time, so the flag follows them.
       const isIntegration = (file: string): boolean => path.resolve(file).startsWith(integrationRoot + path.sep) || file.endsWith('.real.test.js');
       runner.on('suite', (suite) => {
@@ -119,13 +117,12 @@ export async function run(): Promise<void> {
         command: tier === 'all' ? 'npm run test:all' : tier === 'integration' ? 'node ./out/test/runTest.js --tier=integration' : 'npm test',
         // bw-ajwn.4: a narrowed run's filter, so the timeline can tell "whole suite" from "narrowed, filter unknown".
         ...(process.env.BW_TEST_GREP ? { scope: { grep: process.env.BW_TEST_GREP } } : {}),
-        passed: counts.passed,
-        failed: counts.failed,
-        skipped: counts.skipped,
-        failingTests,
+        ...(tracked?.counts ?? { passed: 0, failed: 0, skipped: 0 }),
+        failingTests: tracked?.failingTests ?? [],
         durationMs: Date.now() - started,
+        perFile: tracked?.perFile() ?? [],
       },
-      { cwd: REPO_ROOT },
+      { cwd: REPO_ROOT, measure },
     );
     // The closed-bead half of the check needs bd and the real environment, which this sealed host lacks: an empty
     // status map skips it here, and runTest.ts runs it before sealing.

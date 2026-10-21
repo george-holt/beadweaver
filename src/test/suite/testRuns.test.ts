@@ -67,6 +67,18 @@ suite('testRunsFor (bw-ajwn.4)', () => {
     assert.ok(!('scope' in r), JSON.stringify(r));
   });
 
+  // bw-eawb AC1: new lines say scope "full" or "narrowed" + filter; the timeline still sees the filter, or none.
+  test('run log (bw-eawb): a new-shape line reads the same as the old shape -- "narrowed" gives its filter, "full" gives none', () => {
+    const file = tempLogFile([
+      run({ bead: 'bw-ajwn.4', scope: 'narrowed', filter: { grep: 'testRuns' }, durationMs: 1 }),
+      run({ bead: 'bw-ajwn.4', scope: 'full', durationMs: 2 }),
+      run({ bead: 'bw-ajwn.4', scope: { grep: 'old shape' }, durationMs: 3 }),
+    ]);
+    const runs = testRunsFor('bw-ajwn.4', { logFile: file });
+    assert.deepStrictEqual(runs.map((r) => r.scope), [{ grep: 'testRuns' }, undefined, { grep: 'old shape' }]);
+    assert.ok(!('scope' in runs[1]), JSON.stringify(runs[1]));
+  });
+
   test('malformed lines are skipped: unparsable JSON, and a line missing a required field', () => {
     const file = tempLogFile([
       run({ bead: 'bw-ajwn.4', durationMs: 1 }),
