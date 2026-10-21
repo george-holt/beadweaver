@@ -43,6 +43,7 @@ import { watchBeadsFolder } from './dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snapshot';
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
 import { SessionActivityWatcher } from './dispatch/sessionActivity';
+import { SessionEventTracker } from './dispatch/sessionEvents';
 import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { resolveConflictWithAgent } from './dispatch/conflictResolution';
@@ -593,6 +594,16 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
   );
   context.subscriptions.push({ dispose: () => sessionActivityWatcher.dispose() });
+  // Session events (bw-sheg): the store feeds it each refresh; the timer notices a session that just stops writing.
+  // Quiet uses the stall setting's threshold, so "quiet" and "stalled" mean the same minutes.
+  const sessionEvents = new SessionEventTracker({
+    events,
+    quietAfterMinutes: stallMinutes,
+    pendingAsks: () => new Set(combinedAsks.pending().map((a) => a.beadId)),
+    capacity: () => capacityStore.latest(),
+  });
+  const sessionEventsTick = setInterval(() => void sessionEvents.tick(Date.now()), CHECK_EVERY_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(sessionEventsTick) });
   // bw-hs8.13: this machine's Gas City config, read fresh at each call (the setting can change without
   // a restart); undefined, never thrown, when it is not configured -- every caller below turns that into
   // its own refusal message rather than an exception. Shared by sling/cancel/abandon (below) and, since
@@ -654,6 +665,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     () => sessionEndChain.inFlightIds(),
     sessionActivityWatcher,
     (id) => getBackend()?.comments(id) ?? Promise.resolve([]),
+    sessionEvents,
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Pending actions (bw-tjvp): the shared host-side registry behind "Slinging…"/"Merging…"/"Verifying…" on

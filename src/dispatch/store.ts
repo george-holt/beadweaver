@@ -15,6 +15,7 @@ import { LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from '.
 import { eventsFromComments, StoredEvent } from './events';
 import { DispatchModel, DispatchPrefs, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
+import type { SessionObservation } from './sessionEvents';
 import { claudeConfigDir } from '../views/sessionOutput';
 
 /** Labels a bead's current phase/step events (bw-ajwn.6) are worth reading for: a live session reporting its own
@@ -129,6 +130,8 @@ export class DispatchStore {
      * A failed read for one bead is caught per-id (below), not here: it must not cost every other bead its events.
      */
     private readonly comments?: (id: string) => Promise<BeadComment[]>,
+    /** Session events (bw-sheg, `SessionEventTracker` satisfies it): handed each refresh's live set and activity tail. Absent: none written. */
+    private readonly sessionEvents?: { observe(o: SessionObservation): Promise<void> },
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -171,6 +174,8 @@ export class DispatchStore {
       const city = cityIssues ? { issues: cityIssues, readAt: this.now() } : undefined;
       const unreachableBackends = reachable === false ? new Set<BackendChoice>(['gasCity']) : undefined;
       this.sessionActivity?.sync(liveTranscriptPaths(issues, liveSessions, claudeConfigDir()));
+      // Not awaited: event writes are bd calls and must not hold up the redraw; the tracker serializes its own passes.
+      void this.sessionEvents?.observe({ issues, live: liveSessions, activity: this.sessionActivity?.snapshot() ?? new Map(), now: this.now() }).catch(() => undefined);
       const eventIds = this.comments
         ? issues.filter((i) => i.status !== 'closed' && (i.labels ?? []).some((l) => EVENT_LABELS.has(l))).map((i) => i.id)
         : [];

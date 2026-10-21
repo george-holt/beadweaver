@@ -106,6 +106,23 @@ Two metrics are point-in-time rather than per-close-week:
   (`handoff_at` set) and closed but carries no `merged_commit` is a gap, not a non-failure — unlike
   a bead that closed without ever reaching the queue (abandoned work), which this metric ignores.
 
+Two more come from `session` events (bw-sheg, [conventions.md "Event log"](conventions.md#event-log-bw-vayz1)),
+dispatched and manual sessions alike, grouped into the ISO week each session started in:
+
+- **Flow efficiency** — active session hours over elapsed session hours (`started`/`resumed` to
+  `ended`), active being elapsed minus parked.
+- **Parked time by reason** — hours from a `went-quiet` (its `since`, the last output) to the next
+  `active-again` or `ended`, in four rows: **waiting on human**, **throttled**, **blocked**,
+  **deprioritized**. The `went-quiet` event's own `waits`, `throttled` and `blockers` decide it,
+  first match in that order; none of them is deprioritized/idle. A session with no `ended` (still
+  running, or it outlived the VS Code window that was tracking it) is a gap, not a sample. A manual
+  session writes only `started`/`ended` (the kit sees no transcript), so its time all counts as active.
+
+**Why session events rather than transcripts:** the 2026-10-15..18 measurement (about 95 h active
+against about 160 h silent for more than 10 minutes, over 148 beads) had to be reconstructed from
+Claude transcripts with heuristics, and Claude Code deletes transcripts after 30 days. The event log
+is append-only and kept with the bead, so the split is recorded when it happens.
+
 **Why flow is separate from DORA:** the DORA four (below) describe whether changes reaching
 production are frequent, fast and safe; flow describes whether the queue itself is moving work
 through at all. A project can be fast and safe on every deploy while beads sit for days at Ready

@@ -27,6 +27,7 @@
 const { resolveWorkspace, runBd, ownedIssues, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
 const { HUMAN_LABEL } = require('./lib/dispatch-label');
+const { recordSessionEvent } = require('./lib/session-events');
 
 function fail(msg) {
   process.stderr.write(msg + '\n');
@@ -153,6 +154,9 @@ function main() {
   // as if this session still owns the Bead.
   guardCache.bumpInvalidation(resolved.workspaceDir);
 
+  // bw-sheg: the session's end, in the event log the dispatcher also writes; never fails the release.
+  const eventErr = recordSessionEvent(beadId, 'ended', cwd, 'released');
+
   // Status goes back to `open`, not left at `in_progress`. `bd ready`
   // excludes in_progress, so a released Bead that kept that status was in
   // neither list: not ready, not blocked, invisible to every later scan.
@@ -173,7 +177,8 @@ function main() {
     // purely informational -- release already succeeded above
   }
 
-  process.stdout.write(`Checkpointed and released ${beadId}. Session ownership cleared.${workspaceMsg}\n`);
+  const eventMsg = eventErr ? ` Could not record the session-ended event (the release stands): ${eventErr}` : '';
+  process.stdout.write(`Checkpointed and released ${beadId}. Session ownership cleared.${workspaceMsg}${eventMsg}\n`);
 }
 
 main();

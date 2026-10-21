@@ -23,6 +23,23 @@ const PHASES: ReadonlySet<PhaseName> = new Set(['scope', 'read-source', 'seams',
 
 export type StepEdge = 'started' | 'ended';
 
+/** A session's lifecycle edges (bw-sheg); `resumed` is a later session on a bead whose earlier one ended. */
+export type SessionEdge = 'started' | 'resumed' | 'went-quiet' | 'active-again' | 'ended';
+
+const SESSION_EDGES: ReadonlySet<SessionEdge> = new Set(['started', 'resumed', 'went-quiet', 'active-again', 'ended']);
+
+/** Who wrote a session event: the extension, for a dispatched session, or the kit scripts, for a manual /bead one. */
+export type SessionSource = 'dispatcher' | 'manual';
+
+/** A human the bead is waiting on: a dispatch label, or `ask` -- a permission/question ask pending in Needs You. */
+export type HumanWait = 'needs-input' | 'needs-merge' | 'failed' | 'ask';
+
+/** A plan rate-limit window that is used up, from the capacity reading (bw-hjrn.1). */
+export interface Throttle {
+  window: 'five-hour' | 'seven-day';
+  resetsAt: string;
+}
+
 /** What a caller records; `v` and `at` are added when it is written. */
 export type BeadEvent =
   /** A human verb from the cockpit; `prompted`: the bead was in Needs You when it was used. */
@@ -47,11 +64,28 @@ export type BeadEvent =
   /** A self-reported phase (bw-ajwn, docs/design/progress.md); `ac`/`behavior` place a `red`/`green` on the <AC>.<behavior> numbering, `name` is a free-text label. */
   | { kind: 'phase'; phase: PhaseName; ac?: number; behavior?: number; name?: string }
   /** An observed system step (verify, a merge-queue step, a launch phase, rebase); `outcome`/`detail` are set on `ended`. */
-  | { kind: 'step'; step: string; edge: StepEdge; outcome?: string; detail?: string };
+  | { kind: 'step'; step: string; edge: StepEdge; outcome?: string; detail?: string }
+  /**
+   * A session's lifecycle (bw-sheg). `since` (went-quiet, active-again): when the quiet began (the last output) or
+   * the output that ended it -- the event itself is written when the change is noticed, up to a refresh later.
+   * `blockers`/`waits`/`throttled` (went-quiet only): why it might be parked -- open `blocks` dependencies, pending
+   * human waits, used-up rate-limit windows; all empty reads as deprioritized/idle. `outcome` (ended, manual only):
+   * `submitted` or `released`.
+   */
+  | {
+      kind: 'session';
+      edge: SessionEdge;
+      source: SessionSource;
+      since?: string;
+      blockers?: string[];
+      waits?: HumanWait[];
+      throttled?: Throttle[];
+      outcome?: string;
+    };
 
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
-const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step']);
+const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step', 'session']);
 
 /** Max characters kept in a `verify`/`state` event's `reason` (bw-vwgq.2): enough for a human skimming
  * the event log, not the full failure -- that is `logPath` (bw-fgum) or the bead's own `failure_reason`
@@ -94,6 +128,9 @@ export function parseEvent(text: string): StoredEvent | undefined {
     return undefined;
   }
   if (b.kind === 'step' && (typeof b.step !== 'string' || (b.edge !== 'started' && b.edge !== 'ended'))) {
+    return undefined;
+  }
+  if (b.kind === 'session' && (!SESSION_EDGES.has(b.edge as SessionEdge) || (b.source !== 'dispatcher' && b.source !== 'manual'))) {
     return undefined;
   }
   return body as StoredEvent;

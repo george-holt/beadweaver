@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { flowFrameRows, report, weekRows, wipRows, mergedNotDeployedRow, isDeployed } = require('./flow.js');
+const { flowFrameRows, report, weekRows, wipRows, mergedNotDeployedRow, isDeployed, sessionRows } = require('./flow.js');
 const { formatValue, renderFrame } = require('./frame.js');
 
 const ev = (o) => 'bw-event ' + JSON.stringify({ v: 1, ...o });
@@ -160,6 +160,80 @@ test('merged-not-deployed: counts closed beads whose merge has not reached a dep
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// --- bw-sheg: flow efficiency (active / elapsed session time) and parked time by reason, from session events. ---
+
+const session = (at, edge, extra = {}) => ev({ at, kind: 'session', edge, source: 'dispatcher', ...extra });
+const quiet = (at, since, why = {}) => session(at, 'went-quiet', { since, blockers: [], waits: [], throttled: [], ...why });
+
+const sessionStore = () => ({
+  beads: [bead('bw-s1', { status: 'in_progress' }), bead('bw-s2'), bead('bw-s3', { status: 'in_progress' }), bead('bw-s4', { status: 'in_progress' })],
+  comments: {
+    // 10:00-14:00 (4h): quiet 10:30-11:30 waiting on a human (1h), quiet 12:00-12:30 blocked (0.5h, noticed 12:10).
+    'bw-s1': [
+      session('2026-10-01T10:00:00Z', 'started'),
+      quiet('2026-10-01T10:40:00Z', '2026-10-01T10:30:00Z', { waits: ['ask'], blockers: ['bw-x'] }),
+      session('2026-10-01T11:31:00Z', 'active-again', { since: '2026-10-01T11:30:00Z' }),
+      quiet('2026-10-01T12:10:00Z', '2026-10-01T12:00:00Z', { blockers: ['bw-x'] }),
+      session('2026-10-01T12:30:00Z', 'active-again', { since: '2026-10-01T12:30:00Z' }),
+      session('2026-10-01T14:00:00Z', 'ended'),
+    ],
+    // A manual session, 09:00-11:00 (2h): quiet 09:30 until it ended, throttled (1.5h).
+    'bw-s2': [
+      ev({ at: '2026-10-02T09:00:00Z', kind: 'session', edge: 'started', source: 'manual' }),
+      quiet('2026-10-02T09:40:00Z', '2026-10-02T09:30:00Z', { throttled: [{ window: 'five-hour', resetsAt: '2026-10-02T12:00:00Z' }] }),
+      ev({ at: '2026-10-02T11:00:00Z', kind: 'session', edge: 'ended', source: 'manual', outcome: 'submitted' }),
+    ],
+    // A resumed session, 13:00-15:00 (2h): quiet 13:00-14:00 with nothing to explain it, so deprioritized (1h).
+    'bw-s3': [session('2026-10-03T13:00:00Z', 'resumed'), quiet('2026-10-03T13:10:00Z', '2026-10-03T13:00:00Z'), session('2026-10-03T14:00:00Z', 'active-again'), session('2026-10-03T15:00:00Z', 'ended')],
+    // Started, never ended (still running, or the end was lost): no sample, a gap.
+    'bw-s4': [session('2026-10-01T09:00:00Z', 'started')],
+  },
+});
+
+test('flow efficiency: active over elapsed session time, per ISO week of the session start, with definition and gaps', () => {
+  const rows = sessionRows(sessionStore().beads, sessionStore().comments);
+  const eff = rowFor(rows, 'flow.efficiency', '2026-W40');
+  // elapsed 4 + 2 + 2 = 8h; parked 1.5 + 1.5 + 1 = 4h; active 4h.
+  assert.equal(eff.value, 50);
+  assert.equal(eff.n, 3);
+  assert.equal(eff.kind, 'percent');
+  assert.match(eff.definition, /active.*elapsed/);
+  assert.deepEqual(eff.gaps, ['1 session(s) started this week have no ended event (still running, or the end was not recorded); not counted']);
+});
+
+test('parked time split by reason: blocked, waiting on human, throttled, deprioritized -- each with definition and gaps', () => {
+  const rows = sessionRows(sessionStore().beads, sessionStore().comments);
+  const week = '2026-W40';
+  const parked = (key) => rowFor(rows, key, week);
+  assert.deepEqual(
+    ['flow.parked_blocked', 'flow.parked_waiting_human', 'flow.parked_throttled', 'flow.parked_deprioritized'].map((k) => [k, parked(k).value, parked(k).n]),
+    [
+      ['flow.parked_blocked', 0.5, 1],
+      ['flow.parked_waiting_human', 1, 1], // a quiet with a human wait counts there even with a blocker open too
+      ['flow.parked_throttled', 1.5, 1],
+      ['flow.parked_deprioritized', 1, 1],
+    ],
+  );
+  for (const k of ['flow.parked_blocked', 'flow.parked_waiting_human', 'flow.parked_throttled', 'flow.parked_deprioritized']) {
+    assert.equal(parked(k).kind, 'duration');
+    assert.ok(parked(k).definition.length > 0, k);
+    assert.ok(Array.isArray(parked(k).gaps), k);
+  }
+});
+
+test('flowFrameRows includes the session rows, and npm run metrics prints them through the frame', () => {
+  const out = report({ ...sessionStore(), deploys: [], weeks: [] });
+  assert.match(out, /flow efficiency: 50% \(n=3, 2026-W40\)/);
+  assert.match(out, /parked, waiting on human: 1h \(n=1, 2026-W40\)/);
+  assert.match(out, /parked, blocked: 0\.5h/);
+  assert.match(out, /parked, throttled: 1\.5h/);
+  assert.match(out, /parked, deprioritized: 1h/);
+});
+
+test('no session events at all: no session rows, so no false 0% or 0h', () => {
+  assert.deepEqual(sessionRows([bead('bw-q')], {}), []);
 });
 
 test('report() renders every flow row through the shared frame, each with its definition', () => {

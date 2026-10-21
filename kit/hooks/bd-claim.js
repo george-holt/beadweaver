@@ -39,6 +39,7 @@ const { execFileSync } = require('child_process');
 const { resolveWorkspace, runBd, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
 const { HUMAN_LABEL, wantsHumanLabel, readHumanLabelConfig } = require('./lib/dispatch-label');
+const { recordSessionEvent } = require('./lib/session-events');
 const {
   isImplementationType,
   locateWorkspace,
@@ -223,8 +224,12 @@ function main() {
   // not keep answering from data computed before this claim.
   guardCache.bumpInvalidation(resolved.workspaceDir);
 
+  // bw-sheg: the session's start, in the event log the dispatcher also writes; never fails the claim.
+  const eventErr = recordSessionEvent(beadId, 'started', cwd);
+  const eventMsg = eventErr ? `\nCould not record the session-started event (the claim stands): ${eventErr}` : '';
+
   process.stdout.write(
-    `Claimed ${beadId} and stamped session ownership (claude_session_id=${sessionId}).${workspaceMsg}${sweepMsg}\n`
+    `Claimed ${beadId} and stamped session ownership (claude_session_id=${sessionId}).${workspaceMsg}${sweepMsg}${eventMsg}\n`
   );
 }
 

@@ -1493,6 +1493,15 @@ overwritten per verify and stripped at close (bw-wcph).
   - `state`: `to`, one of `needs-merge`, `failed`, `needs-input`, `merged`, `parked` (bw-eptd.9: the `main` sha is `parked_on` metadata, not here); `reason?` (bw-vwgq.2, `to: 'failed'` only) why, capped the same way -- the full text, if longer, is `failure_reason` metadata, never truncated there.
   - `conflict` (bw-vzhd.12): `files` (the paths a rebase conflict was found in while landing, before any resolution session attempts it; see [Land recovery](#land-recovery-retry-rebase-auto-resolve-bw-hvjk)).
   - `conflict-resolved` (bw-hvjk): `files` (the conflicting paths a rebase conflict's resolution session resolved before the bead landed; see [Land recovery](#land-recovery-retry-rebase-auto-resolve-bw-hvjk)).
+  - `session` (bw-sheg): a session's lifecycle, for active-versus-parked time. `edge`, one of `started`, `resumed`
+    (a later session on a bead whose earlier one ended), `went-quiet` (no transcript output for longer than the
+    `beadweaver.lite.stallMinutes` threshold), `active-again`, `ended`; `source`, `dispatcher` or `manual`.
+    `since?` (`went-quiet`, `active-again`): when the quiet began (the last output) or the output that ended it --
+    the event is written when the change is noticed, up to a minute later. `went-quiet` also carries why the
+    session might be parked: `blockers` (open `blocks` dependencies), `waits` (`needs-input`, `needs-merge`,
+    `failed` from the bead's labels, `ask` for an ask pending in Needs You) and `throttled` (`{window: five-hour |
+    seven-day, resetsAt}` per used-up plan rate-limit window, from the capacity reading, bw-hjrn.1); all three empty
+    reads as deprioritized/idle. `outcome?` (`ended`, manual only): `submitted` or `released`.
 - **Who writes system events (bw-vayz.3):** `sling` by `Launcher` (launcher.ts); `reconcile` by `Reconciler` once a repair
   has been applied, never for a proposal that was only evaluated, skipped or failed; `verify` by `verifyFinishedSession`
   (verifyWorkspace.ts), one per attempt (`attempt` = retries spent + 1), `failed` = names of the checks that failed,
@@ -1508,7 +1517,13 @@ overwritten per verify and stripped at close (bw-wcph).
   rebase against main conflicts (before checking whether a resolution session is even configured, so it fires whether or
   not auto-resolution is attempted); `conflict-resolved` by `MergeQueue`, right before the `merged` state event, only
   when landing this bead needed a resolution session that finished the rebase (not for a plain rebase with no conflict,
-  which lands with no extra event).
+  which lands with no extra event). `session` with `source: dispatcher` by `SessionEventTracker`
+  (src/dispatch/sessionEvents.ts), fed each `DispatchStore` refresh and a one-minute tick: a dispatched session
+  is one whose open bead is live and `dispatch-running`/`dispatch-retrying`, `started` when it first appears,
+  `ended` when it leaves that set; it tracks only while VS Code is open, so a session that outlives the window
+  has no `ended`. `session` with `source: manual` by the kit (kit/hooks/lib/session-events.js): `started` by
+  `bd-claim.js`, `ended` by `bd-submit.js` (`outcome: submitted`) and `bd-session-release.js` (`released`); a
+  failed write warns and never fails the script.
   **A `reason` survives metadata being overwritten (bw-vwgq.2):** `failure_reason` and `verify` metadata are each a
   single key, so a later attempt (even a passing one) overwrites the record of an earlier failure; the append-only
   event log is where that earlier failure's reason is still readable afterward.

@@ -25,6 +25,15 @@
  *     value that has landed but not shipped. Always reported against the current (incomplete)
  *     week, so `frame.freezeWeek` never freezes it as though it were a finished week's fact.
  *
+ * Session time (bw-sheg), from `session` events (docs/design/conventions.md "Event log"), dispatched
+ * and manual alike, grouped into the ISO week each session started in:
+ *   - **flow efficiency**: active session hours over elapsed session hours (started/resumed to
+ *     ended), where active is elapsed minus parked.
+ *   - **parked time by reason**: hours from a `went-quiet` (its `since`, the last output) to the next
+ *     `active-again` (its `since`) or `ended`, split by why the session might be parked, first match
+ *     wins: a pending human wait, then throttling, then an open blocker, else deprioritized/idle.
+ * A session with no `ended` (still running, or the end was not recorded) contributes no sample.
+ *
  * A bead missing a timestamp a metric needs contributes no sample to that metric -- it is counted
  * in the row's `gaps`, never treated as a zero.
  */
@@ -32,7 +41,7 @@ const { spawnSync } = require('node:child_process');
 const frame = require('./frame.js');
 
 const EVENT_PREFIX = 'bw-event ';
-const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state']);
+const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'session']);
 
 /** The event a comment carries, or undefined (same rules as report.js's parseEvent). */
 function parseEvent(text) {
@@ -209,6 +218,97 @@ function mergedNotDeployedRow(beads, deployCommits, { cwd = process.cwd(), now =
   };
 }
 
+/** Why a quiet session might be parked, from its `went-quiet` event: first match wins. */
+function parkedReason(quietEvent) {
+  if ((quietEvent.waits || []).length > 0) return 'waiting_human';
+  if ((quietEvent.throttled || []).length > 0) return 'throttled';
+  if ((quietEvent.blockers || []).length > 0) return 'blocked';
+  return 'deprioritized';
+}
+
+const PARKED = [
+  ['blocked', 'blocked', 'an open blocks dependency, and no human wait or throttling'],
+  ['waiting_human', 'waiting on human', 'a pending human wait (needs-input, Ready to merge, failed, or an ask in Needs You)'],
+  ['throttled', 'throttled', 'a used-up plan rate-limit window, and no human wait'],
+  ['deprioritized', 'deprioritized', 'nothing recorded to explain it: no human wait, throttling or open blocker'],
+];
+
+/** One bead's sessions from its events: `{start, elapsedMs, parked: [{reason, ms}]}` per ended session,
+ * and the start of each session that has no end (a gap). An end with no start is ignored. */
+function sessionsOf(texts) {
+  const events = (texts || [])
+    .flatMap((t) => parseEvent(t) || [])
+    .filter((e) => e.kind === 'session')
+    .sort((a, b) => a.at.localeCompare(b.at));
+  const done = [];
+  const unended = [];
+  let open = null;
+  const closeQuiet = (until) => {
+    if (open && open.quiet) {
+      open.parked.push({ reason: open.quiet.reason, ms: Math.max(0, until - open.quiet.from) });
+      open.quiet = null;
+    }
+  };
+  for (const e of events) {
+    if (e.edge === 'started' || e.edge === 'resumed') {
+      if (open) unended.push(open.start);
+      open = { start: e.at, startMs: ms(e.at), parked: [], quiet: null };
+    } else if (!open) {
+      continue;
+    } else if (e.edge === 'went-quiet') {
+      if (!open.quiet) open.quiet = { from: ms(e.since || e.at), reason: parkedReason(e) };
+    } else if (e.edge === 'active-again') {
+      closeQuiet(ms(e.since || e.at));
+    } else if (e.edge === 'ended') {
+      const end = ms(e.at);
+      closeQuiet(end);
+      done.push({ start: open.start, elapsedMs: Math.max(0, end - open.startMs), parked: open.parked });
+      open = null;
+    }
+  }
+  if (open) unended.push(open.start);
+  return { done, unended };
+}
+
+/** Flow efficiency and parked-time-by-reason rows, one set per ISO week a session started in. No
+ * session events at all: no rows, rather than a false 0% or 0h. */
+function sessionRows(beads, comments = {}) {
+  const weeks = new Map();
+  const week = (w) => {
+    if (!weeks.has(w)) weeks.set(w, { sessions: [], unended: 0 });
+    return weeks.get(w);
+  };
+  for (const b of beads) {
+    const s = sessionsOf(comments[b.id]);
+    for (const d of s.done) week(isoWeek(d.start)).sessions.push(d);
+    for (const start of s.unended) week(isoWeek(start)).unended++;
+  }
+  const hours = (n) => round2(n / 3600000);
+  const rows = [];
+  for (const w of [...weeks.keys()].sort()) {
+    const { sessions, unended } = weeks.get(w);
+    const elapsed = sum(sessions.map((s) => s.elapsedMs));
+    const parked = sum(sessions.flatMap((s) => s.parked.map((p) => p.ms)));
+    const unendedGap = gapNote(unended, 'session(s) started this week have no ended event (still running, or the end was not recorded); not counted');
+    rows.push({
+      key: 'flow.efficiency', label: 'flow efficiency', window: w, kind: 'percent',
+      value: elapsed > 0 ? round2((100 * (elapsed - parked)) / elapsed) : null, n: sessions.length,
+      definition: 'active session hours over elapsed session hours (started to ended), active being elapsed minus parked (quiet past the stall threshold), over sessions started that week',
+      gaps: unendedGap,
+    });
+    for (const [reason, label, why] of PARKED) {
+      const spans = sessions.flatMap((s) => s.parked.filter((p) => p.reason === reason));
+      rows.push({
+        key: `flow.parked_${reason}`, label: `parked, ${label}`, window: w, kind: 'duration',
+        value: hours(sum(spans.map((p) => p.ms))), n: spans.length,
+        definition: `hours sessions started that week sat quiet past the stall threshold with ${why}`,
+        gaps: unendedGap,
+      });
+    }
+  }
+  return rows;
+}
+
 /** Every flow frame row for `data = {beads, comments, deploys, cwd, now, weeks}`. `deploys` is the
  * deploy log's entries (each with a `commit`); `weeks` overrides the ISO weeks WIP is reported at
  * (default: every week with a closed bead, plus the current week). */
@@ -219,6 +319,7 @@ function flowFrameRows(data) {
   const rows = weekKeys.flatMap((week) => weekRows(week, groups.get(week)));
   const wipWeeks = data.weeks || [...new Set([...weekKeys, isoWeek(now.toISOString())])].sort();
   rows.push(...wipRows(beads, wipWeeks, now));
+  rows.push(...sessionRows(beads, comments));
   rows.push(mergedNotDeployedRow(beads, deploys.map((d) => d.commit).filter(Boolean), { cwd, now }));
   return rows;
 }
@@ -228,4 +329,4 @@ function report(data) {
   return frame.renderFrame(flowFrameRows(data));
 }
 
-module.exports = { report, flowFrameRows, analyse, weeklyGroups, weekRows, wipRows, mergedNotDeployedRow, isDeployed, gitIsAncestor, parseEvent, isoWeek, median };
+module.exports = { report, flowFrameRows, analyse, weeklyGroups, weekRows, wipRows, sessionRows, mergedNotDeployedRow, isDeployed, gitIsAncestor, parseEvent, isoWeek, median };
