@@ -252,20 +252,25 @@ function classifyBd(toks) {
   const { positionals: p, flags } = parseArgs(toks, BD_COMMANDS);
   const [a, b, c] = p;
   if (a === 'config' && (b === 'set' || b === 'unset') && /^dolt\./i.test(c || '')) {
-    return { label: 'bd config set dolt.*', what: `\`bd config ${b} ${c}\` changes how the bead store's Dolt server is addressed` };
+    return { label: 'bd config set dolt.*', what: `\`bd config ${b} ${c}\` changes how the bead store's Dolt server is addressed`, rule: 'config-dolt' };
   }
   if (a === 'dolt' && BD_DOLT_MUTATING.has(b)) {
-    return { label: `bd dolt ${b}`, what: `\`bd dolt ${b}\` reconfigures, starts or stops the Dolt server every session shares` };
+    return { label: `bd dolt ${b}`, what: `\`bd dolt ${b}\` reconfigures, starts or stops the Dolt server every session shares`, rule: 'dolt-server' };
   }
-  if (a === 'migrate') return { label: 'bd migrate', what: '`bd migrate` rewrites the bead store in place' };
+  if (a === 'migrate') return { label: 'bd migrate', what: '`bd migrate` rewrites the bead store in place', rule: 'migrate' };
   if (a === 'doctor' && flags.some((f) => /^--fix\b/.test(f) || f === '-f')) {
-    return { label: 'bd doctor --fix', what: '`bd doctor --fix` applies store-wide repairs' };
+    return { label: 'bd doctor --fix', what: '`bd doctor --fix` applies store-wide repairs', rule: 'doctor-fix' };
   }
   if (['bootstrap', 'init', 'import', 'restore', 'admin', 'purge', 'rename-prefix'].includes(a)) {
-    return { label: `bd ${a}`, what: `\`bd ${a}\` creates, replaces or rewrites the bead store` };
+    return { label: `bd ${a}`, what: `\`bd ${a}\` creates, replaces or rewrites the bead store`, rule: 'store-rewrite' };
   }
   if (a === 'dolt' && b === 'push') {
-    return { label: 'bd dolt push', what: '`bd dolt push` after a migration in this session publishes the migrated store', afterMigrate: true };
+    return {
+      label: 'bd dolt push',
+      what: '`bd dolt push` after a migration in this session publishes the migrated store',
+      afterMigrate: true,
+      rule: 'dolt-push',
+    };
   }
   return null;
 }
@@ -274,13 +279,17 @@ function classifyDolt(toks, wholeCommand) {
   const { positionals: p } = parseArgs(toks, DOLT_VERBS);
   const verb = p[0];
   if (!DOLT_VERBS.has(verb)) return null;
-  if (verb !== 'sql') return { label: `dolt ${verb}`, what: `\`dolt ${verb}\` changes a Dolt database or server directly` };
+  if (verb !== 'sql') return { label: `dolt ${verb}`, what: `\`dolt ${verb}\` changes a Dolt database or server directly`, rule: 'dolt-direct' };
   const hasQuery = toks.some((t) => /^(-q|--query|-x|--file|-f)$/i.test(stripQuotes(t)) || /^--query=/.test(t));
   if (!hasQuery) {
-    return { label: 'dolt sql (unknown query)', what: '`dolt sql` without -q reads its statements from elsewhere, so it cannot be told apart from a write' };
+    return {
+      label: 'dolt sql (unknown query)',
+      what: '`dolt sql` without -q reads its statements from elsewhere, so it cannot be told apart from a write',
+      rule: 'sql-unknown',
+    };
   }
   if (WRITE_SQL.test(wholeCommand.slice(wholeCommand.search(/\bsql\b/i) + 3))) {
-    return { label: 'dolt sql write', what: '`dolt sql` with a write statement changes the bead store directly' };
+    return { label: 'dolt sql write', what: '`dolt sql` with a write statement changes the bead store directly', rule: 'sql-write' };
   }
   return null;
 }
@@ -292,7 +301,7 @@ function classifyInstall(program, toks) {
   if (!['install', 'i', 'add', 'upgrade', 'update', 'up', 'uninstall', 'remove'].includes(sub)) return null;
   const rest = toks.slice(1).map(stripQuotes).join(' ');
   if (/@beads\/bd\b|\bdolt\b/i.test(rest)) {
-    return { label: 'install dolt/bd', what: `\`${program} ${sub}\` of dolt or @beads/bd changes the engine every session shares` };
+    return { label: 'install dolt/bd', what: `\`${program} ${sub}\` of dolt or @beads/bd changes the engine every session shares`, rule: 'install' };
   }
   return null;
 }
@@ -309,7 +318,11 @@ function classifyShellWrite(program, segment, effectiveDir) {
   const stripped = dropQuotedSpans(segment).replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
   const writes = WRITE_PROGRAMS.has(program) || /(?:^|[^<>])>/.test(stripped);
   if (!writes) return null;
-  const hit = { label: 'shell write to .beads store', what: 'this command writes to, moves or deletes the bead store config or data directory' };
+  const hit = {
+    label: 'shell write to .beads store',
+    what: 'this command writes to, moves or deletes the bead store config or data directory',
+    rule: 'shell-write',
+  };
   if (effectiveDir === null) {
     const touches = STORE_FILE_TARGET.test(segment) || (REMOVING_PROGRAMS.has(program) && STORE_DIR_TARGET.test(segment));
     return touches ? hit : null;
@@ -393,7 +406,7 @@ function classifyEditPath(filePath) {
   if (!filePath) return null;
   const n = normalize(filePath);
   if (/\/\.beads\/(config\.yaml|metadata\.json)$/i.test(n) && isProtectedTarget(n)) {
-    return { label: `edit ${n}`, what: `${n} decides where the bead store lives and which Dolt server serves it` };
+    return { label: `edit ${n}`, what: `${n} decides where the bead store lives and which Dolt server serves it`, rule: 'edit-config' };
   }
   return null;
 }

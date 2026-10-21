@@ -1,7 +1,7 @@
 ---
 description: Start work on one bead with the standing verification requirements attached
 argument-hint: [bead-id]
-allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime:*), Bash(node .claude/kit/hooks/bd-start.js:*), Bash(node .claude/kit/hooks/bd-claim.js:*), Bash(node .claude/kit/hooks/bd-session-release.js:*), Bash(node .claude/kit/hooks/bd-abandon.js:*), Bash(node .claude/kit/hooks/bd-submit.js:*), Bash(node .claude/kit/scripts/decision-context.js:*), Bash(git diff --name-only:*), Read, Grep, Glob
+allowed-tools: Bash(bd show:*), Bash(bd ready:*), Bash(bd list:*), Bash(bd prime:*), Bash(node .claude/kit/hooks/bd-start.js:*), Bash(node .claude/kit/hooks/bd-claim.js:*), Bash(node .claude/kit/hooks/bd-session-release.js:*), Bash(node .claude/kit/hooks/bd-abandon.js:*), Bash(node .claude/kit/hooks/bd-submit.js:*), Bash(node .claude/kit/scripts/decision-context.js:*), Bash(node .claude/kit/scripts/bw-phase.js:*), Bash(git diff --name-only:*), Read, Grep, Glob
 ---
 
 Work on one bead, and only that bead, for the rest of this session. If an
@@ -39,9 +39,34 @@ Do not reimplement it by hand.
 
 !`if [ -f docs/verification.md ]; then echo "This project has docs/verification.md -- it is the authority for the standing requirements below. Read it if a case is unclear; where it differs from this summary, it wins."; else echo "This project has no docs/verification.md; the standing requirements below are the whole rule set."; fi`
 
+## Report your phase
+
+Self-report the phase you're in as you move through this bead (bw-ajwn.2,
+docs/design/progress.md): a bead comment the progress timeline reads, display only, never
+verification evidence. Reporting never blocks you -- a failed call warns and exits 0, so run it
+and keep going.
+
+```
+node .claude/kit/scripts/bw-phase.js <id> scope          # reading the bead, forming the plan
+node .claude/kit/scripts/bw-phase.js <id> read-source    # checking its premises against the code
+node .claude/kit/scripts/bw-phase.js <id> seams          # placing the change's integration points
+node .claude/kit/scripts/bw-phase.js <id> interfaces     # settling signatures/types before tests
+node .claude/kit/scripts/bw-phase.js <id> red --ac N --behavior M [--name "..."]    # a failing test
+node .claude/kit/scripts/bw-phase.js <id> green --ac N --behavior M [--name "..."]  # it now passes
+node .claude/kit/scripts/bw-phase.js <id> refactor       # cleaning up after green
+node .claude/kit/scripts/bw-phase.js <id> rebase         # rebasing onto a moved main before closing
+node .claude/kit/scripts/bw-phase.js <id> handoff        # writing the close reason or handoff
+```
+
+`red`/`green` number each criterion's behaviors the same way `ac_evidence`'s `criterion` does:
+the first failing-then-passing test under acceptance criterion N is behavior 1, the next is
+behavior 2. `rebase` and `handoff` can recur.
+
 ## How to start
 
-1. **Read the bead above as claims, not as facts.** Its description and
+1. **Read the bead above as claims, not as facts.** Report `scope` as you start reading it below,
+   then `read-source` once you start checking its premises against the code (see "Report your
+   phase" above). Its description and
    acceptance criteria were written by an earlier session that may have been
    wrong. Before writing any code, check each premise it rests on and cite
    `path:line` for what you find.
@@ -89,8 +114,36 @@ Do not reimplement it by hand.
    bead meets a candidate decision, stop and ask the human instead of writing an entry; a
    standalone bead (no epic) may write one, flagged for human review. Everything else goes in
    the close reason.
+   **Who reads a blocked message, a needs-input ask, or a Submit handoff's `decision`.** An
+   engineer with no time for your details. Lead with the bottom line and your recommendation,
+   then what it means for the product's users, then the options with their consequences;
+   technical detail comes last, for whoever wants to check it — whether that's an
+   `AskUserQuestion`, the `--blocker` text on `bd-session-release.js`, or (for a repo running
+   Submit) a handoff's `decision` field, the same shape `docs/design/conventions.md` (Handoff
+   metadata) requires of a dispatched session's `blocked`/`needs-input` handoff.
+
+   **Example: the bw-uczr.6 handoff, before and after.** Bad (an engineering log; the decision
+   is buried in the last sentence): "AC2 wants the beads level under 2,000px. ELK's layout
+   constants currently produce ~4,996px for the complex fixture. chainFold.ts folds same-epic
+   runs of 4+ into one node, which brings the Release ladder's 18-bead run down to one node and
+   the total to 2,398px — short of 2,000px by about 400px. Tried tightening ELK's
+   nodesep/ranksep to close the gap, but that makes every other dependency graph denser too.
+   Also considered reshaping the fixture, but that only helps the test number. Blocked on
+   whether to lower AC2's target or keep tuning ELK." Good (the decision first): "Folding cuts
+   the widest row from about 5,000px to about 2,400px; the original under-2,000px target isn't
+   reached because the rest is real cross-epic structure, not noise. Options: lower AC2 to
+   <2,500px (ships today, reads clearly, just not as narrow as first asked); tighten ELK spacing
+   further (closes the gap, but makes every dependency graph in the app denser); reshape the test
+   fixture (the number improves without changing what a real repo's graph looks like).
+   Recommended: lower AC2 to <2,500px — ships a working improvement without a readability
+   regression elsewhere."
 5. If the bead has no acceptance criteria, write them down and confirm them
-   with the user before implementing.
+   with the user before implementing. Write a suite-level criterion as "no new
+   failures compared with main" (e.g. "`npm test` shows no new failures
+   compared with main"), not "`npm test` exits 0": a test already red on `main`
+   is not this bead's to fix, and the merge queue's main baseline
+   (`src/dispatch/mainBaseline.ts`) parks a bead whose only failures are
+   `main`'s own.
 6. Dispatching a subagent and waiting for its result, or replying to report
    progress, is not a release condition. If the Stop hook blocks a stop while
    the bead is still open, that is expected — reply to the user and the
@@ -130,6 +183,10 @@ Do not reimplement it by hand.
 
 - The completion test in CLAUDE.md: could a fresh agent reconstruct everything
   important from git, beads, tests and docs alone?
+- If the integration branch moved underneath this bead and you rebase onto it, report
+  `node .claude/kit/scripts/bw-phase.js <id> rebase` (see "Report your phase" above); then
+  report `node .claude/kit/scripts/bw-phase.js <id> handoff` as you write the close reason or
+  handoff JSON below.
 - **End the bead the way the "Ending for this repo" line printed above says.**
   - *Merge* (the default): merge the bead's branch into the integration
     branch (`master`, else `main`) first with

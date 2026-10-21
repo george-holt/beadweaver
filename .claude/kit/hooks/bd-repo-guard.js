@@ -40,20 +40,22 @@ const os = require('os');
 const { readStdinJson, getSessionId } = require('./lib/bd-common');
 const { normalizePath, repoRootOrNull } = require('./lib/git-workspace');
 const { isConfirmed } = require('./lib/repo-guard-state');
+const { withRule } = require('./lib/rule-id');
 
+const GUARD = 'repo-guard';
 const SCRATCHPAD_ROOT = normalizePath(path.join(os.tmpdir(), 'claude'));
 
 function allow() {
   process.exit(0);
 }
 
-function deny(reason) {
+function deny(reason, rule) {
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
-        permissionDecisionReason: reason,
+        permissionDecisionReason: withRule(reason, GUARD, rule),
       },
     })
   );
@@ -97,7 +99,8 @@ function main() {
       ' (the kit records it; you do not), or run node .claude/kit/hooks/bd-repo-guard-confirm.js "' +
       normalizedDir +
       '" with the ! prefix. Never run a confirm script yourself. Then retry this edit. That confirmation covers the rest of this session for that ' +
-      'directory only, not other out-of-repo paths.'
+      'directory only, not other out-of-repo paths.',
+    'out-of-repo'
   );
 }
 

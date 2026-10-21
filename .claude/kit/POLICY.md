@@ -5,6 +5,72 @@ The operating policy the kit's hooks enforce, moved here from the author's globa
 imported in bw-rcxh.1). Paths are the installed location `.claude/kit/...` resolved from the repo.
 The kit's source lives in `kit/`; see the bw-rcxh epic for how it is installed per repo.
 
+### Guard denial rule ids (bw-vzgs.1)
+
+Every guard deny/block message, and every merge-gate denial, ends with a tag of the form
+`[rule:<guard>/<rule> kit:<sha7-or-src>]` -- `kit/hooks/lib/rule-id.js`'s `withRule()`/`ruleId()`,
+called from each guard's own `deny()`/`block()`/`giveUp()` helper (merge-gate.js reimplements the
+same tag format locally rather than requiring from `kit/hooks/lib/`, since it ships into the
+plugin build with only `handoff.js` alongside it -- see its own header comment). `kit` is the
+first 7 characters of the installed `.claude/kit/VERSION` commit, or `src` when a kit guard runs
+straight from `kit/` source uninstalled, or (merge-gate.js only) the commit its own directory's
+git HEAD resolves to, or `dev` once packaged with no `.git` around it at all. This gives the guard
+friction audit (bw-vzgs epic) exact attribution -- which guard, which rule, which kit build --
+without parsing transcript prose. A guard's internal `deny`/`block` helper requires a `rule`
+argument and throws if it is omitted (`ruleId()`'s own check), so a new deny site added without one
+fails loudly (a crashed hook `kit/test/test-rule-ids.js` catches) rather than silently shipping an
+untagged denial.
+
+| Guard | Rule | Fires when |
+| --- | --- | --- |
+| claim-guard | confirm-invocation | the command runs a confirm script or the confirm-prompt hook itself |
+| claim-guard | kit-edit | an edit/command would change `.claude/kit/**` or its hook entries in `settings.json` |
+| claim-guard | raw-claim-flag | raw `bd ... --claim` without also setting `claude_session_id` in the same command |
+| claim-guard | raw-unset-session-tag | raw `bd ... --unset-metadata claude_session_id` |
+| claim-guard | foreign-worktree | the target lands inside another Bead's worktree this session does not own |
+| claim-guard | confinement-multi | session owns 2+ Beads; target is outside every one of their worktrees |
+| claim-guard | workspace-create-failed | creating a Bead's workspace in a newly-touched repo failed |
+| claim-guard | workspace-record-failed | the workspace was created on disk but `bd` could not record it on the Bead |
+| claim-guard | confinement-new-workspace | the workspace was just created for this repo; retry there |
+| claim-guard | confinement | target is in a repo's main checkout, outside the owned Bead's recorded worktree |
+| claim-guard | nav-not-leading | a `cd`/`Set-Location` segment appears after the first, not as the leading one |
+| claim-guard | agent-id-spoof | a bead-wrapper command itself sets `BD_AGENT_ID` |
+| claim-guard | agent-id-unsafe | a subagent's bead-wrapper command cannot be tagged with its identity safely |
+| close-guard | unmerged-branch | the Bead's branch has not reached the integration branch |
+| close-guard | dirty-worktree | the Bead's worktree has uncommitted or untracked changes |
+| close-guard | already-closed | the Bead is already closed (a re-close would silently no-op) |
+| close-guard | epic-close-needs-human | the Bead is an epic and its close is not yet human-confirmed |
+| create-guard | missing-id | `bd create` carries no `--id` |
+| create-guard | invalid-id-format | `--id` is not conformant with the `bw-` id spec |
+| create-guard | outcome-type | `--type outcome` (there is no outcome layer above epics) |
+| create-guard | uncontrolled-creator | a bypass that mints its own id (`bd q`, `--file`/`--graph`, `mol pour`) |
+| decisions-guard | malformed-config | the repo's kit config's `decisions` section cannot be read |
+| decisions-guard | archived-log | the edit targets a path matching `decisions.archive` |
+| decisions-guard | entry-invalid | a new or changed decision-log entry fails the Rule/Why/Rejected/Kind/Applies to/Revisit if check |
+| repo-guard | out-of-repo | the Edit/Write target is outside any git repository and outside the scratchpad |
+| store-guard | config-dolt | `bd config set/unset dolt.*` |
+| store-guard | dolt-server | `bd dolt set/stop/killall/start/commit/remote/clean` |
+| store-guard | migrate | `bd migrate` |
+| store-guard | doctor-fix | `bd doctor --fix` |
+| store-guard | store-rewrite | `bd bootstrap/init/import/restore/admin/purge/rename-prefix` |
+| store-guard | dolt-push | `bd dolt push` after a migration earlier in this session |
+| store-guard | dolt-direct | a `dolt` verb that changes a database or server directly |
+| store-guard | sql-unknown | `dolt sql` with no `-q`/`--query`/`-f`/`--file` (cannot be told apart from a write) |
+| store-guard | sql-write | `dolt sql` with a write statement |
+| store-guard | install | installing/upgrading/removing `dolt` or `@beads/bd` |
+| store-guard | shell-write | a shell command writes to, moves or deletes the store's config or data directory |
+| store-guard | edit-config | an Edit/Write targets `.beads/config.yaml` or `.beads/metadata.json` |
+| no-progress | give-up | the same call kept returning the same result past the 30-minute backoff cap |
+| stop-guard | workspace-broken | whether this is a Beads workspace could not even be determined |
+| stop-guard | ownership-query-failed | the Bead-ownership query itself failed |
+| stop-guard | worktree-cleanliness-unknown | an owned Bead's worktree cleanliness could not be checked |
+| stop-guard | open-beads | one or more owned Beads are still open and not live work |
+| merge-gate | queue-only-bd-merge | `bd-merge.js` is not available to Claude sessions under queue-only mode |
+| merge-gate | queue-only-push-main | `git push` of main/master is not available to Claude sessions under queue-only mode |
+| merge-gate | queue-only-close-branch | a bead with a bead branch must end at Ready to merge, not `bd close`, under queue-only mode |
+| merge-gate | review-not-approved | a dispatched bead has `[review]` criteria not yet approved at Merge |
+| merge-gate | verify-not-passed | a dispatched bead's verify has not passed |
+
 ### Bead ownership, enforced at stop
 
 A worker claims and owns the Beads it works on. Claim and release are mechanism, not convention — never run a raw `bd update ... --claim` or `bd update ... --unset-metadata claude_session_id`; use the wrappers:
@@ -87,6 +153,144 @@ The bead store is one resource shared by every concurrent session, and any agent
 - `winget`/`npm`/`pnpm`/`yarn`/`scoop`/`choco`/`brew` install, upgrade or remove of dolt or `@beads/bd`.
 
 Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same mechanism as the repo guard: on the human's yes they type `confirm <label from the denial>`; it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.
+
+#### Process-kill guard (bw-jbnb.2)
+
+On 2026-10-20 a session cleaned up a test run by killing `Code.exe` by image name. That took every VS Code process with
+it, including the window hosting every dispatched session's terminal: nine sessions died at once and sat at
+`dispatch-running` for an hour. Code, claude and node each name many unrelated processes, so there is no safe by-name kill
+of them from inside a session. A global `PreToolUse` hook (`.claude/kit/hooks/process-kill-guard.js`, `Bash|PowerShell`,
+runs with or without a claimed Bead) denies, pointing to the PID form (`taskkill /PID <pid>`, `Stop-Process -Id <pid>`,
+`kill <pid>`):
+
+- `taskkill /IM <name>` (`/IM`, `//IM`, `-IM`, wildcards such as `cod*`) and `taskkill /FI "IMAGENAME eq <name>"`;
+- `Stop-Process`/`spps`/`kill` with `-Name`/`-ProcessName` (and `-n`, `-Name:x`, comma lists);
+- `Get-Process <name>` (or `gps`/`ps`/`pgrep`, or a `Where-Object` filter naming it) piped to `Stop-Process`, `kill`,
+  `xargs kill` or `ForEach-Object { $_.Kill() }`;
+- `pkill <pattern>` whose pattern matches one of the names, `killall <name>`, `wmic process where name=... delete|call terminate`.
+
+Commands are judged per segment (`;`, `&&`, `||`, newlines), with `sudo`/`env`/`wsl`/`&` prefixes dropped and
+`powershell -Command "..."`, `pwsh -c`, `bash -c` and `cmd /c` unwrapped. There is no confirm phrase: the PID form always
+works. Not caught: another interpreter killing by name (`node -e`, python), `Invoke-CimMethod ... Terminate`, a name held
+in a variable. Tests: `node kit/test/test-process-kill-guard.js`.
+
+The deny message ends with a rule id in bw-vzgs.1's format, `[rule:<guard>/<rule> kit:<sha7-or-src>]` (inlined in the
+guard until `kit/hooks/lib/rule-id.js` lands; fold this row into that bead's table when it does):
+
+| Guard | Rule | Fires when |
+| --- | --- | --- |
+| process-kill-guard | kill-by-name | a command kills processes by image name and the name covers Code, claude or node |
+| forbidden-actions-guard | force-push | `git push` with `--force`, `-f`, `--force-with-lease`, `--mirror` or a `+refspec`, to any branch |
+| forbidden-actions-guard | rewrite-pushed | a git command would drop or replace commits already on `origin/main` (or `origin/master`) |
+| forbidden-actions-guard | visibility | `gh repo edit --visibility` or `gh api` on `repos/<o>/<r>` sets anything but private |
+| forbidden-actions-guard | publish | `vsce publish`, `ovsx publish`, `gh release create`, `npm`/`pnpm`/`yarn publish` |
+
+#### Forbidden-actions guard (bw-vuuw)
+
+A repo's CLAUDE.md can list actions "Forbidden regardless of profile, no exception, ever" (this repo's does:
+force-push, rewriting pushed history, changing visibility, publishing). As prose, every session had to remember and
+self-apply it. A global `PreToolUse` hook (`.claude/kit/hooks/forbidden-actions-guard.js`, `Bash|PowerShell`, runs with
+or without a claimed Bead) denies them, **only where the repo's kit config opts in** by naming the rules:
+`"forbiddenActions": ["force-push", "rewrite-pushed", "visibility", "publish"]` (each one opt-in, since they are one
+repo's policy, not the kit's -- bw-dtmc). The config is read from the **main checkout**, not the bead worktree, so a
+session cannot turn the guard off by editing its own worktree's copy.
+
+- **force-push**: `git push` with `--force`, `-f` (also in a bundle like `-uf`), `--force-with-lease[=...]`, `--mirror`,
+  or a refspec starting with `+`; `git -C`/`-c` global options are skipped.
+- **rewrite-pushed**: judged against the repo's real state, only for the shared branch (`main`/`master`) with an
+  `origin/<branch>`: `commit --amend` when HEAD is already on origin; `reset <commit>`, `branch -f <shared> <commit>` and
+  `update-ref refs/heads/<shared> <commit>` when origin's tip would no longer be reachable; `rebase` when the replayed
+  range reaches a pushed commit (or `--root`); `filter-branch` naming the shared branch, `--all`, or run on it; any
+  `filter-repo`. A bead branch is never judged: rebasing and amending it is the normal workflow.
+- **visibility**: `gh repo edit --visibility <v>` with `v` not `private`; `gh api repos/<o>/<r>` with a field
+  `private=false` or `visibility=<not private>`.
+- **publish**: `vsce publish` / `ovsx publish` (direct, `node_modules/.bin`, `npx`, `pnpm dlx`, `npm exec`), `gh release
+  create`, `npm`/`pnpm`/`yarn publish`. `vsce package` is unaffected.
+
+There is no confirm phrase. Force-push and rewriting pushed history have no exception; for visibility and publishing,
+which CLAUDE.md allows when the user explicitly asks in the current conversation, the message tells the user to run
+it themselves with `! <command>` in the prompt. Commands are split at `;` `&&` `||` `|` and newlines outside quotes
+(a commit message quoting a forbidden command is not judged), a leading `cd`/`Set-Location` moves the cwd, and
+`bash -c`, `powershell -Command`, `pwsh -c`, `cmd /c` are unwrapped. Anything it cannot judge (no config, not a repo,
+an unresolvable ref, a malformed config) is allowed. Not caught: another interpreter running git, a git alias, a
+command in a variable, a change in the GitHub web UI. Tests: `node kit/test/test-forbidden-actions-guard.js`.
+
+#### Shared shell parser (bw-vzgs.4)
+
+Each guard that reads a Bash command (store-topology, claim/confinement) hand-rolled its own
+regex/segment-splitting classifier, which is how `bw-skdg` (a stderr `2>&1` next to a kit path
+misread as a write into it), `bw-cwcq` (quoted text read as a create) and `bw-dwhu` (the merge
+wrapper's name matched as a substring of the unrelated test file `test-bd-merge.js`) happened.
+`kit/hooks/lib/shell.js` replaces hand-rolled splitting with a real bash grammar: it walks a
+command's actual AST (statements, `&&`/`||`/`|`, `if`/`for`/`while`/subshells/functions, `$()` /
+`<()`/`>()` substitutions, `bash -c`/`sh -c` re-parsed recursively) into a flat list of the simple
+commands that would actually run, each with unquoted argv, `{fd, op, target}` redirects, and the
+leading `cd` target — so a quoted `"a && b"` can no longer be split on the operator inside it, a
+`2>&1` descriptor dup can no longer be read as a path redirect, and a test file's path is compared
+exactly rather than by substring. `node -e`/`eval` are marked `opaque` rather than parsed as shell
+syntax (they're arbitrary code, not shell), and heredoc bodies are structurally excluded from argv
+and never re-parsed as commands, even when their text names a gated verb.
+
+The parser itself (`unbash` 5.1.0, npm, pure JS, 0 deps, MIT-adjacent ISC license, maintainer
+`webpro`) was chosen after a trial (2026-10-15, `bd recall guard-shell-parser-choice`) against
+every guard-misread shape the audit found: it was the only option that got all of them right, at
+~14ms require + ~2ms parse cold. `shell-quote` is a tokenizer only (a heredoc body becomes argv,
+exactly the bug this module exists to avoid). `tree-sitter-bash` needs either a native addon or a
+4.7MB WASM blob with async init — too heavy for a hook that must answer synchronously on every
+tool call. No npm parser covers PowerShell at all (pwsh's own AST parser is correct but costs
+~0.5s per spawn, one `pwsh` process per hook call); rather than sniff PowerShell-looking text,
+`parseCommand(command, toolName)` simply returns `null` for anything but `toolName === 'Bash'`
+(the hook already knows which tool invoked it), so guards keep their existing PowerShell path
+unchanged, deliberately, not as a gap to close later.
+
+The kit ships by copying `kit/` into a repo's `.claude/kit/`, never by `npm install` there (see
+"Kit self-protection" above), so `unbash` -- pinned exactly (no `^`/`~`) as a devDependency -- is
+bundled at the source repo's build time into a single dependency-free CommonJS file,
+`kit/hooks/lib/vendor/unbash.cjs` (plus its `LICENSE` and a `VERSION` file), by
+`scripts/kit/vendor-unbash.js`. `--check` rebuilds the bundle in memory and compares it
+byte-for-byte against what's committed, so a bump to the pinned version that forgets to re-vendor
+is caught rather than silently shipping stale bytes; CI/a merge-time check is the natural place to
+run it, same reasoning as the installer drift check noted below. Tests:
+`node kit/test/test-shell.js` (the guard-audit shapes above, `vendor-unbash.js --check`, that the
+module requires and parses from a `kit/` copy with no `node_modules` anywhere above it, and that
+cold require + one parse stays well under the 50ms budget a synchronous `PreToolUse` hook needs).
+
+No guard has been switched over to this module yet -- that is each consuming guard's own bead
+(e.g. `bw-vzgs.5` for the claim guard), one at a time, so a parser bug can't take down every guard
+at once.
+
+#### No-progress backoff
+
+An AI turn must never be the thing doing the waiting (user, 2026-10-14, bw-mfqw). A dispatched
+session for bw-dasy polled `ReadNotifications` 1,429 times while a Monitor it already had running
+was going to wake it anyway -- median gap 1.8s, re-sending 500k-765k tokens of context on every
+empty poll, about 82% of that day's usage. `bd-no-progress-guard.js` (`PreToolUse`/`PostToolUse`,
+matcher `""` -- every tool) enforces the fix deterministically rather than leaving it to a skill's
+wording: `PostToolUse` keys each call by `(tool_name, tool_input)` and remembers its result's
+fingerprint; a call is no-progress when that same key was called before and the result is
+unchanged. This is sticky *per key*, not a single "have I seen this fingerprint anywhere recently"
+window, specifically so alternating between two different no-op checks (poll, `tail`, poll) can't
+reset the detector just by varying which useless call runs next -- each key's own staleness memory
+persists regardless of what else ran in between. A key whose result keeps changing (a growing log,
+a re-run whose output differs) is never flagged, by the same mechanism.
+
+While a key is flagged no-progress, `PreToolUse` sleeps synchronously (`Atomics.wait`, no child
+process) before letting the next call through, for a delay that doubles each step (2, 4, 8, ...
+512s) then the remainder up to a 30-minute cumulative cap per streak; any call whose result
+changes resets the streak's delay back to nothing. At the cap, the hook emits `continue: false`
+with a `stopReason` naming the repeated call, ending the session instead of sleeping again --
+Beadweaver's dispatcher surfaces a stopped session as Needs You, not a silent death. State is
+per-session, in `hooks/state/no-progress.json` (gitignored, same convention as
+`store-guard-state.js`).
+
+Deliberately kit-only, not also duplicated into the user's global `~/.claude/hooks`: the
+triggering incident was a dispatched session running this kit, which is the asset that ships to
+every Beadweaver user and is testable here (`kit/test/test-no-progress-*.js`, the clean-install K1
+scenario); a global copy would throttle tool calls in the user's unrelated projects with no
+review harness guarding regressions there. Revisit if the user wants the same protection in
+projects that don't run the Beadweaver kit. Tests: `node kit/test/test-no-progress-detector.js`,
+`test-no-progress-backoff.js`, `test-no-progress-giveup.js`; real run:
+`node scripts/clean-install/run.js --scenarios K1,K2`.
 
 #### Kit self-protection
 

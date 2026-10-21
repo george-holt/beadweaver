@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * run-all.js's own runs.jsonl line (bw-zary, AC1): per-file durationMs and a timedOut flag for
+ * every file, not just the suite-wide totals. Exercises the real run-all.js against a small
+ * fixture directory (BW_KIT_RUN_ALL_TEST_DIR) with a tiny per-file timeout
+ * (BW_KIT_FILE_TIMEOUT_MS) and a redirected log destination (BW_KIT_RUNLOG_PATH), rather than the
+ * real kit/test/ -- a recursive run of the whole suite here would defeat the point of the bead
+ * this test guards against regressing.
+ *
+ *   node kit/test/test-run-all-log.js
+ *
+ * Exits non-zero if any assertion fails.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('assert');
+const { execFileSync } = require('child_process');
+
+const { makeRecorder, finish, sleep } = require('./bead-workspace-helpers');
+const { record, results } = makeRecorder();
+
+function main() {
+  const fixtureDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-run-all-fixture-'));
+  const logFile = path.join(fixtureDir, 'runs.jsonl');
+  try {
+    fs.writeFileSync(path.join(fixtureDir, 'test-fast-ok.js'), 'process.exit(0);\n');
+    fs.writeFileSync(path.join(fixtureDir, 'test-slow-timeout.js'), 'setTimeout(() => process.exit(0), 5000);\n');
+
+    record('run-all.js logs per-file durationMs and timedOut for every file', () => {
+      const runAllJs = path.join(__dirname, 'run-all.js');
+      let exitCode = 0;
+      try {
+        execFileSync('node', [runAllJs], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: {
+            ...process.env,
+            BW_KIT_RUN_ALL_TEST_DIR: fixtureDir,
+            BW_KIT_RUNLOG_PATH: logFile,
+            BW_KIT_FILE_TIMEOUT_MS: '1500',
+            BW_KIT_CONCURRENCY: '2',
+          },
+        });
+      } catch (e) {
+        exitCode = typeof e.status === 'number' ? e.status : 1;
+      }
+      assert.strictEqual(exitCode, 1, 'the timed-out fixture file must make run-all.js exit non-zero');
+
+      assert.ok(fs.existsSync(logFile), `expected a run log at ${logFile}`);
+      const lines = fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean);
+      assert.strictEqual(lines.length, 1, 'exactly one line for this one run-all.js invocation');
+      const entry = JSON.parse(lines[0]);
+
+      assert.strictEqual(entry.tier, 'kit');
+      // bw-eawb: the same identity, scope, load and cpu records scripts/test-log.js writes for every other tier.
+      assert.strictEqual(entry.scope, 'full');
+      assert.ok(typeof entry.treeId === 'string' || entry.treeIdReason, 'expected a treeId, or the reason there is none');
+      assert.strictEqual(entry.concurrency, 2);
+      for (const k of ['cpuCount', 'busyPctStart', 'busyPctEnd', 'otherRunsStart', 'otherRunsEnd', 'claudeProcs', 'codeProcs']) {
+        assert.ok(k in entry.load && (entry.load[k] !== null || entry.load.reasons[k]), `load.${k}: a value or a reason`);
+      }
+      for (const k of ['machineBusyS', 'runnerS', 'treeS']) {
+        assert.ok(k in entry.cpu && (entry.cpu[k] !== null || entry.cpu.reasons[k]), `cpu.${k}: a value or a reason`);
+      }
+      assert.strictEqual(typeof entry.cpu.machineBusyS, 'number');
+      assert.strictEqual(entry.passed, 1);
+      assert.strictEqual(entry.failed, 1);
+      assert.ok(Array.isArray(entry.perFile), 'expected a perFile array');
+      assert.strictEqual(entry.perFile.length, 2);
+
+      const fast = entry.perFile.find((p) => p.file === 'test-fast-ok.js');
+      const slow = entry.perFile.find((p) => p.file === 'test-slow-timeout.js');
+      assert.ok(fast, 'expected a perFile entry for test-fast-ok.js');
+      assert.ok(slow, 'expected a perFile entry for test-slow-timeout.js');
+
+      assert.strictEqual(typeof fast.durationMs, 'number');
+      assert.strictEqual(fast.timedOut, false);
+      assert.ok(fast.durationMs < 1500, `expected the fast file to finish well under the 1500ms timeout, got ${fast.durationMs}`);
+
+      assert.strictEqual(typeof slow.durationMs, 'number');
+      assert.strictEqual(slow.timedOut, true, 'expected the slow fixture file to be flagged as timed out');
+      assert.ok(
+        slow.durationMs >= 1000 && slow.durationMs < 5000,
+        `expected the timed-out file's durationMs to reflect the ~1500ms timeout, not the full 5000ms sleep, got ${slow.durationMs}`
+      );
+    });
+  } finally {
+    // The fixture's "slow" file is still exiting on its own 5s timer in the background on some
+    // runs (killed, but a just-killed Windows process can hold the directory briefly) -- best
+    // effort, mirrors bead-workspace-helpers.js's own sandbox teardown.
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      try {
+        fs.rmSync(fixtureDir, { recursive: true, force: true });
+        break;
+      } catch {
+        sleep(300);
+      }
+    }
+  }
+
+  process.exit(finish(results));
+}
+
+main();

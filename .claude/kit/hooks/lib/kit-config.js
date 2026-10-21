@@ -14,6 +14,8 @@
  *                       store too, alongside this repo (main checkout + worktrees) and ~/.claude/~/.beads
  *                       (bw-wxbb). For a site-specific target like a manual test workspace (e.g. bw-demo),
  *                       which has no fixed path the kit could assume; absent = [] (declared, never guessed).
+ *   forbiddenActions    [rule, ...] from FORBIDDEN_ACTIONS -- what forbidden-actions-guard.js denies outright
+ *                       (bw-vuuw): the repo's CLAUDE.md "Forbidden regardless of profile" list; absent = [].
  * A missing, unreadable or non-object file is {} -- the kit enforces nothing it was not told to.
  */
 
@@ -86,4 +88,16 @@ function storeGuardConfig(config) {
   return { additionalProtectedRoots: roots };
 }
 
-module.exports = { readKitConfig, decisionsConfig, componentsConfig, endingFor, storeGuardConfig };
+const FORBIDDEN_ACTIONS = ['force-push', 'rewrite-pushed', 'visibility', 'publish'];
+
+/** forbiddenActions (default []): the rules forbidden-actions-guard.js enforces. Throws naming the bad key. */
+function forbiddenActionsConfig(config) {
+  const f = (config || {}).forbiddenActions;
+  if (f === undefined) return [];
+  if (!isStringList(f)) throw new Error('kit config: forbiddenActions must be a list of rule names');
+  const unknown = f.filter((r) => !FORBIDDEN_ACTIONS.includes(r));
+  if (unknown.length) throw new Error(`kit config: forbiddenActions has unknown rule ${unknown.join(', ')} (known: ${FORBIDDEN_ACTIONS.join(', ')})`);
+  return f;
+}
+
+module.exports = { readKitConfig, decisionsConfig, componentsConfig, endingFor, storeGuardConfig, forbiddenActionsConfig, FORBIDDEN_ACTIONS };

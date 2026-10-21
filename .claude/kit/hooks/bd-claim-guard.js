@@ -149,6 +149,9 @@ const guardCache = require('./lib/guard-cache');
 const fs = require('fs');
 const storeGuardState = require('./lib/store-guard-state');
 const { writesMatching } = require('./lib/store-guard');
+const { withRule } = require('./lib/rule-id');
+
+const GUARD = 'claim-guard';
 
 const BD_INVOCATION = /\bbd(\.exe|\.cmd)?\b/i;
 const CLAIM_FLAG = /--claim\b/;
@@ -358,13 +361,13 @@ function allow() {
   process.exit(0);
 }
 
-function deny(reason) {
+function deny(reason, rule) {
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
-        permissionDecisionReason: reason,
+        permissionDecisionReason: withRule(reason, GUARD, rule),
       },
     })
   );
@@ -495,7 +498,8 @@ function checkConfirmInvocation(command) {
       'Ask the human, and if they say yes they type, as a chat message on its own, confirm <label> (for the kit: confirm kit edit; for a ' +
       'store action: confirm followed by the label the denial named; for an out-of-repo edit: confirm repo <directory>; for an epic close: ' +
       'confirm epic <id>). ' +
-      'The kit records it, then retry. The human can also run a confirm script themselves with the ! prefix.'
+      'The kit records it, then retry. The human can also run a confirm script themselves with the ! prefix.',
+    'confirm-invocation'
   );
 }
 
@@ -557,7 +561,8 @@ function denyKitEdit(input, dir, what) {
       `once per session. Ask the human. If they say yes, they confirm by typing this as a chat message on its own: confirm ${KIT_LABEL} ` +
       `(the kit records it; you do not). Or they run node ${root}/.claude/kit/hooks/bd-store-guard-confirm.js "${KIT_LABEL}" with the ! prefix, ` +
       `from the main checkout's copy, the one run.js executes. Never run a confirm script yourself. Then retry. ` +
-      `A kit update goes through the installer after that confirmation.`
+      `A kit update goes through the installer after that confirmation.`,
+    'kit-edit'
   );
 }
 
@@ -756,7 +761,8 @@ function checkBdCommand(command) {
     deny(
       'Raw `bd ... --claim` without also setting claude_session_id in the same command is ' +
         'blocked: it would silently bypass the Stop-hook ownership check (see global CLAUDE.md, ' +
-        '"Bead ownership, enforced at stop"). Use: node .claude/kit/hooks/bd-claim.js <bead-id>'
+        '"Bead ownership, enforced at stop"). Use: node .claude/kit/hooks/bd-claim.js <bead-id>',
+      'raw-claim-flag'
     );
   }
 
@@ -765,7 +771,8 @@ function checkBdCommand(command) {
       'Raw `bd ... --unset-metadata claude_session_id` is blocked: releasing ownership must go ' +
         'through the checkpoint wrapper, which requires done/remaining/verification/blocker before ' +
         'clearing the tag. Use: node .claude/kit/hooks/bd-session-release.js <bead-id> --done="..." ' +
-        '--remaining="..." --verification="..." --blocker="..."'
+        '--remaining="..." --verification="..." --blocker="..."',
+      'raw-unset-session-tag'
     );
   }
 }
@@ -790,40 +797,6 @@ function findForeignWorktreeOwner(targetPath, owned, candidates, sessionId) {
   // the stop guard is concerned, but the worktree is its own. Only that bead's worktree is exempt.
   if (sessionId && hit.metadata && hit.metadata.dispatch_session === sessionId) return null;
   return hit;
-}
-
-/*
- * bw-skdp: findForeignWorktreeOwner's dispatch_session exemption (above) is checked against
- * CACHED worktreeIndex data (lib/guard-cache.js), which is invalidated only by bd-claim.js/
- * bd-session-release.js/bd-abandon.js -- never by the Beadweaver dispatcher's own plain `bd
- * update` that stamps dispatch_session on every sling, re-sling and relaunch
- * (src/dispatch/launcher.ts, backend.setMetadata). Within the cache's TTL that left a window
- * where a genuinely dispatcher-launched session was denied every Bash/Edit/Write in its own
- * bead's worktree, even though `bd show` (uncached) already agreed the metadata matched.
- *
- * Called only on the path toward a deny (a `foreign` hit already found): reconfirms live, with a
- * single `bd show`, whenever this candidate's CACHED dispatch_session didn't already match
- * sessionId. This can only turn a wrong deny into a correct allow, never the reverse -- a hit
- * whose cached dispatch_session already matched never reaches here at all (findForeignWorktreeOwner
- * returns null for it directly), so a genuinely foreign session pays no extra latency. A live-query
- * failure (corrupt store, bd unavailable) keeps denying, the same fail-safe stance as the rest of
- * this file.
- *
- * Gated on the cached record carrying SOME dispatch_session at all: a dispatcher-launched Bead
- * always has one set before its session starts (launcher.ts writes it, then reads it back, before
- * opening the terminal), so a stale-but-nonempty value is exactly this bug's signature. A Bead
- * with no dispatch_session recorded at all was never dispatcher-launched -- ordinary claim-based
- * ownership, the common case this guard denies many times per session -- so skip the extra `bd
- * show` there and keep the warm path's latency guarantee (machineTranslate-0pdg.11 AC1).
- */
-function liveReconfirmsDispatchSession(foreign, sessionId, cwd) {
-  if (!sessionId || !foreign.metadata || !foreign.metadata.dispatch_session) return false;
-  try {
-    const fresh = showBead(foreign.id, cwd);
-    return !!(fresh.metadata && fresh.metadata.dispatch_session === sessionId);
-  } catch {
-    return false;
-  }
 }
 
 /*
@@ -902,12 +875,49 @@ function getGuardInputs(cwd, sessionId) {
       {
         owned: { ...(cached.owned || {}), [sessionId]: owned },
         worktreeIndex: worktreeIndexFreshlyFetched ? worktreeIndex : cached.worktreeIndex,
+        // Carried forward, not recomputed: dispatchVerified is maintained by
+        // verifyDispatchSessionLive/recordDispatchVerification below, not by this function -- an
+        // owned-only cache miss here must not silently drop it.
+        dispatchVerified: cached.dispatchVerified,
       },
       stampAtStart
     );
   }
 
   return { workspace: true, workspaceDir, owned, worktreeIndex: worktreeIndex || [] };
+}
+
+/*
+ * bw-uhqx: a cached worktreeIndex entry can be stale specifically on the one field the dispatcher's
+ * own headless-session exemption depends on, `dispatch_session` -- src/dispatch/launcher.ts stamps
+ * it with a direct `bd update --set-metadata` call (relaunch; the extension host, not a kit wrapper
+ * Claude Code ever sees as a tool call), so nothing bumps guard-cache's invalidation stamp for that
+ * write, and a snapshot read racing it can cache the pre-write value for up to DATA_TTL_MS. Rather
+ * than teach the dispatcher about guard-cache's internals (the whole point of the dispatch_session
+ * carve-out is that it should not have to), self-heal on the deny path only: findForeignWorktreeOwner
+ * already returned non-null because the CACHED `dispatch_session` didn't match this session, so
+ * re-read just this one Bead live before committing to that denial.
+ *
+ * Gated to never touch the common foreign-worktree deny path (ordinary claude_session_id
+ * ownership, already invalidated correctly by bd-claim.js/bd-session-release.js/bd-abandon.js's own
+ * bumpInvalidation calls): only a candidate that carries SOME `dispatch_session` value at all is at
+ * risk of this particular bug, and guardCache.isDispatchVerified caps the live `bd show` this costs
+ * to once per Bead per cache generation (machineTranslate-0pdg.11 AC1 holds the warm deny path to
+ * <200ms; a live `bd` call runs ~700ms+ on this machine, so paying it on every repeat deny would
+ * blow that budget for every dispatcher-owned Bead in the workspace).
+ */
+function verifyDispatchSessionLive(foreign, sessionId, cwd, workspaceDir) {
+  if (!sessionId) return false;
+  if (!foreign.metadata || !foreign.metadata.dispatch_session) return false;
+  if (guardCache.isDispatchVerified(workspaceDir, foreign.id)) return false;
+  let fresh;
+  try {
+    fresh = showBead(foreign.id, cwd);
+  } catch {
+    return false; // can't confirm live -- fall through to the cached (deny) decision
+  }
+  guardCache.recordDispatchVerification(workspaceDir, foreign.id, fresh);
+  return !!(fresh && fresh.metadata && fresh.metadata.dispatch_session === sessionId);
 }
 
 /*
@@ -937,15 +947,28 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
   // Y's worktree is reported against Y (the actual target), not misread as
   // "outside your own worktree" against X.
   const foreign = findForeignWorktreeOwner(targetPath, owned, worktreeIndex, sessionId);
-  if (foreign && !liveReconfirmsDispatchSession(foreign, sessionId, cwd)) {
+  if (foreign) {
+    if (verifyDispatchSessionLive(foreign, sessionId, cwd, workspaceDir)) return;
     const ownedNote =
       owned.length > 0
         ? ` This session currently owns ${owned.map((b) => b.id).join(', ')}, not ${foreign.id}.`
         : ' This session owns no Bead.';
+    // bw-dpzc: a bead with a dispatch_session is dispatcher-owned -- the deny's remedy must not
+    // tell a dispatched session to run bd-claim.js (forbidden to it, per the dispatch contract),
+    // and naming both ids lets a human reading the denial see at a glance whether this is really
+    // a foreign session or a stale-cache false positive (verifyDispatchSessionLive already ruled
+    // out the latter above; by the time findForeignWorktreeOwner returns a hit with a
+    // dispatch_session, that value is guaranteed != sessionId -- see its own dispatch_session ===
+    // sessionId exemption check).
+    const remedy =
+      foreign.metadata.dispatch_session
+        ? `${foreign.id} is dispatcher-owned by session ${foreign.metadata.dispatch_session}, not this session (${sessionId}). Relaunch it from the Beadweaver cockpit rather than claiming it.`
+        : `Re-claim with: node .claude/kit/hooks/bd-claim.js ${foreign.id}`;
     deny(
       `${describeTarget} land inside ${foreign.id}'s implementation workspace ` +
         `(${foreign.metadata.git_worktree_path}), which this session does not own.${ownedNote} ` +
-        `Re-claim with: node .claude/kit/hooks/bd-claim.js ${foreign.id}`
+        `${remedy}`,
+      'foreign-worktree'
     );
     return;
   }
@@ -979,7 +1002,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
     deny(
       `Denied: this session owns ${owned.map((b) => b.id).join(', ')}; ${describeTarget} in ${repoRoot}, ` +
         `outside every owned implementation workspace (${worktrees.map((w) => `${w.id}: ${w.path}`).join('; ')}), ` +
-        'are never permitted. Do this in the worktree of the Bead it belongs to.'
+        'are never permitted. Do this in the worktree of the Bead it belongs to.',
+      'confinement-multi'
     );
     return;
   }
@@ -1023,7 +1047,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
     } catch (e) {
       deny(
         `Could not create ${bead.id}'s implementation workspace in ${targetRepoRoot} for ${describeAction}: ` +
-          `${e.message} Investigate (git worktree list / bd show) before retrying.`
+          `${e.message} Investigate (git worktree list / bd show) before retrying.`,
+        'workspace-create-failed'
       );
       return;
     }
@@ -1050,7 +1075,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
       deny(
         `Created ${bead.id}'s workspace at ${created.worktreePath} but could not record it on the ` +
           `Bead (${e.message}). The workspace exists on disk -- retry ${describeAction} there directly, or ` +
-          `re-run node .claude/kit/hooks/bd-claim.js ${bead.id} --with-workspace to reconcile the metadata.`
+          `re-run node .claude/kit/hooks/bd-claim.js ${bead.id} --with-workspace to reconcile the metadata.`,
+        'workspace-record-failed'
       );
       return;
     }
@@ -1069,7 +1095,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
         `workspace did not exist yet for this repo -- it was just created now at ${created.worktreePath} ` +
         `(branch ${created.branch}). Retry ${describeAction} there instead; everything else for this ` +
         `Bead in this repo belongs there too. If a write is ever reported as having landed in a main ` +
-        `checkout despite this guard, that is a bug in this hook, not expected behavior -- investigate it.`
+        `checkout despite this guard, that is a bug in this hook, not expected behavior -- investigate it.`,
+      'confinement-new-workspace'
     );
     return;
   }
@@ -1087,7 +1114,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
   deny(
     `Denied: this session owns ${bead.id}, whose implementation workspace in ${targetRepoRoot} is ` +
       `${entry.worktreePath} -- ${describeTarget} in that repo's main checkout, outside that worktree, ` +
-      `are never permitted. Do this in the worktree instead.${mergeHint}`
+      `are never permitted. Do this in the worktree instead.${mergeHint}`,
+    'confinement'
   );
 }
 
@@ -1147,7 +1175,8 @@ function checkBashCwd(input) {
       'A navigation command (cd/Set-Location/pushd/...) after the first segment is never honored: ' +
         'only a LEADING `cd <path> && ...` sets the directory this command is confined against, and a ' +
         'later one could move the real cwd somewhere unchecked. Put the single cd first, or run the ' +
-        'navigation on its own.'
+        'navigation on its own.',
+      'nav-not-leading'
     );
     return;
   }
@@ -1205,7 +1234,8 @@ function ownerInjection(input) {
   if (assignsAgentId(command)) {
     deny(
       'BD_AGENT_ID is set by the claim guard from the hook input, not by the command itself -- setting it ' +
-        'in a bead wrapper command is not allowed.'
+        'in a bead wrapper command is not allowed.',
+      'agent-id-spoof'
     );
   }
   const agentId = input.agent_id;
@@ -1215,7 +1245,8 @@ function ownerInjection(input) {
       `This subagent bead wrapper command (${command.slice(0, 80)}) cannot be tagged with the subagent ` +
         'identity safely (pipes, redirects, substitutions or an unusual agent id). Run the bare ' +
         '`node .claude/kit/hooks/bd-*.js ...` command on its own, so ownership is stamped per subagent ' +
-        'rather than under the parent session.'
+        'rather than under the parent session.',
+      'agent-id-unsafe'
     );
   }
   const prefix = input.tool_name === 'PowerShell' ? `$env:BD_AGENT_ID='${agentId}'; ` : `export BD_AGENT_ID='${agentId}'; `;

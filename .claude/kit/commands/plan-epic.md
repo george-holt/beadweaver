@@ -84,6 +84,13 @@ the keyboard and cannot click, so a criterion like "in a real window ..." or
 on a criterion that starts with `[review]` (a prefix, after the number). If a
 criterion cannot name its check, rewrite it until it can, or mark it `[review]`.
 
+**Write a suite-level criterion as "no new failures compared with main"**
+(e.g. "`npm test` shows no new failures compared with main"), never as
+"`npm test` exits 0". A test already red on `main` is not the bead's to fix: the
+merge queue's main baseline (`src/dispatch/mainBaseline.ts`, bw-eptd.9) parks a
+bead whose only failures are `main`'s own, so an "exit 0" criterion just blocks
+finished work on someone else's failure (bw-jbnb.6).
+
 **`[review]` means a human JUDGES the result, not that a human drives the run.**
 A `[review]` criterion is one only a human can judge (watch a recording, approve
 a result). It may sit on **any bead whose session can produce the evidence by a
@@ -124,6 +131,16 @@ note — they are handled by one-bead-at-a-time merging, **not** by adding
 edges. Where two children are genuinely the same work, propose merging the
 beads instead; where they are changes running in opposite directions (one
 adding, one removing), keep them separate.
+
+For each overlapping group not already ordered by a `blocks` edge, label
+every child in that group with a shared `pool:plan-<epic>-<n>` label (`<n>`
+numbering the groups within this epic, e.g. `pool:plan-ajwn-1`). This makes a
+size-1 pool: the beads that carry it run one at a time, so the overlap that
+can't be expressed as a correctness dependency is still enforced at launch
+instead of only surfacing at merge. No matching entry in `beadweaver.pools`
+is needed — an undeclared `pool:plan-*` name defaults to size 1 (`readPools`,
+`src/dispatch/preferences.ts`, bw-sstr.1); add one yourself only when a group
+needs a larger pool than 1.
 
 ## Step 4 — The demo artifact
 

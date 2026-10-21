@@ -406,9 +406,28 @@ function isRecordedMergeCommitOn(repoRoot, bead, baseRef) {
   }
 }
 
+/*
+ * Tracked tool-config paths a local agent/tool (e.g. the Codex CLI) rewrites in place on every
+ * run without ever committing the change (bw-ftbk: every worktree's .codex/config.toml carries
+ * the same uncommitted diff, stamping a shell_environment_policy block). That makes
+ * `isWorktreeClean` report every such worktree as dirty forever, which left closed, fully-merged
+ * worktrees un-retired. A worktree showing ONLY a plain modification (not an add, delete, rename
+ * or untracked file -- porcelain status exactly ` M`) to one of these exact, repo-relative paths
+ * is not unowned work-in-progress; discarding that one file's local edit on retirement is safe
+ * and expected (the tool rewrites it again next run).
+ */
+const ALLOWED_DIRTY_PATHS = new Set(['.codex/config.toml']);
+
+function isAllowedDirtyLine(line) {
+  return line.slice(0, 2) === ' M' && ALLOWED_DIRTY_PATHS.has(line.slice(3).replace(/\\/g, '/'));
+}
+
 function isWorktreeClean(worktreePath) {
   const status = git(['-C', worktreePath, 'status', '--porcelain']);
-  return status.trim() === '';
+  return status
+    .split(/\r?\n/)
+    .filter((line) => line !== '')
+    .every(isAllowedDirtyLine);
 }
 
 function isPathInside(outer, inner) {
@@ -473,10 +492,16 @@ function clearWorkspaceMetadata(bead, repoRoot, cwd) {
  * for the dispatcher's own merges (bw-ezvg). If anything is still there
  * afterward, finish the job with a retrying fs.rmSync rather than leaving a
  * caller (bd-abandon.js, the retirement sweep) to report removal as failed.
+ *
+ * `--force`: a caller only reaches this after its own isWorktreeClean() check passed, which now
+ * tolerates a plain, uncommitted edit to an allow-listed tool-config path (bw-ftbk) -- `git
+ * worktree remove` itself has no such allowance and refuses a worktree with ANY uncommitted
+ * change, so without `--force` that tolerated edit would make removal fail here instead.
+ * Discarding it is exactly what isWorktreeClean()'s allow-list already decided is safe.
  */
 function removeWorktree(repoRoot, worktreePath) {
   if (fs.existsSync(worktreePath)) unlinkLinksUnder(worktreePath);
-  git(['-C', repoRoot, 'worktree', 'remove', worktreePath]);
+  git(['-C', repoRoot, 'worktree', 'remove', '--force', worktreePath]);
   if (fs.existsSync(worktreePath)) {
     fs.rmSync(worktreePath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     git(['-C', repoRoot, 'worktree', 'prune']);

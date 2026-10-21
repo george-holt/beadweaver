@@ -25,6 +25,7 @@ const path = require('path');
 const { resolveWorkspace, runBd, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
 const { HUMAN_LABEL } = require('./lib/dispatch-label');
+const { recordSessionEvent } = require('./lib/session-events');
 const { resolveIntegrationBranch } = require('./lib/git-workspace');
 const { KEYS, HANDOFF_AT, branchErrors, inspectBranch, metadataArgs, validateHandoff } = require('./lib/handoff');
 
@@ -125,9 +126,13 @@ function main() {
   ];
   if (problems.length > 0) fail(`Wrote ${id} but the read-back disagrees: ${problems.join('; ')}`);
 
+  // bw-sheg: the session's end, in the event log the dispatcher also writes; never fails the submit.
+  const eventErr = recordSessionEvent(id, 'ended', cwd, 'submitted');
+
   process.stdout.write(
     `Submitted ${id}: handoff written and read back, ${SUBMITTED_LABEL} added, ${HUMAN_LABEL} removed, session ownership cleared. ` +
-      `The system verifies it next; the worktree ${path.basename(worktree)} and branch ${meta.git_branch || ''} are kept.\n`
+      `The system verifies it next; the worktree ${path.basename(worktree)} and branch ${meta.git_branch || ''} are kept.\n` +
+      (eventErr ? `Could not record the session-ended event (the submit stands): ${eventErr}\n` : '')
   );
 }
 

@@ -646,6 +646,211 @@ function main() {
         assert.strictEqual(showBead(sandbox, dispatched).metadata.dispatch_session, 'dispatch-D1');
       }
     );
+
+    record(
+      '22. a dispatch_session change made by a direct `bd update --set-metadata` (not bd-claim.js, ' +
+        'the shape src/dispatch/launcher.ts uses) self-heals a worktreeIndex cached stale before it, ' +
+        'with no explicit bumpInvalidation around that write (bw-uhqx)',
+      () => {
+        const guardCache = require(path.join(HOOKS_DIR, 'lib', 'guard-cache'));
+        const { resolveWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+        const guard = (tool, session, cwd, extra = {}) =>
+          runScriptStdin('bd-claim-guard.js', { tool_name: tool, session_id: session, cwd, ...extra });
+        const decision = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : 'allow');
+        const workspaceDir = resolveWorkspace(sandbox).workspaceDir;
+
+        const relaunched = createBead(sandbox, 'Relaunched bead', 'task');
+        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), relaunched, '--with-workspace'], {
+          cwd: sandbox,
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-launcher-2' },
+        });
+        const wt = showBead(sandbox, relaunched).metadata.git_worktree_path;
+        runBd(
+          ['update', relaunched, '--unset-metadata', 'claude_session_id', '--set-metadata', 'dispatch_session=dispatch-OLD'],
+          { cwd: sandbox }
+        );
+
+        // A hook call that would have cached a worktreeIndex entry while dispatch_session still
+        // reads dispatch-OLD -- the "hook call in between" the AC calls for. bumpInvalidation here
+        // only forces THIS call to re-fetch live (the same technique scenario 21 uses to force a
+        // fresh read); it is not standing in for the fix under test.
+        guardCache.bumpInvalidation(workspaceDir);
+        guard('Edit', 'session-bystander-2', sandbox, { tool_input: { file_path: path.join(sandbox, 'README.md') } });
+
+        // The relaunch itself: a direct `bd update --set-metadata`, exactly the shape
+        // src/dispatch/launcher.ts uses, with deliberately NO bumpInvalidation call around it --
+        // that gap is exactly what bw-uhqx is about. The cache from the step above still says
+        // dispatch-OLD.
+        runBd(['update', relaunched, '--set-metadata', 'dispatch_session=dispatch-NEW'], { cwd: sandbox });
+
+        // The relaunched session's own Bash call in its own worktree must NOT be denied, even
+        // though nothing told the cache about the write above.
+        assert.strictEqual(
+          decision(guard('Bash', 'dispatch-NEW', wt, { tool_input: { command: 'ls' } })),
+          'allow',
+          'a dispatch_session set by a direct `bd update --set-metadata` must not be denied by a worktreeIndex cached stale before it'
+        );
+
+        // The self-heal drops the whole cached entry, not just this one field: a fresh call from a
+        // genuinely foreign session is still correctly excluded afterward.
+        assert.strictEqual(
+          decision(guard('Bash', 'session-not-dispatch-2', wt, { tool_input: { command: 'ls' } })),
+          'deny',
+          "a non-dispatcher session is still excluded from the relaunched bead's worktree"
+        );
+
+        // bw-dpzc AC3: the exemption does not widen to a session matching only a now-stale
+        // dispatch_session -- dispatch-OLD lost ownership the moment dispatch-NEW was stamped.
+        assert.strictEqual(
+          decision(guard('Bash', 'dispatch-OLD', wt, { tool_input: { command: 'ls' } })),
+          'deny',
+          'a session matching only the PREVIOUS dispatch_session is denied once a newer one is stamped'
+        );
+      }
+    );
+
+    record(
+      '23. the same relaunch self-heal (scenario 22) covers Edit/Write, not only Bash (bw-dpzc AC2)',
+      () => {
+        const guardCache = require(path.join(HOOKS_DIR, 'lib', 'guard-cache'));
+        const { resolveWorkspace } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
+        const guard = (tool, session, cwd, extra = {}) =>
+          runScriptStdin('bd-claim-guard.js', { tool_name: tool, session_id: session, cwd, ...extra });
+        const decision = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : 'allow');
+        const workspaceDir = resolveWorkspace(sandbox).workspaceDir;
+
+        const relaunched = createBead(sandbox, 'Relaunched bead for Edit', 'task');
+        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), relaunched, '--with-workspace'], {
+          cwd: sandbox,
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-launcher-3' },
+        });
+        const wt = showBead(sandbox, relaunched).metadata.git_worktree_path;
+        runBd(
+          ['update', relaunched, '--unset-metadata', 'claude_session_id', '--set-metadata', 'dispatch_session=dispatch-OLD3'],
+          { cwd: sandbox }
+        );
+
+        // Prime the worktreeIndex cache with dispatch_session=dispatch-OLD3 via an Edit call this
+        // time (scenario 22 primed with Edit too, but only ever exercised Bash afterward -- this
+        // scenario is the Edit/Write half of AC2, run against its OWN relaunch so it is red on
+        // pre-bw-uhqx code, not merely riding scenario 22's already-healed cache).
+        guardCache.bumpInvalidation(workspaceDir);
+        guard('Edit', 'session-bystander-3', sandbox, { tool_input: { file_path: path.join(sandbox, 'README.md') } });
+
+        runBd(['update', relaunched, '--set-metadata', 'dispatch_session=dispatch-NEW3'], { cwd: sandbox });
+
+        // The relaunched session's own Edit inside its own worktree must not be denied by the
+        // worktreeIndex cached stale (dispatch-OLD3) before the direct `bd update` above.
+        assert.strictEqual(
+          decision(guard('Edit', 'dispatch-NEW3', wt, { tool_input: { file_path: path.join(wt, 'handoff.json') } })),
+          'allow',
+          'an Edit from the relaunched session must not be denied by a worktreeIndex cached stale before the relaunch'
+        );
+
+        // Still excluded: a bystander, and the now-stale previous id.
+        assert.strictEqual(
+          decision(guard('Edit', 'session-not-dispatch-3', wt, { tool_input: { file_path: path.join(wt, 'other.txt') } })),
+          'deny',
+          "a non-dispatcher session's Edit is still excluded from the relaunched bead's worktree"
+        );
+        assert.strictEqual(
+          decision(guard('Edit', 'dispatch-OLD3', wt, { tool_input: { file_path: path.join(wt, 'other.txt') } })),
+          'deny',
+          "an Edit from the session matching only the PREVIOUS dispatch_session is denied"
+        );
+      }
+    );
+
+    record(
+      '24. a dispatch_session-mismatch deny names both ids and points at the cockpit relaunch, ' +
+        'not bd-claim.js (forbidden to a dispatched session); manual claude_session_id denials are ' +
+        'unchanged (bw-dpzc AC4)',
+      () => {
+        const guard = (tool, session, cwd, extra = {}) =>
+          runScriptStdin('bd-claim-guard.js', { tool_name: tool, session_id: session, cwd, ...extra });
+        const output = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null);
+
+        const dispatched = createBead(sandbox, 'Dispatched bead for deny message', 'task');
+        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), dispatched, '--with-workspace'], {
+          cwd: sandbox,
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-launcher-4' },
+        });
+        const wt = showBead(sandbox, dispatched).metadata.git_worktree_path;
+        runBd(
+          ['update', dispatched, '--unset-metadata', 'claude_session_id', '--set-metadata', 'dispatch_session=dispatch-D4'],
+          { cwd: sandbox }
+        );
+
+        const dispatchedOut = output(guard('Bash', 'intruder-session', wt, { tool_input: { command: 'ls' } }));
+        assert.strictEqual(dispatchedOut.permissionDecision, 'deny');
+        const dispatchedReason = dispatchedOut.permissionDecisionReason;
+        assert.ok(dispatchedReason.includes(dispatched), 'names the bead id');
+        assert.ok(dispatchedReason.includes('dispatch-D4'), 'names the bead\'s dispatch_session id');
+        assert.ok(dispatchedReason.includes('intruder-session'), 'names the caller\'s own session id');
+        assert.ok(!dispatchedReason.includes('bd-claim.js'), 'never tells a dispatched-bead intruder to run bd-claim.js');
+        assert.ok(/relaunch/i.test(dispatchedReason) && /cockpit/i.test(dispatchedReason), 'points at a cockpit relaunch instead');
+
+        // A manually-claimed (claude_session_id) bead's deny message is unchanged: still names the
+        // bd-claim.js remedy, since a non-dispatched session CAN run it.
+        const ownedWt = showBead(sandbox, bead6).metadata.git_worktree_path;
+        const manualOut = output(guard('Bash', 'intruder-session-2', ownedWt, { tool_input: { command: 'ls' } }));
+        assert.strictEqual(manualOut.permissionDecision, 'deny');
+        assert.ok(manualOut.permissionDecisionReason.includes('bd-claim.js'), 'manual-ownership denial keeps the bd-claim.js remedy');
+      }
+    );
+
+    record(
+      "25. a worktree's own .claude/kit/ content (what a rebase onto main would change) has no bearing on " +
+        'this guard\'s decision, for either tool shape (bw-dpzc AC2(c)): every kit hook command resolves and runs ' +
+        'through the MAIN CHECKOUT via git-common-dir (docs/decisions.md "Kit self-protection"), never a ' +
+        "worktree's own copy, and bd-claim-guard.js never reads kit-config.js (0 references) -- so there is no " +
+        'live mechanism for this to regress, and this is a regression/invariant test, not a bug repro: nothing ' +
+        'here is expected to go red on current main',
+      () => {
+        const guard = (tool, session, cwd, extra = {}) =>
+          runScriptStdin('bd-claim-guard.js', { tool_name: tool, session_id: session, cwd, ...extra });
+        const decision = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : 'allow');
+
+        const dispatched = createBead(sandbox, 'Bead for the worktree-kit-drift invariant', 'task');
+        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), dispatched, '--with-workspace'], {
+          cwd: sandbox,
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-launcher-5' },
+        });
+        const wt = showBead(sandbox, dispatched).metadata.git_worktree_path;
+        runBd(
+          ['update', dispatched, '--unset-metadata', 'claude_session_id', '--set-metadata', 'dispatch_session=dispatch-D5'],
+          { cwd: sandbox }
+        );
+
+        // Simulates what a rebase onto main would change in the worktree: arbitrary new/changed files under
+        // the worktree's OWN .claude/kit/, including a config.json (the one file bd-claim-guard.js's own
+        // dependencies, kit-config.js, read cwd-relative) -- with a value that, if it were consulted, would
+        // flip this guard's own idFormat enforcement, so a real dependency would show up immediately.
+        fs.mkdirSync(path.join(wt, '.claude', 'kit'), { recursive: true });
+        fs.writeFileSync(path.join(wt, '.claude', 'kit', 'config.json'), JSON.stringify({ idFormat: 'nonsense-should-be-unread' }));
+        fs.writeFileSync(path.join(wt, '.claude', 'kit', 'bd-claim-guard.js'), "process.stdout.write('{}'); process.exit(1);\n");
+
+        assert.strictEqual(
+          decision(guard('Bash', 'dispatch-D5', wt, { tool_input: { command: 'ls' } })),
+          'allow',
+          "the dispatched session's own Bash call is unaffected by the worktree's own .claude/kit/ content"
+        );
+        assert.strictEqual(
+          decision(guard('Edit', 'dispatch-D5', wt, { tool_input: { file_path: path.join(wt, 'handoff.json') } })),
+          'allow',
+          "the dispatched session's own Edit call is unaffected by the worktree's own .claude/kit/ content"
+        );
+        assert.strictEqual(
+          decision(guard('Bash', 'session-not-dispatch-5', wt, { tool_input: { command: 'ls' } })),
+          'deny',
+          "a foreign session is still excluded, unaffected by the worktree's own .claude/kit/ content"
+        );
+      }
+    );
   } finally {
     H.teardown(sandbox);
   }

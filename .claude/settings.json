@@ -35,6 +35,16 @@
             "type": "command",
             "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-create-guard",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" process-kill-guard",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" forbidden-actions-guard",
+            "timeout": 15
           }
         ],
         "matcher": "Bash|PowerShell"
@@ -71,6 +81,16 @@
             "type": "command",
             "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-claim-guard",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-no-progress-guard",
+            "timeout": 1200
           }
         ]
       }
@@ -113,6 +133,16 @@
           {
             "type": "command",
             "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-decisions-guard",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-no-progress-guard",
             "timeout": 10
           }
         ]

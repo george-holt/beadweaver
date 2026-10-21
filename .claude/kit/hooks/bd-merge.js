@@ -32,7 +32,7 @@
 
 const { execFileSync } = require('child_process');
 const { showBead, ownerFromEnv } = require('./lib/bd-common');
-const { parseWorkspaceEntries, resolveIntegrationBranch, getRepoRoot } = require('./lib/git-workspace');
+const { parseWorkspaceEntries, resolveIntegrationBranch, getRepoRoot, isAncestorStrict } = require('./lib/git-workspace');
 
 function fail(msg) {
   process.stderr.write(msg + '\n');
@@ -110,6 +110,44 @@ function autoCommitLoneInteractionsExport(repoRoot, beadId) {
   return true;
 }
 
+/*
+ * bw-vdcy: the ref to rebase onto. Local baseRef alone can be stale -- other
+ * sessions push to origin meanwhile -- and rebasing onto it then fast-forwarding
+ * local baseRef manufactures commits origin never had (content-identical
+ * duplicates under new hashes), which the next push sees as divergence and the
+ * next run of this script compounds. So with an origin, fetch it and rebase onto
+ * whichever of origin/<baseRef> and local <baseRef> contains the other: origin's
+ * when local is merely behind, local's when it only carries unpushed commits on
+ * top. Neither containing the other is real divergence a human must resolve --
+ * refused here rather than guessed at (the bead's original recovery needed a
+ * carefully verified reset). Same origin convention as the merge queue
+ * (src/dispatch/mergeGit.ts hasOrigin/fetch): no origin means local baseRef, an
+ * origin that cannot be fetched fails loudly.
+ */
+function resolveRebaseTarget(repoRoot, baseRef) {
+  try {
+    git(['-C', repoRoot, 'remote', 'get-url', 'origin']);
+  } catch {
+    return baseRef;
+  }
+  try {
+    git(['-C', repoRoot, 'fetch', 'origin', baseRef]);
+  } catch (e) {
+    fail(
+      `fetch of origin ${baseRef} failed in ${repoRoot} -- refusing to merge onto a possibly stale local ` +
+        `${baseRef}. Fix origin's reachability and retry.\n\n${e.stderr || e.message}`
+    );
+  }
+  const remoteRef = `origin/${baseRef}`;
+  if (isAncestorStrict(repoRoot, baseRef, remoteRef)) return remoteRef;
+  if (isAncestorStrict(repoRoot, remoteRef, baseRef)) return baseRef;
+  fail(
+    `Local ${baseRef} and ${remoteRef} have diverged in ${repoRoot} -- each has commits the other lacks ` +
+      `(git -C ${repoRoot} log ${baseRef}...${remoteRef}). Reconcile ${baseRef} with ${remoteRef} first; ` +
+      'nothing was merged.'
+  );
+}
+
 function main() {
   const beadId = process.argv[2];
   if (!beadId) fail('Usage: node bd-merge.js <bead-id>');
@@ -182,13 +220,15 @@ function main() {
 
     if (!isCleanOfTrackedChanges(repoRoot)) {
       fail(
-        `${repoRoot}'s working tree has uncommitted changes -- cannot switch it to ${baseRef} to merge ` +
-          `${beadId}'s work. Commit, stash, or discard them first.`
+        `${repoRoot}'s working tree has uncommitted changes (${trackedChangedPaths(repoRoot).join(', ')}) -- ` +
+          `cannot switch it to ${baseRef} to merge ${beadId}'s work. Commit, stash, or discard them first.`
       );
     }
 
+    const rebaseTarget = resolveRebaseTarget(repoRoot, baseRef);
+
     try {
-      git(['-C', entry.worktreePath, 'rebase', baseRef]);
+      git(['-C', entry.worktreePath, 'rebase', rebaseTarget]);
     } catch (e) {
       try {
         git(['-C', entry.worktreePath, 'rebase', '--abort']);
@@ -196,9 +236,9 @@ function main() {
         // best effort -- the failure below is what matters
       }
       fail(
-        `Rebase of ${entry.branch} onto ${baseRef} failed in ${entry.worktreePath} -- the rebase was aborted, ` +
+        `Rebase of ${entry.branch} onto ${rebaseTarget} failed in ${entry.worktreePath} -- the rebase was aborted, ` +
           `leaving the worktree as it was. Resolve the conflict there directly ` +
-          `(git -C ${entry.worktreePath} rebase ${baseRef}), then retry.\n\n${e.stderr || e.message}`
+          `(git -C ${entry.worktreePath} rebase ${rebaseTarget}), then retry.\n\n${e.stderr || e.message}`
       );
     }
 
