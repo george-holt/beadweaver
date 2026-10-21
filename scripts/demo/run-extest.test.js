@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const Mocha = require('mocha');
-const { classifyExtest } = require('./run-extest.js');
+const { classifyExtest, templateCodeVersion, pinCodeVersion } = require('./run-extest.js');
 
 const LAUNCH = { title: '"before all" hook in "{root}"', hook: true, root: true, error: 'WebDriverError: unable to connect to renderer' };
 
@@ -55,6 +55,25 @@ test('classifyExtest: a non-zero exit with no failure reported still fails the r
   const out = classifyExtest('demo:x', { status: 1, results: { passed: 3, failed: 0, skipped: 0, failures: [] } });
   assert.deepStrictEqual(out.failingTests, ['demo:x: extest exited 1 with no failing test reported']);
   assert.ok(!out.setupFailed);
+});
+
+// bw-mbhu: a template built at 1.142 with setup-and-run asking for "latest" 1.143 re-downloaded over the copied tree
+// and extest's cached cli.js path then pointed at the replaced folder, failing every run at extension install.
+test('templateCodeVersion: the VS Code version the template holds, read from its archive name', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-extest-template-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.strictEqual(templateCodeVersion(dir), undefined);
+  fs.writeFileSync(path.join(dir, '1.142.0-stable.zip'), '');
+  fs.mkdirSync(path.join(dir, 'VSCode-win32-x64-archive'));
+  assert.strictEqual(templateCodeVersion(dir), '1.142.0');
+  assert.strictEqual(templateCodeVersion(path.join(dir, 'missing')), undefined);
+});
+
+test('pinCodeVersion: setup-and-run is pinned to the template version unless the caller chose one', () => {
+  assert.deepStrictEqual(pinCodeVersion(['setup-and-run', 'out/x.js', '--storage', 's'], '1.142.0'), ['setup-and-run', 'out/x.js', '--storage', 's', '--code_version', '1.142.0']);
+  assert.deepStrictEqual(pinCodeVersion(['setup-and-run', 'out/x.js', '--code_version', 'max'], '1.142.0'), ['setup-and-run', 'out/x.js', '--code_version', 'max']);
+  assert.deepStrictEqual(pinCodeVersion(['setup-and-run', 'out/x.js'], undefined), ['setup-and-run', 'out/x.js']);
+  assert.deepStrictEqual(pinCodeVersion(['get-vscode', '--storage', 's'], '1.142.0'), ['get-vscode', '--storage', 's']);
 });
 
 /** Runs a real mocha with the reporter (as .mocharc.js configures it) and returns the summary it wrote. */

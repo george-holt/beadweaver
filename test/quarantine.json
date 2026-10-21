@@ -14,8 +14,8 @@
   {
     "test": "demo:verify-graph",
     "tier": "e2e",
-    "bead": "bw-mbhu",
-    "reason": "bw-fgxs decision.md, Options A (also bw-cpbw)."
+    "bead": "bw-cpbw",
+    "reason": "bw-fgxs decision.md, Options A. bw-mbhu fixed the stale checks (18/18 on 2026-10-21); bw-cpbw keeps the remaining offline/launch flakiness."
   },
   {
     "test": "panelLifecycle: the Dispatch panel offers the sidebar's create/close/undefer/new-child/delete and the ranking-mode toggle",

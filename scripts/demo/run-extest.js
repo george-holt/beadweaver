@@ -29,7 +29,30 @@ const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
 // Resolved from node_modules/.bin, so it works whether or not npm put that on PATH (the npm scripts do; a direct node call does not).
 const EXTEST = `"${path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'extest.cmd' : 'extest')}"`;
 
+/** The VS Code version the template holds, from the `<version>-stable.zip` extest leaves beside it; undefined when none. */
+function templateCodeVersion(dir = TEMPLATE) {
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return undefined;
+  }
+  return names.map((n) => /^(\d+\.\d+\.\d+)-stable\.zip$/.exec(n)?.[1]).find(Boolean);
+}
+
+/**
+ * Pins `setup-and-run` to the template's VS Code (bw-mbhu). Unpinned it asks for the latest, so once VS Code ships past
+ * the template's version every run re-downloads over the copied tree, and extest's already-resolved cli.js path points
+ * at the hashed folder the new release replaced: the extension install fails before any test. A caller's own
+ * --code_version wins. To move to a newer VS Code, delete <tmp>/bw-extest-template and the next run rebuilds it.
+ */
+function pinCodeVersion(args, version) {
+  if (args[0] !== 'setup-and-run' || !version || args.includes('--code_version') || args.includes('-c')) return args;
+  return [...args, '--code_version', version];
+}
+
 function spawnExtest(args, env) {
+  args = pinCodeVersion(args, templateCodeVersion());
   // A shell so the npm .cmd shim runs on Windows; every argument here is a path or flag with no shell metacharacters.
   return spawnSync([EXTEST, ...args.map((a) => (/[\s&|<>^%"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))].join(' '), { stdio: 'inherit', shell: true, cwd: ROOT, env });
 }
@@ -182,4 +205,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ensureTemplate, extest, extensionsDirOf, runExtest, classifyExtest, logExtestRun };
+module.exports = { ensureTemplate, extest, extensionsDirOf, runExtest, classifyExtest, logExtestRun, templateCodeVersion, pinCodeVersion };

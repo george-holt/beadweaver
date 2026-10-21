@@ -124,6 +124,28 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
       y,
     );
   };
+  /**
+   * Picks a colour theme through the command palette, from the workbench (not the webview frame). Retried: the quick
+   * input is sometimes not interactable yet right after the command opens it ("element not interactable" on its
+   * clear), and one miss used to fail this test and cascade into every later one still inside the frame.
+   */
+  const setTheme = async (name: string): Promise<void> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await new Workbench().executeCommand('Preferences: Color Theme');
+        const input = await InputBox.create();
+        await sleep(500);
+        await input.setText(name);
+        await input.confirm();
+        await sleep(LONG_SETTLE);
+        return;
+      } catch (err) {
+        if (attempt >= 3) throw err;
+        await driver().actions().sendKeys(Key.ESCAPE).perform();
+        await sleep(SETTLE);
+      }
+    }
+  };
   const laneIds = async (): Promise<string[]> => {
     const lanes = await view.findWebElements(By.css('section.lane'));
     return Promise.all(lanes.map(async (l) => (await l.getAttribute('aria-label')) ?? ''));
@@ -189,8 +211,14 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     view = new WebView();
     await view.switchToFrame(20_000);
     // The page posts "Reading beads..." until the first model arrives (bd shells out), so wait
-    // rather than assume a fixed settle time is enough. Switch the centre column to the graph.
+    // rather than assume a fixed settle time is enough. The panel opens on the Now tab; the centre view toggle
+    // lives under Dispatch, so pick that tab, then switch the centre column to the graph.
     try {
+      const dispatchTab = await driver().wait(
+        until.elementLocated(By.xpath(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dispatch']")),
+        30_000,
+      );
+      await dispatchTab.click();
       const graphToggle = await driver().wait(
         until.elementLocated(By.xpath(".//div[@class='views']//button[normalize-space(text())='Graph']")),
         30_000,
@@ -473,7 +501,8 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const dimCount = async (): Promise<number> => (await view.findWebElements(By.css('.card.dim'))).length;
     const positions = async (): Promise<string[]> =>
       driver().executeScript<string[]>('return [...document.querySelectorAll(".card")].map((c) => c.getAttribute("aria-label") + "@" + c.style.left + "," + c.style.top)');
-    const chip = (group: string) => view.findWebElement(By.css(`.state-bar button.seg.grp-${group}`));
+    // The ledger's chips: every epic row's mini bar (bw-reme.5) carries the same seg buttons further down the page.
+    const chip = (group: string) => view.findWebElement(By.css(`.ledger .state-bar button.seg.grp-${group}`));
     const clearButtons = async () => view.findWebElements(By.css('.ledger .clear-spotlight'));
     const before = await positions();
     assert.strictEqual(await dimCount(), 0, 'nothing is dimmed with no spotlight');
@@ -508,8 +537,8 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await sleep(SETTLE);
     assert.strictEqual(await dimCount(), total - lit, 'the pinned spotlight is back when the hover ends');
 
-    // An epic row combines with the state (AND).
-    await (await view.findWebElement(By.xpath(`.//*[@class='epic-list']//button[contains(@class,'epic ') and contains(., '${EPIC_ID}')]`))).click();
+    // An epic row combines with the state (AND). Rows sit in per-priority groups inside div.epic-list (bw-reme.6).
+    await (await view.findWebElement(By.xpath(`.//div[@class='epic-list']/section[@class='epic-group']//li[contains(@class,'epic-row')]//button[contains(@class,'epic ') and contains(., '${EPIC_ID}')]`))).click();
     await sleep(SETTLE);
     await screenshot('vczt6-02-spotlight-epic-and-ready');
     const both = (await view.findWebElements(By.css('.card:not(.dim)'))).length;
@@ -674,13 +703,6 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
 
   test('theme: the codicons render in Light Modern and Dark Modern', async function () {
     await view.switchBack();
-    const setTheme = async (name: string) => {
-      await new Workbench().executeCommand('Preferences: Color Theme');
-      const input = await InputBox.create();
-      await input.setText(name);
-      await input.confirm();
-      await sleep(LONG_SETTLE);
-    };
     for (const [file, name] of [
       ['10-light-modern', 'Light Modern'],
       ['11-dark-modern', 'Dark Modern'],
@@ -732,13 +754,6 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     };
     const writeAction = (whenIso: string) =>
       fs.writeFileSync(transcriptFile(), `${JSON.stringify({ type: 'assistant', timestamp: whenIso, message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'src/foo.ts' } }] } })}\n`);
-    const setTheme = async (name: string) => {
-      await new Workbench().executeCommand('Preferences: Color Theme');
-      const input = await InputBox.create();
-      await input.setText(name);
-      await input.confirm();
-      await sleep(LONG_SETTLE);
-    };
     const findCard = async (): Promise<WebElement> => {
       for (const c of await view.findWebElements(By.css('.card'))) {
         if ((await c.getAttribute('data-id')) === BEAD_ID) return c;
@@ -848,8 +863,12 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await sleep(500);
     writeAction('Bash', { command: 'npm test · 12/40' }, new Date().toISOString());
     await recording;
+    // Polled: recordFor is a no-op outside demo:working-card, so this would otherwise read the card ~500ms after the
+    // write, before the watcher's 1s poll, its coalesce window and a store refresh have run.
+    const tickerText = async (): Promise<string> => (await (await findCard()).findElement(By.css('.activity-line')).then((e) => e.getText())).trim();
+    await waitFor(async () => (await tickerText()) === 'Running npm test · 12/40', 20_000).catch(() => undefined);
     card = await findCard();
-    assert.strictEqual((await card.findElement(By.css('.activity-line')).then((e) => e.getText())).trim(), 'Running npm test · 12/40', 'the ticker shows the latest action');
+    assert.strictEqual(await tickerText(), 'Running npm test · 12/40', 'the ticker shows the latest action');
     await screenshot('motion-02-ticker-rolled');
 
     // Reduced motion: a static full-width thread with beads, no tip; the needle keeps running (the handoff's
