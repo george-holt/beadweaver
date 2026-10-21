@@ -544,7 +544,12 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   only if every id is a posted candidate, each appears once and there are no more than the free slots.
   `DispatchActions.slingBatch` awaits each `sling` in turn (so the launcher's serialization and re-checks
   apply to each) and returns one result per bead; a refusal or a throw is that bead's result and the batch
-  goes on. The command shows a warning per refusal and a summary. A slot card, held card or table row posts
+  goes on. The command shows a warning per refusal and a summary. Under the table (bw-1wr.10), **When this
+  batch lands** lists `batchLands(view, batch)`: `batchOpens` (`graph.ts`) over each candidate's posted
+  `opens`, i.e. the union of the batch members' OPENS minus the batch, re-derived on every edit (a waiter
+  held only by two members together is in neither OPENS, so it is not listed). **Your queue is the release
+  valve** lists `view.planner.valve`: the held cards ranked by their OPENS count ("frees N", the bead panel's
+  figure), ties in the held cards' order. A slot card, held card, table row or either list's entry posts
   `planSelect`: the host selects the bead and focuses its epic (no change when it has none). No file-overlap
   checks (footprints are shelved).
 - *(not built)*: epic map (.10), sidebar strip (.11); Open diff opens the inbox, the only place the diff flow lives.

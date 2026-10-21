@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { computeFixPreview, computeGraph } from '../../../../dispatch/model/graph';
+import { batchOpens, computeFixPreview, computeGraph } from '../../../../dispatch/model/graph';
 import { bead, blocks } from './fixture';
 
 const none = () => false;
@@ -157,5 +157,24 @@ suite('computeFixPreview', () => {
     const y = bead('bw-y', { dependencies: blocks('bw-x') });
     const preview = computeFixPreview([a, x, y], none, 'bw-a');
     assert.deepStrictEqual(preview, { reach: [], opens: [], advances: [] });
+  });
+});
+
+suite('batchOpens (bw-1wr.10: When this batch lands)', () => {
+  const opens = new Map<string, string[]>([
+    ['bw-a', ['bw-w1', 'bw-w2']],
+    ['bw-b', ['bw-w2', 'bw-w3', 'bw-c']],
+    ['bw-c', ['bw-w4']],
+  ]);
+  const opensOf = (id: string) => opens.get(id) ?? [];
+
+  test('is the union of each member OPENS, minus the batch, sorted and without repeats', () => {
+    assert.deepStrictEqual(batchOpens(opensOf, ['bw-a', 'bw-b', 'bw-c']), ['bw-w1', 'bw-w2', 'bw-w3', 'bw-w4']);
+    assert.deepStrictEqual(batchOpens(opensOf, ['bw-b']), ['bw-c', 'bw-w2', 'bw-w3']);
+  });
+
+  test('an empty batch, or one whose members open nothing, opens nothing', () => {
+    assert.deepStrictEqual(batchOpens(opensOf, []), []);
+    assert.deepStrictEqual(batchOpens(opensOf, ['bw-zz']), []);
   });
 });

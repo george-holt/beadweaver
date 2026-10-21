@@ -4,6 +4,7 @@ import {
   ActionKind,
   WEEK_DURATION_MS,
   WINDOW_DURATION_MS,
+  batchLands,
   buildDispatchView,
   editBatch,
   filterEpicCards,
@@ -503,7 +504,7 @@ suite('buildDispatchView: slot planner', () => {
     assert.deepStrictEqual(full.planner.batch, []);
     assert.strictEqual(full.planner.candidates.length, 5);
     const none = buildDispatchView(deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS), undefined);
-    assert.deepStrictEqual(none.planner, { candidates: [], batch: [] });
+    assert.deepStrictEqual(none.planner, { candidates: [], batch: [], valve: [] });
   });
 });
 
@@ -530,6 +531,63 @@ suite('editBatch: the planner batch the user adds to and removes from', () => {
   test('a bead that is no longer a candidate drops out of an edited batch', () => {
     const q = queue();
     assert.deepStrictEqual(editBatch(view(), [q[0], 'bw-slung'], {}), [q[0]]);
+  });
+});
+
+suite('planner: When this batch lands and Your queue is the release valve (bw-1wr.10)', () => {
+  const held = (id: string, label: string) => bead(id, { status: 'in_progress', labels: [label] });
+  const issues = () => [
+    bead('bw-r1'),
+    bead('bw-r2'),
+    bead('bw-r3', { priority: 3 }),
+    bead('bw-w1', { dependencies: blocks('bw-r1') }),
+    bead('bw-w2', { dependencies: blocks('bw-r2') }),
+    bead('bw-w3', { dependencies: blocks('bw-r3') }),
+    bead('bw-w12', { dependencies: blocks('bw-r1', 'bw-r2') }), // in neither member's OPENS on its own
+    held('bw-hm', 'dispatch-needs-merge'),
+    held('bw-h0', 'dispatch-needs-merge'),
+    held('bw-hi', 'dispatch-needs-input'),
+    held('bw-hf', 'dispatch-failed'),
+    bead('bw-m1', { dependencies: blocks('bw-hm') }),
+    bead('bw-m2', { dependencies: blocks('bw-hm') }),
+    bead('bw-i1', { dependencies: blocks('bw-hi') }),
+    bead('bw-f1', { dependencies: blocks('bw-hf') }),
+  ];
+  const view = () => buildDispatchView(deriveDispatch({ issues: issues(), liveSessions: new Set(), now: NOW }, { ...PREFS, cap: 3 }), undefined);
+
+  test('each candidate carries its OPENS; the batch-lands set is their union over the batch, minus the batch', () => {
+    const v = view();
+    assert.deepStrictEqual(v.planner.batch, ['bw-r1', 'bw-r2', 'bw-r3']);
+    assert.deepStrictEqual(Object.fromEntries(v.planner.candidates.map((c) => [c.id, c.opens])), { 'bw-r1': ['bw-w1'], 'bw-r2': ['bw-w2'], 'bw-r3': ['bw-w3'] });
+    assert.deepStrictEqual(batchLands(v, v.planner.batch), [
+      { id: 'bw-w1', title: 'T bw-w1', state: 'waiting' },
+      { id: 'bw-w2', title: 'T bw-w2', state: 'waiting' },
+      { id: 'bw-w3', title: 'T bw-w3', state: 'waiting' },
+    ]);
+  });
+
+  test('the batch-lands set follows the batch as the user edits it', () => {
+    const v = view();
+    const edited = editBatch(v, undefined, { remove: 'bw-r2' });
+    assert.deepStrictEqual(batchLands(v, edited).map((r) => r.id), ['bw-w1', 'bw-w3']);
+    assert.deepStrictEqual(batchLands(v, editBatch(v, edited, { remove: 'bw-r1' })).map((r) => r.id), ['bw-w3']);
+    assert.deepStrictEqual(batchLands(v, []), []);
+  });
+
+  test('the valve lists the held beads ranked by how many beads finishing each frees; ties keep the held order', () => {
+    const v = view();
+    assert.deepStrictEqual(v.held.map((h) => h.id), ['bw-hi', 'bw-hf', 'bw-h0', 'bw-hm']);
+    assert.deepStrictEqual(
+      v.planner.valve.map((e) => [e.id, e.frees]),
+      [
+        ['bw-hm', 2],
+        ['bw-hi', 1],
+        ['bw-hf', 1],
+        ['bw-h0', 0],
+      ],
+    );
+    const top = v.planner.valve[0];
+    assert.deepStrictEqual([top.title, top.state], ['T bw-hm', 'awaiting-merge']);
   });
 });
 

@@ -1370,7 +1370,7 @@ line, cross-epic "needs" / "unblocks" and an All / In flight / Has eligible filt
 and shows it in the bead graph
 ([decision](../decisions/archive/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10)).
 The slot planner (bw-bhmc.9) is built, in its own editor-tab view since bw-ywxu (**Beadweaver: Open Slot Planner**, `beadweaver.openPlanner`; the Dispatch ledger's Sling… opens it): slot, batch and held cards, the top-18 candidate table with
-Add/Remove, and Sling N through `DispatchActions.slingBatch` with per-bead reporting
+Add/Remove, When this batch lands and Your queue is the release valve under it (bw-1wr.10), and Sling N through `DispatchActions.slingBatch` with per-bead reporting
 ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
 [decision](../decisions/archive/product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)).
 **Built (bw-fuzw): Sling Epic…** (`beadweaver.slingEpic`, an inline action on an epic in the Epics view and in the

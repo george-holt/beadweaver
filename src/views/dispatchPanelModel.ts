@@ -8,6 +8,7 @@
 
 import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, STATE_PRESENTATION, STATES } from '../dispatch/model/dispatch';
 import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
+import { batchOpens } from '../dispatch/model/graph';
 import { poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, verbOffered } from './beadContext';
 import { DependencyView, buildDependencyView } from './dependencyViewModel';
@@ -281,6 +282,17 @@ export interface Candidate {
   rank: number;
   effectivePriority: number;
   epicId?: string;
+  /** OPENS: the waiters that become eligible once this bead closes; `batchLands` unions them over the batch. */
+  opens: string[];
+}
+
+/** One row of "Your queue is the release valve" (bw-1wr.10): a held bead and how many beads finishing it frees. */
+export interface ValveEntry {
+  id: string;
+  title: string;
+  state: DispatchState;
+  /** Its OPENS count, the same figure as the bead panel's "frees N". */
+  frees: number;
 }
 
 /** The slot planner (§9): the top of the queue, and the batch the free slots suggest. Slot and held cards come from `slots` and `held`. */
@@ -289,6 +301,8 @@ export interface PlannerView {
   candidates: Candidate[];
   /** The top of the queue, one per free slot: the page starts from it and the user adds or removes. */
   batch: string[];
+  /** The held cards (`DispatchView.held`), most beads freed first; ties keep the held order. */
+  valve: ValveEntry[];
 }
 
 export const CANDIDATE_LIMIT = 18;
@@ -688,9 +702,11 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     planner: {
       candidates: model.queue.slice(0, Math.max(CANDIDATE_LIMIT, model.batch.length)).map((id, n): Candidate => {
         const i = items.get(id)!;
-        return { id, title: i.title, rank: n + 1, effectivePriority: i.effectivePriority, epicId: i.epicId };
+        return { id, title: i.title, rank: n + 1, effectivePriority: i.effectivePriority, epicId: i.epicId, opens: i.opens };
       }),
       batch: model.batch,
+      // Array.prototype.sort is stable, so equal counts keep the held cards' own order.
+      valve: held.map((h): ValveEntry => ({ id: h.id, title: h.title, state: h.state, frees: items.get(h.id)!.opens.length })).sort((a, b) => b.frees - a.frees),
     },
     nowView,
     ids: model.items.map((i) => i.id),
@@ -993,4 +1009,18 @@ export function editBatch(view: DispatchView, edited: readonly string[] | undefi
     chosen.delete(change.remove);
   }
   return view.planner.candidates.map((c) => c.id).filter((id) => chosen.has(id)).slice(0, view.slots.free);
+}
+
+/**
+ * "When this batch lands" (bw-1wr.10): the beads `batch` would open, `batchOpens` over the candidates'
+ * posted OPENS, each with its title and state from `view.beads`. Pure, so the page re-derives it on every
+ * edit of the batch.
+ */
+export function batchLands(view: DispatchView, batch: readonly string[]): PeekRef[] {
+  const opens = new Map(view.planner.candidates.map((c) => [c.id, c.opens]));
+  const rows = new Map(view.beads.map((b) => [b.id, b]));
+  return batchOpens((id) => opens.get(id) ?? [], batch).map((id) => {
+    const b = rows.get(id);
+    return b ? { id, title: b.title, state: b.state } : { id, title: '' };
+  });
 }

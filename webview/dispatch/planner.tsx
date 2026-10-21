@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks';
 import type { DispatchView } from '../../src/views/dispatchPanelModel';
 import { contextProps } from '../../src/views/beadContext';
-import { STATE_LABEL, STATE_MEANING, editBatch } from '../../src/views/dispatchPanelModel';
+import { STATE_LABEL, STATE_MEANING, batchLands, editBatch } from '../../src/views/dispatchPanelModel';
 import './planner.css';
 
 /**
  * The slot planner (docs/design/dispatch-views.md §9): slot cards (in session, the batch, free), held
- * cards, the top-18 candidate table and Sling N. Clicking any card or row selects its bead and focuses its
- * epic. The page holds only the user's edit of the batch; everything else is the posted view.
+ * cards, the top-18 candidate table and Sling N; under it, what the batch opens when it lands and the held
+ * beads ranked by how many beads finishing each frees (bw-1wr.10). Clicking any card, row or entry selects its
+ * bead and focuses its epic. The page holds only the user's edit of the batch; everything else is the posted view.
  */
 export function Planner({
   view,
@@ -27,6 +28,7 @@ export function Planner({
   const [edited, setEdited] = useState<string[] | undefined>();
   const { planner, slots } = view;
   const batch = editBatch(view, edited, {});
+  const lands = batchLands(view, batch);
   const inBatch = new Set(batch);
   const full = batch.length >= slots.free;
   const epicOf = new Map(view.epics.map((e) => [e.id, e]));
@@ -146,6 +148,44 @@ export function Planner({
             Reset to suggestion
           </button>
         )}
+      </div>
+      <div class="planner-after">
+        <section class="planner-lands" aria-label="When this batch lands">
+          <h3>
+            When this batch lands <span class="count">opens {lands.length}</span>
+          </h3>
+          {lands.length === 0 ? (
+            <p class="note">{batch.length === 0 ? 'No batch picked.' : 'Opens nothing on its own.'}</p>
+          ) : (
+            <ul>
+              {lands.map((r) => (
+                <li key={r.id} aria-selected={r.id === selectedId}>
+                  <button class="link" {...contextProps(r.id, r.state ?? 'waiting')} onClick={() => onPick(r.id)}>
+                    {r.id}
+                  </button>{' '}
+                  {r.title}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section class="planner-valve" aria-label="Your queue is the release valve">
+          <h3>Your queue is the release valve</h3>
+          {planner.valve.length === 0 ? (
+            <p class="note">Nothing held.</p>
+          ) : (
+            <ol>
+              {planner.valve.map((e) => (
+                <li key={e.id} aria-selected={e.id === selectedId}>
+                  <button class="link" {...contextProps(e.id, e.state)} onClick={() => onPick(e.id)}>
+                    {e.id}
+                  </button>{' '}
+                  {e.title} <span class="meta">{STATE_LABEL[e.state]}</span> <span class="frees">frees {e.frees}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
       </div>
     </section>
   );

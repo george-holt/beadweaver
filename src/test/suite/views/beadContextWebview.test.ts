@@ -25,8 +25,8 @@ suite('the Dispatch page: every place a bead is drawn carries its context menu a
     assert.strictEqual(uses(source('graph.tsx')), 3);
   });
 
-  test('planner.tsx: in-session card, batch card, held card, candidate row', () => {
-    assert.strictEqual(uses(source('planner.tsx')), 4);
+  test('planner.tsx: in-session card, batch card, held card, candidate row, batch-lands entry, valve entry', () => {
+    assert.strictEqual(uses(source('planner.tsx')), 6);
   });
 
   test('the page posts no message for the menu: the bead elements neither post nor listen for contextmenu', () => {

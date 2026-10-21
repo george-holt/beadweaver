@@ -248,3 +248,21 @@ export function computeFixPreview(issues: readonly Issue[], isHeld: (id: string)
   }
   return { reach, opens, advances };
 }
+
+/**
+ * What landing a whole batch would open (the planner's "When this batch lands", bw-1wr.10): the union of
+ * each member's OPENS, minus the batch itself, sorted by id. A waiter held only by two members together is
+ * in neither member's OPENS, so it is not counted here either.
+ */
+export function batchOpens(opensOf: (id: string) => readonly string[], batch: readonly string[]): string[] {
+  const members = new Set(batch);
+  const out = new Set<string>();
+  for (const id of batch) {
+    for (const o of opensOf(id)) {
+      if (!members.has(o)) {
+        out.add(o);
+      }
+    }
+  }
+  return [...out].sort();
+}
