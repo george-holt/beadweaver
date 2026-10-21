@@ -68,6 +68,7 @@ import { DispatchPanel } from './views/dispatchPanel';
 import { webviewErrors } from './views/webviewErrors';
 import { PlannerPanel } from './views/plannerPanel';
 import { PlanningPanel } from './views/planningPanel';
+import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPanelState } from './views/panelState';
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
@@ -1167,6 +1168,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     get: () => context.workspaceState.get<number>(NOW_LAST_LOOK_KEY),
     set: (ms: number) => void context.workspaceState.update(NOW_LAST_LOOK_KEY, ms),
   };
+  // The Dispatch and Planning panels' selection, focus, tab and filters across a reload (bw-1wr.12): per-workspace, untracked.
+  const memento = <T>(key: string) => ({ get: () => context.workspaceState.get(key), set: (state: T) => void context.workspaceState.update(key, state) });
+  const dispatchViewState = memento<DispatchPanelState>(DISPATCH_STATE_KEY);
   const openDispatch = () =>
     DispatchPanel.show({
       store,
@@ -1178,6 +1182,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       slingProgress,
       lastLookAt: nowLastLookAt,
       output,
+      viewState: dispatchViewState,
     });
   const openPlanner = () =>
     PlannerPanel.show({
@@ -1192,6 +1197,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       store,
       extensionUri: context.extensionUri,
       execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+      viewState: memento<PlanningPanelState>(PLANNING_STATE_KEY),
     });
   const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, execute: (command, ...args) => vscode.commands.executeCommand(command, ...args), slingProgress });
   void store.refresh();
@@ -1371,6 +1377,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           resetEpicOrder: () => actions.resetEpicOrder(),
           lastLookAt: nowLastLookAt,
           output,
+          viewState: dispatchViewState,
         },
         { graph: true },
       ),

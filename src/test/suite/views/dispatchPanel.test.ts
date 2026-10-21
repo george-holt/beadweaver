@@ -386,3 +386,74 @@ suite('DispatchPanel: Peek and Spotlight from the context menu, S on a card (bw-
     assert.deepStrictEqual(executed, []);
   });
 });
+
+suite('DispatchPanel: selection, focus, tab and filter across a reload (bw-1wr.12)', () => {
+  teardown(settle);
+
+  /** workspaceState as a reload sees it: outlives the panel and the store. */
+  function memento(initial?: unknown) {
+    let saved = initial;
+    return { get: () => saved, set: (s: unknown) => void (saved = s) };
+  }
+
+  /** A reload: a fresh store and panel over the same memento, recording what reaches the page. */
+  async function reopened(viewState: ReturnType<typeof memento>) {
+    const h = harness();
+    h.deps.viewState = viewState;
+    await h.store.refresh();
+    const panel = DispatchPanel.show(h.deps);
+    const sent: unknown[] = [];
+    const post = panel.panel.webview.postMessage.bind(panel.panel.webview);
+    panel.panel.webview.postMessage = (m: unknown) => (sent.push(m), post(m));
+    await panel.handleMessage({ type: 'ready' });
+    return { ...h, panel, sent };
+  }
+
+  test('what was chosen before the reload comes back: the store gets the selection and focus, the page its tab and filter first', async () => {
+    const viewState = memento();
+    const h = harness();
+    h.deps.viewState = viewState;
+    const { panel } = await opened(h);
+    await panel.handleMessage({ type: 'select', id: 'bw-r1' });
+    await panel.handleMessage({ type: 'focusEpic', id: 'bw-e1' });
+    await panel.handleMessage({ type: 'viewState', tab: 'map', epicFilter: 'in-flight' });
+    await settle();
+
+    const after = await reopened(viewState);
+    assert.strictEqual(after.store.selectedBeadId, 'bw-r1');
+    assert.strictEqual(after.store.focusEpicId, 'bw-e1');
+    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'map', epicFilter: 'in-flight' });
+    assert.ok(after.panel.posted?.type === 'model');
+    assert.strictEqual(after.panel.posted.view.selected?.id, 'bw-r1');
+    assert.strictEqual(after.panel.posted.view.focusEpicId, 'bw-e1');
+  });
+
+  test('a bead or epic gone since is dropped silently, and the saved copy forgets it', async () => {
+    const viewState = memento({ selectedBeadId: 'bw-gone', focusEpicId: 'bw-gone-epic', tab: 'dispatch', epicFilter: 'has-eligible' });
+    const after = await reopened(viewState);
+    assert.strictEqual(after.store.selectedBeadId, undefined);
+    assert.strictEqual(after.store.focusEpicId, undefined);
+    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'dispatch', epicFilter: 'has-eligible' });
+    assert.strictEqual(after.panel.posted?.type, 'model');
+    assert.deepStrictEqual(viewState.get(), { tab: 'dispatch', epicFilter: 'has-eligible' });
+  });
+
+  test('a selection the trees already made this session is not overridden by the saved one', async () => {
+    const viewState = memento({ selectedBeadId: 'bw-r1', tab: 'now', epicFilter: 'all' });
+    const h = harness();
+    h.deps.viewState = viewState;
+    await h.store.refresh();
+    h.store.select('bw-r2');
+    await opened(h);
+    assert.strictEqual(h.store.selectedBeadId, 'bw-r2');
+  });
+
+  test("a page's tab or filter it does not offer is ignored, part by part", async () => {
+    const viewState = memento();
+    const h = harness();
+    h.deps.viewState = viewState;
+    const { panel } = await opened(h);
+    await panel.handleMessage({ type: 'viewState', tab: 'board', epicFilter: 'in-flight' });
+    assert.deepStrictEqual(viewState.get(), { tab: 'now', epicFilter: 'in-flight' });
+  });
+});

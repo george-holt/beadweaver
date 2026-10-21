@@ -4,8 +4,7 @@ import type { Group } from '../../src/dispatch/model/dispatch';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { CENTRE_VIEWS, Centre, opensFocusOnEnter, restoreCentre } from '../../src/views/centreView';
-import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';
-import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicColumnWidth } from '../../src/views/epicColumn';
+import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicColumnWidth } from '../../src/views/epicColumn';
 import { BeadList, EpicMap, EpicPicker, HeaderLockup, LedgerRow } from './components';
 import { DepGraph } from './depGraph';
 import { BeadGraph, type PeekRequest } from './graph';
@@ -84,8 +83,17 @@ function App() {
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), minimapMode: next }));
   };
   const [filter, setFilter] = useState<EpicFilter>('all');
+  // The host keeps the tab and the epic-map filter across a reload (bw-1wr.12): told of each change, it hands
+  // them back as `restoreView`. The first run is the initial default, not a choice, so it is not reported.
+  const reported = useRef(false);
+  useEffect(() => {
+    if (reported.current) {
+      vscode.postMessage({ type: 'viewState', tab, epicFilter: filter });
+    }
+    reported.current = true;
+  }, [tab, filter]);
   // The epic column's splitter width (bw-reme.2): default 400px, clamped so the epic rows stay usable and the
-  // centre keeps its minimum. Saved beside the centre choice; a window-reload restore is bw-1wr.12's job.
+  // centre keeps its minimum. Saved beside the centre choice, in the page's own state (which lasts as long as the panel).
   const colsRef = useRef<HTMLDivElement>(null);
   const [epicColWidth, setEpicColWidth] = useState<number>(() =>
     restoreEpicColumnWidth((vscode.getState() as { epicColWidth?: number } | undefined)?.epicColWidth, window.innerWidth),
@@ -128,6 +136,11 @@ function App() {
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => {
       const m = e.data;
+      if (m.type === 'restoreView') {
+        setTab(m.tab);
+        setFilter(m.epicFilter);
+        return;
+      }
       // One-shot nudges, not part of the model: the Planning panel's "open Dispatch on the graph", and the
       // context menu's Peek and Spotlight (bw-vczt.7), and Show Bead… (bw-twjg), which all act on the graph.
       if (m.type === 'showCentre') {

@@ -10,6 +10,7 @@ import { flattenCauses } from './rootCause';
 import { panelCommandFor } from './actionCatalogue';
 import type { Centre } from './centreView';
 import { formatWebviewError, parseWebviewError, webviewErrors } from './webviewErrors';
+import { DEFAULT_DISPATCH_STATE, DispatchPanelState, isDispatchTab, isEpicFilter, restoreDispatchState } from './panelState';
 
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
 
@@ -38,6 +39,8 @@ export interface DispatchPanelDeps {
   output?: { error(line: string): void; show(): void };
   /** The once-per-panel-session warning that points to Output; `vscode.window.showWarningMessage` unless a test replaces it. */
   warn?: (message: string, ...items: string[]) => Thenable<string | undefined>;
+  /** Where the selection, epic focus, tab and epic-map filter are kept across a reload (bw-1wr.12): the extension passes workspaceState. */
+  viewState?: { get(): unknown; set(state: DispatchPanelState): void };
 }
 
 /** The Dispatch cockpit in an editor tab. One per window; showing again focuses it. */
@@ -59,6 +62,10 @@ export class DispatchPanel {
   /** How many `webviewError`s this panel's page reported (bw-eekz). */
   webviewErrorCount = 0;
   private readonly root: vscode.Uri;
+  /** The page's tab and epic-map filter: the page owns them, the host keeps them so a reload can hand them back (bw-1wr.12). */
+  private pageView: Pick<DispatchPanelState, 'tab' | 'epicFilter'> = { ...DEFAULT_DISPATCH_STATE };
+  /** Whether the saved state has been read back: once, against the first model there is. Nothing is saved before. */
+  private restored = false;
 
   /** `graph`: switch the page to the bead graph once it is ready (the Planning panel's "open Dispatch on the graph"). */
   static show(deps: DispatchPanelDeps, opts?: { graph?: boolean }): DispatchPanel {
@@ -149,6 +156,9 @@ export class DispatchPanel {
     if (!this.ready) {
       return;
     }
+    if (this.deps.store.model && !this.restored) {
+      this.restore(this.deps.store.model);
+    }
     const { model, error, selectedBeadId, focusEpicId } = this.deps.store;
     if (!model) {
       this.send({ type: 'message', text: error ? messageFor(error) : 'Reading beads…' });
@@ -162,6 +172,41 @@ export class DispatchPanel {
     }
     const graphScope = hop ? { id: hop.id, ids: neighbourhoodIds(hop) } : undefined;
     this.send({ type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId, Date.now(), buildNowView(model, this.lastLookAt, selectedBeadId), graphScope) });
+    this.save();
+  }
+
+  /**
+   * Read the saved state back (bw-1wr.12): the page's tab and filter go to the page before its first model;
+   * a bead or epic that is gone is dropped, and one the trees have already chosen this session is kept.
+   */
+  private restore(model: NonNullable<DispatchStore['model']>): void {
+    this.restored = true;
+    if (!this.deps.viewState) {
+      return;
+    }
+    const known = buildDispatchView(model, undefined, undefined);
+    const saved = restoreDispatchState(this.deps.viewState.get(), { beadIds: known.ids, epicIds: known.epics.map((e) => e.id) });
+    this.pageView = { tab: saved.tab, epicFilter: saved.epicFilter };
+    void this.panel.webview.postMessage({ type: 'restoreView', ...this.pageView } satisfies HostMessage);
+    // Each fires the store, which re-posts: `restored` is already set, so that post sends the model.
+    if (this.deps.store.focusEpicId === undefined && saved.focusEpicId !== undefined) {
+      this.deps.store.focusEpic(saved.focusEpicId);
+    }
+    if (this.deps.store.selectedBeadId === undefined && saved.selectedBeadId !== undefined) {
+      this.deps.store.select(saved.selectedBeadId);
+    }
+  }
+
+  private save(): void {
+    if (!this.restored) {
+      return;
+    }
+    const { selectedBeadId, focusEpicId } = this.deps.store;
+    this.deps.viewState?.set({
+      ...(selectedBeadId !== undefined && { selectedBeadId }),
+      ...(focusEpicId !== undefined && { focusEpicId }),
+      ...this.pageView,
+    });
   }
 
   /** What the page was last sent, including a one-shot nudge like `showGraph`. */
@@ -192,6 +237,13 @@ export class DispatchPanel {
       // The error fallback's Reload view: a fresh page, which says ready and is sent the model again.
       this.ready = false;
       this.panel.webview.html = this.html(this.root);
+      return;
+    }
+    if (m.type === 'viewState') {
+      // The page's tab or epic-map filter changed (bw-1wr.12): kept, part by part, only if it is one the page offers.
+      const { tab, epicFilter } = m as { tab?: unknown; epicFilter?: unknown };
+      this.pageView = { tab: isDispatchTab(tab) ? tab : this.pageView.tab, epicFilter: isEpicFilter(epicFilter) ? epicFilter : this.pageView.epicFilter };
+      this.save();
       return;
     }
     const view = this.posted?.type === 'model' ? this.posted.view : undefined;

@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { DispatchStore } from '../dispatch/store';
 import { esc } from './html';
 import { HostMessage, SortKey, buildGoalBackView, buildPlanningView } from './planningPanelModel';
+import { PlanningPanelState, PlanningTab, isPlanningTab, restorePlanningState } from './panelState';
 
 export const PLANNING_VIEW_TYPE = 'beadweaver.planning';
 
@@ -14,6 +15,8 @@ export interface PlanningPanelDeps {
   extensionUri: vscode.Uri;
   /** Runs a `beadweaver.*` command. */
   execute(command: string, ...args: unknown[]): Thenable<unknown>;
+  /** Where the tab and filters are kept across a reload (bw-1wr.12): the extension passes workspaceState. */
+  viewState?: { get(): unknown; set(state: PlanningPanelState): void };
 }
 
 /** The Planning panel in an editor tab. One per window; showing again focuses it. */
@@ -26,6 +29,10 @@ export class PlanningPanel {
   private includeClosed = false;
   private sort: SortKey = 'priority';
   private goalBackTarget: string | undefined;
+  /** The page's tab: the page owns it, the host keeps it so a reload can hand it back. */
+  private tab: PlanningTab = 'progress';
+  /** Whether the saved state has been read back: once, against the first model there is. Nothing is saved before. */
+  private restored = false;
   private readonly subscription: { dispose(): void };
 
   static show(deps: PlanningPanelDeps): PlanningPanel {
@@ -70,12 +77,41 @@ export class PlanningPanel {
       return;
     }
     const { planning, model, error } = this.deps.store;
+    if (planning && model && !this.restored) {
+      this.restore(model.items.map((i) => i.id));
+    }
     const slots = model ? Math.max(1, model.ledger.cap) : 1;
     const goalBack = buildGoalBackView(model?.items ?? [], this.goalBackTarget, slots);
     this.posted = planning
       ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack) }
       : { type: 'message', text: error ? String(error) : 'Reading beads…' };
     void this.panel.webview.postMessage(this.posted);
+    this.save();
+  }
+
+  /** Read the saved state back (bw-1wr.12), dropping a target that is gone, and hand the page its tab before its first model. */
+  private restore(itemIds: readonly string[]): void {
+    this.restored = true;
+    if (!this.deps.viewState) {
+      return;
+    }
+    const saved = restorePlanningState(this.deps.viewState.get(), { itemIds });
+    this.tab = saved.tab;
+    this.includeClosed = saved.includeClosed;
+    this.sort = saved.sort;
+    this.goalBackTarget = saved.goalBackTarget;
+    void this.panel.webview.postMessage({ type: 'restoreView', tab: this.tab } satisfies HostMessage);
+  }
+
+  private save(): void {
+    if (this.restored) {
+      this.deps.viewState?.set({
+        tab: this.tab,
+        includeClosed: this.includeClosed,
+        sort: this.sort,
+        ...(this.goalBackTarget !== undefined && { goalBackTarget: this.goalBackTarget }),
+      });
+    }
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */
@@ -101,6 +137,14 @@ export class PlanningPanel {
       if (typeof sort === 'string' && SORT_KEYS.includes(sort as SortKey)) {
         this.sort = sort as SortKey;
         this.post();
+      }
+      return;
+    }
+    if (m.type === 'setTab') {
+      const tab = (m as { tab?: unknown }).tab;
+      if (isPlanningTab(tab)) {
+        this.tab = tab;
+        this.save();
       }
       return;
     }

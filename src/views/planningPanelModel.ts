@@ -7,6 +7,7 @@
 import { DispatchItem } from '../dispatch/model/dispatch';
 import { computeGoalBack, GoalBackNode } from '../dispatch/model/goalback';
 import { EpicProgress, PlanningModel } from './planningModel';
+import type { PlanningTab } from './panelState';
 
 export type SortKey = 'priority' | 'percentDone' | 'lastActivity';
 
@@ -43,7 +44,8 @@ export interface PlanningView {
   goalBack: GoalBackView;
 }
 
-export type HostMessage = { type: 'model'; view: PlanningView } | { type: 'message'; text: string };
+/** `restoreView` (bw-1wr.12) is a one-shot nudge before the first model: the tab the page had before a reload. */
+export type HostMessage = { type: 'model'; view: PlanningView } | { type: 'message'; text: string } | { type: 'restoreView'; tab: PlanningTab };
 
 const byId = (a: EpicProgressRow, b: EpicProgressRow): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 

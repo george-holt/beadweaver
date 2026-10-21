@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { HostMessage } from '../../src/views/planningPanelModel';
 import { GoalBack } from './goalback';
 import { Progress } from './progress';
+import type { PlanningTab } from '../../src/views/panelState';
 import { installZoom } from '../../src/views/zoom';
 import './planning.css';
 
@@ -11,14 +12,19 @@ declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getS
 const vscode = acquireVsCodeApi();
 installZoom(vscode, window, document);
 
-type Tab = 'progress' | 'goalback';
+type RenderMessage = Exclude<HostMessage, { type: 'restoreView' }>;
 
 function App() {
-  const [message, setMessage] = useState<HostMessage | undefined>();
-  const [tab, setTab] = useState<Tab>('progress');
+  const [message, setMessage] = useState<RenderMessage | undefined>();
+  const [tab, setTab] = useState<PlanningTab>('progress');
+  // The host keeps the tab across a reload (bw-1wr.12): told of each choice, it hands the tab back as `restoreView`.
+  const chooseTab = (next: PlanningTab) => {
+    setTab(next);
+    vscode.postMessage({ type: 'setTab', tab: next });
+  };
 
   useEffect(() => {
-    const onMessage = (e: MessageEvent<HostMessage>) => setMessage(e.data);
+    const onMessage = (e: MessageEvent<HostMessage>) => (e.data.type === 'restoreView' ? setTab(e.data.tab) : setMessage(e.data));
     window.addEventListener('message', onMessage);
     vscode.postMessage({ type: 'ready' });
     return () => window.removeEventListener('message', onMessage);
@@ -34,10 +40,10 @@ function App() {
   return (
     <div class="planning">
       <div class="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'progress'} onClick={() => setTab('progress')}>
+        <button role="tab" aria-selected={tab === 'progress'} onClick={() => chooseTab('progress')}>
           Progress
         </button>
-        <button role="tab" aria-selected={tab === 'goalback'} onClick={() => setTab('goalback')}>
+        <button role="tab" aria-selected={tab === 'goalback'} onClick={() => chooseTab('goalback')}>
           Goal-back
         </button>
       </div>

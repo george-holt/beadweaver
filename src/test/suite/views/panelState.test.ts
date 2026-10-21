@@ -1,0 +1,48 @@
+import * as assert from 'assert';
+import { DEFAULT_DISPATCH_STATE, DEFAULT_PLANNING_STATE, restoreDispatchState, restorePlanningState } from '../../../views/panelState';
+
+suite('panel state restore across a reload (bw-1wr.12)', () => {
+  const known = { beadIds: ['bw-a', 'bw-b', 'bw-e'], epicIds: ['bw-e'] };
+
+  test('a saved Dispatch state whose bead and epic still exist comes back whole', () => {
+    const saved = { selectedBeadId: 'bw-a', focusEpicId: 'bw-e', tab: 'map', epicFilter: 'in-flight' };
+    assert.deepStrictEqual(restoreDispatchState(saved, known), saved);
+  });
+
+  test('a selected bead or focused epic that no longer exists is dropped silently; the rest survives', () => {
+    const restored = restoreDispatchState({ selectedBeadId: 'bw-gone', focusEpicId: 'bw-gone-epic', tab: 'dispatch', epicFilter: 'has-eligible' }, known);
+    assert.deepStrictEqual(restored, { tab: 'dispatch', epicFilter: 'has-eligible' });
+  });
+
+  test('a focused id that is a bead but not an epic is dropped', () => {
+    assert.strictEqual(restoreDispatchState({ focusEpicId: 'bw-a' }, known).focusEpicId, undefined);
+  });
+
+  test('nothing saved, or anything malformed, falls back to the defaults part by part', () => {
+    for (const raw of [undefined, null, 'x', 42, []]) {
+      assert.deepStrictEqual(restoreDispatchState(raw, known), DEFAULT_DISPATCH_STATE);
+    }
+    assert.deepStrictEqual(restoreDispatchState({ selectedBeadId: 7, focusEpicId: {}, tab: 'nope', epicFilter: 'nope' }, known), DEFAULT_DISPATCH_STATE);
+    assert.deepStrictEqual(restoreDispatchState({ tab: 'map', epicFilter: 'bogus' }, known), { tab: 'map', epicFilter: 'all' });
+  });
+
+  test('a saved Planning state with a still-open goal-back target comes back whole', () => {
+    const saved = { tab: 'goalback', includeClosed: true, sort: 'lastActivity', goalBackTarget: 'bw-b' };
+    assert.deepStrictEqual(restorePlanningState(saved, { itemIds: ['bw-a', 'bw-b'] }), saved);
+  });
+
+  test('a goal-back target that no longer exists is dropped silently; tab and filters survive', () => {
+    assert.deepStrictEqual(restorePlanningState({ tab: 'goalback', includeClosed: true, sort: 'percentDone', goalBackTarget: 'bw-gone' }, { itemIds: ['bw-a'] }), {
+      tab: 'goalback',
+      includeClosed: true,
+      sort: 'percentDone',
+    });
+  });
+
+  test('malformed Planning state falls back to the defaults part by part', () => {
+    for (const raw of [undefined, null, 'x', []]) {
+      assert.deepStrictEqual(restorePlanningState(raw, { itemIds: [] }), DEFAULT_PLANNING_STATE);
+    }
+    assert.deepStrictEqual(restorePlanningState({ tab: 'board', includeClosed: 'yes', sort: 'size', goalBackTarget: 3 }, { itemIds: [] }), DEFAULT_PLANNING_STATE);
+  });
+});

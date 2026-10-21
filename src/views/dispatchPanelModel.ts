@@ -21,6 +21,7 @@ import { MinimapView, buildMinimapView } from './minimapModel';
 // passes it in) ever actually loads that module.
 import type { NowView } from './nowModel';
 import type { Centre } from './centreView';
+import type { DispatchTab } from './panelState';
 import { TraceView, buildTraceView } from './rootCause';
 
 /**
@@ -406,6 +407,8 @@ export type HostMessage =
   | { type: 'peek'; id: string }
   | ({ type: 'spotlight' } & SpotlightRequest)
   | { type: 'reveal'; id: string }
+  // bw-1wr.12: the tab and epic-map filter the page had before a reload, sent once before the first model.
+  | { type: 'restoreView'; tab: DispatchTab; epicFilter: EpicFilter }
   | SlingProgressMessage
   | SlingDoneMessage;
 

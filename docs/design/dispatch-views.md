@@ -1872,9 +1872,21 @@ changed re-render.
 ## 14. Deferred to layer 2
 
 Tile layout algorithm and edge routing; view-model shape per widget; keyboard navigation and
-accessibility of the graph; notification policy; persistence of webview state across reloads; Gas
-City session source; metric sampling store; performance budget at 1000+ beads. (Epic picker
-drag-reorder is built: bw-1wr.8, §9.)
+accessibility of the graph; notification policy; Gas City session source; metric sampling store;
+performance budget at 1000+ beads. (Epic picker drag-reorder is built: bw-1wr.8, §9.)
+
+**Built (bw-1wr.12): panel state across a window reload.** The Dispatch panel keeps the shared
+selection, the epic focus, its tab (Now / Dispatch / Epic map) and the epic-map filter; the
+Planning panel keeps its tab, Include closed, the sort and the Goal-back target. The host keeps
+them in `workspaceState` (`beadweaver.dispatch.viewState`, `beadweaver.planning.viewState`),
+not the page's own `vscode.setState`: there is no `WebviewPanelSerializer`, so a reload closes
+both panels and the page's state goes with them. The panel saves on every post and on each
+page change (`viewState` / `setTab` messages), and reads the copy back once, against the first
+model it has: `restoreDispatchState` / `restorePlanningState` (`src/views/panelState.ts`, pure,
+unit-tested) check it part by part and drop a bead, epic or target that no longer exists
+without a word. The page gets its part as a one-shot `restoreView` before its first model. A
+selection or focus the trees already made this session is not overridden. Still page-only
+(lasting as long as the panel): the centre view, the mini-map mode, the epic-column width and zoom.
 
 ## 15. Why section: per-call cost evidence (bw-uzkw.2)
 

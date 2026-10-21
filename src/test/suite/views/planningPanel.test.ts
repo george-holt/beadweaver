@@ -120,4 +120,62 @@ suite('PlanningPanel', () => {
     await panel.handleMessage({ type: 'ready' });
     assert.strictEqual(panel.posted?.type, 'message');
   });
+
+  suite('tab and filters across a reload (bw-1wr.12)', () => {
+    /** workspaceState as a reload sees it: outlives the panel and the store. */
+    function memento(initial?: unknown) {
+      let saved = initial;
+      return { get: () => saved, set: (s: unknown) => void (saved = s) };
+    }
+
+    async function reopened(viewState: ReturnType<typeof memento>) {
+      const h = harness();
+      h.deps.viewState = viewState;
+      await h.store.refresh();
+      const panel = PlanningPanel.show(h.deps);
+      const sent: unknown[] = [];
+      const post = panel.panel.webview.postMessage.bind(panel.panel.webview);
+      panel.panel.webview.postMessage = (m: unknown) => (sent.push(m), post(m));
+      await panel.handleMessage({ type: 'ready' });
+      return { ...h, panel, sent };
+    }
+
+    test('the tab, Include closed, the sort and the Goal-back target come back; the page gets its tab before the model', async () => {
+      const viewState = memento();
+      const h = harness();
+      h.deps.viewState = viewState;
+      const { panel, store } = await opened(h);
+      const target = store.model!.items[0].id;
+      await panel.handleMessage({ type: 'setTab', tab: 'goalback' });
+      await panel.handleMessage({ type: 'setIncludeClosed', value: true });
+      await panel.handleMessage({ type: 'setSort', sort: 'lastActivity' });
+      await panel.handleMessage({ type: 'setGoalBackTarget', id: target });
+      await settle();
+
+      const after = await reopened(viewState);
+      assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'goalback' });
+      assert.ok(after.panel.posted?.type === 'model');
+      assert.strictEqual(after.panel.posted.view.includeClosed, true);
+      assert.strictEqual(after.panel.posted.view.sort, 'lastActivity');
+      assert.strictEqual(after.panel.posted.view.goalBack.selected?.target, target);
+    });
+
+    test('a Goal-back target gone since is dropped silently; the rest survives', async () => {
+      const viewState = memento({ tab: 'goalback', includeClosed: true, sort: 'percentDone', goalBackTarget: 'bw-gone' });
+      const after = await reopened(viewState);
+      assert.ok(after.panel.posted?.type === 'model');
+      assert.strictEqual(after.panel.posted.view.goalBack.selected, undefined);
+      assert.strictEqual(after.panel.posted.view.sort, 'percentDone');
+      assert.deepStrictEqual(viewState.get(), { tab: 'goalback', includeClosed: true, sort: 'percentDone' });
+    });
+
+    test('a tab the page does not offer is ignored', async () => {
+      const viewState = memento();
+      const h = harness();
+      h.deps.viewState = viewState;
+      const { panel } = await opened(h);
+      await panel.handleMessage({ type: 'setTab', tab: 'board' });
+      assert.strictEqual((viewState.get() as { tab: string }).tab, 'progress');
+    });
+  });
 });
