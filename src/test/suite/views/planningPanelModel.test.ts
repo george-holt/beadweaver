@@ -20,12 +20,13 @@ const epic = (over: Partial<EpicProgress> = {}): EpicProgress => ({
   ready: 0,
   total: 0,
   percentDone: 0,
+  burnup: [],
   ...over,
 });
 
 const model = (epics: EpicProgress[]): PlanningModel => ({
   epics,
-  noEpic: { title: 'No epic', closed: false, done: 0, inProgress: 0, blocked: 0, ready: 0, total: 0, percentDone: 0 },
+  noEpic: { title: 'No epic', closed: false, done: 0, inProgress: 0, blocked: 0, ready: 0, total: 0, percentDone: 0, burnup: [] },
   buckets: new Map(),
 });
 

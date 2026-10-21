@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { ALL_BOARD, BoardFilter, BoardView, NO_EPIC, ReadinessBucket, SwimlanesView, buildBoard, buildSwimlanes, derivePlanning } from '../../../views/planningModel';
+import { ALL_BOARD, BoardFilter, BoardView, BurnupPoint, NO_EPIC, ReadinessBucket, SwimlanesView, buildBoard, buildBurnup, buildSwimlanes, derivePlanning } from '../../../views/planningModel';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const NOW = Date.parse('2026-10-05T00:00:00Z');
@@ -250,5 +250,82 @@ suite('buildSwimlanes: epic lanes by steps-to-ready (bw-1wr.4)', () => {
     assert.strictEqual(view.selected, 'y1');
     assert.deepStrictEqual(view.lanes.flatMap((l) => l.columns.flat()).filter((c) => c.selected).map((c) => c.id), ['y1']);
     assert.strictEqual(lanes(issues(), 'z1').view.selected, undefined);
+  });
+});
+
+suite('buildBurnup: an epic’s created and closed counts over time (bw-1wr.5)', () => {
+  const series = (points: BurnupPoint[]) => points.map((p) => `${p.day} ${p.created}/${p.closed}`);
+
+  test('one cumulative point per day from the first creation to now, closes on their closedAt day', () => {
+    const points = buildBurnup(
+      [
+        bead('x1', { createdAt: '2026-10-01T09:00:00Z', status: 'closed', closedAt: '2026-10-03T12:00:00Z' }),
+        bead('x2', { createdAt: '2026-10-02T23:59:00Z' }),
+        bead('x3', { createdAt: '2026-10-02T01:00:00Z', status: 'closed', closedAt: '2026-10-02T02:00:00Z' }),
+      ],
+      NOW,
+    );
+    assert.deepStrictEqual(series(points), ['2026-10-01 1/0', '2026-10-02 3/1', '2026-10-03 3/2', '2026-10-04 3/2', '2026-10-05 3/2']);
+  });
+
+  test('created and closed never step down, and closed never exceeds created, for every epic in the fixture', () => {
+    const { planning } = derive();
+    for (const e of [...planning.epics, planning.noEpic]) {
+      assert.ok(e.burnup.length > 0, `${e.title} has a burn-up`);
+      e.burnup.forEach((p, k) => {
+        const prev = e.burnup[k - 1];
+        assert.ok(p.closed <= p.created, `${e.title} ${p.day}: closed ${p.closed} ≤ created ${p.created}`);
+        if (prev) {
+          assert.ok(p.created >= prev.created && p.closed >= prev.closed, `${e.title} ${p.day} is monotonic`);
+          assert.ok(Date.parse(p.day) > Date.parse(prev.day), `${e.title} days ascend`);
+        }
+      });
+    }
+  });
+
+  test('a close dated before its own creation counts on the creation day, so the series stays monotonic', () => {
+    const points = buildBurnup([bead('x1', { createdAt: '2026-10-03T00:00:00Z', status: 'closed', closedAt: '2026-10-02T00:00:00Z' })], NOW);
+    assert.deepStrictEqual(series(points), ['2026-10-03 1/1', '2026-10-04 1/1', '2026-10-05 1/1']);
+  });
+
+  test('the last point equals the epic’s current total and done, for every epic in the fixture', () => {
+    const { planning } = derive();
+    for (const e of [...planning.epics, planning.noEpic]) {
+      const last = e.burnup[e.burnup.length - 1];
+      assert.deepStrictEqual({ day: last.day, created: last.created, closed: last.closed }, { day: '2026-10-05', created: e.total, closed: e.done }, e.title);
+    }
+  });
+
+  test('a bead with no usable date still counts, on the last day, so the last point still equals total and done', () => {
+    const points = buildBurnup(
+      [bead('x1', { createdAt: '2026-10-04T00:00:00Z' }), bead('x2', { createdAt: undefined, updatedAt: undefined, status: 'closed' }), bead('x3', { createdAt: 'garbage' })],
+      NOW,
+    );
+    assert.deepStrictEqual(series(points), ['2026-10-04 1/0', '2026-10-05 3/1']);
+  });
+
+  test('a work item dated after now extends the series to that day; no work items, no points', () => {
+    assert.deepStrictEqual(series(buildBurnup([bead('x1', { createdAt: '2026-10-06T00:00:00Z' })], NOW)), ['2026-10-06 1/0']);
+    assert.deepStrictEqual(buildBurnup([], NOW), []);
+  });
+
+  test('reopened-bead rule: a reopened bead counts as created only; a re-closed one counts once, on its latest closedAt', () => {
+    // bd reopen clears closed_at: a reopened bead is open with no closedAt, whatever it was before.
+    const reopened = bead('x1', { createdAt: '2026-10-01T00:00:00Z', status: 'open', closedAt: undefined, updatedAt: '2026-10-03T00:00:00Z' });
+    const reclosed = bead('x2', { createdAt: '2026-10-01T00:00:00Z', status: 'closed', closedAt: '2026-10-04T00:00:00Z', updatedAt: '2026-10-04T00:00:00Z' });
+    // An open bead carrying a stale closedAt (not something bd writes) is still not closed.
+    const staleOpen = bead('x3', { createdAt: '2026-10-01T00:00:00Z', status: 'in_progress', closedAt: '2026-10-02T00:00:00Z' });
+    assert.deepStrictEqual(series(buildBurnup([reopened, reclosed, staleOpen], NOW)), [
+      '2026-10-01 3/0',
+      '2026-10-02 3/0',
+      '2026-10-03 3/0',
+      '2026-10-04 3/1',
+      '2026-10-05 3/1',
+    ]);
+  });
+
+  test('a closed bead without closedAt falls back to its updatedAt day', () => {
+    const points = buildBurnup([bead('x1', { createdAt: '2026-10-01T00:00:00Z', status: 'closed', closedAt: undefined, updatedAt: '2026-10-02T10:00:00Z' })], NOW);
+    assert.deepStrictEqual(series(points).slice(0, 2), ['2026-10-01 1/0', '2026-10-02 1/1']);
   });
 });

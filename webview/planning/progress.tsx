@@ -1,4 +1,5 @@
 import type { EpicProgressRow, PlanningView, SortKey } from '../../src/views/planningPanelModel';
+import { Burnup } from './burnup';
 
 const SORTS: { key: SortKey; label: string }[] = [
   { key: 'priority', label: 'Priority' },
@@ -53,6 +54,7 @@ function EpicRow({ epic, onOpen }: { epic: EpicProgressRow; onOpen(id: string): 
           <div class="fill" style={{ width: `${epic.percentDone}%` }} />
         </div>
         <span class="percent">{epic.percentDone}%</span>
+        <Burnup points={epic.burnup} />
       </button>
     </li>
   );

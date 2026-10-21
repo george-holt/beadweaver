@@ -29,6 +29,16 @@ export interface EpicProgress {
   percentDone: number;
   /** Latest updatedAt (else createdAt) over the epic and its work items, as bd gave it. */
   lastActivity?: string;
+  /** Cumulative created and closed counts per UTC day over the same work items (bw-1wr.5); see `buildBurnup`. */
+  burnup: BurnupPoint[];
+}
+
+/** One day of an epic's burn-up: how many of its work items exist, and how many are closed, by the end of `day`. */
+export interface BurnupPoint {
+  /** UTC date, `YYYY-MM-DD`. */
+  day: string;
+  created: number;
+  closed: number;
 }
 
 export interface PlanningModel {
@@ -72,6 +82,7 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
     ready: 0,
     total: 0,
     percentDone: 0,
+    burnup: [],
   });
   const touch = (p: EpicProgress, i: Issue): void => {
     const t = i.updatedAt ?? i.createdAt;
@@ -87,6 +98,7 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
     epics.set(e.id, p);
   }
   const noEpic = blank(undefined, 'No epic', false);
+  const counted = new Map<EpicProgress, Issue[]>();
 
   for (const i of snapshot.issues) {
     const item = openItems.get(i.id);
@@ -106,9 +118,11 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
     }
     p.total++;
     touch(p, i);
+    counted.set(p, [...(counted.get(p) ?? []), i]);
   }
   for (const p of [...epics.values(), noEpic]) {
     p.percentDone = p.total === 0 ? (p.closed ? 100 : 0) : Math.round((p.done / p.total) * 100);
+    p.burnup = buildBurnup(counted.get(p) ?? [], snapshot.now);
   }
   const sorted = [...epics.values()].sort((a, b) => (a.id! < b.id! ? -1 : a.id! > b.id! ? 1 : 0));
   return { epics: sorted, noEpic, buckets };
@@ -310,6 +324,53 @@ export function buildSwimlanes(epics: readonly EpicSummary[], items: readonly Di
     ids: lanes.flatMap((l) => l.columns.flatMap((c) => c.map((x) => x.id))),
   };
 }
+
+/**
+ * An epic's burn-up (bw-1wr.5): one point per UTC day from its first work item's creation to `now`'s day, each the
+ * cumulative count created and closed by the end of that day. Drawn from each bead's current state, not a history:
+ *
+ * - A bead counts as closed only while its status is `closed`, on its `closedAt` day (else `updatedAt`). A reopened
+ *   bead (`bd reopen` clears `closedAt`) counts as created only: its earlier close is not drawn, so the closed line
+ *   never has to step down, and a re-close counts once, on its latest `closedAt`.
+ * - A close dated before its own creation counts on its creation day, so closed never exceeds created.
+ * - A bead with no usable date counts on the last day, so the last point always equals the epic's total and done.
+ */
+export function buildBurnup(items: readonly Issue[], now: number): BurnupPoint[] {
+  if (items.length === 0) {
+    return [];
+  }
+  const dayOf = (t: string | undefined): number | undefined => {
+    const ms = t === undefined ? NaN : Date.parse(t);
+    return Number.isNaN(ms) ? undefined : Math.floor(ms / DAY_MS);
+  };
+  const dated = items.map((i) => {
+    const created = dayOf(i.createdAt);
+    const closed = i.status === 'closed' ? (dayOf(i.closedAt ?? i.updatedAt) ?? Infinity) : undefined;
+    // An undated creation lands on the last day, so its close does too.
+    return { created, closed: closed === undefined ? undefined : created === undefined ? Infinity : Math.max(created, closed) };
+  });
+  const known = dated.flatMap((d) => [d.created, d.closed]).filter((d): d is number => d !== undefined && Number.isFinite(d));
+  const last = Math.max(Math.floor(now / DAY_MS), ...known);
+  const first = Math.min(last, ...known);
+  // Counts per day (undated on the last), then running sums.
+  const createdOn = new Array<number>(last - first + 1).fill(0);
+  const closedOn = new Array<number>(last - first + 1).fill(0);
+  for (const d of dated) {
+    createdOn[(d.created ?? last) - first]++;
+    if (d.closed !== undefined) {
+      closedOn[Math.min(d.closed, last) - first]++;
+    }
+  }
+  let created = 0;
+  let closed = 0;
+  return createdOn.map((c, k) => ({
+    day: new Date((first + k) * DAY_MS).toISOString().slice(0, 10),
+    created: (created += c),
+    closed: (closed += closedOn[k]),
+  }));
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The dispatch model's work types; epics and decisions are containers, not work. */
 const isWorkType = (t: string): boolean => ['task', 'bug', 'feature', 'chore', 'spike'].includes(t);

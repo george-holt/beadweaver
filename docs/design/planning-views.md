@@ -4,8 +4,9 @@
 ("Bead Cards" turns 1–3), [dispatch-views.md](dispatch-views.md)
 
 **Status: partly built.** The Planning panel shell, its Progress tab (bw-1wr.2), its Goal-back
-tab (bw-1wr.11), its readiness Board tab (bw-1wr.3) and its epic Lanes tab (bw-1wr.4) exist. The
-burn-up and opportunity-cost views bw-1wr's description scopes in are not.
+tab (bw-1wr.11), its readiness Board tab (bw-1wr.3), its epic Lanes tab (bw-1wr.4) and the
+per-epic burn-up on the Progress tab (bw-1wr.5) exist. The opportunity-cost view bw-1wr's
+description scopes in does not.
 
 ## The panel
 
@@ -34,6 +35,28 @@ that):
 - **Sort** — by the epic's own bd priority (most urgent first), by percent done (most complete
   first), or by last activity (most recent first, over the epic and its work items). Ties break
   by id, so the order is deterministic.
+
+Under the bar, each row draws the epic's **burn-up** as inline SVG (`webview/planning/burnup.tsx`):
+cumulative created (dashed) and closed (the bar's fill colour) per UTC day, from the epic's first
+work item's creation to today, on one scale, so the gap between the lines is the open work. The
+points are `EpicProgress.burnup`, built by `buildBurnup` in the same `derivePlanning` pass as the
+counts and over the same work items, so the last point always equals the row's total and done.
+
+The dates are `Issue.createdAt` and `Issue.closedAt` (`src/backend/types.ts`), which both readers
+fill: `bd list --all --json`'s `created_at`/`closed_at` (`bdBackend.ts`) and the export
+snapshot's (`snapshotFile.ts`). No new bd read was added. *(Known gap, deferred from bw-1wr.5:
+with the export snapshot on, `SnapshotFileReader.list()` leaves closed beads out, so the closed
+line, like the row's done count, reads 0 there.)* The series is drawn from each bead's
+**current** state, not a history, so the rules are:
+
+- **Reopened beads.** A bead counts as closed only while its status is `closed`, on its
+  `closedAt` day (else its `updatedAt` day). `bd reopen` clears `closed_at`, so a reopened bead
+  counts as created only and its earlier close is not drawn; a re-closed bead counts once, on its
+  latest `closedAt`. *Why:* the snapshot has no close history to draw the dip from, and this keeps
+  both lines monotonic and the last point equal to today's done.
+- A close dated before its own creation counts on the creation day, so closed never exceeds
+  created.
+- A bead with no usable date counts on the last day, so it is never dropped from the totals.
 
 Clicking a row focuses that epic (`DispatchStore.focusEpic`, the same shared focus the Epics tree
 and the Dispatch panel's epic picker use) and opens the Dispatch panel already on its bead graph.

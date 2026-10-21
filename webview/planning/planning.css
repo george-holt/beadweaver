@@ -143,6 +143,28 @@ button.epic-row:hover {
   background: var(--fill);
 }
 
+/* The burn-up (bw-1wr.5): created is the scope line, closed the done line, the fill colour again. */
+.burnup {
+  grid-column: 1 / span 2;
+  grid-row: 4;
+  width: 100%;
+  height: 40px;
+}
+
+.burnup polyline {
+  fill: none;
+  stroke-width: 1.5px;
+}
+
+.burnup-created {
+  stroke: var(--vscode-descriptionForeground);
+  stroke-dasharray: 3 2;
+}
+
+.burnup-closed {
+  stroke: var(--fill);
+}
+
 .target-picker {
   display: flex;
   align-items: center;
