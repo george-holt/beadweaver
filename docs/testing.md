@@ -574,6 +574,8 @@ recorded", never as zero.
 
 | Field | What it is |
 |---|---|
+| `inputsHash` | bw-ctas: what the result depends on, 16 hex chars -- `treeId` plus package-lock.json's content, the node version, `command` and `filter` ([scripts/test-log.js](../scripts/test-log.js) `inputsHash`). The pass cache's key (below). The script and integration runners compute it at their start and hand it to their reporter (`BW_RUN_INPUTS_HASH`); other tiers' rows get it computed from their `treeId`. `null` outside a git work tree. Absent on kit rows (kit/test/run-all.js writes its own) |
+| `cached` | bw-ctas: present only on a pass-cache hit -- `{at, commit, durationMs}` of the run it cites. Its tests did not run; `durationMs` is the lookup's own time, `passed`/`skipped` are the cited run's |
 | `treeId` | What was tested: 16 hex chars of a sha256 over HEAD, `git diff HEAD --binary` and every untracked, non-ignored file's path and content, taken when the run **starts**. Two runs on identical trees share it; any edit changes it. `null` with `treeIdReason` outside a git work tree. `commit` alone cannot tell a red-then-green TDD run or a pre-commit fix from a flake, since sessions test uncommitted changes |
 | `scope`, `filter` | `"full"`, or `"narrowed"` with `filter` (`{grep?, files?}`: `BW_TEST_GREP` for the unit and integration tiers). Lines before bw-eawb carry the filter object itself as `scope`, or no `scope` for a full run |
 | `expectRed` | `true` when the run was started with `BW_EXPECT_RED=1` -- a red-first test run that is meant to fail; absent otherwise |
@@ -652,6 +654,39 @@ CPU-seconds were chosen over sampling the run's process tree because the kit and
 processes that periodic sampling misses on Windows; the price is that they include other load, which is why the load record sits beside
 them. The queue's runs carried no bead id (3 of 122 handed-off beads had any logged run after handoff), so how often the queue bounces a
 bead -- the cost of discovering a failure late -- was not countable.
+
+### The pass cache (bw-ctas)
+
+`npm run test:scripts` and `npm run test:integration` do not re-run a pass they already have. Before running, the runner computes
+its `inputsHash` (above: the working tree including uncommitted and untracked, non-ignored files, package-lock.json, the node version,
+the command and its filter -- `BW_TEST_GREP`, or a fixture file override) and reads the shared run log
+([scripts/pass-cache.js](../scripts/pass-cache.js) `checkCache`). When the **latest** real run of that tier on that key passed
+(`failed: 0`, `passed > 0`, no `setupFailed`), it appends a row marked `cached` citing that run's `at`, `commit` and `durationMs`,
+prints the same, and exits 0 without running anything -- the integration tier without waiting for a test slot either. Never a hit:
+a failed run, a later failure on the same key (a flake), another command, filter, lockfile or node version, any edit to a tracked or
+untracked file, a run outside a git work tree, and a run whose tests passed but whose runner still failed it (a leaked temp entry,
+stray files in the repo, a closed quarantine entry): the runner records that one in `test-results/pass-cache-vetoes.jsonl` beside the
+log. A cached row is never itself a cache source.
+
+**A cached pass is evidence only by pointing at the original run** ([verification.md](verification.md)): cite the cited row's `at`
+and `commit`, not the cached row. **Bypass:** `BW_NO_CACHE=1`, or `npm run test:scripts -- --no-cache` / `npm run test:integration
+-- --no-cache` (the `--` matters: npm keeps its own `--no-cache`). Off under `BW_TEST_LOG_DISABLE` (a meta-test's fixture run).
+`BW_RUN_LOG_FILE` points the log, and so the cache, at another file -- for the runner tests only (`node --test
+scripts/pass-cache.test.js`, which drives both runners end to end against fixtures via `BW_INTEGRATION_FILES` /
+`BW_SCRIPT_TEST_FILES`).
+
+Not in the key: the compiled `out/` the integration tier runs (gitignored; it is a function of the tree once `npm run compile` ran --
+a stale `out/` is as stale with or without the cache), and the machine's environment beyond the node version (the tiers it covers
+are sealed, `scripts/test-env.js`).
+
+#### Why
+
+Re-runs at a commit that had already passed cost about 204 machine-minutes over 901 logged runs (2026-10-15..19): the script tier 61
+min at a median 151 s a run, integration 40 min. The commit is the wrong key -- one commit carried 36 unit runs because sessions test a
+dirty working tree -- so the key hashes the actual inputs. **Only the script and integration tiers:** the e2e tier depends on its
+environment (a VS Code download, a window, the machine's load; 32 of 50 runs failed), so the same inputs do not give the same result
+and a cached pass would hide exactly the failures it exists to show; the unit tier's median is 21 s, too little to be worth a key that
+could be wrong. Not done: Bazel-style affected-test selection -- revisit if the script or integration tiers grow.
 
 ### Quarantine list (bw-hgax)
 

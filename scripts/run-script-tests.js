@@ -4,6 +4,10 @@
  * `node --test`, and passing a directory would also run non-test .js helpers, so the files are listed here.
  *
  *   npm run test:scripts
+ *
+ * bw-ctas: a pass already logged on these exact inputs is not re-run (scripts/pass-cache.js); BW_NO_CACHE=1 or
+ * `npm run test:scripts -- --no-cache` forces a real run. BW_SCRIPT_TEST_FILES (comma-separated absolute paths)
+ * overrides discovery; only scripts/pass-cache.test.js sets it, to drive this runner against fixtures.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,6 +16,7 @@ const { spawnSync } = require('node:child_process');
 const { createTestEnv, snapshotLeaks, assertNoLeaks } = require('./test-env.js');
 const { gitStatusLines, newGitStatusLines } = require('./git-status-check.js');
 const { settle, readResultFile } = require('./quarantine.js');
+const { checkCache, vetoFailedPass } = require('./pass-cache.js');
 
 function find(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -21,14 +26,22 @@ function find(dir) {
   });
 }
 
-const files = find(__dirname).sort();
+const override = process.env.BW_SCRIPT_TEST_FILES;
+const repoRoot = path.join(__dirname, '..');
+const cache = checkCache({
+  tier: 'script',
+  command: 'npm run test:scripts',
+  cwd: repoRoot,
+  filter: override !== undefined ? { files: override.split(',').filter(Boolean) } : undefined,
+});
+if (cache.hit) process.exit(0);
+const files = override !== undefined ? override.split(',').filter(Boolean) : find(__dirname).sort();
 console.log(`running ${files.length} script test files`);
 // Sealed-off run (bw-qhru.2): allowlisted env, per-run HOME/TEMP, leak check afterwards.
 const before = snapshotLeaks();
 const sealed = createTestEnv();
 // bw-gdkz: a run once left a stray file (an empty `{}`) in this repo's own working directory --
 // never pinned down which test wrote it. Catch a repeat by diffing `git status` around the run.
-const repoRoot = path.join(__dirname, '..');
 const gitStatusBefore = gitStatusLines(repoRoot);
 // A custom --test-reporter must be a file:// URL on Windows (a bare drive-letter path throws
 // ERR_UNSUPPORTED_ESM_URL_SCHEME); run alongside the built-in `spec` reporter -- naming any
@@ -41,7 +54,7 @@ const resultFile = path.join(sealed.runDir, 'run-result.json');
 const r = spawnSync(
   process.execPath,
   ['--test', '--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${runLogReporter}`, '--test-reporter-destination=stdout', ...files],
-  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'script', BW_RUN_LOG_COMMAND: 'npm run test:scripts', BW_RUN_RESULT_FILE: resultFile } },
+  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'script', BW_RUN_LOG_COMMAND: 'npm run test:scripts', BW_RUN_RESULT_FILE: resultFile, ...(cache.inputsHash ? { BW_RUN_INPUTS_HASH: cache.inputsHash } : {}) } },
 );
 const line = readResultFile(resultFile);
 console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
@@ -60,4 +73,5 @@ if (strayFiles.length) {
 } else {
   console.log(`git status in ${repoRoot}: unchanged before and after the run`);
 }
+vetoFailedPass({ line, status, cwd: repoRoot });
 process.exit(status);

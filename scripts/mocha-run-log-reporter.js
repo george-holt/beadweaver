@@ -32,6 +32,8 @@ class RunLogReporter extends Mocha.reporters.Spec {
           failures: tracked.failures,
           durationMs: Date.now() - start,
           perFile: tracked.perFile(),
+          // bw-ctas: the key scripts/run-integration.js looked the pass cache up with.
+          inputsHash: process.env.BW_RUN_INPUTS_HASH || undefined,
         },
         { measure: handle },
       );

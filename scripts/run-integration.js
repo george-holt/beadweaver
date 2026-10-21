@@ -13,6 +13,9 @@
  * BW_TEST_GREP narrows it, same as the other tiers. BW_INTEGRATION_FILES (comma-separated absolute paths) and
  * BW_INTEGRATION_JOBS override file discovery and job count; only scripts/run-integration.test.js sets them, to
  * run this against small fixtures instead of the real compiled suite.
+ *
+ * bw-ctas: a pass already logged on these exact inputs is not re-run (scripts/pass-cache.js); BW_NO_CACHE=1 or
+ * `npm run test:integration -- --no-cache` forces a real run.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -20,6 +23,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { createTestEnv, snapshotLeaks, assertNoLeaks } = require('./test-env.js');
 const { settle, readResultFile } = require('./quarantine.js');
+const { checkCache, vetoFailedPass } = require('./pass-cache.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const MOCHA_BIN = require.resolve('mocha/bin/mocha.js');
@@ -51,7 +55,15 @@ function jobsFor(fileCount) {
   return Math.max(2, Math.min(4, os.cpus().length - 1, fileCount));
 }
 
-function run() {
+/** What narrows this run, for the pass cache's key (bw-ctas): BW_TEST_GREP and the BW_INTEGRATION_FILES override. */
+function cacheFilter() {
+  const grep = process.env.BW_TEST_GREP;
+  const files = process.env.BW_INTEGRATION_FILES;
+  if (!grep && files === undefined) return undefined;
+  return { ...(grep ? { grep } : {}), ...(files !== undefined ? { files: files.split(',').filter(Boolean) } : {}) };
+}
+
+function run({ inputsHash } = {}) {
   const files = discoverFiles();
   if (files.length === 0) {
     console.error('no integration test files found');
@@ -79,7 +91,7 @@ function run() {
       ...(process.env.BW_TEST_GREP ? ['--grep', process.env.BW_TEST_GREP] : []),
       ...files,
     ];
-    const r = spawnSync(process.execPath, args, { stdio: 'inherit', cwd: REPO_ROOT, env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'integration', BW_RUN_LOG_COMMAND: 'npm run test:integration', BW_RUN_RESULT_FILE: resultFile } });
+    const r = spawnSync(process.execPath, args, { stdio: 'inherit', cwd: REPO_ROOT, env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'integration', BW_RUN_LOG_COMMAND: 'npm run test:integration', BW_RUN_RESULT_FILE: resultFile, ...(inputsHash ? { BW_RUN_INPUTS_HASH: inputsHash } : {}) } });
     status = r.status === null ? 1 : r.status;
     line = readResultFile(resultFile);
   } finally {
@@ -93,14 +105,18 @@ function run() {
     console.error(e.message);
     status = status || 1;
   }
+  vetoFailedPass({ line, status, cwd: REPO_ROOT });
   return status;
 }
 
 if (require.main === module) {
+  // bw-ctas: a pass on these exact inputs already in the log is not re-run -- and does not queue for a slot.
+  const cache = checkCache({ tier: 'integration', command: 'npm run test:integration', cwd: REPO_ROOT, filter: cacheFilter() });
+  if (cache.hit) process.exit(0);
   // bw-jbnb.7: a machine-wide test slot first, so concurrent runs across sessions queue instead of piling up.
   require('./test-slot.js').acquire({ cwd: REPO_ROOT }).then(
     (slot) => {
-      const status = run();
+      const status = run({ inputsHash: cache.inputsHash });
       slot.release();
       process.exit(status);
     },

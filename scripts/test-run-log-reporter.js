@@ -43,6 +43,8 @@ module.exports = async function* testRunLogReporter(source) {
           failures,
           durationMs: Date.now() - start,
           perFile: perFile.list(),
+          // bw-ctas: the key scripts/run-script-tests.js looked the pass cache up with.
+          inputsHash: process.env.BW_RUN_INPUTS_HASH || undefined,
         },
         { measure: handle },
       );

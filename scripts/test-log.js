@@ -18,6 +18,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { loadEntries, partition } = require('./quarantine.js');
 const measure = require('../kit/scripts/run-measure.js');
@@ -30,11 +31,35 @@ function git(args, cwd) {
   }
 }
 
-/** The shared log file's absolute path, resolved from `cwd` (any worktree of this repo, or any repo at all). */
+/**
+ * The shared log file's absolute path, resolved from `cwd` (any worktree of this repo, or any repo at all).
+ * BW_RUN_LOG_FILE overrides it -- for a meta-test that drives a runner end to end, pass cache included
+ * (scripts/pass-cache.test.js), without touching the real log.
+ */
 function sharedLogFile(cwd = process.cwd()) {
+  if (process.env.BW_RUN_LOG_FILE) return path.resolve(process.env.BW_RUN_LOG_FILE);
   const commonDir = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd);
   const repoRoot = commonDir ? path.dirname(commonDir) : path.resolve(cwd);
   return path.join(repoRoot, 'test-results', 'runs.jsonl');
+}
+
+/**
+ * What a run's result depends on (bw-ctas), as 16 hex chars: the working tree (`treeId`: HEAD, the
+ * uncommitted diff and every untracked, non-ignored file), package-lock.json's content, the node version,
+ * the command and its filter. The pass cache (scripts/pass-cache.js) keys on it. `treeId` may be given when
+ * the caller already took it at the start of the run. Null outside a git work tree: nothing is cached there.
+ */
+function inputsHash({ cwd = process.cwd(), command, filter, treeId, nodeVersion = process.version } = {}) {
+  const tree = treeId === undefined ? measure.treeId(cwd).treeId : treeId;
+  if (!tree) return null;
+  const root = git(['rev-parse', '--show-toplevel'], cwd) || cwd;
+  let lock = null;
+  try {
+    lock = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, 'package-lock.json'))).digest('hex');
+  } catch {
+    /* no lockfile: null is part of the key */
+  }
+  return crypto.createHash('sha256').update(JSON.stringify([tree, lock, nodeVersion, command ?? null, filter ?? null])).digest('hex').slice(0, 16);
 }
 
 /** Where runs in progress leave a marker, beside the log they will append to. */
@@ -120,6 +145,10 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
     ...(entry.setupFailed ? { setupFailed: true } : {}),
     scope: narrowed ? 'narrowed' : 'full',
     ...(narrowed ? { filter: entry.scope } : {}),
+    // bw-ctas: the runner's own key when it passed one (taken at its start, the one its cache lookup used).
+    inputsHash: entry.inputsHash ?? inputsHash({ cwd, command: entry.command, filter: entry.scope, treeId: measured.treeId }),
+    // bw-ctas: a pass-cache hit -- these tests did not run; the evidence is the cited run.
+    ...(entry.cached ? { cached: entry.cached } : {}),
     ...(process.env.BW_EXPECT_RED === '1' ? { expectRed: true } : {}),
     ...runTag(),
     ...measured,
@@ -221,4 +250,4 @@ function trackMochaRun(runner, root) {
   return { counts, failingTests, failures, perFile: () => tally.list() };
 }
 
-module.exports = { appendRun, beginRun, sharedLogFile, markerDirFor, beadFromBranch, runTag, perFileTally, isMochaTimeout, trackMochaRun, failureDetail, FAILURE_DETAIL_MAX, STACK_FRAMES };
+module.exports = { appendRun, beginRun, inputsHash, sharedLogFile, markerDirFor, beadFromBranch, runTag, perFileTally, isMochaTimeout, trackMochaRun, failureDetail, FAILURE_DETAIL_MAX, STACK_FRAMES };

@@ -33,6 +33,8 @@ const ALLOW = [
   // bw-eawb: what the shared test-run log records about who started a run and whether it was meant to fail
   // (a red-first test; the merge queue's runs and the bead ids they check). Identify a bead, not the user.
   'BW_EXPECT_RED', 'BW_RUN_SOURCE', 'BW_RUN_BEADS',
+  // bw-ctas: a meta-test's own run log (scripts/pass-cache.test.js), so the reporter appends where the runner's cache looked.
+  'BW_RUN_LOG_FILE',
 ];
 const DENY = /^(CLAUDE_|BD_|BEADS_|ELECTRON_RUN_AS_NODE$)/i;
 const LEAK_HOOK = path.join(__dirname, 'leak-hook.js');
