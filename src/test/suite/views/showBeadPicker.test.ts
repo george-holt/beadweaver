@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { clipboardBead, pickBead, showBeadItems } from '../../../views/showBeadPicker';
+import { BeadPickItem, clipboardBead, pickBead, showBeadItems } from '../../../views/showBeadPicker';
 
 const KNOWN = [
   { id: 'bw-abcd', title: 'Honorific policy' },
@@ -68,13 +68,41 @@ suite('pickBead drives the real quick pick (bw-reme.10)', () => {
     { label: 'bw-abcd Honorific policy', id: 'bw-abcd' },
     { label: 'bw-qqqq Other', id: 'bw-qqqq' },
   ];
-  const settle = () => new Promise((r) => setTimeout(r, 400));
+  // bw-kqwm: wait on the quick pick itself, not a fixed delay. The workbench reports its active item back to the extension
+  // host asynchronously, and an Enter it sees before then accepts nothing, so pickBead resolves undefined under load.
+  const originalCreate = vscode.window.createQuickPick;
+  const setCreate = (fn: typeof originalCreate) => ((vscode.window as { createQuickPick: typeof originalCreate }).createQuickPick = fn);
+  let shown: Promise<vscode.QuickPick<BeadPickItem>>;
+  setup(() => {
+    shown = new Promise((resolve) => {
+      setCreate(<T extends vscode.QuickPickItem>() => {
+        setCreate(originalCreate);
+        const qp = originalCreate<T>();
+        const show = qp.show.bind(qp);
+        qp.show = () => {
+          show();
+          resolve(qp as unknown as vscode.QuickPick<BeadPickItem>);
+        };
+        return qp;
+      });
+    });
+  });
+  teardown(() => setCreate(originalCreate));
+  async function activeIs(qp: vscode.QuickPick<BeadPickItem>, id: string): Promise<void> {
+    const deadline = Date.now() + 10_000;
+    while (qp.activeItems[0]?.id !== id) {
+      assert.ok(Date.now() < deadline, `the quick pick never made ${id} active (active: ${qp.activeItems.map((i) => i.id).join(', ') || 'none'})`);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
 
   test('Down then Enter opens the clipboard bead, and the clipboard was read exactly once', async () => {
     let reads = 0;
     const picked = pickBead(rest, KNOWN, async () => (reads++, 'bw-abcd.1'), 'Show which bead?');
-    await settle();
+    const qp = await shown;
+    assert.strictEqual(qp.items[0].id, 'bw-abcd.1');
     await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+    await activeIs(qp, 'bw-abcd.1');
     await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
     assert.strictEqual(await picked, 'bw-abcd.1');
     assert.strictEqual(reads, 1);
@@ -82,14 +110,14 @@ suite('pickBead drives the real quick pick (bw-reme.10)', () => {
 
   test('with nothing useful on the clipboard the first bead is active as before, so Enter opens it', async () => {
     const picked = pickBead(rest, KNOWN, async () => 'hello world', 'Show which bead?');
-    await settle();
+    await activeIs(await shown, 'bw-abcd');
     await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
     assert.strictEqual(await picked, 'bw-abcd');
   });
 
   test('a clipboard that cannot be read leaves the picker unchanged', async () => {
     const picked = pickBead(rest, KNOWN, () => Promise.reject(new Error('denied')), 'Show which bead?');
-    await settle();
+    await activeIs(await shown, 'bw-abcd');
     await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
     assert.strictEqual(await picked, 'bw-abcd');
   });
