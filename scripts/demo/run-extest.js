@@ -29,10 +29,66 @@ const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
 // Resolved from node_modules/.bin, so it works whether or not npm put that on PATH (the npm scripts do; a direct node call does not).
 const EXTEST = `"${path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'extest.cmd' : 'extest')}"`;
 
-function extest(args, env = process.env) {
+function spawnExtest(args, env) {
   // A shell so the npm .cmd shim runs on Windows; every argument here is a path or flag with no shell metacharacters.
-  const r = spawnSync([EXTEST, ...args.map((a) => (/[\s&|<>^%"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))].join(' '), { stdio: 'inherit', shell: true, cwd: ROOT, env });
+  return spawnSync([EXTEST, ...args.map((a) => (/[\s&|<>^%"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))].join(' '), { stdio: 'inherit', shell: true, cwd: ROOT, env });
+}
+
+function extest(args, env = process.env) {
+  const r = spawnExtest(args, env);
   if (r.status !== 0) throw new Error(`extest ${args[0]} exited ${r.status}`);
+}
+
+/**
+ * Runs `extest setup-and-run ...` with the results reporter on (.mocharc.js, extest-results-reporter.js) and
+ * returns `{ status, results }`: extest's exit status and the reporter's summary, undefined when mocha never
+ * reached its end. Never throws on a failing run; pass the result to classifyExtest.
+ */
+function runExtest(args, env = process.env) {
+  const resultsFile = path.join(os.tmpdir(), `bw-extest-results-${process.pid}-${Date.now()}.json`);
+  const r = spawnExtest(args, { ...env, BW_EXTEST_RESULTS: resultsFile });
+  let results;
+  try {
+    results = JSON.parse(fs.readFileSync(resultsFile, 'utf8'));
+  } catch {
+    /* no summary: extest stopped before mocha finished */
+  } finally {
+    fs.rmSync(resultsFile, { force: true });
+  }
+  return { status: r.status, results };
+}
+
+/**
+ * One extest run -> the run log's counts and failing titles (bw-hfwc). extest exits 1 for a failing test and for a
+ * failed download, package, install or VS Code launch alike, so "extest setup-and-run exited 1" said nothing about
+ * which. A setup failure -- `error` (thrown before extest ran, e.g. by ensureTemplate), no results (extest never
+ * finished mocha), or only the root "before all" hook failed (where extest launches VS Code) -- is one failing
+ * title `<label>: setup: ...` with `setupFailed: true`; a failing test is `<label>: <its full title>`.
+ */
+function classifyExtest(label, { status, results, error }) {
+  const setup = (why) => ({ passed: 0, failed: 1, skipped: 0, failingTests: [`${label}: setup: ${why}`], setupFailed: true });
+  if (error) return setup(error.message);
+  if (status === 0) return { passed: results?.passed ?? 1, failed: 0, skipped: results?.skipped ?? 0, failingTests: [] };
+  if (!results) return setup(`extest exited ${status} before any test ran (VS Code download, extension packaging or install)`);
+  const failures = results.failures ?? [];
+  if (failures.length > 0 && results.passed === 0 && failures.every((f) => f.hook && f.root && /"before all" hook/.test(f.title))) {
+    return setup(`VS Code did not start: ${failures[0].error}`);
+  }
+  const failingTests = failures.length ? failures.map((f) => `${label}: ${f.title}`) : [`${label}: extest exited ${status} with no failing test reported`];
+  return { passed: results.passed ?? 0, failed: failingTests.length, skipped: results.skipped ?? 0, failingTests };
+}
+
+/**
+ * Logs one classified run as an e2e line (bw-auda.5) and settles it against the quarantine list (bw-hgax). Throws
+ * on a failure the list does not cover; returns whether the run passed (false: failed but quarantined).
+ */
+function logExtestRun(label, outcome, started) {
+  const line = appendRun({ tier: 'e2e', command: label, ...outcome, durationMs: Date.now() - started }, { cwd: ROOT });
+  const passed = outcome.failingTests.length === 0;
+  if (settle({ tier: 'e2e', status: passed ? 0 : 1, line, cwd: ROOT }) !== 0) {
+    throw new Error(passed ? `${label}: the quarantine list names a closed bead (above)` : outcome.failingTests.join('; '));
+  }
+  return passed;
 }
 
 function ensureTemplate() {
@@ -83,6 +139,7 @@ function main() {
 
   const started = Date.now();
   return createDemoRun({ demo: args.demo, keep: args.keep, scenario, label }).then((run) => {
+    let outcome;
     try {
       if (stage) {
         const r = spawnSync(process.execPath, [path.join(__dirname, 'setup-demo-state.js'), run.demo], { stdio: 'inherit' });
@@ -98,7 +155,7 @@ function main() {
         fs.writeFileSync(settings, JSON.stringify(require('./capture-settings.js').buildCaptureSettings(ROOT, logDir), null, 2));
       }
       console.log(`${label}: workspace ${run.demo}, storage ${run.storage}`);
-      extest([
+      outcome = classifyExtest(label, runExtest([
         'setup-and-run', script,
         '--storage', run.storage,
         // Not the user's ~/.vscode/extensions: their GitLens webview covered the Dispatch panel and failed demo:verify-graph (bw-rdef).
@@ -108,17 +165,13 @@ function main() {
         '--open_resource', run.demo,
         // extest packages the extension to <repo>/beadweaver-<version>.vsix by default: one shared file that concurrent runs overwrite mid-install.
         '--package_options', JSON.stringify({ packagePath: path.join(path.dirname(run.storage), 'beadweaver.vsix').replace(/\\/g, '/') }),
-      ], { ...process.env, BW_DEMO_PATH: run.demo, BW_DEMO_STORAGE: run.storage, ...resolveScreenEnv(), ...(args.out ? { BW_DEMO_OUT: args.out } : {}) });
-      // bw-auda.5: one line per run, the whole extest run as a single pass/fail test named by --label.
-      appendRun({ tier: 'e2e', command: label, passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: Date.now() - started }, { cwd: ROOT });
+      ], { ...process.env, BW_DEMO_PATH: run.demo, BW_DEMO_STORAGE: run.storage, ...resolveScreenEnv(), ...(args.out ? { BW_DEMO_OUT: args.out } : {}) }));
     } catch (e) {
-      const line = appendRun({ tier: 'e2e', command: label, passed: 0, failed: 1, skipped: 0, failingTests: [`${label}: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
-      if (settle({ tier: 'e2e', status: 1, line, cwd: ROOT }) !== 0) throw e;
-      return; // quarantined (bw-hgax): reported above, does not fail the run
+      outcome = classifyExtest(label, { error: e });
     } finally {
       run.cleanup();
     }
-    if (settle({ tier: 'e2e', status: 0, cwd: ROOT }) !== 0) throw new Error(`${label}: the quarantine list names a closed bead (above)`);
+    logExtestRun(label, outcome, started);
   });
 }
 
@@ -129,4 +182,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { ensureTemplate, extest, extensionsDirOf };
+module.exports = { ensureTemplate, extest, extensionsDirOf, runExtest, classifyExtest, logExtestRun };

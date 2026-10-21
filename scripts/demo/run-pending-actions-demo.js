@@ -20,10 +20,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
-const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
+const { ensureTemplate, extensionsDirOf, runExtest, classifyExtest, logExtestRun } = require('./run-extest.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
-const { appendRun } = require('../test-log.js');
-const { settle } = require('../quarantine.js');
 const { BD } = require('../seed-bw-demo.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -76,6 +74,7 @@ async function main() {
   const started = Date.now();
   const label = 'demo:pending-actions';
   const run = await createDemoRun({ demo: args.demo, keep: args.keep, label });
+  let outcome;
   try {
     addBead(run.demo);
     ensureTemplate();
@@ -86,7 +85,7 @@ async function main() {
     const settingsPath = path.join(path.dirname(run.storage), 'pending-actions-settings.json');
     fs.writeFileSync(settingsPath, JSON.stringify(buildSettings(logDir), null, 2));
     console.log(`${label}: workspace ${run.demo}, storage ${run.storage}`);
-    extest(
+    outcome = classifyExtest(label, runExtest(
       [
         'setup-and-run', 'out/demo/pending-actions-walkthrough.js',
         '--storage', run.storage,
@@ -97,16 +96,13 @@ async function main() {
         '--package_options', JSON.stringify({ packagePath: path.join(path.dirname(run.storage), 'beadweaver.vsix').replace(/\\/g, '/') }),
       ],
       { ...process.env, BW_DEMO_PATH: run.demo, BW_DEMO_STORAGE: run.storage, BW_DEMO_BEAD: BEAD_ID, ...resolveScreenEnv(), ...(args.out ? { BW_DEMO_OUT: args.out } : {}) },
-    );
-    appendRun({ tier: 'e2e', command: label, passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: Date.now() - started }, { cwd: ROOT });
+    ));
   } catch (e) {
-    const line = appendRun({ tier: 'e2e', command: label, passed: 0, failed: 1, skipped: 0, failingTests: [`${label}: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
-    if (settle({ tier: 'e2e', status: 1, line, cwd: ROOT }) !== 0) throw e;
-    return; // quarantined (bw-hgax): reported above, does not fail the run
+    outcome = classifyExtest(label, { error: e });
   } finally {
     run.cleanup();
   }
-  if (settle({ tier: 'e2e', status: 0, cwd: ROOT }) !== 0) throw new Error(`${label}: the quarantine list names a closed bead (above)`);
+  logExtestRun(label, outcome, started);
 }
 
 main().catch((err) => {

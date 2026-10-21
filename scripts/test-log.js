@@ -115,6 +115,8 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
     failingTests: failing,
     quarantined,
     durationMs: entry.durationMs,
+    // bw-hfwc: the run failed before its tests could (an e2e run's VS Code download, package, install or launch).
+    ...(entry.setupFailed ? { setupFailed: true } : {}),
     scope: narrowed ? 'narrowed' : 'full',
     ...(narrowed ? { filter: entry.scope } : {}),
     ...(process.env.BW_EXPECT_RED === '1' ? { expectRed: true } : {}),

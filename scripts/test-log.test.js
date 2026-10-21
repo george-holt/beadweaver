@@ -135,6 +135,20 @@ test('appendRun records scope "narrowed" with its filter when given', () => {
   }
 });
 
+// bw-hfwc: an e2e run that failed in setup says so; any other run carries no setupFailed at all.
+test('appendRun records setupFailed only when the entry says the run failed in setup', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const setup = appendRun({ tier: 'e2e', command: 'demo:x', passed: 0, failed: 1, skipped: 0, failingTests: ['demo:x: setup: VS Code did not start'], setupFailed: true, durationMs: 1 }, { cwd: dir, logFile });
+    const failing = appendRun({ tier: 'e2e', command: 'demo:x', passed: 3, failed: 1, skipped: 0, failingTests: ['demo:x: suite a test'], durationMs: 1 }, { cwd: dir, logFile });
+    assert.strictEqual(setup.setupFailed, true);
+    assert.ok(!('setupFailed' in failing), JSON.stringify(failing));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // bw-ajwn.4, reshaped by bw-eawb AC1: a run that was not narrowed records scope "full" and no filter.
 test('appendRun records scope "full" when no scope is given', () => {
   const dir = makeRepo();

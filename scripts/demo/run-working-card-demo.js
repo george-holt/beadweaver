@@ -24,10 +24,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
-const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
+const { ensureTemplate, extensionsDirOf, runExtest, classifyExtest, logExtestRun } = require('./run-extest.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
-const { appendRun } = require('../test-log.js');
-const { settle } = require('../quarantine.js');
 const { BD } = require('../seed-bw-demo.js');
 const { recordFrames } = require('./recorder.js');
 
@@ -66,12 +64,14 @@ async function main() {
   fs.mkdirSync(fakeHome, { recursive: true });
   const holder = writeBusySessionFile(fakeHome);
 
+  const label = 'demo:working-card';
+  let outcome;
   try {
     ensureTemplate();
     const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
     fs.rmSync(run.storage, { recursive: true, force: true });
     fs.cpSync(TEMPLATE, run.storage, { recursive: true });
-    extest(
+    outcome = classifyExtest(label, runExtest(
       [
         'setup-and-run', 'out/demo/verify-bead-graph.js',
         '--storage', run.storage,
@@ -93,17 +93,14 @@ async function main() {
         HOME: fakeHome,
         ...resolveScreenEnv(),
       },
-    );
-    appendRun({ tier: 'e2e', command: 'demo:working-card', passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: Date.now() - started }, { cwd: ROOT });
+    ));
   } catch (e) {
-    const line = appendRun({ tier: 'e2e', command: 'demo:working-card', passed: 0, failed: 1, skipped: 0, failingTests: [`demo:working-card: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
-    if (settle({ tier: 'e2e', status: 1, line, cwd: ROOT }) !== 0) throw e;
-    return; // quarantined (bw-hgax): reported above, does not fail the run
+    outcome = classifyExtest(label, { error: e });
   } finally {
     holder.kill();
     run.cleanup();
   }
-  if (settle({ tier: 'e2e', status: 0, cwd: ROOT }) !== 0) throw new Error('demo:working-card: the quarantine list names a closed bead (above)');
+  if (!logExtestRun(label, outcome, started)) return; // quarantined (bw-hgax): reported above, does not fail the run
 
   const frames = path.join(out, 'frames');
   if (fs.existsSync(frames) && fs.readdirSync(frames).length > 0) {
