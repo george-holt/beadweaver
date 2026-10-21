@@ -6,6 +6,7 @@ import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { ASK_FORM_VIEW_TYPE, AskFormPanel, ScopeAskDeps } from '../../../views/askFormPanel';
 import { renderAskForm, renderPermissionForm } from '../../../views/askFormHtml';
 import { AskQuestion, parseQuestions } from '../../../views/askPrompt';
+import { settledAt } from '../waitFor';
 
 // bw-kahf: a dispatched session's AskUserQuestion answered in one webview form instead of a quick pick per question.
 
@@ -69,8 +70,7 @@ suite('AskFormPanel (bw-kahf)', () => {
   test('opens an editor tab for the ask; asking again for the same ask reuses the tab and the answer', async () => {
     const first = AskFormPanel.show(ask(), questions());
     const second = AskFormPanel.show(ask(), questions());
-    await sleep(100);
-    assert.strictEqual(formTabs().length, 1);
+    assert.strictEqual(await settledAt(() => formTabs().length, 1), 1);
     assert.ok(AskFormPanel.of(ask())!.panel.webview.html.includes('Which checks?'));
     await AskFormPanel.of(ask())!.handleMessage({ type: 'submit', picks: [{ picked: ['sqlite'] }, { picked: ['unit'] }] });
     assert.deepStrictEqual(await first, { 'Which database?': 'sqlite', 'Which checks?': 'unit' });
@@ -81,9 +81,10 @@ suite('AskFormPanel (bw-kahf)', () => {
     const answered = AskFormPanel.show(ask(), questions());
     await AskFormPanel.of(ask())!.handleMessage({ type: 'submit', picks: [{ picked: [], other: 'mysql' }, { picked: ['lint', 'unit'] }] });
     assert.deepStrictEqual(await answered, { 'Which database?': 'mysql', 'Which checks?': 'lint, unit' });
-    await sleep(100);
     assert.strictEqual(AskFormPanel.of(ask()), undefined);
-    assert.strictEqual(formTabs().length, 0);
+    // The tab list updates asynchronously, and the previous test's disposed tab may not be gone yet either:
+    // a fixed sleep(100) here saw 2 !== 0 under load (bw-sqjc).
+    assert.strictEqual(await settledAt(() => formTabs().length, 0), 0);
   });
 
   test('an invalid submit is refused back to the page and resolves nothing', async () => {
